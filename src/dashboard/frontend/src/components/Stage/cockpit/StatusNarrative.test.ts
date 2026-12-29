@@ -97,6 +97,21 @@ describe('deriveNarrative names who builds the issue (PAN-7562)', () => {
   })
 })
 
+describe('deriveNarrative for a planned issue (PAN-8011)', () => {
+  const planned: DerivedIssueState = { issueId: 'PAN-1', state: 'planned' }
+  const base = { hasPlan: true, issue: planned, ci: undefined, plan: { done: 0, total: 7 }, workRunning: false }
+
+  it.each([['open tasks', base], ['no plan file here', { ...base, hasPlan: false, plan: undefined }]])('says that nobody started it with %s', (_name, args) => {
+    expect(deriveNarrative(args)).toEqual({ headline: 'Planned, not started', next: 'The plan is ready; work begins when it’s picked up. Nothing needs you yet.', needsYou: false })
+  })
+
+  it('leaves the words to a running agent, a planner and a started issue', () => {
+    expect(deriveNarrative({ ...base, workRunning: true }).headline).toBe('The crew is writing code — 0 of 7 tasks done')
+    expect(deriveNarrative({ ...base, standing: PLANNING_STANDING }).headline).toBe('Planning')
+    expect(deriveNarrative({ ...base, issue: { ...planned, state: 'working' } }).headline).toBe('The crew is writing code — 0 of 7 tasks done')
+  })
+})
+
 describe('deriveNarrative for a closed issue (PAN-5310)', () => {
   it('reads shipped for a closed issue with a merged PR (ac1)', () => {
     const model = deriveNarrative({

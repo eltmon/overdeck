@@ -103,6 +103,11 @@ describe('StartIssueDialog (PAN-5294 G-D9)', () => {
     expect(field()).toHaveValue('WFX-1')
   })
 
+  it('says of a planned issue what every other list says (PAN-8011)', () => {
+    render()
+    expect(screen.getByRole('option', { name: /WFX-2.*Planned, not started/ })).toBeInTheDocument()
+  })
+
   it('starts a planned issue with one POST /api/agents', async () => {
     agentResponses.push(() => Response.json({ success: true }))
     const onClose = render()

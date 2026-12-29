@@ -66,6 +66,15 @@ describe('planMissing (PAN-7978)', () => {
     await expect(missing()).resolves.toBe(false);
   });
 
+  it('is false for a plan that is only on the local feature branch (PAN-8011)', async () => {
+    git(projectPath, 'checkout', '--quiet', '-b', 'feature/pan-7');
+    writeSpec(projectPath);
+    git(projectPath, 'add', '.pan');
+    git(projectPath, 'commit', '--quiet', '-m', 'plan');
+    git(projectPath, 'checkout', '--quiet', '-');
+    await expect(missing()).resolves.toBe(false);
+  });
+
   it('is false for a plan that is only on the feature branch of the remote', async () => {
     git(root, 'clone', '--quiet', 'origin.git', 'planner');
     const planner = join(root, 'planner');

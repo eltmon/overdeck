@@ -9,6 +9,9 @@ import { isInReviewAgain, presentSpan } from './issueTimes';
 import { mergedWords } from './mergedWords';
 import { getPipelineIssuePhase, isClosedIssue, shipRowStatus } from './pipeline-state';
 
+/** PAN-8011: a plan is written and nobody started the work. Every surface takes the words from here. */
+export const PLANNED_NOT_STARTED = 'Planned, not started';
+
 export interface IssueStateWords {
   text: string;
   /** The hover text, where there is more to say. */
@@ -70,7 +73,7 @@ export function issueStateWords({ derived, issue, standing, now }: IssueStateWor
   if (derived?.state === 'working' || derived?.state === 'planned') {
     // A live planner makes the state `working`.
     if (derived.plan === 'planning') return { text: 'Planning' };
-    return { text: derived.state === 'working' ? 'Building' : 'Planned, not started' };
+    return { text: derived.state === 'working' ? 'Building' : PLANNED_NOT_STARTED };
   }
   return { text: derived?.state === 'parked' ? 'Parked' : 'Not started' };
 }

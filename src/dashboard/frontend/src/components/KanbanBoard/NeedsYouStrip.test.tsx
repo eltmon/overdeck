@@ -1,7 +1,7 @@
 /**
  * PAN-4399 — the "Start work" Needs-you card names the reason a gave-up
  * post-planning auto-start never produced a work agent, instead of the
- * generic "Plan ready" label a plan simply awaiting its first start gets.
+ * generic "Planned, not started" label a plan simply awaiting its first start gets.
  */
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { act, fireEvent, render, renderHook, screen, waitFor } from '@testing-library/react';
@@ -101,13 +101,13 @@ describe('NeedsYouRow — work-not-started (PAN-4399)', () => {
 
     expect(screen.getByText('The start failed')).toBeInTheDocument();
     expect(screen.getByText(/Overdeck restarted during the start\./)).toBeInTheDocument();
-    expect(screen.queryByText('Plan ready')).toBeNull();
+    expect(screen.queryByText('Planned, not started')).toBeNull();
   });
 
-  it('falls back to the ordinary "Plan ready" label when there is no workStartError', () => {
+  it('falls back to the ordinary "Planned, not started" label when there is no workStartError', () => {
     renderRow({ issueId: 'PAN-4399', state: 'planned' });
 
-    expect(screen.getByText('Plan ready')).toBeInTheDocument();
+    expect(screen.getByText('Planned, not started')).toBeInTheDocument();
     expect(screen.queryByText('The start failed')).toBeNull();
   });
 });

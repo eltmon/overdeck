@@ -3,8 +3,8 @@
  *
  * PAN-5413: the strip's count is the shared Needs-you selector
  * (useNeedsYouItems), so it matches the top bar. Simple reasons the selector
- * does not count — plans ready to start, stuck agents, review problems —
- * render as two labelled groups (Ready to start / Having trouble) in the
+ * does not count — planned issues that nobody started, stuck agents, review problems —
+ * render as two labelled groups (Planned, not started / Having trouble) in the
  * same strip, outside the count.
  *
  * PAN-6511 (WI-5, D-2, D-3, D-11): an answerable card (question, plan
@@ -27,6 +27,7 @@ import type { AgentSnapshot } from '@overdeck/contracts';
 import { bucketSimpleHome, deriveSimpleIssue, type SimpleIssueDerivation, type NeedsYouKind } from '../../lib/simple/derive';
 import { useSimpleActions } from '../../lib/simple/useSimpleActions';
 import { useStartIssue } from '../../lib/simple/useStartIssue';
+import { PLANNED_NOT_STARTED } from '../../lib/issueStateWords';
 import { useProjectResolver } from '../../lib/selectors/projectOf';
 import { gapsOf, needsYouCount, stillReading, useNeedsYouGaps } from '../../lib/needsYouPush';
 import { useNeedsYouItems, type NeedsYouItem } from '../../lib/selectors/needsYou';
@@ -43,7 +44,7 @@ import { BoardDecision } from './factory-answers';
 
 const KIND_META: Record<NeedsYouKind, { label: string; tone: string }> = {
   question: { label: 'Question', tone: 'border-warning/40' },
-  'start-work': { label: 'Plan ready', tone: 'border-warning/40' },
+  'start-work': { label: PLANNED_NOT_STARTED, tone: 'border-warning/40' },
   problems: { label: 'Problems found', tone: 'border-warning/40' },
   stuck: { label: 'Stuck', tone: 'border-destructive/40' },
 };
@@ -264,7 +265,7 @@ export function NeedsYouStrip({ onOpenIssue, project = null, query = '' }: { onO
     (!project || it.projectKey === project) && matchesWorkQuery([it.title, it.issueId], query),
   );
   const cards = useMemo(() => simpleNeedsYouCards(filteredNeedsItems, byIdentifier), [filteredNeedsItems, byIdentifier]);
-  // Secondary sections (Ready to start / Having trouble) compute "already
+  // Secondary sections (Planned, not started / Having trouble) compute "already
   // covered" against the full, unfiltered list — an issue the filter hides
   // from the main count must not look uncovered — then filter the result.
   const secondary = useMemo(() => simpleSecondarySections(bucketNeeds, needsItems), [bucketNeeds, needsItems]);

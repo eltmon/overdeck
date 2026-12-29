@@ -1,0 +1,550 @@
+{
+  "xBRIEFInfo": {
+    "version": "0.8",
+    "created": "2026-12-29T19:54:17Z",
+    "author": "overdeck/0.0.0",
+    "description": "Plan for PAN-8011: one state \"Planned, not started\" with a Start",
+    "updated": "2026-12-29T20:01:43.496Z"
+  },
+  "plan": {
+    "id": "pan-8011",
+    "title": "A planned issue that nobody started says \"Paused mid-work\" or \"Building\", and offers no Start",
+    "status": "running",
+    "uid": "281c83f6-ec27-45f3-800e-4a49aa96e528",
+    "author": "agent:claude-opus-5-6",
+    "sequence": 5,
+    "created": "2026-12-29T19:54:17Z",
+    "updated": "2026-12-29T20:01:43.496Z",
+    "references": [
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/8011",
+        "label": "PAN-8011",
+        "type": "issue"
+      }
+    ],
+    "tags": [
+      "issue-state",
+      "dashboard",
+      "start",
+      "planning"
+    ],
+    "narratives": {
+      "Problem": "The commit that stores a plan puts the feature branch ahead of main, so an issue that nobody started is derived as being worked on and is worded differently on every surface.",
+      "Proposal": "Derive \"planned\" when the branch holds only the plan and nothing proves a start, word that state from one constant, and offer Start work wherever the state is shown with actions.",
+      "NonGoals": "- No redesign, and no decision on how many issue views Overdeck keeps.\n- No new issue state and no new field in the pipeline journal.\n- No change to the rules of automatic pickup, the Flywheel or order books, and no change to their own words such as \"Not released\" or \"Starts next\".\n- No Start button on the phone's issue sheet, which has no actions today.\n- No new Start for an epic on any surface, and no Start for a vetoed or blocked issue on the Simple page.\n- No git fetch while a state or a plan is read, and no search for branches that exist only on the remote and were never fetched.\n- No time beside the state for a plan that is only on a branch.\n- No rewrite of plan files or agent records of existing issues."
+    },
+    "autoDecisions": [
+      {
+        "summary": "The derived state is fixed on the server; views do not each repair it.",
+        "rationale": "PRD D-1, D-6: the issue asks for one derived state, and the repair that PAN-7978 put in one view missed the others."
+      },
+      {
+        "summary": "The plan's own status proves a start, not the agent record.",
+        "rationale": "PRD D-3: the record survives a reset, and the handoff field is missing on eight started issues."
+      },
+      {
+        "summary": "A started issue of a polyrepo project (today only MIN-1072) moves from planned to working.",
+        "rationale": "PRD D-4: the issue says that a started issue must keep saying so, and single-repo projects already behave this way."
+      },
+      {
+        "summary": "When git cannot answer, a branch ahead of main stays working.",
+        "rationale": "PRD D-5: today's answer is the safe one, because it never starts a second agent."
+      },
+      {
+        "summary": "An epic gets no new Start.",
+        "rationale": "PRD D-9: the Simple page already tells the operator to start the tasks in it, and the new rule would otherwise offer Start on a planned epic without a workspace."
+      },
+      {
+        "summary": "A planned issue is never shown as Stalled.",
+        "rationale": "PRD D-8: Stalled says that the issue was started."
+      },
+      {
+        "summary": "Pickup words and next-step texts stay as they are.",
+        "rationale": "PRD D-7: they say why pickup waits or what comes next, not which state the issue is in."
+      },
+      {
+        "summary": "The plan of a branch-only issue becomes readable on its page.",
+        "rationale": "PRD WI-2: a planned issue opens on the Plan tab, which would otherwise say that there is no plan."
+      }
+    ],
+    "metadata": {
+      "sizeJustification": "The change is about 300 lines of code. It touches many files because one label is replaced in every place that shows the state, and splitting it would leave surfaces that contradict each other, which is the bug.",
+      "expectedBehaviors": [
+        {
+          "id": "planned-is-planned",
+          "expected": "A planned issue that nobody started has the one state \"Planned, not started\", whether its plan is in a workspace, only on its branch, or in the main checkout.",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "One derived state for it, \"Planned, not started\""
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "planned-state",
+            "criterion": "planned-state.ac1"
+          }
+        },
+        {
+          "id": "same-words",
+          "expected": "Every place that shows this state uses the same words, taken from one table.",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "The words come from one table, not from each place."
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "one-table-words",
+            "criterion": "one-table-words.ac1"
+          }
+        },
+        {
+          "id": "start-offered",
+          "expected": "Start is there wherever this state is shown with actions, and it starts the work, not a new plan.",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "Start is offered wherever this state is shown with actions, and starts the work instead of a new plan."
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "start-offered",
+            "criterion": "start-offered.ac1"
+          }
+        },
+        {
+          "id": "started-stays-started",
+          "expected": "An issue that was started and is paused or stopped still says so.",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "An issue that really was started and is paused or stopped keeps saying so."
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "planned-state",
+            "criterion": "planned-state.ac2"
+          }
+        },
+        {
+          "id": "planned-plan-opens",
+          "expected": "The plan of an issue that is planned on its branch only can be read on its page.",
+          "basis": "inferred",
+          "source": {
+            "type": "request",
+            "quote": "planned on a branch only"
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "branch-plan-readable",
+            "criterion": "branch-plan-readable.ac1"
+          }
+        }
+      ],
+      "integrationChecks": [
+        {
+          "interface": "derived issue state",
+          "owner": "start-offered",
+          "check": "The browser spec seeds an issue with the derived state 'planned' and hasPlan false, which is what branch-work.test.ts proves for a plan on a branch only, and the page shows \"Planned, not started\" with Start work."
+        },
+        {
+          "interface": "readBranchPlan",
+          "owner": "branch-plan-readable",
+          "check": "In a temporary repository with the plan on the feature branch only, readIssuePlan returns the plan that readBranchPlan found, with readFrom 'branch'."
+        }
+      ],
+      "canonicalFilename": "2026-12-29-PAN-8011-a-planned-issue-that-nobody-started-says-paused-mid-work-or-building-and-offers-no-start.xbrief.json",
+      "promotionIntent": "automatic"
+    },
+    "items": [
+      {
+        "id": "planned-state",
+        "title": "Derive \"planned\" when the branch carries only the plan and nobody started",
+        "status": "pending",
+        "priority": "critical",
+        "created": "2026-12-29T19:54:17Z",
+        "metadata": {
+          "difficulty": "complex",
+          "kind": "backend",
+          "issueLabel": "pan-8011",
+          "requiresInspection": true,
+          "inspectionDepth": "deep",
+          "foundationFor": [
+            "branch-plan-readable"
+          ],
+          "files_scope": [
+            "src/lib/overdeck/derived-issue-state.ts",
+            "src/lib/overdeck/branch-work.ts",
+            "src/lib/overdeck/derived-spec-exists.ts",
+            "src/lib/xbrief/branch-plan.ts",
+            "src/lib/xbrief/origin-plans.ts",
+            "src/lib/xbrief/issue-plan-lookup.ts",
+            "src/lib/overdeck/__tests__/branch-work.test.ts",
+            "src/lib/xbrief/__tests__/branch-plan.test.ts",
+            "tests/unit/lib/overdeck/derived-issue-state.test.ts",
+            "tests/unit/lib/overdeck/derived-issue-state-batch.test.ts",
+            "docs/DASHBOARD-ARCHITECTURE.md",
+            "docs/WORKSPACES-AND-PROJECTS.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/lib/overdeck/__tests__/branch-work.test.ts src/lib/xbrief/__tests__/branch-plan.test.ts src/lib/xbrief/__tests__/origin-plans.test.ts src/lib/overdeck/__tests__/derived-plan-fact.test.ts tests/unit/lib/overdeck/derived-issue-state.test.ts tests/unit/lib/overdeck/derived-issue-state-batch.test.ts",
+            "npm run typecheck",
+            "npm run lint:circular"
+          ],
+          "expected_outputs": [
+            "branch-work.test.ts passes its four shapes through both loaders",
+            "derived-issue-state-batch.test.ts passes with the new git call counts",
+            "typecheck and lint:circular exit 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "FR-2",
+            "NFR-1"
+          ],
+          "owns": [
+            "decide whether an issue was started",
+            "read a plan from the feature branch"
+          ],
+          "interfaces": [
+            {
+              "name": "derived issue state",
+              "expects": "DerivedIssueState.state is 'planned' for an open issue with a finished plan, no live agent, no pull request, no work commit and no proof of a start, also when the plan is only on the feature branch"
+            },
+            {
+              "name": "readBranchPlan",
+              "expects": "readBranchPlan(projectPath, issueId) answers { kind: 'found', plan }, { kind: 'none' } or { kind: 'unknown' } and never fetches"
+            }
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-1 of .pan/drafts/PAN-8011.md: read what the branch commits and the plan's own status prove, and use them in deriveState."
+        },
+        "items": [
+          {
+            "id": "planned-state.ac1",
+            "title": "Given an open issue with a finished plan that nobody started, when its state is derived by the single and by the batch loader, then both return 'planned' for a plan in a workspace, a plan without a workspace, and a plan that is only on the local or the remote-tracking feature branch.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "planned-state.ac2",
+            "title": "Given a plan whose workspace or branch copy has the status running, blocked or completed and whose agent is stopped or paused, when the state is derived, then it returns 'working', also when the branch holds only plan commits or the project folder is no git repository.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "planned-state.ac3",
+            "title": "Given a branch with the finalize commit (which also holds design files), a .pan-only commit and a merge of main, the state returns 'planned'; after one more commit that changes a source file it returns 'working'.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "planned-state.ac4",
+            "title": "Given git fails, or the branch time is not known, or the start was accepted and no agent came, when the state is derived, then the first two preserve 'working' for a branch ahead of main and the last returns 'planned' together with its workStart fact.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "planned-state.ac5",
+            "title": "Given two batch reads of the same project with no new commit, the second read runs no git log; a new commit on one branch runs it once, for that branch only; a read runs no git log and no plan lookup on the branch for an issue with a pull request, a live pane or no commits ahead of main.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "branch-plan-readable",
+        "title": "Show the plan and tasks of an issue that is planned on its branch only",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-29T19:54:17Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "backend",
+          "issueLabel": "pan-8011",
+          "requiresInspection": false,
+          "files_scope": [
+            "src/lib/overdeck/issue-documents.ts",
+            "src/lib/overdeck/__tests__/issue-documents.test.ts",
+            "src/dashboard/server/routes/workspaces/workspace-data.ts",
+            "src/dashboard/frontend/src/components/xbrief/ReadFromLine.tsx",
+            "src/dashboard/frontend/src/components/xbrief/IssuePlanDocument.tsx",
+            "docs/XBRIEF.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/lib/overdeck/__tests__/issue-documents.test.ts",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "issue-documents.test.ts passes, with the branch as the last place",
+            "typecheck exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-5"
+          ],
+          "excludes": [
+            "read a plan from the feature branch"
+          ],
+          "interfaces": [
+            {
+              "name": "readBranchPlan",
+              "expects": "readBranchPlan(projectPath, issueId) answers { kind: 'found', plan }, { kind: 'none' } or { kind: 'unknown' } and never fetches"
+            }
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-2 of .pan/drafts/PAN-8011.md: let readIssuePlan ask readBranchPlan last and name the place 'branch'."
+        },
+        "items": [
+          {
+            "id": "branch-plan-readable.ac1",
+            "title": "Given an issue without a workspace whose plan is only on its feature branch, when the plan, tasks and planning-state are read, then the plan returns with readFrom 'branch', the tasks list its items, and planning-state returns hasPlan and hasTasks true.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "branch-plan-readable.ac2",
+            "title": "Given a plan in the workspace, the project folder or on the remote default branch as well, when it is read, then the answer preserves today's order and the branch is asked only after all three have none.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "branch-plan-readable.ac3",
+            "title": "Given a plan that was read from the branch, when its inspection policy is changed, then the server returns 404 and writes no file, and the viewer shows the note that the plan is only on the issue's branch.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "one-table-words",
+        "title": "Say \"Planned, not started\" from one constant on every surface",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-29T19:54:17Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "frontend",
+          "issueLabel": "pan-8011",
+          "requiresInspection": false,
+          "files_scope": [
+            "src/dashboard/frontend/src/lib/issueStateWords.ts",
+            "src/dashboard/frontend/src/lib/simple/userFacingState.ts",
+            "src/dashboard/frontend/src/lib/simple/strings.ts",
+            "src/dashboard/frontend/src/components/home/advanced/AdvancedReadySection.tsx",
+            "src/dashboard/frontend/src/components/KanbanBoard/NeedsYouStrip.tsx",
+            "src/dashboard/frontend/src/components/CommandDeck/ProjectTree/featureStateBadge.ts",
+            "src/dashboard/frontend/src/components/CommandDeck/pipeline-helpers.ts",
+            "src/dashboard/frontend/src/components/Stage/cockpit/StatusNarrative.tsx",
+            "src/dashboard/frontend/src/components/issue-view/useIssueView.ts",
+            "src/dashboard/frontend/src/components/frame/ticketWorkspaces.ts",
+            "src/dashboard/frontend/src/components/Stage/HomePane/StartIssueSearch.tsx",
+            "src/dashboard/frontend/src/components/Pipeline/PipelineView.tsx",
+            "src/dashboard/frontend/src/components/issue-times/sameWords.test.tsx",
+            "src/dashboard/frontend/src/components/CommandDeck/__tests__/pipeline-helpers.test.ts",
+            "src/dashboard/frontend/src/components/simple/simple-pages.test.tsx",
+            "src/dashboard/frontend/src/components/KanbanBoard/NeedsYouStrip.test.tsx",
+            "src/dashboard/frontend/src/components/Pipeline/PipelineView.test.tsx",
+            "src/dashboard/frontend/src/components/CommandDeck/ProjectTree/featureStateBadge.test.ts",
+            "src/dashboard/frontend/src/components/Stage/cockpit/StatusNarrative.test.ts",
+            "src/dashboard/frontend/src/components/frame/ticketWorkspaces.test.ts",
+            "src/dashboard/frontend/src/lib/__tests__/simple-derive.test.ts",
+            "src/dashboard/frontend/tests/pan-7978-simple-issue-states.spec.ts",
+            "docs/ISSUE-VIEW.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "cd src/dashboard/frontend && npx vitest run src/components/issue-times/sameWords.test.tsx src/components/CommandDeck/__tests__/pipeline-helpers.test.ts src/components/simple/simple-pages.test.tsx src/components/KanbanBoard/NeedsYouStrip.test.tsx src/components/Pipeline/PipelineView.test.tsx src/components/CommandDeck/ProjectTree/featureStateBadge.test.ts src/components/Stage/cockpit/StatusNarrative.test.ts src/components/frame/ticketWorkspaces.test.ts src/lib/__tests__/simple-derive.test.ts src/lib/issueStateWords.test.ts",
+            "npm run lint:docs"
+          ],
+          "expected_outputs": [
+            "sameWords.test.tsx passes \"a planned issue reads the same everywhere\"",
+            "The ten named test files pass",
+            "lint:docs exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-3"
+          ],
+          "owns": [
+            "words of the planned state"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-3 of .pan/drafts/PAN-8011.md: export the constant and use it for every label of the state."
+        },
+        "items": [
+          {
+            "id": "one-table-words.ac1",
+            "title": "Given one issue with the derived state 'planned' and no agent, when the row line, issue header badge, status headline, hover card, phone sheet, phone list, Simple title and Needs-you strip render, then each shows \"Planned, not started\" and none shows \"Building\", \"Paused mid-work\", \"writing code\" or \"Unmerged commits\".",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "one-table-words.ac2",
+            "title": "Given an issue with the derived state 'working' and no live agent, when the Simple page and the left list render, then they still show \"Paused mid-work\" and \"Building\".",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "one-table-words.ac3",
+            "title": "Given a planned issue whose last activity was 20 days ago, when Home and the left list render, then it appears in no Stalled group and shows \"Planned, not started\".",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "one-table-words.ac4",
+            "title": "Given a planned issue whose accepted start produced no agent, when its header badge renders, then it still shows \"Work agent not started\".",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "one-table-words.ac5",
+            "title": "Given a planned issue that is vetoed, blocked or an epic, when its Simple page renders, then the title shows \"Planned, not started\", the reason for the hold stays, and no Start button appears.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "start-offered",
+        "title": "Offer Start work for every planned issue and start the plan that exists",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-29T19:54:17Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "frontend",
+          "issueLabel": "pan-8011",
+          "requiresInspection": false,
+          "files_scope": [
+            "src/dashboard/frontend/src/components/IssueActionMenu/useIssueActions.ts",
+            "src/dashboard/frontend/src/lib/simple/derive.ts",
+            "src/dashboard/frontend/src/lib/__tests__/issueActions.menu-by-state.test.ts",
+            "src/dashboard/frontend/src/components/IssueActionMenu/IssueActionMenu.test.tsx",
+            "src/dashboard/frontend/src/lib/simple/useStartIssue.test.tsx",
+            "src/dashboard/frontend/src/lib/__tests__/simple-derive.test.ts",
+            "src/lib/workspace-manager/__tests__/worktree-ops.test.ts",
+            "src/dashboard/frontend/tests/pan-7978-simple-issue-states.spec.ts",
+            "docs/ISSUE-VIEW.md",
+            "changelog.d/pan-8011.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "cd src/dashboard/frontend && npx vitest run src/lib/__tests__/issueActions.menu-by-state.test.ts src/components/IssueActionMenu/IssueActionMenu.test.tsx src/lib/simple/useStartIssue.test.tsx src/lib/__tests__/simple-derive.test.ts",
+            "npx vitest run src/lib/workspace-manager/__tests__/worktree-ops.test.ts",
+            "npm run build",
+            "cd src/dashboard/frontend && npx playwright test tests/pan-7978-simple-issue-states.spec.ts"
+          ],
+          "expected_outputs": [
+            "The named Vitest files pass",
+            "pan-7978-simple-issue-states.spec.ts passes, with its row for a plan on a branch only"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-4"
+          ],
+          "interfaces": [
+            {
+              "name": "derived issue state",
+              "expects": "DerivedIssueState.state is 'planned' for an open issue with a finished plan, no live agent, no pull request, no work commit and no proof of a start, also when the plan is only on the feature branch"
+            }
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-4 of .pan/drafts/PAN-8011.md: let the derived state 'planned' count as having a plan and tasks, and remove the Simple page's own repair."
+        },
+        "items": [
+          {
+            "id": "start-offered.ac1",
+            "title": "Given an issue with the derived state 'planned' and no workspace, when the issue menu, header, drawer, tree row and Stage render their actions, then each shows Start work and none shows Plan; for the same issue as an epic none shows a new Start work.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "start-offered.ac2",
+            "title": "Given that issue, when Start work is clicked on the Simple page or in the drawer, then the browser sends POST /api/agents for it and never calls start-planning.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "start-offered.ac3",
+            "title": "Given a repository where the plan is only on the local or the remote feature branch, when a worktree is created for the issue, then it checks out that branch and the plan file exists in it.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "start-offered.ac4",
+            "title": "Given an issue that was started and whose agent is stopped or paused, with hasPlan true and the derived state 'working', when the Simple page renders, then it shows \"Paused mid-work\" and not the planned words.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "start-offered.ac5",
+            "title": "Given an isolated dashboard and an isolated browser profile with seeded issues, when the Simple page opens for a plan on a branch only, then it shows \"Planned, not started\" and a Start work button.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      }
+    ],
+    "edges": [
+      {
+        "from": "planned-state",
+        "to": "branch-plan-readable",
+        "type": "blocks"
+      },
+      {
+        "from": "one-table-words",
+        "to": "start-offered",
+        "type": "blocks"
+      }
+    ]
+  },
+  "status": "active"
+}

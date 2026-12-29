@@ -9,6 +9,7 @@
  * Every label here must pass the banned-words lint.
  */
 import type { PipelineState } from '../issuePipelineState';
+import { PLANNED_NOT_STARTED } from '../issueStateWords';
 import { simpleStepIndex } from './phases';
 import type { StartProblem } from './startProblem';
 
@@ -69,7 +70,7 @@ const BASE_BY_PIPELINE_STATE: Record<PipelineState, BaseDisplay> = {
   planning_active:            { state: 'working', title: 'Planning', sentence: 'The agent is breaking this down into tasks.', primaryAction: null },
   // The plan exists and nothing is running: work does NOT start by itself, so
   // this is a decision, not a transition. Naming the button is the whole point.
-  planning_done_awaiting_work:{ state: 'needs-you', title: 'The plan is ready', sentence: 'The plan is written and nothing is running. Nothing starts until you say go.', primaryAction: 'Start work', needsYouReason: 'start-work' },
+  planning_done_awaiting_work:{ state: 'needs-you', title: PLANNED_NOT_STARTED, sentence: 'The plan is written and nothing is running. Nothing starts until you say go.', primaryAction: 'Start work', needsYouReason: 'start-work' },
   in_progress_work_running:   { state: 'working', title: 'Writing code', sentence: 'The agent is writing the code.', primaryAction: null },
   in_progress_work_idle:      { state: 'working', title: 'Paused mid-work', sentence: 'Work started but is idle right now.', primaryAction: null },
   in_review_reviewers_running:{ state: 'working', title: 'Being checked', sentence: 'The work is done and being checked over.', primaryAction: null },
@@ -161,7 +162,10 @@ export function userFacingDisplay(input: UserFacingInput): UserFacingDisplay {
     };
   }
   if (input.hold && (baseState === 'generic' || baseState === 'planning_done_awaiting_work')) {
-    return { state: 'not-started', ...holdDisplay(input.hold), secondaryActions: [], needsYouReason: null, step: null };
+    const held = holdDisplay(input.hold);
+    // PAN-8011: a plan that is held back is still a plan. "Set aside" says more than that.
+    const title = baseState === 'planning_done_awaiting_work' && input.hold !== 'parked' ? PLANNED_NOT_STARTED : held.title;
+    return { state: 'not-started', ...held, title, secondaryActions: [], needsYouReason: null, step: null };
   }
   const base = BASE_BY_PIPELINE_STATE[baseState];
   if (input.noAgent && baseState === 'in_review_changes_requested') {

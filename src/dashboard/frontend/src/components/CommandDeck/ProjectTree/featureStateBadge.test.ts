@@ -18,7 +18,7 @@ function planningSession(presence: SessionNode['presence']): SessionNode {
 const EXPECTED_BY_STATE: Record<IssueState, { label: string; tone: string }> = {
   backlog: { label: 'Backlog', tone: 'rest' },
   parked: { label: 'Parked', tone: 'rest' },
-  planned: { label: 'Planned', tone: 'rest' },
+  planned: { label: 'Planned, not started', tone: 'rest' },
   working: { label: 'Working', tone: 'machine' },
   'in-review': { label: 'In review', tone: 'human' },
   'changes-requested': { label: 'Changes requested', tone: 'human' },
@@ -108,9 +108,9 @@ describe('resolveFeatureStateBadge', () => {
     });
   });
 
-  it('shows Planned (not Planning) once the planning session has ended', () => {
+  it('shows Planned, not started (not Planning) once the planning session has ended', () => {
     const badge = resolveFeatureStateBadge({ restState: 'planned', sessions: [planningSession('ended')] });
-    expect(badge?.label).toBe('Planned');
+    expect(badge?.label).toBe('Planned, not started');
   });
 
   it('falls back to Merged for a null state with pipelineBucket post_merge_limbo', () => {
