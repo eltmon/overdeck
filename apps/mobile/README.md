@@ -347,7 +347,28 @@ module load. The native plugin (`OverdeckAppearance`, `src/native/appearance.ts`
 copy — UserDefaults on iOS, SharedPreferences on Android — used only at launch (`storedStyle()`
 on iOS, `stored()` on Android) so a cold start never flashes the wrong native chrome before the
 WebView's own write runs. On the iOS Simulator, change the system appearance live with
-`xcrun simctl ui <udid> appearance light|dark` to exercise the System setting.
+`xcrun simctl ui <udid> appearance light|dark` to exercise the System setting. On the Android
+emulator, use `adb shell cmd uimode night yes|no`, and `adb shell settings put system font_scale 2.0`
+for large text.
+
+## Look and shared parts
+
+The shell and the `/m` screens share one look and one set of parts (PAN-7942), in
+`src/dashboard/frontend/src/components/mobile/`:
+
+- `phoneTokens.css` derives the phone's colors, text sizes and the 48 px target from the dashboard's
+  theme tokens. A phone component takes its color, font and corner from a token and never names a
+  theme. `src/main.tsx` loads the three theme sheets in the dashboard's order.
+- `PhoneAppearance.tsx` is the root of both shells. `PhoneStatus` in it shows a status as a color and a word.
+- `PhonePrimitives.tsx` has the page header, the list row, the sheet, the confirmation sheet and what a
+  list says while it loads, when it is empty and when it failed. They hold no data and call no route,
+  so they give the phone no right that the screen around them does not have.
+- `phoneBack.ts` lets Back close an open sheet. All open sheets share one history entry. Android's
+  Back key becomes that same step only while nothing listens to `backButton` of `@capacitor/app`:
+  a listener would have to call `history.back()` itself.
+
+`src/dashboard/frontend/tests/pan-7942-phone-themes.spec.ts` checks the text contrast of every catalog
+theme in light and dark, 320 px with 200% text, Back and the focus. Add a new shell screen to its fixture.
 
 ## Account deletion
 
