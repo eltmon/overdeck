@@ -1,0 +1,18 @@
+{
+  "version": "1",
+  "issueId": "PAN-7875",
+  "created": "2026-12-29T00:50:24.625Z",
+  "updated": "2026-12-29T00:50:24.625Z",
+  "gitState": {},
+  "decisions": [],
+  "hazards": [],
+  "resumePoint": null,
+  "sessionHistory": [],
+  "items": {
+    "named-border": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-7875",
+      "claimedAt": "2026-12-29T00:50:24.625Z"
+    }
+  }
+}
