@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-7891",
   "created": "2026-12-29T06:28:21.784Z",
-  "updated": "2026-12-29T06:32:42.723Z",
+  "updated": "2026-12-29T06:32:43.447Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -34,6 +34,11 @@
     "worker-files.ac5": {
       "status": "completed",
       "doneAt": "2026-12-29T06:32:42.723Z"
+    },
+    "machine-files": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-7891",
+      "claimedAt": "2026-12-29T06:32:43.447Z"
     }
   }
 }
