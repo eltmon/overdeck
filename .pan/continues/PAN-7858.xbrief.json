@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-7858",
   "created": "2026-12-29T00:28:51.939Z",
-  "updated": "2026-12-29T00:40:55.299Z",
+  "updated": "2026-12-29T00:41:29.467Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -36,14 +36,31 @@
       "doneAt": "2026-12-29T00:37:51.504Z"
     },
     "outside-doors": {
-      "status": "in_progress",
+      "status": "completed",
       "claimedBy": "agent-pan-7858",
-      "claimedAt": "2026-12-29T00:37:52.810Z"
+      "claimedAt": "2026-12-29T00:37:52.810Z",
+      "doneAt": "2026-12-29T00:41:29.466Z"
     },
     "outside-routes": {
       "status": "in_progress",
       "claimedBy": "agent-pan-7858",
       "claimedAt": "2026-12-29T00:40:55.299Z"
+    },
+    "outside-doors.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-29T00:41:29.466Z"
+    },
+    "outside-doors.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-29T00:41:29.466Z"
+    },
+    "outside-doors.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-29T00:41:29.466Z"
+    },
+    "outside-doors.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-29T00:41:29.466Z"
     }
   }
 }
