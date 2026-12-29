@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-7978",
   "created": "2026-12-29T15:42:47.631Z",
-  "updated": "2026-12-29T16:30:03.936Z",
+  "updated": "2026-12-29T16:30:04.772Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -112,6 +112,11 @@
     "start-action.ac5": {
       "status": "completed",
       "doneAt": "2026-12-29T16:30:03.936Z"
+    },
+    "page-states": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-7978",
+      "claimedAt": "2026-12-29T16:30:04.772Z"
     }
   }
 }
