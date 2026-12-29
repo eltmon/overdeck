@@ -3719,16 +3719,24 @@ same-origin path: `/m?subject=<encodeURIComponent(id)>` for questions and
 approvals, `/m` for everything else. A click focuses an open window and
 navigates it to `url`, else opens one; a cross-origin `url` becomes `/m`.
 
-**The phone pipeline tab (PAN-4661).** The shell adds the routes
+**The phone's tabs (PAN-7945).** `/m` has the tabs Home, Chats, Projects and Tools
+(`components/mobile/mobileNavigation.ts` says which address belongs to which). `/m` without
+parameters stays **Needs you**, because notifications and old links use it; Home is `/m?tab=home`,
+and an unknown `tab` opens Home. `phoneHistory.ts` marks each history entry with machine, tab and
+depth, so the Back button of the page stays in the tab, while the phone's own Back walks the entries
+in time order. `phonePlace.ts` puts back scroll and focus from ids only, never from screen text.
+`phoneActions.tsx` is the one list of what a project and a chat can open: add a tool there.
+
+**The phone pipeline screen (PAN-4661).** The shell adds the routes
 `/m/pipeline` and `/m/pipeline?issue=<id>`; `App.tsx` matches those two paths
-exactly, never a `/m/` prefix. The tab reads `selectIssues`,
+exactly, never a `/m/` prefix. The screen reads `selectIssues`,
 `derivedIssueStateByIssueId` and `selectAgents` from the store `EventRouter`
 fills, and groups with `groupPipelineIssues` in `lib/pipeline-state.ts`,
 which the desktop `PipelineView` shares — one definition of "active issue",
 one phase order, one sort. It adds no API route and no HTTP request.
 
 **The phone timelapse screen (PAN-6709).** The shell adds `/m/timelapse` (the
-project list, reached from the Pipeline tab's **Codebase timelapse** row),
+project list, reached from **Codebase timelapse** in Projects and Tools),
 `/m/timelapse?project=<key>` and `/m/timelapse?workspace=<id>`, each with an
 optional `&issue=<ID>` that Back returns to; `workspace` wins over `project`.
 `App.tsx` matches `/m/timelapse` and `/m/timelapse/` exactly, like the other
