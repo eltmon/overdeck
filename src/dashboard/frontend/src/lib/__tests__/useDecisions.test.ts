@@ -58,6 +58,8 @@ interface RenderDecisionsOptions {
   backendRestart?: BackendRestartRecoverySnapshot | null;
   /** PAN-5856: the cached `/api/usage-limit-hold` snapshot. */
   usageLimitHold?: UsageLimitHoldSnapshot | null;
+  /** PAN-7895: the cached `/api/anywhere/chat-places` rows. */
+  chatPlaces?: unknown[];
 }
 
 function renderDecisions(
@@ -75,6 +77,7 @@ function renderDecisions(
   queryClient.setQueryData(['anywhere-status'], options.anywhereStatus ?? { viewer: { kind: options.viewerKind ?? 'root-session' } }); // PAN-4946
   queryClient.setQueryData(['mcp-oauth-approvals'], options.mcpApprovals ?? []); // PAN-4946
   queryClient.setQueryData(['anywhere-connector-notices'], options.connectorNotices ?? []); // PAN-5070
+  queryClient.setQueryData(['anywhere-chat-places'], options.chatPlaces ?? []); // PAN-7895
   queryClient.setQueryData(['anywhere-connector-access-requests'], options.connectorAccessRequests ?? []); // PAN-5686
   queryClient.setQueryData(DISK_ALERT_QUERY_KEY, options.diskAlert ?? null); // PAN-5093
   queryClient.setQueryData(HARNESS_AUTO_UPDATE_QUERY_KEY, options.harnessAutoUpdate ?? null); // PAN-5108
@@ -723,6 +726,7 @@ describe('usePendingAgentRequestDecisions (PAN-5541 NFR-2)', () => {
     queryClient.setQueryData(['anywhere-status'], { viewer: { kind: 'root-session' } });
     queryClient.setQueryData(['mcp-oauth-approvals'], []);
     queryClient.setQueryData(['anywhere-connector-notices'], []);
+    queryClient.setQueryData(['anywhere-chat-places'], []);
     queryClient.setQueryData(DISK_ALERT_QUERY_KEY, null);
     queryClient.setQueryData(HARNESS_AUTO_UPDATE_QUERY_KEY, null);
     queryClient.setQueryData(BACKEND_RESTART_RECOVERY_QUERY_KEY, null);
@@ -1018,5 +1022,16 @@ describe('usage-limit hold in Needs-you (PAN-5856)', () => {
     const row = result.current.find((d) => d.id === 'conv-x');
     expect(row?.kinds).toEqual(['askUserQuestion']);
     expect(row?.pendingPaneChoice).toBeUndefined();
+  });
+});
+
+describe('people to allow (PAN-7895)', () => {
+  const chatPlaces = [{ provider: 'slack', workspaceId: 'T1', place: 'C0WEB', label: '#web', offeredAt: '2026-12-29T12:00:00.000Z' }];
+  const shownTo = (viewerKind: 'root-session' | 'device') =>
+    renderDecisions([], [], { viewerKind, chatPlaces }).result.current.filter((d) => d.kinds.includes('chatPlace'));
+
+  it('shows a new channel to the root session, and to no paired device', () => {
+    expect(shownTo('root-session')).toMatchObject([{ id: 'chat-place:slack:T1:C0WEB', label: 'People to allow', blocking: false }]);
+    expect(shownTo('device')).toEqual([]);
   });
 });

@@ -47,6 +47,8 @@ export type PendingInputKind =
   | 'backendRestart'
   /** PAN-5070 — a bot connector just paired with this machine. */
   | 'connectorConnected'
+  /** PAN-7895 — the owner used Overdeck in a Slack channel or Google Chat space for the first time. */
+  | 'chatPlace'
   /** PAN-6057 — a plan window at or above usage.warn_percent; nothing waits on it. */
   | 'planUsageAlert'
   /** PAN-6517 — a hard budget refused a work launch; an operator resumes it. */
@@ -82,6 +84,7 @@ export const PENDING_INPUT_KIND_LABEL: Record<string, string> = {
   githubAppIncomplete: 'GitHub App is missing permissions',
   backendRestart: 'Stopped by a restart or shutdown',
   connectorConnected: 'Bot connected',
+  chatPlace: 'People to allow',
   planUsageAlert: 'Plan near its usage limit',
   budgetHold: 'Budget paused',
   agentQuestion: 'Question',
@@ -118,6 +121,7 @@ export const NEEDS_YOU_ACTION: Record<PendingInputKind, string | null> = {
   githubAppIncomplete: 'Add the missing permissions',
   backendRestart: 'Choose what to resume',
   connectorConnected: 'Remove the bot if you do not know it',
+  chatPlace: 'Allow people, or choose Not now',
   planUsageAlert: 'Switch the account, or pause work',
   budgetHold: 'Raise the limit and resume the work',
   agentQuestion: 'Answer the question',

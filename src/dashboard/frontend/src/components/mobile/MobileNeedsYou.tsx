@@ -78,6 +78,8 @@ function ReadOnlyAction({ decision }: { decision: Decision }) {
   if (decision.planUsageAlert) return <p className="px-4 pb-3 text-xs text-muted-foreground">Plan usage details are on the desktop dashboard.</p>;
   // PAN-5070 — a connector notice is revoked or dismissed only under Settings → Anywhere → Bots.
   if (decision.connectorNotice) return <p className="px-4 pb-3 text-xs text-muted-foreground">Connected. Revoke it under <SettingsPath to="anywhere-bots" />.</p>;
+  // PAN-7895 — the list of people opens in Settings, on the owner's own machine only.
+  if (decision.chatPlace) return <p className="px-4 pb-3 text-xs text-muted-foreground">Allow people in the dashboard on your computer.</p>;
   // PAN-4946 — an MCP sign-in is approved or denied only on this machine's own desktop dashboard.
   if (decision.mcpSignIn) return <p className="px-4 pb-3 text-xs text-muted-foreground">Approve on the desktop</p>;
   // PAN-7128 — an operator-push wait: the phone shows what pan done printed.

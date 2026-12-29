@@ -288,6 +288,7 @@ describe('IntegrationAllowlist (PAN-6528 WI-8)', () => {
       );
     }
 
+    const doneCalls = () => postCalls().filter(([url]) => String(url) === '/api/anywhere/chat-places/done').map(([, init]) => JSON.parse(String((init as RequestInit).body)) as unknown);
     const listCalls = () => fetchMock.mock.calls.map(([url]) => String(url)).filter((url) => url.includes('/members'));
 
     beforeEach(() => {
@@ -308,7 +309,6 @@ describe('IntegrationAllowlist (PAN-6528 WI-8)', () => {
       expect(screen.getByRole('button', { name: 'Allow Bo' })).toBeInTheDocument();
       expect(screen.queryByRole('button', { name: 'Allow Cy' })).toBeNull();
       expect(screen.getByRole('button', { name: 'Add people' })).toHaveAttribute('aria-expanded', 'true');
-      expect(postCalls()).toHaveLength(0);
 
       await user.click(screen.getByRole('button', { name: 'Show everybody' }));
 
@@ -338,6 +338,35 @@ describe('IntegrationAllowlist (PAN-6528 WI-8)', () => {
       expect(useAddPeopleStore.getState().target).toBeNull();
       await user.click(add);
       expect(await screen.findByRole('button', { name: 'Allow Cy' })).toBeInTheDocument();
+    });
+
+    it('ends the notice of the place once, when its people are shown', async () => {
+      const user = userEvent.setup();
+      renderHost();
+      await screen.findByRole('button', { name: 'Allow Bo' });
+      await waitFor(() => expect(doneCalls()).toEqual([TARGET]));
+      await user.click(screen.getByRole('button', { name: 'Show everybody' }));
+      await screen.findByRole('button', { name: 'Allow Cy' });
+      expect(postCalls()).toHaveLength(1);
+    });
+
+    it.each([
+      ['the people did not load', 502, { error: 'Google Chat did not answer. Try again.' }, 'Could not load members: Google Chat did not answer. Try again.'],
+      ['the list is empty', 200, { members: [], truncated: false, place: { id: 'AAAA', name: 'Team' } }, /^Nobody to choose from yet/],
+    ])('keeps the notice when %s', async (_name, status, body, text) => {
+      fetchMock.mockImplementation(() => Promise.resolve(jsonResponse(status, body)));
+      renderHost();
+      expect(await screen.findByText(text)).toBeInTheDocument();
+      expect(postCalls()).toEqual([]);
+    });
+
+    it('still lists the people when the notice could not be ended', async () => {
+      const answers = fetchMock.getMockImplementation()!;
+      fetchMock.mockImplementation((url: string, init?: RequestInit) => (init?.method === 'POST' ? Promise.reject(new Error('offline')) : answers(url, init) as Promise<Response>));
+      renderHost();
+      expect(await screen.findByRole('button', { name: 'Allow Bo' })).toBeInTheDocument();
+      await waitFor(() => expect(doneCalls()).toHaveLength(1));
+      expect(toastError).not.toHaveBeenCalled();
     });
 
     it('is closed by Escape', async () => {

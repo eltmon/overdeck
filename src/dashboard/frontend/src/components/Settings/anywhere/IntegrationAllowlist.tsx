@@ -8,17 +8,18 @@
  * The people of Google Chat are those of the spaces where Overdeck was used. Elsewhere it says where to go instead. Every
  * edit is one allowlist request; its answer is the account's installs, handed to `onInstalls`.
  * With a `place` (PAN-7895, `addPeopleLink.ts`) the picker is open by itself and shows the people of that
- * channel or space; **Show everybody** gives the whole list.
+ * channel or space; **Show everybody** gives the whole list. Once those people are shown, the notice of the
+ * place in "Needs you" ends.
  * Linear, Slack and Google names are third-party text and render as React text only.
  */
-import { useRef, useState, type KeyboardEvent } from 'react';
-import { useQuery } from '@tanstack/react-query';
+import { useEffect, useRef, useState, type KeyboardEvent } from 'react';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { toast } from 'sonner';
 import type { IntegrationUser } from '@overdeck/contracts';
 
 import { useAddPeopleStore } from './addPeopleLink';
 import { apiError, isOk } from './anywhereApi';
-import { fetchMembers, PROVIDER_NAMES, setAllowlist, type IntegrationInstallRow, type IntegrationMember, type IntegrationMembersResponse } from './integrationsApi';
+import { CHAT_PLACES_QUERY_KEY, endChatPlace, fetchMembers, PROVIDER_NAMES, setAllowlist, type IntegrationInstallRow, type IntegrationMember, type IntegrationMembersResponse } from './integrationsApi';
 
 /** `INTEGRATION_ALLOWLIST_MAX` in `@overdeck/contracts`. */
 const ALLOWLIST_MAX = 200;
@@ -84,6 +85,17 @@ function MemberPicker({ install, place, allowed, busy, onAllow, onShowEverybody,
     // An empty list is read again when it opens again: its text asks the person to do just that.
     staleTime: (query) => (query.state.data?.members.length === 0 ? 0 : 60_000),
   });
+  const { provider, workspaceId } = install;
+  // An empty list has shown nobody, so its notice stays.
+  const placeShown = place !== null && data !== undefined && data.members.length > 0;
+  const queryClient = useQueryClient();
+  useEffect(() => {
+    if (!placeShown || place === null || (provider !== 'slack' && provider !== 'google-chat')) return;
+    // When it fails the notice stays, and it has its own button.
+    void endChatPlace({ provider, workspaceId, place })
+      .then(() => queryClient.invalidateQueries({ queryKey: CHAT_PLACES_QUERY_KEY }))
+      .catch(() => undefined);
+  }, [placeShown, provider, workspaceId, place, queryClient]);
   const shown = (data?.members ?? []).filter((member) => matches(member, filter)).slice(0, MATCHES_SHOWN);
   const inputId = `integration-members-filter-${install.workspaceId}`;
 

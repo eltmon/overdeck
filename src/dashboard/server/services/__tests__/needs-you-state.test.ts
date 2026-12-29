@@ -1,4 +1,4 @@
-/** PAN-7177: one check for all tabs, and an event whenever any of the nine feeds changes. */
+/** PAN-7177: one check for all tabs, and an event whenever any of the feeds changes. */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { type IssueStateGaps, issueStateGaps, noteCheckedProjects, resetIssueStatesKnownForTests } from '../issue-states-known.js';
 import { createNeedsYouState, NEEDS_YOU_FEEDS, type NeedsYouFeedName } from '../needs-you-state.js';

@@ -7,6 +7,7 @@
 import type { QueryClient } from '@tanstack/react-query';
 import { MCP_OAUTH_APPROVALS_QUERY_KEY, ANYWHERE_STATUS_QUERY_KEY, type loadAnywhereStatus } from '../components/Settings/anywhere/anywhereApi';
 import { BOTS_ACCESS_REQUESTS_QUERY_KEY, BOTS_CONNECTOR_NOTICES_QUERY_KEY } from '../components/Settings/anywhere/botsApi';
+import { CHAT_PLACES_QUERY_KEY } from '../components/Settings/anywhere/integrationsApi';
 import { GITHUB_APP_QUERY_KEY } from '../components/Settings/sections/githubAppApi';
 import { ACTIVITY_FEED_QUERY_KEY } from './activityFeedLoad';
 import { useAgentPendingInputGate } from './agentPendingInputGate';
@@ -44,6 +45,7 @@ const ROOT_SOURCES: readonly Source[] = [
   { queryKey: MCP_OAUTH_APPROVALS_QUERY_KEY, name: 'sign-ins and bots', errors: 2 },
   { queryKey: BOTS_ACCESS_REQUESTS_QUERY_KEY, name: 'sign-ins and bots', errors: 2 },
   { queryKey: BOTS_CONNECTOR_NOTICES_QUERY_KEY, name: 'sign-ins and bots', errors: 2 },
+  { queryKey: CHAT_PLACES_QUERY_KEY, name: 'Slack and Google Chat', errors: 2 },
   { queryKey: BUDGET_HOLDS_QUERY_KEY, name: 'budgets', errors: 2 },
 ];
 
