@@ -224,9 +224,11 @@ describe('runForkPipeline stranded status', () => {
     mkdirSync(testHome, { recursive: true });
     const { closeOverdeckDatabase } = await import('../infra.js');
     closeOverdeckDatabase();
+    forks.__setForkPipelineRuntimeOverridesForTest({ isHarnessProcessAlive: async () => true });
   });
 
   afterEach(async () => {
+    forks.__resetForkPipelineRuntimeOverridesForTest();
     const { closeOverdeckDatabase } = await import('../infra.js');
     closeOverdeckDatabase();
     if (originalHome === undefined) delete process.env.HOME;

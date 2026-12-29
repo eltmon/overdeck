@@ -80,7 +80,7 @@ function messageBody({ text, user = ALICE, thread = 't1', id = `m${(next += 1)}`
           ...threadOf(direct, thread),
           ...(quoted === undefined ? {} : { quotedMessageMetadata: { name: `spaces/${space}/messages/q1`, quotedMessageSnapshot: { text: quoted } } }),
           attachment: pictures?.map((name) =>
-            name.endsWith('(Drive)') ? { contentName: name, source: 'DRIVE_FILE' } : { contentName: name, contentType: 'image/png', source: 'UPLOADED_CONTENT', attachmentDataRef: { resourceName: `ticket-${name}` } },
+            name.endsWith('(Drive)') ? { contentName: name, source: 'DRIVE_FILE' } : { contentName: name, contentType: name.endsWith('.txt') ? 'text/plain' : 'image/png', source: 'UPLOADED_CONTENT', attachmentDataRef: { resourceName: `ticket-${name}` } },
           ) ?? Array.from({ length: files }, () => ({})),
         },
       },
@@ -157,7 +157,7 @@ class FakeGoogleChat implements Pick<GoogleChatApi, 'post' | 'postCard' | 'updat
   async file(_installationId: string, _space: string, ticket: string): Promise<Buffer | null> {
     this.loaded.push(ticket);
     if (this.gone.has(ticket)) throw new GoogleChatPostError('unknown_message');
-    return PNG;
+    return ticket.endsWith('.txt') ? Buffer.from('the notes') : PNG;
   }
   /** `<viewer or everybody>@<thread>: <text or card title>` */
   said(): string[] {
@@ -1191,6 +1191,14 @@ describe('through the intake', () => {
       return result;
     };
 
+    it('names under Decided what the door did not pass on, as the thread does (PAN-7966)', async () => {
+      await fromBob({ text: 'krux: look', pictures: ['a.png', 'notes.txt'] });
+      doorAnswer = { body: { imagesDropped: 1 } };
+      expect((await approve({ withFiles: true })).status).toBe(200);
+      expect(chat.said().at(-1)).toContain('Not passed on: a.png (the model cannot read pictures).');
+      expect((await approval.decided())[0]!.files).toEqual({ passedOn: ['notes.txt'], left: [{ name: 'a.png', why: 'the model cannot read pictures' }] });
+    });
+
     it('a mention of an allowed person waits with its quote, and starts when the owner approves it', async () => {
       await fromBob({ text: 'fix PAN-123', quoted: 'the build broke' });
       expect(await approval.entries()).toEqual([expect.objectContaining({
@@ -1259,6 +1267,7 @@ describe('through the intake', () => {
       await approve({ withFiles: true });
       expect(messages[0]!.text).toMatch(/chat-files-sent\/[0-9a-f-]+\/1-b\.png/);
       await fromBob({ text: 'and this', pictures: ['c.png'], reply: true });
+      expect(await approve()).toMatchObject({ status: 409, body: { code: 'files-not-shown' } });
       await approve();
       expect(sentToConversation[0]!.message).not.toContain('With it came');
       expect(chat.said().at(-1)).toBe('all@t1: Not passed on: c.png (only the text was approved).');
@@ -1266,9 +1275,9 @@ describe('through the intake', () => {
       expect(await readdir(join(dir, 'chat-files'))).toEqual([]);
     });
 
-    it('a picture without words starts nothing when the yes was for the text alone, and stays for the next try', async () => {
+    it('a picture without words is not approved by a yes without files, and stays for the next try', async () => {
       await fromBob({ text: '', pictures: ['a.png'] });
-      expect(await approve()).toMatchObject({ status: 502, body: { error: 'Not sent: Not passed on: a.png (only the text was approved).' } });
+      expect(await approve()).toMatchObject({ status: 409, body: { code: 'files-not-shown' } });
       expect(created).toEqual([]);
       expect((await approval.entries())[0]).toMatchObject({ status: 'waiting', attachments: { state: 'ready' } });
       await approval.decline();

@@ -4,8 +4,8 @@
  *  - confirmForkPromptAccepted: the hook-driven landing check that decides
  *    whether a delivered brief was accepted, dropped (retry), or unconfirmable
  *    (don't retry — avoid double-submit).
- *  - isInsideGitWorkTree: the up-front cwd guard so a handoff in a non-git
- *    directory fails loudly instead of spawning a session that immediately dies.
+ *  - isInsideGitWorkTree: whether a folder is in a Git working tree. A handoff
+ *    accepts a folder without Git (PAN-7976).
  */
 import { Effect } from 'effect';
 import { describe, it, expect, vi, beforeAll, beforeEach, afterEach } from 'vitest';

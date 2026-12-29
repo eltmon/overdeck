@@ -17,6 +17,7 @@ import { extname, join } from 'node:path';
 
 import { isRemoteAgent } from '../../../lib/browser/design/note-delivery.js';
 import { draftAttachmentDirName } from '../../../lib/overdeck/conversation-drafts.js';
+import { setForeignMessageFiles } from '../../../lib/overdeck/foreign-message-records.js';
 import { getOverdeckHome } from '../../../lib/paths.js';
 import type { ChatFiles, ChatFileSet, KeptChatFile, LeftChatFile } from './chat-files.js';
 import { cleanupConversationAttachments } from './conversation-attachments.js';
@@ -149,4 +150,17 @@ export function afterDoor({ kept, left }: ChatFileSet, answer: unknown): ChatFil
     kept: kept.filter((file) => !isPicture(file)),
     left: [...left, ...kept.filter(isPicture).map(({ name }) => ({ name, why: 'no_images' as const }))],
   };
+}
+
+/**
+ * Corrects what "Decided" says of the files of an approved message, once its delivery knows (PAN-7966). The
+ * message has arrived by then, so a write that fails is not thrown: false.
+ */
+export function noteFiles(entryId: string, { kept, left }: ChatFileSet): boolean {
+  try {
+    setForeignMessageFiles(entryId, { kept: kept.map(({ name }) => name), left: left.map(({ name, why }) => ({ name, why })) });
+    return true;
+  } catch {
+    return false;
+  }
 }
