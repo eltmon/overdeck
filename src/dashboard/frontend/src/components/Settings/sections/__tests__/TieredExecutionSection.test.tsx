@@ -1197,3 +1197,41 @@ describe('removing and restaffing configured crews (PAN-4674)', () => {
     expect(crewFor('expert')).toBe(crewFor('complex'));
   });
 });
+
+describe('crews and the standing reviewer on a retired model (PAN-8044)', () => {
+  it('each row keeps the stored model selected, says so, and offers its successor', () => {
+    const onSettingsChange = vi.fn();
+    render(
+      <TieredExecutionSection
+        formData={baseSettings({
+          tiered_execution: {
+            enabled: true,
+            tiers: {
+              cheap: { model: 'grok-build-0.1', harness: 'claude-code', difficulties: ['trivial', 'simple', 'medium'] },
+              capable: { model: 'workhorse:mid', harness: 'claude-code', difficulties: ['complex', 'expert'] },
+            },
+            by_kind: {},
+            supervisor: { model: 'kimi-k2.6', harness: 'claude-code', subscribe: 'flagged' },
+            replay_threshold: 0.5,
+          },
+        })}
+        onSettingsChange={onSettingsChange}
+      />,
+    );
+    for (const summary of screen.getAllByText('edit')) fireEvent.click(summary);
+    fireEvent.click(screen.getByRole('button', { name: /Standing reviewer/ }));
+
+    // The crew on workhorse:mid shows none: the workhorse row has it.
+    const notices = screen.getAllByTestId('retired-model-notice');
+    expect(notices).toHaveLength(2);
+    expect(screen.getAllByRole<HTMLSelectElement>('combobox').filter((select) => /no longer offered/.test(select.selectedOptions[0]?.text ?? '')).map((select) => select.value))
+      .toEqual(['grok-build-0.1', 'kimi-k2.6']);
+    expect(onSettingsChange).not.toHaveBeenCalled();
+
+    fireEvent.click(within(notices[0]!).getByRole('button', { name: 'Use Grok 4.7' }));
+    const tiers = (onSettingsChange.mock.calls.at(-1)?.[0] as SettingsConfig).tiered_execution!.tiers;
+    expect(Object.values(tiers).map((tier) => tier.model)).toContain('grok-4.7');
+    fireEvent.click(within(notices[1]!).getByRole('button', { name: /^Use / }));
+    expect((onSettingsChange.mock.calls.at(-1)?.[0] as SettingsConfig).tiered_execution!.supervisor!.model).toBe('k3.1-pro');
+  });
+});

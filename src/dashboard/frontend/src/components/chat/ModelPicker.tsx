@@ -16,6 +16,8 @@ import {
   getDefaultConversationModel,
   ensureDefaultConversationModel,
 } from './defaultConversationModel';
+import { MODEL_STORAGE_KEY } from './retiredChoice';
+import { launchModelId } from '../../../../../lib/model-retirements.js';
 import { useFloatingPickerPosition } from './useFloatingPickerPosition';
 import { shortModelLabel } from '../../lib/model-names';
 import { readAvailableModels, readHarnessPolicy, readOpenRouterModels } from '../../lib/modelCatalogRead';
@@ -156,11 +158,12 @@ export const FALLBACK_GROUPS: ModelGroup[] = [
   },
 ];
 
-const MODEL_STORAGE_KEY = 'conv-composer-model';
 const HARNESS_STORAGE_KEY = 'conv-composer-harness';
 const LIVE_HARNESS_SWITCH_WARNING = 'Experimental: converts the transcript to the new harness format. May lose fidelity; falls back to a fresh session on failure.';
 export const FALLBACK_DEFAULT_MODEL = FALLBACK_DEFAULT_CONVERSATION_MODEL;
 
+/** False until a real catalog has loaded; until then only the FALLBACK ids are known. */
+let catalogLoaded = false;
 let knownModelIds = new Set(FALLBACK_GROUPS.flatMap((g) => g.models.map((m) => m.id)));
 
 function isKnownModel(modelId: string): boolean {
@@ -185,6 +188,7 @@ export function onKnownModelsSync(listener: KnownModelsListener): () => void {
 
 function syncKnownModels(groups: readonly ModelGroup[]): void {
   knownModelIds = new Set(groups.flatMap((g) => g.models.map((m) => m.id)));
+  catalogLoaded = groups !== FALLBACK_GROUPS;
   for (const listener of knownModelsListeners) listener();
 }
 
@@ -193,7 +197,11 @@ function syncKnownModels(groups: readonly ModelGroup[]): void {
 export function loadStoredModel(resolvedDefault = getDefaultConversationModel()): string {
   try {
     const stored = localStorage.getItem(MODEL_STORAGE_KEY);
-    if (stored && isKnownModel(stored)) return stored;
+    if (stored) {
+      // PAN-8044: a retired pick continues on its successor, also before the catalog that lists it has loaded.
+      const model = launchModelId(stored);
+      if (isKnownModel(model) || (model !== stored && !catalogLoaded)) return model;
+    }
   } catch { /* ignore */ }
   return resolvedDefault || FALLBACK_DEFAULT_MODEL;
 }

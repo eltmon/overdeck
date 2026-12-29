@@ -2,6 +2,7 @@ import type { ReactNode } from 'react';
 import type { OpenRouterFavoriteModel } from '../modelCatalog';
 import type { ModelId, SettingsConfig } from '../types';
 import { AutoSettleIdleRow } from './AutoSettleIdleRow';
+import { RetiredModelNotice } from '../../shared/RetiredModelNotice';
 import { ClaudeCodeModelOptions } from './ClaudeCodeModelOptions';
 import { settingsPlaceLabel } from '@overdeck/contracts';
 import { settingsPlaceProps } from '../settingsPlace';
@@ -85,9 +86,10 @@ export function ConversationSettingsSection({
             onChange={(e) => handleCompactionModelChange(e.target.value as ModelId)}
             className="bg-background border border-border rounded-md px-2 py-1.5 text-xs text-foreground focus:ring-1 focus:ring-primary max-w-[200px]"
           >
-            <ClaudeCodeModelOptions openRouterFavoriteModels={openRouterFavoriteModels} />
+            <ClaudeCodeModelOptions openRouterFavoriteModels={openRouterFavoriteModels} value={formData.conversations?.compaction_model} />
           </select>
         </div>
+        <RetiredModelNotice className="px-4 pb-2" modelId={formData.conversations?.compaction_model} onUse={(modelId) => handleCompactionModelChange(modelId as ModelId)} />
 
         <div className="flex items-center justify-between gap-4 px-4 py-3 rounded-lg hover:bg-muted/30 transition-colors">
           <div className="min-w-0">
@@ -99,9 +101,10 @@ export function ConversationSettingsSection({
             onChange={(e) => handleTitleModelChange(e.target.value as ModelId)}
             className="bg-background border border-border rounded-md px-2 py-1.5 text-xs text-foreground focus:ring-1 focus:ring-primary max-w-[200px]"
           >
-            <ClaudeCodeModelOptions openRouterFavoriteModels={openRouterFavoriteModels} />
+            <ClaudeCodeModelOptions openRouterFavoriteModels={openRouterFavoriteModels} value={formData.conversations?.title_model} />
           </select>
         </div>
+        <RetiredModelNotice className="px-4 pb-2" modelId={formData.conversations?.title_model} onUse={(modelId) => handleTitleModelChange(modelId as ModelId)} />
 
         <div className="flex items-center justify-between gap-4 px-4 py-3 rounded-lg hover:bg-muted/30 transition-colors">
           <div className="min-w-0">
@@ -116,9 +119,10 @@ export function ConversationSettingsSection({
             className="bg-background border border-border rounded-md px-2 py-1.5 text-xs text-foreground focus:ring-1 focus:ring-primary max-w-[200px]"
           >
             <option value="">Source conversation's model</option>
-            <ClaudeCodeModelOptions openRouterFavoriteModels={openRouterFavoriteModels} />
+            <ClaudeCodeModelOptions openRouterFavoriteModels={openRouterFavoriteModels} value={formData.conversations?.handoff_author_model} />
           </select>
         </div>
+        <RetiredModelNotice className="px-4 pb-2" modelId={formData.conversations?.handoff_author_model} onUse={(modelId) => handleHandoffAuthorModelChange(modelId as ModelId)} />
 
         <div className="flex items-center justify-between gap-4 px-4 py-3 rounded-lg hover:bg-muted/30 transition-colors">
           <div className="min-w-0">

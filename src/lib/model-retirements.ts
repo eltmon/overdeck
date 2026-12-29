@@ -34,6 +34,11 @@ export function launchModelId(model: string): string {
   return Object.hasOwn(RETIRED_MODELS, model) ? MODEL_DEPRECATIONS[model] ?? model : model;
 }
 
+/** The id a setting or a draft runs on: every deprecated id resolves here, retired or not. */
+export function settingModelId(model: string): string {
+  return Object.hasOwn(MODEL_DEPRECATIONS, model) ? MODEL_DEPRECATIONS[model]! : model;
+}
+
 /**
  * The id to store when `requested` arrives for a row that holds `stored`: a newly
  * named retired id becomes its successor, and the stored id stays as it is.
