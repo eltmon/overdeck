@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-7868",
   "created": "2026-12-29T00:32:52.037Z",
-  "updated": "2026-12-29T00:45:41.229Z",
+  "updated": "2026-12-29T00:45:41.943Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -126,6 +126,11 @@
     "descriptions-without-issue-numbers.ac3": {
       "status": "completed",
       "doneAt": "2026-12-29T00:45:41.228Z"
+    },
+    "docs-and-pictures": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-7868",
+      "claimedAt": "2026-12-29T00:45:41.942Z"
     }
   }
 }
