@@ -4,17 +4,17 @@
     "created": "2026-12-28T19:19:11Z",
     "author": "overdeck/0.0.0",
     "description": "Plan for PAN-7835: Experimental: talk with your agent by voice, with Haru (Linux, Mac, Windows)",
-    "updated": "2026-12-28T19:19:22.310Z"
+    "updated": "2026-12-28T19:20:00.311Z"
   },
   "plan": {
     "id": "pan-7835",
     "title": "Experimental: talk with your agent by voice, with Haru (Linux, Mac, Windows)",
-    "status": "proposed",
+    "status": "running",
     "uid": "eb2707a5-a732-4a5f-b6af-a3368216458b",
     "author": "agent:claude-opus-5-6",
-    "sequence": 2,
+    "sequence": 5,
     "created": "2026-12-28T19:19:11Z",
-    "updated": "2026-12-28T19:19:22.310Z",
+    "updated": "2026-12-28T19:20:00.311Z",
     "references": [
       {
         "uri": "https://github.com/eltmon/overdeck/issues/7835",
@@ -525,5 +525,5 @@
       "promotionIntent": "automatic"
     }
   },
-  "status": "proposed"
+  "status": "active"
 }
