@@ -4,17 +4,17 @@
     "created": "2026-12-29T05:32:00Z",
     "author": "overdeck/0.0.0",
     "description": "Plan for PAN-7920: Main red: the Backlog page test \"reads each source once\" sometimes sees two reads of the sequence",
-    "updated": "2026-12-29T05:31:57.072Z"
+    "updated": "2026-12-29T05:32:15.528Z"
   },
   "plan": {
     "id": "pan-7920",
     "title": "Main red: the Backlog page test \"reads each source once\" sometimes sees two reads of the sequence",
-    "status": "proposed",
+    "status": "running",
     "uid": "6291cbad-4ca3-42a0-92e9-89af81d5da67",
     "author": "agent:claude-opus-5-6",
-    "sequence": 2,
+    "sequence": 5,
     "created": "2026-12-29T05:32:00Z",
-    "updated": "2026-12-29T05:31:57.072Z",
+    "updated": "2026-12-29T05:32:15.528Z",
     "references": [
       {
         "uri": "https://github.com/eltmon/overdeck/issues/7920",
@@ -213,5 +213,5 @@
     ],
     "edges": []
   },
-  "status": "proposed"
+  "status": "active"
 }
