@@ -1,0 +1,108 @@
+/**
+ * Phone tokens (PAN-7942): the semantic aliases that `/m` and the phone app's shell read.
+ *
+ * Every color, font and radius here comes from a shared theme token, so a new theme in
+ * index.css or themes/*.css needs no line in this file. `[data-theme]` is in the selector
+ * because var() resolves where a property is declared: a theme preview inside the page
+ * must get aliases of its own theme.
+ *
+ * tailwind.config.js maps `touch` and `phone-*` to these names, with the desktop's value as
+ * the fallback, because the desktop shows a few phone components without this sheet.
+ */
+:root,
+[data-theme] {
+  /* px, not rem: large text must not also double the empty space around it. */
+  --phone-target: 48px;
+
+  /* Filled action. 7% black takes white on the dark Ledger and Broadsheet blue over 4.5 to 1. */
+  --phone-action: color-mix(in srgb, var(--primary), black 7%);
+  --phone-action-pressed: color-mix(in srgb, var(--primary), black 16%);
+  --phone-action-ink: var(--primary-foreground);
+
+  /* Text. The plain signal colors are fills; their -foreground tokens are the readable shades. The
+     share of --foreground keeps small text over 4.5 to 1 on a pressed row and on Broadsheet's corner wash. */
+  --phone-danger: var(--destructive-foreground);
+  --phone-quiet: color-mix(in srgb, var(--muted-foreground), var(--foreground) 35%);
+  --phone-warning-ink: color-mix(in srgb, var(--warning-foreground), var(--foreground) 30%);
+
+  /* Status: a machine works, a person must act, broken, finished. */
+  --phone-running: var(--state-live);
+  --phone-running-ink: color-mix(in srgb, var(--state-live-foreground), var(--foreground) 30%);
+  --phone-waiting: var(--state-needs-you);
+  --phone-waiting-ink: color-mix(in srgb, var(--state-needs-you-foreground), var(--foreground) 30%);
+  --phone-failed: var(--state-stuck);
+  --phone-failed-ink: color-mix(in srgb, var(--state-stuck-foreground), var(--foreground) 30%);
+  --phone-completed: var(--state-done);
+  --phone-completed-ink: color-mix(in srgb, var(--state-done-foreground), var(--foreground) 30%);
+
+  /* Type sizes in rem, so they follow the reader's text size. The tab bar holds six labels in one
+     line and the header the logo beside its buttons, so these two stop growing at the screen's width. */
+  --phone-text-title: 0.9375rem;
+  --phone-text-body: 0.875rem;
+  --phone-text-badge: 0.6875rem;
+  --phone-text-tab: min(0.6875rem, 3.1vw);
+  --phone-text-wordmark: min(1.125rem, 7vw);
+}
+
+/* The root of a phone screen, and of a sheet that renders into document.body. */
+.phone-surface {
+  --muted-foreground: var(--phone-quiet);
+  --warning-foreground: var(--phone-warning-ink);
+  --state-live-foreground: var(--phone-running-ink);
+  --state-needs-you-foreground: var(--phone-waiting-ink);
+  --state-stuck-foreground: var(--phone-failed-ink);
+  --state-done-foreground: var(--phone-completed-ink);
+  font-family: var(--font-sans);
+  font-size: var(--phone-text-body);
+}
+
+/* Shared dashboard controls keep their classes; on the phone they get the readable pair. */
+.phone-surface .bg-primary.text-primary-foreground {
+  background-color: var(--phone-action);
+  color: var(--phone-action-ink);
+}
+.phone-surface .bg-primary.text-primary-foreground:active {
+  background-color: var(--phone-action-pressed);
+}
+/* A tap leaves :hover on, and hover:opacity-90 would keep the label faded. */
+.phone-surface .bg-primary.text-primary-foreground:hover:not(:disabled) {
+  opacity: 1;
+}
+.phone-surface .text-destructive {
+  color: var(--phone-danger);
+}
+
+.phone-surface :is(a, button, input, select, textarea):focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: 2px;
+}
+/* A full-width row touches the edges of its scroller, which would cut an outer ring. */
+.phone-surface .phone-row:focus-visible {
+  outline-offset: -2px;
+}
+
+/* A column that scrolls: a child with a minimum height would else shrink to it and spill its text. */
+.phone-scroll-column > * {
+  flex-shrink: 0;
+}
+
+.phone-dot {
+  flex: none;
+  width: 0.5rem;
+  height: 0.5rem;
+  border-radius: 50%;
+}
+
+.phone-status {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.375rem;
+}
+.phone-status[data-status='running'] { color: var(--phone-running-ink); }
+.phone-status[data-status='waiting'] { color: var(--phone-waiting-ink); }
+.phone-status[data-status='failed'] { color: var(--phone-failed-ink); }
+.phone-status[data-status='completed'] { color: var(--phone-completed-ink); }
+.phone-status[data-status='running'] > .phone-dot { background-color: var(--phone-running); }
+.phone-status[data-status='waiting'] > .phone-dot { background-color: var(--phone-waiting); }
+.phone-status[data-status='failed'] > .phone-dot { background-color: var(--phone-failed); }
+.phone-status[data-status='completed'] > .phone-dot { background-color: var(--phone-completed); }

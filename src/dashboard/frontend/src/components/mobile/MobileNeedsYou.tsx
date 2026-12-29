@@ -97,7 +97,7 @@ function ReadOnlyAction({ decision }: { decision: Decision }) {
         <button
           type="button"
           onClick={() => openConversation(decision.id)}
-          className="min-h-11 min-w-11 rounded-sm border border-border px-4 text-sm font-medium text-foreground"
+          className="min-h-touch min-w-touch rounded-sm border border-border px-4 text-sm font-medium text-foreground"
         >
           Open
         </button>
@@ -236,7 +236,7 @@ export function MobileNeedsYou({ subjectId }: { subjectId: string | null }) {
               {decision.blocking ? (
                 <>
                   {/* PAN-5208 D-16: the row's one colored signal. */}
-                  <span aria-hidden="true" className="h-1.5 w-1.5 shrink-0 rounded-full bg-state-needs-you" />
+                  <span aria-hidden="true" className="phone-dot bg-state-needs-you" />
                   <span className="sr-only">Blocking</span>
                 </>
               ) : null}

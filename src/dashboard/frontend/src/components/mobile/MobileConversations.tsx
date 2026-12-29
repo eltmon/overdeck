@@ -121,13 +121,13 @@ function ConversationListView({ onOpen }: { onOpen: (id: string) => void }) {
         const listId = `mobile-conversation-group-${group.key}`;
         return (
           <section key={group.key}>
-            <div className="flex min-h-11 items-center gap-2 px-4">
+            <div className="flex min-h-touch items-center gap-2 px-4">
               <button
                 type="button"
                 aria-expanded={isOpen}
                 aria-controls={listId}
                 onClick={() => toggle(group.key)}
-                className="flex min-h-11 flex-1 items-center gap-2 text-left"
+                className="flex min-h-touch flex-1 items-center gap-2 text-left"
               >
                 <ChevronRight
                   aria-hidden
@@ -143,14 +143,14 @@ function ConversationListView({ onOpen }: { onOpen: (id: string) => void }) {
                   aria-label={`New conversation in ${group.label}`}
                   disabled={pendingKey === group.key}
                   onClick={() => handleCreate(group.key)}
-                  className="-mr-2 flex min-h-11 min-w-11 items-center justify-center text-foreground disabled:opacity-50"
+                  className="-mr-2 flex min-h-touch min-w-touch items-center justify-center text-foreground disabled:opacity-50"
                 >
                   <Plus className="h-5 w-5" aria-hidden />
                 </button>
               ) : null}
             </div>
             {failed?.key === group.key ? (
-              <p role="alert" className="px-4 pb-2 text-xs text-destructive">Couldn’t start a conversation: {failed.message}</p>
+              <p role="alert" className="px-4 pb-2 text-xs text-phone-danger">Couldn’t start a conversation: {failed.message}</p>
             ) : null}
             {isOpen ? (
               group.rows.length === 0 ? (
@@ -198,8 +198,8 @@ function ConversationView({ conversationId, onBack }: { conversationId: string; 
 
   return (
     <div className="flex h-full flex-col bg-background">
-      <header className="chrome-control flex min-h-11 items-center gap-2 border-b border-chrome-border bg-chrome px-2 pt-[env(safe-area-inset-top)]">
-        <button type="button" onClick={onBack} className="min-h-11 min-w-11 px-2 text-sm font-medium text-foreground">
+      <header className="chrome-control flex min-h-touch items-center gap-2 border-b border-chrome-border bg-chrome px-2 pt-[env(safe-area-inset-top)]">
+        <button type="button" onClick={onBack} className="min-h-touch min-w-touch px-2 text-sm font-medium text-foreground">
           Back
         </button>
         <h2 className="min-w-0 truncate text-sm font-medium text-foreground">

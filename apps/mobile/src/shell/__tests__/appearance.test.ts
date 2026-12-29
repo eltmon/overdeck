@@ -1,5 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
+import { useTheme } from '../../../../../src/dashboard/frontend/src/hooks/useTheme';
+
 import {
   APPEARANCE_KEY,
   installAppearance,
@@ -132,5 +134,30 @@ describe('installAppearance', () => {
     writeAppearance('dark');
 
     expect(deps.setTheme).not.toHaveBeenCalled();
+  });
+
+  it('PAN-7942: dark to light with the keyboard open changes the page, the status bar and the native bars, and a relaunch keeps it', () => {
+    const html = document.documentElement;
+    const input = document.body.appendChild(document.createElement('input'));
+    input.focus();
+    writeAppearance('dark');
+    const { deps } = fakeDeps(true);
+    deps.setTheme = (theme) => useTheme.getState().setTheme(theme);
+    const uninstall = installAppearance(deps);
+    expect(html.classList.contains('dark')).toBe(true);
+
+    writeAppearance('light');
+
+    // The class on <html> is the one switch for the shell and for the shared /m screen inside it.
+    expect(html.classList.contains('dark')).toBe(false);
+    expect(deps.setStatusBar).toHaveBeenLastCalledWith('light');
+    expect(deps.setNative).toHaveBeenLastCalledWith('light');
+    expect(document.activeElement).toBe(input);
+
+    uninstall();
+    html.classList.add('dark');
+    installAppearance(deps)();
+    expect(html.classList.contains('dark')).toBe(false);
+    input.remove();
   });
 });

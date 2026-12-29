@@ -108,6 +108,17 @@ export default {
         'chrome-phone': 'var(--chrome-phone)',
         nav: 'var(--nav)',
         activity: 'var(--activity)',
+        // PAN-7942 — phone aliases (components/mobile/phoneTokens.css). The fallback is the
+        // desktop's token: the desktop shows a few phone components without that sheet.
+        'phone-action': 'var(--phone-action, var(--primary))',
+        'phone-action-pressed': 'var(--phone-action-pressed, var(--primary))',
+        'phone-action-ink': 'var(--phone-action-ink, var(--primary-foreground))',
+        'phone-danger': 'var(--phone-danger, var(--destructive-foreground))',
+        'overlay-scrim': 'var(--overlay-scrim)',
+      },
+      spacing: {
+        // PAN-7942 — the smallest tap target: 48 px on the phone, 44 px where the desktop reuses a phone component.
+        touch: 'var(--phone-target, 2.75rem)',
       },
       fontFamily: {
         display: ['var(--font-display)', 'system-ui', 'sans-serif'],

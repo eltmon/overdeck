@@ -73,7 +73,7 @@ export function MobileBrowserDownloads({ tabId, items }: { tabId: string; items:
         <span className="block text-xs text-muted-foreground">{error ?? latest.error ?? STATE_TEXT[latest.state]}</span>
       </span>
       {latest.state === 'completed' && (
-        <button type="button" disabled={busy} onClick={share} className="min-h-11 shrink-0 rounded-md border border-border px-3 text-sm font-medium text-foreground">
+        <button type="button" disabled={busy} onClick={share} className="min-h-touch shrink-0 rounded-md border border-border px-3 text-sm font-medium text-foreground">
           Share
         </button>
       )}

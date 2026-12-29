@@ -15,7 +15,7 @@
  *   the player's theme differs: the `/m` shell writes `--app-height` to `<html
  *   style>` on every visual-viewport resize, and a rotation must not reset the
  *   user's zoom.
- * - The control bar's buttons get 44 px tap targets from the host's arbitrary
+ * - The control bar's buttons get `touch` tap targets from the host's arbitrary
  *   variants, scoped to `.tl-controls` so the rail's milestone ticks keep their
  *   size (D10, D11).
  */
@@ -170,8 +170,8 @@ export default function MobileTimelapseScreen({
 
   return (
     <div data-component="mobile-timelapse" className="flex h-full min-w-0 flex-col bg-background pb-[env(safe-area-inset-bottom)]">
-      <div className="flex min-h-11 shrink-0 items-center gap-3 border-b border-border pt-[env(safe-area-inset-top)]">
-        <button type="button" onClick={onBack} className="min-h-11 min-w-11 text-sm text-foreground">
+      <div className="flex min-h-touch shrink-0 items-center gap-3 border-b border-border pt-[env(safe-area-inset-top)]">
+        <button type="button" onClick={onBack} className="min-h-touch min-w-touch text-sm text-foreground">
           Back
         </button>
         <h1 className="min-w-0 truncate text-sm font-medium text-foreground">{screenTitle(target, issueId)}</h1>
@@ -183,7 +183,7 @@ export default function MobileTimelapseScreen({
             aria-label="Color by"
             value={colorBy}
             onChange={(event) => chooseColorBy(event.target.value as ColorByKey)}
-            className="min-h-11 bg-transparent text-sm text-foreground"
+            className="min-h-touch bg-transparent text-sm text-foreground"
           >
             {COLOR_BY_OPTIONS.map((option) => (
               <option key={option.key} value={option.key}>
@@ -197,7 +197,7 @@ export default function MobileTimelapseScreen({
         <div
           ref={hostRef}
           data-testid="mobile-timelapse-host"
-          className="absolute inset-0 [&_.tl-controls_button]:min-h-11 [&_.tl-controls_button]:min-w-11"
+          className="absolute inset-0 [&_.tl-controls_button]:min-h-touch [&_.tl-controls_button]:min-w-touch"
         />
         {status ? (
           <div className="absolute inset-0 flex flex-col items-center justify-center gap-3 bg-background px-6 text-center">
@@ -206,7 +206,7 @@ export default function MobileTimelapseScreen({
               <button
                 type="button"
                 onClick={() => void query.refetch()}
-                className="min-h-11 min-w-11 border border-border px-4 text-sm text-foreground"
+                className="min-h-touch min-w-touch border border-border px-4 text-sm text-foreground"
               >
                 Retry
               </button>

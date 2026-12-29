@@ -48,7 +48,7 @@ export function MobileBrowserTabs({ owner, onOpen, onNewTab }: MobileBrowserTabs
     <button
       type="button"
       onClick={onNewTab}
-      className="flex min-h-11 items-center gap-1.5 rounded-md border border-border px-3 text-sm font-medium text-foreground active:bg-muted"
+      className="flex min-h-touch items-center gap-1.5 rounded-md border border-border px-3 text-sm font-medium text-foreground active:bg-muted"
     >
       <Plus className="h-4 w-4" aria-hidden />
       New tab
@@ -101,7 +101,7 @@ export function MobileBrowserTabs({ owner, onOpen, onNewTab }: MobileBrowserTabs
           </section>
         );
       })}
-      {close.isError && <p className="px-4 pt-2 text-xs text-destructive">{close.error.message}</p>}
+      {close.isError && <p className="px-4 pt-2 text-xs text-phone-danger">{close.error.message}</p>}
     </div>
   );
 }
@@ -163,7 +163,7 @@ function TabRow({ tab, onOpen, onClose, closing }: { tab: BrowserTabSnapshot; on
       </button>
       {actions && (
         <div className="flex justify-end gap-2 px-4 pb-3" role="group" aria-label={`Actions for ${tabTitle(tab)}`}>
-          <button type="button" onClick={() => setActions(false)} className="min-h-11 rounded-md px-3 text-sm text-muted-foreground active:bg-muted">
+          <button type="button" onClick={() => setActions(false)} className="min-h-touch rounded-md px-3 text-sm text-muted-foreground active:bg-muted">
             Cancel
           </button>
           <button
@@ -173,7 +173,7 @@ function TabRow({ tab, onOpen, onClose, closing }: { tab: BrowserTabSnapshot; on
               setActions(false);
               onClose(tab.tabId);
             }}
-            className="min-h-11 rounded-md border border-border px-3 text-sm font-medium text-destructive active:bg-muted"
+            className="min-h-touch rounded-md border border-border px-3 text-sm font-medium text-phone-danger active:bg-muted"
           >
             Close tab
           </button>

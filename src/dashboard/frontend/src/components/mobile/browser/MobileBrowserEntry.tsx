@@ -33,7 +33,7 @@ export function ConversationBrowserButton({ name }: { name: string }) {
       type="button"
       aria-label={count > 0 ? `Browser, ${count} ${count === 1 ? 'tab' : 'tabs'}` : 'Browser'}
       onClick={() => openOwnerTabs(owner)}
-      className="flex min-h-11 min-w-11 shrink-0 items-center justify-center gap-1 px-2 text-foreground active:bg-muted"
+      className="flex min-h-touch min-w-touch shrink-0 items-center justify-center gap-1 px-2 text-foreground active:bg-muted"
     >
       <Globe className="h-5 w-5" aria-hidden />
       {count > 0 && <span className="font-mono-ui text-xs tabular-nums">{count}</span>}

@@ -88,13 +88,13 @@ export function SettingsScreen({
     <section data-component="settings-screen" className="flex min-h-0 flex-1 flex-col">
       <MobileScreenHeader
         leading={
-          <button type="button" onClick={onBack} className="-ml-1 min-h-11 pr-1 text-sm text-foreground">
+          <button type="button" onClick={onBack} className="-ml-1 min-h-touch pr-1 text-sm text-foreground">
             ‹ Machines
           </button>
         }
         title="Settings"
       />
-      <div className="flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto px-4 pb-[env(safe-area-inset-bottom)] pt-4">
+      <div className="phone-scroll-column flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto px-4 pb-[env(safe-area-inset-bottom)] pt-4">
         <AppearanceChoice
           value={appearance}
           onChange={onAppearanceChange}
@@ -113,7 +113,7 @@ export function SettingsScreen({
               role="switch"
               aria-checked={notifications.enabled}
               onClick={() => notifications.onChange(!notifications.enabled)}
-              className="flex min-h-11 items-center justify-between gap-3 border-b border-border text-sm text-foreground"
+              className="flex min-h-touch items-center justify-between gap-3 border-b border-border text-sm text-foreground"
             >
               <span>Notifications</span>
               <span className="text-muted-foreground">{notifications.enabled ? 'On' : 'Off'}</span>
@@ -129,9 +129,9 @@ export function SettingsScreen({
           {machines.length === 0 ? <p className="text-sm text-muted-foreground">No paired machines.</p> : null}
           <ul className="flex flex-col">
             {machines.map((machine) => (
-              <li key={machine.environmentId} className="flex min-h-11 items-center justify-between gap-3 border-b border-border">
+              <li key={machine.environmentId} className="flex min-h-touch items-center justify-between gap-3 border-b border-border">
                 <span className="truncate text-sm text-foreground">{machine.label}</span>
-                <button type="button" onClick={() => onForget(machine.environmentId)} className="min-h-11 px-2 text-sm text-foreground">
+                <button type="button" onClick={() => onForget(machine.environmentId)} className="min-h-touch px-2 text-sm text-foreground">
                   Forget
                 </button>
               </li>
@@ -149,7 +149,7 @@ export function SettingsScreen({
             type="button"
             aria-label="Open the changelog"
             onClick={() => void Browser.open({ url: CHANGELOG_URL })}
-            className="min-h-11 px-2 text-sm text-foreground"
+            className="min-h-touch px-2 text-sm text-foreground"
           >
             Changelog
           </button>
@@ -161,7 +161,7 @@ export function SettingsScreen({
             setSigningOut(true);
             void onSignOut().finally(() => setSigningOut(false));
           }}
-          className="min-h-11 w-full rounded-sm border border-border px-3 text-sm font-medium text-destructive disabled:opacity-50"
+          className="min-h-touch w-full rounded-sm border border-border px-3 text-sm font-medium text-phone-danger disabled:opacity-50"
         >
           {signingOut ? 'Signing out…' : 'Sign out'}
         </button>
@@ -170,7 +170,7 @@ export function SettingsScreen({
             <button
               type="button"
               onClick={() => onDeleteAccount()}
-              className="min-h-11 w-full rounded-sm border border-border px-3 text-sm font-medium text-destructive"
+              className="min-h-touch w-full rounded-sm border border-border px-3 text-sm font-medium text-phone-danger"
             >
               Delete account
             </button>
@@ -204,7 +204,7 @@ function NotificationPrefsSection({ notifications }: { notifications: Notificati
         aria-checked={paused}
         aria-label="Pause notifications"
         onClick={() => (paused ? notifications.onResume() : notifications.onPause('indefinite'))}
-        className="flex min-h-11 items-center justify-between gap-3 border-b border-border text-sm text-foreground"
+        className="flex min-h-touch items-center justify-between gap-3 border-b border-border text-sm text-foreground"
       >
         <span>Pause notifications</span>
         <span className="text-muted-foreground">{paused ? 'On' : 'Off'}</span>
@@ -220,14 +220,14 @@ function NotificationPrefsSection({ notifications }: { notifications: Notificati
           <button
             type="button"
             onClick={() => notifications.onPause('hour')}
-            className="min-h-11 flex-1 rounded-sm border border-border text-sm text-foreground"
+            className="min-h-touch flex-1 rounded-sm border border-border text-sm text-foreground"
           >
             Pause for 1 hour
           </button>
           <button
             type="button"
             onClick={() => notifications.onPause('morning')}
-            className="min-h-11 flex-1 rounded-sm border border-border text-sm text-foreground"
+            className="min-h-touch flex-1 rounded-sm border border-border text-sm text-foreground"
           >
             Pause until tomorrow 8:00
           </button>
@@ -245,7 +245,7 @@ function NotificationPrefsSection({ notifications }: { notifications: Notificati
                 aria-checked={on}
                 aria-label={CATEGORY_LABEL[category]}
                 onClick={() => notifications.onToggleCategory(category, !on)}
-                className="flex min-h-11 w-full items-center justify-between gap-3 text-sm text-foreground"
+                className="flex min-h-touch w-full items-center justify-between gap-3 text-sm text-foreground"
               >
                 <span>{CATEGORY_LABEL[category]}</span>
                 <span className="text-muted-foreground">{on ? 'On' : 'Off'}</span>
@@ -277,7 +277,7 @@ function NotificationPrefsSection({ notifications }: { notifications: Notificati
 function LiveActivityRow({ setting }: { setting: LiveActivitySetting }) {
   return (
     <div data-component="live-activity-setting" className="flex flex-col gap-2">
-      <div className="flex min-h-11 items-center justify-between gap-3">
+      <div className="flex min-h-touch items-center justify-between gap-3">
         <h3 id="live-activity-label" className="text-sm font-medium text-foreground">
           Live Activity
         </h3>
@@ -288,7 +288,7 @@ function LiveActivityRow({ setting }: { setting: LiveActivitySetting }) {
             aria-checked={setting.enabled}
             aria-labelledby="live-activity-label"
             onClick={() => setting.onChange(!setting.enabled)}
-            className="min-h-11 min-w-14 rounded-sm border border-border px-2 text-sm text-foreground"
+            className="min-h-touch min-w-14 rounded-sm border border-border px-2 text-sm text-foreground"
           >
             {setting.enabled ? 'On' : 'Off'}
           </button>

@@ -2,9 +2,9 @@
  * Shared brand pieces for the phone screens (PAN-5208): the `/m` web shell and the phone app's
  * shell screens import these so both surfaces speak one visual language.
  *
- * Token classes only, so the pieces render under every theme scope (Broadsheet and Ledger, light
- * and dark). The one exception is `MARK_CLASSES`: the control-ring mark's own brand colors from
- * `logo/overdeck-dark.svg` / `logo/overdeck-light.svg`, which live only here.
+ * Token classes only, so the pieces render under every theme, light and dark. The control-ring mark
+ * and the wordmark take the header's lockup tokens, and the action and text colors where a header
+ * sets none (PAN-7942).
  *
  * `lucide-react` resolves only from `src/dashboard/frontend/node_modules`, so files under
  * `apps/mobile/src` import their icons from this module, never from `lucide-react` directly.
@@ -12,18 +12,19 @@
 import type { ReactNode } from 'react';
 
 import { OverdeckMark } from '../OverdeckMark';
+import './phoneTokens.css';
 
 export { Plus as PlusIcon, Settings as SettingsIcon } from 'lucide-react';
 
 /**
- * The control-ring mark's brand colors, light then dark (PAN-5208 D-13). Inside a header, a theme
- * may replace them through `--lockup-mark` and `--lockup-ink`, which `.chrome-control` sets (PAN-7134).
+ * The control-ring mark's colors. `.chrome-control` sets `--lockup-mark` and `--lockup-ink` inside a
+ * header (PAN-7134). The satellite is a lighter tone of the ring unless the theme names one color.
  */
 export const MARK_CLASSES = {
-  ring: 'stroke-[color:var(--lockup-mark,#4f46e5)] dark:stroke-[color:var(--lockup-mark,#6366f1)]',
-  hub: 'fill-[var(--lockup-mark,#4f46e5)] dark:fill-[var(--lockup-mark,#6366f1)]',
-  satellite: 'fill-[var(--lockup-mark,#818cf8)] dark:fill-[var(--lockup-mark,#a5b4fc)]',
-  wordmark: 'text-[color:var(--lockup-ink,#2d2d2d)] dark:text-[color:var(--lockup-ink,#f5f0ea)]',
+  ring: 'stroke-[color:var(--lockup-mark,var(--primary))]',
+  hub: 'fill-[var(--lockup-mark,var(--primary))]',
+  satellite: 'fill-[var(--lockup-mark,color-mix(in_srgb,var(--primary),white_45%))]',
+  wordmark: 'text-[color:var(--lockup-ink,var(--foreground))]',
 } as const;
 
 /** The settled mark plus the "Overdeck" wordmark, sized by the height in `className` (for example `h-6`). */
@@ -35,7 +36,7 @@ export function OverdeckLockup({ className = '' }: { className?: string }) {
         <circle cx="20" cy="20" r="4.5" className={MARK_CLASSES.hub} />
         <circle cx="30.8" cy="13.2" r="3.4" className={MARK_CLASSES.satellite} />
       </svg>
-      <span className={`font-display text-lg font-[600] leading-none tracking-[0.02em] ${MARK_CLASSES.wordmark}`}>Overdeck</span>
+      <span className={`font-display text-[length:var(--phone-text-wordmark)] font-[600] leading-none tracking-[0.02em] ${MARK_CLASSES.wordmark}`}>Overdeck</span>
     </span>
   );
 }
@@ -67,18 +68,18 @@ export function MobileEmptyState({ title, detail }: { title: string; detail?: st
 }
 
 /** A tappable list row: title and secondary line on the left, age on the right. */
-export const MOBILE_ROW_CLASS = 'flex min-h-14 w-full items-start justify-between gap-3 px-4 py-3 text-left active:bg-muted';
-export const MOBILE_ROW_TITLE_CLASS = 'block truncate text-[15px] font-medium text-foreground';
+export const MOBILE_ROW_CLASS = 'phone-row flex min-h-14 w-full items-start justify-between gap-3 px-4 py-3 text-left active:bg-muted';
+export const MOBILE_ROW_TITLE_CLASS = 'block truncate text-[length:var(--phone-text-title,0.9375rem)] font-medium text-foreground';
 export const MOBILE_ROW_META_CLASS = 'block text-xs text-muted-foreground';
 export const MOBILE_ROW_AGE_CLASS = 'shrink-0 text-xs tabular-nums text-muted-foreground';
 
 /** The phone screens' top bar, with the safe-area inset above it. It holds no menu, so it may carry `.chrome-control`. */
 export function MobileScreenHeader({ leading, title, trailing }: { leading?: ReactNode; title?: string; trailing?: ReactNode }) {
   return (
-    <header className="chrome-control flex min-h-12 shrink-0 items-center gap-3 border-b border-chrome-border bg-chrome-phone text-foreground px-4 pt-[env(safe-area-inset-top)]">
+    <header className="chrome-control flex min-h-touch shrink-0 items-center gap-[12px] border-b border-chrome-border bg-chrome-phone text-foreground px-[16px] pt-[env(safe-area-inset-top)]">
       {leading}
       {title ? <h1 className="text-base font-medium text-foreground">{title}</h1> : null}
-      {trailing ? <div className="ml-auto flex items-center gap-1">{trailing}</div> : null}
+      {trailing ? <div className="ml-auto flex min-w-0 items-center gap-1">{trailing}</div> : null}
     </header>
   );
 }

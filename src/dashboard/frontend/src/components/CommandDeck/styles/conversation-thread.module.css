@@ -217,24 +217,24 @@
 /* Phone: larger targets. */
 .phone {
   --py: 9px;
-  --lh: 20px;
-  --cy: 19px;
-  min-height: 44px;
-  font-size: 14px;
+  --lh: 1.25rem;
+  --cy: calc(var(--py) + var(--lh) / 2);
+  min-height: var(--phone-target, 48px);
+  font-size: 0.875rem;
   /* D-17: no menu button on the phone, so the right edge needs only 12 px. */
   padding-right: 12px;
 }
-.phone.phoneArchiveLine { --py: 12px; --cy: 22px; font-size: 13px; }
-/* A 44 px tap target that keeps the 14 px chevron column, so the spine stays put. */
-.phoneChevron { height: 44px; min-width: 44px; margin: calc((var(--lh) - 44px) / 2) -15px; }
-.phone .meta { --meta-lh: 18px; font-size: 12px; }
-.phone .note { line-height: 18px; font-size: 12px; }
+.phone.phoneArchiveLine { --py: 14px; font-size: 0.8125rem; }
+/* A tap target of full size that keeps the 14 px chevron column, so the spine stays put. */
+.phoneChevron { height: var(--phone-target, 48px); min-width: var(--phone-target, 48px); margin: calc((var(--lh) - var(--phone-target, 48px)) / 2) calc((14px - var(--phone-target, 48px)) / 2); }
+.phone .meta { --meta-lh: 1.125rem; font-size: 0.75rem; }
+.phone .note { line-height: 1.125rem; font-size: 0.75rem; }
 .phone .note > svg { margin-top: 4px; }
-.phone .role { font-size: 11.5px; }
-.phone .key { font-size: 13px; }
-.phone .summary { font-size: 12px; line-height: 20px; padding: 12px 0; margin: -12px 0; }
-.phone .badge { font-size: 10px; line-height: 16px; }
-.phone.child { --py: 8px; --cy: 18px; }
+.phone .role { font-size: 0.71875rem; }
+.phone .key { font-size: 0.8125rem; }
+.phone .summary { font-size: 0.75rem; line-height: 1.25rem; padding: 14px 0; margin: -14px 0; }
+.phone .badge { font-size: 0.625rem; line-height: 1rem; }
+.phone.child { --py: 8px; }
 /* The phone keeps its 12 px right padding on side branches too, so their meta line needs no margin. */
 .phone.branch .meta { margin-right: 0; }
 

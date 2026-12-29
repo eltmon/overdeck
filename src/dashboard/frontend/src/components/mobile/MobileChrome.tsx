@@ -1,6 +1,6 @@
 /**
  * The `/m` web shell's setup chrome (PAN-5208 WI-7, WI-8): the install prompt, the settings sheet
- * behind the header's gear, and the dismissible hints banner below the header. None of it renders in the
+ * behind the header's gear, and the dismissible hints banner at the top of the screen. None of it renders in the
  * phone app, where the native Settings screen owns these controls.
  *
  * `beforeinstallprompt` fires once, near page load, so `useInstallPrompt` lives in `MobileApp`
@@ -74,7 +74,7 @@ export function InstallAffordance({ prompt }: { prompt: InstallPrompt }) {
       <button
         type="button"
         onClick={prompt.install}
-        className="min-h-11 min-w-11 rounded-sm border border-border px-3 text-sm font-medium text-foreground"
+        className="min-h-touch min-w-touch rounded-sm border border-border px-3 text-sm font-medium text-foreground"
       >
         Install app
       </button>
@@ -140,23 +140,23 @@ export function MobileSettingsSheet({ open, onClose, prompt }: { open: boolean; 
 
   return (
     <>
-      <div data-component="mobile-settings-scrim" className="fixed inset-0 z-50 bg-black/50" onClick={onClose} />
+      <div data-component="mobile-settings-scrim" className="fixed inset-0 z-50 bg-overlay-scrim" onClick={onClose} />
       <div
         ref={dialogRef}
         role="dialog"
         aria-modal="true"
         aria-label="Settings"
         data-component="mobile-settings-sheet"
-        className="fixed inset-x-0 bottom-0 z-50 flex max-h-[85vh] flex-col gap-5 overflow-y-auto rounded-t-md border-t border-border bg-card px-4 pb-[calc(env(safe-area-inset-bottom)+1rem)] pt-2"
+        className="phone-scroll-column phone-surface fixed inset-x-0 bottom-0 z-50 flex max-h-[85vh] flex-col gap-5 overflow-y-auto rounded-t-md border-t border-border bg-card px-4 pb-[calc(env(safe-area-inset-bottom)+1rem)] pt-2"
       >
-        <div className="flex min-h-11 items-center justify-between">
+        <div className="flex min-h-touch items-center justify-between">
           <h2 className="text-base font-medium text-foreground">Settings</h2>
           <button
             ref={closeRef}
             type="button"
             aria-label="Close"
             onClick={onClose}
-            className="-mr-2 flex min-h-11 min-w-11 items-center justify-center text-muted-foreground"
+            className="-mr-2 flex min-h-touch min-w-touch items-center justify-center text-muted-foreground"
           >
             <X className="h-5 w-5" aria-hidden />
           </button>
@@ -172,7 +172,7 @@ export function MobileSettingsSheet({ open, onClose, prompt }: { open: boolean; 
         </div>
         <div className="flex flex-col items-start gap-2">
           <h3 className="text-sm font-medium text-foreground">Notifications</h3>
-          <TurnOnNotificationsButton />
+          <TurnOnNotificationsButton touch />
         </div>
         <VersionLine />
       </div>
@@ -196,7 +196,7 @@ function VersionLine() {
         target="_blank"
         rel="noreferrer"
         aria-label={`Version ${version}, open the changelog`}
-        className="flex min-h-11 min-w-11 items-center justify-end text-foreground underline"
+        className="flex min-h-touch min-w-touch items-center justify-end text-foreground underline"
       >
         Changelog
       </a>
@@ -230,7 +230,7 @@ function HideWhenSubscribed({ children }: { children: ReactNode }) {
 }
 
 /**
- * The install hint and the notifications control, below the `/m` header (PAN-5208 FR-5, D-8).
+ * The install hint and the notifications control, at the top of the `/m` screens (PAN-5208 FR-5, D-8).
  * Dismiss hides it for good in this browser; both controls stay in the settings sheet.
  */
 export function MobileHintsBanner({ prompt }: { prompt: InstallPrompt }) {
@@ -246,7 +246,7 @@ export function MobileHintsBanner({ prompt }: { prompt: InstallPrompt }) {
     >
       <div className="flex min-w-0 flex-1 flex-col items-start gap-2 py-1">
         <InstallAffordance prompt={prompt} />
-        <TurnOnNotificationsButton />
+        <TurnOnNotificationsButton touch />
       </div>
       <button
         type="button"
@@ -255,7 +255,7 @@ export function MobileHintsBanner({ prompt }: { prompt: InstallPrompt }) {
           writeHintsDismissed();
           setDismissed(true);
         }}
-        className="-mr-2 flex min-h-11 min-w-11 shrink-0 items-center justify-center text-muted-foreground"
+        className="-mr-2 flex min-h-touch min-w-touch shrink-0 items-center justify-center text-muted-foreground"
       >
         <X className="h-4 w-4" aria-hidden />
       </button>

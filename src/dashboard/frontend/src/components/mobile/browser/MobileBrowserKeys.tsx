@@ -46,7 +46,7 @@ function KeyButton({ name, pressed, onClick, children }: { name: string; pressed
       onPointerDown={(event) => event.preventDefault()}
       onMouseDown={(event) => event.preventDefault()}
       onClick={onClick}
-      className={`min-h-11 min-w-11 shrink-0 rounded-md px-2 font-mono-ui text-sm ${pressed ? 'bg-foreground text-background' : 'text-foreground active:bg-muted'}`}
+      className={`min-h-touch min-w-touch shrink-0 rounded-md px-2 font-mono-ui text-sm ${pressed ? 'bg-foreground text-background' : 'text-foreground active:bg-muted'}`}
     >
       {children}
     </button>

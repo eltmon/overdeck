@@ -38,7 +38,7 @@ export function issueNeedsOperator(derived?: DerivedIssueState | null, agent?: A
 
 export function NeedsYouMark() {
   return (
-    <span className="shrink-0 rounded-sm border px-1.5 py-0.5 text-[11px] font-medium badge-bg-warning badge-border-warning text-warning-foreground">
+    <span className="shrink-0 rounded-sm border px-1.5 py-0.5 text-[length:var(--phone-text-badge)] font-medium badge-bg-warning badge-border-warning text-warning-foreground">
       Needs you
     </span>
   );
@@ -92,7 +92,7 @@ export function MobilePipeline({ onOpen }: { onOpen: (issueId: string) => void }
                         <span className="font-mono">{issue.identifier}</span>
                         {issue.project ? ` · ${issue.project.name}` : ''}
                       </span>
-                      <span className="block line-clamp-2 break-words text-[15px] font-medium text-foreground">{issue.title}</span>
+                      <span className="block line-clamp-2 break-words text-[length:var(--phone-text-title,0.9375rem)] font-medium text-foreground">{issue.title}</span>
                       <IssueStateLine issueId={issue.identifier} className="mt-0.5 text-xs" />
                     </span>
                     {needsYou && <NeedsYouMark />}
