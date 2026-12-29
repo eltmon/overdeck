@@ -167,4 +167,87 @@ test.describe('PAN-7871 Analytics', () => {
       await closeContextQuietly(context);
     });
   }
+
+  test('a card opens its list, a bucket its rows, and closing the drawer returns to the row', async ({ browser }) => {
+    const { context, page } = await newPage(browser, 1440, 1200);
+    await installFixtures(page);
+    await page.goto(`${dashboard.baseUrl}${ANALYTICS}`);
+    const issues = page.getByTestId('analytics-top-issues');
+    await expect(issues.getByText('PAN-7682')).toBeVisible({ timeout: 30_000 });
+    await expect(page.getByRole('link', { name: /^Cost today/ })).toContainText('Since midnight');
+    await expect(page.getByRole('link', { name: /^Stuck agents/ })).toContainText('1');
+
+    // Enter opens the issue over Analytics; Escape gives the focus back to the row.
+    const row = issues.locator('[data-issue-id="PAN-6001"]');
+    await row.focus();
+    await page.keyboard.press('Enter');
+    await expect(page.getByTestId('issue-drawer')).toBeVisible({ timeout: 15_000 });
+    expect(new URL(page.url()).searchParams.get('issue')).toBe('PAN-6001');
+    await page.keyboard.press('Escape');
+    await expect(page.getByTestId('issue-drawer')).toHaveCount(0);
+    await expect(row).toBeFocused();
+
+    await issues.getByRole('link', { name: /Conversations without an issue/ }).click();
+    await expect(page.getByTestId('analytics-bucket').getByText(CONVERSATION.title)).toBeVisible();
+    await page.getByRole('link', { name: 'All spend today' }).click();
+    await expect(issues).toBeVisible();
+
+    const [tab] = await Promise.all([
+      context.waitForEvent('page'),
+      page.getByRole('link', { name: /^Live agents/ }).click({ modifiers: ['Control'] }),
+    ]);
+    expect(tab.url()).toContain('/agents?show=live');
+    expect(new URL(page.url()).pathname).toBe('/work/analytics');
+    await tab.close();
+
+    await page.getByRole('link', { name: /^Stuck agents/ }).click();
+    await expect(page.getByText('Only stuck agents.')).toBeVisible({ timeout: 15_000 });
+    await expect(page.locator('[data-component="agents-live-row"]')).toHaveCount(1);
+    await closeContextQuietly(context);
+  });
+
+  test('an ended planning agent opens its own session in the drawer', async ({ browser }) => {
+    const context = await browser.newContext({ viewport: { width: 1440, height: 1000 }, timezoneId: TIME_ZONE });
+    const page = await context.newPage();
+    // The live connection stays: only with a live snapshot does the drawer know that the agent has ended.
+    await installFixtures(page);
+    await page.route('**/api/issues/PAN-7682/conversations', (route) => route.fulfill({ json: { conversations: [] } }));
+    await page.route(/\/api\/agents\/planning-pan-7682\/conversation(\?.*)?$/, (route) => route.fulfill({
+      json: {
+        messages: [{ id: 'm1', role: 'user', text: 'Plan the change that restores the last tab', createdAt: DAY_START, sequence: 1 }],
+        workLog: [], streaming: false,
+      },
+    }));
+    await page.goto(`${dashboard.baseUrl}${ANALYTICS}`);
+    await page.getByTestId('analytics-top-agents').getByText('PAN-7682 · planning-pan-7682').click({ timeout: 30_000 });
+    const drawer = page.getByTestId('issue-drawer');
+    await expect(drawer.getByText('Plan the change that restores the last tab')).toBeVisible({ timeout: 30_000 });
+    expect(Object.fromEntries(new URL(page.url()).searchParams)).toMatchObject({ issue: 'PAN-7682', agent: 'planning-pan-7682', project: 'overdeck' });
+    await test.info().attach('ended-agent', { body: await page.screenshot(), contentType: 'image/png' });
+    await closeContextQuietly(context);
+  });
+
+  test('an archived conversation opens', async ({ browser }) => {
+    const { context, page } = await newPage(browser, 1440, 1000);
+    await installFixtures(page);
+    // It is in no list; the page asks for it by name.
+    await page.route(`**/api/conversations/${CONVERSATION.name}`, (route) => route.fulfill({
+      json: {
+        ...CONVERSATION, id: 412, tmuxSession: `conv-${CONVERSATION.name}`, status: 'ended', cwd: '/srv/overdeck', issueId: null,
+        projectKey: 'overdeck', createdAt: DAY_START, endedAt: DAY_START, archivedAt: DAY_START, lastAttachedAt: null, sessionAlive: false,
+        sessionFile: null, model: 'claude-opus-5', harness: 'claude-code',
+      },
+    }));
+    await page.route(`**/api/conversations/${CONVERSATION.name}/messages*`, (route) => route.fulfill({
+      json: {
+        messages: [{ id: 'm1', role: 'user', text: 'Which agents are slow?', createdAt: DAY_START, sequence: 1 }],
+        workLog: [], streaming: false,
+      },
+    }));
+    await page.goto(`${dashboard.baseUrl}${ANALYTICS}`);
+    await page.getByTestId('analytics-top-agents').getByRole('link', { name: new RegExp(CONVERSATION.title) }).click({ timeout: 30_000 });
+    await expect(page.getByText('Which agents are slow?').first()).toBeVisible({ timeout: 30_000 });
+    await test.info().attach('archived-conversation', { body: await page.screenshot(), contentType: 'image/png' });
+    await closeContextQuietly(context);
+  });
 });

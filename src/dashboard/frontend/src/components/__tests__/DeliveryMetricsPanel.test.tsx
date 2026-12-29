@@ -397,20 +397,17 @@ describe('DeliveryMetricsPanel: the age of the numbers (PAN-7371)', () => {
 });
 
 describe('MetricsPage with delivery metrics', () => {
-  it('keeps the existing cards and adds the delivery panel', async () => {
-    routes['/api/metrics/summary'] = () => json({
-      today: { totalCost: 1, agentCount: 2, activeCount: 1, stuckCount: 0, warningCount: 0 },
-      topSpenders: { agents: [], issues: [] },
-    });
-    routes['/api/metrics/costs'] = () => json({ dailyTotal: 1, topAgents: [], topIssues: [] });
+  it('shows the cards, the context by role and the delivery panel', async () => {
+    routes['/api/agent-directory'] = () => json({ generatedAt: 'x', windowHours: 0, scope: 'live', entries: [] });
+    routes['/api/metrics/costs'] = () => json({ dailyTotal: 1, dayStart: new Date(NOW).toISOString(), timeZone: 'UTC', topAgents: [], topIssues: [] });
     routes['/api/metrics/role-context'] = () => json({ generatedAt: 'x', roles: [], advisor: [] });
     routes['/api/projects/store/delivery-metrics'] = () => json(ready('store', STORE_ATTEMPTS));
     const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
     render(createElement(QueryClientProvider, { client }, createElement(MetricsPage, { project: 'store', query: '' })));
-    expect(screen.getByRole('heading', { name: 'Metrics Dashboard' })).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: 'Analytics' })).toBeInTheDocument();
     expect(await screen.findByTestId('delivery-metrics-totals')).toBeInTheDocument();
     expect(screen.getByText('No requests with a recorded context yet.')).toBeInTheDocument();
-    expect(screen.getByText('Historical Trends')).toBeInTheDocument();
+    expect(document.body.textContent).not.toMatch(/coming soon/i);
   });
 });
 

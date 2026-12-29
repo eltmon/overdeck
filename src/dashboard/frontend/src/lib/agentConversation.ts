@@ -61,6 +61,24 @@ export function roleOfAgentId(id: string): string | null {
   return 'work';
 }
 
+/** What an agent does, from its id alone: "Building", "Review (security)", "Planning". */
+export function agentWorkWords(id: string): string {
+  const slot = /-slot-(\d+)$/i.exec(id);
+  if (slot) return `Building, part ${slot[1]}`;
+  switch (roleOfAgentId(id)) {
+    case 'plan': return 'Planning';
+    case 'work': return 'Building';
+    case 'test': return 'Testing';
+    case 'worker': return `Worker ${/\d+$/.exec(id)![0]}`;
+    case 'strike': return 'Quick fix';
+    case 'review': {
+      const reviewer = /-review-([a-z]+)$/i.exec(id)?.[1]?.toLowerCase();
+      return reviewer && reviewer !== 'supervisor' ? `Review (${reviewer})` : 'Review';
+    }
+    default: return 'Agent';
+  }
+}
+
 /** A short human name for an agent: "Work agent", "Worker 2", "Security reviewer". */
 export function agentDisplayName(agent: SessionAgent): string {
   const slot = /^agent-[a-z]+-\d+-slot-(\d+)$/i.exec(agent.id);

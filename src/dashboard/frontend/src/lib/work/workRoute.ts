@@ -169,10 +169,25 @@ function readWorkRouteSnapshot(): string {
 
 /** Reads project and q from the URL; re-renders on popstate and WORK_ROUTE_EVENT (useSyncExternalStore over `pathname + search`). */
 export function useWorkRoute(): WorkRoute {
+  const params = new URLSearchParams(useWorkSearch());
+  return { project: params.get('project') || null, query: params.get('q') ?? '' };
+}
+
+/** The search part of the Work URL (`?project=…`, or empty); re-renders like `useWorkRoute`. */
+export function useWorkSearch(): string {
   const snapshot = useSyncExternalStore(subscribeWorkRoute, readWorkRouteSnapshot);
   const queryStart = snapshot.indexOf('?');
-  const params = new URLSearchParams(queryStart === -1 ? '' : snapshot.slice(queryStart));
-  return { project: params.get('project') || null, query: params.get('q') ?? '' };
+  return queryStart === -1 ? '' : snapshot.slice(queryStart);
+}
+
+/** The Analytics URL of `search` without its drawer, with the keys of `patch` set, or deleted when null (PAN-7871). */
+export function workHrefWith(search: string, patch: { spend?: string | null; issue?: string; tab?: string; agent?: string }): string {
+  const params = pickParams(search, ['project', 'q', 'spend']);
+  for (const [key, value] of Object.entries(patch)) {
+    if (value) params.set(key, value);
+    else params.delete(key);
+  }
+  return withQuery(workPath('analytics'), params);
 }
 
 /** D-4: the trimmed, lower-cased query is a substring of any field; an empty query matches everything. */
