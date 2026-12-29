@@ -241,7 +241,7 @@ export class ChatDelegation<A extends ChatAsk, R extends ChatThreadRecord> {
     if (hasWork(record)) return this.queueReply(ask);
     const chosen = this.chosenInWords(ask, record, projects);
     if (chosen !== null) return this.choose(ask, chosen.choiceId, chosen.projectKey);
-    if (tied && (request.kind === 'unresolved' || request.fromPlace)) {
+    if (tied && (request.kind === 'project' ? request.fromPlace : request.kind === 'unresolved')) {
       const passed = await this.passToTie(ask);
       if (passed !== null) return passed;
     }
