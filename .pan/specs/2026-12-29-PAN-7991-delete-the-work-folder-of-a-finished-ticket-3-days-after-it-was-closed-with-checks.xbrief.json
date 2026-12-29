@@ -4,17 +4,17 @@
     "created": "2026-12-29T16:49:12Z",
     "author": "overdeck/0.0.0",
     "description": "Plan for PAN-7991: Delete the work folder of a finished ticket 3 days after it was closed, with checks",
-    "updated": "2026-12-29T16:49:13.530Z"
+    "updated": "2026-12-29T16:49:44.000Z"
   },
   "plan": {
     "id": "pan-7991",
     "title": "Delete the work folder of a finished ticket 3 days after it was closed, with checks",
-    "status": "proposed",
+    "status": "running",
     "uid": "b9919dca-23f4-4ba2-9575-7884cd08e9c0",
     "author": "agent:claude-opus-5-6",
-    "sequence": 2,
+    "sequence": 5,
     "created": "2026-12-29T16:49:12Z",
-    "updated": "2026-12-29T16:49:13.530Z",
+    "updated": "2026-12-29T16:49:44.000Z",
     "references": [
       {
         "uri": "https://github.com/eltmon/overdeck/issues/7991",
@@ -884,5 +884,5 @@
       }
     ]
   },
-  "status": "proposed"
+  "status": "active"
 }
