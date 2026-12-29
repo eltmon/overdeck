@@ -1,9 +1,8 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent, type RefObject } from 'react'
-import { EDITORS, PanRpcError, WS_METHODS, type EditorId } from '@overdeck/contracts'
+import { PanRpcError, WS_METHODS } from '@overdeck/contracts'
 import { toast } from 'sonner'
 
 import { getTransport, type PanRpcProtocolClient } from '../../../lib/wsTransport'
-import { getPreferredEditor, setPreferredEditor } from '../../../editorPreferences'
 import { MarkdownTab } from '../../CommandDeck/ZoneCOverviewTabs/MarkdownTab'
 import { explorerLocationForPath, useRootContext } from '../../explorer/rootForConversation'
 import { useStageDeck } from '../StageDeckContext'
@@ -12,6 +11,7 @@ import { CiteSelectionLayer } from '../../chat/citations/CiteSelectionToolbar'
 import { fileSelectionResolver } from '../../chat/citations/resolveSelectionCitation'
 import { useFileCitationHighlight } from '../../chat/citations/citationHighlight'
 import { CitationTargetContext } from '../../../lib/composerCitations'
+import { FileOpenProblem } from '../../open/FileOpenProblem'
 import type { PaneWrapperProps } from '../types'
 import styles from '../stage.module.css'
 
@@ -132,28 +132,6 @@ export function EditorPane({ pane }: PaneWrapperProps) {
     [writable, dirty, saving, save],
   )
 
-  const openExternally = useCallback(() => {
-    if (!filePath) return
-    void getTransport()
-      .request((client) => (client as PanRpcProtocolClient)[WS_METHODS.getAvailableEditors]())
-      .then((result) => {
-        const availableEditors = (result as { editors: readonly EditorId[] }).editors
-        const preferred = getPreferredEditor()
-        const editor = preferred && availableEditors.includes(preferred)
-          ? preferred
-          : EDITORS.find((entry) => availableEditors.includes(entry.id))?.id
-        if (!editor) throw new Error('No available editors found.')
-        setPreferredEditor(editor)
-        return getTransport().request((client) =>
-          (client as PanRpcProtocolClient)[WS_METHODS.shellOpenInEditor]({ cwd: filePath, editor }),
-        )
-      })
-      .then(() => toast.success('Opened in editor'))
-      .catch((error: unknown) => {
-        toast.error(`Failed to open file: ${error instanceof Error ? error.message : String(error)}`)
-      })
-  }, [filePath])
-
   // PAN-5337: the Preview tab's document-relative links resolve against this.
   const rootContext = useRootContext()
   const docLocation = useMemo(
@@ -181,13 +159,7 @@ export function EditorPane({ pane }: PaneWrapperProps) {
   if (load.status === 'error') {
     return (
       <div className={styles.placeholder} data-testid="editor-pane-error">
-        <div className={styles.placeholderTitle}>Couldn’t open file</div>
-        <div className={styles.placeholderHint}>{load.message}</div>
-        {load.code === 'FILE_TOO_LARGE' && (
-          <button type="button" onClick={openExternally}>
-            Open externally
-          </button>
-        )}
+        <FileOpenProblem path={filePath} message={load.message} code={load.code} />
       </div>
     )
   }
@@ -268,7 +240,8 @@ function EditorPreviewCite({ conversationName, path, rootRef, text }: {
   const onSaved = useCallback(() => {
     toast.success('Citation added', {
       description: 'It goes out with your next prompt in the conversation that opened this file.',
-      action: { label: 'Open conversation', onClick: () => deck?.openOrFocusAgentPane(conversationName, 'Agent') },
+      // Without a deck the conversation is already on the page, under the file (PAN-7869).
+      ...(deck ? { action: { label: 'Open conversation', onClick: () => deck.openOrFocusAgentPane(conversationName, 'Agent') } } : {}),
     })
   }, [deck, conversationName])
   return <CiteSelectionLayer conversationName={conversationName} rootRef={rootRef} resolve={resolve} onSaved={onSaved} />

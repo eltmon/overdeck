@@ -47,6 +47,7 @@ import { MarkdownFileLink, fileLinkIconForPath } from '../MarkdownFileLink';
 import { StageDeckProvider, type StageDeckContextValue } from '../../Stage/StageDeckContext';
 import { CitationTargetContext } from '../../../lib/composerCitations';
 import { availableEditors } from '../../../lib/openInEditor';
+import { useFileOverlayStore } from '../../../lib/fileOverlayStore';
 import { useXbriefFileStore } from '../../../lib/xbriefFileStore';
 import { useImageLightboxStore } from '../ImageLightbox';
 
@@ -119,6 +120,7 @@ function renderWithDeck(
 // The menu lives in document.body, outside React's tree, so RTL's cleanup leaves it for the next test.
 afterEach(() => {
   fireEvent.keyDown(document, { key: 'Escape' });
+  useFileOverlayStore.setState({ target: null });
 });
 
 describe('MarkdownFileLink', () => {
@@ -439,18 +441,23 @@ describe('MarkdownFileLink', () => {
       expect(openOrFocusEditorPane).not.toHaveBeenCalled();
     });
 
-    it('falls back to the external flow when the internal target has no deck context', async () => {
+    it('opens the file over the page without a deck, on a click and from the menu, and starts no program (PAN-7869)', async () => {
       localStorage.setItem('overdeck:last-editor', 'vscode');
-      render(<MarkdownFileLink {...markdownMeta} />);
+      render(
+        <CitationTargetContext.Provider value="conv-a">
+          <MarkdownFileLink {...positionedMarkdownMeta} />
+        </CitationTargetContext.Provider>,
+      );
+      const opened = { path: positionedMarkdownMeta.filePath, label: 'README.md', citeConversationName: 'conv-a' };
 
       fireEvent.click(screen.getByRole('link'));
+      expect(useFileOverlayStore.getState().target).toEqual(opened);
 
-      await waitFor(() => {
-        expect(wsTransportMock.shellOpenInEditor).toHaveBeenCalledWith({
-          cwd: markdownMeta.targetPath,
-          editor: 'vscode',
-        });
-      });
+      useFileOverlayStore.getState().close();
+      fireEvent.contextMenu(screen.getByRole('link'));
+      fireEvent.click(await screen.findByRole('menuitem', { name: 'Open in internal editor' }));
+      expect(useFileOverlayStore.getState().target).toEqual(opened);
+      expect(wsTransportMock.shellOpenInEditor).not.toHaveBeenCalled();
     });
 
     it('leaves non-markdown chips on the external flow even inside a deck', async () => {
@@ -826,16 +833,26 @@ describe('MarkdownFileLink inside a Stage with conversation changes (PAN-5295)',
       expect(stage.openBeside).not.toHaveBeenCalled();
     });
 
-    it('opens a picture outside every project in the editor, without an error of the lookup', async () => {
-      toastMock.error.mockReset();
-      fetchMock.mockResolvedValue(Response.json({ error: 'outside-projects' }, { status: 404 }));
+    it.each([
+      ['outside-projects', { message: "Overdeck can't show this picture. It shows pictures that are inside your projects." }],
+      ['not-found', { message: 'This file no longer exists.', code: 'FILE_NOT_FOUND' }],
+    ])('says why it cannot show a picture (%s), and starts no program (PAN-7869)', async (error, problem) => {
+      fetchMock.mockResolvedValue(Response.json({ error }, { status: 404 }));
       render(<MarkdownFileLink {...picture('/tmp/shot.png')} />);
 
       fireEvent.click(screen.getByRole('link'));
 
-      await waitFor(() => expect(wsTransportMock.shellOpenInEditor).toHaveBeenCalledWith({ cwd: '/tmp/shot.png', editor: 'vscode' }));
+      await waitFor(() => expect(useFileOverlayStore.getState().target).toEqual({ path: '/tmp/shot.png', label: 'shot.png', problem }));
       expect(useImageLightboxStore.getState().image).toBeNull();
-      expect(toastMock.error).not.toHaveBeenCalled();
+      expect(wsTransportMock.shellOpenInEditor).not.toHaveBeenCalled();
+    });
+
+    it('opens a picture that the lightbox cannot show beside the chat when it has a place there', async () => {
+      fetchMock.mockRejectedValue(new TypeError('Failed to fetch'));
+      render(<MarkdownFileLink {...picture(`${REPO}/docs/new.png`)} />);
+      fireEvent.click(screen.getByRole('link'));
+      await waitFor(() => expect(stage.openBeside).toHaveBeenCalledWith('docs/new.png', undefined));
+      expect(useFileOverlayStore.getState().target).toBeNull();
     });
 
     it('opens an SVG as before', () => {

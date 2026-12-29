@@ -1,6 +1,5 @@
 /** The page of a plan window with no dashboard tab: /popout/pane?plan=<target> (PAN-7200). */
 import { useEffect, type ReactNode } from 'react';
-import { Toaster } from 'sonner';
 import { useWorkspacePlanFileQuery } from '../CommandDeck/ZoneCOverviewTabs/queries';
 import { NewBuildBanner } from '../NewBuildBanner';
 import IssuePlanDocument from './IssuePlanDocument';
@@ -42,7 +41,6 @@ export default function PlanWindowPage({ target }: { target: PlanTarget | null }
       <div className="min-h-0 flex-1">
         <PlanWindowBody target={target} />
       </div>
-      <Toaster />
     </div>
   );
 }

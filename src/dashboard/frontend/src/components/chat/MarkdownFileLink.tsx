@@ -16,6 +16,7 @@ import { showContextMenu, type ContextMenuFallbackItem } from '../../contextMenu
 import { isXbriefName } from '../../../../../../packages/xbrief/names.mjs';
 import { getMarkdownOpenTarget, setMarkdownOpenTarget } from '../../editorPreferences';
 import { readFileAtPath } from '../../lib/fileAtPath';
+import { useFileOverlayStore } from '../../lib/fileOverlayStore';
 import { isPicturePath, openImagePath } from '../../lib/openImagePath';
 import { availableEditors, openInEditor, openInPreferredEditor, preferredEditorOf } from '../../lib/openInEditor';
 import { useXbriefFileStore } from '../../lib/xbriefFileStore';
@@ -275,27 +276,23 @@ export const MarkdownFileLink = memo(function MarkdownFileLink({
       onClick: () => openInBrowser(entry),
     })), [openInBrowser]);
 
-  // PAN-3260 — markdown chips default to the internal editor pane; the
-  // persisted overdeck:markdown-open-target preference (set from the
-  // right-click menu) can override to a specific external editor. Outside a
-  // Stage deck (popouts, ConversationDock, drawers) there is nowhere to open
-  // an internal pane, so 'internal' falls back to the external flow.
+  // The internal editor: a pane of the Stage, or over the page where there is
+  // no Stage (popouts, drawers, the phone; PAN-7869). It reads and writes by the
+  // real file path; targetPath may carry a trailing `:line[:column]` suffix for
+  // external editors, which extname() would read as ".md:12" (PAN-3260).
+  const openInternal = useCallback(() => {
+    if (deck) deck.openOrFocusEditorPane(filePath, basename, citeTarget);
+    else useFileOverlayStore.getState().open({ path: filePath, label: basename, citeConversationName: citeTarget });
+  }, [deck, filePath, basename, citeTarget]);
+
+  // PAN-3260 — markdown chips default to the internal editor; the persisted
+  // overdeck:markdown-open-target preference (set from the right-click menu)
+  // can override to a specific external editor.
   const handleMarkdownClick = useCallback(() => {
     const target = getMarkdownOpenTarget();
-    if (target === 'internal') {
-      if (deck) {
-        // PAN-3260 review fix: the internal editor pane reads/writes by the
-        // real file path — targetPath may carry a trailing `:line[:column]`
-        // suffix for external-editor goto syntax, which would make
-        // extname() see e.g. ".md:12" and reject the file as unsupported.
-        deck.openOrFocusEditorPane(filePath, basename, citeTarget);
-        return;
-      }
-      handleOpen();
-      return;
-    }
-    openInEditor(targetPath, target);
-  }, [deck, filePath, targetPath, basename, citeTarget, handleOpen]);
+    if (target === 'internal') openInternal();
+    else openInEditor(targetPath, target);
+  }, [targetPath, openInternal]);
 
   // D2-9: Open diff (changed files), Open beside and Reveal in files lead both context menus.
   const stageMenuItems = useCallback((): ContextMenuFallbackItem[] => {
@@ -325,6 +322,25 @@ export const MarkdownFileLink = memo(function MarkdownFileLink({
     } else {
       handleOpen();
     }
+  };
+
+  // PAN-7375: a picture opens in the lightbox, also when the conversation changed it.
+  // Open diff and Open beside stay in the menu. One the lightbox cannot show opens in
+  // the Stage when it has a place there, else a message says so (PAN-7869 D-5).
+  const openPicture = async () => {
+    const result = await openImagePath(filePath, basename);
+    if (result === 'opened') return;
+    if (stageTarget) {
+      openFile();
+      return;
+    }
+    useFileOverlayStore.getState().open({
+      path: filePath,
+      label: basename,
+      problem: result === 'missing'
+        ? { message: 'This file no longer exists.', code: 'FILE_NOT_FOUND' }
+        : { message: "Overdeck can't show this picture. It shows pictures that are inside your projects." },
+    });
   };
 
   const closeQuickview = useCallback(() => {
@@ -404,10 +420,7 @@ export const MarkdownFileLink = memo(function MarkdownFileLink({
           label: 'Open in internal editor',
           onClick: () => {
             setMarkdownOpenTarget('internal');
-            // PAN-3260 review fix: use filePath, not targetPath — see the
-            // matching note in handleMarkdownClick.
-            if (deck) deck.openOrFocusEditorPane(filePath, basename, citeTarget);
-            else handleOpen();
+            openInternal();
           },
         },
         ...EDITORS.filter((entry) => editors.includes(entry.id)).map((entry) => ({
@@ -424,7 +437,7 @@ export const MarkdownFileLink = memo(function MarkdownFileLink({
       ];
       showContextMenu({ x, y, items });
     });
-  }, [deck, filePath, targetPath, basename, citeTarget, handleOpen, revealInFileManager, displayPath, copyPath, canOpenInBrowser, browserMenuItems, stageMenuItems]);
+  }, [targetPath, openInternal, revealInFileManager, displayPath, copyPath, canOpenInBrowser, browserMenuItems, stageMenuItems]);
 
   useEffect(() => {
     const handleKeyDown = (event: KeyboardEvent) => {
@@ -469,13 +482,8 @@ export const MarkdownFileLink = memo(function MarkdownFileLink({
         onClick={(event) => {
           event.preventDefault();
           event.stopPropagation();
-          // PAN-7375: a picture opens in the lightbox, also when the conversation changed it.
-          // Open diff and Open beside stay in the menu.
-          if (isPicturePath(filePath)) {
-            void openImagePath(filePath, basename).then((opened) => { if (!opened) openFile(); });
-          } else {
-            openFile();
-          }
+          if (isPicturePath(filePath)) void openPicture();
+          else openFile();
         }}
         onContextMenu={(event) => {
           event.preventDefault();

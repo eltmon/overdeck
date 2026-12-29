@@ -22,7 +22,7 @@ describe('openImagePath (PAN-7375)', () => {
   it('opens the explorer download of a file inside a project, without telling other tabs', async () => {
     fetchMock.mockResolvedValue(Response.json({ projectKey: 'p', deckKey: 'p', rootId: 'project:p', relPath: 'shots/a b.png', kind: 'file' }));
 
-    expect(await openImagePath(PATH, 'a b.png')).toBe(true);
+    expect(await openImagePath(PATH, 'a b.png')).toBe('opened');
 
     expect(image()).toEqual({ src: '/api/explorer/download?root=project%3Ap&path=shots%2Fa%20b.png&inline=1', alt: 'a b.png' });
     expect(fetchMock).toHaveBeenCalledTimes(1);
@@ -36,10 +36,11 @@ describe('openImagePath (PAN-7375)', () => {
     ['a folder', () => Promise.resolve(Response.json({ rootId: 'project:p', relPath: 'x.png', kind: 'dir' }))],
     ['a server that cannot be reached', () => Promise.reject(new TypeError('Failed to fetch'))],
     ['an answer that is not JSON', () => Promise.resolve(new Response('<html>'))],
-  ])('answers false and shows nothing for %s', async (_case, answer) => {
+    ['a file that is gone', () => Promise.resolve(Response.json({ error: 'not-found' }, { status: 404 })), 'missing'],
+  ])('shows nothing for %s', async (_case, answer, result = 'refused') => {
     fetchMock.mockImplementation(answer);
 
-    expect(await openImagePath(PATH, 'a b.png')).toBe(false);
+    expect(await openImagePath(PATH, 'a b.png')).toBe(result);
     expect(image()).toBeNull();
   });
 });

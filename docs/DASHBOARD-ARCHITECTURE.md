@@ -3874,8 +3874,9 @@ Stage's `usePaneWindowHost` derives a tab's detached state from that lock
 (nothing is stored) and renders `DetachedPanePlaceholder` for it. Messages
 travel on the BroadcastChannel `overdeck.pane-windows`
 (`components/Stage/paneWindows/messages.ts`): `hello`, `spec`, `closed`, `bye`,
-`adopt`, `open-beside`, `open-agent` and `open-editor` from the pane window,
-and `dock` from the dashboard. `PaneWindowInbox`, mounted once in App's
+`adopt`, `open-beside` and `open-agent` from the pane window, and `dock` from
+the dashboard. A Markdown file link sends no message: the file opens over the
+pane window (PAN-7869, `docs/MARKDOWN-EDITOR-PANE.md`). `PaneWindowInbox`, mounted once in App's
 dashboard branch, applies them to the panes store even while the deck's Stage
 is unmounted (it loads the deck first); it must never mount in a pane window,
 where it would load and persist dashboard decks. A new pane type opts in

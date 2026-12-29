@@ -160,9 +160,9 @@ wrappers as props, not via context — a `MarkdownFileLink` chip can be
 nested arbitrarily deep inside a pane's content (`AgentPane` →
 `ConversationPanel` → `ChatMarkdown` → `MarkdownFileLink`), too deep to
 prop-thread cleanly. `useStageDeck()` returns `null` outside a `Stage`
-(popout conversation windows, `ConversationDock`, issue-drawer transcripts)
-— those surfaces have nowhere to open an internal tab and fall back to the
-external flow.
+(popout conversation windows, the Flywheel page, issue-drawer transcripts,
+the phone page). Those surfaces have nowhere to open an internal tab, so the
+file opens over the page (next section).
 `openOrFocusEditorPane(filePath, label, citeConversationName)` mirrors the
 existing `openIssue`/`openOrFocusAgentPane` find-or-focus dedupe pattern: a
 second call with the same `filePath` focuses the existing tab instead of
@@ -171,6 +171,34 @@ non-null `citeConversationName` becomes (or replaces) the found-or-created
 pane's target; `null` never clears an existing one. `openOrFocusAgentPane`
 (D10) opens or focuses the agent tab for a conversation id — used by the
 Preview citation toast's "Open conversation" action below.
+
+## The editor over the page (PAN-7869)
+
+Without a deck, a file link calls `useFileOverlayStore.open({ path, label,
+citeConversationName })` (`lib/fileOverlayStore.ts`). `FileOverlayHost`,
+mounted beside `App` in `main.tsx`, shows it in `FileOverlay.tsx`
+(`components/open/`): a `Modal` around the same `EditorPane`, with a made-up
+pane whose id is `FILE_OVERLAY_PANE_ID`. The conversation stays mounted under
+it, so its scroll position and composer text do not change, and closing gives
+focus back to the link. The overlay is outside every `StageDeckProvider`: a
+file link in its Preview opens in the overlay too, and relative links stay
+plain text.
+
+- **Pane windows** (`/popout/pane`) show one pane, so their deck's
+  `openOrFocusEditorPane` opens the overlay in that window instead of sending
+  the file to the dashboard.
+- **Unsaved text.** The overlay reads `isPaneDirty(FILE_OVERLAY_PANE_ID)`.
+  Closing asks first, closing the window asks through `beforeunload`, and
+  `open` refuses another file with a message that names the unsaved one.
+- **A file Overdeck cannot show.** `FileOpenProblem.tsx` is the one message
+  for `EditorPane`, the overlay and pictures: the reason, the full path,
+  **Open in `<editor>`** and **Copy path**. No program starts before that
+  button is clicked. `FILE_NOT_FOUND` has no editor button. A target with a
+  `problem` shows the message without reading the file; a picture that the
+  lightbox cannot show and that has no place in the Stage uses it.
+- **Toasts.** `main.tsx` mounts the only `Toaster`, so a save shows its
+  message in every window. Do not mount a second one: each toast would show
+  twice.
 
 ## Citing from the Preview (PAN-4658)
 
@@ -204,7 +232,8 @@ whose both ends land inside the layer's root and returns
 since a whole Preview is one citable surface. Saving calls the layer's
 `onSaved(citation)` callback, which shows a `toast.success('Citation
 added', …)` with an **Open conversation** action wired to
-`deck?.openOrFocusAgentPane(conversationName, 'Agent')`.
+`deck.openOrFocusAgentPane(conversationName, 'Agent')`. Without a deck the
+conversation is already under the file, so the toast has no action.
 
 A pending file citation highlights in the Preview via
 `useFileCitationHighlight(ref, conversationName, path, text)`
@@ -358,8 +387,7 @@ the diff window and dock Preview.
 - `setMarkdownOpenTarget(target)` — persists it.
 
 This is a separate key from `overdeck:last-editor` (the existing
-general "preferred external editor" preference used by non-markdown chips
-and by the internal-target's own external fallback) — markdown defaults to
+general "preferred external editor" preference used by non-markdown chips) — markdown defaults to
 internal while everything else defaults to external, so the two
 preferences must vary independently.
 
@@ -372,7 +400,7 @@ chips always call the original `handleOpen()`. The fallback matrix:
 | --- | --- | --- | --- |
 | markdown | present (Stage) | `'internal'` (default) | the internal editor pane |
 | markdown | present (Stage) | a specific `EditorId` | that external editor |
-| markdown | **absent** (popout/dock/drawer) | `'internal'` | falls back to the external flow (`handleOpen()`) |
+| markdown | **absent** (popout, drawer, phone) | `'internal'` | the internal editor over the page |
 | markdown | absent | a specific `EditorId` | that external editor (deck context doesn't matter for an external target) |
 | non-markdown | any | n/a | the external flow, unchanged |
 

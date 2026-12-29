@@ -1,6 +1,7 @@
 import React from 'react';
 import ReactDOM from 'react-dom/client';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { Toaster } from 'sonner';
 import { initTelemetry } from './lib/telemetry';
 import { installPollPause } from './lib/pollPause';
 import { installRequestFailureObserver } from './lib/requestFailures';
@@ -31,6 +32,7 @@ import { RestartRecoveryDialogHost } from './components/RestartRecoveryDialog';
 import { ExtensionDialogHost } from './components/Stage/panes/browser/extensions/ExtensionDialogHost';
 import { ImageLightboxHost } from './components/chat/ImageLightbox';
 import { XBriefFileHost } from './components/xbrief/XBriefFileHost';
+import { FileOverlayHost } from './components/open/FileOverlayHost';
 import { DisplayCurrencyBootstrap } from './components/DisplayCurrencyBootstrap';
 import { startBootRequests } from './lib/bootRequests';
 import { beginFirstAnswers } from './lib/needsYouPush';
@@ -125,6 +127,9 @@ ReactDOM.createRoot(document.getElementById('root')!).render(
           <ExtensionDialogHost />
           <ImageLightboxHost />
           <XBriefFileHost />
+          <FileOverlayHost />
+          {/* The only one: App renders the popout windows, the phone page and the dashboard. */}
+          <Toaster />
         </DialogProvider>
         )}
       </QueryClientProvider>
