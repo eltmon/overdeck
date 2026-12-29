@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-7991",
   "created": "2026-12-29T16:49:52.152Z",
-  "updated": "2026-12-29T17:05:53.732Z",
+  "updated": "2026-12-29T17:05:54.350Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -74,6 +74,11 @@
     "keep-mark.ac4": {
       "status": "completed",
       "doneAt": "2026-12-29T17:05:53.732Z"
+    },
+    "branches-stay": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-7991",
+      "claimedAt": "2026-12-29T17:05:54.350Z"
     }
   }
 }
