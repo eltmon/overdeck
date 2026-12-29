@@ -24,6 +24,8 @@ import {
   registerMemoryFactCommands,
   type MemoryFactAddOptions,
 } from '../../../src/cli/commands/memory-facts.js';
+import { memoryLintCommand } from '../../../src/cli/commands/memory-lint.js';
+import { renderManagedMemorySections } from '../../../src/lib/memory/facts/render.js';
 import type { CitationLookups } from '../../../src/lib/memory/facts/citation-resolve.js';
 import { fingerprintLines } from '../../../src/lib/memory/facts/citations.js';
 
@@ -148,5 +150,25 @@ describe('pan memory --cite (PAN-7923)', () => {
     ).catch(() => undefined);
     expect(err).toEqual([]);
     expect(readFileSync(factFile('parsed'), 'utf8')).toContain(`citations:\n  - https://example.com/a,b\n  - ${lines()}\n`);
+  });
+
+  it('lint and the launch index report a cited line that changed, until it is back', async () => {
+    await add({ cite: ['src/x.ts:2-4'] });
+    const file = join(project, 'src', 'x.ts');
+    const before = readFileSync(file, 'utf8');
+    const reports = async () => {
+      out.length = 0;
+      await memoryLintCommand({ llm: false, embedder: null });
+      const none = join(tmpRoot, 'none');
+      return {
+        lint: out.some((line) => line.includes('cited: may be out of date, check this fact: src/x.ts lines 2-4 changed')),
+        index: renderManagedMemorySections(project, { userDir: none, machineDir: none }).includes('- project/cited: [recheck] A fact.'),
+      };
+    };
+    expect(await reports()).toEqual({ lint: false, index: false });
+    writeFileSync(file, before.replace('three', 'THREE'));
+    expect(await reports()).toEqual({ lint: true, index: true });
+    writeFileSync(file, before);
+    expect(await reports()).toEqual({ lint: false, index: false });
   });
 });

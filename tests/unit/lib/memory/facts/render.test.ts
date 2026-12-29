@@ -22,7 +22,30 @@ vi.mock('../../../../../src/lib/memory/facts/store.js', async (importOriginal) =
   };
 });
 
+const { checkThrows, childProcess } = vi.hoisted(() => ({ checkThrows: { current: false }, childProcess: { started: 0 } }));
+vi.mock('../../../../../src/lib/memory/facts/citation-check.js', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('../../../../../src/lib/memory/facts/citation-check.js')>();
+  return {
+    ...actual,
+    factsToRecheck: (...args: Parameters<typeof actual.factsToRecheck>) => {
+      if (checkThrows.current) throw new Error('check failed');
+      return actual.factsToRecheck(...args);
+    },
+  };
+});
+vi.mock('node:child_process', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('node:child_process')>();
+  const counted = Object.fromEntries(Object.entries(actual).map(([name, value]) => [
+    name,
+    typeof value === 'function' && /^(?:exec|spawn|fork)/.test(name)
+      ? (...args: unknown[]) => { childProcess.started += 1; return (value as (...rest: unknown[]) => unknown)(...args); }
+      : value,
+  ]));
+  return { ...counted, default: counted };
+});
+
 import type { MemoryFact } from '../../../../../src/lib/memory/facts/store.js';
+import { fingerprintLines } from '../../../../../src/lib/memory/facts/citations.js';
 import {
   MACHINE_MEMORY_CHAR_BUDGET,
   OPERATOR_MEMORY_CHAR_BUDGET,
@@ -216,6 +239,70 @@ describe('renderManagedMemorySections', () => {
     mkdirSync(dir, { recursive: true });
     writeFileSync(join(dir, `${id}.md`), body, 'utf8');
   }
+
+  describe('cited evidence (PAN-7923)', () => {
+    const LEGEND = '[recheck]: the code that this fact cites has changed, so it may be out of date; check it before you rely on it.';
+    const SHA = '89643b3cebd0123456789abcdef0123456789abc';
+
+    function citedProject(citation: string): string {
+      const root = projectPathRef.current;
+      mkdirSync(join(root, 'src'), { recursive: true });
+      mkdirSync(join(root, '.git'), { recursive: true });
+      writeFileSync(join(root, 'src', 'x.ts'), 'one\ntwo\nthree\n');
+      const dir = join(root, '.overdeck', 'memory');
+      writeFact(dir, 'cited', `---\ntype: project\ndescription: Two is two.\ncitations:\n  - ${citation}\n---\nBody.\n`);
+      writeFact(dir, 'plain', '---\ntype: project\ndescription: Plain.\n---\nBody.\n');
+      return root;
+    }
+    const lineTwo = `repo:src/x.ts@${SHA}#L2~${fingerprintLines(['two'])}`;
+    const render = (root: string) => renderManagedMemorySections(root, { userDir: join(tmpRoot, 'none'), machineDir: join(tmpRoot, 'none') });
+
+    afterEach(() => { checkThrows.current = false; });
+
+    it('marks a fact whose cited lines changed, and explains the mark once', () => {
+      const root = citedProject(lineTwo);
+      const before = render(root);
+      expect(before).not.toContain('[recheck]');
+
+      writeFileSync(join(root, 'src', 'x.ts'), 'one\nTWO\nthree\n');
+      expect(render(root)).toBe(
+        before
+          .replace('- project/cited: Two', '- project/cited: [recheck] Two')
+          .replace('never write harness-native memory.\n', `never write harness-native memory.\n${LEGEND}\n`),
+      );
+      rmSync(join(root, 'src', 'x.ts'));
+      expect(render(root)).toContain('- project/cited: [recheck] Two');
+      writeFileSync(join(root, 'src', 'x.ts'), 'one\ntwo\nthree\n');
+      expect(render(root)).toBe(before);
+    });
+
+    it('no legend without a mark in the section, and the mark counts against the budget', () => {
+      const facts = [fact({ id: 'a', always: true }), ...Array.from({ length: 300 }, (_, i) => fact({ id: `b-${i}`, description: 'x'.repeat(150) }))];
+      const input = { scope: 'project' as const, dir: '/repo', facts, budget: PROJECT_MEMORY_CHAR_BUDGET };
+      expect(renderMemoryIndexSection({ ...input, recheck: new Set() })).toBe(renderMemoryIndexSection(input));
+      const omitted = facts.find((entry) => !renderMemoryIndexSection(input).includes(`/${entry.id}:`))!;
+      expect(renderMemoryIndexSection({ ...input, recheck: new Set([omitted.id]) })).toBe(renderMemoryIndexSection(input));
+      const all = renderMemoryIndexSection({ ...input, recheck: new Set(facts.map(({ id }) => id)) });
+      expect(all.split(LEGEND)).toHaveLength(2);
+      expect(all.length).toBeLessThanOrEqual(PROJECT_MEMORY_CHAR_BUDGET);
+    });
+
+    it('a throwing check still renders the index', () => {
+      const root = citedProject(lineTwo);
+      writeFileSync(join(root, 'src', 'x.ts'), 'changed\n');
+      checkThrows.current = true;
+      const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+      expect(render(root)).toContain('- project/cited: Two is two.');
+      expect(warn).toHaveBeenCalledWith('[memory] cited evidence not checked: check failed');
+    });
+
+    it('starts no child process', () => {
+      const root = citedProject(`repo:src/x.ts@${SHA}#L2`);
+      childProcess.started = 0;
+      expect(render(root)).toContain('- project/cited: Two is two.');
+      expect(childProcess.started).toBe(0);
+    });
+  });
 
   it('composes project and operator sections separated by a divider', () => {
     const projectRoot = projectPathRef.current;

@@ -152,6 +152,21 @@ async function fullCommit(dir: string, ref: string): Promise<string | null> {
   return sha !== undefined && /^[0-9a-f]{40}$/.test(sha) ? sha : null;
 }
 
+export type CommittedFile =
+  | { ok: true; sha: string; lines: string[] }
+  | { ok: false; missing: 'commit' }
+  | { ok: false; missing: 'file'; sha: string };
+
+/** The lines of the file at `real` (an existing real path) in commit `ref` of the repository that holds it. */
+export async function readCommittedFile(real: string, ref: string): Promise<CommittedFile> {
+  const top = (await git(dirname(real), ['rev-parse', '--show-toplevel']))?.trim();
+  const sha = top ? await fullCommit(top, ref) : null;
+  if (!top || sha === null) return { ok: false, missing: 'commit' };
+  const path = relative(await realpath(top), real).split(sep).join('/');
+  const text = await git(top, ['cat-file', 'blob', `${sha}:${path}`]);
+  return text === null ? { ok: false, missing: 'file', sha } : { ok: true, sha, lines: linesOf(text) };
+}
+
 /** `path` relative to `root` with `/`, or null when it is outside. Text only: never touches the disk. */
 function relativeInside(root: string, path: string): string | null {
   const rel = relative(root, path);
@@ -219,21 +234,16 @@ async function resolveFile(input: string, ctx: CitationContext): Promise<Resolve
     return refuse(`no file ${lexical || '.'} in this checkout`);
   }
 
-  const folder = dirname(real);
-  const top = (await git(folder, ['rev-parse', '--show-toplevel']))?.trim();
-  const sha = top ? await fullCommit(top, file.commit ?? 'HEAD') : null;
-  if (!top || sha === null) {
+  const committed = await readCommittedFile(real, file.commit ?? 'HEAD');
+  if (!committed.ok) {
+    if (committed.missing === 'file') return refuse(`${path} is not in commit ${committed.sha.slice(0, 7)}`);
     return refuse(file.commit === undefined
       ? `${path} is in no commit; commit the file first, then cite it`
       : `commit ${file.commit.slice(0, 7)} is not in this repository`);
   }
-  const short = sha.slice(0, 7);
-  const gitPath = relative(await realpath(top), real).split(sep).join('/');
-  const committed = await git(top, ['cat-file', 'blob', `${sha}:${gitPath}`]);
-  if (committed === null) return refuse(`${path} is not in commit ${short}`);
+  const { sha, lines: committedLines } = committed;
   if (start === undefined || end === undefined) return stored({ kind: 'file', path, sha });
 
-  const committedLines = linesOf(committed);
   // The author saw the file on disk, unless the reference names a commit.
   const seenLines = file.commit === undefined ? linesOf(await readFile(real, 'utf8')) : committedLines;
   const missing = start < 1 ? start : end > seenLines.length ? Math.max(start, seenLines.length + 1) : null;
@@ -243,7 +253,7 @@ async function resolveFile(input: string, ctx: CitationContext): Promise<Resolve
   const fingerprint = fingerprintLines(committedLines.slice(start - 1, end));
   if (fingerprint !== fingerprintLines(seenLines.slice(start - 1, end))) {
     const lines = start === end ? `line ${start} differs` : `lines ${start}-${end} differ`;
-    return refuse(`${path} ${lines} from commit ${short}; commit the file first, then cite it`);
+    return refuse(`${path} ${lines} from commit ${sha.slice(0, 7)}; commit the file first, then cite it`);
   }
   return stored({ kind: 'file', path, sha, start, end, fingerprint });
 }

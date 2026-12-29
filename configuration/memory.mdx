@@ -88,6 +88,19 @@ project section is bounded at 12,000 characters, the operator
 section at 4,000, and the machine section at 2,000; once the budget is reached, the index stops and
 prints how many more facts to find with `pan memory list` (`--user`, `--machine`). A fact
 carrying a non-empty `review` marker is never injected; only `pan memory list --review` shows it.
+
+When the lines that a project fact [cites](#citing-the-evidence) changed, or the file is gone, its line
+starts with `[recheck]`, and one line above the list explains the mark:
+
+```markdown
+[recheck]: the code that this fact cites has changed, so it may be out of date; check it before you rely on it.
+
+- project/retry-limit: [recheck] The uploader stops after 5 tries.
+```
+
+The launch compares the lines with the files in your primary checkout; it stores nothing. A fact
+without citations never gets the mark.
+
 The index and `pan memory search` also leave out a fact with `status: superseded` or `status: retired`,
 and any fact that names a `superseded_by`, whatever its status says. `pan memory list` hides them too;
 `pan memory list --all` shows every fact, ending each inactive line with `[superseded by <id>]`,
@@ -250,12 +263,17 @@ pan memory lint --user --no-llm
 pan memory lint --threshold 0.7 --json
 ```
 
-The report has three sections:
+The report has four sections:
 
 - **Links:** supersession problems: an id that names no fact, a link recorded on only one side, a
   `status: superseded` without `superseded_by` (or the reverse), a supersession cycle, and an active
   fact whose description says it is superseded, with the `pan memory edit <new> --supersedes <id>` to
   run.
+- **Citations:** active facts whose evidence changed, for example `retry-limit: may be out of date, check
+  this fact: src/upload.ts lines 40-52 changed since 89643b3`, or whose file is gone. Lines that only
+  moved within the file do not count as changed. A citation that lint cannot check or read is listed
+  with the reason. If a fact still holds, cite the lines again with `pan memory edit <id> --cite`; that
+  replaces the fact's list, so repeat the citations you want to keep.
 - **Duplicates:** pairs of active facts at or above the duplicate similarity threshold.
 - **Contradictions:** pairs of active facts the memory extraction provider judges to conflict.
 
