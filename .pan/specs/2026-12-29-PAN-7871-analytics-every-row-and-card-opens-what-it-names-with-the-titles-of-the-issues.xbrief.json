@@ -1,0 +1,608 @@
+{
+  "xBRIEFInfo": {
+    "version": "0.8",
+    "created": "2026-12-29T00:33:05Z",
+    "author": "overdeck/0.0.0",
+    "description": "Plan for PAN-7871: Analytics rows and cards open what they name, with titles",
+    "updated": "2026-12-29T00:33:21.859Z"
+  },
+  "plan": {
+    "id": "pan-7871",
+    "title": "Analytics: every row and card opens what it names, with the titles of the issues",
+    "status": "proposed",
+    "uid": "37967be4-e5ee-4ee4-9cc6-5098f7f5bef3",
+    "author": "agent:claude-opus-5-6",
+    "sequence": 2,
+    "created": "2026-12-29T00:33:05Z",
+    "updated": "2026-12-29T00:33:21.859Z",
+    "references": [
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/7871",
+        "label": "PAN-7871",
+        "type": "issue"
+      }
+    ],
+    "tags": [
+      "analytics",
+      "dashboard",
+      "costs",
+      "frontend"
+    ],
+    "metadata": {
+      "sizeJustification": "The page can only link to a list that shows the same number, so the Usage period, the Agents filter and the drawer fix have no use without the page and the page is wrong without them. Of the files, 15 are documents or pictures and 13 are tests.",
+      "canonicalFilename": "2026-12-29-PAN-7871-analytics-every-row-and-card-opens-what-it-names-with-the-titles-of-the-issues.xbrief.json",
+      "promotionIntent": "automatic"
+    },
+    "narratives": {
+      "Problem": "Work → Analytics shows raw ids that lead nowhere, names spend \"UNKNOWN\", has dead sections, and counts \"today\" from UTC midnight, so it contradicts Usage.",
+      "Proposal": "Take today's costs from the ledger that Usage reads, and make every card and row a real link with the title from the store, to a page that shows the same number.",
+      "NonGoals": "- No day per browser: the day stays that of the computer that runs Overdeck, and the page says so.\n- No request to GitHub or per issue to fetch a missing title.\n- No new HTTP route.\n- No change to the UTC windows of 7, 30 and 90 days in Usage.\n- No change to the counts or the layout of the metrics row on Board or of Home; only their cost of today changes with the server.\n- No new charts and no handoff count.\n- RoleContextPanel stays as it is: it names only roles, and its weeks are seven days back from now.\n- Analytics stays an experimental view.\n- No feature flag or setting for any of this."
+    },
+    "autoDecisions": [
+      {
+        "summary": "\"Today\" is the day of the computer that runs Overdeck, and the page says so when the browser is in another zone.",
+        "rationale": "PRD D-1"
+      },
+      {
+        "summary": "An agent opens in the issue drawer over Analytics, also when it has ended.",
+        "rationale": "PRD D-2 and D-3"
+      },
+      {
+        "summary": "The Active card becomes \"Live agents\" and counts the rows of the Agents page.",
+        "rationale": "PRD D-4"
+      },
+      {
+        "summary": "The Handoffs card and Historical Trends are removed.",
+        "rationale": "PRD D-5"
+      },
+      {
+        "summary": "A row whose title is not in the store shows the number alone.",
+        "rationale": "PRD D-6"
+      },
+      {
+        "summary": "No clickable mockup was made before this plan.",
+        "rationale": "The layout of the page stays: three cards and two lists. The issue asks for links, titles and names, and pictures before and after show the result in the pull request."
+      },
+      {
+        "summary": "Usage gets a period \"Today\", because the past 24 hours is another number.",
+        "rationale": "PRD D-8"
+      }
+    ],
+    "items": [
+      {
+        "id": "today-spend",
+        "title": "One \"today\" for Analytics, Board, Home and Usage",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-29T00:33:05Z",
+        "metadata": {
+          "difficulty": "complex",
+          "kind": "api",
+          "issueLabel": "pan-7871",
+          "requiresInspection": true,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/server/services/today-spend.ts",
+            "src/dashboard/server/services/__tests__/today-spend.test.ts",
+            "src/dashboard/server/services/cost-summary.ts",
+            "src/dashboard/server/services/usage-spend.ts",
+            "src/dashboard/server/routes/metrics.ts",
+            "src/lib/overdeck/cost-sync.ts",
+            "src/lib/overdeck/token-rate-rows.ts",
+            "src/lib/cloister/service.ts",
+            "tests/lib/overdeck/cost-sync.test.ts",
+            "tests/unit/dashboard/metrics-stuck-count.test.ts",
+            "src/dashboard/frontend/src/components/MetricsSummary.tsx"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/dashboard/server/services/__tests__/today-spend.test.ts src/dashboard/server/services/__tests__/cost-summary.test.ts tests/lib/overdeck/cost-sync.test.ts tests/unit/dashboard/metrics-stuck-count.test.ts",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "the four test files pass, today-spend.test.ts with its six named tests",
+            "typecheck exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-3",
+            "FR-5",
+            "FR-6"
+          ],
+          "foundationFor": [
+            "analytics-page"
+          ],
+          "parallelSafeReason": "It shares no file with the other items of its wave; usage-today, which edits usage-spend.ts too, waits for it."
+        },
+        "narrative": {
+          "Action": "Follow WI-1 of .pan/drafts/PAN-7871.md: compute the metrics routes' costs from the usage ledger since local midnight and name what each row is."
+        },
+        "items": [
+          {
+            "id": "today-spend.ac1",
+            "title": "Given one set of ledger rows, GET /api/metrics/costs returns the same dailyTotal as today.totalCost of GET /api/costs/summary, and GET /api/metrics/summary returns it as today.totalCost",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "today-spend.ac2",
+            "title": "Given a server west of UTC in the evening, when UTC is already the next day, the total still includes the spend since local midnight, and the answer returns dayStart and timeZone",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "today-spend.ac3",
+            "title": "topIssues returns no UNKNOWN key: spend without an issue is returned under CONVERSATIONS, FLYWHEEL or UNATTRIBUTED with kind \"bucket\"",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "today-spend.ac4",
+            "title": "topAgents returns one row per agent or conversation with its kind, its issue id and, for a conversation, its name and title",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "today-spend.ac5",
+            "title": "GET /api/metrics/costs?bucket=CONVERSATIONS returns rows that add up to that bucket's row, and an unknown bucket returns 400",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "usage-today",
+        "title": "Usage has the period \"Today\"",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-29T00:33:05Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "backend",
+          "issueLabel": "pan-7871",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/costs/usage-rollup-totals.ts",
+            "src/lib/costs/usage-rollup-breakdowns.ts",
+            "src/lib/costs/__tests__/usage-rollup-totals.test.ts",
+            "src/dashboard/server/services/usage-spend.ts",
+            "src/dashboard/server/routes/usage.ts",
+            "src/dashboard/server/routes/__tests__/usage.test.ts",
+            "src/dashboard/frontend/src/components/usage/usageTypes.ts",
+            "src/dashboard/frontend/src/components/usage/useUsageUrlState.ts",
+            "src/dashboard/frontend/src/components/usage/__tests__/useUsageUrlState.test.ts",
+            "src/dashboard/frontend/src/components/usage/format.ts",
+            "src/dashboard/frontend/src/components/usage/UsagePage.tsx",
+            "src/dashboard/frontend/src/components/usage/spend/SpendView.tsx",
+            "features/usage.mdx"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/lib/costs/__tests__/usage-rollup-totals.test.ts src/dashboard/server/routes/__tests__/usage.test.ts",
+            "cd src/dashboard/frontend && npx vitest run --configLoader runner src/components/usage/__tests__/useUsageUrlState.test.ts src/components/usage/spend/__tests__/SpendView.test.tsx",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "the named tests pass in both suites",
+            "typecheck exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-6"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-2 of .pan/drafts/PAN-7871.md: add the period today, counted from local midnight, to the server, the URL and the page."
+        },
+        "items": [
+          {
+            "id": "usage-today.ac1",
+            "title": "GET /api/usage/spend?period=today returns the same total cost as today.totalCost of GET /api/costs/summary for the same ledger rows",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "usage-today.ac2",
+            "title": "Given a local midnight inside a UTC hour, period=today returns no spend from before that midnight",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "usage-today.ac3",
+            "title": "Opening /usage?metric=cost&period=today&hide= renders the total with the word \"today\", hourly bars and every provider, also when a provider was hidden on the last visit",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "usage-today.ac4",
+            "title": "features/usage.mdx shows the period Today in its list of periods and records that it starts at local midnight of the computer that runs Overdeck",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "agents-show-filter",
+        "title": "The Agents page opens on the live or the stuck agents",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-29T00:33:05Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "frontend",
+          "issueLabel": "pan-7871",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/components/Agents/live/useLiveAgentSections.ts",
+            "src/dashboard/frontend/src/components/Agents/live/LiveAgentsView.tsx",
+            "src/dashboard/frontend/src/components/Agents/live/LiveAgentsView.test.tsx",
+            "src/dashboard/frontend/src/components/Agents/live/live-model.ts",
+            "src/dashboard/frontend/src/components/Agents/live/live-model.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "cd src/dashboard/frontend && npx vitest run --configLoader runner src/components/Agents/live/LiveAgentsView.test.tsx src/components/Agents/live/live-model.test.ts",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "both test files pass, the existing Live view tests included",
+            "typecheck exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-2"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-3 of .pan/drafts/PAN-7871.md: share the Live view's sections through a hook and add ?show=live|stuck."
+        },
+        "items": [
+          {
+            "id": "agents-show-filter.ac1",
+            "title": "/agents?show=stuck renders only the rows whose reason is \"stuck\", and /agents?show=live renders only the Live section",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "agents-show-filter.ac2",
+            "title": "With a filter the page renders a sentence that says so and a link \"Show all\" to /agents",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "agents-show-filter.ac3",
+            "title": "With no stuck agent /agents?show=stuck renders \"No agent is stuck.\" and the link \"Show all\"",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "agents-show-filter.ac4",
+            "title": "/agents without show, or with an unknown value, renders the same sections and counts as before",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "drawer-ended-agent",
+        "title": "The issue drawer opens the session of an ended agent",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-29T00:33:05Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "frontend",
+          "issueLabel": "pan-7871",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/lib/agentConversation.ts",
+            "src/dashboard/frontend/src/components/issue-detail/useIssueConversations.ts",
+            "src/dashboard/frontend/src/components/issue-detail/IssueDetail.tsx",
+            "src/dashboard/frontend/src/components/issue-detail/IssueDetail.test.tsx"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "cd src/dashboard/frontend && npx vitest run --configLoader runner src/components/issue-detail/IssueDetail.test.tsx",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "IssueDetail.test.tsx passes with the two new tests",
+            "typecheck exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-2"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-4 of .pan/drafts/PAN-7871.md: accept an agent id of this issue that no list has, and show its transcript."
+        },
+        "items": [
+          {
+            "id": "drawer-ended-agent.ac1",
+            "title": "Given an ended planning agent that is in no list, the URL ?issue=<ID>&tab=conversation&agent=planning-<id> renders that agent's session in the drawer",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "drawer-ended-agent.ac2",
+            "title": "Given an agent id of another issue, also one whose number begins with the same digits, the drawer falls back to the default session",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "drawer-ended-agent.ac3",
+            "title": "With the added agent the drawer renders the same phase strip and the same status sentence of the issue as without it",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "analytics-page",
+        "title": "Analytics: cards and rows are links with titles",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-29T00:33:05Z",
+        "metadata": {
+          "difficulty": "complex",
+          "kind": "frontend",
+          "issueLabel": "pan-7871",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/tests/pan-7871-analytics.spec.ts",
+            "docs/design/pan-7871/before-light.png",
+            "docs/design/pan-7871/before-dark.png",
+            "docs/design/pan-7871/before-phone.png",
+            "src/dashboard/frontend/src/lib/work/workRoute.ts",
+            "src/dashboard/frontend/src/lib/agentConversation.ts",
+            "src/dashboard/frontend/src/components/analytics/AppLink.tsx",
+            "src/dashboard/frontend/src/components/analytics/spendRows.tsx",
+            "src/dashboard/frontend/src/components/MetricsPage.tsx",
+            "src/dashboard/frontend/src/App/appChromeLabels.ts",
+            "src/dashboard/frontend/src/components/analytics/__tests__/MetricsPage.test.tsx",
+            "src/dashboard/frontend/src/components/__tests__/DeliveryMetricsPanel.test.tsx"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "cd src/dashboard/frontend && npx vitest run --configLoader runner src/components/analytics/__tests__/MetricsPage.test.tsx src/components/__tests__/DeliveryMetricsPanel.test.tsx src/lib/work/workRoute.test.ts",
+            "npm run typecheck",
+            "npm run build && cd src/dashboard/frontend && npx playwright test tests/pan-7871-analytics.spec.ts"
+          ],
+          "expected_outputs": [
+            "the three test files pass, MetricsPage.test.tsx with its eight named tests",
+            "typecheck exits 0",
+            "the Playwright spec passes at 1440 px and 390 px"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "FR-2",
+            "FR-3",
+            "FR-4",
+            "FR-5",
+            "FR-6",
+            "FR-7",
+            "NFR-1",
+            "NFR-2",
+            "NFR-3"
+          ],
+          "parallelSafeReason": "It runs alone in its wave: every item it shares a file with is before or after it by an edge."
+        },
+        "narrative": {
+          "Action": "Follow WI-5 of .pan/drafts/PAN-7871.md: take the pictures of the old page, then rebuild the cards and the two lists as links with titles."
+        },
+        "items": [
+          {
+            "id": "analytics-page.ac1",
+            "title": "Every card and every row of the two lists renders as an <a href> to the address in decision D-2 of the PRD; a Ctrl click and a middle click are left to the browser, and Enter opens the link",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "analytics-page.ac2",
+            "title": "An issue row renders number and title, an agent row words such as \"Planning\" with the title of its issue, a conversation row its title; without a known title the row renders the number and stays a link, and the page sends no request for a single issue",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "analytics-page.ac3",
+            "title": "The heading and the page crumb render \"Analytics\"; the page renders no \"UNKNOWN\" and no \"coming soon\"; the row \"Conversations without an issue\" opens a list of those conversations with a link back",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "analytics-page.ac4",
+            "title": "The numbers of Live agents and Stuck agents equal the rows that /agents?show=live and /agents?show=stuck render, and the page names the time zone when the browser's midnight is another instant",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "analytics-page.ac5",
+            "title": "At 390 px and 1440 px a title of 150 characters is cut and its amount renders inside the row; the three before pictures were committed ahead of the change to MetricsPage.tsx",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "delivery-links-docs",
+        "title": "Delivery section with titles and links, and the documentation",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-29T00:33:05Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "frontend",
+          "issueLabel": "pan-7871",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/components/DeliveryMetricsPanel.tsx",
+            "src/dashboard/frontend/src/components/__tests__/DeliveryMetricsPanel.test.tsx",
+            "src/dashboard/frontend/src/components/delivery-steps.tsx",
+            "src/dashboard/frontend/src/components/__tests__/delivery-steps.test.tsx",
+            "features/dashboard-views.mdx",
+            "features/costs.mdx",
+            "reference/architecture.mdx",
+            "reference/token-spend-report.mdx",
+            "reference/agents-directory.mdx",
+            "docs/DASHBOARD-ARCHITECTURE.md",
+            "docs/THE-CUT.md",
+            "changelog.d/pan-7871.md",
+            "docs/design/pan-7871/after-light.png",
+            "docs/design/pan-7871/after-dark.png",
+            "docs/design/pan-7871/after-phone.png",
+            "src/dashboard/frontend/tests/pan-7871-analytics.spec.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "cd src/dashboard/frontend && npx vitest run --configLoader runner src/components/__tests__/DeliveryMetricsPanel.test.tsx src/components/__tests__/delivery-steps.test.tsx",
+            "npm run lint:docs",
+            "npm run build && cd src/dashboard/frontend && PAN_7871_SHOTS=after npx playwright test tests/pan-7871-analytics.spec.ts"
+          ],
+          "expected_outputs": [
+            "both test files pass",
+            "lint:docs exits 0",
+            "the spec passes and writes the three after pictures"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "FR-3",
+            "FR-6",
+            "FR-7",
+            "FR-8",
+            "NFR-1",
+            "NFR-2",
+            "NFR-3"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-6 of .pan/drafts/PAN-7871.md: give the delivery section titles and links, say UTC in words, describe the page and take the pictures after."
+        },
+        "items": [
+          {
+            "id": "delivery-links-docs.ac1",
+            "title": "\"Show issues\" renders one link per issue with number and title, and the pull request table renders the title beside the number",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "delivery-links-docs.ac2",
+            "title": "A project name in the first column renders as a link to /command-deck/<projectKey>",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "delivery-links-docs.ac3",
+            "title": "The delivery section renders \"Weeks begin on Monday, UTC.\" under the week table and in the Cohort heading, and renders merge dates as local dates",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "delivery-links-docs.ac4",
+            "title": "features/dashboard-views.mdx shows the name Analytics, what each card and row opens and when its day begins; a search for \"Metrics Dashboard\" under features/ and reference/ returns nothing",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "delivery-links-docs.ac5",
+            "title": "Running the spec with PAN_7871_SHOTS=after creates pictures in light, dark and phone width from the same fixture as the before pictures",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      }
+    ],
+    "edges": [
+      {
+        "from": "today-spend",
+        "to": "usage-today",
+        "type": "blocks"
+      },
+      {
+        "from": "today-spend",
+        "to": "analytics-page",
+        "type": "blocks"
+      },
+      {
+        "from": "usage-today",
+        "to": "analytics-page",
+        "type": "blocks"
+      },
+      {
+        "from": "agents-show-filter",
+        "to": "analytics-page",
+        "type": "blocks"
+      },
+      {
+        "from": "drawer-ended-agent",
+        "to": "analytics-page",
+        "type": "blocks"
+      },
+      {
+        "from": "analytics-page",
+        "to": "delivery-links-docs",
+        "type": "blocks"
+      }
+    ]
+  },
+  "status": "proposed"
+}
