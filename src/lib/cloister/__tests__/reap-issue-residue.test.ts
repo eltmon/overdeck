@@ -31,6 +31,13 @@ vi.mock('../../activity-logger.js', async (importOriginal) => ({
   emitActivityEntryOncePortable: mocks.feed,
 }));
 
+// PAN-7991: whether the reaper may delete feature branches; most cases here are about the deletion.
+const closeOut = vi.hoisted(() => ({ delete_feature_branch: true }));
+vi.mock('../config.js', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../config.js')>()),
+  loadCloisterConfigSync: () => ({ close_out: closeOut }),
+}));
+
 // PAN-7128: ordinary issues unless a test marks one operator-push.
 const pushPolicy = vi.hoisted(() => ({ refusal: null as string | null }));
 // PAN-7304: the reaper asks the tracker once more right before it deletes.
@@ -189,6 +196,21 @@ describe('reapIssueResidue', () => {
     expect(actions).toContain('deleted local branch feature/pan-2054');
     expect(mocks.exec.mock.calls.some((call) => String(call[0]) === 'git push origin --delete "feature/pan-2054"')).toBe(true);
     expect(mocks.killSession).toHaveBeenCalledTimes(4);
+  });
+
+  it('keeps the branch, locally and on origin, without close_out.delete_feature_branch (PAN-7991)', async () => {
+    const workspace = join(projectPath, 'workspaces', 'feature-pan-2054');
+    mkdirSync(workspace, { recursive: true });
+    closeOut.delete_feature_branch = false;
+    try {
+      await reapIssueResidue(projectPath, 'PAN-2054');
+    } finally {
+      closeOut.delete_feature_branch = true;
+    }
+    expect(existsSync(workspace)).toBe(false);
+    expect(mocks.reapWorkerWorktrees).toHaveBeenCalledOnce();
+    expect(mocks.deleteLocalBranch).not.toHaveBeenCalled();
+    expect(mocks.exec.mock.calls.some((call) => String(call[0]).startsWith('git push origin --delete'))).toBe(false);
   });
 
   it('keeps an adopted PR\'s branch, locally and on origin (PAN-6983)', async () => {

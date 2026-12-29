@@ -18,6 +18,7 @@ import { reportKeptWorkspace, workLostByRemoval } from '../workspaces/removal-gu
 import type { IssueMemberRoot } from '../workspaces/closed-issue-workspaces.js';
 import { isAdoptedBranch } from '../workspace-manager/issue-members.js';
 import { operatorPushRefusal } from '../projects/push-policy.js';
+import { loadCloisterConfigSync } from './config.js';
 import { confirmClosedForRemoval } from './issue-closed.js';
 import type { IssueDockerResidue } from './closed-issue-residue.js';
 
@@ -254,7 +255,8 @@ export async function reapIssueResidue(
   // PAN-6983: an adopted PR's branch belongs to its author; it is kept, locally and on origin.
   if (isAdoptedBranch(issueId, branchName)) {
     actions.push(`kept adopted branch ${branchName}`);
-  } else {
+  } else if (loadCloisterConfigSync().close_out.delete_feature_branch) {
+    // PAN-7991: without that setting the branch stays, so that the folder can be made again from it.
     // PAN-6734: deleteLocalBranch, since `git branch -D` replaces the shared config file.
     try {
       if ((await deleteLocalBranch(projectPath, branchName, { force: true })) === 'deleted') {
