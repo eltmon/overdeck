@@ -1114,6 +1114,15 @@ already queued, without killing them:
   past the bypass bound: needs X GiB, …`, and a gate admitted past CPU
   pressure prints `[gate-admission] <key> admitted beside a running gate: it
   has waited on CPU past the bypass bound, …`.
+  A check that cannot read the queue settings prints, once per distinct error
+  (PAN-7471), `[gate-admission] cannot read the queue settings in <path>
+  (<error>): counting <n> slots, the last number read; will try again`; with no
+  number read before, `counting 2 slots, the default`. It reads the file again
+  on every poll, and until a read succeeds it counts, in this order: the slot
+  count of a fresh queue board that another judge read from the file
+  (`slotsRead`), the last number this process read, `slots` in
+  `last-admitted.json`, then 2. A missing `config.yaml` gives the defaults
+  without a message.
 - **Status readers.** Each waiter writes its current reason and the time it
   began into its `waiter-*.json` ticket (`wait: { since, reason }`).
   The read-only snapshot `readQualityGateQueue()` in

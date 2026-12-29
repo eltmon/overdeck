@@ -85,4 +85,13 @@ describe('quality-gate admission in a real Vitest start (PAN-7471)', () => {
     });
     expect(await gateLog()).toEqual([expect.objectContaining({ gate: 'vitest', slots: [6] })]);
   }, 60_000);
+
+  it('names the YAML position of a malformed config.yaml, not a TypeError', async () => {
+    await writeFile(join(overdeckHome, 'config.yaml'), 'resources: {\n');
+
+    const { output, probe } = await startVitest({ ...standaloneEnv(overdeckHome), OVERDECK_GATE_ADMISSION: '0' });
+
+    expect(probe).toEqual({ settings: expect.anything(), error: expect.stringMatching(/line \d+/) });
+    expect(output).not.toContain('TypeError');
+  }, 60_000);
 });

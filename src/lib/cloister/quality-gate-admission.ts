@@ -28,6 +28,7 @@ import {
 import {
   claimQueueBoard,
   countNamespaces,
+  goodBoardSlots,
   handOverQueueBoard,
   hearBoard,
   listLiveTickets,
@@ -38,10 +39,11 @@ import {
   type QueueWord,
   type TicketCache,
 } from './quality-gate-queue-board.js'
-import { createGateSettings, readQualityGateSettings } from './quality-gate-settings.js'
+import { createGateSettings, QUALITY_GATE_LAST_ADMITTED_FILE, readQualityGateSlots } from './quality-gate-settings.js'
 import { clearStaleOwner, listSlotOwnerFiles, ownerIsStale, sameOwner, slotOwnerPath } from './quality-gate-slot-files.js'
 
 export { readQualityGateMemory, type QualityGateMemorySample } from './quality-gate-memory.js'
+export { QUALITY_GATE_LAST_ADMITTED_FILE } from './quality-gate-settings.js'
 export type { QualityGateQueueBlocker } from './quality-gate-queue-board.js'
 
 /**
@@ -133,9 +135,6 @@ const SHORT_GATE_VERSION = 4
 const QUEUE_MEMORY_CLOCK_VERSION = 3
 /** PAN-5285: a changed wait reason is reported at most this often, so a flapping queue does not flood the log. */
 const QUALITY_GATE_WAIT_REPORT_MS = 60 * 1_000
-/** PAN-5621: when a gate was last admitted, for the starvation module's episode rule. */
-export const QUALITY_GATE_LAST_ADMITTED_FILE = 'last-admitted.json'
-
 export interface QualityGateAdmissionRequest {
   issueId?: string
   workspacePath: string
@@ -239,6 +238,8 @@ export interface QualityGateAdmissionDeps {
   /** PAN-7382: is the key known to be short? */
   readIsShort?: (key: string) => Promise<boolean>
   onWaiting?: (reason: QualityGateWaitReason) => void
+  /** PAN-7471: says once per distinct error that the settings cannot be read; stderr by default. */
+  warn?: (message: string) => void
 }
 
 type MemoryWaitReason = Extract<QualityGateWaitReason, { kind: 'memory' }>
@@ -355,7 +356,7 @@ export async function readQualityGateQueue(deps: {
   now?: () => number
   staleMs?: number
 } = {}): Promise<QualityGateQueueSnapshot> {
-  const slots = deps.slots ?? (await readQualityGateSettings()).settings.slots
+  const slots = deps.slots ?? await readQualityGateSlots(admissionRoot(deps.rootDir))
   const empty: QualityGateQueueSnapshot = { slots, owners: [], waiters: [] }
   const now = deps.now ?? Date.now
   const staleMs = deps.staleMs ?? QUALITY_GATE_ADMISSION_STALE_MS
@@ -452,7 +453,10 @@ export async function acquireQualityGateAdmission(
     cpuBypassMs: deps.cpuBypassMs,
     softReserveBytes: deps.softReserveBytes,
     hardReserveBytes: deps.hardReserveBytes,
-  })
+  }, { root, warn: deps.warn })
+  /** PAN-7218: a judge refreshes the board every poll, except while it settles into a slot. */
+  const boardStaleMs = 3 * pollMs + settleMs + 500
+  const boardReader = (at: number) => ({ ticketId, pidNs, now: at, boardStaleMs, isProcessAlive })
   const maxWaitMs = deps.maxWaitMs
   const footprintKey = request.footprintKey
   const sampleMemory = deps.sampleMemory ?? sampleProcMemory
@@ -461,7 +465,7 @@ export async function acquireQualityGateAdmission(
   const readIsShort = deps.readIsShort ?? ((key: string) => readGateIsShort(key, root))
 
   await mkdir(root, { recursive: true })
-  await settings.refresh()
+  await settings.refresh(async () => goodBoardSlots(await readQueueBoard(root), boardReader(createdAt)))
   const ticket: AdmissionTicket = {
     ...request,
     ticketId,
@@ -514,8 +518,6 @@ export async function acquireQualityGateAdmission(
   }
   /** Older-version peers first seen "fitting" with a slot free, by ticket id (PAN-5285). */
   let legacyFitSince = new Map<string, number>()
-  /** PAN-7218: a judge refreshes the board every poll, except while it settles into a slot. */
-  const boardStaleMs = 3 * pollMs + settleMs + 500
   const ticketCache: TicketCache<AdmissionTicket> = new Map()
   let waiters: AdmissionTicket[] = []
   let queuedAt = createdAt
@@ -728,7 +730,9 @@ export async function acquireQualityGateAdmission(
       // PAN-7218: hear the judge first; only a waiter that must act goes on to the full poll.
       const at = now()
       const board = await readQueueBoard<QualityGateWaitReason>(root)
-      const heard = hearBoard(board, { ticketId, pidNs, slots: settings.current.slots, queuedAt, now: at, boardStaleMs, isProcessAlive })
+      const boardSlots = (): number | undefined => goodBoardSlots(board, boardReader(at))
+      if (settings.failed) await settings.refresh(boardSlots) // PAN-7471: on every poll until a read succeeds
+      const heard = hearBoard(board, { ...boardReader(at), slots: settings.current.slots, queuedAt })
       if (typeof heard === 'object') await notifyWaiting(heard.reason)
       const self = { judge: ticketId, pid, pidNs }
       const lost = heard === 'judge' && board?.judge !== ticketId
@@ -737,7 +741,7 @@ export async function acquireQualityGateAdmission(
         await sleep(pollMs)
         continue
       }
-      await settings.refresh()
+      await settings.refresh(boardSlots)
       const { slots } = settings.current
       if (board) legacyFitSince = new Map(Object.entries(board.legacyFitSince ?? {}))
       estimates = new Map()
@@ -790,6 +794,7 @@ export async function acquireQualityGateAdmission(
         at,
         taken: taken.size,
         slots,
+        ...(settings.failed ? {} : { slotsRead: true }),
         records: countNamespaces([...liveOwners, ...waiters]),
         words,
         legacyFitSince: Object.fromEntries(legacyFitSince),
@@ -901,7 +906,7 @@ export async function acquireQualityGateAdmission(
       }
 
       await sleep(settleMs)
-      await settings.refresh()
+      await settings.refresh(boardSlots)
       const others: AdmissionOwner[] = []
       for (const { path: otherPath } of await listSlotOwnerFiles(root)) {
         const other = await readJson<AdmissionOwner>(otherPath)
@@ -944,7 +949,9 @@ export async function acquireQualityGateAdmission(
       await unlinkIfExists(ownTicketPath)
       await handOverQueueBoard(root, ticket, waiters, now())
       // PAN-5621: best-effort; the starvation module's episode rule tolerates a missing or stale marker.
-      await replaceFile(join(root, QUALITY_GATE_LAST_ADMITTED_FILE), { at: owner.acquiredAt }).catch(() => undefined)
+      // PAN-7471: a guessed slot count is never stored as the last one read.
+      const marker = { at: owner.acquiredAt, ...(settings.source === 'default' ? {} : { slots: settings.current.slots }) }
+      await replaceFile(join(root, QUALITY_GATE_LAST_ADMITTED_FILE), marker).catch(() => undefined)
       // PAN-7146: the first waiter fits above the soft reserve; a gate that passed a blocked one proves nothing.
       if (position === 0 && ownVerdict?.ok) await clearQueueMemoryBlock(root)
       countWait(lastWaitKind, owner.acquiredAt)
