@@ -1,4 +1,4 @@
-import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
+import { beforeAll, describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 import { act, render, screen, fireEvent, waitFor, within } from '@testing-library/react'
 import { PanRpcError, WS_METHODS, type ExplorerListDirResult } from '@overdeck/contracts'
 import { EditorPane } from './EditorPane'
@@ -531,11 +531,17 @@ describe('EditorPane Preview cite', () => {
   })
 })
 
+// The first import of the Stage loads most of the dashboard. That takes 8 to 14 s on a busy machine, so it
+// happens before the tests that mount a deck, whose own time limit is for what they check.
+const loadStage = async (): Promise<void> => void (await import('../index'))
+
 // PAN-3260 editor-pane.ac5 — the Stage self-heal effect (index.tsx's
 // ISSUE_SCOPED set) must not drop 'editor' panes that carry no issueId, the
 // way it drops files/commits/plan/docs panes created without one. An editor
 // pane's identity is its editorFilePath, not an issue.
 describe('editor pane survives the Stage self-heal effect', () => {
+  beforeAll(loadStage, 60_000)
+
   it('keeps a workspace-less editor pane open across a deck mount', async () => {
     wsTransportMock.readFileAtPath.mockResolvedValue({ text: 'brief body', lang: 'markdown', mtimeMs: 1, totalLines: 1, writable: true })
 
@@ -586,6 +592,8 @@ describe('editor pane survives the Stage self-heal effect', () => {
 // soon as an editor or agent pane becomes active, so calls happen inside
 // act() against the previously-captured reference, not via rendered buttons.
 describe('StageDeckContext — citeConversationName and openOrFocusAgentPane', () => {
+  beforeAll(loadStage, 60_000)
+
   async function mountDeck(): Promise<{ captured: StageDeckContextValue }> {
     wsTransportMock.readFileAtPath.mockResolvedValue({ text: 'body', lang: 'markdown', mtimeMs: 1, totalLines: 1, writable: true })
 
