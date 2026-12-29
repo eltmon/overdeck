@@ -14,6 +14,8 @@ import { createRoot } from 'react-dom/client';
 
 import { MachinesScreen } from '../MachinesScreen';
 import { PairScreen } from '../PairScreen';
+import { choosePhoneTheme, usePhoneTheme } from '../phoneTheme';
+import { PhoneThemePicker } from '../PhoneThemePicker';
 import { RemovedScreen } from '../RemovedScreen';
 import { SettingsScreen } from '../SettingsScreen';
 import { SignInScreen } from '../SignInScreen';
@@ -36,7 +38,21 @@ const MACHINES = [machine('a', 'studio-workstation-with-a-long-name', true, '9.9
 const PAIRED = [{ environmentId: 'a', label: 'studio-workstation-with-a-long-name' }, { environmentId: 'b', label: 'laptop' }] as unknown as PairedMachine[];
 const DIRECTORY = { state: 'online', machines: MACHINES, refusal: null, onStateChange: () => none } as unknown as ComponentProps<typeof MachinesScreen>['client'];
 
+/** Settings below a sheet that has a draft and the theme picker, so the previews are measured on a raised surface too (PAN-7975). */
+function ThemeSheet() {
+  return (
+    <>
+      {SHELL.settings!()}
+      <PhoneSheet title="A sheet with a draft" onClose={none}>
+        <input aria-label="Draft" className="min-h-touch w-full rounded-sm border border-border bg-background px-3 text-sm text-foreground" />
+        <PhoneThemePicker value={usePhoneTheme().manual} onChange={choosePhoneTheme} />
+      </PhoneSheet>
+    </>
+  );
+}
+
 const SHELL: Record<string, () => ReactNode> = {
+  'theme-sheet': () => <ThemeSheet />,
   machines: () => <MachinesScreen client={DIRECTORY} paired={PAIRED} onPair={none} onSettings={none} onSignInAgain={none} navigate={none} />,
   pair: () => <PairScreen initialLink="not a pairing link" labelFor={() => 'laptop'} pair={never} onPaired={none} onCancel={none} />,
   'sign-in': () => <SignInScreen onSignIn={never} error="overdeck.ai did not answer. Try again." />,

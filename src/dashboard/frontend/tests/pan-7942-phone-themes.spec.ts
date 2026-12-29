@@ -26,7 +26,7 @@ const REPORT = path.resolve(here, '../test-results/pan-7942');
 const MINIMUM = 4.5;
 const TARGET = 48;
 
-const SHELL_SCREENS = ['/shell/machines', '/shell/pair', '/shell/sign-in', '/shell/removed', '/shell/settings', '/shell/web-pair', '/shell/statuses', '/shell/primitives'];
+const SHELL_SCREENS = ['/shell/machines', '/shell/pair', '/shell/sign-in', '/shell/removed', '/shell/settings', '/shell/web-pair', '/shell/statuses', '/shell/primitives', '/shell/theme-sheet'];
 const WEB_SCREENS = ['/m', '/m?tab=to-approve', '/m?tab=conversations', '/m/pipeline', '/m/browser', '/m?tab=usage', '/m/pipeline?issue=PAN-90001', '/m?conversation=conv-2'];
 /** The first thing that shows a screen has its data. */
 const READY: Record<string, string> = {
@@ -330,6 +330,47 @@ for (const [group, screens] of [['shell', SHELL_SCREENS], ['web', WEB_SCREENS]] 
     expect([...failures]).toEqual([]);
   });
 }
+
+test('PAN-7975: a theme tile changes the page and an open sheet at once, and no preview follows the page', async ({ browser }) => {
+  const { context, page } = await newPhone(browser);
+  const requests: string[] = [];
+  try {
+    await open(page, '/shell/theme-sheet');
+    const draft = page.getByRole('textbox', { name: 'Draft' });
+    await draft.fill('half a sentence');
+    page.on('request', (request) => requests.push(request.url()));
+    const look = () => page.evaluate(() => {
+      const fill = (el: Element) => [getComputedStyle(el).backgroundColor, getComputedStyle(el).fontFamily, getComputedStyle(el).borderRadius].join(' ');
+      return {
+        page: getComputedStyle(document.documentElement).getPropertyValue('--primary') + getComputedStyle(document.documentElement).getPropertyValue('--background'),
+        sheet: getComputedStyle(document.querySelector('[role="dialog"]')!).getPropertyValue('--primary') + getComputedStyle(document.querySelector('[role="dialog"]')!).getPropertyValue('--background'),
+        previews: [...document.querySelectorAll('[role="dialog"] [data-theme]')].map((el) => [el.querySelector('.phone-surface')!, el.querySelector('.chrome-control')!, el.querySelector('.selected-row')!, el.querySelector('.bg-phone-action')!].map(fill).join(' | ')),
+      };
+    });
+    for (const dark of [false, true]) {
+      await page.evaluate((on) => document.documentElement.classList.toggle('dark', on), dark);
+      const looks = [];
+      for (const id of DESIGN_LANGUAGE_IDS) {
+        // A script press: a finger outside the text field would take the focus away by itself.
+        await page.evaluate((theme) => document.querySelector<HTMLElement>(`[data-component="settings-screen"] button:has([data-theme="${theme}"])`)!.click(), id);
+        looks.push(await look());
+        expect(await page.evaluate(() => document.documentElement.dataset.theme)).toBe(id);
+        await expect(draft).toBeFocused();
+        await expect(draft).toHaveValue('half a sentence');
+        await page.screenshot({ path: path.join(REPORT, `picker-sheet-${id}-${dark ? 'dark' : 'light'}.png`) });
+      }
+      for (const { page: root, sheet } of looks) expect(sheet).toBe(root);
+      expect(new Set(looks.map((l) => l.page)).size, 'each theme has its own colors').toBe(DESIGN_LANGUAGE_IDS.length);
+      expect(new Set(looks[0]!.previews).size, 'each preview shows its own theme').toBe(DESIGN_LANGUAGE_IDS.length);
+      for (const { previews } of looks) expect(previews).toEqual(looks[0]!.previews);
+    }
+    expect(requests.filter((url) => url.includes('/api/'))).toEqual([]);
+    await open(page, '/shell/settings');
+    await page.screenshot({ path: path.join(REPORT, 'picker-settings.png'), fullPage: true });
+  } finally {
+    await context.close();
+  }
+});
 
 test('at 320 px with 200% text every action fits, is 48 px high and stays above the keyboard', async ({ browser }) => {
   test.setTimeout(120_000);
