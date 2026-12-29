@@ -4,17 +4,17 @@
     "created": "2026-12-29T15:24:10.740Z",
     "author": "overdeck/0.0.0",
     "description": "Plan for PAN-7976: Handoff: a folder without Git is refused, although a conversation can work there",
-    "updated": "2026-12-29T15:24:20.262Z"
+    "updated": "2026-12-29T15:24:45.471Z"
   },
   "plan": {
     "id": "pan-7976",
     "title": "Handoff: a folder without Git is refused, although a conversation can work there",
-    "status": "proposed",
+    "status": "running",
     "uid": "c3acf28c-2cc1-4da6-859b-220e7e20b385",
     "author": "agent:claude-opus-5-6",
-    "sequence": 2,
+    "sequence": 5,
     "created": "2026-12-29T15:24:10.740Z",
-    "updated": "2026-12-29T15:24:20.262Z",
+    "updated": "2026-12-29T15:24:45.471Z",
     "references": [
       {
         "uri": "https://github.com/eltmon/overdeck/issues/7976",
@@ -390,5 +390,5 @@
       }
     ]
   },
-  "status": "proposed"
+  "status": "active"
 }
