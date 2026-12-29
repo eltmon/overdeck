@@ -6,14 +6,14 @@ Project "Overdeck Chat test" of a personal Google account (D-15 of the plan). Ti
 | --- | --- | --- |
 | F1 | As the code expects | 01:17:08, first event: `ok token (ok: signed by Google yes, key found yes, iss https://accounts.google.com, aud equal, email equal, email_verified true, expired no, iat 2 s old)` |
 | F3 | As the code expects | Space id 11, thread id 11 characters; the longest key is 26 of 64 |
-| F4, in a space | As the code expects | 01:18:39: `threadReply true` for a mention in a thread, missing otherwise. A direct message is still open |
-| F5 | Works, writer's side | 01:19:35: "Recorded. Only you should see this." under Google's line "Only visible to you". The second person's look is open |
+| F4 | As the code expects | In a space, 01:18:39: `threadReply true` for a mention in a thread, missing otherwise. In a direct message, 02:07: every message has a thread id; a reply has `threadReply true`, any other message has none |
+| F5 | As the code expects | The writer sees "Recorded. Only you should see this." under "Only visible to you". The second person in the space does not see it |
 | F6 | No repeat seen | 01:19:59: answered 500. The writer saw "Overdeck Chat test not responding", visible to them only. Google did not send it again before the recorder's restart at 01:23:50. Its documentation says that it might |
 | F8 | No limit met | `size-4000`, `size-4097`, `size-8000`, `size-16000` and `size-31000`: HTTP 200, every byte kept |
 | C1 | As the code expects | Both cards show the three lines with `<`, `&`, `>`, the line break and the two leading spaces |
-| C2 | **Different** | `FAILED message-id-again: HTTP 400 INVALID_ARGUMENT, domain none; the Worker says refused`. The code expects 409 `ALREADY_EXISTS`. This was the same message id with another request id |
+| C2 | **Different, without harm** | The same request again, as a machine repeats it: `ok same-request-again (HTTP 200; the Worker says ok; same message yes)`, in a space and in a direct message. Only with another request id: `FAILED message-id-again: HTTP 400 INVALID_ARGUMENT, domain none; the Worker says refused`, where the code expects 409 `ALREADY_EXISTS`. The Worker makes both ids from the same digest, so it never sends that |
 | C3, first half | As the code expects | 00:59, Google Chat API off: `ok post-while-api-off (HTTP 403 PERMISSION_DENIED, domain googleapis.com; the Worker says unavailable)` |
-| C4, in a space | As the code expects | `ok reply-in-thread (HTTP 200; the Worker says ok; same thread yes)` |
+| C4 | As the code expects | `ok reply-in-thread (HTTP 200; the Worker says ok; same thread yes)`, in a space and in a direct message |
 | C5 | As the code expects | `ok change-card`, `ok change-card-to-text (HTTP 200; the Worker says ok; cards left 0)`, on a private card |
 | C6 | As the code expects | Clicks on the normal and on the private card: `typed text yes, same space as the card yes` |
 | C7 | As the code expects | 01:19:17: `quote yes, quoted text yes` |
@@ -26,6 +26,20 @@ Project "Overdeck Chat test" of a personal Google account (D-15 of the plan). Ti
 - 01:17:07 the app was added to a new space with one member; two "added" events came, one for the space and one for the direct message that opens with it. 01:17:09 the first mention arrived, and the forwarded and the masked body read the same as the original. The app's answer "Recorded." stood under it.
 - The badge "Unverified app" is beside the app's name and in the line that says it was added. No address stands beside it.
 - The badge says on hover: "Built by <maker's address>. This is an unpublished consumer created Chat app enabled for specific users. Only use unpublished apps you trust."
+
+## The second person
+
+A second personal account, member of the space, 02:04 to 02:06.
+
+| Step | Result |
+| --- | --- |
+| A mention | Google offered the app after `@`. 02:05:12: the event came with the second person's own id of 21 digits. "Recorded." appeared, no error |
+| A click on the normal card | 02:05:49: the same second id, and the typed words arrived |
+| Private answer, private card, the changed private card | Not visible to the second person |
+| The normal card | Visible |
+| Search for the app under "New chat" | "No results" |
+
+Read on Google's pages at that time: 0 test users, and the app's visibility holds only the maker's address, locked. So the second person was on no list. Every member of the space can use a personal account's app, and Overdeck can tell the members apart. A new member also sees the older messages of the space, but no private ones. The app's list of people had both members.
 
 ## Pictures and files (for PAN-7880)
 

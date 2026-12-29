@@ -91,7 +91,8 @@ Decision D-15 of the plan. Google's [help](https://support.google.com/chat/answe
 - The maker added it to a new space with one member. The first mention reached the HTTP address one second later, signed by Google, and the app's direct answer stood below it.
 - The badge "Unverified app" stands beside the app's name. No address stands beside it; the help says that it shows on hover or click.
 - Adding the app to a space also opens its direct message with the maker, so two "added" events arrive.
-- Not measured yet: whether another member of the space can use the app.
+- **Every member of the space can use the app.** A second personal account that was on no list (0 test users, visibility locked to the maker) mentioned it and clicked a card. Google sent that person's own id each time, so Overdeck can allow or refuse each person.
+- A second member sees no private answer and no private card, and cannot find the app by searching. They use it only in a space where the maker added it. If the maker leaves the space, the app leaves too, says the help.
 
 | # | Page | What to enter |
 | --- | --- | --- |
@@ -165,15 +166,15 @@ Write the results into `.pan/uat/pan-7721/facts.md` and the status column below.
 | F1 | `iss`, `aud`, `email` and key set of Google's token | line `token` | as expected, 2026-12-29 |
 | F2 | The People API id is the Chat id | line `person-id` | open |
 | F3 | Space and thread ids fit the 64 characters of a thread key | `key … of 64, longest …` in the `event` lines | as expected: 11 characters each, longest key 26 |
-| F4 | `thread` and `threadReply` in a direct message | `event` lines of a direct message and of a reply | open |
-| F5 | The direct answer may name one reader | word `private`; person B looks | works for the writer; the second person's look is open |
+| F4 | `thread` and `threadReply` in a direct message | `event` lines of a direct message and of a reply | as expected: a reply has `threadReply true`, any other message has none |
+| F5 | The direct answer may name one reader | word `private`; person B looks | as expected; a second member does not see it |
 | F6 | A repeated event keeps its `eventTime` | word `retry`, line `retry-second` | no repeat came within 4 minutes; the writer sees "not responding" |
 | F7 | People outside the Workspace can sign in without Google's review | person C, line `sign-in` | open |
 | F8 | The real size limit of a message | lines `size-4000` to `size-31000` | 31,000 bytes arrive in full |
 | C1 | A card shows `&lt;` as `<`, a line break and U+00A0 | picture of the card | as expected |
-| C2 | A repeated `messageId` answers 409 `ALREADY_EXISTS` | line `message-id-again` | **different:** HTTP 400 `INVALID_ARGUMENT` when the request id differs |
+| C2 | A repeated `messageId` answers 409 `ALREADY_EXISTS` | line `message-id-again` | **different, without harm:** the same request again returns the same message; another request id gives HTTP 400 `INVALID_ARGUMENT`, which the Worker never causes |
 | C3 | The 403 of a disabled API has the domain `googleapis.com`; the one of a left space has not | lines `post-while-api-off` and `post-after-removal` | first half ok, 2026-12-29: domain `googleapis.com` while the API is off |
-| C4 | `messageReplyOption` works in a direct message | line `reply-in-thread` in a direct message | as expected in a space; direct message open |
+| C4 | `messageReplyOption` works in a direct message | line `reply-in-thread` in a direct message | as expected |
 | C5 | The app may change its private message, and `cardsV2: []` removes a card | lines `change-card` and `change-card-to-text` in a space | as expected |
 | C6 | A click on a private card names the same space | `same space as the card` in the `event` line of the click | as expected |
 | C7 | The text of a quoted message arrives | `quoted text` in the `event` line of the quote | as expected |
