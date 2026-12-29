@@ -4,17 +4,17 @@
     "created": "2026-12-29T19:33:56Z",
     "author": "overdeck/0.0.0",
     "description": "Plan for PAN-7972: Preserve partial results on failed velocity, container log and batch restart reads",
-    "updated": "2026-12-29T19:33:57.780Z"
+    "updated": "2026-12-29T19:34:18.936Z"
   },
   "plan": {
     "id": "pan-7972",
     "title": "Preserve partial results on failed velocity, container log and batch restart reads",
-    "status": "proposed",
+    "status": "running",
     "uid": "0b7e9566-d20e-4faf-8b85-f87693dc9b81",
     "author": "agent:claude-opus-5-6",
-    "sequence": 2,
+    "sequence": 5,
     "created": "2026-12-29T19:33:56Z",
-    "updated": "2026-12-29T19:33:57.780Z",
+    "updated": "2026-12-29T19:34:18.936Z",
     "references": [
       {
         "uri": "https://github.com/eltmon/overdeck/issues/7972",
@@ -424,5 +424,5 @@
     ],
     "edges": []
   },
-  "status": "proposed"
+  "status": "active"
 }
