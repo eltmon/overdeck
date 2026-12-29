@@ -9,6 +9,7 @@ const { wake } = vi.hoisted(() => ({ wake: vi.fn() }));
 vi.mock('../needs-you-state.js', () => ({ wakeNeedsYouWatch: wake }));
 vi.mock('../approval-gate-facts.js', () => ({ NOT_WAITING_YET: new Set(['linear']), describeTarget: vi.fn((target: object) => target), othersCanWrite: vi.fn(() => false) }));
 
+import { eventually } from '../../../../../tests/helpers/eventually.js';
 import { closeOverdeckDatabase } from '../../../../lib/overdeck/infra.js';
 import { claimForeignMessage, getForeignMessage, insertForeignMessage } from '../../../../lib/overdeck/foreign-message-records.js';
 import type { DashboardCredential } from '../../routes/dashboard-auth.js';
@@ -327,7 +328,7 @@ describe('time and restarts', () => {
     let finish: (value: { ok: true }) => void = () => {};
     door.run.mockReturnValueOnce(new Promise((resolve) => { finish = resolve; }));
     const approval = gate.approve(OWNER, id, { revision: 1 });
-    await vi.waitFor(() => expect(door.run).toHaveBeenCalled());
+    await eventually(() => expect(door.run).toHaveBeenCalled());
     vi.setSystemTime(T0 + 2 * DELIVERY_OVERDUE_MS);
     expect((await feed()).entries[0]).toMatchObject({ status: 'sending' });
     finish({ ok: true });
