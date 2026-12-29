@@ -105,7 +105,7 @@
     "id": "2026-12-27-finish-the-software-factory-campaign",
     "name": "Finish the software factory campaign",
     "status": "ready",
-    "updatedAt": "2026-12-28T14:13:31.026Z"
+    "updatedAt": "2026-12-29T00:40:56.667Z"
   },
   {
     "id": "2026-12-27-many-projects",
@@ -118,5 +118,11 @@
     "name": "Dependencies up to date",
     "status": "ready",
     "updatedAt": "2026-12-28T17:52:59.928Z"
+  },
+  {
+    "id": "2026-12-29-coordinator-agents-and-acceptance-evidence",
+    "name": "Coordinator agents and acceptance evidence",
+    "status": "ready",
+    "updatedAt": "2026-12-29T00:32:39.688Z"
   }
 ]
