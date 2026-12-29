@@ -1,0 +1,62 @@
+{
+  "version": "1",
+  "issueId": "PAN-7651",
+  "created": "2026-12-29T19:43:23Z",
+  "updated": "2026-12-29T19:43:23Z",
+  "gitState": {
+    "branch": "feature/pan-7651",
+    "sha": "98613b1af81",
+    "dirty": true
+  },
+  "decisions": [
+    {
+      "id": "D1",
+      "summary": "The transcript error record is the signal; no screen text, no StopFailure hook",
+      "recordedAt": "2026-12-29T19:43:23Z"
+    },
+    {
+      "id": "D2",
+      "summary": "One writer: a service in the primary dashboard; the Deacon gives the duty up",
+      "recordedAt": "2026-12-29T19:43:23Z"
+    },
+    {
+      "id": "D3",
+      "summary": "Tries are counted from the transcript, nothing is stored",
+      "recordedAt": "2026-12-29T19:43:23Z"
+    },
+    {
+      "id": "D4",
+      "summary": "One small network check per due message, never on a timer",
+      "recordedAt": "2026-12-29T19:43:23Z"
+    },
+    {
+      "id": "D5",
+      "summary": "An agent-started conversation goes on by itself until the operator writes in it; a message without a stored sender counts as the operator's",
+      "recordedAt": "2026-12-29T19:43:23Z"
+    },
+    {
+      "id": "D6",
+      "summary": "One break gets at most one typed message; only a certain non-delivery is repeated",
+      "recordedAt": "2026-12-29T19:48:29Z"
+    },
+    {
+      "id": "D7",
+      "summary": "Claude Code against another address stays as today: no broken-connection record of such an agent exists to prove the shape",
+      "recordedAt": "2026-12-29T19:57:43Z"
+    }
+  ],
+  "hazards": [
+    {
+      "id": "H1",
+      "summary": "messageAgent starts a stopped agent",
+      "mitigation": "Check that the session is live directly before the call"
+    },
+    {
+      "id": "H2",
+      "summary": "The partial answer before a break looks like a finished turn (stop_reason end_turn)",
+      "mitigation": "Only a user record that is not our text ends the try count"
+    }
+  ],
+  "tasksMapping": {},
+  "agentModel": "agent:claude-opus-5-6"
+}
