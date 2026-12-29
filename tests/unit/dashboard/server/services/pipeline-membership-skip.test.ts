@@ -77,7 +77,8 @@ describe('membership refresh skips projects with no tracker (PAN-4264)', () => {
     expect((lookup as unknown as ReturnType<typeof vi.fn>).mock.calls).toEqual([[resolvable], [resolvable]]);
     expect(warn).not.toHaveBeenCalled();
     expect(readPipelineMembershipSnapshotsForProjects([withoutPrefix])[0]?.unavailableReason).toBe('missing_issue_prefix');
-    await vi.waitFor(() => { expect(readSkippedProjects()?.map(({ name }) => name)).toEqual(['papers-please']); });
+    await settleSkippedProjectsForTests();
+    expect(readSkippedProjects()?.map(({ name }) => name)).toEqual(['papers-please']);
   });
 
   it('logs the skip again once after projects.yaml changes', async () => {
