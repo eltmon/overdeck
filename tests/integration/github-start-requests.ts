@@ -237,7 +237,7 @@ export async function openRequests(world: StartWorld, pan: { run: Launch | null 
     port: () => ({
       listPosts: async () => posts.splice(0),
       resolveArtifact: async () => ({ ok: true, artifact: { objectId: '123', formattedId: 'US100', ref: ARTIFACT, projectId: '67890', url: 'https://rally.example/123' } }),
-      projectWithin: async () => true, authorIsServerSet: async () => true,
+      projectWithin: async () => true, authorIsServerSet: async () => true, currentUser: async () => null,
       addPost: async (_ref: string, html: string) => { said('rally', html); return '990001'; },
     }) as never,
     handler: { resolveProject: () => ({ ...project, rallyProject: '/project/67890' }), trackerOf: () => 'rally', pipelineReady: () => true, launch },

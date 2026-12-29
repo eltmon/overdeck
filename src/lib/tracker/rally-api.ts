@@ -94,34 +94,13 @@ export class RallyRestApi {
     this.customHeaders = config.requestOptions?.headers || {};
   }
 
-  /**
-   * Query Rally artifacts
-   */
-  query(
-    config: RallyQueryConfig,
-  ): Effect.Effect<RallyQueryResult, TrackerError | TrackerAuthError> {
+  /** The body of one GET, as Rally sent it. */
+  private read(path: string): Effect.Effect<unknown, TrackerError | TrackerAuthError> {
     const self = this;
-
     return Effect.gen(function* () {
-      const params = new URLSearchParams();
-
-      if (config.query) params.set('query', config.query);
-      if (config.fetch && config.fetch.length > 0) {
-        params.set('fetch', config.fetch.join(','));
-      }
-      if (config.limit !== undefined) params.set('pagesize', String(config.limit));
-      if (config.workspace) params.set('workspace', config.workspace);
-      if (config.project) {
-        params.set('project', config.project);
-        if (config.projectScopeDown) params.set('projectScopeDown', 'true');
-      }
-      if (config.order) params.set('order', config.order);
-
-      const url = `${self.server}/slm/webservice/v2.0/${config.type}?${params.toString()}`;
-
       const response = yield* Effect.tryPromise({
         try: () =>
-          fetchWithinLimit(url, {
+          fetchWithinLimit(`${self.server}/slm/webservice/v2.0/${path}`, {
             method: 'GET',
             headers: {
               'ZSESSIONID': self.apiKey,
@@ -150,10 +129,42 @@ export class RallyRestApi {
         );
       }
 
-      const result = (yield* Effect.tryPromise({
-        try: () => response.json() as Promise<RallyQueryResult>,
+      return yield* Effect.tryPromise({
+        try: () => response.json() as Promise<unknown>,
         catch: (cause) => trackerErr('query:parse', String(cause), cause),
-      }));
+      });
+    });
+  }
+
+  /** The user of the API key, as Rally answers it. It is no query result, so `query` cannot read it (PAN-7892). */
+  currentUser(): Effect.Effect<unknown, TrackerError | TrackerAuthError> {
+    return this.read('user?fetch=ObjectID');
+  }
+
+  /**
+   * Query Rally artifacts
+   */
+  query(
+    config: RallyQueryConfig,
+  ): Effect.Effect<RallyQueryResult, TrackerError | TrackerAuthError> {
+    const self = this;
+
+    return Effect.gen(function* () {
+      const params = new URLSearchParams();
+
+      if (config.query) params.set('query', config.query);
+      if (config.fetch && config.fetch.length > 0) {
+        params.set('fetch', config.fetch.join(','));
+      }
+      if (config.limit !== undefined) params.set('pagesize', String(config.limit));
+      if (config.workspace) params.set('workspace', config.workspace);
+      if (config.project) {
+        params.set('project', config.project);
+        if (config.projectScopeDown) params.set('projectScopeDown', 'true');
+      }
+      if (config.order) params.set('order', config.order);
+
+      const result = (yield* self.read(`${config.type}?${params.toString()}`)) as RallyQueryResult;
 
       if (
         result.QueryResult.Errors &&

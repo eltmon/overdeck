@@ -242,6 +242,7 @@ export function liveRallyPort(config: RallyConfig): RallyPort {
       authorAnswers.set(server, answer);
       return answer;
     },
+    currentUser: () => call(discussions.currentUser()),
     addPost: (artifactRef, html) => call(discussions.addPost(artifactRef, html)),
   };
 }

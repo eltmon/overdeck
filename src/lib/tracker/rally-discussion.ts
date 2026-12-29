@@ -16,6 +16,7 @@
  * - `projectWithin`: `project` by ObjectID, following `Parent` at most 20 times.
  * - `authorIsServerSet`: the `ConversationPost` type definition, then its `Attributes`. Only a
  *   `User` attribute with `ReadOnly === true` proves that a client cannot set a post's author.
+ * - `currentUser`: `GET /user`, which answers the user of the API key.
  * - `addPost`: create `conversationpost` with `Artifact` and `Text`.
  *
  * Post text is third-party content: it is returned as plain text and never logged here.
@@ -191,6 +192,16 @@ export class RallyDiscussions {
       const user = (attributes.QueryResult.Results ?? []).find((row) => isRecord(row) && row['ElementName'] === 'User');
       return isRecord(user) && user['ReadOnly'] === true;
     });
+  }
+
+  /** ObjectID of the user whose API key this is; null when Rally answers something else (PAN-7892). */
+  currentUser(): Effect.Effect<string | null, RallyReadError> {
+    return this.api.currentUser().pipe(
+      Effect.map((body) => {
+        const user = isRecord(body) ? body['User'] : undefined;
+        return isRecord(user) ? rallyObjectId(user['ObjectID']) : null;
+      }),
+    );
   }
 
   /** Creates a post on the artifact `artifactRef` names; returns the new post's ObjectID. */

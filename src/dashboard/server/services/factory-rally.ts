@@ -57,6 +57,8 @@ export interface RallyPort {
   resolveArtifact(ref: string): Promise<RallyArtifactResolution>;
   projectWithin(projectId: string, rootId: string): Promise<boolean>;
   authorIsServerSet(): Promise<boolean>;
+  /** ObjectID of the user whose API key Overdeck uses; null when Rally does not say it. */
+  currentUser(): Promise<string | null>;
   addPost(artifactRef: string, html: string): Promise<string>;
 }
 

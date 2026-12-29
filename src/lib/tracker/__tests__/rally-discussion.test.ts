@@ -1,7 +1,7 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { Effect } from 'effect';
 
-import type { RallyQueryConfig } from '../rally-api.js';
+import { RallyRestApi, type RallyQueryConfig } from '../rally-api.js';
 import { RallyDiscussions } from '../rally-discussion.js';
 import { RallyTracker } from '../rally.js';
 
@@ -200,6 +200,28 @@ describe('RallyDiscussions.authorIsServerSet (PAN-6509 WI-2)', () => {
     const missingType = withUserAttribute([{ ElementName: 'User', ReadOnly: true }], []);
     expect(await Effect.runPromise(client(missingType.api).authorIsServerSet())).toBe(false);
     expect(missingType.query).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('RallyDiscussions.currentUser (PAN-7892)', () => {
+  afterEach(() => vi.unstubAllGlobals());
+
+  /** The real `RallyRestApi` over one answer of Rally. */
+  function read(answer: unknown, status = 200) {
+    const fetched = vi.fn(async (_url: string) => new Response(JSON.stringify(answer), { status }));
+    vi.stubGlobal('fetch', fetched);
+    return { fetched, user: () => Effect.runPromise(new RallyDiscussions(new RallyRestApi({ apiKey: 'k' }), WORKSPACE).currentUser()) };
+  }
+
+  it('returns the ObjectID of the user of the key', async () => {
+    const { fetched, user } = read({ User: { _ref: `${BASE}/user/501`, ObjectID: 501 } });
+    expect(await user()).toBe('501');
+    expect(fetched.mock.calls[0]![0]).toBe(`${BASE}/user?fetch=ObjectID`);
+  });
+
+  it('gives null for an answer of another shape, and fails when Rally refuses the key', async () => {
+    for (const answer of [{ QueryResult: { Results: [{ ObjectID: 501 }] } }, { User: {} }, { User: null }, [], null]) expect(await read(answer).user()).toBeNull();
+    await expect(read({}, 401).user()).rejects.toThrow('Unauthorized');
   });
 });
 

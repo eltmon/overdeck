@@ -238,6 +238,7 @@ class FakeFeed implements RallyPort {
     return true;
   }
 
+  currentUser = async (): Promise<string | null> => null;
   async authorIsServerSet(): Promise<boolean> {
     this.calls.push('authorIsServerSet');
     return true;

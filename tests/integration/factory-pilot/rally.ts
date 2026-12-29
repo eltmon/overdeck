@@ -51,6 +51,7 @@ class FakePort implements RallyPort {
     this.calls += 1;
     return true;
   }
+  currentUser = async (): Promise<string | null> => null;
   async authorIsServerSet(): Promise<boolean> {
     this.calls += 1;
     return true;
