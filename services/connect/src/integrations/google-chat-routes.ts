@@ -134,7 +134,8 @@ export const GOOGLE_CHAT_TEXT = {
   full: (machine: string) => `Overdeck's queue for ${machine} is full, so this was not delivered. Try again later.`,
   machineGone: "This connection's machine is signed out. Connect Google Chat again in Overdeck Settings.",
   tooMany: 'Too many requests. Try again in a minute.',
-  welcome: 'Hello, this is Overdeck. Mention me with a task to start work on your own machine.',
+  welcome: 'Hello, this is Overdeck. Mention me with a task to start work on your own machine.\nTo mention me, type @ and choose Overdeck from the list. A real mention has a light background around the name. A name that is only typed does not reach me.',
+  welcomeDirect: 'Hello, this is Overdeck. Write me a task to start work on your own machine. You need no mention here.',
 } as const;
 
 /** Google's synchronous answer that posts one message. */
@@ -202,7 +203,7 @@ export const googleChatEvents: Handler = async (req, rc) => {
 /** Added: say hello, unless a mention added the app, because that message follows as its own event. Removed: forget whose space it was. */
 async function spaceChanged(rc: RequestContext, change: GoogleChatLifecycle): Promise<Response> {
   logFrame('google-chat-events', null, change.kind);
-  if (change.kind === 'added') return change.byMention ? silent() : say(GOOGLE_CHAT_TEXT.welcome);
+  if (change.kind === 'added') return change.byMention ? silent() : say(change.direct ? GOOGLE_CHAT_TEXT.welcomeDirect : GOOGLE_CHAT_TEXT.welcome);
   const route: GoogleChatRouteName = `space-${change.space}`;
   const person = await routed(rc, route);
   if (person !== null) await ask(callConnection(rc.env, person, GOOGLE_CHAT_OBJECT_PATHS.routeGone, { name: route }));
