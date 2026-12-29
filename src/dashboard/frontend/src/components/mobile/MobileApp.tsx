@@ -359,7 +359,7 @@ export default function MobileApp({ headerSlot, capabilities, connectionNotice }
                     aria-current={current ? 'page' : undefined}
                     aria-label={tab === 'to-approve' ? `${label}, ${waiting} waiting` : undefined}
                     onClick={() => navigateMobile({ tab, subjectId: null, conversationId: null, issueId: null })}
-                    className={`flex min-h-14 min-w-11 flex-1 flex-col items-center justify-center gap-0.5 text-[11px] ${
+                    className={`flex min-h-14 min-w-11 flex-auto flex-col items-center justify-center gap-0.5 whitespace-nowrap text-[11px] ${
                       current ? 'font-medium text-foreground' : 'text-muted-foreground'
                     }`}
                   >

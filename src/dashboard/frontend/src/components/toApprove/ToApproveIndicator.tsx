@@ -21,12 +21,13 @@ export function ToApproveIndicator() {
   const wrapRef = useRef<HTMLDivElement>(null);
   const triggerRef = useRef<HTMLButtonElement>(null);
   const panelRef = useRef<HTMLDivElement>(null);
-  const announce = feed.othersCanWrite && !feed.noticeSeen;
+  // The open panel shows the same notice.
+  const announce = feed.othersCanWrite && !feed.noticeSeen && !open;
 
   useEffect(() => {
     if (!announce) return;
     toast(TO_APPROVE_NOTICE, { id: NOTICE_TOAST, duration: Infinity, action: { label: 'Got it', onClick: () => void markNoticeSeen(queryClient) } });
-    // Read on another device, or the page is left.
+    // Read on another device, the panel opened, or the page is left.
     return () => { toast.dismiss(NOTICE_TOAST); };
   }, [announce, queryClient]);
 

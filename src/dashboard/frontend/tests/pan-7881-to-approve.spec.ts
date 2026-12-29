@@ -63,6 +63,8 @@ test('desktop: the button opens the list beside Needs you', async ({ browser }) 
   const { page } = await open(browser, '/', { width: 1280, height: 900 }, false);
   await page.getByTestId('to-approve-indicator').click();
   await expect(page.getByTestId('to-approve-card')).toHaveCount(3);
+  // The panel shows the notice, so the toast is gone.
+  await expect(page.getByRole('button', { name: 'Got it' })).toHaveCount(1);
   await page.screenshot({ path: `${SHOT_DIR}/desktop.png` });
   expect(await fitsThePage(page)).toBe(true);
   await page.context().close();
@@ -74,6 +76,8 @@ for (const width of [390, 360]) {
     await expect(page.getByTestId('to-approve-card')).toHaveCount(3);
     const answer = page.locator('[data-entry-id="m-3"]');
     await expect(answer).toBeInViewport();
+    const tabs = page.getByRole('navigation', { name: 'Phone sections' }).getByRole('button');
+    expect(await tabs.evaluateAll((all) => all.filter((tab) => tab.scrollWidth > tab.clientWidth).map((tab) => tab.textContent))).toEqual([]);
     await page.screenshot({ path: `${SHOT_DIR}/phone-${width}.png` });
     expect(await fitsThePage(page)).toBe(true);
 
