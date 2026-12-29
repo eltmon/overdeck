@@ -81,10 +81,13 @@ telemetry:
   operator_grouping: true
 ```
 
-The hash is a salted one-way HMAC of your GitHub numeric user ID, read once
-with `gh api user --jq .id`. Only the 16-character hash is stored (in
-`~/.overdeck/telemetry-operator-hash`) and sent; your GitHub login, email and
-raw user ID never are. The salt ships in the Overdeck source, so the hash is
+The hash is a salted one-way HMAC of your GitHub numeric user ID. Only the
+16-character hash is sent; your GitHub login, email and raw user ID never are.
+Telemetry keeps only the hash, in `~/.overdeck/telemetry-operator-hash`.
+Overdeck itself keeps your GitHub login and user ID on this computer, in
+`~/.overdeck/github-quota/gh-login.json`, also when this setting is off: it
+needs them to know which account works on GitHub, and asks GitHub again about
+once a day. The salt ships in the Overdeck source, so the hash is
 pseudonymous rather than secret.
 
 With grouping on, `pan doctor github-quota` can also list your other installs

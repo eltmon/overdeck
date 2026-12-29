@@ -107,6 +107,18 @@ describe('dashboard lifecycle verbs reject stray positionals (PAN-3912)', () => 
   });
 });
 
+describe('pan up --no-open (PAN-7812)', () => {
+  it('opens by default and not with --no-open', async () => {
+    await parse('up');
+    await parse('up', '--no-open');
+
+    expect(mocks.upAction.mock.calls.map((call) => (call as unknown[])[0])).toEqual([
+      expect.objectContaining({ open: true }),
+      expect.objectContaining({ open: false }),
+    ]);
+  });
+});
+
 describe('pan reload boot-gate flags (PAN-3899)', () => {
   it('leaves the gates unset without flags, so reload decides them (Deacon on, resume carried)', async () => {
     await parse('reload');

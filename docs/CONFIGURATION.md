@@ -255,7 +255,6 @@ The flag works in **any argv position** relative to the subcommand:
 ```bash
 pan --yolo=false up        # before subcommand
 pan up --yolo=false        # after subcommand
-pan up agent-foo --yolo=no # after positional args
 ```
 
 ### Precedence

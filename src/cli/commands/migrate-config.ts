@@ -8,7 +8,7 @@
 import { exitCli } from '../exit.js';
 import chalk from 'chalk';
 import ora from 'ora';
-import inquirer from 'inquirer';
+import { prompt } from '../prompt.js';
 import {
   needsMigration,
   hasLegacySettings,
@@ -93,7 +93,7 @@ export async function migrateConfigCommand(options: MigrateConfigOptions = {}): 
       console.log('');
     }
 
-    const { confirm } = await inquirer.prompt([
+    const { confirm } = await prompt([
       {
         type: 'confirm',
         name: 'confirm',

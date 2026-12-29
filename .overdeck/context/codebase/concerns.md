@@ -1306,4 +1306,9 @@ Live landmines a change in this repo can step on. Verified 2026-09-26 (Fly, link
 - **js-yaml 5 reads settings files differently** (probed planning PAN-7806) — an empty file throws, `<<` is not merged, a date
   stays text, and there is no default export. The YAML files of this repository load the same, so our tests would not show it.
 
+- **Commander 15 refuses extra arguments, also from our own server** (probed planning PAN-7812) — a row in
+  `self-cli-verbs/` whose `positionals` is higher than the command takes makes that verb fail for every isolated agent.
+- **inquirer 14 types accept any prompt `type`** (probed planning PAN-7812) — `type: 'list'` compiles and throws at
+  runtime, and Ctrl+C throws `ExitPromptError`. Ask only through `src/cli/prompt.ts`, once PAN-7812 has landed.
+
 <!-- last-verified: 2026-11-04 -->

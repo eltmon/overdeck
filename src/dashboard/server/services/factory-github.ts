@@ -48,6 +48,7 @@ import {
   type DelegationInstall,
 } from '@overdeck/contracts';
 
+import { trackerCommentRef } from '../../../lib/tracker/foreign-comments.js';
 import { buildTrackerTextEnvelope } from '../../../lib/tracker/untrusted-text.js';
 import { loadConfigNoMigration } from '../../../lib/config-yaml.js';
 import { loadGitHubAppConfig, resolveAppBotLogin } from '../../../lib/github-app.js';
@@ -826,6 +827,12 @@ export function githubDoor(deps: GitHubDelegationDeps = defaultDeps()): GateDoor
     async tell(waiting, text) {
       await tellInStatus({ ...waiting, deps, store: storeNow() }, mapGitHubIssue(waiting.repository, waiting.number, deps.projects), text);
       deps.refresh(waiting.key);
+    },
+    comments({ source, repository, number }) {
+      if (source.kind !== 'comment') return [];
+      const mapping = mapGitHubIssue(repository, number, deps.projects);
+      // An entry whose project is gone still holds its comment back.
+      return [trackerCommentRef('github', 'issueId' in mapping ? mapping.issueId : `${repository}#${number}`, source.id)];
     },
     allowed: (waiting) => asRequest(waiting, async () => {
       const permission = await deps.permissionOf(...placeOf(waiting), waiting.login);

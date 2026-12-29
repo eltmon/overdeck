@@ -28,6 +28,9 @@
  * the bytes that the card shows. A yes sends them only with `withFiles`, which an older page does not know. What
  * ends an entry deletes them; after a yes, whoever delivers the message does.
  *
+ * The gate remembers which tracker comment a message came from, also of one it refused for lack of room
+ * (PAN-7937), so the prompts can hold back what the owner did not approve (`foreign-comments.ts`).
+ *
  * The log carries ids and outcomes only, never a text or a name. The timer (`approval-gate-boot.ts`)
  * ends what waited 7 days and deletes what ended 30 days ago.
  */
@@ -52,12 +55,14 @@ import {
   countLiveForeignMessages,
   deleteForeignMessagesEndedBefore,
   endForeignMessage,
+  type ForeignCommentRef,
   type ForeignMessageContext,
   type ForeignMessageRecord,
   getForeignMessage,
   getForeignMessageByEvent,
   getForeignMessageSetting,
   insertForeignMessage,
+  keepForeignComments,
   listEndedForeignMessages,
   listForeignMessagesWaitingSince,
   listLiveForeignMessages,
@@ -132,6 +137,8 @@ export interface GateDoor<P> {
   run(payload: P, as: ApprovedMessage, passed: Passed): Promise<RunResult>;
   /** Posts a held answer. Absent where no answer of a model is posted. */
   postAnswer?(payload: P, text: string): Promise<void>;
+  /** The tracker comments that hold the words. Absent where the messages are in no tracker. */
+  comments?(payload: P): readonly ForeignCommentRef[];
   /** The files of a message. Absent where the service brings only their number. */
   readonly files?: {
     /** The set in `chat-files.ts`, which the delivery uses too. */
@@ -292,9 +299,11 @@ export function makeApprovalGate(deps: ApprovalGateDeps) {
     const meanwhile = getForeignMessageByEvent(message.eventKey);
     if (meanwhile !== null) return { waits: meanwhile.id };
     const name = ownerNameOf(owner.name);
+    const comments = registered.comments?.(payload) ?? [];
     const files = Math.max(context?.files ?? 0, registered.files?.refs(payload).length ?? 0);
     const repeated = files > 0 ? null : repeatForeignMessage({ door, writerId: writer.id, threadKey: written.threadKey, text: written.text });
     if (repeated !== null) {
+      keepForeignComments(comments, repeated);
       log(repeated, 'repeated');
       changed();
       tell(repeated, door, payload, WRITER_TEXT.waits(name));
@@ -303,11 +312,13 @@ export function makeApprovalGate(deps: ApprovalGateDeps) {
     const id = deps.newId();
     const waiting = countLiveForeignMessages(door, writer.id);
     if (waiting.writer >= WAITING_PER_WRITER) {
+      keepForeignComments(comments, null);
       log(id, 'writer_limit');
       tell(id, door, payload, WRITER_TEXT.tooMany(name));
       return { refused: 'writer_limit' };
     }
     if (waiting.all >= WAITING_MAX) {
+      keepForeignComments(comments, null);
       log(id, 'list_full');
       tell(id, door, payload, WRITER_TEXT.listFull(name));
       return { refused: 'list_full' };
@@ -330,6 +341,7 @@ export function makeApprovalGate(deps: ApprovalGateDeps) {
       answerFirst: registered.postAnswer !== undefined && getForeignMessageSetting(answerFirstKey(door, written.place.key)) === '1',
       arrivedAtMs: deps.now(),
     });
+    keepForeignComments(comments, id);
     log(id, 'waits');
     loadFiles({ id, kind: 'message', door, payload });
     changed();
@@ -587,9 +599,17 @@ export function makeApprovalGate(deps: ApprovalGateDeps) {
     return { status: 200, body: { noticeSeen: true } };
   }
 
+  /** Entries from before PAN-7937 have no comment yet. It is in their payload, so this must run before they are deleted. */
+  function keepMissingComments(): void {
+    for (const record of [...listLiveForeignMessages(), ...listEndedForeignMessages(-1)]) {
+      if (record.kind === 'message') keepForeignComments(doorOf(record.door)?.comments?.(record.payload) ?? [], record.id);
+    }
+  }
+
   /** Ends what waited too long, deletes what ended long ago, and loads the files that are missing. */
   function sweep(): void {
     reopenCutOff();
+    keepMissingComments();
     const nowMs = deps.now();
     let any = deleteForeignMessagesEndedBefore(nowMs - KEPT_AFTER_END_MS) > 0;
     for (const record of listForeignMessagesWaitingSince(nowMs - EXPIRES_AFTER_MS)) {

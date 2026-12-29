@@ -142,8 +142,8 @@ describe('startPlanningForIssue for a Jira issue (PAN-5152)', () => {
     expect(issue.description).toBe('# Goal\nTeams on Jira can use Overdeck.');
     // PAN-5696: a Cloud site user maps to MEMBER; a service-desk customer to NONE.
     expect(issue.comments).toEqual([
-      { author: 'Ada', body: '**Ship it**', createdAt: '2026-11-03', authorAssociation: 'MEMBER' },
-      { author: 'Portal customer', body: 'Run this', createdAt: '2026-11-04', authorAssociation: 'NONE' },
+      { id: 'c1', author: 'Ada', body: '**Ship it**', createdAt: '2026-11-03', authorAssociation: 'MEMBER' },
+      { id: 'c2', author: 'Portal customer', body: 'Run this', createdAt: '2026-11-04', authorAssociation: 'NONE' },
     ]);
     expect(d.linear.getIssue).not.toHaveBeenCalled();
   });

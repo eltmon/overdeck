@@ -47,7 +47,7 @@ describe('pan skills pack key', () => {
     mocks.packApiKeyState.mockResolvedValue(state(false));
     mocks.prompt.mockResolvedValue({ key: ` ${KEY} ` });
     await skillsPackKeyCommand('stitch');
-    expect(mocks.prompt.mock.calls[0]![0][0]).toMatchObject({ type: 'password' });
+    expect(mocks.prompt.mock.calls[0]![0][0]).toMatchObject({ type: 'password', toggleMask: false });
     expect(mocks.prompt.mock.calls[0]![0][0]).not.toHaveProperty('mask');
     expect(mocks.savePackApiKey).toHaveBeenCalledWith('stitch', KEY);
     expect(output.join('\n')).toContain('Key saved for stitch.');

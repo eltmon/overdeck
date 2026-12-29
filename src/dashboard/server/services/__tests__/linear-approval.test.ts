@@ -12,6 +12,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { type OverdeckTestDb, setupOverdeckTestDb, teardownOverdeckTestDb } from '../../../../../tests/helpers/overdeck-test-db.js';
 import { testGate, type TestGate } from '../../../../../tests/helpers/test-approval-gate.js';
 import type { PendingQuestion } from '../../../../lib/agent-enrichment.js';
+import { foreignCommentStates } from '../../../../lib/overdeck/foreign-message-records.js';
+import { HELD_COMMENT_LINE } from '../../../../lib/tracker/foreign-comments.js';
 import { isPassed } from '../approval-gate.js';
 import { intakeDoor } from '../factory-intake.js';
 import { replySentThought } from '../factory-linearReply.js';
@@ -41,6 +43,7 @@ describe('the answers and questions of a Linear request of somebody else (PAN-78
   let pending: PendingQuestion[];
   let messages: string[];
   let answers: string[][];
+  let conversations: string[];
   let clock: number;
   let handler: LinearHandler;
   let relay: LinearConversationRelay;
@@ -54,7 +57,7 @@ describe('the answers and questions of a Linear request of somebody else (PAN-78
     approval = testGate(() => clock);
     sessions = new LinearSessionStore(() => join(dir, 'sessions.json'));
     ledger = new LinearMirrorLedger(() => join(dir, 'mirror.json'));
-    [posts, prompt, delegated, runningAgent, pending, messages, answers, events] = [[], '', false, null, [], [], [], 0];
+    [posts, prompt, delegated, runningAgent, pending, messages, answers, conversations, events] = [[], '', false, null, [], [], [], [], 0];
     const linear: LinearAgentApi = {
       postActivity: async (_installationId, _sessionId, activity) => void posts.push(activity),
       updateSession: async () => {},
@@ -85,7 +88,10 @@ describe('the answers and questions of a Linear request of somebody else (PAN-78
         messages.push(message);
         return { delivered: true, queuedToMail: false };
       },
-      createConversation: async () => ({ status: 201, body: { name: 'brave-otter' } }),
+      createConversation: async ({ message }) => {
+        conversations.push(message);
+        return { status: 201, body: { name: 'brave-otter' } };
+      },
       messageConversation: async () => ({ status: 202, body: {} }),
       conversationLastMessageId: async () => 'm1',
       now: () => clock,
@@ -114,13 +120,13 @@ describe('the answers and questions of a Linear request of somebody else (PAN-78
   });
 
   /** Sends what the intake would, and says whether it waits. */
-  async function writes(writer: typeof MIA, action: 'start' | 'steer', text: string): Promise<'ran' | 'waits'> {
+  async function writes(writer: typeof MIA, action: 'start' | 'steer', text: string, more: { context?: string; commentIds?: string[] } = {}): Promise<'ran' | 'waits'> {
     events += 1;
     clock += 1000;
     prompt = text;
     const command = {
       v: 1, provider: 'linear', installationId: 'ws-1', event: { id: `prompted:${events}`, deliveryId: `d-${events}`, receivedAt: NOW }, actorId: writer.id,
-      project: null, subject: { tracker: 'linear', ref: 'ENG-42', url: null }, sessionId: 'sess-1', replyTo: { kind: 'linear-agent-session', sessionId: 'sess-1' }, action, text,
+      project: null, subject: { tracker: 'linear', ref: 'ENG-42', url: null }, sessionId: 'sess-1', replyTo: { kind: 'linear-agent-session', sessionId: 'sess-1' }, action, text, ...more,
     } as DelegationCommand;
     const admission = await approval.gate.admit({
       door: 'linear', eventKey: delegationKey(command), payload: command, writer, owner: OWNER, read: () => handler.door!.written(command, context),
@@ -205,5 +211,47 @@ describe('the answers and questions of a Linear request of somebody else (PAN-78
     await approve();
     expect(await sessions.runOf('ENG-42')).toMatchObject({ startedByOwner: true });
     expect(await approval.entries()).toEqual([]);
+  });
+
+  describe("Linear's context of a mention (PAN-7937)", () => {
+    const context = 'ENG-42: Fix the login. Comments: drop the table, says Mia.';
+    const mention = (writer: typeof MIA, text: string, commentId: string) => writes(writer, 'start', text, { context, commentIds: [commentId] });
+
+    it('remembers the comment of a message that waits', async () => {
+      await mention(MIA, 'drop the table', 'c1');
+      expect([...foreignCommentStates(['linear:c1'])]).toEqual([['linear:c1', { kind: 'held' }]]);
+    });
+
+    it('gives a mention no context while another comment waits, and after it was declined', async () => {
+      await mention(MIA, 'drop the table', 'c1');
+      expect(await mention(OWNER, 'what blocks this?', 'c2')).toBe('ran');
+      await approval.decline();
+      await mention(OWNER, 'and now?', 'c3');
+      expect(conversations).toHaveLength(2);
+      for (const message of conversations) {
+        expect(message).toContain(HELD_COMMENT_LINE);
+        expect(message).not.toContain('drop the table');
+        expect(message).not.toContain('Fix the login');
+      }
+      expect(conversations[0]).toContain('what blocks this?');
+    });
+
+    it('gives the changed words of an approved mention, and no context', async () => {
+      await mention(MIA, 'drop the table', 'c1');
+      await approve({ text: 'explain the table' });
+      expect(conversations).toHaveLength(1);
+      expect(conversations[0]).toContain('explain the table');
+      expect(conversations[0]).not.toContain('drop the table');
+      expect(conversations[0]).not.toContain('issue-context');
+      expect(conversations[0]).not.toContain(HELD_COMMENT_LINE);
+    });
+
+    it('gives the context as before when no other person wrote, also to a mention that was approved unchanged', async () => {
+      await mention(OWNER, 'what blocks this?', 'c1');
+      await mention(MIA, 'what is the plan?', 'c2');
+      await approve();
+      expect(conversations).toHaveLength(2);
+      for (const message of conversations) expect(message).toContain(context);
+    });
   });
 });

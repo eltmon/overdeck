@@ -121,10 +121,12 @@ lets those installs be grouped without identifying the operator.
 - **Construction.** `operatorHash` = HMAC-SHA256 of the GitHub numeric user id
   under the fixed product salt `overdeck-operator-grouping-v1`, truncated to
   16 hex characters (`src/lib/telemetry/operator-hash.ts`). The id comes from
-  `gh api user --jq .id`, once, when grouping is turned on or at dashboard
-  boot. Only the hash is cached, at `~/.overdeck/telemetry-operator-hash`
-  (mode `0600`); the raw id is never stored or sent. Without an authenticated
-  `gh`, no hash exists and the property is omitted.
+  `ghLogin` (`src/lib/github-quota/gh-login.ts`), when grouping is turned on or
+  at dashboard boot. Telemetry caches only the hash, at
+  `~/.overdeck/telemetry-operator-hash` (mode `0600`); the raw id is never sent.
+  Login and raw id are kept in `github-quota/gh-login.json` for all of
+  Overdeck's GitHub access, whether grouping is on or not. Without an
+  authenticated `gh`, no hash exists and the property is omitted.
 - **Salt caveat.** The salt is a pepper in the Overdeck source, not a secret.
   The hash is pseudonymous only against parties without the Overdeck source:
   anyone with the source and a candidate GitHub user id can recompute it.

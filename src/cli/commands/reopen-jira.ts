@@ -7,7 +7,7 @@
  */
 
 import chalk from 'chalk';
-import inquirer from 'inquirer';
+import { prompt } from '../prompt.js';
 import { commentOnJiraIssue, transitionJiraIssue } from '../../lib/tracker/jira-lifecycle.js';
 /** The `pan reopen` options this command reads (a subset of ReopenOptions). */
 export interface JiraReopenOptions {
@@ -20,7 +20,7 @@ export interface JiraReopenOptions {
 export async function reopenJiraIssueCommand(issueId: string, options: JiraReopenOptions): Promise<boolean> {
   const key = issueId.toUpperCase();
   if (!options.force && !options.json) {
-    const { proceed } = await inquirer.prompt([
+    const { proceed } = await prompt([
       { type: 'confirm', name: 'proceed', message: `Reopen ${key} and reset workspace state?`, default: true },
     ]);
     if (!proceed) {

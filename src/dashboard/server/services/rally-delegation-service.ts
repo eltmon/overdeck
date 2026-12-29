@@ -43,6 +43,7 @@ import { loadConfigNoMigration } from '../../../lib/config-yaml.js';
 import type { NormalizedIntegrationsConfig } from '../../../lib/config-yaml/integrations.js';
 import { missingHomeForOutside } from '../../../lib/issue-home.js';
 import { getProjectSync, resolveProjectFromIssueSync } from '../../../lib/projects.js';
+import { trackerCommentRef } from '../../../lib/tracker/foreign-comments.js';
 import { rallyObjectId, rallyPlainText } from '../../../lib/tracker/rally-artifact.js';
 import { RallyTracker, type RallyConfig } from '../../../lib/tracker/rally.js';
 import { resolveTrackerType } from '../../../lib/tracker-utils.js';
@@ -307,6 +308,7 @@ export function rallyDoor(handler: () => Promise<RallyDelegationDeps | null>): G
       const deps = await handler();
       if (deps === null || !(await postReply(deps, postId, artifact.ref, escapeHtml(text)))) throw new Error('the reply was not posted');
     },
+    comments: (request) => [trackerCommentRef('rally', issueOf(request), request.postId)],
     async allowed({ actorId }) {
       const deps = await handler();
       // An off switch says nothing about the list: `run` tells the owner.
