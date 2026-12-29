@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-7964",
   "created": "2026-12-29T15:05:06.626Z",
-  "updated": "2026-12-29T15:39:04.858Z",
+  "updated": "2026-12-29T15:39:05.503Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -36,6 +36,11 @@
     "oracle.ac2": {
       "status": "completed",
       "doneAt": "2026-12-29T15:39:04.857Z"
+    },
+    "control": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-7964",
+      "claimedAt": "2026-12-29T15:39:05.503Z"
     }
   }
 }
