@@ -8,6 +8,7 @@ import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { DerivedIssueState } from '@overdeck/contracts';
 
+import { OPEN_GATE } from '../../../../../tests/helpers/passed.js';
 import { seedSharedPrefix } from '../../../../../tests/helpers/shared-prefix.js';
 import { eventually } from '../../../../../tests/helpers/eventually.js';
 import type { RallyArtifactResolution, RallyPost } from '../../../../lib/tracker/rally-discussion.js';
@@ -267,6 +268,7 @@ describe('startRallyDelegation tick (PAN-6509 WI-9)', () => {
 
   function start(extra: Partial<RallyServiceDeps> = {}): RallyDelegationService {
     service = startRallyDelegation({
+      gate: OPEN_GATE,
       ledger,
       store,
       settings: async () => {

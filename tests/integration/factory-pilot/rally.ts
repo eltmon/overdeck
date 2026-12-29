@@ -15,6 +15,7 @@ import { join } from 'node:path';
 import {
   RALLY_POST_MAX_AGE_MS,
   rallyPipelineReady,
+  RallyRuntime,
   receiveRallyPost,
   type RallyDelegationDeps,
   type RallyPort,
@@ -22,6 +23,7 @@ import {
 import { RallyDelegationStore } from '../../../src/dashboard/server/services/rally-delegations.js';
 import { IntegrationLedgerStore } from '../../../src/dashboard/server/services/integration-ledger.js';
 import type { RallyArtifact, RallyArtifactResolution, RallyPost } from '../../../src/lib/tracker/rally-discussion.js';
+import { OPEN_GATE } from '../../helpers/passed.js';
 import { redactionSentinel, type PilotSlice, type SliceCheck, type SliceOutcome } from '../factory-pilot.js';
 
 const SENTINEL = redactionSentinel();
@@ -82,6 +84,9 @@ function fakeDeps(home: string, counters: Counters, now: number, port: FakePort)
   const store = new RallyDelegationStore(() => join(home, 'rally-delegations.json'));
   const ledger = new IntegrationLedgerStore(() => join(home, 'ledger.json'));
   return {
+    gate: OPEN_GATE,
+    owner: async () => ({ id: null, name: null }),
+    runtime: new RallyRuntime(),
     port,
     store,
     ledger,

@@ -8,6 +8,7 @@ import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { OPEN_GATE } from '../../../../../tests/helpers/passed.js';
 import { usersHomeInUse } from '../../../../../tests/helpers/users-home.js';
 import { currentGitHubEvent } from '../../../../lib/github-quota/event.js';
 import { currentNetworkLane } from '../../../../lib/network/network-call.js';
@@ -21,6 +22,7 @@ import {
   rallyPipelineReady,
   rallyReplyText,
   RallyPortError,
+  RallyRuntime,
   receiveRallyPost,
   type RallyDelegationDeps,
   type RallyPort,
@@ -166,6 +168,9 @@ function harness(dir: string, files: { store?: string; ledger?: string } = {}): 
     },
   };
   h.deps = {
+    gate: OPEN_GATE,
+    owner: async () => ({ id: null, name: null }),
+    runtime: new RallyRuntime(),
     port: rally,
     store,
     ledger,
@@ -337,9 +342,10 @@ describe('delegateRally (PAN-6509 WI-6)', () => {
     await h.store.finishRun('US100', '900', NOW);
     await delegateRally(request(US100, '960'), h.deps);
     await h.store.finishRun('US100', '960', NOW);
-    await delegateRally(request(US100, '970'), h.deps);
+    // The command of 960 still runs, so the next run joins it instead of a second launch (PAN-7892).
+    expect(await delegateRally(request(US100, '970'), h.deps)).toMatchObject({ outcome: 'attached' });
+    expect(h.launches).toHaveLength(2);
     h.launches[1]!.done.reject(new Error('exit 1'));
-    h.launches[2]!.done.resolve();
     await h.idle();
     expect(h.rally.posts).toEqual([]);
     expect(await h.store.run('US100')).toMatchObject({ runId: '970', state: 'active' });
@@ -539,6 +545,7 @@ describe('Rally delegation end to end (PAN-6509 WI-10)', () => {
   function start(ledger: Harness['deps']['ledger'] = h.ledger): RallyDelegationService {
     const { port: _port, store: _store, ledger: _ledger, allowedUsers: _allowed, now: _now, log: _log, ...handler } = h.deps;
     service = startRallyDelegation({
+      gate: OPEN_GATE,
       ledger,
       store: h.store,
       settings: async () => ({ delegation, allowedUsers: h.allowed }),
