@@ -1,0 +1,488 @@
+/// The transcript activity reader of `src/lib/cloister/transcript-activity.ts`, rule for rule.
+namespace activity
+
+const MAX_MODEL_GAP_MS: i64 = 600000
+const MAX_FOLDERS: u64 = 20
+const CHUNK: u64 = 262144
+
+@derive(Copy)
+struct Call { at: i64, kind: CallKind, counts: bool }
+
+@derive(Copy)
+pub struct Interval { from: i64, to: i64 }
+
+pub struct Activity {
+    any: bool = false
+    first: i64 = 0
+    last: i64 = 0
+    model: Vec<Interval> = []
+    tool: Vec<Interval> = []
+    gate: Vec<Interval> = []
+    queued: bool = false
+    folders: Vec<Vec<u8>> = []
+}
+
+/// What the instrumented runs report.
+pub struct Stats {
+    on: bool = false
+    read_ns: u64 = 0
+    bytes: u64 = 0
+    parsed: u64 = 0
+    parsed_bytes: u64 = 0
+    skipped: u64 = 0
+}
+
+pub struct Query {
+    claude: bool
+    any_branch: bool
+    branch: str
+    since: i64
+    until: i64
+}
+
+/// Buffers that are reused from line to line.
+struct Scratch {
+    tape: Vec<Node> = []
+    args: Vec<Node> = []
+    open: Vec<u64> = []
+    line: Vec<u64> = []
+    inner: Vec<u64> = []
+    block: Vec<u64> = []
+    nested: Vec<u64> = []
+    a: std.bytes.Bytes = std.bytes.Bytes.new()
+    b: std.bytes.Bytes = std.bytes.Bytes.new()
+    c: std.bytes.Bytes = std.bytes.Bytes.new()
+}
+
+/// The state of one file.
+struct Fold {
+    open: Map<Vec<u8>, Call> = Map.new()
+    gates: Map<Vec<u8>, Call> = Map.new()
+    has_previous: bool = false
+    previous: i64 = 0
+    at: i64 = 0
+    counts: bool = false
+    branch: std.bytes.Bytes = std.bytes.Bytes.new()
+    folder: std.bytes.Bytes = std.bytes.Bytes.new()
+}
+
+/// Opens a record at its time. False when it is outside the window. `active`: it holds more than ended calls.
+fn Fold.begin(mut f: Fold, timestamp: [u8], active: bool, q: Query, mut out: Activity) -> bool {
+    let .Some(at) = parse_time(timestamp) else { return false }
+    if at < q.since || at > q.until { return false }
+    f.at = at
+    // No branch is the empty text here, and the query's branch is never empty then.
+    f.counts = active && (q.any_branch || (f.branch.len() > 0 && same(f.branch, q.branch)))
+    if f.counts {
+        if !out.any || at < out.first { out.first = at }
+        if !out.any || at > out.last { out.last = at }
+        out.any = true
+        if f.folder.len() > 0 && out.folders.len() < MAX_FOLDERS {
+            let known = false
+            for folder in out.folders { if same(folder, f.folder) { known = true } }
+            if !known { out.folders.push(f.folder.view_of().to_vec()) }
+        }
+    }
+    true
+}
+
+fn Fold.touch(mut f: Fold) {
+    f.previous = f.at
+    f.has_previous = true
+}
+
+fn Fold.model(mut f: Fold, mut out: Activity) {
+    if f.counts && f.open.len() == 0 && f.has_previous && f.at > f.previous && f.at - f.previous <= MAX_MODEL_GAP_MS {
+        out.model.push(Interval { from: f.previous, to: f.at })
+    }
+    f.touch()
+}
+
+fn Fold.call(mut f: Fold, id: [u8], name: [u8], command: [u8], mut out: Activity) {
+    let call = Call { at: f.at, kind: call_kind(name, command), counts: f.counts }
+    f.open.insert(id.to_vec(), call)
+    if call.kind == CallKind.Gate {
+        f.gates.insert(id.to_vec(), call)
+        if f.counts && !out.queued && is_queued_gate(command) { out.queued = true }
+    }
+    f.touch()
+}
+
+fn Fold.result(mut f: Fold, id: [u8], mut out: Activity) {
+    if f.open.remove(id.to_vec()) is .Some(call) {
+        if call.counts {
+            let interval = Interval { from: call.at, to: f.at }
+            match call.kind {
+                .Gate => out.gate.push(interval)
+                .Tool => out.tool.push(interval)
+                .Wait => {}
+            }
+        }
+    }
+    f.touch()
+}
+
+fn Fold.input(mut f: Fold) {
+    f.open.clear()
+    f.touch()
+}
+
+/// `<tool-use-id>([^<]+)</tool-use-id>`, every match.
+fn Fold.ended(mut f: Fold, content: [u8], mut out: Activity) {
+    let open: str = "<tool-use-id>"
+    let close: str = "</tool-use-id>"
+    let at: u64 = 0
+    while at < content.len() {
+        let found = std.bytes.find(content, at, content.len(), open)
+        if found == content.len() { return }
+        let from = found + open.len()
+        let to = std.bytes.find_byte(content, from, content.len(), '<')
+        let end = to + close.len()
+        at = from
+        if to > from && end <= content.len() && same(content[to..end], close) {
+            if f.gates.remove(trimmed(content[from..to]).to_vec()) is .Some(gate) {
+                if gate.counts { out.gate.push(Interval { from: gate.at, to: f.at }) }
+            }
+            at = end
+        }
+    }
+}
+
+/// A line whose tape is in `s.tape`.
+fn claude_line(d: [u8], q: Query, mut f: Fold, mut s: Scratch, mut out: Activity) {
+    members(d, s.tape, 0, ["type", "timestamp", "gitBranch", "cwd", "message", "operation", "content"], mut s.line)
+    let kind = s.line[0]
+    if text_is(d, s.tape, kind, "queue-operation") {
+        text_into(d, s.tape, s.line[1], mut s.b)
+        if text_is(d, s.tape, s.line[5], "enqueue") && f.begin(s.b, false, q, mut out) {
+            text_into(d, s.tape, s.line[6], mut s.a)
+            f.ended(s.a, mut out)
+        }
+        return
+    }
+    let assistant = text_is(d, s.tape, kind, "assistant")
+    if !assistant && !text_is(d, s.tape, kind, "user") { return }
+    text_into(d, s.tape, s.line[2], mut f.branch)
+    text_into(d, s.tape, s.line[3], mut f.folder)
+    text_into(d, s.tape, s.line[1], mut s.b)
+    if !f.begin(s.b, true, q, mut out) { return }
+    let content = ABSENT
+    if s.line[4] != ABSENT {
+        members(d, s.tape, s.line[4], ["model", "content"], mut s.inner)
+        content = s.inner[1]
+        if assistant && text_is(d, s.tape, s.inner[0], "<synthetic>") {
+            f.input()
+            return
+        }
+    }
+    if assistant { f.model(mut out) }
+    let blocks = content != ABSENT && starts_with(d, s.tape, content, '[')
+    let results = false
+    if blocks {
+        let end = s.tape[content].next
+        let block = content + 1
+        while block < end {
+            members(d, s.tape, block, ["type", "id", "name", "input", "tool_use_id"], mut s.block)
+            if assistant && text_is(d, s.tape, s.block[0], "tool_use") {
+                text_into(d, s.tape, s.block[1], mut s.a)
+                text_into(d, s.tape, s.block[2], mut s.b)
+                s.c.clear()
+                if s.block[3] != ABSENT {
+                    members(d, s.tape, s.block[3], ["command"], mut s.nested)
+                    text_into(d, s.tape, s.nested[0], mut s.c)
+                }
+                f.call(s.a, s.b, s.c, mut out)
+            } else if !assistant && text_is(d, s.tape, s.block[0], "tool_result") {
+                results = true
+                text_into(d, s.tape, s.block[4], mut s.a)
+                f.result(s.a, mut out)
+            }
+            block = s.tape[block].next
+        }
+    }
+    if assistant || results { return }
+    text_into(d, s.tape, content, mut s.a)
+    if blocks { joined_text(d, content, mut s) }
+    f.ended(s.a, mut out)
+    f.input()
+}
+
+/// The `text` of every block that is an object, joined with newlines, into `s.a`.
+fn joined_text(d: [u8], content: u64, mut s: Scratch) {
+    let end = s.tape[content].next
+    let block = content + 1
+    let started = false
+    while block < end {
+        if starts_with(d, s.tape, block, '{') {
+            members(d, s.tape, block, ["text"], mut s.nested)
+            text_into(d, s.tape, s.nested[0], mut s.b)
+            if started { s.a.push_byte('\n') }
+            started = true
+            s.a.push_bytes(s.b)
+        }
+        block = s.tape[block].next
+    }
+}
+
+/// `cmd` or `command` of JSON arguments, else the raw text, into `s.c`.
+fn codex_command(d: [u8], arguments: u64, input: u64, mut s: Scratch) {
+    text_into(d, s.tape, arguments, mut s.b)
+    if s.b.len() > 0 {
+        // Half a surrogate pair is allowed in JavaScript's JSON; what stands for it changes no pattern.
+        let args = if s.b.view_of().is_valid_utf8() { s.b.to_str() ?? "" } else { std.text.from_utf8_lossy(s.b) }
+        if parse(args, mut s.args, mut s.open) && starts_with(args, s.args, 0, '{') {
+            members(args, s.args, 0, ["cmd", "command"], mut s.nested)
+            text_into(args, s.args, s.nested[0], mut s.c)
+            if s.c.len() == 0 { text_into(args, s.args, s.nested[1], mut s.c) }
+            if s.c.len() > 0 { return }
+        }
+    }
+    text_into(d, s.tape, arguments, mut s.c)
+    if s.c.len() == 0 { text_into(d, s.tape, input, mut s.c) }
+}
+
+/// A line whose tape is in `s.tape`.
+fn codex_line(d: [u8], q: Query, mut f: Fold, mut s: Scratch, mut out: Activity) {
+    members(d, s.tape, 0, ["type", "timestamp", "payload"], mut s.line)
+    let kind = s.line[0]
+    if s.line[2] == ABSENT {
+        // Members of a value that is no object: none.
+        s.inner.clear()
+        for _ in 0..9 { s.inner.push(ABSENT) }
+    } else {
+        members(d, s.tape, s.line[2], ["type", "role", "call_id", "name", "arguments", "input", "git", "cwd", "item"], mut s.inner)
+    }
+    let what = s.inner[0]
+    text_into(d, s.tape, s.line[1], mut s.b)
+    if text_is(d, s.tape, kind, "session_meta") {
+        f.branch.clear()
+        if s.inner[6] != ABSENT {
+            members(d, s.tape, s.inner[6], ["branch"], mut s.nested)
+            text_into(d, s.tape, s.nested[0], mut f.branch)
+        }
+    } else if text_is(d, s.tape, kind, "turn_context") {
+        text_into(d, s.tape, s.inner[7], mut s.a)
+        if s.a.len() > 0 {
+            f.folder.clear()
+            f.folder.push_bytes(s.a)
+        }
+    } else if text_is(d, s.tape, kind, "event_msg") {
+        let input = text_is(d, s.tape, what, "task_started") || text_is(d, s.tape, what, "user_message")
+        if !input && text_is(d, s.tape, what, "item_completed") && s.inner[8] != ABSENT {
+            members(d, s.tape, s.inner[8], ["type"], mut s.nested)
+            input = text_is(d, s.tape, s.nested[0], "UserMessage")
+        }
+        if input && f.begin(s.b, true, q, mut out) { f.input() }
+    } else if text_is(d, s.tape, kind, "response_item") {
+        if text_is(d, s.tape, what, "reasoning") || (text_is(d, s.tape, what, "message") && text_is(d, s.tape, s.inner[1], "assistant")) {
+            if f.begin(s.b, true, q, mut out) { f.model(mut out) }
+        } else if text_is(d, s.tape, what, "function_call") || text_is(d, s.tape, what, "custom_tool_call") {
+            if !f.begin(s.b, true, q, mut out) { return }
+            f.model(mut out)
+            codex_command(d, s.inner[4], s.inner[5], mut s)
+            text_into(d, s.tape, s.inner[2], mut s.a)
+            text_into(d, s.tape, s.inner[3], mut s.b)
+            f.call(s.a, s.b, s.c, mut out)
+        } else if text_is(d, s.tape, what, "function_call_output") || text_is(d, s.tape, what, "custom_tool_call_output") {
+            if f.begin(s.b, true, q, mut out) {
+                text_into(d, s.tape, s.inner[2], mut s.a)
+                f.result(s.a, mut out)
+            }
+        }
+    }
+}
+
+/// Whether the line holds one of the markers, all of which start with `"type":"`.
+fn has_marker(d: [u8], claude: bool) -> bool {
+    let start: str = "\"type\":\""
+    let at: u64 = 0
+    while at < d.len() {
+        let found = std.bytes.find(d, at, d.len(), start)
+        if found == d.len() { return false }
+        at = found + start.len()
+        let rest = d[at..]
+        if claude {
+            if begins(rest, "assistant\"") || begins(rest, "user\"") || begins(rest, "queue-operation\"") { return true }
+        } else if begins(rest, "response_item\"") || begins(rest, "event_msg\"") || begins(rest, "session_meta\"") || begins(rest, "turn_context\"") {
+            return true
+        }
+    }
+    false
+}
+
+fn begins(d: [u8], word: str) -> bool { d.len() >= word.len() && same(d[..word.len()], word) }
+
+fn take_line(d: [u8], q: Query, mut f: Fold, mut s: Scratch, mut out: Activity, mut stats: Stats) {
+    if d.is_empty() { return }
+    if !has_marker(d, q.claude) {
+        stats.skipped += 1
+        return
+    }
+    stats.parsed += 1
+    stats.parsed_bytes += d.len()
+    if parse(d, mut s.tape, mut s.open) {
+        fold_line(d, q, mut f, mut s, mut out)
+    } else if !d.is_valid_utf8() {
+        // The lexer refuses such text; Node puts U+FFFD into it before it parses.
+        let repaired = std.text.from_utf8_lossy(d)
+        if parse(repaired, mut s.tape, mut s.open) { fold_line(repaired, q, mut f, mut s, mut out) }
+    }
+}
+
+fn fold_line(d: [u8], q: Query, mut f: Fold, mut s: Scratch, mut out: Activity) {
+    if !starts_with(d, s.tape, 0, '{') { return }
+    if q.claude { claude_line(d, q, mut f, mut s, mut out) } else { codex_line(d, q, mut f, mut s, mut out) }
+}
+
+/// Reads one file into `out`. LF, CR and CR LF end a line; the last line needs none.
+pub fn read_file(path: str, q: Query, mut out: Activity, mut stats: Stats) needs { std.sys.Fs } fails { std.sys.IoError } {
+    let fd = std.sys.Fs.open(path, std.sys.OpenHow.Read)?
+    defer std.sys.Fs.close_quiet(move fd)
+    let f = Fold {}
+    let s = Scratch {}
+    let buffer = std.bytes.Bytes.with_capacity(CHUNK * 2)
+    while true {
+        let kept = buffer.len()
+        let started = if stats.on { std.perf.now_ns() } else { 0 }
+        let count = std.sys.Fs.read_some_max(fd, mut buffer, CHUNK)?
+        if stats.on { stats.read_ns += std.perf.now_ns() - started }
+        if count == 0 {
+            take_line(buffer, q, mut f, mut s, mut out, mut stats)
+            return
+        }
+        stats.bytes += count
+        let d = buffer.view_of()
+        let start: u64 = 0
+        let from = kept
+        let cr = std.bytes.find_byte(d, kept, d.len(), '\r')
+        while from < d.len() {
+            let end = std.bytes.find_byte(d, from, d.len(), '\n')
+            if cr < from { cr = std.bytes.find_byte(d, from, d.len(), '\r') }
+            if cr < end { end = cr }
+            if end == d.len() { break }
+            // The LF of a CR LF only ends an empty line, which holds nothing.
+            take_line(d[start..end], q, mut f, mut s, mut out, mut stats)
+            start = end + 1
+            from = start
+        }
+        buffer.consume(start)
+    }
+}
+
+/// `Date.parse` for ISO 8601 as ECMAScript defines it. A time without a zone is UTC here.
+pub fn parse_time(d: [u8]) -> Option<i64> {
+    let at: u64 = 0
+    let year: i64 = 0
+    if d.len() > 0 && (d[0] == '+' || d[0] == '-') {
+        at = 1
+        year = digits(d, mut at, 6)?
+        if d[0] == '-' {
+            if year == 0 { return .None }
+            year = 0 - year
+        }
+    } else {
+        year = digits(d, mut at, 4)?
+    }
+    let month: i64 = 1
+    let day: i64 = 1
+    if eat(d, mut at, '-') {
+        month = digits(d, mut at, 2)?
+        if eat(d, mut at, '-') { day = digits(d, mut at, 2)? }
+    }
+    if month < 1 || month > 12 || day < 1 || day > 31 { return .None }
+    let ms: i64 = 0
+    if eat(d, mut at, 'T') {
+        let hour = digits(d, mut at, 2)?
+        if !eat(d, mut at, ':') { return .None }
+        let minute = digits(d, mut at, 2)?
+        let second: i64 = 0
+        let part: i64 = 0
+        if eat(d, mut at, ':') {
+            second = digits(d, mut at, 2)?
+            if eat(d, mut at, '.') {
+                let from = at
+                let scale: i64 = 100
+                while at < d.len() && d[at] >= '0' && d[at] <= '9' {
+                    part += (d[at] - '0').to_i64() * scale
+                    scale /= 10
+                    at += 1
+                }
+                if at == from { return .None }
+            }
+        }
+        if minute > 59 || second > 59 || hour > 24 || (hour == 24 && (minute > 0 || second > 0 || part > 0)) { return .None }
+        ms = ((hour * 60 + minute) * 60 + second) * 1000 + part
+        if !eat(d, mut at, 'Z') && at < d.len() {
+            let west = d[at] == '-'
+            if !eat(d, mut at, '+') && !eat(d, mut at, '-') { return .None }
+            let zone_hour = digits(d, mut at, 2)?
+            if !eat(d, mut at, ':') { return .None }
+            let zone = (zone_hour * 60 + digits(d, mut at, 2)?) * 60000
+            ms = if west { ms + zone } else { ms - zone }
+        }
+    }
+    if at != d.len() { return .None }
+    .Some(days_from_civil(year, month, day) * 86400000 + ms)
+}
+
+fn eat(d: [u8], mut at: u64, c: u8) -> bool {
+    if at < d.len() && d[at] == c {
+        at += 1
+        true
+    } else {
+        false
+    }
+}
+
+fn digits(d: [u8], mut at: u64, count: u64) -> Option<i64> {
+    if at + count > d.len() { return .None }
+    let value: i64 = 0
+    for _ in 0..count {
+        let c = d[at]
+        if c < '0' || c > '9' { return .None }
+        value = value * 10 + (c - '0').to_i64()
+        at += 1
+    }
+    .Some(value)
+}
+
+/// Days since 1970-01-01. A day past the end of its month runs into the next one, as in V8.
+fn days_from_civil(year: i64, month: i64, day: i64) -> i64 {
+    let y = if month <= 2 { year - 1 } else { year }
+    let era = (if y >= 0 { y } else { y - 399 }) / 400
+    let of_era = y - era * 400
+    let shifted = if month > 2 { month - 3 } else { month + 9 }
+    let of_year = (153 * shifted + 2) / 5 + day - 1
+    era * 146097 + of_era * 365 + of_era / 4 - of_era / 100 + of_year - 719468
+}
+
+/// The result as one JSON object, fields in the order of the TypeScript type.
+pub fn push_activity(a: Activity, mut out: std.bytes.Bytes) {
+    out.push_str("{\"firstAt\":")
+    if a.any { out.push_i64(a.first) } else { out.push_str("null") }
+    out.push_str(",\"lastAt\":")
+    if a.any { out.push_i64(a.last) } else { out.push_str("null") }
+    push_intervals("model", a.model, mut out)
+    push_intervals("tool", a.tool, mut out)
+    push_intervals("gateCommand", a.gate, mut out)
+    out.push_str(if a.queued { ",\"queuedGate\":true,\"folders\":[" } else { ",\"queuedGate\":false,\"folders\":[" })
+    for i in 0..a.folders.len() {
+        if i > 0 { out.push_byte(',') }
+        push_json(a.folders[i], mut out)
+    }
+    out.push_str("]}")
+}
+
+fn push_intervals(name: str, intervals: Vec<Interval>, mut out: std.bytes.Bytes) {
+    out.push_str(",\"")
+    out.push_str(name)
+    out.push_str("\":[")
+    for i in 0..intervals.len() {
+        out.push_str(if i > 0 { ",[" } else { "[" })
+        out.push_i64(intervals[i].from)
+        out.push_byte(',')
+        out.push_i64(intervals[i].to)
+        out.push_byte(']')
+    }
+    out.push_byte(']')
+}
