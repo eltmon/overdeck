@@ -74,13 +74,16 @@ export function createJevClient(resolved: ResolvedJevConfig, opts: { fetch?: Fet
     logLevel: 'warn',
     timeout: resolved.timeoutMs,
     retry: { maxRetries: 0 },
+    // The SDK packs bodies of 1 KiB and more with zstd by default. The Zen route and any
+    // `jev.base_url` are not TypeSafe's own server and may not read that (PAN-7813).
+    compression: false,
     ...(opts.fetch ? { fetch: opts.fetch } : {}),
   });
 }
 
 export async function assess<const Q extends Questions>(
   featureKey: JevFeature,
-  state: EntryType,
+  state: NonNullable<EntryType>,
   questions: Q,
   options: JevAssessOptions = {},
 ): Promise<JevAssessment<Q>> {
@@ -112,7 +115,7 @@ export async function assess<const Q extends Questions>(
           feature: featureKey,
           provider: 'custom',
           model: servedModel,
-          usage: { inputTokens: result.usage.input_tokens, outputTokens: result.usage.output_tokens },
+          usage: { inputTokens: result.usage.input_tokens ?? 0, outputTokens: result.usage.output_tokens ?? 0 },
         });
         void appendJevUsage({
           ts: new Date().toISOString(),
