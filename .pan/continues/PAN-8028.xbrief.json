@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-8028",
   "created": "2026-12-29T22:50:50.770Z",
-  "updated": "2026-12-29T23:29:29.250Z",
+  "updated": "2026-12-29T23:58:42.494Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -132,9 +132,30 @@
       "doneAt": "2026-12-29T23:29:28.548Z"
     },
     "guard-and-docs": {
-      "status": "in_progress",
+      "status": "completed",
       "claimedBy": "agent-pan-8028",
-      "claimedAt": "2026-12-29T23:29:29.250Z"
+      "claimedAt": "2026-12-29T23:29:29.250Z",
+      "doneAt": "2026-12-29T23:58:42.494Z"
+    },
+    "guard-and-docs.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-29T23:58:42.494Z"
+    },
+    "guard-and-docs.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-29T23:58:42.494Z"
+    },
+    "guard-and-docs.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-29T23:58:42.494Z"
+    },
+    "guard-and-docs.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-29T23:58:42.494Z"
+    },
+    "guard-and-docs.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-29T23:58:42.494Z"
     }
   }
 }
