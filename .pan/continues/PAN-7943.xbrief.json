@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-7943",
   "created": "2026-12-29T14:47:43.683Z",
-  "updated": "2026-12-29T14:47:43.683Z",
+  "updated": "2026-12-29T18:11:06.812Z",
   "gitState": {},
   "decisions": [
     {
@@ -19,6 +19,12 @@
     }
   ],
   "tasksMapping": {},
-  "items": {},
+  "items": {
+    "launch-1": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-7943",
+      "claimedAt": "2026-12-29T18:11:06.811Z"
+    }
+  },
   "agentModel": "agent:gpt-6"
 }
