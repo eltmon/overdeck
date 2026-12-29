@@ -2,7 +2,7 @@
 
 How to register Overdeck's Google Chat app, prove the facts that Google does not document, and try the whole way with the real service ([PAN-7721](https://github.com/eltmon/overdeck/issues/7721)). How the app works is in [CONNECT-SERVICE.md](CONNECT-SERVICE.md). The evidence files are in `.pan/uat/pan-7721/`.
 
-**Status (2026-12-28): not started with Google.** Every fact in [the table](#the-open-facts) is open.
+**Status (2026-12-29): the probe runs with a personal Google account.** The production app is not registered.
 
 ## Terms
 
@@ -85,6 +85,14 @@ The question also says:
 
 Decision D-15 of the plan. Google's [help](https://support.google.com/chat/answer/7655820) says that a personal account can make an app for the spaces it is in. The developer pages ask for a Workspace account. On 2026-12-29 the settings page opened for a personal account and said: "Users with personal Google accounts can only create apps for personal use. Settings such as Visibility are disabled automatically." The account's address is never written down.
 
+**Measured on 2026-12-29:** a personal account can make the app and use it in a space.
+
+- The app went live right after saving; no waiting time was needed.
+- The maker added it to a new space with one member. The first mention reached the HTTP address one second later, signed by Google, and the app's direct answer stood below it.
+- The badge "Unverified app" stands beside the app's name. No address stands beside it; the help says that it shows on hover or click.
+- Adding the app to a space also opens its direct message with the maker, so two "added" events arrive.
+- Not measured yet: whether another member of the space can use the app.
+
 | # | Page | What to enter |
 | --- | --- | --- |
 | 1 | <https://console.cloud.google.com/projectcreate> | Name `Overdeck Chat test`, location "No organization", no billing account |
@@ -154,7 +162,7 @@ Write the results into `.pan/uat/pan-7721/facts.md` and the status column below.
 
 | Fact | What the code relies on | How it is settled | Status |
 | --- | --- | --- | --- |
-| F1 | `iss`, `aud`, `email` and key set of Google's token | line `token` | open |
+| F1 | `iss`, `aud`, `email` and key set of Google's token | line `token` | as expected, 2026-12-29 |
 | F2 | The People API id is the Chat id | line `person-id` | open |
 | F3 | Space and thread ids fit the 64 characters of a thread key | `key … of 64, longest …` in the `event` lines | open |
 | F4 | `thread` and `threadReply` in a direct message | `event` lines of a direct message and of a reply | open |
