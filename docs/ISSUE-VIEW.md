@@ -129,7 +129,7 @@ The drawer and the Stage issue tab render one issue view: `IssueTitleRow` and th
 
 | Phase | Buttons, in order |
 | --- | --- |
-| `QUEUED_FOR_PLAN` | **Plan…** filled; **Start work** outlined |
+| `QUEUED_FOR_PLAN` | **Plan and start…** filled; **Start work** outlined |
 | `PLANNING` | **Accept plan** filled |
 | `PLANNED_IDLE`, pickup status Needs release | **Release for pickup** filled; **Start work** outlined |
 | `PLANNED_IDLE`, pickup status Pickable | **Start work** outlined |
@@ -416,8 +416,8 @@ endpoint still work.
 
 | Retired key | Successor or new home |
 | --- | --- |
-| `autoPlan` | `plan` — the Plan dialog's "Plan automatically" button |
-| `startSkipPlanning` | `plan` — the dialog's "Start work as soon as the plan is ready" checkbox, which finally sends the server's `autoStart` |
+| `autoPlan` | `plan` — the plan window's choice "Plan it, then build it by itself" or "Plan it only. I look at the plan first" |
+| `startSkipPlanning` | `plan` — the choice "Plan it, then build it by itself", which sends the server's `autoStart` |
 | `restartFromPlan` | `restartAgent` — the dialog's fresh-session option |
 | `completeWorkReset` | `restartAgent` — same |
 | `resetSession` | `restartAgent` — same |
@@ -444,7 +444,7 @@ both themes are under `docs/images/pan-4198/`.
 
 | Derived state | Menu |
 | --- | --- |
-| backlog / parked | Plan…, Add to order book, Cancel issue |
+| backlog / parked | Plan and start…, Add to order book, Cancel issue |
 | planning (a live plan pane) | Open planning session, Message agent, Stop agent, Reset to Todo, Cancel issue, Open in editor |
 | planned | Accept plan, Start work, Update from main, Reset to Todo, Cancel issue, Open in editor, Add to order book, Show plan and tasks |
 | working | Message agent, Finish work and start review, Stop agent, Restart agent…, Reset to Todo, Cancel issue, Open in editor, Show plan and tasks |
@@ -460,8 +460,8 @@ review is the next step, not restarting its author. Delete workspace needs a
 closed tracker issue, because `cleanupWorkspaceForIssue` answers 409 otherwise —
 a merged-but-open issue is closed out instead. The table above is the full
 menu; the header strip's one *primary* action narrows further — a closed
-issue's header strip offers only Reopen, never Plan…, Start work or Close
-out, however stale the derived state or the tracker row (PAN-5310).
+issue's header strip offers only Reopen, never Plan and start…, Start work
+or Close out, however stale the derived state or the tracker row (PAN-5310).
 
 Registry actions may expose option submenus through `IssueActionView.submenu`. The `requestReview` action uses that contract for Full, Quick, and None review-mode selection. Choosing a mode requests review, and that mode applies to this review run only: it takes precedence over `roles.review.mode` for the run, and nothing saves it. Later runs, such as a deacon re-dispatch, `pan review request`, or the PR webhook, resolve the mode from config again. Primary-strip buttons render the options in a popover; grouped and context-menu surfaces render the same options as an expandable sub-list. Both presentations remain covered by the cross-surface parity gate below.
 
@@ -484,11 +484,11 @@ sections a given state actually produces, not on the full `GROUP_ORDER`.
 
 `StartAgentCta` derives availability from the shared issue actions and operator state:
 
-- A startable issue posts to `POST /api/agents` with its issue and project IDs.
+- A startable issue starts through `requestIssueStart` ([Start](#start)), with the model and harness that were chosen.
 - A stopped resumable session posts to `POST /api/agents/:agentId/resume`.
 - A paused issue opens the recovery dialog (Unpause & start), which posts to `POST /api/agents` with `clearGates: true`.
 - A troubled issue's Start is refused with a 409 whose hint names `pan untroubled <agent-id>`; there is no troubled recovery dialog, so the operator clears the gate from the CLI (or `pan start <id> --force`) before retrying.
-- A running issue renders no start CTA, and a failed request remains visible as an inline error.
+- A running issue renders no start CTA. A failed start shows the message of [Start](#start); a failed resume stays as an inline error.
 
 The server honors `clearGates` only for a trusted operator-origin request. It clears paused and troubled state through the same shared intervention doors used by the CLI, emits the corresponding intervention event, and refuses a gated spawn when the flag is absent. Do not clear agent state directly in a route or UI component.
 
@@ -502,7 +502,7 @@ One card at a time, with at most one main button. The first match wins: a questi
 
 | State | Card title | Main button | Lit step | Message box | Other |
 |---|---|---|---|---|---|
-| Not started | Not started | Start work | none | none | |
+| Not started | Not started | Plan and start…; Start work when it has a plan | none | none | |
 | Start sent or accepted | Getting ready | none | Started | none | what is being prepared |
 | Start refused or failed | The start failed | Start again | none | none | why, what to do, raw report |
 | Planning | Planning | none | Started | to the planner | |
@@ -516,7 +516,7 @@ One card at a time, with at most one main button. The first match wins: a questi
 | Changes requested | Problems found | Tell the agent to fix them | Checking | yes | |
 | Ready to merge | Ready to merge | Merge to main | Ready | yes | See what changed |
 | Merged, closed | Merged, Done or Canceled | See what changed, only with a PR | all; none if canceled | none | |
-| Parked | Set aside | Start anyway (asks once) | none | none | |
+| Parked | Set aside | Start anyway; Plan and start… without a plan (each asks once) | none | none | |
 | Vetoed, blocked, epic | Not started; Planned, not started when it has a plan | none | none | none | the reason |
 | Issue not found | Can't find that task | Back to My work | no track | none | mode switch stays |
 | Loading, no answer | Loading… / Overdeck does not answer | none | no track | none | Back to My work |
@@ -526,7 +526,7 @@ One card at a time, with at most one main button. The first match wins: a questi
 - "Can't find that task" needs a live snapshot. Before that the page says that it loads, or that Overdeck does not answer.
 - Not ready, not released, an objection and a busy zone limit only automatic pickup, so Start stays.
 
-`tests/pan-7978-simple-issue-states.spec.ts` checks every row at three widths in all themes; `tests/pan-7978-simple-issue-flows.spec.ts` checks the outcomes of a start. Change the table, `lib/__tests__/simple-derive.test.ts` and the first spec together.
+`tests/pan-7978-simple-issue-states.spec.ts` checks every row at three widths in all themes; `tests/pan-7978-simple-issue-flows.spec.ts` checks the outcomes of a start there, and `tests/pan-8025-start-and-merge.spec.ts` those of a start and a merge in every place. Change the table, `lib/__tests__/simple-derive.test.ts` and the first spec together.
 
 ### When the plan counts as ready
 
@@ -541,11 +541,45 @@ Once a work agent exists, a planner that stays idle after finalize is neither a 
 
 ### Start
 
-`useStartIssue(issueId)` (`lib/simple/useStartIssue.ts`) is the one Start of the simple page and of Home. With a plan, or with the derived state `planned`, it posts to `POST /api/agents`. Without one it posts to `start-planning` with `{ auto: true, autoStart: true }`, so the work follows the plan. A parked issue asks once and keeps its label. The request lives in the mutation cache under the issue's ID, so its pending state and its failure outlive a page change and never show on another issue. The page itself, the drawer and the Stage are keyed by issue; typed text is kept per issue in memory (`lib/simple/composerDrafts.ts`).
+Every button that starts or plans an issue goes through `lib/issueStart.ts`, so each says the same about the same answer of the server (PAN-8025). It covers both Home lists, the simple page, the drawer, the issue tab, the Actions menu, the Board, the Needs-you rows, the activity feed, the Loop, the backlog, the Start an issue dialog and the Flywheel's cards. Resume, Restart and Recover, which continue something that ran before, keep their own way.
 
-Every other surface takes its actions from `useIssueActions`. There, the derived state `planned` counts as having a plan and tasks, so the menu, the header, the drawer, the tree and the Stage offer **Start work** and not **Plan…**, also before a workspace exists. An epic is the exception: its children are started, not the epic itself. The new workspace checks out the feature branch that holds the plan (`createWorktree`).
+`requestIssueStart(deps, issueId, { model?, harness? })` is what a button calls. It reads the issue at the press and decides in this order:
+
+1. A start of the issue already runs: nothing happens.
+2. The issue is parked: it asks once. The label stays.
+3. The issue has a plan, or its derived state is `planned`, and the last failure was not "no plan": it starts work (`POST /api/agents`).
+4. The last start in this tab was a planning that failed: it sends the same plan request again.
+5. Otherwise it opens the plan window.
+
+`runIssueStart(deps, issueId, request)` sends exactly one request, `{ step: 'work' }` or `{ step: 'plan', auto, autoStart }`. The plan window and **Start again** use it. A start is a mutation under `['start-issue', <ID>]`, run without a hook, so its pending state and its failure outlive the button and never show on another issue. `useStartIssue(issueId)` reads them for a component.
+
+What a person sees is one toast per issue (`start-<ID>`), in which each state replaces the one before:
+
+| Answer of the server | What it shows |
+|---|---|
+| accepted | `Started <ID>. An agent is on it.`, or that the agent begins when its containers are ready |
+| planning accepted | `Planning <ID>.` and what follows: work by itself, a question before work, or questions about the plan |
+| 409 with `requiresAcknowledgement` | the question `Start <ID> anyway?` with the warnings. **Start anyway** sends the request once more with `guardrailAcknowledged` |
+| 409 `AGENT_START_IN_FLIGHT` | `<ID> is already starting or running.` |
+| 409 for a paused agent or a session that can go on | the recovery dialog, which gets the request so that it can send it again |
+| "No workspace xBRIEF found" | the plan window |
+| Codex sign-in expired, any other refusal, or no answer | `<ID> did not start: <reason>` with the next step and **Start again**. It stays until it is closed. |
+
+The reason and the next step come from `lib/simple/startProblem.ts`. For a text it does not know, the server's own text and its `hint` show. Home, the simple page, the drawer and the issue tab also keep the failure as a line, which survives a reload.
+
+**The plan window** is mounted once, by `PlanDialogHost` in `main.tsx`, and opened with `openIssuePlanDialog(issueId)` (`lib/planDialogStore.ts`). Its three choices send `auto: true, autoStart: true`, then `auto: true, autoStart: false`, then `auto: false`. The first two close the window; the toast goes on.
+
+The simple page, the drawer and the Stage are keyed by issue; typed text is kept per issue in memory (`lib/simple/composerDrafts.ts`).
+
+Every other surface takes its actions from `useIssueActions`. There, the derived state `planned` counts as having a plan and tasks, so the menu, the header, the drawer, the tree and the Stage offer **Start work** and not **Plan and start…**, also before a workspace exists. An epic is the exception: its children are started, not the epic itself. The new workspace checks out the feature branch that holds the plan (`createWorktree`).
 
 `POST /api/agents` refuses an issue without a plan (422 "No workspace xBRIEF found") before it creates a workspace.
+
+### Merge
+
+`lib/issueMerge.ts` holds the one merge question (PAN-8025). `useMergeIssue(issueId)` serves both Home lists, the simple page, Awaiting Merge, the Loop, the left column, the Board, the drawer and the Actions menu. It asks `Merge <ID> to main?`, sends `POST /api/issues/:id/merge` only after **Merge to main**, and says in one toast per issue that the merge has started, or `<ID> was not merged` with the server's reason.
+
+Merges that say something else keep their own question: a train car, merge alone, a batch, a strike with its Retry, force merge and an edit workspace. A merge by the Flywheel, auto-merge or the merge train asks nothing.
 
 ### The start record
 
