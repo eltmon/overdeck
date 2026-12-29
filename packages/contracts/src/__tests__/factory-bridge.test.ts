@@ -600,16 +600,22 @@ describe("delegation ledger", () => {
 })
 
 describe("files of a message (PAN-7880)", () => {
+  const commandOf = (envelope: unknown): DelegationCommand => {
+    const result = decodeDelegation(envelope, SLACK_INSTALL)
+    if (!result.ok) throw new Error(result.code)
+    return result.command
+  }
+
   it("a Slack start carries their number and nothing else of them; a reply carries none", () => {
     const files = [{ id: "F1", name: "header.png" }, { id: "F2", name: "notes.pdf" }]
-    const start = decoded(slackEnvelope(slackBody({ files })), SLACK_INSTALL).command
+    const start = commandOf(slackEnvelope(slackBody({ files })))
     expect(start).toMatchObject({ action: "start", files: 2 })
     expect(JSON.stringify(start)).not.toContain("header.png")
     expect(parseDelegationCommand(encodeDelegationCommand(start))).toEqual({ ok: true, command: start })
     for (const none of [undefined, null, "x", []]) {
-      expect(decoded(slackEnvelope(slackBody({ files: none })), SLACK_INSTALL).command).not.toHaveProperty("files")
+      expect(commandOf(slackEnvelope(slackBody({ files: none })))).not.toHaveProperty("files")
     }
-    expect(decoded(slackEnvelope(slackThreadReply({ files })), SLACK_INSTALL).command).not.toHaveProperty("files")
+    expect(commandOf(slackEnvelope(slackThreadReply({ files })))).not.toHaveProperty("files")
   })
 })
 
