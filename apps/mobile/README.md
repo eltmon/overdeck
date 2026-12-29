@@ -363,6 +363,8 @@ The shell and the `/m` screens share one look and one set of parts (PAN-7942), i
 - `PhonePrimitives.tsx` has the page header, the list row, the sheet, the confirmation sheet and what a
   list says while it loads, when it is empty and when it failed. They hold no data and call no route,
   so they give the phone no right that the screen around them does not have.
+- `phoneConversation.css` fits the dashboard's conversation panel to the phone from the page around it:
+  48 px buttons, readable times, and Send above the keyboard. The panel itself is not edited.
 - `phoneBack.ts` lets Back close an open sheet. All open sheets share one history entry. Android's
   Back key becomes that same step only while nothing listens to `backButton` of `@capacitor/app`:
   a listener would have to call `history.back()` itself.
