@@ -642,6 +642,7 @@ export async function recoverStalledReviews(now = Date.now(), tick?: DeaconTickC
       } else if (!recovery.success) {
         // Nothing was launched: do not journal a re-dispatch that never happened.
         console.warn(`[deacon-lite] Stalled-review recovery declined for ${issueId}: ${recovery.message}`);
+        if (recovery.budgetHeld) lastReviewRedispatchAt.set(issueId, now); // PAN-7866: ask again after the cooldown, not every minute
         continue;
       } else if (recovery.stale) {
         // PAN-5519: the saved run reviews an earlier head or already has its

@@ -31,6 +31,7 @@ import { listAgentStates } from '../agents.js';
 import { loadConfigSync, reviewStallMs } from '../config-yaml.js';
 import { AGENTS_DIR } from '../paths.js';
 import { withReviewLifecycleGuard } from '../review-lifecycle-guard.js';
+import { reserveReviewRestart } from './review-budget.js';
 import { appendPipelineEntry, readPipelineJournal, type PipelineJournalEntry } from './pipeline-journal.js';
 import { classifyReviewer, reviewerReportPaths, stallHistory } from './silent-reviewer-detect.js';
 import { heldAtStart } from '../network/start-hold.js';
@@ -49,6 +50,8 @@ export interface SilentReviewerDeps {
   stallMs: () => number;
   getIssuePause: typeof getIssuePause;
   resumeGateAllows: (state: AgentState) => boolean;
+  /** Reserves what the re-dispatch starts; false when a budget refuses it. */
+  reserveBudget: (issueId: string, state: AgentState & { reviewRunId: string }) => Promise<boolean>;
   redispatchLane: (issueId: string, laneId: string) => Promise<{ success: boolean; message: string }>;
   redispatchParent: (issueId: string, workspace: string, saved: AgentState) => Promise<{ success: boolean; message: string }>;
   surfaceNeedsYou: (issueId: string, reason: string, details?: Record<string, unknown>) => Promise<void>;
@@ -105,6 +108,10 @@ const defaultDeps: SilentReviewerDeps = {
   stallMs: () => reviewStallMs(loadConfigSync().config),
   getIssuePause,
   resumeGateAllows: (state) => decideResumeGate(getAgentResumeGateBlockReason(state), 'autonomous').decision === 'proceed',
+  reserveBudget: async (issueId, state) => await reserveReviewRestart(issueId, state.reviewRunId, state.reviewSubRole, async () => {
+    const { resolveReviewMode } = await import('./review-agent.js');
+    return resolveReviewMode(issueId);
+  }) === null,
   redispatchLane: async (issueId, laneId) => {
     const resetError = await resetReviewer(laneId);
     if (resetError) return { success: false, message: resetError };
@@ -267,6 +274,9 @@ async function recoverOne(
             : `review agent ${s.id} produced no output for run ${reviewRunId} after a re-dispatch (pane ${paneState})`,
         );
       }
+
+      // PAN-7866: before the journal entry and the reset. A refusal leaves the reviewer alone; a later tick asks again.
+      if (!(await d.reserveBudget(issueId, s))) return null;
 
       const silentForMs = verdict.silent ? verdict.silentForMs : now - dispatchedAtMs;
       appendPipelineEntry(workspace, {

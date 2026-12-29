@@ -32,7 +32,7 @@ import { type GroupAdmission, isDelegatedRole, type LaunchMember, openLaunchesOf
 import { reconcileBudgetLaunches } from './budget-reconcile.js';
 import { type Admission, type HoldReason, pausedMessage, type PausedHold, type Refusal, resumeCommand } from './factory-limits.js';
 import { budgetsEnforced, gatherDelegated, gatherLaunch } from './factory-limits-scopes.js';
-import { budgetDatabase, preflightRun, reserveRun } from './factory-limits-store.js';
+import { budgetDatabase, LAUNCH_GRACE_MS, preflightRun, reserveRun } from './factory-limits-store.js';
 
 export { budgetsEnforced };
 
@@ -161,6 +161,8 @@ export async function releaseUnlaunched(groupId: string, probe: (agentId: string
   if (!budgetsEnforced()) return;
   try {
     for (const row of openLaunchesOfGroup(groupId)) {
+      // A launch older than the grace did start; the sweep tells how it ended.
+      if (row.launched_at !== null && Date.now() - row.launched_at >= LAUNCH_GRACE_MS) continue;
       if (isConfirmedDead(await probe(row.agent_id))) settleLaunch(budgetDatabase(), row, 'launch-failed', Date.now());
     }
   } catch (err) {

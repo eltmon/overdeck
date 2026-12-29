@@ -20,7 +20,8 @@
  * blocks this routine; and every gate that leaves an aged tail alone logs
  * why, once per tail. PAN-7335: a review that started beside its verification
  * counts from its own start, and its verdict that waited for a pass nobody
- * settled is recorded here. See docs/PIPELINE-GATES.md.
+ * settled is recorded here. PAN-7866: an issue whose review a budget hold
+ * refuses is skipped until the hold is resolved. See docs/PIPELINE-GATES.md.
  */
 import { existsSync } from 'node:fs';
 
@@ -34,6 +35,7 @@ import type { DeaconTickContext } from './deacon-tick-context.js';
 import { currentEarlyReview, reviewStepBehindPass } from './early-review.js';
 import { pendingHeldVerdict, recordHeldVerdict } from './held-review-verdict.js';
 import { lastPipelineEntry, readPipelineJournal } from './pipeline-journal.js';
+import { reviewBudgetHold } from './review-budget.js';
 import { thenRequestReview } from './review-dispatch-failure.js';
 import { isVerificationWorkerActive } from './verification-worker-supervisor.js';
 import { readPrimaryHead8 } from './verified-head.js';
@@ -189,6 +191,13 @@ export async function recoverUndispatchedReviews(now = Date.now(), tick?: Deacon
     const pause = getIssuePause(issueId);
     if (pause.status !== 'unpaused') {
       logSkip(issueId, last.at, 'pause', `the issue is ${pause.status}`);
+      continue;
+    }
+
+    // PAN-7866: waiting for budget is not a failed attempt, so it never reaches "giving up".
+    const budgetHold = reviewBudgetHold(issueId);
+    if (budgetHold) {
+      logSkip(issueId, last.at, 'budget', budgetHold);
       continue;
     }
 

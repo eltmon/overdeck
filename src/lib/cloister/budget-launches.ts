@@ -160,8 +160,9 @@ export function reserveLaunchGroup(scopes: readonly LaunchScope[], group: Launch
     }
 
     const launchedAt = group.launching ? now : null;
-    if (group.launching) {
-      for (const row of reused) db.prepare('UPDATE budget_launches SET launched_at = ? WHERE id = ?').run(now, row.id);
+    // A launched row that is reserved again starts again soon: the grace covers that launch and holds off the sweep.
+    for (const row of reused) {
+      if (group.launching || row.launched_at !== null) db.prepare('UPDATE budget_launches SET launched_at = ? WHERE id = ?').run(now, row.id);
     }
     const bookKey = scopes.find((scope) => scope.kind === 'book')?.key ?? null;
     const insert = db.prepare(

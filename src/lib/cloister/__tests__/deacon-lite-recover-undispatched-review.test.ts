@@ -27,6 +27,7 @@ const mocks = vi.hoisted(() => ({
   getAgentState: vi.fn(),
   currentEarlyReview: vi.fn(),
   recordHeldVerdict: vi.fn(),
+  reviewBudgetHold: vi.fn<() => string | null>(),
 }));
 
 vi.mock('../../terminal-backends/inventory.js', () => ({ liveAgentInventory: mocks.liveAgentInventory }));
@@ -47,6 +48,7 @@ vi.mock('../held-review-verdict.js', async (importOriginal) => ({
 }));
 vi.mock('../verified-head.js', () => ({ readPrimaryHead8: mocks.readPrimaryHead8 }));
 vi.mock('../review-agent.js', () => ({ resolveReviewMode: mocks.resolveReviewMode }));
+vi.mock('../review-budget.js', () => ({ reviewBudgetHold: mocks.reviewBudgetHold }));
 vi.mock('../review-request-route.js', () => ({ requestReviewThroughRoute: mocks.requestReviewThroughRoute }));
 vi.mock('../../pipeline-notifier.js', () => ({ notifyPipeline: mocks.notifyPipeline }));
 vi.mock('../../activity-logger.js', () => ({ emitActivityEntry: mocks.emitActivityEntry }));
@@ -108,6 +110,7 @@ beforeEach(() => {
   mocks.getAgentState.mockReturnValue(null);
   mocks.currentEarlyReview.mockResolvedValue(null);
   mocks.recordHeldVerdict.mockResolvedValue(true);
+  mocks.reviewBudgetHold.mockReturnValue(null);
   vi.spyOn(console, 'log').mockImplementation(() => {});
   vi.spyOn(console, 'warn').mockImplementation(() => {});
   vi.spyOn(console, 'error').mockImplementation(() => {});
@@ -116,6 +119,26 @@ beforeEach(() => {
 afterEach(() => {
   vi.useRealTimers();
   rmSync(workspace, { recursive: true, force: true });
+});
+
+it('waits for budget without using up its attempts, then requests the review once (PAN-7866)', async () => {
+  passedTail(10);
+  mocks.reviewBudgetHold.mockReturnValue('budget hold h1 (reservation-short) refuses its reviewers');
+  const HOUR = 60 * MINUTE;
+  let now = NOW;
+  for (let tick = 0; tick < UNDISPATCHED_REVIEW_ATTEMPT_CAP + 3; tick++) {
+    now = NOW + tick * HOUR;
+    vi.setSystemTime(now);
+    expect(await recoverUndispatchedReviews(now)).toEqual([]);
+  }
+  expect(mocks.requestReviewThroughRoute).not.toHaveBeenCalled();
+  expect(mocks.emitActivityEntry).not.toHaveBeenCalled();
+  expect(vi.mocked(console.log).mock.calls.filter(([line]) => String(line).includes('budget hold h1'))).toHaveLength(1);
+
+  mocks.reviewBudgetHold.mockReturnValue(null);
+  await recoverUndispatchedReviews(now + MINUTE);
+  await recoverUndispatchedReviews(now + 2 * MINUTE);
+  expect(mocks.requestReviewThroughRoute).toHaveBeenCalledTimes(1);
 });
 
 describe('a review that started beside its verification (PAN-7335)', () => {

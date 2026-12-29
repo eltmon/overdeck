@@ -50,6 +50,7 @@ import { loadConfigSync as loadYamlConfig, type ReviewMode } from '../config-yam
 import { buildReviewContext, formatTier1Summary, type ReviewContextManifest } from './review-context.js';
 import { createPromiseCoalescer } from './in-flight-guard.js';
 import { REVIEW_SUB_ROLES, type ReviewSubRole } from './review-monitor.js';
+import { reviewRefusal, withReviewBudget, type ReviewBudget } from './review-budget.js';
 import { reviewResumeDecision } from './review-resume-decision.js';
 import { isReviewSessionForIssue } from './specialists-registry.js';
 import {
@@ -269,7 +270,15 @@ export function buildSelfReviewPrompt(opts: {
  */
 export type ReviewDispatchResult = { success: boolean; message: string; error?: string; gated?: boolean; skippedAsMerged?: boolean };
 
+/** Stops the issue's reviewers for a new review; the answer to return when one of them stays up. */
+async function stopReviewersForReplacement(issueId: string): Promise<ReviewDispatchResult | null> {
+  const { failed } = await killAllReviewerSessions(undefined, issueId);
+  if (failed.length === 0) return null;
+  return { success: false, message: `Review replacement aborted — could not stop ${failed.join(', ')}`, error: `Review sessions still live: ${failed.join(', ')}` };
+}
+
 async function spawnReviewRoleForIssueBody(
+  budget: ReviewBudget,
   opts: { issueId: string; workspace: string; branch: string; prUrl?: string; model?: string; harness?: RuntimeName; force?: boolean; allowHost?: boolean; reviewMode?: ReviewMode; operatorRequested?: boolean; reviewKind?: 'feature' | 'strike' },
 ): Promise<ReviewDispatchResult> {
   const dispatchStartedAtMs = Date.now();
@@ -321,14 +330,8 @@ async function spawnReviewRoleForIssueBody(
   // Force mode (human override from dashboard) kills the old session and
   // respawns so the review runs against current HEAD, not stale state.
   if (opts.force) {
-    const stopped = await killAllReviewerSessions(undefined, opts.issueId);
-    if (stopped.failed.length > 0) {
-      return {
-        success: false,
-        message: `Review replacement aborted — could not stop ${stopped.failed.join(', ')}`,
-        error: `Review sessions still live: ${stopped.failed.join(', ')}`,
-      };
-    }
+    const notReplaced = await budget.reserve() ?? await stopReviewersForReplacement(opts.issueId);
+    if (notReplaced) return notReplaced;
   }
 
   // PAN-3939: liveness comes from the backend-aware oracle, never from a tmux
@@ -421,14 +424,8 @@ async function spawnReviewRoleForIssueBody(
         : staleRunId ? 'stale runId'
         : 'finished-idle (warm reuse for new cycle)';
       console.log(`[review-agent] ${reviewSessionName} ${reason} — respawning convoy`);
-      const stopped = await killAllReviewerSessions(undefined, opts.issueId);
-      if (stopped.failed.length > 0) {
-        return {
-          success: false,
-          message: `Review replacement aborted — could not stop ${stopped.failed.join(', ')}`,
-          error: `Review sessions still live: ${stopped.failed.join(', ')}`,
-        };
-      }
+      const notReplaced = await budget.reserve() ?? await stopReviewersForReplacement(opts.issueId);
+      if (notReplaced) return notReplaced;
     }
   } catch (err) {
     console.warn(`[review-agent] Idempotency check failed for ${opts.issueId}, proceeding:`, err);
@@ -439,6 +436,8 @@ async function spawnReviewRoleForIssueBody(
   // without shelling out to git on the awaited request path.
   const deferral = await conflictDeferral(opts.issueId, opts.workspace, listPullRequests);
   if (deferral) return { success: false, gated: true, message: `Review dispatch deferred: ${deferral}` };
+  const refused = await budget.reserve(); // PAN-7866: a no-op when a replacement above reserved already
+  if (refused) return refused;
 
   // Clear feedback from any previous review cycle so the work agent only
   // sees current-cycle feedback when it reads .pan/feedback/.
@@ -587,6 +586,8 @@ async function spawnReviewRoleForIssueBody(
         await Effect.runPromise(stopAgent(reviewAgentId));
       }
     }
+    const refusedFresh = await budget.reserve({ allLanes: true });
+    if (refusedFresh) return refusedFresh;
     // Fresh review: wipe any stale review state (harness/model changed, or the resume above
     // failed) so the new session does not inherit a mismatched saved session id.
     if (savedReview || getLatestSessionId(reviewAgentId)) {
@@ -649,6 +650,8 @@ async function spawnReviewRoleForIssueBody(
       message: `Self-review spawned: ${run.id}`,
     };
   } catch (err) {
+    const refusedLaunch = reviewRefusal(err);
+    if (refusedLaunch) return refusedLaunch;
     console.error(`[review-agent] Failed to spawn review role for ${opts.issueId}:`, err);
     // PAN-3674: tear down the half-started runtime this dispatch created so a
     // later resume does not attach to a wedge — on 2026-08-13 the PAN-3668
@@ -933,7 +936,10 @@ export const spawnReviewRoleForIssue = (
       key,
       () => withReviewLifecycleGuard(key, async () => {
         const target = await externalReviewTarget(key, opts.reviewKind);
-        return target && 'refused' in target ? target.refused : spawnReviewRoleForIssueBody({ ...opts, ...target });
+        return target && 'refused' in target ? target.refused : withReviewBudget(
+          { issueId: opts.issueId, workspace: target?.workspace ?? opts.workspace, mode: opts.reviewMode ?? resolveReviewMode(opts.issueId), model: opts.model, harness: opts.harness },
+          (budget) => spawnReviewRoleForIssueBody(budget, { ...opts, ...target }),
+        );
       }),
     );
   });
