@@ -93,7 +93,7 @@ export function planHomeSend(input: HomeSendInput): HomeSendPlan {
     return { kind: 'create', body: body(undefined), then: 'handoff-command', command: text };
   }
 
-  const rewritten = rewriteSkillMentions(text, picked, getHarnessBehavior(targetHarness).capabilities.skillMention);
+  const rewritten = rewriteSkillMentions(text, picked, getHarnessBehavior(targetHarness).capabilities.skillInvocation);
   const message = route === 'talk' ? seedDiscussPrompt(rewritten) : rewritten;
   if (schedule) {
     return { kind: 'create', body: { ...body(undefined), deliverFirstMessage: false }, then: 'schedule', scheduleText: message };

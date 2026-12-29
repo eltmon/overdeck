@@ -37,6 +37,9 @@ vi.mock('../../../../lib/cloister/operator-decision.js', () => ({
   closeOpenDecisionOnOperatorMessage: decisionMocks.closeOpenDecisionOnOperatorMessage,
 }));
 
+const listConversationSkillStates = vi.hoisted(() => vi.fn());
+vi.mock('../../../../lib/skill-overrides/conversation-scope.js', () => ({ listConversationSkillStates }));
+
 import { handleAgentMessage } from '../agents/messaging.js';
 
 function decodeJsonResponse(response: { body: unknown }) {
@@ -242,6 +245,32 @@ describe('agent message composer command authorization (PAN-6231)', () => {
       expect(agentMocks.runCapturedCommand).not.toHaveBeenCalled();
     },
   );
+});
+
+describe('handleAgentMessage typed skills (PAN-7868)', () => {
+  beforeEach(() => {
+    listConversationSkillStates.mockResolvedValue({ skills: [{ name: 'docx', enabled: true, userInvoked: false }] });
+  });
+
+  it('sends $name to an agent on Codex and closes the decision with the typed text', async () => {
+    await handleAgentMessage('agent-pan-42', '/docx the report', undefined, FROM_OPERATOR);
+
+    expect(agentMocks.messageAgent).toHaveBeenCalledWith('agent-pan-42', '$docx the report', 'dashboard:user-message', { sender: OPERATOR.sender });
+    expect(listConversationSkillStates).toHaveBeenCalledWith({ cwd: '/tmp/pan-42', issueId: 'PAN-42' });
+    expect(decisionMocks.closeOpenDecisionOnOperatorMessage).toHaveBeenCalledWith('agent-pan-42', '/docx the report', 'dashboard-message');
+  });
+
+  it.each([
+    ['is missing', () => null],
+    ['has no harness', () => ({ id: 'agent-pan-42', workspace: '/tmp/pan-42' })],
+    ['cannot be read', () => { throw new Error('registry unavailable'); }],
+  ])('sends the typed text when the agent state %s', async (_case, state) => {
+    agentMocks.getAgentState.mockImplementation(state);
+
+    await handleAgentMessage('agent-pan-42', '/docx the report', undefined, FROM_OPERATOR);
+
+    expect(agentMocks.messageAgent).toHaveBeenCalledWith('agent-pan-42', '/docx the report', 'dashboard:user-message', { sender: OPERATOR.sender });
+  });
 });
 
 describe('handleAgentMessage steer (PAN-4292)', () => {

@@ -184,10 +184,13 @@ behavior; a follow-up issue tracks fixing it. Writers: `pan skills set …
 
 ## In the composer
 
-On a harness that declares the `skillSlashCommands` capability (Claude Code
-today), the dashboard composer's `/` menu lists every enabled skill as a
-`/<skill-name>` entry under a **Skills** group, scoped to the open
-conversation's own cwd, issue, and per-conversation overrides. A skill turned
+The dashboard composer's `/` menu lists every enabled skill as a
+`/<skill-name>` entry under a **Skills** group on every harness that can run
+skills, scoped to the open conversation's own cwd, issue, and
+per-conversation overrides. Picking one inserts the text the harness
+understands: `/<skill-name>` on Claude Code, `$<skill-name>` on Codex, and
+"Use the &lt;skill-name&gt; skill." on the others. A skill the harness cannot
+run is greyed out with the reason when you type its name. A skill turned
 off at any level (global, project, issue, or conversation) disappears from
 that group the next time the menu opens; it does not disappear from an
 already-open menu.

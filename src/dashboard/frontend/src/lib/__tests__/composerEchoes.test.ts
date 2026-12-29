@@ -406,6 +406,43 @@ describe('reconcileComposerEchoes attachment messages rewritten for non-Claude h
   });
 });
 
+describe('reconcileComposerEchoes converted skills (PAN-7868)', () => {
+  const at = '2026-12-29T10:00:00.000Z';
+  const record = (text: string): ChatMessage => ({ id: 'main-1', role: 'user', text, createdAt: '2026-12-29T10:00:05.000Z' });
+
+  it.each([
+    ['as typed', '/docx last week'],
+    ['as $name', '$docx last week'],
+    ['as a sentence', 'Use the docx skill. last week'],
+    ['inside added context', '<context>x</context>\n\nUse the docx skill. last week\n\nmore'],
+  ])('clears the bubble when the record holds the skill %s', (_form, text) => {
+    const result = reconcileComposerEchoes(makeState([optimisticMessage({ text: '/docx last week', createdAt: at })]), [record(text)]);
+
+    expect(result.optimistic).toEqual([]);
+    expect(result.consumedEchoIds).toContain('main-1');
+  });
+
+  it('clears a bubble whose upload and skill were both rewritten', () => {
+    const local = optimisticMessage({ text: '@/up/a.txt\n/docx go', createdAt: at });
+    const text = 'Use the Read tool to inspect these attached files:\n- /up/a.txt\n\nMessage:\n$docx go';
+
+    expect(reconcileComposerEchoes(makeState([local]), [record(text)]).optimistic).toEqual([]);
+  });
+
+  it('labels a bubble whose converted text went to a subagent', () => {
+    const local = optimisticMessage({ text: '/docx go', createdAt: at });
+    const sub = subagent({ humanInputs: [{ id: 'sc-1', text: '$docx go', createdAt: '2026-12-29T10:00:05.000Z' }] });
+
+    expect(reconcileComposerEchoes(makeState([local]), [], [sub]).optimistic[0]?.deliveryState).toBe('subagent');
+  });
+
+  it('keeps the bubble when the record holds a different skill', () => {
+    const local = optimisticMessage({ text: '/docx last week', createdAt: at });
+
+    expect(reconcileComposerEchoes(makeState([local]), [record('$xlsx last week')]).optimistic).toEqual([local]);
+  });
+});
+
 describe('reconcileComposerEchoes slash commands (PAN-5690)', () => {
   it('clears a sent skill-form command against its normalised text', () => {
     const text = '/pan-consolidate-conversations And then recontinue the stream and dfai fort 3d gauntlet loop';

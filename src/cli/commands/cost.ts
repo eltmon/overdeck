@@ -796,7 +796,7 @@ export function createCostCommand(): Command {
   // Sync cost events from all project WAL files
   cost
     .command('holds')
-    .description('List work launches paused by a hard budget (PAN-6517)')
+    .description('List work launches paused by a hard budget')
     .option('--json', 'Print the holds as JSON')
     .action(async (options: { json?: boolean }) => {
       try {
@@ -809,7 +809,7 @@ export function createCostCommand(): Command {
 
   cost
     .command('reservations')
-    .description('List what workers and specialists reserved under a hard budget (PAN-7866)')
+    .description('List what workers and specialists reserved under a hard budget')
     .option('--json', 'Print the reservations as JSON')
     .action(async (options: { json?: boolean }) => {
       try {

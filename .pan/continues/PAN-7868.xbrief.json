@@ -1,0 +1,153 @@
+{
+  "version": "1",
+  "issueId": "PAN-7868",
+  "created": "2026-12-29T00:32:52.037Z",
+  "updated": "2026-12-29T00:59:40.127Z",
+  "gitState": {},
+  "decisions": [],
+  "hazards": [],
+  "resumePoint": null,
+  "sessionHistory": [],
+  "items": {
+    "skills-in-slash-menu": {
+      "status": "completed",
+      "claimedBy": "agent-pan-7868",
+      "claimedAt": "2026-12-29T00:32:52.037Z",
+      "doneAt": "2026-12-29T00:40:09.618Z"
+    },
+    "skills-in-slash-menu.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-29T00:40:09.618Z"
+    },
+    "skills-in-slash-menu.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-29T00:40:09.618Z"
+    },
+    "skills-in-slash-menu.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-29T00:40:09.618Z"
+    },
+    "skills-in-slash-menu.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-29T00:40:09.618Z"
+    },
+    "skills-in-slash-menu.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-29T00:40:09.618Z"
+    },
+    "typed-skill-conversion": {
+      "status": "completed",
+      "claimedBy": "agent-pan-7868",
+      "claimedAt": "2026-12-29T00:40:10.131Z",
+      "doneAt": "2026-12-29T00:42:11.266Z"
+    },
+    "typed-skill-conversion.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-29T00:42:11.266Z"
+    },
+    "typed-skill-conversion.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-29T00:42:11.266Z"
+    },
+    "typed-skill-conversion.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-29T00:42:11.266Z"
+    },
+    "typed-skill-conversion.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-29T00:42:11.266Z"
+    },
+    "typed-skill-conversion.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-29T00:42:11.266Z"
+    },
+    "name-hits-first": {
+      "status": "completed",
+      "claimedBy": "agent-pan-7868",
+      "claimedAt": "2026-12-29T00:42:11.737Z",
+      "doneAt": "2026-12-29T00:43:24.199Z"
+    },
+    "name-hits-first.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-29T00:43:24.199Z"
+    },
+    "name-hits-first.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-29T00:43:24.199Z"
+    },
+    "name-hits-first.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-29T00:43:24.199Z"
+    },
+    "name-hits-first.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-29T00:43:24.199Z"
+    },
+    "name-hits-first.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-29T00:43:24.199Z"
+    },
+    "greyed-skills": {
+      "status": "completed",
+      "claimedBy": "agent-pan-7868",
+      "claimedAt": "2026-12-29T00:43:25.907Z",
+      "doneAt": "2026-12-29T00:44:45.208Z"
+    },
+    "greyed-skills.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-29T00:44:45.208Z"
+    },
+    "greyed-skills.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-29T00:44:45.208Z"
+    },
+    "greyed-skills.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-29T00:44:45.208Z"
+    },
+    "greyed-skills.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-29T00:44:45.208Z"
+    },
+    "descriptions-without-issue-numbers": {
+      "status": "completed",
+      "claimedBy": "agent-pan-7868",
+      "claimedAt": "2026-12-29T00:44:45.924Z",
+      "doneAt": "2026-12-29T00:45:41.228Z"
+    },
+    "descriptions-without-issue-numbers.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-29T00:45:41.228Z"
+    },
+    "descriptions-without-issue-numbers.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-29T00:45:41.228Z"
+    },
+    "descriptions-without-issue-numbers.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-29T00:45:41.228Z"
+    },
+    "docs-and-pictures": {
+      "status": "completed",
+      "claimedBy": "agent-pan-7868",
+      "claimedAt": "2026-12-29T00:45:41.942Z",
+      "doneAt": "2026-12-29T00:59:40.127Z"
+    },
+    "docs-and-pictures.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-29T00:59:40.127Z"
+    },
+    "docs-and-pictures.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-29T00:59:40.127Z"
+    },
+    "docs-and-pictures.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-29T00:59:40.127Z"
+    },
+    "docs-and-pictures.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-29T00:59:40.127Z"
+    }
+  }
+}

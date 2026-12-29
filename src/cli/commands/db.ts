@@ -126,7 +126,7 @@ export function registerDbCommands(
     .action(configCommand);
 
   db.command('rebuild-workspaces')
-    .description('Rebuild the projects/workspaces tables from projects.yaml, worktree scan, and memory-home identity records (PAN-1990)')
+    .description('Rebuild the projects/workspaces tables from projects.yaml, worktree scan, and memory-home identity records')
     .option('--dry-run', 'Show what would be created without writing')
     .option('--verbose', 'Log each processed workspace')
     .action(rebuildWorkspacesCommand);
@@ -137,7 +137,7 @@ export function registerDbCommands(
     .action((options: { dryRun?: boolean }) => gcAgentsCommand(options, deps));
 
   db.command('rebuild')
-    .description('Reconstruct the dashboard cache from git + GitHub sources (PAN-1920)')
+    .description('Reconstruct the dashboard cache from git + GitHub sources')
     .option('--verbose', 'Log each enumerated issue and agent')
     .action(rebuildCommand);
 
