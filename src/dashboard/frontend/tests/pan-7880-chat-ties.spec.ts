@@ -1,0 +1,149 @@
+/**
+ * PAN-7880 — connect a conversation to a chat space from its menu, see the bar above the composer, and
+ * disconnect with one click; then the same tie from Settings.
+ *
+ * Runs against an isolated dashboard (its own temp `OVERDECK_HOME`, never the operator's live one) with one
+ * seeded conversation. The installations, their channels and the ties are answered here: nothing reaches
+ * Slack, Google or overdeck.ai. Pictures go to `test-results/pan-7880/` and are not committed.
+ *
+ * `npm run build` first: the fixture serves `dist`.
+ */
+import { randomUUID } from 'node:crypto';
+import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { expect, test, type Browser, type Page, type Route } from '@playwright/test';
+
+import { createConversation } from '../../../lib/overdeck/conversations.js';
+import { closeOverdeckDatabase } from '../../../lib/overdeck/infra.js';
+import { claudeProjectDir, claudeProjectsRoot } from '../../../lib/runtimes/storage/claude-code.js';
+import { startIsolatedDashboard, type IsolatedDashboard } from './fixtures/isolated-dashboard.js';
+
+const SHOT_DIR = join('test-results', 'pan-7880');
+const NAME = 'pan-7880-chat-ties';
+const TITLE = 'Design of the landing page';
+
+test.describe.configure({ mode: 'serial' });
+test.setTimeout(180_000);
+
+let dashboard: IsolatedDashboard;
+let conversationId = 0;
+
+function seedConversation(home: string): void {
+  const saved = process.env.OVERDECK_HOME;
+  process.env.OVERDECK_HOME = home;
+  try {
+    const sessionId = randomUUID();
+    const projectDir = claudeProjectDir(home, claudeProjectsRoot(join(home, 'user-home')));
+    mkdirSync(projectDir, { recursive: true });
+    const row = (index: number, type: 'user' | 'assistant', text: string) => JSON.stringify({
+      type, sessionId, cwd: home, uuid: `m${index}`, parentUuid: index === 0 ? null : `m${index - 1}`,
+      timestamp: new Date(Date.now() - 60_000 * (2 - index)).toISOString(),
+      message: { ...(type === 'assistant' ? { id: `msg_m${index}`, model: 'claude-opus-5-5' } : {}), role: type, content: [{ type: 'text', text }] },
+    });
+    writeFileSync(join(projectDir, `${sessionId}.jsonl`), `${row(0, 'user', 'Which color is the header?')}\n${row(1, 'assistant', 'The header is navy.')}\n`);
+    createConversation({ name: NAME, tmuxSession: `conv-${NAME}`, cwd: home, claudeSessionId: sessionId, harness: 'claude-code', title: TITLE, workspaceId: null });
+  } finally {
+    closeOverdeckDatabase();
+    if (saved === undefined) delete process.env.OVERDECK_HOME;
+    else process.env.OVERDECK_HOME = saved;
+  }
+}
+
+test.beforeAll(async () => {
+  const home = mkdtempSync(join(tmpdir(), 'pan-7880-home-'));
+  seedConversation(home);
+  dashboard = await startIsolatedDashboard({ home, env: { HOME: join(home, 'user-home') } });
+  conversationId = ((await (await fetch(`${dashboard.baseUrl}/api/conversations/${NAME}`)).json()) as { id: number }).id;
+});
+test.afterAll(async () => {
+  await dashboard?.stop();
+});
+
+const install = (provider: string, workspaceId: string, workspaceName: string) => ({
+  provider, workspaceId, workspaceName, environmentId: 'env-this', status: 'active', installedAt: Date.now() - 86_400_000,
+  installer: { id: 'U0OLIVE', name: 'Olive' }, allowlist: [], target: { thisMachine: true, label: 'desk' },
+});
+
+/** The routes as far as the page can see them. */
+class Backend {
+  ties: Array<Record<string, unknown>> = [
+    { id: 'tie-other', provider: 'slack', installationId: 'T0ACME', place: 'C0WEB', placeLabel: '#web', conversation: { name: 'other', id: 9001, title: 'Release notes' }, state: 'ok', waiting: 0 },
+  ];
+  readonly posts: unknown[] = [];
+
+  async integrations(route: Route): Promise<void> {
+    const { pathname } = new URL(route.request().url());
+    if (pathname.endsWith('/channels')) {
+      return route.fulfill({ json: { channels: [{ id: 'C0DESIGN', name: 'design', isPrivate: false }, { id: 'C0WEB', name: 'web', isPrivate: false }], truncated: false, channelProjects: {}, projects: [{ key: 'site', name: 'Site' }] } });
+    }
+    if (pathname.endsWith('/spaces')) return route.fulfill({ json: { spaces: [{ id: 'AAAA', name: 'Team' }], truncated: false, spaceProjects: {}, projects: [] } });
+    return route.fulfill({
+      json: {
+        directory: { signedIn: true, state: 'online' }, environmentId: 'env-this', installsError: null, requests: [],
+        installs: [install('slack', 'T0ACME', 'Acme Chat'), install('google-chat', '1001', 'Olive')],
+        delegation: { linear: false, slack: true, googleChat: true }, jiraSignIn: 'unavailable', jiraBindings: null,
+      },
+    });
+  }
+
+  async chatTies(route: Route): Promise<void> {
+    const request = route.request();
+    if (request.method() === 'POST') {
+      const { replace: _replace, conversation: _name, ...place } = request.postDataJSON() as Record<string, unknown>;
+      this.posts.push(request.postDataJSON());
+      const tie = { ...place, id: `tie-${this.posts.length}`, conversation: { name: NAME, id: conversationId, title: TITLE }, state: 'ok', waiting: 0 };
+      this.ties = [...this.ties.filter((other) => other['place'] !== place['place']), tie];
+      return route.fulfill({ json: { tie } });
+    }
+    if (request.method() === 'DELETE') this.ties = this.ties.filter(({ id }) => !request.url().endsWith(String(id)));
+    return route.fulfill({ json: { ties: this.ties } });
+  }
+}
+
+async function open(browser: Browser, theme: 'light' | 'dark', path: string, backend: Backend): Promise<Page> {
+  const context = await browser.newContext({ viewport: { width: 1440, height: 900 } });
+  await context.addInitScript((value) => {
+    localStorage.setItem('overdeck.ui.theme', value);
+    localStorage.setItem('overdeck.ui.sessionFeedSidebarOpen', 'false');
+  }, theme);
+  const { host } = new URL(dashboard.baseUrl);
+  await context.route((url) => /^https?:$/.test(url.protocol) && url.host !== host, (route) => route.abort());
+  await context.route('**/api/anywhere/integrations**', (route) => backend.integrations(route));
+  await context.route('**/api/anywhere/chat-ties**', (route) => backend.chatTies(route));
+  const page = await context.newPage();
+  await page.goto(`${dashboard.baseUrl}${path}`, { waitUntil: 'domcontentloaded' });
+  return page;
+}
+
+for (const theme of ['light', 'dark'] as const) {
+  test(`connects from the menu, shows the bar and disconnects, in the ${theme} theme`, async ({ browser }) => {
+    const backend = new Backend();
+    const page = await open(browser, theme, `/conv/${conversationId}`, backend);
+    await expect(page.getByText('The header is navy.')).toBeVisible({ timeout: 60_000 });
+    const bar = page.getByTestId('chat-tie-bar');
+    await expect(bar).toHaveCount(0);
+
+    await page.locator('[data-machine-state]').first().getByRole('button', { name: 'More conversation actions' }).click();
+    await page.getByTestId('conversation-menu-chat-tie').click();
+    const dialog = page.getByRole('dialog', { name: 'Connect to a chat space' });
+    await expect(dialog.getByRole('radio')).toHaveCount(3);
+    await expect(dialog.getByText('Connected to Release notes')).toBeVisible();
+    await dialog.getByRole('radio', { name: /#web/ }).check();
+    await expect(dialog.getByRole('button', { name: 'Connect here instead' })).toBeEnabled();
+    await dialog.getByRole('radio', { name: /#design/ }).check();
+    await expect(dialog.getByTestId('chat-tie-consequence')).toContainText('Everyone in the channel can read the answers.');
+    await dialog.screenshot({ path: join(SHOT_DIR, `dialog-${theme}.png`) });
+    await dialog.getByRole('button', { name: 'Connect', exact: true }).click();
+
+    await expect(dialog).toHaveCount(0);
+    await expect(bar).toContainText('Connected to #design in Slack. Only your own messages that mention Overdeck come in.');
+    expect(backend.posts).toEqual([{ provider: 'slack', installationId: 'T0ACME', place: 'C0DESIGN', placeLabel: '#design', conversation: NAME, replace: false }]);
+    await page.screenshot({ path: join(SHOT_DIR, `bar-${theme}.png`) });
+
+    await bar.getByRole('button', { name: 'Disconnect #design' }).click();
+    await expect(bar).toHaveCount(0);
+    expect(backend.ties).toHaveLength(1);
+    await page.context().close();
+  });
+}

@@ -13,6 +13,7 @@ import { installQueryRecovery } from './lib/queryRecovery';
 import { DEFAULT_QUERY_CLIENT_OPTIONS } from './lib/queryClientOptions';
 import { LinkPullRequestDialogHost } from './components/chat/LinkPullRequestDialog';
 import { LinkIssueDialogHost } from './components/chat/LinkIssueDialog';
+import { ChatTieDialogHost } from './components/chat/chatTies/ChatTieDialog';
 import { NeedsYouSync } from './components/NeedsYouSync';
 import { PageStatusSync } from './components/PageStatusSync';
 import { ProjectOpenSync } from './components/ProjectOpenSync';
@@ -110,6 +111,7 @@ ReactDOM.createRoot(document.getElementById('root')!).render(
           <DisplayCurrencyBootstrap />
           <LinkPullRequestDialogHost />
           <LinkIssueDialogHost />
+          <ChatTieDialogHost />
           <SkillsPanelHost />
           <ConversationScheduleDialogHost />
           <PullHereDialogHost />
