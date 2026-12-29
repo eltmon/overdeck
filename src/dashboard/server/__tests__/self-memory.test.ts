@@ -109,7 +109,7 @@ describe('handleSelfMemoryAdd', () => {
     body.citations = ['src/x.ts:2-4', 'issue:PAN-1'];
     void handleSelfMemoryAdd(agentCredential('agent-pan-1'), JSON.stringify(body), undefined, { jobs, caller: callerDeps });
     await vi.waitFor(() => expect(getInput()).toBeDefined());
-    expect(getInput()!.argv.filter((arg) => arg.startsWith('--cite'))).toEqual(['--cite=src/x.ts:2-4', '--cite=issue:PAN-1']);
+    expect(getInput()!.args.filter((arg) => arg.startsWith('--cite'))).toEqual(['--cite=src/x.ts:2-4', '--cite=issue:PAN-1']);
   });
 
   it('refuses a non-agent caller before parsing the body', async () => {
