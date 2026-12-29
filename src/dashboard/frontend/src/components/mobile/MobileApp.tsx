@@ -1,31 +1,7 @@
 /**
  * MobileApp — the phone shell at `/m` (PAN-2355).
  *
- * D-3 Deep links are query parameters on `/m`, never path segments: the static
- *     server 404s a missing path with a file extension, so an id with a dot in
- *     a segment would break. `readMobileRoute` reads:
- *       /m                       → Needs-you list
- *       /m?subject=<id>          → Needs-you list with that subject's card open
- *       /m?tab=to-approve        → messages of other people that wait for the owner (PAN-7881)
- *       /m?tab=to-approve&entry=<id> → that list with that message marked
- *       /m?tab=conversations     → conversation list
- *       /m?tab=usage             → plan usage, read-only (PAN-6058)
- *       /m?conversation=<id>     → that conversation, full screen
- *       /m/pipeline              → pipeline board (PAN-4661)
- *       /m/pipeline?issue=<id>   → that issue's read-only sheet, full screen
- *       /m/pipeline?issue=<id>&event=<kind>&at=<iso> → that issue's sheet with
- *         its What happened line (PAN-5219)
- *       /m/browser               → browser tab list, every owner (PAN-6051)
- *       /m/browser?conversation=<name> / ?issue=<id> → that owner's tabs
- *       /m/browser?tab=<tabId>   → that tab, full screen
- *       /m/browser?signIn=<id>   → the sign-in pages of that Needs-you entry, full
- *         screen (PAN-7797); `signIn` wins over `tab`, and Back returns to Needs you
- *       /m/timelapse             → the projects with a codebase timelapse (PAN-6709)
- *       /m/timelapse?project=<key>[&issue=<id>] → that project's timelapse, full screen
- *       /m/timelapse?workspace=<id>[&issue=<id>] → that workspace's timelapse, full
- *         screen; `workspace` wins over `project`, and `issue` is the sheet Back returns to
- *     `pipeline`, `browser` and `timelapse` are fixed path segments (no dot, no extension),
- *     so PAN-2355 D-3 still holds: ids stay in the query.
+ * D-3 Deep links: `mobileNavigation.ts` lists the addresses and the screen each one names.
  * D-4 A standalone branch, lazy-loaded from App.tsx, with no desktop chrome
  *     (no Sidebar, Stage, terminals or dialog host). The desktop bundle gains
  *     only the lazy import.
@@ -35,8 +11,7 @@
  *     and scope, so the two registrations stay idempotent.
  */
 import { type ReactNode, Suspense, lazy, useCallback, useEffect, useRef, useState } from 'react';
-import { Gauge, Globe, Inbox, ListOrdered, type LucideIcon, MailCheck, MessageSquare, Settings } from 'lucide-react';
-import { parsePhoneIssueEvent, phoneIssueSheetPath, type BrowserTabOwner, type PhoneIssueEvent } from '@overdeck/contracts';
+import { Gauge, Globe, Inbox, ListOrdered, MailCheck, Settings } from 'lucide-react';
 import { EventRouter } from '../EventRouter';
 import { NewBuildBanner } from '../NewBuildBanner';
 import { useConnectionState } from '../../lib/connectionState';
@@ -60,11 +35,14 @@ import { MobileUsage } from './MobileUsage';
 import { MobileBrowserScreen } from './browser/MobileBrowserScreen';
 import { MobileBrowserLinkProvider } from './browser/mobileLinkActions';
 import { MobileBrowserFloat } from './browser/MobileBrowserFloat';
-import { mobileBrowserPath, mobileSignInPath, mobileTimelapsePath, navigateMobilePath, type MobileTimelapseTarget } from './mobileNavigation';
+import { isFullScreen, mobileBrowserPath, mobilePath, mobileTimelapsePath, navigateMobilePath, parentPath, type MobileRoute, type MobileTab } from './mobileNavigation';
+import { backInPhoneTab } from './phoneHistory';
+import { PhoneLinkList, PhoneNavigation, PhoneSectionHeader, SCREEN_TITLES, usePhonePage } from './PhoneNavigation';
+import { usePhonePlace } from './phonePlace';
 import { MobileTimelapseEntryRow } from './timelapse/MobileTimelapseEntryRow';
 import { MobileTimelapseProjects } from './timelapse/MobileTimelapseProjects';
 import { installUrlParsePolyfill } from '../../lib/parseUrl';
-import { type PhoneCapabilities, PhoneCapabilitiesContext } from './phoneCapabilities';
+import { machineKeyOf, machineLabelOf, type PhoneCapabilities, PhoneCapabilitiesContext } from './phoneCapabilities';
 
 // PAN-6051: the /m PWA on iOS before 18 has no URL.parse, which shared frontend code calls.
 installUrlParsePolyfill();
@@ -73,103 +51,14 @@ installUrlParsePolyfill();
 const MobileTimelapseScreen = lazy(() => import('./timelapse/MobileTimelapseScreen'));
 const SignInScreen = lazy(() => import('../signIn/SignInScreen'));
 
-export type MobileTab = 'needs-you' | 'to-approve' | 'conversations' | 'pipeline' | 'browser' | 'usage' | 'timelapse';
+const openScreen = (tab: MobileTab, ids: Partial<MobileRoute> = {}) =>
+  navigateMobilePath(mobilePath({ tab, subjectId: null, conversationId: null, issueId: null, ...ids }));
+const openConversation = (id: string) => openScreen('conversations', { conversationId: id });
+const openIssue = (id: string) => openScreen('pipeline', { issueId: id });
+const openBrowserTab = (tabId: string) => navigateMobilePath(mobileBrowserPath(tabId));
 
-export interface MobileRoute {
-  tab: MobileTab;
-  subjectId: string | null;
-  conversationId: string | null;
-  issueId: string | null;
-  /** PAN-7881: the message to mark; set only on the To approve tab. */
-  entryId?: string | null;
-  /** PAN-5219: the notification event the sheet opened from, when any. */
-  issueEvent?: { kind: PhoneIssueEvent; at: string | null };
-  /** PAN-6051: the browser tab shown full screen; set only on the browser tab. */
-  browserTabId?: string | null;
-  /** PAN-6051: the owner the browser tab list is filtered to; set only on the browser tab. */
-  browserOwner?: BrowserTabOwner | null;
-  /** PAN-7797: the Needs-you entry whose sign-in pages show full screen; set only on the browser tab. */
-  browserSignIn?: string;
-  /** PAN-6709 D3: the timelapse shown full screen; set only on the timelapse tab, null for the project list. */
-  timelapseTarget?: MobileTimelapseTarget | null;
-  /** PAN-6709 D3: the issue sheet a timelapse was opened from; set only on the timelapse tab. */
-  timelapseIssueId?: string | null;
-}
-
-// D-4661-3: a pipeline pathname decides the tab and ignores every other query
-// parameter; otherwise the existing rules apply, with issueId always null.
-export function readMobileRoute(search: string, pathname = '/m'): MobileRoute {
-  const params = new URLSearchParams(search);
-  if (pathname === '/m/timelapse' || pathname === '/m/timelapse/') {
-    const workspace = params.get('workspace') || null;
-    const project = params.get('project') || null;
-    const timelapseTarget: MobileTimelapseTarget | null = workspace
-      ? { kind: 'workspace', workspaceId: workspace }
-      : project ? { kind: 'project', projectKey: project } : null;
-    const issue = params.get('issue') || null;
-    const timelapseIssueId = timelapseTarget && issue ? issue.toUpperCase() : null;
-    return { tab: 'timelapse', subjectId: null, conversationId: null, issueId: null, timelapseTarget, timelapseIssueId };
-  }
-  if (pathname === '/m/pipeline' || pathname === '/m/pipeline/') {
-    const issueId = params.get('issue') || null;
-    const kind = parsePhoneIssueEvent(params.get('event'));
-    const issueEvent = issueId && kind ? { kind, at: params.get('at') || null } : undefined;
-    return { tab: 'pipeline', issueId, subjectId: null, conversationId: null, issueEvent };
-  }
-  if (pathname === '/m/browser' || pathname === '/m/browser/') {
-    const browserSignIn = params.get('signIn');
-    if (browserSignIn) return { tab: 'browser', subjectId: null, conversationId: null, issueId: null, browserSignIn };
-    const browserTabId = params.get('tab') || null;
-    const conversation = params.get('conversation') || null;
-    const issue = params.get('issue') || null;
-    const browserOwner: BrowserTabOwner | null =
-      browserTabId !== null ? null : conversation ? { kind: 'conversation', name: conversation } : issue ? { kind: 'issue', issueId: issue.toUpperCase() } : null;
-    return { tab: 'browser', subjectId: null, conversationId: null, issueId: null, browserTabId, browserOwner };
-  }
-  const conversationId = params.get('conversation') || null;
-  if (conversationId) return { tab: 'conversations', subjectId: null, conversationId, issueId: null };
-  if (params.get('tab') === 'conversations') return { tab: 'conversations', subjectId: null, conversationId: null, issueId: null };
-  if (params.get('tab') === 'to-approve') return { tab: 'to-approve', subjectId: null, conversationId: null, issueId: null, entryId: params.get('entry') || null };
-  if (params.get('tab') === 'usage') return { tab: 'usage', subjectId: null, conversationId: null, issueId: null };
-  return { tab: 'needs-you', subjectId: params.get('subject') || null, conversationId: null, issueId: null };
-}
-
-function mobilePath(route: MobileRoute): string {
-  if (route.tab === 'pipeline') {
-    if (!route.issueId) return '/m/pipeline';
-    return phoneIssueSheetPath(route.issueId, route.issueEvent?.at ? { kind: route.issueEvent.kind, at: route.issueEvent.at } : null);
-  }
-  if (route.tab === 'browser' && route.browserSignIn) return mobileSignInPath(route.browserSignIn);
-  if (route.tab === 'browser') return mobileBrowserPath(route.browserTabId ?? null, route.browserOwner ?? null);
-  if (route.tab === 'timelapse') return mobileTimelapsePath(route.timelapseTarget ?? null, route.timelapseIssueId ?? null);
-  const params = new URLSearchParams();
-  if (route.conversationId) params.set('conversation', route.conversationId);
-  else if (route.tab === 'conversations') params.set('tab', 'conversations');
-  else if (route.tab === 'usage') params.set('tab', 'usage');
-  else if (route.tab === 'to-approve') {
-    params.set('tab', 'to-approve');
-    if (route.entryId) params.set('entry', route.entryId);
-  }
-  else if (route.subjectId) params.set('subject', route.subjectId);
-  const search = params.toString();
-  return `/m${search ? `?${search}` : ''}`;
-}
-
-function navigateMobile(route: MobileRoute): void {
-  const path = mobilePath(route);
-  if (`${window.location.pathname}${window.location.search}` !== path) window.history.pushState({}, '', path);
-  window.dispatchEvent(new PopStateEvent('popstate'));
-}
-
-function useMobileRoute(): MobileRoute {
-  const [route, setRoute] = useState(() => readMobileRoute(window.location.search, window.location.pathname));
-  useEffect(() => {
-    const onPopState = () => setRoute(readMobileRoute(window.location.search, window.location.pathname));
-    window.addEventListener('popstate', onPopState);
-    return () => window.removeEventListener('popstate', onPopState);
-  }, []);
-  return route;
-}
+/** The first screens of the tabs; their headers have no Back. */
+const ROOT_SCREENS: ReadonlySet<MobileTab> = new Set<MobileTab>(['home', 'conversations', 'projects', 'tools']);
 
 function useServiceWorkerRegistration(): void {
   useEffect(() => {
@@ -181,15 +70,6 @@ function useServiceWorkerRegistration(): void {
   }, []);
 }
 
-const TABS: ReadonlyArray<{ tab: MobileTab; label: string; icon: LucideIcon }> = [
-  { tab: 'needs-you', label: 'Needs you', icon: Inbox },
-  { tab: 'to-approve', label: 'To approve', icon: MailCheck },
-  { tab: 'conversations', label: 'Conversations', icon: MessageSquare },
-  { tab: 'pipeline', label: 'Pipeline', icon: ListOrdered },
-  { tab: 'browser', label: 'Browser', icon: Globe },
-  { tab: 'usage', label: 'Usage', icon: Gauge },
-];
-
 /**
  * `headerSlot`: in the phone app (PAN-4837 D-9) the header renders it in place
  * of the Settings button (PAN-5208 D-7); the PWA ignores it.
@@ -199,12 +79,14 @@ const TABS: ReadonlyArray<{ tab: MobileTab; label: string; icon: LucideIcon }> =
  */
 export default function MobileApp({ headerSlot, capabilities, connectionNotice }: { headerSlot?: ReactNode; capabilities?: PhoneCapabilities; connectionNotice?: ReactNode } = {}) {
   const native = isNativeShell();
-  const route = useMobileRoute();
+  const { route, entry } = usePhonePage(machineKeyOf(capabilities ?? null));
+  const main = useRef<HTMLElement>(null);
+  usePhonePlace(main, entry.key);
   const sessionAuthFailed = useConnectionState((s) => s.sessionAuthFailed);
   const hasSnapshot = useConnectionState((s) => s.hasSnapshot);
   const { feed: toApprove } = useToApprove();
   // PAN-5208 D-10: a deep-link open (read once, from the first route) skips the logo sting.
-  const [initialDeepLink] = useState(() => route.subjectId !== null || route.conversationId !== null || route.issueId !== null || Boolean(route.entryId) || Boolean(route.browserTabId) || Boolean(route.browserSignIn) || Boolean(route.timelapseTarget));
+  const [initialDeepLink] = useState(() => isFullScreen(route) || route.subjectId !== null || Boolean(route.entryId));
   useServiceWorkerRegistration();
   useVisualViewportVars();
   useNotificationPauseSync(); // PAN-6264 D-11
@@ -213,37 +95,9 @@ export default function MobileApp({ headerSlot, capabilities, connectionNotice }
   const [settingsOpen, setSettingsOpen] = useState(false);
   const closeSettings = useCallback(() => setSettingsOpen(false), []);
 
-  const openConversation = useCallback((id: string) => {
-    navigateMobile({ tab: 'conversations', subjectId: null, conversationId: id, issueId: null });
-  }, []);
-  const closeConversation = useCallback(() => {
-    navigateMobile({ tab: 'conversations', subjectId: null, conversationId: null, issueId: null });
-  }, []);
-  const openIssue = useCallback((id: string) => {
-    navigateMobile({ tab: 'pipeline', subjectId: null, conversationId: null, issueId: id });
-  }, []);
-  const closeIssue = useCallback(() => {
-    navigateMobile({ tab: 'pipeline', subjectId: null, conversationId: null, issueId: null });
-  }, []);
-  // PAN-6051: the list a tab was opened from, so Back returns to it.
-  const browserListOwner = useRef<BrowserTabOwner | null>(null);
-  useEffect(() => {
-    if (route.tab === 'browser' && !route.browserTabId) browserListOwner.current = route.browserOwner ?? null;
-  }, [route]);
-  const openBrowserTab = (tabId: string) => navigateMobilePath(mobileBrowserPath(tabId));
-  // PAN-7797: a sign-in opens from Needs you, so leaving it goes back there.
-  const closeSignIn = () => navigateMobile({ tab: 'needs-you', subjectId: null, conversationId: null, issueId: null });
-  const closeBrowserTab = () => navigateMobilePath(mobileBrowserPath(null, browserListOwner.current));
-  // PAN-6709 D14: Back returns to the issue sheet the timelapse was opened from, else to the project list.
-  const closeTimelapse = () =>
-    navigateMobilePath(route.timelapseIssueId ? phoneIssueSheetPath(route.timelapseIssueId) : mobileTimelapsePath(null));
-
-  // D-4661-9: an open conversation or an open issue sheet is full screen, like
-  // the shell header and tab bar hide for either.
-  const fullScreen = (route.tab === 'conversations' && route.conversationId !== null)
-    || (route.tab === 'pipeline' && route.issueId !== null)
-    || (route.tab === 'browser' && (Boolean(route.browserTabId) || Boolean(route.browserSignIn)))
-    || (route.tab === 'timelapse' && Boolean(route.timelapseTarget));
+  /** Every Back on a page: to where it was opened from, or up when a link opened it. */
+  const goBack = () => backInPhoneTab(parentPath(route));
+  const fullScreen = isFullScreen(route);
 
   return (
     <PhoneCapabilitiesContext.Provider value={capabilities ?? null}>
@@ -257,9 +111,13 @@ export default function MobileApp({ headerSlot, capabilities, connectionNotice }
         <>
           {/* PAN-5236: the web /m shell only — the phone app's bundle cannot be reloaded to update (D-8). */}
           {!native && <NewBuildBanner safeAreaTop />}
-          {!fullScreen && (
+          {!fullScreen && !ROOT_SCREENS.has(route.tab) && (
+            <PhoneSectionHeader key={entry.key} title={SCREEN_TITLES[route.tab]} machine={machineLabelOf(capabilities ?? null)} onBack={goBack} />
+          )}
+          {!fullScreen && ROOT_SCREENS.has(route.tab) && (
             <MobileScreenHeader
-              leading={<OverdeckLockup className="h-6" />}
+              leading={route.tab === 'home' ? <OverdeckLockup className="h-6" /> : undefined}
+              title={route.tab === 'home' ? undefined : SCREEN_TITLES[route.tab]}
               trailing={
                 native ? (
                   // The phone app's machine button, sized up to the phone's tap target.
@@ -288,10 +146,28 @@ export default function MobileApp({ headerSlot, capabilities, connectionNotice }
           {/* D-14: the watermark sits behind the scroller; main stays the scroll container (MobileNeedsYou scrolls via closest('main')). */}
           <div className="relative min-h-0 flex-1">
             {!fullScreen && <LogoWatermark />}
-            <main className="relative h-full overflow-y-auto">
+            <main ref={main} className="relative h-full overflow-y-auto">
               {/* PAN-7942: inside the scroller, so that with large text it cannot push the tab bar off the screen. */}
               {!native && !fullScreen && <MobileHintsBanner prompt={installPrompt} />}
-              {route.tab === 'needs-you' ? (
+              {route.tab === 'home' ? (
+                <PhoneLinkList
+                  label="Your work"
+                  links={[
+                    { label: SCREEN_TITLES['needs-you'], icon: Inbox, onOpen: () => openScreen('needs-you') },
+                    ...(showsToApprove(toApprove) ? [{ label: SCREEN_TITLES['to-approve'], icon: MailCheck, onOpen: () => openScreen('to-approve') }] : []),
+                  ]}
+                />
+              ) : route.tab === 'projects' ? (
+                <PhoneLinkList label="Work" links={[{ label: 'Pipeline and issues', icon: ListOrdered, onOpen: () => openScreen('pipeline') }]} />
+              ) : route.tab === 'tools' ? (
+                <PhoneLinkList
+                  label="Tools"
+                  links={[
+                    { label: SCREEN_TITLES.browser, icon: Globe, onOpen: () => navigateMobilePath(mobileBrowserPath(null)) },
+                    { label: SCREEN_TITLES.usage, icon: Gauge, onOpen: () => openScreen('usage') },
+                  ]}
+                />
+              ) : route.tab === 'needs-you' ? (
                 <MobileNeedsYou subjectId={route.subjectId} />
               ) : route.tab === 'to-approve' ? (
                 <MobileToApprove entryId={route.entryId ?? null} />
@@ -299,20 +175,20 @@ export default function MobileApp({ headerSlot, capabilities, connectionNotice }
                 <MobileConversations
                   conversationId={route.conversationId}
                   onOpen={openConversation}
-                  onBack={closeConversation}
+                  onBack={goBack}
                 />
               ) : route.tab === 'usage' ? (
                 <MobileUsage />
               ) : route.tab === 'browser' && route.browserSignIn ? (
                 <Suspense fallback={<MobileEmptyState title="Loading the sign-in…" />}>
-                  <SignInScreen key={route.browserSignIn} groupId={route.browserSignIn} onClose={closeSignIn} />
+                  <SignInScreen key={route.browserSignIn} groupId={route.browserSignIn} onClose={goBack} />
                 </Suspense>
               ) : route.tab === 'browser' ? (
                 <MobileBrowserScreen
                   tabId={route.browserTabId ?? null}
                   owner={route.browserOwner ?? null}
                   onOpen={openBrowserTab}
-                  onBack={closeBrowserTab}
+                  onBack={goBack}
                 />
               ) : route.tab === 'timelapse' ? (
                 route.timelapseTarget ? (
@@ -320,7 +196,7 @@ export default function MobileApp({ headerSlot, capabilities, connectionNotice }
                     <MobileTimelapseScreen
                       target={route.timelapseTarget}
                       issueId={route.timelapseIssueId ?? null}
-                      onBack={closeTimelapse}
+                      onBack={goBack}
                     />
                   </Suspense>
                 ) : (
@@ -329,7 +205,7 @@ export default function MobileApp({ headerSlot, capabilities, connectionNotice }
                   />
                 )
               ) : route.issueId ? (
-                <MobileIssueSheet issueId={route.issueId} event={route.issueEvent ?? null} onBack={closeIssue} />
+                <MobileIssueSheet issueId={route.issueId} event={route.issueEvent ?? null} onBack={goBack} />
               ) : (
                 <>
                   {/* PAN-6709 D4a: the timelapse's entry point, above the unchanged pipeline list. */}
@@ -339,38 +215,7 @@ export default function MobileApp({ headerSlot, capabilities, connectionNotice }
               )}
             </main>
           </div>
-          {!fullScreen && (
-            <nav
-              aria-label="Phone sections"
-              className="flex shrink-0 border-t border-border bg-card pb-[env(safe-area-inset-bottom)]"
-            >
-              {TABS.filter(({ tab }) => tab !== 'to-approve' || route.tab === tab || showsToApprove(toApprove)).map(({ tab, label, icon: Icon }) => {
-                // PAN-6709 D3: the timelapse has no tab of its own; it belongs to Pipeline.
-                const waiting = tab === 'to-approve' ? toApprove.entries.length : 0;
-                const current = route.tab === tab || (tab === 'pipeline' && route.tab === 'timelapse');
-                return (
-                  <button
-                    key={tab}
-                    type="button"
-                    aria-current={current ? 'page' : undefined}
-                    aria-label={tab === 'to-approve' ? `${label}, ${waiting} waiting` : undefined}
-                    onClick={() => navigateMobile({ tab, subjectId: null, conversationId: null, issueId: null })}
-                    className={`flex min-h-touch min-w-touch flex-auto flex-col items-center justify-center gap-0.5 whitespace-nowrap py-[8px] text-[length:var(--phone-text-tab)] ${
-                      current ? 'font-medium text-foreground' : 'text-muted-foreground'
-                    }`}
-                  >
-                    <span className="relative">
-                      <Icon className="h-[min(1.25rem,7vw)] w-[min(1.25rem,7vw)]" aria-hidden />
-                      {tab === 'to-approve' && (
-                        <span data-testid="mobile-to-approve-count" className={`absolute -top-1 left-full ml-0.5 text-[length:var(--phone-text-tab)] font-medium tabular-nums ${waiting > 0 ? 'text-state-needs-you' : ''}`}>{waiting}</span>
-                      )}
-                    </span>
-                    {label}
-                  </button>
-                );
-              })}
-            </nav>
-          )}
+          {!fullScreen && <PhoneNavigation current={entry.tab} />}
           {!native && <MobileSettingsSheet open={settingsOpen} onClose={closeSettings} prompt={installPrompt} />}
           {/* PAN-6051 D-8: the floating tab over every /m screen. */}
           {!route.browserSignIn && <MobileBrowserFloat openTabId={route.tab === 'browser' ? (route.browserTabId ?? null) : null} onOpen={openBrowserTab} />}

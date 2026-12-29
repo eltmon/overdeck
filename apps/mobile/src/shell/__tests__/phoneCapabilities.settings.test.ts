@@ -5,7 +5,7 @@ import { createPhoneCapabilities } from '../phoneCapabilities';
 
 it('offers openSettings', () => {
   const openSettings = vi.fn();
-  const capabilities = createPhoneCapabilities('desk', { openSettings });
+  const capabilities = createPhoneCapabilities('desk', 'env-1', { openSettings });
   expect(capabilities.machineLabel).toBe('desk');
   capabilities.openSettings?.();
   expect(openSettings).toHaveBeenCalledTimes(1);

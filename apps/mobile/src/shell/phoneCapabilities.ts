@@ -4,7 +4,7 @@
  *
  * - `openLocalPreview` (Open on this device, D-12): starts the byte pump once, rewrites the
  *   loopback URL to the stand-in host `ovdk.test` and opens the native screen in the current
- *   machine's own data store. The shared code never sees the environment id; it is read here.
+ *   machine's own data store. The environment id is read here, not taken from the shared code.
  * - `shareFile` (D-14): writes the file to the app's cache with `@capacitor/filesystem` and hands
  *   it to the share sheet with `@capacitor/share`.
  * - `openExternal`: the system browser, through `@capacitor/browser`.
@@ -66,9 +66,10 @@ async function shareFile({ name, data }: { name: string; mime: string; data: Blo
   await Share.share({ files: [written.uri] });
 }
 
-export function createPhoneCapabilities(machineLabel: string, { openSettings }: { openSettings: () => void }): PhoneCapabilities {
+export function createPhoneCapabilities(machineLabel: string, machineKey: string, { openSettings }: { openSettings: () => void }): PhoneCapabilities {
   return {
     machineLabel,
+    machineKey,
     openLocalPreview,
     shareFile,
     openExternal: (url) => Browser.open({ url }),

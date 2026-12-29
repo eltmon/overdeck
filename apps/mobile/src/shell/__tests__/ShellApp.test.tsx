@@ -248,6 +248,62 @@ describe('ShellApp machine view', () => {
   });
 });
 
+describe('ShellApp cold start (PAN-7945)', () => {
+  const start = async () => {
+    const view = render(<ShellApp navigate={() => undefined} />);
+    await act(async () => {});
+    return view;
+  };
+  const address = () => location.pathname + location.search;
+
+  beforeEach(() => {
+    harness.dialKind = 'no-path';
+    history.replaceState(null, '', '/');
+  });
+
+  it('opens Home of the machine that was open last', async () => {
+    await start();
+    expect(await screen.findByText('machine view')).toBeTruthy();
+    expect(address()).toBe('/m?tab=home');
+  });
+
+  it('opens the machine list when no machine was open, or when the open one is not paired any more', async () => {
+    localStorage.removeItem(CURRENT_MACHINE_KEY);
+    const first = await start();
+    expect(await screen.findByText('Machines')).toBeTruthy();
+    first.unmount();
+    sessionStorage.clear();
+    localStorage.setItem(CURRENT_MACHINE_KEY, 'forgotten');
+    await start();
+    expect(await screen.findByText('Machines')).toBeTruthy();
+    expect(address()).toBe('/');
+  });
+
+  it('keeps the machine list when a running app returns to it', async () => {
+    const cold = await start();
+    cold.unmount();
+    history.replaceState(null, '', '/');
+    await start();
+    expect(await screen.findByText('Machines')).toBeTruthy();
+    expect(address()).toBe('/');
+  });
+
+  it('keeps a page the app was reloaded on', async () => {
+    history.replaceState(null, '', '/m?conversation=c-1');
+    await start();
+    expect(await screen.findByText('machine view')).toBeTruthy();
+    expect(address()).toBe('/m?conversation=c-1');
+  });
+
+  it('opens the target of a link that starts the app, not Home', async () => {
+    harness.launchUrl = `ai.overdeck.app:/open#v=1&e=${MACHINE.environmentId}&p=%2Fm%3Fsubject%3Ds-1&t=1`;
+    const navigate = vi.fn();
+    render(<ShellApp navigate={navigate} />);
+    await vi.waitFor(() => expect(navigate).toHaveBeenCalledWith('/m?subject=s-1'));
+    expect(address()).toBe('/');
+  });
+});
+
 describe('ShellApp Live Activity (PAN-4839 WI-10)', () => {
   beforeEach(() => {
     localStorage.removeItem(CURRENT_MACHINE_KEY);

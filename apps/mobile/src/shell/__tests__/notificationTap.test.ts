@@ -26,9 +26,14 @@ describe('safeMobilePath', () => {
     expect(safeMobilePath('/m?tab=to-approve&entry=m-1')).toBe('/m?tab=to-approve&entry=m-1');
   });
 
-  it('returns /m for another origin, a scheme, another path or a non-string', () => {
+  it('keeps /m, the "Needs you" list that machines send, and never takes a machine from the address (PAN-7945)', () => {
+    expect(safeMobilePath('/m')).toBe('/m');
+    expect(tapTarget({ machine: 'env-1', url: '/m?machine=env-2' }, [MACHINE])).toMatchObject({ environmentId: 'env-1' });
+  });
+
+  it('returns Home for another origin, a scheme, another path or a non-string', () => {
     for (const url of ['https://evil.example/m', '//evil.example/m', 'javascript:alert(1)', '/settings', '/mx', '', undefined, 42]) {
-      expect(safeMobilePath(url)).toBe('/m');
+      expect(safeMobilePath(url)).toBe('/m?tab=home');
     }
   });
 });

@@ -1,9 +1,9 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { act, fireEvent, render as renderBare, screen, within } from '@testing-library/react';
+import { act, fireEvent, render as renderBare, screen, waitFor, within } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import type { ReactElement, ReactNode } from 'react';
-import MobileApp, { readMobileRoute } from '../MobileApp';
-import { mobileSignInPath, mobileTimelapsePath } from '../mobileNavigation';
+import MobileApp from '../MobileApp';
+import { mobileSignInPath, mobileTimelapsePath, readMobileRoute } from '../mobileNavigation';
 import { MobilePairScreen, parsePairingInput } from '../MobilePairScreen';
 import { useConnectionState } from '../../../lib/connectionState';
 
@@ -94,6 +94,9 @@ function render(ui: ReactElement) {
   return renderBare(ui, { wrapper: ({ children }: { children: ReactNode }) => <QueryClientProvider client={client}>{children}</QueryClientProvider> });
 }
 
+// Every test is a new window: nothing was open before it.
+beforeEach(() => sessionStorage.clear());
+
 describe('readMobileRoute', () => {
   it('reads each D-3 deep link', () => {
     expect(readMobileRoute('')).toEqual({ tab: 'needs-you', subjectId: null, conversationId: null, issueId: null });
@@ -102,6 +105,9 @@ describe('readMobileRoute', () => {
     expect(readMobileRoute('?conversation=42')).toEqual({ tab: 'conversations', subjectId: null, conversationId: '42', issueId: null });
     expect(readMobileRoute('?conversation=%40env-a%2Fconv-9')).toEqual({ tab: 'conversations', subjectId: null, conversationId: '@env-a/conv-9', issueId: null });
     expect(readMobileRoute('?tab=usage', '/m')).toEqual({ tab: 'usage', subjectId: null, conversationId: null, issueId: null });
+    for (const tab of ['home', 'projects', 'tools']) {
+      expect(readMobileRoute(`?tab=${tab}`)).toEqual({ tab, subjectId: null, conversationId: null, issueId: null });
+    }
   });
 
   it('reads the PAN-6051 browser path: a tab, an owner filter, or every owner', () => {
@@ -217,6 +223,7 @@ describe('MobileApp', () => {
 
   it('shows the Install button in Settings after beforeinstallprompt', () => {
     setSecureContext(false);
+    window.history.replaceState(null, '', '/m?tab=home');
     render(<MobileApp />);
     expect(screen.queryByRole('button', { name: 'Install app' })).not.toBeInTheDocument();
     // Dispatched before Settings opens: the event fires once near page load, long before a tap.
@@ -237,6 +244,7 @@ describe('MobileApp', () => {
   it('shows the Overdeck lockup and a Settings button that opens the settings sheet (PAN-5208)', () => {
     setSecureContext(false);
     localStorage.removeItem('overdeck.appearance');
+    window.history.replaceState(null, '', '/m?tab=home');
     render(<MobileApp />);
     const header = screen.getByRole('banner');
     expect(within(header).getByText('Overdeck')).toBeInTheDocument();
@@ -267,46 +275,40 @@ describe('MobileApp', () => {
     expect(within(screen.getByRole('banner')).queryByRole('button', { name: 'Install app' })).not.toBeInTheDocument();
   });
 
-  it('puts an aria-hidden icon in every tab and keeps aria-current on the active one (PAN-5208)', () => {
+  it('has the tabs Home, Chats, Projects and Tools, each with an aria-hidden icon, and marks the open one (PAN-7945)', () => {
     setSecureContext(false);
     render(<MobileApp />);
-    for (const name of ['Needs you', 'Conversations', 'Pipeline', 'Browser', 'Usage']) {
-      const tab = screen.getByRole('button', { name, exact: true });
-      expect(tab.querySelector('svg[aria-hidden="true"]')).not.toBeNull();
-    }
-    expect(screen.getByRole('button', { name: 'Needs you', exact: true })).toHaveAttribute('aria-current', 'page');
+    const tabs = within(screen.getByRole('navigation', { name: 'Phone sections' })).getAllByRole('button');
+    expect(tabs.map((tab) => tab.textContent)).toEqual(['Home', 'Chats', 'Projects', 'Tools']);
+    for (const tab of tabs) expect(tab.querySelector('svg[aria-hidden="true"]')).not.toBeNull();
+    expect(tabs.filter((tab) => tab.getAttribute('aria-current') === 'page').map((tab) => tab.textContent)).toEqual(['Home']);
   });
 
   it('switches tabs through the URL', () => {
     setSecureContext(false);
     render(<MobileApp />);
     act(() => {
-      screen.getByRole('button', { name: 'Conversations' }).click();
+      screen.getByRole('button', { name: 'Chats' }).click();
     });
     expect(window.location.search).toBe('?tab=conversations');
     expect(screen.getByRole('heading', { name: 'Conversations' })).toBeInTheDocument();
   });
 
-  it('tapping the Usage tab writes ?tab=usage and shows the usage screen (PAN-6058)', () => {
+  it('opens the usage screen from Tools at ?tab=usage (PAN-6058)', () => {
     setSecureContext(false);
+    window.history.replaceState(null, '', '/m?tab=tools');
     render(<MobileApp />);
     act(() => {
       screen.getByRole('button', { name: 'Usage', exact: true }).click();
     });
     expect(window.location.search).toBe('?tab=usage');
     expect(screen.getByRole('heading', { name: 'Usage screen' })).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Usage', exact: true })).toHaveAttribute('aria-current', 'page');
+    expect(screen.getByRole('button', { name: 'Tools', exact: true })).toHaveAttribute('aria-current', 'page');
   });
 
-  it('shows the tabs in the order Needs you, Conversations, Pipeline, Browser, Usage (PAN-6051)', () => {
+  it('opens a browser tab full screen from the list and Back returns to the list (PAN-6051)', async () => {
     setSecureContext(false);
-    render(<MobileApp />);
-    const nav = screen.getByRole('navigation', { name: 'Phone sections' });
-    expect(within(nav).getAllByRole('button').map((button) => button.textContent)).toEqual(['Needs you', 'Conversations', 'Pipeline', 'Browser', 'Usage']);
-  });
-
-  it('opens a browser tab full screen from the list and Back returns to the list (PAN-6051)', () => {
-    setSecureContext(false);
+    window.history.replaceState(null, '', '/m?tab=tools');
     render(<MobileApp />);
     act(() => {
       screen.getByRole('button', { name: 'Browser', exact: true }).click();
@@ -321,8 +323,8 @@ describe('MobileApp', () => {
     act(() => {
       screen.getByRole('button', { name: 'Back to tabs' }).click();
     });
-    expect(`${window.location.pathname}${window.location.search}`).toBe('/m/browser');
-    expect(screen.getByRole('navigation', { name: 'Phone sections' })).toBeInTheDocument();
+    await waitFor(() => expect(`${window.location.pathname}${window.location.search}`).toBe('/m/browser'));
+    expect(await screen.findByRole('navigation', { name: 'Phone sections' })).toBeInTheDocument();
   });
 
   it('shows a sign-in full screen from its address, keeps that address, and closes to Needs you (PAN-7797)', async () => {
@@ -336,11 +338,12 @@ describe('MobileApp', () => {
       screen.getByRole('button', { name: 'Close' }).click();
     });
     expect(`${window.location.pathname}${window.location.search}`).toBe('/m');
-    expect(screen.getByRole('heading', { name: 'Needs you' })).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: 'Needs you', level: 1 })).toBeInTheDocument();
   });
 
   it('says the network state below the header of a list, and leaves a full-screen view alone (PAN-7408)', () => {
     setSecureContext(false);
+    window.history.replaceState(null, '', '/m?tab=tools');
     render(<MobileApp />);
     expect(screen.getByText('network line')).toBeInTheDocument();
     act(() => {
@@ -352,14 +355,15 @@ describe('MobileApp', () => {
     expect(screen.queryByText('network line')).toBeNull();
   });
 
-  it('tapping the Pipeline tab pushes /m/pipeline and marks it current', () => {
+  it('opens the pipeline from Projects at /m/pipeline, which belongs to that tab', () => {
     setSecureContext(false);
+    window.history.replaceState(null, '', '/m?tab=projects');
     render(<MobileApp />);
     act(() => {
-      screen.getByRole('button', { name: 'Pipeline' }).click();
+      screen.getByRole('button', { name: 'Pipeline and issues' }).click();
     });
     expect(window.location.pathname).toBe('/m/pipeline');
-    expect(screen.getByRole('button', { name: 'Pipeline' })).toHaveAttribute('aria-current', 'page');
+    expect(screen.getByRole('button', { name: 'Projects' })).toHaveAttribute('aria-current', 'page');
   });
 
   it('shows the Codebase timelapse row above the pipeline list and opens the project list (PAN-6709)', () => {
@@ -380,7 +384,7 @@ describe('MobileApp', () => {
     expect(`${window.location.pathname}${window.location.search}`).toBe('/m/timelapse?project=overdeck');
   });
 
-  it('opening a pipeline row shows the full-screen sheet, and Back restores the list and navigation', () => {
+  it('opening a pipeline row shows the full-screen sheet, and Back restores the list and navigation', async () => {
     setSecureContext(false);
     window.history.replaceState(null, '', '/m/pipeline');
     render(<MobileApp />);
@@ -395,9 +399,9 @@ describe('MobileApp', () => {
     act(() => {
       screen.getByRole('button', { name: 'Back' }).click();
     });
+    expect(await screen.findByRole('navigation', { name: 'Phone sections' })).toBeInTheDocument();
     expect(window.location.pathname).toBe('/m/pipeline');
     expect(window.location.search).toBe('');
-    expect(screen.getByRole('navigation', { name: 'Phone sections' })).toBeInTheDocument();
   });
 
   it('shows a project timelapse full screen with the tab bar hidden (PAN-6709)', async () => {
@@ -409,13 +413,13 @@ describe('MobileApp', () => {
     expect(screen.queryByRole('navigation', { name: 'Phone sections' })).not.toBeInTheDocument();
   });
 
-  it('keeps the tab bar on the timelapse project list and marks Pipeline current (PAN-6709)', () => {
+  it('keeps the tab bar on the timelapse project list and marks Projects current (PAN-6709)', () => {
     setSecureContext(false);
     window.history.replaceState(null, '', '/m/timelapse');
     render(<MobileApp />);
 
     expect(screen.getByRole('navigation', { name: 'Phone sections' })).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Pipeline' })).toHaveAttribute('aria-current', 'page');
+    expect(screen.getByRole('button', { name: 'Projects' })).toHaveAttribute('aria-current', 'page');
   });
 
   it('Back from a timelapse opened from an issue sheet returns to that sheet (PAN-6709)', async () => {
@@ -452,7 +456,7 @@ describe('MobileApp', () => {
     expect(screen.getByTestId('mobile-issue-event')).toHaveTextContent('Agent stopped responding');
   });
 
-  it('tapping Back from a notification-opened sheet pushes /m/pipeline with no event or at', () => {
+  it('tapping Back from a notification-opened sheet leads to /m/pipeline with no event or at', () => {
     setSecureContext(false);
     window.history.replaceState(null, '', '/m/pipeline?issue=PAN-5&event=stopped&at=2026-11-13T19%3A43%3A00.000Z');
     render(<MobileApp />);
@@ -578,6 +582,7 @@ describe('MobileApp in the phone app (PAN-4837)', () => {
   });
 
   it('renders headerSlot in place of the install control and registers no service worker', () => {
+    window.history.replaceState(null, '', '/m?tab=home');
     render(<MobileApp headerSlot={<button type="button">desk ▾</button>} />);
     const event = Object.assign(new Event('beforeinstallprompt', { cancelable: true }), { prompt: vi.fn(async () => {}) });
     act(() => {
