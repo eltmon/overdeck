@@ -64,7 +64,9 @@ terminal backend (Herdr by default, tmux when `terminal.backend: tmux`).
   `integrations.slack.delegation` and `channel_projects`; `google-chat-settings.ts` there (PAN-7720) is the one of
   `integrations.google_chat.delegation` and `space_projects`. Both edit the file through `settings-door.ts`. `delegation-conversations.ts` holds what the Linear, Slack
   and Google Chat relays share. The rules that Slack and Google Chat share are in `services/chat-{delegation,request,
-  thread-relay,threads}.ts` (PAN-7718), which know no provider. See `docs/CONNECT-SERVICE.md`, "Slack on the machine" and "Slack questions and permissions".
+  thread-relay,threads}.ts` (PAN-7718), which know no provider. `chat-files.ts` there (PAN-7891) loads, checks and keeps the
+  files of a message as one set for the approval gate, the ties and the threads, and `chat-file-delivery.ts` copies a set to
+  a conversation or an agent; the contract `packages/contracts/src/chat-files.ts` holds the refs, limits and reasons. See `docs/CONNECT-SERVICE.md`, "Slack on the machine" and "Slack questions and permissions".
   Google Chat (PAN-7672) enters through the connect Worker too (`google-chat-*.ts` there, contract reader
   `packages/contracts/src/google-chat.ts`), and a machine posts through it with `integration-chat` (PAN-7717:
   `google-chat-call.ts`, `google-chat-rest.ts`). On the machine (PAN-7718), `services/factory-google-chat.ts` with

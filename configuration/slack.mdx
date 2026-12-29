@@ -61,6 +61,35 @@ In the thread, Overdeck posts when it starts, the answer of a conversation, the 
 
 When you mention Overdeck in the middle of a thread, the agent also gets the earlier messages as background. Slack lets Overdeck read one thread per minute and at most 15 messages of it. In a longer thread the agent does not see everything, and in a busy minute it sees only your message. Put what matters in the message that mentions Overdeck.
 
+## Pictures and files
+
+Pictures and files that you attach to a message for Overdeck go along with it: to a new conversation, to the conversation of the thread, to a connected conversation and to an issue's agent. A message can also be only a picture.
+
+| | What goes along |
+| --- | --- |
+| Kinds | Pictures (PNG, JPEG, GIF, WebP), PDF files, and text files such as Markdown, CSV, JSON and source code. They are the kinds that the [message box](/features/conversations#attachments) takes. |
+| Size | At most 5 MB for a file |
+| Number | At most 10 files and 20 MB for a message |
+
+**Files that are only linked are left out**, for example those of Google Drive: Slack does not store them. Upload the file itself instead. When you mention Overdeck in the middle of a thread, only the files of your own message go along.
+
+The thread names each file that did not go along, with the reason. The rest of the message still arrives. When everything went along, the thread says nothing about files. If the model cannot read pictures, or the agent runs on another machine, the thread names the files too.
+
+The files of other people wait in [To approve](/configuration/to-approve) with their message. Your machine loads a file directly from Slack.
+
+### If Overdeck was installed in Slack before it could read files
+
+Your installation keeps working. Text, buttons and answers are as before, but Overdeck may not read files yet. When a message has some, the thread names them and says what to press.
+
+To add the right, the person who installed Overdeck does this **on the same machine**:
+
+1. Press **Install Slack** in **Settings → Anywhere → Integrations**, or run `pan integrations install --provider slack`.
+2. Choose the same Slack workspace. Slack asks for one more right: "View files shared in channels and conversations that Overdeck has been added to".
+
+The allowlist, the threads, the channel defaults and the connected conversations stay. Nobody else should do it: another person would become the installer, and another overdeck.ai account would empty the allowlist. If only admins may add apps in your workspace, Slack may ask an admin again.
+
+**Example.** You write "@Overdeck why does the login page look like this?" with `login.png`. The conversation gets your question, and the thread reads "Not passed on: login.png (Overdeck may not read files in this Slack workspace yet. The person who installed it can press Install Slack again in Settings → Anywhere → Integrations)." You press **Install Slack**, choose the workspace and send the picture again. Now it goes along.
+
 ## How Overdeck finds the project
 
 Overdeck uses the first of these that fits:
@@ -114,7 +143,7 @@ While the channel is connected:
 - **Your own messages that mention Overdeck go on at once. Those of other people wait for you.** You are the installer, the person who installed the app. Everybody else on the allowlist waits in [To approve](/configuration/to-approve), and the conversation reads nothing of theirs before your yes. The card names the conversation. After your approval the message goes into it, and the answer comes back into the same thread. Tick **Show me the answer first** to read that answer before the channel does.
 - **An issue or a project that you name still comes first.** `@Overdeck fix PAN-123` starts the issue, `@Overdeck krux: why is CI red?` opens a new conversation in `krux`, and a thread that already has work keeps it. Everything else goes to the connected conversation, and the channel's default project is not used.
 - **Earlier messages of the thread stay out**, because other people may have written them. The card in To approve shows none of them either.
-- **Pictures and files are not passed on yet.** When Slack says that a mention has some, the thread gets one line, and the conversation gets their number. Slack does not document that it always says so, so write what matters in your message.
+- **[Pictures and files](#pictures-and-files) go along** with the message they are attached to.
 - **Questions and permission requests of the conversation never go to the channel.** The thread only hears that the conversation waits for its operator. Answer in Overdeck.
 
 **When the conversation is busy**, your message waits for its turn, in order of arrival, and the thread hears it once. At most 20 messages wait for a channel, each for at most a day. When you or anything else writes in the conversation while it works on a message from the channel, Overdeck cannot tell whose answer it is. The report of a background task that ran before counts too. It then posts no answer and says so in the thread; you find the answer in the conversation.
@@ -136,7 +165,7 @@ This part is about work that Overdeck started from Slack. A [connected conversat
 
 When work that was started from Slack stops at a question or needs a permission, Overdeck sends the installer a direct message with buttons, whoever started the work. The thread gets at most one short line for each agent or conversation, never the question or the command.
 
-- **A question:** click an answer, or reply in that message's thread in your own words. A new direct message outside the thread starts new work instead.
+- **A question:** click an answer, or reply in that message's thread in your own words. A file that you attach to the reply is not passed on. A new direct message outside the thread starts new work instead.
 - **A permission request:** click **Allow** or **Deny**. **Allow** counts for this one request. A typed reply allows nothing.
 
 Only the installer can answer. Other people never see the question or the command; their thread reads only that Overdeck asked. If a thread only joins an agent that already runs, its questions come to nobody in Slack.

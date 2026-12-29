@@ -179,7 +179,7 @@ Write the results into `.pan/uat/pan-7721/facts.md` and the status column below.
 | C6 | A click on a private card names the same space | `same space as the card` in the `event` line of the click | as expected |
 | C7 | The text of a quoted message arrives | `quoted text` in the `event` line of the quote | as expected |
 
-**Pictures and files** ([PAN-7880](https://github.com/eltmon/overdeck/issues/7880)): send a mention with a picture, one with a PDF and one with a file from Google Drive. For each file the recorder prints its source, its kind, its size and whether the app may download it. It asks for the first KiB only and keeps nothing of it. Measured on 2026-12-29: the app may download an uploaded picture and a PDF with its own access. Also send a picture without a mention: nothing may arrive.
+**Pictures and files** ([PAN-7880](https://github.com/eltmon/overdeck/issues/7880)): send a mention with a picture, one with a PDF and one with a file from Google Drive. For each file the recorder prints its source, its kind, its size and whether the app may download it. It asks for the first KiB only and keeps nothing of it. Measured on 2026-12-29: the app may download an uploaded picture and a PDF with its own access. Also send a picture without a mention: nothing may arrive. Since [PAN-7891](https://github.com/eltmon/overdeck/issues/7891) the files go to the machine; its live checks are in [CONNECT-SERVICE.md](CONNECT-SERVICE.md#files-of-chat-messages-rollout-pan-7891).
 
 ## 4. The production app
 
