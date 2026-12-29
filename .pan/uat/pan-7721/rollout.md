@@ -77,6 +77,21 @@ PAN-6604 set the three Slack secrets on top of this deploy. `overdeck-connect` n
 
 On 2026-12-29 two sign-ins on `overdeck-account` failed with 502 at about 00:16:50 and 00:17:00, and the next one worked at 00:18:30 on the same version. The cause is not this deploy, but GitHub's answer was not kept: [#7872](https://github.com/eltmon/overdeck/issues/7872). Complete sign-ins had worked at 00:14:57 and 00:15:02.
 
+## The account service again, with the sign-in log
+
+The operator's yes: question `q-e044150c`, "Yes, put both live": one sentence on the privacy page, and `overdeck-account` from main 54318303c1a (PAN-7872). `overdeck-connect` was not deployed. What else it shipped: an import clean-up and a newer wrangler (PAN-7804). No migration.
+
+| Time (2026-12-29) | What happened |
+| --- | --- |
+| 02:09:00 | [overdeck-landing #32](https://github.com/eltmon/overdeck-landing/pull/32) merged by the Flywheel, one added line |
+| 02:09:17 | The public privacy page equals `docs/legal/privacy.md` of 54318303c1a; the deploy starts |
+| 02:09:32 | `overdeck-account` deployed: version 412c28f1-323c-40e8-8934-89a80591bdf7, before 5b1f7d10-37c5-49b6-9146-c99924d4c865 |
+| 02:09:48 | Both services healthy, a device sign-in starts, 3 machines online and Linear and Slack connected as before |
+| 02:09:49 | One sign-in with a made-up code: 502, "GitHub refused the sign-in", with "Try again" |
+| 02:12 | The Flywheel read the stored log in Cloudflare: exactly 1 entry, `github-callback`, `refused`, `bad_verification_code`. Its address has no query. No code, state, cookie or IP address, and no entry for a plain request |
+
+Open: one normal sign-in by the operator on the new version.
+
 ## The Linear delegation
 
 Passed. A new issue in the test workspace was delegated to Overdeck at 20:43:19.765, with the workspace's own key as in PAN-6150. The connect Worker ran version 08053f30, which has the code of this deploy.

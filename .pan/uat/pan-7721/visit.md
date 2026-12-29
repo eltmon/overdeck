@@ -44,3 +44,9 @@ Proven on 2026-12-29, before the operator was asked for a Google account.
 - Question `q-45dc2a24`, sent on 2026-12-29 after the dark deploy, links [the new list](https://github.com/eltmon/overdeck/issues/7721#issuecomment-8169083957): try it for free with a personal account first, start the paid trial, or not now. See D-13 of the plan.
 - `q-45dc2a24` was withdrawn without an answer: a partner offers an account in their Workspace. The new question links [the third list](https://github.com/eltmon/overdeck/issues/7721#issuecomment-8169139039). Nothing is made before the partner's yes. See D-14 of the plan.
 - `q-a7a77c32`: the partner said yes, but could not open Google Cloud. Nothing was made there. The operator then chose their personal account (D-15), through the Flywheel.
+
+## A second space
+
+At 02:11:13 on 2026-12-29 the maker's account added the app to a second space, which is not the test space. The recorder answered the one mention with "Recorded."; no agent and no model read it. The Flywheel had not done it and asked the operator.
+
+Since 02:13:04 a filter before the recorder lets only the test space and direct messages through. Anything else gets an empty answer and is not stored. The two masked records of that space were deleted.
