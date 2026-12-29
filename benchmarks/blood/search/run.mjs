@@ -6,8 +6,9 @@
  *
  * `baseline` measures the unmodified indexer. `compare` measures the ceiling: the
  * same indexer with free extraction, and then decides whether a native arm may
- * be built. Neither needs an API key or network. Evidence is written below the managed scratch directory; `--publish`
- * also copies it beside this file.
+ * be built. `verify` checks the stored evidence and needs no gate. None of them
+ * needs an API key or network. Evidence is written below the managed scratch
+ * directory; `--publish` also copies it beside this file.
  */
 import { copyFileSync, mkdirSync, readdirSync, rmSync, statfsSync, writeFileSync } from 'node:fs';
 import { loadavg } from 'node:os';
@@ -210,7 +211,6 @@ async function baseline({ publish }) {
 }
 
 async function compare({ publish }) {
-  // Imported modules must not import this file: it is still evaluating while a mode runs.
   const { measureCeiling, SENSITIVITY, SENSITIVITY_PAIRS, summarizeCeiling } = await import('./oracle.mjs');
   const { decisionFromEvidence } = await import('./control.mjs');
   const { preflight } = await import('./compare.mjs');
@@ -232,7 +232,13 @@ async function compare({ publish }) {
   });
 }
 
-const MODES = { baseline, compare };
+/** Light and offline: recompute every table and the verdict from the stored rows. */
+async function verify() {
+  const results = (await import('./report.mjs')).verify();
+  process.stdout.write(`verified ${results.rowsFile.rows} rows; native extractor: ${results.verdict.nativeExtractor}: ${results.verdict.reason}\n`);
+}
+
+const MODES = { baseline, compare, verify };
 
 async function main([mode, ...flags]) {
   if (!Object.hasOwn(MODES, mode ?? '')) throw new Error(`unsupported mode: ${mode ?? '(none)'}; expected one of ${Object.keys(MODES).join(', ')}`);
@@ -242,10 +248,9 @@ async function main([mode, ...flags]) {
 }
 
 if (process.argv[1] === import.meta.filename) {
-  try {
-    await main(process.argv.slice(2));
-  } catch (error) {
+  // No top-level await: a mode imports modules that import this file, and they would wait for each other.
+  main(process.argv.slice(2)).catch((error) => {
     process.stderr.write(`blood-search: ${error instanceof Error ? error.message : String(error)}\n`);
     process.exitCode = 2;
-  }
+  });
 }
