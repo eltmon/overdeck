@@ -154,6 +154,8 @@ pan integrations disconnect-conversation "#web"
 
 A channel that is connected to another conversation is taken from it only when you say so: with **Connect here instead**, or with `--replace`. Direct messages cannot be connected.
 
+After you connect a channel, and after you allow a person, Overdeck shows a "How to ask here" text. Copy it and post it in the channel, so that the others know to choose Overdeck from the list.
+
 While the channel is connected:
 
 - **Everyone in the channel can read the answers.** An answer goes out by itself when the conversation's turn ends. Only the last message of that turn is posted, and nothing else that is said in the conversation.
@@ -235,6 +237,7 @@ Overdeck leaves the workspace and deletes the installation, its allowlist and an
 
 ## Recovery
 
+- **Overdeck did not answer?** Slack offers a list when you type @. Choose Overdeck from it. If the name stays plain text, Slack still sends the message, but overdeck.ai drops it and nobody is told. overdeck.ai reacts to four things: a mention, a direct message, a click on a button, and a reply in a thread where Overdeck works. Send your question again with a real mention.
 - **The installation shows Needs reconnect.** Slack no longer accepts Overdeck's access. Press **Reconnect**, or run `pan integrations install --provider slack`, on the machine that should receive the requests. The allowlist is kept. Reconnecting from another machine moves the requests to that machine; channel defaults do not move with them, so set them there again.
 - **"Slack requests are off on this machine".** Set `integrations.slack.delegation: true`, or press **Install Slack** again from this machine.
 - **Overdeck does not answer in a channel.** Invite it with `/invite @Overdeck`. To check the rest, send it a direct message.

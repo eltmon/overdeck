@@ -10,6 +10,7 @@
  * With a `place` (PAN-7895, `addPeopleLink.ts`) the picker is open by itself and shows the people of that
  * channel or space; **Show everybody** gives the whole list. Once those people are shown, the notice of the
  * place in "Needs you" ends.
+ * After an Allow in Slack or Google Chat it offers the text to post there (PAN-8019 FR-2).
  * Linear, Slack and Google names are third-party text and render as React text only.
  */
 import { useEffect, useRef, useState, type KeyboardEvent } from 'react';
@@ -17,6 +18,8 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { toast } from 'sonner';
 import type { IntegrationUser } from '@overdeck/contracts';
 
+import { isChatInstall } from '../../chat/chatTies/chatTiesApi';
+import { HowToAsk } from '../../chat/chatTies/HowToAsk';
 import { useAddPeopleStore } from './addPeopleLink';
 import { apiError, isOk } from './anywhereApi';
 import { CHAT_PLACES_QUERY_KEY, endChatPlace, fetchMembers, PROVIDER_NAMES, setAllowlist, type IntegrationInstallRow, type IntegrationMember, type IntegrationMembersResponse } from './integrationsApi';
@@ -181,6 +184,7 @@ export function IntegrationAllowlist({ install, place = null, onInstalls }: Inte
   const closePlace = useAddPeopleStore((s) => s.close);
   const open = opened || place !== null;
   const [busy, setBusy] = useState(false);
+  const [offer, setOffer] = useState(false);
   const addButton = useRef<HTMLButtonElement>(null);
   const allowed = new Set([install.installer.id, ...install.allowlist.map((user) => user.id)]);
 
@@ -188,8 +192,10 @@ export function IntegrationAllowlist({ install, place = null, onInstalls }: Inte
     setBusy(true);
     try {
       const result = await setAllowlist(install.provider, install.workspaceId, change);
-      if (isOk(result)) onInstalls(result.body.installs);
-      else toast.error(apiError(result));
+      if (isOk(result)) {
+        onInstalls(result.body.installs);
+        if (change.add.length > 0) setOffer(true);
+      } else toast.error(apiError(result));
     } catch (err) {
       toast.error((err as Error).message);
     }
@@ -228,6 +234,11 @@ export function IntegrationAllowlist({ install, place = null, onInstalls }: Inte
           </li>
         ))}
       </ul>
+      {offer && isChatInstall(install) ? (
+        <div className="pt-2">
+          <HowToAsk provider={install.provider} onClose={() => setOffer(false)} />
+        </div>
+      ) : null}
       <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
         <span className="text-xs text-muted-foreground">
           {install.allowlist.length} of {ALLOWLIST_MAX} people besides the {googleChat ? 'connected person' : 'installer'}

@@ -2,6 +2,7 @@
  * PAN-6528: `pan integrations` against fake deps that record each dashboard call.
  */
 import { describe, expect, it, vi } from 'vitest';
+import { howToAskText } from '../../../packages/contracts/src/chat-how-to-ask.js';
 
 vi.mock('../../../src/cli/commands/dashboard-call.js', () => ({
   callDashboard: vi.fn(),
@@ -38,6 +39,8 @@ function install(overrides: Partial<InstallRow> = {}): InstallRow {
 function requestRow(deliveryId: string, actorId: string) {
   return { at: 1_700_000_000_000, deliveryId, provider: 'linear', installationId: 'ws-acme', action: 'created', disposition: 'dashboard', actorId, subject: { tracker: 'linear', ref: `ENG-${deliveryId}`, url: null } };
 }
+
+const post = (provider: 'slack' | 'google-chat'): string => `Post this for the others:\n${howToAskText(provider)}`;
 
 interface Answer {
   readonly status: number;
@@ -368,6 +371,11 @@ describe('pan integrations with Slack (PAN-6603 WI-4)', () => {
     const allow = routes([SLACK]);
     expect(await runIntegrationsAllow('Kit Moss', {}, allow.deps)).toBe(0);
     expect(writes(allow)).toEqual([{ method: 'POST', path: `${SLACK_PATH}/allowlist`, body: { add: [{ id: 'U0KIT', name: 'Kit' }], remove: [] } }]);
+    expect(allow.stdout()).toMatch(/^Allowed Kit \(U0KIT\) in Acme\.\n/);
+    expect(allow.stdout().endsWith(post('slack'))).toBe(true);
+    const json = routes([SLACK]);
+    expect(await runIntegrationsAllow('Kit Moss', { json: true }, json.deps)).toBe(0);
+    expect(() => JSON.parse(json.stdout())).not.toThrow();
 
     const disallow = routes([SLACK]);
     expect(await runIntegrationsDisallow('Ann Lee', {}, disallow.deps)).toBe(0);
@@ -481,7 +489,7 @@ describe('pan integrations with Google Chat (PAN-7720 WI-5)', () => {
     const allow = routes([ADA]);
     expect(await runIntegrationsAllow('Bo', {}, allow.deps)).toBe(0);
     expect(writes(allow)).toEqual([{ method: 'POST', path: `${PATH}/allowlist`, body: { add: [{ id: '1002', name: 'Bo' }], remove: [] } }]);
-    expect(allow.stdout()).toBe('Allowed Bo (1002) in the Google Chat connection of Ada Lovelace.');
+    expect(allow.stdout()).toBe(`Allowed Bo (1002) in the Google Chat connection of Ada Lovelace.\n${post('google-chat')}`);
 
     const disallow = routes([ADA]);
     expect(await runIntegrationsDisallow('Bo', {}, disallow.deps)).toBe(0);
@@ -643,14 +651,20 @@ describe('pan integrations: a conversation that answers in a chat place (PAN-788
     const h = routes();
     expect(await runIntegrationsConnectConversation(place, 'conv/42', {}, h.deps)).toBe(0);
     expect(writes(h)).toEqual([{ method: 'POST', path: TIES, body: { provider: 'slack', installationId: 'T0ACME', place: 'C1', placeLabel: '#design', conversation: 'conv/42', replace: false } }]);
-    expect(h.stdout()).toBe('#design now answers from "Design work". Everyone there can read the answers.');
+    expect(h.stdout()).toBe(`#design now answers from "Design work". Everyone there can read the answers.\n${post('slack')}`);
   });
 
   it.each([['AAAA', 'AAAA', 'Team'], ['Team', 'AAAA', 'Team'], ['EEEE', 'EEEE', 'Space without a name']])('connects the space %s', async (place, id, placeLabel) => {
     const h = routes({ installs: [ACME, ADA] });
     expect(await runIntegrationsConnectConversation(place, 'otter', { provider: 'google-chat', replace: true }, h.deps)).toBe(0);
     expect(writes(h)[0]?.body).toEqual({ provider: 'google-chat', installationId: '1001', place: id, placeLabel, conversation: 'otter', replace: true });
-    expect(h.stdout()).toBe(`${placeLabel} now answers from "Design work". Everyone there can read the answers.`);
+    expect(h.stdout()).toBe(`${placeLabel} now answers from "Design work". Everyone there can read the answers.\n${post('google-chat')}`);
+  });
+
+  it('prints only the answer with --json (PAN-8019)', async () => {
+    const h = routes();
+    expect(await runIntegrationsConnectConversation('C1', 'conv/42', { json: true }, h.deps)).toBe(0);
+    expect(JSON.parse(h.stdout())).toEqual({ tie: DESIGN });
   });
 
   it('never guesses a place or an installation, and prints a refusal', async () => {

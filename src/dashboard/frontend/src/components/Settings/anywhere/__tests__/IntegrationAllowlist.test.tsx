@@ -5,6 +5,7 @@ import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { howToAskText } from '@overdeck/contracts';
 
 import { useAddPeopleStore } from '../addPeopleLink';
 import { IntegrationAllowlist } from '../IntegrationAllowlist';
@@ -102,6 +103,7 @@ describe('IntegrationAllowlist (PAN-6528 WI-8)', () => {
     expect(postCalls()).toHaveLength(1);
     expect(JSON.parse(String((postCalls()[0]?.[1] as RequestInit).body))).toEqual({ add: [], remove: ['u-ann'] });
     expect(onInstalls.mock.calls[0]?.[0][0].allowlist).toEqual([{ id: 'u-bob', name: 'Bob Stone' }]);
+    expect(screen.queryByRole('button', { name: 'Copy text' })).toBeNull();
   });
 
   it('replaces the picker with where-to-go text on a machine that is not the target, and loads no members', async () => {
@@ -135,6 +137,9 @@ describe('IntegrationAllowlist (PAN-6528 WI-8)', () => {
     await waitFor(() => expect(postCalls()).toHaveLength(1));
     expect(JSON.parse(String((postCalls()[0]?.[1] as RequestInit).body))).toEqual({ add: [{ id: 'u-dev', name: 'Dev Patel' }], remove: [] });
     expect(memberCalls()).toHaveLength(1);
+    // PAN-8019: Linear gets no text to post.
+    await waitFor(() => expect(onInstalls).toHaveBeenCalledTimes(1));
+    expect(screen.queryByRole('button', { name: 'Copy text' })).toBeNull();
   });
 
   it('closes the picker on Escape and returns focus to Add people', async () => {
@@ -161,6 +166,47 @@ describe('IntegrationAllowlist (PAN-6528 WI-8)', () => {
 
     await waitFor(() => expect(toastError).toHaveBeenCalledWith('The allowlist holds at most 200 people besides the installer'));
     expect(onInstalls).not.toHaveBeenCalled();
+  });
+
+  describe('the text to post after Allow (PAN-8019)', () => {
+    const PEOPLE = { members: [{ id: '1002', name: 'Bo', displayName: 'Bo' }], truncated: false };
+    const chat = (provider: string): IntegrationInstallRow => ({ ...INSTALL, provider: provider as IntegrationInstallRow['provider'], workspaceId: 'T1', allowlist: [{ id: '1003', name: 'Cy' }] });
+
+    it.each([['slack', 'channel'], ['google-chat', 'space']] as const)('%s: stands below the list until Close', async (provider, room) => {
+      const user = userEvent.setup();
+      fetchMock.mockImplementation((url: string) => Promise.resolve(jsonResponse(200, String(url).endsWith('/members') ? PEOPLE : { installs: [chat(provider)] })));
+      renderEditor(chat(provider));
+      expect(screen.queryByRole('button', { name: 'Copy text' })).toBeNull();
+
+      await user.click(screen.getByRole('button', { name: 'Add people' }));
+      await user.click(await screen.findByRole('button', { name: 'Allow Bo' }));
+
+      const offer = await screen.findByTestId('how-to-ask');
+      expect(offer.textContent).toContain(`Post this in the ${room}, so that the others know how to ask.`);
+      expect(offer.textContent).toContain(howToAskText(provider));
+      expect(within(offer).getByRole('button', { name: 'Copy text' })).toBeInTheDocument();
+      await user.click(within(offer).getByRole('button', { name: 'Close' }));
+      expect(screen.queryByTestId('how-to-ask')).toBeNull();
+    });
+
+    it('does not appear after Remove or after a refused Allow', async () => {
+      const user = userEvent.setup();
+      let status = 200;
+      fetchMock.mockImplementation((url: string) => Promise.resolve(String(url).endsWith('/members')
+        ? jsonResponse(200, PEOPLE)
+        : jsonResponse(status, status === 200 ? { installs: [chat('slack')] } : { error: 'The allowlist is full' })));
+      renderEditor(chat('slack'));
+
+      await user.click(screen.getByRole('button', { name: 'Remove Cy' }));
+      await waitFor(() => expect(onInstalls).toHaveBeenCalledTimes(1));
+      expect(screen.queryByTestId('how-to-ask')).toBeNull();
+
+      status = 409;
+      await user.click(screen.getByRole('button', { name: 'Add people' }));
+      await user.click(await screen.findByRole('button', { name: 'Allow Bo' }));
+      await waitFor(() => expect(toastError).toHaveBeenCalledWith('The allowlist is full'));
+      expect(screen.queryByTestId('how-to-ask')).toBeNull();
+    });
   });
 
   it('notes a truncated member list', async () => {
