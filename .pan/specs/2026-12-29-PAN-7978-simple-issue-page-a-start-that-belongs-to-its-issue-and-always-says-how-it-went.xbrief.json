@@ -1,0 +1,904 @@
+{
+  "xBRIEFInfo": {
+    "version": "0.8",
+    "created": "2026-12-29T15:41:50Z",
+    "author": "overdeck/0.0.0",
+    "description": "Plan for PAN-7978: the simple issue page and its Start",
+    "updated": "2026-12-29T15:41:52.157Z"
+  },
+  "plan": {
+    "id": "pan-7978",
+    "title": "Simple issue page: a Start that belongs to its issue and always says how it went",
+    "status": "proposed",
+    "uid": "797cf236-c023-4594-afea-bf478355420b",
+    "author": "agent:claude-opus-5-6",
+    "sequence": 2,
+    "created": "2026-12-29T15:41:50Z",
+    "updated": "2026-12-29T15:41:52.157Z",
+    "references": [
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/7978",
+        "label": "PAN-7978",
+        "type": "issue"
+      }
+    ],
+    "tags": [
+      "simple-mode",
+      "issue-page",
+      "start",
+      "frontend"
+    ],
+    "narratives": {
+      "Problem": "The simple issue page carries state from one issue to the next, and a start that is refused or fails tells nobody.",
+      "Proposal": "Tie page state to the issue, record every start on the server so that all tabs show how it went, and check every state of the page in a real browser.",
+      "NonGoals": "- No redesign of the page and no decision on how many issue views Overdeck keeps.\n- No new HTTP route and no new state in the pipeline journal.\n- No change to automatic pickup, the Flywheel, or the meaning of the parked, vetoed and epic labels.\n- No record of starts made by `pan start` in its own process; an agent it creates still clears an old failure.\n- No change to the phone app, whose issue sheet is read-only.\n- Workspaces that earlier failed starts left behind are not deleted.\n- No automatic repeat of a failed start."
+    },
+    "autoDecisions": [
+      {
+        "summary": "Without a plan, Start plans first and work follows by itself.",
+        "rationale": "PRD D-5"
+      },
+      {
+        "summary": "A parked issue asks once, starts, and keeps its label.",
+        "rationale": "PRD D-6"
+      },
+      {
+        "summary": "Vetoed, blocked and epic issues have no Start button; limits of automatic pickup do not hold the operator back.",
+        "rationale": "PRD D-7"
+      },
+      {
+        "summary": "A failed start is stored as a server-only event and shown through the derived issue state.",
+        "rationale": "PRD D-2, D-3"
+      },
+      {
+        "summary": "Refusals by /api/agents are stored too, except 409.",
+        "rationale": "PRD D-4"
+      },
+      {
+        "summary": "The message box stays for a stopped agent, because a message wakes it.",
+        "rationale": "PRD D-9"
+      },
+      {
+        "summary": "Controls that write are disabled with a reason while the server is unreachable.",
+        "rationale": "PRD D-10"
+      },
+      {
+        "summary": "Drafts live in memory, per issue.",
+        "rationale": "PRD D-11"
+      }
+    ],
+    "metadata": {
+      "expectedBehaviors": [
+        {
+          "id": "own-start",
+          "expected": "A Start clicked on one issue changes nothing on another issue's page.",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "when I went to another issue it acted as if the start button had been clicked there already"
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "issue-owned-state",
+            "criterion": "issue-owned-state.ac1"
+          }
+        },
+        {
+          "id": "own-text",
+          "expected": "Text typed on one issue is never shown on, or sent to, another issue.",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "a text typed for one issue stays in the box of the next and can be sent to that issue's agent"
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "issue-owned-state",
+            "criterion": "issue-owned-state.ac2"
+          }
+        },
+        {
+          "id": "start-says",
+          "expected": "After Start the page says at once what happens, also after a reload and in a second tab.",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "After Start the page says at once what happens (preparing, planning, working), also after a reload"
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "page-states",
+            "criterion": "page-states.ac2"
+          }
+        },
+        {
+          "id": "start-fails-aloud",
+          "expected": "A refused or failed start says why in plain words, and what to do.",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "if the start is refused or fails, it says why in plain words and what to do"
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "start-action",
+            "criterion": "start-action.ac3"
+          }
+        },
+        {
+          "id": "no-silent-workspace",
+          "expected": "A start that cannot run leaves no new workspace, or says what went wrong.",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "No start leaves a workspace behind without a word."
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "work-start",
+            "criterion": "work-start.ac1"
+          }
+        },
+        {
+          "id": "start-not-applicable",
+          "expected": "A vetoed, blocked, epic, closed or running issue says why there is no Start.",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "shows why Start does not apply, instead of a button that does nothing"
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "page-states",
+            "criterion": "page-states.ac3"
+          }
+        },
+        {
+          "id": "parked-on-purpose",
+          "expected": "The operator can start a parked issue after one question.",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "Starting a parked issue on purpose is possible for the operator after one clear question."
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "start-action",
+            "criterion": "start-action.ac2"
+          }
+        },
+        {
+          "id": "no-empty-invitation",
+          "expected": "Without an agent the page has no message box.",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "Without an agent the message box does not invite to write"
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "page-states",
+            "criterion": "page-states.ac4"
+          }
+        },
+        {
+          "id": "honest-steps",
+          "expected": "No step is lit while the card says \"Not started\".",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "The first step reads \"Started\" and is lit while the card says \"Not started\"."
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "page-states",
+            "criterion": "page-states.ac1"
+          }
+        },
+        {
+          "id": "whole-page",
+          "expected": "Every state of the page works in all themes, at three widths and with the keyboard alone.",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "with a written table of every state × every control"
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "browser-check",
+            "criterion": "browser-check.ac2"
+          }
+        }
+      ],
+      "sizeJustification": "One user-visible flow: the page can say how a start went only when the server records it, and the issue asks for one check of the whole page. About half of the files are tests, and several others change by one line (a key, a wrapped call). Split issues would each ship a page that is still wrong.",
+      "integrationChecks": [
+        {
+          "interface": "issue.start event",
+          "owner": "work-start",
+          "check": "A recorded work start that fails is read by addIssueStart as start.phase \"failed\" with step \"work\"; the test feeds the appended payload through the service."
+        },
+        {
+          "interface": "DerivedIssueState.start",
+          "owner": "page-states",
+          "check": "A DerivedIssueState with start \"preparing\" and then \"failed\" renders \"Getting ready\" and then \"The start failed\" with its reason."
+        },
+        {
+          "interface": "restart reason text",
+          "owner": "browser-check",
+          "check": "A page that loads with start \"failed\" and the restart reason shows \"Overdeck restarted during the start.\" and \"Start again\"."
+        }
+      ],
+      "canonicalFilename": "2026-12-29-PAN-7978-simple-issue-page-a-start-that-belongs-to-its-issue-and-always-says-how-it-went.xbrief.json",
+      "promotionIntent": "automatic"
+    },
+    "items": [
+      {
+        "id": "start-record",
+        "title": "The server remembers how a start went and every tab gets it",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-29T15:41:50Z",
+        "metadata": {
+          "difficulty": "complex",
+          "kind": "backend",
+          "issueLabel": "pan-7978",
+          "requiresInspection": true,
+          "inspectionDepth": "deep",
+          "files_scope": [
+            "packages/contracts/src/events.ts",
+            "packages/contracts/src/derived-issue-state.ts",
+            "src/dashboard/server/services/issue-start.ts",
+            "src/dashboard/server/services/issue-data-service.ts",
+            "src/dashboard/server/services/agent-output-stream.ts",
+            "src/dashboard/server/main.ts",
+            "src/lib/overdeck/planning-sessions.ts",
+            "src/dashboard/server/services/__tests__/issue-start.test.ts",
+            "src/dashboard/server/services/__tests__/agent-output-stream.test.ts",
+            "src/dashboard/server/routes/__tests__/issues-start-planning.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/dashboard/server/services/__tests__/issue-start.test.ts src/dashboard/server/services/__tests__/agent-output-stream.test.ts src/dashboard/server/routes/__tests__/issues-start-planning.test.ts",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "the three named test files pass",
+            "typecheck completes without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-2",
+            "FR-3",
+            "NFR-1"
+          ],
+          "foundationFor": [
+            "work-start",
+            "page-states"
+          ],
+          "interfaces": [
+            {
+              "name": "issue.start event",
+              "expects": "payload { issueId, step: 'plan' | 'work', phase: 'accepted' | 'ended' | 'failed', reason?: string }, appended to the event store, never broadcast"
+            },
+            {
+              "name": "DerivedIssueState.start",
+              "expects": "optional { phase: 'preparing' | 'failed', step: 'plan' | 'work', at: ISO string, reason?: string }; absent when no start is open or failed"
+            },
+            {
+              "name": "restart reason text",
+              "expects": "the reason of a start cut off by a restart contains \"Overdeck restarted during the start.\""
+            }
+          ],
+          "owns": [
+            "turn start events into the start field"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-1 of .pan/drafts/PAN-7978.md: add the server-only issue.start event, the service that turns it into DerivedIssueState.start, and the records of a planning start."
+        },
+        "items": [
+          {
+            "id": "start-record.ac1",
+            "title": "Given a planning start was accepted and no agent exists yet, when the derived states are refreshed, then the state of that issue carries start.phase \"preparing\" with step \"plan\", and no other issue carries a start.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "start-record.ac2",
+            "title": "Given the planner launch fails, when the client that started it has already left, then the event store holds a \"failed\" record and the state of the issue returns start.phase \"failed\" with the reason of the failure.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "start-record.ac3",
+            "title": "Given a start failed, when the work agent or the planner of the issue has started later without a failure, also from the command line, then the state no longer carries a start.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "start-record.ac4",
+            "title": "Given the dashboard stopped while a start was accepted, when it runs again and the agent of that start did not come up, then the state returns \"failed\" with the reason \"Overdeck restarted during the start.\"",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "start-record.ac5",
+            "title": "Given a planning start whose client leaves before the stream begins, or whose tracker read fails, then the start goes on or records \"failed\"; when an issue.start event is appended, then the dashboard event stream does not send it, and the change reaches the clients as an updated derived state.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "work-start",
+        "title": "A work start is refused before a workspace exists and always leaves a record",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-29T15:41:50Z",
+        "metadata": {
+          "difficulty": "complex",
+          "kind": "api",
+          "issueLabel": "pan-7978",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/server/routes/agents/spawn-recorded.ts",
+            "src/dashboard/server/routes/agents/spawn.ts",
+            "src/dashboard/server/routes/agents/spawn-helpers.ts",
+            "src/dashboard/server/routes/agents/spawn-workspace-create.ts",
+            "src/dashboard/server/routes/agents/spawn-issue.ts",
+            "src/dashboard/server/routes/__tests__/spawn-recorded.test.ts",
+            "src/dashboard/server/routes/__tests__/spawn-issue-route.test.ts",
+            "src/dashboard/server/routes/__tests__/spawn-container-claim.test.ts",
+            "src/dashboard/server/routes/__tests__/spawn-workspace-create.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/dashboard/server/routes/__tests__/spawn-recorded.test.ts src/dashboard/server/routes/__tests__/spawn-issue-route.test.ts src/dashboard/server/routes/__tests__/spawn-container-claim.test.ts src/dashboard/server/routes/__tests__/spawn-workspace-create.test.ts"
+          ],
+          "expected_outputs": [
+            "the four named test files pass"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-2",
+            "FR-4",
+            "NFR-1"
+          ],
+          "interfaces": [
+            {
+              "name": "issue.start event",
+              "expects": "payload { issueId, step: 'plan' | 'work', phase: 'accepted' | 'ended' | 'failed', reason?: string }, appended to the event store, never broadcast"
+            }
+          ],
+          "owns": [
+            "record the end of a work start"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-2 of .pan/drafts/PAN-7978.md: refuse a start without a plan before the workspace is created, and record the end of every start of the operator, also after a reload."
+        },
+        "items": [
+          {
+            "id": "work-start.ac1",
+            "title": "Given an issue without a plan anywhere, when POST /api/agents runs without autoStart, then it returns 422 and creates no workspace.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "work-start.ac2",
+            "title": "Given a plan that exists only on the feature branch of the remote, when POST /api/agents runs, then it creates the workspace and goes on as before; a start with autoStart also creates it.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "work-start.ac3",
+            "title": "Given the browser leaves while the start runs, when the start ends, then the record of its end is appended and the start was not cut off.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "work-start.ac4",
+            "title": "When the start answers 400 or above except 409, then a \"failed\" record with the error text is appended; a 409 appends \"ended\" and no failure.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "work-start.ac5",
+            "title": "Given the start waits for containers, when they do not become healthy in time, then a \"failed\" record with that reason is appended; when they do and the agent is started, \"ended\" is appended.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "issue-owned-state",
+        "title": "State of an issue page belongs to that issue",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-29T15:41:50Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "frontend",
+          "issueLabel": "pan-7978",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/components/simple/HomeSwitch.tsx",
+            "src/dashboard/frontend/src/components/simple/SimpleIssuePage.tsx",
+            "src/dashboard/frontend/src/lib/simple/composerDrafts.ts",
+            "src/dashboard/frontend/src/components/drawer/IssueDrawer.tsx",
+            "src/dashboard/frontend/src/components/Stage/cockpit/IssueMissionControl.tsx",
+            "src/dashboard/frontend/src/components/CommandDeck/index.tsx",
+            "src/dashboard/frontend/src/components/Stage/paneWindows/PaneWindowDeckBody.tsx",
+            "src/dashboard/frontend/src/App.tsx",
+            "src/dashboard/frontend/src/components/simple/HomeSwitch.test.tsx",
+            "src/dashboard/frontend/src/components/drawer/IssueDrawer.test.tsx",
+            "src/dashboard/frontend/src/components/Stage/cockpit/IssueMissionControl.test.tsx",
+            "src/dashboard/frontend/src/components/Stage/IssueOverview.test.tsx",
+            "src/dashboard/frontend/src/App.test.tsx"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "cd src/dashboard/frontend && npx vitest run --configLoader runner src/components/simple/HomeSwitch.test.tsx src/components/drawer/IssueDrawer.test.tsx src/components/Stage/cockpit/IssueMissionControl.test.tsx src/components/Stage/IssueOverview.test.tsx src/App.test.tsx"
+          ],
+          "expected_outputs": [
+            "the five named test files pass"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "FR-6"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-3 of .pan/drafts/PAN-7978.md: key the simple page, the drawer and the Stage by issue, keep drafts per issue, and let browser Back close the page."
+        },
+        "items": [
+          {
+            "id": "issue-owned-state.ac1",
+            "title": "Given a start that is pending on issue A, when the person opens issue B, then the buttons of B are usable and B shows no start.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "issue-owned-state.ac2",
+            "title": "Given a text typed on issue A, when the person opens issue B, then the box of B is empty; when the person returns to A, the text is there again.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "issue-owned-state.ac3",
+            "title": "Given a message that could not be sent, when the request fails, then the typed text is preserved in the box.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "issue-owned-state.ac4",
+            "title": "Given a start error in the drawer or in the Stage on issue A, when the same surface shows issue B, then no error and no pending button is rendered for B.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "issue-owned-state.ac5",
+            "title": "Given the simple page was opened from My work, when the person presses browser Back, then My work renders.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "start-action",
+        "title": "One Start action with plain words for every ending",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-29T15:41:50Z",
+        "metadata": {
+          "difficulty": "complex",
+          "kind": "frontend",
+          "issueLabel": "pan-7978",
+          "requiresInspection": true,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/lib/simple/useStartIssue.ts",
+            "src/dashboard/frontend/src/lib/simple/startPlanning.ts",
+            "src/dashboard/frontend/src/lib/simple/startProblem.ts",
+            "src/dashboard/frontend/src/lib/loop/useLoopStart.ts",
+            "src/dashboard/frontend/src/lib/simple/useSimpleActions.ts",
+            "src/dashboard/frontend/src/components/simple/SimpleReadySection.tsx",
+            "src/dashboard/frontend/src/components/home/advanced/AdvancedReadySection.tsx",
+            "src/dashboard/frontend/src/components/home/sheet/NeedsYouRow.tsx",
+            "src/dashboard/frontend/src/components/KanbanBoard/NeedsYouStrip.tsx",
+            "src/dashboard/frontend/src/lib/simple/useStartIssue.test.tsx",
+            "src/dashboard/frontend/src/lib/simple/startProblem.test.ts",
+            "src/dashboard/frontend/src/components/simple/SimpleReadySection.test.tsx",
+            "src/dashboard/frontend/src/components/KanbanBoard/NeedsYouStrip.test.tsx"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "cd src/dashboard/frontend && npx vitest run --configLoader runner src/lib/simple/useStartIssue.test.tsx src/lib/simple/startProblem.test.ts src/components/simple/SimpleReadySection.test.tsx src/components/KanbanBoard/NeedsYouStrip.test.tsx"
+          ],
+          "expected_outputs": [
+            "the four named test files pass"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "FR-3",
+            "NFR-2"
+          ],
+          "foundationFor": [
+            "page-states"
+          ],
+          "interfaces": [
+            {
+              "name": "restart reason text",
+              "expects": "the reason of a start cut off by a restart contains \"Overdeck restarted during the start.\""
+            }
+          ],
+          "owns": [
+            "turn a raw start error into plain words"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-4 of .pan/drafts/PAN-7978.md: add useStartIssue, startPlanning and startProblem, and use them in every Start button of Home."
+        },
+        "items": [
+          {
+            "id": "start-action.ac1",
+            "title": "Given an issue without a plan, when Start is pressed, then planning starts with auto and autoStart; given an issue with a plan, then POST /api/agents is sent.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "start-action.ac2",
+            "title": "Given a parked issue, when Start is pressed, then one question is shown; a no sends nothing, a yes starts and leaves the parked label.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "start-action.ac3",
+            "title": "Given the server answers with an error or the planning stream reports one, then the hook returns the sentence and the next step of the PRD table together with the raw text.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "start-action.ac4",
+            "title": "Given the server asks for an acknowledgement, then the warnings are shown and a yes sends the start again with the acknowledgement; a resumable agent opens the existing recovery dialog.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "start-action.ac5",
+            "title": "Given two rows on Home, when one start is pending, then the button of the other row is still usable.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "page-states",
+        "title": "The page shows the right card, button, step and box in every state",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-29T15:41:50Z",
+        "metadata": {
+          "difficulty": "complex",
+          "kind": "frontend",
+          "issueLabel": "pan-7978",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/components/simple/SimpleIssuePage.tsx",
+            "src/dashboard/frontend/src/components/simple/parts.tsx",
+            "src/dashboard/frontend/src/lib/simple/userFacingState.ts",
+            "src/dashboard/frontend/src/lib/simple/derive.ts",
+            "src/dashboard/frontend/src/lib/simple/phases.ts",
+            "src/dashboard/frontend/src/lib/simple/strings.ts",
+            "src/dashboard/frontend/src/lib/simple/useStartHold.ts",
+            "src/dashboard/frontend/src/lib/__tests__/simple-derive.test.ts",
+            "src/dashboard/frontend/src/components/simple/simple-pages.test.tsx"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "cd src/dashboard/frontend && npx vitest run --configLoader runner src/lib/__tests__/simple-derive.test.ts src/components/simple/simple-pages.test.tsx"
+          ],
+          "expected_outputs": [
+            "the two named test files pass"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-2",
+            "FR-3",
+            "FR-5",
+            "NFR-2"
+          ],
+          "interfaces": [
+            {
+              "name": "DerivedIssueState.start",
+              "expects": "optional { phase: 'preparing' | 'failed', step: 'plan' | 'work', at: ISO string, reason?: string }; absent when no start is open or failed"
+            }
+          ],
+          "excludes": [
+            "turn a raw start error into plain words",
+            "turn start events into the start field"
+          ],
+          "owns": [
+            "choose card, button, step and box for a state"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-5 of .pan/drafts/PAN-7978.md: build the state × control table with the start field, the holds, the honest steps and the loading and not-found cases."
+        },
+        "items": [
+          {
+            "id": "page-states.ac1",
+            "title": "Given a state of the PRD table, when the page renders, then the card title, the main button, the lit step and the message box are those of its row.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "page-states.ac2",
+            "title": "Given derived.start is \"preparing\" or a start of this tab is pending, then the page renders \"Getting ready\" without a Start button; given it is \"failed\", then it renders the reason in plain words, the next step, the raw report behind a disclosure and \"Start again\".",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "page-states.ac3",
+            "title": "Given an issue that is vetoed, an epic or blocked by another issue, then the page renders the reason and no Start button; the blocking issues can be opened from the sentence.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "page-states.ac4",
+            "title": "Given an issue without an agent, then no message box is rendered; given a stopped agent, then the box is rendered with the hint that a message wakes the agent.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "page-states.ac5",
+            "title": "Given no live snapshot, then the page renders that it is loading or that Overdeck does not answer; an unreachable server disables the controls and renders the reason; the page says \"Can't find that task\" only after a live snapshot without that issue.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "browser-check",
+        "title": "The whole page is checked and repaired in a real browser",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-29T15:41:50Z",
+        "metadata": {
+          "difficulty": "complex",
+          "kind": "test",
+          "issueLabel": "pan-7978",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/tests/pan-7978-simple-issue-flows.spec.ts",
+            "src/dashboard/frontend/tests/pan-7978-simple-issue-states.spec.ts",
+            "src/dashboard/frontend/tests/fixtures/contrast.ts",
+            "src/dashboard/frontend/tests/pan-7198-plan-tab.spec.ts",
+            "src/dashboard/frontend/src/components/simple/SimpleIssuePage.tsx",
+            "src/dashboard/frontend/src/components/simple/parts.tsx",
+            "src/dashboard/frontend/src/components/simple/SimpleActivityFeed.tsx",
+            "src/dashboard/frontend/src/components/simple/SimpleQuestionCard.tsx",
+            "src/dashboard/frontend/src/components/simple/SimpleQuestionCard.test.tsx"
+          ],
+          "files_scope_confidence": "medium",
+          "verify_commands": [
+            "npm run build",
+            "cd src/dashboard/frontend && npx playwright test tests/pan-7978-simple-issue-flows.spec.ts",
+            "cd src/dashboard/frontend && npx playwright test tests/pan-7978-simple-issue-states.spec.ts",
+            "cd src/dashboard/frontend && npx playwright test tests/pan-7198-plan-tab.spec.ts"
+          ],
+          "expected_outputs": [
+            "the three named specs pass in an isolated browser"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "FR-2",
+            "FR-3",
+            "FR-5",
+            "FR-6",
+            "NFR-3"
+          ],
+          "interfaces": [
+            {
+              "name": "restart reason text",
+              "expects": "the reason of a start cut off by a restart contains \"Overdeck restarted during the start.\""
+            }
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-6 of .pan/drafts/PAN-7978.md: write the two Playwright specs in an isolated browser, run the state, theme, width and keyboard checks, and repair what they find."
+        },
+        "items": [
+          {
+            "id": "browser-check.ac1",
+            "title": "Given an isolated browser profile with stubbed answers, when a start is refused, fails, works, is reloaded in between or the issue changes meanwhile, then the page renders the result that the PRD table names; a second page in the same browser shows the failed start.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "browser-check.ac2",
+            "title": "Given each row of the table at 390, 736 and 1440 px in each of the eight themes, light and dark, then the page renders its controls, does not scroll sideways and shows its text with a contrast of at least 4.5:1; the keyboard alone reaches and works every control.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "browser-check.ac3",
+            "title": "Given only the keyboard, then focus moves in reading order and shows a visible ring, Enter and Space work, and the options of a question accept arrow keys.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "browser-check.ac4",
+            "title": "When a screen reader reads the page, then the message box, the mode switch and the agent switcher expose a name and their pressed state.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "docs",
+        "title": "The documentation says what Start does and what each state offers",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-29T15:41:50Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "docs",
+          "issueLabel": "pan-7978",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "docs/ISSUE-VIEW.md",
+            "features/dashboard-views.mdx",
+            "changelog.d/pan-7978.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npm run lint:docs"
+          ],
+          "expected_outputs": [
+            "lint:docs exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-2",
+            "FR-3",
+            "FR-5"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-7 of .pan/drafts/PAN-7978.md: write the state table and the start record into docs/ISSUE-VIEW.md, the user text into the My work page, and the changelog entry."
+        },
+        "items": [
+          {
+            "id": "docs.ac1",
+            "title": "docs/ISSUE-VIEW.md contains the state × control table with every row of the PRD and names the issue.start event and the start field.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs.ac2",
+            "title": "features/dashboard-views.mdx contains what Start does with and without a plan, what a failed start says, and that a parked issue asks once.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs.ac3",
+            "title": "npm run lint:docs accepts the pages and changelog.d/pan-7978.md with its \"#### Fixed\" section.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      }
+    ],
+    "edges": [
+      {
+        "from": "start-record",
+        "to": "work-start",
+        "type": "blocks"
+      },
+      {
+        "from": "start-record",
+        "to": "page-states",
+        "type": "blocks"
+      },
+      {
+        "from": "issue-owned-state",
+        "to": "page-states",
+        "type": "blocks"
+      },
+      {
+        "from": "start-action",
+        "to": "page-states",
+        "type": "blocks"
+      },
+      {
+        "from": "page-states",
+        "to": "browser-check",
+        "type": "blocks"
+      }
+    ]
+  },
+  "status": "proposed"
+}
