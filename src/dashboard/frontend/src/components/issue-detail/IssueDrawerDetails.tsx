@@ -46,6 +46,7 @@ import { ROLE_TO_PHASE, pickPhaseAgent } from './IssuePhaseRail';
 import { deriveSpecialistChips } from './deriveSpecialists';
 import { useReviewSessions } from './useReviewSessions';
 import { PickupSection, WorkspaceSection, useDrawerWorkspace } from './IssueDetailSections';
+import { RemovedFolderNote } from './RemovedFolderNote';
 import { navigateToGatherPrs } from '../workspace/openMainWorkspace';
 import { pickupStageFor } from '../backlog/pickupStatus';
 import { AcceptancePanel } from '../factory-results';
@@ -418,7 +419,7 @@ export function IssueDrawerDetails({
           <div data-section="UatEnvironmentPanel"><UatEnvironmentPanel issueId={issueId} bare /></div>
           {workspace?.exists !== true ? (
             <p data-testid="drawer-details-no-workspace" className="text-[12px] text-muted-foreground">
-              No workspace yet. Overdeck creates it when the first agent starts.
+              {workspace?.removed ? <RemovedFolderNote removed={workspace.removed} /> : 'No workspace yet. Overdeck creates it when the first agent starts.'}
             </p>
           ) : null}
           <button

@@ -195,6 +195,22 @@ export function registerWorkspaceCommands(program: Command): void {
     });
 
   workspace
+    .command('keep <issueId>')
+    .description('Keep the work folder of an issue: Overdeck never removes it automatically')
+    .action(async (issueId: string) => {
+      const { workspaceKeepCommand } = await import('./workspace-keep.js');
+      await workspaceKeepCommand(issueId);
+    });
+
+  workspace
+    .command('unkeep <issueId>')
+    .description('Allow Overdeck to remove the work folder of a finished issue again')
+    .action(async (issueId: string) => {
+      const { workspaceUnkeepCommand } = await import('./workspace-keep.js');
+      await workspaceUnkeepCommand(issueId);
+    });
+
+  workspace
     .command('reap')
     .description('List or remove orphaned unhealthy workspace Docker stacks and orphaned workspace networks')
     .option('--days <days>', 'Minimum age in days', '7')

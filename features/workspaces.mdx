@@ -371,8 +371,22 @@ Relocating never moves memory. A workspace's memory is stored by its id, not by 
 Below the first control, a line reports how many closed issues still have a workspace on disk and their total size. **Clean up now** runs `pan workspace destroy` (which also deletes the local branch) for each closed issue whose branch is merged and whose workspace has no uncommitted changes. Untracked files count as uncommitted. It lists each issue it removed, and each issue it skipped with the reason: a polyrepo project (destroy those by hand), uncommitted changes, a branch that is not merged, or a merge state it cannot read.
 
 <Note>
-  These settings apply to close-out only. Overdeck's closed-issue reaper also runs when an issue closes and on the Deacon's background patrol. For a closed issue whose branch is merged, or no longer exists, it removes the workspace and deletes the local and remote feature branch, whatever these two settings say. The patrol stops while the Deacon is paused (the dashboard then shows **Resume Deacon**), so closed-issue workspaces can pile up. The disk line and **Clean up now** cover that case. While GitHub reads are paused, the line says the count may be incomplete, and issues it cannot confirm as closed are not counted or removed.
+  Overdeck's closed-issue reaper also runs when an issue closes and on the Deacon's background patrol. For a closed issue whose branch is merged, or no longer exists, it removes the workspace, also when the first control is off. It deletes the feature branch only when the second control is on. The patrol stops while the Deacon is paused (the dashboard then shows **Resume Deacon**), so closed-issue workspaces can pile up. The disk line and **Clean up now** cover that case. While GitHub reads are paused, the line says the count may be incomplete, and issues it cannot confirm as closed are not counted or removed.
 </Note>
+
+### Folders that go 3 days later
+
+Some folders stay after the close, for example because they hold pictures in `.tmp/`. Every hour, Overdeck looks at the folders of tickets that were closed at least 3 days ago, and removes a folder when:
+
+- a merged pull request covers its commits, and it holds no other work: no changed or new file, no secret, no database, no git repository in `.tmp/`;
+- nobody uses it: no conversation, agent, container or program works in it;
+- you did not keep it.
+
+Otherwise the folder stays, and the activity feed says why. This stops while the Deacon is paused or while **Remove the workspace when an issue is closed out** is off.
+
+Overdeck first copies the ticket's records and the files in `.tmp/` to `~/.overdeck/removed-folders/<issue>/`. A folder with more than 200 MB or 5000 files in `.tmp/` stays. The branch stays too, and a new folder is made from it when work starts again. The page of the issue says when the folder was removed.
+
+To keep a folder, run `pan workspace keep <id>`; `pan workspace unkeep <id>` ends that. `pan workspace pin` is something else: it keeps the containers running.
 
 ## Main Project Branch Convention
 

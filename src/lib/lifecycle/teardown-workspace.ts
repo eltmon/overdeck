@@ -29,6 +29,7 @@ import { pruneAgentStateDir } from '../agents/state-dir-removal.js';
 import { deleteLocalBranch } from '../git/branch-delete.js';
 import { isAdoptedBranch } from '../workspace-manager/issue-members.js';
 import { operatorPushRefusal } from '../projects/push-policy.js';
+import { keepFolderRecords } from '../workspaces/kept-records.js';
 import { commitsLostByBranchRemoval, reportKeptWorkspace, workLostByRemoval } from '../workspaces/removal-guard.js';
 import { reapWorkerWorktrees } from '../workspaces/worker-worktrees.js';
 import { listAgentStatesSync, saveAgentStateSync } from '../agents/agent-state.js';
@@ -868,6 +869,18 @@ export function teardownWorkspace(
             // Never holds the teardown.
           }
         });
+        // PAN-7991: the issue page still shows the times and the review afterwards. A deep-wipe keeps nothing.
+        const homePath = join(ctx.projectPath, 'workspaces', `feature-${issueLower}`);
+        const copyFailure = opts.discardWork ? null : yield* Effect.promise(() => keepFolderRecords(ctx.issueId, homePath).then(
+          () => null, (error: unknown) => `its records could not be copied: ${error instanceof Error ? error.message : String(error)}`));
+        if (copyFailure) {
+          yield* Effect.promise(() => reportKeptWorkspace(ctx.issueId, homePath, copyFailure));
+          results.push(stepSkipped('teardown:work-kept', [`Kept ${homePath}: ${copyFailure}`]));
+          shouldDeleteWorkspace = false;
+          membersKept = true;
+        }
+      }
+      if (shouldDeleteWorkspace) {
         // PAN-6944: member worktrees first, each through its own clone; a failure keeps the home.
         const removal = members.length > 0
           ? yield* Effect.promise(async () => (await import('../workspace-manager/member-teardown.js')).removeMemberWorktrees(members))

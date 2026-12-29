@@ -2,6 +2,7 @@ import { ExternalLink } from 'lucide-react'
 import { useWorkspaceQuery } from '../../CommandDeck/ZoneCOverviewTabs/queries'
 import { useIssueActions, type IssueActionView } from '../../IssueActionMenu/useIssueActions'
 import { UatStackStatus, getUatStackSummary } from '../../CommandDeck/UatStackStatus'
+import { RemovedFolderNote } from '../../issue-detail/RemovedFolderNote'
 import { CockpitCard } from './CockpitCard'
 
 function KV({ k, children }: { k: string; children: React.ReactNode }) {
@@ -29,7 +30,7 @@ export function WorkspaceCard({ issueId }: { issueId: string }) {
     return (
       <CockpitCard tone="info" title="Workspace">
         <div className="text-[12px] text-muted-foreground">
-          {wsQuery.isLoading ? 'Loading…' : 'No workspace.'}
+          {wsQuery.isLoading ? 'Loading…' : ws?.removed ? <RemovedFolderNote removed={ws.removed} /> : 'No workspace.'}
         </div>
       </CockpitCard>
     )

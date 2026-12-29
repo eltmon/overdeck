@@ -13,10 +13,12 @@ import { removeWorkspaceDirectory } from '../workspace-manager/remove-directory.
 import { pruneAgentStateDir } from '../agents/state-dir-removal.js';
 import { reapWorkerWorktrees } from '../workspaces/worker-worktrees.js';
 import { retireIssueWorkspaceRow } from '../workspaces/retire-issue-row.js';
+import { keepFolderRecords } from '../workspaces/kept-records.js';
 import { reportKeptWorkspace, workLostByRemoval } from '../workspaces/removal-guard.js';
 import type { IssueMemberRoot } from '../workspaces/closed-issue-workspaces.js';
 import { isAdoptedBranch } from '../workspace-manager/issue-members.js';
 import { operatorPushRefusal } from '../projects/push-policy.js';
+import { loadCloisterConfigSync } from './config.js';
 import { confirmClosedForRemoval } from './issue-closed.js';
 import type { IssueDockerResidue } from './closed-issue-residue.js';
 
@@ -195,6 +197,16 @@ export async function reapIssueResidue(
     // Never holds the reap.
   }
 
+  // PAN-7991: the issue page still shows the times and the review afterwards.
+  try {
+    await keepFolderRecords(issueId, workspacePath);
+  } catch (err) {
+    const reason = `its records could not be copied: ${err instanceof Error ? err.message : String(err)}`;
+    await reportKeptWorkspace(issueId, workspacePath, reason);
+    actions.push(`kept workspace ${workspacePath} — ${reason}`);
+    return actions;
+  }
+
   // PAN-6944: member worktrees go first, each through its own clone; the home goes last.
   if (members.length > 0) {
     const { removeMemberWorktrees } = await import('../workspace-manager/member-teardown.js');
@@ -243,7 +255,8 @@ export async function reapIssueResidue(
   // PAN-6983: an adopted PR's branch belongs to its author; it is kept, locally and on origin.
   if (isAdoptedBranch(issueId, branchName)) {
     actions.push(`kept adopted branch ${branchName}`);
-  } else {
+  } else if (loadCloisterConfigSync().close_out?.delete_feature_branch) {
+    // PAN-7991: without that setting the branch stays, so that the folder can be made again from it.
     // PAN-6734: deleteLocalBranch, since `git branch -D` replaces the shared config file.
     try {
       if ((await deleteLocalBranch(projectPath, branchName, { force: true })) === 'deleted') {
