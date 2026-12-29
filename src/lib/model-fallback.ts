@@ -370,7 +370,7 @@ const TIER_RANK: Record<SubscriptionPlan, number> = {
 const GROQ_SLASH_MODEL_IDS = new Set(['openai/gpt-oss-120b', 'openai/gpt-oss-20b', 'qwen/qwen3.8-27b']);
 
 export function isOpenRouterModel(modelId: string): boolean {
-  return modelId.includes('/') && modelId !== 'qwen/qwen3.6-plus' && !GROQ_SLASH_MODEL_IDS.has(modelId) && !modelId.startsWith('opencode/') && !modelId.startsWith('opencode-go/') && !modelId.startsWith('grok/');
+  return modelId.includes('/') && modelId !== 'qwen/qwen3.6-plus' && !GROQ_SLASH_MODEL_IDS.has(modelId) && !modelId.startsWith('opencode/') && !modelId.startsWith('opencode-go/') && !modelId.startsWith('grok/') && !modelId.startsWith('kimi-code/');
 }
 
 /**
@@ -382,6 +382,7 @@ export function getModelProvider(modelId: ModelId | string): ModelProvider {
   if (modelId.startsWith('opencode/')) return 'opencode';
   if (modelId.startsWith('opencode-go/')) return 'opencode-go';
   if (modelId.startsWith('grok/')) return 'grok';
+  if (modelId.startsWith('kimi-code/')) return 'kimi';
   if (isOpenRouterModel(modelId)) return 'openrouter';
   const direct = (MODEL_PROVIDERS as Record<string, ModelProvider>)[modelId];
   if (direct) return direct;
