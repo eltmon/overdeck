@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-7976",
   "created": "2026-12-29T15:24:55.596Z",
-  "updated": "2026-12-29T15:34:25.553Z",
+  "updated": "2026-12-29T15:34:26.645Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -52,6 +52,11 @@
     "note-only-with-git.ac3": {
       "status": "completed",
       "doneAt": "2026-12-29T15:34:25.553Z"
+    },
+    "report-early-end": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-7976",
+      "claimedAt": "2026-12-29T15:34:26.645Z"
     }
   }
 }
