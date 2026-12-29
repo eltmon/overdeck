@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-7923",
   "created": "2026-12-29T15:29:35.497Z",
-  "updated": "2026-12-29T15:34:13.634Z",
+  "updated": "2026-12-29T15:34:14.499Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -34,6 +34,11 @@
     "citation-format.ac5": {
       "status": "completed",
       "doneAt": "2026-12-29T15:34:13.633Z"
+    },
+    "cite-on-write": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-7923",
+      "claimedAt": "2026-12-29T15:34:14.499Z"
     }
   }
 }
