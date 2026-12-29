@@ -11,10 +11,14 @@
  * A file goes on as its name, its kind, whether it is in Google Drive, and the name that loads it
  * (PAN-7891 D-5). The connection replaces that last one by a ticket before it seals the body (D-4).
  *
- * Imports nothing but ./chat-files, uses no Node API and never throws: the Worker imports this file by path.
+ * A quote of another space is only known to be there (PAN-8023 D-4): people of this space may not read that one,
+ * so neither its words nor its name nor its writer go on.
+ *
+ * Imports nothing but ./chat-files and ./chat-quotes, uses no Node API and never throws: the Worker imports this file by path.
  */
 
 import { CHAT_FILE_LIMITS, chatFileRef, type ChatFileRef } from "./chat-files"
+import { chatQuote, type ChatQuote } from "./chat-quotes"
 
 type Obj = Readonly<Record<string, unknown>>
 
@@ -41,10 +45,8 @@ export interface GoogleChatInbound {
   readonly eventId: string
   /** The message without the app's mention, or the clicked button's value and what the person typed below it. */
   readonly text: string
-  /** Resource name of the message this one quotes, when it is in the same space. */
-  readonly quoted: string | null
-  /** What that message says, trimmed and cut; null when Google sends no text for it (PAN-7718 D-4). */
-  readonly quotedText: string | null
+  /** The message this one quotes. Its text is null when Google sends none, and for a message of another space. */
+  readonly quote: ChatQuote | null
   /** How many pictures and files came with the message (PAN-7880). */
   readonly files: number
   /** What Google says about the first of them (PAN-7891); none from a Worker that only counted them. */
@@ -60,8 +62,6 @@ export type GoogleChatLifecycle =
 
 /** The most a click's typed text can hold; the rest is cut. */
 const INPUT_MAX_CHARS = 4_000
-/** The most of a quoted message that is kept; the rest is cut. */
-const QUOTED_MAX_CHARS = 8_000
 const THREAD_KEY_MAX_CHARS = 64
 
 const PERSON_NAME = /^users\/(\d{1,64})$/
@@ -137,11 +137,19 @@ function open(body: unknown): Opened | null {
   return { kind, body, chat, user, space: payload["space"], message: payload["message"] }
 }
 
-/** The text in the quote's snapshot; null when there is none. Reading a cut text gives the same text. */
-function quotedTextOf(quote: Obj): string | null {
-  const snapshot = quote["quotedMessageSnapshot"]
-  const text = isObj(snapshot) ? textOf(snapshot["text"]) : undefined
-  return text?.trim().slice(0, QUOTED_MAX_CHARS).trimEnd() || null
+/** The name of the quoted message; null when it is not in this space. */
+function quotedNameOf(message: Obj, space: string): string | null {
+  const quoted = message["quotedMessageMetadata"]
+  const name = isObj(quoted) ? match(MESSAGE_NAME, quoted["name"]) : null
+  return name?.[1] === space ? name[0] : null
+}
+
+/** Any metadata is a quote; its text and its writer count only when it is of this space. */
+function quoteOf(message: Obj, space: string): ChatQuote | null {
+  const quoted = message["quotedMessageMetadata"]
+  if (!isObj(quoted)) return null
+  const snapshot = quotedNameOf(message, space) === null ? null : quoted["quotedMessageSnapshot"]
+  return isObj(snapshot) ? chatQuote(snapshot["text"], snapshot["sender"]) : chatQuote(null, null)
 }
 
 /** How many attachments there are, and the refs of the first ones that say anything about themselves. */
@@ -230,21 +238,18 @@ export function readGoogleChatEvent(body: unknown): GoogleChatInbound | null {
     const eventTime = event.chat["eventTime"]
     if (click === null || typeof eventTime !== "string" || !EVENT_TIME.test(eventTime)) return null
     const eventId = `act:${space}:${messageName[2]!}:${eventTime}:${actorId}`
-    return { ...common, source: "action", eventId, text: click.text, quoted: null, quotedText: null, files: 0, fileRefs: [], install: click.install }
+    return { ...common, source: "action", eventId, text: click.text, quote: null, files: 0, fileRefs: [], install: click.install }
   }
 
   const sender = message["sender"]
   if (!isObj(sender) || sender["name"] !== user["name"] || (sender["type"] !== undefined && sender["type"] !== "HUMAN")) return null
   const text = message["argumentText"] ?? message["text"]
-  const quotedMessage = message["quotedMessageMetadata"]
-  const quote = isObj(quotedMessage) && match(MESSAGE_NAME, quotedMessage["name"])?.[1] === space ? quotedMessage : null
   return {
     ...common,
     source: direct ? "dm" : "mention",
     eventId: `msg:${space}:${messageName[2]!}`,
     text: typeof text === "string" ? text : "",
-    quoted: quote === null ? null : (textOf(quote["name"]) ?? null),
-    quotedText: quote === null ? null : quotedTextOf(quote),
+    quote: quoteOf(message, space),
     ...filesOf(message),
     install: null,
   }
@@ -281,8 +286,11 @@ export function googleChatForwardBody(body: unknown, fileRefs?: readonly ChatFil
   const person = { name: user["name"], displayName: textOf(user["displayName"]), type: "HUMAN" }
   // JSON.stringify leaves out every undefined field.
   if (event.kind === "message") {
-    const quotedMessageSnapshot = inbound.quotedText === null ? undefined : { text: inbound.quotedText }
-    const quotedMessageMetadata = inbound.quoted === null ? undefined : { name: inbound.quoted, quotedMessageSnapshot }
+    const { quote } = inbound
+    const known = quote !== null && (quote.text !== null || quote.writer !== null)
+    const quotedMessageSnapshot = known ? { text: quote.text ?? undefined, sender: quote.writer ?? undefined } : undefined
+    // Without a name for a quote of another space: it still reads as a quote that is missing.
+    const quotedMessageMetadata = quote === null ? undefined : { name: quotedNameOf(message, inbound.space) ?? undefined, quotedMessageSnapshot }
     const attachment = inbound.files === 0 ? undefined : attachmentsOf(inbound.files, fileRefs ?? inbound.fileRefs)
     const sender = { name: user["name"], type: "HUMAN" }
     return JSON.stringify({
