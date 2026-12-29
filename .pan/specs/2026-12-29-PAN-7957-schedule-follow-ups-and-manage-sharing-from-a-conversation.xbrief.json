@@ -1,0 +1,288 @@
+{
+  "xBRIEFInfo": {
+    "version": "0.8",
+    "created": "2026-12-29T14:47:43.683Z",
+    "author": "overdeck/0.0.0",
+    "description": "Plan for PAN-7957: Schedule follow-ups and manage sharing from a conversation",
+    "updated": "2026-12-29T14:51:18.528Z"
+  },
+  "plan": {
+    "id": "pan-7957",
+    "title": "Schedule follow-ups and manage sharing from a conversation",
+    "status": "proposed",
+    "uid": "20648e7b-0ee0-4fd6-9ae9-341b3f1a4b4b",
+    "author": "agent:gpt-6",
+    "sequence": 2,
+    "created": "2026-12-29T14:47:43.683Z",
+    "updated": "2026-12-29T14:51:18.528Z",
+    "references": [
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/7957",
+        "label": "PAN-7957",
+        "type": "issue"
+      },
+      {
+        "uri": "https://github.com/eltmon/overdeck/tree/feature/pan-7941/docs/design/pan-7941",
+        "label": "Mobile design",
+        "type": "document"
+      }
+    ],
+    "tags": [
+      "mobile",
+      "ios",
+      "android"
+    ],
+    "narratives": {
+      "Problem": "A scheduled instruction and a guest link outlive the screen. Their scope and cancellation must remain obvious.",
+      "Proposal": "Add one-time and recurring messages, run history, guest access, scoped links and revocation. Reuse #7885 for incoming guest messages.",
+      "NonGoals": "- No desktop redesign or new phone privilege.\n- No release, new feature flag or unapproved port of third-party source."
+    },
+    "autoDecisions": [
+      {
+        "summary": "Conversation or project → Schedule or Share. Add one-time and recurring messages, run history, guest access, scoped links and revocation. Reuse #7885 for incoming guest messages.",
+        "rationale": "A scheduled instruction and a guest link outlive the screen. Their scope and cancellation must remain obvious."
+      }
+    ],
+    "metadata": {
+      "expectedBehaviors": [
+        {
+          "id": "outcome-1",
+          "expected": "Given the schedule and cancel future messages task, verify this result. Schedule a weekday message, close the app and verify the next occurrence remains visible after reconnect. A repeated tap creates one record. A cancelled occurrence never sends. Display the zone on another device.",
+          "basis": "inferred",
+          "source": {
+            "type": "scenario",
+            "id": "automate-1"
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "automate-1",
+            "criterion": "automate-1.ac1"
+          }
+        },
+        {
+          "id": "outcome-2",
+          "expected": "Given the limit and revoke guest access task, verify this result. A revoked link no longer opens the conversation. A guest prompt appears only in To approve until accepted. A guest cannot review or view another guest’s messages. The wrong machine cannot revoke a link.",
+          "basis": "inferred",
+          "source": {
+            "type": "scenario",
+            "id": "automate-2"
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "automate-2",
+            "criterion": "automate-2.ac1"
+          }
+        },
+        {
+          "id": "outcome-3",
+          "expected": "configuration/phone-app.mdx contains the verified entry path and describes the restricted or unavailable case.",
+          "basis": "inferred",
+          "source": {
+            "type": "scenario",
+            "id": "docs"
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "docs",
+            "criterion": "docs.ac1"
+          }
+        }
+      ],
+      "canonicalFilename": "2026-12-29-PAN-7957-schedule-follow-ups-and-manage-sharing-from-a-conversation.xbrief.json",
+      "promotionIntent": "automatic"
+    },
+    "items": [
+      {
+        "id": "automate-1",
+        "title": "Schedule and cancel future messages",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-29T14:47:43.683Z",
+        "metadata": {
+          "difficulty": "complex",
+          "kind": "frontend",
+          "issueLabel": "pan-7957",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/server/routes/conversation-schedules.ts",
+            "src/dashboard/server/routes/conversation-scheduled-messages.ts",
+            "src/dashboard/frontend/src/components/mobile/MobileConversations.tsx",
+            "src/dashboard/frontend/src/components/mobile/PhoneSchedule.tsx",
+            "src/dashboard/frontend/src/components/mobile/__tests__/PhoneSchedule.test.tsx",
+            "src/dashboard/server/routes/__tests__/pan-7957-phone-1.test.ts",
+            "src/dashboard/server/route-scopes.ts",
+            "packages/contracts/src/phone-automate.ts",
+            "src/dashboard/server/routes/phone-automate.ts",
+            "src/dashboard/server/server.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "cd src/dashboard/frontend && npx vitest run --configLoader runner src/components/mobile/__tests__/PhoneSchedule.test.tsx",
+            "npx vitest run src/dashboard/server/routes/__tests__/pan-7957-phone-1.test.ts"
+          ],
+          "expected_outputs": [
+            "Schedule and cancel future messages verification exits 0. Given the schedule and cancel future messages task, verify this result. Schedule a weekday message, close the app and verify the next occurrence remains visible after reconnect. A repeated tap creates one record. A cancelled occurrence never sends. Display the zone on another device."
+          ],
+          "readiness": "ready",
+          "parallelSafeReason": "The issue-level prerequisites supply the entry points. Within this plan, blocking edges serialize shared files and test fixtures.",
+          "traces": [
+            "FR-1",
+            "NFR-1"
+          ]
+        },
+        "narrative": {
+          "Action": "Offer one-time and recurring messages with destination, local zone, next occurrence, edit, pause, cancellation and run history. Reuse the server scheduler, never a phone timer. Resolve ambiguous daylight-saving times before confirmation. Extract the phone behavior to `src/dashboard/frontend/src/components/mobile/PhoneSchedule.tsx` (PhoneSchedule). Add `src/dashboard/frontend/src/components/mobile/__tests__/PhoneSchedule.test.tsx` with the cases below. Test capability checks in `src/dashboard/server/routes/__tests__/pan-7957-phone-1.test.ts` against allowed, denied and wrong-machine requests."
+        },
+        "items": [
+          {
+            "id": "automate-1.ac1",
+            "title": "Given the schedule and cancel future messages task, verify this result. Schedule a weekday message, close the app and verify the next occurrence remains visible after reconnect. A repeated tap creates one record. A cancelled occurrence never sends. Display the zone on another device.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "automate-1.ac2",
+            "title": "The evidence for “Schedule and cancel future messages” records the target machine, visible result and recovery path. At 320 px with large text, no action is clipped or hidden by the keyboard.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "automate-2",
+        "title": "Limit and revoke guest access",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-29T14:47:43.683Z",
+        "metadata": {
+          "difficulty": "complex",
+          "kind": "frontend",
+          "issueLabel": "pan-7957",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/server/routes/shares.ts",
+            "src/dashboard/frontend/src/components/mobile/MobileConversations.tsx",
+            "src/dashboard/frontend/src/components/mobile/PhoneGuests.tsx",
+            "src/dashboard/frontend/src/components/mobile/__tests__/PhoneGuests.test.tsx",
+            "src/dashboard/server/routes/__tests__/pan-7957-phone-2.test.ts",
+            "src/dashboard/server/route-scopes.ts",
+            "packages/contracts/src/phone-automate.ts",
+            "src/dashboard/server/routes/phone-automate.ts",
+            "src/dashboard/server/server.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "cd src/dashboard/frontend && npx vitest run --configLoader runner src/components/mobile/__tests__/PhoneGuests.test.tsx",
+            "npx vitest run src/dashboard/server/routes/__tests__/pan-7957-phone-2.test.ts"
+          ],
+          "expected_outputs": [
+            "Limit and revoke guest access verification exits 0. Given the limit and revoke guest access task, verify this result. A revoked link no longer opens the conversation. A guest prompt appears only in To approve until accepted. A guest cannot review or view another guest’s messages. The wrong machine cannot revoke a link."
+          ],
+          "readiness": "ready",
+          "parallelSafeReason": "The issue-level prerequisites supply the entry points. Within this plan, blocking edges serialize shared files and test fixtures.",
+          "traces": [
+            "FR-2",
+            "NFR-1"
+          ]
+        },
+        "narrative": {
+          "Action": "Preview the shared conversation, guest visibility and expiry. Use existing grants for invite, copy link, active viewers and revoke. Keep raw links out of logs. Integrate #7885, with guest input unavailable until that gate enforces owner review. Extract the phone behavior to `src/dashboard/frontend/src/components/mobile/PhoneGuests.tsx` (PhoneGuests). Add `src/dashboard/frontend/src/components/mobile/__tests__/PhoneGuests.test.tsx` with the cases below. Test capability checks in `src/dashboard/server/routes/__tests__/pan-7957-phone-2.test.ts` against allowed, denied and wrong-machine requests."
+        },
+        "items": [
+          {
+            "id": "automate-2.ac1",
+            "title": "Given the limit and revoke guest access task, verify this result. A revoked link no longer opens the conversation. A guest prompt appears only in To approve until accepted. A guest cannot review or view another guest’s messages. The wrong machine cannot revoke a link.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "automate-2.ac2",
+            "title": "The evidence for “Limit and revoke guest access” records the target machine, visible result and recovery path. At 320 px with large text, no action is clipped or hidden by the keyboard.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "docs",
+        "title": "Document the workflow and evidence",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-29T14:47:43.683Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "docs",
+          "issueLabel": "pan-7957",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "configuration/phone-app.mdx",
+            "apps/mobile/README.md",
+            "apps/mobile/acceptance/PAN-7957.md",
+            "changelog.d/pan-7957.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npm run lint:docs",
+            "test -s apps/mobile/acceptance/PAN-7957.md"
+          ],
+          "expected_outputs": [
+            "Document the workflow and evidence verification exits 0. configuration/phone-app.mdx contains the verified entry path and describes the restricted or unavailable case."
+          ],
+          "readiness": "ready",
+          "parallelSafeReason": "The issue-level prerequisites supply the entry points. Within this plan, blocking edges serialize shared files and test fixtures.",
+          "traces": [
+            "NFR-2"
+          ]
+        },
+        "narrative": {
+          "Action": "Document Conversation or project → Schedule or Share and its failure recovery in `configuration/phone-app.mdx`, `apps/mobile/README.md`, `apps/mobile/acceptance/PAN-7957.md`, `changelog.d/pan-7957.md`. Include the capability boundary in the module header and attach named iOS and Android evidence. Keep unrelated settings and desktop behavior unchanged."
+        },
+        "items": [
+          {
+            "id": "docs.ac1",
+            "title": "configuration/phone-app.mdx contains the verified entry path and describes the restricted or unavailable case.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs.ac2",
+            "title": "apps/mobile/acceptance/PAN-7957.md records the checks, result and any outstanding device evidence for PAN-7957.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      }
+    ],
+    "edges": [
+      {
+        "type": "blocks",
+        "from": "automate-1",
+        "to": "automate-2"
+      },
+      {
+        "type": "blocks",
+        "from": "automate-2",
+        "to": "docs"
+      }
+    ]
+  },
+  "status": "proposed"
+}

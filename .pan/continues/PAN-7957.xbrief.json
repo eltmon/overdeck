@@ -1,0 +1,24 @@
+{
+  "version": "1",
+  "issueId": "PAN-7957",
+  "created": "2026-12-29T14:47:43.683Z",
+  "updated": "2026-12-29T14:47:43.683Z",
+  "gitState": {},
+  "decisions": [
+    {
+      "id": "D1",
+      "summary": "Conversation or project → Schedule or Share. Add one-time and recurring messages, run history, guest access, scoped links and revocation. Reuse #7885 for incoming guest messages.",
+      "recordedAt": "2026-12-29T14:47:43.683Z"
+    }
+  ],
+  "hazards": [
+    {
+      "id": "H1",
+      "summary": "A scheduled instruction and a guest link outlive the screen. Their scope and cancellation must remain obvious.",
+      "mitigation": "Check prerequisites against the epic and keep an unmet checkpoint open with evidence."
+    }
+  ],
+  "tasksMapping": {},
+  "items": {},
+  "agentModel": "agent:gpt-6"
+}
