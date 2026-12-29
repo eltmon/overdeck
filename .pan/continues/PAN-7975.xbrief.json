@@ -1,0 +1,24 @@
+{
+  "version": "1",
+  "issueId": "PAN-7975",
+  "created": "2026-12-29T15:15:11.130Z",
+  "updated": "2026-12-29T15:15:11.130Z",
+  "gitState": {},
+  "decisions": [
+    {
+      "id": "D1",
+      "summary": "Default to Broadsheet, System and matching off. Keep a manual theme and a last valid value per paired machine. Changing the theme never changes brightness mode.",
+      "recordedAt": "2026-12-29T15:15:11.130Z"
+    }
+  ],
+  "hazards": [
+    {
+      "id": "H1",
+      "summary": "Settings disconnects the machine and older servers have no appearance endpoint.",
+      "mitigation": "Check prerequisites against the epic and keep an unmet checkpoint open with evidence."
+    }
+  ],
+  "tasksMapping": {},
+  "items": {},
+  "agentModel": "agent:gpt-6"
+}
