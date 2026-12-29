@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-7902",
   "created": "2026-12-29T03:22:15.625Z",
-  "updated": "2026-12-29T03:40:46.591Z",
+  "updated": "2026-12-29T03:40:47.118Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -152,6 +152,11 @@
     "skip-without-prefix.ac2": {
       "status": "completed",
       "doneAt": "2026-12-29T03:40:46.590Z"
+    },
+    "docs": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-7902",
+      "claimedAt": "2026-12-29T03:40:47.118Z"
     }
   }
 }
