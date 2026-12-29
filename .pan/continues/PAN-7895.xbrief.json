@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-7895",
   "created": "2026-12-29T21:20:36.655Z",
-  "updated": "2026-12-29T21:35:30.747Z",
+  "updated": "2026-12-29T21:35:31.430Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -60,6 +60,11 @@
     "place-notice.ac5": {
       "status": "completed",
       "doneAt": "2026-12-29T21:35:30.747Z"
+    },
+    "google-first-mention": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-7895",
+      "claimedAt": "2026-12-29T21:35:31.430Z"
     }
   }
 }
