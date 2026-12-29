@@ -4,17 +4,17 @@
     "created": "2026-12-29T01:36:52Z",
     "author": "overdeck/0.0.0",
     "description": "Plan for PAN-7881: messages of other people wait for the owner's approval",
-    "updated": "2026-12-29T01:36:59.309Z"
+    "updated": "2026-12-29T01:37:24.167Z"
   },
   "plan": {
     "id": "pan-7881",
     "title": "Messages of other people wait for the owner's approval before any model reads them, with a queue beside Needs you",
-    "status": "proposed",
+    "status": "running",
     "uid": "575397e3-acc0-4d4c-bd28-a7c353454315",
     "author": "agent:claude-opus-5-6",
-    "sequence": 2,
+    "sequence": 5,
     "created": "2026-12-29T01:36:52Z",
-    "updated": "2026-12-29T01:36:59.309Z",
+    "updated": "2026-12-29T01:37:24.167Z",
     "references": [
       {
         "uri": "https://github.com/eltmon/overdeck/issues/7881",
@@ -817,5 +817,5 @@
       }
     ]
   },
-  "status": "proposed"
+  "status": "active"
 }
