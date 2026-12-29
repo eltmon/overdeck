@@ -4,6 +4,7 @@
  */
 import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest';
 
+import { BudgetPausedError } from '../../../lib/cloister/factory-limits-gate.js';
 import { _setAgentIsolationEnabledForTests } from '../../../lib/agent-isolation/config.js';
 
 import type { WorkerFacts } from '../../../lib/agents/worker/facts.js';
@@ -117,6 +118,17 @@ describe('POST /api/self/workers (PAN-4938 D-1, D-2)', () => {
     expect(await handleSelfWorkerStart(AGENT_TOKEN, { task: 'x', chrome: true }, deps)).toEqual({ status: 400, body: { error: 'one is at work' } });
     expect(startChromeHelper).toHaveBeenCalledTimes(2);
     expect(startFleetWorker).not.toHaveBeenCalled();
+  });
+
+  it('answers a budget refusal of the Chrome helper with 409 (PAN-7866)', async () => {
+    _setAgentIsolationEnabledForTests(false);
+    onTestFinished(() => _setAgentIsolationEnabledForTests(null));
+    const startChromeHelper = async (): Promise<never> => { throw new BudgetPausedError('PAN-1', [{
+    holdId: 'h1', kind: 'run', scopeKey: 'run:PAN-1', reason: 'reservation-short',
+    detail: { metric: 'usd', settled: 49, inFlight: 0, limit: 50, estimate: 2, launch: 'worker agent-pan-1-worker-2', launchRole: 'worker' },
+  }], ['reservation-short']); };
+    expect(await handleSelfWorkerStart(AGENT_TOKEN, { task: 'x', chrome: true }, { caller: callerDeps(), startChromeHelper }))
+      .toMatchObject({ status: 409, body: { code: 'budget-paused', holdIds: ['h1'], reasons: ['reservation-short'], error: expect.stringContaining('PAN-1 cannot start worker agent-pan-1-worker-2: its run budget is $1.00 short') } });
   });
 
   it('the doors that a linked machine or a connector reaches start no Chrome helper (PAN-7838)', async () => {

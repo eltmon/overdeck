@@ -13,6 +13,9 @@
  * a worker's directory: a read-write `--cwd` that resolves to one (symlinks
  * followed) is refused (PAN-4338); a `--read-only` worker is not checked.
  *
+ * With hard budgets on, the worker reserves its budget before a worktree exists
+ * (PAN-7866); a refusal leaves no worktree and no agent folder.
+ *
  * `chrome` starts a Chrome helper (PAN-7838, `./chrome.ts`): always read-only, so no worktree.
  */
 import { access, realpath, writeFile } from 'node:fs/promises';
@@ -89,6 +92,10 @@ export interface StartWorkerDeps {
   effortConfig?: EffortConfigSlice;
   resolveWorkerModel?: typeof resolveWorkerModel;
   chrome?: Partial<ChromeHelperDeps>;
+  /** Throws `BudgetPausedError` when the worker does not fit its budgets. */
+  reserveBudget?: (worker: { id: string; issueId: string; model?: string }) => Promise<void>;
+  /** Gives back the reservation of a worker that did not start. */
+  releaseBudget?: (id: string) => Promise<void>;
 }
 
 /** An agent id, a conversation tmux session, or `claude-session:<uuid>` (NFR-8). */
@@ -117,6 +124,20 @@ function isInside(root: string, candidate: string): boolean {
 async function defaultSpawnRun(...args: Parameters<SpawnRunForWorker>): Promise<AgentState> {
   const { spawnRun } = await import('../spawn.js');
   return spawnRun(...args);
+}
+
+async function defaultReserveBudget({ id, issueId, model }: { id: string; issueId: string; model?: string }): Promise<void> {
+  const { admitDelegatedGroup, budgetsEnforced } = await import('../../cloister/factory-limits-gate.js');
+  if (!budgetsEnforced()) return;
+  const { determineModel } = await import('../provider-env.js');
+  // The model `spawnRun` picks for this worker.
+  const selected = determineModel({ model, role: 'worker', spawnKey: `worker:${issueId}` });
+  await admitDelegatedGroup({ issueId, groupId: id, launch: `worker ${id}`, members: [{ agentId: id, role: 'worker', model: selected }] });
+}
+
+async function defaultReleaseBudget(id: string): Promise<void> {
+  const { releaseUnlaunched } = await import('../../cloister/factory-limits-gate.js');
+  await releaseUnlaunched(id);
 }
 
 async function defaultResolveWorkspace(issueId: string): Promise<string> {
@@ -202,6 +223,7 @@ async function launchWorker(options: StartWorkerOptions, deps: StartWorkerDeps):
   let cwd = workspace;
   let branch: string | null = null;
   try {
+    await (deps.reserveBudget ?? defaultReserveBudget)({ id, issueId, model });
     // Before the launch: the launcher reads it.
     if (options.chrome) await writeFile(chromeHelperMarker(id), '');
     if (explicitCwd) cwd = explicitCwd;
@@ -225,6 +247,7 @@ async function launchWorker(options: StartWorkerOptions, deps: StartWorkerDeps):
       effortSource: workerEffort.source,
     });
   } catch (error) {
+    await (deps.releaseBudget ?? defaultReleaseBudget)(id);
     if (await exists(join(workerDir(id), 'state.json'))) {
       // The pane may exist (spawnRun records backend/paneId before it fails),
       // so keep the directory and its facts; the caller prints the id to stop it.

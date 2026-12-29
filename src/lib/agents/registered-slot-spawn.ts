@@ -9,11 +9,34 @@ import { hostGitEnv } from '../git/folder-git.js';
 import { createActiveSlice } from '../xbrief/dag.js';
 import { readWorkspacePlanSync } from '../xbrief/io.js';
 import { resolveWorkspaceRepoRoots } from '../project-repos.js';
+import { listAgentStates } from './queries.js';
 import type { RegisteredSlotSpawn } from './spawn-prep.js';
 import { spanningExclusion } from '../workspace-manager/spanning-exclusion.js';
 
 const execAsync = promisify(exec);
 const execFileAsync = promisify(execFile); // PAN-5702 (F-15): branches and paths as argv, never through a shell
+
+export function assertRegisteredSlotCap(issueId: string, cap: number): void {
+  if (!Number.isInteger(cap) || cap < 1) {
+    throw new Error(`Registered slot cap must be a positive integer; got ${cap}.`);
+  }
+
+  const issueLower = issueId.toLowerCase();
+  const slotAgentPattern = new RegExp(`^agent-${escapeRegExp(issueLower)}-slot-\\d+$`);
+  const activeSlots = listAgentStates({ role: 'work' }).filter(agent =>
+    slotAgentPattern.test(agent.id)
+    && (agent.status === 'starting' || agent.status === 'running')
+  );
+  if (activeSlots.length >= cap) {
+    throw new Error(
+      `Registered slot cap reached for ${issueId}: ${activeSlots.length}/${cap} active slot agents.`
+    );
+  }
+}
+
+function escapeRegExp(value: string): string {
+  return value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+}
 
 export function buildRegisteredSlotPrompt(
   issueId: string,

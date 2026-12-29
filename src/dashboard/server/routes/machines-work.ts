@@ -43,6 +43,7 @@ import {
   linkedAntigravitySignInRefusal,
   type LinkedLaunch,
 } from '../../../lib/antigravity-link-guard.js';
+import { budgetRefusalResponse } from '../../../lib/cloister/factory-limits-gate.js';
 import { gitOriginOf, sameGitOrigin } from '../../../lib/anywhere/project-origin.js';
 import { ensureEnvironmentIdentity } from '../../../lib/environment-identity.js';
 import { markConversationStartedBy } from '../../../lib/overdeck/conversation-provenance.js';
@@ -235,6 +236,8 @@ export async function handleWorkWorker(
     });
     return jsonResponse({ id, cwd, branch });
   } catch (error) {
+    const refusal = budgetRefusalResponse(error);
+    if (refusal) return jsonResponse(refusal.body, { status: refusal.status });
     return jsonResponse({ error: error instanceof Error ? error.message : String(error) }, { status: 400 });
   }
 }

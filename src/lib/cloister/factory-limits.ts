@@ -317,6 +317,11 @@ export function holdReasonText(kind: LimitScopeKind, reason: HoldReason, detail:
   }
 }
 
+/** The command that resumes this hold; exact for a delegated launch, whose shortfall is known. */
+export function resumeCommand(hold: PausedHold): string {
+  return `pan cost resume ${hold.holdId}${hold.detail.launch === undefined ? '' : resumeFlag(hold)} --reason "<why>"`;
+}
+
 /** D-17: the full refusal message for one hold. A delegated launch names itself, the amounts and the exact command. */
 export function pausedMessage(issueId: string, hold: PausedHold): string {
   const { launch, metric } = hold.detail;
@@ -325,8 +330,8 @@ export function pausedMessage(issueId: string, hold: PausedHold): string {
       ? `its ${hold.kind} budget is ${shortText(hold.detail)}`
       : `it is paused by its ${hold.kind} budget (${holdReasonText(hold.kind, hold.reason, hold.detail)})`;
     return `${issueId} cannot start ${launch}: ${why}. Nothing was started. `
-      + `An operator ${metric === 'usd' ? 'adds budget' : 'resumes it'} in Needs you, or with: pan cost resume ${hold.holdId}${resumeFlag(hold)} --reason "<why>"`;
+      + `An operator ${metric === 'usd' ? 'adds budget' : 'resumes it'} in Needs you, or with: ${resumeCommand(hold)}`;
   }
   return `${issueId} is paused by its ${hold.kind} budget (${holdReasonText(hold.kind, hold.reason, hold.detail)}). `
-    + `An operator resumes it from Needs you, or with: pan cost resume ${hold.holdId} --reason "<why>"`;
+    + `An operator resumes it from Needs you, or with: ${resumeCommand(hold)}`;
 }

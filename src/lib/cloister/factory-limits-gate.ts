@@ -25,39 +25,15 @@
  * `BudgetPausedError`; a database or input-read failure throws
  * `BudgetLedgerUnavailableError`. Neither ever records an agent failure.
  */
-import { join } from 'node:path';
-
-import type { OrderBook } from '@overdeck/contracts';
-
-import { listBooks } from '../orders/resolver.js';
-import { getProjectPanPaths } from '../pan-dir/paths.js';
-import { extractPrefix } from '../issue-id.js';
-import { homeOfSharedTicket } from '../project-tracker-type.js';
-import { getIssuePrefix, getProjectSync, resolveProjectFromIssueSync } from '../projects.js';
-import { readWorkflowPin } from '../xbrief/factory-recipes.js';
+import { isAlive, isConfirmedDead, type LivenessVerdict } from '../agents/liveness.js';
 import { readWorkspacePlanSync } from '../xbrief/io.js';
 import type { XBriefDocument } from '../xbrief/types.js';
-import { type GroupAdmission, isDelegatedRole, type LaunchMember, openLaunchOf, reserveLaunchGroup } from './budget-launches.js';
-import { loadCloisterConfigSync } from './config.js';
-import {
-  type Admission,
-  type AttemptInput,
-  type BudgetParse,
-  type BudgetPeriod,
-  bookScopeKey,
-  type HoldReason,
-  parseBookBudget,
-  parseProjectBudget,
-  parseRunBudget,
-  pausedMessage,
-  type PausedHold,
-  periodStart,
-  projectScopeKey,
-  type Refusal,
-  runScopeKey,
-  type ScopeLimits,
-} from './factory-limits.js';
-import { type LaunchScope, preflightRun, reserveRun } from './factory-limits-store.js';
+import { type GroupAdmission, isDelegatedRole, type LaunchMember, openLaunchesOfGroup, openLaunchOf, reserveLaunchGroup, settleLaunch } from './budget-launches.js';
+import { type Admission, type HoldReason, pausedMessage, type PausedHold, type Refusal, resumeCommand } from './factory-limits.js';
+import { budgetsEnforced, gatherDelegated, gatherLaunch } from './factory-limits-scopes.js';
+import { budgetDatabase, preflightRun, reserveRun } from './factory-limits-store.js';
+
+export { budgetsEnforced };
 
 /** A work launch refused by a budget. The message follows D-17. */
 export class BudgetPausedError extends Error {
@@ -109,96 +85,8 @@ export function isBudgetRefusal(err: unknown): err is BudgetPausedError | Budget
   return err instanceof BudgetPausedError || err instanceof BudgetLedgerUnavailableError;
 }
 
-interface Gathered {
-  scopes: LaunchScope[];
-  attempt: AttemptInput;
-  estimate: number;
-}
-
-function enforcementOn(): boolean {
-  return loadCloisterConfigSync().budgets?.enforce === true;
-}
-
-/** `prefix.field`, or just `prefix` when the whole budget (field `budget`) was unreadable. */
-function fieldPath(prefix: string, field: string): string {
-  return field === 'budget' ? prefix : `${prefix}.${field}`;
-}
-
-/** The run budget pinned by PAN-6516, or the field that made it unreadable. */
-function runLimits(planDoc: XBriefDocument | null): BudgetParse<ScopeLimits> {
-  if (!planDoc) return { ok: true, limits: {} };
-  const pin = readWorkflowPin(planDoc);
-  if (pin.status === 'none') return { ok: true, limits: {} };
-  if (pin.status === 'invalid') return { ok: false, field: 'plan.metadata.workflow' };
-  const resolved: unknown = pin.pin.resolved;
-  if (resolved === undefined) return { ok: true, limits: {} };
-  if (typeof resolved !== 'object' || resolved === null || Array.isArray(resolved)) return { ok: false, field: 'plan.metadata.workflow.resolved' };
-  const budget = (resolved as { budget?: unknown }).budget;
-  if (budget === undefined) return { ok: true, limits: {} };
-  const parsed = parseRunBudget(budget);
-  return parsed.ok ? parsed : { ok: false, field: fieldPath('plan.metadata.workflow.resolved.budget', parsed.field) };
-}
-
-/** The period a project's budget block names, for its scope key even when the block is otherwise invalid. */
-export function projectBudgetPeriod(raw: unknown): BudgetPeriod {
-  const period = typeof raw === 'object' && raw !== null ? (raw as { period?: unknown }).period : undefined;
-  return period === 'week' || period === 'month' ? period : 'day';
-}
-
 function readPlan(input: PreflightInput): XBriefDocument | null {
   return input.planDoc !== undefined ? input.planDoc : readWorkspacePlanSync(input.workspace);
-}
-
-function gather(issueId: string, agentId: string, planDoc: XBriefDocument | null, model: string | null, now: number): Gathered {
-  const issue = issueId.toUpperCase();
-  const reserve = loadCloisterConfigSync().budgets?.reserve_usd ?? 0;
-  if (typeof reserve !== 'number' || !Number.isFinite(reserve) || reserve < 0) {
-    throw new Error('budgets.reserve_usd must be a number of at least 0');
-  }
-  const scopes: LaunchScope[] = [{ kind: 'run', key: runScopeKey(issue), limits: runLimits(planDoc), spend: { kind: 'issue', issueId: issue } }];
-
-  const resolved = resolveProjectFromIssueSync(issue);
-  const projectKey = resolved?.projectKey ?? '';
-  let bookId: string | undefined;
-  if (resolved) {
-    const project = getProjectSync(resolved.projectKey);
-    if (project?.budget !== undefined) {
-      const parsed = parseProjectBudget(project.budget);
-      const period = parsed.ok ? parsed.limits.period : projectBudgetPeriod(project.budget);
-      scopes.push({
-        kind: 'project',
-        key: projectScopeKey(resolved.projectKey, period, now),
-        limits: parsed.ok ? { ok: true, limits: parsed.limits } : { ok: false, field: fieldPath('budget', parsed.field) },
-        spend: {
-          kind: 'prefix',
-          prefix: getIssuePrefix(project) ?? extractPrefix(issue) ?? issue.split('-')[0]!,
-          counts: (id) => {
-            const home = homeOfSharedTicket(id);
-            return home === undefined || home?.projectKey === resolved.projectKey;
-          },
-        },
-        periodStart: periodStart(period, now),
-      });
-    }
-    const book = listBooks(getProjectPanPaths(resolved.projectPath).panDir)
-      .find((candidate: OrderBook) => candidate.status === 'running' && candidate.items.some((item) => item.issue.toUpperCase() === issue));
-    if (book) {
-      bookId = book.id;
-      const parsed = book.settings.budget === undefined ? { ok: true as const, limits: {} } : parseBookBudget(book.settings.budget);
-      scopes.push({
-        kind: 'book',
-        key: bookScopeKey(resolved.projectKey, book.id),
-        limits: parsed.ok ? parsed : { ok: false, field: fieldPath('settings.budget', parsed.field) },
-        spend: { kind: 'issues', issueIds: book.items.map((item) => item.issue.toUpperCase()) },
-      });
-    }
-  }
-
-  const attempt: AttemptInput = { runKey: runScopeKey(issue), issueId: issue, projectKey, agentId, model };
-  if (bookId !== undefined) attempt.bookId = bookId;
-  const planUid = planDoc?.plan?.uid;
-  if (typeof planUid === 'string') attempt.planUid = planUid;
-  return { scopes, attempt, estimate: reserve };
 }
 
 function decide<T extends Admission | GroupAdmission>(issueId: string, run: () => T): Exclude<T, Refusal> {
@@ -214,21 +102,21 @@ function decide<T extends Admission | GroupAdmission>(issueId: string, run: () =
 
 /** Checks every scope and reserves the attempt; throws `BudgetPausedError` on a refusal. */
 export function admitWorkLaunch(input: AdmitInput): Admission {
-  if (!enforcementOn()) return { status: 'allowed' };
+  if (!budgetsEnforced()) return { status: 'allowed' };
   return decide(input.issueId, () => {
     const now = Date.now();
-    const { scopes, attempt, estimate } = gather(input.issueId, input.agentId, readWorkspacePlanSync(input.workspace), input.model ?? null, now);
+    const { scopes, attempt, estimate } = gatherLaunch(input.issueId, input.agentId, readWorkspacePlanSync(input.workspace), input.model ?? null, now);
     return reserveRun(scopes, attempt, estimate, now);
   });
 }
 
 /** The same checks without reserving (the model is not known yet, so pricing is skipped); throws on a refusal. */
 export function preflightWorkLaunch(input: PreflightInput): Admission {
-  if (!enforcementOn()) return { status: 'allowed' };
+  if (!budgetsEnforced()) return { status: 'allowed' };
   return decide(input.issueId, () => {
     const now = Date.now();
     const agentId = input.agentId ?? `agent-${input.issueId.toLowerCase()}`;
-    const { scopes, attempt, estimate } = gather(input.issueId, agentId, readPlan(input), null, now);
+    const { scopes, attempt, estimate } = gatherLaunch(input.issueId, agentId, readPlan(input), null, now);
     return preflightRun(scopes, attempt, estimate, now);
   });
 }
@@ -242,14 +130,10 @@ export interface DelegatedGroupInput {
   members: readonly LaunchMember[];
 }
 
-function reserveGroup(input: DelegatedGroupInput, launching: boolean): GroupAdmission {
+async function reserveGroup(input: DelegatedGroupInput, launching: boolean): Promise<GroupAdmission> {
   return decide(input.issueId, () => {
     const now = Date.now();
-    // The run budget is pinned in the issue workspace's plan, not in a worker's worktree.
-    const projectPath = resolveProjectFromIssueSync(input.issueId.toUpperCase())?.projectPath;
-    const workspace = projectPath === undefined ? '' : join(projectPath, 'workspaces', `feature-${input.issueId.toLowerCase()}`);
-    const planDoc = workspace === '' ? null : readWorkspacePlanSync(workspace);
-    const { scopes, attempt, estimate } = gather(input.issueId, input.members[0]?.agentId ?? '', planDoc, null, now);
+    const { scopes, attempt, estimate, workspace } = gatherDelegated(input.issueId, now);
     const { runKey, issueId, projectKey } = attempt;
     return reserveLaunchGroup(scopes, { ...input, runKey, issueId, projectKey, workspace, launching }, estimate, now);
   });
@@ -257,8 +141,24 @@ function reserveGroup(input: DelegatedGroupInput, launching: boolean): GroupAdmi
 
 /** Reserves every member before any of them starts, or throws `BudgetPausedError` and reserves none. */
 export async function admitDelegatedGroup(input: DelegatedGroupInput): Promise<GroupAdmission> {
-  if (!enforcementOn()) return { status: 'allowed' };
+  if (!budgetsEnforced()) return { status: 'allowed' };
   return reserveGroup(input, false);
+}
+
+/**
+ * After a launch that failed: settles the group's reservations whose agent is
+ * confirmed dead. One whose pane may exist stays reserved for the sweep. Never
+ * throws, so the launch error stays the one the caller sees.
+ */
+export async function releaseUnlaunched(groupId: string, probe: (agentId: string) => Promise<LivenessVerdict> = isAlive): Promise<void> {
+  if (!budgetsEnforced()) return;
+  try {
+    for (const row of openLaunchesOfGroup(groupId)) {
+      if (isConfirmedDead(await probe(row.agent_id))) settleLaunch(budgetDatabase(), row, 'launch-failed', Date.now());
+    }
+  } catch (err) {
+    console.warn(`[budgets] could not release the reservations of ${groupId}: ${err instanceof Error ? err.message : String(err)}`);
+  }
 }
 
 export interface AgentLaunchInput {
@@ -270,7 +170,7 @@ export interface AgentLaunchInput {
 
 /** The check of one agent that is about to start, whatever its role; throws on a refusal. */
 export async function admitAgentRelaunch({ state, issueId, model }: AgentLaunchInput): Promise<Admission | GroupAdmission> {
-  if (!enforcementOn()) return { status: 'allowed' };
+  if (!budgetsEnforced()) return { status: 'allowed' };
   if (isBudgetedWorkAgent(state)) return admitWorkLaunch({ issueId, agentId: state.id, workspace: state.workspace, model });
   const { role } = state;
   if (!isDelegatedRole(role)) return { status: 'allowed' };
@@ -297,42 +197,51 @@ export interface BudgetRefusalBody {
   hint: string;
 }
 
+export interface BudgetRefusalResponse { status: 409 | 503; body: BudgetRefusalBody }
+
+/** The HTTP answer for a launch that a budget refused; `null` for any other error. */
+export function budgetRefusalResponse(err: BudgetPausedError | BudgetLedgerUnavailableError): BudgetRefusalResponse;
+export function budgetRefusalResponse(err: unknown): BudgetRefusalResponse | null;
+export function budgetRefusalResponse(err: unknown): BudgetRefusalResponse | null {
+  if (err instanceof BudgetPausedError) {
+    return {
+      status: 409,
+      body: {
+        success: false,
+        code: 'budget-paused',
+        budgetPaused: true,
+        holdIds: err.holdIds,
+        reasons: err.reasons,
+        error: err.message,
+        hint: `An operator resumes it from Needs you, or with: ${err.holds[0] ? resumeCommand(err.holds[0]) : 'pan cost resume <holdId> --reason "<why>"'}`,
+      },
+    };
+  }
+  if (!(err instanceof BudgetLedgerUnavailableError)) return null;
+  return {
+    status: 503,
+    body: {
+      success: false,
+      code: 'budget-ledger-unavailable',
+      budgetPaused: false,
+      holdIds: [],
+      reasons: [],
+      error: err.message,
+      hint: 'Check ~/.overdeck/cloister.toml [budgets], projects.yaml and the order books, then start the issue again.',
+    },
+  };
+}
+
 /**
  * D-10: the start route's preflight. `null` admits; a pause is HTTP 409 with
  * `code: 'budget-paused'` (never 403, which unattended callers read as
  * unauthorized); an unavailable ledger is 503. Never throws.
  */
-export function budgetPreflightResponse(input: PreflightInput): { status: 409 | 503; body: BudgetRefusalBody } | null {
+export function budgetPreflightResponse(input: PreflightInput): BudgetRefusalResponse | null {
   try {
     preflightWorkLaunch(input);
     return null;
   } catch (err) {
-    if (err instanceof BudgetPausedError) {
-      return {
-        status: 409,
-        body: {
-          success: false,
-          code: 'budget-paused',
-          budgetPaused: true,
-          holdIds: err.holdIds,
-          reasons: err.reasons,
-          error: err.message,
-          hint: `An operator resumes it from Needs you, or with: pan cost resume ${err.holdIds[0] ?? '<holdId>'} --reason "<why>"`,
-        },
-      };
-    }
-    const message = err instanceof Error ? err.message : String(err);
-    return {
-      status: 503,
-      body: {
-        success: false,
-        code: 'budget-ledger-unavailable',
-        budgetPaused: false,
-        holdIds: [],
-        reasons: [],
-        error: message,
-        hint: 'Check ~/.overdeck/cloister.toml [budgets], projects.yaml and the order books, then start the issue again.',
-      },
-    };
+    return budgetRefusalResponse(isBudgetRefusal(err) ? err : new BudgetLedgerUnavailableError(input.issueId.toUpperCase(), err));
   }
 }

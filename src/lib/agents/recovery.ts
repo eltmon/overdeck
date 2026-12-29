@@ -67,7 +67,7 @@ import {
 } from './spawn-prep.js';
 import { prepareSupervisorForRelaunch, buildResumeContinueMessage } from './supervisor-channels.js';
 import { stopAgent } from './termination.js';
-import { admitWorkLaunch, isBudgetedWorkAgent, isBudgetRefusal } from '../cloister/factory-limits-gate.js';
+import { admitAgentRelaunch, isBudgetRefusal } from '../cloister/factory-limits-gate.js';
 import { createFreshSessionIdentity } from '../session-history.js';
 import { kimiHomeDefault } from '../runtimes/storage/kimi-code.js';
 import { adoptedRelaunchRefusal } from '../workspace-manager/issue-members.js';
@@ -293,14 +293,12 @@ export async function restartAgent(
     return { success: false, error: geminiRefusal };
   }
   // PAN-6517: checked before the restart warning and the stop, so a refusal leaves the running agent alone.
-  if (isBudgetedWorkAgent(agentState)) {
-    try {
-      admitWorkLaunch({ issueId: agentState.issueId || normalizedId.replace(/^agent-/, '').toUpperCase(), agentId: normalizedId, workspace: agentState.workspace, model: effectiveModel });
-    } catch (error) {
-      if (!isBudgetRefusal(error)) throw error;
-      logLifecycle(normalizedId, `restartAgent BLOCKED: ${error.message}`);
-      return { success: false, error: error.message };
-    }
+  try {
+    await admitAgentRelaunch({ state: { ...agentState, id: normalizedId }, issueId: agentState.issueId || normalizedId.replace(/^agent-/, '').toUpperCase(), model: effectiveModel });
+  } catch (error) {
+    if (!isBudgetRefusal(error)) throw error;
+    logLifecycle(normalizedId, `restartAgent BLOCKED: ${error.message}`);
+    return { success: false, error: error.message };
   }
   const effectiveHarness = await resolveRestartHarness({
     explicit: newHarness ?? agentState.harness,
@@ -587,9 +585,7 @@ export async function recoverAgent(
     return { action: 'already-running', state };
   }
   // PAN-6517: a refusal throws BudgetPausedError before the pane is closed or relaunched.
-  if (isBudgetedWorkAgent({ ...state, role: recoveryRole })) {
-    admitWorkLaunch({ issueId: state.issueId || normalizedId.replace(/^agent-/, '').toUpperCase(), agentId: normalizedId, workspace: state.workspace, model: state.model });
-  }
+  await admitAgentRelaunch({ state: { ...state, id: normalizedId, role: recoveryRole }, issueId: state.issueId || normalizedId.replace(/^agent-/, '').toUpperCase(), model: state.model });
   // PAN-7431: like the budget refusal, thrown before the pane is closed or the recovery is counted.
   const geminiRefusal = geminiRelaunchRefusal(state.issueId || normalizedId.replace(/^agent-/, '').toUpperCase(), normalizeHarness(state.harness ?? null) ?? undefined, state.model);
   if (geminiRefusal) {

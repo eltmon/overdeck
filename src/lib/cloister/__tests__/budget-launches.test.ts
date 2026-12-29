@@ -3,6 +3,12 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { type BudgetFixture, budgetFixture, type FixtureOptions } from './factory-limits-fixture.js';
 
+// Every agent counts as alive, so the sweep before an admission settles nothing here (budget-reconcile.test.ts).
+vi.mock('../../agents/liveness.js', async (importOriginal) => ({
+  ...await importOriginal<typeof import('../../agents/liveness.js')>(),
+  isAlive: vi.fn(async () => ({ alive: true, paneAlive: true })),
+}));
+
 const T0 = Date.parse('2026-12-14T12:00:00.000Z');
 const MINUTE = 60_000;
 const model = 'claude-opus-5-5';
@@ -161,6 +167,17 @@ describe('delegated launches', () => {
     vi.setSystemTime(T0 + 31 * MINUTE);
     expect((await refusal(worker(fx, 'agent-demo-1-worker-2'), fx)).message)
       .toMatch(/it is paused by its run budget \(31 of 30 minutes used\)\. Nothing was started\. .* pan cost resume h\w+ --add-minutes 2 --reason/);
+  });
+
+  it('gives back the reservation of a failed launch only when its agent is confirmed dead', async () => {
+    const fx = await fixture({ projectBudget: { period: 'day', max_usd: 10 } });
+    await review(fx, 'run-1', REVIEWERS.slice(0, 3));
+    const verdicts = { [REVIEWERS[0]!]: { alive: true, paneAlive: true }, [REVIEWERS[1]!]: { alive: false, reason: 'runtime-indeterminate' } } as const;
+    const probe = async (id: string) => verdicts[id] ?? { alive: false as const, reason: 'no-session' as const };
+    await fx.gate.releaseUnlaunched('run-1', probe);
+    await fx.gate.releaseUnlaunched('run-1', probe);
+    expect(launches(fx).map((row) => (row as { status: string }).status)).toEqual(['open', 'open', 'settled']);
+    expect(fx.count('budget_launches', "settle_reason = 'launch-failed'")).toBe(1);
   });
 
   it('checks no slot, strike or plan agent', async () => {

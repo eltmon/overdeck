@@ -45,6 +45,7 @@ import { latestWorkerReport, type WorkerReport, type WorkerReportStatus } from '
 import { WAIT_STARTUP_GRACE_MS, waitForWorkerReport, type WaitOptions, type WaitOutcome } from '../../../lib/agents/worker/wait.js';
 import { type StartWorkerOptions, startWorker } from '../../../lib/agents/worker/start.js';
 import { waitForAnyWorker } from '../../../lib/agents/worker/wait-any.js';
+import { budgetRefusalResponse } from '../../../lib/cloister/factory-limits-gate.js';
 
 import { channelOfRequest } from '../channel-peer.js';
 import { jsonResponse } from '../http-helpers.js';
@@ -118,6 +119,8 @@ async function startChromeHelper(body: Record<string, unknown>, parentId: string
     const { id } = await (deps.startChromeHelper ?? startWorker)({ ...parsed.value, parentId, chrome: true });
     return { status: 200, body: { workerId: id, remote: false, reason: null, next: { tool: 'task_wait', arguments: { workerId: id } } } };
   } catch (error) {
+    const refusal = budgetRefusalResponse(error);
+    if (refusal) return { status: refusal.status, body: { ...refusal.body } };
     return { status: 400, body: { error: error instanceof Error ? error.message : String(error) } };
   }
 }

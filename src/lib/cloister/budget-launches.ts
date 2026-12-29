@@ -109,6 +109,16 @@ export function settleLaunch(db: SqliteDatabase, row: LaunchRow, reason: string,
     .run(now, spent, reason, row.id).changes > 0;
 }
 
+/** Every open reservation, oldest first. */
+export function openLaunches(db: SqliteDatabase = budgetDatabase()): LaunchRow[] {
+  return budgetDatabase(db).prepare("SELECT * FROM budget_launches WHERE status = 'open' ORDER BY reserved_at, id").all() as LaunchRow[];
+}
+
+/** The open reservations of one launch group. */
+export function openLaunchesOfGroup(groupId: string, db: SqliteDatabase = budgetDatabase()): LaunchRow[] {
+  return budgetDatabase(db).prepare("SELECT * FROM budget_launches WHERE group_id = ? AND status = 'open'").all(groupId) as LaunchRow[];
+}
+
 /** Reserves every member of the group, or records the holds and reserves none. */
 export function reserveLaunchGroup(scopes: readonly LaunchScope[], group: LaunchGroup, estimate: number, now: number, deps: StoreDeps = {}): GroupAdmission {
   const db = budgetDatabase(deps.db);

@@ -1,5 +1,5 @@
 /**
- * PAN-6517: every work-agent launch site checks the hard budget before it
+ * PAN-6517, PAN-7866: every launch site asks the hard budget before it
  * writes a launcher, a pane or agent state, and a refusal never stops a
  * running agent. The budget gate itself is mocked here; its behaviour is
  * tested in cloister/__tests__/factory-limits-gate.test.ts. The relaunch
@@ -16,7 +16,9 @@ import { BudgetPausedError } from '../../cloister/factory-limits-gate.js';
 import { fakeTerminalBackend, type FakeTerminalBackend } from '../../../../tests/helpers/fake-terminal-backend.js';
 
 const mocks = vi.hoisted(() => ({
-  admitWorkLaunch: vi.fn(),
+  admitAgentRelaunch: vi.fn(),
+  realAdmit: async (): Promise<unknown> => undefined,
+  prepareWorkspaceForAgentSpawn: vi.fn(async () => undefined),
   launchAgentPane: vi.fn(),
   agentPaneExists: vi.fn(async () => false),
   stopAfterGate: vi.fn(() => { throw new Error('stopped after the budget gate'); }),
@@ -27,7 +29,8 @@ const mocks = vi.hoisted(() => ({
 
 vi.mock('../../cloister/factory-limits-gate.js', async (importOriginal) => {
   const actual = await importOriginal<typeof import('../../cloister/factory-limits-gate.js')>();
-  return { ...actual, admitWorkLaunch: mocks.admitWorkLaunch };
+  mocks.realAdmit = actual.admitAgentRelaunch as () => Promise<unknown>;
+  return { ...actual, admitAgentRelaunch: mocks.admitAgentRelaunch };
 });
 
 vi.mock('../../terminal-backends/launch.js', async (importOriginal) => {
@@ -61,7 +64,7 @@ vi.mock('../spawn-prep.js', async (importOriginal) => {
   return {
     ...actual,
     assertWorkspaceStackHealthyForSpawn: mocks.assertWorkspaceStackHealthyForSpawn,
-    prepareWorkspaceForAgentSpawn: vi.fn(async () => undefined),
+    prepareWorkspaceForAgentSpawn: mocks.prepareWorkspaceForAgentSpawn,
     resolveSingleWorkTierSpawnParams: vi.fn(() => ({})),
     // The first call after the spawn's budget gate: reaching it proves the gate let the launch through.
     logTierFitnessAtSpawn: mocks.stopAfterGate,
@@ -95,7 +98,7 @@ vi.mock('../../harness-resolve.js', () => ({ resolveHarness: vi.fn(async () => '
 vi.mock('../termination.js', () => ({ stopAgent: mocks.stopAgent }));
 vi.mock('../pending-decision-gate.js', () => ({ detectPendingOperatorDecision: vi.fn(async () => null) }));
 
-import { spawnAgent } from '../spawn.js';
+import { spawnAgent, spawnRun } from '../spawn.js';
 import { resumeAgent } from '../resume.js';
 import { recoverAgent, restartAgent } from '../recovery.js';
 import { registerTerminalBackend } from '../../terminal-backends/registry.js';
@@ -117,7 +120,7 @@ let prevOverdeckHome: string | undefined;
 
 beforeEach(() => {
   vi.clearAllMocks();
-  mocks.admitWorkLaunch.mockReset();
+  mocks.admitAgentRelaunch.mockReset();
   mocks.isAlive.mockResolvedValue({ alive: false, reason: 'no-pane' });
   herdr = fakeTerminalBackend('herdr');
   registerTerminalBackend(herdr);
@@ -139,7 +142,7 @@ afterEach(() => {
 });
 
 /** A claude-code agent with a saved session and transcript, in the given status and role. */
-function writeAgent(agentId: string, status: 'stopped' | 'running', role: 'work' | 'review' = 'work'): void {
+function writeAgent(agentId: string, status: 'stopped' | 'running', role: 'work' | 'review' | 'worker' = 'work'): void {
   const sessionId = `${agentId}-session`;
   const transcriptPath = sessionFilePath(workspace, sessionId);
   mkdirSync(dirname(transcriptPath), { recursive: true });
@@ -156,35 +159,52 @@ describe('spawnClaimedAgent', () => {
   const base = { issueId: 'PAN-1', workspace: '/nonexistent/workspaces/feature-pan-1', prompt: 'go', startedBy: 'operator:cli:pan-start' } as const;
 
   it('rejects a refused work launch before any pane is launched', async () => {
-    mocks.admitWorkLaunch.mockImplementation(() => { throw paused(); });
+    mocks.admitAgentRelaunch.mockImplementation(() => { throw paused(); });
     await expect(spawnAgent({ ...base })).rejects.toBeInstanceOf(BudgetPausedError);
-    expect(mocks.admitWorkLaunch).toHaveBeenCalledWith({ issueId: 'PAN-1', agentId: 'agent-pan-1', workspace: base.workspace, model: 'claude-opus-5-5' });
+    expect(mocks.admitAgentRelaunch).toHaveBeenCalledWith({ issueId: 'PAN-1', model: 'claude-opus-5-5', state: expect.objectContaining({ id: 'agent-pan-1', role: 'work', workspace: base.workspace }) });
     expect(mocks.stopAfterGate).not.toHaveBeenCalled();
     expect(mocks.launchAgentPane).not.toHaveBeenCalled();
   });
 
   it('passes an admitted work launch on to the rest of the spawn', async () => {
-    mocks.admitWorkLaunch.mockReturnValue({ status: 'reserved', attemptId: 'run:PAN-1#1' });
+    mocks.admitAgentRelaunch.mockReturnValue({ status: 'reserved', attemptId: 'run:PAN-1#1' });
     await expect(spawnAgent({ ...base })).rejects.toThrow('stopped after the budget gate');
-    expect(mocks.admitWorkLaunch).toHaveBeenCalledTimes(1);
+    expect(mocks.admitAgentRelaunch).toHaveBeenCalledTimes(1);
   });
 
-  it('never checks a slot spawn or a strike agent', async () => {
+  it('names a slot spawn and a strike agent to the gate, which checks neither', async () => {
+    mocks.admitAgentRelaunch.mockImplementation(mocks.realAdmit);
     await expect(spawnAgent({ ...base, slotItemId: 'item-1', agentId: 'agent-pan-1-item-1' })).rejects.toThrow('stopped after the budget gate');
     await expect(spawnAgent({ ...base, role: 'strike' })).rejects.toThrow('stopped after the budget gate');
-    expect(mocks.admitWorkLaunch).not.toHaveBeenCalled();
+    expect(mocks.admitAgentRelaunch.mock.calls.map(([input]) => input.state)).toEqual([
+      expect.objectContaining({ role: 'work', slotItemId: 'item-1' }),
+      expect.objectContaining({ role: 'strike' }),
+    ]);
+  });
+});
+
+describe('spawnRun', () => {
+  it.each([
+    ['test', {}], ['ship', {}], ['knowledge', {}], ['worker', { agentId: 'agent-pan-1-worker-1' }],
+    ['review', { reviewRunId: 'run-1' }], ['review', { agentId: 'agent-pan-1-tier-supervisor' }],
+  ] as const)('refuses a %s run before the workspace is prepared or a pane opens', async (role, options) => {
+    mocks.admitAgentRelaunch.mockImplementation(() => { throw paused(); });
+    await expect(spawnRun('PAN-1', role, { workspace, prompt: 'go', startedBy: 'test', ...options })).rejects.toBeInstanceOf(BudgetPausedError);
+    expect(mocks.admitAgentRelaunch).toHaveBeenCalledWith(expect.objectContaining({ issueId: 'PAN-1', model: 'claude-opus-5-5', state: expect.objectContaining({ role, ...('reviewRunId' in options ? options : {}) }) }));
+    expect(mocks.prepareWorkspaceForAgentSpawn).not.toHaveBeenCalled();
+    expect(mocks.launchAgentPane).not.toHaveBeenCalled();
   });
 });
 
 describe('resumeAgent', () => {
   it('returns the budget refusal before the launcher write and leaves the agent stopped', async () => {
-    mocks.admitWorkLaunch.mockImplementation(() => { throw paused(); });
+    mocks.admitAgentRelaunch.mockImplementation(() => { throw paused(); });
     writeAgent('agent-pan-1', 'stopped');
 
     const result = await resumeAgent('agent-pan-1');
 
     expect(result).toEqual({ success: false, error: paused().message });
-    expect(mocks.admitWorkLaunch).toHaveBeenCalledWith({ issueId: 'PAN-1', agentId: 'agent-pan-1', workspace, model: 'claude-sonnet-5' });
+    expect(mocks.admitAgentRelaunch).toHaveBeenCalledWith({ issueId: 'PAN-1', model: 'claude-sonnet-5', state: expect.objectContaining({ id: 'agent-pan-1', role: 'work', workspace }) });
     expect(existsSync(join(getAgentDir('agent-pan-1'), 'launcher.sh'))).toBe(false);
     expect(mocks.launchAgentPane).not.toHaveBeenCalled();
     expect(herdr.starts).toHaveLength(0);
@@ -192,21 +212,25 @@ describe('resumeAgent', () => {
     expect(getAgentState('agent-pan-1')?.consecutiveFailures ?? 0).toBe(0);
   });
 
-  it('never checks a review agent', async () => {
+  it('refuses a review agent\'s resume when the budget is short', async () => {
+    mocks.admitAgentRelaunch.mockImplementation(() => { throw paused(); });
     writeAgent('agent-pan-1-review', 'stopped', 'review');
-    await resumeAgent('agent-pan-1-review').catch(() => undefined);
-    expect(mocks.admitWorkLaunch).not.toHaveBeenCalled();
+    expect(await resumeAgent('agent-pan-1-review')).toEqual({ success: false, error: paused().message });
+    expect(mocks.admitAgentRelaunch).toHaveBeenCalledWith(expect.objectContaining({ state: expect.objectContaining({ id: 'agent-pan-1-review', role: 'review' }) }));
+    expect(mocks.launchAgentPane).not.toHaveBeenCalled();
   });
 });
 
+const RELAUNCHED = [['agent-pan-1', 'work'], ['agent-pan-1-worker-1', 'worker'], ['agent-pan-1-review', 'review']] as const;
+
 describe('restartAgent', () => {
-  it('returns the refusal and never stops the running agent', async () => {
-    mocks.admitWorkLaunch.mockImplementation(() => { throw paused(); });
-    writeAgent('agent-pan-1', 'running');
+  it.each(RELAUNCHED)('returns the refusal and never stops the running %s', async (id, role) => {
+    mocks.admitAgentRelaunch.mockImplementation(() => { throw paused(); });
+    writeAgent(id, 'running', role);
     const stop = vi.fn(async () => undefined);
     const warn = vi.fn(async () => undefined);
 
-    const result = await restartAgent('agent-pan-1', { graceful: true }, {
+    const result = await restartAgent(id, { graceful: true }, {
       stopAgent: stop, sendGracefulRestartWarning: warn, sessionExists: async () => true,
     });
 
@@ -218,11 +242,11 @@ describe('restartAgent', () => {
 });
 
 describe('recoverAgent', () => {
-  it('throws the refusal before the pane is closed or relaunched', async () => {
-    mocks.admitWorkLaunch.mockImplementation(() => { throw paused(); });
-    writeAgent('agent-pan-1', 'running');
+  it.each(RELAUNCHED)('throws the refusal before the pane of %s is closed or relaunched', async (id, role) => {
+    mocks.admitAgentRelaunch.mockImplementation(() => { throw paused(); });
+    writeAgent(id, 'running', role);
 
-    await expect(recoverAgent('agent-pan-1')).rejects.toBeInstanceOf(BudgetPausedError);
+    await expect(recoverAgent(id)).rejects.toBeInstanceOf(BudgetPausedError);
     expect(mocks.launchAgentPane).not.toHaveBeenCalled();
     expect(herdr.closes).toHaveLength(0);
     expect(herdr.starts).toHaveLength(0);
