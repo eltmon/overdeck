@@ -25,8 +25,10 @@
  *
  * The files of a message (PAN-7891) are loaded as soon as its entry is stored, and nobody waits for that: the
  * intake takes one event at a time. Until they are there the entry cannot be approved, because the owner approves
- * the bytes that the card shows. A yes sends them only with `withFiles`, which an older page does not know. What
- * ends an entry deletes them; after a yes, whoever delivers the message does.
+ * the bytes that the card shows. A yes sends them with `withFiles`, which an older page does not know. So a yes
+ * without it is refused once with a text that such a page shows (PAN-7966), and a second one from the same sign-in
+ * within 10 minutes sends the text alone. What ends an entry deletes the files; after a yes, whoever delivers the
+ * message does.
  *
  * The gate remembers which tracker comment a message came from, also of one it refused for lack of room
  * (PAN-7937), so the prompts can hold back what the owner did not approve (`foreign-comments.ts`).
@@ -70,13 +72,14 @@ import {
   reopenInterruptedForeignMessages,
   repeatForeignMessage,
   replaceForeignMessageText,
+  setForeignMessageFiles,
   setForeignMessageSetting,
 } from '../../../lib/overdeck/foreign-message-records.js';
 import { noteOperatorAnswer } from '../../../lib/push/operator-answers.js';
-import { isPersonCredential } from '../person-credential.js';
+import { credentialKey, isPersonCredential } from '../person-credential.js';
 import type { DashboardCredential } from '../routes/dashboard-auth.js';
 import { describeTarget, othersCanWrite } from './approval-gate-facts.js';
-import { type ChatFileLoader, chatFiles, type ChatFiles, type ChatFileSet } from './chat-files.js';
+import { allLeft, type ChatFileLoader, chatFiles, type ChatFiles, type ChatFileSet } from './chat-files.js';
 
 export const WAITING_PER_WRITER = 5;
 export const WAITING_MAX = 200;
@@ -85,6 +88,8 @@ export const KEPT_AFTER_END_MS = 30 * 24 * 3_600_000;
 export const DECIDED_SHOWN = 20;
 /** Longer than any delivery takes. */
 export const DELIVERY_OVERDUE_MS = 3 * 60_000;
+/** How long after a refused yes a second one sends the text without the files. */
+export const TEXT_ONLY_YES_MS = 10 * 60_000;
 
 const NOTICE_SEEN = 'notice_seen';
 const answerFirstKey = (door: string, placeKey: string): string => `answer_first:${door}:${placeKey}`;
@@ -226,6 +231,14 @@ const FILES_LOADING = refuse(409, 'files-loading', 'Overdeck still loads the fil
 const NOTHING_TO_SEND = refuse(409, 'nothing-to-send', 'The message has no words, and none of its files can be passed on. Add a text, or decline it.');
 const NO_FILE = refuse(404, 'unknown-file', 'There is no such file. The files of a message are deleted when it was decided.');
 
+/** The yes of a page that cannot show the files. `count` is the number that its card names. */
+function filesNotShown(count: number, hasText: boolean): GateResult {
+  const [files, them] = count === 1 ? ['1 file', 'it'] : [`${count} files`, 'them'];
+  const what = hasText ? files : `${files} and no text`;
+  const error = `This message has ${what}, and this page is too old to pass ${them} on. Reload the page or update the app.`;
+  return refuse(409, 'files-not-shown', hasText ? `${error} To send only the text, approve again.` : error);
+}
+
 const messageOf = (error: unknown): string => (error instanceof Error ? error.message : String(error));
 
 export function makeApprovalGate(deps: ApprovalGateDeps) {
@@ -236,6 +249,8 @@ export function makeApprovalGate(deps: ApprovalGateDeps) {
   const posts = new Set<Promise<void>>();
   /** By entry id. */
   const loading = new Map<string, Promise<void>>();
+  /** By entry id: the last yes that was refused because it named no files. A restart forgets it, so it is refused again. */
+  const refusedYes = new Map<string, { readonly mark: string; readonly at: number }>();
 
   const changed = (): void => {
     for (const listener of listeners) listener();
@@ -429,6 +444,10 @@ export function makeApprovalGate(deps: ApprovalGateDeps) {
       endedAt: new Date(record.endedAtMs ?? record.arrivedAtMs).toISOString(),
       editedText: record.editedText,
       reason: record.reason,
+      // A try that failed, or that started nothing, passed nothing on.
+      ...(record.status !== 'sent' || record.reason !== null || record.passedOn === null ? {} : {
+        files: { passedOn: record.passedOn.kept, left: record.passedOn.left.map(({ name, why }) => ({ name, why: chatFileWhyText(why) })) },
+      }),
     };
   }
 
@@ -500,7 +519,19 @@ export function makeApprovalGate(deps: ApprovalGateDeps) {
     }
 
     const editedText = text === undefined || text === record.text ? null : text as string;
-    if (withFiles && files !== null && deps.files.view(files.key)?.kept.length === 0 && (editedText ?? record.text).trim() === '') return NOTHING_TO_SEND;
+    const loaded = files === null ? null : deps.files.view(files.key)?.kept.length;
+    const hasText = (editedText ?? record.text).trim() !== '';
+    if (withFiles && loaded === 0 && !hasText) return NOTHING_TO_SEND;
+    // Last of the checks, so a yes that fails for another reason does not count as the first one.
+    if (!withFiles && loaded) {
+      const mark = `${record.revision}:${credentialKey(credential)}`;
+      const before = refusedYes.get(id);
+      if (!hasText || before?.mark !== mark || deps.now() - before.at > TEXT_ONLY_YES_MS) {
+        refusedYes.set(id, { mark, at: deps.now() });
+        log(id, 'files_not_shown');
+        return filesNotShown(record.context.files, hasText);
+      }
+    }
     const holds = door.postAnswer !== undefined && (answerFirst ?? record.answerFirst);
     if (!claimForeignMessage(id, record.revision, { editedText, answerFirst: holds, nowMs: deps.now() })) return DECIDED;
     sending.add(id);
@@ -548,6 +579,12 @@ export function makeApprovalGate(deps: ApprovalGateDeps) {
     }
 
     if (door.postAnswer !== undefined) setForeignMessageSetting(answerFirstKey(record.door, record.placeKey), as.holds ? '1' : '0');
+    const files = filesOf(record);
+    if (files !== null) {
+      // Before the delivery, which can end before `sent` runs and writes what it knows better.
+      const set = (as.withFiles ? deps.files.view(files.key) : null) ?? allLeft(files.refs, as.withFiles ? 'not_loaded' : 'not_approved');
+      setForeignMessageFiles(id, { kept: set.kept.map(({ name }) => name), left: set.left.map(({ name, why }) => ({ name, why })) });
+    }
     const result = await door.run(
       payload,
       { text: as.text, target: record.target, projectKey: as.projectKey, writer: { id: record.writerId, name: record.writerName }, context: record.context, withFiles: as.withFiles },
@@ -611,6 +648,7 @@ export function makeApprovalGate(deps: ApprovalGateDeps) {
     reopenCutOff();
     keepMissingComments();
     const nowMs = deps.now();
+    for (const [id, { at }] of refusedYes) if (nowMs - at > TEXT_ONLY_YES_MS) refusedYes.delete(id);
     let any = deleteForeignMessagesEndedBefore(nowMs - KEPT_AFTER_END_MS) > 0;
     for (const record of listForeignMessagesWaitingSince(nowMs - EXPIRES_AFTER_MS)) {
       if (!endForeignMessage(record.id, record.revision, 'waiting', { status: 'expired', nowMs })) continue;

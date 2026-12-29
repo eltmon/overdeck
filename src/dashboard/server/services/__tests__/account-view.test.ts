@@ -20,6 +20,8 @@ const ACCOUNT: AccountRecord = {
   signedInAt: '2026-11-04T00:00:00.000Z',
 };
 
+const ENVIRONMENT_ID = '11111111-2222-4333-8444-555555555555';
+
 function me(plan: 'free' | 'tester'): MeResult {
   const value: Me = {
     userId: 'u1',
@@ -41,6 +43,7 @@ function harness(over: Partial<AccountViewDeps> = {}) {
     getMe,
     directoryPlan: () => null,
     directoryRelay: () => null,
+    environmentId: async () => ENVIRONMENT_ID,
     now: () => now,
     ...over,
   };
@@ -57,6 +60,18 @@ function harness(over: Partial<AccountViewDeps> = {}) {
 }
 
 describe('AccountViewService (PAN-4960 WI-4)', () => {
+  it('adds this machine to the manage link only for a browser on this machine', async () => {
+    const view = (canSignIn: boolean, over: Partial<AccountViewDeps> = {}) => harness(over).service.view({ canSignIn, signIn: IDLE });
+    expect((await view(true)).manageUrl).toBe(`https://account.overdeck.ai/account?machine=${ENVIRONMENT_ID}`);
+    expect((await view(false)).manageUrl).toBe('https://account.overdeck.ai/account');
+    const unreadable = await view(true, {
+      environmentId: async () => {
+        throw new Error('environment.json is corrupt');
+      },
+    });
+    expect(unreadable.manageUrl).toBe('https://account.overdeck.ai/account');
+  });
+
   it('reports a signed-out machine with no manage link and no plan', async () => {
     const h = harness();
     h.setAccount(null);
