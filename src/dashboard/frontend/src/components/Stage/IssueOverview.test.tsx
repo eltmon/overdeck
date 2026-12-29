@@ -159,4 +159,16 @@ describe('IssueOverview', () => {
     })
     expect(openOrFocusAgentPane).toHaveBeenCalledWith('conv-789', 'Agent')
   })
+
+  it('shows nothing of a launch on one issue when the same pane shows another (PAN-7978)', async () => {
+    const onCreateConversation = vi.fn().mockResolvedValue({ error: 'Unknown project: overdeck' })
+    const overview = (issueId: string) => <IssueOverview issueId={issueId} title={issueId} onCreateConversation={onCreateConversation} api={api()} />
+    const { rerender } = render(overview('PAN-1'))
+    fireEvent.change(screen.getByRole('textbox'), { target: { value: 'For the first issue' } })
+    fireEvent.keyDown(screen.getByRole('textbox'), { key: 'Enter' })
+    expect(await screen.findByRole('alert')).toHaveTextContent('Unknown project: overdeck')
+    rerender(overview('PAN-2'))
+    expect(screen.queryByRole('alert')).toBeNull()
+    expect(screen.getByRole('textbox')).toHaveValue('')
+  })
 })

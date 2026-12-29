@@ -17,6 +17,7 @@ import { navigateToDecisionSubject } from '../../lib/navigateToDecision';
 import type { Issue } from '../../types';
 import type { AgentSnapshot } from '@overdeck/contracts';
 import { useOpenClaim } from '../../lib/openProjects';
+import { useComposerDrafts } from '../../lib/simple/composerDrafts';
 import { deriveSimpleIssue } from '../../lib/simple/derive';
 import { getHelpUrl } from '../../lib/simple/helpUrl';
 import { SIMPLE_STRINGS } from '../../lib/simple/strings';
@@ -43,7 +44,8 @@ export function SimpleIssuePage({ issueId }: { issueId: string }) {
   const actions = useSimpleActions();
   const mergeLabel = useBusyText(actions.merge.isPending, 'Merge to main');
   const composerRef = useRef<HTMLInputElement>(null);
-  const [composerText, setComposerText] = useState('');
+  const composerText = useComposerDrafts((s) => s.byIssue[issueId.toUpperCase()] ?? '');
+  const { setDraft, clearSent } = useComposerDrafts.getState();
   const [selectedAgentId, setSelectedAgentId] = useState<string | null>(null);
 
   const derivation = useMemo(() => {
@@ -93,12 +95,11 @@ export function SimpleIssuePage({ issueId }: { issueId: string }) {
   const sendComposer = () => {
     const text = composerText.trim();
     if (!text) return;
-    if (questionAgent) {
-      actions.answer.mutate({ agentId: questionAgent.id, text });
-    } else if (selectedAgent) {
-      actions.tell.mutate({ agentId: selectedAgent.id, message: text });
-    }
-    setComposerText('');
+    const sent = questionAgent
+      ? actions.answer.mutateAsync({ agentId: questionAgent.id, text })
+      : selectedAgent && actions.tell.mutateAsync({ agentId: selectedAgent.id, message: text });
+    // The text stays until it arrived. A failure is shown by the action itself.
+    sent?.then(() => clearSent(issueId, text), () => {});
   };
 
   const primary = () => {
@@ -174,6 +175,7 @@ export function SimpleIssuePage({ issueId }: { issueId: string }) {
 
         {richQuestion ? (
           <SimpleQuestionCard
+            key={questionAgent.pendingAskUserQuestion?.toolUseId}
             agent={questionAgent}
             sending={actions.answer.isPending}
             onSend={(text, onSuccess) => actions.answer.mutate({ agentId: questionAgent.id, text }, { onSuccess })}
@@ -220,8 +222,8 @@ export function SimpleIssuePage({ issueId }: { issueId: string }) {
                 <input
                   ref={composerRef}
                   value={composerText}
-                  onChange={(e) => setComposerText(e.target.value)}
-                  onKeyDown={(e) => { if (e.key === 'Enter') sendComposer(); }}
+                  onChange={(e) => setDraft(issueId, e.target.value)}
+                  onKeyDown={(e) => { if (e.key === 'Enter' && !busy) sendComposer(); }}
                   placeholder={questionAgent ? S.answerPlaceholder : S.composerPlaceholder}
                   className="flex-1 bg-transparent text-[13.5px] text-foreground outline-none"
                 />

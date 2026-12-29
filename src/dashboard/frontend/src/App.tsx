@@ -449,6 +449,7 @@ function DesktopApp() {
       // PAN-1234: /issues/:id must open the drawer even though the URL carries no
       // ?issue= query param. This runs after syncDrawerFromUrl so it wins.
       applyIssueRoute();
+      if (!getIssueIdFromPath()) useUiMode.getState().closeSimpleIssue(); // PAN-7978: Back from the simple issue page
     };
     window.addEventListener('popstate', onPopState);
     return () => window.removeEventListener('popstate', onPopState);
