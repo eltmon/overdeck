@@ -250,6 +250,7 @@ describe('CloisterStatusBar restart with current config (PAN-7972)', () => {
   });
 
   it('closes the restart dialog when every agent restarted', async () => {
+    toastError.mockClear();
     mockRestart([
       { id: 'agent-pan-1', status: 'restarted' },
       { id: 'agent-pan-2', status: 'restarted' },
@@ -259,6 +260,7 @@ describe('CloisterStatusBar restart with current config (PAN-7972)', () => {
     await restartBoth();
 
     await waitFor(() => expect(screen.queryByRole('dialog', dialogName)).not.toBeInTheDocument());
+    expect(toastError).not.toHaveBeenCalled();
   });
 
   /** Like mockRestart, but the restart POST answers only when the test says so. */
@@ -323,6 +325,31 @@ describe('CloisterStatusBar restart with current config (PAN-7972)', () => {
 
     expect(await screen.findByText('Restart failed: Internal Server Error')).toBeInTheDocument();
     expect(screen.getByRole('dialog', dialogName)).toBeInTheDocument();
+  });
+
+  // The status bar lives in the top-bar health menu, which unmounts it when the menu closes.
+  it('toasts the agents not restarted when the health menu closed while the batch ran', async () => {
+    toastError.mockClear();
+    const restart = holdRestart();
+    const view = renderStatusBar();
+    await restartBothAndClose();
+    view.unmount();
+
+    await restart.answer(failedBatch());
+
+    await waitFor(() => expect(toastError).toHaveBeenCalledWith('Not restarted: agent-pan-1'));
+  });
+
+  it('toasts a failed request when the health menu closed while the batch ran', async () => {
+    toastError.mockClear();
+    const restart = holdRestart();
+    const view = renderStatusBar();
+    await restartBothAndClose();
+    view.unmount();
+
+    await restart.answer(new Response('boom', { status: 500, statusText: 'Internal Server Error' }));
+
+    await waitFor(() => expect(toastError).toHaveBeenCalledWith('Restart failed: Internal Server Error'));
   });
 
   it('shows no old failure when the dialog opens again', async () => {

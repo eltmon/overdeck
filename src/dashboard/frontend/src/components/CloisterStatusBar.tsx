@@ -8,6 +8,7 @@ import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { Bell, BellOff, AlertTriangle, StopCircle, Settings, Zap, RefreshCw } from 'lucide-react';
 import { useState, useRef, useEffect, useCallback } from 'react';
 import { createPortal } from 'react-dom';
+import { toast } from 'sonner';
 import { useDashboardStore, selectAgents } from '../lib/store';
 import { EMERGENCY_STOP_HOTKEY_LABEL, runEmergencyStop } from './EmergencyStopOverlay';
 import { fetchWithTimeout } from '../lib/apiFetch';
@@ -187,10 +188,16 @@ export function CloisterStatusBar({ onOpenSettings }: { onOpenSettings?: () => v
       refetch();
       // PAN-7972: the dialog is open while it has an agent to name as not restarted,
       // also when the operator closed it while the batch ran.
-      setShowRestartConfigModal(data.results.some(result => result.status !== 'restarted'));
+      const failed = data.results.filter(result => result.status !== 'restarted');
+      setShowRestartConfigModal(failed.length > 0);
       setSelectedForRestart(new Set());
+      // The health menu unmounts this component when it closes; a toast still reaches the operator.
+      if (failed.length > 0) toast.error(`Not restarted: ${failed.map(result => result.id).join(', ')}`);
     },
-    onError: () => setShowRestartConfigModal(true),
+    onError: (error: Error) => {
+      setShowRestartConfigModal(true);
+      toast.error(error.message);
+    },
   });
   const notRestarted = restartWithConfigMutation.data?.results.filter(result => result.status !== 'restarted') ?? [];
 
@@ -394,9 +401,12 @@ export function CloisterStatusBar({ onOpenSettings }: { onOpenSettings?: () => v
             pinned={restartWithConfigMutation.isError ? (
               <p className={formStyles.error}>{(restartWithConfigMutation.error as Error).message}</p>
             ) : notRestarted.length > 0 ? (
-              notRestarted.map(result => (
-                <p key={result.id} className={formStyles.error}>{result.id} was not restarted: {result.error ?? result.status}</p>
-              ))
+              // Its own scroll region, so a long list cannot push the footer out of the dialog.
+              <div className="max-h-40 overflow-y-auto">
+                {notRestarted.map(result => (
+                  <p key={result.id} className={formStyles.error}>{result.id} was not restarted: {result.error ?? result.status}</p>
+                ))}
+              </div>
             ) : undefined}
             footer={
               <>
