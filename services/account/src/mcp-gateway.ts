@@ -12,7 +12,7 @@
 import { decodeRelayTicketKey } from '../../../packages/contracts/src/mcp-relay.ts';
 import { randomHex, sha256Hex } from './crypto.ts';
 import type { Env, Handler, RequestContext } from './env.ts';
-import { GITHUB_GATEWAY_SCOPE, noreplyEmail, type GitHubIdentity } from './github.ts';
+import { noreplyEmail, type GitHubIdentity } from './github.ts';
 import type { GitHubSession } from './github-callback.ts';
 import { json, redirect } from './http.ts';
 import { errorPage } from './pages.ts';
@@ -70,7 +70,7 @@ export const start: Handler = async (req, rc) => {
   const codeChallenge = params.get('code_challenge') ?? '';
   if (!CODE_CHALLENGE_RE.test(codeChallenge)) return invalidParam('code_challenge');
   if (params.get('code_challenge_method') !== 'S256') return invalidParam('code_challenge_method');
-  return startGitHubLeg(rc, 'mcp-gateway', { redirectUri, clientState: state, codeChallenge }, GITHUB_GATEWAY_SCOPE);
+  return startGitHubLeg(rc, 'mcp-gateway', { redirectUri, clientState: state, codeChallenge });
 };
 
 interface GatewayParams {

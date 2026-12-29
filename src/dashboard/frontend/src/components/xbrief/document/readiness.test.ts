@@ -25,7 +25,17 @@ describe('buildReadinessVerdict', () => {
   });
 
   it('puts every open item in the first wave of a plan without edges, and names an item without an ID by its position', () => {
-    expect(buildReadinessVerdict(doc([item('a'), { status: 'pending' }]), own)).toEqual({ waves: [['a', '@1']], conflicts: [] });
+    expect(buildReadinessVerdict(doc([item('a'), { status: 'pending' }]), own)).toEqual({
+      waves: [['a', '@1']], conflicts: [], ownership: { declared: false, issues: [] },
+    });
+  });
+
+  it('compares what the items own, without an item that is cancelled live', () => {
+    const owns = { owns: ['start one job per event'] };
+    const plan = doc([item('handler', 'pending', owns), item('queue', 'pending', owns)]);
+    expect(buildReadinessVerdict(plan, own).ownership.issues).toMatchObject([{ rule: 'owner-duplicate', itemIds: ['handler', 'queue'] }]);
+    expect(buildReadinessVerdict(plan, (entry) => (entry.id === 'queue' ? 'cancelled' : entry.status)).ownership)
+      .toEqual({ declared: true, issues: [] });
   });
 
   it('pairs the items that share a file, and any item whose scope is uncertain', () => {

@@ -748,3 +748,27 @@ describe('lintPlanQuality projected-surface (PAN-3151)', () => {
     expect(issues.map(i => i.rule)).not.toContain('projected-surface');
   });
 });
+
+describe('lintPlanQuality ownership and interfaces (PAN-7864)', () => {
+  const sharing = (id: string, expects: string) =>
+    item({ id, metadata: { interfaces: [{ name: 'webhook job key', expects }] } });
+  const integrationChecks = [{ interface: 'webhook job key', owner: 'queue', check: 'Two deliveries of the same event start one job' }];
+  const lint = (handler: string) => lintPlanQuality(
+    doc([sharing('handler', handler), sharing('queue', 'event ID')], { docsJustification: 'Fixture plan', integrationChecks }),
+  );
+
+  it('makes a conflict between two items an error of the plan', () => {
+    expect(lint('delivery ID')).toEqual([{
+      itemId: null,
+      rule: 'interface-conflict',
+      severity: 'error',
+      message: expect.stringContaining('handler expects "delivery ID", queue expects "event ID"'),
+    }]);
+    expect(lint('event ID')).toEqual([]);
+  });
+
+  it('gives an issue about one item to that item', () => {
+    expect(lintPlanQuality(doc([item({ metadata: { excludes: ['start one job per event'] } })])))
+      .toMatchObject([{ itemId: 'item-1', rule: 'owner-missing', severity: 'error' }]);
+  });
+});
