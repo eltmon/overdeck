@@ -253,6 +253,6 @@ describe('a file', () => {
     answers = ['silent'];
     const before = Date.now();
     expect(await settle(api.file('42', 'AAAA', 'ticket'))).toMatchObject({ reason: 'timeout' });
-    expect(Date.now() - before).toBe(FILE_PIECE_TIMEOUT_MS);
+    expect(Date.now()).toBe(before + FILE_PIECE_TIMEOUT_MS);
   });
 });

@@ -6,6 +6,7 @@ import { join } from 'node:path';
 import { CHAT_FILE_LIMITS, type ChatFileRef } from '@overdeck/contracts';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
+import { eventually } from '../../../../../tests/helpers/eventually.js';
 import { MAX_UPLOAD_BYTES } from '../../../../lib/overdeck/conversation-message.js';
 import { CHAT_FILES_KEPT_MS, chatFileKey, chatFileRefs, ChatFiles, ChatFileTryLater, hasLoadableFile, type ChatFileLoader } from '../chat-files.js';
 
@@ -119,7 +120,7 @@ describe('loading once', () => {
       if (file.name === 'b.png') await waits;
       return loader(file);
     });
-    await vi.waitFor(() => expect(asked).toEqual(['ticket-a.png']));
+    await eventually(() => expect(asked).toEqual(['ticket-a.png']));
     expect(files.view(KEY)).toBeNull();
     const restarted = new ChatFiles({ root: () => root });
     expect((await restarted.load(KEY, [ref('a.png'), ref('b.png')], loader)).kept).toHaveLength(2);
@@ -173,7 +174,7 @@ describe('a service that asks for time', () => {
       if (tries === 1) throw new ChatFileTryLater(null);
       return { bytes: PNG };
     });
-    await vi.waitFor(() => expect(tries).toBe(1));
+    await eventually(() => expect(tries).toBe(1));
     await vi.advanceTimersByTimeAsync(1_000);
     expect((await loading).kept).toHaveLength(1);
   });
@@ -204,7 +205,7 @@ describe('deleting', () => {
     await files.load(KEY, [ref('a.png')], loader);
     await files.load(other, [ref('b.png')], loader);
     await mkdir(join(root, `${other}.unfinished`));
-    const old = (ms: number): Date => new Date(Date.now() - ms);
+    const old = (ms: number): Date => new Date(Date.now() - ms); // wall-clock-ok: gives a folder an age; nothing waits
     await utimes(join(root, KEY), old(CHAT_FILES_KEPT_MS + 1_000), old(CHAT_FILES_KEPT_MS + 1_000));
     await utimes(join(root, other), old(CHAT_FILES_KEPT_MS - 60_000), old(CHAT_FILES_KEPT_MS - 60_000));
     await utimes(join(root, `${other}.unfinished`), old(3_700_000), old(3_700_000));

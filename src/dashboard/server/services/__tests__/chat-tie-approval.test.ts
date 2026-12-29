@@ -13,6 +13,7 @@ import { googleChatForwardBody } from '@overdeck/contracts';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { sealTo } from '../../../../../services/connect/src/seal.ts';
+import { eventually } from '../../../../../tests/helpers/eventually.js';
 import { type OverdeckTestDb, setupOverdeckTestDb, teardownOverdeckTestDb } from '../../../../../tests/helpers/overdeck-test-db.js';
 import { type TestGate, testGate } from '../../../../../tests/helpers/test-approval-gate.js';
 import type { MachineKeyPair } from '../../../../lib/anywhere/machine-key.js';
@@ -300,7 +301,7 @@ describe.each(['slack', 'google-chat'] as const)('a message of another person in
       expect(read[0]).toContain('With it came 1 file: header.png.');
       expect(read[0]!.endsWith(`\n@${join(db.home, 'conversation-attachments', 'otter', copy!)}`)).toBe(true);
       expect(loaded).toEqual(['ticket-header.png']);
-      await vi.waitFor(async () => expect(await sets()).toEqual([]));
+      await eventually(async () => expect(await sets()).toEqual([]));
       expect(posts).toEqual(inThread(2, WAITS, APPROVED));
     });
 
@@ -320,7 +321,7 @@ describe.each(['slack', 'google-chat'] as const)('a message of another person in
       expect(await approval.entries()).toMatchObject([{ text: '', files: 1 }]);
       expect((await approval.decline()).status).toBe(200);
       await passes(1);
-      await vi.waitFor(async () => expect(await sets()).toEqual([]));
+      await eventually(async () => expect(await sets()).toEqual([]));
       expect([read, await copies()]).toEqual([[], []]);
     });
   });

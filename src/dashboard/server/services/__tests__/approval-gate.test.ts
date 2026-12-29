@@ -385,7 +385,7 @@ describe('the files of a message (PAN-7891)', () => {
     expect(await gate.approve(OWNER, first, { revision: 1, withFiles: 'yes' })).toMatchObject({ status: 400 });
     expect((await gate.approve(OWNER, first, { revision: 1 })).status).toBe(200);
     expect(door.run.mock.calls[0]![1]).toMatchObject({ text: 'first', withFiles: false });
-    await vi.waitFor(() => expect(kept()).toEqual([]));
+    await eventually(() => expect(kept()).toEqual([]));
 
     const second = await keep('second');
     await gate.idle();
@@ -431,7 +431,7 @@ describe('the files of a message (PAN-7891)', () => {
     expect(await gate.file(OWNER, id, 1)).toMatchObject({ file: { name: 'shot.png' } });
     await end(id);
     expect((await feed()).entries).toEqual([]);
-    await vi.waitFor(() => expect(kept()).toEqual([]));
+    await eventually(() => expect(kept()).toEqual([]));
     expect(await gate.file(OWNER, id, 1)).toMatchObject({ status: 404 });
   });
 
@@ -443,7 +443,7 @@ describe('the files of a message (PAN-7891)', () => {
     gate.decline(OWNER, id, { revision: 1 });
     release();
     await gate.idle();
-    await vi.waitFor(() => expect(kept()).toEqual([]));
+    await eventually(() => expect(kept()).toEqual([]));
     expect(asked).toEqual(['F1']);
   });
 

@@ -78,7 +78,7 @@ describe('an agent', () => {
     const recent = join(sentFilesRoot(), 'recent');
     for (const [folder, age] of [[old, SENT_FILES_KEPT_MS + 1_000], [recent, SENT_FILES_KEPT_MS - 60_000]] as const) {
       await mkdir(folder, { recursive: true });
-      await utimes(folder, new Date(Date.now() - age), new Date(Date.now() - age));
+      await utimes(folder, new Date(Date.now() - age), new Date(Date.now() - age)); // wall-clock-ok: gives a folder an age; nothing waits
     }
     const copies = await doors.toAgent(files, KEY, set, 'agent-pan-1');
     const paths = copies.below.split('\n').filter((line) => line.startsWith('- ')).map((line) => line.slice(2));
