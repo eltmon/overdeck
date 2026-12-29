@@ -121,7 +121,7 @@ Workspace runtime files are local and gitignored.
 PRDs and xBRIEFs are distinct artifacts that flow through the same pipeline:
 
 1. **PRD drafted** — a human writes a markdown PRD to `.pan/drafts/<issue>.md`, or a planning agent authors a workspace-local draft that gets promoted there. `pan plan finalize` enforces the PRD's existence (PRD-first gate, PAN-2234), never overwriting an existing canonical draft.
-2. **Plan critique (flagged plans)** — a plan is flagged when its issue carries the label `architecture`, `substrate-improvement` or `security`, or when `pan plan finalize --critic` runs (PAN-4341). `roles.plan.sub.critic.model` must name a model from a different family than the planner; it has no default. `pan plan finalize` dispatches one read-only worker (`plan-critic-r<N>`) with `roles/plan-critic.md` and the inlined draft, then writes `.pan/drafts/<stem>-critique.md` (round 2: `<stem>-critique-2.md`). A re-run waits on a critic that is still working; a critic that failed to start, or was still `starting` when the 540 s wait ended, is stopped, so the re-run starts a new one (PAN-7018). Line 1 of that file is `plan-digest: <sha256>` over the draft without its lifecycle and finalize-stamp fields, so the stamp does not invalidate it. Findings are headings `## blocks-the-design|sharpens-framing|footnote: <title>`; each `blocks-the-design` title needs a `### <title>` heading under `## Critique response` in the PRD. A changed draft makes the critique stale and triggers the next round. After two rounds finalize proceeds, and complete-planning lists unanswered titles under `### Unresolved after two critic rounds` in the PRD. Nothing is stored: each run derives the gate from the critique files, the draft and git history. A refusal exits 5; the Done button and `pan plan done` return 422 when a required critique is missing or unanswered, and never start a critic.
+2. **Plan critique (flagged plans)** — a plan is flagged when its issue carries the label `architecture`, `substrate-improvement` or `security`, or when `pan plan finalize --critic` runs (PAN-4341). `roles.plan.sub.critic.model` must name a model from a different family than the planner; it has no default. `pan plan finalize` dispatches one read-only worker (`plan-critic-r<N>`) with `roles/plan-critic.md`, first with the request only and then with the draft (PAN-7863, see "Expected behavior"), and writes `.pan/drafts/<stem>-critique.md` (round 2: `<stem>-critique-2.md`). A re-run waits on a critic that is still working; a critic that failed to start, or was still `starting` when the 540 s wait ended, is stopped, so the re-run starts a new one (PAN-7018). Line 1 of that file is `plan-digest: <sha256>` over the draft without its lifecycle and finalize-stamp fields, so the stamp does not invalidate it. Findings are headings `## blocks-the-design|sharpens-framing|footnote: <title>`; each `blocks-the-design` title needs a `### <title>` heading under `## Critique response` in the PRD. The file ends with a `json expected-behaviors` block: finalize adds those entries to the draft, and refuses once, together with unanswered findings, when a new one has no owner. An answer in `decision` does not change the digest, so it starts no new round. A changed draft makes the critique stale and triggers the next round. After two rounds finalize proceeds, and complete-planning lists unanswered titles under `### Unresolved after two critic rounds` in the PRD. Nothing is stored: each run derives the gate from the critique files, the draft and git history. A refusal exits 5; the Done button and `pan plan done` return 422 when a required critique is missing or unanswered, or when the plan does not record an entry of it, and never start a critic or add an entry.
 3. **Planning completes** — the planning agent converts the PRD into a machine-readable workspace xBRIEF, stamps it `status: "proposed"`, and `complete-planning` promotes it into `.pan/specs/` on the feature branch. The finalize commit carries a `Plan-Finalized: <sha256>` trailer (the SHA-256 of the spec's bytes) in the repo that holds the spec; for a polyrepo `pan_records.repo` project that is a second commit in the nested plan-home repo. Complete-planning then pushes `feature/<id>` to origin with an explicit refspec, so the exact destination is independent of local Git defaults and the same-named feature upstream remains unchanged; a failed push is reported as `gitPushed: false`, not an error. For GitHub issues, `complete-planning` then adds the `planned` label, only after the spec is written and only when it is on disk; starting a planning session adds only the `planning` label (PAN-3953). Explicit `--no-promote` leaves the spec at `status: "proposed"` for a human to promote later with `pan plan done <issue-id>`. If the complete-planning POST is not confirmed (an HTTP error, an unreachable dashboard, or the 90 s timeout), `pan plan finalize` tries to write `<workspace>/.overdeck/pending-promotion.json`, emits an error activity entry, and exits 1. No process reads that marker (its reconciler was removed in PAN-3917); the operator finishes promotion with `pan plan done <issue-id>`. Neither CLI command sends `autoSpawn`: the route decides auto-start by reading the consent record (`resolveAutoSpawnOnFinalize` with no request value), which never starts a new consent generation. Finalize reads the same record with `readAutoSpawnOnFinalizeFlagAsync` (`src/lib/planning/auto-spawn-consent.ts`) only to word its output.
 4. **Work starts** — `pan start` sets the spec's top-level `status` to `"active"` and `plan.status` to `"running"` in the issue's base workspace (`<project>/workspaces/feature-<issue>`), uncommitted; it touches only lifecycle status fields, which the `plan-integrity` check allows. `pan task` and `pan done` are what commit it — `pan done` commits any pending `.pan/continues/` and `.pan/specs/` changes before it rebases (PAN-4225). Work agents read the canonical spec via `findPlan()` and track item progress in `.pan/continues/<ISSUE>.xbrief.json`. `pan start --plan skip` (and the dashboard's auto-start spawn) skips planning and synthesizes a minimal one-item spec straight into the issue workspace's plan home, `<project>/workspaces/feature-<issue>/.pan/specs/`, never the primary checkout; it is uncommitted until `pan done` commits it, and `plan-integrity` takes that first branch commit as the plan's reference (`first-add`) (PAN-5316).
 
@@ -402,6 +402,7 @@ The xBRIEF spec supports arbitrary `metadata` on items and child items. Overdeck
 | `metadata.kind` | child items | `"acceptance_criterion"` — marks a child item as an AC for the verification gate |
 | `metadata.scenario` | AC child items | Optional protected scenario ID from `.pan/scenarios.json` on the base branch (PAN-6512). Expected result, owner, criticality, environment and runner path are read from that manifest, never from the plan. See [PIPELINE-GATES.md](PIPELINE-GATES.md#protected-scenario-references-at-finalize-pan-6512) |
 | `metadata.scenarioDigest` | AC child items | `sha256:<hex>` pin of the scenario entry, stamped by finalize; never overwritten. Delete it to re-pin after the scenario changes |
+| `metadata.expectedBehaviors` | plan | What the request must lead to, each with the item or criterion that covers it or a reason to leave it out (PAN-7863). See [Expected behavior](#expected-behavior-pan-7863) |
 | `metadata.canonicalFilename` | plan | Preserves the immutable filename across re-finalizations |
 
 These extensions are NOT part of the xBRIEF core spec. We've opened a feature request to standardize them: **[deftai/xBRIEF#40](https://github.com/deftai/xBRIEF/issues/40)**, superseding the original #1 request with draft PR deftai/xBRIEF#41.
@@ -420,7 +421,7 @@ for it — it never changes which one is selected.
 | Command | Effect |
 |---------|--------|
 | `pan scope list` | Scan `specs/` across all projects, print issue ID / title / status |
-| `pan scope show <issueId>` | Display title, status, sequence, file path, item count |
+| `pan scope show <issueId>` | Display title, status, sequence, file path, items and the recorded [expected behaviors](#expected-behavior-pan-7863) |
 | `pan scope propose <issueId>` | Set `plan.status` to `proposed` |
 | `pan scope approve <issueId>` | Set `plan.status` to `approved` |
 | `pan scope complete <issueId>` | Set `plan.status` to `completed` |
@@ -516,6 +517,68 @@ Review dispatch writes nothing tracked (PAN-4690). It clears only the gitignored
 ## Quality Lint and Constraints (PAN-3151)
 
 Planning applies quality-lint checks during plan finalization to catch oversized or overly fragmented changes before they reach the work agent. These checks are mechanical and fail loudly at finalize time.
+
+### Expected behavior (PAN-7863)
+
+A plan can have a complete checklist and still miss a result that the user asked for. So the planner first lists what the request must lead to, before any work item, and records the list in `plan.metadata.expectedBehaviors`:
+
+```json
+"expectedBehaviors": [
+  {
+    "id": "repeat-delivery",
+    "expected": "The same event delivered twice starts one run",
+    "basis": "explicit",
+    "source": { "type": "request", "quote": "that must not start a second run" },
+    "foundBy": "planner",
+    "decision": { "type": "covered", "item": "intake", "criterion": "intake.ac2" }
+  },
+  {
+    "id": "distinct-event",
+    "expected": "A different event on the same issue starts its own run",
+    "basis": "explicit",
+    "source": { "type": "request", "quote": "Start a run for each new event" },
+    "foundBy": "critic",
+    "decision": { "type": "covered", "item": "intake", "criterion": "intake.ac3", "added": true }
+  },
+  {
+    "id": "late-event",
+    "expected": "An event that arrives after the issue is closed starts no run",
+    "basis": "inferred",
+    "source": { "type": "request", "quote": "each new event on an issue" },
+    "foundBy": "planner",
+    "decision": { "type": "excluded", "reason": "The tracker sends no events for closed issues" }
+  }
+]
+```
+
+| Field | Meaning |
+|-------|---------|
+| `id` | Short kebab-case ID, unique in the plan |
+| `expected` | One result a user would notice |
+| `basis` | `explicit`: the request or a protected scenario states it. `inferred`: a concrete case the request speaks about, where a literal reading gives the opposite of the outcome it asks for. It adds no condition and no obligation; most plans have none |
+| `source` | The quote from the request, or the ID of the protected scenario |
+| `foundBy` | `planner` or `critic` |
+| `decision` | `covered` with an `item` and an optional `criterion`; `added: true` marks a criterion that was added for this entry. Or `excluded` with a `reason`. Absent means undecided |
+
+An entry is **open** while no active item or criterion covers it and nobody excluded it with a reason. An undecided entry from a protected scenario counts as covered when an active criterion names that scenario in `metadata.scenario`.
+
+The quality lint checks five rules. Each one is an error, so finalize exits with code 3, and the dashboard's Done button and `pan plan done` refuse the same plan:
+
+| Rule | Fails when |
+|------|------------|
+| `behavior-invalid` | An entry does not have the shape above |
+| `behavior-duplicate` | Two entries have the same ID |
+| `behavior-link-unknown` | The linked item or criterion is missing, cancelled or deferred, or `added` is set without a criterion |
+| `behavior-exclusion-reason` | An excluded entry has no reason |
+| `behavior-undecided` | An `explicit` entry is open |
+
+An open `inferred` entry does not fail the lint. It stays in the list without an owner, so the person who approves sees the risk. Overdeck never adds an item, a criterion or a NonGoal by itself.
+
+For a flagged plan, the critic writes its own list from the request before it gets the draft, and finalize merges that list into the draft (`mergeCriticBehaviors`). An entry whose ID or expected text is already there is not added again, and a decision in the plan always wins. Finalize stops once, with exit code 5, for the new entries that nothing covers; the next run finds them recorded and goes on. The planner answers each one with `decision`.
+
+`pan plan finalize` prints every entry with its expected result, source and owner, `--json` returns the same rows as `expectedBehaviors`, and `pan scope show <issue>` prints them after promotion.
+
+The list is not part of the plan digest, so a link or an exclusion does not make a plan critique stale; adding a criterion does, because it changes an item. The plan-integrity check does cover the list: after finalize, a changed decision fails it like any other plan change. A plan without the field behaves as before; finalize prints one warning line, except on the small path (`pan start --plan inline`).
 
 ### files_scope entries
 

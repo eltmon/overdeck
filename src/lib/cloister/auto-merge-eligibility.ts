@@ -16,7 +16,7 @@ import { Effect } from 'effect';
 import { printLines } from '../github-quota/gh-pick.js';
 import { runGh } from '../github-quota/run-gh.js';
 import { getProjectSync, resolveProjectFromIssueSync } from '../projects.js';
-import type { TrackerType } from '../tracker/interface.js';
+import type { IssueTracker, TrackerType } from '../tracker/interface.js';
 import { resolveGitHubIssue } from '../tracker-utils.js';
 import { externalMergeRefusal } from '../workspace-manager/issue-members.js';
 import { getProjectAutoMergeDefault, projectAutoMergeDefault, shouldHoldForUat } from './auto-merge-policy.js';
@@ -64,22 +64,34 @@ export function autoMergeFromLabels(labels: readonly string[]): boolean | undefi
 }
 
 /**
- * The issue's labels from its own tracker (review of #4017). A project whose
+ * Which tracker holds the issue (review of #4017). A project whose
  * tracker is not GitHub (Linear, GitLab, Rally) may still have a `github_repo`
  * for its code; reading `<github_repo>#<n>` there would read an unrelated
  * GitHub issue, so a non-GitHub tracker is asked through its tracker client,
  * and a GitHub lookup must resolve to the project's own `github_repo`.
+ * Null when the issue does not resolve.
  */
-export async function defaultGetIssueLabels(issueId: string): Promise<string[]> {
+export function locateTrackerIssue(issueId: string):
+  | { tracker: 'github'; owner: string; repo: string; number: number }
+  | { tracker: Exclude<TrackerType, 'github'> }
+  | null {
   const project = resolveProjectFromIssueSync(issueId);
   const config = project ? getProjectSync(project.projectKey) : null;
-  if (config?.tracker && config.tracker !== 'github') return readTrackerIssueLabels(issueId, config.tracker);
+  if (config?.tracker && config.tracker !== 'github') return { tracker: config.tracker };
 
   const resolved = resolveGitHubIssue(issueId);
-  if (!resolved.isGitHub) return [];
+  if (!resolved.isGitHub) return null;
   if (config?.github_repo && `${resolved.owner}/${resolved.repo}`.toLowerCase() !== config.github_repo.toLowerCase()) {
-    return [];
+    return null;
   }
+  return { tracker: 'github', owner: resolved.owner, repo: resolved.repo, number: resolved.number };
+}
+
+/** The issue's labels from its own tracker. */
+export async function defaultGetIssueLabels(issueId: string): Promise<string[]> {
+  const resolved = locateTrackerIssue(issueId);
+  if (!resolved) return [];
+  if (resolved.tracker !== 'github') return readTrackerIssueLabels(issueId, resolved.tracker);
 
   const { stdout } = await runGh([
     'issue',
@@ -101,6 +113,12 @@ export async function defaultGetIssueLabels(issueId: string): Promise<string[]> 
  * `hold-for-uat` label it never saw. Every caller decides what a failed read means.
  */
 async function readTrackerIssueLabels(issueId: string, tracker: TrackerType): Promise<string[]> {
+  const issue = await Effect.runPromise((await issueTrackerClient(issueId, tracker, 'labels')).getIssue(issueId));
+  return [...(issue.labels ?? [])];
+}
+
+/** The client of a tracker that is not GitHub. `what` names the thing that cannot be read without it. */
+export async function issueTrackerClient(issueId: string, tracker: TrackerType, what: string): Promise<IssueTracker> {
   const [{ loadConfigSync }, factory] = await Promise.all([
     import('../config.js'),
     import('../tracker/factory.js'),
@@ -108,16 +126,13 @@ async function readTrackerIssueLabels(issueId: string, tracker: TrackerType): Pr
   // PAN-5152: Jira is configured per project, never in the global [trackers] table.
   // PAN-6605: Rally needs only its key, so it may have no entry there either.
   if (tracker === 'jira' || tracker === 'rally') {
-    const own = tracker === 'jira' ? factory.createJiraTrackerForIssue(issueId) : factory.createRallyTrackerForIssue(issueId);
-    const issue = await Effect.runPromise(own.getIssue(issueId));
-    return [...(issue.labels ?? [])];
+    return tracker === 'jira' ? factory.createJiraTrackerForIssue(issueId) : factory.createRallyTrackerForIssue(issueId);
   }
   const trackers = loadConfigSync().trackers;
   if (!trackers?.[tracker]) {
-    throw new Error(`the ${tracker} tracker is not configured under [trackers], so ${issueId}'s labels cannot be read`);
+    throw new Error(`the ${tracker} tracker is not configured under [trackers], so ${issueId}'s ${what} cannot be read`);
   }
-  const issue = await Effect.runPromise(factory.createTrackerFromConfig(trackers, tracker).getIssue(issueId));
-  return [...(issue.labels ?? [])];
+  return factory.createTrackerFromConfig(trackers, tracker);
 }
 
 async function defaultIsGlobalUatRequired(): Promise<boolean> {

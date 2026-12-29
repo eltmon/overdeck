@@ -8,7 +8,7 @@ export interface PlanCopy {
 
 /** What the viewer shows: the page, the current item as a path into the document, and the map's zoom. */
 export interface PlanPlace {
-  page: 'plan' | 'decisions' | 'map' | 'readiness' | 'item';
+  page: 'plan' | 'behavior' | 'decisions' | 'map' | 'readiness' | 'item';
   path: string[];
   zoom: 'fit' | number;
 }

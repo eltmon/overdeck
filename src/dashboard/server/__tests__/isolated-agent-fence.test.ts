@@ -439,6 +439,8 @@ const ISOLATED_ROUTE_CLASS: Record<string, 'fenced' | 'target' | 'handler'> = {
   'POST /api/browser/agent/recording': 'handler',
   // PAN-6048: restarts an extension on in the caller's own tab's profile, from its prepared folder (D-11).
   'POST /api/browser/agent/extensions/:extensionId/reload': 'handler',
+  // PAN-7865: the sender comes from the credential, and the library lets an agent write only to registered agents of its own issue.
+  'POST /api/projects/:projectKey/acceptance/:issueId/:evaluationId/follow-up': 'handler',
   // PAN-6264: a machine-wide pause is operator-wide state, fenced the same as /api/ui/open.
   'POST /api/notifications/pause': 'fenced',
   // PAN-6047: the machine door that stops a dev server; machine credentials only, fenced here too.

@@ -31,8 +31,10 @@
  */
 
 import { createHash } from 'node:crypto';
-import { subItemsOf, type XBriefDocument, type XBriefItem, type XBriefSubItem } from './types.js';
+import { isDeferredOrCancelledItem, subItemsOf, type XBriefDocument, type XBriefSubItem } from './types.js';
 import type { QualityIssue } from './quality-lint.js';
+
+export { isDeferredOrCancelledItem };
 
 export const SCENARIO_MANIFEST_PATH = '.pan/scenarios.json';
 
@@ -198,14 +200,6 @@ export function parseScenarioManifest(raw: string): { ok: true; manifest: Scenar
   });
   if (errors.length > 0) return { ok: false, errors };
   return { ok: true, manifest: { version: 1, entries } };
-}
-
-/** True for items whose criteria are inactive: status cancelled or deferred, or metadata.deferred. */
-export function isDeferredOrCancelledItem(item: XBriefItem): boolean {
-  const status = String(item.status);
-  return status === 'cancelled'
-    || status === 'deferred'
-    || item.metadata?.deferred === true;
 }
 
 /**

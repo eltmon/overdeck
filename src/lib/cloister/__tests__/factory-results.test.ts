@@ -3,6 +3,7 @@ import { describe, expect, it, vi } from 'vitest';
 import type { ProjectConfig } from '../../projects.js';
 import type { TrustedScenario } from '../../xbrief/factory-cases.js';
 import type { XBriefDocument } from '../../xbrief/types.js';
+import type { StoredFollowUp } from '../acceptance-follow-up-store.js';
 import type { AcceptanceReceipt } from '../factory-receipts.js';
 import {
   ACCEPTANCE_READ_CONCURRENCY,
@@ -13,6 +14,9 @@ import {
   summarizeReceipt,
   type AcceptanceViewDeps,
 } from '../factory-results.js';
+
+const liveness = vi.hoisted(() => ({ isAlive: vi.fn() }));
+vi.mock('../../agents/liveness.js', async (importOriginal) => ({ ...(await importOriginal<object>()), isAlive: liveness.isAlive }));
 
 const PROJECT_PATH = '/projects/proj';
 const A = 'a'.repeat(40);
@@ -105,6 +109,7 @@ function deps(overrides: Partial<AcceptanceViewDeps> = {}): AcceptanceViewDeps {
     git: vi.fn(async () => `${B}\n`),
     exists: vi.fn(async () => true),
     listReceipts: vi.fn(async () => []),
+    listFollowUps: vi.fn(async () => []),
     ...overrides,
   };
 }
@@ -173,6 +178,7 @@ describe('summarizeReceipt', () => {
     const r = receipt({ replayOf: 'abc', reason: 'assertion-failed', detail: 'd' });
     expect(summarizeReceipt(r)).toEqual({
       evaluationId: r.evaluationId,
+      scenarioDigest: r.scenarioDigest,
       replayOf: 'abc',
       commit: B,
       outcome: 'pass',
@@ -277,6 +283,56 @@ describe('buildIssueAcceptanceView', () => {
     expect(await buildIssueAcceptanceView('proj', PROJECT_PATH, 'PAN-1', unreadable)).toMatchObject({ reason: 'plan-unreadable' });
     const broken = deps({ listReceipts: vi.fn(async () => Promise.reject(new Error('EIO'))) });
     expect(await buildIssueAcceptanceView('proj', PROJECT_PATH, 'PAN-1', broken)).toMatchObject({ reason: 'error' });
+  });
+});
+
+describe('follow-ups in the view (PAN-7865)', () => {
+  function followUp(number: number, overrides: Partial<StoredFollowUp> = {}, subItemId = REF.subItemId): StoredFollowUp {
+    return {
+      record: {
+        version: 1, number, projectKey: 'proj', issueId: 'PAN-1', criterion: { itemId: REF.itemId, subItemId }, scenarioId: 'alpha', scenarioDigest: REF.digest,
+        evaluationId: 'e1', receiptKey: 'secret key', commit: A, observations: [{ name: 'runs', expected: '1', actual: '2', passed: false }],
+        target: 'agent-pan-1', sentBy: 'conv-lead', message: 'message text', createdAt: '2026-12-01T11:00:00.000Z',
+      },
+      outcome: { state: 'delivered', reason: null, at: 'x' },
+      answers: [],
+      ...overrides,
+    };
+  }
+
+  it('lists the follow-ups of each criterion with delivery and answers, and no message or answer text', async () => {
+    const answered = followUp(1, { answers: [{ seq: 1, status: 'done', body: 'answer text', from: 'agent-pan-1', commit: B, at: 'y' }] });
+    const d = deps({ listFollowUps: vi.fn(async () => [answered, followUp(2, {}, 'intake.ac3'), followUp(3, { outcome: null })]) });
+    const view = await buildIssueAcceptanceView('proj', PROJECT_PATH, 'PAN-1', d);
+    if (view.status !== 'ready') throw new Error(view.reason);
+    expect(view.criteria.map((c) => c.followUps.map((f) => f.number))).toEqual([[1, 3], [2]]);
+    expect(view.criteria[0]?.followUps[0]).toEqual({
+      number: 1, target: 'agent-pan-1', commit: A, evaluationId: 'e1', scenarioDigest: REF.digest,
+      observations: [{ name: 'runs', expected: '1', actual: '2', passed: false }], sentBy: 'conv-lead', createdAt: '2026-12-01T11:00:00.000Z',
+      delivery: { state: 'delivered', reason: null }, answers: [{ seq: 1, status: 'done', commit: B, at: 'y' }],
+    });
+    expect(view.criteria[0]?.followUps[1]?.delivery).toEqual({ state: 'unknown', reason: null });
+    expect(JSON.stringify(view)).not.toMatch(/message text|answer text/);
+  });
+
+  it('keeps an old pass stale after a delivered and answered follow-up', async () => {
+    const answered = followUp(1, { answers: [{ seq: 1, status: 'done', body: 'fixed', from: 'agent-pan-1', commit: B, at: 'y' }] });
+    const d = deps({ listReceipts: vi.fn(async () => [receipt({ commit: A, outcome: 'pass' })]), listFollowUps: vi.fn(async () => [answered]) });
+    const view = await buildIssueAcceptanceView('proj', PROJECT_PATH, 'PAN-1', d);
+    expect(view).toMatchObject({ criteria: [{ status: 'stale', followUps: [{ number: 1 }] }, { status: 'absent' }] });
+  });
+
+  it('shows no follow-ups when they cannot be read, and the results all the same', async () => {
+    const d = deps({ listFollowUps: vi.fn(async () => Promise.reject(new Error('EIO'))) });
+    const view = await buildIssueAcceptanceView('proj', PROJECT_PATH, 'PAN-1', d);
+    expect(view).toMatchObject({ status: 'ready', criteria: [{ followUps: [] }, { followUps: [] }] });
+  });
+
+  it('makes no liveness probe for a read of 25 issues (NFR-3)', async () => {
+    const d = deps({ listFollowUps: vi.fn(async () => [followUp(1)]) });
+    await buildProjectAcceptanceView('proj', Array.from({ length: 25 }, (_, i) => `PAN-${i + 1}`), d);
+    expect(d.listFollowUps).toHaveBeenCalledTimes(25);
+    expect(liveness.isAlive).not.toHaveBeenCalled();
   });
 });
 

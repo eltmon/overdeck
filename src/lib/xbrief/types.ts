@@ -135,6 +135,23 @@ export interface XBriefItem {
   subItems?: XBriefSubItem[];
 }
 
+/**
+ * One result a user would notice (PAN-7863), recorded in `plan.metadata.expectedBehaviors`.
+ * Without a `decision` it is open. The rules live in `expected-behaviors.ts`.
+ */
+export interface ExpectedBehavior {
+  /** `^[a-z0-9][a-z0-9-]{0,63}$` */
+  id: string;
+  expected: string;
+  /** `explicit`: the request or a protected scenario states it. `inferred`: a risk somebody saw in it. */
+  basis: 'explicit' | 'inferred';
+  source: { type: 'request'; quote: string } | { type: 'scenario'; id: string };
+  foundBy: 'planner' | 'critic';
+  decision?:
+    | { type: 'covered'; item: string; criterion?: string; added?: true }
+    | { type: 'excluded'; reason: string };
+}
+
 export interface XBriefEdge {
   from: string;
   to: string;
@@ -182,6 +199,8 @@ export interface XBriefPlan {
     promotionIntent?: 'automatic' | 'manual';
     /** Why the plan carries no documentation item. Set only when the change alters no documented surface; waives the docs-item-missing quality gate. */
     docsJustification?: string;
+    /** What the request must lead to, and what covers each result (PAN-7863). See `expected-behaviors.ts`. */
+    expectedBehaviors?: ExpectedBehavior[];
     /** One check for each interface that two or more items share. */
     integrationChecks?: XBriefIntegrationCheck[];
     [key: string]: unknown;
@@ -217,6 +236,14 @@ export interface XBriefDocument {
 
 export function subItemsOf(item: XBriefItem): XBriefSubItem[] {
   return item.items ?? item.subItems ?? [];
+}
+
+/** True for an item (or a child item) that is inactive: status cancelled or deferred, or metadata.deferred. */
+export function isDeferredOrCancelledItem(item: { status: XBriefItemStatus; metadata?: Record<string, unknown> }): boolean {
+  const status = String(item.status);
+  return status === 'cancelled'
+    || status === 'deferred'
+    || item.metadata?.deferred === true;
 }
 
 /**

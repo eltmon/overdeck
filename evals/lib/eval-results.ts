@@ -11,7 +11,7 @@ const repoRoot = path.resolve(moduleDir, '..', '..');
 /** Cross-run result store. Gitignored: runs are local and cost money; the posted table is the durable artifact. */
 export const DEFAULT_RESULTS_DIR = path.join(repoRoot, 'evals', 'results');
 
-export type EvalSuite = 'review-recall' | 'plan-quality' | 'summary-faithfulness' | 'feedback-acceptance';
+export type EvalSuite = 'review-recall' | 'plan-quality' | 'summary-faithfulness' | 'feedback-acceptance' | 'missing-behavior';
 
 export interface EvalCaseRecord {
   suite: EvalSuite;

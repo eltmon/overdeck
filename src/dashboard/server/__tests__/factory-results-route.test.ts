@@ -7,12 +7,15 @@ import { Option } from 'effect';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { HttpServerResponse } from 'effect/unstable/http';
 
+import type { FollowUpPreview, FollowUpSendResult } from '../../../lib/cloister/acceptance-follow-up.js';
+import type { StoredFollowUp } from '../../../lib/cloister/acceptance-follow-up-store.js';
 import type { AcceptanceReceipt } from '../../../lib/cloister/factory-receipts.js';
 import type { AcceptanceViewDeps } from '../../../lib/cloister/factory-results.js';
 import type { ReplayResult } from '../../../lib/cloister/factory-runner.js';
 import { _resetInternalTokenCacheForTests } from '../../../lib/internal-token.js';
 import type { ProjectConfig } from '../../../lib/projects.js';
 import type { XBriefDocument } from '../../../lib/xbrief/types.js';
+import { messageCallerFromCredential } from '../message-caller.js';
 import { requiredScopeFor } from '../route-scopes.js';
 import { _resetDashboardSessionTokenForTests, rejectUnsafeDashboardMutationRequest } from '../routes/dashboard-auth.js';
 import {
@@ -20,6 +23,8 @@ import {
   handleAcceptanceEvidence,
   handleAcceptanceRead,
   handleAcceptanceReplay,
+  handleFollowUpPreview,
+  handleFollowUpSend,
   replayJobsForIssue,
   type FactoryResultsRouteDeps,
   type ReplayJobRegistry,
@@ -51,6 +56,7 @@ function deps(enabled = true, overrides: Partial<AcceptanceViewDeps> = {}): Acce
     git: vi.fn(async () => null),
     exists: vi.fn(async () => false),
     listReceipts: vi.fn(async () => []),
+    listFollowUps: vi.fn(async () => []),
     ...overrides,
   };
 }
@@ -358,5 +364,88 @@ describe('GET /api/projects/:projectKey/acceptance/:issueId/:evaluationId/eviden
 
   it('requires read:conversations (ac4)', () => {
     expect(requiredScopeFor('GET', `/api/projects/p/acceptance/PAN-1/${EVAL_ID}/evidence`)).toBe('read:conversations');
+  });
+});
+
+describe('/api/projects/:projectKey/acceptance/:issueId/:evaluationId/follow-up (PAN-7865)', () => {
+  const PATH = `/api/projects/p/acceptance/PAN-1/${EVAL_ID}/follow-up`;
+  const followUp = { record: { number: 1 }, outcome: null, answers: [] } as unknown as StoredFollowUp;
+  const preview: FollowUpPreview = {
+    owner: null, ownerState: 'unclaimed', candidates: [], alternatives: [], target: null, message: 'm', series: [],
+    refusal: { reason: 'unclaimed', detail: 'No agent.' },
+  };
+  type Caller = ReturnType<FactoryResultsRouteDeps['messageCaller']>;
+  /** The caller of an agent token, built from the credential as the route does. */
+  const agentToken = (agentId: string, issueId: string) => () => messageCallerFromCredential(
+    { kind: 'token', tokenId: 't', scopes: ['tell'], agentId, agentKind: 'agent', role: 'work' } as unknown as Parameters<typeof messageCallerFromCredential>[0],
+    { getAgentState: () => ({ id: agentId, issueId, role: 'work', workspace: '/w' }) as never, getConversationByName: () => null },
+  ) as Caller;
+  function followUpDeps(overrides: Partial<FactoryResultsRouteDeps> = {}) {
+    return replayDeps({
+      messageCaller: () => messageCallerFromCredential(null) as Caller,
+      previewFollowUp: vi.fn(async () => preview),
+      sendFollowUp: vi.fn(async (): Promise<FollowUpSendResult> => ({ status: 'sent', followUp })),
+      ...overrides,
+    });
+  }
+  const body = { target: 'agent-pan-1', after: 0 };
+
+  it('requires read:conversations to preview and tell to send', () => {
+    expect(requiredScopeFor('GET', PATH)).toBe('read:conversations');
+    expect(requiredScopeFor('POST', PATH)).toBe('tell');
+  });
+
+  it('gives the preview for the operator, with the asked target', async () => {
+    const d = followUpDeps();
+    expect(await read(await handleFollowUpPreview('proj', 'pan-1', EVAL_ID, 'agent-pan-1-review', d))).toEqual({ status: 200, json: preview });
+    expect(d.previewFollowUp).toHaveBeenCalledWith({
+      projectKey: 'proj', issueId: 'PAN-1', evaluationId: EVAL_ID, target: 'agent-pan-1-review', sender: { id: `conv-operator-${process.pid}` }, operator: true,
+    });
+    await handleFollowUpPreview('proj', 'PAN-1', EVAL_ID, null, d);
+    expect(d.previewFollowUp).toHaveBeenLastCalledWith(expect.not.objectContaining({ target: expect.anything() }));
+  });
+
+  it('answers 200 for sent and existing, 409 for a refusal and 403 for a sender that may not', async () => {
+    const answer = async (result: FollowUpSendResult) =>
+      read(await handleFollowUpSend('proj', 'PAN-1', EVAL_ID, body, followUpDeps({ sendFollowUp: vi.fn(async () => result) })));
+    expect(await answer({ status: 'sent', followUp })).toEqual({ status: 200, json: { status: 'sent', followUp } });
+    expect((await answer({ status: 'existing', followUp })).status).toBe(200);
+    expect(await answer({ status: 'refused', reason: 'stale', detail: 'd' })).toEqual({ status: 409, json: { status: 'refused', reason: 'stale', detail: 'd' } });
+    expect((await answer({ status: 'refused', reason: 'sender-not-allowed', detail: 'd' })).status).toBe(403);
+  });
+
+  it.each([null, {}, { target: '', after: 0 }, { target: 'a' }, { target: 'a', after: -1 }, { target: 'a', after: 1.5 }, { target: 'a', after: '0' }])(
+    'answers 400 for the body %o and sends nothing', async (wrong) => {
+      const d = followUpDeps();
+      expect(await read(await handleFollowUpSend('proj', 'PAN-1', EVAL_ID, wrong, d))).toEqual({ status: 400, json: { error: 'invalid-body' } });
+      expect(d.sendFollowUp).not.toHaveBeenCalled();
+    },
+  );
+
+  it('takes the sender from the credential, never from the body', async () => {
+    const d = followUpDeps({ messageCaller: agentToken('agent-pan-1', 'PAN-1') });
+    await handleFollowUpSend('proj', 'PAN-1', EVAL_ID, { ...body, sender: { id: 'conv-operator-1' }, operator: true }, d);
+    expect(d.sendFollowUp).toHaveBeenCalledWith({
+      projectKey: 'proj', issueId: 'PAN-1', evaluationId: EVAL_ID, target: 'agent-pan-1', after: 0,
+      sender: { id: 'agent-pan-1', issue: 'PAN-1', role: 'work' }, operator: false,
+    });
+  });
+
+  it('refuses the token of another issue, with the real library', async () => {
+    const { previewFollowUp, sendFollowUp } = await import('../../../lib/cloister/acceptance-follow-up.js');
+    const d = followUpDeps({ messageCaller: agentToken('agent-pan-2', 'PAN-2'), previewFollowUp, sendFollowUp });
+    expect(await read(await handleFollowUpSend('proj', 'PAN-1', EVAL_ID, body, d))).toMatchObject({ status: 403, json: { reason: 'sender-not-allowed' } });
+    expect((await handleFollowUpPreview('proj', 'PAN-1', EVAL_ID, null, d)).status).toBe(403);
+  });
+
+  it('runs the guard first, and passes on a credential that names nobody', async () => {
+    const denied = followUpDeps({ authorize: () => HttpServerResponse.jsonUnsafe({ error: 'no' }, { status: 401 }) });
+    expect((await handleFollowUpSend('proj', 'PAN-1', EVAL_ID, body, denied)).status).toBe(401);
+    expect((await handleFollowUpPreview('proj', 'PAN-1', EVAL_ID, null, denied)).status).toBe(401);
+    expect(denied.readReceipt).not.toHaveBeenCalled();
+
+    const gone = followUpDeps({ messageCaller: () => ({ ok: false, response: HttpServerResponse.jsonUnsafe({ error: 'agent gone' }, { status: 403 }) }) });
+    expect((await handleFollowUpSend('proj', 'PAN-1', EVAL_ID, body, gone)).status).toBe(403);
+    expect(gone.sendFollowUp).not.toHaveBeenCalled();
   });
 });
