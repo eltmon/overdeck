@@ -46,6 +46,7 @@ import { promisify } from 'util';
 import { mergeInPrivateWorktree, mergeTreeEnv, moveWorkspace, readHead, withPrivateWorktree } from '../git/private-worktree.js';
 import { workspaceRootGitEnv } from '../git/trusted-git-env.js';
 import { resolveWorkspaceRepoRoots, type WorkspaceRepoRoot } from '../project-repos.js';
+import { issueStaysLocal } from '../projects/stays-local.js';
 import { execFileRead } from '../spawn-helper/client.js';
 import { isKeyedRoot, layoutOfRoot } from '../workspace-root-layout.js';
 import { hasChangesBeyondContinueFile } from './bookkeeping-paths.js';
@@ -257,6 +258,7 @@ export async function syncWorkspaceRootsToPrHead(
   logPrefix: string,
   deps: { roots?: WorkspaceRepoRoot[]; git?: PrHeadGit; journal?: typeof appendPipelineEntry; resolveGitEnv?: ResolveRootGitEnv } = {},
 ): Promise<SyncResult[]> {
+  if (issueStaysLocal(issueId)) return []; // PAN-8021: there is no pull request, so the workspace's own commit is verified.
   let roots: WorkspaceRepoRoot[];
   try {
     roots = deps.roots ?? resolveWorkspaceRepoRoots(issueId, workspacePath);
@@ -327,6 +329,8 @@ export async function readPrHeadIdentity(
   if (roots.some((root) => root.degradedPolyrepo)) return undefined;
   const composite = roots.some((root) => layoutOfRoot(root) !== 'single');
   const heads: string[] = [];
+  // PAN-8021: verification adds no commit there, so the local branch says the same.
+  const refs = issueStaysLocal(issueId) ? 'refs/heads' : 'refs/remotes/origin';
   for (const root of roots) {
     // PAN-6772: a root refused its trusted git dir gives no identity at all.
     let git = deps.git;
@@ -338,7 +342,7 @@ export async function readPrHeadIdentity(
       }
     }
     try {
-      const sha = (await git(root.dir, ['rev-parse', '--verify', `refs/remotes/origin/${root.sourceBranch}`])).slice(0, 8);
+      const sha = (await git(root.dir, ['rev-parse', '--verify', `${refs}/${root.sourceBranch}`])).slice(0, 8);
       if (sha) heads.push(composite ? `${root.repoKey}@${sha}` : sha);
     } catch { /* no PR branch for this root — omit it */ }
   }

@@ -25,7 +25,7 @@ import {
 import { evaluateTestSkipGate } from './test-skip-run.js';
 import { evaluatePlanIntegrityGate } from './plan-integrity-run.js';
 import { runSastGate } from './sast-run.js';
-import { buildAcFailureInstructions, buildFinalFailureInstructions, incompleteItemsNextStep } from './verification-feedback.js';
+import { buildAcFailureInstructions, buildFinalFailureInstructions, incompleteItemsNextStep, staysLocalNote } from './verification-feedback.js';
 import {
   deliverVerificationFeedback,
   escalateVerificationStuck,
@@ -59,6 +59,7 @@ import { layoutOfRoot } from '../workspace-root-layout.js';
 import { buildSyncFailureFeedback, getSyncTargetBranch } from './verification-sync.js';
 import { messageAgent } from '../agents.js';
 import { findProjectByPath, resolveProjectFromIssueSync } from '../projects.js';
+import { issueStaysLocal, targetRefOf } from '../projects/stays-local.js';
 import { resolveWorkspaceRepoRoots } from '../project-repos.js';
 import { resolveProjectForIssue } from '../overdeck/issue-projects.js';
 import { isExternalReviewWorktree } from '../workspace-manager/issue-members.js';
@@ -147,7 +148,7 @@ export async function workspaceChangesetHasContent(
       // PAN-6772: through the registered git dir; a refused root counts as a failed diff.
       const env = await workspaceRootGitEnv(issueId, root);
       const { stdout } = await execAsync(
-        `git diff --name-only origin/${root.targetBranch}...HEAD`,
+        `git diff --name-only ${targetRefOf(issueId, root.targetBranch)}...HEAD`,
         { cwd: root.dir, encoding: 'utf-8', timeout: 15_000, env },
       );
       if (!changesetHasNoContent(stdout.split('\n'))) return true;
@@ -186,7 +187,7 @@ async function reportVerificationCheckRun(
 ): Promise<void> {
   try {
     const project = projectOfWorkspace(issueId, workspacePath);
-    const repo = project?.github_repo;
+    const repo = issueStaysLocal(issueId) ? undefined : project?.github_repo;
     if (!repo || !repo.includes('/')) return;
     const [owner, name] = repo.split('/');
     // PAN-6772: the workspace's own git dir only when it is trusted (`workspacePathGitEnv`).
@@ -329,7 +330,7 @@ export async function runVerificationForIssueInProcess(
               specialist: 'verification-gate',
               outcome: 'failed',
               summary: `Sync FAILED${keyedRepos ? ` in ${failures.length} repo(s)` : ''} (attempt ${newCycleCount}/${VERIFICATION_MAX_CYCLES})`,
-              markdownBody: feedbackBody,
+              markdownBody: feedbackBody + staysLocalNote(issueId),
             });
             if (fileResult.success) {
               const hasConflicts = failures.some(f => f.hasConflicts);
@@ -400,7 +401,7 @@ export async function runVerificationForIssueInProcess(
       // once it is merged in above, else the merge base (PAN-6113). Both are the
       // pre-PR baseline; `vitest run --changed {{CHANGED_BASE}}` then runs only the
       // tests affected by the PR and ignores pre-existing failures elsewhere.
-      const changedBase = unmergedBase ?? `origin/${repoRoots[0]?.targetBranch ?? getSyncTargetBranch(workspacePath, projectConfig, undefined)}`;
+      const changedBase = unmergedBase ?? targetRefOf(issueId, repoRoots[0]?.targetBranch ?? getSyncTargetBranch(workspacePath, projectConfig, undefined));
       const placeholders = buildVerificationPlaceholders(workspacePath, projectConfig, changedBase);
 
       // PAN-666 (AC#3): make changed-file scoping visible so humans know pre-existing
@@ -666,7 +667,7 @@ export async function runVerificationForIssueInProcess(
           specialist: 'verification-gate',
           outcome: 'failed',
           summary: `Verification FAILED at ${failedCheck} (attempt ${newCycleCount}/${VERIFICATION_MAX_CYCLES})`,
-          markdownBody: feedbackBody,
+          markdownBody: feedbackBody + staysLocalNote(issueId),
         });
         if (fileResult.success) {
           const msg = shouldEscalate
@@ -710,7 +711,7 @@ export async function runVerificationForIssueInProcess(
             specialist: 'verification-gate',
             outcome: 'failed',
             summary: `xBRIEF plan has merge conflicts (attempt ${newCycleCount}/${VERIFICATION_MAX_CYCLES})`,
-            markdownBody: feedbackBody,
+            markdownBody: feedbackBody + staysLocalNote(issueId),
           });
           if (fileResult.success) {
             const msg = shouldEscalateVerificationFailure(cycles, failedCheck, newCycleCount)
@@ -758,7 +759,7 @@ export async function runVerificationForIssueInProcess(
           specialist: 'verification-gate',
           outcome: 'failed',
           summary: `AC check FAILED — ${acStatus.totalPending}/${acStatus.totalCount} incomplete (attempt ${newCycleCount}/${VERIFICATION_MAX_CYCLES})`,
-          markdownBody: feedbackBody,
+          markdownBody: feedbackBody + staysLocalNote(issueId),
         });
         if (fileResult.success) {
           const msg = shouldEscalateVerificationFailure(cycles, failedCheck, newCycleCount)
@@ -806,7 +807,7 @@ export async function runVerificationForIssueInProcess(
           specialist: 'verification-gate',
           outcome: 'failed',
           summary: `Checklist completion check FAILED — ${itemIds.length} incomplete item(s) remain (attempt ${newCycleCount}/${VERIFICATION_MAX_CYCLES})`,
-          markdownBody: feedbackBody,
+          markdownBody: feedbackBody + staysLocalNote(issueId),
         });
         if (fileResult.success) {
           const msg = shouldEscalateVerificationFailure(cycles, failedCheck, newCycleCount)
@@ -836,7 +837,7 @@ export async function runVerificationForIssueInProcess(
     if (changesetHasContent === false) {
       const newCycleCount = currentCycles + 1;
       const failedCheck = 'empty-changeset';
-      const comparedTargets = repoRoots.map(root => `${root.repoKey}:origin/${root.targetBranch}`).join(', ');
+      const comparedTargets = repoRoots.map(root => `${root.repoKey}:${targetRefOf(issueId, root.targetBranch)}`).join(', ');
       const summary = `Branch has no implementation — only pipeline artifacts (.pan/xBRIEF task state) changed across workspace repos vs ${comparedTargets}. The work agent produced no code (likely a kickoff-delivery zombie — PAN-2179).`;
       if (shouldEscalateVerificationFailure(cycles, failedCheck, newCycleCount)) {
         await escalateStuck(failedCheck, newCycleCount);
@@ -865,7 +866,6 @@ export async function runVerificationForIssueInProcess(
     // snapshotting it would make this comparison report "no drift" forever.
     let lastVerifiedCommit: HeadAnchor | undefined;
     try {
-      const { snapshotWorkspaceHeads } = await import('../git-utils.js');
       lastVerifiedCommit = await snapshotWorkspaceHeads(issueId, workspacePath);
     } catch { /* non-fatal — skip optimization if we can't get HEAD */ }
 
@@ -910,7 +910,7 @@ export async function runVerificationForIssueInProcess(
     void (async () => {
       try {
         const project = projectOfWorkspace(issueId, workspacePath);
-        const repo = project?.github_repo;
+        const repo = issueStaysLocal(issueId) ? undefined : project?.github_repo;
         if (!repo || !repo.includes('/')) return;
         const [owner, name] = repo.split('/');
         const { postOverdeckTestsStatus } = await import('../github-app.js');

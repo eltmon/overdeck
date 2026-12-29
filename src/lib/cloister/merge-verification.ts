@@ -2,6 +2,7 @@ import { exec } from 'node:child_process';
 import { promisify } from 'node:util';
 
 import { resolveProjectFromIssueSync } from '../projects.js';
+import { issueStaysLocal } from '../projects/stays-local.js';
 import { listPullRequestsForHead } from '../github-app.js';
 import { appCoversRepo } from '../github-app-installations.js';
 import type { ListBranchPullRequests } from '../github-pr-lookup.js';
@@ -319,6 +320,8 @@ export async function shouldSkipDispatchAsMerged(
   issueId: string,
   deps: SkipDispatchAsMergedDeps = {},
 ): Promise<{ skip: boolean; reason: string; followUpPr?: number; unreadable?: true }> {
+  // PAN-8021: no pull request can say it, and a review is asked for only while the local branch has something new.
+  if (issueStaysLocal(issueId)) return { skip: false, reason: `${issueId} stays on this computer` };
   try {
     const resolveProject = deps.resolveProject ?? resolveProjectFromIssueSync;
     const project = resolveProject(issueId);

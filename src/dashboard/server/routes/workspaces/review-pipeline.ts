@@ -42,7 +42,10 @@ import { refuseMergedReview } from '../../../../lib/cloister/merged-review-refus
 import { transitionIssueToInReview } from '../../../../lib/agents.js';
 import { runVerificationForIssue } from '../../../../lib/cloister/verification-runner.js';
 import { isMetadataOnlyWorkspaceDir, worktreeDoorRefusal } from '../../../../lib/cloister/workspace-worktree-check.js';
-import { pushLocalReviewBranches } from '../../../../lib/cloister/review-branch-push.js';
+import { recordLocalReviewRequest, verifyStaysLocal } from '../../../../lib/cloister/verify-stays-local.js';
+import { issueStaysLocal } from '../../../../lib/projects/stays-local.js';
+import { pushFeatureBranches, pushReviewBranch } from './review-push.js';
+import { answerForLocalReview } from './review-stays-local.js';
 import {
   registerGuardedReviewRequester,
   registerRequestReviewStarter,
@@ -96,28 +99,9 @@ import {
 
 const execAsync = promisify(exec);
 
-const pushRemoteReviewBranch = async (vmName: string, workspacePath: string, branchName: string): Promise<void> => {
-  const command = `cd ${workspacePath} && GIT_TERMINAL_PROMPT=0 GIT_ASKPASS=true SSH_ASKPASS=true git push origin ${branchName}`;
-  await execAsync(flyExecCmd(vmName, command), { encoding: 'utf-8', timeout: 30_000 });
-};
-
 /** The workspace a review of the issue reads, and its branch when that is not `feature/<id>` (PAN-7003). */
 function reviewWorkspaceInfo(issueId: string): WorkspaceInfo & { externalBranch?: string } {
   return externalWorkspaceInfo(issueId) ?? getWorkspaceInfoForIssue(issueId);
-}
-
-/** Push the verified branch, wherever the workspace lives. */
-async function pushReviewBranch(
-  issueId: string,
-  workspacePath: string,
-  workspaceInfo: WorkspaceInfo,
-  branchName: string,
-): Promise<void> {
-  if (workspaceInfo.isRemote && workspaceInfo.vmName) {
-    await pushRemoteReviewBranch(workspaceInfo.vmName, workspacePath, branchName);
-    return;
-  }
-  await pushLocalReviewBranches(issueId, workspacePath);
 }
 
 /** Safe `.message` read for caught values of unknown shape. */
@@ -131,20 +115,6 @@ function treeStatusReader(info: WorkspaceInfo): TreeStatusReader {
     flyExecCmd(vmName, `cd ${dir} && ${TREE_STATUS_CMD}`),
     { encoding: 'utf-8', timeout: 30000 },
   )).stdout;
-}
-
-/**
- * Push the feature branch of every repo in the workspace (PAN-2948).
- *
- * A polyrepo workspace root is a one-commit wrapper repo with no remote and no
- * feature branch — pushing there fails and, on the verified-dispatch path,
- * kills the whole re-review pipeline. Loop the resolved repo roots instead
- * (mirrors rebase-helper.ts), skipping repos whose feature branch doesn't
- * exist locally (untouched sub-repos). Monorepo resolves to a single root at
- * the workspace path, preserving the previous behavior.
- */
-async function pushFeatureBranches(issueId: string, workspacePath: string): Promise<void> {
-  await pushLocalReviewBranches(issueId, workspacePath);
 }
 
 /**
@@ -220,6 +190,10 @@ export async function startRequestReviewPipeline(
   if (!workspaceInfo.exists || isMetadataOnlyWorkspaceDir(workspaceInfo.localPath)) return { started: false, reason: 'no-workspace' };
   const workspacePath = workspaceInfo.isRemote ? workspaceInfo.remotePath! : workspaceInfo.localPath!;
 
+  // PAN-8021: this project has no pull request of its own, so an event about one brings nothing to review.
+  const staysLocal = issueStaysLocal(canonicalIssueId);
+  if (staysLocal && options.source === 'webhook') return { started: false, reason: 'already-covered' };
+
   // PAN-7593: neither the event of a pull request nor that of its CI (`ci-test-reverify.ts`) brings a new commit.
   if (options.source === 'webhook' && !workspaceInfo.isRemote) {
     const { pr } = await getIssueStateForDecision(canonicalIssueId).catch((): Partial<DerivedIssueState> => ({}));
@@ -234,7 +208,7 @@ export async function startRequestReviewPipeline(
   if (notConverging) return { started: false, reason: 'not-converging', error: notConverging };
 
   // PAN-7128: an operator-push issue is reviewed only after the operator's push lands; this aligns the workspace with it.
-  if (issuePushPolicy(canonicalIssueId) === 'operator') {
+  if (!staysLocal && issuePushPolicy(canonicalIssueId) === 'operator') {
     const push = await settleOperatorPush(canonicalIssueId, workspacePath);
     if (push.kind === 'waiting') return { started: false, reason: 'awaiting-push', error: push.message };
   }
@@ -274,9 +248,11 @@ export async function startRequestReviewPipeline(
   // is where the PR's existence is first certain (`pan done` opens it right
   // before calling this), so this is where the issue row's PR badge refresh
   // is triggered rather than waiting for the next tracker poll.
-  refreshIssuePullRequestStateNow(canonicalIssueId);
+  if (staysLocal) await recordLocalReviewRequest(canonicalIssueId, workspacePath);
+  else refreshIssuePullRequestStateNow(canonicalIssueId);
 
   const pushBranch = async (): Promise<void> => {
+    if (staysLocal) return;
     await askingForge(() => pushReviewBranch(issueId, workspacePath, workspaceInfo, branchName));
     console.log(`[request-review] Pushed verified branch ${branchName} for ${issueId}`);
   };
@@ -284,7 +260,7 @@ export async function startRequestReviewPipeline(
   const dispatchReview = async (early: boolean): Promise<boolean> => {
     const { resolveReviewMode, spawnReviewRoleForIssue } = await import('../../../../lib/cloister/review-agent.js');
     // PAN-7593: nobody has to have run `pan done`. The webhook names a pull request, so it needs no look; mode `none` has no reviewer.
-    if (!workspaceInfo.isRemote && options.source !== 'webhook' && resolveReviewMode(issueId) !== 'none') {
+    if (!staysLocal && !workspaceInfo.isRemote && options.source !== 'webhook' && resolveReviewMode(issueId) !== 'none') {
       await ensureReviewPullRequest(canonicalIssueId, workspacePath, branchName);
     }
     const result = await Effect.runPromise(spawnReviewRoleForIssue({
@@ -292,6 +268,8 @@ export async function startRequestReviewPipeline(
       workspace: workspacePath,
       branch: branchName,
       force: true,
+      ...(options.reviewMode ? { reviewMode: options.reviewMode } : {}),
+      ...(options.operatorRequested ? { operatorRequested: true } : {}),
     }));
 
     if (result.success) {
@@ -325,14 +303,13 @@ export async function startRequestReviewPipeline(
     return false;
   };
 
+  const verify = (onQuickChecksPassed: () => void) =>
+    Effect.runPromise(runVerificationForIssue(issueId, workspacePath, workspaceInfo, 'request-review', { onQuickChecksPassed }));
+
   const started = requestReviewPipeline.start(canonicalIssueId, {
-    verify: (onQuickChecksPassed) => Effect.runPromise(runVerificationForIssue(
-      issueId,
-      workspacePath,
-      workspaceInfo,
-      'request-review',
-      { onQuickChecksPassed },
-    )),
+    verify: (onQuickChecksPassed) => staysLocal
+      ? verifyStaysLocal(canonicalIssueId, workspacePath, () => verify(onQuickChecksPassed))
+      : verify(onQuickChecksPassed),
     // PAN-7335: a local reviewer cannot read a remote workspace.
     earlyReview: workspaceInfo.isRemote ? undefined : {
       start: () => startEarlyReview({
@@ -485,6 +462,13 @@ const postWorkspaceReviewRoute = HttpRouter.add(
 
     if (requestedReviewMode.mode !== undefined && !resolveProjectFromIssueSync(issueId)) {
       return jsonResponse({ error: `No project configured for ${issueId}` }, { status: 500 });
+    }
+
+    // PAN-8021: this route verifies and reviews against a pull request. The other door knows how to do it without one.
+    if (issueStaysLocal(issueId)) {
+      return guardedReviewResponse(issueId, yield* Effect.promise(() => requestReviewGuarded(issueId, {
+        source: overdeckInitiated ? 'deacon-lite' : 'api', derived, force: forceReview, reviewMode: requestedReviewMode.mode, operatorRequested: true, overdeckInitiated,
+      })));
     }
 
     // PAN-3917: nothing to reset. There is no status row to move back to
@@ -669,7 +653,9 @@ export async function requestReviewGuarded(
     approvalStandsAtHead?: typeof readApprovalStandsAtHead;
     /** PAN-5925: see `RequestReviewStartOptions.overdeckInitiated`. */
     overdeckInitiated?: boolean;
-  },
+    /** PAN-8021: for an issue that stays on this computer: review an approved commit again. */
+    force?: boolean;
+  } & Pick<RequestReviewStartOptions, 'reviewMode' | 'operatorRequested'>,
 ): Promise<GuardedReviewRequestOutcome> {
   const canonicalIssueId = issueId.toUpperCase();
   const here = issueResponsibility(issueId);
@@ -677,9 +663,12 @@ export async function requestReviewGuarded(
   const derived = options.derived ?? await getIssueStateForDecision(canonicalIssueId);
   if (derived.prUnknown) return { kind: 'pull-request-unreadable', error: pullRequestUnknownMessage(canonicalIssueId) };
 
+  const local = await answerForLocalReview(canonicalIssueId, options.force === true);
+  if (local) return local;
+
   // PAN-5851: the cached listing can predate a follow-up PR on the branch, so only a follow-up the
   // forge positively reports lifts the refusal; the merged PR's approval says nothing about it.
-  const merged = derived.state === 'merged';
+  const merged = derived.state === 'merged' && !issueStaysLocal(canonicalIssueId);
   const refusal = merged ? await refuseMergedReview(canonicalIssueId) : null;
   if (refusal) {
     console.log(`[request-review] Rejecting ${issueId}: ${refusal.kind}`);
@@ -708,7 +697,7 @@ export async function requestReviewGuarded(
 
   const currentCount = autoRequeueCount(canonicalIssueId);
 
-  if (currentCount >= MAX_AUTO_REQUEUE) {
+  if (currentCount >= MAX_AUTO_REQUEUE && !options.operatorRequested) {
     console.log(
       `[request-review] Circuit breaker: ${issueId} exceeded max auto-requeues (${currentCount}/${MAX_AUTO_REQUEUE})`
     );
@@ -725,6 +714,8 @@ export async function requestReviewGuarded(
     source: options.source,
     onReviewSpawned: () => setAutoRequeueCount(canonicalIssueId, newCount),
     ...(options.overdeckInitiated ? { overdeckInitiated: true } : {}),
+    ...(options.reviewMode ? { reviewMode: options.reviewMode } : {}),
+    ...(options.operatorRequested ? { operatorRequested: true } : {}),
   });
 
   if (!outcome.started) {
@@ -928,6 +919,7 @@ const postWorkspaceRequestReviewRoute = HttpRouter.add(
     const guarded = yield* Effect.promise(() => requestReviewGuarded(issueId, {
       source: requestSource,
       derived,
+      force: forceReview,
       ...(message ? { message } : {}),
       ...(overdeckInitiated ? { overdeckInitiated: true } : {}),
     }));

@@ -8,6 +8,11 @@ const operatorPush = (issueId: string): boolean => issuePushPolicy(issueId) === 
 const localCommitReason = (issueId: string): string =>
   issueStaysLocal(issueId) ? 'this project stays on this computer: nothing is pushed' : 'push_policy is operator: only the operator pushes';
 
+/** PAN-8021: ends a feedback text that tells every other project to push; empty for those. */
+export const staysLocalNote = (issueId: string): string => issueStaysLocal(issueId)
+  ? `\n\nThis project stays on this computer, so push nothing. Commit the fixes, then run \`pan done ${issueId} -c "<summary>"\`: it takes the place of every push, \`pan review request\` and /rebase-and-submit named above.`
+  : '';
+
 export function buildFinalFailureInstructions(issueId: string): string {
   return `## NEEDS-YOU: Verification stuck
 
