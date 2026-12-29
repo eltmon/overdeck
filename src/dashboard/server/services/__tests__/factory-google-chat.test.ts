@@ -1248,6 +1248,27 @@ describe('through the intake', () => {
       expect(chat.said().at(-1)).toBe('all@t1: The build fails.');
     });
 
+    it("a held answer of a project's conversation stays in its thread in a connected space", async () => {
+      const ties = new ChatTies({
+        store: new ChatTieStore(() => join(dir, 'ties.json')), installs: { get: async () => null }, files: { forget: async () => undefined },
+        queued: () => undefined, now: () => clock, newId: randomUUID,
+      });
+      await ties.connect({ provider: 'google-chat', installationId: ALICE, place: SPACE, placeLabel: 'Team', conversation: 'badger' });
+      handler = open({ ties });
+      const handlers = new IntegrationHandlerRegistry();
+      handlers.register(handler);
+      deps = { ...deps, handlers };
+      approval.gate.register(intakeDoor('google-chat', handler.door!, deps));
+
+      await fromBob({ text: 'krux: why is CI red?' });
+      await approve({ answerFirst: true });
+      expect((await record()).conversation).not.toBeNull();
+      expect(approval.gate.holdAnswer(['m-1'], 'turn:1', 'The build fails.')).toBe(true);
+      await approval.gate.idle();
+      expect((await approve()).status).toBe(200);
+      expect(chat.said().at(-1)).toBe('all@t1: The build fails.');
+    });
+
     it('a direct message leaves no trace until it is approved', async () => {
       await fromBob({ text: 'fix PAN-1', direct: true, thread: null });
       expect(await directs()).toEqual([]);

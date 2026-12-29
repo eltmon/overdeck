@@ -9,7 +9,7 @@ vi.mock('../../../src/cli/commands/dashboard-call.js', () => ({
   isDashboardUnreachable: (error: unknown) => error instanceof Error && error.message === 'unreachable',
 }));
 
-const { INTEGRATIONS_NOT_RUNNING, runIntegrationsAllow, runIntegrationsConnectConversation, runIntegrationsConnections, runIntegrationsDisallow, runIntegrationsDisconnectConversation, runIntegrationsInstall, runIntegrationsList, runIntegrationsSpaceDefaults, runIntegrationsUninstall } = await import(
+const { INTEGRATIONS_NOT_RUNNING, runIntegrationsAllow, runIntegrationsConnectConversation, runIntegrationsConnections, runIntegrationsDisallow, runIntegrationsDisconnectConversation, runIntegrationsInstall, runIntegrationsList, runIntegrationsSendAnswer, runIntegrationsSpaceDefaults, runIntegrationsUninstall } = await import(
   '../../../src/cli/commands/integrations.js'
 );
 type IntegrationsDeps = import('../../../src/cli/commands/integrations.js').IntegrationsDeps;
@@ -708,5 +708,40 @@ describe('pan integrations: a conversation that answers in a chat place (PAN-788
     expect(await runIntegrationsDisconnectConversation('design', {}, none.deps)).toBe(1);
     expect(none.stderr()).toBe('design is not connected to a conversation.');
     expect([...writes(two), ...writes(none)]).toEqual([]);
+  });
+
+  it('send-answer lists without an id and posts with one (PAN-7990)', async () => {
+    const TEAM = { ...DESIGN, id: 'tie-9', provider: 'google-chat', installationId: '1001', place: 'AAAA', placeLabel: 'Team' };
+    const PATH = `${TIES}/tie-9/answers`;
+    const ANSWERS = [{ id: 'a2', at: '2026-12-29T11:25:00.000Z', text: `The build\n\u001b[31mfails. ${'x'.repeat(100)}` }, { id: 'a1', at: '2026-12-29T09:00:00.000Z', text: 'Since Monday.' }];
+    const dashboard = (answers: object[] = ANSWERS, sent: Answer = { status: 200, json: { posted: true } }) =>
+      fakeDeps((method, path) => (path === TIES ? { status: 200, json: { ties: [DESIGN, TEAM] } } : path !== PATH ? { status: 404, json: { error: 'unexpected' } } : method === 'POST' ? sent : { status: 200, json: { answers } }));
+
+    const list = dashboard();
+    expect(await runIntegrationsSendAnswer('Team', undefined, {}, list.deps)).toBe(0);
+    expect(list.calls.map(({ method, path }) => `${method} ${path}`)).toEqual([`GET ${TIES}`, `GET ${PATH}`]);
+    const time = (at: string) => new Date(at).toLocaleString('en-US', { dateStyle: 'medium', timeStyle: 'short' });
+    const words = `The build [31mfails. ${'x'.repeat(100)}`.slice(0, 80);
+    expect(list.stdout().split('\n').slice(1)).toEqual([`  a2  ${time(ANSWERS[0]!.at)}  ${words}`, `  a1  ${time(ANSWERS[1]!.at)}  Since Monday.`]);
+    expect(list.stdout()).toContain('to send one to Team, where everyone can read it:');
+
+    const send = dashboard();
+    expect(await runIntegrationsSendAnswer('AAAA', 'a1', {}, send.deps)).toBe(0);
+    expect(send.calls.at(-1)).toEqual({ method: 'POST', path: PATH, body: { answer: 'a1' } });
+    expect(send.stdout()).toBe('Sent to Team.');
+
+    const empty = dashboard([]);
+    expect(await runIntegrationsSendAnswer('Team', undefined, {}, empty.deps)).toBe(0);
+    expect(empty.stdout()).toBe('The conversation of Team has no answer yet.');
+    const json = dashboard();
+    await runIntegrationsSendAnswer('Team', undefined, { json: true }, json.deps);
+    expect(JSON.parse(json.stdout())).toEqual({ answers: ANSWERS });
+
+    const refused = dashboard(ANSWERS, { status: 502, json: { error: 'Google Chat did not confirm the post.' } });
+    expect(await runIntegrationsSendAnswer('Team', 'a1', {}, refused.deps)).toBe(1);
+    expect([refused.stdout(), refused.stderr()]).toEqual(['', 'Google Chat did not confirm the post.']);
+    const unknown = dashboard();
+    expect(await runIntegrationsSendAnswer('Ops', 'a1', {}, unknown.deps)).toBe(1);
+    expect(unknown.calls).toHaveLength(1);
   });
 });
