@@ -30,6 +30,8 @@ export interface GateLogEntry {
   key?: string
   /** PAN-7382: `waitedMs` by what the gate waited for; `queue` is its place behind another waiter. Absent when it never waited. */
   waits?: GateWaits
+  /** PAN-7471: every slot count the gate used while it queued, in order, without repeats in a row. */
+  slots?: number[]
 }
 
 export type GateWaits = Partial<Record<'cpu' | 'memory' | 'slots' | 'queue', number>>
@@ -49,6 +51,7 @@ export function gateLogEntry(
   acquiredAt: number,
   releasedAt: number,
   waits: GateWaits = {},
+  slots: number[] = [],
 ): GateLogEntry {
   return {
     releasedAt,
@@ -59,6 +62,7 @@ export function gateLogEntry(
     ranMs: Math.max(0, releasedAt - acquiredAt),
     ...(request.footprintKey ? { key: request.footprintKey } : {}),
     ...(Object.keys(waits).length > 0 ? { waits } : {}),
+    ...(slots.length > 0 ? { slots: [...slots] } : {}),
   }
 }
 

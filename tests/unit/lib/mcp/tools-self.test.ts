@@ -229,6 +229,21 @@ describe('MCP self tools (PAN-4927 W-SELF1)', () => {
       expect(resultText(result)).toContain('tags');
       expect(api.calls).toEqual([]);
     });
+
+    it('passes citations on in order, and refuses anything but a list of strings', async () => {
+      const api = fakeApi({ 'POST /api/self/memory/facts': { status: 200, json: { status: 'done' } } });
+      const client = await connectClient(api, ['tell'], true);
+      const fact = { id: 'x', type: 'project', description: 'd' };
+      const citations = ['src/x.ts:2-4', 'issue:PAN-1'];
+      await callTool(client, 'memory_add', { ...fact, citations });
+      expect(api.calls).toEqual([{ method: 'POST', path: '/api/self/memory/facts', body: { ...fact, citations } }]);
+      for (const bad of ['issue:PAN-1', [1]]) {
+        const result = await callTool(client, 'memory_add', { ...fact, citations: bad });
+        expect(result.isError).toBe(true);
+        expect(resultText(result)).toContain('citations');
+      }
+      expect(api.calls).toHaveLength(1);
+    });
   });
 
   describe('memory_search (PAN-4940 W-MEM1)', () => {

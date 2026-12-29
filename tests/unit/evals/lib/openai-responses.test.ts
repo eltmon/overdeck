@@ -10,7 +10,6 @@ function baseConfig(overrides: Partial<EvalModelConfig> = {}): EvalModelConfig {
     provider: 'openai',
     effort: 'high',
     thinking: null,
-    temperature: null,
     maxTokens: 128000,
     openaiVia: 'api',
     anthropicVia: null,

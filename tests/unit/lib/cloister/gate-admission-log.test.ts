@@ -1,7 +1,7 @@
 import { appendFileSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { appendGateLog, pruneGateLog, readGateLog, type GateLogEntry } from '../../../../src/lib/cloister/gate-admission-log.js'
 import {
@@ -24,6 +24,7 @@ beforeEach(() => {
 })
 
 afterEach(() => {
+  vi.unstubAllEnvs()
   rmSync(root, { recursive: true, force: true })
 })
 
@@ -74,6 +75,7 @@ describe('the gate log of quality gate admission (PAN-7338)', () => {
       waitedMs: 4_000,
       ranMs: 6_000,
       waits: { cpu: 4_000 },
+      slots: [2],
     }])
   })
 
@@ -118,7 +120,20 @@ describe('the gate log of quality gate admission (PAN-7338)', () => {
     await expect(acquireQualityGateAdmission(request, { ...deps(Infinity), maxWaitMs: 5_000 }))
       .rejects.toBeInstanceOf(QualityGateAdmissionTimeoutError)
 
-    expect(lines(DAY_FILE)).toEqual([expect.objectContaining({ gate: 'vitest', waitedMs: 6_000, ranMs: 0, waits: { cpu: 6_000 } })])
+    expect(lines(DAY_FILE)).toEqual([expect.objectContaining({ gate: 'vitest', waitedMs: 6_000, ranMs: 0, waits: { cpu: 6_000 }, slots: [2] })])
+  })
+
+  it('logs both slot counts when the setting changes during the wait', async () => {
+    const config = (slots: number): void => writeFileSync(join(root, 'config.yaml'), `resources:\n  quality_gate_slots: ${slots}\n`)
+    vi.stubEnv('OVERDECK_HOME', root)
+    config(2)
+    hold('owner.json')
+    hold()
+    const { slots: _slots, ...configured } = deps()
+    const handle = await acquireQualityGateAdmission(request, { ...configured, onWaiting: () => config(6) })
+    await handle.release()
+
+    expect(lines(DAY_FILE)).toEqual([expect.objectContaining({ slots: [2, 6], waits: { slots: 1_000 } })])
   })
 
   it('releases the slot when the log cannot be written', async () => {

@@ -3,13 +3,6 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
-const configMocks = vi.hoisted(() => ({
-  loadGlobalConfigNoMigration: vi.fn(),
-}))
-
-// D11: the starvation minutes come from the global-only loader.
-vi.mock('../../../../src/lib/config-yaml/load.js', () => configMocks)
-
 import {
   clearGateStarvationRecord,
   DEFAULT_QUALITY_GATE_STARVATION_MINUTES,
@@ -352,22 +345,32 @@ describe('gateStarvationStatusLine (PAN-5621)', () => {
 })
 
 describe('resolveQualityGateStarvationMs (PAN-5621)', () => {
+  let configHome: string
+
   beforeEach(() => {
-    configMocks.loadGlobalConfigNoMigration.mockReset()
+    configHome = mkdtempSync(join(tmpdir(), 'gate-starvation-config-'))
+    vi.stubEnv('OVERDECK_HOME', configHome)
   })
 
+  afterEach(() => {
+    vi.unstubAllEnvs()
+    rmSync(configHome, { recursive: true, force: true })
+  })
+
+  const writeConfig = (text: string): void => writeFileSync(join(configHome, 'config.yaml'), text)
+
   it('reads the configured minutes from the global config', async () => {
-    configMocks.loadGlobalConfigNoMigration.mockResolvedValue({ config: { resources: { qualityGateStarvationMinutes: 20 } } })
+    writeConfig('resources:\n  quality_gate_starvation_minutes: 20\n')
     await expect(resolveQualityGateStarvationMs()).resolves.toBe(20 * 60_000)
   })
 
-  it('falls back to the 15-minute default when the loader rejects', async () => {
-    configMocks.loadGlobalConfigNoMigration.mockRejectedValue(new Error('no config'))
+  it('falls back to the 15-minute default when config.yaml cannot be parsed', async () => {
+    writeConfig('resources: {\n')
     await expect(resolveQualityGateStarvationMs()).resolves.toBe(DEFAULT_QUALITY_GATE_STARVATION_MINUTES * 60_000)
   })
 
   it('falls back to the default for a non-positive value', async () => {
-    configMocks.loadGlobalConfigNoMigration.mockResolvedValue({ config: { resources: { qualityGateStarvationMinutes: 0 } } })
+    writeConfig('resources:\n  quality_gate_starvation_minutes: 0\n')
     await expect(resolveQualityGateStarvationMs()).resolves.toBe(DEFAULT_QUALITY_GATE_STARVATION_MINUTES * 60_000)
   })
 })

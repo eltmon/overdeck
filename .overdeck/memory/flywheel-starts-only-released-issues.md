@@ -3,7 +3,9 @@ type: feedback
 description: The Flywheel starts backlog issues only when the operator released
   them; an idle machine is no reason to start others
 created: 2026-12-27
-updated: 2026-12-27
+updated: 2026-12-29
+status: superseded
+superseded_by: flywheel-starts-what-it-recommends
 ---
 
 Operator, 2026-12-27, answer to a clickable question: 'Only what I release (recommended)': finish what is running, then wait. The Flywheel had started 12 small unreleased issues that morning because the machine was idle.

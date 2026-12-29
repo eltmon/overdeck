@@ -82,6 +82,7 @@ Overdeck is a multi-agent orchestration framework for AI coding assistants. This
 | `pan integrations connections` | List the Slack channels and Google Chat spaces that are connected to a conversation | `pan integrations connections` |
 | `pan integrations connect-conversation <place> <conversation>` | Let a conversation answer in a Slack channel or Google Chat space; everyone there can read the answers | `pan integrations connect-conversation team conv/12` |
 | `pan integrations disconnect-conversation <place>` | End the connection of a channel or space to its conversation | `pan integrations disconnect-conversation team` |
+| `pan integrations send-answer <place> [answer]` | List the last answers of the conversation connected to a Google Chat space, or post one of them there again | `pan integrations send-answer Team` |
 
 ### Skills Management
 

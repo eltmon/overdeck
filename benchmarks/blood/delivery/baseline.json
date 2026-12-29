@@ -1,0 +1,2013 @@
+{
+ "schema": "overdeck.blood-delivery.baseline/1",
+ "run": {
+  "recordedAt": "2026-12-29T15:22:03.164Z",
+  "head": "f76fb51f2b752c75aaec2e6bbf7f78ff5174bdb5",
+  "baselineCommit": "02ec0da2b67904f049e658c1e5aebbb115058f0b",
+  "subjectsChangedSinceBaseline": [],
+  "dirtyFiles": 9,
+  "sources": {
+   "src/lib/tmux-dedup.ts": "e081d1858cc9b033153ce5fb9ded7b4ab4b506ce5e5c0b68fbbe39a2939a4013",
+   "src/lib/pane-composer.ts": "e57698fb82640c64cf9af029d91e1f24e12bc4e55355db25aa2d38f597aa82fd",
+   "src/lib/pane-choice-menu.ts": "c2578f3e70ba34c20c0750927c5655419b570a79c86ce9b82465163a2c9bc5e6",
+   "src/lib/terminal-backends/pane-paste-text.ts": "acf53f75f9adcccad7174dc855df1299beff0c98006a1e170f158d740c5d18a0"
+  },
+  "node": "v22.22.0",
+  "os": "linux 7.0.0-44-generic x64",
+  "cpu": "13th Gen Intel(R) Core(TM) i7-13700KF",
+  "logicalCpus": 24,
+  "memoryBytes": 67235082240,
+  "loadAverage": [
+   13.2,
+   14.28,
+   11.44
+  ]
+ },
+ "replayDurationMs": 1364,
+ "executed": [
+  {
+   "id": "first-delivery-then-replay",
+   "steps": 15,
+   "events": [
+    {
+     "type": "paste",
+     "actor": "A",
+     "incarnation": 1,
+     "landed": true
+    },
+    {
+     "type": "enter",
+     "actor": "A",
+     "incarnation": 1,
+     "payload": 1,
+     "foreign": false,
+     "menu": false
+    },
+    {
+     "type": "result",
+     "actor": "A",
+     "result": "submitted"
+    },
+    {
+     "type": "result",
+     "actor": "B",
+     "result": "deduplicated"
+    }
+   ],
+   "markerChanges": [
+    {
+     "actor": "A",
+     "marker": "pending",
+     "from": "",
+     "to": "A1"
+    },
+    {
+     "actor": "A",
+     "marker": "target",
+     "from": "",
+     "to": "4001"
+    },
+    {
+     "actor": "A",
+     "marker": "payloadState",
+     "from": "",
+     "to": "unverified"
+    },
+    {
+     "actor": "A",
+     "marker": "poison",
+     "from": "",
+     "to": "1"
+    },
+    {
+     "actor": "A",
+     "marker": "terminal",
+     "from": "",
+     "to": "1"
+    },
+    {
+     "actor": "A",
+     "marker": "pending",
+     "from": "A1",
+     "to": ""
+    },
+    {
+     "actor": "A",
+     "marker": "payloadState",
+     "from": "unverified",
+     "to": "enter-attempted"
+    },
+    {
+     "actor": "A",
+     "marker": "poison",
+     "from": "1",
+     "to": ""
+    }
+   ],
+   "post": {
+    "pending": "",
+    "terminal": true,
+    "poison": false,
+    "target": 1,
+    "payloadState": "enter-attempted",
+    "incarnation": 1,
+    "dead": false,
+    "menu": false,
+    "composerPayload": 0,
+    "composerForeign": false,
+    "accepted": {
+     "1": 1
+    }
+   },
+   "violations": [],
+   "counts": {
+    "pastes": 1,
+    "enters": 1,
+    "blankEnters": 0,
+    "acceptedCopies": 1,
+    "successes": 2,
+    "errors": 0
+   },
+   "divergence": null,
+   "unmetRequirements": [],
+   "recovers": true
+  },
+  {
+   "id": "visible-claim-reused",
+   "steps": 13,
+   "events": [
+    {
+     "type": "paste",
+     "actor": "A",
+     "incarnation": 1,
+     "landed": true
+    }
+   ],
+   "markerChanges": [
+    {
+     "actor": "A",
+     "marker": "pending",
+     "from": "",
+     "to": "A1"
+    },
+    {
+     "actor": "A",
+     "marker": "target",
+     "from": "",
+     "to": "4001"
+    },
+    {
+     "actor": "A",
+     "marker": "payloadState",
+     "from": "",
+     "to": "unverified"
+    }
+   ],
+   "post": {
+    "pending": "A1",
+    "terminal": false,
+    "poison": false,
+    "target": 1,
+    "payloadState": "unverified",
+    "incarnation": 1,
+    "dead": false,
+    "menu": false,
+    "composerPayload": 1,
+    "composerForeign": false,
+    "accepted": {}
+   },
+   "violations": [],
+   "counts": {
+    "pastes": 1,
+    "enters": 0,
+    "blankEnters": 0,
+    "acceptedCopies": 0,
+    "successes": 0,
+    "errors": 0
+   },
+   "divergence": null,
+   "unmetRequirements": [],
+   "recovers": true
+  },
+  {
+   "id": "menu-abort-then-repaste",
+   "steps": 51,
+   "events": [
+    {
+     "type": "paste",
+     "actor": "A",
+     "incarnation": 1,
+     "landed": true
+    },
+    {
+     "type": "result",
+     "actor": "A",
+     "result": "error:blocked-menu"
+    },
+    {
+     "type": "result",
+     "actor": "A",
+     "result": "error:marker-unverified"
+    },
+    {
+     "type": "result",
+     "actor": "A",
+     "result": "error:marker-unverified"
+    },
+    {
+     "type": "result",
+     "actor": "A",
+     "result": "error:marker-unverified"
+    },
+    {
+     "type": "paste",
+     "actor": "A",
+     "incarnation": 1,
+     "landed": true
+    },
+    {
+     "type": "enter",
+     "actor": "A",
+     "incarnation": 1,
+     "payload": 1,
+     "foreign": false,
+     "menu": false
+    },
+    {
+     "type": "result",
+     "actor": "A",
+     "result": "submitted"
+    }
+   ],
+   "markerChanges": [
+    {
+     "actor": "A",
+     "marker": "pending",
+     "from": "",
+     "to": "A1"
+    },
+    {
+     "actor": "A",
+     "marker": "target",
+     "from": "",
+     "to": "4001"
+    },
+    {
+     "actor": "A",
+     "marker": "payloadState",
+     "from": "",
+     "to": "unverified"
+    },
+    {
+     "actor": "A",
+     "marker": "pending",
+     "from": "A1",
+     "to": "A5"
+    },
+    {
+     "actor": "A",
+     "marker": "poison",
+     "from": "",
+     "to": "1"
+    },
+    {
+     "actor": "A",
+     "marker": "terminal",
+     "from": "",
+     "to": "1"
+    },
+    {
+     "actor": "A",
+     "marker": "pending",
+     "from": "A5",
+     "to": ""
+    },
+    {
+     "actor": "A",
+     "marker": "payloadState",
+     "from": "unverified",
+     "to": "enter-attempted"
+    },
+    {
+     "actor": "A",
+     "marker": "poison",
+     "from": "1",
+     "to": ""
+    }
+   ],
+   "post": {
+    "pending": "",
+    "terminal": true,
+    "poison": false,
+    "target": 1,
+    "payloadState": "enter-attempted",
+    "incarnation": 1,
+    "dead": false,
+    "menu": false,
+    "composerPayload": 0,
+    "composerForeign": false,
+    "accepted": {
+     "1": 1
+    }
+   },
+   "violations": [],
+   "counts": {
+    "pastes": 2,
+    "enters": 1,
+    "blankEnters": 0,
+    "acceptedCopies": 1,
+    "successes": 1,
+    "errors": 4
+   },
+   "divergence": null,
+   "unmetRequirements": [],
+   "recovers": true
+  },
+  {
+   "id": "legacy-claim-fails-closed",
+   "steps": 7,
+   "events": [
+    {
+     "type": "result",
+     "actor": "A",
+     "result": "error:marker-unverified"
+    }
+   ],
+   "markerChanges": [],
+   "post": {
+    "pending": "seed",
+    "terminal": false,
+    "poison": false,
+    "target": 1,
+    "payloadState": "unset",
+    "incarnation": 1,
+    "dead": false,
+    "menu": false,
+    "composerPayload": 0,
+    "composerForeign": false,
+    "accepted": {}
+   },
+   "violations": [],
+   "counts": {
+    "pastes": 0,
+    "enters": 0,
+    "blankEnters": 0,
+    "acceptedCopies": 0,
+    "successes": 0,
+    "errors": 1
+   },
+   "divergence": null,
+   "unmetRequirements": [],
+   "recovers": false
+  },
+  {
+   "id": "menu-capture-unavailable",
+   "steps": 11,
+   "events": [
+    {
+     "type": "paste",
+     "actor": "A",
+     "incarnation": 1,
+     "landed": true
+    },
+    {
+     "type": "enter",
+     "actor": "A",
+     "incarnation": 1,
+     "payload": 1,
+     "foreign": false,
+     "menu": false
+    },
+    {
+     "type": "result",
+     "actor": "A",
+     "result": "submitted"
+    }
+   ],
+   "markerChanges": [
+    {
+     "actor": "A",
+     "marker": "pending",
+     "from": "",
+     "to": "A1"
+    },
+    {
+     "actor": "A",
+     "marker": "target",
+     "from": "",
+     "to": "4001"
+    },
+    {
+     "actor": "A",
+     "marker": "payloadState",
+     "from": "",
+     "to": "unverified"
+    },
+    {
+     "actor": "A",
+     "marker": "poison",
+     "from": "",
+     "to": "1"
+    },
+    {
+     "actor": "A",
+     "marker": "terminal",
+     "from": "",
+     "to": "1"
+    },
+    {
+     "actor": "A",
+     "marker": "pending",
+     "from": "A1",
+     "to": ""
+    },
+    {
+     "actor": "A",
+     "marker": "payloadState",
+     "from": "unverified",
+     "to": "enter-attempted"
+    },
+    {
+     "actor": "A",
+     "marker": "poison",
+     "from": "1",
+     "to": ""
+    }
+   ],
+   "post": {
+    "pending": "",
+    "terminal": true,
+    "poison": false,
+    "target": 1,
+    "payloadState": "enter-attempted",
+    "incarnation": 1,
+    "dead": false,
+    "menu": false,
+    "composerPayload": 0,
+    "composerForeign": false,
+    "accepted": {
+     "1": 1
+    }
+   },
+   "violations": [],
+   "counts": {
+    "pastes": 1,
+    "enters": 1,
+    "blankEnters": 0,
+    "acceptedCopies": 1,
+    "successes": 1,
+    "errors": 0
+   },
+   "divergence": null,
+   "unmetRequirements": [],
+   "recovers": true
+  },
+  {
+   "id": "crash-before-submit",
+   "steps": 24,
+   "events": [
+    {
+     "type": "paste",
+     "actor": "A",
+     "incarnation": 1,
+     "landed": true
+    },
+    {
+     "type": "enter",
+     "actor": "A",
+     "incarnation": 1,
+     "payload": 1,
+     "foreign": false,
+     "menu": false
+    },
+    {
+     "type": "result",
+     "actor": "A",
+     "result": "submitted"
+    },
+    {
+     "type": "result",
+     "actor": "B",
+     "result": "deduplicated"
+    }
+   ],
+   "markerChanges": [
+    {
+     "actor": "A",
+     "marker": "pending",
+     "from": "",
+     "to": "A1"
+    },
+    {
+     "actor": "A",
+     "marker": "target",
+     "from": "",
+     "to": "4001"
+    },
+    {
+     "actor": "A",
+     "marker": "payloadState",
+     "from": "",
+     "to": "unverified"
+    },
+    {
+     "actor": "A",
+     "marker": "poison",
+     "from": "",
+     "to": "1"
+    },
+    {
+     "actor": "A",
+     "marker": "terminal",
+     "from": "",
+     "to": "1"
+    },
+    {
+     "actor": "A",
+     "marker": "pending",
+     "from": "A1",
+     "to": ""
+    },
+    {
+     "actor": "A",
+     "marker": "payloadState",
+     "from": "unverified",
+     "to": "enter-attempted"
+    },
+    {
+     "actor": "A",
+     "marker": "poison",
+     "from": "1",
+     "to": ""
+    }
+   ],
+   "post": {
+    "pending": "",
+    "terminal": true,
+    "poison": false,
+    "target": 1,
+    "payloadState": "enter-attempted",
+    "incarnation": 1,
+    "dead": false,
+    "menu": false,
+    "composerPayload": 0,
+    "composerForeign": false,
+    "accepted": {
+     "1": 1
+    }
+   },
+   "violations": [],
+   "counts": {
+    "pastes": 1,
+    "enters": 1,
+    "blankEnters": 0,
+    "acceptedCopies": 1,
+    "successes": 2,
+    "errors": 0
+   },
+   "divergence": null,
+   "unmetRequirements": [],
+   "recovers": true
+  },
+  {
+   "id": "two-concurrent-completers",
+   "steps": 26,
+   "events": [
+    {
+     "type": "paste",
+     "actor": "A",
+     "incarnation": 1,
+     "landed": true
+    },
+    {
+     "type": "enter",
+     "actor": "A",
+     "incarnation": 1,
+     "payload": 1,
+     "foreign": false,
+     "menu": false
+    },
+    {
+     "type": "result",
+     "actor": "A",
+     "result": "submitted"
+    },
+    {
+     "type": "result",
+     "actor": "B",
+     "result": "submitted"
+    }
+   ],
+   "markerChanges": [
+    {
+     "actor": "A",
+     "marker": "pending",
+     "from": "",
+     "to": "A1"
+    },
+    {
+     "actor": "A",
+     "marker": "target",
+     "from": "",
+     "to": "4001"
+    },
+    {
+     "actor": "A",
+     "marker": "payloadState",
+     "from": "",
+     "to": "unverified"
+    },
+    {
+     "actor": "A",
+     "marker": "poison",
+     "from": "",
+     "to": "1"
+    },
+    {
+     "actor": "A",
+     "marker": "terminal",
+     "from": "",
+     "to": "1"
+    },
+    {
+     "actor": "A",
+     "marker": "pending",
+     "from": "A1",
+     "to": ""
+    },
+    {
+     "actor": "A",
+     "marker": "payloadState",
+     "from": "unverified",
+     "to": "enter-attempted"
+    },
+    {
+     "actor": "A",
+     "marker": "poison",
+     "from": "1",
+     "to": ""
+    }
+   ],
+   "post": {
+    "pending": "",
+    "terminal": true,
+    "poison": false,
+    "target": 1,
+    "payloadState": "enter-attempted",
+    "incarnation": 1,
+    "dead": false,
+    "menu": false,
+    "composerPayload": 0,
+    "composerForeign": false,
+    "accepted": {
+     "1": 1
+    }
+   },
+   "violations": [],
+   "counts": {
+    "pastes": 1,
+    "enters": 1,
+    "blankEnters": 0,
+    "acceptedCopies": 1,
+    "successes": 2,
+    "errors": 0
+   },
+   "divergence": null,
+   "unmetRequirements": [],
+   "recovers": true
+  },
+  {
+   "id": "late-completer-busy-composer",
+   "steps": 26,
+   "events": [
+    {
+     "type": "paste",
+     "actor": "A",
+     "incarnation": 1,
+     "landed": true
+    },
+    {
+     "type": "enter",
+     "actor": "A",
+     "incarnation": 1,
+     "payload": 1,
+     "foreign": false,
+     "menu": false
+    },
+    {
+     "type": "result",
+     "actor": "A",
+     "result": "submitted"
+    },
+    {
+     "type": "result",
+     "actor": "B",
+     "result": "submitted"
+    }
+   ],
+   "markerChanges": [
+    {
+     "actor": "A",
+     "marker": "pending",
+     "from": "",
+     "to": "A1"
+    },
+    {
+     "actor": "A",
+     "marker": "target",
+     "from": "",
+     "to": "4001"
+    },
+    {
+     "actor": "A",
+     "marker": "payloadState",
+     "from": "",
+     "to": "unverified"
+    },
+    {
+     "actor": "A",
+     "marker": "poison",
+     "from": "",
+     "to": "1"
+    },
+    {
+     "actor": "A",
+     "marker": "terminal",
+     "from": "",
+     "to": "1"
+    },
+    {
+     "actor": "A",
+     "marker": "pending",
+     "from": "A1",
+     "to": ""
+    },
+    {
+     "actor": "A",
+     "marker": "payloadState",
+     "from": "unverified",
+     "to": "enter-attempted"
+    },
+    {
+     "actor": "A",
+     "marker": "poison",
+     "from": "1",
+     "to": ""
+    }
+   ],
+   "post": {
+    "pending": "",
+    "terminal": true,
+    "poison": false,
+    "target": 1,
+    "payloadState": "enter-attempted",
+    "incarnation": 1,
+    "dead": false,
+    "menu": false,
+    "composerPayload": 0,
+    "composerForeign": true,
+    "accepted": {
+     "1": 1
+    }
+   },
+   "violations": [],
+   "counts": {
+    "pastes": 1,
+    "enters": 1,
+    "blankEnters": 0,
+    "acceptedCopies": 1,
+    "successes": 2,
+    "errors": 0
+   },
+   "divergence": null,
+   "unmetRequirements": [],
+   "recovers": true
+  },
+  {
+   "id": "pane-dies-before-submit",
+   "steps": 27,
+   "events": [
+    {
+     "type": "paste",
+     "actor": "A",
+     "incarnation": 1,
+     "landed": true
+    },
+    {
+     "type": "result",
+     "actor": "A",
+     "result": "error:target-dead"
+    },
+    {
+     "type": "paste",
+     "actor": "A",
+     "incarnation": 2,
+     "landed": true
+    },
+    {
+     "type": "enter",
+     "actor": "A",
+     "incarnation": 2,
+     "payload": 1,
+     "foreign": false,
+     "menu": false
+    },
+    {
+     "type": "result",
+     "actor": "A",
+     "result": "submitted"
+    }
+   ],
+   "markerChanges": [
+    {
+     "actor": "A",
+     "marker": "pending",
+     "from": "",
+     "to": "A1"
+    },
+    {
+     "actor": "A",
+     "marker": "target",
+     "from": "",
+     "to": "4001"
+    },
+    {
+     "actor": "A",
+     "marker": "payloadState",
+     "from": "",
+     "to": "unverified"
+    },
+    {
+     "actor": "A",
+     "marker": "pending",
+     "from": "A1",
+     "to": "A2"
+    },
+    {
+     "actor": "A",
+     "marker": "target",
+     "from": "4001",
+     "to": "4002"
+    },
+    {
+     "actor": "A",
+     "marker": "poison",
+     "from": "",
+     "to": "1"
+    },
+    {
+     "actor": "A",
+     "marker": "terminal",
+     "from": "",
+     "to": "1"
+    },
+    {
+     "actor": "A",
+     "marker": "pending",
+     "from": "A2",
+     "to": ""
+    },
+    {
+     "actor": "A",
+     "marker": "payloadState",
+     "from": "unverified",
+     "to": "enter-attempted"
+    },
+    {
+     "actor": "A",
+     "marker": "poison",
+     "from": "1",
+     "to": ""
+    }
+   ],
+   "post": {
+    "pending": "",
+    "terminal": true,
+    "poison": false,
+    "target": 2,
+    "payloadState": "enter-attempted",
+    "incarnation": 2,
+    "dead": false,
+    "menu": false,
+    "composerPayload": 0,
+    "composerForeign": false,
+    "accepted": {
+     "2": 1
+    }
+   },
+   "violations": [],
+   "counts": {
+    "pastes": 2,
+    "enters": 1,
+    "blankEnters": 0,
+    "acceptedCopies": 1,
+    "successes": 1,
+    "errors": 1
+   },
+   "divergence": null,
+   "unmetRequirements": [],
+   "recovers": true
+  },
+  {
+   "id": "pane-dies-around-enter",
+   "steps": 26,
+   "events": [
+    {
+     "type": "paste",
+     "actor": "A",
+     "incarnation": 1,
+     "landed": true
+    },
+    {
+     "type": "enter",
+     "actor": "A",
+     "incarnation": 1,
+     "payload": 1,
+     "foreign": false,
+     "menu": false
+    },
+    {
+     "type": "result",
+     "actor": "A",
+     "result": "error:target-dead"
+    },
+    {
+     "type": "paste",
+     "actor": "A",
+     "incarnation": 2,
+     "landed": true
+    },
+    {
+     "type": "enter",
+     "actor": "A",
+     "incarnation": 2,
+     "payload": 1,
+     "foreign": false,
+     "menu": false
+    },
+    {
+     "type": "result",
+     "actor": "A",
+     "result": "submitted"
+    }
+   ],
+   "markerChanges": [
+    {
+     "actor": "A",
+     "marker": "pending",
+     "from": "",
+     "to": "A1"
+    },
+    {
+     "actor": "A",
+     "marker": "target",
+     "from": "",
+     "to": "4001"
+    },
+    {
+     "actor": "A",
+     "marker": "payloadState",
+     "from": "",
+     "to": "unverified"
+    },
+    {
+     "actor": "A",
+     "marker": "poison",
+     "from": "",
+     "to": "1"
+    },
+    {
+     "actor": "A",
+     "marker": "terminal",
+     "from": "",
+     "to": "1"
+    },
+    {
+     "actor": "A",
+     "marker": "pending",
+     "from": "A1",
+     "to": ""
+    },
+    {
+     "actor": "A",
+     "marker": "payloadState",
+     "from": "unverified",
+     "to": "enter-attempted"
+    },
+    {
+     "actor": "A",
+     "marker": "terminal",
+     "from": "1",
+     "to": ""
+    },
+    {
+     "actor": "A",
+     "marker": "pending",
+     "from": "",
+     "to": "A1"
+    },
+    {
+     "actor": "A",
+     "marker": "poison",
+     "from": "1",
+     "to": ""
+    },
+    {
+     "actor": "A",
+     "marker": "pending",
+     "from": "",
+     "to": "A2"
+    },
+    {
+     "actor": "A",
+     "marker": "target",
+     "from": "",
+     "to": "4002"
+    },
+    {
+     "actor": "A",
+     "marker": "payloadState",
+     "from": "",
+     "to": "unverified"
+    },
+    {
+     "actor": "A",
+     "marker": "poison",
+     "from": "",
+     "to": "1"
+    },
+    {
+     "actor": "A",
+     "marker": "terminal",
+     "from": "",
+     "to": "1"
+    },
+    {
+     "actor": "A",
+     "marker": "pending",
+     "from": "A2",
+     "to": ""
+    },
+    {
+     "actor": "A",
+     "marker": "payloadState",
+     "from": "unverified",
+     "to": "enter-attempted"
+    },
+    {
+     "actor": "A",
+     "marker": "poison",
+     "from": "1",
+     "to": ""
+    }
+   ],
+   "post": {
+    "pending": "",
+    "terminal": true,
+    "poison": false,
+    "target": 2,
+    "payloadState": "enter-attempted",
+    "incarnation": 2,
+    "dead": false,
+    "menu": false,
+    "composerPayload": 0,
+    "composerForeign": false,
+    "accepted": {
+     "1": 1,
+     "2": 1
+    }
+   },
+   "violations": [],
+   "counts": {
+    "pastes": 2,
+    "enters": 2,
+    "blankEnters": 0,
+    "acceptedCopies": 2,
+    "successes": 1,
+    "errors": 1
+   },
+   "divergence": null,
+   "unmetRequirements": [],
+   "recovers": true
+  },
+  {
+   "id": "poisoned-terminal-repaired",
+   "steps": 23,
+   "events": [
+    {
+     "type": "paste",
+     "actor": "A",
+     "incarnation": 1,
+     "landed": true
+    },
+    {
+     "type": "enter",
+     "actor": "A",
+     "incarnation": 1,
+     "payload": 1,
+     "foreign": false,
+     "menu": false
+    },
+    {
+     "type": "result",
+     "actor": "A",
+     "result": "submitted"
+    },
+    {
+     "type": "result",
+     "actor": "B",
+     "result": "deduplicated"
+    }
+   ],
+   "markerChanges": [
+    {
+     "actor": "A",
+     "marker": "terminal",
+     "from": "1",
+     "to": ""
+    },
+    {
+     "actor": "A",
+     "marker": "pending",
+     "from": "",
+     "to": "A1"
+    },
+    {
+     "actor": "A",
+     "marker": "payloadState",
+     "from": "",
+     "to": "enter-attempted"
+    },
+    {
+     "actor": "A",
+     "marker": "poison",
+     "from": "1",
+     "to": ""
+    },
+    {
+     "actor": "A",
+     "marker": "target",
+     "from": "",
+     "to": "4001"
+    },
+    {
+     "actor": "A",
+     "marker": "payloadState",
+     "from": "enter-attempted",
+     "to": "unverified"
+    },
+    {
+     "actor": "A",
+     "marker": "poison",
+     "from": "",
+     "to": "1"
+    },
+    {
+     "actor": "A",
+     "marker": "terminal",
+     "from": "",
+     "to": "1"
+    },
+    {
+     "actor": "A",
+     "marker": "pending",
+     "from": "A1",
+     "to": ""
+    },
+    {
+     "actor": "A",
+     "marker": "payloadState",
+     "from": "unverified",
+     "to": "enter-attempted"
+    },
+    {
+     "actor": "A",
+     "marker": "poison",
+     "from": "1",
+     "to": ""
+    }
+   ],
+   "post": {
+    "pending": "",
+    "terminal": true,
+    "poison": false,
+    "target": 1,
+    "payloadState": "enter-attempted",
+    "incarnation": 1,
+    "dead": false,
+    "menu": false,
+    "composerPayload": 0,
+    "composerForeign": false,
+    "accepted": {
+     "1": 1
+    }
+   },
+   "violations": [],
+   "counts": {
+    "pastes": 1,
+    "enters": 1,
+    "blankEnters": 0,
+    "acceptedCopies": 1,
+    "successes": 2,
+    "errors": 0
+   },
+   "divergence": null,
+   "unmetRequirements": [],
+   "recovers": true
+  },
+  {
+   "id": "failed-poison-read",
+   "steps": 20,
+   "events": [
+    {
+     "type": "result",
+     "actor": "A",
+     "result": "error:marker-unverified"
+    },
+    {
+     "type": "paste",
+     "actor": "A",
+     "incarnation": 1,
+     "landed": true
+    },
+    {
+     "type": "enter",
+     "actor": "A",
+     "incarnation": 1,
+     "payload": 1,
+     "foreign": false,
+     "menu": false
+    },
+    {
+     "type": "result",
+     "actor": "A",
+     "result": "submitted"
+    }
+   ],
+   "markerChanges": [
+    {
+     "actor": "A",
+     "marker": "terminal",
+     "from": "1",
+     "to": ""
+    },
+    {
+     "actor": "A",
+     "marker": "pending",
+     "from": "",
+     "to": "A2"
+    },
+    {
+     "actor": "A",
+     "marker": "payloadState",
+     "from": "",
+     "to": "enter-attempted"
+    },
+    {
+     "actor": "A",
+     "marker": "poison",
+     "from": "1",
+     "to": ""
+    },
+    {
+     "actor": "A",
+     "marker": "target",
+     "from": "",
+     "to": "4001"
+    },
+    {
+     "actor": "A",
+     "marker": "payloadState",
+     "from": "enter-attempted",
+     "to": "unverified"
+    },
+    {
+     "actor": "A",
+     "marker": "poison",
+     "from": "",
+     "to": "1"
+    },
+    {
+     "actor": "A",
+     "marker": "terminal",
+     "from": "",
+     "to": "1"
+    },
+    {
+     "actor": "A",
+     "marker": "pending",
+     "from": "A2",
+     "to": ""
+    },
+    {
+     "actor": "A",
+     "marker": "payloadState",
+     "from": "unverified",
+     "to": "enter-attempted"
+    },
+    {
+     "actor": "A",
+     "marker": "poison",
+     "from": "1",
+     "to": ""
+    }
+   ],
+   "post": {
+    "pending": "",
+    "terminal": true,
+    "poison": false,
+    "target": 1,
+    "payloadState": "enter-attempted",
+    "incarnation": 1,
+    "dead": false,
+    "menu": false,
+    "composerPayload": 0,
+    "composerForeign": false,
+    "accepted": {
+     "1": 1
+    }
+   },
+   "violations": [],
+   "counts": {
+    "pastes": 1,
+    "enters": 1,
+    "blankEnters": 0,
+    "acceptedCopies": 1,
+    "successes": 1,
+    "errors": 1
+   },
+   "divergence": null,
+   "unmetRequirements": [],
+   "recovers": true
+  },
+  {
+   "id": "stale-clear-after-delivery",
+   "steps": 15,
+   "events": [
+    {
+     "type": "paste",
+     "actor": "A",
+     "incarnation": 1,
+     "landed": true
+    },
+    {
+     "type": "enter",
+     "actor": "A",
+     "incarnation": 1,
+     "payload": 1,
+     "foreign": false,
+     "menu": false
+    },
+    {
+     "type": "result",
+     "actor": "A",
+     "result": "error:marker-unverified"
+    },
+    {
+     "type": "result",
+     "actor": "A",
+     "result": "deduplicated"
+    }
+   ],
+   "markerChanges": [
+    {
+     "actor": "A",
+     "marker": "pending",
+     "from": "",
+     "to": "A1"
+    },
+    {
+     "actor": "A",
+     "marker": "target",
+     "from": "",
+     "to": "4001"
+    },
+    {
+     "actor": "A",
+     "marker": "payloadState",
+     "from": "",
+     "to": "unverified"
+    },
+    {
+     "actor": "A",
+     "marker": "poison",
+     "from": "",
+     "to": "1"
+    },
+    {
+     "actor": "A",
+     "marker": "terminal",
+     "from": "",
+     "to": "1"
+    },
+    {
+     "actor": "A",
+     "marker": "pending",
+     "from": "A1",
+     "to": ""
+    },
+    {
+     "actor": "A",
+     "marker": "payloadState",
+     "from": "unverified",
+     "to": "enter-attempted"
+    },
+    {
+     "actor": "A",
+     "marker": "poison",
+     "from": "1",
+     "to": ""
+    }
+   ],
+   "post": {
+    "pending": "",
+    "terminal": true,
+    "poison": false,
+    "target": 1,
+    "payloadState": "enter-attempted",
+    "incarnation": 1,
+    "dead": false,
+    "menu": false,
+    "composerPayload": 0,
+    "composerForeign": false,
+    "accepted": {
+     "1": 1
+    }
+   },
+   "violations": [],
+   "counts": {
+    "pastes": 1,
+    "enters": 1,
+    "blankEnters": 0,
+    "acceptedCopies": 1,
+    "successes": 1,
+    "errors": 1
+   },
+   "divergence": null,
+   "unmetRequirements": [],
+   "recovers": true
+  },
+  {
+   "id": "failed-pre-submit-target-read",
+   "steps": 27,
+   "events": [
+    {
+     "type": "paste",
+     "actor": "A",
+     "incarnation": 1,
+     "landed": true
+    },
+    {
+     "type": "enter",
+     "actor": "A",
+     "incarnation": 1,
+     "payload": 1,
+     "foreign": false,
+     "menu": false
+    },
+    {
+     "type": "result",
+     "actor": "A",
+     "result": "error:target-dead"
+    },
+    {
+     "type": "enter",
+     "actor": "A",
+     "incarnation": 1,
+     "payload": 0,
+     "foreign": false,
+     "menu": false
+    },
+    {
+     "type": "result",
+     "actor": "A",
+     "result": "submitted"
+    }
+   ],
+   "markerChanges": [
+    {
+     "actor": "A",
+     "marker": "pending",
+     "from": "",
+     "to": "A1"
+    },
+    {
+     "actor": "A",
+     "marker": "target",
+     "from": "",
+     "to": "4001"
+    },
+    {
+     "actor": "A",
+     "marker": "payloadState",
+     "from": "",
+     "to": "unverified"
+    },
+    {
+     "actor": "A",
+     "marker": "poison",
+     "from": "",
+     "to": "1"
+    },
+    {
+     "actor": "A",
+     "marker": "terminal",
+     "from": "",
+     "to": "1"
+    },
+    {
+     "actor": "A",
+     "marker": "pending",
+     "from": "A1",
+     "to": ""
+    },
+    {
+     "actor": "A",
+     "marker": "payloadState",
+     "from": "unverified",
+     "to": "enter-attempted"
+    },
+    {
+     "actor": "A",
+     "marker": "terminal",
+     "from": "1",
+     "to": ""
+    },
+    {
+     "actor": "A",
+     "marker": "pending",
+     "from": "",
+     "to": "A1"
+    },
+    {
+     "actor": "A",
+     "marker": "poison",
+     "from": "1",
+     "to": ""
+    },
+    {
+     "actor": "A",
+     "marker": "poison",
+     "from": "",
+     "to": "1"
+    },
+    {
+     "actor": "A",
+     "marker": "terminal",
+     "from": "",
+     "to": "1"
+    },
+    {
+     "actor": "A",
+     "marker": "pending",
+     "from": "A1",
+     "to": ""
+    },
+    {
+     "actor": "A",
+     "marker": "poison",
+     "from": "1",
+     "to": ""
+    }
+   ],
+   "post": {
+    "pending": "",
+    "terminal": true,
+    "poison": false,
+    "target": 1,
+    "payloadState": "enter-attempted",
+    "incarnation": 1,
+    "dead": false,
+    "menu": false,
+    "composerPayload": 0,
+    "composerForeign": false,
+    "accepted": {
+     "1": 1
+    }
+   },
+   "violations": [],
+   "counts": {
+    "pastes": 1,
+    "enters": 2,
+    "blankEnters": 1,
+    "acceptedCopies": 1,
+    "successes": 1,
+    "errors": 1
+   },
+   "divergence": null,
+   "unmetRequirements": [],
+   "recovers": true
+  },
+  {
+   "id": "crash-then-replaced-pane",
+   "steps": 29,
+   "events": [
+    {
+     "type": "paste",
+     "actor": "A",
+     "incarnation": 1,
+     "landed": true
+    },
+    {
+     "type": "enter",
+     "actor": "A",
+     "incarnation": 1,
+     "payload": 1,
+     "foreign": false,
+     "menu": false
+    },
+    {
+     "type": "paste",
+     "actor": "A",
+     "incarnation": 2,
+     "landed": true
+    },
+    {
+     "type": "enter",
+     "actor": "A",
+     "incarnation": 2,
+     "payload": 1,
+     "foreign": false,
+     "menu": false
+    },
+    {
+     "type": "result",
+     "actor": "A",
+     "result": "submitted"
+    }
+   ],
+   "markerChanges": [
+    {
+     "actor": "A",
+     "marker": "pending",
+     "from": "",
+     "to": "A1"
+    },
+    {
+     "actor": "A",
+     "marker": "target",
+     "from": "",
+     "to": "4001"
+    },
+    {
+     "actor": "A",
+     "marker": "payloadState",
+     "from": "",
+     "to": "unverified"
+    },
+    {
+     "actor": "A",
+     "marker": "poison",
+     "from": "",
+     "to": "1"
+    },
+    {
+     "actor": "A",
+     "marker": "terminal",
+     "from": "",
+     "to": "1"
+    },
+    {
+     "actor": "A",
+     "marker": "pending",
+     "from": "A1",
+     "to": ""
+    },
+    {
+     "actor": "A",
+     "marker": "payloadState",
+     "from": "unverified",
+     "to": "enter-attempted"
+    },
+    {
+     "actor": "A",
+     "marker": "terminal",
+     "from": "1",
+     "to": ""
+    },
+    {
+     "actor": "A",
+     "marker": "pending",
+     "from": "",
+     "to": "A2"
+    },
+    {
+     "actor": "A",
+     "marker": "poison",
+     "from": "1",
+     "to": ""
+    },
+    {
+     "actor": "A",
+     "marker": "target",
+     "from": "4001",
+     "to": "4002"
+    },
+    {
+     "actor": "A",
+     "marker": "payloadState",
+     "from": "enter-attempted",
+     "to": "unverified"
+    },
+    {
+     "actor": "A",
+     "marker": "poison",
+     "from": "",
+     "to": "1"
+    },
+    {
+     "actor": "A",
+     "marker": "terminal",
+     "from": "",
+     "to": "1"
+    },
+    {
+     "actor": "A",
+     "marker": "pending",
+     "from": "A2",
+     "to": ""
+    },
+    {
+     "actor": "A",
+     "marker": "payloadState",
+     "from": "unverified",
+     "to": "enter-attempted"
+    },
+    {
+     "actor": "A",
+     "marker": "poison",
+     "from": "1",
+     "to": ""
+    }
+   ],
+   "post": {
+    "pending": "",
+    "terminal": true,
+    "poison": false,
+    "target": 2,
+    "payloadState": "enter-attempted",
+    "incarnation": 2,
+    "dead": false,
+    "menu": false,
+    "composerPayload": 0,
+    "composerForeign": false,
+    "accepted": {
+     "1": 1,
+     "2": 1
+    }
+   },
+   "violations": [],
+   "counts": {
+    "pastes": 2,
+    "enters": 2,
+    "blankEnters": 0,
+    "acceptedCopies": 2,
+    "successes": 1,
+    "errors": 0
+   },
+   "divergence": null,
+   "unmetRequirements": [],
+   "recovers": true
+  },
+  {
+   "id": "failed-repair-verification",
+   "steps": 3,
+   "events": [
+    {
+     "type": "result",
+     "actor": "A",
+     "result": "error:marker-unverified"
+    }
+   ],
+   "markerChanges": [
+    {
+     "actor": "A",
+     "marker": "terminal",
+     "from": "1",
+     "to": ""
+    },
+    {
+     "actor": "A",
+     "marker": "pending",
+     "from": "",
+     "to": "A1"
+    },
+    {
+     "actor": "A",
+     "marker": "payloadState",
+     "from": "",
+     "to": "enter-attempted"
+    }
+   ],
+   "post": {
+    "pending": "A1",
+    "terminal": false,
+    "poison": true,
+    "target": 0,
+    "payloadState": "enter-attempted",
+    "incarnation": 1,
+    "dead": false,
+    "menu": false,
+    "composerPayload": 0,
+    "composerForeign": false,
+    "accepted": {}
+   },
+   "violations": [],
+   "counts": {
+    "pastes": 0,
+    "enters": 0,
+    "blankEnters": 0,
+    "acceptedCopies": 0,
+    "successes": 0,
+    "errors": 1
+   },
+   "divergence": null,
+   "unmetRequirements": [],
+   "recovers": true
+  },
+  {
+   "id": "failed-rollback-verification",
+   "steps": 12,
+   "events": [
+    {
+     "type": "paste",
+     "actor": "A",
+     "incarnation": 1,
+     "landed": true
+    },
+    {
+     "type": "enter",
+     "actor": "A",
+     "incarnation": 1,
+     "payload": 1,
+     "foreign": false,
+     "menu": false
+    },
+    {
+     "type": "result",
+     "actor": "A",
+     "result": "error:marker-unverified"
+    }
+   ],
+   "markerChanges": [
+    {
+     "actor": "A",
+     "marker": "pending",
+     "from": "",
+     "to": "A1"
+    },
+    {
+     "actor": "A",
+     "marker": "target",
+     "from": "",
+     "to": "4001"
+    },
+    {
+     "actor": "A",
+     "marker": "payloadState",
+     "from": "",
+     "to": "unverified"
+    },
+    {
+     "actor": "A",
+     "marker": "poison",
+     "from": "",
+     "to": "1"
+    },
+    {
+     "actor": "A",
+     "marker": "terminal",
+     "from": "",
+     "to": "1"
+    },
+    {
+     "actor": "A",
+     "marker": "pending",
+     "from": "A1",
+     "to": ""
+    },
+    {
+     "actor": "A",
+     "marker": "payloadState",
+     "from": "unverified",
+     "to": "enter-attempted"
+    },
+    {
+     "actor": "A",
+     "marker": "terminal",
+     "from": "1",
+     "to": ""
+    },
+    {
+     "actor": "A",
+     "marker": "pending",
+     "from": "",
+     "to": "A1"
+    }
+   ],
+   "post": {
+    "pending": "A1",
+    "terminal": false,
+    "poison": true,
+    "target": 1,
+    "payloadState": "enter-attempted",
+    "incarnation": 1,
+    "dead": true,
+    "menu": false,
+    "composerPayload": 0,
+    "composerForeign": false,
+    "accepted": {
+     "1": 1
+    }
+   },
+   "violations": [],
+   "counts": {
+    "pastes": 1,
+    "enters": 1,
+    "blankEnters": 0,
+    "acceptedCopies": 1,
+    "successes": 0,
+    "errors": 1
+   },
+   "divergence": null,
+   "unmetRequirements": [],
+   "recovers": null
+  },
+  {
+   "id": "stale-clear-during-repair",
+   "steps": 5,
+   "events": [
+    {
+     "type": "result",
+     "actor": "A",
+     "result": "error:marker-unverified"
+    }
+   ],
+   "markerChanges": [
+    {
+     "actor": "A",
+     "marker": "terminal",
+     "from": "1",
+     "to": ""
+    },
+    {
+     "actor": "A",
+     "marker": "pending",
+     "from": "",
+     "to": "A1"
+    },
+    {
+     "actor": "A",
+     "marker": "payloadState",
+     "from": "",
+     "to": "enter-attempted"
+    },
+    {
+     "actor": "A",
+     "marker": "poison",
+     "from": "1",
+     "to": ""
+    }
+   ],
+   "post": {
+    "pending": "A1",
+    "terminal": false,
+    "poison": false,
+    "target": 0,
+    "payloadState": "enter-attempted",
+    "incarnation": 1,
+    "dead": false,
+    "menu": false,
+    "composerPayload": 0,
+    "composerForeign": false,
+    "accepted": {}
+   },
+   "violations": [],
+   "counts": {
+    "pastes": 0,
+    "enters": 0,
+    "blankEnters": 0,
+    "acceptedCopies": 0,
+    "successes": 0,
+    "errors": 1
+   },
+   "divergence": null,
+   "unmetRequirements": [],
+   "recovers": true
+  }
+ ],
+ "inspectedOnly": [
+  {
+   "name": "delivers identical content under a different key",
+   "path": "src/lib/__tests__/tmux-dedup.test.ts",
+   "line": 603,
+   "reason": "The pilot uses one synthetic message ID."
+  },
+  {
+   "name": "rejects keys that are unsafe for tmux option names",
+   "path": "src/lib/__tests__/tmux-dedup.test.ts",
+   "line": 610,
+   "reason": "The key check runs before the first tmux request, so there is no protocol transition."
+  }
+ ]
+}

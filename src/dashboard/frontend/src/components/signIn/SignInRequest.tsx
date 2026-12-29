@@ -14,7 +14,7 @@ import { postAnswer } from '../../lib/agentRequestAnswer';
 import { openSignIn } from './openSignIn';
 import { OwnBrowserLink } from './OwnBrowserLink';
 
-const QUIET = 'inline-flex min-h-8 items-center rounded-md border border-border px-3 text-xs font-medium text-foreground transition-colors hover:bg-accent disabled:opacity-50 max-sm:min-h-11 max-sm:px-4 max-sm:text-sm';
+const QUIET = 'inline-flex min-h-8 items-center rounded-md border border-border px-3 text-xs font-medium text-foreground transition-colors hover:bg-accent disabled:opacity-50 max-sm:min-h-touch max-sm:px-4 max-sm:text-sm';
 
 function SiteAndReason({ signIn }: { signIn: NeedsYouSignIn }) {
   return (
@@ -82,7 +82,7 @@ export function SignInRequest({ group }: { group: NeedsYouSignInGroup }) {
       <button
         type="button"
         onClick={() => openSignIn(group.id)}
-        className="inline-flex min-h-8 items-center rounded-md bg-primary px-3 text-xs font-medium text-primary-foreground transition-opacity hover:opacity-90 max-sm:min-h-11 max-sm:px-4 max-sm:text-sm"
+        className="inline-flex min-h-8 items-center rounded-md bg-primary px-3 text-xs font-medium text-primary-foreground transition-opacity hover:opacity-90 max-sm:min-h-touch max-sm:px-4 max-sm:text-sm"
       >
         Open in Overdeck's browser
       </button>

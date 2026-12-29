@@ -9,9 +9,14 @@
  * Every label here must pass the banned-words lint.
  */
 import type { PipelineState } from '../issuePipelineState';
+import { simpleStepIndex } from './phases';
+import type { StartProblem } from './startProblem';
 
 export const USER_FACING_STATES = ['not-started', 'working', 'needs-you', 'ready', 'done'] as const;
 export type UserFacingState = (typeof USER_FACING_STATES)[number];
+
+/** PAN-7978: why an issue is not simply started. Only a parked one can be started from here. */
+export type StartHold = 'parked' | 'vetoed' | 'epic' | { blockers: string[] };
 
 export interface UserFacingInput {
   pipelineState: PipelineState;
@@ -25,6 +30,11 @@ export interface UserFacingInput {
   planReadyToStart?: boolean;
   /** An agent is past the stuck threshold, or the issue's attention is stuck. */
   stuck?: boolean;
+  /** The issue has no agent, so a button that talks to one is left out. */
+  noAgent?: boolean;
+  /** PAN-7978: a start that is open or failed. */
+  start?: { phase: 'preparing' | 'failed'; step: 'plan' | 'work'; problem?: StartProblem };
+  hold?: StartHold;
 }
 
 /** Why the task needs a human, when it does. Drives copy and home grouping. */
@@ -43,6 +53,8 @@ export interface UserFacingDisplay {
   secondaryActions: string[];
   /** Set exactly when `state` is 'needs-you'; null otherwise. */
   needsYouReason: NeedsYouReason | null;
+  /** The step of the track that is lit; 4 when all are done, null when none is. */
+  step: number | null;
 }
 
 interface BaseDisplay {
@@ -66,7 +78,7 @@ const BASE_BY_PIPELINE_STATE: Record<PipelineState, BaseDisplay> = {
   ready_to_merge:             { state: 'ready', title: 'Ready to merge', sentence: 'Done and checked — ready to merge. Nothing merges by itself.', primaryAction: 'Merge to main' },
   merged:                     { state: 'done', title: 'Merged', sentence: 'On main now. The issue is still open.', primaryAction: 'See what changed' },
   done:                       { state: 'done', title: 'Done', sentence: 'This task is complete.', primaryAction: 'See what changed' },
-  canceled:                   { state: 'done', title: 'Canceled', sentence: 'This task was canceled.', primaryAction: null },
+  canceled:                   { state: 'done', title: 'Canceled', sentence: 'This task was canceled.', primaryAction: 'See what changed' },
   generic:                    { state: 'not-started', title: 'Not started', sentence: 'No one has started this yet.', primaryAction: 'Start work' },
 };
 
@@ -91,14 +103,27 @@ function baseStateFor(input: UserFacingInput): PipelineState {
   return input.planReadyToStart === true ? 'planning_done_awaiting_work' : input.pipelineState;
 }
 
-/** Signals that override the base projection: questions and stuck agents always win. */
 export function userFacingState(input: UserFacingInput): UserFacingState {
-  if (showsQuestion(input)) return 'needs-you';
-  if (input.stuck) return 'needs-you';
-  return BASE_BY_PIPELINE_STATE[baseStateFor(input)].state;
+  return userFacingDisplay(input).state;
 }
 
+const PREPARING: Record<'plan' | 'work', string> = {
+  plan: 'Overdeck is preparing the code for the agent that writes the plan. This can take a few minutes.',
+  work: 'Overdeck is preparing the code for the agent that does the work. This can take a few minutes.',
+};
+
+function holdDisplay(hold: StartHold): Pick<UserFacingDisplay, 'title' | 'sentence' | 'primaryAction'> {
+  if (hold === 'parked') return { title: 'Set aside', sentence: 'This was set aside on purpose, so nothing starts it by itself.', primaryAction: 'Start anyway' };
+  if (hold === 'vetoed') return { title: 'Not started', sentence: 'It was decided not to build this. You can change that in Advanced.', primaryAction: null };
+  if (hold === 'epic') return { title: 'Not started', sentence: 'This is a group of tasks. Start the tasks in it instead.', primaryAction: null };
+  return { title: 'Not started', sentence: 'It waits until this is finished:', primaryAction: null };
+}
+
+/** Questions win, then a start that is open or failed, then a stuck agent, then why it is held back. */
+
 export function userFacingDisplay(input: UserFacingInput): UserFacingDisplay {
+  const baseState = baseStateFor(input);
+  const step = simpleStepIndex(baseState);
   if (showsQuestion(input)) {
     return {
       state: 'needs-you',
@@ -107,21 +132,43 @@ export function userFacingDisplay(input: UserFacingInput): UserFacingDisplay {
       primaryAction: 'Answer',
       secondaryActions: [],
       needsYouReason: 'question',
+      step: step ?? 0,
+    };
+  }
+  if (input.start?.phase === 'preparing') {
+    return { state: 'working', title: 'Getting ready', sentence: PREPARING[input.start.step], primaryAction: null, secondaryActions: [], needsYouReason: null, step: 0 };
+  }
+  if (input.start) {
+    return {
+      state: 'needs-you',
+      title: 'The start failed',
+      sentence: input.start.problem?.text ?? '',
+      primaryAction: 'Start again',
+      secondaryActions: [],
+      needsYouReason: 'start-work',
+      step: null,
     };
   }
   if (input.stuck) {
     return {
       state: 'needs-you',
       title: 'Stuck',
-      sentence: 'The agent got stuck and is not making progress.',
-      primaryAction: 'Get it unstuck',
+      sentence: input.noAgent ? 'The work got stuck, and no agent is there to go on with it.' : 'The agent got stuck and is not making progress.',
+      primaryAction: input.noAgent ? null : 'Get it unstuck',
       secondaryActions: [],
       needsYouReason: 'stuck',
+      step: step ?? 0,
     };
   }
-  const base = BASE_BY_PIPELINE_STATE[baseStateFor(input)];
+  if (input.hold && (baseState === 'generic' || baseState === 'planning_done_awaiting_work')) {
+    return { state: 'not-started', ...holdDisplay(input.hold), secondaryActions: [], needsYouReason: null, step: null };
+  }
+  const base = BASE_BY_PIPELINE_STATE[baseState];
+  if (input.noAgent && baseState === 'in_review_changes_requested') {
+    return { ...base, sentence: 'The check found problems, and no agent is there to fix them.', primaryAction: null, secondaryActions: [], needsYouReason: 'problems', step };
+  }
   const secondaryActions: string[] = [];
-  if (base.state === 'working') secondaryActions.push('Tell the agent something');
+  if (baseState === 'in_progress_work_running') secondaryActions.push('Tell the agent something');
   if (base.state === 'ready') secondaryActions.push('See what changed');
-  return { ...base, secondaryActions, needsYouReason: base.needsYouReason ?? null };
+  return { ...base, secondaryActions, needsYouReason: base.needsYouReason ?? null, step };
 }

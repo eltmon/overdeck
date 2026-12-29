@@ -58,6 +58,7 @@ import { resolveGitHubIssue } from '../../../lib/tracker-utils.js';
 import { runGh } from '../../../lib/github-quota/run-gh.js';
 import { ownRepositoryRows } from '../../../lib/pr-head-repository.js';
 import { LinearClient } from '../services/linear-client.js';
+import { syncedComments, syncedGitHubComments } from '../services/synced-comments.js';
 import { IssueDataService } from '../services/issue-data-service.js';
 import { loadConfigSync as loadYamlConfig } from '../../../lib/config-yaml.js';
 import { getSharedIssueService } from '../services/issue-service-singleton.js';
@@ -1084,9 +1085,8 @@ const postMissionControlSyncDiscussionsRoute = HttpRouter.add(
               'issue', 'view', String(ghIssue.number),
               '--repo', ghRepoSlug,
               '--json', 'comments',
-              '--jq', '.comments[] | "## " + .author.login + " (" + .createdAt + ")\n\n" + .body + "\n\n---\n"',
             ],
-            { caller: 'ui', timeout: 30000 }
+            { caller: 'ui', timeout: 30000, pick: (json) => syncedGitHubComments(issueId, json) }
           );
           if (stdout.trim()) {
             const filename = `github-${issueId}-comments.md`;
@@ -1134,11 +1134,9 @@ const postMissionControlSyncDiscussionsRoute = HttpRouter.add(
           return jsonResponse({ error: 'Linear not configured or issue not found' }, { status: 400 });
         }
         const comments = yield* linear.getComments(issue.id).pipe(Effect.catchCause(() => Effect.succeed([])));
-        if (comments.length > 0) {
+        const commentBody = syncedComments('linear', issueId, comments);
+        if (commentBody) {
           const filename = `linear-${issueId}-comments.md`;
-          const commentBody = comments.map((c: { author: string; createdAt: string; body: string }) =>
-            `## ${c.author} (${c.createdAt})\n\n${c.body}\n\n---\n`
-          ).join('\n');
           yield* Effect.tryPromise({
             try: () => writeFile(join(discussionsDir, filename), `# Linear Comments for ${issueId}\n\nSynced: ${new Date().toISOString()}\n\n---\n\n` + commentBody, 'utf-8'),
             catch: (err) => new Error(String(err)),

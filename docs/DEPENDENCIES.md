@@ -148,10 +148,10 @@ Seven groups, one commit each (PAN-7805). Every version was at least 7 days old 
 - `@lydell/node-pty` 1.2.0-beta.15: beta.19 has new native files for each system and, on Linux, only a function without effect.
 - `sharp` 0.35.5: Miniflare pins it. A newer one would be there twice.
 - `electron-updater` 6.8.12: it has only the npm tag `v26`, not `latest`. Its repair is about credentials, which our updater does not send.
-- `http_ece` 1.2.0: `web-push` pins it, and 1.2.3 is an ES module (PAN-7813).
+- `http_ece` 1.2.1: `web-push` 4 pins it, and a newer one would be there twice.
 - `@typescript-eslint/*`: PAN-7818.
 - `effect`, `@effect/*`: a real jump (PAN-4551).
-- `ai`, `@ai-sdk/openai`, `@types/node`: the tickets of the major versions (PAN-7811 to PAN-7822).
+- `@types/node`: the tickets of the major versions (PAN-7811 to PAN-7822).
 - Capacitor with its plugins, `vitest`, `@vitest/coverage-v8`, `js-yaml`, `posthog-node`, `@fontsource/*`: "later" in PAN-7806.
 - `node-forge` 1.4.4: 1.5.0 repairs two findings and is 7 days old on 2027-01-03 (PAN-7857).
 - Every version that came out after 2026-12-21, such as Vite 8.4.6, `chart.js` 4.6.4, `react-resizable-panels` 4.28.2 or `sodium-native` 5.3.0: too young.
@@ -167,6 +167,27 @@ Major jumps of the packages behind the `pan` command line. Every version was at 
 | `ora` | 8.2.0 → 10.0.0 | writes the same bytes to a pipe; needs `chalk` 6 |
 | `commander` | 12.1.0 → 15.1.0 | every command refuses an argument that it does not take (12 ignored it); in help texts only line breaks differ |
 | `inquirer` | 9.3.8 → 14.3.2 | the `list` prompt is `select`; `@types/inquirer` is gone, the package brings its own types; we ask through `src/cli/prompt.ts`; published now by a GitHub release job of the project, with provenance |
+
+## Server libraries, December 2026 (PAN-7813)
+
+Major jumps of libraries that the dashboard server uses. Every version was at least 7 days old on 2026-12-29.
+
+| Package | From → to | What changes for us |
+| --- | --- | --- |
+| `@linear/sdk` | 29.0.0 and 70.0.0 → 104.3.0 | one copy instead of two, and `isomorphic-unfetch` and `unfetch` are gone: the dashboard server now asks Linear through the `fetch` of Node; no call of ours changes; `"DOM"` is named in `lib` of both type-check files, which only SDK 29 had brought in |
+| `croner` | 10.0.1 → 11.2.0 | an hourly schedule can be made on the day before the spring change; a daily job in the skipped hour runs at 03:00, not 03:30; a `*` pattern also runs in the repeated hour; `?`, `*,1` and `SUN-SUN` mean what they say; some broken patterns are refused, and a stored one is switched off |
+| `web-push`, `http_ece` | 3.6.7, 1.2.0 → 4.0.0, 1.2.1 | an ES module, imported as `import * as webpush`; pushes are encrypted, signed and sent as before; brings `https-proxy-agent` 9, `agent-base` 9 and the new package `proxy-agent-negotiate`, whose optional native peer `kerberos` is not installed |
+| `es-module-lexer` | 2.3.2 → 3.0.6 | the three import checks read `specifier` and `type`, and skip a name that is only partly known; Vitest keeps its own 2.3.2 |
+| `@typesafe-ai/sdk` | 0.6.0 → 0.7.0 | needs Node 22; token counts can be `null`, which we record as 0; we switch off its new zstd compression, so Jev gets the same bytes |
+
+## AI SDKs, December 2026 (PAN-7814)
+
+Major jumps of the libraries that call a model API. Every version was at least 7 days old on 2026-12-29.
+
+| Package | From → to | What changes for us |
+| --- | --- | --- |
+| `@anthropic-ai/sdk` | 0.96.0 → 1.24.0 | speaks API version `2026-10-21`, which refuses `temperature`, so memory extraction and prompt evals send none and older models such as Haiku 4.5 answer a little less evenly; the key goes out as `Authorization: Bearer`, and a rejected one reads "Invalid bearer token"; with both `ANTHROPIC_API_KEY` and `ANTHROPIC_AUTH_TOKEN` set, only the key is sent |
+| `ai`, `@ai-sdk/openai` | 6.0.291, 3.0.118 → 7.1.18, 4.0.143 | the schemas of the AutoPreso whiteboard tools are wrapped in `jsonSchema()`, so a spoken turn reaches the model again (it failed before any request with 6.x too); conversation search embeds as before; new packages serve the Vercel sign-in of the gateway, among them `execa` 5 through `@vercel/cli-exec` |
 
 ## Taken out, December 2026
 

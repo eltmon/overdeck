@@ -31,7 +31,7 @@ export function AppearanceChoice({ value, onChange, note }: AppearanceChoiceProp
             role="radio"
             aria-checked={value === a}
             onClick={() => onChange(a)}
-            className="flex min-h-11 items-center justify-between gap-3 border-b border-border text-sm text-foreground"
+            className="flex min-h-touch items-center justify-between gap-3 border-b border-border text-sm text-foreground"
           >
             <span>{APPEARANCE_LABEL[a]}</span>
             <span className="text-muted-foreground">{value === a ? '✓' : ''}</span>

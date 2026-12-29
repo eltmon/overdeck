@@ -11,6 +11,7 @@ import {
   type QualityGateQueueSnapshot,
 } from './quality-gate-admission.js'
 import { fitsAloneAboveHardReserve } from './quality-gate-memory.js'
+import { readQualityGateSettings } from './quality-gate-settings.js'
 
 /**
  * PAN-5621: pure starvation predicate, durable episode record and status
@@ -138,15 +139,7 @@ export async function clearGateStarvationRecord(rootDir?: string): Promise<void>
 
 /** D11: never throws; the fallback is the 15-minute default. Read on every poll. */
 export async function resolveQualityGateStarvationMs(): Promise<number> {
-  try {
-    const { loadGlobalConfigNoMigration } = await import('../config-yaml/load.js')
-    const minutes = (await loadGlobalConfigNoMigration()).config.resources.qualityGateStarvationMinutes
-    return Number.isFinite(minutes) && minutes > 0
-      ? minutes * 60_000
-      : DEFAULT_QUALITY_GATE_STARVATION_MINUTES * 60_000
-  } catch {
-    return DEFAULT_QUALITY_GATE_STARVATION_MINUTES * 60_000
-  }
+  return (await readQualityGateSettings()).settings.starvationMs
 }
 
 // ─── formatting (D9): private copies of board.ts's formatClock/formatWaitAge, so this module stays light (NFR-5) ───

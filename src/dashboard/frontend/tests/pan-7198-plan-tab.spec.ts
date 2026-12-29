@@ -9,7 +9,8 @@
 import { readFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { expect, test, type Locator, type Page } from '@playwright/test';
+import { expect, test, type Page } from '@playwright/test';
+import { contrast } from './fixtures/contrast.js';
 import { startIsolatedDashboard, type IsolatedDashboard } from './fixtures/isolated-dashboard.js';
 import { openSeededHome, type HomeSeed } from './fixtures/project-home.js';
 
@@ -88,33 +89,6 @@ test('a refresh changes an item’s sign and keeps the page that is open', async
   await expect(reader(page).locator('main .state')).toHaveText('Completed');
   await expect(reader(page).getByRole('heading', { name: 'Verify offline' })).toBeVisible();
 });
-
-/** Contrast of an element's text against what is behind it, through the shadow root. An SVG text stands on its box. */
-function contrast(target: Locator): Promise<number> {
-  return target.first().evaluate((element) => {
-    const context = document.createElement('canvas').getContext('2d', { willReadFrequently: true })!;
-    const paint = (color: string) => { context.fillStyle = color; context.fillRect(0, 0, 1, 1); };
-    const luminance = () => {
-      const [r, g, b] = [...context.getImageData(0, 0, 1, 1).data].map((v) => v / 255).map((v) => (v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4));
-      return 0.2126 * r! + 0.7152 * g! + 0.0722 * b!;
-    };
-    const behind: string[] = [];
-    for (let node: Element | null = element; node;) {
-      behind.unshift(getComputedStyle(node).backgroundColor);
-      const root = node.getRootNode();
-      node = node.parentElement ?? (root instanceof ShadowRoot ? root.host : null);
-    }
-    paint('white');
-    behind.forEach(paint);
-    const box = element.closest('g[data-node-id]')?.querySelector('rect');
-    if (box) paint(getComputedStyle(box).fill);
-    const back = luminance();
-    const style = getComputedStyle(element);
-    paint(box ? style.fill : style.color);
-    const front = luminance();
-    return (Math.max(back, front) + 0.05) / (Math.min(back, front) + 0.05);
-  });
-}
 
 for (const language of ['broadsheet', 'ledger', 'blueprint'] as const) {
   for (const mode of ['light', 'dark'] as const) {

@@ -8,11 +8,13 @@ import { GitMerge } from 'lucide-react';
 import type { SimpleIssueDerivation } from '../../lib/simple/derive';
 import { SIMPLE_STRINGS } from '../../lib/simple/strings';
 import { useSimpleActions } from '../../lib/simple/useSimpleActions';
+import { useStartIssue } from '../../lib/simple/useStartIssue';
 import { useBusyText } from '../../lib/useBusyText';
 import { HomeSection } from '../home/sheet/HomeSection';
 import { HomeSubgroup } from '../home/sheet/HomeSubgroup';
 import { HomeRow, RowMeta } from '../home/sheet/HomeRow';
 import { RowButton } from '../home/sheet/RowButton';
+import { StartProblemLine } from '../home/sheet/StartProblemLine';
 import { SimpleShowMore } from './SimpleShowMore';
 
 const S = SIMPLE_STRINGS.home;
@@ -28,6 +30,55 @@ function formatAge(iso?: string, now = Date.now()): string {
 
 function IssueId({ id }: { id: string }) {
   return <span className="font-mono-ui text-[11px]">{id}</span>;
+}
+
+interface StartRowProps {
+  d: SimpleIssueDerivation;
+  onOpenIssue: (issueId: string) => void;
+}
+
+// One component per row: a pending or failed start belongs to its own row (PAN-7978).
+function PlanRow({ d, onOpenIssue }: StartRowProps) {
+  const { start, pending, problem } = useStartIssue(d.issue.identifier);
+  return (
+    <HomeRow
+      compact
+      tone={problem ? 'stuck' : 'waiting'}
+      title={d.issue.title}
+      onOpen={() => onOpenIssue(d.issue.identifier)}
+      actions={(
+        <RowButton disabled={pending} onClick={() => start(d)}>
+          {pending ? S.starting : problem ? S.startAgain : 'Start work'}
+        </RowButton>
+      )}
+    >
+      <RowMeta>
+        <IssueId id={d.issue.identifier} />
+        {d.taskProgress ? ` · ${d.taskProgress.total} tasks` : ''}
+      </RowMeta>
+      <StartProblemLine problem={problem} />
+    </HomeRow>
+  );
+}
+
+function FiledRow({ d, onOpenIssue }: StartRowProps) {
+  const { plan, pending, problem } = useStartIssue(d.issue.identifier);
+  const age = formatAge(d.issue.createdAt);
+  return (
+    <HomeRow
+      compact
+      tone={problem ? 'stuck' : 'waiting'}
+      title={d.issue.title}
+      onOpen={() => onOpenIssue(d.issue.identifier)}
+      actions={<RowButton disabled={pending} onClick={plan}>{pending ? S.starting : 'Start planning'}</RowButton>}
+    >
+      <RowMeta>
+        <IssueId id={d.issue.identifier} />
+        {age ? ` · filed ${age}` : ''}
+      </RowMeta>
+      <StartProblemLine problem={problem} />
+    </HomeRow>
+  );
 }
 
 export function SimpleReadySection({
@@ -68,48 +119,8 @@ export function SimpleReadySection({
     </HomeRow>
   ));
 
-  const planRows = readyToStart.map((d) => (
-    <HomeRow
-      key={d.issue.identifier}
-      compact
-      tone="waiting"
-      title={d.issue.title}
-      onOpen={() => onOpenIssue(d.issue.identifier)}
-      actions={(
-        <RowButton disabled={actions.startWork.isPending} onClick={() => actions.startWork.mutate({ issueId: d.issue.identifier })}>
-          Start work
-        </RowButton>
-      )}
-    >
-      <RowMeta>
-        <IssueId id={d.issue.identifier} />
-        {d.taskProgress ? ` · ${d.taskProgress.total} tasks` : ''}
-      </RowMeta>
-    </HomeRow>
-  ));
-
-  const filedRows = filed.map((d) => {
-    const age = formatAge(d.issue.createdAt);
-    return (
-      <HomeRow
-        key={d.issue.identifier}
-        compact
-        tone="waiting"
-        title={d.issue.title}
-        onOpen={() => onOpenIssue(d.issue.identifier)}
-        actions={(
-          <RowButton disabled={actions.startPlanning.isPending} onClick={() => actions.startPlanning.mutate({ issueId: d.issue.identifier })}>
-            Start planning
-          </RowButton>
-        )}
-      >
-        <RowMeta>
-          <IssueId id={d.issue.identifier} />
-          {age ? ` · filed ${age}` : ''}
-        </RowMeta>
-      </HomeRow>
-    );
-  });
+  const planRows = readyToStart.map((d) => <PlanRow key={d.issue.identifier} d={d} onOpenIssue={onOpenIssue} />);
+  const filedRows = filed.map((d) => <FiledRow key={d.issue.identifier} d={d} onOpenIssue={onOpenIssue} />);
 
   return (
     <HomeSection id="home-ready" title={S.readyWhenYouAreTitle} count={total} subtitle={S.readyWhenYouAreSub}>

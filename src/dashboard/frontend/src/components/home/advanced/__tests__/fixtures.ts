@@ -10,8 +10,6 @@ export function makeActions() {
     recover: mutation(),
     unpause: mutation(),
     merge: mutation(),
-    startWork: mutation(),
-    startPlanning: mutation(),
     allowOnce: mutation(),
   };
 }

@@ -1,0 +1,6 @@
+Package {
+    name: "activity"
+    entry: "activity.main"
+    toolchain: "0.0.26"
+    caps: [.Fs, .Stdio]
+}

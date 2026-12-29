@@ -1,7 +1,8 @@
 /**
  * The request behind a plan (PAN-7863): title, description and trusted comments
  * of an issue, read from the issue's own tracker. The plan critic lists the
- * expected behaviors from this text before it sees the draft.
+ * expected behaviors from this text before it sees the draft. A comment that the
+ * owner did not approve is one line (PAN-7937).
  *
  * The text is tracker text: callers put it into a prompt only inside
  * `buildTrackerTextEnvelope`.
@@ -10,7 +11,7 @@ import { Effect } from 'effect';
 
 import { runGh } from '../github-quota/run-gh.js';
 import { NotImplementedError } from '../tracker/interface.js';
-import { partitionTrustedComments } from '../tracker/untrusted-text.js';
+import { commentsForPrompt, gitHubCommentId } from '../tracker/foreign-comments.js';
 
 const REQUEST_READ_TIMEOUT_MS = 15_000;
 
@@ -21,20 +22,21 @@ export interface IssueRequest {
 }
 
 interface RequestComment {
+  id: string;
   body: string;
   author: string;
   authorAssociation?: string;
   createdAt: string;
 }
 
-function requestText(issue: { title: string; description: string; comments: readonly RequestComment[] }): string {
-  const { trusted } = partitionTrustedComments(issue.comments);
+function requestText(source: string, issueId: string, issue: { title: string; description: string; comments: readonly RequestComment[] }): string {
+  const { shown } = commentsForPrompt(source, issueId, issue.comments);
   return [
     `Title: ${issue.title}`,
     ...(issue.description.trim() ? [`Description:\n\n${issue.description.trim()}`] : []),
-    ...[...trusted]
+    ...[...shown]
       .sort((a, b) => a.createdAt.localeCompare(b.createdAt))
-      .map((comment) => `Comment by ${comment.author} (${comment.createdAt.slice(0, 10)}):\n\n${comment.body.trim()}`),
+      .map((comment) => comment.held ? comment.body : `Comment by ${comment.author} (${comment.createdAt.slice(0, 10)}):\n\n${comment.body.trim()}`),
   ].join('\n\n');
 }
 
@@ -42,15 +44,15 @@ function requestText(issue: { title: string; description: string; comments: read
 interface GhIssue {
   title: string;
   body: string | null;
-  comments: Array<{ author: { login: string } | null; authorAssociation?: string; body: string; createdAt: string }>;
+  comments: Array<{ author: { login: string } | null; authorAssociation?: string; body: string; createdAt: string; url: string }>;
 }
 
-function gitHubRequestText(json: unknown): string {
+function gitHubRequestText(issueId: string, json: unknown): string {
   const issue = json as GhIssue;
-  return requestText({
+  return requestText('github', issueId, {
     title: issue.title,
     description: issue.body ?? '',
-    comments: issue.comments.map((comment) => ({ ...comment, author: comment.author?.login ?? 'unknown' })),
+    comments: issue.comments.map((comment) => ({ ...comment, id: gitHubCommentId(comment.url), author: comment.author?.login ?? 'unknown' })),
   });
 }
 
@@ -63,7 +65,7 @@ export async function readIssueRequest(issueId: string): Promise<IssueRequest> {
   if (located.tracker === 'github') {
     const { stdout } = await runGh(
       ['issue', 'view', String(located.number), '--repo', `${located.owner}/${located.repo}`, '--json', 'title,body,comments'],
-      { fallbackCaller: 'cli', timeout: REQUEST_READ_TIMEOUT_MS, pick: gitHubRequestText },
+      { fallbackCaller: 'cli', timeout: REQUEST_READ_TIMEOUT_MS, pick: (json) => gitHubRequestText(issueId, json) },
     );
     return { source: 'github', text: stdout };
   }
@@ -76,5 +78,5 @@ export async function readIssueRequest(issueId: string): Promise<IssueRequest> {
       throw error;
     }),
   ]);
-  return { source: located.tracker, text: requestText({ title: issue.title, description: issue.description ?? '', comments }) };
+  return { source: located.tracker, text: requestText(located.tracker, issueId, { title: issue.title, description: issue.description ?? '', comments }) };
 }

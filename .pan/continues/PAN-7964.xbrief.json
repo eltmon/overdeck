@@ -1,0 +1,83 @@
+{
+  "version": "1",
+  "issueId": "PAN-7964",
+  "created": "2026-12-29T15:05:06.626Z",
+  "updated": "2026-12-29T15:43:23.928Z",
+  "gitState": {},
+  "decisions": [],
+  "hazards": [],
+  "resumePoint": null,
+  "sessionHistory": [],
+  "items": {
+    "profile": {
+      "status": "completed",
+      "claimedBy": "agent-pan-7964",
+      "claimedAt": "2026-12-29T15:05:06.626Z",
+      "doneAt": "2026-12-29T15:24:14.745Z"
+    },
+    "profile.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-29T15:24:14.745Z"
+    },
+    "profile.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-29T15:24:14.745Z"
+    },
+    "oracle": {
+      "status": "completed",
+      "claimedBy": "agent-pan-7964",
+      "claimedAt": "2026-12-29T15:24:15.656Z",
+      "doneAt": "2026-12-29T15:39:04.857Z"
+    },
+    "oracle.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-29T15:39:04.857Z"
+    },
+    "oracle.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-29T15:39:04.857Z"
+    },
+    "control": {
+      "status": "completed",
+      "claimedBy": "agent-pan-7964",
+      "claimedAt": "2026-12-29T15:39:05.503Z",
+      "doneAt": "2026-12-29T15:39:45.461Z"
+    },
+    "control.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-29T15:39:45.461Z"
+    },
+    "control.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-29T15:39:45.461Z"
+    },
+    "extract": {
+      "status": "completed",
+      "claimedBy": "agent-pan-7964",
+      "claimedAt": "2026-12-29T15:39:46.039Z",
+      "doneAt": "2026-12-29T15:40:56.023Z"
+    },
+    "extract.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-29T15:40:56.023Z"
+    },
+    "extract.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-29T15:40:56.023Z"
+    },
+    "report": {
+      "status": "completed",
+      "claimedBy": "agent-pan-7964",
+      "claimedAt": "2026-12-29T15:40:57.019Z",
+      "doneAt": "2026-12-29T15:43:23.928Z"
+    },
+    "report.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-29T15:43:23.928Z"
+    },
+    "report.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-29T15:43:23.928Z"
+    }
+  }
+}

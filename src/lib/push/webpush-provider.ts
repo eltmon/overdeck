@@ -8,7 +8,7 @@
  * deleted (D-15). Logs carry only the endpoint host and the subscription id.
  */
 import { createHash } from 'node:crypto';
-import webpush from 'web-push';
+import * as webpush from 'web-push';
 import { listAccessTokens } from '../access-tokens.js';
 import { loadConfigSync } from '../config-yaml.js';
 import type { NormalizedPushConfig } from '../config-yaml/push-config.js';

@@ -3,13 +3,6 @@ import { tmpdir, totalmem } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
-const configMocks = vi.hoisted(() => ({
-  loadGlobalConfigNoMigration: vi.fn(),
-}))
-
-// D9: the soft reserve comes from the global-only loader.
-vi.mock('../../../../src/lib/config-yaml/load.js', () => configMocks)
-
 import { computeGovernorReserveDefaultsGb } from '../../../../src/lib/config-yaml/governor-reserves.js'
 import {
   clearQueueMemoryBlock,
@@ -249,31 +242,36 @@ describe('fitsAloneOnceDrained (PAN-6448)', () => {
 })
 
 describe('resolveSoftReserveBytes (PAN-5248)', () => {
-  afterEach(() => {
-    configMocks.loadGlobalConfigNoMigration.mockReset()
+  let configHome: string
+
+  beforeEach(() => {
+    configHome = mkdtempSync(join(tmpdir(), 'quality-gate-memory-config-'))
+    vi.stubEnv('OVERDECK_HOME', configHome)
   })
 
+  afterEach(() => {
+    vi.unstubAllEnvs()
+    rmSync(configHome, { recursive: true, force: true })
+  })
+
+  const writeConfig = (text: string): void => writeFileSync(join(configHome, 'config.yaml'), text)
+
   it('reads governorSoftReserveGb from the global config', async () => {
-    configMocks.loadGlobalConfigNoMigration.mockResolvedValue({
-      config: { resources: { governorSoftReserveGb: 12 } },
-    })
+    writeConfig('resources:\n  governor_soft_reserve_gb: 12\n')
     await expect(resolveSoftReserveBytes()).resolves.toBe(12 * GiB)
   })
 
-  it('falls back to the RAM-share soft default when the loader throws', async () => {
-    configMocks.loadGlobalConfigNoMigration.mockRejectedValue(new Error('config unreadable'))
+  it('falls back to the RAM-share soft default when config.yaml cannot be parsed', async () => {
+    writeConfig('resources: {\n')
     const expected = computeGovernorReserveDefaultsGb(totalmem() / GiB).soft * GiB
     await expect(resolveSoftReserveBytes()).resolves.toBe(expected)
   })
 
-  it('resolves the soft and hard reserves from one config read (PAN-5285)', async () => {
-    configMocks.loadGlobalConfigNoMigration.mockResolvedValue({
-      config: { resources: { governorSoftReserveGb: 12, governorHardReserveGb: 5 } },
-    })
+  it('resolves the soft and hard reserves (PAN-5285)', async () => {
+    writeConfig('resources:\n  governor_soft_reserve_gb: 12\n  governor_hard_reserve_gb: 5\n')
     await expect(resolveGateReserveBytes()).resolves.toEqual({ softBytes: 12 * GiB, hardBytes: 5 * GiB })
-    expect(configMocks.loadGlobalConfigNoMigration).toHaveBeenCalledTimes(1)
 
-    configMocks.loadGlobalConfigNoMigration.mockRejectedValue(new Error('config unreadable'))
+    writeConfig('resources: {\n')
     const defaults = computeGovernorReserveDefaultsGb(totalmem() / GiB)
     await expect(resolveGateReserveBytes()).resolves.toEqual({ softBytes: defaults.soft * GiB, hardBytes: defaults.hard * GiB })
   })

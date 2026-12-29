@@ -203,6 +203,16 @@ describe('forwarded messaging verbs (PAN-5754 WI-17)', () => {
     expect(runs).toEqual([]);
   });
 
+  it('forwards every --cite of memory add and edit without taking the fact id (PAN-7923)', async () => {
+    for (const verb of ['add', 'edit']) {
+      runs.length = 0;
+      await handleSelfCli(token('work'), { argv: ['memory', verb, '--cite', 'src/x.ts:2', '--cite', 'issue:PAN-1', 'my-fact'] }, undefined, deps());
+      const argv = panArgv(runs[0]!, 'memory');
+      expect(argv.filter((arg) => arg.startsWith('--cite')), verb).toEqual(['--cite=src/x.ts:2', '--cite=issue:PAN-1']);
+      expect(argv, verb).toContain('my-fact');
+    }
+  });
+
   it('refuses the operator, machine and other-project memory stores and always-on facts', async () => {
     for (const flag of ['--user', '--machine', '--always', '--project=other']) {
       expect(await handleSelfCli(token('work'), { argv: ['memory', 'add', 'my-fact', '--type', 'project', flag] }, undefined, deps()), flag)

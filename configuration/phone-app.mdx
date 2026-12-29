@@ -111,7 +111,32 @@ In the Overdeck app, open **Settings**. **Appearance** is at the top: choose
 phone's light or dark setting and changes with it. The choice is stored on the
 phone only and stays after you close the app or switch machines. Signing out
 resets it to System. The lock-screen Live Activity and notifications follow the
-phone's own appearance.
+phone's own appearance. The browser phone view has the same choice behind the gear at the
+top right; it is stored in that browser only.
+
+The app has no choice of a dashboard theme. Appearance works without a machine, also when
+the open machine cannot be reached.
+
+On Android, the text follows the phone's font size. With large text, long titles take more
+lines, and details and buttons move below them. The messages inside a conversation keep their
+size. While the keyboard is open, a conversation shows its title on one line and moves its own
+header up, so that the text field and Send stay visible. Close the keyboard or scroll up to see it.
+
+## When a screen cannot load
+
+A list that is still loading says so, and it says that nothing is there only after the
+machine has answered. When something fails, the screen names it and offers the next step:
+
+| You see | What to do |
+| --- | --- |
+| "Couldn't load conversations.", or the same for a conversation, the projects, the browser tabs or the messages to approve | Select the button below it, such as **Load the conversations again**. The list also comes back by itself once the machine answers. |
+| A message that the machine cannot be reached | Check that the machine is on and online. Your appearance and paired machines stay on the phone. |
+| "Not connected to overdeck.ai." or another message above **Machines** | Select **Connect again**. |
+| "overdeck.ai rejected this sign-in; sign in again" | Select **Sign in again** and confirm. The phone forgets its paired machines first, so pair them again afterwards. |
+| An action that is missing on the phone | The phone has no `admin` or `forward` access. Use the desktop dashboard. |
+
+Panels that open from the bottom close with **Close**, a tap beside them, or Android's Back.
+**Forget**, **Sign out** and **Sign in again** ask first and say what the phone deletes.
 
 **Settings** also shows the app's own version with a **Changelog** button, which opens the
 [changelog](/changelog) in the system browser. The app has its own version number, which the
@@ -139,12 +164,12 @@ On the machine, open Settings → Anywhere → Paired devices and select **Revok
 and its notifications stop within 5 seconds; the app then shows "This phone was removed
 from &lt;machine&gt;. Pair again." with **Pair again** and **Forget**.
 
-In the app, Settings → **Paired machines** → **Forget** removes a machine from the phone
-only; to remove the phone from the machine, use the machine.
+In the app, Settings → **Paired machines** → **Forget** → **Forget this machine** removes a
+machine from the phone only, and you pair it again to get it back; to remove the phone from the machine, use the machine.
 
 ## Sign out or delete your account
 
-**Sign out** in the app's Settings removes this phone from each paired machine it can
+**Sign out** in the app's Settings asks first. It then removes this phone from each paired machine it can
 reach, removes its overdeck.ai registration and push token, ends the Live Activity, signs
 this phone's device out of overdeck.ai, and deletes the phone's keys and stored data. A
 machine that was offline still lists the phone until you remove it there.

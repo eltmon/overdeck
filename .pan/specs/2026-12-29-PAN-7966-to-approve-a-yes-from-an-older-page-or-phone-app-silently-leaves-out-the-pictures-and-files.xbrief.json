@@ -1,0 +1,442 @@
+{
+  "xBRIEFInfo": {
+    "version": "0.8",
+    "created": "2026-12-29T15:20:00Z",
+    "author": "overdeck/0.0.0",
+    "description": "Plan for PAN-7966: To approve: a yes from an older page or phone app silently leaves out the pictures and files",
+    "updated": "2026-12-29T15:12:48.398Z"
+  },
+  "plan": {
+    "id": "pan-7966",
+    "title": "To approve: a yes from an older page or phone app silently leaves out the pictures and files",
+    "status": "running",
+    "uid": "839c7b6a-20ed-4741-81b2-547e9eeddfe3",
+    "author": "agent:claude-opus-5-6",
+    "sequence": 5,
+    "created": "2026-12-29T15:20:00Z",
+    "updated": "2026-12-29T15:12:48.398Z",
+    "references": [
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/7966",
+        "label": "PAN-7966",
+        "type": "issue"
+      }
+    ],
+    "tags": [
+      "approval-gate",
+      "chat-files",
+      "dashboard"
+    ],
+    "narratives": {
+      "Problem": "A page or phone app from before PAN-7891 approves a message without its pictures and files, and only the thread in the chat says so.",
+      "Proposal": "The server refuses the first such approval with a text that an old page shows, sends the text alone on a second one, and \"Decided\" names what was passed on.",
+      "NonGoals": "- Changing what a page or app sends, or a version check of pages and apps\n- A button that approves only the text on the current card\n- The notification buttons of the phone app (#7887)\n- Showing under Decided whether a message reached its conversation\n- Lines about files for entries that ended before this change, or whose service gave only the number of files\n- Keeping the refusal over a restart of the dashboard\n- A setting or flag"
+    },
+    "autoDecisions": [
+      {
+        "summary": "The refusal happens on the server and no client changes.",
+        "rationale": "PRD D-1"
+      },
+      {
+        "summary": "The second yes counts only from the same sign-in and within 10 minutes; the issue says only \"for the same revision\".",
+        "rationale": "PRD D-3"
+      },
+      {
+        "summary": "An explicit withFiles: false is treated like a missing field.",
+        "rationale": "PRD D-2"
+      },
+      {
+        "summary": "A message without words is refused every time.",
+        "rationale": "PRD D-5"
+      },
+      {
+        "summary": "\"Decided\" follows the result of the delivery, not only the decision of the owner.",
+        "rationale": "PRD D-6"
+      }
+    ],
+    "metadata": {
+      "expectedBehaviors": [
+        {
+          "id": "not-silent",
+          "expected": "A yes that does not name the loaded files sends nothing at first, and the answer says why in a text that an old page shows.",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "is not carried out silently. The server answers with an error text that also an old page shows"
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "refuse-first-yes",
+            "criterion": "refuse-first-yes.ac1"
+          }
+        },
+        {
+          "id": "second-yes",
+          "expected": "A second yes for the same text sends the text alone.",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "A second yes for the same revision then sends only the text."
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "refuse-first-yes",
+            "criterion": "refuse-first-yes.ac2"
+          }
+        },
+        {
+          "id": "others-as-before",
+          "expected": "An entry without files, or whose files are all left out, is approved as before.",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "An entry whose files are all left out, or that has none, is approved as before."
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "refuse-first-yes",
+            "criterion": "refuse-first-yes.ac4"
+          }
+        },
+        {
+          "id": "decided-says",
+          "expected": "A decided entry names the files that were passed on and those that were not.",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "the entry says what was passed on and what was not."
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "decided-names-files",
+            "criterion": "decided-names-files.ac1"
+          }
+        },
+        {
+          "id": "notification-button",
+          "expected": "A yes from a notification button gets the same answer.",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "The same for the notification button of #7887, when it comes: it cannot show files."
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "refuse-first-yes",
+            "criterion": "refuse-first-yes.ac1"
+          }
+        },
+        {
+          "id": "docs-say-so",
+          "expected": "The page To approve explains what an older page or app answers.",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "Documentation: `configuration/to-approve.mdx`."
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "refuse-first-yes",
+            "criterion": "refuse-first-yes.ac5"
+          }
+        }
+      ],
+      "integrationChecks": [
+        {
+          "interface": "passed_on record",
+          "owner": "delivery-corrects-decided",
+          "check": "Approve a message with a picture and a text file for a model without pictures: after the delivery the feed shows the picture as not passed on and the text file as passed on"
+        }
+      ],
+      "sizeJustification": "About 330 lines around one gate. The limit is passed by one: the contract, the record, the server and the page are one path of one fact, and three of the seven subsystems are configuration/, docs/ and changelog.d/, which only get text. Split issues would each edit approval-gate.ts and the same paragraphs.",
+      "canonicalFilename": "2026-12-29-PAN-7966-to-approve-a-yes-from-an-older-page-or-phone-app-silently-leaves-out-the-pictures-and-files.xbrief.json",
+      "promotionIntent": "automatic"
+    },
+    "items": [
+      {
+        "id": "refuse-first-yes",
+        "title": "The first yes without the files is refused with a text",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-29T15:20:00Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "backend",
+          "issueLabel": "pan-7966",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/server/services/approval-gate.ts",
+            "src/dashboard/server/services/__tests__/approval-gate.test.ts",
+            "src/dashboard/server/services/__tests__/factory-slack.test.ts",
+            "src/dashboard/server/services/__tests__/factory-google-chat.test.ts",
+            "src/dashboard/server/services/__tests__/chat-tie-approval.test.ts",
+            "src/dashboard/server/routes/__tests__/to-approve.test.ts",
+            "configuration/to-approve.mdx",
+            "docs/DASHBOARD-ARCHITECTURE.md",
+            "docs/CONNECT-SERVICE.md",
+            "changelog.d/pan-7966.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/dashboard/server/services/__tests__/approval-gate.test.ts src/dashboard/server/routes/__tests__/to-approve.test.ts",
+            "npx vitest run src/dashboard/server/services/__tests__/factory-slack.test.ts src/dashboard/server/services/__tests__/factory-google-chat.test.ts src/dashboard/server/services/__tests__/chat-tie-approval.test.ts",
+            "npm run lint:docs"
+          ],
+          "expected_outputs": [
+            "approval-gate.test.ts and to-approve.test.ts pass",
+            "factory-slack.test.ts, factory-google-chat.test.ts and chat-tie-approval.test.ts pass",
+            "lint:docs exits 0"
+          ],
+          "readiness": "ready",
+          "owns": [
+            "refuse a yes that would lose loaded files"
+          ],
+          "traces": [
+            "FR-1",
+            "FR-2",
+            "FR-4",
+            "FR-5"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-1 of .pan/drafts/PAN-7966.md: the gate refuses the first yes that names no files, and a second one from the same sign-in sends the text alone."
+        },
+        "items": [
+          {
+            "id": "refuse-first-yes.ac1",
+            "title": "Given a waiting message with at least one loaded file, when POST /api/to-approve/:id/approve gets only the revision (an old page, an old app or a notification button), then it returns 409 with code files-not-shown and the exact text of PRD WI-1 in `error`; the entry still waits with its files, no work starts and the writer hears nothing.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "refuse-first-yes.ac2",
+            "title": "Given that refusal, when the same sign-in approves the same revision again within 10 minutes, then the gate sends the text alone, and the thread names the files as not passed on. When that delivery fails, the next yes in the 10 minutes sends the text again without a new refusal.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "refuse-first-yes.ac3",
+            "title": "The gate refuses again when the text changed since the refusal, when the second yes comes from another sign-in, or when it comes after 10 minutes.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "refuse-first-yes.ac4",
+            "title": "Given a message without words, every yes without withFiles returns 409 files-not-shown, and its text does not offer to send only the text. A message without files, one whose files are all left out, and a yes with withFiles: true give the same answer as before.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "refuse-first-yes.ac5",
+            "title": "configuration/to-approve.mdx shows what a page or app from before this version answers, that it has to be reloaded or updated, and how its second approval sends the text alone; it no longer says that the first approval of such an app sends the text alone.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "decided-names-files",
+        "title": "\"Decided\" names the files that were passed on and those that were not",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-29T15:20:00Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "backend",
+          "issueLabel": "pan-7966",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/overdeck/foreign-message-records.ts",
+            "src/lib/overdeck/__tests__/foreign-message-records.test.ts",
+            "packages/contracts/src/to-approve.ts",
+            "src/dashboard/server/services/approval-gate.ts",
+            "src/dashboard/server/services/__tests__/approval-gate.test.ts",
+            "src/dashboard/frontend/src/components/toApprove/ToApproveList.tsx",
+            "src/dashboard/frontend/src/components/toApprove/__tests__/ToApproveCard.test.tsx",
+            "configuration/to-approve.mdx",
+            "docs/DASHBOARD-ARCHITECTURE.md",
+            "changelog.d/pan-7966.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/lib/overdeck/__tests__/foreign-message-records.test.ts src/dashboard/server/services/__tests__/approval-gate.test.ts",
+            "cd src/dashboard/frontend && npx vitest run src/components/toApprove/__tests__/ToApproveCard.test.tsx",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "foreign-message-records.test.ts and approval-gate.test.ts pass",
+            "ToApproveCard.test.tsx passes",
+            "typecheck completes without errors"
+          ],
+          "readiness": "ready",
+          "owns": [
+            "record the files at the yes",
+            "show the files under Decided"
+          ],
+          "excludes": [
+            "correct the record after the delivery"
+          ],
+          "interfaces": [
+            {
+              "name": "passed_on record",
+              "expects": "The last write wins, and only an entry that is sent without a reason shows it"
+            }
+          ],
+          "traces": [
+            "FR-3",
+            "FR-5"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-2 of .pan/drafts/PAN-7966.md: the gate records the files of a yes on the entry, and the list under Decided shows them."
+        },
+        "items": [
+          {
+            "id": "decided-names-files.ac1",
+            "title": "Given a message that was approved with its files, the row under Decided shows \"Passed on:\" with the names of the files that went along, and \"Not passed on:\" with each file that was left out and its reason.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "decided-names-files.ac2",
+            "title": "Given a message whose text alone was approved, the row shows every file under \"Not passed on:\"; a file that is not in Google Drive or outside Slack has the reason \"only the text was approved\".",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "decided-names-files.ac3",
+            "title": "A row shows no line about files when the message had none, when it was declined, withdrawn or expired, when it started nothing, and when it ended before this change.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "decided-names-files.ac4",
+            "title": "Given an overdeck.db whose foreign_messages table has no passed_on column, when the module opens it, then every row is preserved and the column accepts a value.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "decided-names-files.ac5",
+            "title": "No log line contains the name of a file.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "delivery-corrects-decided",
+        "title": "The delivery corrects what \"Decided\" says",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-29T15:20:00Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "backend",
+          "issueLabel": "pan-7966",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/server/services/chat-delegation.ts",
+            "src/dashboard/server/services/chat-tie-runner.ts",
+            "src/dashboard/server/services/__tests__/factory-google-chat.test.ts",
+            "src/dashboard/server/services/__tests__/chat-tie-approval.test.ts",
+            "docs/DASHBOARD-ARCHITECTURE.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/dashboard/server/services/__tests__/factory-google-chat.test.ts src/dashboard/server/services/__tests__/chat-tie-approval.test.ts src/dashboard/server/services/__tests__/chat-tie-runner.test.ts"
+          ],
+          "expected_outputs": [
+            "factory-google-chat.test.ts, chat-tie-approval.test.ts and chat-tie-runner.test.ts pass"
+          ],
+          "readiness": "ready",
+          "owns": [
+            "correct the record after the delivery"
+          ],
+          "excludes": [
+            "record the files at the yes"
+          ],
+          "interfaces": [
+            {
+              "name": "passed_on record",
+              "expects": "The last write wins, and only an entry that is sent without a reason shows it"
+            }
+          ],
+          "traces": [
+            "FR-3"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-3 of .pan/drafts/PAN-7966.md: after a delivery, threads and connected places write the final set of files to the entry."
+        },
+        "items": [
+          {
+            "id": "delivery-corrects-decided.ac1",
+            "title": "Given an approved message with a picture and a text file for a model that cannot read pictures, after the delivery the entry under Decided shows the text file as passed on and the picture as not passed on with \"the model cannot read pictures\", as the thread does.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "delivery-corrects-decided.ac2",
+            "title": "Given a channel or space that is connected to a conversation whose model cannot read pictures, when an approved message with a picture is delivered there, then the entry under Decided shows the picture as not passed on with \"the model cannot read pictures\".",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "delivery-corrects-decided.ac3",
+            "title": "Given that the record cannot be written, the message still counts as delivered, the thread still gets its line about left-out files, and the log shows files_not_noted without the name of a file.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      }
+    ],
+    "edges": [
+      {
+        "from": "refuse-first-yes",
+        "to": "decided-names-files",
+        "type": "blocks"
+      },
+      {
+        "from": "decided-names-files",
+        "to": "delivery-corrects-decided",
+        "type": "blocks"
+      }
+    ]
+  },
+  "status": "active"
+}

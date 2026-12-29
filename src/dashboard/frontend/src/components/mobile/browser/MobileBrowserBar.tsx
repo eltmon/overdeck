@@ -3,7 +3,7 @@
  * Reload or Stop, the address field and the More button. The address field shows the page's host;
  * tapping it edits the full URL, and Go resolves the text as the desktop omnibox does (a URL, or a
  * search with the configured engine). Controls sit at the bottom, as in Orca's and t3code's mobile
- * browsers, and every target is at least 44 px.
+ * browsers, and every target is at least `touch` high and wide.
  */
 import { ArrowLeft, ArrowRight, Keyboard, MoreHorizontal, RotateCw, X } from 'lucide-react';
 import { useState, type ReactNode } from 'react';
@@ -37,7 +37,7 @@ function BarButton({ label, disabled, onClick, children }: { label: string; disa
       aria-label={label}
       disabled={disabled}
       onClick={onClick}
-      className="flex min-h-11 min-w-11 shrink-0 items-center justify-center text-foreground active:bg-muted disabled:text-muted-foreground"
+      className="flex min-h-touch min-w-touch shrink-0 items-center justify-center text-foreground active:bg-muted disabled:text-muted-foreground"
     >
       {children}
     </button>
@@ -86,7 +86,7 @@ export function MobileBrowserBar(props: MobileBrowserBarProps) {
             aria-label="Address"
             disabled={!controlling}
             onClick={() => setEditing(url)}
-            className="flex min-h-11 min-w-0 flex-1 items-center rounded-md bg-muted px-3 text-left text-sm text-foreground disabled:text-muted-foreground"
+            className="flex min-h-touch min-w-0 flex-1 items-center rounded-md bg-muted px-3 text-left text-sm text-foreground disabled:text-muted-foreground"
           >
             <span className="truncate font-mono-ui">{url ? hostOf(url) : 'Search or type a URL'}</span>
           </button>
@@ -107,9 +107,9 @@ export function MobileBrowserBar(props: MobileBrowserBarProps) {
                 // Leaving the field without Go keeps the page where it is.
                 if (!event.currentTarget.form?.contains(event.relatedTarget as Node | null)) setEditing(null);
               }}
-              className="min-h-11 min-w-0 flex-1 rounded-md bg-muted px-3 font-mono-ui text-sm text-foreground outline-none"
+              className="min-h-touch min-w-0 flex-1 rounded-md bg-muted px-3 font-mono-ui text-sm text-foreground outline-none"
             />
-            <button type="submit" className="min-h-11 shrink-0 px-3 text-sm font-medium text-foreground">
+            <button type="submit" className="min-h-touch shrink-0 px-3 text-sm font-medium text-foreground">
               Go
             </button>
           </>

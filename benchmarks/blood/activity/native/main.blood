@@ -1,0 +1,64 @@
+/// A reader process that lives as long as its stdin: one JSON request per line, one JSON answer per
+/// line. A request it cannot answer gets an `error`; only a closed pipe ends the process.
+namespace activity
+
+@derive(std.Json)
+pub struct Request {
+    id: u64
+    files: Vec<str>
+    kind: str
+    branch: Option<str>
+    sinceMs: i64
+    untilMs: i64
+    @std.Json(default) probe: bool
+}
+
+fn answer(line: [u8], mut out: std.bytes.Bytes) needs { std.sys.Fs } {
+    let request = try { std.json.decode_bytes<Request>(line)? } catch {
+        std.json.Bad { .. } => {
+            out.push_str("{\"id\":null,\"error\":\"the request is not valid\"}\n")
+            return
+        }
+    }
+    out.push_str("{\"id\":")
+    out.push_u64(request.id)
+    let claude = request.kind == "claude"
+    if !claude && request.kind != "codex" {
+        out.push_str(",\"error\":\"unknown kind\"}\n")
+        return
+    }
+    let q = Query { claude, any_branch: request.branch.is_none(), branch: request.branch.clone() ?? "", since: request.sinceMs, until: request.untilMs }
+    let stats = Stats { on: request.probe }
+    let started = std.perf.now_ns()
+    let activity = Activity {}
+    let readable = true
+    for path in request.files {
+        try { read_file(path, q, mut activity, mut stats)? } catch { std.sys.IoError { .. } => { readable = false } }
+        if !readable { break }
+    }
+    out.push_str(",\"result\":")
+    if readable { push_activity(activity, mut out) } else { out.push_str("null") }
+    if request.probe {
+        out.push_str(",\"stats\":{\"totalNs\":${std.perf.now_ns() - started},\"readNs\":${stats.read_ns},\"bytesRead\":${stats.bytes},")
+        out.push_str("\"linesParsed\":${stats.parsed},\"bytesParsed\":${stats.parsed_bytes},\"linesSkipped\":${stats.skipped}}")
+    }
+    out.push_str("}\n")
+}
+
+pub fn main() -> u8 needs { std.sys.Fs, std.sys.Stdio } {
+    let input = std.bytes.Bytes.new()
+    let out = std.bytes.Bytes.new()
+    while true {
+        let count = try { std.sys.Stdio.read_in(mut input)? } catch { std.sys.IoError { .. } => { return 1 } }
+        if count == 0 { return 0 }
+        while true {
+            let end = std.bytes.find_byte(input, 0, input.len(), '\n')
+            if end == input.len() { break }
+            out.clear()
+            answer(input.view_range(0, end), mut out)
+            input.consume(end + 1)
+            try { std.sys.Stdio.write_out(out)? } catch { std.sys.IoError { .. } => { return 1 } }
+        }
+    }
+    0
+}
