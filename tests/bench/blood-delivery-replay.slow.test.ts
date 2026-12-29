@@ -2,7 +2,8 @@
  * PAN-7965: replays delivery schedules through the real `sendKeysDedup` and
  * `completeKeyedSubmit` against an in-memory terminal. Needs no tmux.
  *
- * BLOOD_DELIVERY_TRACES=<file> also replays the traces in that file, and
+ * BLOOD_DELIVERY_TRACES=<file> also replays the jobs in that file (a trace and
+ * the defect of its terminal), and
  * BLOOD_DELIVERY_EXPORT=1 prints one row for each replay on one marked line.
  * The test never writes a file.
  */
@@ -54,9 +55,10 @@ const extra = process.env['BLOOD_DELIVERY_TRACES'];
 if (extra) {
   describe('traces from a file', () => {
     it('replays every trace', { timeout: 60_000 }, async () => {
-      const traces = assertTraces(JSON.parse(readFileSync(extra, 'utf8')) as Trace[]);
-      for (const trace of traces) rows.push(await replay(trace));
-      expect(rows.length).toBeGreaterThanOrEqual(traces.length);
+      const jobs = JSON.parse(readFileSync(extra, 'utf8')) as { trace: Trace; defect: Defect }[];
+      assertTraces(jobs.map((job) => job.trace));
+      for (const { trace, defect } of jobs) rows.push(await replay(trace, defect));
+      expect(rows.length).toBeGreaterThanOrEqual(jobs.length);
     });
   });
 }

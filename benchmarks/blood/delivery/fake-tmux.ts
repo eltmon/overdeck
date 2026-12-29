@@ -445,7 +445,8 @@ export class DeliveryReplay {
     }
     if (event.foreign && event.payload === 0) {
       this.violations.add('stray-enter');
-      if (event.incarnation > 1) this.violations.add('stray-enter-after-replacement');
+      const lastPaste = this.tmux.events.findLast((earlier) => earlier.type === 'paste');
+      if (lastPaste?.incarnation !== event.incarnation) this.violations.add('stray-enter-after-replacement');
     }
     if (event.menu) this.violations.add(attempt.sawMenu ? 'enter-into-observed-menu' : 'enter-into-unobserved-menu');
   }

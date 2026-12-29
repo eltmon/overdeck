@@ -112,12 +112,12 @@ export function baselineErrors(baseline, inventory, scenarios) {
   return errors;
 }
 
-/** Run the real delivery functions against the fake terminal, and return one row per trace. */
-export async function runReplay(scratch, traces = []) {
+/** Run the real delivery functions against the fake terminal: the scenarios, then one row per job (`{ trace, defect }`). */
+export async function runReplay(scratch, jobs = []) {
   const { ROWS_MARK } = await import('./fake-tmux.ts');
   const input = join(scratch, 'traces.json');
-  await writeFile(input, JSON.stringify(traces));
-  const env = childEnv(scratch, { VITEST_INCLUDE_SLOW: '1', BLOOD_DELIVERY_EXPORT: '1', ...(traces.length > 0 && { BLOOD_DELIVERY_TRACES: input }) });
+  await writeFile(input, JSON.stringify(jobs));
+  const env = childEnv(scratch, { VITEST_INCLUDE_SLOW: '1', BLOOD_DELIVERY_EXPORT: '1', ...(jobs.length > 0 && { BLOOD_DELIVERY_TRACES: input }) });
   const started = performance.now();
   const { stdout } = await exec(process.execPath, ['node_modules/vitest/vitest.mjs', 'run', 'tests/bench/blood-delivery-replay.slow.test.ts'], { cwd: REPO_ROOT, env, timeout: 120_000, maxBuffer: 64 * 1024 * 1024 })
     .catch((error) => { throw new Error(`The replay failed:\n${error.stdout ?? ''}${error.stderr ?? error.message}`); });
@@ -145,6 +145,23 @@ MODES.baseline = async ({ scratch }) => {
   return { executed: baseline.executed.length, inspectedOnly: baseline.inspectedOnly.length, replayDurationMs: durationMs };
 };
 
+/** Build and explore the Blood model, then replay what it found. The full result stays in the scratch directory. */
+MODES.compare = async ({ scratch, toolchain }) => {
+  const { buildModel, exploreAll } = await import('./explore.mjs');
+  const directory = await createScratch(scratch);
+  const before = await describeRun();
+  const { binary, toolchain: built } = await buildModel(toolchain, directory);
+  const started = performance.now();
+  const explored = await exploreAll(binary, directory);
+  const exploration = { schema: 'overdeck.blood-delivery.exploration/1', run: before, toolchain: built, exploreMs: Math.round(performance.now() - started), ...explored };
+  await writeFile(join(directory, 'exploration.json'), JSON.stringify(exploration));
+  const count = (conclusion) => explored.runs.filter((run) => run.conclusion === conclusion).length;
+  return {
+    output: join(directory, 'exploration.json'), toolchain: built, exploreMs: exploration.exploreMs, runs: explored.runs.length,
+    holds: count('holds-within-bounds'), violated: count('violated'), inconclusive: count('inconclusive'), kinds: explored.kinds.length, samples: explored.samples.length,
+  };
+};
+
 export function parseArgs(argv) {
   const [mode, ...rest] = argv;
   if (!Object.hasOwn(MODES, mode ?? '')) throw new Error(`Unknown mode "${mode ?? ''}". Use one of: ${Object.keys(MODES).join(', ')}.`);
@@ -166,7 +183,8 @@ async function main() {
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
-  await main().catch((error) => {
+  // Not awaited here: the modes import this module, and it must finish loading first.
+  main().catch((error) => {
     process.stderr.write(`blood-delivery: ${error.message}\n`);
     process.exitCode = 1;
   });
