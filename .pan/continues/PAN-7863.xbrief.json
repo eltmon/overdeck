@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-7863",
   "created": "2026-12-29T00:30:29.553Z",
-  "updated": "2026-12-29T00:42:30.705Z",
+  "updated": "2026-12-29T00:59:24.090Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -39,6 +39,11 @@
       "status": "in_progress",
       "claimedBy": "agent-pan-7863",
       "claimedAt": "2026-12-29T00:42:30.704Z"
+    },
+    "finalize-gaps": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-7863",
+      "claimedAt": "2026-12-29T00:59:24.090Z"
     }
   }
 }
