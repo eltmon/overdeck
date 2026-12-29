@@ -230,6 +230,15 @@ describe('GET /api/self/workers/:id/wait (PAN-4938 D-3, D-5)', () => {
     expect(approvalWait).toHaveBeenCalledWith(MINE);
   });
 
+  it('a running answer carries the worker\'s budget reservation, when it has one (PAN-7866)', async () => {
+    const wait = async (): Promise<WaitOutcome> => ({ kind: 'timeout' });
+    const reservation = { reservedUsd: 5, recordedUsd: 1.2, checkpointRequestedAt: null };
+    expect((await handleSelfWorkerWait(AGENT_TOKEN, MINE, null, null, undefined, { ...ownership(), wait, reservationOf: () => reservation })).body)
+      .toMatchObject({ status: 'running', workerId: MINE, reservation });
+    expect((await handleSelfWorkerWait(AGENT_TOKEN, MINE, null, null, undefined, { ...ownership(), wait, reservationOf: () => null })).body)
+      .not.toHaveProperty('reservation');
+  });
+
   describe('with the real waitForWorkerReport', () => {
     beforeEach(() => {
       vi.useFakeTimers();
@@ -319,6 +328,11 @@ describe('GET /api/self/workers and /api/self/workers/:id (PAN-4938 D-6)', () =>
   it('a live worker that waits for approval says so with the age (PAN-7057)', async () => {
     const live = { ...readDeps(), isAlive: async () => ({ alive: true, paneAlive: true }) as const, approvalWait: async () => 'Waiting for approval, 22 h' };
     expect((await handleSelfWorkerGet(AGENT_TOKEN, MINE, live)).body).toMatchObject({ state: 'running', approvalWait: 'Waiting for approval, 22 h' });
+  });
+
+  it('an entry carries the worker\'s budget reservation (PAN-7866)', async () => {
+    const reservation = { reservedUsd: 5, recordedUsd: 1.2, checkpointRequestedAt: '2026-11-03T12:00:00.000Z' };
+    expect((await handleSelfWorkerGet(AGENT_TOKEN, MINE, { ...readDeps(), reservationOf: () => reservation })).body).toMatchObject({ id: MINE, reservation });
   });
 
   it('a plain token is refused 403', async () => {

@@ -22,6 +22,10 @@
  *   idle age and the newest report's seq, time and status (no body).
  * - `GET /api/self/workers/:id` (`read:state`, D-6) → one `SelfWorkerEntry`.
  *
+ * Under a hard budget a running wait answer and each entry also carry
+ * `reservation` (PAN-7866): what the worker reserved, what it recorded, and when
+ * it was asked for a checkpoint.
+ *
  * Ownership (D-3): a worker is the caller's when its `worker.json` or its
  * stand-in `remote.json` names `workerParentOf(caller)` as parent
  * (case-insensitive). Any other id, including another agent's worker,
@@ -32,7 +36,7 @@
  * `not-an-agent-token` and a token whose agent is gone gets 404 `agent-gone`.
  * The agent, its issue and the worker's parent come from the token only.
  */
-import { permissionWaitLabel } from '@overdeck/contracts';
+import { permissionWaitLabel, type WorkerReservation } from '@overdeck/contracts';
 import { Effect, Layer, Option } from 'effect';
 import { HttpRouter, HttpServerRequest, type HttpServerResponse } from 'effect/unstable/http';
 
@@ -45,6 +49,7 @@ import { latestWorkerReport, type WorkerReport, type WorkerReportStatus } from '
 import { WAIT_STARTUP_GRACE_MS, waitForWorkerReport, type WaitOptions, type WaitOutcome } from '../../../lib/agents/worker/wait.js';
 import { type StartWorkerOptions, startWorker } from '../../../lib/agents/worker/start.js';
 import { waitForAnyWorker } from '../../../lib/agents/worker/wait-any.js';
+import { openReservationOf } from '../../../lib/cloister/budget-reservations.js';
 import { budgetRefusalResponse } from '../../../lib/cloister/factory-limits-gate.js';
 
 import { channelOfRequest } from '../channel-peer.js';
@@ -169,6 +174,7 @@ export interface SelfWorkerWaitDeps extends OwnedWorkerDeps {
   caller?: SelfCallerDeps;
   wait?: (id: string, options: WaitOptions) => Promise<WaitOutcome>;
   now?: () => number;
+  reservationOf?: (id: string) => WorkerReservation | null;
   approvalWait?: (id: string) => Promise<string | null>;
 }
 
@@ -201,9 +207,10 @@ export async function handleSelfWorkerWait(
       return { status: 200, body: { status: 'done', workerId: id, report: outcome.report } };
     case 'timeout': {
       const approvalWait = owned.remote ? null : await (deps.approvalWait ?? workerApprovalWait)(id);
+      const reservation = (deps.reservationOf ?? openReservationOf)(id);
       return {
         status: 200,
-        body: { status: 'running', workerId: id, ...(approvalWait ? { approvalWait } : {}), next: { tool: 'task_wait', arguments: { workerId: id, ...(afterSeq !== undefined ? { afterSeq } : {}) } } },
+        body: { status: 'running', workerId: id, ...(approvalWait ? { approvalWait } : {}), ...(reservation ? { reservation } : {}), next: { tool: 'task_wait', arguments: { workerId: id, ...(afterSeq !== undefined ? { afterSeq } : {}) } } },
       };
     }
     default:
@@ -225,6 +232,8 @@ export interface SelfWorkerEntry {
   /** PAN-7057: "Waiting for approval, 22 h" while a tool call of the worker waits for permission; the worker is mid-turn, not finished. */
   approvalWait: string | null;
   latestReport: { seq: number; at: string; status: WorkerReportStatus } | null;
+  /** PAN-7866: its open budget reservation; absent without one. */
+  reservation?: WorkerReservation;
 }
 
 export interface SelfWorkerReadDeps extends OwnedWorkerDeps {
@@ -235,6 +244,7 @@ export interface SelfWorkerReadDeps extends OwnedWorkerDeps {
   idleAgeMs?: (id: string) => number | null;
   latestReport?: (id: string) => Promise<WorkerReport | null>;
   approvalWait?: (id: string) => Promise<string | null>;
+  reservationOf?: (id: string) => WorkerReservation | null;
 }
 
 /** From the shared Needs-You feed, the one place an agent's pending prompt is known. */
@@ -247,7 +257,8 @@ async function workerApprovalWait(id: string): Promise<string | null> {
 async function entryOf(owned: OwnedWorker, deps: SelfWorkerReadDeps): Promise<SelfWorkerEntry> {
   const report = await (deps.latestReport ?? latestWorkerReport)(owned.id);
   const latest = report ? { seq: report.seq, at: report.at, status: report.status } : null;
-  const base = { id: owned.id, issueId: owned.issueId, name: owned.name, startedAt: owned.launchedAt, latestReport: latest };
+  const reservation = (deps.reservationOf ?? openReservationOf)(owned.id);
+  const base = { id: owned.id, issueId: owned.issueId, name: owned.name, startedAt: owned.launchedAt, latestReport: latest, ...(reservation ? { reservation } : {}) };
   if (owned.remote) {
     return { ...base, approvalWait: null, remote: { environmentId: owned.remote.environmentId, label: owned.remote.label }, state: owned.remote.state, idleAgeMs: owned.remote.idleAgeMs };
   }

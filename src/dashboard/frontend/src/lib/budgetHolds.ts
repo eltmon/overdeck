@@ -5,7 +5,7 @@
  * root viewer polls, because both routes refuse every other credential.
  */
 import { dashboardMutationJsonHeaders } from './wsTransport';
-import type { BudgetHoldReason, BudgetHoldRow } from '@overdeck/contracts';
+import type { BudgetHoldReason, BudgetHoldRow, BudgetReservationRow } from '@overdeck/contracts';
 import { formatCost } from './displayCurrency';
 
 export type { BudgetHoldReason, BudgetHoldRow, BudgetHoldScope } from '@overdeck/contracts';
@@ -19,6 +19,20 @@ export async function fetchBudgetHolds(signal?: AbortSignal): Promise<BudgetHold
     if (!res.ok) return [];
     const body = await res.json() as { holds?: unknown };
     return Array.isArray(body.holds) ? body.holds as BudgetHoldRow[] : [];
+  } catch {
+    return [];
+  }
+}
+
+export const BUDGET_RESERVATIONS_QUERY_KEY = ['budget-reservations'] as const;
+
+/** PAN-7866: what workers and specialists reserved. Never throws: a refused or failed read shows none. */
+export async function fetchBudgetReservations(signal?: AbortSignal): Promise<BudgetReservationRow[]> {
+  try {
+    const res = await fetch('/api/budgets/holds', { signal });
+    if (!res.ok) return [];
+    const body = await res.json() as { reservations?: unknown };
+    return Array.isArray(body.reservations) ? body.reservations as BudgetReservationRow[] : [];
   } catch {
     return [];
   }

@@ -12,6 +12,8 @@
  * fails is tried again on later ticks, three times in all. An operator grant of
  * more minutes gives a new deadline, and so one new request.
  */
+import type { BudgetReservationRow } from '@overdeck/contracts';
+
 import { emitActivityEntry } from '../activity-logger.js';
 import { deliverAgentMessage } from '../agents/delivery.js';
 import { isAlive, isConfirmedDead, type LivenessVerdict } from '../agents/liveness.js';
@@ -23,8 +25,6 @@ import { budgetDatabase, scopeDeadline } from './factory-limits-store.js';
 
 /** Deliveries of one request before Overdeck stops trying. */
 export const CHECKPOINT_TRIES = 3;
-
-export type CheckpointState = 'not-due' | 'requested' | 'undelivered' | 'reported' | 'stopped';
 
 export interface CheckpointDeps {
   probe?: (agentId: string) => Promise<LivenessVerdict>;
@@ -60,7 +60,7 @@ async function reportedSince(agentId: string, since: number): Promise<boolean> {
 }
 
 /** What became of the request, for the views that show a reservation. */
-export async function checkpointState(row: LaunchRow, liveness: LivenessVerdict): Promise<CheckpointState> {
+export async function checkpointState(row: LaunchRow, liveness: LivenessVerdict): Promise<BudgetReservationRow['checkpoint']> {
   if (row.checkpoint_at === null) return 'not-due';
   // A grant moved the deadline of a worker that still runs: the earlier request is history.
   if (row.status === 'open' && deadlineOf(row)?.at !== row.checkpoint_for) return 'not-due';

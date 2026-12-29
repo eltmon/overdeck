@@ -12,7 +12,10 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 const mocks = vi.hoisted(() => ({
   credential: { kind: 'root-session' } as { kind: string } | null,
   auditFails: false,
+  reservations: vi.fn(async (): Promise<unknown[]> => []),
 }));
+
+vi.mock('../../../../lib/cloister/budget-reservations.js', () => ({ listReservations: mocks.reservations }));
 
 vi.mock('../dashboard-auth.js', () => ({
   rejectUnauthorizedDashboardRequest: vi.fn(() => null),
@@ -101,17 +104,27 @@ describe('budget hold routes', () => {
     const id = hold('DEMO-1', 'spend');
     const listed = await call('GET', '/api/budgets/holds');
     expect(listed.status).toBe(200);
-    expect(listed.json).toEqual({ holds: [expect.objectContaining({
+    expect(listed.json).toEqual({ reservations: [], holds: [expect.objectContaining({
       id, issueId: 'DEMO-1', projectKey: 'demo', scope: 'run', scopeKey: 'run:DEMO-1', reason: 'spend-exhausted',
       detail: expect.objectContaining({ metric: 'usd', settled: 0, inFlight: 0, limit: 1, estimate: 2 }),
     })] });
+  });
+
+  it('answers the reservations beside the holds, to a root credential only (PAN-7866)', async () => {
+    const row = { id: 'l1', agentId: 'agent-demo-1-worker-1', estimateUsd: 5, recordedUsd: 1.2 };
+    mocks.reservations.mockResolvedValueOnce([row]);
+    expect((await call('GET', '/api/budgets/holds')).json).toEqual({ holds: [], reservations: [row] });
+    mocks.reservations.mockClear();
+    mocks.credential = { kind: 'agent-token' };
+    expect((await call('GET', '/api/budgets/holds')).status).toBe(403);
+    expect(mocks.reservations).not.toHaveBeenCalled();
   });
 
   it('resumes a spend hold with one grant, one resolved hold and one audit line', async () => {
     const id = hold('DEMO-1', 'spend');
     const resumed = await call('POST', `/api/budgets/holds/${id}/resume`, { add: { usd: 5 }, reason: '  more room  ' });
     expect(resumed.status).toBe(200);
-    expect(resumed.json).toMatchObject({ resolved: [id], grants: [{ metric: 'usd', amount: 5, grantedBy: 'operator:dashboard', reason: 'more room' }] });
+    expect(resumed.json).toMatchObject({ resolved: [id], grants: [{ metric: 'usd', amount: 5, grantedBy: 'operator:dashboard', reason: 'more room' }], next: 'Start the issue again to continue.' });
     expect(count('budget_grants')).toBe(1);
     expect(count('budget_holds', 'resolved_at IS NULL')).toBe(0);
     expect(await readBudgetAudit()).toEqual([expect.objectContaining({ seq: 1, holdId: id, reasons: ['spend-exhausted'], add: { usd: 5 }, by: 'operator:dashboard', reason: 'more room' })]);

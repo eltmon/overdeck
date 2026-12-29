@@ -15,6 +15,7 @@ import { formatShare, formatTokenCount, PERIOD_PHRASE, providerColor, providerNa
 import { COSTS_SUMMARY_QUERY_KEY } from '../useUsageSpend';
 import type { UsageSpendState } from '../spendState';
 import type { UsageBucket, UsageCoverage, UsageModelRow } from '../usageTypes';
+import { BudgetReservationsSection } from './BudgetReservationsSection';
 import { Breakdown } from './Breakdown';
 import { Heatmap } from './Heatmap';
 import { MachinesSection } from './MachinesSection';
@@ -188,6 +189,7 @@ export function SpendView({ metric, state, data, isLoading, error, onOpenPrices 
       <RecentSessions sessions={data.sessions} />
       <OverdeckStats stats={data.stats} />
       {isCost && <ShareCard data={data} />}
+      <BudgetReservationsSection />
       <MachinesSection />
       {modelOpen && data.models[modelOpen] && (
         <ModelDialog
