@@ -1,0 +1,277 @@
+{
+  "xBRIEFInfo": {
+    "version": "0.8",
+    "created": "2026-12-29T14:47:43.683Z",
+    "author": "overdeck/0.0.0",
+    "description": "Plan for PAN-7959: See usage, manage preferences and diagnose a slow phone",
+    "updated": "2026-12-29T14:51:40.164Z"
+  },
+  "plan": {
+    "id": "pan-7959",
+    "title": "See usage, manage preferences and diagnose a slow phone",
+    "status": "proposed",
+    "uid": "e647c9d0-09cd-46a7-b916-26908474bf30",
+    "author": "agent:gpt-6",
+    "sequence": 2,
+    "created": "2026-12-29T14:47:43.683Z",
+    "updated": "2026-12-29T14:51:40.164Z",
+    "references": [
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/7959",
+        "label": "PAN-7959",
+        "type": "issue"
+      },
+      {
+        "uri": "https://github.com/eltmon/overdeck/tree/feature/pan-7941/docs/design/pan-7941",
+        "label": "Mobile design",
+        "type": "document"
+      }
+    ],
+    "tags": [
+      "mobile",
+      "ios",
+      "android"
+    ],
+    "narratives": {
+      "Problem": "Phone settings span the shell and bundled screens. Users need to see what applies to this phone and what needs the computer.",
+      "Proposal": "Organize appearance, navigation, providers, tool access, keyboard, language, storage, account and redacted diagnostics. Keep restricted machine settings on the computer.",
+      "NonGoals": "- No desktop redesign or new phone privilege.\n- No release, new feature flag or unapproved port of third-party source."
+    },
+    "autoDecisions": [
+      {
+        "summary": "Home gear or Tools → Settings and Usage. Organize appearance, navigation, providers, tool access, keyboard, language, storage, account and redacted diagnostics. Keep restricted machine settings on the computer.",
+        "rationale": "Phone settings span the shell and bundled screens. Users need to see what applies to this phone and what needs the computer."
+      }
+    ],
+    "metadata": {
+      "expectedBehaviors": [
+        {
+          "id": "outcome-1",
+          "expected": "Given the organize preferences and limits task, verify this result. A phone can find a quota reset and return to the same conversation. A missing plan says unavailable, never zero. Existing preferences survive upgrade. A restricted tool, server or account change explains where it is managed without requesting admin.",
+          "basis": "inferred",
+          "source": {
+            "type": "scenario",
+            "id": "settings-1"
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "settings-1",
+            "criterion": "settings-1.ac1"
+          }
+        },
+        {
+          "id": "outcome-2",
+          "expected": "Given the diagnose and recover local state task, verify this result. Seed contact details, pairing material, commands and messages. None appear in the preview or exported report. Cancelling shares nothing. Cache clear keeps drafts and pairings. Sign-out still removes device data.",
+          "basis": "inferred",
+          "source": {
+            "type": "scenario",
+            "id": "settings-2"
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "settings-2",
+            "criterion": "settings-2.ac1"
+          }
+        },
+        {
+          "id": "outcome-3",
+          "expected": "configuration/phone-app.mdx contains the verified entry path and describes the restricted or unavailable case.",
+          "basis": "inferred",
+          "source": {
+            "type": "scenario",
+            "id": "docs"
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "docs",
+            "criterion": "docs.ac1"
+          }
+        }
+      ],
+      "canonicalFilename": "2026-12-29-PAN-7959-see-usage-manage-preferences-and-diagnose-a-slow-phone.xbrief.json",
+      "promotionIntent": "automatic"
+    },
+    "items": [
+      {
+        "id": "settings-1",
+        "title": "Organize preferences and limits",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-29T14:47:43.683Z",
+        "metadata": {
+          "difficulty": "complex",
+          "kind": "frontend",
+          "issueLabel": "pan-7959",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "apps/mobile/src/shell/SettingsScreen.tsx",
+            "src/dashboard/frontend/src/components/mobile/MobileChrome.tsx",
+            "src/dashboard/frontend/src/components/mobile/MobileUsage.tsx",
+            "src/dashboard/frontend/src/components/mobile/PhonePreferences.tsx",
+            "src/dashboard/frontend/src/components/mobile/__tests__/PhonePreferences.test.tsx"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "cd src/dashboard/frontend && npx vitest run --configLoader runner src/components/mobile/__tests__/PhonePreferences.test.tsx"
+          ],
+          "expected_outputs": [
+            "Organize preferences and limits verification exits 0. Given the organize preferences and limits task, verify this result. A phone can find a quota reset and return to the same conversation. A missing plan says unavailable, never zero. Existing preferences survive upgrade. A restricted tool, server or account change explains where it is managed without requesting admin."
+          ],
+          "readiness": "ready",
+          "parallelSafeReason": "The issue-level prerequisites supply the entry points. Within this plan, blocking edges serialize shared files and test fixtures.",
+          "traces": [
+            "FR-1",
+            "NFR-1"
+          ]
+        },
+        "narrative": {
+          "Action": "Group existing controls under This phone, Machines and Account. Include appearance, notifications, project and thread grouping, shortcuts, language with system fallback, voice, providers, tools, storage, version, changelog, sign-out and deletion. Surface model usage, remaining limits and resets by provider and timestamp. Extract the phone behavior to `src/dashboard/frontend/src/components/mobile/PhonePreferences.tsx` (PhonePreferences). Add `src/dashboard/frontend/src/components/mobile/__tests__/PhonePreferences.test.tsx` with the cases below."
+        },
+        "items": [
+          {
+            "id": "settings-1.ac1",
+            "title": "Given the organize preferences and limits task, verify this result. A phone can find a quota reset and return to the same conversation. A missing plan says unavailable, never zero. Existing preferences survive upgrade. A restricted tool, server or account change explains where it is managed without requesting admin.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "settings-1.ac2",
+            "title": "The evidence for “Organize preferences and limits” records the target machine, visible result and recovery path. At 320 px with large text, no action is clipped or hidden by the keyboard.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "settings-2",
+        "title": "Diagnose and recover local state",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-29T14:47:43.683Z",
+        "metadata": {
+          "difficulty": "complex",
+          "kind": "frontend",
+          "issueLabel": "pan-7959",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "apps/mobile/src/shell/loadTelemetry.ts",
+            "apps/mobile/src/shell/SettingsScreen.tsx",
+            "apps/mobile/src/shell/phoneCapabilities.ts",
+            "apps/mobile/src/shell/PhoneDiagnostics.tsx",
+            "apps/mobile/src/shell/__tests__/PhoneDiagnostics.test.tsx"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "cd apps/mobile && npx vitest run src/shell/__tests__/PhoneDiagnostics.test.tsx"
+          ],
+          "expected_outputs": [
+            "Diagnose and recover local state verification exits 0. Given the diagnose and recover local state task, verify this result. Seed contact details, pairing material, commands and messages. None appear in the preview or exported report. Cancelling shares nothing. Cache clear keeps drafts and pairings. Sign-out still removes device data."
+          ],
+          "readiness": "ready",
+          "parallelSafeReason": "The issue-level prerequisites supply the entry points. Within this plan, blocking edges serialize shared files and test fixtures.",
+          "traces": [
+            "FR-2",
+            "NFR-1"
+          ]
+        },
+        "narrative": {
+          "Action": "Show active connection path, last successful load, app version and permission state. Allow selective cache clearing that preserves unsent drafts and keys. Preview a redacted diagnostic report before using the native share sheet. Extract the phone behavior to `apps/mobile/src/shell/PhoneDiagnostics.tsx` (PhoneDiagnostics). Add `apps/mobile/src/shell/__tests__/PhoneDiagnostics.test.tsx` with the cases below."
+        },
+        "items": [
+          {
+            "id": "settings-2.ac1",
+            "title": "Given the diagnose and recover local state task, verify this result. Seed contact details, pairing material, commands and messages. None appear in the preview or exported report. Cancelling shares nothing. Cache clear keeps drafts and pairings. Sign-out still removes device data.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "settings-2.ac2",
+            "title": "The evidence for “Diagnose and recover local state” records the target machine, visible result and recovery path. At 320 px with large text, no action is clipped or hidden by the keyboard.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "docs",
+        "title": "Document the workflow and evidence",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-29T14:47:43.683Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "docs",
+          "issueLabel": "pan-7959",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "configuration/phone-app.mdx",
+            "apps/mobile/README.md",
+            "apps/mobile/acceptance/PAN-7959.md",
+            "changelog.d/pan-7959.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npm run lint:docs",
+            "test -s apps/mobile/acceptance/PAN-7959.md"
+          ],
+          "expected_outputs": [
+            "Document the workflow and evidence verification exits 0. configuration/phone-app.mdx contains the verified entry path and describes the restricted or unavailable case."
+          ],
+          "readiness": "ready",
+          "parallelSafeReason": "The issue-level prerequisites supply the entry points. Within this plan, blocking edges serialize shared files and test fixtures.",
+          "traces": [
+            "NFR-2"
+          ]
+        },
+        "narrative": {
+          "Action": "Document Home gear or Tools → Settings and Usage and its failure recovery in `configuration/phone-app.mdx`, `apps/mobile/README.md`, `apps/mobile/acceptance/PAN-7959.md`, `changelog.d/pan-7959.md`. Include the capability boundary in the module header and attach named iOS and Android evidence. Keep unrelated settings and desktop behavior unchanged."
+        },
+        "items": [
+          {
+            "id": "docs.ac1",
+            "title": "configuration/phone-app.mdx contains the verified entry path and describes the restricted or unavailable case.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs.ac2",
+            "title": "apps/mobile/acceptance/PAN-7959.md records the checks, result and any outstanding device evidence for PAN-7959.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      }
+    ],
+    "edges": [
+      {
+        "type": "blocks",
+        "from": "settings-1",
+        "to": "settings-2"
+      },
+      {
+        "type": "blocks",
+        "from": "settings-2",
+        "to": "docs"
+      }
+    ]
+  },
+  "status": "proposed"
+}
