@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-8023",
   "created": "2026-12-29T21:41:52.673Z",
-  "updated": "2026-12-29T21:48:48.165Z",
+  "updated": "2026-12-29T21:48:49.280Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -56,6 +56,11 @@
     "approval-quote.ac4": {
       "status": "completed",
       "doneAt": "2026-12-29T21:48:48.165Z"
+    },
+    "mixed-answer": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-8023",
+      "claimedAt": "2026-12-29T21:48:49.280Z"
     }
   }
 }
