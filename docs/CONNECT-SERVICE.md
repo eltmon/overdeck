@@ -247,7 +247,7 @@ With `integrations.slack.delegation` on, `install()` grants `start`, `steer` and
 
 **What a message does.** Only the words of the person who wrote the message count. The thread is never read for an issue, a project or a request.
 
-- **A mention or direct message that names one issue** starts it as `pan start <ID> --plan auto` does, resumes its stopped agent, or joins the agent that runs. `--force` is never passed. An id counts only when a project claims its prefix, so "utf-8" is none. GitHub and Linear issue links count too. The request reaches the agent after the launched command ends.
+- **A mention or direct message that names one issue** starts it as `pan start <ID> --plan auto` does, resumes its stopped agent, or joins the agent that runs. `--force` is never passed. An id counts only when a project claims its prefix, so "utf-8" is none. GitHub and Linear issue links count too. When a start or resume was launched, the request reaches the agent once the agent is ready: the wait after the launched command takes at most 30 seconds.
 - **One that names no issue** opens a conversation in the resolved project, and its answer is posted in the thread. In a thread that already has work, it is a reply.
 - **A plain reply** goes to the agent of the thread's issue, else to the thread's conversation, once per Slack event. In a thread without work it is dropped, because people talk in old threads.
 - **"Thanks", "ok" and the like** ask for nothing.
