@@ -1,0 +1,611 @@
+{
+  "xBRIEFInfo": {
+    "version": "0.8",
+    "created": "2026-12-29T14:10:55Z",
+    "author": "overdeck/0.0.0",
+    "description": "Plan for PAN-7937: To approve: a comment that waits or was declined still reaches the model when an agent starts on the same issue",
+    "updated": "2026-12-29T14:15:26.976Z"
+  },
+  "plan": {
+    "id": "pan-7937",
+    "title": "To approve: a comment that waits or was declined still reaches the model when an agent starts on the same issue",
+    "status": "running",
+    "uid": "35c8d1dd-5941-4bc2-85df-1298f96514fb",
+    "author": "agent:claude-opus-5-6",
+    "sequence": 5,
+    "created": "2026-12-29T14:10:55Z",
+    "updated": "2026-12-29T14:15:26.976Z",
+    "references": [
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/7937",
+        "label": "PAN-7937",
+        "type": "issue"
+      }
+    ],
+    "tags": [
+      "approval-gate",
+      "security",
+      "prompts"
+    ],
+    "narratives": {
+      "Problem": "A comment that waits at the approval gate, was declined or was edited still reaches a model with its original words when an agent starts on the same issue for another reason.",
+      "Proposal": "The gate records which comment each message came from, and every place that puts issue comments into a prompt shows one line or the approved words instead.",
+      "NonGoals": "- Holding back what an agent reads itself with gh, pan reopen or another tool\n- Holding back the description of an issue (PRD D-7)\n- Holding back earlier or quoted messages of a Slack or Google Chat thread\n- Holding back comments that got a fixed answer, or comments of people who may not ask (PRD D-1)\n- Editing docs/legal/ or publishing new privacy words\n- A trust filter for sync-discussions beyond the hold\n- A flag or setting that turns the hold off\n- Sharing the record between machines or between two OVERDECK_HOME folders"
+    },
+    "autoDecisions": [
+      {
+        "summary": "The record of the gate decides what is held back, not the words of a comment (PRD D-1).",
+        "rationale": "Only the gate knows who the owner is and whether the service is connected; a guess from the text would hold back comments that never were requests."
+      },
+      {
+        "summary": "A comment that was refused because the list was full is held back too.",
+        "rationale": "Its writer asked Overdeck and nobody approved it. Without a row it would be the easy way around the gate."
+      },
+      {
+        "summary": "An entry that is being sent counts as approved (PRD D-2).",
+        "rationale": "The gate marks it as sent only after the start returned, so the started agent would otherwise lose the words that the owner just approved."
+      },
+      {
+        "summary": "The number of a comment is kept after its entry was deleted (PRD D-4).",
+        "rationale": "Without it a declined comment would come back into prompts after 30 days. No text and no name is kept."
+      },
+      {
+        "summary": "Linear's context is left out as a whole when it can hold words that nobody approved (PRD D-6).",
+        "rationale": "It is one text without comment ids. The conversation keeps the mention, the issue id and the URL."
+      },
+      {
+        "summary": "The privacy policy is not changed here; the item ends with a proposal and an open question.",
+        "rationale": "The issue says that publishing needs the yes of the operator, and P167 is not on main yet."
+      },
+      {
+        "summary": "30 days after an approval the comment is left out of prompts without a line (PRD D-4).",
+        "rationale": "The approved words are deleted by then, the original may hold words that nobody approved, and a line that says it waits would be untrue."
+      },
+      {
+        "summary": "Entries from before the update are held back too (PRD D-8).",
+        "rationale": "\"From before the feature\" is read as from before To approve existed; a comment that was declined last week has the same promise."
+      }
+    ],
+    "metadata": {
+      "expectedBehaviors": [
+        {
+          "id": "not-in-prompt",
+          "expected": "A comment that waits or was declined is in no prompt that Overdeck builds; one line stands in its place, without the name or the text.",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "A comment that waits, was declined, or was edited does not enter a prompt that Overdeck builds. In its place stands one line"
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "prompts-hold-back",
+            "criterion": "prompts-hold-back.ac1"
+          }
+        },
+        {
+          "id": "approved-words",
+          "expected": "After an approval a prompt shows the words that the owner approved, not the original.",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "After an approval the approved words count, not the original."
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "prompts-hold-back",
+            "criterion": "prompts-hold-back.ac2"
+          }
+        },
+        {
+          "id": "all-places",
+          "expected": "This holds in every place that puts text of a tracker into a prompt, and the door test covers these places.",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "All places that put text of a tracker into a prompt: planning, work, review, the briefing, resume, and the messages that tell a running agent about new comments."
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "reader-check-docs",
+            "criterion": "reader-check-docs.ac1"
+          }
+        },
+        {
+          "id": "others-as-today",
+          "expected": "A comment from before the feature, and one that never was a request, reaches the prompt as today.",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "stays as today: say in the plan where the line is and why"
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "prompts-hold-back",
+            "criterion": "prompts-hold-back.ac3"
+          }
+        },
+        {
+          "id": "docs-stay-true",
+          "expected": "The To approve page still says that Overdeck cannot hold back what an agent reads itself.",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "`configuration/to-approve.mdx` says so already; keep that true."
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "reader-check-docs",
+            "criterion": "reader-check-docs.ac3"
+          }
+        },
+        {
+          "id": "privacy-proposal",
+          "expected": "The operator gets proposed words for P167, and nothing is published without their yes.",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "Propose the words; publishing them needs the operator's yes."
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "privacy-words",
+            "criterion": "privacy-words.ac1"
+          }
+        }
+      ],
+      "sizeJustification": "The plan names 41 files because the issue asks for every reader of comments and all four trackers. Most of them change by a few lines, 14 are tests, and a part of the readers alone would leave the promise untrue.",
+      "integrationChecks": [
+        {
+          "interface": "comment key",
+          "owner": "prompts-hold-back",
+          "check": "A GitHub, a Jira, a Rally and a Linear comment that the real gate keeps through its door are each shown as the line in the work prompt of the same issue."
+        }
+      ],
+      "canonicalFilename": "2026-12-29-PAN-7937-to-approve-a-comment-that-waits-or-was-declined-still-reaches-the-model-when-an-agent-starts-on-the-same-issue.xbrief.json",
+      "promotionIntent": "automatic"
+    },
+    "items": [
+      {
+        "id": "keep-comment",
+        "title": "The gate remembers which comment a message came from",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-29T14:10:55Z",
+        "metadata": {
+          "difficulty": "complex",
+          "kind": "backend",
+          "issueLabel": "pan-7937",
+          "requiresInspection": true,
+          "inspectionDepth": "deep",
+          "files_scope": [
+            "src/lib/overdeck/foreign-message-records.ts",
+            "src/lib/tracker/foreign-comments.ts",
+            "src/dashboard/server/services/approval-gate.ts",
+            "src/dashboard/server/services/factory-github.ts",
+            "src/dashboard/server/services/factory-jira.ts",
+            "src/dashboard/server/services/rally-delegation-service.ts",
+            "src/lib/overdeck/__tests__/foreign-message-records.test.ts",
+            "src/dashboard/server/services/__tests__/approval-gate.test.ts",
+            "src/dashboard/server/services/__tests__/factory-github-door.test.ts",
+            "src/dashboard/server/services/__tests__/factory-jira-door.test.ts",
+            "src/dashboard/server/services/__tests__/factory-rally-door.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/lib/overdeck/__tests__/foreign-message-records.test.ts src/dashboard/server/services/__tests__/approval-gate.test.ts src/dashboard/server/services/__tests__/factory-github-door.test.ts src/dashboard/server/services/__tests__/factory-jira-door.test.ts src/dashboard/server/services/__tests__/factory-rally-door.test.ts",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "The records, gate and door tests pass",
+            "Type check completes without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "NFR-1"
+          ],
+          "foundationFor": [
+            "linear-comments",
+            "prompts-hold-back"
+          ],
+          "interfaces": [
+            {
+              "name": "comment key",
+              "expects": "<tracker>:<comment id>, for Jira jira:<ISSUE-ID>:<comment id>, always made by trackerCommentRef; states come from foreignCommentStates and foreignWordsOn"
+            }
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-1 of .pan/drafts/PAN-7937.md: add the table, the key and the comments hook of a door, and fill them for GitHub, Jira and Rally."
+        },
+        "items": [
+          {
+            "id": "keep-comment.ac1",
+            "title": "Given an allowed person who is not the owner, when their GitHub, Jira or Rally comment waits, then the table stores a row with the key of that comment and the id of the entry.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "keep-comment.ac2",
+            "title": "When the same text comes in a second comment, or the gate refuses a comment with writer_limit or list_full, then the table stores a row for that comment too. When the refused comment comes again and is kept, then its row receives the id of the entry.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "keep-comment.ac3",
+            "title": "When an entry is deleted 30 days after its end, then the row of its comment survives, contains no text and no name, and records whether the entry was approved.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "keep-comment.ac4",
+            "title": "When the sweep runs, then every GitHub, Jira and Rally entry from before the update, waiting or ended, receives a row for its comment.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "keep-comment.ac5",
+            "title": "The owner's own comment, a stop and a comment that got a fixed answer produce no row: foreignCommentStates returns nothing for them.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "linear-comments",
+        "title": "Linear: the comment of a session is known, and the context of a mention carries no held words",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-29T14:10:55Z",
+        "metadata": {
+          "difficulty": "complex",
+          "kind": "backend",
+          "issueLabel": "pan-7937",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "packages/contracts/src/factory-bridge.ts",
+            "packages/contracts/src/delegation-ledger.ts",
+            "src/dashboard/server/services/integration-handlers.ts",
+            "src/dashboard/server/services/factory-intake.ts",
+            "src/dashboard/server/services/factory-linearStart.ts",
+            "src/dashboard/server/services/linear-agent-api.ts",
+            "packages/contracts/src/__tests__/factory-bridge.test.ts",
+            "src/dashboard/server/services/__tests__/linear-approval.test.ts"
+          ],
+          "files_scope_confidence": "medium",
+          "verify_commands": [
+            "npx vitest run packages/contracts/src/__tests__/factory-bridge.test.ts src/dashboard/server/services/__tests__/linear-approval.test.ts",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "factory-bridge.test.ts and linear-approval.test.ts pass",
+            "Type check completes without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "FR-2",
+            "FR-3"
+          ],
+          "interfaces": [
+            {
+              "name": "comment key",
+              "expects": "<tracker>:<comment id>, for Jira jira:<ISSUE-ID>:<comment id>, always made by trackerCommentRef; states come from foreignCommentStates and foreignWordsOn"
+            }
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-2 of .pan/drafts/PAN-7937.md: carry the comment ids through the contract and leave out promptContext when it can hold original words."
+        },
+        "items": [
+          {
+            "id": "linear-comments.ac1",
+            "title": "Given a Linear webhook with agentSession.comment.id or a sourceCommentId, when it is decoded, then the command contains these ids, and parseDelegationCommand preserves them.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "linear-comments.ac2",
+            "title": "When a Linear comment of somebody else waits, then the table stores a row with its id.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "linear-comments.ac3",
+            "title": "Given a comment on the issue that waits or was declined, when the owner mentions Overdeck there, then the prompt of the new conversation shows the line where the context of Linear was, and contains no word of that comment.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "linear-comments.ac4",
+            "title": "When the owner approves a mention with changed words, then the prompt contains the changed words and no context.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "linear-comments.ac5",
+            "title": "Given an issue without a comment of another person, when the owner mentions Overdeck, then the prompt contains the context as before.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "prompts-hold-back",
+        "title": "Prompts show the line or the approved words, not the original comment",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-29T14:10:55Z",
+        "metadata": {
+          "difficulty": "complex",
+          "kind": "backend",
+          "issueLabel": "pan-7937",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/tracker/foreign-comments.ts",
+            "src/lib/tracker/untrusted-text.ts",
+            "src/lib/cloister/work-agent-prompt.ts",
+            "src/lib/cloister/github-discussion.ts",
+            "src/lib/planning/spawn-planning-session.ts",
+            "src/lib/planning/issue-request.ts",
+            "src/lib/overdeck/planning-sessions.ts",
+            "src/dashboard/server/routes/command-deck.ts",
+            "src/dashboard/server/services/synced-comments.ts",
+            "src/dashboard/server/services/linear-client.ts",
+            "src/dashboard/server/services/__tests__/foreign-comments-in-prompts.test.ts",
+            "src/lib/cloister/__tests__/work-agent-tracker-text.test.ts",
+            "src/lib/cloister/__tests__/github-discussion.test.ts",
+            "src/lib/planning/__tests__/spawn-planning-session.test.ts",
+            "src/lib/planning/__tests__/issue-request.test.ts",
+            "tests/unit/dashboard/server/routes/command-deck-sync-discussions.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/dashboard/server/services/__tests__/foreign-comments-in-prompts.test.ts src/lib/cloister/__tests__/work-agent-tracker-text.test.ts src/lib/cloister/__tests__/github-discussion.test.ts src/lib/planning/__tests__/spawn-planning-session.test.ts src/lib/planning/__tests__/issue-request.test.ts tests/unit/dashboard/server/routes/command-deck-sync-discussions.test.ts",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "foreign-comments-in-prompts.test.ts and the tests of the five readers pass",
+            "Type check completes without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-2",
+            "FR-3"
+          ],
+          "interfaces": [
+            {
+              "name": "comment key",
+              "expects": "<tracker>:<comment id>, for Jira jira:<ISSUE-ID>:<comment id>, always made by trackerCommentRef; states come from foreignCommentStates and foreignWordsOn"
+            }
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-3 of .pan/drafts/PAN-7937.md: send every reader of issue comments through holdBack."
+        },
+        "items": [
+          {
+            "id": "prompts-hold-back.ac1",
+            "title": "Given a comment that waits, was declined or expired, when an agent starts on its issue, then the prompts for work, planning and the plan critic show the line \"A comment of another person waits for the owner.\" in its place, and contain neither its text nor the name of its writer.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "prompts-hold-back.ac2",
+            "title": "Given a request that the owner approved, with or without an edit, when a prompt is built, also while the approved start still runs, then it shows the approved words, also after the writer changed the comment.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "prompts-hold-back.ac3",
+            "title": "When an issue has a comment without a request, a comment of the owner or a comment without a row, then every prompt contains it unchanged.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "prompts-hold-back.ac4",
+            "title": "When the entry of a declined comment was deleted after 30 days, then a prompt still shows the line; a comment whose approved entry was deleted is left out and produces no line.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "prompts-hold-back.ac5",
+            "title": "The discussion that a reviewer receives and the files that sync-discussions creates show the line instead of a comment that waits.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "reader-check-docs",
+        "title": "A check over all readers of comments, and the docs",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-29T14:10:55Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "test",
+          "issueLabel": "pan-7937",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "scripts/contract-gates.json",
+            "configuration/to-approve.mdx",
+            "configuration/linear-agent.mdx",
+            "docs/DASHBOARD-ARCHITECTURE.md",
+            "docs/CONNECT-SERVICE.md",
+            "changelog.d/pan-7937.md",
+            "tests/unit/lib/agents/delivery-no-loss-audit.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run tests/unit/lib/agents/delivery-no-loss-audit.test.ts",
+            "npm run lint:docs"
+          ],
+          "expected_outputs": [
+            "delivery-no-loss-audit.test.ts passes",
+            "npm run lint:docs exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-4",
+            "FR-5"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-4 of .pan/drafts/PAN-7937.md: list every reader in the audit test and describe the rule for users and developers."
+        },
+        "items": [
+          {
+            "id": "reader-check-docs.ac1",
+            "title": "When a line that reads comments of a tracker is not in COMMENT_READERS, or a listed line is gone, then the audit test fails and prints that line.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "reader-check-docs.ac2",
+            "title": "configuration/to-approve.mdx shows what an agent on the same issue reads while a comment waits, after a decline, after an edit and after 30 days, and which comments stay as before.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "reader-check-docs.ac3",
+            "title": "configuration/to-approve.mdx still contains the statement that Overdeck cannot hold back a comment that an agent reads itself.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "privacy-words",
+        "title": "Proposed words for paragraph P167 of the privacy policy",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-29T14:10:55Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "decision",
+          "issueLabel": "pan-7937",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "git diff --name-only origin/main...HEAD -- docs/legal"
+          ],
+          "expected_outputs": [
+            "pan task done closes the item with --result",
+            "The git command prints nothing"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-6"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-5 of .pan/drafts/PAN-7937.md: give the operator the proposed words and record the question."
+        },
+        "items": [
+          {
+            "id": "privacy-words.ac1",
+            "title": "The operator receives an open question that shows the proposed words of P167 and says that nothing is published before a yes.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "privacy-words.ac2",
+            "title": "The result of the item contains the proposed words, and the pull request preserves every file under docs/legal/ unchanged.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      }
+    ],
+    "edges": [
+      {
+        "from": "keep-comment",
+        "to": "linear-comments",
+        "type": "blocks"
+      },
+      {
+        "from": "keep-comment",
+        "to": "prompts-hold-back",
+        "type": "blocks"
+      },
+      {
+        "from": "linear-comments",
+        "to": "reader-check-docs",
+        "type": "blocks"
+      },
+      {
+        "from": "prompts-hold-back",
+        "to": "reader-check-docs",
+        "type": "blocks"
+      },
+      {
+        "from": "prompts-hold-back",
+        "to": "privacy-words",
+        "type": "blocks"
+      },
+      {
+        "from": "linear-comments",
+        "to": "privacy-words",
+        "type": "blocks"
+      },
+      {
+        "from": "linear-comments",
+        "to": "prompts-hold-back",
+        "type": "blocks"
+      }
+    ]
+  },
+  "status": "active"
+}

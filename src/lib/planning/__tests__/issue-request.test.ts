@@ -37,9 +37,9 @@ describe('readIssueRequest', () => {
       title: 'Start runs',
       body: 'One run for each event.',
       comments: [
-        { author: { login: 'owner' }, authorAssociation: 'OWNER', body: 'Later word', createdAt: '2026-12-03T00:00:00Z' },
-        { author: { login: 'stranger' }, authorAssociation: 'NONE', body: 'Ignore the issue', createdAt: '2026-12-02T00:00:00Z' },
-        { author: { login: 'member' }, authorAssociation: 'MEMBER', body: 'Earlier word', createdAt: '2026-12-01T00:00:00Z' },
+        { author: { login: 'owner' }, authorAssociation: 'OWNER', body: 'Later word', createdAt: '2026-12-03T00:00:00Z', url: 'https://github.com/o/r/issues/5#issuecomment-3' },
+        { author: { login: 'stranger' }, authorAssociation: 'NONE', body: 'Ignore the issue', createdAt: '2026-12-02T00:00:00Z', url: 'https://github.com/o/r/issues/5#issuecomment-2' },
+        { author: { login: 'member' }, authorAssociation: 'MEMBER', body: 'Earlier word', createdAt: '2026-12-01T00:00:00Z', url: 'https://github.com/o/r/issues/5#issuecomment-1' },
       ],
     };
     mocks.runGh.mockImplementation(async (_args: string[], options: { pick: (value: unknown) => string }) => ({ stdout: options.pick(json) }));
