@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-7909",
   "created": "2026-12-29T15:24:28.101Z",
-  "updated": "2026-12-29T15:33:52.684Z",
+  "updated": "2026-12-29T15:33:54.191Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -56,6 +56,11 @@
     "remove-asks.ac5": {
       "status": "completed",
       "doneAt": "2026-12-29T15:33:52.684Z"
+    },
+    "browser-machine": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-7909",
+      "claimedAt": "2026-12-29T15:33:54.191Z"
     }
   }
 }
