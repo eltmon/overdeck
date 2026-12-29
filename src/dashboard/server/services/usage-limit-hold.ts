@@ -44,6 +44,7 @@ import { applyTriageUpdate } from '../../../lib/overdeck/conversation-triage-sto
 import { readPlanUsageConfig } from '../../../lib/plan-usage/config.js';
 import { headScheduledMessage, type ScheduledMessageStatus } from '../../../lib/overdeck/conversation-scheduled-messages.js';
 import type { LegacyConversation } from '../../../lib/overdeck/conversations.js';
+import { knownNotTyped } from '../../../lib/overdeck/door-answer.js';
 import { kimiUsageLimitFromPane } from '../../../lib/overdeck/kimi-pane-usage-limit.js';
 import { isDeaconGloballyPaused } from '../../../lib/overdeck/control-settings.js';
 import {
@@ -212,10 +213,10 @@ export async function deliverToConversation(name: string, text: string): Promise
       await handleConversationMessage(name, { message: text }, { resolveSessionFile, generateAiTitle: async () => {} }),
     );
     if (status >= 200 && status < 300) return { ok: true, knownNotDelivered: false };
-    const record = body as { error?: unknown; deliveryUnknown?: unknown; mayHaveTyped?: unknown } | null;
+    const record = body as { error?: unknown } | null;
     return {
       ok: false,
-      knownNotDelivered: status === 409 || (record?.deliveryUnknown === false && record.mayHaveTyped !== true),
+      knownNotDelivered: status === 409 || knownNotTyped(body),
       error: typeof record?.error === 'string' ? record.error : `status ${status}`,
     };
   } catch (error) {
