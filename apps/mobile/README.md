@@ -402,7 +402,9 @@ theme in light and dark, 320 px with 200% text, Back and the focus. Add a new sh
 
 ## Tabs, Home and actions
 
-A paired machine opens on Home (PAN-7945). The screens are the ones of `/m`, in
+A paired machine opens on Home (PAN-7945). A cold start also opens Home, of the machine in
+`overdeck.currentMachine`; without one it opens the machine list, and a link opens its own target
+(`takeColdStart` in `src/shell/ShellApp.tsx`). The screens are the ones of `/m`, in
 `src/dashboard/frontend/src/components/mobile/`:
 
 - `mobileNavigation.ts` has every address and the tab it belongs to. `/m` without parameters is Needs
