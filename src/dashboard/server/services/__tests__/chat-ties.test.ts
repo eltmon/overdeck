@@ -93,6 +93,10 @@ describe('the ties', () => {
     expect(await connect({ placeLabel: '#design-2' })).toMatchObject({ kind: 'connected', tie: { id: first.tie.id, introduced: true, placeLabel: '#design-2' }, replaced: null });
     expect(await ties.messages()).toHaveLength(1);
     expect(await connect({ conversation: 'badger' })).toMatchObject({ kind: 'place_tied', tie: { conversation: 'otter' } });
+    // After a /clear the same conversation has another name.
+    const renamed = await ties.connect({ ...PLACE, placeLabel: '#design', conversation: 'otter-2' }, false, (name) => name === 'otter');
+    expect(renamed).toMatchObject({ kind: 'connected', tie: { id: first.tie.id, introduced: true, conversation: 'otter-2' }, replaced: null });
+    expect(await ties.messages()).toHaveLength(1);
 
     const replaced = await connect({ conversation: 'badger' }, true);
     expect(replaced).toMatchObject({ kind: 'connected', tie: { conversation: 'badger', introduced: false }, replaced: { tie: { id: first.tie.id }, messages: [{ text: 'hello' }] } });

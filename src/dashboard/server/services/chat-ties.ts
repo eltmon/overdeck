@@ -263,15 +263,22 @@ export class ChatTies {
     return (await this.deps.store.read()).ties;
   }
 
-  /** D-14: another conversation takes the place only with `replace`. The same one keeps the tie as it is. */
-  async connect({ provider, installationId, place, placeLabel, conversation }: TiePlace & Pick<ChatTie, 'placeLabel' | 'conversation'>, replace = false): Promise<ConnectResult> {
+  /**
+   * D-14: another conversation takes the place only with `replace`. The same one keeps the tie with its
+   * messages; `isSame` knows the names that mean it now, for example the one before a `/clear`.
+   */
+  async connect(
+    { provider, installationId, place, placeLabel, conversation }: TiePlace & Pick<ChatTie, 'placeLabel' | 'conversation'>,
+    replace = false,
+    isSame: (name: string) => boolean = (name) => name === conversation,
+  ): Promise<ConnectResult> {
     let result: ConnectResult | null = null;
     await this.deps.store.update((file) => {
       const current = file.ties.find((tie) => isAt(tie, { provider, installationId, place })) ?? null;
-      if (current?.conversation === conversation) {
-        const tie = { ...current, placeLabel };
+      if (current !== null && isSame(current.conversation)) {
+        const tie = { ...current, placeLabel, conversation };
         result = { kind: 'connected', tie, replaced: null };
-        return current.placeLabel === placeLabel ? null : { ...file, ties: file.ties.map((other) => (other.id === tie.id ? tie : other)) };
+        return { ...file, ties: file.ties.map((other) => (other.id === tie.id ? tie : other)) };
       }
       if (current !== null && !replace) {
         result = { kind: 'place_tied', tie: current };
