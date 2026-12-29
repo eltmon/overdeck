@@ -128,6 +128,8 @@ export interface DelegatedGroupInput {
   groupId: string;
   /** The launch in words, for a refusal: "the review (5 reviewers)". */
   launch: string;
+  /** What the hold calls the launch, when that is not its members' role. */
+  launchRole?: string;
   members: readonly LaunchMember[];
 }
 

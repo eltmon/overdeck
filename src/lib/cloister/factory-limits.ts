@@ -81,8 +81,10 @@ export interface HoldDetail {
   model?: string;
   /** PAN-7866: the refused delegated launch in words, e.g. "the review (5 reviewers)". */
   launch?: string;
-  /** PAN-7866: the role of that launch. */
+  /** PAN-7866: the role of that launch; `reviewer` is one reviewer that an operator restarted. */
   launchRole?: string;
+  /** PAN-7866: the agents of that launch, whose own reservations it would take over. */
+  agentIds?: string[];
 }
 
 export interface ScopeFinding { reason: HoldReason; detail: HoldDetail }

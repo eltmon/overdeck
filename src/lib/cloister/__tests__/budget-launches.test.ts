@@ -149,6 +149,18 @@ describe('delegated launches', () => {
     expect(fx.store.getHold(hold.id)).toMatchObject({ resolvedBy: 'system:fits' });
   });
 
+  it.each([1, 3])('keeps a refused review named when a worker needing as much or more is refused too (max $%d)', async (maxUsd) => {
+    const fx = await fixture({ projectBudget: { period: 'day', max_usd: maxUsd } });
+    if (maxUsd === 3) await worker(fx, 'agent-demo-1-worker-1');
+    await refusal(review(fx, 'run-1', REVIEWERS.slice(0, 1)), fx);
+    await refusal(worker(fx, 'agent-demo-1-worker-2'), fx);
+    expect(fx.store.listOpenHolds()).toMatchObject([{ detail: { estimate: 2, launch: 'the review (1 reviewers)', launchRole: 'review' } }]);
+    await refusal(fx.gate.admitDelegatedGroup({
+      issueId: 'DEMO-1', groupId: 'g', launch: 'two workers', members: ['agent-demo-1-worker-3', 'agent-demo-1-worker-4'].map((agentId) => ({ agentId, role: 'worker', model })),
+    }), fx);
+    expect(fx.store.listOpenHolds()).toMatchObject([{ detail: { estimate: 4, launch: 'two workers', launchRole: 'review' } }]);
+  });
+
   it('clears a short hold when the refused group itself is reserved', async () => {
     const fx = await fixture({ projectBudget: { period: 'day', max_usd: 6 } });
     await review(fx, 'run-1', REVIEWERS.slice(0, 2));
@@ -157,7 +169,8 @@ describe('delegated launches', () => {
     const hold = fx.store.listOpenHolds()[0]!;
     expect(hold.detail.estimate).toBe(6);
     fx.infra.getOverdeckDatabase().prepare("UPDATE budget_launches SET status = 'settled' WHERE role = 'worker'").run();
-    // The sweep counts the two open reservations beside the $6.00; the group does not count its own.
+    // A hold without its agents: the sweep counts the two open reservations beside the $6.00, the group does not count its own.
+    fx.infra.getOverdeckDatabase().prepare("UPDATE budget_holds SET detail_json = json_remove(detail_json, '$.agentIds')").run();
     await review(fx, 'run-1', REVIEWERS.slice(0, 3));
     expect(fx.store.getHold(hold.id)).toMatchObject({ resolvedBy: 'system:reserved' });
   });
