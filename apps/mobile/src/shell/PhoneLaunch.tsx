@@ -66,23 +66,26 @@ export function PhoneLaunch({ stage, failure, retrying, onRetry, onMachines }: P
 
   if (failure !== null) {
     return (
-      <div className="launch-art phone-surface overflow-y-auto" data-component="phone-launch" data-state="failed">
-        <div className="flex min-h-full flex-col items-center justify-center gap-4 px-4 pb-[calc(env(safe-area-inset-bottom)+1rem)] pt-[calc(env(safe-area-inset-top)+1rem)] text-center">
-          <LaunchMark sized />
-          <p role="alert" className="max-w-full break-words text-sm text-foreground">{failure}</p>
-          <div className="flex w-full flex-col items-center gap-2">
-            {/* Keeps its place and the focus while the retry runs; a second press then does nothing. */}
-            <button
-              type="button"
-              aria-disabled={retrying}
-              onClick={() => {
-                if (!retrying) onRetry();
-              }}
-              className={`${BUTTON} bg-primary text-primary-foreground`}
-            >
-              {retrying ? 'Trying again…' : 'Retry'}
-            </button>
-            {machines}
+      <div className="launch-art phone-surface" data-component="phone-launch" data-state="failed">
+        {/* The visible height, so that the buttons stay above an open keyboard; with large text it scrolls. */}
+        <div className="overflow-y-auto" style={{ height: 'var(--app-height, 100%)' }}>
+          <div className="flex min-h-full flex-col items-center justify-center gap-4 px-4 pb-[calc(env(safe-area-inset-bottom)+1rem)] pt-[calc(env(safe-area-inset-top)+1rem)] text-center">
+            <LaunchMark sized />
+            <p role="alert" className="max-w-full break-words text-sm text-foreground">{failure}</p>
+            <div className="flex w-full flex-col items-center gap-2">
+              {/* Keeps its place and the focus while the retry runs; a second press then does nothing. */}
+              <button
+                type="button"
+                aria-disabled={retrying}
+                onClick={() => {
+                  if (!retrying) onRetry();
+                }}
+                className={`${BUTTON} bg-primary text-primary-foreground`}
+              >
+                {retrying ? 'Trying again…' : 'Retry'}
+              </button>
+              {machines}
+            </div>
           </div>
         </div>
       </div>
