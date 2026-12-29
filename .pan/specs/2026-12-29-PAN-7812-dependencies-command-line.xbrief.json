@@ -4,17 +4,17 @@
     "created": "2026-12-29T13:45:21Z",
     "author": "overdeck/0.0.0",
     "description": "Plan for PAN-7812: Dependencies: Command line",
-    "updated": "2026-12-29T13:45:25.565Z"
+    "updated": "2026-12-29T13:45:44.722Z"
   },
   "plan": {
     "id": "pan-7812",
     "title": "Dependencies: Command line",
-    "status": "proposed",
+    "status": "running",
     "uid": "1f085773-fbad-4447-a6fe-388b1f5c6d8f",
     "author": "agent:claude-opus-5-6",
-    "sequence": 2,
+    "sequence": 5,
     "created": "2026-12-29T13:45:21Z",
-    "updated": "2026-12-29T13:45:25.565Z",
+    "updated": "2026-12-29T13:45:44.722Z",
     "references": [
       {
         "uri": "https://github.com/eltmon/overdeck/issues/7812",
@@ -404,5 +404,5 @@
       }
     ]
   },
-  "status": "proposed"
+  "status": "active"
 }
