@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-7864",
   "created": "2026-12-29T00:21:40.256Z",
-  "updated": "2026-12-29T00:27:21.764Z",
+  "updated": "2026-12-29T00:27:22.574Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -60,6 +60,11 @@
     "worker-briefs.ac5": {
       "status": "completed",
       "doneAt": "2026-12-29T00:27:21.763Z"
+    },
+    "dispatch-warnings": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-7864",
+      "claimedAt": "2026-12-29T00:27:22.574Z"
     }
   }
 }
