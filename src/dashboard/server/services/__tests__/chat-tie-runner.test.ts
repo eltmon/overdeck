@@ -715,6 +715,73 @@ describe('rule 4: the answer', () => {
   });
 });
 
+describe('the end of a message that opened its thread (PAN-7990)', () => {
+  const ASKED = 'Olive asked: "why is CI red?"\n\n';
+  const ask = (more: Partial<TieSaid> = {}): Promise<void> => say('why is CI red?', 'google-chat', { asked: 'why is CI red?', ...more });
+
+  it('an opening question is answered in the space, with its first words', async () => {
+    await tie('google-chat');
+    await ask();
+    await passes(1);
+    finishTurn('A test is red. The key is sk-1.');
+    await passes(2);
+    expect(posts).toEqual([`google-chat null: ${ASKED}A test is red. The key is [hidden].`]);
+    expect(await states()).toEqual([]);
+  });
+
+  it('its closing line goes to the space too, and the lines before stay in the thread', async () => {
+    await tie('google-chat', 'otter', false);
+    conversations['otter']!.activity = working;
+    await ask();
+    await passes(1);
+    conversations['otter']!.activity = idle('m0');
+    await passes(1);
+    conversations['otter']!.activity = working;
+    clock += TIE_STILL_WORKING_MS;
+    await passes(1);
+    clock += TIE_GIVE_UP_MS;
+    await passes(1);
+    const before = (['intro', 'busy', 'stillWorking'] as const).map((what) => line(what, 'google-chat'));
+    expect(posts).toEqual([...before, `google-chat null: ${ASKED}${tieText('gaveUp', 'space')}`]);
+    expect(await states()).toEqual([]);
+  });
+
+  it('a message stored without first words is answered in its thread', async () => {
+    await tie('google-chat');
+    await say('and since when?', 'google-chat');
+    restart();
+    await passes(1);
+    finishTurn('Since Monday.');
+    await passes(2);
+    expect(posts).toEqual(['google-chat t1: Since Monday.']);
+  });
+
+  it('is posted there also after a failed post and a restart', async () => {
+    await tie('google-chat');
+    await ask();
+    await passes(1);
+    finishTurn('A test is red.');
+    failure['google-chat'] = new Later();
+    await passes(2);
+    restart();
+    failure['google-chat'] = null;
+    await passes(1);
+    expect(posts).toEqual([`google-chat null: ${ASKED}A test is red.`]);
+  });
+
+  it('the gate is offered the text with the question, as it would be posted', async () => {
+    await tie('google-chat');
+    holds = true;
+    await ask({ requester: 'bob', name: 'Bob', passed: passedByApproval('m-1') });
+    const { id } = await only();
+    await passes(1);
+    finishTurn('A test is red.');
+    await passes(2);
+    expect(offered).toEqual([[['m-1'], id, 'Bob asked: "why is CI red?"\n\nA test is red.']]);
+    expect(posts).toEqual([]);
+  });
+});
+
 describe('the answer and the approval gate (PAN-7881)', () => {
   it('to an approved message is offered to the gate as it would be posted, and one that it keeps is not posted', async () => {
     await tie();
