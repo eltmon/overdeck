@@ -136,6 +136,9 @@ test('shows three columns with readable issue text from 960 px, and tabs with on
     const textWidths = await page.getByTestId('loop-issue-row').evaluateAll((rows) => rows.map((el) => el.children[1].getBoundingClientRect().width));
     expect(textWidths).toHaveLength(9);
     expect(Math.min(...textWidths), `narrowest issue text at ${width} px`).toBeGreaterThanOrEqual(110);
+    // PAN-8025: "Plan and start…" stands on two lines in a narrow column, inside its button.
+    const cutOff = await page.getByTestId('loop-start').evaluateAll((buttons) => buttons.filter((button) => button.scrollHeight > button.clientHeight || button.scrollWidth > button.clientWidth).length);
+    expect(cutOff, `cut off at ${width} px`).toBe(0);
   }
   for (const width of [736, 480, 375, 360]) {
     await setPageWidth(page, width);

@@ -99,7 +99,7 @@ test('part of a title finds a planned issue, and choosing it opens Start an issu
   await buttonOf(page).click();
   await page.keyboard.type('slack');
   const rows = boxOf(page).getByRole('option');
-  await expect(rows).toHaveText([/^Start a conversation: slack/, /^PAN-203.*Open$/, /^PAN-202.*Plan…$/, /^PAN-201.*Start…$/, 'Create "slack"']);
+  await expect(rows).toHaveText([/^Start a conversation: slack/, /^PAN-203.*Open$/, /^PAN-202.*Plan and start…$/, /^PAN-201.*Start…$/, 'Create "slack"']);
   for (let i = 0; i < 3; i += 1) await page.keyboard.press('ArrowDown');
   await expect(rows.nth(3)).toHaveAttribute('aria-selected', 'true');
   await expect(boxOf(page).getByRole('button', { name: 'Start PAN-201…' })).toBeVisible();
