@@ -192,12 +192,21 @@ test.describe('PAN-7871 Analytics', () => {
     await page.getByRole('link', { name: 'All spend today' }).click();
     await expect(issues).toBeVisible();
 
-    const [tab] = await Promise.all([
-      context.waitForEvent('page'),
-      page.getByRole('link', { name: /^Live agents/ }).click({ modifiers: ['Control'] }),
-    ]);
-    expect(tab.url()).toContain('/agents?show=live');
+    // The page leaves a Ctrl click to the browser. Playwright loses the new tab on a busy machine, also from a plain
+    // link, so this reads the click itself, keeps the browser from opening the tab, and opens the address in its own.
+    const live = page.getByRole('link', { name: /^Live agents/ });
+    await page.evaluate(() => window.addEventListener('click', (event) => {
+      document.body.dataset.ctrlClick = event.defaultPrevented ? 'taken by the page' : 'left to the browser';
+      event.preventDefault();
+    }, { once: true }));
+    await live.click({ modifiers: ['Control'] });
+    await expect(page.locator('body')).toHaveAttribute('data-ctrl-click', 'left to the browser');
     expect(new URL(page.url()).pathname).toBe('/work/analytics');
+    const tab = await context.newPage();
+    await tab.routeWebSocket(/\/ws\/rpc/, (ws) => ws.close());
+    await installFixtures(tab);
+    await tab.goto(new URL((await live.getAttribute('href'))!, dashboard.baseUrl).href);
+    await expect(tab.getByText('Only live agents.')).toBeVisible({ timeout: 15_000 });
     await tab.close();
 
     await page.getByRole('link', { name: /^Stuck agents/ }).click();
