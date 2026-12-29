@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-7835",
   "created": "2026-12-28T19:20:17.793Z",
-  "updated": "2026-12-29T00:06:40.439Z",
+  "updated": "2026-12-29T00:06:40.989Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -119,6 +119,11 @@
     "talk-mockup.ac5": {
       "status": "completed",
       "doneAt": "2026-12-29T00:06:40.439Z"
+    },
+    "operator-choice": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-7835",
+      "claimedAt": "2026-12-29T00:06:40.989Z"
     }
   }
 }
