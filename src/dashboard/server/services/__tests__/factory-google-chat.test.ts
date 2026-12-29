@@ -172,6 +172,7 @@ class FakeGoogleChat implements Pick<GoogleChatApi, 'post' | 'postCard' | 'updat
 
 let dir: string;
 let store: GoogleChatThreadStore;
+let files: ChatFiles;
 let chat: FakeGoogleChat;
 let handler: GoogleChatHandler;
 let logs: string[];
@@ -246,7 +247,7 @@ function open(overrides: Partial<GoogleChatHandlerDeps> = {}): GoogleChatHandler
       return { delivered: true } as Awaited<ReturnType<GoogleChatHandlerDeps['messageAgent']>>;
     },
     agentWaitsForPermission: async () => false,
-    files: new ChatFiles({ root: () => join(dir, 'chat-files') }),
+    files,
     fileDoors: chatFileDoors({ isRemote: async (agentId) => remote.has(agentId) }),
     createConversation: async (body) => {
       created.push(body);
@@ -286,6 +287,7 @@ const directs = async (): Promise<GoogleChatThreadRecord[]> => (await store.find
 beforeEach(async () => {
   dir = await mkdtemp(join(tmpdir(), 'factory-google-chat-'));
   store = new GoogleChatThreadStore(() => join(dir, 'records.json'));
+  files = new ChatFiles({ root: () => join(dir, 'chat-files') });
   chat = new FakeGoogleChat();
   logs = [];
   launches = [];
@@ -1172,7 +1174,7 @@ describe('through the intake', () => {
 
     beforeEach(() => {
       db = setupOverdeckTestDb();
-      approval = testGate(() => clock);
+      approval = testGate(() => clock, files);
       allowlist = [BOB];
       deps = { ...deps, gate: approval.gate };
       approval.gate.register(intakeDoor('google-chat', handler.door!, deps));
@@ -1245,6 +1247,31 @@ describe('through the intake', () => {
       await approve();
       expect(launches).toHaveLength(1);
       expect(await directs()).toMatchObject([{ issue: { issueId: 'PAN-1' } }]);
+    });
+
+    it('its picture goes into a new conversation, to an agent and into the thread only with the yes for files', async () => {
+      await fromBob({ text: 'krux: look', pictures: ['a.png'] });
+      await fromBob({ text: 'fix PAN-123', pictures: ['b.png'], thread: 't2' });
+      expect([created, launches, messages]).toEqual([[], [], []]);
+      expect(chat.loaded).toEqual(['ticket-a.png', 'ticket-b.png']);
+      await approve({ withFiles: true });
+      expect(created[0]!.attachments).toHaveLength(1);
+      await approve({ withFiles: true });
+      expect(messages[0]!.text).toMatch(/chat-files-sent\/[0-9a-f-]+\/1-b\.png/);
+      await fromBob({ text: 'and this', pictures: ['c.png'], reply: true });
+      await approve();
+      expect(sentToConversation[0]!.message).not.toContain('With it came');
+      expect(chat.said().at(-1)).toBe('all@t1: Not passed on: c.png (only the text was approved).');
+      expect(chat.loaded).toEqual(['ticket-a.png', 'ticket-b.png', 'ticket-c.png']);
+      expect(await readdir(join(dir, 'chat-files'))).toEqual([]);
+    });
+
+    it('a picture without words starts nothing when the yes was for the text alone, and stays for the next try', async () => {
+      await fromBob({ text: '', pictures: ['a.png'] });
+      expect(await approve()).toMatchObject({ status: 502, body: { error: 'Not sent: Not passed on: a.png (only the text was approved).' } });
+      expect(created).toEqual([]);
+      expect((await approval.entries())[0]).toMatchObject({ status: 'waiting', attachments: { state: 'ready' } });
+      await approval.decline();
     });
 
     it('a click of an allowed person chooses nothing', async () => {

@@ -23,16 +23,24 @@
  * "Show me the answer first" is remembered on the approved message. The relay offers every answer to
  * `holdAnswer` before it posts it, and a held one is an entry of its own with the text that would go out.
  *
+ * The files of a message (PAN-7891) are loaded as soon as its entry is stored, and nobody waits for that: the
+ * intake takes one event at a time. Until they are there the entry cannot be approved, because the owner approves
+ * the bytes that the card shows. A yes sends them only with `withFiles`, which an older page does not know. What
+ * ends an entry deletes them; after a yes, whoever delivers the message does.
+ *
  * The log carries ids and outcomes only, never a text or a name. The timer (`approval-gate-boot.ts`)
  * ends what waited 7 days and deletes what ended 30 days ago.
  */
 import { randomBytes } from 'node:crypto';
 
 import {
+  type ChatFileRef,
+  chatFileWhyText,
   type DelegationProvider,
   type MessageTarget,
   TO_APPROVE_REASON_MAX,
   TO_APPROVE_TEXT_MAX,
+  type ToApproveAttachments,
   type ToApproveDecided,
   type ToApproveEntry,
   type ToApproveFeed,
@@ -63,6 +71,7 @@ import { noteOperatorAnswer } from '../../../lib/push/operator-answers.js';
 import { isPersonCredential } from '../person-credential.js';
 import type { DashboardCredential } from '../routes/dashboard-auth.js';
 import { describeTarget, NOT_WAITING_YET, othersCanWrite } from './approval-gate-facts.js';
+import { type ChatFileLoader, chatFiles, type ChatFiles, type ChatFileSet } from './chat-files.js';
 
 export const WAITING_PER_WRITER = 5;
 export const WAITING_MAX = 200;
@@ -100,6 +109,8 @@ export interface ApprovedMessage {
   readonly writer: { readonly id: string; readonly name: string | null };
   /** The quoted message and the thread as they were when the message came. */
   readonly context: ForeignMessageContext;
+  /** The owner let the files through too. Else every file is left out as `not_approved`. */
+  readonly withFiles: boolean;
 }
 
 /**
@@ -121,6 +132,13 @@ export interface GateDoor<P> {
   run(payload: P, as: ApprovedMessage, passed: Passed): Promise<RunResult>;
   /** Posts a held answer. Absent where no answer of a model is posted. */
   postAnswer?(payload: P, text: string): Promise<void>;
+  /** The files of a message. Absent where the service brings only their number. */
+  readonly files?: {
+    /** The set in `chat-files.ts`, which the delivery uses too. */
+    key(payload: P): string;
+    refs(payload: P): readonly ChatFileRef[];
+    load(payload: P, ref: ChatFileRef): ReturnType<ChatFileLoader>;
+  };
 }
 
 /** What a door reads in a message, without a model. */
@@ -163,11 +181,16 @@ export interface GateResult {
   readonly body: Record<string, unknown> | ToApproveFeed;
 }
 
+export interface GateFile {
+  readonly file: { readonly name: string; readonly type: string; readonly bytes: Buffer };
+}
+
 export interface ApprovalGateDeps {
   now(): number;
   newId(): string;
   describeTarget(target: MessageTarget): ToApproveTarget;
   othersCanWrite(): boolean;
+  readonly files: Pick<ChatFiles, 'load' | 'view' | 'read' | 'forget'>;
   log(line: string): void;
 }
 
@@ -192,6 +215,10 @@ const UNKNOWN = refuse(404, 'unknown-message', 'There is no such message. It may
 const DECIDED = refuse(409, 'already-decided', 'This message was already decided. Nothing was sent.');
 const OLD_REVISION = refuse(409, 'changed', 'The message changed after you read it. Read it again, then decide.');
 
+const FILES_LOADING = refuse(409, 'files-loading', 'Overdeck still loads the files of this message. Try again in a moment.');
+const NOTHING_TO_SEND = refuse(409, 'nothing-to-send', 'The message has no words, and none of its files can be passed on. Add a text, or decline it.');
+const NO_FILE = refuse(404, 'unknown-file', 'There is no such file. The files of a message are deleted when it was decided.');
+
 const messageOf = (error: unknown): string => (error instanceof Error ? error.message : String(error));
 
 export function makeApprovalGate(deps: ApprovalGateDeps) {
@@ -200,6 +227,8 @@ export function makeApprovalGate(deps: ApprovalGateDeps) {
   const sending = new Set<string>();
   const listeners = new Set<() => void>();
   const posts = new Set<Promise<void>>();
+  /** By entry id. */
+  const loading = new Map<string, Promise<void>>();
 
   const changed = (): void => {
     for (const listener of listeners) listener();
@@ -214,6 +243,30 @@ export function makeApprovalGate(deps: ApprovalGateDeps) {
     const post = (async () => target.tell(payload, text))().catch(() => log(id, 'writer_not_told'));
     posts.add(post);
     void post.finally(() => posts.delete(post));
+  }
+
+  /** The files of the message behind an entry; null when the service named none. A held answer has none of its own. */
+  function filesOf(record: Pick<ForeignMessageRecord, 'kind' | 'door' | 'payload'>): { readonly key: string; readonly refs: readonly ChatFileRef[]; load(ref: ChatFileRef): ReturnType<ChatFileLoader> } | null {
+    const files = record.kind === 'message' ? doorOf(record.door)?.files : undefined;
+    const refs = files?.refs(record.payload) ?? [];
+    return files === undefined || refs.length === 0 ? null : { key: files.key(record.payload), refs, load: (ref) => files.load(record.payload, ref) };
+  }
+
+  /** Loads the files that are not there yet. Nobody waits for it, and the list changes when it ends. */
+  function loadFiles(record: Pick<ForeignMessageRecord, 'id' | 'kind' | 'door' | 'payload'>): void {
+    const files = filesOf(record);
+    if (files === null || loading.has(record.id) || deps.files.view(files.key) !== null) return;
+    const load = deps.files.load(files.key, files.refs, files.load).then(({ kept, left }) => {
+      loading.delete(record.id);
+      log(record.id, `files_loaded kept=${kept.length} left=${left.length}`);
+      changed();
+    });
+    loading.set(record.id, load);
+  }
+
+  function forgetFiles(record: Pick<ForeignMessageRecord, 'id' | 'kind' | 'door' | 'payload'>): void {
+    const files = filesOf(record);
+    if (files !== null) void deps.files.forget(files.key).catch(() => log(record.id, 'files_not_deleted'));
   }
 
   /** During a reload two dashboards run, so only a delivery that is long overdue and not ours counts as cut off. */
@@ -240,7 +293,8 @@ export function makeApprovalGate(deps: ApprovalGateDeps) {
     const meanwhile = getForeignMessageByEvent(message.eventKey);
     if (meanwhile !== null) return { waits: meanwhile.id };
     const name = ownerNameOf(owner.name);
-    const repeated = repeatForeignMessage({ door, writerId: writer.id, threadKey: written.threadKey, text: written.text });
+    const files = Math.max(context?.files ?? 0, registered.files?.refs(payload).length ?? 0);
+    const repeated = files > 0 ? null : repeatForeignMessage({ door, writerId: writer.id, threadKey: written.threadKey, text: written.text });
     if (repeated !== null) {
       log(repeated, 'repeated');
       changed();
@@ -273,11 +327,12 @@ export function makeApprovalGate(deps: ApprovalGateDeps) {
       threadKey: written.threadKey,
       target: written.target,
       text: written.text,
-      context: { ownerName: owner.name, quoted: context?.quoted ?? null, thread: context?.thread ?? null, files: context?.files ?? 0 },
+      context: { ownerName: owner.name, quoted: context?.quoted ?? null, thread: context?.thread ?? null, files },
       answerFirst: registered.postAnswer !== undefined && getForeignMessageSetting(answerFirstKey(door, written.place.key)) === '1',
       arrivedAtMs: deps.now(),
     });
     log(id, 'waits');
+    loadFiles({ id, kind: 'message', door, payload });
     changed();
     tell(id, door, payload, WRITER_TEXT.waits(name));
     return { waits: id };
@@ -315,8 +370,16 @@ export function makeApprovalGate(deps: ApprovalGateDeps) {
 
   // ---- what the owner sees ----
 
+  function attachmentsOf(record: ForeignMessageRecord): ToApproveAttachments | null {
+    const files = filesOf(record);
+    if (files === null) return null;
+    const set = deps.files.view(files.key);
+    return set === null ? { state: 'loading' } : { state: 'ready', kept: set.kept, left: set.left.map(({ name, why }) => ({ name, why: chatFileWhyText(why) })) };
+  }
+
   function entryOf(record: ForeignMessageRecord): ToApproveEntry {
     const { context } = record;
+    const attachments = attachmentsOf(record);
     return {
       id: record.id,
       kind: record.kind,
@@ -330,6 +393,7 @@ export function makeApprovalGate(deps: ApprovalGateDeps) {
       quoted: context.quoted,
       thread: context.thread,
       files: context.files,
+      ...(attachments === null ? {} : { attachments }),
       repeats: record.repeats,
       arrivedAt: new Date(record.arrivedAtMs).toISOString(),
       target: deps.describeTarget(record.target),
@@ -372,6 +436,16 @@ export function makeApprovalGate(deps: ApprovalGateDeps) {
     return isPersonCredential(credential) ? { status: 200, body: await feed() } : NOT_OWNER;
   }
 
+  /** One file of an entry that has not ended. */
+  async function file(credential: DashboardCredential | null, id: string, n: number): Promise<GateResult | GateFile> {
+    if (!isPersonCredential(credential)) return NOT_OWNER;
+    const record = getForeignMessage(id);
+    const files = record === null || (record.status !== 'waiting' && record.status !== 'sending') ? null : filesOf(record);
+    const known = files === null ? undefined : deps.files.view(files.key)?.kept.find((one) => one.n === n);
+    const bytes = files === null || known === undefined ? null : await deps.files.read(files.key, n);
+    return known === undefined || bytes === null ? NO_FILE : { file: { name: known.name, type: known.type, bytes } };
+  }
+
   // ---- what the owner decides ----
 
   /** The entry a decision may act on, or why it may not. */
@@ -397,18 +471,25 @@ export function makeApprovalGate(deps: ApprovalGateDeps) {
   async function approve(credential: DashboardCredential | null, id: string, body: Record<string, unknown>): Promise<GateResult> {
     const record = decidable(credential, id, body);
     if (isResult(record)) return record;
-    const { text, projectKey = null, answerFirst } = body;
+    const { text, projectKey = null, answerFirst, withFiles = false } = body;
     if (text !== undefined && (typeof text !== 'string' || text.trim() === '' || text.length > TO_APPROVE_TEXT_MAX)) {
       return refuse(400, 'bad-decision', `text must be 1 to ${TO_APPROVE_TEXT_MAX} characters`);
     }
     if (answerFirst !== undefined && typeof answerFirst !== 'boolean') return refuse(400, 'bad-decision', 'answerFirst must be true or false');
+    if (typeof withFiles !== 'boolean') return refuse(400, 'bad-decision', 'withFiles must be true or false');
     const { projects } = record.target;
     if (projectKey !== null && !projects.some(({ key }) => key === projectKey)) return refuse(400, 'unknown-project', 'Pick one of the projects in the list.');
     if (projects.length > 0 && projectKey === null) return refuse(400, 'choose-project', 'The message names no project. Pick one, then approve it.');
     const door = doorOf(record.door);
     if (door === null) return refuse(409, 'service-off', `${SERVICE_NAMES[record.door as DelegationProvider]} is not connected to this Overdeck now, so nothing was sent.`);
+    const files = filesOf(record);
+    if (files !== null && deps.files.view(files.key) === null) {
+      loadFiles(record);
+      return FILES_LOADING;
+    }
 
     const editedText = text === undefined || text === record.text ? null : text as string;
+    if (withFiles && files !== null && deps.files.view(files.key)?.kept.length === 0 && (editedText ?? record.text).trim() === '') return NOTHING_TO_SEND;
     const holds = door.postAnswer !== undefined && (answerFirst ?? record.answerFirst);
     if (!claimForeignMessage(id, record.revision, { editedText, answerFirst: holds, nowMs: deps.now() })) return DECIDED;
     sending.add(id);
@@ -416,7 +497,7 @@ export function makeApprovalGate(deps: ApprovalGateDeps) {
     try {
       return record.kind === 'answer'
         ? await sendAnswer(record, door, editedText ?? record.text)
-        : await send(record, door, { text: editedText ?? record.text, projectKey: projectKey as string | null, holds });
+        : await send(record, door, { text: editedText ?? record.text, projectKey: projectKey as string | null, holds, withFiles });
     } catch (error) {
       return notSent(record, `Not sent: ${messageOf(error)}`);
     } finally {
@@ -425,7 +506,7 @@ export function makeApprovalGate(deps: ApprovalGateDeps) {
     }
   }
 
-  async function send(record: ForeignMessageRecord, door: GateDoor<unknown>, as: { text: string; projectKey: string | null; holds: boolean }): Promise<GateResult> {
+  async function send(record: ForeignMessageRecord, door: GateDoor<unknown>, as: { text: string; projectKey: string | null; holds: boolean; withFiles: boolean }): Promise<GateResult> {
     const { id, revision, payload } = record;
     const writer = record.writerName ?? 'The writer';
     const owner = ownerNameOf(record.context.ownerName);
@@ -437,6 +518,7 @@ export function makeApprovalGate(deps: ApprovalGateDeps) {
     }
     if (!allowed) {
       endForeignMessage(id, revision, 'sending', { status: 'declined', nowMs: deps.now() });
+      forgetFiles(record);
       log(id, 'writer_removed');
       tell(id, record.door, payload, WRITER_TEXT.declined(owner, null));
       return refuse(409, 'writer-removed', `${writer} is not on your list any more, so nothing was sent.`);
@@ -444,6 +526,7 @@ export function makeApprovalGate(deps: ApprovalGateDeps) {
     const now = await door.current(payload).catch(() => 'unknown' as const);
     if (now === 'gone') {
       endForeignMessage(id, revision, 'sending', { status: 'withdrawn', nowMs: deps.now() });
+      forgetFiles(record);
       log(id, 'withdrawn');
       return refuse(409, 'withdrawn', `${writer} deleted the message, so nothing was sent.`);
     }
@@ -456,10 +539,12 @@ export function makeApprovalGate(deps: ApprovalGateDeps) {
     if (door.postAnswer !== undefined) setForeignMessageSetting(answerFirstKey(record.door, record.placeKey), as.holds ? '1' : '0');
     const result = await door.run(
       payload,
-      { text: as.text, target: record.target, projectKey: as.projectKey, writer: { id: record.writerId, name: record.writerName }, context: record.context },
+      { text: as.text, target: record.target, projectKey: as.projectKey, writer: { id: record.writerId, name: record.writerName }, context: record.context, withFiles: as.withFiles },
       pass('approval', id),
     );
     if (!result.ok) return notSent(record, `Not sent: ${result.reason}`);
+    // Else the delivery deletes them, which a tied conversation may take long for.
+    if (!as.withFiles || result.nothingStarted !== undefined) forgetFiles(record);
     // Only now: a message that was not sent waits again, and its writer has heard nothing.
     tell(id, record.door, payload, result.nothingStarted ?? WRITER_TEXT.approved(owner));
     return sent(record, result.nothingStarted);
@@ -487,6 +572,7 @@ export function makeApprovalGate(deps: ApprovalGateDeps) {
     }
     const reason = given?.trim() || null;
     if (!endForeignMessage(id, record.revision, 'waiting', { status: 'declined', reason, nowMs: deps.now() })) return DECIDED;
+    forgetFiles(record);
     log(id, 'declined');
     noteOperatorAnswer(`msg:${id}`, deps.now());
     const owner = ownerNameOf(record.context.ownerName);
@@ -502,7 +588,7 @@ export function makeApprovalGate(deps: ApprovalGateDeps) {
     return { status: 200, body: { noticeSeen: true } };
   }
 
-  /** Ends what waited too long and deletes what ended long ago. */
+  /** Ends what waited too long, deletes what ended long ago, and loads the files that are missing. */
   function sweep(): void {
     reopenCutOff();
     const nowMs = deps.now();
@@ -510,10 +596,13 @@ export function makeApprovalGate(deps: ApprovalGateDeps) {
     for (const record of listForeignMessagesWaitingSince(nowMs - EXPIRES_AFTER_MS)) {
       if (!endForeignMessage(record.id, record.revision, 'waiting', { status: 'expired', nowMs })) continue;
       any = true;
+      forgetFiles(record);
       log(record.id, 'expired');
       const owner = ownerNameOf(record.context.ownerName);
       tell(record.id, record.door, record.payload, record.kind === 'answer' ? WRITER_TEXT.answerKept(owner) : WRITER_TEXT.expired(owner));
     }
+    // After a restart nobody has loaded them, or they are on the disk and not yet known.
+    for (const record of listLiveForeignMessages()) if (record.status === 'waiting') loadFiles(record);
     if (any) changed();
   }
 
@@ -529,6 +618,7 @@ export function makeApprovalGate(deps: ApprovalGateDeps) {
     holdAnswer,
     feed,
     list,
+    file,
     approve,
     decline,
     noticeSeen,
@@ -538,9 +628,9 @@ export function makeApprovalGate(deps: ApprovalGateDeps) {
       listeners.add(listener);
       return () => listeners.delete(listener);
     },
-    /** Resolves once every post to a writer has settled (tests). */
+    /** Resolves once every post to a writer and every load of files has settled (tests). */
     async idle(): Promise<void> {
-      while (posts.size > 0) await Promise.all([...posts]);
+      while (posts.size + loading.size > 0) await Promise.all([...posts, ...loading.values()]);
     },
   };
 }
@@ -552,5 +642,6 @@ export const approvalGate: ApprovalGate = makeApprovalGate({
   newId: () => `m-${randomBytes(6).toString('hex')}`,
   describeTarget,
   othersCanWrite,
+  files: chatFiles,
   log: (line) => console.info(line),
 });

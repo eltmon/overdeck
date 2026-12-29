@@ -204,7 +204,7 @@ export function createGoogleChatHandler(overrides: Partial<GoogleChatHandlerDeps
    */
   async function read(written: Ask, action: Action): Promise<{ readonly ask: Ask; readonly place: DirectPlace | null; readonly request: ChatRequest | null; readonly projects: readonly ProjectEntry[] }> {
     const [{ spaceProjects }, projects] = await Promise.all([deps.config(), deps.listProjects()]);
-    const lookups = { projects, projectOf: (issueId: string) => deps.resolveProject(issueId), missingHome: deps.missingHome, github: deps.github, withFile: written.approved === undefined && hasLoadableFile(written) };
+    const lookups = { projects, projectOf: (issueId: string) => deps.resolveProject(issueId), missingHome: deps.missingHome, github: deps.github, withFile: (written.approved?.withFiles ?? true) && hasLoadableFile(written) };
     const { thread, requester, text, direct } = written;
     const named = readGoogleChatRequest(text, { ...lookups, defaultProject: null });
     const place = direct
@@ -291,6 +291,7 @@ export function createGoogleChatHandler(overrides: Partial<GoogleChatHandlerDeps
         if (place !== null) await reach(written, place);
         return chat.approved(ask, request, projects);
       },
+      loadFile: async ({ installationId, replyTo }, { ref }) => (replyTo.kind === 'google-chat-thread' ? loadGoogleChatFile(deps.api, installationId, replyTo.space, ref) : { why: 'not_loaded' }),
       async postAnswer(command, markdown) {
         const ask = askOf(command, null);
         if (ask === null) throw new Error('Overdeck cannot tell which thread the message is from.');

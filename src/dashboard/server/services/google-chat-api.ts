@@ -89,6 +89,9 @@ export interface GoogleChatApi {
   file(installationId: string, space: string, ticket: string): Promise<Buffer | null>;
 }
 
+/** At the start of the dashboard the files of waiting messages are loaded before overdeck.ai is connected. */
+const OFFLINE_WAIT_SECONDS = 30;
+
 /** One file of a message in `space`, as `ChatFiles` takes it. */
 export async function loadGoogleChatFile(api: Pick<GoogleChatApi, 'file'>, installationId: string, space: string, ticket: string | null): ReturnType<ChatFileLoader> {
   if (ticket === null) return { why: 'not_loaded' };
@@ -96,6 +99,7 @@ export async function loadGoogleChatFile(api: Pick<GoogleChatApi, 'file'>, insta
     const bytes = await api.file(installationId, space, ticket);
     return bytes === null ? { why: 'too_big' } : { bytes };
   } catch (error) {
+    if (isGoogleChatOffline(error)) throw new ChatFileTryLater(OFFLINE_WAIT_SECONDS);
     if (error instanceof GoogleChatPostError && error.reason === 'try_later') throw new ChatFileTryLater(error.retryAfterSeconds);
     return { why: 'not_loaded' };
   }

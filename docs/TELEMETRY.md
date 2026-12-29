@@ -703,6 +703,7 @@ It rewrites the domain table and the lists. Edit the event table by hand.
 - `/api/to-approve`
 - `/api/to-approve/:id/approve`
 - `/api/to-approve/:id/decline`
+- `/api/to-approve/:id/files/:n`
 - `/api/to-approve/notice-seen`
 - `/api/ui/open`
 - `/api/usage-limit-hold`

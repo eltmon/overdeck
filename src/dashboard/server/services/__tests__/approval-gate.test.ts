@@ -1,8 +1,8 @@
 /** PAN-7881: what waits for the owner, and what one decision does. */
-import { mkdtempSync, rmSync } from 'node:fs';
+import { mkdtempSync, readdirSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import type { MessageTarget, ToApproveFeed } from '@overdeck/contracts';
+import type { ChatFileRef, MessageTarget, ToApproveFeed } from '@overdeck/contracts';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 const { wake } = vi.hoisted(() => ({ wake: vi.fn() }));
@@ -15,6 +15,7 @@ import { claimForeignMessage, getForeignMessage, insertForeignMessage } from '..
 import type { DashboardCredential } from '../../routes/dashboard-auth.js';
 import { type ApprovalGate, DELIVERY_OVERDUE_MS, EXPIRES_AFTER_MS, type ForeignMessage, type GateDoor, isPassed, KEPT_AFTER_END_MS, makeApprovalGate, WAITING_MAX, WAITING_PER_WRITER, type WrittenMessage } from '../approval-gate.js';
 import { APPROVAL_SWEEP_MS, startApprovalGate } from '../approval-gate-boot.js';
+import { chatFileKey, chatFileRefs, ChatFiles } from '../chat-files.js';
 
 const T0 = Date.parse('2026-12-28T12:00:00.000Z');
 const OWNER: DashboardCredential = { kind: 'root-session' };
@@ -43,7 +44,7 @@ const makeGate = (): ApprovalGate => {
   let ids = 0;
   const prefix = Math.random().toString(36).slice(2, 6);
   return makeApprovalGate({
-    now: Date.now, newId: () => `m-${prefix}-${++ids}`, describeTarget: (target) => target as never, othersCanWrite: () => true, log: (line) => { lines.push(line); },
+    now: Date.now, newId: () => `m-${prefix}-${++ids}`, describeTarget: (target) => target as never, othersCanWrite: () => true, files: new ChatFiles(), log: (line) => { lines.push(line); },
   });
 };
 
@@ -307,6 +308,216 @@ describe('a decision', () => {
       expect(gate.noticeSeen(credential).status).toBe(403);
     }
     expect(door.run).not.toHaveBeenCalled();
+  });
+});
+
+describe('the files of a message (PAN-7891)', () => {
+  const PNG = Buffer.concat([Buffer.from([0x89, 0x50, 0x4e, 0x47]), Buffer.from('picture')]);
+  const REFS: ChatFileRef[] = [
+    { name: 'shot.png', type: 'image/png', size: null, ref: 'F1' },
+    { name: 'plan', type: null, size: null, ref: null, why: 'drive' },
+    { name: 'notes.txt', type: 'text/plain', size: null, ref: 'F3' },
+  ];
+  /** Every ref that was asked for. While `hold` is set, a load waits for it. */
+  let asked: string[];
+  let hold: Promise<void> | null;
+  type Payload = { readonly event: number; readonly fileRefs?: ChatFileRef[] };
+  const withFiles = () => ({
+    ...door,
+    files: {
+      key: (payload: object) => chatFileKey('slack', 'T1', String((payload as Payload).event)),
+      refs: (payload: object) => chatFileRefs(payload as Payload),
+      async load(_payload: object, { ref }: ChatFileRef) {
+        asked.push(ref!);
+        await hold;
+        return { bytes: ref === 'F1' ? PNG : Buffer.from('the notes') };
+      },
+    },
+  });
+  const said = (text: string, fileRefs: ChatFileRef[] = REFS): ForeignMessage => {
+    const base = message({ text });
+    return { ...base, payload: { ...(base.payload as object), fileRefs }, read: async () => ({ ...(await base.read()), context: async () => ({ files: fileRefs.length }) }) };
+  };
+  const keep = async (text = 'look at this', fileRefs?: ChatFileRef[]): Promise<string> => (await gate.admit(said(text, fileRefs)) as { waits: string }).waits;
+  const kept = (): string[] => {
+    try {
+      return readdirSync(join(home, 'chat-files'));
+    } catch {
+      return [];
+    }
+  };
+  const attachments = async () => (await feed()).entries.map((entry) => entry.attachments);
+
+  beforeEach(() => {
+    asked = [];
+    hold = null;
+    gate.register(withFiles());
+  });
+
+  it('are loaded after the entry is stored, and nobody waits for them', async () => {
+    let release = (): void => undefined;
+    hold = new Promise((resolve) => { release = resolve; });
+    const seen: Array<string | undefined> = [];
+    const id = await keep();
+    gate.onChange(() => { void feed().then(({ entries }) => seen.push(entries[0]?.attachments?.state)); });
+    expect((await feed()).entries).toEqual([expect.objectContaining({ id, files: 3, attachments: { state: 'loading' } })]);
+    expect(await gate.approve(OWNER, id, { revision: 1, withFiles: true })).toEqual({
+      status: 409, body: { code: 'files-loading', error: 'Overdeck still loads the files of this message. Try again in a moment.' },
+    });
+    expect((await feed()).entries[0]).toMatchObject({ status: 'waiting', lastError: null });
+    expect(door.run).not.toHaveBeenCalled();
+
+    release();
+    await gate.idle();
+    expect(await attachments()).toEqual([{
+      state: 'ready',
+      kept: [{ n: 1, name: 'shot.png', type: 'image/png', size: PNG.length }, { n: 3, name: 'notes.txt', type: 'text/plain', size: 9 }],
+      left: [{ name: 'plan', why: 'it is in Google Drive' }],
+    }]);
+    expect(seen).toEqual(['ready']);
+    expect(asked).toEqual(['F1', 'F3']);
+    expect(lines.join('\n')).not.toMatch(/shot|notes|plan\b|F1/);
+  });
+
+  it('go along only when the yes names them, and are then left to the delivery', async () => {
+    const first = await keep('first');
+    await gate.idle();
+    expect(await gate.approve(OWNER, first, { revision: 1, withFiles: 'yes' })).toMatchObject({ status: 400 });
+    expect((await gate.approve(OWNER, first, { revision: 1 })).status).toBe(200);
+    expect(door.run.mock.calls[0]![1]).toMatchObject({ text: 'first', withFiles: false });
+    await vi.waitFor(() => expect(kept()).toEqual([]));
+
+    const second = await keep('second');
+    await gate.idle();
+    expect((await gate.approve(OWNER, second, { revision: 1, withFiles: true })).status).toBe(200);
+    expect(door.run.mock.calls[1]![1]).toMatchObject({ text: 'second', withFiles: true });
+    expect(kept()).toHaveLength(1);
+  });
+
+  it('stay with an entry that was not sent, and are not loaded again', async () => {
+    const id = await keep();
+    await gate.idle();
+    door.run.mockResolvedValueOnce({ ok: false, reason: 'the project is gone.' });
+    expect((await gate.approve(OWNER, id, { revision: 1, withFiles: true })).status).toBe(502);
+    expect((await attachments())[0]?.state).toBe('ready');
+    expect((await gate.approve(OWNER, id, { revision: 1, withFiles: true })).status).toBe(200);
+    expect(asked).toEqual(['F1', 'F3']);
+  });
+
+  it('two messages with the same text keep their own entries when either has files', async () => {
+    const plain = await waits({ text: 'look at this' });
+    const picture = await keep();
+    const other = await keep();
+    const again = await waits({ text: 'look at this' });
+    expect(new Set([plain, picture, other]).size).toBe(3);
+    expect(again).toBe(plain);
+    expect((await feed()).entries.map(({ id, repeats, files }) => [id, repeats, files])).toEqual([[plain, 2, 0], [picture, 1, 3], [other, 1, 3]]);
+    // The oldest entry with this text has files now, and must not hide the one behind it.
+    gate.decline(OWNER, plain, { revision: 1 });
+    const newer = await waits({ text: 'look at this' });
+    expect(await waits({ text: 'look at this' })).toBe(newer);
+  });
+
+  it.each([
+    ['is declined', async (id: string) => void gate.decline(OWNER, id, { revision: 1 })],
+    ['expires', async () => { vi.setSystemTime(T0 + EXPIRES_AFTER_MS); gate.sweep(); }],
+    ['was deleted by its writer', async (id: string) => { door.current.mockResolvedValueOnce('gone'); await gate.approve(OWNER, id, { revision: 1, withFiles: true }); }],
+    ['is from somebody who left the list', async (id: string) => { door.allowed.mockResolvedValueOnce(false); await gate.approve(OWNER, id, { revision: 1, withFiles: true }); }],
+    ['started nothing', async (id: string) => { door.run.mockResolvedValueOnce({ ok: true, nothingStarted: 'PAN-1 is closed.' }); await gate.approve(OWNER, id, { revision: 1, withFiles: true }); }],
+  ])('are deleted when the message %s', async (_how, end) => {
+    const id = await keep();
+    await gate.idle();
+    expect(kept()).toHaveLength(1);
+    expect(await gate.file(OWNER, id, 1)).toMatchObject({ file: { name: 'shot.png' } });
+    await end(id);
+    expect((await feed()).entries).toEqual([]);
+    await vi.waitFor(() => expect(kept()).toEqual([]));
+    expect(await gate.file(OWNER, id, 1)).toMatchObject({ status: 404 });
+  });
+
+  it('are not kept when the message is declined while they load', async () => {
+    let release = (): void => undefined;
+    hold = new Promise((resolve) => { release = resolve; });
+    const id = await keep();
+    await eventually(() => expect(asked).toEqual(['F1']));
+    gate.decline(OWNER, id, { revision: 1 });
+    release();
+    await gate.idle();
+    await vi.waitFor(() => expect(kept()).toEqual([]));
+    expect(asked).toEqual(['F1']);
+  });
+
+  it('are loaded again after a restart in the middle, and taken from the disk when they were complete', async () => {
+    let release = (): void => undefined;
+    hold = new Promise((resolve) => { release = resolve; });
+    await keep();
+    const stopped = gate;
+    gate = makeGate();
+    hold = null;
+    gate.register(withFiles());
+    expect((await attachments())[0]).toEqual({ state: 'loading' });
+    gate.sweep();
+    await gate.idle();
+    expect((await attachments())[0]?.state).toBe('ready');
+    release();
+    await stopped.idle();
+
+    asked = [];
+    gate = makeGate();
+    gate.register(withFiles());
+    gate.sweep();
+    await gate.idle();
+    expect([(await attachments())[0]?.state, asked]).toEqual(['ready', []]);
+  });
+
+  it('one that nobody has loaded is loaded by the approval that needs it', async () => {
+    const id = await keep();
+    await gate.idle();
+    gate = makeGate();
+    gate.register(withFiles());
+    expect(await gate.approve(OWNER, id, { revision: 1, withFiles: true })).toMatchObject({ status: 409, body: { code: 'files-loading' } });
+    await gate.idle();
+    expect((await gate.approve(OWNER, id, { revision: 1, withFiles: true })).status).toBe(200);
+  });
+
+  it('a message without words whose files all stay out has nothing to send', async () => {
+    const id = await keep('', [REFS[1]!]);
+    await gate.idle();
+    expect(await gate.approve(OWNER, id, { revision: 1, withFiles: true })).toMatchObject({ status: 409, body: { code: 'nothing-to-send' } });
+    expect(door.run).not.toHaveBeenCalled();
+    expect((await gate.approve(OWNER, id, { revision: 1, withFiles: true, text: 'read the plan' })).status).toBe(200);
+  });
+
+  it('an answer that waits has none, and its end does not touch the files of its message', async () => {
+    const id = await keep();
+    await gate.idle();
+    await gate.approve(OWNER, id, { revision: 1, withFiles: true, answerFirst: true });
+    gate.holdAnswer([id], 'turn:1', 'the answer');
+    const [answer] = (await feed()).entries;
+    expect(answer).toMatchObject({ kind: 'answer', files: 0 });
+    expect(answer).not.toHaveProperty('attachments');
+    gate.decline(OWNER, answer!.id, { revision: 1 });
+    await gate.idle();
+    expect(kept()).toHaveLength(1);
+  });
+
+  it('are absent from the card when the service brings only their number', async () => {
+    gate.register(door);
+    await waits({ context: async () => ({ files: 2 }) });
+    const [entry] = (await feed()).entries;
+    expect(entry?.files).toBe(2);
+    expect(entry).not.toHaveProperty('attachments');
+  });
+
+  it('are given to the owner only', async () => {
+    const id = await keep();
+    await gate.idle();
+    for (const credential of [null, { kind: 'internal-token' }, { kind: 'token', tokenId: 't', scopes: ['approve'] }] as (DashboardCredential | null)[]) {
+      expect(await gate.file(credential, id, 1)).toMatchObject({ status: 403 });
+    }
+    expect(await gate.file(OWNER, id, 1)).toEqual({ file: { name: 'shot.png', type: 'image/png', bytes: PNG } });
+    for (const n of [0, 2, 9]) expect(await gate.file(OWNER, id, n)).toMatchObject({ status: 404 });
+    expect(await gate.file(OWNER, 'm-none', 1)).toMatchObject({ status: 404 });
   });
 });
 

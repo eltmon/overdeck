@@ -724,6 +724,7 @@ export const NO_LOSS_MATRIX: MatrixEntry[] = [
   { surface: 'POST /api/questions/:id/resolve',            kind: 'http', disposition: 'WRITE',       door: 'services/agent-questions.resolve, the asker only (PAN-7201)' },
   { surface: 'POST /api/questions/:id/dismiss',            kind: 'http', disposition: 'WRITE',       door: 'services/agent-questions.dismiss, operator credentials only (PAN-7201)' },
   { surface: 'GET /api/to-approve',                        kind: 'http', disposition: 'READ',        door: 'services/approval-gate.list, a person\'s own credential only (PAN-7881)' },
+  { surface: 'GET /api/to-approve/:id/files/:n',           kind: 'http', disposition: 'READ',        door: 'services/approval-gate.file → chat-files, a person\'s own credential only (PAN-7891)' },
   { surface: 'POST /api/to-approve/notice-seen',           kind: 'http', disposition: 'WRITE',       door: 'services/approval-gate.noticeSeen → foreign-message-records, a person\'s own credential only (PAN-7881)' },
   { surface: 'POST /api/to-approve/:id/approve',           kind: 'http', disposition: 'WRITE',       door: 'services/approval-gate.approve: claim, check, run the door; a person\'s own credential only (PAN-7881)' },
   { surface: 'POST /api/to-approve/:id/decline',           kind: 'http', disposition: 'WRITE',       door: 'services/approval-gate.decline, a person\'s own credential only (PAN-7881)' },

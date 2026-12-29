@@ -512,7 +512,7 @@ export class ChatDelegation<A extends ChatAsk, R extends ChatThreadRecord> {
 
   /** The owner's yes was for the text alone. */
   private withoutFiles({ approved }: A): boolean {
-    return approved !== undefined;
+    return approved !== undefined && !approved.withFiles;
   }
 
   private async filesOf(ask: A): Promise<ChatFileSet> {
