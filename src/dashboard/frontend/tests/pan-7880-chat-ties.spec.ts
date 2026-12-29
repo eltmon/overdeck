@@ -259,7 +259,9 @@ test('sends an answer again into the space, from the bar', async ({ browser }) =
       await dialog.getByRole('button', { name: /^Send the answer of/ }).click();
       await expect(dialog).toHaveCount(0);
       await expect(page.getByText('Sent to Team')).toBeVisible();
-      expect(real.posts.splice(0)).toEqual([{ to: { place: 'AAAA', thread: null }, post: expect.objectContaining({ what: 'answer', markdown: 'The header is navy.' }) }]);
+      // A space that was never mentioned in by anybody else gets the answer with how to answer (PAN-8019).
+      const markdown = 'The header is navy.\n\nTo answer, type @ and choose Overdeck from the list.';
+      expect(real.posts.splice(0)).toEqual([{ to: { place: 'AAAA', thread: null }, post: expect.objectContaining({ what: 'answer', markdown }) }]);
 
       await page.setViewportSize({ width: 390, height: 844 });
       await expect(bar.getByRole('button', { name: 'Disconnect Team' })).toBeVisible();
