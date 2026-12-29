@@ -121,8 +121,20 @@ describe('HerdrBackend.prompt on a stalled wait', () => {
     expect(log.filter((call) => call.method === 'agent.prompt')).toHaveLength(1);
   });
 
-  it('keeps agent_blocked an error — Herdr refuses before writing any input', async () => {
+  it('fails on every other error of Herdr, because the text may have been typed', async () => {
     const { api } = fakeApi(({ method }) => {
+      if (method === 'agent.get') return { agent: { pane_id: 'w1:p2', agent_status: 'idle', tokens: {} } };
+      if (method === 'agent.prompt') return new HerdrApiError({ method, code: 'disconnected', message: 'socket closed' });
+      return {};
+    });
+
+    await expect(
+      Effect.runPromise(new HerdrBackend(api as never).prompt({ agentName: 'a' }, 'hello', { messageId: 'm3', sender })),
+    ).rejects.toMatchObject({ message: expect.stringContaining('disconnected') });
+  });
+
+  it('reports agent_blocked as a refusal — Herdr refuses before writing any input (PAN-8045)', async () => {
+    const { api, log } = fakeApi(({ method }) => {
       if (method === 'agent.get') return { agent: { pane_id: 'w1:p2', agent_status: 'blocked', tokens: {} } };
       if (method === 'agent.prompt') {
         return new HerdrApiError({ method, code: 'agent_blocked', message: 'agent is blocked' });
@@ -130,9 +142,9 @@ describe('HerdrBackend.prompt on a stalled wait', () => {
       return {};
     });
 
-    await expect(
-      Effect.runPromise(new HerdrBackend(api as never).prompt({ agentName: 'a' }, 'hello', { messageId: 'm2', sender })),
-    ).rejects.toMatchObject({ message: expect.stringContaining('agent_blocked') });
+    const result = await Effect.runPromise(new HerdrBackend(api as never).prompt({ agentName: 'a' }, 'hello', { messageId: 'm2', sender }));
+    expect(result).toEqual({ refused: true, reason: 'agent_blocked' });
+    expect(log.filter((call) => call.method === 'agent.prompt')).toHaveLength(1);
   });
 });
 
