@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-7929",
   "created": "2026-12-29T07:03:46.637Z",
-  "updated": "2026-12-29T07:21:47.867Z",
+  "updated": "2026-12-29T07:23:18.160Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -114,9 +114,54 @@
       "doneAt": "2026-12-29T07:21:47.354Z"
     },
     "operator-report": {
-      "status": "in_progress",
+      "status": "completed",
       "claimedBy": "agent-pan-7929",
-      "claimedAt": "2026-12-29T07:21:47.866Z"
+      "claimedAt": "2026-12-29T07:21:47.866Z",
+      "doneAt": "2026-12-29T07:23:18.159Z",
+      "evidence": {
+        "kind": "result",
+        "text": "Report comment https://github.com/eltmon/overdeck/issues/7929#issuecomment-8177951615; follow-up ticket https://github.com/eltmon/overdeck/issues/7933; operator asked with pan ask (q-34f5acb5), not waited for."
+      }
+    },
+    "operator-report.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-29T07:23:18.159Z",
+      "evidence": {
+        "kind": "result",
+        "text": "Report comment https://github.com/eltmon/overdeck/issues/7929#issuecomment-8177951615; follow-up ticket https://github.com/eltmon/overdeck/issues/7933; operator asked with pan ask (q-34f5acb5), not waited for."
+      }
+    },
+    "operator-report.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-29T07:23:18.159Z",
+      "evidence": {
+        "kind": "result",
+        "text": "Report comment https://github.com/eltmon/overdeck/issues/7929#issuecomment-8177951615; follow-up ticket https://github.com/eltmon/overdeck/issues/7933; operator asked with pan ask (q-34f5acb5), not waited for."
+      }
+    },
+    "operator-report.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-29T07:23:18.159Z",
+      "evidence": {
+        "kind": "result",
+        "text": "Report comment https://github.com/eltmon/overdeck/issues/7929#issuecomment-8177951615; follow-up ticket https://github.com/eltmon/overdeck/issues/7933; operator asked with pan ask (q-34f5acb5), not waited for."
+      }
+    },
+    "operator-report.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-29T07:23:18.159Z",
+      "evidence": {
+        "kind": "result",
+        "text": "Report comment https://github.com/eltmon/overdeck/issues/7929#issuecomment-8177951615; follow-up ticket https://github.com/eltmon/overdeck/issues/7933; operator asked with pan ask (q-34f5acb5), not waited for."
+      }
+    },
+    "operator-report.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-29T07:23:18.159Z",
+      "evidence": {
+        "kind": "result",
+        "text": "Report comment https://github.com/eltmon/overdeck/issues/7929#issuecomment-8177951615; follow-up ticket https://github.com/eltmon/overdeck/issues/7933; operator asked with pan ask (q-34f5acb5), not waited for."
+      }
     }
   }
 }
