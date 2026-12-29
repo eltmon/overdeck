@@ -28,6 +28,8 @@ const mocks = vi.hoisted(() => ({
   readRecordedAgentStopAt: vi.fn((): number | null => null),
   resumeCrashedWorkAgents: vi.fn(async () => [] as string[]),
   recoverNeverStartedWorkAgents: vi.fn(async (_now?: number, _overrides?: Record<string, unknown>) => [] as string[]),
+  reconcileBudgetLaunches: vi.fn(async () => [] as string[]),
+  requestBudgetCheckpoints: vi.fn(async () => [] as string[]),
   settleDeadAgentStates: vi.fn(async (_now?: number, _overrides?: Record<string, unknown>) => [] as string[]),
   watchFlywheelLoop: vi.fn(async () => [] as string[]),
   watchStartableOrderItems: vi.fn(async () => [] as string[]),
@@ -154,6 +156,8 @@ vi.mock('../../../../src/lib/cloister/never-started-recovery.js', () => ({
   recoverNeverStartedWorkAgents: mocks.recoverNeverStartedWorkAgents,
 }));
 // PAN-6068: the settle routine writes agent state; never run its real doors here.
+vi.mock('../../../../src/lib/cloister/budget-reconcile.js', () => ({ reconcileBudgetLaunches: mocks.reconcileBudgetLaunches }));
+vi.mock('../../../../src/lib/cloister/budget-checkpoint.js', () => ({ requestBudgetCheckpoints: mocks.requestBudgetCheckpoints }));
 vi.mock('../../../../src/lib/cloister/dead-agent-settle.js', () => ({
   settleDeadAgentStates: mocks.settleDeadAgentStates,
 }));
@@ -1149,6 +1153,19 @@ describe('deacon-lite', () => {
       } finally {
         setAgentStatusChangedNotifier(null);
       }
+    });
+
+    it('runDeaconLite goes on when the budget ledger cannot be read (PAN-7866)', async () => {
+      mocks.listAgentStates.mockReturnValue([]);
+      mocks.liveAgentInventory.mockResolvedValue(inventory([]));
+      mocks.reconcileBudgetLaunches.mockRejectedValueOnce(new Error('database is locked'));
+
+      await runDeaconLite();
+
+      expect(mocks.logDeaconEvent).toHaveBeenCalledWith('[deacon-lite] reconcileBudgetLaunches failed: database is locked');
+      expect(mocks.settleDeadAgentStates.mock.invocationCallOrder[0]).toBeLessThan(mocks.reconcileBudgetLaunches.mock.invocationCallOrder[0]!);
+      expect(mocks.requestBudgetCheckpoints).toHaveBeenCalledTimes(1);
+      expect(mocks.recoverUndispatchedReviews).toHaveBeenCalledTimes(1);
     });
 
     it('runDeaconLite logs each routine action line', async () => {

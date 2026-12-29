@@ -72,6 +72,8 @@ const KNOWN_CALL_SITES = new Set([
   // PAN-5856: the continue message after the usage-limit menu is answered; success only
   // when delivered, and only a refusal before typing is retried (never a possible duplicate).
   'dashboard/server/services/usage-limit-hold.ts|const outcome = await messageAgent(agentId, text, \'usage-limit-resume\');',
+  // PAN-7866: one checkpoint request per deadline; a failed delivery is stored on the reservation and tried three times.
+  'lib/cloister/budget-checkpoint.ts|deliverAgentMessage(agentId, message, \'deacon-lite:requestBudgetCheckpoints\'));',
   // PAN-3965: the generic CI-failure message reads the delivery outcome; a CI
   // test-gate failure goes through the verification door (verification-escalation).
   'lib/cloister/ci-failure-feedback.ts|const outcome = await messageAgent(agentId, message, \'internal\', {});',

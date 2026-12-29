@@ -272,6 +272,13 @@ function readGrants(db: SqliteDatabase, scopeKey: string): Grant[] {
     .map((row) => ({ metric: row.metric as GrantMetric, amount: row.amount }));
 }
 
+/** When a run's or a book's `max_minutes`, with every granted minute, has passed; undefined without that limit or before its first launch. */
+export function scopeDeadline(db: SqliteDatabase, scopeKey: string): number | undefined {
+  const stored = readStoredLimits(db, scopeKey);
+  const minutes = stored && effectiveLimits(stored.limits, {}, readGrants(db, scopeKey)).max_minutes;
+  return stored && minutes !== undefined ? stored.openedAt + minutes * 60_000 : undefined;
+}
+
 /** Open attempts or delegated launches of one scope: the run's, the project's or the book's. */
 function openRows(db: SqliteDatabase, table: 'budget_attempts' | 'budget_launches', scope: LaunchScope): ReservationRow[] {
   const column = scope.kind === 'run' ? 'run_key' : scope.kind === 'book' ? 'book_key' : 'project_key';
