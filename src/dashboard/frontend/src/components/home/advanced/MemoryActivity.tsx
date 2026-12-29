@@ -46,7 +46,7 @@ function ObservationRow({ observation, now }: { observation: ActionObservation; 
           {observation.files.length > 0 ? (
             <div className="mt-2 flex flex-wrap gap-1" aria-label="Files">
               {observation.files.map((file) => (
-                <code key={file} className="rounded border border-border bg-muted px-1.5 py-0.5 text-[10px] text-muted-foreground">{file}</code>
+                <code key={file} className="max-w-full rounded border border-border bg-muted px-1.5 py-0.5 text-[10px] text-muted-foreground [overflow-wrap:anywhere]">{file}</code>
               ))}
             </div>
           ) : null}

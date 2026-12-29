@@ -3,12 +3,15 @@
  * to the backend that holds it, and falls back to tmux on a Herdr host whose
  * agent Herdr does not hold — the same fallback deliverAgentMessage takes.
  */
+import { Effect } from 'effect';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+
+import { TmuxError } from '../../errors.js';
 
 import type { TerminalBackend } from '../types.js';
 
 const capturePane = vi.hoisted(() => vi.fn(async (_id: string, _lines?: number) => 'tmux screen'));
-const sendKeysAsync = vi.hoisted(() => vi.fn(async (_id: string, _key: string, _caller?: string) => {}));
+const sendRawKeystroke = vi.hoisted(() => vi.fn());
 const tmuxExecAsync = vi.hoisted(() => vi.fn(async (_args: string[], _options?: unknown) => ({ stdout: '', stderr: '' })));
 const findHerdrAgentPane = vi.hoisted(() =>
   vi.fn(async (_id: string): Promise<{ paneId: string; terminalId: string; workspaceId: string } | null> => null),
@@ -19,7 +22,7 @@ const herdrCall = vi.hoisted(() => vi.fn(async (_method: string, _params: unknow
 vi.mock('../../tmux.js', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../../tmux.js')>()),
   capturePane,
-  sendKeysAsync,
+  sendRawKeystroke,
   tmuxExecAsync,
 }));
 vi.mock('../herdr.js', async (importOriginal) => ({
@@ -40,7 +43,8 @@ const herdrHost = { name: 'herdr' } as TerminalBackend;
 describe('resolveAgentPaneIo', () => {
   beforeEach(() => {
     capturePane.mockClear();
-    sendKeysAsync.mockClear();
+    sendRawKeystroke.mockReset();
+    sendRawKeystroke.mockReturnValue(Effect.void);
     tmuxExecAsync.mockClear();
     findHerdrAgentPane.mockReset();
     findHerdrAgentPane.mockResolvedValue(null);
@@ -54,7 +58,7 @@ describe('resolveAgentPaneIo', () => {
     await expect(io.read(60)).resolves.toBe('tmux screen');
     expect(capturePane).toHaveBeenCalledWith('conv-x', 60);
     await io.sendKey('Down');
-    expect(sendKeysAsync).toHaveBeenCalledWith('conv-x', 'Down', 'input-target');
+    expect(sendRawKeystroke).toHaveBeenCalledWith('conv-x', 'Down', 'input-target');
     expect(findHerdrAgentPane).not.toHaveBeenCalled();
   });
 
@@ -67,7 +71,7 @@ describe('resolveAgentPaneIo', () => {
     await io.sendKey('Down');
     expect(herdrCall).toHaveBeenCalledWith('pane.send_keys', { pane_id: 'p-1', keys: ['down'] });
     expect(capturePane).not.toHaveBeenCalled();
-    expect(sendKeysAsync).not.toHaveBeenCalled();
+    expect(sendRawKeystroke).not.toHaveBeenCalled();
   });
 
   it('falls back to tmux on a Herdr host that holds no pane for the agent', async () => {
@@ -77,7 +81,14 @@ describe('resolveAgentPaneIo', () => {
     await io.read(60);
     expect(capturePane).toHaveBeenCalledWith('conv-legacy', 60);
     await io.sendKey('Escape');
-    expect(sendKeysAsync).toHaveBeenCalledWith('conv-legacy', 'Escape', 'input-target');
+    expect(sendRawKeystroke).toHaveBeenCalledWith('conv-legacy', 'Escape', 'input-target');
+  });
+
+  it('rejects sendKey with the TmuxError that sendRawKeystroke fails with', async () => {
+    const error = new TmuxError({ command: 'send-raw-key', message: "can't find session: conv-x" });
+    sendRawKeystroke.mockReturnValue(Effect.fail(error));
+    const io = await resolveAgentPaneIo('conv-x', tmuxHost);
+    await expect(io.sendKey('Down')).rejects.toBe(error);
   });
 
   describe('pressSendNow', () => {
@@ -96,7 +107,7 @@ describe('resolveAgentPaneIo', () => {
       const [args] = tmuxExecAsync.mock.calls[0]!;
       expect(args.slice(0, 2)).toEqual(['send-keys', '-t']);
       expect(args.slice(-2)).toEqual(['C-x', 'C-s']);
-      expect(sendKeysAsync).not.toHaveBeenCalled();
+      expect(sendRawKeystroke).not.toHaveBeenCalled();
     });
 
     it('falls back to the tmux send-keys call on a Herdr host that holds no pane for the agent', async () => {

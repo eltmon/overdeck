@@ -88,7 +88,6 @@ vi.mock('../../../../src/lib/paths.js', () => ({
 
 vi.mock('../../../../src/lib/tmux.js', () => ({
   sendKeys: vi.fn(() => Effect.void),
-  sendKeysAsync: vi.fn().mockResolvedValue(undefined),
   sessionExists: vi.fn(() => Effect.succeed(false)),
   sessionExistsSync: vi.fn().mockReturnValue(false),
   sessionExistsAsync: vi.fn().mockResolvedValue(false),

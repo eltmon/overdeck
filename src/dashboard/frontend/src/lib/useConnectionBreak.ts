@@ -1,7 +1,7 @@
 /**
  * PAN-7651: the sessions whose connection to Claude broke, as
  * `useConnectionBreakFeed` publishes them: the top bar on the desktop, and the
- * Needs you and Conversations tabs of the phone page. Rows make no request and
+ * pages of the phone that list conversations or what needs you. Rows make no request and
  * need no QueryClient, like those of `useUsageLimitHoldEntry.ts`.
  */
 import { useEffect } from 'react';

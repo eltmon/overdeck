@@ -2,7 +2,7 @@
   "id": "/m",
   "name": "Overdeck",
   "short_name": "Overdeck",
-  "start_url": "/m",
+  "start_url": "/m?tab=home",
   "scope": "/",
   "display": "standalone",
   "background_color": "#202020",

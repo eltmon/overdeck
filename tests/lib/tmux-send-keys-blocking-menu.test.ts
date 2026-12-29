@@ -115,7 +115,7 @@ function enterCalls(): unknown[][] {
     Array.isArray(args)
     && args[0] === 'send-keys'
     && args[1] === '-t'
-    && args[2] === 'conv-test'
+    && args[2] === '=conv-test:'
     && args[3] === 'C-m'
   ));
 }
