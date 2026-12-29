@@ -21,9 +21,9 @@ const CONVERSATION_ID = 7868;
 const CONVERSATION_NAME = 'conv-7868-slash-skills';
 
 const HARNESSES = [
-  { harness: 'claude-code', model: 'claude-opus-5-6' },
-  { harness: 'codex', model: 'gpt-6.3-astra' },
-  { harness: 'antigravity', model: 'gemini-3-pro' },
+  { harness: 'claude-code', model: 'claude-opus-5-6', greyed: false, picked: /^\/pan-consolidate-conversations\s*$/ },
+  { harness: 'codex', model: 'gpt-6.3-astra', greyed: false, picked: /^\$pan-consolidate-conversations\s*$/ },
+  { harness: 'antigravity', model: 'gemini-3-pro', greyed: true, picked: null },
 ] as const;
 
 const VIEWS = [
@@ -92,13 +92,12 @@ async function openMenu(page: Page, text: string) {
   return menu;
 }
 
-for (const { harness, model } of HARNESSES) {
+for (const { harness, model, greyed, picked } of HARNESSES) {
   for (const { view, colorMode, viewport } of VIEWS) {
     test(`skills in the / menu: ${harness}, ${view}`, async ({ browser }) => {
       const context = await browser.newContext({ viewport, deviceScaleFactor: 1, colorScheme: colorMode });
       const page = await context.newPage();
       await openConversation(page, harness, model, colorMode);
-      const greyed = harness === 'antigravity';
 
       for (const [filter, picture] of [['/pan-', 'pan'], ['/consol', 'consol']] as const) {
         const menu = await openMenu(page, filter);
@@ -135,11 +134,11 @@ for (const { harness, model } of HARNESSES) {
         }
       }
 
-      if (harness === 'codex' && view === 'light') {
+      if (picked && view === 'light') {
         await page.keyboard.press('Escape');
         const menu = await openMenu(page, '/pan-consol');
         await menu.getByRole('option').first().click();
-        await expect(page.locator('[data-composer-editor]')).toHaveText(/^\$pan-consolidate-conversations\s*$/);
+        await expect(page.locator('[data-composer-editor]')).toHaveText(picked);
       }
 
       await closeContextQuietly(context);
