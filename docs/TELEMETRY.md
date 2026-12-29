@@ -529,6 +529,9 @@ It rewrites the domain table and the lists. Edit the event table by hand.
 - `/api/explorer/edit-workspaces/:workspaceId/discard`
 - `/api/explorer/edit-workspaces/:workspaceId/merge`
 - `/api/explorer/edit-workspaces/:workspaceId/pr`
+- `/api/explorer/outside`
+- `/api/explorer/outside/folders`
+- `/api/explorer/outside/open`
 - `/api/explorer/upload`
 - `/api/fleet/conversations`
 - `/api/fleet/issues/:id/activity`
