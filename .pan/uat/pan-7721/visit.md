@@ -37,3 +37,8 @@ Proven on 2026-12-29, before the operator was asked for a Google account.
 | 00:16:19 | 13 `POST` without a token, 4 `GET` of an unknown path, 12 of them at once | All `POST` 401, all `GET` 404, each within 1.1 s. The recorder printed one line for each `POST` and wrote no file. |
 
 - **Deviation:** the plan names a `cloudflared` quick tunnel. From 19:24 to 20:16 on 2026-12-28 no `trycloudflare.com` name could be reached, also with the newest `cloudflared`. The Flywheel chose the relay.
+
+## The question
+
+- The first list was posted on [#7721](https://github.com/eltmon/overdeck/issues/7721#issuecomment-8168986468) and withdrawn before any question was sent. The paid Workspace account in it does not make Overdeck usable in a space of personal Google accounts.
+- Question `q-45dc2a24`, sent on 2026-12-29 after the dark deploy, links [the new list](https://github.com/eltmon/overdeck/issues/7721#issuecomment-8169083957): try it for free with a personal account first, start the paid trial, or not now. See D-13 of the plan.
