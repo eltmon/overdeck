@@ -157,6 +157,27 @@ describe('series', () => {
     expect(totals(rows).cost).toBe(8);
   });
 
+  it('today starts at local midnight and has hourly buckets', () => {
+    const originalTz = process.env.TZ;
+    try {
+      process.env.TZ = 'America/New_York';
+      // 20:30 on the 28th in New York.
+      const now = Date.parse('2026-12-29T01:30:00.000Z');
+      expect(periodStart('today', now)).toBe(Date.parse('2026-12-28T05:00:00.000Z'));
+      const buckets = series([], 'today', now);
+      expect(buckets.map((bucket) => bucket.start)).toEqual(
+        Array.from({ length: 21 }, (_, i) => Date.parse('2026-12-28T05:00:00.000Z') + i * HOUR_MS));
+
+      // Midnight in India is half past a UTC hour: the first bucket is the hour that holds it.
+      process.env.TZ = 'Asia/Kolkata';
+      expect(periodStart('today', now)).toBe(Date.parse('2026-12-28T18:30:00.000Z'));
+      expect(series([], 'today', now)[0]!.start).toBe(Date.parse('2026-12-28T18:00:00.000Z'));
+    } finally {
+      if (originalTz === undefined) delete process.env.TZ;
+      else process.env.TZ = originalTz;
+    }
+  });
+
   it('uses UTC days for 30d, starting at the summary month start', () => {
     const now = Date.parse('2026-12-05T12:30:00.000Z');
     const buckets = series([], '30d', now);

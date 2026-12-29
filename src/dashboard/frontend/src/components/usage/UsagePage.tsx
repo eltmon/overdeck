@@ -24,6 +24,7 @@ import { useUsageUrlState } from './useUsageUrlState';
 import type { UsageMetric, UsagePeriod } from './usageTypes';
 
 const PERIOD_OPTIONS: Array<{ id: UsagePeriod; label: string }> = [
+  { id: 'today', label: 'Today' },
   { id: '24h', label: 'Past 24h' },
   { id: '7d', label: '7 days' },
   { id: '30d', label: '30 days' },

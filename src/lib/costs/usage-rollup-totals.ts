@@ -13,12 +13,15 @@ import { isPlanAccountKey } from './account-key.js';
 import { cacheWriteCost, effectivePricing, type PricingSource, type Rates, type ReadPricing } from './read-pricing.js';
 import { usageWindowStarts } from './request-digest.js';
 
-export type UsagePeriod = '24h' | '7d' | '30d' | '90d';
-export const USAGE_PERIODS: readonly UsagePeriod[] = ['24h', '7d', '30d', '90d'];
+export type UsagePeriod = 'today' | '24h' | '7d' | '30d' | '90d';
+export const USAGE_PERIODS: readonly UsagePeriod[] = ['today', '24h', '7d', '30d', '90d'];
 
 export function isUsagePeriod(value: unknown): value is UsagePeriod {
   return typeof value === 'string' && (USAGE_PERIODS as readonly string[]).includes(value);
 }
+
+/** Periods whose charts have one bucket per hour. */
+export const isHourlyPeriod = (period: UsagePeriod): boolean => period === 'today' || period === '24h';
 
 /** One hour-grain usage row; the usage ledger's `LedgerRow` has this shape. */
 export interface UsageRow {
@@ -55,9 +58,10 @@ export const DAY_MS = 24 * HOUR_MS;
 const dayStartUtc = (ms: number) => Math.floor(ms / DAY_MS) * DAY_MS;
 export const isoDate = (ms: number) => new Date(ms).toISOString().slice(0, 10);
 
-/** Start of a period in ms: 7d and 30d are exactly the summary route's week and month starts. */
+/** Start of a period in ms: today, 7d and 30d are exactly the summary route's today, week and month starts. */
 export function periodStart(period: UsagePeriod, now: number): number {
   switch (period) {
+    case 'today': return Date.parse(usageWindowStarts(now).today);
     case '24h': return Math.floor((now - DAY_MS) / HOUR_MS) * HOUR_MS;
     case '7d': return Date.parse(usageWindowStarts(now).week);
     case '30d': return Date.parse(usageWindowStarts(now).month);
@@ -143,15 +147,15 @@ export function totals(rows: readonly PricedRow[]): UsageTotals {
 }
 
 export interface SeriesBucket {
-  /** Bucket start in ms (UTC hour for 24h, UTC day otherwise). */
+  /** Bucket start in ms (UTC hour for today and 24h, UTC day otherwise). */
   start: number;
   byProvider: Record<string, { cost: number; tokens: number }>;
   total: { cost: number; tokens: number; unknownCacheWrite: number };
 }
 
-/** One bucket per UTC hour (24h) or UTC day, from the period start through now, every provider seen. */
+/** One bucket per UTC hour (today, 24h) or UTC day, from the period start through now, every provider seen. */
 export function series(rows: readonly PricedRow[], period: UsagePeriod, now: number): SeriesBucket[] {
-  const step = period === '24h' ? HOUR_MS : DAY_MS;
+  const step = isHourlyPeriod(period) ? HOUR_MS : DAY_MS;
   const align = (ms: number) => Math.floor(ms / step) * step;
   const first = align(periodStart(period, now));
   const last = align(now);

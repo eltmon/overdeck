@@ -33,6 +33,14 @@ describe('useUsageUrlState', () => {
     expect(renderHook(() => useUsageUrlState()).result.current).toMatchObject({ metric: 'limits', period: '30d', machines: ['self'], breakdown: 'model' });
   });
 
+  it('reads period=today, and an empty hide shows every provider', () => {
+    window.localStorage.setItem(USAGE_PREFS_KEY, JSON.stringify({ metric: 'tokens', period: '90d', hiddenProviders: ['openai'] }));
+    at('/usage?metric=cost&period=today&hide=');
+    expect(renderHook(() => useUsageUrlState()).result.current).toMatchObject({ metric: 'cost', period: 'today', hiddenProviders: [] });
+    at('/usage?metric=cost&period=today');
+    expect(renderHook(() => useUsageUrlState()).result.current.hiddenProviders).toEqual(['openai']);
+  });
+
   it('writes the URL with replaceState and stores the prefs', () => {
     at('/usage');
     const before = window.history.length;
