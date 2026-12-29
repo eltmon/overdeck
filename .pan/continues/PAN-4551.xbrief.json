@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-4551",
   "created": "2026-12-29T15:40:41.176Z",
-  "updated": "2026-12-29T16:11:11.101Z",
+  "updated": "2026-12-29T16:11:12.152Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -34,6 +34,11 @@
     "vitest-5.ac5": {
       "status": "completed",
       "doneAt": "2026-12-29T16:11:11.100Z"
+    },
+    "pin-behavior": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-4551",
+      "claimedAt": "2026-12-29T16:11:12.151Z"
     }
   }
 }
