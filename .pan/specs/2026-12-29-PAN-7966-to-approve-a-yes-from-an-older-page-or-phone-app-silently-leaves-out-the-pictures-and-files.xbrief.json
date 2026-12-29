@@ -4,17 +4,17 @@
     "created": "2026-12-29T15:20:00Z",
     "author": "overdeck/0.0.0",
     "description": "Plan for PAN-7966: To approve: a yes from an older page or phone app silently leaves out the pictures and files",
-    "updated": "2026-12-29T15:12:09.741Z"
+    "updated": "2026-12-29T15:12:48.398Z"
   },
   "plan": {
     "id": "pan-7966",
     "title": "To approve: a yes from an older page or phone app silently leaves out the pictures and files",
-    "status": "proposed",
+    "status": "running",
     "uid": "839c7b6a-20ed-4741-81b2-547e9eeddfe3",
     "author": "agent:claude-opus-5-6",
-    "sequence": 2,
+    "sequence": 5,
     "created": "2026-12-29T15:20:00Z",
-    "updated": "2026-12-29T15:12:09.741Z",
+    "updated": "2026-12-29T15:12:48.398Z",
     "references": [
       {
         "uri": "https://github.com/eltmon/overdeck/issues/7966",
@@ -438,5 +438,5 @@
       }
     ]
   },
-  "status": "proposed"
+  "status": "active"
 }
