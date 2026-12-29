@@ -4,17 +4,17 @@
     "created": "2026-12-29T15:01:52Z",
     "author": "overdeck/0.102.2",
     "description": "Plan for PAN-7964: Blood pilot 2 — Profile conversation search and test native text extraction only if warranted",
-    "updated": "2026-12-29T15:01:54.000Z"
+    "updated": "2026-12-29T15:05:00.778Z"
   },
   "plan": {
     "id": "pan-7964",
     "title": "Blood pilot 2 — Profile conversation search and test native text extraction only if warranted",
-    "status": "proposed",
+    "status": "running",
     "uid": "d2e426b6-23e2-4b2f-8c8d-77d1d6fd08c5",
     "author": "agent:codex",
-    "sequence": 2,
+    "sequence": 5,
     "created": "2026-12-29T15:01:52Z",
-    "updated": "2026-12-29T15:01:54.000Z",
+    "updated": "2026-12-29T15:05:00.778Z",
     "references": [
       {
         "uri": "https://github.com/eltmon/overdeck/issues/7964",
@@ -422,5 +422,5 @@
       }
     ]
   },
-  "status": "proposed"
+  "status": "active"
 }
