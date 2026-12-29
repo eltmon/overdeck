@@ -80,6 +80,9 @@ export interface PermissionPrompt {
   readonly clipped: boolean;
   readonly detailLines: readonly string[];
   readonly reason: string | null;
+  // PAN-7876: every row of the block below the title, those read as `reason` included, with
+  // their bars: a command line read as the warning is missing from `detailLines`.
+  readonly blockLines: readonly string[];
   readonly options: readonly PermissionPromptOption[];
   readonly selectedIndex: number;      // index of the ❯ row
 }
@@ -212,11 +215,12 @@ export function parsePermissionPrompt(paneText: string): PermissionPrompt | null
   const fromAgent = fromMatch ? fromMatch[2]!.trim() : null;
 
   const detailLines: string[] = [];
+  const blockLines = (clipped ? rawBlock : rawBlock.slice(1)).map((line) => line.trim());
   let reason: string | null = null;
   let inReason = false;
-  for (const rawLine of clipped ? rawBlock : rawBlock.slice(1)) {
-    const hadBar = REASON_BAR.test(rawLine.trim());
-    const text = rawLine.trim().replace(REASON_BAR, '');
+  for (const rawLine of blockLines) {
+    const hadBar = REASON_BAR.test(rawLine);
+    const text = rawLine.replace(REASON_BAR, '');
     if (reason === null && REASON_TEXT.test(text)) { reason = text; inReason = true; continue; }
     // A long reason wraps onto further │ rows; they continue it, not the command.
     if (inReason && hadBar) { reason = `${reason} ${text}`; continue; }
@@ -237,7 +241,7 @@ export function parsePermissionPrompt(paneText: string): PermissionPrompt | null
   // PAN-6195: the card shows the reason as the basis of the answer, so a changed reason is a changed prompt.
   const signature = `${title ?? '(clipped)'}::${detailLines.join('\n')}::${reason ?? ''}::${options.map((o) => `${o.number}:${o.label}`).join('|')}`;
 
-  return { signature, header, fromAgent, clipped, detailLines, reason, options, selectedIndex: cursorRows[0]! };
+  return { signature, header, fromAgent, clipped, detailLines, reason, blockLines, options, selectedIndex: cursorRows[0]! };
 }
 
 /**

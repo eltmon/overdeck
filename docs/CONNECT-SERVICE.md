@@ -315,6 +315,8 @@ The rules are in files that know no provider and that [Google Chat](#google-chat
 | Conversation | A question, when its harness takes the answer as a message | `defaultMessageConversation` |
 | Conversation on Claude Code | The permission prompt on its screen | `handleConversationPermissionAnswer` |
 
+**Where the command of a prompt comes from (PAN-7876).** The captured screen can hold leftovers of earlier content next to a command, so the message of a Bash prompt takes the command from the transcript. [`askedCommand`](../src/lib/agents/permission-prompt-start.ts) returns an open Bash call only when the screen shows its whole command and rules out every other open command: one that holds the chosen command, or that rows of the screen could be showing with leftovers or a line read as the warning, counts as not ruled out. An agent's transcript is that of its newest session, never an older one's. The screen only shows that the prompt is open and takes the answer; a warning on it follows the command as `Warning on the screen: …`. In every other case the message holds the screen's text and says that it may be incomplete: a prompt for another tool, a clipped prompt, a command with an invisible or control character, or a transcript that is missing or unclear.
+
 **What stays in the dashboard:** Codex approvals, Deft questions, plan approvals, prompts of other harnesses, questions of conversations whose harness takes the answer in its terminal, and the asks of review, test and other agents.
 
 **Who gets it.** The person whose message started or last resumed the agent, or opened the conversation. The thread's record keeps their Slack user id in `startedBy`. A thread that only joined a running agent started nothing, so nobody gets a message for it. If two threads started one agent in turn, the newest start counts. Just before the message is sent, the machine asks overdeck.ai whether the person is still allowed.
@@ -329,11 +331,11 @@ The rules are in files that know no provider and that [Google Chat](#google-chat
 2. The click or reply belongs to the ask's own direct message.
 3. The ask is open. It is then marked `answering` on disk, so a second click delivers nothing.
 4. The person is the installer or on the allowlist, asked of overdeck.ai each time.
-5. The same ask still waits: the same question, request, or prompt text.
+5. The same ask still waits: the same question or request, or the same prompt. A prompt whose call is known is named by the hash of the call's `tool_use` id, so a repainted screen changes nothing and **Allow** allows the call that the message showed. Any other prompt is named by the hash of its screen text.
 
 **Questions.** An option is a button, and a reply in the message's thread is a free answer. A new direct message outside that thread starts new work. The questions of a set are asked one at a time in the same message and delivered together. A question with several choices, none, or more than 25 takes a typed reply only. The answers so far are in memory, so a restart starts the set again.
 
-**Permissions** are answered by a button, never by text. **Allow** allows once. It is offered only when the whole request is in the message: not when the prompt is cut on the screen, when the request is longer than 2,900 characters, or when a secret in it was hidden (`redactSensitiveText`). Then only **Deny** is offered. The doors refuse to allow a request older than an hour, so the message then says how long it waited and offers **Allow anyway**, which is a different button: a second click on the old one confirms nothing.
+**Permissions** are answered by a button, never by text. **Allow** allows once. It is offered only when the whole request is in the message (a command from the transcript is whole; a text from the screen takes no button away): not when the prompt is cut on the screen, when the request is longer than 2,900 characters, or when a secret in it was hidden (`redactSensitiveText`). Then only **Deny** is offered. The doors refuse to allow a request older than an hour, so the message then says how long it waited and offers **Allow anyway**, which is a different button: a second click on the old one confirms nothing.
 
 **When an ask ends**, one line replaces the whole direct message, the command included. An ask that was answered in the dashboard is closed after two reads in a row did not find it. A failed read counts as nothing.
 
@@ -343,6 +345,8 @@ The rules are in files that know no provider and that [Google Chat](#google-chat
 | One of several questions | adds "Question 2 of 3." |
 | A question without buttons | "PAN-123 has a question. Reply in this message's thread." |
 | A permission request | "PAN-123 asks for permission: Bash command." |
+| The command runs outside the sandbox | "PAN-123 asks for permission: Bash command outside the sandbox." |
+| The text is from the screen | adds "This text was read from the terminal screen and may be incomplete." |
 | It is too long, or cut | adds "It is too long to show here. Open it in Overdeck to allow it." |
 | A secret in it was hidden | adds "Part of it is hidden here. Open it in Overdeck to allow it." |
 | It is older than an hour | adds "It has waited 3 hours, and the files may have changed since." |
@@ -678,6 +682,7 @@ The thread in the space also gets one line for each agent or conversation, witho
 | A question | Title "PAN-123 has a question". The field is "Or write your own answer", or "Your answer" without choices |
 | One of several questions | The text starts with "Question 2 of 3." |
 | A permission request | Title "PAN-123 asks for permission". The text starts with "Bash command." |
+| The text is from the screen ([where the command comes from](#slack-questions-and-permissions-pan-6602)) | adds "This text was read from the terminal screen and may be incomplete." |
 | It is too long, or cut | adds "It is too long to show here. Open it in Overdeck to allow it." |
 | It has a hidden secret or a control character | adds "Part of it is hidden here. Open it in Overdeck to allow it." |
 | It is older than an hour | adds "It has waited 3 hours, and the files may have changed since.", with **Allow anyway** |
