@@ -62,6 +62,22 @@ describe('ComposerPromptEditor locked', () => {
     expect(text()).toBe('written by code.');
   });
 
+  it('keeps its role, hint and tab stop while locked, and has no tab stop after the lock (PAN-7816)', () => {
+    const { rerender } = render(composer(false));
+    const editor = screen.getByTestId('editor');
+    const hint = editor.getAttribute('aria-placeholder');
+    expect(hint).toBeTruthy();
+
+    rerender(composer(true));
+    expect(editor).toHaveAttribute('role', 'textbox');
+    expect(editor).toHaveAttribute('aria-readonly', 'true');
+    expect(editor).toHaveAttribute('aria-placeholder', hint);
+    expect(editor).toHaveAttribute('tabindex', '0');
+
+    rerender(composer(false));
+    expect(editor).not.toHaveAttribute('tabindex');
+  });
+
   it("follows the new conversation's lock after a switch", () => {
     const { rerender } = render(composer(true, 'conv-a'));
     rerender(composer(false, 'conv-b'));
