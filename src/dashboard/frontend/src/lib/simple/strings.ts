@@ -57,6 +57,9 @@ export const SIMPLE_STRINGS = {
     troubleTitle: 'Having trouble',
     troubleSub: 'These hit a problem. You can nudge them from here; none is waiting on an answer.',
     waitingDecisionTitle: 'A decision is waiting',
+    startFailed: 'The start failed',
+    startAgain: 'Start again',
+    starting: 'Starting…',
     // PAN-6033 — the one-sheet Home layout.
     sheetTitle: 'How can I help you?',
     statusNeedYou: 'need you',

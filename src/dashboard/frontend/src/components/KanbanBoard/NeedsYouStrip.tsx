@@ -26,6 +26,7 @@ import type { BackendPane, Issue } from '../../types';
 import type { AgentSnapshot } from '@overdeck/contracts';
 import { bucketSimpleHome, deriveSimpleIssue, type SimpleIssueDerivation, type NeedsYouKind } from '../../lib/simple/derive';
 import { useSimpleActions } from '../../lib/simple/useSimpleActions';
+import { useStartIssue } from '../../lib/simple/useStartIssue';
 import { useProjectResolver } from '../../lib/selectors/projectOf';
 import { gapsOf, needsYouCount, stillReading, useNeedsYouGaps } from '../../lib/needsYouPush';
 import { useNeedsYouItems, type NeedsYouItem } from '../../lib/selectors/needsYou';
@@ -67,12 +68,12 @@ export function NeedsYouRow({
   const agent = item.primaryAgent;
   const questionAgent = isConversation ? undefined : item.pendingInputAgent;
   const answerTarget = conversationName || questionAgent?.id;
-  const busy = actions.tell.isPending || actions.recover.isPending || actions.answer.isPending || actions.startWork.isPending;
+  const busy = actions.tell.isPending || actions.recover.isPending || actions.answer.isPending;
   const meta = KIND_META[kind];
-  // PAN-4399: a gave-up post-planning auto-start is still "Start work" (same
-  // button, same action) but the operator needs to see it never ran, not
-  // that a plan is merely ready.
-  const label = kind === 'start-work' && item.workStartError ? 'Work agent not started' : meta.label;
+  // PAN-4399, PAN-7978: a start that failed says so, never that a plan is merely ready.
+  const { start, pending: starting, problem } = useStartIssue(item.issue.identifier);
+  const startProblem = kind === 'start-work' ? problem : null;
+  const label = startProblem ? SIMPLE_STRINGS.home.startFailed : meta.label;
 
   return (
     <div className={`flex-none w-[340px] rounded-xl border bg-card p-3 shadow-sm ${meta.tone}`} data-needs-you={item.issue.identifier}>
@@ -83,11 +84,11 @@ export function NeedsYouRow({
       <button onClick={() => onOpen(item.issue.identifier)} className="mt-1 block w-full truncate text-left text-xs font-medium hover:underline">
         {item.issue.title}
       </button>
-      <div className="mt-1 text-[11.5px] text-muted-foreground line-clamp-2">
+      <div className="mt-1 text-[11.5px] text-muted-foreground line-clamp-2" title={startProblem?.raw ?? undefined}>
         {kind === 'question' && question
           ? question
-          : kind === 'start-work' && item.workStartError
-            ? item.workStartError
+          : startProblem
+            ? `${startProblem.text} ${startProblem.todo}`
             : item.display.sentence}
       </div>
       <div className="mt-2 flex items-center gap-2">
@@ -111,11 +112,11 @@ export function NeedsYouRow({
         )}
         {kind === 'start-work' && (
           <button
-            disabled={busy}
-            onClick={() => actions.startWork.mutate({ issueId: item.issue.identifier })}
+            disabled={starting}
+            onClick={() => start(item)}
             className="h-7 rounded-md bg-primary px-2.5 text-[11px] font-medium text-primary-foreground disabled:opacity-40"
           >
-            Start work
+            {starting ? SIMPLE_STRINGS.home.starting : startProblem ? SIMPLE_STRINGS.home.startAgain : 'Start work'}
           </button>
         )}
         {kind === 'problems' && (
