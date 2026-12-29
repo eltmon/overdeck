@@ -8,7 +8,7 @@
  */
 import { execFile } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { lstat, mkdir, mkdtemp, readFile, realpath } from 'node:fs/promises';
+import { lstat, mkdir, mkdtemp, readFile, realpath, writeFile } from 'node:fs/promises';
 import { cpus, homedir, loadavg, release, totalmem } from 'node:os';
 import { dirname, isAbsolute, join, relative, resolve, sep } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
@@ -93,13 +93,56 @@ export async function describeRun() {
   };
 }
 
-MODES.baseline = async () => {
+/** Problems in a recorded baseline: each scenario once, with the outcome it expects, apart from cases nobody ran. */
+export function baselineErrors(baseline, inventory, scenarios) {
+  const errors = [];
+  if (JSON.stringify(baseline.executed.map((row) => row.id)) !== JSON.stringify(scenarios.map((scenario) => scenario.id))) errors.push('the executed rows are not the scenarios, in order');
+  for (const row of baseline.executed) {
+    const scenario = scenarios.find((entry) => entry.id === row.id);
+    if (!scenario) continue;
+    if (row.divergence || row.unmetRequirements.length > 0 || row.violations.length > 0) errors.push(`${row.id} did not run as its scenario says`);
+    if (row.steps !== scenario.actions.length) errors.push(`${row.id} stopped early`);
+    if (JSON.stringify(row.events) !== JSON.stringify(scenario.expect.events)) errors.push(`${row.id} has other events than its scenario`);
+    if (row.counts.enters !== row.events.filter((event) => event.type === 'enter').length) errors.push(`${row.id} has a wrong Enter count`);
+  }
+  const expected = inventory.tests.filter((entry) => entry.status === 'inspected').map((entry) => entry.name);
+  if (JSON.stringify(baseline.inspectedOnly.map((entry) => entry.name)) !== JSON.stringify(expected)) errors.push('the inspected-only cases differ from the inventory');
+  const replayed = inventory.tests.filter((entry) => entry.status === 'replayed');
+  if (replayed.some((entry) => !baseline.executed.some((row) => row.id === entry.scenario))) errors.push('a case is marked replayed and has no row');
+  return errors;
+}
+
+/** Run the real delivery functions against the fake terminal, and return one row per trace. */
+export async function runReplay(scratch, traces = []) {
+  const { ROWS_MARK } = await import('./fake-tmux.ts');
+  const input = join(scratch, 'traces.json');
+  await writeFile(input, JSON.stringify(traces));
+  const env = childEnv(scratch, { VITEST_INCLUDE_SLOW: '1', BLOOD_DELIVERY_EXPORT: '1', ...(traces.length > 0 && { BLOOD_DELIVERY_TRACES: input }) });
+  const started = performance.now();
+  const { stdout } = await exec(process.execPath, ['node_modules/vitest/vitest.mjs', 'run', 'tests/bench/blood-delivery-replay.slow.test.ts'], { cwd: REPO_ROOT, env, timeout: 120_000, maxBuffer: 64 * 1024 * 1024 })
+    .catch((error) => { throw new Error(`The replay failed:\n${error.stdout ?? ''}${error.stderr ?? error.message}`); });
+  const line = stdout.split('\n').find((text) => text.includes(ROWS_MARK));
+  if (!line) throw new Error('The replay printed no rows.');
+  return { rows: JSON.parse(line.slice(line.indexOf(ROWS_MARK) + ROWS_MARK.length)), durationMs: Math.round(performance.now() - started) };
+}
+
+MODES.baseline = async ({ scratch }) => {
   const { SCENARIOS } = await import('./scenarios.mjs');
   const inventory = await readJson('inventory.json');
   const errors = inventoryErrors(inventory, SCENARIOS);
   if (errors.length > 0) throw new Error(`Invalid inventory:\n${errors.join('\n')}`);
-  const count = (status) => inventory.tests.filter((test) => test.status === status).length;
-  return { run: await describeRun(), tests: inventory.tests.length, inspected: count('inspected'), replayed: count('replayed'), scenarios: SCENARIOS.length };
+  const { rows, durationMs } = await runReplay(await createScratch(scratch));
+  const baseline = {
+    schema: 'overdeck.blood-delivery.baseline/1',
+    run: await describeRun(),
+    replayDurationMs: durationMs,
+    executed: rows.slice(0, SCENARIOS.length),
+    inspectedOnly: inventory.tests.filter((entry) => entry.status === 'inspected').map(({ name, path, line, notReplayed }) => ({ name, path, line, reason: notReplayed })),
+  };
+  const problems = baselineErrors(baseline, inventory, SCENARIOS);
+  if (problems.length > 0) throw new Error(`Invalid baseline:\n${problems.join('\n')}`);
+  await writeFile(join(PILOT_DIR, 'baseline.json'), `${JSON.stringify(baseline, null, 1)}\n`);
+  return { executed: baseline.executed.length, inspectedOnly: baseline.inspectedOnly.length, replayDurationMs: durationMs };
 };
 
 export function parseArgs(argv) {
