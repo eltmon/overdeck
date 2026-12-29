@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-7721",
   "created": "2026-12-28T19:10:20.129Z",
-  "updated": "2026-12-29T03:03:37.593Z",
+  "updated": "2026-12-29T03:03:46.725Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -81,6 +81,30 @@
     "operator-visit.ac4": {
       "status": "completed",
       "doneAt": "2026-12-29T03:03:37.592Z"
+    },
+    "settle-facts": {
+      "status": "completed",
+      "doneAt": "2026-12-29T03:03:46.725Z"
+    },
+    "settle-facts.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-29T03:03:46.725Z"
+    },
+    "settle-facts.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-29T03:03:46.725Z"
+    },
+    "settle-facts.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-29T03:03:46.725Z"
+    },
+    "settle-facts.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-29T03:03:46.725Z"
+    },
+    "settle-facts.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-29T03:03:46.725Z"
     }
   }
 }
