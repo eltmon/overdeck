@@ -5,6 +5,7 @@
 import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import type { ChatFileRef } from '@overdeck/contracts';
 import { Effect, Layer, Option } from 'effect';
 import { HttpRouter, HttpServerRequest } from 'effect/unstable/http';
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -31,21 +32,30 @@ const { isPersonCredential } = await import('../../person-credential.js');
 const { DASHBOARD_CSRF_HEADER, dashboardCsrfToken } = await import('../dashboard-auth.js');
 const { mayReadFeed } = await import('../../services/needs-you-access.js');
 const { makeApprovalGate } = await import('../../services/approval-gate.js');
+const { chatFileKey, chatFileRefs, ChatFiles } = await import('../../services/chat-files.js');
 const { makeToApproveRouteLayer } = await import('../to-approve.js');
 
 const run = vi.fn(async () => ({ ok: true as const }));
 let ids = 0;
-const gate = makeApprovalGate({ now: Date.now, newId: () => `m-${++ids}`, describeTarget: (target) => target as never, othersCanWrite: () => false, log: () => {} });
+const PICTURE = [0x89, 0x50, 0x4e, 0x47, 1, 2, 3];
+const PAGE = '<script>alert(1)</script>';
+const FILES: Record<string, string | number[]> = { F1: PICTURE, F2: PAGE };
+const gate = makeApprovalGate({ now: Date.now, newId: () => `m-${++ids}`, describeTarget: (target) => target as never, othersCanWrite: () => false, files: new ChatFiles(), log: () => {} });
 gate.register({
   name: 'slack',
   tell: async () => {},
   allowed: async () => true,
   current: async () => 'same',
   run,
+  files: {
+    key: (payload: object) => chatFileKey('slack', 'T1', String((payload as { event?: number }).event)),
+    refs: (payload: object) => chatFileRefs(payload as { fileRefs?: ChatFileRef[] }),
+    load: async (_payload, { ref }) => ({ bytes: Buffer.from(FILES[ref!]!) }),
+  },
 });
 const app = Layer.mergeAll(remoteRequestGateLayer, makeToApproveRouteLayer(gate));
 
-async function send(method: 'GET' | 'POST', path: string, headers: Record<string, string>, body?: unknown): Promise<{ status: number; json: Record<string, unknown>; cache: string | undefined }> {
+async function answer(method: 'GET' | 'POST', path: string, headers: Record<string, string>, body?: unknown): Promise<{ status: number; headers: Record<string, string>; bytes: Uint8Array }> {
   const request = HttpServerRequest.fromWeb(new Request(`http://dashboard.test${path}`, {
     method,
     headers: { ...headers, 'content-type': 'application/json' },
@@ -55,7 +65,12 @@ async function send(method: 'GET' | 'POST', path: string, headers: Record<string
     HttpRouter.toHttpEffect(app),
     (handler) => Effect.provideService(handler, HttpServerRequest.HttpServerRequest, request),
   ))) as unknown as { status: number; headers: Record<string, string>; body: { body?: Uint8Array } };
-  return { status: response.status, json: JSON.parse(new TextDecoder().decode(response.body.body)) as Record<string, unknown>, cache: response.headers['cache-control'] };
+  return { status: response.status, headers: response.headers, bytes: response.body.body! };
+}
+
+async function send(...call: Parameters<typeof answer>): Promise<{ status: number; json: Record<string, unknown>; cache: string | undefined }> {
+  const { status, headers, bytes } = await answer(...call);
+  return { status, json: JSON.parse(new TextDecoder().decode(bytes)) as Record<string, unknown>, cache: headers['cache-control'] };
 }
 
 let agent: Record<string, string>;
@@ -63,9 +78,9 @@ let device: Record<string, string>;
 const internal = { [INTERNAL_TOKEN_HEADER]: internalToken };
 
 let events = 0;
-async function waiting(): Promise<string> {
+async function waiting(fileRefs: ChatFileRef[] = []): Promise<string> {
   const admission = await gate.admit({
-    door: 'slack', eventKey: `e${++events}`, payload: {}, writer: { id: `U${events}`, name: 'Mia' }, owner: { id: 'U0', name: 'Ed' },
+    door: 'slack', eventKey: `e${++events}`, payload: { event: events, fileRefs }, writer: { id: `U${events}`, name: 'Mia' }, owner: { id: 'U0', name: 'Ed' },
     read: async () => ({ target: { issueId: 'PAN-1', conversation: null, projectKey: null, projects: [] }, place: { key: 'C1', label: '#dev' }, threadKey: 't', text: 'a secret plan' }),
   });
   return (admission as { waits: string }).waits;
@@ -134,9 +149,46 @@ describe('the routes of "To approve"', () => {
     }
   });
 
-  it('need the scope approve, for the read too', () => {
+  describe('a file of a message that waits (PAN-7891)', () => {
+    const REFS: ChatFileRef[] = [
+      { name: 'Bildschirm "1".png', type: 'image/png', size: null, ref: 'F1' },
+      { name: 'page.html', type: 'text/html', size: null, ref: 'F2' },
+    ];
+
+    it.each([['an agent token with approve', () => agent], ['the internal token', () => internal]])('is refused to %s', async (_who, headers) => {
+      const id = await waiting(REFS);
+      await gate.idle();
+      const { status, bytes } = await answer('GET', `/api/to-approve/${id}/files/2`, headers());
+      expect(status).toBe(403);
+      expect(new TextDecoder().decode(bytes)).not.toContain('script');
+    });
+
+    it('is given to the owner: a picture to look at, anything else only as a download', async () => {
+      const id = await waiting(REFS);
+      await gate.idle();
+      const picture = await answer('GET', `/api/to-approve/${id}/files/1`, device);
+      expect([picture.status, [...picture.bytes]]).toEqual([200, PICTURE]);
+      const guard = { 'cache-control': 'no-store', 'x-content-type-options': 'nosniff', 'content-security-policy': 'sandbox' };
+      expect(picture.headers).toMatchObject({ ...guard, 'content-type': 'image/png' });
+      expect(picture.headers['content-disposition']).toMatch(/^inline; filename="Bildschirm _1_\.png"/);
+      const page = await answer('GET', `/api/to-approve/${id}/files/2`, device);
+      expect([page.status, new TextDecoder().decode(page.bytes)]).toEqual([200, PAGE]);
+      expect(page.headers).toMatchObject({ ...guard, 'content-type': 'application/octet-stream' });
+      expect(page.headers['content-disposition']).toMatch(/^attachment; filename="page\.html"/);
+    });
+
+    it('is gone once the message was decided, and a number that is none finds nothing', async () => {
+      const id = await waiting(REFS);
+      await gate.idle();
+      for (const n of ['0', '3', '1.0', '-1', 'x']) expect((await send('GET', `/api/to-approve/${id}/files/${n}`, device)).status, n).toBe(404);
+      await send('POST', `/api/to-approve/${id}/approve`, device, { revision: 1, withFiles: true });
+      expect(await send('GET', `/api/to-approve/${id}/files/1`, device)).toMatchObject({ status: 404, cache: 'no-store' });
+    });
+  });
+
+  it('need the scope approve, for the reads too', () => {
     const rows = ROUTE_SCOPES.filter(({ path }) => path.startsWith('/api/to-approve'));
-    expect(rows).toHaveLength(4);
+    expect(rows).toHaveLength(5);
     expect(rows.every(({ scope }) => scope === 'approve')).toBe(true);
   });
 

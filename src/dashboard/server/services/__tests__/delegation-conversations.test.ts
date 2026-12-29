@@ -72,4 +72,9 @@ describe('defaultCreateConversation', () => {
     await defaultCreateConversation({ message: 'hello', projectKey: 'myn', issueId: 'MIN-1' });
     expect(create.mock.calls[1]?.[0]).toStrictEqual({ message: 'hello', projectKey: 'myn', issueId: 'MIN-1' });
   });
+
+  it('names the draft folder and its files (PAN-7891)', async () => {
+    await defaultCreateConversation({ message: 'hello', projectKey: 'myn', draftId: 'd1', attachments: ['/a.png'] });
+    expect(create.mock.calls[0]?.[0]).toStrictEqual({ message: 'hello', projectKey: 'myn', draftId: 'd1', attachments: ['/a.png'] });
+  });
 });

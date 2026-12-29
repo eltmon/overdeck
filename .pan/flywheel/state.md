@@ -1502,3 +1502,12 @@ main was red ~2 h (PAN-6600 divider spec, sub-pixel flake). PAN-6150, PAN-6507, 
 - **Ask what a measured setting depends on before calling it fixed.** The processor's power limit looked fixed at 72 W; `thermald` moves it all the time.
 - **Large downloads under the home folder block the hourly backup.** 24 GB of model files held it for hours. Put a `.nobackup` file into such a folder before the download.
 - **Costs counted twice (PAN-7841).** The automatic correction took out only entries that transcripts on this computer prove; the rest needs older copies of the logs. State a sum as proven only for the entries that were compared.
+
+### 2026-12-29, night
+
+- **Comments become laws (PAN-7924).** Of 1,797 rules in code comments, 130 concern decisions of the product; an agent had made 119 of them, the operator 3. 13 are no longer true, 42 only in part, and several contradict the operator's recorded wishes. Before an agent says "XYZ is forbidden", it looks for who decided it and whether it is still so. A comment that says "the operator wants" without a place where they said it proves nothing.
+- **Two readers work for such reviews:** a cheap model sorts out what only describes behaviour, a strong one checks origin and truth in the history. The first keeps about 28 percent, not the 5 to 20 that the instructions asked for; plan for that.
+- **Agents still write after their last message.** I combined the results while one reader was correcting its evidence, and told the operator a wrong number. Combine only after every reader has reported.
+- **Each plan has a documentation item, and still the pages drift** (PAN-7929): 41 gaps in four days, because several tickets change the same page one after another. One of them made a sentence of the privacy policy untrue. A change of who sees what needs a look at the policy in the same ticket.
+- **Google Chat is switched on for the operator's dashboard** (overdeck-connect from 7f356a81c34, way back: delete `GOOGLE_CHAT_CLIENT_ID`; before it version 0a882431-311c-464c-94ef-b8caf7dd84d3). overdeck-account from 7f356a81c34, version 1638c4db-9e63-4d95-b8e9-e1616732a22c, way back 412c28f1-323c-40e8-8934-89a80591bdf7.
+- **A red main by a flaky test holds back a restart for half an hour.** Set the restart script on the newest commit again instead of running the old one once more, and have the test's cause repaired at once (PAN-7920).

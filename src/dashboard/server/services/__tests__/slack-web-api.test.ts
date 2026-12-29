@@ -8,9 +8,10 @@ import { resetBreakersForTests } from '../../../../lib/network/breaker.js';
 import { setDataModeState } from '../../../../lib/network/data-mode.js';
 import { resetNetworkCallsForTests } from '../../../../lib/network/network-call.js';
 import { IntegrationRequestError } from '../integration-requests.js';
+import { ChatFileTryLater } from '../chat-files.js';
 import { IntegrationTokens, ProviderUnauthorizedError } from '../integration-tokens.js';
 import { gaveNoAnswer } from '../linear-command-run.js';
-import { createSlackWebApi, isSlackTransient, listSlackChannels, listSlackMembers, SLACK_CALL_TIMEOUT_MS, SlackApiError } from '../slack-web-api.js';
+import { createSlackWebApi, isSlackTransient, listSlackChannels, listSlackMembers, loadSlackFile, SLACK_CALL_TIMEOUT_MS, SLACK_FILE_TIMEOUT_MS, SlackApiError } from '../slack-web-api.js';
 
 // Built at run time: push protection reads a literal token as a leak.
 const TOKEN_VALUE = ['xoxb', 'test', 'first'].join('-');
@@ -23,6 +24,7 @@ interface Sent {
   readonly url: string;
   readonly authorization: string | null;
   readonly body: string;
+  readonly redirect: string | undefined;
 }
 
 let sent: Sent[];
@@ -33,7 +35,7 @@ function deps() {
   const tokens = new IntegrationTokens({ directory: {} as never, keyPair: async () => ({}) as never, now: Date.now });
   vi.spyOn(tokens, 'get').mockImplementation(get as never);
   const fetchFn = async (url: string | URL | Request, init?: RequestInit): Promise<Response> => {
-    sent.push({ url: String(url), authorization: new Headers(init?.headers).get('authorization'), body: String(init?.body) });
+    sent.push({ url: String(url), authorization: new Headers(init?.headers).get('authorization'), body: String(init?.body), redirect: init?.redirect });
     return answers.shift()!();
   };
   return { tokens, fetch: fetchFn as typeof fetch };
@@ -255,6 +257,117 @@ describe('failures', () => {
     expect(gaveNoAnswer(error)).toBe(true);
     expect(isSlackTransient(new IntegrationRequestError('offline', 'offline'))).toBe(true);
     expect(isSlackTransient(new Error('a bug'))).toBe(false);
+  });
+});
+
+describe('file (PAN-7891)', () => {
+  const ADDRESS = 'https://files.slack.com/files-pri/T1-F1/download/shot.png';
+  const INFO = { id: 'F1', name: 'shot.png', mimetype: 'image/png', size: 7, url_private_download: ADDRESS };
+  const REF = { name: 'shot.png', type: 'image/png', size: 7, ref: 'F1' };
+  const LIMIT = 5_242_880;
+  const load = () => loadSlackFile(client(), 'T1', REF);
+  const info = (more: Record<string, unknown> = {}): void => answer({ ok: true, file: { ...INFO, ...more } });
+  const body = (content: BodyInit | null, type: string, status = 200, headers: Record<string, string> = {}): void => {
+    answers.push(async () => new Response(content, { status, headers: { 'content-type': type, ...headers } }));
+  };
+
+  it('asks for the file by its id, then loads the address that Slack answers', async () => {
+    info();
+    body('picture', 'image/png');
+    expect(await load()).toEqual({ bytes: Buffer.from('picture'), name: 'shot.png', type: 'image/png' });
+    expect(sent.map(({ url }) => url)).toEqual(['https://slack.com/api/files.info', ADDRESS]);
+    expect(form()).toEqual({ file: 'F1' });
+    expect(sent[1]).toMatchObject({ authorization: `Bearer ${TOKEN_VALUE}`, redirect: 'manual' });
+  });
+
+  it('a connection from before the right to read files gives the reason that names the way out', async () => {
+    answer({ ok: false, error: 'missing_scope', needed: 'files:read' });
+    expect(await load()).toEqual({ why: 'no_right' });
+    expect(sent).toHaveLength(1);
+  });
+
+  it.each([
+    'https://files.slack.com.example.org/shot.png', 'https://example.org/files.slack.com', 'http://files.slack.com/shot.png',
+    'https://files.slack.com:8443/shot.png', 'https://slack.com/shot.png', 'https://files.slack.com@example.org/shot.png', 'shot.png', undefined,
+  ])('never sends the token to %s', async (address) => {
+    info({ url_private_download: address });
+    expect(await load()).toEqual({ why: 'not_loaded' });
+    expect(sent).toHaveLength(1);
+  });
+
+  it('follows no redirect', async () => {
+    info();
+    body(null, 'text/plain', 302, { location: 'https://example.org/shot.png' });
+    expect(await load()).toEqual({ why: 'not_loaded' });
+    expect(sent).toHaveLength(2);
+  });
+
+  it('refuses a page in place of the file, and takes a file that is a page', async () => {
+    info();
+    body('<html>Sign in</html>', 'text/html; charset=utf-8');
+    expect(await load()).toEqual({ why: 'not_loaded' });
+    info({ name: 'index.html', mimetype: 'text/html' });
+    body('<p>mine</p>', 'text/html');
+    expect(await load()).toMatchObject({ bytes: Buffer.from('<p>mine</p>'), name: 'index.html' });
+  });
+
+  it('stops above the limit, whatever size Slack named', async () => {
+    info({ size: LIMIT + 1 });
+    expect(await load()).toEqual({ why: 'too_big' });
+    expect(sent).toHaveLength(1);
+
+    info();
+    let pulled = 0;
+    let stopped = false;
+    const endless = new ReadableStream<Uint8Array>({
+      pull(controller) {
+        pulled += 1;
+        controller.enqueue(new Uint8Array(1_048_576));
+      },
+      cancel() {
+        stopped = true;
+      },
+    });
+    body(endless, 'image/png');
+    expect(await load()).toEqual({ why: 'too_big' });
+    expect(stopped).toBe(true);
+    expect(pulled).toBeLessThan(10);
+  });
+
+  it('a file that is only linked is not stored in Slack', async () => {
+    info({ mode: 'external', url_private_download: 'https://docs.example.org/plan' });
+    expect(await load()).toEqual({ why: 'external' });
+    expect(sent).toHaveLength(1);
+  });
+
+  it('renews a token that the download refuses', async () => {
+    info();
+    body('', 'text/plain', 401);
+    info();
+    body('picture', 'image/png');
+    expect(await load()).toMatchObject({ bytes: Buffer.from('picture') });
+    expect(sent.at(-1)!.authorization).toBe(`Bearer ${RENEWED}`);
+  });
+
+  it('a wait of Slack or of overdeck.ai is a later try, and a deleted file is not', async () => {
+    answer(SLACK_TEXT, 429);
+    await expect(load()).rejects.toBeInstanceOf(ChatFileTryLater);
+    info();
+    body('', 'text/plain', 503);
+    await expect(load()).rejects.toBeInstanceOf(ChatFileTryLater);
+    get.mockRejectedValueOnce(new IntegrationRequestError('offline', 'offline'));
+    await expect(load()).rejects.toMatchObject({ retryAfterSeconds: 30 });
+    answer({ ok: false, error: 'file_deleted' });
+    expect(await load()).toEqual({ why: 'not_loaded' });
+  });
+
+  it('gives up on a download after 20 seconds', async () => {
+    vi.useFakeTimers();
+    info();
+    answers.push(() => new Promise<Response>(() => undefined));
+    const pending = load().then(() => null, (error: unknown) => error);
+    await vi.advanceTimersByTimeAsync(SLACK_FILE_TIMEOUT_MS);
+    expect(await pending).toBeInstanceOf(ChatFileTryLater);
   });
 });
 

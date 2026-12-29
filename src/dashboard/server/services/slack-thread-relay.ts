@@ -22,7 +22,7 @@ import { gaveNoAnswer } from './linear-command-run.js';
 import type { SlackAskWatch } from './slack-ask-watch.js';
 import { safeAnswer, SLACK_NAME, SLACK_TEXT } from './slack-request.js';
 import type { SlackThreadRecord, SlackThreadStore } from './slack-threads.js';
-import { isSlackTransient, SLACK_HOST, type SlackWebApi } from './slack-web-api.js';
+import { isSlackTransient, loadSlackFile, SLACK_HOST, type SlackWebApi } from './slack-web-api.js';
 
 export const SLACK_RELAY_TICK_MS = CHAT_RELAY_TICK_MS;
 export const SLACK_RELAY_MAX_ATTEMPTS = CHAT_RELAY_MAX_ATTEMPTS;
@@ -53,7 +53,7 @@ const SLACK_POSTING = {
 };
 
 /** How the tied channels are posted to (PAN-7880). */
-export function slackTiePort(api: Pick<SlackWebApi, 'post'>): ChatTiePort {
+export function slackTiePort(api: Pick<SlackWebApi, 'post' | 'file'>): ChatTiePort {
   return {
     ...SLACK_POSTING,
     name: SLACK_NAME,
@@ -61,6 +61,7 @@ export function slackTiePort(api: Pick<SlackWebApi, 'post'>): ChatTiePort {
       if (thread === null) throw new Error('a Slack message has a thread');
       await api.post(installationId, { channel: place, threadTs: thread, ...body });
     },
+    loadFile: ({ installationId }, ref) => loadSlackFile(api, installationId, ref),
   };
 }
 

@@ -53,6 +53,7 @@ const PHONE_SURFACE_HTTP: ReadonlyArray<[string, string]> = [
   ['POST', '/api/conversations/c1/plan-action'],
   ['POST', '/api/conversations/c1/pane-choice'],
   ['GET', '/api/to-approve'], // PAN-7881
+  ['GET', '/api/to-approve/m-1/files/1'], // PAN-7891
   ['POST', '/api/to-approve/m-1/approve'],
   ['POST', '/api/to-approve/m-1/decline'],
   ['POST', '/api/to-approve/notice-seen'],

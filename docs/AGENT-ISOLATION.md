@@ -44,7 +44,8 @@ acts in the operator's own Chrome, which is outside the sandbox. `chromeHelperRe
 - **Agent token.** `ensureAgentMcpToken` writes each owner's token to
   `<home>/agent-tokens/<kind>/<id>/mcp-token` (0700/0600). `ensureIsolationToken` mints it whatever the MCP switch
   says and throws, so an isolated launch fails closed.
-- **Policy.** `buildIsolationPolicy` (`agent-isolation/policy.ts`) is pure: `denyRead` (the operator secret set,
+- **Policy.** `buildIsolationPolicy` (`agent-isolation/policy.ts`) is pure: `denyRead` (the operator secret set
+  (`OVERDECK_HOME_SECRET_ENTRIES`), with `chat-files/`, where the files of chat messages wait for the owner's yes (PAN-7891),
   Overdeck's databases, the Overdeck home secrets found at launch (`OVERDECK_HOME_SECRET_ENTRIES_WHEN_PRESENT`:
   `mcp-relay/`, `push/vapid.json`, `browser/profiles/`, `browser/passwords/`, `bridge-tokens/`, `shared-sessions.json`,
   `sprite-token.json`, `triggers.json`, `voice-settings.json`, `tailscale/state/`,

@@ -53,6 +53,8 @@ export type FirstMessage =
       readonly titleText: string;
       /** Moves the draft folder into the conversation's folder and returns the moved paths. */
       readonly moveDraft: (() => Promise<string[]>) | null;
+      /** How many pictures the model cannot read; they are not in `message` (PAN-7891). */
+      readonly imagesDropped?: number;
     }
   | { readonly ok: false; readonly response: ReturnType<typeof jsonResponse> };
 
@@ -105,5 +107,6 @@ export async function prepareFirstMessage(input: FirstMessageInput): Promise<Fir
     message: transformMessageForHarness(await inSkillForm(partition.outboundMessage), harness, partition.effectiveAttachmentPaths),
     titleText: text,
     moveDraft,
+    imagesDropped: partition.droppedImageCount,
   };
 }

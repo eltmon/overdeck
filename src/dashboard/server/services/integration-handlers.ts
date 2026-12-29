@@ -12,8 +12,9 @@
  * the intake asks its `door` what it is, and the gate keeps it. When the owner approves it, `approved` of the
  * door hands it on.
  */
-import type { DelegationCapabilities, DelegationCommand, DelegationEffect, DelegationProvider, IntegrationInstallView } from '@overdeck/contracts';
+import type { ChatFileRef, DelegationCapabilities, DelegationCommand, DelegationEffect, DelegationProvider, IntegrationInstallView } from '@overdeck/contracts';
 import type { ApprovedMessage, GateDoor, Passed, WrittenMessage } from './approval-gate.js';
+import type { ChatFileLoader } from './chat-files.js';
 import type { IntegrationTokens } from './integration-tokens.js';
 
 /**
@@ -48,6 +49,8 @@ export interface HandlerDoor {
   approved(command: DelegationCommand, as: ApprovedMessage, passed: Passed, context: IntegrationHandlerContext): ReturnType<GateDoor<DelegationCommand>['run']>;
   /** Posts an answer that the owner let through. Absent where no answer of a model is posted. */
   postAnswer?(command: DelegationCommand, text: string, context: IntegrationHandlerContext): Promise<void>;
+  /** Loads one file of the command (PAN-7891). Absent where the service brings only their number. */
+  loadFile?(command: DelegationCommand, ref: ChatFileRef): ReturnType<ChatFileLoader>;
 }
 
 export interface IntegrationHandler {

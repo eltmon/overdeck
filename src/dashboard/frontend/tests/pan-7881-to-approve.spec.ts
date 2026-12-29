@@ -20,7 +20,18 @@ const ENTRY = {
 };
 const FEED = {
   entries: [
-    ENTRY,
+    {
+      ...ENTRY, files: 4,
+      attachments: {
+        state: 'ready',
+        kept: [
+          { n: 1, name: 'screenshot-of-the-login-page-with-a-very-long-name-that-has-no-space-in-it.png', type: 'image/png', size: 48_200 },
+          { n: 2, name: 'notes.txt', type: 'text/plain', size: 1_900 },
+          { n: 3, name: 'plan.pdf', type: 'application/pdf', size: 2_097_152 },
+        ],
+        left: [{ name: 'budget', why: 'it is in Google Drive' }],
+      },
+    },
     { ...ENTRY, id: 'm-2', service: 'slack', writerName: 'Tom', placeLabel: '#dev', text: 'Why is CI red?', quoted: null, target: { ...TARGET, projectKey: null, projectName: null, projects: [{ key: 'web', name: 'Website' }] } },
     { ...ENTRY, id: 'm-3', kind: 'answer', text: 'The login page failed because the session expired.', quoted: null, answerFirst: null, answers: 'Why does the login fail?' },
   ],
@@ -30,6 +41,8 @@ const FEED = {
   }],
   othersCanWrite: true, noticeSeen: false,
 };
+
+const PICTURE = '<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="700"><rect width="1200" height="700" fill="#8899bb"/><rect x="400" y="200" width="400" height="300" fill="#fff"/></svg>';
 
 test.describe.configure({ mode: 'serial' });
 test.setTimeout(120_000);
@@ -42,6 +55,27 @@ test.afterAll(async () => {
   await dashboard?.stop();
 });
 
+let shot: Buffer | null = null;
+async function picture(browser: Browser): Promise<Buffer> {
+  if (shot !== null) return shot;
+  const page = await browser.newPage({ viewport: { width: 1200, height: 700 } });
+  await page.setContent(`<body style="margin:0">${PICTURE}`);
+  shot = await page.screenshot();
+  await page.close();
+  return shot;
+}
+
+/** The files of the first entry: a real picture, the start of a text, a name with its size, and what stays out. */
+async function showsTheFiles(page: Page): Promise<void> {
+  const card = page.locator('[data-entry-id="m-1"]');
+  const image = card.getByRole('img', { name: /screenshot-of-the-login-page/ });
+  await image.scrollIntoViewIfNeeded();
+  await expect.poll(() => image.evaluate((element: HTMLImageElement) => element.naturalWidth)).toBe(1200);
+  await expect(card.getByText('These are the first 2,000 characters.')).toBeVisible();
+  await expect(card.getByText('plan.pdf')).toBeVisible();
+  await expect(card.getByText('it is in Google Drive')).toBeVisible();
+}
+
 async function open(browser: Browser, path: string, viewport: { width: number; height: number }, phone: boolean): Promise<{ page: Page; sent: unknown[] }> {
   const context = await browser.newContext({ viewport, hasTouch: phone, isMobile: phone });
   const page = await context.newPage();
@@ -52,6 +86,9 @@ async function open(browser: Browser, path: string, viewport: { width: number; h
     sent.push(route.request().postDataJSON());
     return route.fulfill({ json: { status: 'sent', nothingStarted: null } });
   });
+  // The page names the kind itself, so the picture is made here and handed over as a real PNG.
+  await page.route('**/api/to-approve/*/files/1', async (route) => route.fulfill({ body: await picture(browser), contentType: 'image/png' }));
+  await page.route('**/api/to-approve/*/files/2', (route) => route.fulfill({ body: LONG.repeat(20), contentType: 'application/octet-stream' }));
   await page.routeWebSocket(/\/ws\/rpc/, (ws) => ws.close());
   await page.goto(`${dashboard.baseUrl}${path}`);
   return { page, sent };
@@ -66,6 +103,8 @@ test('desktop: the button opens the list beside Needs you', async ({ browser }) 
   // The panel shows the notice, so the toast is gone.
   await expect(page.getByRole('button', { name: 'Got it' })).toHaveCount(1);
   await page.screenshot({ path: `${SHOT_DIR}/desktop.png` });
+  await showsTheFiles(page);
+  await page.screenshot({ path: `${SHOT_DIR}/desktop-files.png` });
   expect(await fitsThePage(page)).toBe(true);
   await page.context().close();
 });
@@ -94,3 +133,15 @@ for (const width of [390, 360]) {
     await page.context().close();
   });
 }
+
+test('phone: the files of a message (PAN-7891)', async ({ browser }) => {
+  const { page, sent } = await open(browser, '/m?tab=to-approve&entry=m-1', { width: 360, height: 844 }, true);
+  await showsTheFiles(page);
+  await page.screenshot({ path: `${SHOT_DIR}/phone-files.png` });
+  expect(await fitsThePage(page)).toBe(true);
+  const card = page.locator('[data-entry-id="m-1"]');
+  for (const button of await card.getByRole('button', { name: 'Download' }).all()) expect((await button.boundingBox())!.height).toBeGreaterThanOrEqual(44);
+  await card.getByRole('button', { name: 'Approve', exact: true }).click();
+  await expect.poll(() => sent).toEqual([{ revision: 1, withFiles: true }]);
+  await page.context().close();
+});

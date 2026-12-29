@@ -43,7 +43,7 @@ function DecidedRow({ entry, marked }: { entry: ToApproveDecided; marked: boolea
       </p>
       <div className="max-h-40 overflow-y-auto overscroll-contain">
         {entry.editedText !== null && <p className="text-muted-foreground">{answer ? 'Overdeck wrote' : `${writerOf(entry)} wrote`}</p>}
-        <p className={text}>{entry.text}</p>
+        <p className={text}>{entry.text.trim() === '' ? '(no text)' : entry.text}</p>
         {entry.editedText !== null && <><p className="mt-1.5 text-muted-foreground">Your edit</p><p className={text}>{entry.editedText}</p></>}
       </div>
       {entry.reason !== null && <p className="break-words text-muted-foreground">{entry.status === 'declined' ? 'You answered: ' : ''}{entry.reason}</p>}

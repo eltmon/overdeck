@@ -6,36 +6,64 @@
  */
 import type { FlywheelDerivedStatus, FlywheelFreshness } from '@overdeck/contracts';
 import { needsYouTick, shippedCardCount } from '@overdeck/contracts';
+import { useState } from 'react';
 
 import type { AgentQuestionFeed } from '../../lib/agentQuestions';
 import { formatAge } from '../../lib/flywheelApi';
-import { FlywheelHealthStrip } from './FlywheelHealthStrip';
+import { Tooltip, TooltipBody, TooltipProvider } from '../shared/Tooltip';
+import { clockTime, FlywheelHealthStrip } from './FlywheelHealthStrip';
 import { FlywheelLaneBoard } from './FlywheelLaneBoard';
 import { FlywheelNeedsYouCards, type NeedsYouJump } from './FlywheelNeedsYouCards';
 import type { NeedsYouCard } from '../../lib/flywheelNeedsYou';
 import { FlywheelShippedToday } from './FlywheelShippedToday';
-import { EmptyState, StatusBadge, type Tone } from './primitives';
-
-const FRESHNESS_TONE: Record<FlywheelFreshness, Tone> = {
-  // A tick in the last minute: the machine is working.
-  live: 'info',
-  // Between ticks (≤ 20 min) is normal breathing — nothing to do.
-  breathing: 'neutral',
-  // Past the loop's 20-minute sweep contract: something is wrong.
-  stalled: 'destructive',
-};
+import { EmptyState, StatusBadge } from './primitives';
 
 export function freshnessLabel(freshness: FlywheelFreshness, at: string, nowMs: number): string {
-  if (freshness === 'live') return 'live';
-  if (freshness === 'breathing') return `last tick ${formatAge(at, nowMs)}`;
-  return `stalled — last tick ${formatAge(at, nowMs)}`;
+  const lastTick = `last tick ${formatAge(at, nowMs)}`;
+  // Past the loop's 20-minute sweep contract: the words say something is wrong.
+  return freshness === 'stalled' ? `stalled — ${lastTick}` : lastTick;
 }
 
+/**
+ * The age of the last tick: quiet text while the loop runs normally, a red
+ * badge once it stalled (PAN-7926). Hover, focus or a tap explains the terms.
+ */
 export function FreshnessBadge({ freshness, at, nowMs }: { freshness: FlywheelFreshness; at: string; nowMs: number }) {
+  const [open, setOpen] = useState(false);
+  const label = freshnessLabel(freshness, at, nowMs);
   return (
-    <StatusBadge tone={FRESHNESS_TONE[freshness]} testId="flywheel-freshness">
-      {freshnessLabel(freshness, at, nowMs)}
-    </StatusBadge>
+    <TooltipProvider delayDuration={300}>
+      <Tooltip
+        side="bottom"
+        open={open}
+        onOpenChange={setOpen}
+        content={(
+          <TooltipBody
+            title={`Last tick at ${clockTime(at)}`}
+            body="The loop ends each round of work with a tick."
+            options={[
+              ['Last tick', 'when the last round ended. Up to 20 minutes between ticks is normal.'],
+              ['Live', 'the last tick is at most 1 minute old.'],
+              ['Stalled', 'no tick for more than 20 minutes. The loop is stuck, or one step takes very long. Look at its conversation.'],
+            ]}
+          />
+        )}
+      >
+        <button
+          type="button"
+          data-testid="flywheel-freshness"
+          data-freshness={freshness}
+          // The pseudo-element widens the tap area without moving the layout.
+          className="relative inline-flex cursor-help items-center after:absolute after:-inset-2 focus:outline-none focus-visible:ring-1 focus-visible:ring-primary"
+          // A tap opens it: without preventDefault, Radix closes on click.
+          onClick={(event) => { event.preventDefault(); setOpen(true); }}
+        >
+          {freshness === 'stalled'
+            ? <StatusBadge tone="destructive">{label}</StatusBadge>
+            : <span className="text-[11px] text-muted-foreground">{label}</span>}
+        </button>
+      </Tooltip>
+    </TooltipProvider>
   );
 }
 
@@ -118,8 +146,10 @@ export function FlywheelStatusPane({ status, unreachable, nowMs, onNavigateIssue
             <span className="text-foreground" data-testid="flywheel-last-tick">
               tick {tick.tick} · {tick.phase} · {tick.pick ? <span className="font-mono">{tick.pick}</span> : 'no pick'}
             </span>
-            <span className="text-xs text-muted-foreground" title={tick.at}>{formatAge(tick.at, nowMs)}</span>
-            {status.freshness && status.run === 'running' && <FreshnessBadge freshness={status.freshness} at={tick.at} nowMs={nowMs} />}
+            {/* The freshness carries the age; without it the bare age does. */}
+            {status.freshness && status.run === 'running'
+              ? <FreshnessBadge freshness={status.freshness} at={tick.at} nowMs={nowMs} />
+              : <span className="text-xs text-muted-foreground" title={tick.at}>{formatAge(tick.at, nowMs)}</span>}
           </div>
         </section>
       )}

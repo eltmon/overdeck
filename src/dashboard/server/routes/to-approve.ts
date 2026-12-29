@@ -3,23 +3,42 @@
  * (`services/approval-gate.ts` holds the rules).
  *
  * - `GET /api/to-approve`: what waits, and the last entries that ended.
+ * - `GET /api/to-approve/:id/files/:n`: one file of a message that waits (PAN-7891). A picture may be shown; anything
+ *   else is a download, whatever the service says of it, because somebody else sent it.
  * - `POST /api/to-approve/:id/approve` and `/decline`: the decision on the revision the owner read.
  * - `POST /api/to-approve/notice-seen`: the one-time notice was read.
  *
- * All four take the scope `approve`, the GET too, and the service refuses every credential that is not
+ * All five take the scope `approve`, the GETs too, and the service refuses every credential that is not
  * a person's own: an agent token that holds `approve`, the internal token, a linked machine, a
  * connector and a team member.
  */
 import { Effect, Layer } from 'effect';
 import { HttpRouter, HttpServerRequest, HttpServerResponse } from 'effect/unstable/http';
 
+import { contentDisposition } from '../../../lib/http/download-headers.js';
+import { toWellFormedText } from '../../../lib/well-formed-text.js';
 import { jsonResponse } from '../http-helpers.js';
-import { approvalGate, type ApprovalGate, type GateResult } from '../services/approval-gate.js';
+import { approvalGate, type ApprovalGate, type GateFile, type GateResult } from '../services/approval-gate.js';
 import { type DashboardCredential, rejectUnauthorizedDashboardRequest, rejectUnsafeDashboardMutationRequest, resolveRequestCredential } from './dashboard-auth.js';
 import { httpHandler } from './http-handler.js';
 
 const noStore = (response: HttpServerResponse.HttpServerResponse) => HttpServerResponse.setHeader(response, 'Cache-Control', 'no-store');
 const answered = (result: GateResult) => noStore(jsonResponse(result.body, { status: result.status }));
+
+const PICTURES: ReadonlySet<string> = new Set(['image/png', 'image/jpeg', 'image/gif', 'image/webp']);
+
+function fileResponse({ file: { name, type, bytes } }: GateFile): HttpServerResponse.HttpServerResponse {
+  const isPicture = PICTURES.has(type);
+  return HttpServerResponse.uint8Array(new Uint8Array(bytes), {
+    contentType: isPicture ? type : 'application/octet-stream',
+    headers: {
+      'Cache-Control': 'no-store',
+      'Content-Disposition': contentDisposition(isPicture ? 'inline' : 'attachment', toWellFormedText(name)),
+      'Content-Security-Policy': 'sandbox',
+      'X-Content-Type-Options': 'nosniff',
+    },
+  });
+}
 
 function jsonObject(text: string): Record<string, unknown> {
   try {
@@ -41,7 +60,7 @@ const write = (run: Write) => httpHandler(Effect.gen(function* () {
   return answered(yield* Effect.promise(async () => run(resolveRequestCredential(request), id, body)));
 }));
 
-export function makeToApproveRouteLayer(gate: Pick<ApprovalGate, 'list' | 'approve' | 'decline' | 'noticeSeen'>) {
+export function makeToApproveRouteLayer(gate: Pick<ApprovalGate, 'list' | 'file' | 'approve' | 'decline' | 'noticeSeen'>) {
   return Layer.mergeAll(
     HttpRouter.add(
       'GET',
@@ -51,6 +70,18 @@ export function makeToApproveRouteLayer(gate: Pick<ApprovalGate, 'list' | 'appro
         const authError = rejectUnauthorizedDashboardRequest(request);
         if (authError) return noStore(authError);
         return answered(yield* Effect.promise(() => gate.list(resolveRequestCredential(request))));
+      })),
+    ),
+    HttpRouter.add(
+      'GET',
+      '/api/to-approve/:id/files/:n',
+      httpHandler(Effect.gen(function* () {
+        const request = yield* HttpServerRequest.HttpServerRequest;
+        const authError = rejectUnauthorizedDashboardRequest(request);
+        if (authError) return noStore(authError);
+        const { id = '', n = '' } = yield* HttpRouter.params;
+        const result = yield* Effect.promise(() => gate.file(resolveRequestCredential(request), id, /^\d{1,3}$/.test(n) ? Number(n) : 0));
+        return 'file' in result ? fileResponse(result) : answered(result);
       })),
     ),
     HttpRouter.add('POST', '/api/to-approve/notice-seen', write((credential) => gate.noticeSeen(credential))),

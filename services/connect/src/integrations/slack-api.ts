@@ -18,7 +18,10 @@ import type { SlackConfig } from '../env.ts';
 
 export const SLACK_AUTHORIZE_URL = 'https://slack.com/oauth/v2/authorize';
 export const SLACK_API_BASE = 'https://slack.com/api/';
-/** D-13: asked for once, because adding a scope later makes every workspace reinstall. */
+/**
+ * D-13: a workspace gets a scope that is added later only when Slack is installed in it again. `files:read` came
+ * with PAN-7891: until then the machine passes on the text and says in the thread what to press.
+ */
 export const SLACK_BOT_SCOPES = [
   'app_mentions:read',
   'channels:history',
@@ -30,6 +33,7 @@ export const SLACK_BOT_SCOPES = [
   'users:read',
   'channels:read',
   'groups:read',
+  'files:read',
 ] as const;
 export const SLACK_BOT_EVENTS = ['app_mention', 'message.im', 'message.channels', 'message.groups', 'message.mpim', 'app_uninstalled', 'tokens_revoked'] as const;
 /** Every Slack request is aborted after this long. */

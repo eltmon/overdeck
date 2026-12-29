@@ -38,6 +38,7 @@ import {
 import type { MachineKeyPair } from '../../../lib/anywhere/machine-key.js';
 import { openSealed } from '../../../lib/anywhere/sealed-box.js';
 import { type ApprovalGate, type GateDoor, isPassed } from './approval-gate.js';
+import { chatFileKey, chatFileRefs } from './chat-files.js';
 import type { HandlerDoor, IntegrationHandler, IntegrationHandlerContext, IntegrationHandlerOutcome, IntegrationHandlerRegistry } from './integration-handlers.js';
 import type { IntegrationInstalls } from './integration-installs.js';
 import type { IntegrationLedgerStore, IntakeRejectionCode, RecordedRequest } from './integration-ledger.js';
@@ -141,6 +142,7 @@ function refusesFinally(decision: Decision): boolean {
 
 /** The door of one provider at the approval gate. It reads the install freshly, because the list may have changed while the message waited. */
 export function intakeDoor(provider: DelegationProvider, door: HandlerDoor, deps: Pick<IntakeDeps, 'installs' | 'tokens' | 'now'>): GateDoor<DelegationCommand> {
+  const { loadFile } = door;
   const contextOf = async ({ installationId }: DelegationCommand): Promise<IntegrationHandlerContext> => {
     const install = await deps.installs.get(provider, installationId);
     if (install === null) throw new Error('the service is not connected any more');
@@ -159,6 +161,7 @@ export function intakeDoor(provider: DelegationProvider, door: HandlerDoor, deps
       return asOutsideRequest(`a request from ${provider}`, () => door.approved(command, as, passed, context));
     },
     ...(door.postAnswer === undefined ? {} : { postAnswer: async (command: DelegationCommand, text: string) => door.postAnswer?.(command, text, await contextOf(command)) }),
+    ...(loadFile === undefined ? {} : { files: { key: ({ installationId, event }: DelegationCommand) => chatFileKey(provider, installationId, event.id), refs: chatFileRefs, load: loadFile } }),
   };
 }
 

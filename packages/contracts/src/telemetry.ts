@@ -590,6 +590,7 @@ const TELEMETRY_CLIENT_ROUTES = [
   "/api/to-approve",
   "/api/to-approve/:id/approve",
   "/api/to-approve/:id/decline",
+  "/api/to-approve/:id/files/:n",
   "/api/to-approve/notice-seen",
   "/api/ui/open",
   "/api/usage-limit-hold",

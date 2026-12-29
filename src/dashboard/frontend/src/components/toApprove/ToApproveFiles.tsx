@@ -1,0 +1,108 @@
+/**
+ * The files of an entry of "To approve" (PAN-7891): a picture as a picture, the start of a text file, and
+ * the rest by name, kind and size. The owner approves the bytes that are shown here.
+ *
+ * Somebody else sent them, so text is React text and never HTML, and nothing is opened in the page. A file
+ * comes through `fetch`, because an `<img>` with the route's address does not pass the phone's secure channel.
+ */
+import { useEffect, useState } from 'react';
+
+import { fetchToApproveFile, type ToApproveEntry } from '../../lib/toApprove';
+import { formatSize } from '../explorer/viewers/shared/formatSize';
+import { RowButton } from '../home/sheet/RowButton';
+import { shareDownload } from '../mobile/browser/MobileBrowserDownloads';
+import { usePhoneCapabilities } from '../mobile/phoneCapabilities';
+
+type KeptFile = Extract<ToApproveEntry['attachments'], { state: 'ready' }>['kept'][number];
+
+const TEXT_SHOWN = 2_000;
+const UNKNOWN_TYPE = 'application/octet-stream';
+
+/** Overdeck keeps only pictures, PDF files and text. */
+function kindOf({ name, type }: KeptFile): 'picture' | 'text' | 'other' {
+  if (type.startsWith('image/')) return 'picture';
+  return name.toLowerCase().endsWith('.pdf') ? 'other' : 'text';
+}
+
+type Preview = { readonly url: string } | { readonly text: string } | 'failed';
+
+function FileRow({ entryId, file }: { entryId: string; file: KeptFile }) {
+  const { n, name, type, size } = file;
+  const kind = kindOf(file);
+  const capabilities = usePhoneCapabilities();
+  const [preview, setPreview] = useState<Preview | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [problem, setProblem] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (kind === 'other') return;
+    const controller = new AbortController();
+    let url: string | null = null;
+    void fetchToApproveFile(entryId, n, type, controller.signal)
+      .then(async (blob): Promise<Preview> => {
+        if (kind === 'text') return { text: await blob.text() };
+        if (!controller.signal.aborted) url = URL.createObjectURL(blob);
+        return { url: url ?? '' };
+      })
+      .catch((): Preview => 'failed')
+      .then((loaded) => {
+        if (!controller.signal.aborted) setPreview(loaded);
+      });
+    return () => {
+      controller.abort();
+      if (url !== null) URL.revokeObjectURL(url);
+    };
+  }, [entryId, n, type, kind]);
+
+  // A promise chain, not try/throw: the React Compiler skips components with either.
+  const download = () => {
+    setBusy(true);
+    setProblem(null);
+    void fetchToApproveFile(entryId, n, type)
+      .then((blob) => shareDownload(capabilities, name, blob))
+      .catch((cause: unknown) => {
+        // Closing the share sheet without choosing is not an error.
+        if (!(cause instanceof DOMException && cause.name === 'AbortError')) setProblem('The file could not be downloaded.');
+      })
+      .then(() => setBusy(false));
+  };
+
+  return (
+    <li data-testid="to-approve-file" className="space-y-1.5 rounded-md border border-border px-2 py-1.5">
+      <div className="flex items-center gap-2">
+        <p className="min-w-0 flex-1 break-words text-xs text-foreground">
+          {name} <span className="text-muted-foreground">{type === UNKNOWN_TYPE ? '' : `${type}, `}{formatSize(size)}</span>
+        </p>
+        <RowButton disabled={busy} onClick={download}>Download</RowButton>
+      </div>
+      {kind !== 'other' && preview === null && <p className="text-xs text-muted-foreground">Loading…</p>}
+      {preview === 'failed' && <p className="text-xs text-muted-foreground">The file could not be shown.</p>}
+      {preview !== null && preview !== 'failed' && ('url' in preview
+        ? <img src={preview.url} alt={name} className="max-h-64 max-w-full rounded-sm border border-border object-contain" />
+        : <>
+            <p className="max-h-40 overflow-y-auto overscroll-contain whitespace-pre-wrap break-words text-xs text-foreground">{preview.text.slice(0, TEXT_SHOWN)}</p>
+            {preview.text.length > TEXT_SHOWN && <p className="text-xs text-muted-foreground">These are the first 2,000 characters. Download the file to read all of it.</p>}
+          </>)}
+      {problem !== null && <p role="alert" className="text-xs text-destructive">{problem}</p>}
+    </li>
+  );
+}
+
+export function ToApproveFiles({ entry: { id, files, attachments } }: { entry: ToApproveEntry }) {
+  if (files === 0) return null;
+  if (attachments === undefined) {
+    return <p className="text-xs text-muted-foreground">{files} {files === 1 ? 'file' : 'files'}, which Overdeck does not get.</p>;
+  }
+  if (attachments.state === 'loading') return <p role="status" className="text-xs text-muted-foreground">Loading files…</p>;
+  const { kept, left } = attachments;
+  return (
+    <div className="space-y-1.5">
+      {kept.length > 0 && <ul aria-label="Files that go along" className="space-y-1.5">{kept.map((file) => <FileRow key={file.n} entryId={id} file={file} />)}</ul>}
+      {left.length > 0 && (
+        <ul aria-label="Files that are not passed on" className="space-y-0.5 text-xs text-muted-foreground">
+          {left.map(({ name, why }, index) => <li key={index} className="break-words">Not passed on: <span className="text-foreground">{name}</span> ({why})</li>)}
+        </ul>
+      )}
+    </div>
+  );
+}

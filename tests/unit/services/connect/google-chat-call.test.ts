@@ -1,5 +1,6 @@
 /** PAN-7717 WI-2: the strict decoding of an `integration-chat` call. */
 import { describe, expect, it } from 'vitest';
+import { CHAT_FILE_LIMITS } from '../../../../packages/contracts/src/chat-files.ts';
 import { INTEGRATION_CHAT_LIMITS as LIMITS } from '../../../../packages/contracts/src/connect.ts';
 import { chatCallOf } from '../../../../services/connect/src/integrations/google-chat-call.ts';
 import { decodeMachineFrame } from '../../../../services/connect/src/protocol.ts';
@@ -10,10 +11,11 @@ const TEXT = { kind: 'text', text: 'Done.' };
 const card = (over: Json = {}): Json => ({ title: 'Deploy?', text: 'Two files changed.', buttons: [{ label: 'Yes', value: 'q1:yes' }], input: null, ...over });
 const post = (over: Json = {}): Json => ({ op: 'post', postId: 'p_1-a', space: 'AAAA', thread: 't_1', viewer: '1001', message: TEXT, ...over });
 const postCard = (over: Json = {}): Json => post({ message: { kind: 'card', card: card(over) } });
+const file = (over: Json = {}): Json => ({ op: 'file', space: 'AAAA', ticket: 'k1.aB+/.cD==', offset: 0, ...over });
 const button = (over: Json): Json => ({ buttons: [{ label: 'Yes', value: 'v', ...over }] });
 
 describe('chatCallOf (PAN-7717 WI-2)', () => {
-  it('returns each of the five calls with its known keys only', () => {
+  it('returns each of the six calls with its known keys only', () => {
     const calls: Json[] = [
       post(),
       post({ thread: null, viewer: null }),
@@ -24,6 +26,8 @@ describe('chatCallOf (PAN-7717 WI-2)', () => {
       { op: 'people', space: 'AAAA', page: null },
       { op: 'spaces' },
       { op: 'direct', person: '1001' },
+      file(),
+      file({ offset: CHAT_FILE_LIMITS.fileBytes - CHAT_FILE_LIMITS.pieceBytes, ticket: 't'.repeat(CHAT_FILE_LIMITS.refChars) }),
     ];
     for (const call of calls) expect(chatCallOf({ ...call, requestId: 'raw', updateMask: '*' }), JSON.stringify(call)).toEqual(call);
     const noisy = post({ message: { kind: 'card', extra: 1, card: { ...card({ input: { label: 'Why?', extra: 1 } }), extra: 1, buttons: [{ label: 'Yes', value: 'v', url: 'https://x.test' }] } } });
@@ -69,6 +73,14 @@ describe('chatCallOf (PAN-7717 WI-2)', () => {
     ['no cursor field', { op: 'people', space: 'AAAA' }],
     ['a person that is not digits', { op: 'direct', person: '1/2' }],
     ['a person over 64', { op: 'direct', person: '1'.repeat(65) }],
+    ['a slash in the space of a file', file({ space: 'a/b' })],
+    ['no ticket', file({ ticket: undefined })],
+    ['a ticket with a space', file({ ticket: 'a b' })],
+    ['a ticket over the limit', file({ ticket: 't'.repeat(CHAT_FILE_LIMITS.refChars + 1) })],
+    ['an offset inside a piece', file({ offset: 1 })],
+    ['an offset below 0', file({ offset: -CHAT_FILE_LIMITS.pieceBytes })],
+    ['an offset at the size limit', file({ offset: CHAT_FILE_LIMITS.fileBytes })],
+    ['an offset that is a text', file({ offset: '0' })],
     ['an unknown message kind', post({ message: { kind: 'html', text: 'x' } })],
     ['a text that is only control characters', post({ message: { kind: 'text', text: '\u001b\n ' } })],
     ['a text over the limit', post({ message: { kind: 'text', text: 'x'.repeat(LIMITS.textChars + 1) } })],

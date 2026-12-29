@@ -72,7 +72,8 @@ describe("recorded Google Chat requests", () => {
       message: [
         ...person,
         ...[...place, "message.name", "message.thread.name", "message.threadReply", "message.sender.name", "message.sender.type", "message.argumentText",
-          "message.quotedMessageMetadata.name", "message.quotedMessageMetadata.quotedMessageSnapshot.text"].map((path) => `messagePayload.${path}`),
+          "message.quotedMessageMetadata.name", "message.quotedMessageMetadata.quotedMessageSnapshot.text",
+          ...["contentName", "contentType", "source", "attachmentDataRef.resourceName"].map((key) => `message.attachment[].${key}`)].map((path) => `messagePayload.${path}`),
       ].map((path) => `chat.${path}`),
       click: [
         "commonEventObject.parameters.overdeckValue", "commonEventObject.parameters.overdeckInstall", "commonEventObject.formInputs.overdeckInput.stringInputs.value[]",
@@ -84,10 +85,12 @@ describe("recorded Google Chat requests", () => {
       const extra = paths(JSON.parse(forwarded)).filter((path) => !(EVENTS[name].source === "action" ? allowed.click : allowed.message).includes(path))
       expect(extra, name).toEqual([])
       for (const word of ["email", "avatarUrl", "timeZone", "membershipCount"]) expect(forwarded, name).not.toContain(word)
-      // Of the files only their number goes on (PAN-7880): one empty object for each.
-      for (const word of ["attachments/", "contentName", "contentType", "Uri", "DataRef"]) expect(forwarded, name).not.toContain(word)
+      // Of a file its name, its kind and what loads it go on (PAN-7891 D-5), and no link.
+      for (const word of ["attachments/", "Uri", "messageMetadata"]) expect(forwarded, name).not.toContain(word)
       const { attachment = [] } = (JSON.parse(forwarded) as { chat: { messagePayload?: { message: { attachment?: unknown[] } } } }).chat.messagePayload?.message ?? {}
-      expect(attachment, name).toEqual(name === "mention-with-picture" ? [{}] : [])
+      expect(attachment, name).toEqual(name === "mention-with-picture"
+        ? [{ contentName: "file.bin", contentType: "image/png", source: "UPLOADED_CONTENT", attachmentDataRef: { resourceName: "media-resource-name" } }]
+        : [])
     }
   })
 

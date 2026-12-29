@@ -66,8 +66,8 @@ export interface ChatMessage {
 }
 
 /**
- * Google as it documents its token endpoint and the four Chat calls: a repeated `requestId` returns the
- * message that is there. Any other address throws and is kept in `unexpected`, which a test expects empty.
+ * Google as it documents its token endpoint, the four Chat calls and the download of a file, which
+ * obeys `Range`: a repeated `requestId` returns the message that is there. Any other address throws and is kept in `unexpected`, which a test expects empty.
  */
 export function googleChatApi() {
   const messages = new Map<string, ChatMessage>();
@@ -75,19 +75,22 @@ export function googleChatApi() {
   const unexpected: string[] = [];
   /** Answers instead of Google when it returns a response. */
   const intercept: { answer: ((method: string, path: string, url: URL) => Response | null | Promise<Response | null>) | null } = { answer: null };
+  /** What every media name holds; without it there is no such file. */
+  const media: { file: Uint8Array | null } = { file: null };
   const fetch = (async (input: string, init: RequestInit = {}) => {
     const url = new URL(input);
     const method = init.method ?? 'GET';
     const path = url.host === 'chat.googleapis.com' ? url.pathname.slice('/v1/'.length) : url.host;
     requests.push(`${method} ${path}`);
     if (input === 'https://oauth2.googleapis.com/token') return Response.json({ access_token: CHAT_TOKEN, expires_in: 3600 });
-    const chat = /^(?:spaces\/([\w-]+)\/(messages|members)(?:\/(client-[0-9a-f]{32}))?|spaces:findDirectMessage)$/.exec(path);
+    const chat = /^(?:spaces\/([\w-]+)\/(messages|members)(?:\/(client-[0-9a-f]{32}))?|spaces:findDirectMessage|media\/.+)$/.exec(path);
     if (chat === null || new Headers(init.headers).get('authorization') !== `Bearer ${CHAT_TOKEN}`) {
       unexpected.push(`${method} ${input}`);
       throw new Error(`unexpected request to ${input}`);
     }
     const intercepted = await intercept.answer?.(method, path, url);
     if (intercepted) return intercepted;
+    if (path.startsWith('media/')) return mediaAnswer(media.file, new Headers(init.headers).get('range'));
     const [, space = '', kind, id] = chat;
     const body = init.body === undefined ? {} : (JSON.parse(String(init.body)) as Json);
     if (kind === undefined) return Response.json({ name: `spaces/DM-${url.searchParams.get('name')?.slice('users/'.length)}` });
@@ -103,7 +106,15 @@ export function googleChatApi() {
     messages.set(requestId, message);
     return Response.json({ name: `spaces/${space}/messages/x.y`, thread: message.body['thread'] ?? { name: `spaces/${space}/threads/new` } });
   }) as unknown as typeof globalThis.fetch;
-  return { fetch, requests, unexpected, intercept, messages: (): ChatMessage[] => [...messages.values()] };
+  return { fetch, requests, unexpected, intercept, media, messages: (): ChatMessage[] => [...messages.values()] };
+}
+
+function mediaAnswer(file: Uint8Array | null, range: string | null): Response {
+  const asked = /^bytes=(\d+)-(\d+)$/.exec(range ?? '');
+  if (file === null || asked === null) return Response.json({ error: { code: 404 } }, { status: 404 });
+  const from = Number(asked[1]);
+  const piece = file.slice(from, Number(asked[2]) + 1);
+  return new Response(piece, { status: 206, headers: { 'Content-Range': `bytes ${from}-${from + piece.length - 1}/${file.length}` } });
 }
 
 export interface ObjectCall {

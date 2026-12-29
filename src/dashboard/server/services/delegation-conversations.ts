@@ -74,6 +74,9 @@ export async function defaultCreateConversation(body: {
   readonly message: string;
   readonly projectKey: string;
   readonly issueId?: string;
+  /** The draft folder that holds the attachments, and their paths in it (PAN-7891). */
+  readonly draftId?: string;
+  readonly attachments?: readonly string[];
 }): Promise<DoorAnswer> {
   const [{ handleConversationCreate }, { decodeDoorResponse }, { generateAiTitle }, { conversationReadDependencies }] = await Promise.all([
     import('../../../lib/overdeck/conversation-runtime.js'),
@@ -83,7 +86,12 @@ export async function defaultCreateConversation(body: {
   ]);
   return decodeDoorResponse(
     await handleConversationCreate(
-      { message: body.message, projectKey: body.projectKey, ...(body.issueId === undefined ? {} : { issueId: body.issueId }) },
+      {
+        message: body.message,
+        projectKey: body.projectKey,
+        ...(body.issueId === undefined ? {} : { issueId: body.issueId }),
+        ...(body.draftId === undefined ? {} : { draftId: body.draftId, attachments: body.attachments }),
+      },
       { generateAiTitle: (name, message) => generateAiTitle(name, message, conversationReadDependencies) },
     ),
   );

@@ -46,6 +46,16 @@ describe('readGoogleChatRequest', () => {
     expect(read(text)).toEqual(request);
   });
 
+  it.each<[string, ChatRequest]>([
+    ['', { kind: 'unresolved' }],
+    ['Thanks!', { kind: 'unresolved' }],
+    ['fix PAN-123', { kind: 'issue', issueId: 'PAN-123' }],
+  ])('with a file that can be loaded, %j asks for something (PAN-7891)', (text, request) => {
+    const lookups = { projects: PROJECTS, projectOf: claims, missingHome, github, withFile: true };
+    expect(readGoogleChatRequest(text, { ...lookups, defaultProject: null })).toEqual(request);
+    if (request.kind === 'unresolved') expect(readGoogleChatRequest(text, { ...lookups, defaultProject: 'myn' })).toEqual({ kind: 'project', projectKey: 'myn', fromPlace: true });
+  });
+
   it('two issue links are several issues', () => {
     expect(read(`${PAN_LINK} and https://github.com/eltmon/overdeck/issues/124`)).toEqual({ kind: 'several_issues' });
     expect(read(`${PAN_LINK} ${PAN_LINK}`)).toEqual({ kind: 'issue', issueId: 'PAN-123' });

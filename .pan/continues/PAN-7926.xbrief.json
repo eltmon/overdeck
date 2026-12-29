@@ -1,0 +1,39 @@
+{
+  "version": "1",
+  "issueId": "PAN-7926",
+  "created": "2026-12-29T06:53:51.492Z",
+  "updated": "2026-12-29T06:57:16.537Z",
+  "gitState": {},
+  "decisions": [],
+  "hazards": [],
+  "resumePoint": null,
+  "sessionHistory": [],
+  "items": {
+    "quiet-freshness": {
+      "status": "completed",
+      "claimedBy": "agent-pan-7926",
+      "claimedAt": "2026-12-29T06:53:51.492Z",
+      "doneAt": "2026-12-29T06:57:16.536Z"
+    },
+    "quiet-freshness.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-29T06:57:16.536Z"
+    },
+    "quiet-freshness.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-29T06:57:16.536Z"
+    },
+    "quiet-freshness.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-29T06:57:16.536Z"
+    },
+    "quiet-freshness.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-29T06:57:16.536Z"
+    },
+    "quiet-freshness.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-29T06:57:16.536Z"
+    }
+  }
+}

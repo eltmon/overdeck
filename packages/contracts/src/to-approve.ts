@@ -45,6 +45,17 @@ export interface ToApproveThread {
   readonly more: boolean
 }
 
+/** The files of a message as the owner sees them (PAN-7891). They are loaded once, and the owner approves these bytes. */
+export type ToApproveAttachments =
+  | { readonly state: "loading" }
+  | {
+      readonly state: "ready"
+      /** `n` is the file's number in the message: `GET /api/to-approve/:id/files/:n`. */
+      readonly kept: readonly { readonly n: number; readonly name: string; readonly type: string; readonly size: number }[]
+      /** What is not passed on. `why` is the rest of a sentence, such as "it is in Google Drive". */
+      readonly left: readonly { readonly name: string; readonly why: string }[]
+    }
+
 export interface ToApproveEntry {
   readonly id: string
   readonly kind: ToApproveKind
@@ -58,8 +69,10 @@ export interface ToApproveEntry {
   readonly text: string
   readonly quoted: string | null
   readonly thread: ToApproveThread | null
-  /** Files of the message, which no service hands to Overdeck. */
+  /** How many files the message has. */
   readonly files: number
+  /** Absent when the service gives only the number, and from a machine that does not load files. */
+  readonly attachments?: ToApproveAttachments
   /** How often the same text came. 1 for a message that came once. */
   readonly repeats: number
   readonly arrivedAt: string

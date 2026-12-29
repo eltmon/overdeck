@@ -22,8 +22,8 @@ describe('FlywheelStatusPane (PAN-3964 FR-9)', () => {
   it('renders the last tick, its freshness, and no needs-you callout when null', () => {
     render(<FlywheelStatusPane status={flywheelStatus()} unreachable={false} nowMs={NOW} />);
     expect(screen.getByTestId('flywheel-last-tick')).toHaveTextContent('tick 3 · watch · PAN-3964');
-    expect(screen.getByTestId('flywheel-freshness')).toHaveTextContent('live');
-    expect(screen.getByTestId('flywheel-freshness')).toHaveAttribute('data-tone', 'info');
+    expect(screen.getByTestId('flywheel-freshness')).toHaveTextContent('last tick 20s ago');
+    expect(screen.getByTestId('flywheel-freshness').querySelector('[data-tone]')).toBeNull();
     expect(screen.queryByTestId('flywheel-needs-you')).toBeNull();
   });
 
@@ -492,15 +492,40 @@ describe('FlywheelStatusPane (PAN-3964 FR-9)', () => {
   });
 
   it.each([
-    ['live', '2026-09-23T09:59:40.000Z', 'live', 'info'],
-    ['breathing', '2026-09-23T09:50:00.000Z', 'last tick 10m ago', 'neutral'],
+    ['live', '2026-09-23T09:59:40.000Z', 'last tick 20s ago', null],
+    ['breathing', '2026-09-23T09:50:00.000Z', 'last tick 10m ago', null],
     ['stalled', '2026-09-23T09:00:00.000Z', 'stalled — last tick 60m ago', 'destructive'],
   ] as const)('freshness %s reads "%s"', (freshness, at, label, tone) => {
     expect(freshnessLabel(freshness, at, NOW)).toBe(label);
     const status = flywheelStatus({ freshness, lastTick: { ...flywheelStatus().lastTick!, at } });
     render(<FlywheelStatusPane status={status} unreachable={false} nowMs={NOW} />);
-    expect(screen.getByTestId('flywheel-freshness')).toHaveTextContent(label);
-    expect(screen.getByTestId('flywheel-freshness')).toHaveAttribute('data-tone', tone);
+    const freshnessEl = screen.getByTestId('flywheel-freshness');
+    expect(freshnessEl.textContent).toBe(label);
+    expect(freshnessEl).toHaveAttribute('data-freshness', freshness);
+    expect(freshnessEl.querySelector('[data-tone]')?.getAttribute('data-tone') ?? null).toBe(tone);
+  });
+
+  it('prints the age once while running', () => {
+    render(<FlywheelStatusPane status={flywheelStatus()} unreachable={false} nowMs={NOW} />);
+    const line = screen.getByTestId('flywheel-last-tick').parentElement!;
+    expect(line.textContent!.match(/20s ago/g)).toHaveLength(1);
+  });
+
+  it('keeps the bare age when paused', () => {
+    render(<FlywheelStatusPane status={flywheelStatus({ run: 'paused' })} unreachable={false} nowMs={NOW} />);
+    const line = screen.getByTestId('flywheel-last-tick').parentElement!;
+    expect(line.textContent!.match(/20s ago/g)).toHaveLength(1);
+    expect(line).not.toHaveTextContent('last tick');
+    expect(screen.queryByTestId('flywheel-freshness')).toBeNull();
+  });
+
+  it('the tooltip explains live, last tick and stalled', async () => {
+    render(<FlywheelStatusPane status={flywheelStatus()} unreachable={false} nowMs={NOW} />);
+    fireEvent.focus(screen.getByTestId('flywheel-freshness'));
+    const tooltip = await screen.findByRole('tooltip');
+    expect(tooltip).toHaveTextContent('Live — the last tick is at most 1 minute old.');
+    expect(tooltip).toHaveTextContent('Last tick — when the last round ended.');
+    expect(tooltip).toHaveTextContent('Stalled — no tick for more than 20 minutes.');
   });
 
   it('idle empty state points at the conversation pane toolbar, not a button below (PAN-4199 ac1, ac2)', () => {

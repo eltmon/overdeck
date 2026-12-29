@@ -26,8 +26,8 @@ export function decided(overrides: Partial<ToApproveDecided> = {}): ToApproveDec
 
 export const feedOf = (...entries: ToApproveEntry[]): ToApproveFeed => ({ entries, decided: [], othersCanWrite: true, noticeSeen: true });
 
-/** A machine that answers with `state.feed` and records every decision; `answer` may refuse one. */
-export function machine(feed: ToApproveFeed, answer: (path: string, body: Record<string, unknown>) => Response | undefined = () => undefined) {
+/** A machine that answers with `state.feed` and records every decision; `answer` may refuse one. `files` are the bytes by path. */
+export function machine(feed: ToApproveFeed, answer: (path: string, body: Record<string, unknown>) => Response | undefined = () => undefined, files: Record<string, string> = {}) {
   const state = { feed };
   const sent: Array<{ path: string; body: Record<string, unknown> }> = [];
   vi.stubGlobal('fetch', vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
@@ -35,6 +35,7 @@ export function machine(feed: ToApproveFeed, answer: (path: string, body: Record
     if (path === '/api/to-approve') return Response.json(state.feed);
     if (path.endsWith('/api/dashboard/session')) return Response.json({ csrfToken: 'csrf-1' });
     if (!path.startsWith('/api/to-approve/')) return Response.json({});
+    if (path.includes('/files/')) return path in files ? new Response(files[path]) : Response.json({ error: 'There is no such file.' }, { status: 404 });
     const body = JSON.parse(String(init?.body ?? '{}')) as Record<string, unknown>;
     sent.push({ path, body });
     const refused = answer(path, body);
