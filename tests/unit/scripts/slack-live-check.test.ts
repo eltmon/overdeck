@@ -156,6 +156,7 @@ describe('slack live check: replay', () => {
       rootTs: '1765800000.000100',
       eventId: 'msg:C1:1765800000.000100',
       text: '<@UBOT> thanks',
+      files: 0,
     });
     expect(result.output).toContain('"duplicate"');
     expect(result.output).not.toContain(TOKEN);
