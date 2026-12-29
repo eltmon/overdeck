@@ -131,13 +131,17 @@ describe('usage that stands only on a later line', () => {
     const last = { ...ADVISED_LAST, written1h: 700 };
     const lines = [line('req_1', first), line('req_1', last), line('req_2', first), line('req_2', last)];
     transcript(lines);
-    const { run, record, database, ledger, costOf } = await load();
+    const { run, record, rows, database, ledger, costOf, removeLateUsage } = await load();
     record(lines[0]!);
     const { calculateCost, getPricing } = await import('../../cost.js');
     record(lines[2]!, { cacheWrite1h: undefined, cost: calculateCost({ inputTokens: 10, outputTokens: 2, cacheReadTokens: 1000, cacheWriteTokens: 200 }, getPricing('anthropic', MODEL)!) });
     expect(await run()).toMatchObject({ lateUsage: 2, corrected: 1 });
     expect(database().cost).toBeCloseTo(costOf(lines[1]!, lines[3]!), 5);
     expect((await ledger()).unknown).toBe(0);
+    // The old entry never gets more 1-hour writes than writes, and the price of the later ones goes with them.
+    expect(rows().find((row) => row.request_id === 'req_2')).toMatchObject({ cache_write: 200, cache_write_1h: 200 });
+    await removeLateUsage({ write: true });
+    expect(database().cost).toBeCloseTo(costOf(lines[0]!, lines[2]!), 5);
   });
 
   it('adds nothing a second time: not in a second run, not for a fork, not for a subagent that repeats the reply', async () => {
@@ -249,5 +253,57 @@ describe('the way back', () => {
     const now = rows();
     expect(await run()).toMatchObject({ filesRead: 1, lateUsage: 0, advisorCalls: 0, addedUsd: 0 });
     expect(rows()).toEqual(now);
+  });
+
+  it('keeps the effort of the reply, for the late entry and for its opposite', async () => {
+    const lines = [line('req_1', FIRST), line('req_1', LAST)];
+    transcript(lines);
+    const { run, record, rows, removeLateUsage } = await load();
+    record(lines[0]!, { effort: 'high' });
+    await run();
+    await removeLateUsage({ write: true });
+    expect(rows().map((row) => row.effort)).toEqual(['high', 'high', 'high']);
+  });
+
+  it('also takes out what a correction recorded that was running when a person took it out', async () => {
+    const lines = [line('req_1', FIRST), line('req_1', LAST)];
+    transcript(lines);
+    const { db, run, record, database, removeLateUsage, lateUsageAdded } = await load();
+    record(lines[0]!);
+    const before = database();
+    // The person's command writes its note while the correction records its entry.
+    db.exec(`CREATE TRIGGER person AFTER INSERT ON cost_events WHEN NEW.request_id = 'req_1#late'
+      BEGIN INSERT INTO app_settings (key, value, updated_at) VALUES ('late_usage_removed', 'true', ''); END`);
+    expect((await run()).errors).toEqual([]);
+    expect(database().output).toBe(before.output);
+    expect(database().cost).toBeCloseTo(before.cost!, 6);
+    expect(lateUsageAdded()).toBeNull();
+    expect(await removeLateUsage({ write: false })).toEqual({ entries: 0, usd: 0 });
+  });
+});
+
+describe('after a stop', () => {
+  it('the next run says the whole sum on the Usage page', async () => {
+    const lines = [line('req_1', FIRST), line('req_1', LAST)];
+    transcript(lines);
+    const { db, run, record, lateUsageAdded } = await load();
+    record(lines[0]!);
+    db.exec("CREATE TRIGGER stop_here BEFORE INSERT ON app_settings WHEN NEW.key = 'late_usage' BEGIN SELECT RAISE(ABORT, 'stopped'); END");
+    const { addedUsd, errors } = await run();
+    expect(errors).toHaveLength(1);
+    expect(lateUsageAdded()).toBeNull();
+    db.exec('DROP TRIGGER stop_here');
+    expect(await run()).toMatchObject({ filesRead: 0, lateUsage: 0, errors: [] });
+    expect(lateUsageAdded()!.usd).toBeCloseTo(addedUsd, 6);
+  });
+
+  it('a line of the list that was cut off does not spoil the next one', async () => {
+    const lines = [line('req_1', FIRST), line('req_1', LAST)];
+    transcript(lines);
+    const { run, record, removeLateUsage } = await load();
+    record(lines[0]!);
+    writeFileSync(join(home, '.overdeck', 'costs', 'late-usage.jsonl'), '{"ids":["req_0#la');
+    await run();
+    expect(await removeLateUsage({ write: true })).toMatchObject({ entries: 1 });
   });
 });

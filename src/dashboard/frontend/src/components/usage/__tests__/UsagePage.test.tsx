@@ -84,4 +84,13 @@ describe('UsagePage', () => {
     offLens();
     uninstall();
   });
+
+  it('Refresh also asks again for the notices about past costs', async () => {
+    show('/usage?metric=cost');
+    await screen.findByTestId('usage-spend-view');
+    const asked = () => fetchMock.mock.calls.filter(([url]) => url === '/api/costs/summary').length;
+    await vi.waitFor(() => expect(asked()).toBe(1));
+    fireEvent.click(screen.getByTitle('Refresh usage'));
+    await vi.waitFor(() => expect(asked()).toBe(2));
+  });
 });

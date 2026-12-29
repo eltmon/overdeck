@@ -1,6 +1,8 @@
-import { cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, describe, expect, it } from 'vitest';
 
+import { useDisplayCurrencyStore } from '../../../../lib/displayCurrency';
+import { DoubleCountedNotice } from '../DoubleCountedNotice';
 import { LateUsageNotice } from '../LateUsageNotice';
 
 const ADDED = { usd: 12.5, from: '2026-11-02T12:00:00.000Z', to: '2026-12-01T12:00:00.000Z' };
@@ -25,6 +27,16 @@ describe('LateUsageNotice', () => {
     cleanup();
     render(<LateUsageNotice added={{ ...ADDED, to: ADDED.from }} />);
     expect(notice()!.textContent).toContain(`Costs of ${day(ADDED.from)} are higher`);
+  });
+
+  it('shows the sum in the currency of the page, as the notice about replies counted twice does', () => {
+    const { display } = useDisplayCurrencyStore.getState();
+    render(<><LateUsageNotice added={ADDED} /><DoubleCountedNotice corrected={ADDED} /></>);
+    act(() => useDisplayCurrencyStore.setState({ display: { ...display, currency: 'EUR', usdRate: 2 } }));
+    expect(notice()!.textContent).toMatch(/higher by [^:]*25[.,]00/);
+    expect(notice()!.textContent).toContain('€');
+    expect(screen.getByTestId('usage-double-counted-notice').textContent).toContain('€');
+    act(() => useDisplayCurrencyStore.setState({ display }));
   });
 
   it('stays away in this browser once it is closed, until more is added', () => {

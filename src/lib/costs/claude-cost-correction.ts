@@ -38,7 +38,7 @@ import { ADVISOR_SESSION_TYPE, extractCostEventsFromLine } from './claude-cost-l
 import { CACHE_TTL_ID_PREFIX } from './correction-ids.js';
 import { readCursorPrefixHash, verifiedTailOffset } from './cursor-prefix.js';
 import type { CostEvent } from './events.js';
-import { isLateUsageRemoved, lateUsageEvent, listLateUsage, noteLateUsage, type StoredUsage } from './late-usage.js';
+import { isLateUsageRemoved, lateUsageEvent, listLateUsage, settleLateUsage, type StoredUsage } from './late-usage.js';
 import { pricingModelId } from './read-pricing.js';
 import { recordOverdeckCostEvents, toOverdeckCostEvent } from './reconciler.js';
 import { loadAllFileReconcileStates, lookupFileReconcileState, recordFileReconcileState, resolveIncrementalOffset, type FileReconcileState } from './skip-cache.js';
@@ -86,10 +86,11 @@ interface StoredRow extends StoredUsage {
   source_file: string | null;
   account_key: string | null;
   context_tokens: number | null;
+  effort: StoredCostEvent['effort'];
 }
 
 const ROW_COLUMNS = `ts, issue_id, agent_id, session_id, session_type, provider, model, input, output, cache_read, cache_write, cost,
-  source_file, account_key, cache_write_1h, context_tokens`;
+  source_file, account_key, cache_write_1h, context_tokens, effort`;
 
 const sha16 = (text: string) => createHash('sha256').update(text).digest('hex').slice(0, 16);
 const errorText = (err: unknown) => (err instanceof Error ? err.message : String(err));
@@ -202,6 +203,15 @@ function attributed(event: CostEvent, row: StoredRow, sourceFile: string | null,
     agentId: row.agent_id,
     sessionId: row.session_id,
     sourceFile,
+  };
+}
+
+/** `request` with the counts of the stored row: a later line can have more cache writes, and those belong to its late entry. */
+function storedPart(request: CostEvent, row: StoredRow): CostEvent {
+  const cacheWrite = row.cache_write ?? 0;
+  return {
+    ...request, input: row.input ?? 0, output: row.output ?? 0, cacheRead: row.cache_read ?? 0, cacheWrite,
+    cacheWrite1h: Math.min(request.cacheWrite1h ?? 0, cacheWrite),
   };
 }
 
@@ -323,18 +333,21 @@ async function correctTranscript(file: Transcript, pacer: CostWritePacer, result
     like = row ?? like;
     if (!like) break;
     const sourceFile = row ? row.source_file : `reconciler:${file.path}`;
+    let stored: StoredUsage | undefined = row;
     if (!row) {
       missing.add(request.requestId!);
       added.push(attributed(request, like, sourceFile, like.session_type ?? 'unknown'));
     } else if (row.cache_write_1h === null && request.cacheWrite1h !== undefined) {
-      remembered.push({ request, row });
+      const known = storedPart(request, row);
+      remembered.push({ request: known, row });
+      stored = { ...row, cache_write_1h: known.cacheWrite1h ?? 0 };
     } else if (row.context_tokens === null && request.contextTokens !== undefined) {
       withoutContext.push(request);
     }
-    const more = row && !lateRemoved ? lateUsageEvent(request, row) : null;
+    const more = stored && !lateRemoved ? lateUsageEvent(request, stored) : null;
     if (more) {
       late.add(more.requestId!);
-      added.push({ ...attributed(more, row!, sourceFile, row!.session_type ?? 'unknown'), ts: new Date(row!.ts) });
+      added.push({ ...attributed(more, row!, sourceFile, row!.session_type ?? 'unknown'), ts: new Date(row!.ts), effort: row!.effort });
     }
     if (row && file.subagent && lateRemoved) continue;
     for (const call of advisor) {
@@ -352,7 +365,6 @@ async function correctTranscript(file: Transcript, pacer: CostWritePacer, result
   const lateEvents = events.filter((event) => late.has(event.requestId!));
   listLateUsage(lateEvents);
   await recordOverdeckCostEvents(events, { pacer });
-  noteLateUsage(lateEvents);
   result.corrected += await fillColumns(remembered, pacer);
   fillContext(withoutContext);
   recordFileReconcileState({
@@ -411,6 +423,11 @@ export async function correctClaudeCosts(opts: { maxMs: number; now?: () => numb
       }
     }
     result.filesRead++;
+  }
+  try {
+    await settleLateUsage();
+  } catch (err) {
+    result.errors.push({ path: 'late-usage.jsonl', error: errorText(err) }); // the next run does it
   }
   return result;
 }

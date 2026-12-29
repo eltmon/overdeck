@@ -9,7 +9,7 @@
  * What was added is listed in `late-usage.jsonl` beside the archive, before it is recorded. The way back adds opposite
  * entries for it: nothing is deleted or changed in either store, and the correction adds none of it again.
  */
-import { closeSync, existsSync, fsyncSync, openSync, writeSync } from 'node:fs';
+import { closeSync, existsSync, fsyncSync, openSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 
 import { calculateCost, getPricing, type AIProvider, type ModelPricing } from '../cost.js';
@@ -22,10 +22,13 @@ import { pricingModelId } from './read-pricing.js';
 import { recordOverdeckCostEvents } from './reconciler.js';
 import { streamCompleteLines } from './transcript-line-stream.js';
 
+/** Settings: the sum for the Usage page; whether a person took all of it out; whether entries were recorded since the sum was made. */
 const STATE_KEY = 'late_usage';
+const REMOVED_KEY = 'late_usage_removed';
+const UNSETTLED_KEY = 'late_usage_unsettled';
 const REMOVE_BATCH = 1000;
 
-interface LateUsageState { usd: number; from: string; to: string; removed?: true }
+interface LateUsageState { usd: number; from: string; to: string }
 
 /** The counts of the stored entry. */
 export interface StoredUsage {
@@ -57,35 +60,29 @@ export function lateUsageEvent(last: CostEvent, stored: StoredUsage): CostEvent 
   };
   const differences = Object.values(more);
   if (last.model !== stored.model || differences.some((count) => count < 0) || differences.every((count) => count === 0)) return null;
-  // While the duration of the stored cache writes is unknown, the 'cache-ttl' correction adds the 1-hour price of all of them.
-  const known1h = stored.cache_write_1h;
-  const last1h = known1h === null ? 0 : Math.max(last.cacheWrite1h ?? known1h, known1h);
+  const known1h = stored.cache_write_1h ?? 0;
+  const last1h = Math.max(last.cacheWrite1h ?? known1h, known1h);
   const pricing = stored.cost! > 0 ? getPricing(last.provider as AIProvider, pricingModelId(last.model)) : null;
   const { contextTokens: _context, warnings: _warnings, ...identity } = last;
   return {
     ...identity,
     ...more,
-    cost: pricing ? Math.round((priceOf(last, last1h, pricing) - priceOf(before, known1h ?? 0, pricing)) * 1e6) / 1e6 : 0,
+    cost: pricing ? Math.round((priceOf(last, last1h, pricing) - priceOf(before, known1h, pricing)) * 1e6) / 1e6 : 0,
     requestId: lateUsageId(last.requestId!),
-    cacheWrite1h: last1h - (known1h ?? 0),
+    cacheWrite1h: last1h - known1h,
     correction: 'late-usage',
   };
 }
 
 const listPath = () => join(dirname(costArchivePath()), 'late-usage.jsonl');
 
-function readState(): LateUsageState | null {
-  const saved = getSetting(STATE_KEY);
-  return saved === null ? null : JSON.parse(saved) as LateUsageState;
-}
-
 /** Whether a person took the late usage out again. */
-export const isLateUsageRemoved = (): boolean => readState()?.removed === true;
+export const isLateUsageRemoved = (): boolean => getSetting(REMOVED_KEY) === 'true';
 
 /** For the Usage page: what was added and for which days; null when there is nothing, or when it was taken out again. */
-export function lateUsageAdded(): { usd: number; from: string; to: string } | null {
-  const state = readState();
-  return state === null || state.removed ? null : { usd: state.usd, from: state.from, to: state.to };
+export function lateUsageAdded(): LateUsageState | null {
+  const saved = getSetting(STATE_KEY);
+  return saved === null || isLateUsageRemoved() ? null : JSON.parse(saved) as LateUsageState;
 }
 
 /** Before the events are recorded: a stop between the two leaves ids without an entry, which the way back passes over. */
@@ -93,28 +90,55 @@ export function listLateUsage(events: readonly StoredCostEvent[]): void {
   if (events.length === 0) return;
   const file = openSync(listPath(), 'a', 0o600);
   try {
-    writeSync(file, `${JSON.stringify({ ids: events.map((event) => event.requestId) })}\n`);
+    // Writes all of it or throws. A line of its own also after one that a stop or a full disk cut off.
+    writeFileSync(file, `\n${JSON.stringify({ ids: events.map((event) => event.requestId) })}\n`);
     fsyncSync(file);
   } finally {
     closeSync(file);
   }
+  setSetting(UNSETTLED_KEY, 'true');
 }
 
-/** After they are recorded: the sum and the days for the Usage page. */
-export function noteLateUsage(events: readonly StoredCostEvent[]): void {
-  if (events.length === 0) return;
-  const times = events.map((event) => event.ts.toISOString()).sort();
-  const before = readState();
-  setSetting(STATE_KEY, JSON.stringify({
-    usd: (before?.usd ?? 0) + events.reduce((sum, event) => sum + event.cost, 0),
-    from: [times[0]!, before?.from ?? times[0]!].sort()[0]!,
-    to: [times.at(-1)!, before?.to ?? times.at(-1)!].sort()[1]!,
-  } satisfies LateUsageState));
+async function listedIds(): Promise<Set<string>> {
+  const ids = new Set<string>();
+  if (!existsSync(listPath())) return ids;
+  await streamCompleteLines(listPath(), (line) => {
+    try {
+      for (const id of (JSON.parse(line) as { ids: string[] }).ids) ids.add(id);
+    } catch { /* empty, or cut off: its entries were not recorded */ }
+  });
+  return ids;
+}
+
+/**
+ * At the end of every run of the correction, also of one after a stop: the sum for the Usage page is made from the entries
+ * themselves. When a person took the usage out while the run was recording, what it still recorded is taken out here.
+ */
+export async function settleLateUsage(): Promise<void> {
+  if (getSetting(UNSETTLED_KEY) !== 'true') return;
+  if (isLateUsageRemoved()) {
+    await removeLateUsage({ write: true });
+  } else {
+    const rowOf = getOverdeckDatabase().prepare('SELECT ts, cost FROM cost_events WHERE request_id = ?');
+    let usd = 0;
+    let from = Infinity;
+    let to = -Infinity;
+    for (const id of await listedIds()) {
+      const row = rowOf.get(id) as { ts: number; cost: number | null } | undefined;
+      if (!row) continue;
+      usd += row.cost ?? 0;
+      from = Math.min(from, row.ts);
+      to = Math.max(to, row.ts);
+    }
+    if (to >= from) setSetting(STATE_KEY, JSON.stringify({ usd, from: new Date(from).toISOString(), to: new Date(to).toISOString() } satisfies LateUsageState));
+  }
+  setSetting(UNSETTLED_KEY, 'false');
 }
 
 interface ListedRow extends StoredUsage {
   ts: number; issue_id: string | null; agent_id: string | null; session_id: string | null; session_type: string | null;
   provider: string | null; source_file: string | null; account_key: string | null; request_id: string;
+  effort: StoredCostEvent['effort'];
 }
 
 /** The same entry with every number below zero. */
@@ -135,6 +159,7 @@ function opposite(row: ListedRow): StoredCostEvent {
     requestId: removedId(row.request_id),
     sourceFile: row.source_file,
     accountKey: row.account_key,
+    effort: row.effort,
     cacheWrite1h: -(row.cache_write_1h ?? 0),
     correction: 'late-usage',
   };
@@ -144,15 +169,9 @@ function opposite(row: ListedRow): StoredCostEvent {
 export async function removeLateUsage(opts: { write: boolean }): Promise<{ entries: number; usd: number }> {
   const result = { entries: 0, usd: 0 };
   if (!existsSync(listPath())) return result;
-  // First, so that a stop in the middle does not let anything be added again.
-  const state = readState();
-  if (opts.write) setSetting(STATE_KEY, JSON.stringify({ usd: 0, from: '', to: '', ...state, removed: true } satisfies LateUsageState));
-  const ids = new Set<string>();
-  await streamCompleteLines(listPath(), (line) => {
-    try {
-      for (const id of (JSON.parse(line) as { ids: string[] }).ids) ids.add(id);
-    } catch { /* cut off by a stop: its entries were not recorded */ }
-  });
+  // First, so that neither a stop in the middle nor a correction that runs now lets anything be added again.
+  if (opts.write) setSetting(REMOVED_KEY, 'true');
+  const ids = await listedIds();
   const db = getOverdeckDatabase();
   const rowOf = db.prepare('SELECT * FROM cost_events WHERE request_id = ?');
   const found = [...ids].filter((id) => rowOf.get(removedId(id)) === undefined)

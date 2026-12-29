@@ -19,7 +19,7 @@ import { providerName } from './format';
 import { LimitsView } from './limits/LimitsView';
 import { PricesDialog } from './spend/PricesDialog';
 import { SpendView } from './spend/SpendView';
-import { USAGE_SPEND_QUERY_KEY, useUsageSpend } from './useUsageSpend';
+import { COSTS_SUMMARY_QUERY_KEY, USAGE_SPEND_QUERY_KEY, useUsageSpend } from './useUsageSpend';
 import { useUsageUrlState } from './useUsageUrlState';
 import type { UsageMetric, UsagePeriod } from './usageTypes';
 
@@ -147,8 +147,12 @@ export function UsagePage() {
   });
 
   const refresh = () => {
-    if (isSpend) void queryClient.invalidateQueries({ queryKey: [USAGE_SPEND_QUERY_KEY] });
-    else requestPlanUsageRefresh();
+    if (isSpend) {
+      void queryClient.invalidateQueries({ queryKey: [USAGE_SPEND_QUERY_KEY] });
+      void queryClient.invalidateQueries({ queryKey: [COSTS_SUMMARY_QUERY_KEY] }); // the notices about past costs
+    } else {
+      requestPlanUsageRefresh();
+    }
   };
 
   return (
