@@ -42,7 +42,7 @@ function seedConversation(home: string): void {
     const row = (index: number, type: 'user' | 'assistant', text: string) => JSON.stringify({
       type, sessionId, cwd: home, uuid: `m${index}`, parentUuid: index === 0 ? null : `m${index - 1}`,
       timestamp: new Date(Date.now() - 60_000 * (2 - index)).toISOString(),
-      message: { ...(type === 'assistant' ? { id: `msg_m${index}`, model: 'claude-opus-5-5' } : {}), role: type, content: [{ type: 'text', text }] },
+      message: { ...(type === 'assistant' ? { id: `msg_m${index}`, model: 'claude-opus-5-5', stop_reason: 'end_turn' } : {}), role: type, content: [{ type: 'text', text }] },
     });
     writeFileSync(join(projectDir, `${sessionId}.jsonl`), `${row(0, 'user', 'Which color is the header?')}\n${row(1, 'assistant', 'The header is navy.')}\n`);
     createConversation({ name: NAME, tmuxSession: `conv-${NAME}`, cwd: home, claudeSessionId: sessionId, harness: 'claude-code', title: TITLE, workspaceId: null });
@@ -77,10 +77,12 @@ interface SpacePost {
 
 /** The real answers routes over the dashboard's home. `posts` is what Google Chat got. */
 async function answersBackend(home: string): Promise<{ tieId: string; posts: SpacePost[]; answer: (route: Route) => Promise<void>; close: () => void }> {
-  const token = 'pan-7990-internal-token-0123456789';
-  const saved = { OVERDECK_HOME: process.env.OVERDECK_HOME, HOME: process.env.HOME, OVERDECK_INTERNAL_TOKEN: process.env.OVERDECK_INTERNAL_TOKEN };
-  Object.assign(process.env, { OVERDECK_HOME: home, HOME: join(home, 'user-home'), OVERDECK_INTERNAL_TOKEN: token });
-  const { INTERNAL_TOKEN_HEADER } = await import('../../../lib/internal-token.js');
+  const saved = { OVERDECK_HOME: process.env.OVERDECK_HOME, HOME: process.env.HOME };
+  Object.assign(process.env, { OVERDECK_HOME: home, HOME: join(home, 'user-home') });
+  const { _resetInternalTokenCacheForTests, getInternalToken, INTERNAL_TOKEN_HEADER } = await import('../../../lib/internal-token.js');
+  _resetInternalTokenCacheForTests();
+  // The dashboard wrote it into its home at boot.
+  const token = getInternalToken()!;
   const { ChatTieRunner, setChatTies } = await import('../../server/services/chat-tie-runner.js');
   const { ChatTies, ChatTieStore } = await import('../../server/services/chat-ties.js');
   const { googleChatTiePort } = await import('../../server/services/google-chat-relay.js');
@@ -235,7 +237,7 @@ test('sends an answer again into the space, from the bar', async ({ browser }) =
       await expect(dialog.getByRole('listitem')).toHaveCount(1);
       await expect(dialog.getByRole('listitem')).toContainText('The header is navy.');
       await expect(dialog).toContainText('Everyone in Team can read it.');
-      await page.screenshot({ path: join(SHOT_DIR, `resend-dialog-${theme}.png`) });
+      await page.screenshot({ path: join(SHOT_DIR, `resend-dialog-${theme}.png`), animations: 'disabled' });
       expect(real.posts).toEqual([]);
       await dialog.getByRole('button', { name: /^Send the answer of/ }).click();
       await expect(dialog).toHaveCount(0);
