@@ -98,7 +98,8 @@ export function LoopIssuesColumn({ groups, gaps = NO_ISSUE_STATE_GAPS, focused, 
             <span className="font-mono-ui text-[11px] text-body-foreground">{id}</span>
             {row.projectKey ? <span>{row.projectKey}</span> : null}
             <span aria-hidden>·</span>
-            <span className={tone.word}>{row.group === 'needs' && row.ask ? row.ask : display.title}</span>
+            <span className={tone.word}>{display.title}</span>
+            {row.ask ? <span className="text-body-foreground">{row.ask}</span> : null}
           </>
         )}
         title={issue.title}

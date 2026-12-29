@@ -23,6 +23,9 @@ vi.mock('../../lib/useDecisions', () => ({ useDecisions: () => [] }));
 // for these cases, which only exercise the main items list filter.
 vi.mock('../../lib/selectors/projectOf', () => ({ useProjectResolver: () => ({ issue: () => undefined, conversation: () => undefined }) }));
 
+// PAN-8028: the words come from the project list and the conversations, whose reads are out of scope here.
+vi.mock('../issue-times/useWordsOf', () => ({ useWordsOf: () => () => ({ text: 'Building', headline: 'An agent writes the code', sentence: 'Nothing needs you.' }) }));
+
 const mockUseNeedsYouItems = vi.fn();
 vi.mock('../../lib/selectors/needsYou', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../../lib/selectors/needsYou')>()),
@@ -44,6 +47,7 @@ vi.mock('../../lib/simple/useSimpleActions', () => ({
 
 import { NeedsYouRow, NeedsYouStrip } from './NeedsYouStrip';
 import { deriveSimpleIssue } from '../../lib/simple/derive';
+import { issueStateWords } from '../../lib/issueStateWords';
 import { seedDashboardStore } from '../../test-utils/renderCounter';
 import { useDashboardStore } from '../../lib/store';
 import type { NeedsYouItem } from '../../lib/selectors/needsYou';
@@ -67,9 +71,11 @@ function makeIssue(overrides: Partial<Issue> = {}): Issue {
   } as Issue;
 }
 
+const wordsFor = (derived: DerivedIssueState) => issueStateWords({ derived, issue: makeIssue(), standing: null, now: Date.now() });
+
 function renderRow(derived: DerivedIssueState) {
   seedDashboardStore({ ...INITIAL_READ_MODEL_STATE, derivedIssueStateByIssueId: { [derived.issueId]: derived } } as Parameters<typeof seedDashboardStore>[0]);
-  const item = deriveSimpleIssue(makeIssue(), [], derived, []);
+  const item = deriveSimpleIssue(makeIssue(), wordsFor(derived), [], derived, []);
   const qc = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } });
   render(
     <QueryClientProvider client={qc}>
@@ -270,7 +276,8 @@ describe('NeedsYouStrip — board decisions and the board hold (PAN-6511)', () =
   it('strip-routing.ac6: NeedsYouRow\'s free-text Enter sends nothing while a send is pending', () => {
     mockAnswerPending = true;
     const pendingAgent = { id: 'agent-pending', issueId: 'PAN-4399', status: 'running' as const, pendingAskUserQuestion: { questions: [{ question: 'Which way?' }] } } as any;
-    const derivation = deriveSimpleIssue(makeIssue(), [pendingAgent], { issueId: 'PAN-4399', state: 'working', attention: 'needs-you' } as DerivedIssueState, []);
+    const asking = { issueId: 'PAN-4399', state: 'working', attention: 'needs-you' } as DerivedIssueState;
+    const derivation = deriveSimpleIssue(makeIssue(), wordsFor(asking), [pendingAgent], asking, []);
     const qc = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } });
     render(
       <QueryClientProvider client={qc}>

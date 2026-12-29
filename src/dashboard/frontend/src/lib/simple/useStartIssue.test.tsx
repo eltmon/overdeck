@@ -7,6 +7,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { DialogProvider } from '../../components/DialogProvider';
 import type { DerivedIssueState, Issue } from '../../types';
+import { issueStateWords } from '../issueStateWords';
 import { useResumeRecovery } from '../resumeRecovery';
 import { useDashboardStore } from '../store';
 import { deriveSimpleIssue } from './derive';
@@ -21,7 +22,10 @@ vi.mock('../refresh-dashboard-state', () => ({ refreshDashboardState: vi.fn(asyn
 const fetchMock = vi.fn<(url: string, init?: RequestInit) => Promise<Response>>();
 const posts = () => fetchMock.mock.calls.map(([url, init]) => [url, JSON.parse(String(init?.body))]);
 const stream = (...events: unknown[]) => new Response(events.map((event) => `data: ${JSON.stringify(event)}\n\n`).join(''));
-const task = (issue: Partial<Issue> = {}, derived?: DerivedIssueState) => deriveSimpleIssue({ id: 'PAN-1', identifier: 'PAN-1', title: 'Do it', status: 'Todo', labels: [], ...issue } as unknown as Issue, [], derived);
+const task = (over: Partial<Issue> = {}, derived?: DerivedIssueState) => {
+  const issue = { id: 'PAN-1', identifier: 'PAN-1', title: 'Do it', status: 'Todo', labels: [], ...over } as unknown as Issue;
+  return deriveSimpleIssue(issue, issueStateWords({ derived, issue, standing: null, now: Date.now() }), [], derived);
+};
 const derive = (state: Partial<DerivedIssueState>) => act(() => useDashboardStore.setState({
   derivedIssueStateByIssueId: { 'PAN-1': { issueId: 'PAN-1', state: 'planned', ...state } as DerivedIssueState },
 }));

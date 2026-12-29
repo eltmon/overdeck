@@ -27,7 +27,7 @@ import type { AgentSnapshot } from '@overdeck/contracts';
 import { bucketSimpleHome, deriveSimpleIssue, type SimpleIssueDerivation, type NeedsYouKind } from '../../lib/simple/derive';
 import { useSimpleActions } from '../../lib/simple/useSimpleActions';
 import { useStartIssue } from '../../lib/simple/useStartIssue';
-import { PLANNED_NOT_STARTED } from '../../lib/issueStateWords';
+import { useWordsOf } from '../issue-times/useWordsOf';
 import { useProjectResolver } from '../../lib/selectors/projectOf';
 import { gapsOf, needsYouCount, stillReading, useNeedsYouGaps } from '../../lib/needsYouPush';
 import { useNeedsYouItems, type NeedsYouItem } from '../../lib/selectors/needsYou';
@@ -42,11 +42,11 @@ import { AgentQuestionCard } from '../needsYou/AgentQuestionCard';
 import { NeedsYouRowActions } from '../needsYou/NeedsYouRowActions';
 import { BoardDecision } from './factory-answers';
 
-const KIND_META: Record<NeedsYouKind, { label: string; tone: string }> = {
-  question: { label: 'Question', tone: 'border-warning/40' },
-  'start-work': { label: PLANNED_NOT_STARTED, tone: 'border-warning/40' },
-  problems: { label: 'Problems found', tone: 'border-warning/40' },
-  stuck: { label: 'Stuck', tone: 'border-destructive/40' },
+const KIND_TONE: Record<NeedsYouKind, string> = {
+  question: 'border-warning/40',
+  'start-work': 'border-warning/40',
+  problems: 'border-warning/40',
+  stuck: 'border-destructive/40',
 };
 
 export function NeedsYouRow({
@@ -70,17 +70,17 @@ export function NeedsYouRow({
   const questionAgent = isConversation ? undefined : item.pendingInputAgent;
   const answerTarget = conversationName || questionAgent?.id;
   const busy = actions.tell.isPending || actions.recover.isPending || actions.answer.isPending;
-  const meta = KIND_META[kind];
   // PAN-4399, PAN-7978: a start that failed says so, never that a plan is merely ready.
   const { start, pending: starting, problem } = useStartIssue(item.issue.identifier);
   const startProblem = kind === 'start-work' ? problem : null;
-  const label = startProblem ? SIMPLE_STRINGS.home.startFailed : meta.label;
+  const label = startProblem ? SIMPLE_STRINGS.home.startFailed : item.display.title;
 
   return (
-    <div className={`flex-none w-[340px] rounded-xl border bg-card p-3 shadow-sm ${meta.tone}`} data-needs-you={item.issue.identifier}>
+    <div className={`flex-none w-[340px] rounded-xl border bg-card p-3 shadow-sm ${KIND_TONE[kind]}`} data-needs-you={item.issue.identifier}>
       <div className="flex items-center gap-2">
         <span className="font-mono text-[10px] text-muted-foreground">{item.issue.identifier}</span>
         <span className="text-[10px] font-medium uppercase tracking-wide text-muted-foreground">{label}</span>
+        {kind === 'question' && <span className="text-[10px] text-muted-foreground">Question</span>}
       </div>
       <button onClick={() => onOpen(item.issue.identifier)} className="mt-1 block w-full truncate text-left text-xs font-medium hover:underline">
         {item.issue.title}
@@ -217,6 +217,7 @@ export function NeedsYouStrip({ onOpenIssue, project = null, query = '' }: { onO
   const agentsById = useDashboardStore((s) => s.agentsById);
   const derivedByIssueId = useDashboardStore((s) => s.derivedIssueStateByIssueId);
   const panesById = useDashboardStore((s) => s.backendPanesById);
+  const wordsOf = useWordsOf();
 
   const { byIdentifier, bucketNeeds } = useMemo(() => {
     const issues = (issuesRaw as Issue[]) ?? [];
@@ -244,6 +245,7 @@ export function NeedsYouStrip({ onOpenIssue, project = null, query = '' }: { onO
     const derivations = issues.map((issue) =>
       deriveSimpleIssue(
         issue,
+        wordsOf(issue.identifier),
         agentsByIssue.get(issue.identifier.toLowerCase()) ?? [],
         derivedByIssueId?.[issue.identifier],
         panesOf(issue),
@@ -253,7 +255,7 @@ export function NeedsYouStrip({ onOpenIssue, project = null, query = '' }: { onO
       byIdentifier: new Map(derivations.map((d) => [d.issue.identifier.toLowerCase(), d])),
       bucketNeeds: bucketSimpleHome(derivations).needsYou,
     };
-  }, [issuesRaw, agentsById, derivedByIssueId, panesById]);
+  }, [issuesRaw, agentsById, derivedByIssueId, panesById, wordsOf]);
 
   const needsItems = useNeedsYouItems();
   const needsGaps = gapsOf(useNeedsYouGaps(), project ?? null);

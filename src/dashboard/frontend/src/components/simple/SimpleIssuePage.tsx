@@ -28,6 +28,7 @@ import { isEndedAgent } from '../../lib/agentConversation';
 import { isWriteBlockedPhase, OFFLINE_ACTION_REASON, useConnectionPhase, useConnectionState } from '../../lib/connectionState';
 import { useBusyText } from '../../lib/useBusyText';
 import { useUiMode, syncSimpleIssueUrl } from '../../lib/simple/uiMode';
+import { useWordsOf } from '../issue-times/useWordsOf';
 import { IssueFlywheelAsks } from '../issue-view/IssueFlywheelAsks';
 import { SimpleActivityFeed } from './SimpleActivityFeed';
 import { SimpleBrowserTabs } from './SimpleBrowserTabs';
@@ -44,6 +45,7 @@ export function SimpleIssuePage({ issueId }: { issueId: string }) {
   const agentsById = useDashboardStore((s) => s.agentsById);
   const derivedByIssueId = useDashboardStore((s) => s.derivedIssueStateByIssueId);
   const panesById = useDashboardStore((s) => s.backendPanesById);
+  const wordsOf = useWordsOf();
   const openDrawer = useDashboardStore((s) => s.openIssue);
   const openSimpleIssue = useUiMode((s) => s.openSimpleIssue);
   const actions = useSimpleActions();
@@ -69,12 +71,12 @@ export function SimpleIssuePage({ issueId }: { issueId: string }) {
     };
   }, [issuesRaw, agentsById, derivedByIssueId, panesById, issueId]);
   const starting = useStartIssue(issueId);
-  const hold = useStartHold(issueId, !!read?.derived && deriveSimpleIssue(read.issue, read.agents, read.derived, read.panes).startable);
+  const hold = useStartHold(issueId, !!read?.derived && deriveSimpleIssue(read.issue, wordsOf(issueId), read.agents, read.derived, read.panes).startable);
   const offline = isWriteBlockedPhase(useConnectionPhase()) ? OFFLINE_ACTION_REASON : undefined;
 
   if (!read) return <NoIssue />;
   const { issue, agents, derived, panes } = read;
-  const d = deriveSimpleIssue(issue, agents, derived, panes, { ...starting, hold });
+  const d = deriveSimpleIssue(issue, wordsOf(issueId), agents, derived, panes, { ...starting, hold });
   const agent = d.primaryAgent;
   // Only a real open decision turns the composer into an answer box. A plan
   // agent that merely ended its turn has nothing to answer, and its session is
@@ -96,11 +98,11 @@ export function SimpleIssuePage({ issueId }: { issueId: string }) {
   const busy = actions.tell.isPending || actions.answer.isPending || actions.recover.isPending || actions.merge.isPending || !!offline;
   // PAN-7978: a message needs an agent, and an issue that somebody started and nobody finished.
   const closed = ['merged', 'done', 'canceled'].includes(d.pipelineState);
-  const notStarted = d.display.step === null || d.display.title === 'Getting ready';
+  const notStarted = d.display.step === null || d.display.start === 'preparing';
   const showComposer = !richQuestion && !!selectedAgent && !closed && (!notStarted || (d.pipelineState === 'generic' && !isEndedAgent(selectedAgent)));
   const asleep = !!selectedAgent && (isEndedAgent(selectedAgent) || (d.pipelineState === 'in_progress_work_idle' && selectedAgent.role === 'work'));
 
-  const failure = d.display.title === 'The start failed' ? starting.problem : null;
+  const failure = d.display.start === 'failed' ? starting.problem : null;
 
   const sendComposer = () => {
     const text = composerText.trim();

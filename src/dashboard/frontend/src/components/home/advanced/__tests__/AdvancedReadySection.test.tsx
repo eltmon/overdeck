@@ -53,7 +53,7 @@ describe('AdvancedReadySection', () => {
     expect(screen.getByText('Planned, not started')).toBeInTheDocument();
     expect(screen.getAllByRole('button', { name: 'Start work' })).toHaveLength(3);
     expect(screen.getByRole('button', { name: 'Show 1 more' })).toBeInTheDocument();
-    expect(screen.getAllByText('4 tasks')).toHaveLength(3);
+    expect(screen.getAllByText('· 4 tasks')).toHaveLength(3);
   });
 
   it('Open the pipeline pushes /pipeline', () => {

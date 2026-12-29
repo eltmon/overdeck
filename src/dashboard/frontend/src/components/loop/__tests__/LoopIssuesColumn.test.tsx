@@ -13,7 +13,7 @@ function row(id: string, group: LoopIssueGroup, issue: Partial<Issue> = {}, extr
   const derivation = {
     issue: { id, identifier: id, title: `Title of ${id}`, status: 'Todo', priority: 3, labels: [], url: '', createdAt: '', updatedAt: '', ...issue } as Issue,
     pipelineState: 'generic',
-    display: { title: group === 'progress' ? 'Writing code' : 'Not started' },
+    display: { title: group === 'progress' ? 'Building' : 'Not started' },
     agents: [],
     agentStuck: false,
     reviewStuck: false,
@@ -67,6 +67,10 @@ describe('LoopIssuesColumn', () => {
     ]);
     expect(within(screen.getByTestId('loop-col-0')).getByRole('heading', { level: 2 }).textContent).toContain('7');
     expect(screen.getByText('Which database?')).toBeTruthy();
+    // PAN-8028: the word of the issue comes first, also beside a question.
+    expect(screen.getAllByTestId('loop-issue-row').map((el) => el.textContent)).toEqual(expect.arrayContaining([
+      expect.stringMatching(/·Not startedWhich database\?/), expect.stringMatching(/·Building/),
+    ]));
   });
 
   it('calls onStart with the row when Start is clicked', () => {

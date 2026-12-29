@@ -165,7 +165,7 @@ describe('issueStateWords (PAN-7616)', () => {
 
   it('says the status of a ticket that its tracker owns', () => {
     const ticket = { tracker: 'jira', status: 'QA', closedOut: false } as const;
-    expect(says(merged(undefined, { ticket })).sentence).toBe('The ticket is QA in Jira. Close out cleans up the workspace and leaves the ticket alone.');
+    expect(says(merged(undefined, { ticket })).sentence).toBe('The ticket is QA in Jira. Close out cleans up and leaves the ticket alone.');
     expect(says(merged(undefined, { ticket: { ...ticket, closedOut: true } })).sentence).toBe('The ticket is QA in Jira. Nothing needs you.');
   });
 

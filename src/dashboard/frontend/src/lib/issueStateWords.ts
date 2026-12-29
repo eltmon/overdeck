@@ -110,7 +110,7 @@ function closedWords(derived: DerivedIssueState | undefined): IssueStateWords {
 function mergedIssueWords(derived: DerivedIssueState | undefined, now: number): IssueStateWords {
   const words = mergedWords(derived?.closeOut, now, derived?.times?.spans.some((span) => span.step === 'restart' && span.to !== undefined));
   const ticket = derived?.ticket;
-  const next = ticket?.closedOut ? NOTHING_NEEDS_YOU : 'Close out cleans up the workspace and leaves the ticket alone.';
+  const next = ticket?.closedOut ? NOTHING_NEEDS_YOU : 'Close out cleans up and leaves the ticket alone.';
   return { ...words, headline: ISSUE_WORDS.merged, sentence: ticket ? `The ticket is ${ticketStatusText(ticket)}. ${next}` : words.title };
 }
 

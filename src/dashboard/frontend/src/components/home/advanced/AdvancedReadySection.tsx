@@ -33,7 +33,7 @@ function PlanRow({ d }: { d: SimpleIssueDerivation }) {
       id={id}
       title={d.issue.title}
       onOpen={() => navigateToIssue(id)}
-      sub={d.taskProgress ? `${d.taskProgress.total} tasks` : undefined}
+      sub={problem ? undefined : <>{d.display.title}{d.taskProgress ? <span> · {d.taskProgress.total} tasks</span> : null}</>}
       actions={<RowButton disabled={pending} onClick={() => start(d)}>{pending ? S.starting : problem ? S.startAgain : 'Start work'}</RowButton>}
     >
       <StartProblemLine problem={problem} />
@@ -50,7 +50,7 @@ function FiledRow({ d, now }: { d: SimpleIssueDerivation; now: number }) {
       id={id}
       title={d.issue.title}
       onOpen={() => navigateToIssue(id)}
-      sub={d.issue.createdAt ? `filed ${relativeTime(d.issue.createdAt, now)}` : undefined}
+      sub={problem ? undefined : <>{d.display.title}{d.issue.createdAt ? ` · filed ${relativeTime(d.issue.createdAt, now)}` : ''}</>}
       actions={<RowButton disabled={pending} onClick={plan}>{pending ? S.starting : 'Start planning'}</RowButton>}
     >
       <StartProblemLine problem={problem} />
@@ -82,7 +82,7 @@ export function AdvancedReadySection({
         id={id}
         title={d.issue.title}
         onOpen={() => navigateToIssue(id)}
-        sub={d.display.sentence}
+        sub={d.display.title}
         when={d.activityAt ? relativeTime(d.activityAt, now) : undefined}
         actions={(
           <>

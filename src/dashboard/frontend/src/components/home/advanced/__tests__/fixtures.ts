@@ -18,7 +18,7 @@ export function d(id: string, over: Record<string, unknown> = {}): SimpleIssueDe
   const { issue, display, ...rest } = over as { issue?: Record<string, unknown>; display?: Record<string, unknown> };
   return {
     issue: { identifier: id, title: `Title ${id}`, ...issue },
-    display: { state: 'working', title: 'Writing code', sentence: 'It is working.', primaryAction: null, ...display },
+    display: { state: 'working', title: 'Building', sentence: '3 of 6 tasks are done.', start: null, primaryAction: null, ...display },
     primaryAgent: { id: `agent-${id.toLowerCase()}`, issueId: id, status: 'running', role: 'work' },
     taskProgress: null,
     expectation: null,

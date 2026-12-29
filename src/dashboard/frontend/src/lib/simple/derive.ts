@@ -8,6 +8,7 @@
  */
 import type { AgentSnapshot } from '@overdeck/contracts';
 import type { BackendPane, DerivedIssueState, Issue } from '../../types';
+import type { IssueStateWords } from '../issueStateWords';
 import { derivePipelineState, hasLivePane, type PipelineState } from '../issuePipelineState';
 import { isAgentProblemStatus } from '../pipeline-state';
 import { phaseRailState, type PhaseRailState } from './phases';
@@ -195,8 +196,10 @@ function startHold(issue: Issue, derived: DerivedIssueState | undefined, fromPag
 /** States that a planner at work outranks: nothing was built yet. */
 const BEFORE_WORK: ReadonlySet<PipelineState> = new Set<PipelineState>(['generic', 'planning_done_awaiting_work', 'in_progress_work_idle']);
 
+/** `words`: what every list calls the state of the issue (`issueStateWords`). */
 export function deriveSimpleIssue(
   issue: Issue,
+  words: IssueStateWords,
   agents: AgentSnapshot[],
   derived?: DerivedIssueState | undefined,
   panes: readonly BackendPane[] = [],
@@ -252,6 +255,7 @@ export function deriveSimpleIssue(
     pipelineState,
     rail: phaseRailState(pipelineState, derived?.plan),
     display: userFacingDisplay({
+      words,
       pipelineState,
       pendingInput: !!pendingInputAgent,
       planReadyToStart,
