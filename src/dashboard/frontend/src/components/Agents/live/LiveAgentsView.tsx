@@ -15,18 +15,21 @@
  * or a double-click goes to the live pane (D10). The selected entry lives in
  * `?entry=` (replaceState). Rows with nothing nameable to wait on sit in a
  * collapsed Idle footer that the header does not count.
+ *
+ * `?show=live` lists only the Live section and `?show=stuck` only the stuck
+ * agents (PAN-7871), with a sentence that says so; the header counts all.
  */
-import { useCallback, useEffect, useMemo, useState, type KeyboardEvent, type MouseEvent } from 'react';
+import { useCallback, useEffect, useMemo, useState, useSyncExternalStore, type KeyboardEvent, type MouseEvent } from 'react';
 import { Group, Panel, Separator, useDefaultLayout, usePanelRef, type PanelSize } from 'react-resizable-panels';
 import type { DirectoryEntry } from '@overdeck/contracts';
 
-import { useDashboardStore } from '../../../lib/store';
 import { useSharedTick } from '../../../lib/useSharedTick';
+import { AppLink } from '../../analytics/AppLink';
 import { DirectoryDetail } from '../directory/DirectoryDetail';
-import { useAgentDirectory } from '../directory/useAgentDirectory';
 import { PANEL_SEPARATOR_CLASS, guardedLayoutStorage } from '../panel-layout-storage';
 import { LiveAgentRow, liveRowDomId, openLiveEntry } from './LiveAgentRow';
-import { buildLiveSections, type LiveFacts, type LiveRow } from './live-model';
+import { stuckRows, type LiveRow, type LiveSections } from './live-model';
+import { useLiveAgentSections } from './useLiveAgentSections';
 
 export interface LiveCounts {
   live: number;
@@ -47,6 +50,37 @@ const SECTIONS = [
 function readEntryParam(): string | null {
   if (typeof window === 'undefined') return null;
   return new URLSearchParams(window.location.search).get('entry');
+}
+
+type ShowFilter = 'live' | 'stuck';
+
+const FILTER_TEXT: Record<ShowFilter, { only: string; none: string }> = {
+  live: { only: 'Only live agents.', none: 'Nothing running right now.' },
+  stuck: { only: 'Only stuck agents.', none: 'No agent is stuck.' },
+};
+
+/** An unknown value filters nothing. */
+function readShowParam(): ShowFilter | null {
+  const show = new URLSearchParams(window.location.search).get('show');
+  return show === 'live' || show === 'stuck' ? show : null;
+}
+
+function subscribeToUrl(onChange: () => void): () => void {
+  window.addEventListener('popstate', onChange);
+  return () => window.removeEventListener('popstate', onChange);
+}
+
+interface ListedSection { id: string; label: string; rows: LiveRow[] }
+
+function previewOf({ entry, reason, since }: LiveRow): DirectoryEntry {
+  return reason.section === 'live' && since ? { ...entry, lastActivityAt: since } : entry;
+}
+
+function listedSections(sections: LiveSections, show: ShowFilter | null): ListedSection[] {
+  if (show === 'stuck') return [{ id: 'stuck', label: 'Stuck', rows: stuckRows(sections) }];
+  return SECTIONS
+    .filter(({ id }) => show === null || id === show)
+    .map(({ key, id, label }) => ({ id, label, rows: sections[key] }));
 }
 
 function writeEntryParam(entryId: string): void {
@@ -83,10 +117,8 @@ interface LiveAgentsViewProps {
 }
 
 export function LiveAgentsView({ onCountsChange, onShowHistory, previewHidden: previewHiddenProp, onPreviewHiddenChange }: LiveAgentsViewProps) {
-  const { data, isLoading, isError } = useAgentDirectory('live');
-  const derivedByIssue = useDashboardStore((state) => state.derivedIssueStateByIssueId);
-  const agentsById = useDashboardStore((state) => state.agentsById);
-  const runtimeById = useDashboardStore((state) => state.agentRuntimeById);
+  const { sections, entries, isLoading, isError } = useLiveAgentSections();
+  const show = useSyncExternalStore(subscribeToUrl, readShowParam);
   const now = useSharedTick();
   const [entryParam, setEntryParam] = useState<string | null>(readEntryParam);
   const [ownPreviewHidden, setOwnPreviewHidden] = useState(false);
@@ -95,50 +127,20 @@ export function LiveAgentsView({ onCountsChange, onShowHistory, previewHidden: p
   const previewRef = usePanelRef();
   const { defaultLayout, onLayoutChanged } = useDefaultLayout({ id: 'agents-live', storage: guardedLayoutStorage });
 
-  const entries = useMemo(() => data?.entries ?? [], [data]);
   const entriesById = useMemo(() => new Map(entries.map((entry) => [entry.id, entry])), [entries]);
-  const sections = useMemo(() => buildLiveSections(entries, (entry): LiveFacts => {
-    const agent = agentsById[entry.id];
-    const runtime = runtimeById?.[entry.runtimeId ?? entry.id];
-    return {
-      derived: entry.issueId ? derivedByIssue[entry.issueId] : undefined,
-      pendingInputKinds: agent?.pendingInputKinds,
-      approvalWaitingSince: agent?.approvalWaitingSince,
-      pendingQuestionPrompt: agent?.pendingQuestionPrompt ?? null,
-      runtime: runtime
-        ? {
-            activity: runtime.activity,
-            currentTool: runtime.currentTool,
-            currentToolDescription: runtime.currentToolDescription,
-            lastActivity: runtime.lastActivity,
-          }
-        : undefined,
-    };
-  }, now), [entries, agentsById, runtimeById, derivedByIssue, now]);
-  const rows = useMemo<LiveRow[]>(
-    () => [...sections.needsYou, ...sections.live, ...sections.waiting, ...(idleExpanded ? sections.idle : [])],
-    [sections, idleExpanded],
-  );
+  const listed = listedSections(sections, show);
+  const rows = [...listed.flatMap((section) => section.rows), ...(show === null && idleExpanded ? sections.idle : [])];
 
-  const counts = useMemo<LiveCounts>(() => ({
-    live: sections.live.length,
-    needsYou: sections.needsYou.length,
-    waiting: sections.waiting.length,
-    idle: sections.idle.length,
-  }), [sections]);
+  const [live, needsYou, waiting, idle] = [sections.live.length, sections.needsYou.length, sections.waiting.length, sections.idle.length];
   useEffect(() => {
-    onCountsChange?.(counts);
-  }, [counts, onCountsChange]);
+    onCountsChange?.({ live, needsYou, waiting, idle });
+  }, [live, needsYou, waiting, idle, onCountsChange]);
 
   const selectedRow = rows.find((row) => row.entry.id === entryParam) ?? rows[0] ?? null;
   const selectedId = selectedRow?.entry.id ?? null;
   // The preview header dates a live row the way the row does: from the runtime
   // snapshot, not the state file's stale lastActivity.
-  const previewEntry = useMemo<DirectoryEntry | null>(() => {
-    if (!selectedRow) return null;
-    const { entry, reason, since } = selectedRow;
-    return reason.section === 'live' && since ? { ...entry, lastActivityAt: since } : entry;
-  }, [selectedRow]);
+  const previewEntry = selectedRow ? previewOf(selectedRow) : null;
 
   const select = useCallback((entryId: string) => {
     setEntryParam(entryId);
@@ -204,7 +206,9 @@ export function LiveAgentsView({ onCountsChange, onShowHistory, previewHidden: p
   const status = isLoading ? 'Loading agents…' : isError ? 'The live agents could not be loaded.' : null;
   const showEmpty = rows.length === 0;
 
-  const idleFooter = sections.idle.length > 0 && (
+  const showAll = <AppLink href="/agents" className="text-muted-foreground underline underline-offset-2 hover:text-foreground">Show all</AppLink>;
+
+  const idleFooter = show === null && sections.idle.length > 0 && (
     <div role="rowgroup" data-component="agents-live-section" data-section="idle">
       <div role="row" className="flex h-8 items-center gap-1.5 border-b border-border px-3 text-[12px] text-muted-foreground">
         <span role="rowheader" className="contents">
@@ -233,7 +237,7 @@ export function LiveAgentsView({ onCountsChange, onShowHistory, previewHidden: p
           <div className="px-4 py-8 text-center text-[12px] text-muted-foreground">{status}</div>
         ) : (
           <div data-component="agents-live-empty" className="px-4 py-8 text-center text-[12px] text-muted-foreground">
-            Nothing is running or waiting. Finished work is in {historyLink}.
+            {show ? <>{FILTER_TEXT[show].none} {showAll}</> : <>Nothing is running or waiting. Finished work is in {historyLink}.</>}
           </div>
         )}
         {idleFooter}
@@ -243,6 +247,11 @@ export function LiveAgentsView({ onCountsChange, onShowHistory, previewHidden: p
 
   return (
     <div data-component="agents-live" className="flex h-full min-h-0 w-full flex-col">
+      {show && (
+        <div data-component="agents-live-filter" className="shrink-0 border-b border-border px-3 py-1.5 text-[12px] text-muted-foreground">
+          {FILTER_TEXT[show].only} {showAll}
+        </div>
+      )}
       <Group
         orientation="horizontal"
         defaultLayout={defaultLayout}
@@ -259,8 +268,7 @@ export function LiveAgentsView({ onCountsChange, onShowHistory, previewHidden: p
             onKeyDown={onListKeyDown}
             className="min-h-0 flex-1 overflow-y-auto outline-none focus-visible:ring-1 focus-visible:ring-inset focus-visible:ring-ring"
           >
-            {SECTIONS.map(({ key, id, label }) => {
-              const sectionRows = sections[key];
+            {listed.map(({ id, label, rows: sectionRows }) => {
               if (sectionRows.length === 0 && id !== 'live') return null;
               return (
                 <div key={id} role="rowgroup" data-component="agents-live-section" data-section={id}>

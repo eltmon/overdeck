@@ -9,9 +9,10 @@
  * drawer in IssueDrawer.test.tsx.
  */
 import { useState } from 'react';
-import { render, screen, fireEvent, within } from '@testing-library/react';
+import { act, render, screen, fireEvent, waitFor, within } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { useConnectionState } from '../../lib/connectionState';
 import { DialogProvider } from '../DialogProvider';
 import type { SessionNode } from '@overdeck/contracts';
 import type { Agent, DerivedIssueState } from '../../types';
@@ -21,6 +22,7 @@ import { IssueDetail } from './IssueDetail';
 // the activity rail, and the action menu (store-coupled actions).
 vi.mock('../drawer/DrawerAgentSession', () => ({
   DrawerAgentSession: (props: {
+    agents: readonly { id: string; role?: string | null; status: string }[];
     agentId: string | null;
     view: 'conversation' | 'terminal';
     onSelectAgent: (agentId: string) => void;
@@ -28,7 +30,7 @@ vi.mock('../drawer/DrawerAgentSession', () => ({
     layout?: 'toolbar' | 'conversation-header';
     belowHeader?: React.ReactNode;
   }) => (
-    <div data-testid={`mock-agent-session-${props.view}`} data-agent-id={props.agentId ?? ''} data-layout={props.layout ?? 'toolbar'}>
+    <div data-testid={`mock-agent-session-${props.view}`} data-agent-id={props.agentId ?? ''} data-agents={props.agents.map((a) => `${a.id}:${a.role}:${a.status}`).join(' ')} data-layout={props.layout ?? 'toolbar'}>
       {props.belowHeader}
       <button type="button" onClick={() => props.onSelectAgent('agent-review-1')}>Select specialist</button>
       {props.onChangeView && (
@@ -54,8 +56,8 @@ vi.mock('./IssueDetailShell', () => ({
   ),
 }));
 vi.mock('../issue-view/IssuePipelineStrip', () => ({
-  IssuePipelineStrip: (props: { activeAgentId?: string | null; onOpenAgentConversation: (agentId: string) => void; narrative?: React.ReactNode; children?: React.ReactNode }) => (
-    <div data-testid="mock-pipeline-strip" data-active-agent={props.activeAgentId ?? ''}>
+  IssuePipelineStrip: (props: { agents: readonly { id: string }[]; activeAgentId?: string | null; onOpenAgentConversation: (agentId: string) => void; narrative?: React.ReactNode; children?: React.ReactNode }) => (
+    <div data-testid="mock-pipeline-strip" data-agents={props.agents.map((a) => a.id).join(' ')} data-active-agent={props.activeAgentId ?? ''}>
       <button data-testid="open-review-conversation" onClick={() => props.onOpenAgentConversation('agent-review-1')} />
       <div data-testid="pipeline-narrative">{props.narrative}</div>
       {props.children}
@@ -258,6 +260,41 @@ describe('IssueDetail (C-DETAIL one component)', () => {
       <IssueDetail issueId="PAN-1" density="drawer" agents={AGENTS} tab="terminal" focusAgentId="agent-review-1" onSelectTab={vi.fn()} />,
     );
     expect(screen.getByTestId('mock-agent-session-terminal')).toHaveAttribute('data-agent-id', 'agent-review-1');
+  });
+
+  describe('focusAgentId of an agent that no list has (PAN-7871)', () => {
+    beforeEach(() => {
+      useConnectionState.setState({ liveSnapshot: true });
+      vi.stubGlobal('fetch', vi.fn(async (url: string) =>
+        Response.json(String(url).endsWith('/conversations') ? { conversations: [] } : {})));
+    });
+    afterEach(() => useConnectionState.setState({ liveSnapshot: false }));
+
+    const openAt = (issueId: string, focusAgentId: string) => renderDetail(
+      <IssueDetail issueId={issueId} density="drawer" agents={AGENTS} tab="conversation" focusAgentId={focusAgentId} onSelectTab={vi.fn()} />,
+    );
+    const session = () => screen.getByTestId('mock-agent-session-conversation');
+
+    it('focusAgentId opens an ended planning agent that no list has', async () => {
+      openAt('PAN-1', 'planning-pan-1');
+      await waitFor(() => expect(session()).toHaveAttribute('data-agent-id', 'planning-pan-1'));
+      expect(session()).toHaveAttribute('data-agents', 'agent-work-1:work:running agent-review-1:review:running planning-pan-1:plan:stopped');
+      expect(screen.getByTestId('issue-session-planning-pan-1')).toHaveAttribute('aria-current', 'true');
+      // The phase strip describes the issue's current agents.
+      expect(screen.getByTestId('mock-pipeline-strip')).toHaveAttribute('data-agents', 'agent-work-1 agent-review-1');
+    });
+
+    it('focusAgentId of another issue falls back to the default session', async () => {
+      const fetched = () => vi.mocked(fetch).mock.calls.some(([url]) => String(url).endsWith('/conversations'));
+      for (const [issueId, agentId] of [['PAN-1', 'planning-pan-2'], ['PAN-7', 'planning-pan-78'], ['PAN-7', 'agent-pan-78-review']] as const) {
+        const { unmount } = openAt(issueId, agentId);
+        await waitFor(() => expect(fetched()).toBe(true));
+        await act(async () => { await Promise.resolve(); });
+        expect(session(), agentId).toHaveAttribute('data-agent-id', 'agent-work-1');
+        expect(screen.queryByTestId(`issue-session-${agentId}`)).not.toBeInTheDocument();
+        unmount();
+      }
+    });
   });
 
   it('preserves a selected specialist across both selector switch directions', () => {

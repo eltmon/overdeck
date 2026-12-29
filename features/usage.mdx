@@ -427,8 +427,10 @@ The header holds four controls:
   are added to this machine's; a machine that is offline, too old to answer, or slow is named in
   a notice above the totals. The menu also opens **Model prices**.
 - **Providers**: hide providers from the view.
-- **Period**: Past 24h, 7 days, 30 days or 90 days. Limits have no period, so the period control
-  is hidden there.
+- **Period**: Today, Past 24h, 7 days, 30 days or 90 days. **Today** starts at local midnight of
+  the computer that runs Overdeck. A linked machine counts from its own midnight, and one with an
+  older Overdeck cannot answer for Today, so the notice above the totals names it. Limits have no
+  period, so the period control is hidden there.
 - **Metric**: **Limits**, **Cost** or **Tokens**. On the page, `L`, `C` and `T` switch between
   them. The page remembers the last metric, period and hidden providers, and every filter is
   also in the address, so a link opens the same view.
@@ -472,7 +474,8 @@ When the page opens it asks for fresh limits, at most once every 5 minutes.
 
 Cost shows what the period's model requests would cost at API prices; Tokens shows the tokens
 processed. Both read the same cost events as [Costs and spend](/features/costs), priced with
-your price overrides, and the 7-day and 30-day totals equal the summary Project Home reads.
+your price overrides, and the totals of Today, 7 days and 30 days equal the summary Project Home
+reads.
 
 - **The total**, with the number of sessions. On Cost, an info tip gives the share of tokens
   with no known price; set a price for them in **Model prices**. When the sentence "At least this
@@ -481,14 +484,14 @@ your price overrides, and the 7-day and 30-day totals equal the summary Project 
 - **Spend this week · all projects** and **Today**, the same numbers Project Home shows, and the
   **cache savings**: what cached input saved against the uncached input price.
 - **Providers ranked** by cost or tokens.
-- **A chart** of cost or processed tokens per day (per hour for Past 24h), one layer per
+- **A chart** of cost or processed tokens per day (per hour for Today and Past 24h), one layer per
   provider, and a totals strip: processed, cached input, uncached input, output and cache
   savings.
 - **Tokens by type** and, on Cost, **Cost by type**. Recorded cost that the rates cannot split
   (long-context tiers) shows as **Other**. **Cache write** holds both durations, each at its
   own price.
 - **Daily intensity**, a 42-day heatmap with the busiest day marked.
-- **Breakdown** by **Model**, **Project**, **Issue** and **Day** (**Hour** for Past 24h). A model
+- **Breakdown** by **Model**, **Project**, **Issue** and **Day** (**Hour** for Today and Past 24h). A model
   marked `*` has tokens with no known price, and "inferred" means its price came from LiteLLM;
   click a model for its details and a **Set price** shortcut. A row marked `advisor` holds the
   calls Claude Code made to that model as its advisor, inside another model's request; the

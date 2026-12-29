@@ -11,6 +11,7 @@
 import { isPlanAccountKey } from './account-key.js';
 import { classifySessionBucket, NO_ISSUE_BUCKETS, type ConversationSessionLookup, type NoIssueBucket } from './attribution.js';
 import {
+  isHourlyPeriod,
   periodStart,
   processedTokens,
   series,
@@ -233,7 +234,7 @@ export function byIssue(rows: readonly PricedRow[], resolver: ProjectResolver, l
     }));
 }
 
-/** Day (or hour for 24h) rows, one column per provider plus total, newest first. */
+/** Day (or hour for today and 24h) rows, one column per provider plus total, newest first. */
 export function byBucket(rows: readonly PricedRow[], period: UsagePeriod, now: number): SeriesBucket[] {
   return series(rows, period, now).reverse();
 }
@@ -352,12 +353,12 @@ export interface ModelDetail {
   /** Cost per 1M priced tokens; null when no token is priced. */
   costPerMillion: number | null;
   unpricedTokens: number;
-  /** One point per day (per hour for 24h) of the period. */
+  /** One point per day (per hour for today and 24h) of the period. */
   daily: Array<{ start: number; cost: number; tokens: number }>;
 }
 
 export function models(rows: readonly PricedRow[], period: UsagePeriod, now: number): Record<string, ModelDetail> {
-  const step = period === '24h' ? HOUR_MS : DAY_MS;
+  const step = isHourlyPeriod(period) ? HOUR_MS : DAY_MS;
   const first = Math.floor(periodStart(period, now) / step) * step;
   const bucketCount = Math.floor((Math.floor(now / step) * step - first) / step) + 1;
   const out: Record<string, ModelDetail> = {};

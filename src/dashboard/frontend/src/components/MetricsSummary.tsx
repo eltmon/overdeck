@@ -46,7 +46,7 @@ export function MetricsSummary() {
         <div className="flex items-center justify-between mb-2">
           <div className="flex items-center gap-2">
             <DollarSign className="w-5 h-5 text-success" />
-            <span className="text-sm text-muted-foreground">Cost Today (UTC)</span>
+            <span className="text-sm text-muted-foreground">Cost Today</span>
           </div>
         </div>
         <div className="text-2xl font-bold text-foreground">

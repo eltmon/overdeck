@@ -243,6 +243,80 @@ describe('pan cost backfill', () => {
     }
   });
 
+  // PAN-7899: what the new entries cost, and a choice of sessions.
+  /** Adds a second session to the fixture: a reply of a model without a price. */
+  function addUnpricedSession(home: string): void {
+    const projectDir = join(home, '.claude', 'projects', '-home-u-proj');
+    mkdirSync(projectDir, { recursive: true });
+    writeFileSync(join(projectDir, '22222222-2222-4222-8222-222222222222.jsonl'), JSON.stringify({
+      type: 'assistant', timestamp: '2026-06-18T12:00:00Z',
+      message: { id: 'msg_free', model: 'nobody-prices-this', usage: { input_tokens: 10, output_tokens: 5 } },
+    }) + '\n');
+  }
+
+  it('shows the cost and the models without a price, the same in the dry run and with --write', async () => {
+    const home = makeFixtureHome();
+    addUnpricedSession(home);
+    try {
+      const { runCostBackfill, closeOverdeckDatabase } = await loadBackfill(home);
+      const log = vi.spyOn(console, 'log').mockImplementation(() => undefined);
+      const shown = () => logLines(log).filter((line) => /^ {2}(Cost|Without a price):/.test(line)).slice(0, 2);
+
+      const [dry] = await runCostBackfill();
+      const dryLines = shown();
+      log.mockClear();
+      const [written] = await runCostBackfill({ write: true });
+      closeOverdeckDatabase();
+
+      // 1,000 input, 500 output, 200 cache read and 100 cache write tokens of Sonnet 4.6.
+      expect(dry).toMatchObject({ eventsImported: 2, usd: expect.closeTo(0.010935, 6), unpriced: { 'nobody-prices-this': 1 } });
+      expect(written).toMatchObject({ eventsImported: 2, usd: dry!.usd, unpriced: dry!.unpriced });
+      expect(dryLines).toEqual([expect.stringContaining('$0.01'), expect.stringContaining('1 (nobody-prices-this: 1)')]);
+      expect(shown()).toEqual(dryLines);
+    } finally {
+      rmSync(home, { recursive: true, force: true });
+    }
+  });
+
+  it('--session reads only the chosen session, and no other source', async () => {
+    const home = makeFixtureHome();
+    addUnpricedSession(home);
+    vi.spyOn(console, 'log').mockImplementation(() => undefined);
+    try {
+      const { runCostBackfill, closeOverdeckDatabase } = await loadBackfill(home);
+      const infra = await import('../../../lib/overdeck/infra.js');
+      const summaries = await runCostBackfill({ write: true, sessions: ['22222222-2222-4222-8222-222222222222'] });
+      const rows = infra.getOverdeckDatabase().prepare('SELECT request_id FROM cost_events').all();
+      closeOverdeckDatabase();
+
+      expect(summaries.map((summary) => summary.source)).toEqual(['claude']);
+      expect(rows).toEqual([{ request_id: 'msg_free' }]);
+    } finally {
+      rmSync(home, { recursive: true, force: true });
+    }
+  });
+
+  it('--session names an id without a transcript, ends with exit code 1 and writes nothing', async () => {
+    const home = makeFixtureHome();
+    vi.spyOn(console, 'log').mockImplementation(() => undefined);
+    const error = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    const exit = vi.spyOn(process, 'exit').mockImplementation(((code: number) => { throw new Error(`exit ${code}`); }) as never);
+    try {
+      const { createCostCommand, closeOverdeckDatabase } = await loadBackfill(home);
+      const infra = await import('../../../lib/overdeck/infra.js');
+      const missing = '99999999-9999-4999-8999-999999999999';
+
+      await expect(createCostCommand().parseAsync(['backfill', '--write', '--session', '11111111-1111-4111-8111-111111111111', missing], { from: 'user' }))
+        .rejects.toThrow('exit 1');
+      expect(error.mock.calls.flat().join(' ')).toContain(missing);
+      expect(countRequestRows(infra)).toBe(0);
+      closeOverdeckDatabase();
+      expect(exit).toHaveBeenCalledWith(1);
+    } finally {
+      rmSync(home, { recursive: true, force: true });
+    }
+  });
+
   it('formats a progress line with percentage, elapsed and time left', async () => {
     const { formatBackfillProgress } = await import('../cost.js');
     expect(formatBackfillProgress('claude', { inserted: 50, duplicates: 120, transactions: 1, elapsedMs: 10_000 }, 200))

@@ -285,6 +285,12 @@ describe('askMessage (PAN-6602)', () => {
     expect(message.headline).toContain('Part of it is hidden here. Open it in Overdeck to allow it.');
   });
 
+  it('says that a text from the screen may be incomplete', () => {
+    const message = askMessage(AGENT, permission({ fromScreen: true }), FIRST);
+    expect(message.headline).toBe('PAN-1 asks for permission: Bash command. This text was read from the terminal screen and may be incomplete.');
+    expect(labels(message)).toEqual(['Allow', 'Deny']);
+  });
+
   it('says how long a late request waited and offers Allow anyway, with a value of its own', () => {
     const message = askMessage(AGENT, permission(), { question: 0, waitedMs: 3 * 3_600_000 + 60_000 });
     expect(message.headline).toBe('PAN-1 asks for permission: Bash command. It has waited 3 hours, and the files may have changed since.');

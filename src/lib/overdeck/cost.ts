@@ -669,6 +669,7 @@ export const CostWriterLive = Layer.effect(
             if (key) seenKeys?.add(key);
             inserted.push(true);
           }
+          opts.pacer?.noteAdded(events, inserted);
           return summarizeCostBatch(events, inserted);
         }
 
@@ -685,6 +686,7 @@ export const CostWriterLive = Layer.effect(
           });
           inserted.push(...written.inserted);
         }
+        pacer.noteAdded(events, inserted);
         return summarizeCostBatch(events, inserted);
       });
 

@@ -45,6 +45,8 @@ export interface ReconcileClaudeTranscriptFileDeps {
   record: (events: CostEvent[]) => Promise<CostBatchResult>;
   /** Where the reading state is kept, instead of under the path: a state from before is then not used (PAN-7848). */
   stateKey?: string;
+  /** Read the whole transcript, whatever the state says (PAN-7899). The state is saved as always. */
+  fromStart?: boolean;
   /** Default CLAUDE_RECONCILE_FLUSH_EVENTS. */
   flushEvents?: number;
   /** Default TRANSCRIPT_STREAM_CHUNK_BYTES. */
@@ -76,7 +78,7 @@ export async function reconcileClaudeTranscriptFile(
 ): Promise<ClaudeTranscriptFileOutcome> {
   const stat = statSync(transcriptPath);
   const stateKey = deps.stateKey ?? transcriptPath;
-  const prev = lookupFileReconcileState(stateKey);
+  const prev = deps.fromStart ? null : lookupFileReconcileState(stateKey);
   const plan = resolveIncrementalOffset(prev, stat);
 
   if (plan.unchanged) {

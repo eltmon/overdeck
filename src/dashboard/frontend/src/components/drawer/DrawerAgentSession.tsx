@@ -637,7 +637,7 @@ export function DrawerAgentSession({ view, agents, conversations = NO_CONVERSATI
     const metaItems: ReactNode[] = [
       status,
       branchChip,
-      <span>{getFriendlyModelName(agent.model)}{harness ? ` · ${harness}` : ''}</span>,
+      agent.model ? <span>{getFriendlyModelName(agent.model)}{harness ? ` · ${harness}` : ''}</span> : null,
       typeof cost === 'number' && cost > 0 ? (
         <span data-testid="drawer-agent-cost" className="font-mono-ui tabular-nums text-signal-cost-foreground"><Money usd={cost} /></span>
       ) : null,

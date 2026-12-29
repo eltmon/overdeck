@@ -55,6 +55,8 @@ beforeEach(() => {
     agentQuestions: vi.fn(async () => []),
     agentTranscript: vi.fn(async () => transcript),
     agentPrompt: vi.fn(async () => null),
+    agentLiveTranscript: vi.fn(async () => transcript),
+    askedCommand: vi.fn(async () => null),
     conversation: vi.fn(async () => (alive ? ({ name: 'otter-1', harness } as LegacyConversation) : null)),
     conversationTranscript: vi.fn(async () => transcript),
     conversationQuestions: vi.fn(async () => []),
@@ -182,6 +184,72 @@ describe('a conversation', () => {
     deps.conversationQuestions.mockResolvedValue([set('toolu_9')]);
     alive = false;
     expect(await sources.read(CONVERSATION, ['toolu_9'])).toEqual([]);
+  });
+});
+
+describe('the command of a permission prompt (PAN-7876)', () => {
+  const ASKED = { toolUseId: 'toolu_5', command: 'npm test -- --run', unsandboxed: false };
+  const SCREEN = fixture('permission-bash.txt');
+  /** The same call after Claude Code repainted the screen: other leftovers, another signature. */
+  const REPAINTED = { ...BASH, signature: `${BASH.signature} repainted`, detailLines: [...BASH.detailLines, 'main'] };
+
+  it('shows the command of the transcript, not of the screen', async () => {
+    deps.agentPrompt.mockResolvedValue(BASH);
+    deps.askedCommand.mockResolvedValue(ASKED);
+    expect(await one(AGENT)).toEqual({ kind: 'permission', ref: hash('toolu_5'), tool: 'Bash command', details: ASKED.command, cut: false });
+    expect(deps.askedCommand).toHaveBeenCalledWith(BASH, '/transcript.jsonl');
+    // Only the live session's transcript: the other one can be an older session's.
+    expect(deps.agentTranscript).not.toHaveBeenCalled();
+
+    deps.agentPrompt.mockResolvedValue(RM);
+    deps.askedCommand.mockResolvedValue({ ...ASKED, command: 'echo "a … b"', unsandboxed: true });
+    expect(await one(AGENT)).toEqual({
+      kind: 'permission', ref: hash('toolu_5'), tool: 'Bash command outside the sandbox', details: `echo "a … b"\n\nWarning on the screen: ${RM.reason}`, cut: false,
+    });
+
+    deps.askedCommand.mockClear().mockResolvedValue(ASKED);
+    deps.conversationPermission.mockResolvedValue({ pendingPermission: permission(BASH), paneText: SCREEN });
+    expect(await one(CONVERSATION)).toEqual({ kind: 'permission', ref: hash('toolu_5'), tool: 'Bash command', details: ASKED.command, cut: false });
+    expect(deps.askedCommand).toHaveBeenCalledWith(BASH, '/transcript.jsonl');
+  });
+
+  it('keeps its ref when the screen is repainted', async () => {
+    deps.agentPrompt.mockResolvedValue(BASH);
+    deps.askedCommand.mockResolvedValue(ASKED);
+    const ask = await one(AGENT);
+    deps.agentPrompt.mockResolvedValue(REPAINTED);
+    expect((await one(AGENT)).ref).toBe(ask.ref);
+    expect(await sources.answer(AGENT, ask, ALLOW)).toEqual({ kind: 'delivered' });
+    // The door gets the prompt that is on the screen now.
+    expect(deps.answerAgentPrompt).toHaveBeenCalledWith(AGENT, { choice: 'allow-once', signature: REPAINTED.signature, confirmedSince: undefined });
+  });
+
+  it('delivers nothing when another call asks', async () => {
+    deps.agentPrompt.mockResolvedValue(BASH);
+    deps.askedCommand.mockResolvedValue(ASKED);
+    const ask = await one(AGENT);
+    deps.askedCommand.mockResolvedValue({ ...ASKED, toolUseId: 'toolu_6' });
+    expect(await sources.answer(AGENT, ask, ALLOW)).toEqual({ kind: 'gone' });
+    expect(deps.answerAgentPrompt).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ['no call is certain', () => deps.askedCommand.mockResolvedValue(null)],
+    ['the lookup fails', () => deps.askedCommand.mockRejectedValue(new Error('x'))],
+    ['there is no transcript', () => { transcript = null; }],
+    ['the transcript cannot be resolved', () => {
+      deps.agentLiveTranscript.mockRejectedValue(new Error('x'));
+      // The first read of a conversation's transcript is for its questions.
+      deps.conversationTranscript.mockResolvedValueOnce('/transcript.jsonl').mockRejectedValue(new Error('x'));
+    }],
+  ])('falls back to the screen when the transcript does not say: %s', async (_label, arrange) => {
+    deps.askedCommand.mockResolvedValue(ASKED);
+    deps.agentPrompt.mockResolvedValue(BASH);
+    deps.conversationPermission.mockResolvedValue({ pendingPermission: permission(BASH), paneText: SCREEN });
+    arrange();
+    const screenAsk = { kind: 'permission', ref: hash(BASH.signature), details: BASH.detailLines.join('\n'), cut: false, fromScreen: true };
+    expect(await one(AGENT)).toEqual({ ...screenAsk, tool: BASH.header });
+    expect(await one(CONVERSATION)).toEqual({ ...screenAsk, tool: 'Bash' });
   });
 });
 

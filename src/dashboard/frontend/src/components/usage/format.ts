@@ -33,7 +33,7 @@ export function providerColor(provider: string): string {
 const SHORT_DATE = new Intl.DateTimeFormat(undefined, { month: 'short', day: 'numeric', timeZone: 'UTC' });
 const HOUR = new Intl.DateTimeFormat(undefined, { hour: 'numeric' });
 
-/** A bucket label: "Dec 5" for a UTC day, the local hour for a 24h bucket. */
+/** A bucket label: "Dec 5" for a UTC day, the local hour for an hourly bucket. */
 export function bucketLabel(startMs: number, hourly: boolean): string {
   return hourly ? HOUR.format(new Date(startMs)) : SHORT_DATE.format(new Date(startMs));
 }
@@ -52,6 +52,7 @@ export const providerName = (id: string) => USAGE_PROVIDER_NAMES[id] ?? id;
 
 /** The period as prose: "past 30 days". */
 export const PERIOD_PHRASE: Record<UsagePeriod, string> = {
+  today: 'today',
   '24h': 'past 24 hours',
   '7d': 'past 7 days',
   '30d': 'past 30 days',

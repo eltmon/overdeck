@@ -65,6 +65,9 @@ const since = (start: string) => {
   return (row: PricedRow) => row.hour === -1 || row.firstTs >= ms;
 };
 
+/** The rows of the local day, for every answer that says "today" (PAN-7871). */
+export const rowsOfToday = (rows: readonly PricedRow[], now: number): PricedRow[] => rows.filter(since(usageWindowStarts(now).today));
+
 /** `projectPrefix` is the upper-cased `?project=` value; null or '' means every project. `key` names one of the projects that share it (PAN-7807). */
 export async function buildCostSummary(projectPrefix: string | null, deps: CostSummaryDeps = defaultCostSummaryDeps(), key: string | null = null) {
   const sessions = projectPrefix ? await deps.sessions(projectPrefix, key) : null;
@@ -78,6 +81,6 @@ export async function buildCostSummary(projectPrefix: string | null, deps: CostS
   const month = priceRows(scoped, currentReadPricing());
   if (month.some((row) => row.source === 'unpriced')) void ensureLiteLlmPrices(now);
   const week = month.filter(since(starts.week));
-  const today = week.filter(since(starts.today));
+  const today = rowsOfToday(week, now);
   return { project: projectPrefix, today: windowOf(today), week: windowOf(week), month: windowOf(month), madeUpSince: deps.madeUpSince(), doubleCounted: deps.doubleCounted() };
 }

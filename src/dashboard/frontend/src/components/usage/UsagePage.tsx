@@ -24,6 +24,7 @@ import { useUsageUrlState } from './useUsageUrlState';
 import type { UsageMetric, UsagePeriod } from './usageTypes';
 
 const PERIOD_OPTIONS: Array<{ id: UsagePeriod; label: string }> = [
+  { id: 'today', label: 'Today' },
   { id: '24h', label: 'Past 24h' },
   { id: '7d', label: '7 days' },
   { id: '30d', label: '30 days' },
@@ -182,7 +183,8 @@ export function UsagePage() {
               {menuProviders.length === 0 && <div className="px-2 py-1 text-xs text-muted-foreground">No providers yet</div>}
             </HeaderMenu>
           </div>
-          <div className="flex flex-wrap items-center gap-2">
+          {/* The five periods fit a 360 px page only with narrower buttons. */}
+          <div className="flex flex-wrap items-center gap-2 [&_[role=tab]]:px-2 @[480px]/usage:[&_[role=tab]]:px-3">
             {isSpend && (
               <ViewToggle ariaLabel="Period" options={PERIOD_OPTIONS} value={period} onChange={(next) => update({ period: next })} />
             )}
