@@ -1,0 +1,410 @@
+{
+  "xBRIEFInfo": {
+    "version": "0.8",
+    "created": "2026-12-29T17:45:00.000Z",
+    "author": "overdeck/0.0.0",
+    "description": "Plan for PAN-7968: Docker command failures bypass workspace and spawn fallbacks inside Effect generators",
+    "updated": "2026-12-29T17:39:51.613Z"
+  },
+  "plan": {
+    "id": "pan-7968",
+    "title": "Docker command failures bypass workspace and spawn fallbacks inside Effect generators",
+    "status": "proposed",
+    "uid": "55b025e2-8e61-4c71-a4aa-067ec51b260f",
+    "author": "agent:claude-opus-5-6",
+    "sequence": 2,
+    "created": "2026-12-29T17:45:00.000Z",
+    "updated": "2026-12-29T17:39:51.613Z",
+    "references": [
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/7968",
+        "label": "PAN-7968",
+        "type": "issue"
+      }
+    ],
+    "tags": [
+      "bug",
+      "dashboard",
+      "effect",
+      "docker"
+    ],
+    "narratives": {
+      "Problem": "A failed Docker command becomes an Effect defect that the JavaScript catch around it never sees, so container, workspace and agent starts answer 500 instead of using their fallback.",
+      "Proposal": "Run these commands through one small Effect.tryPromise bridge with a tagged error, and choose each fallback in the Effect error channel, where an interrupt still ends the request.",
+      "NonGoals": "- No fix of the docker logs loop in workspaces/uat-stack-actions.ts, the git status check in agents/spawn-issue.ts, the symlink and .env repairs in the start route, or any other try/catch around yield*: PAN-7973 owns the audit.\n- No change to the nested Effect.runPromise calls in spawn-helpers.ts: PAN-7971 owns them.\n- No AbortSignal is passed to a Docker command: an interrupted request starts nothing further, but the command that already runs finishes.\n- No change to the docker compose config lookups in container-ops.ts, to refresh-db, or to the database provisioners.\n- No change to the stack-health gate, the disk reservation, the start lease, spawn-issue.ts or http-handler.ts.\n- No new answer texts, status codes, timeouts, retries or service names.\n- No Effect version upgrade (PAN-4551) and no new lint rule (PAN-7973)."
+    },
+    "autoDecisions": [
+      {
+        "summary": "The docker ps check of the agent start and the Flyway check of the workspace start are fixed too, although the issue does not list their lines",
+        "rationale": "PRD D-6"
+      },
+      {
+        "summary": "One shared module with the bridge and the docker info probe, which takes the caller's execAsync",
+        "rationale": "PRD D-1 and D-2"
+      },
+      {
+        "summary": "A cancelled request does not kill the Docker command that already runs",
+        "rationale": "PRD D-5"
+      },
+      {
+        "summary": "Three items for about 500 changed lines",
+        "rationale": "PRD D-7"
+      }
+    ],
+    "metadata": {
+      "expectedBehaviors": [
+        {
+          "id": "docker-down-400",
+          "expected": "Containerize, a container action and the workspace start each answer 400 'Docker is not running' when Docker is down",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "intend to return 400 for failed docker info"
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "container-control",
+            "criterion": "container-control.ac1"
+          }
+        },
+        {
+          "id": "docker-down-spawn",
+          "expected": "An agent start goes past the container step when Docker is down, instead of failing with a 500",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "intends to leave dockerRunning false"
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "agent-start",
+            "criterion": "agent-start.ac1"
+          }
+        },
+        {
+          "id": "repair-warns",
+          "expected": "When the optional migration repair fails, Overdeck warns and still runs the container action",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "a warning followed by continued control on optional repair failure"
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "container-control",
+            "criterion": "container-control.ac2"
+          }
+        },
+        {
+          "id": "second-alias",
+          "expected": "When the first service name fails, the next one is tried and its success is the answer",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "the first failed service alias stops the search even when another alias works"
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "container-control",
+            "criterion": "container-control.ac3"
+          }
+        },
+        {
+          "id": "last-error",
+          "expected": "When every service name fails, the answer names the last error",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "the last error on total failure"
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "container-control",
+            "criterion": "container-control.ac3"
+          }
+        },
+        {
+          "id": "interrupt-stops",
+          "expected": "A cancelled request starts no further attempt",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "Verify interruption prevents further attempts."
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "container-control",
+            "criterion": "container-control.ac4"
+          }
+        },
+        {
+          "id": "sync-validation",
+          "expected": "A configuration mistake, such as a missing database name, is still an error and not a warning",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "Keep synchronous validation throws separate."
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "container-control",
+            "criterion": "container-control.ac2"
+          }
+        },
+        {
+          "id": "stack-gate-kept",
+          "expected": "The workspace stack checks still refuse a start as today",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "Preserve the workspace stack gate"
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "agent-start",
+            "criterion": "agent-start.ac3"
+          }
+        },
+        {
+          "id": "disk-reservation-kept",
+          "expected": "The disk reservation of containerize is taken and released as today",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "disk reservation cleanup"
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "container-control",
+            "criterion": "container-control.ac1"
+          }
+        }
+      ],
+      "canonicalFilename": "2026-12-29-PAN-7968-docker-command-failures-bypass-workspace-and-spawn-fallbacks-inside-effect-generators.xbrief.json",
+      "promotionIntent": "automatic"
+    },
+    "items": [
+      {
+        "id": "container-control",
+        "title": "Container routes reach their Docker fallbacks",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-29T17:45:00.000Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "backend",
+          "issueLabel": "pan-7968",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope_confidence": "high",
+          "readiness": "ready",
+          "files_scope": [
+            "src/dashboard/server/docker-command.ts",
+            "src/dashboard/server/routes/workspaces/container-ops.ts",
+            "src/dashboard/server/routes/workspaces/__tests__/container-ops-docker-failures.test.ts",
+            "docs/EFFECT-BRIDGING.md",
+            "changelog.d/pan-7968.md"
+          ],
+          "verify_commands": [
+            "npx vitest run src/dashboard/server/routes/workspaces/__tests__/container-ops-docker-failures.test.ts src/dashboard/server/routes/workspaces/__tests__/container-ops-disk.test.ts",
+            "npm run typecheck",
+            "npm run lint:docs"
+          ],
+          "expected_outputs": [
+            "container-ops-docker-failures.test.ts reports every case green and container-ops-disk.test.ts stays green",
+            "typecheck exits 0 with docker-command.ts imported by container-ops.ts",
+            "lint:docs exits 0 with changelog.d/pan-7968.md present"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-1 of .pan/drafts/PAN-7968.md: add the shared Docker command bridge and replace the four dead try/catch blocks in container-ops.ts."
+        },
+        "items": [
+          {
+            "id": "container-control.ac1",
+            "title": "Given docker info rejects, when POST /api/workspaces/:issueId/containerize or POST /api/workspaces/:issueId/containers/:containerName/:action is called, then each returns 400 with 'Docker is not running. Start Docker Desktop first.'; neither calls reserveDiskFloor or spawn, or runs a docker compose command",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "container-control.ac2",
+            "title": "Given repairMigrations rejects before an api start, then the route emits one console.warn with the repair error's own message, still runs the start command and returns 200; given database.name is missing, then it returns 500, emits no such warning and does not run the start command",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "container-control.ac3",
+            "title": "Given two service names for a container, when the first command rejects and the second succeeds, then the route returns 200; when both reject, it returns 500 with the second error's message and without the first's",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "container-control.ac4",
+            "title": "Given a request interrupted while the first service command or the migration repair is open, when that promise rejects later, then the route runs no further service command and emits no repair warning",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "container-control.ac5",
+            "title": "docs/EFFECT-BRIDGING.md states that a try/catch around yield* must be removed even with Effect.tryPromise, shows a dockerCommand example with Effect.match, and names Effect.catch or Effect.match instead of Effect.catchCause so that a cancelled request starts no further attempt; changelog.d/pan-7968.md names the user-visible fixes of all three items under Fixed",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "workspace-start",
+        "title": "Workspace start answers 400 without Docker and survives a failed Flyway check",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-29T17:45:00.000Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "backend",
+          "issueLabel": "pan-7968",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope_confidence": "high",
+          "readiness": "ready",
+          "files_scope": [
+            "src/dashboard/server/routes/workspaces.ts",
+            "src/dashboard/server/routes/__tests__/workspace-start-docker.test.ts"
+          ],
+          "verify_commands": [
+            "npx vitest run src/dashboard/server/routes/__tests__/workspace-start-docker.test.ts",
+            "bash scripts/lint-file-size.sh"
+          ],
+          "expected_outputs": [
+            "workspace-start-docker.test.ts reports every case green",
+            "lint-file-size.sh exits 0 and workspaces.ts has at most 1326 lines"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-2 of .pan/drafts/PAN-7968.md: use the shared probe and bridge in POST /api/issues/:issueId/start."
+        },
+        "items": [
+          {
+            "id": "workspace-start.ac1",
+            "title": "Given docker info rejects, when POST /api/issues/:issueId/start is called, then it returns 400 with 'Docker is not running. Start Docker Desktop first.' and does not spawn ./dev",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "workspace-start.ac2",
+            "title": "Given a Flyway project, when the docker compose config command or the repair before the start rejects, then the route emits the log line 'Pre-start Flyway check skipped' with that error's own message, spawns ./dev all and returns 200",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "workspace-start.ac3",
+            "title": "Given a request interrupted while docker info is open, when that command rejects later, then the route runs no further Docker command and does not spawn ./dev",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "agent-start",
+        "title": "Agent start goes on when Docker is down or docker ps fails",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-29T17:45:00.000Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "backend",
+          "issueLabel": "pan-7968",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope_confidence": "high",
+          "readiness": "ready",
+          "files_scope": [
+            "src/dashboard/server/routes/agents/spawn-helpers.ts",
+            "src/dashboard/server/routes/__tests__/spawn-container-claim.test.ts"
+          ],
+          "verify_commands": [
+            "npx vitest run src/dashboard/server/routes/__tests__/spawn-container-claim.test.ts src/dashboard/server/routes/__tests__/spawn-issue-route.test.ts src/dashboard/server/routes/__tests__/agent-start-lease.test.ts src/dashboard/server/routes/__tests__/spawn-clear-gates.test.ts tests/unit/dashboard/routes/agents-spawn-in-flight.test.ts"
+          ],
+          "expected_outputs": [
+            "spawn-container-claim.test.ts reports the new and the existing cases green",
+            "spawn-issue-route.test.ts stays green, with its 422 for an unhealthy stack; the other three files stay green"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-3 of .pan/drafts/PAN-7968.md: use the shared probe and bridge in handleContainerOrchestration."
+        },
+        "items": [
+          {
+            "id": "agent-start.ac1",
+            "title": "Given docker info rejects, when handleContainerOrchestration runs, then it returns null, runs no docker ps, does not spawn ./dev and does not call onClaimRetained",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "agent-start.ac2",
+            "title": "Given docker info succeeds and the first docker ps rejects without a host override, then it returns startingContainers: true, spawns ./dev all and calls onClaimRetained once",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "agent-start.ac3",
+            "title": "Given an unhealthy workspace stack without a host override, then POST /api/agents still returns 422; given a compose project name that does not end in the feature folder, then handleContainerOrchestration still returns 422",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "agent-start.ac4",
+            "title": "Given a start interrupted while docker info is open, when that command rejects later, then it runs no docker ps and does not spawn ./dev",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      }
+    ],
+    "edges": [
+      {
+        "from": "container-control",
+        "to": "workspace-start",
+        "type": "blocks"
+      },
+      {
+        "from": "container-control",
+        "to": "agent-start",
+        "type": "blocks"
+      }
+    ]
+  },
+  "status": "proposed"
+}
