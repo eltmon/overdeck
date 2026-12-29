@@ -60,6 +60,17 @@ describe('report verification', () => {
     assert.throws(() => verify(drop(true)), /holds \d+ rows, expected/);
   });
 
+  it('refuses a replay labelled as a native run', () => {
+    const relabelled = altered(({ path }) => {
+      const packed = encodeRows(decodeRows(readFileSync(path('ceiling.jsonl.gz'))).map((row) => (row.arm === 'replay' ? { ...row, arm: 'blood' } : row)));
+      writeFileSync(path('ceiling.jsonl.gz'), packed);
+      editJson(path('ceiling.json'), (value) => { value.rowsFile.sha256 = sha256(packed); });
+    });
+    assert.throws(() => verify(relabelled), /labels a row "blood", but no such arm was run/);
+    const claimed = altered(({ path }) => editJson(path('results.json'), (value) => { value.arms.blood = value.arms.replay; }));
+    assert.throws(() => verify(claimed), /results\.json does not match/);
+  });
+
   it('quotes the verdict and totals of the results in its prose', () => {
     const results = JSON.parse(readFileSync(join(import.meta.dirname, 'results.json'), 'utf8'));
     const report = readFileSync(REPORT_PATH, 'utf8');

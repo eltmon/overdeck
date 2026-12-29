@@ -19,6 +19,8 @@ const BEGIN = '<!-- generated tables: begin -->';
 const END = '<!-- generated tables: end -->';
 const RUNS = { baseline: ['baseline.json', 'baseline.jsonl.gz'], ceiling: ['ceiling.json', 'ceiling.jsonl.gz'] };
 const MAIN_WORKLOADS = ['primary-8m', 'mixed-256k', 'append-256k', 'burst-4x8m'];
+/** The only arms these runs measured. Any other label, a native one above all, is refused. */
+const MEASURED_ARMS = { baseline: ['baseline', 'instrumented'], ceiling: ['baseline', 'driver', 'replay'] };
 const LATENCIES_MS = [0, 10, 50, 100, 300];
 
 const read = (directory, name) => {
@@ -38,6 +40,8 @@ function loadRun(directory, name, summarize) {
   if (sha256(packed) !== rowsFile.sha256) throw new Error(`${rowsName} does not match its recorded hash`);
   const rows = decodeRows(packed);
   if (rows.length !== rowsFile.rows) throw new Error(`${rowsName} holds ${rows.length} rows, expected ${rowsFile.rows}`);
+  const unknown = rows.find((row) => row.kind === 'request' && !MEASURED_ARMS[name].includes(row.arm));
+  if (unknown) throw new Error(`${rowsName} labels a row "${unknown.arm}", but no such arm was run`);
   if (!same(summarize(rows, manifest.options), summary)) throw new Error(`${summaryName} does not match its raw rows`);
   return { manifest, fixtures, rows, summary };
 }
