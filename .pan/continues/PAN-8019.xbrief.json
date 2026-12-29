@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-8019",
   "created": "2026-12-29T21:22:49.472Z",
-  "updated": "2026-12-29T21:25:56.225Z",
+  "updated": "2026-12-29T21:25:57.151Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -52,6 +52,11 @@
     "offer-how-to-ask.ac4": {
       "status": "completed",
       "doneAt": "2026-12-29T21:25:56.225Z"
+    },
+    "quote-goes-along": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-8019",
+      "claimedAt": "2026-12-29T21:25:57.151Z"
     }
   }
 }
