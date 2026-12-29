@@ -1,5 +1,6 @@
 import { randomBytes } from 'node:crypto';
-import { open, readFile, realpath, rename, rm, stat, writeFile } from 'node:fs/promises';
+import type { Stats } from 'node:fs';
+import { open, readFile, realpath, rename, rm, stat, writeFile, type FileHandle } from 'node:fs/promises';
 import { basename, dirname, extname, join, posix as pathPosix, win32 as pathWin32 } from 'node:path';
 
 import { Effect } from 'effect';
@@ -13,6 +14,7 @@ import {
 
 import { canSave, recognize, validate } from '../../../../packages/xbrief/model.mjs';
 import { isInsidePath, resolveHomeRoot, resolveWriteRoots } from './file-roots.js';
+import { OutsideFileError, openOutsideFile } from './outside-files.js';
 import { languageForPath } from './read-workspace-file.js';
 
 export { isInsidePath } from './file-roots.js';
@@ -23,6 +25,9 @@ export { isInsidePath } from './file-roots.js';
  * accept the home root + the write roots and report `writable`; writes
  * accept only the write roots and never create files (PAN-4583). Containment
  * is always evaluated on the realpath, never the lexical path.
+ *
+ * A read of any other path needs a person's permission and goes through
+ * `openOutsideFile`; it is never writable (PAN-7858).
  *
  * xBRIEF plans use the same door under the same roots (PAN-7058). A `.json`
  * file is answered only when its real name or its content says it is an
@@ -69,9 +74,10 @@ function countLines(text: string): number {
  * and is an existing regular file. The write door never creates files
  * (PAN-3260 NonGoal) — this same existing-file check gates both. Containment
  * depends on `door`: a write must land inside a write root; a read may also
- * land inside the home root (PAN-4583).
+ * land inside the home root (PAN-4583). A read anywhere else is answered with
+ * `outside: true`, and only `openAllowedFile` may open it.
  */
-async function validateAndResolve(path: string, door: 'read' | 'write'): Promise<{ realPath: string; writable: boolean }> {
+async function validateAndResolve(path: string, door: 'read' | 'write'): Promise<{ realPath: string; writable: boolean; outside: boolean }> {
   if (path.length > MAX_PATH_LENGTH) {
     throw new PanRpcError({ message: `Path exceeds ${MAX_PATH_LENGTH} characters`, code: 'PATH_NOT_ALLOWED' });
   }
@@ -103,12 +109,7 @@ async function validateAndResolve(path: string, door: 'read' | 'write'): Promise
   }
   if (door === 'read' && !writable) {
     const homeRoot = await resolveHomeRoot();
-    if (homeRoot === null || !isInsidePath(homeRoot, realPath)) {
-      throw new PanRpcError({
-        message: 'Path is outside your home directory and the registered project roots',
-        code: 'PATH_NOT_ALLOWED',
-      });
-    }
+    if (homeRoot === null || !isInsidePath(homeRoot, realPath)) return { realPath, writable, outside: true };
   }
 
   const fileStat = await stat(realPath);
@@ -116,7 +117,25 @@ async function validateAndResolve(path: string, door: 'read' | 'write'): Promise
     throw new PanRpcError({ message: 'Path is not a file', code: 'FILE_NOT_FOUND' });
   }
 
-  return { realPath, writable };
+  return { realPath, writable, outside: false };
+}
+
+/** Opens an outside file that a person allowed (PAN-7858); the caller closes the handle. */
+async function openAllowedFile(realPath: string): Promise<{ handle: FileHandle; stats: Stats }> {
+  const notAllowed = () => new PanRpcError({
+    message: 'Path is outside your home directory and the registered project roots',
+    code: 'PATH_NOT_ALLOWED',
+  });
+  const file = await openOutsideFile(realPath).catch((error: unknown) => {
+    if (!(error instanceof OutsideFileError)) throw error;
+    throw error.reason === 'not-allowed' ? notAllowed() : new PanRpcError({ message: error.message, code: 'FILE_NOT_FOUND' });
+  });
+  // The type was checked for `realPath`, so a link put there since then is refused.
+  if (file.realPath !== realPath) {
+    await file.handle.close();
+    throw notAllowed();
+  }
+  return file;
 }
 
 function asPanRpcError(error: unknown, fallbackCode: string): PanRpcError {
@@ -126,8 +145,8 @@ function asPanRpcError(error: unknown, fallbackCode: string): PanRpcError {
 }
 
 /** The text of a `.json` file that is, or claims to be, an xBRIEF document. Any other file is refused. */
-async function readPlanText(realPath: string): Promise<string> {
-  const text = await readFile(realPath, 'utf8');
+async function readPlanText(realPath: string, source: string | FileHandle = realPath): Promise<string> {
+  const text = await readFile(source, 'utf8');
   // The real path decides, so a link named like a plan cannot expose another file.
   if (!recognize(realPath, text)) {
     throw new PanRpcError({ message: 'Unsupported file type: this .json file is not an xBRIEF plan', code: 'UNSUPPORTED_FILE_TYPE' });
@@ -136,20 +155,26 @@ async function readPlanText(realPath: string): Promise<string> {
 }
 
 export async function readFileAtPath(input: ReadFileAtPathInput): Promise<ReadFileAtPathResult> {
-  const { realPath, writable } = await validateAndResolve(input.path, 'read');
-  const fileStat = await stat(realPath);
-  if (fileStat.size > MAX_FILE_AT_PATH_BYTES) {
-    throw new PanRpcError({ message: `File exceeds ${MAX_FILE_AT_PATH_BYTES} bytes`, code: 'FILE_TOO_LARGE' });
-  }
+  const { realPath, writable, outside } = await validateAndResolve(input.path, 'read');
+  const opened = outside ? await openAllowedFile(realPath) : null;
+  try {
+    const fileStat = opened?.stats ?? await stat(realPath);
+    if (fileStat.size > MAX_FILE_AT_PATH_BYTES) {
+      throw new PanRpcError({ message: `File exceeds ${MAX_FILE_AT_PATH_BYTES} bytes`, code: 'FILE_TOO_LARGE' });
+    }
 
-  const text = isPlanFile(realPath) ? await readPlanText(realPath) : await readFile(realPath, 'utf8');
-  return {
-    text,
-    lang: languageForPath(realPath),
-    mtimeMs: fileStat.mtimeMs,
-    totalLines: countLines(text),
-    writable,
-  };
+    const source = opened?.handle ?? realPath;
+    const text = isPlanFile(realPath) ? await readPlanText(realPath, source) : await readFile(source, 'utf8');
+    return {
+      text,
+      lang: languageForPath(realPath),
+      mtimeMs: fileStat.mtimeMs,
+      totalLines: countLines(text),
+      writable,
+    };
+  } finally {
+    await opened?.handle.close();
+  }
 }
 
 export function readFileAtPathEffect(input: ReadFileAtPathInput): Effect.Effect<ReadFileAtPathResult, PanRpcError> {
