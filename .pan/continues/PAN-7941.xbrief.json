@@ -1,0 +1,24 @@
+{
+  "version": "1",
+  "issueId": "PAN-7941",
+  "created": "2026-12-29T14:51:00.544Z",
+  "updated": "2026-12-29T14:51:00.544Z",
+  "gitState": {},
+  "decisions": [
+    {
+      "id": "D1",
+      "summary": "Use Home for a cold launch, with independent decision entrances and recent chats.",
+      "recordedAt": "2026-12-29T14:51:00.544Z"
+    }
+  ],
+  "hazards": [
+    {
+      "id": "H1",
+      "summary": "The comparison is source-based and still needs native tests.",
+      "mitigation": "Check prerequisites against the epic and keep an unmet checkpoint open with evidence."
+    }
+  ],
+  "tasksMapping": {},
+  "items": {},
+  "agentModel": "agent:gpt-6"
+}

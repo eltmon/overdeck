@@ -1,0 +1,276 @@
+{
+  "xBRIEFInfo": {
+    "version": "0.8",
+    "created": "2026-12-29T14:51:00.544Z",
+    "author": "overdeck/0.0.0",
+    "description": "Plan for PAN-7941: Overdeck for iOS and Android · Design and mobile parity",
+    "updated": "2026-12-29T14:51:27.365Z"
+  },
+  "plan": {
+    "id": "pan-7941",
+    "title": "Overdeck for iOS and Android · Design and mobile parity",
+    "status": "proposed",
+    "uid": "3ec2e5e0-e3d2-47c4-aaf5-f29287c434f5",
+    "author": "agent:gpt-6",
+    "sequence": 2,
+    "created": "2026-12-29T14:51:00.544Z",
+    "updated": "2026-12-29T14:51:27.365Z",
+    "references": [
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/7941",
+        "label": "PAN-7941",
+        "type": "issue"
+      },
+      {
+        "uri": "https://github.com/eltmon/overdeck/tree/feature/pan-7941/docs/design/pan-7941",
+        "label": "Mobile design",
+        "type": "document"
+      }
+    ],
+    "tags": [
+      "mobile",
+      "ios",
+      "android"
+    ],
+    "narratives": {
+      "Problem": "The current phone experience makes key actions hard to discover.",
+      "Proposal": "Plan the native phone redesign and task coverage with actionable handoffs.",
+      "NonGoals": "- No production implementation, deployment or release.\n- No desktop redesign."
+    },
+    "autoDecisions": [
+      {
+        "summary": "Use Home for a cold launch, with independent decision entrances and recent chats.",
+        "rationale": "The current phone experience makes key actions hard to discover."
+      }
+    ],
+    "metadata": {
+      "expectedBehaviors": [
+        {
+          "id": "outcome-1",
+          "expected": "The comparison contains a pinned mobile source and a named owner for every row.",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "create all the subissues, the mockups, and the PRDs"
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "compare",
+            "criterion": "compare.ac1"
+          }
+        },
+        {
+          "id": "outcome-2",
+          "expected": "The walkthrough opens Home, launch, two independent decision lists, chat and workspace tools.",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "create all the subissues, the mockups, and the PRDs"
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "prototype",
+            "criterion": "prototype.ac1"
+          }
+        },
+        {
+          "id": "outcome-3",
+          "expected": "The index contains the child PRDs, screens and dependency order.",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "create all the subissues, the mockups, and the PRDs"
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "handoff",
+            "criterion": "handoff.ac1"
+          }
+        }
+      ],
+      "canonicalFilename": "2026-12-29-PAN-7941-overdeck-for-ios-and-android-design-and-mobile-parity.xbrief.json",
+      "promotionIntent": "automatic"
+    },
+    "items": [
+      {
+        "id": "compare",
+        "title": "Compare mobile tasks and assign owners",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-29T14:51:00.544Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "docs",
+          "issueLabel": "pan-7941",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "docs/design/pan-7941/PARITY.md",
+            ".pan/drafts/pan-7941.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "test -s docs/design/pan-7941/PARITY.md"
+          ],
+          "expected_outputs": [
+            "Compare mobile tasks and assign owners verification exits 0. The comparison contains a pinned mobile source and a named owner for every row."
+          ],
+          "readiness": "ready",
+          "parallelSafeReason": "The issue-level prerequisites supply the entry points. Within this plan, blocking edges serialize shared files and test fixtures.",
+          "traces": [
+            "FR-2",
+            "FR-3",
+            "NFR-1"
+          ]
+        },
+        "narrative": {
+          "Action": "Map reference workflows to the installed phone app, including gaps and their test owners."
+        },
+        "items": [
+          {
+            "id": "compare.ac1",
+            "title": "The comparison contains a pinned mobile source and a named owner for every row.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "compare.ac2",
+            "title": "The tracker shows 20 linked child issues without release labels.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "prototype",
+        "title": "Show the phone interaction model",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-29T14:51:00.544Z",
+        "metadata": {
+          "difficulty": "complex",
+          "kind": "design",
+          "issueLabel": "pan-7941",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "docs/design/pan-7941/index.html",
+            "docs/design/pan-7941/screens/*.png",
+            "docs/design/pan-7941/DESIGN.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "test -s docs/design/pan-7941/index.html"
+          ],
+          "expected_outputs": [
+            "Show the phone interaction model verification exits 0. The walkthrough opens Home, launch, two independent decision lists, chat and workspace tools."
+          ],
+          "readiness": "ready",
+          "parallelSafeReason": "The issue-level prerequisites supply the entry points. Within this plan, blocking edges serialize shared files and test fixtures.",
+          "traces": [
+            "FR-1",
+            "FR-2",
+            "NFR-2"
+          ]
+        },
+        "narrative": {
+          "Action": "Provide an offline walkthrough with simulated data, sample journeys and screenshot evidence for both appearances."
+        },
+        "items": [
+          {
+            "id": "prototype.ac1",
+            "title": "The walkthrough opens Home, launch, two independent decision lists, chat and workspace tools.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "prototype.ac2",
+            "title": "The width check covers 320, 390 and 430 px and records seven working navigation paths.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "handoff",
+        "title": "Document review and execution order",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-29T14:51:00.544Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "docs",
+          "issueLabel": "pan-7941",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "docs/design/pan-7941/README.md",
+            "docs/design/pan-7941/PRODUCT.md",
+            ".pan/drafts/pan-7941.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "test -s docs/design/pan-7941/README.md"
+          ],
+          "expected_outputs": [
+            "Document review and execution order verification exits 0. The index contains the child PRDs, screens and dependency order."
+          ],
+          "readiness": "ready",
+          "parallelSafeReason": "The issue-level prerequisites supply the entry points. Within this plan, blocking edges serialize shared files and test fixtures.",
+          "traces": [
+            "FR-1",
+            "FR-2",
+            "FR-3",
+            "NFR-1",
+            "NFR-2"
+          ]
+        },
+        "narrative": {
+          "Action": "Publish the master plan, dependency index, named child PRDs, checklist links and acceptance evidence requirements."
+        },
+        "items": [
+          {
+            "id": "handoff.ac1",
+            "title": "The index contains the child PRDs, screens and dependency order.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "handoff.ac2",
+            "title": "The brief records the Flywheel ownership boundaries and requires native proof before parity sign-off.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      }
+    ],
+    "edges": [
+      {
+        "type": "blocks",
+        "from": "compare",
+        "to": "handoff"
+      },
+      {
+        "type": "blocks",
+        "from": "prototype",
+        "to": "handoff"
+      }
+    ]
+  },
+  "status": "proposed"
+}
