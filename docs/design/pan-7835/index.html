@@ -66,7 +66,7 @@ details.talk{margin:0 0 16px;font-size:12px;color:var(--mut)}details.talk summar
 <script>
 // Every number and result of the trial (docs/research/haru-voice/README.md) stands here.
 const R={
-  haruSaysAnswers:null,          // null: no trial yet, the strip offers both. true: "yes" in the report. false: "no" or "not known"
+  haruSaysAnswers:false,         // the trial ended with "not known", so Overdeck's own voice says the answers
   haru:{download:'6.7 GB',model:'6.62 GB',program:'34 MB',frees:'6.6 GB',needMemory:'8 GB',windows:'7.5 GB'},
   overdeck:{download:'7.9 GB',model:'6.62 GB',program:'34 MB',voice:'1.21 GB',frees:'7.8 GB',needMemory:'10 GB',windows:'8.7 GB'},
   words:'0.84 GB',               // the model that writes down your words on Windows and Mac
