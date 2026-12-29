@@ -15,6 +15,7 @@ import { readFile } from 'node:fs/promises';
 import { promisify } from 'node:util';
 import { resolvePlanReference } from '../cloister/plan-integrity-run.js';
 import { hostGitEnv } from '../git/folder-git.js';
+import { targetRefOf } from '../projects/stays-local.js';
 import { parseXBriefDocument } from './io.js';
 import { hasLocalPlan, localPlanSpecPath } from './local-plan-store.js';
 import type { XBriefDocument } from './types.js';
@@ -33,13 +34,13 @@ export interface ReadApprovedPlanInput {
   issueId: string;
   /** The plan home that holds `.pan/specs/` for the issue. */
   planHome: string;
-  /** The target branch; `origin/<target>` bounds the reference search when it exists. */
+  /** The target branch; its ref (`targetRefOf`) bounds the reference search when it exists. */
   targetBranch: string;
 }
 
-async function remoteTargetExists(planHome: string, targetBranch: string): Promise<boolean> {
+async function refExists(planHome: string, ref: string): Promise<boolean> {
   try {
-    await execFileAsync('git', ['rev-parse', '--verify', '--quiet', `refs/remotes/origin/${targetBranch}`], {
+    await execFileAsync('git', ['rev-parse', '--verify', '--quiet', ref], {
       cwd: planHome,
       env: await hostGitEnv(planHome),
       encoding: 'utf-8',
@@ -59,8 +60,8 @@ export async function readApprovedPlan({ issueId, planHome, targetBranch }: Read
 
   let reference;
   try {
-    const baseRef = (await remoteTargetExists(planHome, targetBranch)) ? `origin/${targetBranch}` : null;
-    reference = await resolvePlanReference(planHome, issueId, baseRef);
+    const target = targetRefOf(issueId, targetBranch);
+    reference = await resolvePlanReference(planHome, issueId, (await refExists(planHome, target)) ? target : null);
   } catch (error) {
     throw new ApprovedPlanUnavailableError(issueId, error instanceof Error ? error.message.split('\n')[0]! : String(error));
   }

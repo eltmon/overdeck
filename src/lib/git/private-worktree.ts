@@ -122,6 +122,11 @@ export async function readHead({ dir, env }: WorkspaceRepository): Promise<strin
   return (await execFileAsync('git', ['rev-parse', '--verify', 'HEAD'], { cwd: dir, encoding: 'utf8', timeout: 10_000, ...(env ? { env } : {}) })).stdout.trim();
 }
 
+/** The commit of the local branch `branch` in a workspace repository. */
+export async function localBranchCommit({ dir, env }: WorkspaceRepository, branch: string): Promise<string> {
+  return (await execFileAsync('git', ['rev-parse', '--verify', '--quiet', '--end-of-options', `refs/heads/${branch}^{commit}`], { cwd: dir, encoding: 'utf8', timeout: 10_000, ...(env ? { env } : {}) })).stdout.trim();
+}
+
 /**
  * The environment for `git merge-tree` in a private tree. The work tree is empty, so git is told to read
  * `.gitattributes` (`merge=union`) from the tree's commit. Git before 2.41 ignores the variable and reads

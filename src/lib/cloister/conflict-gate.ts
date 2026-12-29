@@ -2,8 +2,9 @@ import { exec, type ExecOptions } from 'node:child_process';
 import { promisify } from 'node:util';
 import { emitActivityEntry } from '../activity-logger.js';
 import { messageAgent } from '../agents/messaging.js';
-import { mergeTreeEnv, readHead, withPrivateWorktree } from '../git/private-worktree.js';
+import { localBranchCommit, mergeTreeEnv, readHead, withPrivateWorktree } from '../git/private-worktree.js';
 import { workspacePathGitEnv } from '../git/trusted-git-env.js';
+import { issueStaysLocal } from '../projects/stays-local.js';
 import { spawnRun } from '../agents/spawn.js';
 import { externalReviewCheckout } from '../workspace-manager/issue-members.js';
 import { readWorkspacePlanSync } from '../xbrief/io.js';
@@ -31,6 +32,8 @@ export interface CheckBranchMergeabilityDeps {
   exec?: ExecRunner;
   /** PAN-6850: the workspace's trusted git environment; `workspacePathGitEnv` by default. */
   resolveGitEnv?: (issueId: string, workspacePath: string) => Promise<NodeJS.ProcessEnv | undefined>;
+  /** PAN-8021: compare with this commit instead of the fetched target. */
+  targetCommit?: string;
 }
 
 /**
@@ -97,6 +100,8 @@ export interface BranchConflictProbeResult {
  * can run a fetch command a submodule's config in the workspace names. HEAD and
  * FETCH_HEAD are that tree's own. `unknown` when the workspace has no trusted git
  * environment.
+ * PAN-8021: with `deps.targetCommit`, and for an issue that stays on this computer, it
+ * compares with that commit (the local target) and fetches nothing.
  */
 export async function probeBranchConflictPaths(
   issueId: string,
@@ -114,7 +119,7 @@ export async function probeBranchConflictPaths(
   }
   try {
     const workspace = { dir: workspacePath, env };
-    return await withPrivateWorktree(workspace, await readHead(workspace), (tree) => probeMerge(run, targetBranch, {
+    return await withPrivateWorktree(workspace, await readHead(workspace), async (tree) => probeMerge(run, targetBranch, deps.targetCommit ?? (issueStaysLocal(issueId) ? await localBranchCommit(workspace, targetBranch) : null), {
       cwd: tree.dir,
       encoding: 'utf-8',
       timeout: GIT_TIMEOUT_MS,
@@ -126,15 +131,15 @@ export async function probeBranchConflictPaths(
   }
 }
 
-async function probeMerge(run: ExecRunner, targetBranch: string, options: ExecOptions): Promise<BranchConflictProbeResult> {
+async function probeMerge(run: ExecRunner, targetBranch: string, targetCommit: string | null, options: ExecOptions): Promise<BranchConflictProbeResult> {
   try {
-    await run(`git fetch origin ${shellQuote(targetBranch)}`, options);
+    if (targetCommit === null) await run(`git fetch origin ${shellQuote(targetBranch)}`, options);
   } catch {
     return { mergeability: 'unknown', paths: [] };
   }
 
   try {
-    const result = await run('git merge-tree --write-tree --name-only HEAD FETCH_HEAD', options);
+    const result = await run(`git merge-tree --write-tree --name-only HEAD ${targetCommit === null ? 'FETCH_HEAD' : shellQuote(targetCommit)}`, options);
     if (outputHasConflictMarker(result.stdout, result.stderr)) {
       return { mergeability: 'conflicts', paths: parseMergeTreeNameOnly(toText(result.stdout)) };
     }

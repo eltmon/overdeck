@@ -41,6 +41,7 @@ import {
 } from './pipeline-journal.js';
 import { getGuardedReviewRequester, type GuardedReviewRequestOutcome } from './request-review-pipeline.js';
 import { issuePushPolicy } from '../projects/push-policy.js';
+import { issueStaysLocal } from '../projects/stays-local.js';
 import { isIssueOurs } from '../projects/responsible.js';
 import { isIssueResting } from '../projects/resting-issue.js';
 
@@ -127,7 +128,9 @@ export function buildConflictRepairPrompt(input: {
     '   - Slash-command manifest: run `npm run generate:slash-commands`.',
     '   - .pan/continues and .pan/specs: pan sync-main already prefers main.',
     '4. Run `npm run typecheck`, `npm run lint`, and `npx vitest run` on the test files the conflict touched.',
-    issuePushPolicy(issueId) === 'operator' // PAN-7128: only the operator pushes this branch.
+    issueStaysLocal(issueId) // PAN-8021: nobody pushes; `pan done` starts the review.
+      ? `5. Commit locally, then run \`pan done ${issueId}\`. Nothing is pushed; the merged head needs a fresh approval before it can merge.`
+      : issuePushPolicy(issueId) === 'operator' // PAN-7128: only the operator pushes this branch.
       ? `5. Commit locally, then run \`pan done ${issueId}\`; the operator pushes the merged head, which needs a fresh approval before it can merge.`
       : `5. Commit, push the branch, then run \`pan review request ${issueId}\`. The merged head needs a fresh approval before it can merge.`,
     "If the conflict cannot be resolved without changing either feature's intent, stop and say so; the pipeline escalates to the operator.",

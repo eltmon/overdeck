@@ -15,6 +15,7 @@ import { getLinearApiKey } from '../shadow-utils.js';
 import { resolveGitHubIssue, resolveTrackerType } from '../tracker-utils.js';
 import { createJiraTrackerForIssue } from '../tracker/factory.js';
 import { ProcessSpawnError } from '../errors.js';
+import { targetRefOf } from '../projects/stays-local.js';
 import { runGh } from '../github-quota/run-gh.js';
 
 const execAsync = promisify(exec);
@@ -223,22 +224,23 @@ export function fetchIssueBodyForGate(issueId: string): Effect.Effect<string | n
 /**
  * Fetch `git diff --numstat` for the current feature branch.
  *
- * Tries `git merge-base origin/main HEAD` first, then falls back to a direct
- * three-dot diff against `origin/main...HEAD`. Returns a ProcessSpawnError on
+ * Tries `git merge-base <targetRef> HEAD` first, then falls back to a direct
+ * three-dot diff against `<targetRef>...HEAD`. Returns a ProcessSpawnError on
  * failure so the caller can decide whether to soft-fail.
  */
-function fetchNumstatForGate(workspacePath: string, gitEnv?: NodeJS.ProcessEnv): Effect.Effect<string, ProcessSpawnError> {
+function fetchNumstatForGate(workspacePath: string, targetRef: string, gitEnv?: NodeJS.ProcessEnv): Effect.Effect<string, ProcessSpawnError> {
   const options = { cwd: workspacePath, ...(gitEnv ? { env: gitEnv } : {}) };
+  const quotedRef = `'${targetRef.replaceAll("'", "'\\''")}'`;
   return Effect.gen(function* () {
     const { stdout: baseStdout } = yield* Effect.tryPromise<
       { stdout: string; stderr: string },
       ProcessSpawnError
     >({
-      try: () => execAsync('git merge-base origin/main HEAD', options),
+      try: () => execAsync(`git merge-base ${quotedRef} HEAD`, options),
       catch: (cause) =>
         new ProcessSpawnError({
           command: 'git merge-base',
-          args: ['origin/main', 'HEAD'],
+          args: [targetRef, 'HEAD'],
           message: cause instanceof Error ? cause.message : String(cause),
           cause,
         }),
@@ -265,11 +267,11 @@ function fetchNumstatForGate(workspacePath: string, gitEnv?: NodeJS.ProcessEnv):
           { stdout: string; stderr: string },
           ProcessSpawnError
         >({
-          try: () => execAsync('git diff --numstat origin/main...HEAD', options),
+          try: () => execAsync(`git diff --numstat ${quotedRef}...HEAD`, options),
           catch: (cause) =>
             new ProcessSpawnError({
               command: 'git diff --numstat',
-              args: ['origin/main...HEAD'],
+              args: [`${targetRef}...HEAD`],
               message: cause instanceof Error ? cause.message : String(cause),
               cause,
             }),
@@ -286,14 +288,14 @@ function fetchNumstatForGate(workspacePath: string, gitEnv?: NodeJS.ProcessEnv):
  * Composes `fetchIssueBodyForGate`, `detectTestRequirements`, git diff, and
  * `countTestDeltaInDiff`. Returns failure lines if the issue body asks for
  * tests but the branch adds no new test-file lines. `gitRepos` (PAN-6702): the
- * repositories to diff, each with its trusted git environment; their diffs are
+ * repositories to diff, each with its trusted git environment and target branch (`main` when unset); their diffs are
  * summed. Without it, the diff runs in `workspacePath` with plain git.
  */
 export function runTestRequirementCheck(
   workspacePath: string,
   issueId: string,
   waivedReason?: string,
-  gitRepos?: ReadonlyArray<{ readonly dir: string; readonly gitEnv: NodeJS.ProcessEnv }>,
+  gitRepos?: ReadonlyArray<{ readonly dir: string; readonly gitEnv: NodeJS.ProcessEnv; readonly targetBranch?: string }>,
 ): Effect.Effect<string[], ProcessSpawnError> {
   return Effect.gen(function* () {
     if (waivedReason && waivedReason.trim().length > 0) {
@@ -324,10 +326,10 @@ export function runTestRequirementCheck(
       return [];
     }
 
-    const targets = gitRepos ?? [{ dir: workspacePath, gitEnv: undefined }];
+    const targets = gitRepos ?? [{ dir: workspacePath, gitEnv: undefined, targetBranch: undefined }];
     const diffs: string[] = [];
     for (const target of targets) {
-      const diff = yield* fetchNumstatForGate(target.dir, target.gitEnv).pipe(Effect.catch(() => Effect.succeed(null)));
+      const diff = yield* fetchNumstatForGate(target.dir, targetRefOf(issueId, target.targetBranch ?? 'main'), target.gitEnv).pipe(Effect.catch(() => Effect.succeed(null)));
       if (diff !== null) diffs.push(diff);
     }
     if (diffs.length === 0) {
