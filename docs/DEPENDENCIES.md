@@ -154,7 +154,7 @@ Seven groups, one commit each (PAN-7805). Every version was at least 7 days old 
 - `effect`, `@effect/*`: a real jump (PAN-4551).
 - `@types/node`: the tickets of the major versions (PAN-7811 to PAN-7822).
 - Capacitor with its plugins, `vitest`, `@vitest/coverage-v8`, `js-yaml`, `posthog-node`, `@fontsource/*`: "later" in PAN-7806.
-- `node-forge` 1.4.4: 1.5.0 repairs two findings and is 7 days old on 2027-01-03 (PAN-7857).
+- `node-forge` 1.4.5, which repaired three findings of 2026-12-29 (PAN-7816): 1.5.0 repairs two more and is 7 days old on 2027-01-03 (PAN-7857).
 - Every version that came out after 2026-12-21, such as Vite 8.4.6, `chart.js` 4.6.4, `react-resizable-panels` 4.28.2 or `sodium-native` 5.3.0: too young.
 - What is still in `bun outdated --filter "*"` after that is a jump. PAN-7806 decides those.
 
