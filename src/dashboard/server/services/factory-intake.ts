@@ -158,6 +158,7 @@ export function intakeDoor(provider: DelegationProvider, door: HandlerDoor, deps
       const context = await contextOf(command);
       return asOutsideRequest(`a request from ${provider}`, () => door.approved(command, as, passed, context));
     },
+    ...(door.postAnswer === undefined ? {} : { postAnswer: async (command: DelegationCommand, text: string) => door.postAnswer?.(command, text, await contextOf(command)) }),
   };
 }
 

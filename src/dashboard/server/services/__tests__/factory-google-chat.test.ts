@@ -974,7 +974,17 @@ describe('through the intake', () => {
       expect((await approve({ projectKey: 'krux' })).status).toBe(200);
       expect(created).toEqual([{ projectKey: 'krux', message: expect.stringContaining('why is CI red?') as string }]);
       expect(chat.posts.some(({ post }) => 'card' in post)).toBe(false);
-      expect((await record()).conversation?.turn).toMatchObject({ entryId: 'm-1' });
+      expect((await record()).conversation?.turn).toMatchObject({ entryIds: ['m-1'] });
+    });
+
+    it('a held answer goes to the thread after the yes of the owner', async () => {
+      await fromBob({ text: 'why is CI red?' });
+      await approve({ answerFirst: true });
+      expect(approval.gate.holdAnswer(['m-1'], 'turn:1', 'The build fails.')).toBe(true);
+      await approval.gate.idle();
+      expect(chat.said()).toEqual([`all@t1: ${WAITS}`, `all@t1: ${APPROVED}`, 'all@t1: The answer waits for Alice.']);
+      expect((await approve()).status).toBe(200);
+      expect(chat.said().at(-1)).toBe('all@t1: The build fails.');
     });
 
     it('a direct message leaves no trace until it is approved', async () => {

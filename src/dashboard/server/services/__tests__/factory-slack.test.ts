@@ -794,7 +794,23 @@ describe('through the intake', () => {
       expect(created).toEqual([{ projectKey: 'krux', message: expect.stringContaining('why is CI red?') as string }]);
       expect(slack.buttons()).toEqual([]);
       expect(slack.texts()).toEqual([WAITS, APPROVED]);
-      expect((await record()).conversation?.turn).toMatchObject({ entryId: 'm-1' });
+      expect((await record()).conversation?.turn).toMatchObject({ entryIds: ['m-1'] });
+
+      // The owner writes in the thread before the answer is there: it may still answer the first message.
+      await deliver(messageBody({ text: 'look at the logs', ts: LATER, thread: ROOT }));
+      await handler.idle();
+      expect((await record()).conversation?.turn).toMatchObject({ entryIds: ['m-1'] });
+    });
+
+    it('a held answer goes to the thread after the yes of the owner, with the edit', async () => {
+      await fromBob({ text: 'why is CI red?' });
+      slack.message = '<@U0BOT> why is CI red?';
+      await approve({ answerFirst: true });
+      expect(approval.gate.holdAnswer(['m-1'], 'turn:1', 'The **build** fails.')).toBe(true);
+      await approval.gate.idle();
+      expect(slack.texts()).toEqual([WAITS, APPROVED, 'The answer waits for Alice.']);
+      expect((await approve({ text: 'The **build** fails since Monday.' })).status).toBe(200);
+      expect(slack.posts.at(-1)).toMatchObject({ channel: 'C1', threadTs: ROOT, markdown: 'The **build** fails since Monday.' });
     });
 
     it('an approved start has the thread as it was and the text of the owner', async () => {

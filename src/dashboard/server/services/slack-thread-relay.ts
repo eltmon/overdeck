@@ -8,6 +8,7 @@ import type { DerivedIssueState } from '@overdeck/contracts';
 
 import { loadConfigNoMigration } from '../../../lib/config-yaml.js';
 import { isHostResting } from '../../../lib/network/outbound.js';
+import { approvalGate } from './approval-gate.js';
 import {
   CHAT_ASK_SETTLE_MS,
   CHAT_RELAY_MAX_ATTEMPTS,
@@ -35,13 +36,16 @@ export interface SlackThreadRelayDeps extends Pick<ChatThreadRelayOptions<SlackT
   readonly isStarting: (key: string) => boolean;
   /** The questions and permission requests of the threads' work (PAN-6602). */
   readonly asks: Pick<SlackAskWatch, 'pass' | 'waitOf' | 'lastClosedAt'>;
+  /** Default: the approval gate. */
+  readonly holdAnswer?: ChatThreadRelayOptions<SlackThreadRecord>['holdAnswer'];
   readonly enabled?: () => Promise<boolean>;
   readonly derivedState?: (issueId: string) => DerivedIssueState | null;
 }
 
-export function startSlackThreadRelay({ api, enabled, ...shared }: SlackThreadRelayDeps): SlackThreadRelay {
+export function startSlackThreadRelay({ api, enabled, holdAnswer = approvalGate.holdAnswer, ...shared }: SlackThreadRelayDeps): SlackThreadRelay {
   return startChatThreadRelay<SlackThreadRecord>({
     ...shared,
+    holdAnswer,
     logTag: 'slack-relay',
     texts: SLACK_TEXT,
     post: ({ installationId, channel, threadTs }, { what: _what, ...body }) => api.post(installationId, { channel, threadTs, ...body }),

@@ -225,6 +225,11 @@ export function createSlackHandler(overrides: Partial<SlackHandlerDeps> & Pick<S
         const { request, projects } = await read(now);
         return chat.approved({ ...ask, text: as.text, approved: as }, request, projects);
       },
+      async postAnswer(command, markdown) {
+        const ask = askOf(command, null);
+        if (ask === null) throw new Error('Overdeck cannot tell which thread the message is from.');
+        await deps.api.post(ask.installationId, { channel: ask.channel, threadTs: ask.threadTs, markdown });
+      },
     },
     /** A reply gets no notice: it would repeat the one of the start. */
     recorded({ command }): void {

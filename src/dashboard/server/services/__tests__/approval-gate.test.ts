@@ -18,6 +18,7 @@ import { APPROVAL_SWEEP_MS, startApprovalGate } from '../approval-gate-boot.js';
 const T0 = Date.parse('2026-12-28T12:00:00.000Z');
 const OWNER: DashboardCredential = { kind: 'root-session' };
 const TARGET: MessageTarget = { issueId: 'PAN-1', conversation: null, projectKey: 'overdeck', projects: [] };
+const TALK: MessageTarget = { ...TARGET, issueId: null, conversation: 'otter' };
 const oldHome = process.env.OVERDECK_HOME;
 
 let home: string;
@@ -110,7 +111,7 @@ describe('who waits', () => {
     const thread = { messages: [{ user: 'U1', text: 'earlier', fromBot: false }], more: false };
     const id = await waits({ context: async () => ({ quoted: 'quoted', thread, files: 2 }) });
     expect((await feed()).entries).toEqual([expect.objectContaining({
-      id, kind: 'message', status: 'waiting', revision: 1, repeats: 1, writerName: 'Mia', placeLabel: '#dev', text: 'fix PAN-1, try 1', quoted: 'quoted', thread, files: 2, answerFirst: false, target: TARGET,
+      id, kind: 'message', status: 'waiting', revision: 1, repeats: 1, writerName: 'Mia', placeLabel: '#dev', text: 'fix PAN-1, try 1', quoted: 'quoted', thread, files: 2, answerFirst: null, target: TARGET,
     })]);
     expect(await told()).toEqual(["Your message waits for Ed's approval. No model has read it."]);
     expect(door.run).not.toHaveBeenCalled();
@@ -233,9 +234,9 @@ describe('a decision', () => {
   });
 
   it('remembers "show me the answer first" for the place', async () => {
-    await gate.approve(OWNER, await waits(), { revision: 1, answerFirst: true });
-    await waits();
-    await waits({ place: { key: 'C2', label: '#other' }, writer: { id: 'U3', name: null } });
+    await gate.approve(OWNER, await waits({ target: TALK }), { revision: 1, answerFirst: true });
+    await waits({ target: TALK });
+    await waits({ target: TALK, place: { key: 'C2', label: '#other' }, writer: { id: 'U3', name: null } });
     expect((await feed()).entries.map(({ answerFirst }) => answerFirst)).toEqual([true, false]);
   });
 
@@ -253,6 +254,35 @@ describe('a decision', () => {
     const other = makeGate();
     expect(await other.approve(OWNER, id, { revision: 1 })).toMatchObject({ status: 409, body: { code: 'service-off' } });
     expect(getForeignMessage(id)?.status).toBe('waiting');
+  });
+
+  it('keeps an answer once when the message was approved with "show me the answer first"', async () => {
+    const choose = { ...TALK, conversation: null, projectKey: null, projects: [{ key: 'overdeck', name: 'Overdeck' }] };
+    const held = await waits({ target: choose });
+    await gate.approve(OWNER, held, { revision: 1, answerFirst: true, projectKey: 'overdeck' });
+    const open = await waits({ target: TALK });
+    await gate.approve(OWNER, open, { revision: 1, answerFirst: false });
+
+    expect(gate.holdAnswer([open], 'turn:1', 'the answer')).toBe(false);
+    expect((await feed()).entries).toEqual([]);
+    // One answer may answer both messages.
+    expect(gate.holdAnswer([held, open], 'turn:1', 'the answer')).toBe(true);
+    expect(gate.holdAnswer([held, open], 'turn:1', 'the answer')).toBe(true);
+    const [entry, ...others] = (await feed()).entries;
+    expect(others).toEqual([]);
+    expect(entry).toMatchObject({ kind: 'answer', text: 'the answer', answers: 'fix PAN-1, try 1', writerName: 'Mia', answerFirst: null, target: { projects: [] } });
+    expect((await told()).filter((text) => text === 'The answer waits for Ed.')).toHaveLength(1);
+    expect(door.postAnswer).not.toHaveBeenCalled();
+
+    expect((await gate.approve(OWNER, entry!.id, { revision: 1, text: 'a better answer' })).status).toBe(200);
+    expect((await gate.approve(OWNER, entry!.id, { revision: 1 })).status).toBe(409);
+    expect(door.postAnswer.mock.calls).toEqual([[{ event: 1 }, 'a better answer']]);
+    expect(lines.join('\n')).not.toMatch(/the answer\b|better/);
+  });
+
+  it('does not post an answer when nobody knows what the owner chose', () => {
+    expect(gate.holdAnswer(['m-lost'], 'turn:1', 'the answer')).toBe(true);
+    expect(lines).toEqual(['[to-approve] m-lost answer_not_posted']);
   });
 
   it('posts a held answer with the edit, or says that it is not shared', async () => {

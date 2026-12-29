@@ -29,6 +29,8 @@
  * Posts go through the Worker (`google-chat-api.ts`), to the record's last thread, and may wait 30
  * seconds when Google asks for time (D-13). Nothing here waits for one (NFR-4).
  */
+import { createHash } from 'node:crypto';
+
 import type { DelegationCommand } from '@overdeck/contracts';
 
 import { loadConfigNoMigration } from '../../../lib/config-yaml.js';
@@ -282,6 +284,13 @@ export function createGoogleChatHandler(overrides: Partial<GoogleChatHandlerDeps
         const { ask, place, request, projects } = await read(written, command.action);
         if (place !== null) await reach(written, place);
         return chat.approved(ask, request, projects);
+      },
+      async postAnswer(command, markdown) {
+        const ask = askOf(command, null);
+        if (ask === null) throw new Error('Overdeck cannot tell which thread the message is from.');
+        // The same text again is the same post, and an edited one is another.
+        const what = `${ask.eventId}:answer:${createHash('sha256').update(markdown).digest('hex').slice(0, 16)}`;
+        await deps.api.post(ask.installationId, { space: ask.space, thread: ask.thread, viewer: null }, { key: ask.key, what, markdown }, { patienceMs: POST_PATIENCE_MS });
       },
     },
     /** A click gets no notice: its card says nothing that is still true. */

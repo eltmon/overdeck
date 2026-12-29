@@ -46,6 +46,8 @@ export interface HandlerDoor {
   current(command: DelegationCommand, context: IntegrationHandlerContext): ReturnType<GateDoor<DelegationCommand>['current']>;
   /** Hands on a message that the owner let through, with the text the owner saw. */
   approved(command: DelegationCommand, as: ApprovedMessage, passed: Passed, context: IntegrationHandlerContext): ReturnType<GateDoor<DelegationCommand>['run']>;
+  /** Posts an answer that the owner let through. Absent where no answer of a model is posted. */
+  postAnswer?(command: DelegationCommand, text: string, context: IntegrationHandlerContext): Promise<void>;
 }
 
 export interface IntegrationHandler {

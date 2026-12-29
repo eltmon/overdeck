@@ -20,6 +20,9 @@
  * waits again with the reason. A dashboard that stops during a delivery leaves the entry in `sending`;
  * after 3 minutes any dashboard opens it again and says that the message may have arrived.
  *
+ * "Show me the answer first" is remembered on the approved message. The relay offers every answer to
+ * `holdAnswer` before it posts it, and a held one is an entry of its own with the text that would go out.
+ *
  * The log carries ids and outcomes only, never a text or a name. The timer (`approval-gate-boot.ts`)
  * ends what waited 7 days and deletes what ended 30 days ago.
  */
@@ -176,6 +179,7 @@ export const WRITER_TEXT = {
   tooMany: (owner: string) => `You have ${WAITING_PER_WRITER} messages waiting for ${owner}. Wait until they have answered one.`,
   listFull: (owner: string) => `Too many messages wait for ${owner}, so yours was not kept. Send it again later.`,
   expired: (owner: string) => `${sentence(owner)} did not answer within 7 days, so nothing ran. Send it again if you still need it.`,
+  answerWaits: (owner: string) => `The answer waits for ${owner}.`,
   answerKept: (owner: string) => `${sentence(owner)} does not share an answer.`,
 } as const;
 
@@ -279,6 +283,36 @@ export function makeApprovalGate(deps: ApprovalGateDeps) {
     return { waits: id };
   }
 
+  /**
+   * Keeps an answer for the owner when one of the messages it may answer was approved with "Show me the answer
+   * first". False: post it. `answer` names it, so a second look at the same answer makes no second entry.
+   */
+  function holdAnswer(entryIds: readonly string[], answer: string, text: string): boolean {
+    const asked = entryIds.map(getForeignMessage);
+    const parent = asked.findLast((record) => record?.answerFirst);
+    if (parent === undefined || parent === null) {
+      // An entry is kept for 30 days, so one that is missing is a lost database. Nobody knows what the owner chose.
+      const isLost = asked.includes(null);
+      if (isLost) deps.log(`[to-approve] ${entryIds.join(',')} answer_not_posted`);
+      return isLost;
+    }
+    const eventKey = `answer:${parent.id}:${answer}`;
+    if (getForeignMessageByEvent(eventKey) !== null) return true;
+    const { door, payload, writerId, writerName, placeKey, placeLabel, threadKey, target, context } = parent;
+    const id = deps.newId();
+    insertForeignMessage({
+      id, eventKey, kind: 'answer', parentId: parent.id, door, payload, writerId, writerName, placeKey, placeLabel, threadKey, text,
+      target: { ...target, projects: [] },
+      context: { ownerName: context.ownerName, quoted: null, thread: null, files: 0 },
+      answerFirst: false,
+      arrivedAtMs: deps.now(),
+    });
+    log(id, 'answer_waits');
+    changed();
+    tell(id, door, payload, WRITER_TEXT.answerWaits(ownerNameOf(context.ownerName)));
+    return true;
+  }
+
   // ---- what the owner sees ----
 
   function entryOf(record: ForeignMessageRecord): ToApproveEntry {
@@ -299,7 +333,8 @@ export function makeApprovalGate(deps: ApprovalGateDeps) {
       repeats: record.repeats,
       arrivedAt: new Date(record.arrivedAtMs).toISOString(),
       target: deps.describeTarget(record.target),
-      answerFirst: record.kind === 'message' && doorOf(record.door)?.postAnswer !== undefined ? record.answerFirst : null,
+      // An issue's agent posts no answer.
+      answerFirst: record.kind === 'message' && record.target.issueId === null && doorOf(record.door)?.postAnswer !== undefined ? record.answerFirst : null,
       answers: record.parentId === null ? null : getForeignMessage(record.parentId)?.text ?? null,
       lastError: record.lastError,
     };
@@ -491,6 +526,7 @@ export function makeApprovalGate(deps: ApprovalGateDeps) {
       };
     },
     admit,
+    holdAnswer,
     feed,
     list,
     approve,

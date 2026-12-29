@@ -53,7 +53,7 @@ import {
   type ChatTexts,
   type ChatThreadMessages,
 } from './chat-request.js';
-import { hasWork, type ChatThreadRecord, type ChatThreadStore } from './chat-threads.js';
+import { hasWork, type ChatConversationTurn, type ChatThreadRecord, type ChatThreadStore } from './chat-threads.js';
 import {
   deliverOnce,
   DeliveryQueue,
@@ -209,9 +209,13 @@ function promptInput({ label }: ChatName, ask: ChatAsk, thread: ChatThreadMessag
   return { text: ask.text, requester: ask.requester, thread, quoted: ask.quoted ?? null, writer };
 }
 
-/** The entry that opened a turn, so its answer can wait for the owner too. */
-function entryOf({ passed }: ChatAsk): { readonly entryId?: string } {
-  return passed?.entryId === undefined ? {} : { entryId: passed.entryId };
+/**
+ * The entries whose messages the next answer may answer, so it can wait for the owner too. An open turn's own
+ * stay with it: the answer to a later message, also one of the owner, may hold the answer to an earlier one.
+ */
+function entriesOf({ passed }: ChatAsk, open: ChatConversationTurn | null): { readonly entryIds?: readonly string[] } {
+  const entryIds = [...(open?.entryIds ?? []), ...(passed?.entryId === undefined ? [] : [passed.entryId])];
+  return entryIds.length === 0 ? {} : { entryIds };
 }
 
 export class ChatDelegation<A extends ChatAsk, R extends ChatThreadRecord> {
@@ -567,7 +571,7 @@ export class ChatDelegation<A extends ChatAsk, R extends ChatThreadRecord> {
     if (name === null) {
       return this.tell(ask, 'conversation_failed', this.port.texts.conversationFailed);
     }
-    const conversation = { name, startedBy: ask.requester, turn: { sentAt, baselineMessageId: null, attempts: 0, ...entryOf(ask) } };
+    const conversation = { name, startedBy: ask.requester, turn: { sentAt, baselineMessageId: null, attempts: 0, ...entriesOf(ask, null) } };
     await this.change(ask, (current) => ({ conversation, starting: current.starting?.id === startId ? null : current.starting }));
     this.log(ask, 'conversation');
   }
@@ -617,8 +621,9 @@ export class ChatDelegation<A extends ChatAsk, R extends ChatThreadRecord> {
     }
     if (status >= 200 && status < 300) {
       this.log(ask, 'conversation_message_sent');
-      const turn = { sentAt, baselineMessageId, attempts: 0, ...entryOf(ask) };
-      return this.change(ask, ({ conversation }) => (conversation?.name === name ? { conversation: { ...conversation, turn } } : null));
+      return this.change(ask, ({ conversation }) =>
+        conversation?.name === name ? { conversation: { ...conversation, turn: { sentAt, baselineMessageId, attempts: 0, ...entriesOf(ask, conversation.turn) } } } : null,
+      );
     }
     if (status === 404 || status === 422) {
       this.log(ask, 'conversation_ended');
