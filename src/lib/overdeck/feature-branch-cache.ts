@@ -3,6 +3,7 @@
  *
  * Every local `feature/*` branch with its exact commit count ahead of
  * `origin/main`, its commit time, and whether `origin/<branch>` points at the same commit.
+ * PAN-8011: a branch that was fetched and has no local copy is listed as `origin/<branch>`, on git 2.41+.
  * One `git for-each-ref` call per project builds it (git 2.41+); older git
  * uses the two-call listing from PAN-3969.
  *
@@ -119,15 +120,17 @@ async function readExact(projectPath: string): Promise<ExactRead> {
     const match = EXACT_LINE.exec(line.trim());
     if (!match) continue;
     const [, sha, ref, aheadCount, seconds] = match as unknown as [string, string, string, string, string];
-    if (ref.startsWith('origin/')) {
-      remoteSha.set(ref.slice('origin/'.length), sha);
-    } else {
-      localSha.set(ref, sha);
-      ahead.set(ref, Number.parseInt(aheadCount, 10));
-      committedAt.set(ref, new Date(Number(seconds) * 1000).toISOString());
-    }
+    ahead.set(ref, Number.parseInt(aheadCount, 10));
+    committedAt.set(ref, new Date(Number(seconds) * 1000).toISOString());
+    if (ref.startsWith('origin/')) remoteSha.set(ref.slice('origin/'.length), sha);
+    else localSha.set(ref, sha);
   }
-  return { ok: true, branches: buildMap(localSha, remoteSha, (name) => ahead.get(name) ?? 0, committedAt) };
+  const branches = buildMap(localSha, remoteSha, (name) => ahead.get(name) ?? 0, committedAt);
+  for (const name of remoteSha.keys()) {
+    const ref = `origin/${name}`;
+    if (!localSha.has(name)) branches.set(ref, { name: ref, aheadOfMain: ahead.get(ref) ?? 0, pushed: true, committedAt: committedAt.get(ref)! });
+  }
+  return { ok: true, branches };
 }
 
 /**
