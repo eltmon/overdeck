@@ -5,6 +5,7 @@
  * pulse finds it.
  */
 import { gitHubLocalState } from '../../../lib/github-state/local-state.js';
+import { openOrOwn } from '../../../lib/github-state/own-part.js';
 import { issueIdFromBranch } from '../../../lib/webhook-handlers.js';
 import { notePullRequestWebhook } from './pr-webhook-freshness.js';
 
@@ -15,7 +16,7 @@ export function startPrStateFreshness(note: typeof notePullRequestWebhook = note
   return gitHubLocalState()?.onChange((repositories) => {
     const state = gitHubLocalState();
     for (const repository of state ? repositories : []) {
-      const open = state!.openPullRequests(repository);
+      const open = openOrOwn(state!, repository);
       if (!open) continue;
       const before = seen.get(repository) ?? new Map<number, number>();
       const now = new Map<number, number>();

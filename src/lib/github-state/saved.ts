@@ -46,6 +46,7 @@ function isAnswer(value: unknown, holds: (inner: unknown) => boolean): boolean {
 function isSavedRepository(value: unknown): value is SavedRepository {
   const { view, passed } = (value ?? {}) as Partial<SavedRepository>;
   return typeof passed === 'object' && passed !== null && typeof view === 'object' && view !== null
+    && (view.own == null || (isAnswer(view.own, Array.isArray) && Array.isArray(view.own.branches))) // Absent from an older version's file.
     && isAnswer(view.open, Array.isArray) && isAnswer(view.finished, Array.isArray)
     && isAnswer(view.issuesChangedAt, (inner) => typeof inner === 'string')
     && isAnswer(view.defaultBranch, (inner) => typeof (inner as { sha?: unknown } | null)?.sha === 'string');

@@ -43,6 +43,7 @@ import { existsSync } from 'node:fs';
 import { isNoAnswer } from '../github-quota/no-answer.js';
 import { decisionRead } from '../github-state/decision-read.js';
 import { gitHubLocalState, type LocalPullRequest } from '../github-state/local-state.js';
+import { knowsBranch, openOrOwn } from '../github-state/own-part.js';
 import { createLookAgain } from '../github-state/look-again.js';
 import { gitHubRepoForListing } from '../overdeck/github-listing-repos.js';
 import { getIssueWorkspacePath } from '../overdeck/issue-projects.js';
@@ -86,7 +87,7 @@ export function __resetOutOfBandMergeStateForTests(): void {
 
 const unmerged = createLookAgain(30 * 60_000);
 
-/** An issue's GitHub PRs as the local state holds them, one list per member. Null for a member it does not know. */
+/** An issue's GitHub PRs as the local state holds them, one list per member. Null for a member it does not know, or whose branch nobody asked for in a repository with more than 1000 open ones (PAN-7902). */
 async function localMemberPrs(issueId: string): Promise<Array<LocalPullRequest[] | null>> {
   const local = gitHubLocalState();
   if (!local) return [];
@@ -96,10 +97,10 @@ async function localMemberPrs(issueId: string): Promise<Array<LocalPullRequest[]
     if (!repo.required || gitlab.has(repo.repoPath)) continue;
     const repository = await gitHubRepoForListing(repo.repoPath).catch(() => null);
     if (!repository) continue;
-    const open = local.openPullRequests(repository);
+    const open = openOrOwn(local, repository);
     const finished = local.finishedPullRequests(repository);
     if (!open || !finished) void local.refresh({ repository });
-    lists.push(open && finished ? [...open.value, ...finished.value].filter((pr) => !pr.fromFork && pr.headBranch === repo.sourceBranch) : null);
+    lists.push(open && finished && knowsBranch(local, repository, repo.sourceBranch) ? [...open.value, ...finished.value].filter((pr) => !pr.fromFork && pr.headBranch === repo.sourceBranch) : null);
   }
   return lists;
 }

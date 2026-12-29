@@ -42,9 +42,14 @@ async function refresh(key: string, deps: ProjectRefreshDeps): Promise<ProjectRe
   const repositories = (await deps.projectRepositories()).get(key) ?? [];
   const tracker = issueTrackerOf(config);
   const local = deps.localState();
+  const repositoryCheckedAt = (repository: string): number | null => {
+    // An empty repository has no branch. The own part can fail while the branch is answered (PAN-7902).
+    const answers = [local?.defaultBranch(repository) ?? local?.openPullRequests(repository), local?.ownPullRequests?.(repository)];
+    const times = answers.flatMap((answer) => (answer ? [answer.confirmedAt] : []));
+    return times.length > 0 ? Math.min(...times) : null;
+  };
   const checkedAt = (): Array<number | null> => (repositories.length > 0
-    // An empty repository has no branch.
-    ? repositories.map((repository) => (local?.defaultBranch(repository) ?? local?.openPullRequests(repository))?.confirmedAt ?? null)
+    ? repositories.map(repositoryCheckedAt)
     : tracker === null ? [] : [deps.issues().issuesChecked(tracker, key).at]);
 
   const before = checkedAt();

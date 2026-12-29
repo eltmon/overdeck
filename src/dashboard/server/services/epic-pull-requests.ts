@@ -16,6 +16,7 @@ import { forgeForProject, prFromGhRow, readRepoMergeRequestsStaleOk, readRepoPul
 import { gitHubRepoForListing } from '../../../lib/overdeck/github-listing-repos.js';
 import { gitHubPrSources, isPolyrepoProject, withCiNone } from '../../../lib/overdeck/github-member-prs.js';
 import { gitLabMrSources, mrFromGlabRow, type GlabMrRow } from '../../../lib/overdeck/gitlab-mr-listing.js';
+import { mayMissOpen } from '../../../lib/overdeck/pr-listing.js';
 import type { StoredSnapshot } from '../../../lib/overdeck/epic-items.js';
 import { resolveProjectFromIssueSync } from '../../../lib/projects.js';
 import type { TicketKeysSourceWork, TicketPrMatch } from '../../../lib/tickets/ticket-work-search.js';
@@ -216,7 +217,9 @@ async function readOwnRows(source: OwnSource, deps: EpicPullRequestDeps): Promis
   const present = (pr: EpicPullRequest | null): EpicPullRequest[] => (pr ? [pr] : []);
   if (source.forge === 'github') {
     const rows = await deps.readPullRequests(source.repoPath).catch(() => null);
-    return rows && rows.filter((row) => isOwn(row.headRefName, row.number)).flatMap((row) => present(fromGitHubRow(row, source)));
+    const own = rows && rows.filter((row) => isOwn(row.headRefName, row.number)).flatMap((row) => present(fromGitHubRow(row, source)));
+    // More than 1000 are open, and nobody asked for this branch (PAN-7902).
+    return own?.length === 0 && mayMissOpen(rows!, source.branch) ? null : own;
   }
   const rows = await deps.readMergeRequests(source.repoPath).catch(() => null);
   return rows && rows.filter((row) => isOwn(row.source_branch, row.iid)).flatMap((row) => present(fromGitLabRow(row, source)));

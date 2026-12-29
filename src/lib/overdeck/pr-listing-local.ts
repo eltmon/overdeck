@@ -61,6 +61,8 @@ export interface LocalListing {
   finished: readonly GhPrRow[] | null;
   /** PAN-7425: older finished pull requests exist and are not read yet, so one that is absent is not known, not missing. */
   partial?: true;
+  /** PAN-7902: more than 1000 are open, and `open` has only the own ones. The branches that were asked for: on any other one, no pull request here says nothing. */
+  ownBranches?: readonly string[];
 }
 
 export interface LocalListingOptions {
@@ -167,7 +169,9 @@ export async function readLocalListing(projectPath: string, options: LocalListin
   const state = options.display ? gitHubLocalStateForDisplay() : gitHubLocalState();
   if (!state) return undefined;
   if (!repository) return null;
-  const open = state.openPullRequests(repository);
+  const complete = state.openPullRequests(repository);
+  const own = complete ? null : state.ownPullRequests?.(repository) ?? null;
+  const open = complete ?? own;
   const finished = state.finishedPullRequests(repository);
   if (!open || !finished || open.restored) void state.refresh({ repository });
   if (!open) return null;
@@ -175,10 +179,11 @@ export async function readLocalListing(projectPath: string, options: LocalListin
   // A fork's pull request says nothing about an issue by its branch name (PAN-6285).
   const rows = (prs: readonly LocalPullRequest[]) => prs.filter((pr) => !pr.fromFork).map((pr) => rowFromLocal(repository, pr));
   const openRows = rows(open.value).sort((a, b) => (b.number ?? 0) - (a.number ?? 0));
-  if (!finished) return { open: openRows, finished: null };
+  const ownPart = own ? { ownBranches: own.branches } : {};
+  if (!finished) return { open: openRows, finished: null, ...ownPart };
   if (finished.restored) {
     const saved = rows(finished.value);
-    return { open: openRows, finished: saved, ...(isPartial(finished.value.length, finishedSeen.get(repository.toLowerCase())) ? { partial: true as const } : {}) };
+    return { open: openRows, finished: saved, ...ownPart, ...(isPartial(finished.value.length, finishedSeen.get(repository.toLowerCase())) ? { partial: true as const } : {}) };
   }
   const id = repository.toLowerCase();
   const memory = rememberFinished(id, rows(finished.value), true);
@@ -188,7 +193,7 @@ export async function readLocalListing(projectPath: string, options: LocalListin
   for (const number of isOpen) memory.rows.delete(number!);
   if (options.readHistory) readHistoryOnce(id, memory, finished.value.length, options.readHistory);
   saveHistory(id, memory, finished.confirmedAt);
-  return { open: openRows, finished: [...memory.rows.values()], ...(isPartial(finished.value.length, memory) ? { partial: true as const } : {}) };
+  return { open: openRows, finished: [...memory.rows.values()], ...ownPart, ...(isPartial(finished.value.length, memory) ? { partial: true as const } : {}) };
 }
 
 /** How long ago the merge that is reported now can be. */

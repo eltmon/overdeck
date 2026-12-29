@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import type { ProjectFreshness } from '@overdeck/contracts'
 import { ProjectFreshnessLine } from './ProjectFreshnessLine'
@@ -79,6 +79,20 @@ describe('ProjectFreshnessLine (PAN-7680)', () => {
   })
 })
 
+describe('a repository with more than 1000 open pull requests (PAN-7902)', () => {
+  const ownOnly = { pullRequests: { at: serverNow(), failure: null, ownOnly: ['o/a'] } }
+  it.each([['awake', null], ['asleep', { sinceMs: serverNow() - DAY, stillRuns: [] }]])('says that only the own ones are shown, and nothing is red, while it is %s', async (_state, sleep) => {
+    serve({ facts: ownOnly, sleep })
+    show()
+    const row = await screen.findByTestId('project-own-only')
+    expect(row).toHaveTextContent('Shows your own pull requests. This repository has more than 1000 open ones.')
+    const line = screen.getByTestId('project-freshness')
+    expect(line.title).toContain('Your own: opened by you, on a branch here, watched, or linked.')
+    expect(line.textContent).not.toContain('could not be checked')
+    expect(line.innerHTML).not.toContain(styles.toneBad)
+  })
+})
+
 describe('why a project could not be checked (PAN-7746)', () => {
   const failing = (problem: ProjectFreshness['problem']) => serve({
     gap: 'failed', problem,
@@ -91,7 +105,8 @@ describe('why a project could not be checked (PAN-7746)', () => {
     ['no-access', 'The GitHub account of this computer may not read o/a. Give it access.', 'GitHub settings'],
     ['not-found', 'GitHub does not show o/a: it is gone, or hidden from this account. Correct its name in projects.yaml, or get access.', 'GitHub settings'],
     ['no-repository', 'No GitHub repository was found for its issues. Set github_repo or tracker for overdeck in projects.yaml.', null],
-    ['too-many-pull-requests', 'o/a has more than 1000 open pull requests, too many to track. If you do not work in it, put it to sleep.', 'Put to sleep'],
+    // Of a linked computer with an older version.
+    ['too-many-pull-requests', 'The last check failed: boom. Overdeck tries again by itself.', null],
     ['tracker-refused', 'o/a refused the key. Check the key.', 'Tracker settings'],
     ['other', 'The last check failed: boom. Overdeck tries again by itself.', null],
     ['a-kind-of-a-newer-server', 'The last check failed: boom. Overdeck tries again by itself.', null],
@@ -104,9 +119,9 @@ describe('why a project could not be checked (PAN-7746)', () => {
   })
 
   it('says "this repository" when the fault concerns all, and keeps the period of a reason', async () => {
-    failing({ kind: 'too-many-pull-requests', reason: 'boom' })
+    failing({ kind: 'no-access', reason: 'boom' })
     show()
-    expect(await screen.findByTestId('project-problem')).toHaveTextContent('This repository has more than 1000 open pull requests')
+    expect(await screen.findByTestId('project-problem')).toHaveTextContent('The GitHub account of this computer may not read this repository.')
     cleanup()
     failing({ kind: 'other', reason: 'No answer.' })
     show()
@@ -124,18 +139,6 @@ describe('why a project could not be checked (PAN-7746)', () => {
     expect(sessionStorage.getItem('overdeck.settingsSection')).toBe(section)
     sessionStorage.clear()
     window.history.pushState({}, '', '/')
-  })
-
-  it('puts the project to sleep, and the sentence is gone once it sleeps', async () => {
-    failing({ kind: 'too-many-pull-requests', reason: 'boom', about: 'o/a' })
-    show()
-    const button = await screen.findByRole('button', { name: 'Put to sleep' })
-    serve({ sleep: { sinceMs: serverNow(), stillRuns: ['on-screen'] }, problem: { kind: 'too-many-pull-requests', reason: 'boom' } })
-    fetchMock.mockResolvedValueOnce(Response.json({ stars: [], lastUsed: {}, open: [], changed: ['overdeck'] }))
-    fireEvent.click(button)
-    await waitFor(() => expect(screen.queryByTestId('project-problem')).toBeNull())
-    const [url, init] = fetchMock.mock.calls.find(([called]) => called.endsWith('/change'))!
-    expect([url, JSON.parse(String(init?.body))]).toEqual(['/api/registered-projects/personal/change', { keys: ['overdeck'], change: { kind: 'sleep' } }])
   })
 
   it('goes away with the next answer that has no problem', async () => {
@@ -177,7 +180,40 @@ describe('Refresh now', () => {
     finish(body(issues(0), true))
     expect(await screen.findByText('Issues checked just now')).toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Refresh now' })).toBeEnabled()
-    expect(screen.getByRole('status')).toBeEmptyDOMElement()
+  })
+
+  it('says for 60 seconds that it checked (PAN-7902)', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true })
+    try {
+      refreshed = async () => body(issues(0), true)
+      serve(issues(0))
+      show()
+      await press()
+      expect(await screen.findByText('Checked just now')).toHaveAttribute('role', 'status')
+      expect(screen.getByRole('status').className).not.toContain(styles.toneBad)
+      await act(() => vi.advanceTimersByTimeAsync(55_000))
+      expect(screen.getByRole('status')).toHaveTextContent('Checked just now')
+      await act(() => vi.advanceTimersByTimeAsync(5_000))
+      expect(screen.getByRole('status')).toBeEmptyDOMElement()
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  it('says which fact could not be checked when the others were, main first (PAN-7902)', async () => {
+    const failed = (reason: string) => ({ at: serverNow() - DAY, failure: { reason, since: null } })
+    const facts: ProjectFreshness['facts'] = { issues: failed('issue reason'), pullRequests: failed('pull request reason'), main: { at: serverNow(), failure: null, branch: 'trunk', changedAt: serverNow() } }
+    serve({ facts })
+    show()
+    const saysAfter = async (now: ProjectFreshness['facts'], words: string) => {
+      refreshed = async () => body({ facts: now }, true)
+      await press()
+      await waitFor(() => expect(screen.getByRole('status')).toHaveTextContent(words))
+      expect(screen.getByRole('status').className).toContain(styles.toneBad)
+    }
+    await saysAfter(facts, 'Could not check the pull requests: pull request reason')
+    await saysAfter({ ...facts, main: { ...failed('main reason'), branch: 'trunk', changedAt: null } }, 'Could not check trunk: main reason')
+    await saysAfter({ issues: facts.issues! }, 'Could not check the issues: issue reason')
   })
 
   it.each<[string, () => Response, string]>([

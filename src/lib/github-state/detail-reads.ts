@@ -8,8 +8,8 @@ import { checkRunFromRest, type CheckRunRecord, type RestCheckRun, type RestPull
 
 export type ReaderRequest = <T>(request: Omit<GitHubRestRequest, 'caller'>) => Promise<GitHubRestResult<T>>;
 
-export const MAX_LIST_PAGES = 10;
-export const TOO_MANY_OPEN = `more than ${MAX_LIST_PAGES * 100} open pull requests; not tracked`;
+/** Of a repository with more only the own part is tracked (`own-part.ts`). */
+const MAX_LIST_PAGES = 10;
 
 export interface ListPage {
   numbers: number[];
@@ -31,7 +31,7 @@ export async function listOpenPullRequests(repository: string, known: readonly L
   const etags: Etags = [];
   let path: string | null = `repos/${repository}/pulls?state=open&per_page=100&sort=updated&direction=desc`;
   while (path !== null) {
-    if (pages.length >= MAX_LIST_PAGES) throw new Error(TOO_MANY_OPEN);
+    if (pages.length >= MAX_LIST_PAGES) throw new Error('the list of open pull requests grew while it was read');
     const etagKey = `list:${repository}:${pages.length + 1}`;
     const answer: GitHubRestResult<RestPullRequest[]> = await request({ repo: repository, path, etagKey, deferEtag: true });
     if (answer.status === 404) throw new Error('the repository was not found');

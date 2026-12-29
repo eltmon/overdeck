@@ -516,7 +516,7 @@ async function readPrWithGh(issueId: string, projectPath: string, branch: string
     return prs.get(issueId.toUpperCase()) ?? (unread.size > 0 ? undefined : null);
   }
   const rows = await readRows(projectPath);
-  if (rows) return choosePrForBranch(rows, branch) ?? (isPartialListing(rows) ? undefined : null);
+  if (rows) return choosePrForBranch(rows, branch) ?? (isPartialListing(rows, branch) ? undefined : null);
   return (await mayHoldGitHubPullRequests(projectPath)) ? undefined : null;
 }
 
@@ -864,7 +864,6 @@ export async function loadIssueStatesForProject(
     const listed = await (deps.listPullRequests ?? readRepoPullRequests)(projectPath);
     if (!listed && await mayHoldGitHubPullRequests(projectPath)) for (const issueId of normalizedIds) prUnread.add(issueId);
     const rows = listed ?? [];
-    const partial = isPartialListing(rows);
     // PAN-5279: the same choice the single-issue loader makes for a branch
     // that carries several PRs (an epic's slices).
     const rowsByBranch = new Map<string, { issueId: string; rows: GhPrRow[] }>();
@@ -884,7 +883,7 @@ export async function loadIssueStatesForProject(
       const pr = external ? choosePrForBranch(rows, external.branch) : null;
       if (pr) prByIssue.set(issueId, pr);
     }
-    if (partial) for (const issueId of normalizedIds) if (!prByIssue.has(issueId)) prUnread.add(issueId);
+    for (const issueId of normalizedIds) if (!prByIssue.has(issueId) && isPartialListing(rows, featureBranchFor(issueId))) prUnread.add(issueId);
   }
 
   // PAN-6480: one pane index and one async read of parked.md, .pan/specs/ and

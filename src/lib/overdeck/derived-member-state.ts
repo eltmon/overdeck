@@ -24,7 +24,7 @@
 import { getMergeSet, type MergeSetRepoMergeStatus } from '../merge-set.js';
 import { hasRegisteredMembers, memberSourceBranch, resolveIssueMembers, type ResolvedIssueMember } from '../workspace-manager/issue-members.js';
 import { type GlabMrRow, type LoadedPr, mrFromGlabRow } from './gitlab-mr-listing.js';
-import { type GhPrRow, isPartialListing } from './pr-listing.js';
+import { type GhPrRow, isPartialListing, mayMissOpen } from './pr-listing.js';
 
 /** One member's evidence, in membership-record order. */
 export interface MemberPrFact {
@@ -118,7 +118,8 @@ async function readMemberPr(issueId: string, member: ResolvedIssueMember, reader
       const rows = await readers.github(member.checkout);
       if (rows === null) return { pr: undefined };
       const pr = readers.choose(rows, branch);
-      return !pr && isPartialListing(rows) ? { pr: undefined, olderUnread: true } : { pr };
+      if (!pr && mayMissOpen(rows, branch)) return { pr: undefined };
+      return !pr && isPartialListing(rows, branch) ? { pr: undefined, olderUnread: true } : { pr };
     }
     if (kind === 'gitlab') {
       const rows = await readers.gitlab(member.checkout);
