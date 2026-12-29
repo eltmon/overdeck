@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-7880",
   "created": "2026-12-29T01:20:09.366Z",
-  "updated": "2026-12-29T01:58:40.113Z",
+  "updated": "2026-12-29T01:58:40.726Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -136,6 +136,11 @@
     "file-notice.ac3": {
       "status": "completed",
       "doneAt": "2026-12-29T01:58:40.112Z"
+    },
+    "docs": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-7880",
+      "claimedAt": "2026-12-29T01:58:40.726Z"
     }
   }
 }
