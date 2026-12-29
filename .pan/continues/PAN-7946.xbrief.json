@@ -1,0 +1,24 @@
+{
+  "version": "1",
+  "issueId": "PAN-7946",
+  "created": "2026-12-29T14:47:43.683Z",
+  "updated": "2026-12-29T14:47:43.683Z",
+  "gitState": {},
+  "decisions": [
+    {
+      "id": "D1",
+      "summary": "Home → Needs you or To approve, also from a scoped conversation or notification. Improve question, permission and plan decisions. Keep owner-only messages out of agent-readable data. Preserve #7881 and integrate #7891 files and #7887 notification routes.",
+      "recordedAt": "2026-12-29T14:47:43.683Z"
+    }
+  ],
+  "hazards": [
+    {
+      "id": "H1",
+      "summary": "Agent questions and outside messages require different identities and visibility. One merged list could disclose unapproved content.",
+      "mitigation": "Check prerequisites against the epic and keep an unmet checkpoint open with evidence."
+    }
+  ],
+  "tasksMapping": {},
+  "items": {},
+  "agentModel": "agent:gpt-6"
+}

@@ -1,0 +1,281 @@
+{
+  "xBRIEFInfo": {
+    "version": "0.8",
+    "created": "2026-12-29T14:47:43.683Z",
+    "author": "overdeck/0.0.0",
+    "description": "Plan for PAN-7946: Answer agents and review incoming chat messages in separate lists",
+    "updated": "2026-12-29T14:49:18.961Z"
+  },
+  "plan": {
+    "id": "pan-7946",
+    "title": "Answer agents and review incoming chat messages in separate lists",
+    "status": "proposed",
+    "uid": "429e3501-3a25-480e-9738-41ac340218ee",
+    "author": "agent:gpt-6",
+    "sequence": 2,
+    "created": "2026-12-29T14:47:43.683Z",
+    "updated": "2026-12-29T14:49:18.961Z",
+    "references": [
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/7946",
+        "label": "PAN-7946",
+        "type": "issue"
+      },
+      {
+        "uri": "https://github.com/eltmon/overdeck/tree/feature/pan-7941/docs/design/pan-7941",
+        "label": "Mobile design",
+        "type": "document"
+      }
+    ],
+    "tags": [
+      "mobile",
+      "ios",
+      "android"
+    ],
+    "narratives": {
+      "Problem": "Agent questions and outside messages require different identities and visibility. One merged list could disclose unapproved content.",
+      "Proposal": "Improve question, permission and plan decisions. Keep owner-only messages out of agent-readable data. Preserve #7881 and integrate #7891 files and #7887 notification routes.",
+      "NonGoals": "- No desktop redesign or new phone privilege.\n- No release, new feature flag or unapproved port of third-party source."
+    },
+    "autoDecisions": [
+      {
+        "summary": "Home → Needs you or To approve, also from a scoped conversation or notification. Improve question, permission and plan decisions. Keep owner-only messages out of agent-readable data. Preserve #7881 and integrate #7891 files and #7887 notification routes.",
+        "rationale": "Agent questions and outside messages require different identities and visibility. One merged list could disclose unapproved content."
+      }
+    ],
+    "metadata": {
+      "expectedBehaviors": [
+        {
+          "id": "outcome-1",
+          "expected": "Given the answer agent requests task, verify this result. A double tap sends one answer. A second device’s answer replaces the form. A network failure retains the answer for deliberate retry. Inspect the agent-readable response and confirm it contains no approval text, counts or attachment details.",
+          "basis": "inferred",
+          "source": {
+            "type": "scenario",
+            "id": "inbox-1"
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "inbox-1",
+            "criterion": "inbox-1.ac1"
+          }
+        },
+        {
+          "id": "outcome-2",
+          "expected": "Given the review owner-only messages and revisions task, verify this result. Exercise #7881 and #7891 with a file, a skipped file, two devices and a changed revision. The stale form must require a new review. A missing item shows history or gone. #7885, #7886 and #7892 add sources to this list. #7887 owns buttons. Recheck #7937 for withheld comments before parity sign-off.",
+          "basis": "inferred",
+          "source": {
+            "type": "scenario",
+            "id": "inbox-2"
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "inbox-2",
+            "criterion": "inbox-2.ac1"
+          }
+        },
+        {
+          "id": "outcome-3",
+          "expected": "configuration/phone-app.mdx contains the verified entry path and describes the restricted or unavailable case.",
+          "basis": "inferred",
+          "source": {
+            "type": "scenario",
+            "id": "docs"
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "docs",
+            "criterion": "docs.ac1"
+          }
+        }
+      ],
+      "canonicalFilename": "2026-12-29-PAN-7946-answer-agents-and-review-incoming-chat-messages-in-separate-lists.xbrief.json",
+      "promotionIntent": "automatic"
+    },
+    "items": [
+      {
+        "id": "inbox-1",
+        "title": "Answer agent requests",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-29T14:47:43.683Z",
+        "metadata": {
+          "difficulty": "complex",
+          "kind": "frontend",
+          "issueLabel": "pan-7946",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/components/mobile/MobileNeedsYou.tsx",
+            "src/dashboard/frontend/src/components/mobile/MobileApp.tsx",
+            "src/dashboard/frontend/src/components/mobile/PhoneDecisions.tsx",
+            "src/dashboard/frontend/src/components/mobile/__tests__/PhoneDecisions.test.tsx"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "cd src/dashboard/frontend && npx vitest run --configLoader runner src/components/mobile/__tests__/PhoneDecisions.test.tsx"
+          ],
+          "expected_outputs": [
+            "Answer agent requests verification exits 0. Given the answer agent requests task, verify this result. A double tap sends one answer. A second device’s answer replaces the form. A network failure retains the answer for deliberate retry. Inspect the agent-readable response and confirm it contains no approval text, counts or attachment details."
+          ],
+          "readiness": "ready",
+          "parallelSafeReason": "The issue-level prerequisites supply the entry points. Within this plan, blocking edges serialize shared files and test fixtures.",
+          "traces": [
+            "FR-1",
+            "NFR-1"
+          ]
+        },
+        "narrative": {
+          "Action": "Keep questions, permissions and plan actions on their existing feed. Show machine, project, agent and consequence. Preserve multi-select, free text, deny and read-only states. Keep the submit control above the keyboard and lock while pending. Extract the phone behavior to `src/dashboard/frontend/src/components/mobile/PhoneDecisions.tsx` (PhoneDecisions). Add `src/dashboard/frontend/src/components/mobile/__tests__/PhoneDecisions.test.tsx` with the cases below."
+        },
+        "items": [
+          {
+            "id": "inbox-1.ac1",
+            "title": "Given the answer agent requests task, verify this result. A double tap sends one answer. A second device’s answer replaces the form. A network failure retains the answer for deliberate retry. Inspect the agent-readable response and confirm it contains no approval text, counts or attachment details.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "inbox-1.ac2",
+            "title": "The evidence for “Answer agent requests” records the target machine, visible result and recovery path. At 320 px with large text, no action is clipped or hidden by the keyboard.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "inbox-2",
+        "title": "Review owner-only messages and revisions",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-29T14:47:43.683Z",
+        "metadata": {
+          "difficulty": "complex",
+          "kind": "frontend",
+          "issueLabel": "pan-7946",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/components/mobile/MobileToApprove.tsx",
+            "src/dashboard/frontend/src/components/toApprove/ToApproveCard.tsx",
+            "packages/contracts/src/to-approve.ts",
+            "src/dashboard/server/routes/to-approve.ts",
+            "src/dashboard/frontend/src/components/mobile/PhoneMessageReview.tsx",
+            "src/dashboard/frontend/src/components/mobile/__tests__/PhoneMessageReview.test.tsx",
+            "src/dashboard/server/routes/__tests__/pan-7946-phone-2.test.ts",
+            "src/dashboard/server/route-scopes.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "cd src/dashboard/frontend && npx vitest run --configLoader runner src/components/mobile/__tests__/PhoneMessageReview.test.tsx",
+            "npx vitest run src/dashboard/server/routes/__tests__/pan-7946-phone-2.test.ts"
+          ],
+          "expected_outputs": [
+            "Review owner-only messages and revisions verification exits 0. Given the review owner-only messages and revisions task, verify this result. Exercise #7881 and #7891 with a file, a skipped file, two devices and a changed revision. The stale form must require a new review. A missing item shows history or gone. #7885, #7886 and #7892 add sources to this list. #7887 owns buttons. Recheck #7937 for withheld comments before parity sign-off."
+          ],
+          "readiness": "ready",
+          "parallelSafeReason": "The issue-level prerequisites supply the entry points. Within this plan, blocking edges serialize shared files and test fixtures.",
+          "traces": [
+            "FR-2",
+            "NFR-1"
+          ]
+        },
+        "narrative": {
+          "Action": "Keep /m?tab=to-approve&entry=<id> and the owner-only approve scope. Reuse ToApproveList for original, edit, decline, history and stale links. Send only the displayed revision. Handle absent attachments as count only, loading, kept and left. Fetch a file through GET /api/to-approve/:id/files/:n only on request. Never auto-approve or retry a stale decision. Extract the phone behavior to `src/dashboard/frontend/src/components/mobile/PhoneMessageReview.tsx` (PhoneMessageReview). Add `src/dashboard/frontend/src/components/mobile/__tests__/PhoneMessageReview.test.tsx` with the cases below. Test capability checks in `src/dashboard/server/routes/__tests__/pan-7946-phone-2.test.ts` against allowed, denied and wrong-machine requests."
+        },
+        "items": [
+          {
+            "id": "inbox-2.ac1",
+            "title": "Given the review owner-only messages and revisions task, verify this result. Exercise #7881 and #7891 with a file, a skipped file, two devices and a changed revision. The stale form must require a new review. A missing item shows history or gone. #7885, #7886 and #7892 add sources to this list. #7887 owns buttons. Recheck #7937 for withheld comments before parity sign-off.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "inbox-2.ac2",
+            "title": "The evidence for “Review owner-only messages and revisions” records the target machine, visible result and recovery path. At 320 px with large text, no action is clipped or hidden by the keyboard.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "docs",
+        "title": "Document the workflow and evidence",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-29T14:47:43.683Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "docs",
+          "issueLabel": "pan-7946",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "configuration/phone-app.mdx",
+            "apps/mobile/README.md",
+            "apps/mobile/acceptance/PAN-7946.md",
+            "changelog.d/pan-7946.md",
+            "configuration/to-approve.mdx"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npm run lint:docs",
+            "test -s apps/mobile/acceptance/PAN-7946.md"
+          ],
+          "expected_outputs": [
+            "Document the workflow and evidence verification exits 0. configuration/phone-app.mdx contains the verified entry path and describes the restricted or unavailable case."
+          ],
+          "readiness": "ready",
+          "parallelSafeReason": "The issue-level prerequisites supply the entry points. Within this plan, blocking edges serialize shared files and test fixtures.",
+          "traces": [
+            "NFR-2"
+          ]
+        },
+        "narrative": {
+          "Action": "Document Home → Needs you or To approve, also from a scoped conversation or notification and its failure recovery in `configuration/phone-app.mdx`, `apps/mobile/README.md`, `apps/mobile/acceptance/PAN-7946.md`, `changelog.d/pan-7946.md`, `configuration/to-approve.mdx`. Include the capability boundary in the module header and attach named iOS and Android evidence. Keep unrelated settings and desktop behavior unchanged."
+        },
+        "items": [
+          {
+            "id": "docs.ac1",
+            "title": "configuration/phone-app.mdx contains the verified entry path and describes the restricted or unavailable case.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs.ac2",
+            "title": "apps/mobile/acceptance/PAN-7946.md records the checks, result and any outstanding device evidence for PAN-7946.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      }
+    ],
+    "edges": [
+      {
+        "type": "blocks",
+        "from": "inbox-1",
+        "to": "inbox-2"
+      },
+      {
+        "type": "blocks",
+        "from": "inbox-2",
+        "to": "docs"
+      }
+    ]
+  },
+  "status": "proposed"
+}
