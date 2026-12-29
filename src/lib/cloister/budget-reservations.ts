@@ -30,7 +30,7 @@ function agentStateOf(verdict: LivenessVerdict): BudgetReservationRow['agentStat
 export async function listReservations(now: number = Date.now(), probe: (agentId: string) => Promise<LivenessVerdict> = isAlive): Promise<BudgetReservationRow[]> {
   if (!budgetsEnforced()) return [];
   const rows = budgetDatabase().prepare(
-    "SELECT * FROM budget_launches WHERE status = 'open' OR settled_at >= ? ORDER BY status = 'open' DESC, reserved_at DESC, id",
+    "SELECT * FROM budget_launches WHERE status = 'open' OR settled_at >= ? ORDER BY status = 'open' DESC, reserved_at DESC, rowid",
   ).all(now - SETTLED_LISTED_MS) as LaunchRow[];
   // An agent can have an open row and settled ones: it is asked once.
   const verdicts = new Map([...new Set(rows.map((row) => row.agent_id))].map((agentId) =>
