@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-7869",
   "created": "2026-12-29T00:19:46.682Z",
-  "updated": "2026-12-29T02:08:16.061Z",
+  "updated": "2026-12-29T02:27:03.099Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -17,6 +17,11 @@
       "reason": "feedback",
       "note": "[2026-12-29T02:08Z] ci-monitor → FAILED — seq 2",
       "timestamp": "2026-12-29T02:08:16.060Z"
+    },
+    {
+      "reason": "feedback",
+      "note": "[2026-12-29T02:27Z] verification-gate → FAILED — seq 3",
+      "timestamp": "2026-12-29T02:27:03.098Z"
     }
   ],
   "items": {
@@ -109,6 +114,13 @@
       "outcome": "failed",
       "timestamp": "2026-12-29T02:08:16Z",
       "markdownBody": "# CI Failure Feedback for PAN-7869\n\nPull request: https://github.com/eltmon/overdeck/pull/7882 (head `ec5a5be7`)\n\nSource: check_run:test-shard (1/4)\n\nFailed check: test — this project runs its tests on CI (`verification.tests: ci`), so the CI test job is the verification test gate. Reproduce with the project's test runner scoped to the failing test files; do not run the full suite locally.\n\n## Failing checks (1)\n\n### test-shard (1/4)\n\nJob log: `gh api repos/eltmon/overdeck/actions/jobs/162182926475/logs`  \nCheck: https://github.com/eltmon/overdeck/actions/runs/52428314087/job/162182926475  \n```\n\u001b[41m\u001b[1m FAIL \u001b[22m\u001b[49m \u001b[30m\u001b[42m root \u001b[49m\u001b[39m src/dashboard/server/services/__tests__/strike-review.test.ts\u001b[2m > \u001b[22mstartStrikeReview (PAN-4753 WI-5)\u001b[2m > \u001b[22masks again after the stall window when the reviewer of this head is gone\n\u001b[41m\u001b[1m FAIL \u001b[22m\u001b[49m \u001b[30m\u001b[42m root \u001b[49m\u001b[39m src/dashboard/server/services/__tests__/strike-review.test.ts\u001b[2m > \u001b[22mstartStrikeReview (PAN-4753 WI-5)\u001b[2m > \u001b[22masks again after the stall window when the reviewer of this head is gone\n\u001b[31m\u001b[1mAssertionError\u001b[22m: expected { started: false, …(1) } to deeply equal { started: false, …(1) }\u001b[39m\n\n\u001b[32m- Expected\u001b[39m\n\u001b[31m+ Received\u001b[39m\n\n\u001b[2m  {\u001b[22m\n\u001b[32m-   \"reason\": \"review-in-flight\",\u001b[39m\n\u001b[31m+   \"reason\": \"already-reviewed-at-head\",\u001b[39m\n\u001b[2m    \"started\": false,\u001b[22m\n\u001b[2m  }\u001b[22m\n\n\u001b[36m \u001b[2m❯\u001b[22m src/dashboard/server/services/__tests__/strike-review.test.ts:\u001b[2m100:55\u001b[22m\u001b[39m\n    \u001b[90m 98|\u001b[39m     deps\u001b[33m.\u001b[39mreviewerBusy \u001b[33m=\u001b[39m \u001b[35masync\u001b[39m () \u001b[33m=>\u001b[39m busy\u001b[33m;\u001b[39m\n    \u001b[90m 99|\u001b[39m     clock \u001b[33m+=\u001b[39m \u001b[33mSTRIKE_REVIEW_STALL_MS\u001b[39m \u001b[33m+\u001b[39m \u001b[34m1\u001b[39m\u001b[33m;\u001b[39m\n    \u001b[90m100|\u001b[39m     await expect(startStrikeReview('PAN-9', {}, deps)).resolves.toEqua…\n    \u001b[90m   |\u001b[39m                                                       \u001b[31m^\u001b[39m\n    \u001b[90m101|\u001b[39m     busy \u001b[33m=\u001b[39m \u001b[35mfalse\u001b[39m\u001b[33m;\u001b[39m\n    \u001b[90m102|\u001b[39m     await expect(startStrikeReview('PAN-9', {}, deps)).resolves.toEqua…\n\n\u001b[31m\u001b[2m⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/2]⎯\u001b[22m\u001b[39m\n\n\n\u001b[2m Test Files \u001b[22m \u001b[1m\u001b[31m1 failed\u001b[39m\u001b[22m\u001b[2m | \u001b[22m\u001b[1m\u001b[32m1230 passed\u001b[39m\u001b[22m\u001b[2m | \u001b[22m\u001b[33m2 skipped\u001b[39m\u001b[90m (1233)\u001b[39m\n```\n\n## Required action\n\nFix the failing checks, commit the fixes, and push an update. If a failure is marked [INHERITED FROM MAIN], it is not caused by your PR and does not need to be fixed in this branch.\n"
+    },
+    {
+      "seq": 3,
+      "specialist": "verification-gate",
+      "outcome": "failed",
+      "timestamp": "2026-12-29T02:27:03Z",
+      "markdownBody": "VERIFICATION FAILED for PAN-7869 (attempt 1/3):\n\nFailed check: sync-target-branch\n\nSync with main FAILED — merge conflicts detected:\n\nMerge conflicts with main:\n  - docs/MARKDOWN-EDITOR-PANE.md\n  - features/conversations.mdx\n  - src/dashboard/frontend/src/components/Stage/panes/EditorPane.test.tsx\n  - src/dashboard/frontend/src/components/chat/MarkdownFileLink.tsx\n  - src/dashboard/frontend/src/components/xbrief/XBriefFile.tsx\n  - src/dashboard/frontend/src/main.tsx\n\n## REQUIRED: Resolve merge conflicts BEFORE resubmitting\n\n1. Run: `git fetch origin main && git merge origin/main`\n2. Resolve all conflicts in the listed files\n3. Run the project's build and tests to verify nothing broke\n4. Commit and push ALL changes\n\nAfter fixing:\n1. Run the project's build and tests\n2. Commit and push ALL changes\n3. ONLY THEN resubmit: pan review request PAN-7869 -m \"Fixed sync-target-branch\"\n\nDo NOT resubmit until all repos sync cleanly and tests pass."
     }
   ]
 }
