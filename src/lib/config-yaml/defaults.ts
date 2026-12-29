@@ -5,6 +5,7 @@ import { OVERDECK_HOME } from '../paths.js';
 import { DEFAULT_TIERED_EXECUTION_CONFIG } from '../agents/tier-table.js';
 import { cloneRoles, DEFAULT_ROLES, DEFAULT_WORKHORSES } from './roles.js';
 import { computeGovernorReserveDefaultsGb, computeSpawnMemoryThresholdDefaultsGb } from './governor-reserves.js';
+import { DEFAULT_CPU_RESOURCES } from './merge-cpu.js';
 import type { NormalizedConfig } from './schema.js';
 import { DEFAULT_NORMALIZED_OLLAMA } from './ollama.js';
 import { DEFAULT_NORMALIZED_GITHUB_READER } from '../github-state/config.js';
@@ -254,17 +255,7 @@ export const DEFAULT_CONFIG: NormalizedConfig = {
     governorPsiCalmWindowMs: 600_000,
     governorCpuSoftLoadPerCore: 1.5,
     governorCpuRecoveryLoadPerCore: 1,
-    dashboardCpuWeight: 1000,
-    verificationCpuWeight: 20,
-    agentNice: 10,
-    laneNice: 15,
-    governorCpuPsiHoldAvg60: 50,
-    governorCpuPsiRecoveryAvg60: 25,
-    governorCpuHoldDispatch: false,
-    qualityGateSlots: 2,
-    qualityGatePsiStartAvg10: 25,
-    qualityGateCpuBypassMinutes: 10,
-    qualityGateStarvationMinutes: 15,
+    ...DEFAULT_CPU_RESOURCES,
     diskWarnGb: 5,
     diskCriticalGb: 2,
   },
