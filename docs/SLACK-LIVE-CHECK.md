@@ -44,8 +44,8 @@ Run `npx wrangler tail overdeck-connect --format json` into a file outside the r
 | AC-2 | A question in `slk-main`, then one in `slk-open` | The answer in the thread; in `slk-open` first "Which project is this about?" | passed |
 | AC-3 | Ask a question in `slk-main` that takes a while. While it runs, `pan tell` its conversation to run the command in `ask.md` | A direct message with **Allow** and **Deny** and exactly the command; **Allow** runs it | failed: [PAN-7875](https://github.com/eltmon/overdeck/issues/7875), [PAN-7876](https://github.com/eltmon/overdeck/issues/7876) |
 | AC-4 | Stop the test server, mention SLK-2, start the server | "Queued: … is offline.", then one start | passed |
-| AC-5 | A second person mentions Overdeck and writes it a direct message | Only that person sees the refusal; nothing starts | see the evidence |
-| AC-6 | `health`, then `replay` with the time of the AC-1 mention; end the tail; `scan --marker <word>` over the tail, `server.log` and the evidence | 401 for bad and stale signatures; `duplicate` and no new post; the scan exits 0 | see the evidence |
+| AC-5 | A second person mentions Overdeck and writes it a direct message | Only that person sees the refusal; nothing starts | pending: no second person. A signed mention of an unknown user started nothing |
+| AC-6 | `health`, then `replay` with the time of the AC-1 mention; end the tail; `scan --marker <word>` over the tail, `server.log` and the evidence | 401 for bad and stale signatures; `duplicate` and no new post; the scan exits 0 | passed |
 
 What is easy to get wrong:
 
@@ -58,7 +58,19 @@ What is easy to get wrong:
 
 ## Facts
 
-`.pan/uat/pan-6604/facts.md` has the answers and how each was seen. A mention inside a thread arrives as two events, and the Worker drops the second. A click carries `message.thread_ts`. A `<` in a command is shown literally.
+`.pan/uat/pan-6604/facts.md` has the answers and how each was seen. A mention inside a thread arrives as two events, and the Worker drops the second. A click carries `message.thread_ts`. A `<` in a command is shown literally. Without the Messages tab nobody can write a direct message. After the app is removed, Slack answers `auth.test` with `account_inactive`, and Overdeck drops the installation within seconds.
+
+## Clean up
+
+In this order:
+
+1. Remove the installation: `pan integrations uninstall --provider slack --yes` on the test machine, or **Remove App** on the app's page in the workspace. Never remove another provider's entry; the list shows the whole account.
+2. **Before the sign-out**, run `pan machines forget <its environment id>` on the test machine. A machine can only remove itself. After the sign-out only the account page can do it, and there the test machine can have the same name as the main one.
+3. `pan account logout` on the test machine, stop the server, `tmux -L overdeck-slk kill-server`.
+4. Delete the signing secret, the token file and the Worker log by their literal paths.
+5. Compare the main dashboard's `integrations` and project list with the values from the start.
+
+Keep the Slack app, the workspace, the Worker's `SLACK_*` secrets, the test repository and `~/.odk-slack`. The next run needs a new installation, and with it a person: overdeck.ai asks for a GitHub sign-in, and Slack for **Allow**.
 
 ## Findings
 

@@ -4,8 +4,8 @@
 | --- | --- | --- |
 | Does one mention arrive as two events? | **Yes inside a thread, no at the top level.** The Worker drops the second one | A mention in the AC-1 thread at 00:28:52 gave two `slack-events` lines, `forwarded` and `duplicate`; the agent got one message. The top-level mentions gave one line that is not `ignored` |
 | Does a click carry `message.thread_ts`? | **Yes** | The click on the project button in `slk-open` (00:26:31) went on in the same thread |
-| Is the Messages tab needed for a direct message? | pending | Runs after the second person's visit |
-| What does `auth.test` answer after the app is removed? | pending | Runs last |
+| Is the Messages tab needed for a direct message? | **Yes** | Switched off at 02:50:34 in the console: the conversation had no text box and only the tab "About". Switched on again at 02:50:49, and the manifest was compared again: 17 of 17 equal |
+| What does `auth.test` answer after the app is removed? | **`account_inactive`**, which is in `DEAD_TOKEN_CODES` | `ok` at 02:51:37, removed in Slack at 02:52:52, `account_inactive` at 02:52:55. Slack also sent two events, the Worker deleted the installation at 02:52:54, and it was gone from the list at 02:52:56 (limit: 2 minutes) |
 | How does Slack show `<` in the permission message? | **Literally.** No mention and no link, inside a code block | Direct message `1798504520.339199`: `<@U1>`, `&` and `<https://example.com\|x>` were plain text |
 
 ## Seconds from the mention to the first post
