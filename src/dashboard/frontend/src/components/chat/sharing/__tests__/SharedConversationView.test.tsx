@@ -1,6 +1,6 @@
 /** PAN-4475 WI-9: every viewer screen's exact text and controls, and no host content in the lobby. */
 import { act, fireEvent, render, screen } from '@testing-library/react';
-import { useEffect, type ReactNode } from 'react';
+import { useContext, useEffect, type ReactNode } from 'react';
 import { describe, expect, it, vi } from 'vitest';
 import type { JoinState, JoinView, PresencePayload, SharedMessage } from '@overdeck/contracts';
 
@@ -8,10 +8,13 @@ import { JoinApiError, sharedRouteCode } from '../joinApi';
 import { SharedConversationView, toChatMessage } from '../SharedConversationView';
 import type { SharedJoin } from '../useSharedJoin';
 
-vi.mock('../../ChatMarkdown', () => ({
-  ChatMarkdownSettingsProvider: ({ children }: { children: ReactNode }) => <>{children}</>,
-  ChatMarkdown: ({ text }: { text: string }) => <div data-testid="chat-markdown">{text}</div>,
-}));
+vi.mock('../../ChatMarkdown', async () => {
+  const { ForeignFilesContext } = await import('../../foreignFiles');
+  return {
+    ChatMarkdownSettingsProvider: ({ children }: { children: ReactNode }) => <>{children}</>,
+    ChatMarkdown: ({ text }: { text: string }) => <div data-testid="chat-markdown" data-foreign={String(useContext(ForeignFilesContext))}>{text}</div>,
+  };
+});
 
 // The real view needs xterm; this stand-in only starts and stops the watch like it does.
 vi.mock('../SharedTerminalView', () => ({
@@ -171,6 +174,8 @@ describe('SharedConversationView (PAN-4475 WI-9)', () => {
     expect(timeline).not.toBeNull();
     expect(timeline?.textContent).toContain('Please fix the flaky test');
     expect(timeline?.textContent).toContain('Fixed the race in the retry loop');
+    // PAN-7858: a path in an answer is on the host's computer.
+    expect(screen.getAllByTestId('chat-markdown').map((node) => node.dataset['foreign'])).not.toContain('false');
     expect(button('Leave')).toBeTruthy();
   });
 

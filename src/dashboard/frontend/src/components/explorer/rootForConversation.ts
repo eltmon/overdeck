@@ -7,7 +7,7 @@
 
 import { useMemo } from 'react'
 import { useQuery } from '@tanstack/react-query'
-import { parseTargetRootValue, resolvePathRoot } from '@overdeck/contracts'
+import { parseOutsideRootId, parseTargetRootValue, resolvePathRoot } from '@overdeck/contracts'
 import { fetchRegisteredProjects } from '../CommandDeck/UnknownProjectState'
 import { usePageStatusPolling } from '../../lib/pageStatusPush'
 import { useDashboardStore, selectIssues } from '../../lib/store'
@@ -103,7 +103,7 @@ export function rootLabelFor(rootId: string, ctx: RootContext & { issueTitles: R
     const basename = trimSlash(target.path).split('/').pop() || target.path
     return `${projectName} · ${basename}`
   }
-  return rootId
+  return parseOutsideRootId(rootId) ?? rootId
 }
 
 async function fetchWorkspaceRegistry(): Promise<RootContext['workspaces']> {

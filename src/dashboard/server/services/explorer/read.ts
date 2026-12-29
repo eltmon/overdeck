@@ -10,7 +10,7 @@
  * root is a polyrepo wrapper and the file lives in a nested sub-repo.
  */
 import { constants, type Stats } from 'node:fs';
-import { lstat, open, opendir } from 'node:fs/promises';
+import { lstat, open, opendir, type FileHandle } from 'node:fs/promises';
 import { dirname, join, relative } from 'node:path';
 import { isFullCommitId, shortCommitId, type ExplorerEntry, type ExplorerListDirResult, type ExplorerReadFileResult } from '@overdeck/contracts';
 import { languageForPath } from '../read-workspace-file.js';
@@ -192,6 +192,28 @@ async function readCommittedFile(
   return { kind, text, size, mtimeMs: 0, signature: diskSignature(text), lang, writable: false };
 }
 
+/** Reads and classifies an open file. `abs` gives the language; `rel` names the file in messages. The caller closes the handle. */
+export async function readOpenFile(
+  handle: FileHandle,
+  abs: string,
+  opts: { rel: string; writable: boolean; largeTextBytes?: number },
+): Promise<ExplorerReadFileResult> {
+  const largeTextBytes = opts.largeTextBytes ?? DEFAULT_LARGE_TEXT_BYTES;
+  const stats = await handle.stat();
+  if (!stats.isFile()) throw explorerError('NOT_FOUND', `${JSON.stringify(opts.rel)} is not a regular file`);
+  const lang = languageForPath(abs);
+  const base = { size: stats.size, mtimeMs: stats.mtimeMs, lang, writable: opts.writable };
+
+  const sniff = new Uint8Array(Math.min(stats.size, SNIFF_BYTES));
+  const { bytesRead } = await handle.read(sniff, 0, sniff.length, 0);
+  const kind = classify(sniff.subarray(0, bytesRead), stats.size, largeTextBytes);
+  if (kind !== 'text') return { kind, signature: '', ...base };
+
+  const bytes = await handle.readFile();
+  const text = new TextDecoder('utf-8').decode(bytes);
+  return { kind, text, signature: diskSignature(text), ...base };
+}
+
 export async function readFile(
   root: ExplorerRoot,
   rel: string,
@@ -223,19 +245,7 @@ export async function readFile(
     throw toExplorerRpcError(error);
   }
   try {
-    const stats = await handle.stat();
-    if (!stats.isFile()) throw explorerError('NOT_FOUND', `${JSON.stringify(rel)} is not a regular file`);
-    const lang = languageForPath(abs);
-    const base = { size: stats.size, mtimeMs: stats.mtimeMs, lang, writable: root.writable };
-
-    const sniff = new Uint8Array(Math.min(stats.size, SNIFF_BYTES));
-    const { bytesRead } = await handle.read(sniff, 0, sniff.length, 0);
-    const kind = classify(sniff.subarray(0, bytesRead), stats.size, largeTextBytes);
-    if (kind !== 'text') return { kind, signature: '', ...base };
-
-    const bytes = await handle.readFile();
-    const text = new TextDecoder('utf-8').decode(bytes);
-    return { kind, text, signature: diskSignature(text), ...base };
+    return await readOpenFile(handle, abs, { rel, writable: root.writable, largeTextBytes });
   } finally {
     await handle.close();
   }

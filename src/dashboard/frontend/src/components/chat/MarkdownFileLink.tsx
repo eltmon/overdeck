@@ -17,7 +17,7 @@ import { isXbriefName } from '../../../../../../packages/xbrief/names.mjs';
 import { getMarkdownOpenTarget, setMarkdownOpenTarget } from '../../editorPreferences';
 import { readFileAtPath } from '../../lib/fileAtPath';
 import { isPicturePath, openImagePath } from '../../lib/openImagePath';
-import { openInPreferredEditor } from '../../lib/openInEditor';
+import { openInPreferredEditor, revealInFileManager } from '../../lib/openInEditor';
 import { useXbriefFileStore } from '../../lib/xbriefFileStore';
 import { cn } from '../../lib/utils';
 import { getTransport, type PanRpcProtocolClient } from '../../lib/wsTransport';
@@ -27,6 +27,7 @@ import { useColorTheme } from '../../hooks/useColorTheme';
 import type { MarkdownFileLinkMeta } from '../../markdown-links';
 import { useStageDeckActions } from '../Stage/StageDeckContext';
 import { useCitationTarget } from '../../lib/composerCitations';
+import { useOutsideFileOpen } from './useOutsideFileOpen';
 import { usePickerPosition } from './usePickerPosition';
 import { diffTargetOf, diffTargetsOf } from '../dock/changes-model';
 import type { DockDiffTarget } from '../dock/workDockStore';
@@ -210,6 +211,7 @@ export const MarkdownFileLink = memo(function MarkdownFileLink({
   const canOpenInBrowser = isBrowserRenderablePath(filePath);
   const deck = useStageDeckActions();
   const citeTarget = useCitationTarget();
+  const outside = useOutsideFileOpen(filePath, line);
   const containerRef = useRef<HTMLSpanElement>(null);
   const requestIdRef = useRef(0);
   const hoveredRef = useRef(false);
@@ -255,7 +257,7 @@ export const MarkdownFileLink = memo(function MarkdownFileLink({
   };
   // The server answers a .json file by path only when its content is a plan.
   const openJson = () => {
-    readFileAtPath(filePath).then(() => openPlan(false), handleOpen);
+    readFileAtPath(filePath).then(() => openPlan(false), () => outside.openOr(handleOpen));
   };
 
   // PAN-3260 — launches a *specific* external editor (the persisted markdown
@@ -274,20 +276,6 @@ export const MarkdownFileLink = memo(function MarkdownFileLink({
         toast.error(`Failed to open file: ${error instanceof Error ? error.message : String(error)}`);
       });
   }, [targetPath]);
-
-  // Opens the folder holding the file with the file selected. Uses filePath,
-  // not targetPath: targetPath may end in a `:line[:column]` goto suffix.
-  const revealInFileManager = useCallback(() => {
-    void getTransport()
-      .request((client) => (client as PanRpcProtocolClient)[WS_METHODS.shellOpenInEditor]({
-        cwd: filePath,
-        editor: 'file-manager',
-        reveal: true,
-      }))
-      .catch((error) => {
-        toast.error(`Failed to open containing folder: ${error instanceof Error ? error.message : String(error)}`);
-      });
-  }, [filePath]);
 
   // PAN-4762 — opens the file in a browser by its real path (filePath, never
   // the `:line[:column]`-suffixed targetPath).
@@ -316,7 +304,7 @@ export const MarkdownFileLink = memo(function MarkdownFileLink({
   // right-click menu) can override to a specific external editor. Outside a
   // Stage deck (popouts, ConversationDock, drawers) there is nowhere to open
   // an internal pane, so 'internal' falls back to the external flow.
-  const handleMarkdownClick = useCallback(() => {
+  const handleMarkdownClick = () => {
     const target = getMarkdownOpenTarget();
     if (target === 'internal') {
       if (deck) {
@@ -327,11 +315,11 @@ export const MarkdownFileLink = memo(function MarkdownFileLink({
         deck.openOrFocusEditorPane(filePath, basename, citeTarget);
         return;
       }
-      handleOpen();
+      outside.openOr(handleOpen);
       return;
     }
     openWithExternalEditor(target);
-  }, [deck, filePath, basename, citeTarget, handleOpen, openWithExternalEditor]);
+  };
 
   // D2-9: Open diff (changed files), Open beside and Reveal in files lead both context menus.
   const stageMenuItems = useCallback((): ContextMenuFallbackItem[] => {
@@ -359,7 +347,17 @@ export const MarkdownFileLink = memo(function MarkdownFileLink({
     } else if (extensionOfPath(filePath) === 'json') {
       openJson();
     } else {
-      handleOpen();
+      outside.openOr(handleOpen);
+    }
+  };
+
+  const openClicked = () => {
+    // PAN-7375: a picture opens in the lightbox, also when the conversation changed it.
+    // Open diff and Open beside stay in the menu.
+    if (isPicturePath(filePath)) {
+      void openImagePath(filePath, basename).then((opened) => { if (!opened) openFile(); });
+    } else {
+      openFile();
     }
   };
 
@@ -454,13 +452,13 @@ export const MarkdownFileLink = memo(function MarkdownFileLink({
           },
         })),
         ...browserMenuItems(availableBrowsers),
-        { label: 'Open containing folder', onClick: revealInFileManager },
+        { label: 'Open containing folder', onClick: () => revealInFileManager(filePath) },
         { label: 'Copy relative path', onClick: () => copyPath(displayPath, 'relative path') },
         { label: 'Copy full path', onClick: () => copyPath(targetPath, 'full path') },
       ];
       showContextMenu({ x, y, items });
     });
-  }, [deck, filePath, targetPath, basename, citeTarget, handleOpen, openWithExternalEditor, revealInFileManager, displayPath, copyPath, canOpenInBrowser, browserMenuItems, stageMenuItems]);
+  }, [deck, filePath, targetPath, basename, citeTarget, handleOpen, openWithExternalEditor, displayPath, copyPath, canOpenInBrowser, browserMenuItems, stageMenuItems]);
 
   useEffect(() => {
     const handleKeyDown = (event: KeyboardEvent) => {
@@ -505,13 +503,9 @@ export const MarkdownFileLink = memo(function MarkdownFileLink({
         onClick={(event) => {
           event.preventDefault();
           event.stopPropagation();
-          // PAN-7375: a picture opens in the lightbox, also when the conversation changed it.
-          // Open diff and Open beside stay in the menu.
-          if (isPicturePath(filePath)) {
-            void openImagePath(filePath, basename).then((opened) => { if (!opened) openFile(); });
-          } else {
-            openFile();
-          }
+          // PAN-7858: on another computer's path nothing may ask to open the file of this one.
+          if (outside.foreign) outside.openOr(openClicked);
+          else openClicked();
         }}
         onContextMenu={(event) => {
           event.preventDefault();
@@ -534,7 +528,7 @@ export const MarkdownFileLink = memo(function MarkdownFileLink({
               ...stageMenuItems(),
               { label: 'Open in editor', onClick: handleOpen },
               ...browserMenuItems(availableBrowsers),
-              { label: 'Open containing folder', onClick: revealInFileManager },
+              { label: 'Open containing folder', onClick: () => revealInFileManager(filePath) },
               { label: 'Copy relative path', onClick: () => copyPath(displayPath, 'relative path') },
               { label: 'Copy full path', onClick: () => copyPath(targetPath, 'full path') },
             ],
