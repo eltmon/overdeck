@@ -1,0 +1,888 @@
+{
+  "xBRIEFInfo": {
+    "version": "0.8",
+    "created": "2026-12-29T16:49:12Z",
+    "author": "overdeck/0.0.0",
+    "description": "Plan for PAN-7991: Delete the work folder of a finished ticket 3 days after it was closed, with checks",
+    "updated": "2026-12-29T16:49:13.530Z"
+  },
+  "plan": {
+    "id": "pan-7991",
+    "title": "Delete the work folder of a finished ticket 3 days after it was closed, with checks",
+    "status": "proposed",
+    "uid": "b9919dca-23f4-4ba2-9575-7884cd08e9c0",
+    "author": "agent:claude-opus-5-6",
+    "sequence": 2,
+    "created": "2026-12-29T16:49:12Z",
+    "updated": "2026-12-29T16:49:13.530Z",
+    "references": [
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/7991",
+        "label": "PAN-7991",
+        "type": "issue"
+      }
+    ],
+    "tags": [
+      "workspaces",
+      "clean-up",
+      "disk",
+      "close-out",
+      "issue-page"
+    ],
+    "narratives": {
+      "Problem": "The work folder of a finished ticket stays on disk for good as soon as it holds an ignored picture, has no proven merge or is no worktree any more, and nothing ever looks at it again.",
+      "Proposal": "An hourly pass removes such a folder 3 days after the close when every check holds, after it copied the records that the issue page reads, and it records the reason whenever a folder stays.",
+      "NonGoals": "- Folders that are removed at the close today do not wait 3 days.\n- The checks and the forced removal of the close-out and of the reaper at the close do not change, except that they copy the records first and respect the keep mark.\n- No setting for the 3 days, and no feature flag.\n- `pan workspace destroy`, `pan wipe`, \"Clean up now\", \"Reap workspace\" and `pan hygiene --fix-safe` keep their behavior, apart from the keep mark in the shared check.\n- Strike and slot folders, handoff worktrees and external review worktrees keep their own clean-up.\n- Branches that the reaper deleted before this change are not restored, and old branches are not cleaned up.\n- The kept records are not cleaned up by age.\n- No button on the page for keeping or removing a folder.\n- No close date is added to the Linear, Jira and Rally clients; there the last update counts."
+    },
+    "autoDecisions": [
+      {
+        "summary": "The 3 days apply to the folders that are left after the close. A folder that is removed at the close today is still removed then.",
+        "rationale": "PRD D-1: the issue says that folders stay for good, but most go a minute after the close; keeping all of them for 3 days needs about 130 GB and 59 GB are free."
+      },
+      {
+        "summary": "The pass does nothing while close_out.remove_workspace is off or the Deacon is paused.",
+        "rationale": "PRD D-2: the setting already means that folders are kept."
+      },
+      {
+        "summary": "For Linear, Jira and Rally the last update of the ticket counts as its close date.",
+        "rationale": "PRD D-3: it can only make the folder stay longer."
+      },
+      {
+        "summary": "The whole .tmp/ folder is copied, up to 200 MB and 5000 files; above that the folder stays.",
+        "rationale": "PRD D-5: a list of file types would lose something."
+      },
+      {
+        "summary": "A commit counts as being on the remote when the merged pull request covers it.",
+        "rationale": "PRD D-6: GitHub can delete the branch after a merge, but keeps the commits with the pull request."
+      },
+      {
+        "summary": "The closed-issue reaper stops deleting feature branches unless delete_feature_branch is on.",
+        "rationale": "PRD D-7: otherwise the branch would be deleted a few hours after the folder, against \"branches stay\"."
+      },
+      {
+        "summary": "Any process with its working folder inside keeps the folder, apart from an empty Overdeck tmux server.",
+        "rationale": "PRD D-8: some agents have no terminal."
+      },
+      {
+        "summary": "The leftover tmux servers are handled here, with a small routine, not in a ticket of their own.",
+        "rationale": "PRD D-11: the issue allows both, and the removal needs the same test for an empty server."
+      }
+    ],
+    "metadata": {
+      "sizeJustification": "The removal, the kept records, the branches and the issue page are one behavior: without the records the page is empty after a removal, and without the branch rule the reaper deletes the branch that the removal keeps. Many of the files get a change of one or two lines (readers of the records, texts, tests).",
+      "expectedBehaviors": [
+        {
+          "id": "three-days",
+          "expected": "The work folder of a finished ticket is gone 3 days after the ticket was closed, when every check holds.",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "the work folder of a finished ticket is deleted 3 days after the ticket was closed, always, with the checks below"
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "finished-folder-removal",
+            "criterion": "finished-folder-removal.ac1"
+          }
+        },
+        {
+          "id": "closed-and-merged",
+          "expected": "A folder stays when its ticket is open, was closed less than 3 days ago, was opened again, or has no merged pull request.",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "The issue is closed (closed out), for at least 3 days, and its pull request is merged. An issue that was opened again starts anew."
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "finished-folder-removal",
+            "criterion": "finished-folder-removal.ac2"
+          }
+        },
+        {
+          "id": "no-work-lost",
+          "expected": "A folder with a change, an untracked file or a commit that is not on the remote stays, in every repository of the workspace.",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "The working tree has no change and no untracked file, in every repository of the workspace."
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "finished-folder-removal",
+            "criterion": "finished-folder-removal.ac3"
+          }
+        },
+        {
+          "id": "in-use-stays",
+          "expected": "A folder that a live agent, conversation or terminal uses stays; an empty leftover of a test does not count.",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "No live agent, conversation or terminal uses the folder. Empty leftovers of tests do not count"
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "finished-folder-removal",
+            "criterion": "finished-folder-removal.ac4"
+          }
+        },
+        {
+          "id": "reason-recorded",
+          "expected": "When a folder stays, the reason is recorded.",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "else the folder stays and the reason is recorded"
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "keep-mark",
+            "criterion": "keep-mark.ac4"
+          }
+        },
+        {
+          "id": "records-kept",
+          "expected": "The issue page still shows the times and the review of a ticket whose folder is gone, and its pictures are kept.",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "the journal and the review record are still read by the issue page"
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "folder-records",
+            "criterion": "folder-records.ac4"
+          }
+        },
+        {
+          "id": "never-forced",
+          "expected": "The folder is removed without force.",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "Removed with `git worktree remove`, never with force."
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "finished-folder-removal",
+            "criterion": "finished-folder-removal.ac5"
+          }
+        },
+        {
+          "id": "rest-stays",
+          "expected": "Branches, transcripts, plans and agent records stay, and a folder can be made again from the branch.",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "Branches, transcripts, plans and agent records stay."
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "branches-stay",
+            "criterion": "branches-stay.ac1"
+          }
+        },
+        {
+          "id": "page-says-removed",
+          "expected": "The issue page says that the folder was removed.",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "The page of the issue says that the folder was removed."
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "issue-page",
+            "criterion": "issue-page.ac2"
+          }
+        },
+        {
+          "id": "keep-on-purpose",
+          "expected": "A `pan workspace` command keeps a folder.",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "`pan workspace` gets a way to keep a folder on purpose."
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "keep-mark",
+            "criterion": "keep-mark.ac1"
+          }
+        },
+        {
+          "id": "leftover-servers",
+          "expected": "Empty tmux servers of tests do not pile up.",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "browser tests leave empty tmux servers behind"
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "leftover-tmux-servers",
+            "criterion": "leftover-tmux-servers.ac1"
+          }
+        },
+        {
+          "id": "disk-does-not-fill",
+          "expected": "The change does not make the disk fuller: a folder that is removed at the close today is still removed at the close, and does not wait 3 days.",
+          "basis": "inferred",
+          "source": {
+            "type": "request",
+            "quote": "Nine of them held about 12 GB on a disk that was 94 % full."
+          },
+          "foundBy": "planner"
+        }
+      ],
+      "integrationChecks": [
+        {
+          "interface": "records of a removed folder",
+          "owner": "issue-page",
+          "check": "A folder removed through keepFolderRecords and then deleted gives `removed` in the workspace route, with the time and the branch of record.json."
+        },
+        {
+          "interface": "empty Overdeck tmux server",
+          "owner": "finished-folder-removal",
+          "check": "A process that isEmptyOverdeckServer names, with its working folder in a finished folder, does not keep that folder."
+        },
+        {
+          "interface": "keep mark",
+          "owner": "finished-folder-removal",
+          "check": "A finished folder with the keep mark survives the pass, and goes in the next pass after the mark is removed."
+        }
+      ],
+      "canonicalFilename": "2026-12-29-PAN-7991-delete-the-work-folder-of-a-finished-ticket-3-days-after-it-was-closed-with-checks.xbrief.json",
+      "promotionIntent": "automatic"
+    },
+    "items": [
+      {
+        "id": "folder-records",
+        "title": "Copy the records of a work folder before it is removed, and read them afterwards",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-29T16:49:12Z",
+        "metadata": {
+          "difficulty": "complex",
+          "kind": "backend",
+          "issueLabel": "pan-7991",
+          "requiresInspection": true,
+          "inspectionDepth": "fast",
+          "foundationFor": [
+            "finished-folder-removal",
+            "issue-page"
+          ],
+          "files_scope": [
+            "src/lib/workspaces/kept-records.ts",
+            "src/lib/workspaces/__tests__/kept-records.test.ts",
+            "src/lib/cloister/reap-issue-residue.ts",
+            "src/lib/cloister/__tests__/reap-issue-residue.test.ts",
+            "src/lib/lifecycle/teardown-workspace.ts",
+            "src/dashboard/server/services/issue-times.ts",
+            "src/dashboard/server/services/__tests__/issue-times.test.ts",
+            "src/dashboard/server/services/delivery-timeline-builder.ts",
+            "src/dashboard/server/routes/issues.ts",
+            "src/dashboard/server/routes/command-deck.ts",
+            "src/dashboard/server/routes/projects.ts",
+            "src/dashboard/server/routes/reviewer-tree.ts",
+            "src/dashboard/server/routes/__tests__/reviewer-tree.test.ts",
+            "src/cli/commands/show.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/lib/workspaces/__tests__/kept-records.test.ts src/lib/cloister/__tests__/reap-issue-residue.test.ts src/dashboard/server/services/__tests__/issue-times.test.ts src/dashboard/server/routes/__tests__/reviewer-tree.test.ts",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "kept-records.test.ts, reap-issue-residue.test.ts, issue-times.test.ts and reviewer-tree.test.ts pass",
+            "typecheck completes without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-2",
+            "FR-3"
+          ],
+          "owns": [
+            "copying records before a removal",
+            "reading records of a removed folder"
+          ],
+          "excludes": [
+            "removing a finished folder"
+          ],
+          "parallelSafeReason": "It has no predecessor, and the other two items of the first wave (leftover-tmux-servers, keep-mark) touch none of its files.",
+          "interfaces": [
+            {
+              "name": "records of a removed folder",
+              "expects": "~/.overdeck/removed-folders/<issue lower>/record.json exists once the records were copied, and files/ beside it has the layout of the workspace; issueRecordsFolder() returns files/ only when the folder itself is gone."
+            }
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-1 of .pan/drafts/PAN-7991.md: copy the journal, the review record and `.tmp/` before every automatic removal, and let the display code read the copy."
+        },
+        "items": [
+          {
+            "id": "folder-records.ac1",
+            "title": "When the reaper or the close-out removes a folder, then ~/.overdeck/removed-folders/<issue>/files contains its journal, verification, feedback, .pan/review and the ignored files of .tmp/ in the same layout, and record.json contains the path, branch, head and time.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "folder-records.ac2",
+            "title": "When a copy fails or .tmp/ is above 200 MB or 5000 files, then the folder stays on disk and the activity feed shows the reason; a deep wipe still removes the folder and copies nothing.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "folder-records.ac3",
+            "title": "Given a link in .overdeck/ or .tmp/ that leads out of the folder, when the records are copied, then the copy contains neither the link nor its target.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "folder-records.ac4",
+            "title": "Given a removed folder, when the issue times, `pan show`, the verification route and the review tree are read, then each returns what it returned while the folder existed, and the review tree still resolves transcripts by the old workspace path.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "folder-records.ac5",
+            "title": "When the same issue loses its folder a second time, then the kept journal contains the lines of both folders in order.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "leftover-tmux-servers",
+        "title": "End empty tmux servers that tests and probe scripts left behind",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-29T16:49:12Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "backend",
+          "issueLabel": "pan-7991",
+          "requiresInspection": false,
+          "files_scope": [
+            "src/lib/cloister/leftover-tmux-servers.ts",
+            "src/lib/cloister/__tests__/leftover-tmux-servers.test.ts",
+            "src/lib/cloister/hygiene-scheduler.ts",
+            "tests/unit/lib/cloister/hygiene-scheduler.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/lib/cloister/__tests__/leftover-tmux-servers.test.ts tests/unit/lib/cloister/hygiene-scheduler.test.ts"
+          ],
+          "expected_outputs": [
+            "leftover-tmux-servers.test.ts and hygiene-scheduler.test.ts pass"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-8"
+          ],
+          "owns": [
+            "ending leftover tmux servers"
+          ],
+          "interfaces": [
+            {
+              "name": "empty Overdeck tmux server",
+              "expects": "isEmptyOverdeckServer(args) is true only for a `tmux -L overdeck-<x> ... start-server` process whose server has no session."
+            }
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-2 of .pan/drafts/PAN-7991.md: a routine every 10 minutes ends empty tmux servers of temporary Overdeck homes that are at least an hour old."
+        },
+        "items": [
+          {
+            "id": "leftover-tmux-servers.ac1",
+            "title": "Given an empty server at least 1 hour old whose socket name belongs to a missing or temporary home, when the routine runs, then it sends kill-server to exactly that socket and logs it.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "leftover-tmux-servers.ac2",
+            "title": "The routine preserves the server `overdeck`, a server with a session, one younger than 1 hour, one with a hand-given socket name, one of a home in ~/.overdeck/homes, and one whose test process or dashboard runs; one test covers each.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "leftover-tmux-servers.ac3",
+            "title": "When the process list, the session list or a process environment cannot be read, or the Deacon is paused, then the routine ends no server and returns.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "keep-mark",
+        "title": "`pan workspace keep` and `unkeep`, and one activity entry per reason",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-29T16:49:12Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "backend",
+          "issueLabel": "pan-7991",
+          "requiresInspection": false,
+          "files_scope": [
+            "src/lib/workspaces/keep-folder.ts",
+            "src/lib/workspaces/overdeck-runtime-files.ts",
+            "src/lib/workspaces/removal-guard.ts",
+            "src/lib/workspaces/__tests__/reap-work-checks.test.ts",
+            "src/cli/commands/workspace.ts",
+            "src/cli/commands/workspace-keep.ts",
+            "src/cli/commands/__tests__/workspace-keep.test.ts",
+            "packages/contracts/src/composer-commands.generated.ts",
+            "docs/WORKSPACES-AND-PROJECTS.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/lib/workspaces/__tests__/reap-work-checks.test.ts src/cli/commands/__tests__/workspace-keep.test.ts tests/unit/docs/cli-pages.test.ts",
+            "bash scripts/lint-slash-commands.sh --from-source"
+          ],
+          "expected_outputs": [
+            "reap-work-checks.test.ts, workspace-keep.test.ts and cli-pages.test.ts pass",
+            "lint-slash-commands.sh exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-4",
+            "FR-6"
+          ],
+          "owns": [
+            "marking a folder as kept",
+            "recording the reason for a kept folder"
+          ],
+          "interfaces": [
+            {
+              "name": "keep mark",
+              "expects": "workLostByRemoval() returns a reason while <workspace>/.overdeck/keep-folder.json exists."
+            }
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-3 of .pan/drafts/PAN-7991.md: a file in the folder marks it as kept, the shared removal guard respects it, and each new reason gives a new activity entry."
+        },
+        "items": [
+          {
+            "id": "keep-mark.ac1",
+            "title": "When `pan workspace keep <id>` runs, then it creates .overdeck/keep-folder.json in the folder and prints how to undo it; `pan workspace unkeep <id>` deletes the file and prints that the folder may go again.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "keep-mark.ac2",
+            "title": "Given the mark, when any caller asks workLostByRemoval, then it returns the reason that names `pan workspace unkeep <id>`; without the mark the answer is as before.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "keep-mark.ac3",
+            "title": "When a folder does not exist, then both commands print `No work folder for <ID>` and exit 1.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "keep-mark.ac4",
+            "title": "When a kept folder is reported twice for one reason and once for another, then the activity feed records two entries.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "branches-stay",
+        "title": "The closed-issue reaper no longer deletes feature branches by itself",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-29T16:49:12Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "backend",
+          "issueLabel": "pan-7991",
+          "requiresInspection": false,
+          "files_scope": [
+            "src/lib/cloister/reap-issue-residue.ts",
+            "src/lib/cloister/closed-issue-reaper.ts",
+            "src/lib/cloister/__tests__/reap-issue-residue.test.ts",
+            "src/lib/cloister/__tests__/closed-issue-reaper.test.ts",
+            "src/lib/cloister/__tests__/closed-issue-residue.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/lib/cloister/__tests__/reap-issue-residue.test.ts src/lib/cloister/__tests__/closed-issue-reaper.test.ts src/lib/cloister/__tests__/closed-issue-residue.test.ts"
+          ],
+          "expected_outputs": [
+            "reap-issue-residue.test.ts, closed-issue-reaper.test.ts and closed-issue-residue.test.ts pass"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-5"
+          ],
+          "owns": [
+            "deciding whether the reaper deletes a feature branch"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-4 of .pan/drafts/PAN-7991.md: the reaper follows `close_out.delete_feature_branch`, and a branch alone is no reason to look at a closed issue."
+        },
+        "items": [
+          {
+            "id": "branches-stay.ac1",
+            "title": "Given delete_feature_branch is off, when the reaper cleans up a closed and merged issue, then the local and the remote feature branch survive.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "branches-stay.ac2",
+            "title": "Given delete_feature_branch is on, when the reaper cleans up the same issue, then it deletes both branches, except an adopted branch and the remote branch of an operator-push project, as before.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "branches-stay.ac3",
+            "title": "Given the setting is off and only the feature branch of a closed issue is left, when the patrol runs, then it sends no tracker read for that issue.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "finished-folder-removal",
+        "title": "Remove the folder of a finished ticket 3 days after its close",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-29T16:49:12Z",
+        "metadata": {
+          "difficulty": "expert",
+          "kind": "backend",
+          "issueLabel": "pan-7991",
+          "requiresInspection": false,
+          "files_scope": [
+            "src/lib/cloister/finished-folder-removal.ts",
+            "src/lib/cloister/__tests__/finished-folder-removal.test.ts",
+            "src/lib/workspaces/folder-use.ts",
+            "src/lib/workspaces/__tests__/folder-use.test.ts",
+            "src/lib/process-cwd.ts",
+            "src/lib/workspaces/uncommitted-work.ts",
+            "src/lib/workspaces/ignored-work.ts",
+            "src/lib/workspaces/removal-guard.ts",
+            "src/lib/workspace-manager/member-teardown.ts",
+            "src/lib/workspace-manager/remove.ts",
+            "src/lib/workspace-manager/remove-network.ts",
+            "src/lib/cloister/issue-closed.ts",
+            "src/lib/cloister/__tests__/issue-closed.test.ts",
+            "src/lib/github-app.ts",
+            "src/lib/cloister/hygiene-scheduler.ts",
+            "tests/unit/lib/cloister/hygiene-scheduler.test.ts"
+          ],
+          "files_scope_confidence": "medium",
+          "verify_commands": [
+            "npx vitest run src/lib/cloister/__tests__/finished-folder-removal.test.ts src/lib/workspaces/__tests__/folder-use.test.ts src/lib/cloister/__tests__/issue-closed.test.ts src/lib/workspaces/__tests__/uncommitted-work.test.ts tests/unit/lib/cloister/hygiene-scheduler.test.ts src/lib/workspace-manager/__tests__/remove-wipes-volumes.test.ts",
+            "npm run lint:file-size"
+          ],
+          "expected_outputs": [
+            "finished-folder-removal.test.ts, folder-use.test.ts, issue-closed.test.ts, uncommitted-work.test.ts, hygiene-scheduler.test.ts and remove-wipes-volumes.test.ts pass",
+            "lint:file-size exits 0"
+          ],
+          "readiness": "sequential",
+          "traces": [
+            "FR-1",
+            "NFR-1"
+          ],
+          "owns": [
+            "deciding when a finished folder goes",
+            "removing a finished folder"
+          ],
+          "excludes": [
+            "copying records before a removal",
+            "marking a folder as kept",
+            "ending leftover tmux servers"
+          ],
+          "interfaces": [
+            {
+              "name": "records of a removed folder",
+              "expects": "~/.overdeck/removed-folders/<issue lower>/record.json exists once the records were copied, and files/ beside it has the layout of the workspace; issueRecordsFolder() returns files/ only when the folder itself is gone."
+            },
+            {
+              "name": "empty Overdeck tmux server",
+              "expects": "isEmptyOverdeckServer(args) is true only for a `tmux -L overdeck-<x> ... start-server` process whose server has no session."
+            },
+            {
+              "name": "keep mark",
+              "expects": "workLostByRemoval() returns a reason while <workspace>/.overdeck/keep-folder.json exists."
+            }
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-5 of .pan/drafts/PAN-7991.md: an hourly pass runs the checks in the given order and removes the folder with `git worktree remove`, never with force."
+        },
+        "items": [
+          {
+            "id": "finished-folder-removal.ac1",
+            "title": "Given a merged issue closed 3 days ago or more and a clean folder with ignored pictures in .tmp/, when the pass runs, then the folder and its git worktree entry are gone, the pictures are in the kept records, the feature branch survives, and `git worktree add` creates the folder again from it.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "finished-folder-removal.ac2",
+            "title": "When the issue is open, was closed less than 3 days ago, or was opened and closed again less than 3 days ago, then the folder stays without an entry; when no merged pull request covers it, the feed records that reason.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "finished-folder-removal.ac3",
+            "title": "When any repository of the workspace has a change, an untracked file or a commit outside the merged pull request, or .tmp/ contains a git repository, then the whole workspace stays and the feed records the reason.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "finished-folder-removal.ac4",
+            "title": "When a live agent, a live conversation, a container or a process uses the folder, or that cannot be read, then the folder stays and the feed records which; an empty Overdeck tmux server with its working folder there does not keep it.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "finished-folder-removal.ac5",
+            "title": "No git command of the pass contains --force: when git refuses (a locked worktree), every file survives and the feed records git's message; when git took the entry off its list but left files, the pass deletes the rest.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "issue-page",
+        "title": "The issue page says that the work folder was removed",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-29T16:49:12Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "frontend",
+          "issueLabel": "pan-7991",
+          "requiresInspection": false,
+          "files_scope": [
+            "src/dashboard/server/routes/workspaces/workspace-data.ts",
+            "src/dashboard/server/routes/__tests__/workspace-detail-facts.test.ts",
+            "src/dashboard/frontend/src/lib/workspace-types.ts",
+            "src/dashboard/frontend/src/components/issue-detail/RemovedFolderNote.tsx",
+            "src/dashboard/frontend/src/components/issue-detail/IssueDrawerDetails.tsx",
+            "src/dashboard/frontend/src/components/issue-detail/IssueDrawerDetails.test.tsx",
+            "src/dashboard/frontend/src/components/Stage/cockpit/WorkspaceCard.tsx",
+            "src/dashboard/frontend/src/components/Stage/cockpit/WorkspaceCard.test.tsx"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/dashboard/server/routes/__tests__/workspace-detail-facts.test.ts",
+            "cd src/dashboard/frontend && npx vitest run src/components/issue-detail/IssueDrawerDetails.test.tsx src/components/Stage/cockpit/WorkspaceCard.test.tsx"
+          ],
+          "expected_outputs": [
+            "workspace-detail-facts.test.ts, IssueDrawerDetails.test.tsx and WorkspaceCard.test.tsx pass"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-7"
+          ],
+          "owns": [
+            "showing that a folder was removed"
+          ],
+          "interfaces": [
+            {
+              "name": "records of a removed folder",
+              "expects": "~/.overdeck/removed-folders/<issue lower>/record.json exists once the records were copied, and files/ beside it has the layout of the workspace; issueRecordsFolder() returns files/ only when the folder itself is gone."
+            }
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-6 of .pan/drafts/PAN-7991.md: the workspace route returns when the folder was removed, and the drawer and the Stage card say it."
+        },
+        "items": [
+          {
+            "id": "issue-page.ac1",
+            "title": "Given a removed folder with a record, when GET /api/workspaces/<id> is read, then it returns exists false and removed with the time, the branch and whether the branch still exists; with a folder on disk it returns no removed field.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "issue-page.ac2",
+            "title": "Given removed, when the drawer or the Stage card is open, then it shows `Overdeck removed the work folder on <date>.`, and the sentence about the branch only when the branch exists.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "issue-page.ac3",
+            "title": "Given a missing folder without a record, then both places show the text that they show today.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "docs",
+        "title": "Document the removal, the records, the keep commands and that branches stay",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-29T16:49:12Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "docs",
+          "issueLabel": "pan-7991",
+          "requiresInspection": false,
+          "files_scope": [
+            "docs/MERGE-WORKFLOW.md",
+            "docs/WORKSPACES-AND-PROJECTS.md",
+            "features/workspaces.mdx",
+            "sync-sources/skills/pan-close/SKILL.md",
+            "src/dashboard/frontend/src/components/Settings/sections/CloseOutSection.tsx",
+            ".overdeck/memory/closed-issue-reaper-deletes-workspace.md",
+            "changelog.d/pan-7991.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npm run lint:docs"
+          ],
+          "expected_outputs": [
+            "lint:docs exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "FR-4",
+            "FR-5",
+            "FR-6"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-7 of .pan/drafts/PAN-7991.md: change the pages that say what happens to a folder and a branch after the close."
+        },
+        "items": [
+          {
+            "id": "docs.ac1",
+            "title": "The table in docs/MERGE-WORKFLOW.md under \"Before a workspace is deleted (PAN-7304)\" contains the 3-day pass, and the text below it covers the order of the checks, what is copied, the limits and what goes.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs.ac2",
+            "title": "docs/WORKSPACES-AND-PROJECTS.md shows where the records of a removed folder are, how to create the folder again from the branch, and `pan workspace keep` and `unkeep` as something other than `pin`.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs.ac3",
+            "title": "No sentence in the listed files says that the reaper deletes branches whatever the settings say; each says that it respects delete_feature_branch.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs.ac4",
+            "title": "changelog.d/pan-7991.md contains an entry for the 3-day removal, the keep commands and the branches, and lint:docs accepts it.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      }
+    ],
+    "edges": [
+      {
+        "from": "folder-records",
+        "to": "finished-folder-removal",
+        "type": "blocks"
+      },
+      {
+        "from": "folder-records",
+        "to": "issue-page",
+        "type": "blocks"
+      },
+      {
+        "from": "folder-records",
+        "to": "branches-stay",
+        "type": "blocks"
+      },
+      {
+        "from": "leftover-tmux-servers",
+        "to": "finished-folder-removal",
+        "type": "blocks"
+      },
+      {
+        "from": "keep-mark",
+        "to": "finished-folder-removal",
+        "type": "blocks"
+      },
+      {
+        "from": "keep-mark",
+        "to": "docs",
+        "type": "blocks"
+      }
+    ]
+  },
+  "status": "proposed"
+}
