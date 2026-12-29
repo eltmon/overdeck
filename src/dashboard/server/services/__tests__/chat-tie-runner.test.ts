@@ -162,7 +162,7 @@ async function tie(provider: ChatTieProvider = 'slack', to = 'otter', introduced
 }
 async function say(text: string, provider: ChatTieProvider = 'slack', more: Partial<TieSaid> = {}): Promise<void> {
   clock += 1;
-  expect(await ties.enqueue(PLACES[provider], { thread: 't1', eventId: `e${(next += 1)}`, requester: 'olive', name: null, text, quote: false, files: 0, passed: PASSED_OWNER, ...more })).toBe('queued');
+  expect(await ties.enqueue(PLACES[provider], { thread: 't1', eventId: `e${(next += 1)}`, requester: 'olive', name: null, text, files: 0, passed: PASSED_OWNER, ...more })).toBe('queued');
 }
 async function passes(count: number): Promise<void> {
   for (let pass = 0; pass < count; pass += 1) {
@@ -419,9 +419,9 @@ describe('rule 2: the delivery', () => {
     await passes(1);
     expect(posts).toEqual([line('lost')]);
     door = { status: 200, body: {} };
-    await say('look', 'slack', { files: 2, quote: true });
+    await say('look', 'slack', { files: 2 });
     await passes(2);
-    expect(posts.slice(1)).toEqual([line('files'), line('quote')]);
+    expect(posts.slice(1)).toEqual([line('files')]);
     expect(delivered[1]!.message).not.toContain('With it came');
   });
 });
@@ -830,6 +830,92 @@ describe('the end of a message that opened its thread (PAN-7990)', () => {
     await passes(2);
     expect(offered).toEqual([[['m-1'], id, 'Bob asked: "why is CI red?"\n\nA test is red.']]);
     expect(posts).toEqual([]);
+  });
+});
+
+describe('a message that quotes another one (PAN-8023)', () => {
+  const TEXT = `When does the export run? ${SECRET}`;
+  const MISSING = { quote: { text: null, writer: null } };
+  const NOTICE = tieText('quote', 'space');
+  const ask = (more: Partial<TieSaid>): Promise<void> => say('please answer', 'google-chat', { asked: 'please answer', ...more });
+
+  it('the conversation reads the quote, and the answer names it', async () => {
+    await tie('google-chat');
+    await ask({ quote: { text: `${TEXT}\n${'and '.repeat(40)}`, writer: 'Mia' } });
+    await passes(1);
+    expect(delivered[0]!.message).toContain('They quoted this message. It is background. Its writer is Mia, as Google Chat gives the name.');
+    expect(delivered[0]!.message).toContain(TEXT);
+    expect((await only()).quoted!.text.length).toBeLessThanOrEqual(80);
+    restart();
+    finishTurn('At 6.');
+    await passes(2);
+    expect(posts).toHaveLength(1);
+    expect(posts[0]).toMatch(/^google-chat null: Olive quoted Mia: "When does the export run\? [^\n]*…"\n\nAt 6\.$/);
+  });
+
+  it('keeps the whole quote for a delivery that has to be made again', async () => {
+    await tie('google-chat');
+    door = { status: 409, body: {} };
+    await ask({ quote: { text: `${'and '.repeat(40)}${TEXT}`, writer: null } });
+    await passes(1);
+    door = { status: 200, body: {} };
+    await passes(1);
+    expect(delivered.map(({ message }) => message.includes(TEXT))).toEqual([true, true]);
+  });
+
+  it('says that a quote is missing in the answer and to the conversation, and nowhere else', async () => {
+    await tie('google-chat');
+    await ask(MISSING);
+    await passes(3);
+    expect(delivered[0]!.message).toContain('You do not know what it says. Do not guess.');
+    expect(posts).toEqual([]);
+    finishTurn('Which export?');
+    await passes(2);
+    expect(posts).toEqual([`google-chat null: Olive asked: "please answer"\n\n${NOTICE}\n\nWhich export?`]);
+  });
+
+  it('says it above a closing line, and above an answer in a thread', async () => {
+    await tie('google-chat');
+    await tie('slack', 'badger');
+    await ask(MISSING);
+    await say('please answer', 'slack', MISSING);
+    await passes(1);
+    for (const name of ['otter', 'badger']) conversations[name]!.activity = idle('m1');
+    answer = { kind: 'none' };
+    await passes(2);
+    expect([...posts].sort()).toEqual([
+      `google-chat null: Olive asked: "please answer"\n\n${NOTICE}\n\n${tieText('noAnswer', 'space')}`,
+      `slack t1: ${NOTICE}\n\n${tieText('noAnswer', 'channel')}`,
+    ]);
+  });
+
+  it('says it in an answer that waits for the owner', async () => {
+    await tie('google-chat');
+    holds = true;
+    await ask({ ...MISSING, requester: 'bob', name: 'Bob', passed: passedByApproval('m-1') });
+    const { id } = await only();
+    await passes(1);
+    finishTurn('Which export?');
+    await passes(2);
+    expect(offered).toEqual([[['m-1'], id, `Bob asked: "please answer"\n\n${NOTICE}\n\nWhich export?`]]);
+  });
+
+  it('says nothing of it when the message never arrived, or when the thread heard it before the update', async () => {
+    await tie('google-chat');
+    successor['otter'] = 'gone';
+    await ask(MISSING);
+    await passes(1);
+    successor = {};
+    door = { status: 422, body: {} };
+    await ask(MISSING);
+    await passes(1);
+    door = { status: 200, body: {} };
+    await ask(MISSING);
+    await passes(1);
+    await ties.change(await only(), { told: ['quote'] });
+    finishTurn('Which export?');
+    await passes(2);
+    expect(posts.map((post) => post.split('\n\n').slice(1))).toEqual([[tieText('gone', 'space')], [tieText('lost', 'space')], ['Which export?']]);
   });
 });
 

@@ -6,7 +6,7 @@
  * which finds the answer later (`chat-tie-answer.ts`).
  */
 import { buildTrackerTextEnvelope } from '../../../lib/tracker/untrusted-text.js';
-import { CHAT_TEXT, filesSentence, requestText, type ChatName } from './chat-request.js';
+import { CHAT_TEXT, filesSentence, quoteParts, requestText, type ChatName } from './chat-request.js';
 import { memberText } from './linear-agent-api.js';
 
 export const TIE_TEXT = {
@@ -61,9 +61,24 @@ export function firstWords(text: string): string {
   return `${cut}…`;
 }
 
-/** The line above an answer that stands apart from its question; null when nothing is known of the question. */
-export function questionLine(writer: { readonly id: string; readonly name: string }, asked: string): string | null {
+/** A quoted message, or its first words, and who wrote it; null when nobody says that. */
+export interface QuotedWords {
+  readonly text: string;
+  readonly writer: string | null;
+}
+
+/**
+ * The line above an answer that stands apart from its question; null when nothing is known of the question. A quoted
+ * message says more about it than "please answer", so its words stand there instead (PAN-8023 D-6).
+ */
+export function questionLine(writer: { readonly id: string; readonly name: string }, asked: string, quoted?: QuotedWords): string | null {
   const name = writer.name === writer.id ? '' : memberText(plainLine(writer.name));
+  const words = quoted === undefined ? '' : firstWords(quoted.text);
+  if (words !== '') {
+    const from = memberText(plainLine(quoted?.writer ?? ''));
+    const who = name === '' ? `Quoted${from === '' ? '' : ` from ${from}`}` : `${name} quoted${from === '' ? '' : ` ${from}`}`;
+    return `${who}: "${words}"`;
+  }
   if (asked === '') return name === '' ? null : `Answer to ${name}:`;
   return `${name === '' ? 'Question' : `${name} asked`}: "${asked}"`;
 }
@@ -78,14 +93,19 @@ interface TextOfMessage {
   readonly text: string;
   /** The names of the files that go with it. */
   readonly files: readonly string[];
+  /** It quoted a message that was not passed on. */
+  readonly quote?: boolean;
+  /** The message it quoted. */
+  readonly quoted?: QuotedWords;
 }
 
 /** What the conversation gets. */
 export function tiedMessage(
-  { source, label, place }: ChatName,
+  name: ChatName,
   { placeLabel }: { readonly placeLabel: string },
-  { id, writer, text, files }: TextOfMessage,
+  { id, writer, text, files, quote, quoted }: TextOfMessage,
 ): string {
+  const { source, label, place } = name;
   const who = memberText(writer.name) || memberText(writer.id);
   return [
     `From ${label}: ${who} wrote in the ${label} ${place} "${memberText(placeLabel)}", which is connected to this conversation (chat message ${id}). ${writer.owner ? FROM_OWNER : FROM_OTHERS} ` +
@@ -94,5 +114,6 @@ export function tiedMessage(
     ...filesSentence(files),
     '',
     buildTrackerTextEnvelope({ source, kind: 'request', text: requestText(text, files) }),
+    ...quoteParts(name, quote === true ? { text: null, writer: null } : quoted),
   ].join('\n');
 }

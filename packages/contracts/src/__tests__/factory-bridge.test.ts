@@ -1192,19 +1192,22 @@ describe("google chat delegations (PAN-7672)", () => {
     expect(parseDelegationCommand(encodeDelegationCommand(stop.command))).toEqual({ ok: true, command: stop.command })
   })
 
-  it("carries the quote as context", () => {
+  it("carries the quote", () => {
     const quotedMessageMetadata = { name: "spaces/S-1/messages/m0", quotedMessageSnapshot: { text: `${"x".repeat(9_000)}`, sender: "users/7" } }
     const mention = message({ argumentText: "fix PAN-123", quotedMessageMetadata })
     // As the Worker forwards it: the snapshot's other fields are gone, and the text is already cut.
     const forwarded = googleChatForwardBody(mention)!
     expect(forwarded).not.toContain("users/7")
     const start = decodeDelegation({ ...envelope({}), body: forwarded }, INSTALL)
-    expect(start).toMatchObject({ ok: true, command: { action: "start", text: "fix PAN-123", context: "x".repeat(8_000) } })
+    expect(start).toMatchObject({ ok: true, command: { action: "start", text: "fix PAN-123", quote: { text: "x".repeat(8_000), writer: null } } })
+    if (start.ok) expect(start.command).not.toHaveProperty("context")
+    const missing = decodeDelegation(envelope(message({ quotedMessageMetadata: { name: "spaces/OTHER/messages/m0", quotedMessageSnapshot: { text: "x" } } })), INSTALL)
+    expect(missing).toMatchObject({ ok: true, command: { action: "start", quote: { text: null, writer: null } } })
     const reply = decodeDelegation(envelope(message({ threadReply: true, quotedMessageMetadata }, "DIRECT_MESSAGE")), INSTALL)
     expect(reply).toMatchObject({ ok: true, command: { action: "steer" } })
-    if (reply.ok) expect(reply.command).not.toHaveProperty("context")
+    if (reply.ok) expect(reply.command).not.toHaveProperty("quote")
     const plain = decodeDelegation(envelope(message()), INSTALL)
-    if (plain.ok) expect(plain.command).not.toHaveProperty("context")
+    if (plain.ok) expect(plain.command).not.toHaveProperty("quote")
   })
 
   it("counts the files, also in the body that the Worker forwards", () => {

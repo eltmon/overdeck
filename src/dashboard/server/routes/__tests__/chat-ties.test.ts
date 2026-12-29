@@ -129,7 +129,7 @@ afterEach(async () => {
 });
 
 const say = (thread: string, eventId: string) =>
-  ties.enqueue(DESIGN, { thread, eventId, requester: 'olive', name: null, text: 'hello', quote: false, files: 0, passed: PASSED_OWNER });
+  ties.enqueue(DESIGN, { thread, eventId, requester: 'olive', name: null, text: 'hello', files: 0, passed: PASSED_OWNER });
 
 describe('POST /api/anywhere/chat-ties', () => {
   it('connects a channel by name or conv/<id>, and the list shows it', async () => {

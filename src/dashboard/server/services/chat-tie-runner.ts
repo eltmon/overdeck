@@ -28,7 +28,8 @@
  *    wants to see it before anybody else, the gate keeps it and posts it later.
  *    The end of a message that opened its thread (`asked`) is posted in the place itself, below a line that
  *    names the question: Google Chat folds the replies of a thread away (PAN-7990). Every line before the end
- *    stays in the thread.
+ *    stays in the thread. When the message quoted another one, the line names that one. The end of a message
+ *    whose quote was not passed on says so above the answer (PAN-8023).
  * 5. A post that fails for now is tried 20 times. A provider that is not reached counts as no failure.
  *
  * `resend` posts an answer once more because an admin asked for it (PAN-7990). It is no message on its way, so
@@ -367,10 +368,9 @@ export class ChatTieRunner {
     await this.notes({ tie, message: sent });
   }
 
-  /** What was not passed on with the message. False while a line has to be tried again. */
+  /** The files that were not passed on with the message. False while the line has to be tried again. */
   private async notes(job: Job): Promise<boolean> {
-    const { quote } = job.message;
-    return (leftLineOf(job.message) === null || (await this.tell(job, 'files'))) && (!quote || (await this.tell(job, 'quote')));
+    return leftLineOf(job.message) === null || this.tell(job, 'files');
   }
 
   // ---- 3: a delivery of unknown result ----
@@ -501,16 +501,25 @@ export class ChatTieRunner {
     if (port === undefined) return;
     if (message.answer !== null && !(await this.notes(job))) return;
     if (!(await this.introduce(job))) return;
-    const { answer, asked, writer } = message;
-    const question = asked === undefined ? null : questionLine(writer, asked);
-    const below = (text: string): string => (question === null ? text : `${question}\n\n${text}`);
+    const { answer, asked } = message;
     const post: ChatRelayPost =
-      answer !== null ? { what: 'answer', markdown: port.safeAnswer(below(answer)) } : { what: message.closing!, text: below(lineText(message, message.closing!, port.name.place)) };
+      answer !== null ? { what: 'answer', markdown: this.endText(port, message, answer) } : { what: message.closing!, text: this.endText(port, message, lineText(message, message.closing!, port.name.place)) };
     // The gate knows the answer by the message's id, so a second look keeps it once.
     const isHeld = 'markdown' in post && message.entryId !== undefined && this.deps.holdAnswer([message.entryId], message.id, post.markdown);
     if (!isHeld && !(await this.post(job, post, asked === undefined ? message.thread : null))) return;
     await this.deps.ties.remove(message.id);
     this.log(message, isHeld ? 'answer_waits' : 'finished');
+  }
+
+  /**
+   * The whole end of a message, safe to post: the line that names the question, that its quote was not passed on, then
+   * the answer or closing line. The notice stands above, because Slack cuts a long text at its end. A message that
+   * never arrived needs none, and neither does one whose thread heard it before PAN-8023.
+   */
+  private endText(port: ChatTiePort, { asked, writer, quote, quoted, sentAt, told, closing }: TiedMessage, end: string): string {
+    const question = asked === undefined ? null : questionLine(writer, asked, quoted);
+    const missing = quote && sentAt !== null && closing !== 'lost' && !told.includes('quote') ? tieText('quote', port.name.place) : null;
+    return port.safeAnswer([question, missing, end].filter((part) => part !== null).join('\n\n'));
   }
 
   /** Posts a line once. False while it has to be tried again. */

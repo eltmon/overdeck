@@ -19,11 +19,12 @@
  * tokens; ./google-chat holds the one reader of that body.
  *
  * Runtime-dependency-free: the connect Worker imports contract files by relative path, so this file
- * imports nothing but ./chat-files, ./delegation-ledger, ./tracker-issue-ref and ./google-chat, and never the effect package, Node APIs or the connect
+ * imports nothing but ./chat-files, ./chat-quotes, ./delegation-ledger, ./tracker-issue-ref and ./google-chat, and never the effect package, Node APIs or the connect
  * frames module (which imports DelegationProvider from here instead).
  */
 
 import { chatFileFacts, slackFileFacts, type ChatFileFacts } from "./chat-files"
+import type { ChatQuoteFacts } from "./chat-quotes"
 import type { DelegationAuditEntry, DelegationLedger, DelegationRejectionCode } from "./delegation-ledger"
 import { googleChatThreadKey, googleChatWords, readGoogleChatEvent } from "./google-chat"
 import { parseTrackerIssueUrl, type TrackerIssueUrlRef } from "./tracker-issue-ref"
@@ -80,7 +81,7 @@ export interface DelegationInstall {
   readonly github?: { readonly mention: string; readonly assignee: string | null }
 }
 
-interface DelegationCommandBase extends ChatFileFacts {
+interface DelegationCommandBase extends ChatFileFacts, ChatQuoteFacts {
   readonly v: 1
   readonly provider: DelegationProvider
   readonly installationId: string
@@ -175,7 +176,7 @@ type DelegationFacts = {
   readonly replyTo: DelegationReplyAddress
   readonly placeName?: string
   readonly commentIds?: readonly string[]
-} & ChatFileFacts & (
+} & ChatFileFacts & ChatQuoteFacts & (
   | { readonly action: "start"; readonly text?: string; readonly context?: string }
   | { readonly action: "stop" }
   | { readonly action: "steer"; readonly text: string }
@@ -419,8 +420,8 @@ function googleChatSubject(text: string): DelegationSubject | null {
  * Google Chat adapter (PAN-7672), a map over readGoogleChatEvent. A mention starts work, also inside
  * a thread: only the machine knows whether work already runs there (D-12). A reply in a direct
  * message's thread steers, any other direct message starts, and a click on a card is an answer. A
- * message that is only "stop" stops (PAN-7718 D-3). A start carries the text it quotes as `context`; a
- * reply in a thread can only quote its own thread, so its quote is dropped.
+ * message that is only "stop" stops (PAN-7718 D-3). A start carries the message it quotes as `quote`
+ * (PAN-8023); a reply in a direct message's thread can only quote its own thread, so its quote is dropped.
  *
  * A message names no connection, so there is nothing to compare with the envelope's; a click carries
  * the connection its card belongs to.
@@ -443,7 +444,7 @@ function googleChatFacts(body: Obj, install: DelegationInstall): DelegationFacts
   if (STOP_WORD.test(inbound.text.trim())) return { ...common, action: "stop" }
   const asked = { ...common, ...chatFileFacts(inbound.files, inbound.fileRefs) }
   if (inbound.direct && inbound.threadReply) return { ...asked, action: "steer" }
-  return { ...asked, action: "start", ...(inbound.quotedText !== null ? { context: inbound.quotedText } : {}) }
+  return { ...asked, action: "start", ...(inbound.quote !== null ? { quote: inbound.quote } : {}) }
 }
 
 /** A line that opens a fenced code block, alone or as a list item's first content. */
@@ -799,6 +800,7 @@ export function decodeDelegation(frame: unknown, install: DelegationInstall): De
     ...(facts.placeName !== undefined ? { placeName: facts.placeName } : {}),
     ...(facts.commentIds !== undefined ? { commentIds: facts.commentIds } : {}),
     ...chatFileFacts(facts.files, facts.fileRefs),
+    ...(facts.quote !== undefined ? { quote: facts.quote } : {}),
   } as const
   const command: DelegationCommand =
     facts.action === "steer"

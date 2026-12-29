@@ -68,8 +68,7 @@ describe("readGoogleChatEvent", () => {
       threadReply: false,
       eventId: `msg:${SPACE}:m1.m1`,
       text: " fix the login",
-      quoted: null,
-      quotedText: null,
+      quote: null,
       files: 0,
       fileRefs: [],
       install: null,
@@ -80,9 +79,7 @@ describe("readGoogleChatEvent", () => {
     const dm = messageEvent({ space: { spaceType: "DIRECT_MESSAGE", displayName: undefined }, message: { threadReply: true } })
     expect(readGoogleChatEvent(dm)).toMatchObject({ source: "dm", threadReply: true, spaceName: null })
     const quote = messageEvent({ message: { quotedMessageMetadata: { name: `spaces/${SPACE}/messages/m0` } } })
-    expect(readGoogleChatEvent(quote)).toMatchObject({ quoted: `spaces/${SPACE}/messages/m0` })
-    const elsewhere = messageEvent({ message: { quotedMessageMetadata: { name: "spaces/OTHER/messages/m0" } } })
-    expect(readGoogleChatEvent(elsewhere)).toMatchObject({ quoted: null })
+    expect(readGoogleChatEvent(quote)).toMatchObject({ quote: { text: null, writer: null } })
     const bare = messageEvent({ user: { name: USER.name, type: "HUMAN" }, message: { argumentText: undefined, thread: undefined } })
     expect(readGoogleChatEvent(bare)).toMatchObject({ actorName: "", thread: null, text: "@Overdeck fix the login" })
   })
@@ -96,11 +93,9 @@ describe("readGoogleChatEvent", () => {
   })
 
   it("reads the text of a quoted message, cut to 8,000 characters", () => {
-    expect(readGoogleChatEvent(quoting("  CI is red \n"))).toMatchObject({ quoted: `spaces/${SPACE}/messages/m0`, quotedText: "CI is red" })
-    expect(readGoogleChatEvent(quoting("x".repeat(9_000)))?.quotedText).toBe("x".repeat(8_000))
-    for (const none of [undefined, null, 7, "", "  "]) expect(readGoogleChatEvent(quoting(none)), String(none)).toMatchObject({ quotedText: null })
-    const elsewhere = messageEvent({ message: { quotedMessageMetadata: { name: "spaces/OTHER/messages/m0", quotedMessageSnapshot: { text: "secret" } } } })
-    expect(readGoogleChatEvent(elsewhere)).toMatchObject({ quoted: null, quotedText: null })
+    expect(readGoogleChatEvent(quoting("  CI is red \n"))).toMatchObject({ quote: { text: "CI is red" } })
+    expect(readGoogleChatEvent(quoting("x".repeat(9_000)))?.quote?.text).toBe("x".repeat(8_000))
+    for (const none of [undefined, null, 7, "", "  "]) expect(readGoogleChatEvent(quoting(none)), String(none)).toMatchObject({ quote: { text: null, writer: null } })
   })
 
   it("reads a click with its value, connection and typed text", () => {
@@ -248,6 +243,15 @@ describe("googleChatForwardBody of a quote", () => {
     const { message } = (JSON.parse(forwarded!) as { chat: { messagePayload: { message: Json } } }).chat.messagePayload
     expect(message["quotedMessageMetadata"]).toEqual({ name: `spaces/${SPACE}/messages/m0`, quotedMessageSnapshot: { text: "CI is red" } })
     expect(googleChatForwardBody(quoting(undefined, { sender: "users/77" }))).not.toContain("quotedMessageSnapshot")
+  })
+
+  it("a quote of another space reads as one that is missing, before and after, and its words stay out", () => {
+    for (const name of ["spaces/OTHER/messages/m0", undefined, 7]) {
+      const body = messageEvent({ message: { quotedMessageMetadata: { name, quotedMessageSnapshot: { text: "their secret", sender: "Mia" } } } })
+      const forwarded = googleChatForwardBody(body)!
+      for (const part of ["their secret", "Mia", "OTHER"]) expect(forwarded).not.toContain(part)
+      for (const read of [body, JSON.parse(forwarded) as Json]) expect(readGoogleChatEvent(read)).toMatchObject({ quote: { text: null, writer: null } })
+    }
   })
 })
 

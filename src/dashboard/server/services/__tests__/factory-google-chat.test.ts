@@ -54,7 +54,8 @@ interface Said {
   readonly id?: string;
   readonly reply?: boolean;
   readonly direct?: boolean;
-  readonly quoted?: string;
+  /** Null: a quote without a text. */
+  readonly quoted?: string | null;
   readonly files?: number;
   /** The names of pictures; one that ends in "(Drive)" is in Google Drive. */
   readonly pictures?: readonly string[];
@@ -78,7 +79,7 @@ function messageBody({ text, user = ALICE, thread = 't1', id = `m${(next += 1)}`
           argumentText: ` ${text}`,
           threadReply: reply,
           ...threadOf(direct, thread),
-          ...(quoted === undefined ? {} : { quotedMessageMetadata: { name: `spaces/${space}/messages/q1`, quotedMessageSnapshot: { text: quoted } } }),
+          ...(quoted === undefined ? {} : { quotedMessageMetadata: { name: `spaces/${space}/messages/q1`, quotedMessageSnapshot: { text: quoted ?? undefined } } }),
           attachment: pictures?.map((name) =>
             name.endsWith('(Drive)') ? { contentName: name, source: 'DRIVE_FILE' } : { contentName: name, contentType: name.endsWith('.txt') ? 'text/plain' : 'image/png', source: 'UPLOADED_CONTENT', attachmentDataRef: { resourceName: `ticket-${name}` } },
           ) ?? Array.from({ length: files }, () => ({})),
@@ -403,6 +404,12 @@ describe('a mention in a space', () => {
     const [{ message }] = created as [{ message: string }];
     expect(message).toContain('They quoted this message. It is background.');
     expect(message.indexOf('PAN-9 broke main')).toBeGreaterThan(message.indexOf('why did this happen?'));
+  });
+
+  it('a quote without a text is said in the thread and to the conversation (PAN-8023)', async () => {
+    await say({ text: 'why did this happen?', quoted: null });
+    expect(created[0]!.message).toContain('They quoted a message that Overdeck could not pass on.');
+    expect(chat.said()).toEqual([`all@t1: ${TIE_TEXT.quote}`]);
   });
 
   it('says once that work began, for a start, a resume and a new conversation', async () => {
@@ -1075,12 +1082,15 @@ describe('a space that is tied to a conversation (PAN-7880)', () => {
   const connect = () => ties.connect({ provider: 'google-chat', installationId: ALICE, place: SPACE, placeLabel: 'Team', conversation: 'badger' });
   const waitingTexts = async (): Promise<string[]> => (await ties.messages()).map(({ message }) => message.text);
 
-  it("the owner's question waits for the conversation, and a quote only as a mark", async () => {
+  it("the owner's question waits for the conversation with its quote, and a missing one as a mark (PAN-8023)", async () => {
     await connect();
     await say({ text: 'why is CI red?', quoted: 'what Bob wrote' });
+    await say({ text: 'please answer', quoted: null });
     await say({ text: 'thanks' });
-    expect((await ties.messages()).map(({ message }) => [message.text, message.thread, message.quote])).toEqual([['why is CI red?', 't1', true]]);
-    expect(await readFile(join(dir, 'ties.json'), 'utf8')).not.toContain('what Bob wrote');
+    expect((await ties.messages()).map(({ message }) => [message.text, message.thread, message.quote, message.quoted])).toEqual([
+      ['why is CI red?', 't1', false, { text: 'what Bob wrote', writer: null }],
+      ['please answer', 't1', true, undefined],
+    ]);
     expect([created, launches, chat.posts, await store.get(KEY)]).toEqual([[], [], [], null]);
   });
 
@@ -1101,13 +1111,33 @@ describe('a space that is tied to a conversation (PAN-7880)', () => {
     expect(chat.said()).toEqual(['all@t1: Not passed on: plan (Drive) (it is in Google Drive).']);
   });
 
-  it('a named issue and a named project go on without the quote, and the thread hears it', async () => {
+  it('a named issue and a named project go on with the quote, and nothing is said of it (PAN-8023)', async () => {
     await connect();
     await say({ text: 'fix PAN-123', quoted: 'what Bob wrote' });
     await say({ text: 'krux: why is CI red?', quoted: 'what Bob wrote', thread: 't2' });
     expect([launches.length, created.map(({ projectKey }) => projectKey)]).toEqual([1, ['krux']]);
-    expect(JSON.stringify([messages, created])).not.toContain('what Bob wrote');
-    expect(chat.said()).toEqual([`all@t1: ${TIE_TEXT.quote}`, `all@t2: ${TIE_TEXT.quote}`]);
+    for (const text of [messages[0]!.text, created[0]!.message]) expect(text).toMatch(/They quoted this message\. It is background\.[^]*what Bob wrote/);
+    expect(chat.said()).toEqual([]);
+  });
+
+  it('an entry from before the update sends only the quote that its card showed (PAN-8023)', async () => {
+    await connect();
+    const decoded = decodeDelegation(envelopeOf(messageBody({ text: 'please answer', user: BOB, quoted: 'what Mia wrote' })), { provider: 'google-chat', installationId: ALICE, capabilities: ALL });
+    if (!decoded.ok || decoded.command.action !== 'start') throw new Error('no start');
+    const { quote: _quote, ...before } = decoded.command;
+    const yes = (target: { conversation: string | null; projectKey: string | null }, quoted: string | null) =>
+      handler.door!.approved({ ...before, context: 'what Mia wrote' }, {
+        text: 'please answer', target: { issueId: null, projects: [], ...target }, projectKey: null, writer: { id: BOB, name: 'Bob' },
+        context: { ownerName: null, quoted, thread: null, files: 0 }, withFiles: false,
+      }, passedByApproval('m-1'));
+    expect(await yes({ conversation: 'badger', projectKey: null }, null)).toEqual({ ok: true });
+    expect((await ties.messages()).map(({ message }) => [message.quote, message.quoted])).toEqual([[true, undefined]]);
+    expect(await readFile(join(dir, 'ties.json'), 'utf8')).not.toContain('what Mia wrote');
+    // Its card named a new conversation, and showed the quote.
+    expect(await yes({ conversation: null, projectKey: 'myn' }, 'what Mia wrote')).toEqual({ ok: true });
+    await handler.idle();
+    expect(created[0]!.message).toContain('what Mia wrote');
+    expect(chat.said()).toEqual([]);
   });
 
   it('"stop" drops what the sender has waiting in the thread, and stops no conversation', async () => {

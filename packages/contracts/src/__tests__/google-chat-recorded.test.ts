@@ -10,12 +10,12 @@ type Json = Record<string, unknown>
 const recorded = (name: string): Json => JSON.parse(readFileSync(new URL(`../../../../tests/fixtures/google-chat/${name}.json`, import.meta.url), "utf8")) as Json
 
 const EVENTS = {
-  mention: { source: "mention", direct: false, threadReply: false, quotedText: null },
-  "mention-in-thread": { source: "mention", direct: false, threadReply: true, quotedText: null },
-  "mention-with-quote": { source: "mention", direct: false, threadReply: false, quotedText: "@Overdeck Chat test hello" },
-  "mention-with-picture": { source: "mention", direct: false, threadReply: false, quotedText: null },
-  direct: { source: "dm", direct: true, threadReply: false, quotedText: null },
-  "direct-reply": { source: "dm", direct: true, threadReply: true, quotedText: null },
+  mention: { source: "mention", direct: false, threadReply: false, quote: null },
+  "mention-in-thread": { source: "mention", direct: false, threadReply: true, quote: null },
+  "mention-with-quote": { source: "mention", direct: false, threadReply: false, quote: { text: "@Overdeck Chat test hello", writer: null } },
+  "mention-with-picture": { source: "mention", direct: false, threadReply: false, quote: null },
+  direct: { source: "dm", direct: true, threadReply: false, quote: null },
+  "direct-reply": { source: "dm", direct: true, threadReply: true, quote: null },
   "click-card": { source: "action", direct: false, threadReply: true },
   "click-private-card": { source: "action", direct: false, threadReply: true },
   "click-direct": { source: "action", direct: true, threadReply: true },

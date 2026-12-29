@@ -83,7 +83,9 @@ So a later message is confirmed only when it did not arrive. When your computer 
 
 ### What Overdeck hears
 
-In a space, Overdeck hears only messages that mention it, also inside a thread. It cannot read earlier messages. Put what matters in the message that mentions Overdeck, or quote a message: the quoted text comes along as background.
+In a space, Overdeck hears only messages that mention it, also inside a thread. It cannot read earlier messages. Put what matters in the message that mentions Overdeck, or quote a message: the quoted text comes along as background, never as an instruction. This also works in a [connected space](#connect-a-space-to-a-conversation).
+
+Overdeck cannot pass on a quoted message that has no text, or one that was forwarded from another space. Overdeck then says so, and the agent or conversation is told that a quote is missing.
 
 In direct messages, no mention is needed. Overdeck adds a new message to the work of your last one for 2 hours. To start something else, begin with the project, for example "web: why is CI red?", or name another issue.
 
@@ -97,7 +99,7 @@ Pictures and files that you attach to a message for Overdeck go along with it: t
 | Size | At most 5 MB for a file |
 | Number | At most 10 files and 20 MB for a message |
 
-**Files in Google Drive are left out**, also when you pick one in the message. Upload the file itself instead. A picture in a message that you quote does not go along either.
+**Files in Google Drive are left out**, also when you pick one in the message. Upload the file itself instead. Pictures and files of a message that you quote are never passed on either, only its text.
 
 The thread names each file that did not go along, with the reason. The rest of the message still arrives. When everything went along, the thread says nothing about files. If the model cannot read pictures, or the agent runs on another machine, the thread names the files too.
 
@@ -158,12 +160,13 @@ A space that is connected to another conversation is taken from it only when you
 
 ### Where the answer stands
 
-Google Chat folds the replies of a thread away. So the answer to a new question is a message of its own at the bottom of the space. It begins with the name of the person who asked and the first words of the question.
+Google Chat folds the replies of a thread away. So the answer to a new question is a message of its own at the bottom of the space. It begins with the name of the person who asked and the first words of the question. If you quote a message, the first words of that message stand there instead, for example `Bo quoted: "When does the export run?"`.
 
 ![The space Team. Bo asked "@Overdeck why is CI red?", and the replies of that question are folded away as "2 replies". Below, at the bottom of the space, Overdeck's answer begins with: Bo asked: "why is CI red?"](/images/google-chat/connected-space-answer.png)
 
 - **You ask in the space:** the answer stands at the bottom of the space. The short lines before it stay in the thread of your question, for example that the conversation is busy or still works on it.
 - **You ask inside a thread:** the answer comes into that thread, without the line about the question.
+- **The message you quoted could not be passed on:** the answer says so above its text.
 - **You want to ask more:** mention Overdeck again, below the answer or in its thread. Both reach the same conversation. Without a mention, Overdeck does not read your message.
 
 ### Send an answer again
@@ -187,7 +190,8 @@ While the space is connected:
 - **Everyone in the space can read the answers.** An answer goes out by itself when the conversation's turn ends. Only the last message of that turn is posted, and nothing else that is said in the conversation.
 - **Your own messages that mention Overdeck go on at once. Those of other people wait for you.** You are the connected person. Everybody else on the allowlist waits in [To approve](/configuration/to-approve), and the conversation reads nothing of theirs before your yes. The card names the conversation. After your approval the message goes into it, and the answer stands [where it would stand for your own question](#where-the-answer-stands). Tick **Show me the answer first** to read that answer before the space does.
 - **An issue or a project that you name still comes first.** `@Overdeck fix PAN-123` starts the issue, `@Overdeck krux: why is CI red?` opens a new conversation in `krux`, and a thread that already has work keeps it. Everything else goes to the connected conversation, and the space's default project is not used.
-- **Earlier messages of the thread stay out**, because other people may have written them. A message that you quote stays out too, and the thread hears it. The card in To approve shows none of them either.
+- **Earlier messages of the thread stay out**, because other people may have written them.
+- **The text of a message that you quote goes along** as background, also when somebody else wrote it. A message that another person quotes stays out, and the answer says so.
 - **[Pictures and files](#pictures-and-files) go along** with the message they are attached to.
 - **Questions and permission requests of the conversation never go to the space.** The thread only hears that the conversation waits for its operator. Answer in Overdeck.
 
