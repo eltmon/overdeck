@@ -5,8 +5,8 @@
  * Miniflare with both Durable Object classes, the Google Chat values and an outbound stub for Google. The
  * scenarios run in order and share one connection. Every wait is on a socket frame, never on the clock.
  *
- * The event bodies follow Google's documentation of the Workspace add-on event object. Nobody has
- * recorded a real request yet; PAN-7721 adds recorded ones.
+ * The event bodies follow Google's documentation of the Workspace add-on event object. Real,
+ * recorded requests are in tests/fixtures/google-chat (PAN-7721).
  */
 import { execFile } from 'node:child_process';
 import { mkdtemp, readdir, readFile, rm } from 'node:fs/promises';
