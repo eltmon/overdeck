@@ -4,14 +4,14 @@
  * and notifications. No I/O.
  *
  * Keys (D-4): `auq:<toolUseId>`, `plan:<toolUseId>`, `perm:<signature>`
- * (`perm:pending` when there is no signature). The closed trigger list is D-5;
+ * (`perm:pending` when there is no signature), `msg:<id>` for "To approve" (PAN-7881). The closed trigger list is D-5;
  * everything else returns no item. Titles and bodies follow D-8: the Web Push
  * title may name the conversation, the public (ntfy) title never does, and the
  * default body never carries question text. URLs follow D-7 and are always
  * same-origin paths; issue edges open the phone issue sheet (PAN-5219).
  */
 import { handledWithoutPerson } from '../cloister/merge-refusal.js';
-import { issueRefWithTitle, phoneIssueSheetPath, type PhoneIssueEvent } from '@overdeck/contracts';
+import { issueRefWithTitle, phoneIssueSheetPath, type PhoneIssueEvent, type ToApproveEntry } from '@overdeck/contracts';
 import type { NeedsYouNotification } from './types.js';
 
 export interface PendingItem {
@@ -25,6 +25,8 @@ export interface PendingItem {
   label: string;
   url: string;
   preview: string | null;
+  /** PAN-7881: replaces the title and the body that `kind` and `label` make. */
+  own?: { title: string; body: string; preview: string; approve: NonNullable<NeedsYouNotification['approve']> };
 }
 
 export type EdgeNotification = Omit<NeedsYouNotification, 'ts'> & { kind: 'finished' | 'failed' };
@@ -185,11 +187,51 @@ export function pendingItemsFromConversationRow(row: ConversationRowLike): { sub
   return { subject, items };
 }
 
+const SERVICE_NAMES: Record<ToApproveEntry['service'], string> = {
+  slack: 'Slack', 'google-chat': 'Google Chat', linear: 'Linear', github: 'GitHub', jira: 'Jira', rally: 'Rally',
+};
+
+/**
+ * PAN-7881 D-19: a message of somebody else that waits. The title carries no name, because the push history
+ * keeps titles. The category is `permission`: an app from before this change shows only the kinds it knows.
+ */
+export function pendingItemFromToApprove(entry: ToApproveEntry): PendingItem {
+  const { id, revision, text, target, quoted, thread } = entry;
+  const what = entry.kind === 'answer' ? 'an answer' : 'a message';
+  const writer = entry.writerName ?? entry.writerId;
+  // An approval also hands on the quote and the thread, and needs a project: what is not in the body must be read first.
+  const whole = text.length <= PREVIEW_MAX && quoted === null && entry.files === 0 && target.projects.length === 0 && !thread?.messages.length;
+  return {
+    subject: 'to-approve',
+    key: `msg:${id}`,
+    kind: 'approval',
+    category: 'permission',
+    askedAt: entry.arrivedAt,
+    issueId: null,
+    label: what,
+    url: `${PHONE_SHELL_URL}?${new URLSearchParams({ tab: 'to-approve', entry: id }).toString()}`,
+    preview: null,
+    own: {
+      title: `Approval · ${what}`,
+      body: `${entry.kind === 'answer' ? 'An answer' : 'A message'} waits for your approval.`,
+      preview: `${entry.kind === 'answer' ? 'Answer to ' : ''}${writer}, ${SERVICE_NAMES[entry.service]}, ${entry.placeLabel}: ${truncate(text, PREVIEW_MAX)}`,
+      approve: whole ? { id, revision } : 'read',
+    },
+  };
+}
+
 function publicTitle(kind: keyof typeof KIND_WORD, issueId: string | null): string {
   return `${KIND_WORD[kind]} · ${issueId ?? 'a conversation'}`;
 }
 
 export function toNotification(item: PendingItem, opts: { includePreview: boolean; now: string }): NeedsYouNotification {
+  if (item.own) {
+    const { title, body, preview, approve } = item.own;
+    return {
+      kind: item.kind, category: item.category, tag: item.key, title, publicTitle: title, body: opts.includePreview ? preview : body,
+      url: item.url, issueId: null, ts: opts.now, approve: opts.includePreview ? approve : 'read',
+    };
+  }
   const preview = opts.includePreview && item.preview ? truncate(item.preview, PREVIEW_MAX) : null;
   return {
     kind: item.kind,

@@ -6,6 +6,7 @@ import { join } from 'node:path';
 import { phoneIssueSheetPath } from '@overdeck/contracts';
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 
+const preview = vi.hoisted(() => ({ on: false }));
 vi.mock('../agent-enrichment-service.js', () => ({ pollEnrichmentNow: vi.fn() }));
 vi.mock('../needs-you-feed.js', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../needs-you-feed.js')>()),
@@ -13,19 +14,20 @@ vi.mock('../needs-you-feed.js', async (importOriginal) => ({
 }));
 vi.mock('../../../../lib/config-yaml.js', async () => {
   const { defaultPushConfig } = await import('../../../../lib/config-yaml/push-config.js');
-  return { loadConfigSync: () => ({ config: { push: defaultPushConfig() } }) };
+  return { loadConfigSync: () => ({ config: { push: { ...defaultPushConfig(), includePreview: preview.on } } }) };
 });
 
 const { pollEnrichmentNow } = await import('../agent-enrichment-service.js');
 const { invalidateConversationsPendingInputShared } = await import('../needs-you-feed.js');
 const {
   getPushHistoryView,
+  pushToApprove,
   startNeedsYouPushService,
   stopNeedsYouPushService,
   wakeNeedsYouPush,
 } = await import('../needs-you-push-service.js');
 
-import type { MachineToDirectoryFrame } from '@overdeck/contracts';
+import type { MachineToDirectoryFrame, ToApproveEntry } from '@overdeck/contracts';
 import type { MachineKeyPair } from '../../../../lib/anywhere/machine-key.js';
 import { openSealed } from '../../../../lib/anywhere/sealed-box.js';
 import { createNativePushProvider, type PushDirectoryPort } from '../../../../lib/push/native-provider.js';
@@ -444,6 +446,83 @@ describe('needs-you push service history (PAN-5111)', () => {
     const [entry] = await restarted.recent();
     expect(entry!.id).toBe(pushed!.id);
     expect(entry!.resolution?.outcome).toBe('resolved-without-answer');
+  });
+});
+
+describe('the notification of "To approve" (PAN-7881)', () => {
+  const NOW = Date.parse('2026-12-29T10:00:00.000Z');
+  let dir: string;
+  let history: PushHistory;
+  let provider: ReturnType<typeof fakeProvider>;
+
+  const waiting = (over: Partial<ToApproveEntry> = {}): ToApproveEntry => ({
+    id: 'm-1', kind: 'message', service: 'google-chat', status: 'waiting', revision: 2, writerId: 'users/2', writerName: 'Mia', placeLabel: 'Launch room', text: 'fix the login page',
+    quoted: null, thread: null, files: 0, repeats: 1, arrivedAt: new Date(NOW).toISOString(), answerFirst: false, answers: null, lastError: null,
+    target: { issueId: 'OPS-7', conversation: null, projectKey: null, projects: [], issueTitle: null, issueUrl: null, conversationTitle: null, projectName: null, ended: false, model: null, plan: null },
+    ...over,
+  });
+
+  beforeEach(async () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(NOW);
+    resetOperatorAnswers();
+    preview.on = false;
+    dir = await mkdtemp(join(tmpdir(), 'push-to-approve-'));
+    history = createPushHistory({ dir });
+    await history.ready();
+    provider = fakeProvider(true);
+    startNeedsYouPushService({ readConversationFeed: async () => ({ body: [] }), store: fakeStore().store, providers: [provider], history });
+  });
+  afterEach(async () => {
+    stopNeedsYouPushService();
+    preview.on = false;
+    vi.useRealTimers();
+    await rm(dir, { recursive: true, force: true });
+  });
+
+  it('comes once per entry, names nobody, and opens the entry', async () => {
+    pushToApprove([waiting()]);
+    pushToApprove([waiting({ revision: 3, repeats: 2 })]);
+    expect(provider.sent).toEqual([expect.objectContaining({
+      kind: 'approval', category: 'permission', title: 'Approval · a message', publicTitle: 'Approval · a message', body: 'A message waits for your approval.',
+      url: '/m?tab=to-approve&entry=m-1', approve: 'read',
+    })]);
+    pushToApprove([waiting(), waiting({ id: 'm-2', kind: 'answer' })]);
+    expect(provider.sent.map(({ title }) => title)).toEqual(['Approval · a message', 'Approval · an answer']);
+  });
+
+  it('can be approved in place only when it shows everything that is approved', () => {
+    preview.on = true;
+    const thread = { messages: [{ user: 'Tom', text: 'before', fromBot: false }], more: false };
+    const target = { ...waiting().target, projects: [{ key: 'a', name: 'A' }] };
+    pushToApprove([
+      waiting(), waiting({ id: 'long', text: 'x'.repeat(141) }), waiting({ id: 'quote', quoted: 'q' }), waiting({ id: 'thread', thread }), waiting({ id: 'project', target }), waiting({ id: 'files', files: 1 }),
+    ]);
+    expect(provider.sent[0]).toMatchObject({ body: 'Mia, Google Chat, Launch room: fix the login page', approve: { id: 'm-1', revision: 2 } });
+    expect(provider.sent.slice(1).map(({ approve }) => approve)).toEqual(['read', 'read', 'read', 'read', 'read']);
+  });
+
+  it('is answered in the history when the owner decided on another device, without a text or a name', async () => {
+    preview.on = true;
+    pushToApprove([waiting()]);
+    await vi.advanceTimersByTimeAsync(1_000);
+    expect((await getPushHistoryView())[0]).toMatchObject({ key: 'msg:m-1', subject: 'to-approve', state: 'open' });
+    noteOperatorAnswer('msg:m-1');
+    pushToApprove([]);
+    await vi.advanceTimersByTimeAsync(11_000);
+    const view = await getPushHistoryView();
+    expect(view[0]!.state).toBe('answered');
+    expect(JSON.stringify(view)).not.toMatch(/Mia|login page|Launch room/);
+  });
+
+  it('gives the phone app and ntfy no button', async () => {
+    preview.on = true;
+    pushToApprove([waiting()]);
+    const { buildPhonePushPayload } = await import('../../../../lib/push/native-provider.js');
+    expect(buildPhonePushPayload(provider.sent[0]!, 'machine-1')).toEqual({
+      v: 1, machine: 'machine-1', kind: 'approval', title: 'Approval · a message', body: 'Mia, Google Chat, Launch room: fix the login page',
+      url: '/m?tab=to-approve&entry=m-1', tag: 'msg:m-1', issueId: null, ts: new Date(NOW).toISOString(),
+    });
   });
 });
 
