@@ -315,6 +315,7 @@ We do not use your data, or data from Linear, Slack, Google Chat, Jira or GitHub
 - Teams: until the last member deletes their account. <!-- P123 -->
 - Connections, machines, phones, shared sessions: see their sections. <!-- P124 -->
 - Restore history: Cloudflare keeps a restore history of our databases (account, directory, connections and shared sessions), from which a deleted row can be recovered for up to 30 days. <!-- P125 -->
+- The technical log of the account service: 7 days. <!-- P163 -->
 
 ## How to delete it
 

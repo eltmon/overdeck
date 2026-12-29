@@ -39,6 +39,7 @@ import { Effect } from 'effect';
 import { EFFORT_LEVELS, type EffortLevel } from '@overdeck/contracts';
 
 import { exitCli } from '../exit.js';
+import { printOwnershipIssues } from './ownership-report.js';
 import { resolveIssueId } from '../../lib/issue-id.js';
 import { resolveProjectFromIssueSync } from '../../lib/projects.js';
 import { readWorkspacePlanSync } from '../../lib/xbrief/io.js';
@@ -171,10 +172,11 @@ export async function spawnCommand(options: SpawnOptions, deps: SpawnDeps = {}):
 
   const doc = readWorkspacePlanSync(workspacePath);
   const item = doc?.plan.items.find(({ id }) => id === options.item);
-  if (!item) {
+  if (!doc || !item) {
     console.error(chalk.red(`${options.item} is not an item of ${issueId}'s xBRIEF.`));
     return exitCli(1);
   }
+  printOwnershipIssues(doc, issueId, console, item.id);
 
   const harness = options.harness ?? 'claude-code';
   if (!isSpawnHarness(harness)) {
@@ -193,7 +195,7 @@ export async function spawnCommand(options: SpawnOptions, deps: SpawnDeps = {}):
     workerEffort = resolveEffort({
       explicit: options.effort,
       itemEffort: item.metadata?.effort,
-      planEffort: doc?.plan.metadata?.effort,
+      planEffort: doc.plan.metadata?.effort,
       role: 'worker',
       issueId,
       model: options.model,

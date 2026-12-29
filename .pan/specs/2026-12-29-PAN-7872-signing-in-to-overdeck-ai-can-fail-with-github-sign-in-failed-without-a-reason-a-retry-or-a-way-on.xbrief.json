@@ -1,0 +1,316 @@
+{
+  "xBRIEFInfo": {
+    "version": "0.8",
+    "created": "2026-12-29T00:31:07Z",
+    "author": "overdeck/0.0.0",
+    "description": "Plan for PAN-7872: Signing in to overdeck.ai can fail with \"GitHub sign-in failed\", without a reason, a retry or a way on",
+    "updated": "2026-12-29T00:31:45.945Z"
+  },
+  "plan": {
+    "id": "pan-7872",
+    "title": "Signing in to overdeck.ai can fail with \"GitHub sign-in failed\", without a reason, a retry or a way on",
+    "status": "running",
+    "uid": "16008328-ca1a-451a-a95e-ae9e04d6cedc",
+    "author": "agent:claude-opus-5-6",
+    "sequence": 5,
+    "created": "2026-12-29T00:31:07Z",
+    "updated": "2026-12-29T00:31:45.945Z",
+    "references": [
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/7872",
+        "label": "PAN-7872",
+        "type": "issue"
+      }
+    ],
+    "tags": [
+      "overdeck-ai",
+      "account-service",
+      "sign-in",
+      "reliability"
+    ],
+    "narratives": {
+      "Problem": "When a call to GitHub fails during a sign-in on overdeck.ai, the person gets a page without a way on, and nothing records why it failed.",
+      "Proposal": "The two GitHub calls return a typed result with time limits and safe repeats, each failed attempt writes one log line that Cloudflare keeps for 7 days, and the failure page has a button that continues the same sign-in.",
+      "NonGoals": "- No deploy, no change of a Cloudflare setting and no publication on overdeck.ai by the work agent: the rollout waits for the operator's yes after the merge.\n- fetchPrimaryVerifiedEmail, its 502 page in mcp-gateway.ts and lookupUserByLogin do not change.\n- The exchange is never repeated after GitHub sent a status, and the user read is never repeated after 401, 403 or 429.\n- No log line for a successful sign-in, a cancelled one or a 400 page.\n- No new database table, column or migration, and no new rate limit.\n- No flag, variable or setting that turns the repeats, the page or the log line off.\n- The connect, share and links Workers and the MCP relay do not change, and neither do their logs.\n- The 400 page stays as it is, also when somebody reloads the failure page: the state cookie is cleared and the sign-in starts again in the app.\n- The existing console.error lines of the account Worker do not change."
+    },
+    "autoDecisions": [
+      {
+        "summary": "An answer that stops after its status counts as no_answer with that status, and the exchange is then final.",
+        "rationale": "PRD D-1 and D-2. The issue calls any answer final and also names the time limit as no answer; a started answer means GitHub may have used the code."
+      },
+      {
+        "summary": "A callback without code and without error shows the refused page and logs attempt 0.",
+        "rationale": "PRD D-5; the issue does not name this case, which is a 502 today."
+      },
+      {
+        "summary": "Workers Logs are turned on, with redact_query_string in addition to invocation logs off.",
+        "rationale": "PRD D-7. This is the checkpoint of the issue: Cloudflare documents both settings, and what it does not document is checked on one stored entry in the rollout."
+      },
+      {
+        "summary": "The privacy policy gets one block about the 7 days.",
+        "rationale": "PRD D-8; published only after the operator's yes."
+      },
+      {
+        "summary": "The deploy is documented, not a plan item.",
+        "rationale": "PRD D-9; the issue says that it needs the operator's yes."
+      }
+    ],
+    "items": [
+      {
+        "id": "typed-github-calls",
+        "title": "GitHub calls of the sign-in have time limits, safe repeats and one log line per failed attempt",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-29T00:31:07Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "backend",
+          "issueLabel": "pan-7872",
+          "requiresInspection": true,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "services/account/src/github.ts",
+            "services/account/src/github-callback.ts",
+            "tests/unit/services/account/github-callback.test.ts",
+            "tests/unit/services/account/helpers/github-mock.ts",
+            "docs/ACCOUNT-SERVICE.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run tests/unit/services/account/github-callback.test.ts tests/unit/services/account/github-email.test.ts tests/unit/services/account/mcp-gateway.test.ts tests/unit/services/account/connect-install.test.ts",
+            "npm run typecheck:account",
+            "npm run lint:docs"
+          ],
+          "expected_outputs": [
+            "the four account test files pass",
+            "the account type-check exits 0",
+            "lint:docs exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "FR-2",
+            "FR-3",
+            "NFR-1"
+          ],
+          "foundationFor": [
+            "retry-page",
+            "keep-sign-in-log"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-1 of .pan/drafts/PAN-7872.md: exchangeCode and fetchUser return typed results with time limits and safe repeats, and the callback logs each failed attempt."
+        },
+        "items": [
+          {
+            "id": "typed-github-calls.ac1",
+            "title": "Given an exchange whose first call ends in a network error and whose second call returns a token, when the callback runs, then the person is signed in after exactly two exchange calls, the second one 300 ms after the first failed; given two exchange calls that never answer, then exchangeCode returns no_answer after 8 000 + 300 + 8 000 ms",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "typed-github-calls.ac2",
+            "title": "Given an exchange that GitHub answered (200 with error bad_verification_code, 503 with an HTML body, 200 with a body that is not JSON, or 200 with a body that never ends), then exchangeCode returns refused, http 503, unreadable or no_answer with status 200 after exactly one call, and the body that never ends is given up after 8 s",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "typed-github-calls.ac3",
+            "title": "Given a user read that answers 502 once, or 200 with a body that stalls for 5 s, and then 200, then the person is signed in with one exchange call; a user read that answers 502 every time returns http 502 after three calls with pauses of 300 and 900 ms; one that answers 401, 403 or 429 returns after one call",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "typed-github-calls.ac4",
+            "title": "Each failed attempt logs one JSON line whose keys are exactly frame, purpose, step, reason, status, githubError and attempt; an error word that does not match /^[a-z_]{1,64}$/ is logged as other; the code, the states, the token, the login and GitHub's error_description appear in no line; a callback without code and without error calls GitHub zero times and logs one line with attempt 0",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "typed-github-calls.ac5",
+            "title": "docs/ACCOUNT-SERVICE.md shows the two time limits, which calls are repeated and when, and a section Sign-in log with the seven fields and the meaning of each reason",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "retry-page",
+        "title": "A failed GitHub sign-in shows what happened and a button that continues the same sign-in",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-29T00:31:07Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "backend",
+          "issueLabel": "pan-7872",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "services/account/src/sign-in.ts",
+            "services/account/src/mcp-gateway.ts",
+            "services/account/src/pages.ts",
+            "services/account/src/github-callback.ts",
+            "tests/unit/services/account/github-callback.test.ts",
+            "docs/ACCOUNT-SERVICE.md",
+            "changelog.d/pan-7872.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run tests/unit/services/account/github-callback.test.ts tests/unit/services/account/github-email.test.ts tests/unit/services/account/mcp-gateway.test.ts tests/unit/services/account/connect-install.test.ts tests/unit/services/account/pkce.test.ts tests/unit/services/account/device-flow.test.ts",
+            "npm run typecheck:account",
+            "npm run lint:docs"
+          ],
+          "expected_outputs": [
+            "the six account test files pass",
+            "the account type-check exits 0",
+            "lint:docs exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-4",
+            "NFR-1"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-2 of .pan/drafts/PAN-7872.md: the 502 page names the cause and links to a new GitHub leg with the same purpose, payload and scope."
+        },
+        "items": [
+          {
+            "id": "retry-page.ac1",
+            "title": "Given each of the six purposes, when GitHub fails and the person then follows the Try again link to a callback with the new state, then the handler of that purpose receives a payload equal to the first one, and the old state returns the 400 page",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "retry-page.ac2",
+            "title": "The failure response has status 502 and exactly one Set-Cookie header, which stores the same state as the link; the link asks for scope read:user user:email for mcp-gateway and read:user for the five other purposes, and scopeFor in sign-in.ts is the only place that maps a purpose to a scope",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "retry-page.ac3",
+            "title": "The page shows the title GitHub did not answer after no_answer or a status of 500 or more, and GitHub refused the sign-in after every other failure, each with the text 'Nothing was changed. Press the button to try again.'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "retry-page.ac4",
+            "title": "The failure page contains neither the code, the old state, the token, the login nor GitHub's error_description",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "retry-page.ac5",
+            "title": "docs/ACCOUNT-SERVICE.md shows the 502 page and its button in the GitHub leg paragraph and in the route table, and changelog.d/pan-7872.md contains a Fixed entry that npm run lint:docs accepts",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "keep-sign-in-log",
+        "title": "Cloudflare keeps the sign-in log for 7 days without URLs",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-29T00:31:07Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "infra",
+          "issueLabel": "pan-7872",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "services/account/wrangler.jsonc",
+            "tests/unit/services/account/worker-logs.test.ts",
+            "docs/legal/privacy.md",
+            "docs/legal/EVIDENCE.md",
+            "docs/ACCOUNT-SERVICE.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run tests/unit/services/account/worker-logs.test.ts tests/unit/docs/legal-pages.test.ts",
+            "npm --prefix services/account run build:dry",
+            "npm run lint:docs"
+          ],
+          "expected_outputs": [
+            "worker-logs.test.ts and legal-pages.test.ts pass",
+            "the dry-run build exits 0 with no warning about observability",
+            "lint:docs exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-5",
+            "NFR-1"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-3 of .pan/drafts/PAN-7872.md: turn on Workers Logs without invocation logs and query strings, and state the 7 days in the privacy policy."
+        },
+        "items": [
+          {
+            "id": "keep-sign-in-log.ac1",
+            "title": "services/account/wrangler.jsonc turns Workers Logs on, and worker-logs.test.ts fails when invocation_logs is not false, when redact_query_string is not true, or when traces are enabled",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "keep-sign-in-log.ac2",
+            "title": "docs/legal/privacy.md shows under How long we keep it that the technical log of the account service is kept for 7 days, docs/legal/EVIDENCE.md contains one provider row for that block without a claim that the operator approved it, and legal-pages.test.ts passes",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "keep-sign-in-log.ac3",
+            "title": "docs/ACCOUNT-SERVICE.md shows where to read the log and how long it stays, and its Deploy section contains the four rollout steps of PRD WI-3: note the live version, publish the privacy block and deploy after the operator's yes, make one failed attempt, and open the stored entry, with what to do when that entry holds a query string, a cookie or an IP address",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      }
+    ],
+    "edges": [
+      {
+        "from": "typed-github-calls",
+        "to": "retry-page",
+        "type": "blocks"
+      },
+      {
+        "from": "retry-page",
+        "to": "keep-sign-in-log",
+        "type": "blocks"
+      }
+    ],
+    "metadata": {
+      "canonicalFilename": "2026-12-29-PAN-7872-signing-in-to-overdeck-ai-can-fail-with-github-sign-in-failed-without-a-reason-a-retry-or-a-way-on.xbrief.json",
+      "promotionIntent": "automatic"
+    }
+  },
+  "status": "active"
+}

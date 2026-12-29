@@ -188,6 +188,7 @@ Every text block ends with an id in a comment, such as `<!-- P12 -->`. An id is 
 | P160 | code | `services/connect/src/integrations/google-chat-routes.ts` `googleChatEvents`, `services/connect/src/integrations/google-chat-install.ts` `answerCall`, `services/connect/wrangler.jsonc` `INTEGRATION_LIMIT` | Ends by itself. |
 | P161 | code | `services/connect/src/integrations/google-chat-routes.ts` `GOOGLE_CHAT_TEXT`, `answerOf`, `src/dashboard/server/services/chat-thread-relay.ts`, `src/dashboard/server/services/google-chat-relay.ts`, `src/dashboard/server/services/google-chat-asks.ts`, `src/dashboard/server/services/chat-ask-watch.ts` `startedBy`, `src/dashboard/server/services/chat-delegation.ts` `projectButtons`, `src/dashboard/server/services/factory-google-chat.ts` `googleChatPort` | Delete the messages in Google Chat. |
 | P162 | code | `src/dashboard/server/services/chat-request.ts` `envelopes`, `src/dashboard/server/services/factory-google-chat.ts` `earlierMessages` (no thread), `src/dashboard/server/services/chat-asks.ts` `deliverAnswer` | Ask the provider; Overdeck has no copy on overdeck.ai. |
+| P163 | provider | https://developers.cloudflare.com/workers/observability/logs/workers-logs/, `services/account/wrangler.jsonc` | Ends by itself. |
 
 ## Terms of service
 

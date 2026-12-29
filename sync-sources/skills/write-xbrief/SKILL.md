@@ -138,6 +138,11 @@ The file goes at `.overdeck/spec.vbrief.json` in the workspace root and MUST con
 | `items[].metadata.expected_outputs` | Required for slot-eligible items. List the observable evidence expected from `verify_commands`, e.g. `["foo.test.ts passes"]`. |
 | `items[].metadata.readiness` | Required static parallel-safety classification: `"ready"` when the item can run in its own slot after DAG blockers complete, `"sequential"` only when it must remain serialized after prerequisites, and `"needs_refinement"` when it must be split or clarified. Incoming `blocks` edges do not imply `"sequential"`; edges control dispatch order. |
 | `items[].metadata.traces` | Optional `string[]` of PRD requirement IDs (`FR-1`, `NFR-2`) this item satisfies. |
+| `items[].metadata.owns` | Optional `string[]`: behaviors this item builds, each a short phrase, e.g. `["start one job per event"]`. One behavior has one owner. |
+| `items[].metadata.excludes` | Optional `string[]`: behaviors that another active item owns and this item must leave alone. What nobody builds goes in `NonGoals`. |
+| `items[].metadata.reviews` | Optional `string[]`: behaviors that another active item owns and this item checks independently, without building them. |
+| `items[].metadata.interfaces` | Optional `[{ "name", "expects" }]`. Declare one when an active item produces data that another consumes (event, key, payload, route, file format). Copy the same `expects` text into both items, e.g. `[{ "name": "webhook job key", "expects": "event ID" }]`. |
+| `plan.metadata.integrationChecks` | Required for each interface that two or more items share: `[{ "interface", "owner", "check" }]`. `owner` is the ID of the item that proves both sides work together, `check` the scenario it runs. Finalize refuses contradicting texts and missing, duplicate or unknown owners; see `docs/XBRIEF.md`, "Ownership and shared interfaces". |
 | `items[].metadata.requiresInspection` | Required boolean. There is no blocking inspection gate anymore (PAN-3917) — this only decides whether a standing tier-supervisor subscribes to this item's commits (`flagged` subscription policy). Default `false`; set `true` for genuinely risky items (schema/migration changes, auth, money paths). |
 | `items[].metadata.inspectionDepth` | Required when `requiresInspection` is `true`: `"fast"` or `"deep"`, how closely the supervisor should read commits. |
 | `items[].metadata.foundationFor` | Required non-empty `string[]` when `requiresInspection` is `true`: the downstream item IDs that build on this one. `quality-lint.ts` rejects `requiresInspection: true` with an empty or missing list. |
@@ -270,6 +275,7 @@ Before running `pan plan finalize`:
 - [ ] Every item has `metadata.requiresInspection`; items with `requiresInspection: true` also have `metadata.inspectionDepth` and a non-empty `metadata.foundationFor`
 - [ ] Every item has at least one nested `items` AC entry
 - [ ] For a spanning issue: `plan.memberProjects` lists the ready members in order, and every item names one `repo`
+- [ ] Items that share data declare the interface with the same `expects` text, and `plan.metadata.integrationChecks` names one owner for it
 - [ ] No spurious edges
 - [ ] `.overdeck/continue.json` written with at least one `decisions[]` entry
 

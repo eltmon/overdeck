@@ -13,7 +13,7 @@ import { refusedForOperatorPush } from './swarm-push-policy.js';
 import { getIssueWorkspacePath } from '../../lib/overdeck/issue-projects.js';
 import { createWorkspace } from '../../lib/workspace-manager.js';
 import { findSpecByIssue } from '../../lib/pan-dir/specs.js';
-import { analyzeSwarmReadiness, type SwarmReadinessVerdict } from '../../lib/xbrief/swarm-readiness.js';
+import { analyzeSwarmReadiness } from '../../lib/xbrief/swarm-readiness.js';
 import type { XBriefDocument } from '../../lib/xbrief/types.js';
 import {
   clearAllSlotAssignments,
@@ -46,8 +46,10 @@ import { removeWorkspaceDirectory } from '../../lib/workspace-manager/remove-dir
 import { deleteLocalBranch, type BranchDeleteOutcome } from '../../lib/git/branch-delete.js';
 import { workspaceNeedsSetup } from '../../lib/workspace-manager/setup-marker.js';
 import { isRegisteredWorktree } from '../../lib/cloister/deacon-swarm-gc.js';
+import { printOwnershipIssues } from './ownership-report.js';
 import {
   swarmDispatchCommand,
+  swarmIneligibleReasons,
   swarmMergeCommand,
   type SwarmDispatchOptions,
   type SwarmMergeOptions,
@@ -186,6 +188,7 @@ export async function swarmCommand(
     return { ok: false, actions: [] };
   }
 
+  printOwnershipIssues(loaded.doc, issue, deps.console);
   const readiness = deps.analyzeSwarmReadiness(loaded.doc);
   const ineligibleReasons = swarmIneligibleReasons(readiness);
   if (ineligibleReasons.length > 0) {
@@ -960,34 +963,6 @@ async function loadSwarmPlan(
   if (!spec) return { ok: false, error: `No main-side xBRIEF spec found for ${issueId}.` };
 
   return { ok: true, project, doc: spec.document };
-}
-
-function swarmIneligibleReasons(readiness: SwarmReadinessVerdict): string[] {
-  const reasons: string[] = [];
-  if (!readiness.swarmEligible) {
-    reasons.push('no dispatchable item is slot-eligible');
-  }
-
-  const slotEligibleCount = readiness.items.filter(item => item.slotEligible).length;
-  if (slotEligibleCount < 2) {
-    reasons.push(`only ${slotEligibleCount} slot-eligible item${slotEligibleCount === 1 ? '' : 's'} found; swarm dispatch requires at least 2`);
-  }
-
-  // Per-item lines explain WHY an ineligible plan cannot dispatch. They are
-  // diagnostics, not gates: a plan that passes the aggregate checks above may
-  // legitimately contain readiness:'sequential' items (the tri-state contract;
-  // e.g. PAN-3092 shipped 6 ready + 1 sequential). The Deacon's dispatch gate
-  // (deacon-swarm.ts dispatchEligible) checks only the aggregates — refusing
-  // here on any non-eligible item made every mixed plan un-swarmable (PAN-3447).
-  if (reasons.length === 0) return reasons;
-
-  for (const item of readiness.items.filter(item => !item.slotEligible)) {
-    if (item.missingScope) reasons.push(`${item.id}: missing files_scope`);
-    else if (item.scopeConfidence === 'low') reasons.push(`${item.id}: files_scope confidence is low`);
-    else if (item.readiness !== 'ready') reasons.push(`${item.id}: readiness is ${item.readiness ?? 'unset'}`);
-  }
-
-  return reasons;
 }
 
 function isSwarmRecoveryAction(action: unknown): action is SwarmRecoveryAction {

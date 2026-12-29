@@ -16,6 +16,7 @@ Run the requested task command now. Task state belongs to one issue's xBRIEF che
 ```bash
 pan task next PAN-123
 pan task show PAN-123 PAN-123-a
+pan task show PAN-123 PAN-123-a --brief
 pan task claim PAN-123 PAN-123-a
 pan task claim PAN-123 PAN-123-a --steal
 pan task push PAN-123
@@ -42,6 +43,10 @@ recording.
 `pan task push <issue>` pushes the issue's own branch (`feature/<issue>` or `strike/<issue>`) in every repository of the workspace to `origin` and sets its upstream. It never pushes `main` or the target branch and never forces. In an isolated agent the dashboard runs it on the host, so it works for ssh remotes that the sandbox cannot reach (PAN-6131). It holds a push that would carry only bookkeeping commits (`.pan/**`, `.overdeck/memory/**`), prints `held`, and exits 0; the next code push or `pan done` carries them, and `pan task done` does not ask for them to be pushed (PAN-6114). Once the issue's PR is open, every push restarts its CI, so push several fixes together.
 
 `pan task claim` refuses (exit 1, nothing written) when a running agent already holds the item, or holds another item whose `files_scope` overlaps it — a low-confidence `files_scope` on either side counts as overlap. A worker that gets refused should run `pan task next` and pick a different item, never retry with `--steal`. `--steal` overrides both refusal kinds and is for the foreman or the operator only, when the other holder is known stuck or gone.
+
+When the plan states what the item owns or shares (PAN-7864), `pan task claim` prints those lines after the status line, and `--json` returns them in `boundaries`. Build what the item owns, leave alone what it does not, and use the text of a shared interface exactly. On a `CONFLICT` line, stop and report it before you build that part.
+
+`pan task show <issue> <item> --brief` prints the generated worker brief of the item: the action, the acceptance criteria, the blockers and the same ownership lines. Put it unchanged into a dispatch prompt. It cannot be combined with `--json`.
 
 `pan task done <issue> <id>...` takes one or more ids. Each id needs its own body line `Item: <id>` on a commit of the pushed feature branch, so put the item's line and one `Item: <item>.acN` line per acceptance criterion on the item's commit. That commit must be one of the issue branch's own commits — a commit already on the target branch does not count, even when it carries the same id. The command checks every id first. If any id lacks its line, or the branch is not pushed, it records nothing and names each failing id. When none of a searched root's commits can be told apart from the target branch's because its `origin/<target branch>` ref is missing, the command refuses and names the missing ref; run `pan sync-main <issue>` to fetch it. Otherwise it records every id and commits the continue file once.
 
