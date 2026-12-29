@@ -9,7 +9,7 @@ import {
   FileText,
   Loader2,
 } from 'lucide-react';
-import { BROWSERS, EDITORS, type BrowserEntry, type BrowserId, type EditorId, WS_METHODS } from '@overdeck/contracts';
+import { BROWSERS, EDITORS, type BrowserEntry, type BrowserId, WS_METHODS } from '@overdeck/contracts';
 import { toast } from 'sonner';
 
 import { showContextMenu, type ContextMenuFallbackItem } from '../../contextMenuFallback';
@@ -17,7 +17,7 @@ import { isXbriefName } from '../../../../../../packages/xbrief/names.mjs';
 import { getMarkdownOpenTarget, setMarkdownOpenTarget } from '../../editorPreferences';
 import { readFileAtPath } from '../../lib/fileAtPath';
 import { isPicturePath, openImagePath } from '../../lib/openImagePath';
-import { openInPreferredEditor } from '../../lib/openInEditor';
+import { availableEditors, openInEditor, openInPreferredEditor, preferredEditorOf } from '../../lib/openInEditor';
 import { useXbriefFileStore } from '../../lib/xbriefFileStore';
 import { cn } from '../../lib/utils';
 import { getTransport, type PanRpcProtocolClient } from '../../lib/wsTransport';
@@ -84,27 +84,8 @@ const IMAGE_EXTENSIONS = new Set(['avif', 'gif', 'jpeg', 'jpg', 'png', 'svg', 'w
 const ARCHIVE_EXTENSIONS = new Set(['7z', 'gz', 'rar', 'tar', 'tgz', 'zip']);
 const CONFIG_EXTENSIONS = new Set(['env', 'toml', 'yaml', 'yml']);
 
-// PAN-3260 — module-level cache for the right-click menu's external-editor
-// list. On fetch failure the cache is cleared (so the next open retries) and
-// the menu proceeds with an empty external list rather than blocking.
-let sharedAvailableEditorsPromise: Promise<readonly EditorId[]> | null = null;
-
-async function fetchAvailableEditors(): Promise<readonly EditorId[]> {
-  try {
-    if (!sharedAvailableEditorsPromise) {
-      sharedAvailableEditorsPromise = getTransport()
-        .request((client) => (client as PanRpcProtocolClient)[WS_METHODS.getAvailableEditors]())
-        .then((result) => (result as { editors: readonly EditorId[] }).editors);
-    }
-    return await sharedAvailableEditorsPromise;
-  } catch {
-    sharedAvailableEditorsPromise = null;
-    return [];
-  }
-}
-
 // PAN-4762 — module-level cache for the browsers the right-click menu offers,
-// same contract as fetchAvailableEditors: clear on failure, show no browsers.
+// same contract as availableEditors: clear on failure, show no browsers.
 let sharedAvailableBrowsersPromise: Promise<readonly BrowserId[]> | null = null;
 
 async function fetchAvailableBrowsers(): Promise<readonly BrowserId[]> {
@@ -258,23 +239,6 @@ export const MarkdownFileLink = memo(function MarkdownFileLink({
     readFileAtPath(filePath).then(() => openPlan(false), handleOpen);
   };
 
-  // PAN-3260 — launches a *specific* external editor (the persisted markdown
-  // open target), unlike handleOpen which resolves the general last-used
-  // preference and falls back to the first available editor.
-  const openWithExternalEditor = useCallback((editor: EditorId) => {
-    void getTransport()
-      .request((client) => (client as PanRpcProtocolClient)[WS_METHODS.shellOpenInEditor]({
-        cwd: targetPath,
-        editor,
-      }))
-      .then(() => {
-        toast.success('Opened in editor');
-      })
-      .catch((error) => {
-        toast.error(`Failed to open file: ${error instanceof Error ? error.message : String(error)}`);
-      });
-  }, [targetPath]);
-
   // Opens the folder holding the file with the file selected. Uses filePath,
   // not targetPath: targetPath may end in a `:line[:column]` goto suffix.
   const revealInFileManager = useCallback(() => {
@@ -330,8 +294,8 @@ export const MarkdownFileLink = memo(function MarkdownFileLink({
       handleOpen();
       return;
     }
-    openWithExternalEditor(target);
-  }, [deck, filePath, basename, citeTarget, handleOpen, openWithExternalEditor]);
+    openInEditor(targetPath, target);
+  }, [deck, filePath, targetPath, basename, citeTarget, handleOpen]);
 
   // D2-9: Open diff (changed files), Open beside and Reveal in files lead both context menus.
   const stageMenuItems = useCallback((): ContextMenuFallbackItem[] => {
@@ -431,9 +395,9 @@ export const MarkdownFileLink = memo(function MarkdownFileLink({
   // left click reuses the choice.
   const openMarkdownContextMenu = useCallback((x: number, y: number) => {
     void Promise.all([
-      fetchAvailableEditors(),
+      availableEditors(),
       canOpenInBrowser ? fetchAvailableBrowsers() : Promise.resolve<readonly BrowserId[]>([]),
-    ]).then(([availableEditors, availableBrowsers]) => {
+    ]).then(([editors, availableBrowsers]) => {
       const items: ContextMenuFallbackItem[] = [
         ...stageMenuItems(),
         {
@@ -446,11 +410,11 @@ export const MarkdownFileLink = memo(function MarkdownFileLink({
             else handleOpen();
           },
         },
-        ...EDITORS.filter((entry) => availableEditors.includes(entry.id)).map((entry) => ({
+        ...EDITORS.filter((entry) => editors.includes(entry.id)).map((entry) => ({
           label: `Open in ${entry.label}`,
           onClick: () => {
             setMarkdownOpenTarget(entry.id);
-            openWithExternalEditor(entry.id);
+            openInEditor(targetPath, entry.id);
           },
         })),
         ...browserMenuItems(availableBrowsers),
@@ -460,7 +424,7 @@ export const MarkdownFileLink = memo(function MarkdownFileLink({
       ];
       showContextMenu({ x, y, items });
     });
-  }, [deck, filePath, targetPath, basename, citeTarget, handleOpen, openWithExternalEditor, revealInFileManager, displayPath, copyPath, canOpenInBrowser, browserMenuItems, stageMenuItems]);
+  }, [deck, filePath, targetPath, basename, citeTarget, handleOpen, revealInFileManager, displayPath, copyPath, canOpenInBrowser, browserMenuItems, stageMenuItems]);
 
   useEffect(() => {
     const handleKeyDown = (event: KeyboardEvent) => {
@@ -521,28 +485,30 @@ export const MarkdownFileLink = memo(function MarkdownFileLink({
             return;
           }
           const { clientX: x, clientY: y } = event;
-          const showGenericMenu = (availableBrowsers: readonly BrowserId[]) => showContextMenu({
-            x,
-            y,
-            items: [
-              ...(isPlan
-                ? [
-                    { label: 'Open in plan viewer', onClick: () => openPlan(false) },
-                    { label: 'Open as JSON', onClick: () => openPlan(true) },
-                  ]
-                : []),
-              ...stageMenuItems(),
-              { label: 'Open in editor', onClick: handleOpen },
-              ...browserMenuItems(availableBrowsers),
-              { label: 'Open containing folder', onClick: revealInFileManager },
-              { label: 'Copy relative path', onClick: () => copyPath(displayPath, 'relative path') },
-              { label: 'Copy full path', onClick: () => copyPath(targetPath, 'full path') },
-            ],
+          void Promise.all([
+            availableEditors(),
+            canOpenInBrowser ? fetchAvailableBrowsers() : Promise.resolve<readonly BrowserId[]>([]),
+          ]).then(([editors, availableBrowsers]) => {
+            const editor = preferredEditorOf(editors);
+            showContextMenu({
+              x,
+              y,
+              items: [
+                ...(isPlan
+                  ? [
+                      { label: 'Open in plan viewer', onClick: () => openPlan(false) },
+                      { label: 'Open as JSON', onClick: () => openPlan(true) },
+                    ]
+                  : []),
+                ...stageMenuItems(),
+                ...(editor ? [{ label: `Open in ${editor.label}`, onClick: () => openInEditor(targetPath, editor.id) }] : []),
+                ...browserMenuItems(availableBrowsers),
+                { label: 'Open containing folder', onClick: revealInFileManager },
+                { label: 'Copy relative path', onClick: () => copyPath(displayPath, 'relative path') },
+                { label: 'Copy full path', onClick: () => copyPath(targetPath, 'full path') },
+              ],
+            });
           });
-          // Only browser-renderable files wait for the browser list; every
-          // other chip keeps the synchronous menu.
-          if (canOpenInBrowser) void fetchAvailableBrowsers().then(showGenericMenu);
-          else showGenericMenu([]);
         }}
       >
         <Icon className={FILE_ICON_CLASS_NAME} aria-hidden="true" data-testid="markdown-file-link-icon" />

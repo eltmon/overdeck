@@ -31,6 +31,12 @@ vi.mock('@pierre/diffs', () => ({
   }),
 }));
 
+// The real module; a test can answer another list than the one the module keeps.
+vi.mock('../../../lib/openInEditor', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('../../../lib/openInEditor')>();
+  return { ...actual, availableEditors: vi.fn(actual.availableEditors) };
+});
+
 // PAN-5295 WI-13: the panel's changes context; null (outside a scope) unless a test sets it.
 const changesCtxMock = vi.hoisted(() => ({ value: null as unknown }));
 vi.mock('../conversationChanges/ConversationChangesScope', () => ({
@@ -40,6 +46,7 @@ vi.mock('../conversationChanges/ConversationChangesScope', () => ({
 import { MarkdownFileLink, fileLinkIconForPath } from '../MarkdownFileLink';
 import { StageDeckProvider, type StageDeckContextValue } from '../../Stage/StageDeckContext';
 import { CitationTargetContext } from '../../../lib/composerCitations';
+import { availableEditors } from '../../../lib/openInEditor';
 import { useXbriefFileStore } from '../../../lib/xbriefFileStore';
 import { useImageLightboxStore } from '../ImageLightbox';
 
@@ -108,6 +115,11 @@ function renderWithDeck(
   const value = deck ? { openOrFocusAgentPane: vi.fn(), ...deck } : null;
   return render(<StageDeckProvider value={value}>{ui}</StageDeckProvider>);
 }
+
+// The menu lives in document.body, outside React's tree, so RTL's cleanup leaves it for the next test.
+afterEach(() => {
+  fireEvent.keyDown(document, { key: 'Escape' });
+});
 
 describe('MarkdownFileLink', () => {
   beforeEach(() => {
@@ -184,7 +196,7 @@ describe('MarkdownFileLink', () => {
     expect(localStorage.getItem('overdeck:last-editor')).toBe('vscode');
   });
 
-  it('shows context menu actions in the expected order and prevents the native menu', () => {
+  it('shows context menu actions in the expected order and prevents the native menu', async () => {
     render(<MarkdownFileLink {...meta} />);
     const link = screen.getByRole('link');
     const event = new MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: 12, clientY: 24 });
@@ -192,8 +204,21 @@ describe('MarkdownFileLink', () => {
     fireEvent(link, event);
 
     expect(event.defaultPrevented).toBe(true);
-    expect(screen.getAllByRole('menuitem').map((item) => item.textContent)).toEqual([
-      'Open in editor',
+    expect((await screen.findAllByRole('menuitem')).map((item) => item.textContent)).toEqual([
+      'Open in Cursor',
+      'Open containing folder',
+      'Copy relative path',
+      'Copy full path',
+    ]);
+  });
+
+  it('offers no external editor when none is installed (PAN-7869)', async () => {
+    vi.mocked(availableEditors).mockResolvedValueOnce(['file-manager']);
+    render(<MarkdownFileLink {...meta} />);
+
+    fireEvent.contextMenu(screen.getByRole('link'));
+
+    expect((await screen.findAllByRole('menuitem')).map((item) => item.textContent)).toEqual([
       'Open containing folder',
       'Copy relative path',
       'Copy full path',
@@ -204,7 +229,7 @@ describe('MarkdownFileLink', () => {
     render(<MarkdownFileLink {...meta} />);
 
     fireEvent.contextMenu(screen.getByRole('link'));
-    fireEvent.click(screen.getByRole('menuitem', { name: 'Copy relative path' }));
+    fireEvent.click(await screen.findByRole('menuitem', { name: 'Copy relative path' }));
 
     await waitFor(() => {
       expect(navigator.clipboard.writeText).toHaveBeenCalledWith(meta.displayPath);
@@ -216,7 +241,7 @@ describe('MarkdownFileLink', () => {
     render(<MarkdownFileLink {...meta} />);
 
     fireEvent.contextMenu(screen.getByRole('link'));
-    fireEvent.click(screen.getByRole('menuitem', { name: 'Copy full path' }));
+    fireEvent.click(await screen.findByRole('menuitem', { name: 'Copy full path' }));
 
     await waitFor(() => {
       expect(navigator.clipboard.writeText).toHaveBeenCalledWith(meta.targetPath);
@@ -232,7 +257,7 @@ describe('MarkdownFileLink', () => {
     render(<MarkdownFileLink {...meta} />);
 
     fireEvent.contextMenu(screen.getByRole('link'));
-    fireEvent.click(screen.getByRole('menuitem', { name: 'Copy full path' }));
+    fireEvent.click(await screen.findByRole('menuitem', { name: 'Copy full path' }));
 
     await waitFor(() => {
       expect(toastMock.error).toHaveBeenCalledWith('Failed to copy full path: denied');
@@ -244,22 +269,31 @@ describe('MarkdownFileLink', () => {
     render(<MarkdownFileLink {...meta} />);
 
     fireEvent.contextMenu(screen.getByRole('link'));
-    fireEvent.click(screen.getByRole('menuitem', { name: 'Open in editor' }));
+    fireEvent.click(await screen.findByRole('menuitem', { name: 'Open in VS Code' }));
 
     await waitFor(() => {
       expect(wsTransportMock.shellOpenInEditor).toHaveBeenCalledWith({
         cwd: meta.targetPath,
         editor: 'vscode',
       });
-      expect(toastMock.success).toHaveBeenCalledWith('Opened in editor');
+      expect(toastMock.success).toHaveBeenCalledWith('Opened in VS Code');
     });
+  });
+
+  it('names the program that could not open the file (PAN-7869)', async () => {
+    wsTransportMock.shellOpenInEditor.mockRejectedValue(new Error('not on PATH'));
+    render(<MarkdownFileLink {...meta} />);
+
+    fireEvent.click(screen.getByRole('link'));
+
+    await waitFor(() => expect(toastMock.error).toHaveBeenCalledWith("Couldn't open the file in Cursor: not on PATH"));
   });
 
   it('reveals the file path without the line suffix in the file manager', async () => {
     render(<MarkdownFileLink {...meta} />);
 
     fireEvent.contextMenu(screen.getByRole('link'));
-    fireEvent.click(screen.getByRole('menuitem', { name: 'Open containing folder' }));
+    fireEvent.click(await screen.findByRole('menuitem', { name: 'Open containing folder' }));
 
     await waitFor(() => {
       expect(wsTransportMock.shellOpenInEditor).toHaveBeenCalledWith({
@@ -553,13 +587,13 @@ describe('MarkdownFileLink', () => {
       expect(localStorage.getItem('overdeck:markdown-open-target')).toBeNull();
     });
 
-    it('renders the original items plus the reveal action for a non-markdown chip', () => {
+    it('renders the original items plus the reveal action for a non-markdown chip', async () => {
       render(<MarkdownFileLink {...meta} />);
 
       fireEvent.contextMenu(screen.getByRole('link'));
 
-      expect(screen.getAllByRole('menuitem').map((item) => item.textContent)).toEqual([
-        'Open in editor',
+      expect((await screen.findAllByRole('menuitem')).map((item) => item.textContent)).toEqual([
+        'Open in Cursor',
         'Open containing folder',
         'Copy relative path',
         'Copy full path',
@@ -568,14 +602,14 @@ describe('MarkdownFileLink', () => {
   });
 
   describe('browser items in the generic right-click menu (PAN-4762)', () => {
-    it('lists browser items between Open in editor and Open containing folder for a browser-renderable chip', async () => {
+    it('lists browser items between the editor and Open containing folder for a browser-renderable chip', async () => {
       render(<MarkdownFileLink {...htmlMeta} />);
 
       fireEvent.contextMenu(screen.getByRole('link'));
 
       await waitFor(() => {
         expect(screen.getAllByRole('menuitem').map((item) => item.textContent)).toEqual([
-          'Open in editor',
+          'Open in Cursor',
           'Open in browser',
           'Open in Google Chrome',
           'Open in Firefox',
@@ -622,8 +656,8 @@ describe('MarkdownFileLink', () => {
 
       fireEvent.contextMenu(screen.getByRole('link'));
 
-      expect(screen.getAllByRole('menuitem').map((item) => item.textContent)).toEqual([
-        'Open in editor',
+      expect((await screen.findAllByRole('menuitem')).map((item) => item.textContent)).toEqual([
+        'Open in Cursor',
         'Open containing folder',
         'Copy relative path',
         'Copy full path',
@@ -824,7 +858,7 @@ describe('MarkdownFileLink inside a Stage with conversation changes (PAN-5295)',
     render(<MarkdownFileLink {...meta} />);
     fireEvent.contextMenu(screen.getByRole('link'));
     await waitFor(() => {
-      expect(screen.getAllByRole('menuitem').map((item) => item.textContent).slice(0, 4)).toEqual(['Open diff', 'Open beside', 'Reveal in files', 'Open in editor']);
+      expect(screen.getAllByRole('menuitem').map((item) => item.textContent).slice(0, 4)).toEqual(['Open diff', 'Open beside', 'Reveal in files', 'Open in Cursor']);
     });
     fireEvent.click(screen.getByRole('menuitem', { name: 'Reveal in files' }));
     expect(stage.reveal).toHaveBeenCalledWith('src/App.tsx');
@@ -864,7 +898,7 @@ describe('MarkdownFileLink inside a Stage with conversation changes (PAN-5295)',
       expect(wsTransportMock.shellOpenInEditor).not.toHaveBeenCalled();
     });
 
-    it('opens a changed plan as a plan and keeps Open diff in the menu', () => {
+    it('opens a changed plan as a plan and keeps Open diff in the menu', async () => {
       const path = 'plans/new.xbrief.json';
       changesCtxMock.value = { conversation: { name: 'c1' }, rootId: 'project:p', stage, openDiffWindow: vi.fn(),
         changes: { ...changes, uncommitted: [{ path, status: 'A', additions: 2, deletions: 0, attribution: 'lines', turnIds: [] }] } };
@@ -873,8 +907,8 @@ describe('MarkdownFileLink inside a Stage with conversation changes (PAN-5295)',
       expect(stage.openBeside).toHaveBeenCalledWith(path, undefined, 'preview');
       expect(stage.openDiff).not.toHaveBeenCalled();
       fireEvent.contextMenu(screen.getByRole('link'));
-      expect(screen.getAllByRole('menuitem').map((entry) => entry.textContent).slice(0, 6)).toEqual([
-        'Open in plan viewer', 'Open as JSON', 'Open diff', 'Open beside', 'Reveal in files', 'Open in editor',
+      expect((await screen.findAllByRole('menuitem')).map((entry) => entry.textContent).slice(0, 6)).toEqual([
+        'Open in plan viewer', 'Open as JSON', 'Open diff', 'Open beside', 'Reveal in files', 'Open in Cursor',
       ]);
       fireEvent.click(screen.getByRole('menuitem', { name: 'Open as JSON' }));
       expect(stage.openBeside).toHaveBeenLastCalledWith(path, undefined, 'edit');
@@ -886,13 +920,13 @@ describe('MarkdownFileLink inside a Stage with conversation changes (PAN-5295)',
       expect(stage.openBeside).toHaveBeenCalledWith('plans/a.xbrief.json', 7);
     });
 
-    it('opens a plan outside every root by path, without an external editor', () => {
+    it('opens a plan outside every root by path, without an external editor', async () => {
       render(<MarkdownFileLink {...outside} />);
       fireEvent.click(screen.getByRole('link'));
       expect(opened()).toEqual({ path: outside.filePath, json: false });
       expect(wsTransportMock.shellOpenInEditor).not.toHaveBeenCalled();
       fireEvent.contextMenu(screen.getByRole('link'));
-      fireEvent.click(screen.getByRole('menuitem', { name: 'Open as JSON' }));
+      fireEvent.click(await screen.findByRole('menuitem', { name: 'Open as JSON' }));
       expect(opened()).toEqual({ path: outside.filePath, json: true });
     });
 

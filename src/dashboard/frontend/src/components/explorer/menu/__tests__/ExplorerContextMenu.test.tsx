@@ -5,8 +5,8 @@ const rpc = vi.hoisted(() => ({ gitStage: vi.fn() }))
 const toastMock = vi.hoisted(() => ({ success: vi.fn(), error: vi.fn() }))
 
 vi.mock('sonner', () => ({ toast: toastMock }))
-const openInEditorMock = vi.hoisted(() => vi.fn())
-vi.mock('../../../../lib/openInEditor', () => ({ openInPreferredEditor: openInEditorMock }))
+const editorMock = vi.hoisted(() => ({ openInEditor: vi.fn(), usePreferredEditor: vi.fn() }))
+vi.mock('../../../../lib/openInEditor', () => editorMock)
 vi.mock('../../explorer-rpc', async (importOriginal) => {
   const actual = await importOriginal<typeof import('../../explorer-rpc')>()
   return { ...actual, gitStage: rpc.gitStage }
@@ -19,6 +19,8 @@ import { buildDecorations, EMPTY_DECORATIONS } from '../../git/git-decoration'
 const writeText = vi.fn()
 
 beforeEach(() => {
+  editorMock.openInEditor.mockReset()
+  editorMock.usePreferredEditor.mockReturnValue({ id: 'cursor', label: 'Cursor' })
   rpc.gitStage.mockReset()
   rpc.gitStage.mockResolvedValue(undefined)
   toastMock.success.mockReset()
@@ -71,8 +73,13 @@ describe('ExplorerContextMenu', () => {
     expect(onOpenAsJson).toHaveBeenCalledWith('plans/a.xbrief.json')
     expect(props.onOpen).not.toHaveBeenCalled()
     fireEvent.contextMenu(screen.getByText('tree'))
-    fireEvent.click(item('Open in editor'))
-    expect(openInEditorMock).toHaveBeenCalledWith('/ws/plans/a.xbrief.json')
+    fireEvent.click(item('Open in Cursor'))
+    expect(editorMock.openInEditor).toHaveBeenCalledWith('/ws/plans/a.xbrief.json', 'cursor')
+    cleanup()
+    editorMock.usePreferredEditor.mockReturnValue(null)
+    renderMenu({ targets: [plan], onOpenAsJson })
+    expect(item('Open as JSON')).toBeInTheDocument()
+    expect(screen.queryByRole('menuitem', { name: /^Open in/ })).toBeNull()
     cleanup()
     renderMenu({ onOpenAsJson })
     expect(screen.queryByRole('menuitem', { name: 'Open as JSON' })).toBeNull()

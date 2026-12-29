@@ -3,7 +3,7 @@ import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testi
 import { PanRpcError } from '@overdeck/contracts';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-const mocks = vi.hoisted(() => ({ readFileAtPath: vi.fn(), writeFileAtPath: vi.fn(), openInPreferredEditor: vi.fn() }));
+const mocks = vi.hoisted(() => ({ readFileAtPath: vi.fn(), writeFileAtPath: vi.fn(), openInEditor: vi.fn(), usePreferredEditor: vi.fn() }));
 vi.mock('../../lib/fileAtPath', () => mocks);
 vi.mock('../../lib/openInEditor', () => mocks);
 const toastMock = vi.hoisted(() => Object.assign(vi.fn(), { error: vi.fn() }));
@@ -32,6 +32,7 @@ async function viewer() {
 beforeEach(() => {
   for (const mock of Object.values(mocks)) mock.mockReset();
   mocks.readFileAtPath.mockResolvedValue(file());
+  mocks.usePreferredEditor.mockReturnValue({ id: 'cursor', label: 'Cursor' });
   toastMock.mockReset();
   toastMock.error.mockReset();
   usePlanDrafts.setState({ drafts: {} });
@@ -297,13 +298,15 @@ describe('XBriefFile', () => {
     open();
     expect(await screen.findByRole('alert')).toHaveTextContent('Shown as JSON because this isn’t a valid xBRIEF plan: plan.title is required');
     expect(screen.getByText(/"plan":\{\}/)).toBeInTheDocument();
-    fireEvent.click(screen.getByRole('button', { name: 'Open in editor' }));
-    expect(mocks.openInPreferredEditor).toHaveBeenCalledWith(path);
+    fireEvent.click(screen.getByRole('button', { name: 'Open in Cursor' }));
+    expect(mocks.openInEditor).toHaveBeenCalledWith(path, 'cursor');
   });
 
-  it('shows a valid plan as JSON when asked to', async () => {
+  it('shows a valid plan as JSON when asked to, and no editor button without an editor', async () => {
+    mocks.usePreferredEditor.mockReturnValue(null);
     open(true);
     expect(await screen.findByText(/"title": "Before"/)).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /^Open in/ })).toBeNull();
     expect(screen.queryByRole('alert')).toBeNull();
   });
 

@@ -385,8 +385,18 @@ detected (PAN-4762, see below), then the **Open containing folder**, then
 the existing **Copy relative path** / **Copy full path** items. Choosing
 any editor open action calls `setMarkdownOpenTarget` before opening, so the
 choice survives a reload. Right-click on a non-markdown chip lists **Open
-in editor**, the same browser items, **Open containing folder**, **Copy
-relative path** and **Copy full path**.
+in `<editor>`** for the preferred editor, the same browser items, **Open
+containing folder**, **Copy relative path** and **Copy full path**.
+
+Every label and message names the external program (PAN-7869), never only
+"editor". `lib/openInEditor.ts` holds what that needs: `availableEditors()`
+(the cached list), `preferredEditorOf(available)` (the stored
+`overdeck:last-editor` when installed, else the first installed editor, and
+never the file manager), its hook `usePreferredEditor()`, and
+`openInEditor(path, editor)`. An item passes the id of the editor in its
+label, so label and program cannot differ. Without an installed editor there
+is no such item. The Explorer menu of a plan and the JSON view of a plan
+(`XBriefFile.tsx`) follow the same rule.
 
 **Open containing folder** sends `shellOpenInEditor` with
 `editor: 'file-manager'` and `reveal: true` for `filePath` (never

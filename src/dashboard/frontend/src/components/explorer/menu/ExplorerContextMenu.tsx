@@ -27,7 +27,7 @@ import { INLINE_NAME_INPUT_ATTR } from '../actions/InlineNameRow'
 import { parentPath } from '../tree/explorer-tree-model'
 import { isBrowserDocumentPath } from '../../../lib/browserDocuments'
 import { isXbriefName } from '../../../../../../../packages/xbrief/names.mjs'
-import { openInPreferredEditor } from '../../../lib/openInEditor'
+import { openInEditor, usePreferredEditor } from '../../../lib/openInEditor'
 
 export interface ExplorerMenuTarget {
   path: string
@@ -90,6 +90,17 @@ async function copyText(text: string, done: string): Promise<void> {
   } catch (e) {
     toast.error(`Couldn't copy: ${explorerErrorMessage(e)}`)
   }
+}
+
+/** Mounted with each opening of the menu, so the label follows the editor picked last (PAN-7869). */
+function OpenInEditorItem({ absPath }: { absPath: string | null }) {
+  const editor = usePreferredEditor()
+  if (!editor) return null
+  return (
+    <ContextMenuItem disabled={absPath === null} onSelect={() => openInEditor(absPath!, editor.id)}>
+      Open in {editor.label}
+    </ContextMenuItem>
+  )
 }
 
 export function ExplorerContextMenu({
@@ -177,9 +188,7 @@ export function ExplorerContextMenu({
         {single && single.kind === 'file' && onOpenAsJson && isXbriefName(single.path) && (
           <>
             <ContextMenuItem onSelect={() => onOpenAsJson(single.path)}>Open as JSON</ContextMenuItem>
-            <ContextMenuItem disabled={single.absPath === null} onSelect={() => openInPreferredEditor(single.absPath!)}>
-              Open in editor
-            </ContextMenuItem>
+            <OpenInEditorItem absPath={single.absPath} />
           </>
         )}
         {single && single.kind === 'file' && onOpenInBrowser && isBrowserDocumentPath(single.path) && (

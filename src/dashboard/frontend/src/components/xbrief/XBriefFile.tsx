@@ -8,7 +8,7 @@ import { useEffect, useRef, useState } from 'react';
 import { PanRpcError } from '@overdeck/contracts';
 import { recognize } from '../../../../../../packages/xbrief/model.mjs';
 import { readFileAtPath, writeFileAtPath } from '../../lib/fileAtPath';
-import { openInPreferredEditor } from '../../lib/openInEditor';
+import { openInEditor, usePreferredEditor } from '../../lib/openInEditor';
 import type { XbriefFileTarget } from '../../lib/xbriefFileStore';
 import { buttonClass } from '../project/new/ProjectCreateForm';
 import { Modal } from '../shared/Modal';
@@ -45,6 +45,7 @@ interface XBriefFileProps {
 export default function XBriefFile({ target, onClose, inWindow = false }: XBriefFileProps) {
   const { path, json } = target;
   const name = path.split(/[\\/]/).pop() || path;
+  const editor = usePreferredEditor();
   const [load, setLoad] = useState<LoadState>({ status: 'loading' });
   const mtime = useRef(0);
   // Edits kept when another plan took this one's place. They save against the version they started from.
@@ -159,9 +160,11 @@ export default function XBriefFile({ target, onClose, inWindow = false }: XBrief
       size="xl"
       onClose={onClose}
       footer={
-        <button type="button" className={buttonClass} onClick={() => openInPreferredEditor(path)}>
-          Open in editor
-        </button>
+        editor && (
+          <button type="button" className={buttonClass} onClick={() => openInEditor(path, editor.id)}>
+            Open in {editor.label}
+          </button>
+        )
       }
     >
       {load.status === 'loading' && <p className="text-sm text-muted-foreground">Opening…</p>}
