@@ -1,0 +1,59 @@
+{
+  "version": "1",
+  "issueId": "PAN-7898",
+  "created": "2026-12-29T04:20:09Z",
+  "updated": "2026-12-29T04:20:09Z",
+  "gitState": {
+    "branch": "feature/pan-7898",
+    "sha": "41aa27c335b",
+    "dirty": false
+  },
+  "resumePoint": null,
+  "sessionHistory": [],
+  "decisions": [
+    {
+      "id": "D1",
+      "summary": "One entry for each reply, with an id made from the id of the reply, and not one for each hour as the cache-write correction has. The database refuses a second one by itself, whoever repeats the reply. It costs about 180,000 rows on the measured machine, 8 % more.",
+      "recordedAt": "2026-12-29T04:20:09Z"
+    },
+    {
+      "id": "D2",
+      "summary": "A correction is no call. The archive says it in the field correction; cost_events has only the id, so the four breakdowns of one issue leave out the ids of corrections, those of PAN-7459 too. The sums that triggers keep still count every row: a sum is deleted when its count reaches 0, and changing the triggers for this number is not worth the risk.",
+      "recordedAt": "2026-12-29T04:20:09Z"
+    },
+    {
+      "id": "D3",
+      "summary": "All four counts, not only output: about 3,800 replies, about as many as had an advisor call, also have more input and cache tokens on their last line.",
+      "recordedAt": "2026-12-29T04:20:09Z"
+    },
+    {
+      "id": "D4",
+      "summary": "The last line is right: in 324 of 324 comparable cases the transcript of the parent has the same count for the last reply of a subagent. An advisor list on an earlier line is always the beginning of the last one, and all 1,062 stored calls equal it.",
+      "recordedAt": "2026-12-29T04:20:09Z"
+    },
+    {
+      "id": "D5",
+      "summary": "The way back adds opposite entries. Deleting would mean changing lines of the archive in place once more, which PAN-7841 needed because there an old entry was wrong.",
+      "recordedAt": "2026-12-29T04:20:09Z"
+    },
+    {
+      "id": "D6",
+      "summary": "The backfill and the recorder stay as they are. A row that they write from a first line belongs to a session whose transcript the correction reads afterwards, or whose growth it reads.",
+      "recordedAt": "2026-12-29T04:20:09Z"
+    }
+  ],
+  "hazards": [
+    {
+      "id": "H1",
+      "summary": "The entries are written while the dashboard works",
+      "mitigation": "Reading all 4,494 subagent transcripts (29.8 GB) took about one minute with this code, and no step held the thread longer than 9 ms; it runs in the database worker, 30 seconds in each run. Before the push, the real function runs on a copy of a real database, with its lock times"
+    },
+    {
+      "id": "H2",
+      "summary": "PAN-7841 looks for double entries at the same time",
+      "mitigation": "It takes only entries without a request id, in both stores; a late entry always has one. A test runs both"
+    }
+  ],
+  "tasksMapping": {},
+  "agentModel": "agent:claude-opus-5-6"
+}

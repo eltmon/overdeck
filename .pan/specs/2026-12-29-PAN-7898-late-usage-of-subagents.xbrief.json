@@ -1,0 +1,410 @@
+{
+  "xBRIEFInfo": {
+    "version": "0.8",
+    "created": "2026-12-29T04:20:09Z",
+    "author": "overdeck/0.102.2",
+    "description": "Plan for PAN-7898: add the usage of subagents that stands only on a later transcript line"
+  },
+  "plan": {
+    "id": "pan-7898",
+    "title": "Past costs of subagents are too low: output tokens and advisor calls that stand on a later transcript line",
+    "status": "running",
+    "uid": "ffa2d326-63e4-4f00-a1b3-97d81231c448",
+    "author": "agent:claude-opus-5-6",
+    "sequence": 1,
+    "created": "2026-12-29T04:20:09Z",
+    "updated": "2026-12-29T04:20:09Z",
+    "references": [
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/7898",
+        "label": "PAN-7898",
+        "type": "issue"
+      },
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/7459",
+        "label": "PAN-7459, the correction this one extends",
+        "type": "reference"
+      },
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/7841",
+        "label": "PAN-7841, replies that were counted twice",
+        "type": "reference"
+      }
+    ],
+    "tags": [
+      "costs"
+    ],
+    "narratives": {
+      "Problem": "Overdeck recorded the first transcript line of each reply. For subagents, Claude Code wrote the final numbers only on a later line from August to mid November. So most of their output tokens, for replies with an advisor call also input and cache tokens, and the advisor calls themselves are missing. The correction of PAN-7459 has the same rule and has marked these transcripts as read.",
+      "Proposal": "The correction takes the last line of each reply and adds the difference as an entry of its own, whose id is made from the id of the reply. It reads the subagent transcripts once more. What it adds is listed, and a command takes it out again.",
+      "NonGoals": "- No old entry is changed or deleted.\n- No change for costs whose transcript is gone.\n- Main transcripts are not read again: none of 175,000 replies in a sample was short.\n- The live recorder keeps its rule: Claude Code now writes the final counts on every line, and the correction adds what a later line still says.\n- No setting to turn it off."
+    },
+    "metadata": {
+      "sizeJustification": "About 250 lines of code. The entry, its way back and the notice have to come together: costs that rise without a reason on the page, or without a way back, would not be acceptable."
+    },
+    "autoDecisions": [],
+    "items": [
+      {
+        "id": "late-entry",
+        "title": "The correction adds what only a later line of a reply says",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-29T04:20:09Z",
+        "metadata": {
+          "difficulty": "complex",
+          "kind": "backend",
+          "issueLabel": "pan-7898",
+          "files_scope": [
+            "src/lib/costs/claude-cost-correction.ts",
+            "src/lib/costs/late-usage.ts",
+            "src/lib/costs/events.ts",
+            "src/lib/overdeck/cost.ts",
+            "src/dashboard/server/services/usage-ledger.ts",
+            "src/lib/costs/__tests__/late-usage.test.ts",
+            "src/lib/costs/__tests__/claude-cost-correction.test.ts",
+            "src/dashboard/server/services/__tests__/usage-ledger.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/lib/costs/__tests__/late-usage.test.ts src/lib/costs/__tests__/claude-cost-correction.test.ts src/dashboard/server/services/__tests__/usage-ledger.test.ts"
+          ],
+          "expected_outputs": [
+            "all tests pass"
+          ],
+          "readiness": "sequential",
+          "requiresInspection": false
+        },
+        "narrative": {
+          "Action": "correctTranscript() in src/lib/costs/claude-cost-correction.ts keeps the first line of a request id (seen.has). It now keeps the place of the first line and the events of the LAST line. For a request with a row, new lateUsageEvent(request, row) in src/lib/costs/late-usage.ts gives one entry with the id '<request id>#late', when input, output, cacheRead and cacheWrite of the last line are all at least those of the row and one is greater; else null. The entry has the differences of the four counts, the time, issue, agent, session, session type, account and source file of the row, and correction 'late-usage'. Its cost is calculateCost(last line) minus calculateCost(counts of the row) at today's price, with an unknown cache-write duration as 5 minutes; 0 when the row has no price. The advisor calls come from the last line; their ids '<request id>#advisor-<n>' stay the same, because an earlier line has the beginning of the same list. events.ts and the schema in overdeck/cost.ts allow the new value; usage-ledger.ts counts such an entry as 0 requests, with cacheWriteKnown 0, and as priced only when its cost is above 0. The unique request_id of cost_events and the key index of the archive refuse a second entry."
+        },
+        "items": [
+          {
+            "id": "late-entry.ac1",
+            "title": "Given a stored subagent reply whose last line has more output, input or cache tokens than its row, when the correction runs, then one entry with the difference is in the database and in the archive, the old entry is unchanged, and both stores together have the tokens and the cost of the last line",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "late-entry.ac2",
+            "title": "Given a reply whose advisor call stands only on a later line, when the correction runs, then the call is added once with its own model and price",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "late-entry.ac3",
+            "title": "Given a corrected reply, when the correction runs again, after a stop between the two stores, or for a fork or a subagent whose transcript repeats the reply, then no second entry is in the database or in the archive",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "late-entry.ac4",
+            "title": "Given a reply whose last line has fewer tokens of one kind than its row, or whose transcript is gone, when the correction runs, then nothing is added",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "late-entry.ac5",
+            "title": "Given the archive with such an entry, when the usage ledger reads it, then tokens and cost grow and the number of requests does not",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "read-again",
+        "title": "Subagent transcripts that were already read are read once more",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-29T04:20:09Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "backend",
+          "issueLabel": "pan-7898",
+          "files_scope": [
+            "src/lib/costs/claude-cost-correction.ts",
+            "src/lib/costs/__tests__/late-usage.test.ts",
+            "src/lib/costs/__tests__/claude-cost-correction.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/lib/costs/__tests__/late-usage.test.ts src/lib/costs/__tests__/claude-cost-correction.test.ts"
+          ],
+          "expected_outputs": [
+            "all tests pass"
+          ],
+          "readiness": "sequential",
+          "requiresInspection": false
+        },
+        "narrative": {
+          "Action": "The saved state of a subagent transcript gets a new key: statePath(path, subagent) gives 'claude-correction:last-line:<path>' for subagents and 'claude-correction:<path>' as before for main transcripts. So the running sweep reads each subagent transcript from the start once, newest first, 30 seconds in each run, and later only what was added. No other marker and no new timer. A row whose cache_write_1h is filled is still not corrected again."
+        },
+        "items": [
+          {
+            "id": "read-again.ac1",
+            "title": "Given a subagent transcript that an earlier version has read to the end, when the correction runs, then it is read from the start once, and the next run does not read it",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "read-again.ac2",
+            "title": "Given a main transcript that was read to the end, when the correction runs, then it is not read again",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "read-again.ac3",
+            "title": "Given a reply whose 1-hour cache writes were corrected before, when its transcript is read again, then no second correction of the cache writes is added",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "way-back",
+        "title": "A list of what was added, and a command that takes it out again",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-29T04:20:09Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "backend",
+          "issueLabel": "pan-7898",
+          "files_scope": [
+            "src/lib/costs/late-usage.ts",
+            "src/lib/costs/claude-cost-correction.ts",
+            "src/cli/commands/cost.ts",
+            "src/cli/commands/cost-remove-late-usage.ts",
+            "packages/contracts/src/composer-commands.generated.ts",
+            "src/lib/costs/__tests__/late-usage.test.ts",
+            "src/cli/commands/__tests__/cost-remove-late-usage.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/lib/costs/__tests__/late-usage.test.ts src/cli/commands/__tests__/cost-remove-late-usage.test.ts"
+          ],
+          "expected_outputs": [
+            "all tests pass"
+          ],
+          "readiness": "sequential",
+          "requiresInspection": false
+        },
+        "narrative": {
+          "Action": "Before the entries of a transcript are recorded, the ids of its late entries and of advisor calls whose request already had a row go as one line into ~/.overdeck/costs/late-usage.jsonl (mode 600, on the disk before the entries): {ids, usd, from, to}. pan cost remove-late-usage says how much it is; with --write it first saves the setting late_usage = removed, so that the correction adds no late usage and no such advisor call again, and then records for every listed id that has a row one entry '<id>#removed' with the same values below zero and correction 'late-usage'. Nothing is deleted or rewritten in either store. A second --write adds nothing."
+        },
+        "items": [
+          {
+            "id": "way-back.ac1",
+            "title": "Given added late usage and advisor calls, when the command runs with --write, then cost and tokens in the database, its sums and the archive are what they were before the correction, and no old line is changed",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "way-back.ac2",
+            "title": "Given the command ran with --write, when the correction or the command runs again, then nothing is added",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "way-back.ac3",
+            "title": "Given the command without --write, when it ends, then it has said how many entries and how many dollars it would take out, and has written nothing",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "calls",
+        "title": "An entry that only corrects another is not counted as a call",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-29T04:20:09Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "backend",
+          "issueLabel": "pan-7898",
+          "files_scope": [
+            "src/lib/costs/correction-ids.ts",
+            "src/lib/overdeck/cost-sync.ts",
+            "tests/lib/overdeck/cost-sync.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run tests/lib/overdeck/cost-sync.test.ts"
+          ],
+          "expected_outputs": [
+            "all tests pass"
+          ],
+          "readiness": "sequential",
+          "requiresInspection": false
+        },
+        "narrative": {
+          "Action": "New leaf src/lib/costs/correction-ids.ts has the parts of the ids ('cache-ttl:', '#late', '#removed') and CALLS_SQL, the number of rows without these ids. The breakdowns of one issue in src/lib/overdeck/cost-sync.ts by model, stage, effort and agent use it instead of COUNT(*). So pan cost and the cost breakdown of an issue in the dashboard show calls without corrections, those of PAN-7459 too. Advisor calls count."
+        },
+        "items": [
+          {
+            "id": "calls.ac1",
+            "title": "Given an issue with a reply, an advisor call, a late entry, its opposite and a correction of cache writes, when its costs are read by model, stage, effort or agent, then the sum has all of them and the number of calls only the reply and the advisor call",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "calls.ac2",
+            "title": "Given an entry without a request id, when the calls of its issue are counted, then it counts as a call",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "notice",
+        "title": "The Usage page says that past costs went up, and why",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-29T04:20:09Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "frontend",
+          "issueLabel": "pan-7898",
+          "files_scope": [
+            "src/dashboard/server/services/cost-summary.ts",
+            "src/dashboard/frontend/src/components/usage/spend/LateUsageNotice.tsx",
+            "src/dashboard/frontend/src/components/usage/spend/DoubleCountedNotice.tsx",
+            "src/dashboard/frontend/src/components/usage/spend/__tests__/LateUsageNotice.test.tsx"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/dashboard/frontend/src/components/usage/spend/__tests__/LateUsageNotice.test.tsx"
+          ],
+          "expected_outputs": [
+            "all tests pass"
+          ],
+          "readiness": "sequential",
+          "requiresInspection": false
+        },
+        "narrative": {
+          "Action": "GET /api/costs/summary gets lateUsage: {usd, from, to} or null, from the list, null after the removal. LateUsageNotice uses PastCostsNotice as DoubleCountedNotice does and stands beside it: 'Costs from <day> to <day> are higher by <sum>: tokens and advisor calls of subagents were missing.' A person can close it."
+        },
+        "items": [
+          {
+            "id": "notice.ac1",
+            "title": "Given added late usage, when the Usage page opens, then a notice says the days, the sum and the reason, and it can be closed",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "notice.ac2",
+            "title": "Given nothing was added, or it was removed again, when the Usage page opens, then there is no such notice",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "docs",
+        "title": "The docs and the note for users say why past costs change in both directions",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-29T04:20:09Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "docs",
+          "issueLabel": "pan-7898",
+          "files_scope": [
+            "features/costs.mdx",
+            "cli/core-commands.mdx",
+            "docs/DASHBOARD-ARCHITECTURE.md",
+            "sync-sources/dev-skills/token-spend-report/SKILL.md",
+            "changelog.d/pan-7898.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npm run lint:changed"
+          ],
+          "expected_outputs": [
+            "all tests pass"
+          ],
+          "readiness": "sequential",
+          "requiresInspection": false
+        },
+        "narrative": {
+          "Action": "features/costs.mdx: a section on usage of subagents that was missing, what stays unknown, and the way back. cli/core-commands.mdx: the command. docs/DASHBOARD-ARCHITECTURE.md: the late entry, its id, the new state key, the list. The report page and skill: corrections include late usage. changelog.d/pan-7898.md: past costs can change in both directions, down for replies that were counted twice (PAN-7841) and up for usage that was missing, each with its reason, what stays as it is because the transcript is gone, and the two commands that go back."
+        },
+        "items": [
+          {
+            "id": "docs.ac1",
+            "title": "Given the note of the version, when a user sees that past costs went down and up, then it gives the reason for each direction and the command that goes back",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs.ac2",
+            "title": "Given the cost page of the docs, when a person reads it, then it says that costs without a transcript stay as they are",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      }
+    ],
+    "edges": [
+      {
+        "from": "late-entry",
+        "to": "read-again",
+        "type": "blocks"
+      },
+      {
+        "from": "read-again",
+        "to": "way-back",
+        "type": "blocks"
+      },
+      {
+        "from": "way-back",
+        "to": "calls",
+        "type": "blocks"
+      },
+      {
+        "from": "calls",
+        "to": "notice",
+        "type": "blocks"
+      },
+      {
+        "from": "notice",
+        "to": "docs",
+        "type": "blocks"
+      }
+    ]
+  }
+}
