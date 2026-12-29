@@ -1,0 +1,467 @@
+{
+  "xBRIEFInfo": {
+    "version": "0.8",
+    "created": "2026-12-29T17:25:47Z",
+    "author": "overdeck/0.0.0",
+    "description": "Plan for PAN-8000: Google Chat and Slack: \"Sent to <computer>\" under every mention reads like the only answer",
+    "updated": "2026-12-29T17:29:58.433Z"
+  },
+  "plan": {
+    "id": "pan-8000",
+    "title": "Google Chat and Slack: \"Sent to <computer>\" under every mention reads like the only answer",
+    "status": "proposed",
+    "uid": "f7f167d9-b9ed-44fe-a8bb-0336532ff7c2",
+    "author": "agent:claude-opus-5-6",
+    "sequence": 2,
+    "created": "2026-12-29T17:25:47Z",
+    "updated": "2026-12-29T17:29:58.433Z",
+    "references": [
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/8000",
+        "label": "PAN-8000",
+        "type": "issue"
+      }
+    ],
+    "tags": [
+      "google-chat",
+      "slack",
+      "linear",
+      "connect-worker",
+      "docs"
+    ],
+    "narratives": {
+      "Problem": "Under every delivered mention, overdeck.ai says \"Sent to <computer>\", which tells nobody in the space anything and reads like the only answer.",
+      "Proposal": "overdeck.ai says nothing about a delivered message, and the machine says once in the thread, without a computer's name, that work began.",
+      "NonGoals": "- No change of the lines for an offline computer, a full queue, a refused person, a missing machine or an expired message\n- No change of the lines \"waits for approval\", \"approved\" and \"declined\"\n- No line that is replaced or edited later, although both services allow it\n- No confirmation of a later message to work that goes on; only a failure is told\n- No removal of Linear's first line, because Linear needs one within 10 seconds\n- No change of docs/legal/, and no publication of it\n- No deploy of overdeck-connect before the operator's yes, and no changelog entry about \"Sent to\" before that deploy\n- No setting, flag, environment variable or version check between the Worker and the machine\n- No change of the records under .pan/uat/"
+    },
+    "autoDecisions": [
+      {
+        "summary": "Google Chat gets an empty reply for a delivered mention, not the fallback sentence",
+        "rationale": "PRD D-1: Google documents it; the fallback stays a checkpoint of the live check"
+      },
+      {
+        "summary": "The machine posts one line when the owner's message starts work, which the ticket does not ask for in words",
+        "rationale": "PRD D-2. PAN-7990's PRD names it as this ticket's work: \"the machine posts one line in the thread. That deploy follows a release with the line.\""
+      },
+      {
+        "summary": "In a connected place the existing \"Still working on it\" line comes after 30 seconds for the owner's own message",
+        "rationale": "PRD D-3"
+      },
+      {
+        "summary": "The status lines stay as they are and are not merged into one changing line",
+        "rationale": "PRD D-4"
+      },
+      {
+        "summary": "Linear keeps a line, without the computer's name",
+        "rationale": "PRD D-5: the ticket cites the line, and gives the words for a place that needs a reply"
+      },
+      {
+        "summary": "No new words for the privacy text",
+        "rationale": "PRD D-6: the sentence is still true"
+      },
+      {
+        "summary": "The machines get the new line before the Worker is deployed",
+        "rationale": "PRD D-7"
+      }
+    ],
+    "metadata": {
+      "expectedBehaviors": [
+        {
+          "id": "quiet-google",
+          "expected": "A mention that Google Chat delivered gets no message from overdeck.ai",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "Google Chat: no such message when the mention was delivered, if Google allows an empty reply"
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "worker-quiet",
+            "criterion": "worker-quiet.ac1"
+          }
+        },
+        {
+          "id": "offline-stays",
+          "expected": "When the computer is not connected, the present text still appears",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "When the computer is not connected, the present text stays, because it helps."
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "worker-quiet",
+            "criterion": "worker-quiet.ac3"
+          }
+        },
+        {
+          "id": "lines-stay",
+          "expected": "The lines \"waits for approval\" and \"approved\" stay as they are",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "stay as they are, or become one line that is changed: say in the plan what is possible"
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "work-begins",
+            "criterion": "work-begins.ac3"
+          }
+        },
+        {
+          "id": "quiet-slack",
+          "expected": "A mention that Slack delivered gets no \"Sent to\" line either",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "Slack in the same way, by its own rules."
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "worker-quiet",
+            "criterion": "worker-quiet.ac2"
+          }
+        },
+        {
+          "id": "linear-no-computer",
+          "expected": "The line in a Linear session no longer names the computer",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "`services/connect/src/integrations/install.ts`, line 66"
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "worker-quiet",
+            "criterion": "worker-quiet.ac4"
+          }
+        },
+        {
+          "id": "privacy-words",
+          "expected": "The pull request says whether the privacy text on Google Chat is still true",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "Propose new words if that is no longer so."
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "worker-quiet",
+            "criterion": "worker-quiet.ac7"
+          }
+        },
+        {
+          "id": "docs",
+          "expected": "The Google Chat and Slack pages say what a person sees after a mention",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "Documentation: `configuration/google-chat.mdx`, `configuration/slack.mdx`."
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "worker-quiet",
+            "criterion": "worker-quiet.ac5"
+          }
+        },
+        {
+          "id": "work-shows",
+          "expected": "After a delivered \"@Overdeck fix PAN-123\", the person can tell from the thread that it arrived",
+          "basis": "inferred",
+          "source": {
+            "type": "request",
+            "quote": "thought that the message had not arrived"
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "work-begins",
+            "criterion": "work-begins.ac1",
+            "added": true
+          }
+        }
+      ],
+      "sizeJustification": "About 330 changed lines in 21 files. The nine folders are one change of a few chat texts in the machine and the connect Worker, with their unit and integration tests, two user pages, two developer docs and the changelog. The Worker may only go silent when the machine speaks, so separate issues would have to be merged and rolled out in the same order anyway.",
+      "canonicalFilename": "2026-12-29-PAN-8000-google-chat-and-slack-sent-to-computer-under-every-mention-reads-like-the-only-answer.xbrief.json",
+      "promotionIntent": "automatic"
+    },
+    "items": [
+      {
+        "id": "work-begins",
+        "title": "The machine says in the thread that work began",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-29T17:25:47Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "backend",
+          "issueLabel": "pan-8000",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/server/services/chat-request.ts",
+            "src/dashboard/server/services/chat-delegation.ts",
+            "src/dashboard/server/services/__tests__/factory-google-chat.test.ts",
+            "src/dashboard/server/services/__tests__/factory-slack.test.ts",
+            "docs/CONNECT-SERVICE.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/dashboard/server/services/__tests__/factory-google-chat.test.ts src/dashboard/server/services/__tests__/factory-slack.test.ts"
+          ],
+          "expected_outputs": [
+            "Both named test files pass, with the new cases"
+          ],
+          "readiness": "ready",
+          "owns": [
+            "say in the thread that the owner's message started work"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-1 of .pan/drafts/PAN-8000.md: the shared chat handler posts one line without the computer's name when the owner's message starts work."
+        },
+        "items": [
+          {
+            "id": "work-begins.ac1",
+            "title": "Given the connected person mentions Overdeck with an issue whose agent does not run, when the launch is accepted, then the machine posts \"Overdeck works on PAN-123. The result is posted here.\" once in that thread, in Slack and in Google Chat, for a start and for a resume",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "work-begins.ac2",
+            "title": "Given the connected person asks a question that opens a new conversation, when the conversation exists, then the machine posts \"Overdeck works on it. The answer comes here.\" once in that thread, in Slack and in Google Chat",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "work-begins.ac3",
+            "title": "The machine emits neither line after an approval, for an agent that already runs, for a later message to work that goes on, for \"stop\", or when the launch is refused; the lines \"waits for approval\" and \"approved … works on it now\" keep their words",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "work-begins.ac4",
+            "title": "Given the post of the line hangs, when the owner starts an issue, then the launch and the message to its agent still run (the handler does not wait for the post)",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "work-begins.ac5",
+            "title": "Both \"What the machine posts\" tables of docs/CONNECT-SERVICE.md show a row with each new line and when it is posted",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "tie-sign",
+        "title": "A connected place shows after 30 seconds that the conversation works",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-29T17:25:47Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "backend",
+          "issueLabel": "pan-8000",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/server/services/chat-tie-runner.ts",
+            "src/dashboard/server/services/__tests__/chat-tie-runner.test.ts",
+            "configuration/google-chat.mdx",
+            "configuration/slack.mdx"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/dashboard/server/services/__tests__/chat-tie-runner.test.ts",
+            "npm run lint:docs"
+          ],
+          "expected_outputs": [
+            "chat-tie-runner.test.ts passes, with the new cases",
+            "lint:docs exits 0"
+          ],
+          "readiness": "ready",
+          "owns": [
+            "say in a connected place that the conversation still works"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-2 of .pan/drafts/PAN-8000.md: the existing line \"Still working on it\" comes after 30 seconds for the owner's own message."
+        },
+        "items": [
+          {
+            "id": "tie-sign.ac1",
+            "title": "Given the owner's message was delivered to the connected conversation, when 30 seconds pass without an answer, then the thread shows the existing \"Still working on it\" line once",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "tie-sign.ac2",
+            "title": "Given the turn ended or the answer was posted before 30 seconds have passed, then the thread shows the answer and no \"Still working on it\" line",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "tie-sign.ac3",
+            "title": "Given the message came from another person and was approved, or a usage limit holds the conversation, then the \"Still working on it\" line still appears after 30 minutes, and for the approved message not earlier",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "tie-sign.ac4",
+            "title": "configuration/google-chat.mdx and configuration/slack.mdx state, in the part about a connected space or channel, that the thread shows this line when no answer came after 30 seconds",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "worker-quiet",
+        "title": "overdeck.ai says nothing about a delivered message",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-29T17:25:47Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "backend",
+          "issueLabel": "pan-8000",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "services/connect/src/integrations/google-chat-routes.ts",
+            "services/connect/src/integrations/slack-install.ts",
+            "services/connect/src/integrations/install.ts",
+            "src/dashboard/server/services/factory-slack.ts",
+            "tests/unit/services/connect/integration-google-chat-routes.test.ts",
+            "tests/unit/services/connect/integration-slack-install.test.ts",
+            "tests/unit/services/connect/integration-install.test.ts",
+            "tests/integration/services/connect/miniflare-google-chat.test.ts",
+            "tests/integration/services/connect/miniflare-slack.test.ts",
+            "tests/integration/services/connect/miniflare-linear.test.ts",
+            "configuration/google-chat.mdx",
+            "configuration/slack.mdx",
+            "docs/CONNECT-SERVICE.md",
+            "docs/SLACK-LIVE-CHECK.md",
+            "changelog.d/pan-8000.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run tests/unit/services/connect/integration-google-chat-routes.test.ts tests/unit/services/connect/integration-slack-install.test.ts tests/unit/services/connect/integration-install.test.ts tests/integration/services/connect/miniflare-google-chat.test.ts tests/integration/services/connect/miniflare-slack.test.ts tests/integration/services/connect/miniflare-linear.test.ts tests/unit/docs/legal-pages.test.ts",
+            "npm run lint:docs"
+          ],
+          "expected_outputs": [
+            "All seven named test files pass",
+            "lint:docs exits 0"
+          ],
+          "readiness": "ready",
+          "owns": [
+            "answer a delivered message on overdeck.ai"
+          ],
+          "excludes": [
+            "say in the thread that the owner's message started work"
+          ],
+          "acJustification": "Three services, the pages, the rollout and the pull request text are checked apart, but they are one change: the texts and pages cannot be reverted without the Worker."
+        },
+        "narrative": {
+          "Action": "Follow WI-3 of .pan/drafts/PAN-8000.md: the Worker answers Google with {} and posts nothing in Slack for a delivered message, Linear's line loses the computer's name, and the docs and the rollout follow."
+        },
+        "items": [
+          {
+            "id": "worker-quiet.ac1",
+            "title": "Given the target machine is connected, when Google Chat sends a mention or a direct message, then the Worker returns 200 with the body {} and the machine still gets the event once",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "worker-quiet.ac2",
+            "title": "Given the target machine is connected, when Slack sends a mention, then the Worker makes no chat.postMessage call for it and the machine still gets the event once",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "worker-quiet.ac3",
+            "title": "Given the target machine is offline or its queue is full, then Google Chat and Slack show the same texts as before, with the computer's name",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "worker-quiet.ac4",
+            "title": "Given a delivered Linear session, then the Worker posts the thought \"Overdeck got your message. The answer comes here.\", and no text of the Worker for a delivered message names the computer",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "worker-quiet.ac5",
+            "title": "configuration/google-chat.mdx and configuration/slack.mdx state what the thread shows after a mention and that a later message is confirmed only when it did not arrive, and no page says that Google Chat or Slack shows \"Sent to\" a computer; changelog.d/pan-8000.md contains only the new lines of the machine",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "worker-quiet.ac6",
+            "title": "docs/CONNECT-SERVICE.md shows the rollout in the order operator's yes, machines with the new line, Worker, live check, changelog, with the fallback sentence for the case that Google shows \"not responding\"",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "worker-quiet.ac7",
+            "title": "The pull request text shows that the deploy of overdeck-connect needs the operator's yes, and that the privacy text on Google Chat is still true and stays as it is",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      }
+    ],
+    "edges": [
+      {
+        "from": "work-begins",
+        "to": "worker-quiet",
+        "type": "blocks"
+      },
+      {
+        "from": "tie-sign",
+        "to": "worker-quiet",
+        "type": "blocks"
+      }
+    ]
+  },
+  "status": "proposed"
+}
