@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-8044",
   "created": "2026-12-29T22:21:31.444Z",
-  "updated": "2026-12-29T22:56:18.469Z",
+  "updated": "2026-12-29T23:06:07.610Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -106,9 +106,30 @@
       "doneAt": "2026-12-29T22:56:17.883Z"
     },
     "retired-model-notice": {
-      "status": "in_progress",
+      "status": "completed",
       "claimedBy": "agent-pan-8044",
-      "claimedAt": "2026-12-29T22:56:18.468Z"
+      "claimedAt": "2026-12-29T22:56:18.468Z",
+      "doneAt": "2026-12-29T23:06:07.610Z"
+    },
+    "retired-model-notice.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-29T23:06:07.610Z"
+    },
+    "retired-model-notice.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-29T23:06:07.610Z"
+    },
+    "retired-model-notice.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-29T23:06:07.610Z"
+    },
+    "retired-model-notice.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-29T23:06:07.610Z"
+    },
+    "retired-model-notice.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-29T23:06:07.610Z"
     }
   }
 }
