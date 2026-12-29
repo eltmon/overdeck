@@ -44,11 +44,10 @@ describe('phone brand pieces (PAN-5208)', () => {
     expect(container.querySelector('header')).toHaveClass('chrome-control', 'bg-chrome-phone', 'border-chrome-border');
   });
 
-  it('every mark class falls back to its brand color where no header sets one (PAN-7134)', () => {
-    const fallbacks = Object.fromEntries(Object.entries(MARK_CLASSES).map(([part, classes]) => [part, classes.match(/#[0-9a-f]{6}/g)]));
-    expect(fallbacks).toEqual({
-      ring: ['#4f46e5', '#6366f1'], hub: ['#4f46e5', '#6366f1'], satellite: ['#818cf8', '#a5b4fc'], wordmark: ['#2d2d2d', '#f5f0ea'],
-    });
-    for (const classes of Object.values(MARK_CLASSES)) expect(classes.split(' ').every((name) => /var\(--lockup-(mark|ink),#/.test(name))).toBe(true);
+  it('every mark class reads the lockup token first and has no fixed color (PAN-7942)', () => {
+    for (const classes of Object.values(MARK_CLASSES)) {
+      expect(classes).toMatch(/^(stroke|fill|text)-\[(color:)?var\(--lockup-(mark|ink),/);
+      expect(classes).not.toMatch(/#[0-9a-f]{3,8}/i);
+    }
   });
 });

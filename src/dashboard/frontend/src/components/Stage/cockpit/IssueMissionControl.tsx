@@ -84,7 +84,8 @@ export function IssueMissionControl({ issueId, title, projectName, launcher, age
   const trackerHref = trackerIssueUrl(issueId, record.issue?.url)
 
   return (
-    <IssueView issueId={issueId} density="cockpit" className="@container flex h-full min-h-0 flex-col bg-background">
+    // PAN-7978: the key drops pending and failed actions of the issue before, in the header and in the detail.
+    <IssueView key={issueId} issueId={issueId} density="cockpit" className="@container flex h-full min-h-0 flex-col bg-background">
       <header data-section="Header bar" className="shrink-0">
         <IssueTitleRow
           issueId={issueId}

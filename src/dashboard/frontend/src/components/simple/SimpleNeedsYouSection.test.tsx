@@ -1,8 +1,9 @@
 /** PAN-6033 WI-10a — Simple Needs you lists every card, in order, never truncated. */
-import { cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { cleanup, fireEvent, screen } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { SimpleNeedsYouCard } from '../../lib/simple/needsYouCards';
 import { SIMPLE_STRINGS } from '../../lib/simple/strings';
+import { renderWithStarts as render } from './__tests__/renderWithStarts';
 import { makeActions } from './__tests__/sheetFixtures';
 import { NO_ISSUE_STATE_GAPS, useNeedsYouPush } from '../../lib/needsYouPush';
 import { SimpleNeedsYouSection } from './SimpleNeedsYouSection';

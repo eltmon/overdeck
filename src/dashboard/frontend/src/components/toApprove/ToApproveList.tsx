@@ -88,14 +88,14 @@ export function ToApproveList({ feed, entryId = null }: { feed: ToApproveFeed; e
   return (
     <div className="space-y-2">
       {!feed.noticeSeen && (
-        <div data-testid="to-approve-notice" className="space-y-2 rounded-md border border-border bg-card px-3 py-2.5 max-sm:[&_button]:min-h-11">
+        <div data-testid="to-approve-notice" className="space-y-2 rounded-md border border-border bg-card px-3 py-2.5 max-sm:[&_button]:min-h-touch">
           <p className="text-[13px] text-foreground">{TO_APPROVE_NOTICE}</p>
           <RowButton onClick={() => void markNoticeSeen(queryClient)}>Got it</RowButton>
         </div>
       )}
       {ended.map(([id, note]) => <p key={id} role="alert" className="break-words px-1 text-xs text-foreground">{note}</p>)}
       {several && selected.length > 0 && (
-        <div className="flex items-center gap-2 max-sm:[&_button]:min-h-11">
+        <div className="flex items-center gap-2 max-sm:[&_button]:min-h-touch">
           <RowButton variant="primary" disabled={busy.size > 0} onClick={() => void approve(selected)}>{`Approve selected (${selected.length})`}</RowButton>
         </div>
       )}
@@ -115,7 +115,7 @@ export function ToApproveList({ feed, entryId = null }: { feed: ToApproveFeed; e
         ))}
       {decided.length > 0 && (
         <details open={decided.some(({ id }) => id === entryId) || undefined}>
-          <summary className="cursor-pointer px-1 py-1 text-xs text-muted-foreground max-sm:flex max-sm:min-h-11 max-sm:items-center">Decided ({decided.length})</summary>
+          <summary className="cursor-pointer px-1 py-1 text-xs text-muted-foreground max-sm:flex max-sm:min-h-touch max-sm:items-center">Decided ({decided.length})</summary>
           <ul className="mt-1 space-y-2">
             {decided.map((entry) => <DecidedRow key={entry.id} entry={entry} marked={entry.id === entryId} />)}
           </ul>

@@ -21,7 +21,7 @@ export function DialogChoice({ label, effect, recommended, selected, sending, di
       disabled={disabled}
       onClick={onClick}
       className={cn(
-        'block w-full rounded-md border px-3 py-2 text-left text-[13px] transition-colors disabled:cursor-not-allowed disabled:opacity-60 max-sm:min-h-11',
+        'block w-full rounded-md border px-3 py-2 text-left text-[13px] transition-colors disabled:cursor-not-allowed disabled:opacity-60 max-sm:min-h-touch',
         'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-ink focus-visible:ring-offset-2 focus-visible:ring-offset-background',
         selected || sending ? 'border-primary bg-[var(--selection,var(--accent))]' : 'border-border bg-card hover:bg-accent',
       )}

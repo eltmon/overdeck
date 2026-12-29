@@ -18,6 +18,7 @@ import type { SimpleNeedsYouCard } from '../../../lib/simple/needsYouCards';
 import { allowOnceTarget } from '../../../lib/simple/needsYouCards';
 import { SIMPLE_STRINGS } from '../../../lib/simple/strings';
 import { useSimpleActions } from '../../../lib/simple/useSimpleActions';
+import { useStartIssue } from '../../../lib/simple/useStartIssue';
 import { useDashboardStore } from '../../../lib/store';
 import { targetHostLabel } from '../../../lib/needsYouTarget';
 import { FlywheelRequest } from '../../needsYou/FlywheelRequest';
@@ -26,6 +27,7 @@ import { NeedsYouRowActions } from '../../needsYou/NeedsYouRowActions';
 import { SignInRequest } from '../../signIn/SignInRequest';
 import { HomeRow, RowDot, RowKind } from './HomeRow';
 import { RowButton } from './RowButton';
+import { StartProblemLine } from './StartProblemLine';
 import { TableRow } from './TableRow';
 
 const S = SIMPLE_STRINGS.home;
@@ -62,9 +64,10 @@ export function NeedsYouRow({
   const issueId = derivation?.issue.identifier ?? item.issueId;
   // The row shows the id on its own.
   const title = derivation?.issue.title ?? (issueId && card.title.startsWith(`${issueId} — `) ? card.title.slice(issueId.length + 3) : card.title);
+  const { start, pending: starting, problem: startProblem } = useStartIssue(issueId ?? '');
   const allow = allowOnceTarget(subject);
   const agent = derivation?.primaryAgent;
-  const busy = actions.tell.isPending || actions.recover.isPending || actions.startWork.isPending || actions.allowOnce.isPending;
+  const busy = actions.tell.isPending || actions.recover.isPending || actions.allowOnce.isPending;
 
   if (item.decision?.agentQuestion) {
     return <AgentQuestionCard question={item.decision.agentQuestion} className="rounded-none border-0 border-b px-4 last:border-b-0" />;
@@ -126,11 +129,13 @@ export function NeedsYouRow({
     word = 'Permission';
     primary = allowButton;
   } else if (derivation && card.card === 'start-work') {
-    word = derivation.display.title;
-    body = derivation.display.sentence;
+    word = startProblem ? undefined : derivation.display.title;
+    body = startProblem ? undefined : derivation.display.sentence;
+    if (startProblem) tone = 'stuck';
+    answer = <StartProblemLine problem={startProblem} />;
     primary = (
-      <RowButton disabled={busy} onClick={() => actions.startWork.mutate({ issueId: derivation.issue.identifier })}>
-        {derivation.display.primaryAction ?? 'Start work'}
+      <RowButton disabled={starting} onClick={() => start(derivation)}>
+        {starting ? S.starting : startProblem ? S.startAgain : derivation.display.primaryAction ?? 'Start work'}
       </RowButton>
     );
   } else if (derivation && card.card === 'stuck') {

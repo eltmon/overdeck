@@ -16,7 +16,7 @@ export function NetworkLine() {
         aria-expanded={open}
         aria-controls={detailId}
         onClick={() => setOpen(!open)}
-        className="flex min-h-11 w-full items-center gap-2 text-left"
+        className="flex min-h-touch w-full items-center gap-2 text-left"
       >
         <CloudOff className="h-4 w-4 shrink-0" aria-hidden="true" />
         <span className="min-w-0 flex-1">{notice.text}</span>

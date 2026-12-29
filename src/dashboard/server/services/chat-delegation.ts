@@ -17,6 +17,8 @@
  *   every agent of the issue; any other thread stops following it.
  * - `recorded`: the opt-in is off, and the thread is told that nothing runs.
  *
+ * PAN-8000: when the owner's message starts work, the thread hears so. Nothing waits for that post.
+ *
  * In a place that is tied to a conversation (`chat-ties.ts`, PAN-7880) what names no issue and no project
  * goes to that conversation. The thread's record gets no work from it. Nothing goes along that somebody
  * else may have written: no earlier message of the thread and no quoted one.
@@ -711,6 +713,7 @@ export class ChatDelegation<A extends ChatAsk, R extends ChatThreadRecord> {
     try {
       ({ completion } = await deps.launch(resume ? ['resume', issueId] : ['start', issueId, '--plan', 'auto'], { issueId, cwd: project.projectPath }));
       this.log(ask, resume ? 'resumed' : 'started');
+      this.saysWorkBegan(ask, this.port.texts.worksOn(issueId));
     } catch (error) {
       completion = Promise.reject(error);
     }
@@ -742,6 +745,7 @@ export class ChatDelegation<A extends ChatAsk, R extends ChatThreadRecord> {
     const conversation = { name, startedBy: ask.requester, turn: { sentAt, baselineMessageId: null, attempts: 0, ...entriesOf(ask, null) } };
     await this.change(ask, (current) => ({ conversation, starting: current.starting?.id === startId ? null : current.starting }));
     this.log(ask, 'conversation');
+    this.saysWorkBegan(ask, this.port.texts.works);
     await this.tellLeftOut(ask, passed);
   }
 
@@ -931,6 +935,11 @@ export class ChatDelegation<A extends ChatAsk, R extends ChatThreadRecord> {
   private tell(ask: A, outcome: string, text: string): Promise<void> {
     this.log(ask, outcome);
     return this.post(ask, outcome, text);
+  }
+
+  /** Says that the owner's message started work. An approved message has its own line. */
+  private saysWorkBegan(ask: A, text: string): void {
+    if (ask.passed?.by === 'owner') this.follow(this.post(ask, 'works_on_it', text));
   }
 
   /** Only the person who clicked sees it. */

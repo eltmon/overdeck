@@ -60,7 +60,7 @@ export function FlywheelRequestAnswer({ row }: { row: AnswerableRow }) {
   };
   return (
     // `RowButton` is 28 px high; a finger needs 44.
-    <div data-testid="flywheel-request-answer" className="mt-1.5 text-xs max-sm:[&_button]:min-h-11" onClick={stopClick} onKeyDown={stopKeys}>
+    <div data-testid="flywheel-request-answer" className="mt-1.5 text-xs max-sm:[&_button]:min-h-touch" onClick={stopClick} onKeyDown={stopKeys}>
       <div className="flex items-center gap-2">
         <input
           aria-label={LABEL}
@@ -75,7 +75,7 @@ export function FlywheelRequestAnswer({ row }: { row: AnswerableRow }) {
           }}
           // 16 px on a phone, so iOS does not zoom into the page.
           className={cn(
-            'h-7 min-w-0 flex-1 rounded-md border border-input bg-background px-2 text-foreground placeholder:text-muted-foreground max-sm:h-11 max-sm:text-base',
+            'h-7 min-w-0 flex-1 rounded-md border border-input bg-background px-2 text-foreground placeholder:text-muted-foreground max-sm:h-touch max-sm:text-base',
             'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
           )}
         />

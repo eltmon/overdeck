@@ -1,17 +1,25 @@
 /** PAN-6033 WI-13 — Ready for a go-ahead: Diff, Merge, Start work, Show more, pipeline link. */
-import { cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { cleanup, fireEvent, screen, waitFor } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { renderWithStarts as render } from '../../../simple/__tests__/renderWithStarts';
 import { captureNavigation, d, makeActions } from './fixtures';
 import { AdvancedReadySection } from '../AdvancedReadySection';
 
 const actions = vi.hoisted(() => ({ current: null as unknown as ReturnType<typeof import('./fixtures').makeActions> }));
 vi.mock('../../../../lib/simple/useSimpleActions', () => ({ useSimpleActions: () => actions.current }));
 
+vi.mock('../../../../lib/refresh-dashboard-state', () => ({ refreshDashboardState: vi.fn(async () => {}) }));
+vi.mock('../../../../lib/wsTransport', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../../../../lib/wsTransport')>()),
+  dashboardMutationJsonHeaders: vi.fn(async () => ({ 'Content-Type': 'application/json' })),
+}));
+
 let nav: ReturnType<typeof captureNavigation> | null = null;
 afterEach(() => {
   nav?.restore();
   nav = null;
   cleanup();
+  vi.unstubAllGlobals();
 });
 
 const NOW = Date.parse('2026-12-04T12:00:00Z');
@@ -26,13 +34,17 @@ describe('AdvancedReadySection', () => {
     expect(nav.pops).toHaveBeenCalledTimes(1);
   });
 
-  it('Merge sends the issue id', () => {
+  it('Merge sends the issue id, and a failed start shows in its row', async () => {
+    const fetchMock = vi.fn(async () => Response.json({ error: 'boom' }, { status: 500 }));
+    vi.stubGlobal('fetch', fetchMock);
     actions.current = makeActions();
-    render(<AdvancedReadySection ready={[d('PAN-1')]} readyToStart={[d('PAN-2')]} filed={[]} now={NOW} />);
+    render(<AdvancedReadySection ready={[d('PAN-1')]} readyToStart={[d('PAN-2', { issue: { hasPlan: true } })]} filed={[]} now={NOW} />);
     fireEvent.click(screen.getByRole('button', { name: 'Merge' }));
     expect(actions.current.merge.mutate).toHaveBeenCalledWith({ issueId: 'PAN-1' });
     fireEvent.click(screen.getByRole('button', { name: 'Start work' }));
-    expect(actions.current.startWork.mutate).toHaveBeenCalledWith({ issueId: 'PAN-2' });
+    await waitFor(() => expect(fetchMock).toHaveBeenCalledWith('/api/agents', expect.objectContaining({ body: JSON.stringify({ issueId: 'PAN-2' }) })));
+    expect(await screen.findByRole('alert')).toHaveTextContent('The start failed: Something went wrong while starting.');
+    expect(screen.getByRole('button', { name: 'Start again' })).toBeEnabled();
   });
 
   it('shows three planned rows and Show 1 more for four', () => {

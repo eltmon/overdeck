@@ -11,6 +11,7 @@ import { join } from 'node:path';
 import { PHASES, phaseLabel, phaseRailState, planSkippedReason, currentPhase, simpleStepIndex, type PhaseRailState } from '../simple/phases';
 import { USER_FACING_STATES, userFacingState, userFacingDisplay } from '../simple/userFacingState';
 import type { PipelineState } from '../issuePipelineState';
+import { startProblem } from '../simple/startProblem';
 import { BANNED_WORDS, findBannedWords, SIMPLE_STRINGS } from '../simple/strings';
 
 const ALL_PIPELINE_STATES: PipelineState[] = [
@@ -49,6 +50,8 @@ describe('PHASES vocabulary (C-VOCAB)', () => {
   it('every PipelineState projects onto a four-step index (exhaustive)', () => {
     for (const ps of ALL_PIPELINE_STATES) {
       const i = simpleStepIndex(ps);
+      // PAN-7978: no step is lit for an issue nobody started or one that was canceled.
+      if (ps === 'generic' || ps === 'canceled') { expect(i).toBeNull(); continue; }
       expect(Number.isInteger(i)).toBe(true);
       expect(i).toBeGreaterThanOrEqual(0);
       expect(i).toBeLessThanOrEqual(4);
@@ -180,7 +183,16 @@ describe('simple-mode copy lint (C-SIMPLE §3.1.6)', () => {
         expect(findBannedWords(s), `banned word in "${s}" (${ps})`).toEqual([]);
       }
     }
-    for (const d of [userFacingDisplay({ pipelineState: 'generic', pendingInput: true }), userFacingDisplay({ pipelineState: 'generic', stuck: true })]) {
+    for (const d of [
+      userFacingDisplay({ pipelineState: 'generic', pendingInput: true }),
+      userFacingDisplay({ pipelineState: 'generic', stuck: true }),
+      userFacingDisplay({ pipelineState: 'generic', stuck: true, noAgent: true }),
+      userFacingDisplay({ pipelineState: 'in_review_changes_requested', noAgent: true }),
+      userFacingDisplay({ pipelineState: 'generic', start: { phase: 'preparing', step: 'plan' } }),
+      userFacingDisplay({ pipelineState: 'generic', start: { phase: 'preparing', step: 'work' } }),
+      userFacingDisplay({ pipelineState: 'generic', start: { phase: 'failed', step: 'work', problem: startProblem(null) } }),
+      ...(['parked', 'vetoed', 'epic', { blockers: ['PAN-2'] }] as const).map((hold) => userFacingDisplay({ pipelineState: 'generic', hold })),
+    ]) {
       for (const s of [d.title, d.sentence, d.primaryAction ?? '']) {
         expect(findBannedWords(s), `banned word in "${s}"`).toEqual([]);
       }

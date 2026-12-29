@@ -168,6 +168,58 @@ describe('container orchestration under the no-placeholder claim flow', () => {
     await vi.waitFor(() => expect(updateIssueStatus).toHaveBeenCalledTimes(1));
     releaseAgentStart(AGENT);
   });
+
+  describe('records the end of the start in the background (PAN-7978)', () => {
+    const starts: unknown[] = [];
+    let recorded: Promise<void>;
+    let onRecord: () => void;
+    const append = (event: Record<string, unknown>) => Effect.sync(() => {
+      if (event['type'] !== 'issue.start') return;
+      starts.push(event['payload']);
+      onRecord();
+    });
+    const run = () => {
+      claimAgentStart(AGENT);
+      return Effect.runPromise(handleContainerOrchestration({
+        issueId: ISSUE, workspacePath, devScript, agentSessionName: AGENT, role: 'work', effectiveHarness: 'claude-code', startedBy: 'test',
+        allowHost: false, explicitModel: null, spawnGuardrails: {} as never, projectPath: workspacePath, eventStore: { append },
+        spawnPanCommand, markWorkStartAccepted, updateIssueStatus,
+      }) as Effect.Effect<unknown>);
+    };
+    beforeEach(() => {
+      starts.length = 0;
+      recorded = new Promise((resolve) => { onRecord = resolve; });
+    });
+
+    it('as ended when the agent was started', async () => {
+      await run();
+      await recorded;
+      expect(starts).toEqual([{ issueId: ISSUE, step: 'work', phase: 'ended' }]);
+      expect(updateIssueStatus).toHaveBeenCalledOnce();
+    });
+
+    it('as failed when the agent could not be started', async () => {
+      vi.spyOn(console, 'error').mockImplementation(() => {});
+      spawnPanCommand.mockRejectedValue(new Error('not signed in'));
+      await run();
+      await recorded;
+      expect(starts).toEqual([{ issueId: ISSUE, step: 'work', phase: 'failed', reason: 'not signed in' }]);
+      vi.restoreAllMocks();
+    });
+
+    it('as failed when the containers do not become healthy in time', async () => {
+      vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date'] });
+      try {
+        shared.execFileAsync.mockResolvedValue({ stdout: '' });
+        await run();
+        await vi.advanceTimersByTimeAsync(3 * 60_000 + 3_000);
+        expect(starts).toEqual([{ issueId: ISSUE, step: 'work', phase: 'failed', reason: `containers for ${ISSUE} did not become healthy in time` }]);
+        expect(claimAgentStart(AGENT)).toBe(true);
+      } finally {
+        vi.useRealTimers();
+      }
+    });
+  });
 });
 
 // PAN-5600: the start route resolves the compose project through the canonical

@@ -368,7 +368,7 @@ describe('Slack integration intake on real workerd (PAN-6141 WI-11)', () => {
     expect(await observer.waitFor((f) => f['requestId'] === 'token-2')).toMatchObject({ type: 'error', code: 'not_target_machine' });
   }, SLOW);
 
-  it('(b) delivers a signed mention that decodes as a start, posts "Sent to Studio." and drops its message.channels twin', async () => {
+  it('(b) delivers a signed mention that decodes as a start, posts nothing and drops its message.channels twin', async () => {
     const body = message({ type: 'app_mention', ts: MENTION_TS, text: MENTION_TEXT });
     postedBodies.push(body);
     const from = target.frames.length;
@@ -382,11 +382,6 @@ describe('Slack integration intake on real workerd (PAN-6141 WI-11)', () => {
       text: MENTION_TEXT,
       sessionId: 'C1-1765800000_000100',
       replyTo: { kind: 'slack-thread', channel: 'C1', threadTs: MENTION_TS },
-    });
-    const starting = await slackPost((p) => p.body['text'] === 'Sent to Studio.');
-    expect(starting).toEqual({
-      method: 'chat.postMessage',
-      body: { channel: 'C1', thread_ts: MENTION_TS, text: 'Sent to Studio.', unfurl_links: false, unfurl_media: false },
     });
     target.send({ type: 'integration-ack', eventId: frame['eventId'] });
 
@@ -403,6 +398,7 @@ describe('Slack integration intake on real workerd (PAN-6141 WI-11)', () => {
     expect(steer.ok && steer.command).toMatchObject({ action: 'steer', text: REPLY_TEXT, sessionId: 'C1-1765800000_000100' });
     expect(target.frames.slice(from).filter(isType('integration-event'))).toHaveLength(2);
     target.send({ type: 'integration-ack', eventId: marker['eventId'] });
+    expect(slack.posts.filter((p) => p.method === 'chat.postMessage')).toEqual([]);
   }, SLOW);
 
   it('(c) holds a mention for the offline machine, says "Queued:", and delivers it after the reconnect', async () => {
@@ -464,7 +460,6 @@ describe('Slack integration intake on real workerd (PAN-6141 WI-11)', () => {
     expect(target.frames.slice(from).filter(isType('integration-event'))).toHaveLength(1);
     expect(slack.posts.filter((p) => p.method === 'chat.postEphemeral')).toHaveLength(1);
     target.send({ type: 'integration-ack', eventId: marker['eventId'] });
-    await slackPost((p) => p.body['text'] === 'Sent to Studio.', 2);
   }, SLOW);
 
   it('(g) stores no bot token and no message text in the clear, and made no unexpected request', async () => {

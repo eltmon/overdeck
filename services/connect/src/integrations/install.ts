@@ -63,7 +63,7 @@ type RefreshResult = TokenResult | { readonly ok: false; readonly error: 'invali
 export const STATUS_TEXT = {
   refused: (installer: string) =>
     `Only people on this workspace's Overdeck allowlist can use Overdeck here. Ask ${installer} to add you in Overdeck Settings → Anywhere → Integrations.`,
-  sent: (label: string) => `Sent to ${label}.`,
+  sent: 'Overdeck got your message. The answer comes here.',
   queuedCreated: (label: string) => `Queued: ${label} is offline. Work starts when it reconnects (within 24 hours).`,
   queuedPrompted: (label: string) => `Queued: ${label} is offline. Your reply is delivered when it reconnects.`,
   full: (label: string) => `Overdeck's queue for ${label} is full, so this was not delivered. Try again later.`,
@@ -408,7 +408,7 @@ export class IntegrationInstallHost extends InstallHostBase {
       const delivered = answer['delivered'];
       this.recordSeen(key, now);
       if (kind === 'created') {
-        this.postStatus(linear, row, sessionId, { type: 'thought', body: delivered ? STATUS_TEXT.sent(label) : STATUS_TEXT.queuedCreated(label) });
+        this.postStatus(linear, row, sessionId, { type: 'thought', body: delivered ? STATUS_TEXT.sent : STATUS_TEXT.queuedCreated(label) });
       } else if (!delivered) {
         this.postStatus(linear, row, sessionId, { type: 'thought', body: STATUS_TEXT.queuedPrompted(label) });
       }

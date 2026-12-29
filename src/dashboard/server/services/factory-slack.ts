@@ -1,7 +1,8 @@
 /**
  * The Slack delegation handler (PAN-6601 WI-6, FR-1 to FR-4, FR-6).
  *
- * The connect Worker posts "Sent to <machine>." and seals the event to this machine. The intake
+ * The connect Worker seals the event to this machine and posts nothing for a delivered one (PAN-8000);
+ * that work began is said from here (`chat-delegation.ts`). The intake
  * (`factory-intake.ts`) checks the person against the install's allowlist, claims the event and
  * calls this handler. `install(view)` grants `start`, `steer` and `answer` when the operator turned
  * on `integrations.slack.delegation`; otherwise the intake only records the request, and `recorded`

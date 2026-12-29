@@ -10,6 +10,7 @@ import { isCodexBlockedResponse, setPendingCodexSpawn } from '../../../lib/pendi
 import { openRecoveryForStartBlock } from '../../../lib/resumeRecovery'
 import { toastStartWarnings } from '../../../lib/start-warnings'
 import { useDashboardStore } from '../../../lib/store'
+import { dashboardMutationJsonHeaders } from '../../../lib/wsTransport'
 import { useDeckDialogs } from '../../frame/deck/useIssueSessionActions'
 
 export type StartIssueResult =
@@ -17,7 +18,9 @@ export type StartIssueResult =
   | { kind: 'needs-ack'; warnings: string[] }
   | { kind: 'codex-blocked'; message: string }
   | { kind: 'recovery' }
-  | { kind: 'error'; message: string }
+  /** A start of this issue already runs. */
+  | { kind: 'running'; message: string }
+  | { kind: 'error'; message: string; noAnswer?: true }
 
 export async function startIssueAgent(
   issueId: string,
@@ -28,11 +31,13 @@ export async function startIssueAgent(
   try {
     res = await fetch('/api/agents', {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      credentials: 'include',
+      headers: await dashboardMutationJsonHeaders(),
       body: JSON.stringify(body),
     })
   } catch (err) {
-    return { kind: 'error', message: err instanceof Error ? err.message : String(err) }
+    // `fetch` rejects with a TypeError when nothing answered.
+    return { kind: 'error', message: err instanceof Error ? err.message : String(err), ...(err instanceof TypeError ? { noAnswer: true as const } : {}) }
   }
   const data = await res.json().catch(() => ({})) as StartAgentResponse
 
@@ -49,6 +54,7 @@ export async function startIssueAgent(
   }
   // Start-block 409s open the recovery dialog; the dialog closes and it takes over.
   if (openRecoveryForStartBlock(res.status, data, issueId)) return { kind: 'recovery' }
+  if (res.status === 409 && data.code === 'AGENT_START_IN_FLIGHT') return { kind: 'running', message: data.error ?? `${issueId} is already starting` }
   return { kind: 'error', message: data.error || data.hint || `Failed to start ${issueId}` }
 }
 

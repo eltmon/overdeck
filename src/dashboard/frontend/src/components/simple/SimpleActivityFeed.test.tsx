@@ -108,11 +108,19 @@ describe('SimpleActivityFeed (PAN-3090)', () => {
     expect(screen.getByText('Thinking')).toBeInTheDocument();
   });
 
+  it.each(['stuck', 'problems'] as const)('does not claim to wait for an answer when the reason is %s', async (needsYouReason) => {
+    renderFeed({ state: 'needs-you', needsYouReason });
+    await screen.findByText(/Task started/);
+    expect(screen.queryByText('Paused — waiting for your answer')).toBeNull();
+  });
+
   it('multi-agent issues get a text switcher; single agent gets none', async () => {
     const review = makeAgent({ id: 'agent-pan-1-review', role: 'review' });
     const { onSelectAgent } = renderFeed({ agents: [makeAgent(), review] });
     await screen.findByText(/Task started/);
     const switcher = screen.getByRole('button', { name: 'Review' });
+    expect(switcher).toHaveAttribute('aria-pressed', 'false');
+    expect(screen.getByRole('button', { name: 'Work' })).toHaveAttribute('aria-pressed', 'true');
     fireEvent.click(switcher);
     expect(onSelectAgent).toHaveBeenCalledWith('agent-pan-1-review');
 

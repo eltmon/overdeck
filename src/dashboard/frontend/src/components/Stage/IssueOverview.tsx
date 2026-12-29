@@ -43,7 +43,12 @@ export interface IssueOverviewProps {
  * and the collapsible detail sections. Reuses the launch components verbatim —
  * only its scope (one issue) differs from ProjectHome.
  */
-export function IssueOverview({
+export function IssueOverview(props: IssueOverviewProps) {
+  // PAN-7978: a pane can show another issue next; the launch error, the typed text and pending actions stay behind.
+  return <OverviewOfIssue key={props.issueId} {...props} />
+}
+
+function OverviewOfIssue({
   issueId,
   title,
   branch,
