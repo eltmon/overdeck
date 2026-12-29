@@ -59,6 +59,24 @@ describe('TriggerMenu', () => {
     expect(screen.getByRole('listbox', { name: 'Files' }).parentElement).toBe(document.body);
   });
 
+  it('repeats a heading when its category comes back, and keeps the row order (PAN-7868)', () => {
+    const row = (id: string, category: string): SlashCommand => ({ id, label: `/${id}`, description: '', insert: '', category });
+    const items = [row('a', 'Skills'), row('b', 'Overdeck'), row('c', 'Skills')];
+    render(<TriggerMenu items={items} filter="" selectedIndex={2} onSelect={noop} onClose={noop} anchorRect={null} ariaLabel="Slash commands" />);
+
+    expect(screen.getAllByText('Skills')).toHaveLength(2);
+    const options = screen.getAllByRole('option');
+    expect(options.map((option) => option.textContent)).toEqual(['/a', '/b', '/c']);
+    expect(options[2]).toHaveAttribute('aria-selected', 'true');
+  });
+
+  it('marks a match in the other spelling (PAN-7868)', () => {
+    const items: SlashCommand[] = [{ id: 'start', label: '/pan start', description: 'Start.', insert: '' }];
+    render(<TriggerMenu items={items} filter="pan-st" selectedIndex={0} onSelect={noop} onClose={noop} anchorRect={null} ariaLabel="Slash commands" />);
+
+    expect(document.querySelector('mark')?.textContent).toBe('pan st');
+  });
+
   it('calls onSelect with the clicked row', () => {
     const onSelect = vi.fn();
     render(<TriggerMenu items={ITEMS} filter="" selectedIndex={0} onSelect={onSelect} onClose={noop} anchorRect={null} ariaLabel="Files" />);
