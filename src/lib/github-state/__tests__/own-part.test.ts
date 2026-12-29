@@ -9,7 +9,7 @@ import { gitHubLocalState, gitHubLocalStateForDisplay } from '../local-state.js'
 import { asRestored } from '../local-view.js';
 import { knowsBranch, openOrOwn } from '../own-part.js';
 import { askPulse, estimatedPulseCost, pulseQuery, type PulseTarget } from '../pulse.js';
-import type { GitHubStateReaderDeps } from '../reader.js';
+import { STARTUP_MS, type GitHubStateReaderDeps } from '../reader.js';
 import type { SavedState } from '../saved.js';
 import { type LocalReaderWorld, startLocalReader } from './local-reader-world.js';
 import { SimulatedGitHub, type SimulatedPr } from './simulated-github.js';
@@ -295,11 +295,15 @@ describe('the limit', () => {
   it('changes to it also when the repository grows in the middle of a list', async () => {
     const repository = github.add(REPO, { prs: [...strangers(997), ...own()] });
     github.fail = ({ path }) => {
-      if (path.includes('page=5')) repository.prs = [...strangers(1_100), ...own()];
+      if (Date.now() >= growsAt && path.includes('&page=5')) repository.prs = [...strangers(1_100), ...own()];
       return null;
     };
+    // The first reads after a start are spread out, so the whole list is read only then.
+    const growsAt = Date.now() + STARTUP_MS;
     start();
-    await pass(SECOND);
+    await pass(STARTUP_MS - SECOND);
+    expect(failure()).toBeNull();
+    await pass(2 * SECOND);
     expect(failure()?.reason).toBe('the list of open pull requests grew while it was read');
     expect(local().openPullRequests(REPO)).toBeNull();
     await nextPulse();
