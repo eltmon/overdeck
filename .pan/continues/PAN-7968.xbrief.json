@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-7968",
   "created": "2026-12-29T17:40:41.300Z",
-  "updated": "2026-12-29T18:50:38.242Z",
+  "updated": "2026-12-29T19:41:43.803Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -65,7 +65,7 @@
       "doneAt": "2026-12-29T17:44:04.124Z"
     },
     "agent-start": {
-      "status": "blocked",
+      "status": "pending",
       "claimedBy": "agent-pan-7968",
       "claimedAt": "2026-12-29T17:44:05.212Z",
       "doneAt": "2026-12-29T17:44:44.478Z"
