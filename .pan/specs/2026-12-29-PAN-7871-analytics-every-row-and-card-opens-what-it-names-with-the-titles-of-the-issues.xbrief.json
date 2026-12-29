@@ -4,17 +4,17 @@
     "created": "2026-12-29T00:33:05Z",
     "author": "overdeck/0.0.0",
     "description": "Plan for PAN-7871: Analytics rows and cards open what they name, with titles",
-    "updated": "2026-12-29T00:33:21.859Z"
+    "updated": "2026-12-29T00:33:59.464Z"
   },
   "plan": {
     "id": "pan-7871",
     "title": "Analytics: every row and card opens what it names, with the titles of the issues",
-    "status": "proposed",
+    "status": "running",
     "uid": "37967be4-e5ee-4ee4-9cc6-5098f7f5bef3",
     "author": "agent:claude-opus-5-6",
-    "sequence": 2,
+    "sequence": 5,
     "created": "2026-12-29T00:33:05Z",
-    "updated": "2026-12-29T00:33:21.859Z",
+    "updated": "2026-12-29T00:33:59.464Z",
     "references": [
       {
         "uri": "https://github.com/eltmon/overdeck/issues/7871",
@@ -604,5 +604,5 @@
       }
     ]
   },
-  "status": "proposed"
+  "status": "active"
 }
