@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-8011",
   "created": "2026-12-29T20:01:50.281Z",
-  "updated": "2026-12-29T20:13:48.327Z",
+  "updated": "2026-12-29T20:13:49.064Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -78,6 +78,11 @@
     "one-table-words.ac5": {
       "status": "completed",
       "doneAt": "2026-12-29T20:13:48.327Z"
+    },
+    "start-offered": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-8011",
+      "claimedAt": "2026-12-29T20:13:49.064Z"
     }
   }
 }
