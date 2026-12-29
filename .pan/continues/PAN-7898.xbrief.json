@@ -2,14 +2,25 @@
   "version": "1",
   "issueId": "PAN-7898",
   "created": "2026-12-29T04:20:09Z",
-  "updated": "2026-12-29T04:20:09Z",
+  "updated": "2026-12-29T04:52:06.629Z",
   "gitState": {
     "branch": "feature/pan-7898",
     "sha": "41aa27c335b",
     "dirty": false
   },
   "resumePoint": null,
-  "sessionHistory": [],
+  "sessionHistory": [
+    {
+      "reason": "feedback",
+      "note": "[2026-12-29T04:29Z] verification-gate → FAILED — seq 1",
+      "timestamp": "2026-12-29T04:29:26.406Z"
+    },
+    {
+      "reason": "feedback",
+      "note": "[2026-12-29T04:43Z] coderabbit → FINDINGS — seq 2",
+      "timestamp": "2026-12-29T04:43:01.719Z"
+    }
+  ],
   "decisions": [
     {
       "id": "D1",
@@ -55,5 +66,115 @@
     }
   ],
   "tasksMapping": {},
-  "agentModel": "agent:claude-opus-5-6"
+  "agentModel": "agent:claude-opus-5-6",
+  "feedback": [
+    {
+      "seq": 1,
+      "specialist": "verification-gate",
+      "outcome": "failed",
+      "timestamp": "2026-12-29T04:29:26Z",
+      "markdownBody": "VERIFICATION FAILED for PAN-7898 (attempt 1/3):\n\nFailed check: vbrief-ac\n\nAcceptance criteria check FAILED — 17/17 AC incomplete:\n\n### The correction adds what only a later line of a reply says (5/5 incomplete)\n  - [ ] Given a stored subagent reply whose last line has more output, input or cache tokens than its row, when the correction runs, then one entry with the difference is in the database and in the archive, the old entry is unchanged, and both stores together have the tokens and the cost of the last line\n  - [ ] Given a reply whose advisor call stands only on a later line, when the correction runs, then the call is added once with its own model and price\n  - [ ] Given a corrected reply, when the correction runs again, after a stop between the two stores, or for a fork or a subagent whose transcript repeats the reply, then no second entry is in the database or in the archive\n  - [ ] Given a reply whose last line has fewer tokens of one kind than its row, or whose transcript is gone, when the correction runs, then nothing is added\n  - [ ] Given the archive with such an entry, when the usage ledger reads it, then tokens and cost grow and the number of requests does not\n\n### Subagent transcripts that were already read are read once more (3/3 incomplete)\n  - [ ] Given a subagent transcript that an earlier version has read to the end, when the correction runs, then it is read from the start once, and the next run does not read it\n  - [ ] Given a main transcript that was read to the end, when the correction runs, then it is not read again\n  - [ ] Given a reply whose 1-hour cache writes were corrected before, when its transcript is read again, then no second correction of the cache writes is added\n\n### A list of what was added, and a command that takes it out again (3/3 incomplete)\n  - [ ] Given added late usage and advisor calls, when the command runs with --write, then cost and tokens in the database, its sums and the archive are what they were before the correction, and no old line is changed\n  - [ ] Given the command ran with --write, when the correction or the command runs again, then nothing is added\n  - [ ] Given the command without --write, when it ends, then it has said how many entries and how many dollars it would take out, and has written nothing\n\n### An entry that only corrects another is not counted as a call (2/2 incomplete)\n  - [ ] Given an issue with a reply, an advisor call, a late entry, its opposite and a correction of cache writes, when its costs are read by model, stage, effort or agent, then the sum has all of them and the number of calls only the reply and the advisor call\n  - [ ] Given an entry without a request id, when the calls of its issue are counted, then it counts as a call\n\n### The Usage page says that past costs went up, and why (2/2 incomplete)\n  - [ ] Given added late usage, when the Usage page opens, then a notice says the days, the sum and the reason, and it can be closed\n  - [ ] Given nothing was added, or it was removed again, when the Usage page opens, then there is no such notice\n\n### The docs and the note for users say why past costs change in both directions (2/2 incomplete)\n  - [ ] Given the note of the version, when a user sees that past costs went down and up, then it gives the reason for each direction and the command that goes back\n  - [ ] Given the cost page of the docs, when a person reads it, then it says that costs without a transcript stay as they are\n\n## REQUIRED: Complete all acceptance criteria BEFORE resubmitting\n\n1. Review the incomplete AC above\n2. Implement the missing requirements and write tests\n3. Commit each finished item with the trailer `Item: <item-id>` and push the feature branch\n4. Record each finished item and its criteria with `pan task done PAN-7898 <item-id> <item-id>.ac1 …` — it checks the pushed `Item:` trailer; never hand-edit spec or continue files\n5. ONLY THEN resubmit: pan review request PAN-7898 -m \"Completed acceptance criteria\"\n\nDo NOT resubmit until all AC are completed."
+    },
+    {
+      "seq": 2,
+      "specialist": "coderabbit",
+      "outcome": "findings",
+      "timestamp": "2026-12-29T04:43:01Z",
+      "markdownBody": "# CodeRabbit findings for PAN-7898 (PR #7916)\n\nCodeRabbit posted 10 inline finding(s). CodeRabbit is advisory.\n\n- Thread 5081968059 · src/dashboard/frontend/src/components/usage/spend/LateUsageNotice.tsx:19 [Minor]: Format the correction amount in the selected display currency.\n  https://github.com/eltmon/overdeck/pull/7916#discussion_r5081968059\n- Thread 5081968065 · src/dashboard/frontend/src/components/usage/spend/SpendView.tsx:103 [Minor]: Refresh does not clear the late-usage notice after removal.\n  https://github.com/eltmon/overdeck/pull/7916#discussion_r5081968065\n- Thread 5081968068 · src/lib/costs/claude-cost-correction.ts:337 [Minor]: Attribute late usage to the stored request’s effort.\n  https://github.com/eltmon/overdeck/pull/7916#discussion_r5081968068\n- Thread 5081968072 · src/lib/costs/claude-cost-correction.ts:355 [Minor]: Recover notice totals after the cost rows commit.\n  https://github.com/eltmon/overdeck/pull/7916#discussion_r5081968072\n- Thread 5081968074 · src/lib/costs/late-usage.ts:62 [Minor]: Keep the surcharge for additional cache writes in the removable event.\n  https://github.com/eltmon/overdeck/pull/7916#discussion_r5081968074\n- Thread 5081968075 · src/lib/costs/late-usage.ts:69 [Minor]: Allow a further increase after the first late correction.\n  https://github.com/eltmon/overdeck/pull/7916#discussion_r5081968075\n- Thread 5081968078 · src/lib/costs/late-usage.ts:96 [Minor]: Require the complete listing record to be written.\n  https://github.com/eltmon/overdeck/pull/7916#discussion_r5081968078\n- Thread 5081968084 · src/lib/costs/late-usage.ts:137 [Minor]: Preserve `effort` on the reversal event.\n  https://github.com/eltmon/overdeck/pull/7916#discussion_r5081968084\n- Thread 5081968090 · src/lib/costs/late-usage.ts:138 [Minor]: Reverse unknown-duration advisor cache writes as unknown.\n  https://github.com/eltmon/overdeck/pull/7916#discussion_r5081968090\n- Thread 5081968094 · src/lib/costs/late-usage.ts:149 [Major]: Serialize removal with in-flight correction writes.\n  https://github.com/eltmon/overdeck/pull/7916#discussion_r5081968094\n\n## What to do\n\n1. Read each thread (open its link, or the code at the path and line).\n2. If you agree with a finding, fix it.\n3. If you reject a finding, reply on its thread with your reason:\n   `gh api repos/eltmon/overdeck/pulls/7916/comments/<thread id>/replies -f body=\"<reason>\"`\n4. If you changed code: run the quality gates on what you touched, commit, push, then run `pan review request PAN-7898 -m \"CodeRabbit <thread ids>: <what you changed>\"`.\n   If you only replied, you are done.\n   Do this before your next `pan review request`. Once verification or review is running on your head, do not push: a push discards that run.\n5. If PR #7916 has already merged when you read this, stop: after the merge Overdeck files a follow-up issue\n   for every thread with no reply, no later commit to its file, and no re-review request naming its thread id."
+    }
+  ],
+  "items": {
+    "late-entry.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-29T04:52:06.629Z"
+    },
+    "late-entry.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-29T04:52:06.629Z"
+    },
+    "late-entry.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-29T04:52:06.629Z"
+    },
+    "late-entry.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-29T04:52:06.629Z"
+    },
+    "late-entry.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-29T04:52:06.629Z"
+    },
+    "late-entry": {
+      "status": "completed",
+      "doneAt": "2026-12-29T04:52:06.629Z"
+    },
+    "read-again.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-29T04:52:06.629Z"
+    },
+    "read-again.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-29T04:52:06.629Z"
+    },
+    "read-again.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-29T04:52:06.629Z"
+    },
+    "read-again": {
+      "status": "completed",
+      "doneAt": "2026-12-29T04:52:06.629Z"
+    },
+    "way-back.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-29T04:52:06.629Z"
+    },
+    "way-back.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-29T04:52:06.629Z"
+    },
+    "way-back.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-29T04:52:06.629Z"
+    },
+    "way-back": {
+      "status": "completed",
+      "doneAt": "2026-12-29T04:52:06.629Z"
+    },
+    "calls.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-29T04:52:06.629Z"
+    },
+    "calls.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-29T04:52:06.629Z"
+    },
+    "calls": {
+      "status": "completed",
+      "doneAt": "2026-12-29T04:52:06.629Z"
+    },
+    "notice.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-29T04:52:06.629Z"
+    },
+    "notice.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-29T04:52:06.629Z"
+    },
+    "notice": {
+      "status": "completed",
+      "doneAt": "2026-12-29T04:52:06.629Z"
+    },
+    "docs.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-29T04:52:06.629Z"
+    },
+    "docs.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-29T04:52:06.629Z"
+    },
+    "docs": {
+      "status": "completed",
+      "doneAt": "2026-12-29T04:52:06.629Z"
+    }
+  }
 }
