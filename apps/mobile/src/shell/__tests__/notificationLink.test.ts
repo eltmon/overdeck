@@ -23,6 +23,10 @@ describe('parseNotificationLink', () => {
     });
   });
 
+  it('keeps the entry of a message that waits for approval (PAN-7881)', () => {
+    expect(parseNotificationLink(link('/m?tab=to-approve&entry=m-1'))).toEqual({ environmentId: E, path: '/m?tab=to-approve&entry=m-1' });
+  });
+
   it('rejects another version, a bad machine id, a missing timestamp and other prefixes', () => {
     expect(parseNotificationLink(LINK.replace('v=1', 'v=2'))).toBeNull();
     expect(parseNotificationLink(LINK.replace(E, 'not-a-uuid'))).toBeNull();

@@ -17,7 +17,7 @@ export interface TestGate {
 
 export function testGate(now: () => number): TestGate {
   let ids = 0;
-  const gate = makeApprovalGate({ now, newId: () => `m-${(ids += 1)}`, describeTarget: (target) => target as never, othersCanWrite: async () => true, log: () => undefined });
+  const gate = makeApprovalGate({ now, newId: () => `m-${(ids += 1)}`, describeTarget: (target) => target as never, othersCanWrite: () => true, log: () => undefined });
   const entries = async (): Promise<ToApproveFeed['entries']> => (await gate.feed()).entries;
   const first = async (): Promise<ToApproveFeed['entries'][number]> => {
     const [entry] = await entries();

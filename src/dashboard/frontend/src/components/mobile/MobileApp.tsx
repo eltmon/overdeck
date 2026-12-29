@@ -6,6 +6,8 @@
  *     a segment would break. `readMobileRoute` reads:
  *       /m                       → Needs-you list
  *       /m?subject=<id>          → Needs-you list with that subject's card open
+ *       /m?tab=to-approve        → messages of other people that wait for the owner (PAN-7881)
+ *       /m?tab=to-approve&entry=<id> → that list with that message marked
  *       /m?tab=conversations     → conversation list
  *       /m?tab=usage             → plan usage, read-only (PAN-6058)
  *       /m?conversation=<id>     → that conversation, full screen
@@ -33,15 +35,17 @@
  *     and scope, so the two registrations stay idempotent.
  */
 import { type ReactNode, Suspense, lazy, useCallback, useEffect, useRef, useState } from 'react';
-import { Gauge, Globe, Inbox, ListOrdered, type LucideIcon, MessageSquare, Settings } from 'lucide-react';
+import { Gauge, Globe, Inbox, ListOrdered, type LucideIcon, MailCheck, MessageSquare, Settings } from 'lucide-react';
 import { parsePhoneIssueEvent, phoneIssueSheetPath, type BrowserTabOwner, type PhoneIssueEvent } from '@overdeck/contracts';
 import { EventRouter } from '../EventRouter';
 import { NewBuildBanner } from '../NewBuildBanner';
 import { useConnectionState } from '../../lib/connectionState';
 import { isNativeShell } from '../../lib/nativeShell';
 import { useNotificationPauseSync } from '../../lib/notificationPause';
+import { showsToApprove, useToApprove } from '../../lib/toApprove';
 import { useVisualViewportVars } from '../../lib/visualViewport';
 import { MobileNeedsYou } from './MobileNeedsYou';
+import { MobileToApprove } from './MobileToApprove';
 import { MobileConversations } from './MobileConversations';
 import { LogoWatermark, MobileEmptyState, MobileScreenHeader, OverdeckLockup } from './brand';
 import { LogoSting } from './LogoSting';
@@ -69,13 +73,15 @@ installUrlParsePolyfill();
 const MobileTimelapseScreen = lazy(() => import('./timelapse/MobileTimelapseScreen'));
 const SignInScreen = lazy(() => import('../signIn/SignInScreen'));
 
-export type MobileTab = 'needs-you' | 'conversations' | 'pipeline' | 'browser' | 'usage' | 'timelapse';
+export type MobileTab = 'needs-you' | 'to-approve' | 'conversations' | 'pipeline' | 'browser' | 'usage' | 'timelapse';
 
 export interface MobileRoute {
   tab: MobileTab;
   subjectId: string | null;
   conversationId: string | null;
   issueId: string | null;
+  /** PAN-7881: the message to mark; set only on the To approve tab. */
+  entryId?: string | null;
   /** PAN-5219: the notification event the sheet opened from, when any. */
   issueEvent?: { kind: PhoneIssueEvent; at: string | null };
   /** PAN-6051: the browser tab shown full screen; set only on the browser tab. */
@@ -123,6 +129,7 @@ export function readMobileRoute(search: string, pathname = '/m'): MobileRoute {
   const conversationId = params.get('conversation') || null;
   if (conversationId) return { tab: 'conversations', subjectId: null, conversationId, issueId: null };
   if (params.get('tab') === 'conversations') return { tab: 'conversations', subjectId: null, conversationId: null, issueId: null };
+  if (params.get('tab') === 'to-approve') return { tab: 'to-approve', subjectId: null, conversationId: null, issueId: null, entryId: params.get('entry') || null };
   if (params.get('tab') === 'usage') return { tab: 'usage', subjectId: null, conversationId: null, issueId: null };
   return { tab: 'needs-you', subjectId: params.get('subject') || null, conversationId: null, issueId: null };
 }
@@ -139,6 +146,10 @@ function mobilePath(route: MobileRoute): string {
   if (route.conversationId) params.set('conversation', route.conversationId);
   else if (route.tab === 'conversations') params.set('tab', 'conversations');
   else if (route.tab === 'usage') params.set('tab', 'usage');
+  else if (route.tab === 'to-approve') {
+    params.set('tab', 'to-approve');
+    if (route.entryId) params.set('entry', route.entryId);
+  }
   else if (route.subjectId) params.set('subject', route.subjectId);
   const search = params.toString();
   return `/m${search ? `?${search}` : ''}`;
@@ -172,6 +183,7 @@ function useServiceWorkerRegistration(): void {
 
 const TABS: ReadonlyArray<{ tab: MobileTab; label: string; icon: LucideIcon }> = [
   { tab: 'needs-you', label: 'Needs you', icon: Inbox },
+  { tab: 'to-approve', label: 'To approve', icon: MailCheck },
   { tab: 'conversations', label: 'Conversations', icon: MessageSquare },
   { tab: 'pipeline', label: 'Pipeline', icon: ListOrdered },
   { tab: 'browser', label: 'Browser', icon: Globe },
@@ -190,8 +202,9 @@ export default function MobileApp({ headerSlot, capabilities, connectionNotice }
   const route = useMobileRoute();
   const sessionAuthFailed = useConnectionState((s) => s.sessionAuthFailed);
   const hasSnapshot = useConnectionState((s) => s.hasSnapshot);
+  const { feed: toApprove } = useToApprove();
   // PAN-5208 D-10: a deep-link open (read once, from the first route) skips the logo sting.
-  const [initialDeepLink] = useState(() => route.subjectId !== null || route.conversationId !== null || route.issueId !== null || Boolean(route.browserTabId) || Boolean(route.browserSignIn) || Boolean(route.timelapseTarget));
+  const [initialDeepLink] = useState(() => route.subjectId !== null || route.conversationId !== null || route.issueId !== null || Boolean(route.entryId) || Boolean(route.browserTabId) || Boolean(route.browserSignIn) || Boolean(route.timelapseTarget));
   useServiceWorkerRegistration();
   useVisualViewportVars();
   useNotificationPauseSync(); // PAN-6264 D-11
@@ -284,6 +297,8 @@ export default function MobileApp({ headerSlot, capabilities, connectionNotice }
             <main className="relative h-full overflow-y-auto">
               {route.tab === 'needs-you' ? (
                 <MobileNeedsYou subjectId={route.subjectId} />
+              ) : route.tab === 'to-approve' ? (
+                <MobileToApprove entryId={route.entryId ?? null} />
               ) : route.tab === 'conversations' ? (
                 <MobileConversations
                   conversationId={route.conversationId}
@@ -333,20 +348,27 @@ export default function MobileApp({ headerSlot, capabilities, connectionNotice }
               aria-label="Phone sections"
               className="flex shrink-0 border-t border-border bg-card pb-[env(safe-area-inset-bottom)]"
             >
-              {TABS.map(({ tab, label, icon: Icon }) => {
+              {TABS.filter(({ tab }) => tab !== 'to-approve' || route.tab === tab || showsToApprove(toApprove)).map(({ tab, label, icon: Icon }) => {
                 // PAN-6709 D3: the timelapse has no tab of its own; it belongs to Pipeline.
+                const waiting = tab === 'to-approve' ? toApprove.entries.length : 0;
                 const current = route.tab === tab || (tab === 'pipeline' && route.tab === 'timelapse');
                 return (
                   <button
                     key={tab}
                     type="button"
                     aria-current={current ? 'page' : undefined}
+                    aria-label={tab === 'to-approve' ? `${label}, ${waiting} waiting` : undefined}
                     onClick={() => navigateMobile({ tab, subjectId: null, conversationId: null, issueId: null })}
                     className={`flex min-h-14 min-w-11 flex-1 flex-col items-center justify-center gap-0.5 text-[11px] ${
                       current ? 'font-medium text-foreground' : 'text-muted-foreground'
                     }`}
                   >
-                    <Icon className="h-5 w-5" aria-hidden />
+                    <span className="relative">
+                      <Icon className="h-5 w-5" aria-hidden />
+                      {tab === 'to-approve' && (
+                        <span data-testid="mobile-to-approve-count" className={`absolute -top-1 left-full ml-0.5 text-[11px] font-medium tabular-nums ${waiting > 0 ? 'text-state-needs-you' : ''}`}>{waiting}</span>
+                      )}
+                    </span>
                     {label}
                   </button>
                 );

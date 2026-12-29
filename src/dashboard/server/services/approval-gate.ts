@@ -56,9 +56,10 @@ import {
   replaceForeignMessageText,
   setForeignMessageSetting,
 } from '../../../lib/overdeck/foreign-message-records.js';
+import { noteOperatorAnswer } from '../../../lib/push/operator-answers.js';
 import { isPersonCredential } from '../person-credential.js';
 import type { DashboardCredential } from '../routes/dashboard-auth.js';
-import { describeTarget, othersCanWrite } from './approval-gate-facts.js';
+import { describeTarget, NOT_WAITING_YET, othersCanWrite } from './approval-gate-facts.js';
 
 export const WAITING_PER_WRITER = 5;
 export const WAITING_MAX = 200;
@@ -70,13 +71,6 @@ export const DELIVERY_OVERDUE_MS = 3 * 60_000;
 
 const NOTICE_SEEN = 'notice_seen';
 const answerFirstKey = (door: string, placeKey: string): string => `answer_first:${door}:${placeKey}`;
-const ownerKey = (door: string): string => `owner:${door}`;
-
-/**
- * PAN-7892: what other people write here still runs at once. GitHub, Jira and Rally do not ask the gate at all
- * yet. A service that is not in this set and has no door is refused.
- */
-const NOT_WAITING_YET: ReadonlySet<DelegationProvider> = new Set(['linear']);
 
 const SERVICE_NAMES: Record<DelegationProvider, string> = {
   slack: 'Slack', 'google-chat': 'Google Chat', linear: 'Linear', github: 'GitHub', jira: 'Jira', rally: 'Rally',
@@ -170,7 +164,7 @@ export interface ApprovalGateDeps {
   now(): number;
   newId(): string;
   describeTarget(target: MessageTarget): ToApproveTarget;
-  othersCanWrite(ownerIdOf: (service: 'jira' | 'rally') => string | null): Promise<boolean>;
+  othersCanWrite(): boolean;
   log(line: string): void;
 }
 
@@ -228,7 +222,6 @@ export function makeApprovalGate(deps: ApprovalGateDeps) {
 
   async function admit(message: ForeignMessage): Promise<Admission> {
     const { door, writer, owner, payload } = message;
-    if (owner.id !== null && getForeignMessageSetting(ownerKey(door)) !== owner.id) setForeignMessageSetting(ownerKey(door), owner.id);
     if (owner.id !== null && owner.id === writer.id) return pass('owner');
     if (NOT_WAITING_YET.has(door)) return pass('not-waiting-yet');
     const before = getForeignMessageByEvent(message.eventKey);
@@ -335,7 +328,7 @@ export function makeApprovalGate(deps: ApprovalGateDeps) {
     return {
       entries: listLiveForeignMessages().map(entryOf),
       decided: listEndedForeignMessages(DECIDED_SHOWN).map(decidedOf),
-      othersCanWrite: await deps.othersCanWrite((service) => getForeignMessageSetting(ownerKey(service))),
+      othersCanWrite: deps.othersCanWrite(),
       noticeSeen: getForeignMessageSetting(NOTICE_SEEN) !== null,
     };
   }
@@ -446,6 +439,7 @@ export function makeApprovalGate(deps: ApprovalGateDeps) {
   function sent(record: ForeignMessageRecord, nothingStarted: string | null = null): GateResult {
     endForeignMessage(record.id, record.revision, 'sending', { status: 'sent', reason: nothingStarted, nowMs: deps.now() });
     log(record.id, nothingStarted === null ? 'sent' : 'nothing_started');
+    noteOperatorAnswer(`msg:${record.id}`, deps.now());
     return { status: 200, body: { id: record.id, status: 'sent', nothingStarted } };
   }
 
@@ -459,6 +453,7 @@ export function makeApprovalGate(deps: ApprovalGateDeps) {
     const reason = given?.trim() || null;
     if (!endForeignMessage(id, record.revision, 'waiting', { status: 'declined', reason, nowMs: deps.now() })) return DECIDED;
     log(id, 'declined');
+    noteOperatorAnswer(`msg:${id}`, deps.now());
     const owner = ownerNameOf(record.context.ownerName);
     tell(id, record.door, record.payload, record.kind === 'answer' ? WRITER_TEXT.answerKept(owner) : WRITER_TEXT.declined(owner, reason));
     changed();

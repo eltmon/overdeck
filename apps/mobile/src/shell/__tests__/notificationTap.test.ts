@@ -22,6 +22,8 @@ describe('safeMobilePath', () => {
   it('keeps same-origin /m paths with their query', () => {
     expect(safeMobilePath('/m?subject=a')).toBe('/m?subject=a');
     expect(safeMobilePath('/m/x?y=1')).toBe('/m/x?y=1');
+    // PAN-7881: a message that waits for approval.
+    expect(safeMobilePath('/m?tab=to-approve&entry=m-1')).toBe('/m?tab=to-approve&entry=m-1');
   });
 
   it('returns /m for another origin, a scheme, another path or a non-string', () => {

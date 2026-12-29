@@ -7,7 +7,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 const { wake } = vi.hoisted(() => ({ wake: vi.fn() }));
 vi.mock('../needs-you-state.js', () => ({ wakeNeedsYouWatch: wake }));
-vi.mock('../approval-gate-facts.js', () => ({ describeTarget: vi.fn((target: object) => target), othersCanWrite: vi.fn(async () => false) }));
+vi.mock('../approval-gate-facts.js', () => ({ NOT_WAITING_YET: new Set(['linear']), describeTarget: vi.fn((target: object) => target), othersCanWrite: vi.fn(() => false) }));
 
 import { closeOverdeckDatabase } from '../../../../lib/overdeck/infra.js';
 import { claimForeignMessage, getForeignMessage, insertForeignMessage } from '../../../../lib/overdeck/foreign-message-records.js';
@@ -41,7 +41,7 @@ const makeGate = (): ApprovalGate => {
   let ids = 0;
   const prefix = Math.random().toString(36).slice(2, 6);
   return makeApprovalGate({
-    now: Date.now, newId: () => `m-${prefix}-${++ids}`, describeTarget: (target) => target as never, othersCanWrite: async () => true, log: (line) => { lines.push(line); },
+    now: Date.now, newId: () => `m-${prefix}-${++ids}`, describeTarget: (target) => target as never, othersCanWrite: () => true, log: (line) => { lines.push(line); },
   });
 };
 

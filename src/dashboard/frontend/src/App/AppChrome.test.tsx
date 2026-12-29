@@ -16,6 +16,7 @@ vi.mock('./topbar/AgentsMenu', () => ({ AgentsMenu: marker('mock-agents-menu') }
 vi.mock('../hooks/useOverdeckBusy', () => ({ useOverdeckBusy: () => false }));
 vi.mock('./topbar/Breadcrumb', () => ({ Breadcrumb: marker('mock-crumb') }));
 vi.mock('../components/flywheel/NeedsYouIndicator', () => ({ NeedsYouIndicator: marker('mock-needs-you') }));
+vi.mock('../components/toApprove/ToApproveIndicator', () => ({ ToApproveIndicator: marker('mock-to-approve') }));
 vi.mock('./topbar/ResumeOfferButton', () => ({ ResumeOfferButton: marker('mock-resume-offer') }));
 vi.mock('../components/DeaconPauseToggle', () => ({
   DeaconFrozenChip: marker('mock-deacon-chip'),
@@ -134,7 +135,7 @@ describe('AppChrome top bar (PAN-5292)', () => {
 
   it('places the agents menu, Needs you, Resume, the health dot and the theme toggle in that order', () => {
     renderChrome();
-    const order = domOrder('mock-agents-menu', 'mock-needs-you', 'mock-resume-offer', 'mock-health-dot', 'topbar-theme');
+    const order = domOrder('mock-agents-menu', 'mock-needs-you', 'mock-to-approve', 'mock-resume-offer', 'mock-health-dot', 'topbar-theme');
     expect(order.every((index) => index >= 0)).toBe(true);
     expect([...order].sort((a, b) => a - b)).toEqual(order);
   });

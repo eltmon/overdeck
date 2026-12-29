@@ -9,7 +9,12 @@ import { Effect, Layer, Option } from 'effect';
 import { HttpRouter, HttpServerRequest } from 'effect/unstable/http';
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 
-vi.mock('../../services/approval-gate-facts.js', () => ({ describeTarget: (target: object) => target, othersCanWrite: async () => false }));
+const channel = vi.hoisted(() => ({ ofRequest: vi.fn((): unknown => null) }));
+vi.mock('../../channel-peer.js', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../../channel-peer.js')>()),
+  channelOfRequest: channel.ofRequest,
+}));
+vi.mock('../../services/approval-gate-facts.js', () => ({ NOT_WAITING_YET: new Set(['linear']), describeTarget: (target: object) => target, othersCanWrite: () => false }));
 
 const oldHome = process.env.OVERDECK_HOME;
 const home = mkdtempSync(join(tmpdir(), 'pan-7881-routes-'));
@@ -17,7 +22,7 @@ process.env.OVERDECK_HOME = home;
 
 const { ensureInternalToken, INTERNAL_TOKEN_HEADER } = await import('../../../../lib/internal-token.js');
 const internalToken = ensureInternalToken();
-const { _settleAccessTokenWritesForTests, createAccessToken } = await import('../../../../lib/access-tokens.js');
+const { _settleAccessTokenWritesForTests, createAccessToken, PHONE_TOKEN_SCOPES } = await import('../../../../lib/access-tokens.js');
 const { AGENT_TOKEN_SCOPES } = await import('../../../../lib/mcp/agent-token.js');
 const { closeOverdeckDatabase } = await import('../../../../lib/overdeck/infra.js');
 const { remoteRequestGateLayer } = await import('../../remote-request-gate.js');
@@ -30,7 +35,7 @@ const { makeToApproveRouteLayer } = await import('../to-approve.js');
 
 const run = vi.fn(async () => ({ ok: true as const }));
 let ids = 0;
-const gate = makeApprovalGate({ now: Date.now, newId: () => `m-${++ids}`, describeTarget: (target) => target as never, othersCanWrite: async () => false, log: () => {} });
+const gate = makeApprovalGate({ now: Date.now, newId: () => `m-${++ids}`, describeTarget: (target) => target as never, othersCanWrite: () => false, log: () => {} });
 gate.register({
   name: 'slack',
   tell: async () => {},
@@ -106,6 +111,27 @@ describe('the routes of "To approve"', () => {
     expect((await send('POST', `/api/to-approve/${id}/approve`, device, { revision: 1 })).status).toBe(409);
     expect((await send('POST', `/api/to-approve/${await waiting()}/decline`, device, { revision: 1, reason: 'no' })).status).toBe(200);
     expect((await send('POST', '/api/to-approve/notice-seen', device, {})).status).toBe(200);
+  });
+
+  it('let the phone app read, edit, approve and decline through its encrypted channel, with its own sign-in only', async () => {
+    const phoneKey = 'a1'.repeat(32);
+    const { token } = await createAccessToken({ name: 'phone:pixel', kind: 'phone', scopes: [...PHONE_TOKEN_SCOPES], phoneKey, clientId: '44444444-4444-4444-8444-444444444444' });
+    // The app sends no Origin, no cookie and no CSRF token.
+    const phone = { authorization: `Bearer ${token}` };
+    const id = await waiting();
+    try {
+      channel.ofRequest.mockReturnValue({ mode: 'link', remoteKeyHex: phoneKey, pairingId: null });
+      const list = await send('GET', '/api/to-approve', phone);
+      expect((list.json['entries'] as { id: string; text: string }[]).find((entry) => entry.id === id)?.text).toBe('a secret plan');
+      expect((await send('POST', `/api/to-approve/${id}/approve`, phone, { revision: 1, text: 'the edited plan' })).status).toBe(200);
+      expect(run).toHaveBeenCalledWith(expect.anything(), expect.objectContaining({ text: 'the edited plan' }), expect.anything());
+      expect((await send('POST', `/api/to-approve/${await waiting()}/decline`, phone, { revision: 1 })).status).toBe(200);
+      // The same token from another key.
+      channel.ofRequest.mockReturnValue({ mode: 'link', remoteKeyHex: 'b2'.repeat(32), pairingId: null });
+      expect((await send('GET', '/api/to-approve', phone)).status).toBe(401);
+    } finally {
+      channel.ofRequest.mockReturnValue(null);
+    }
   });
 
   it('need the scope approve, for the read too', () => {

@@ -3,18 +3,17 @@
  * answer, and whether anybody but the owner can write at all. Read again for every list, from this
  * process and its files only: never over the network.
  */
-import type { MessageTarget, ToApproveTarget } from '@overdeck/contracts';
+import type { DelegationProvider, MessageTarget, ToApproveTarget } from '@overdeck/contracts';
 
 import { getAgentState } from '../../../lib/agents/agent-state-read.js';
 import { normalizeAgentId } from '../../../lib/agents/identity.js';
-import { loadConfigNoMigration, loadConfigSync } from '../../../lib/config-yaml.js';
+import { loadConfigSync } from '../../../lib/config-yaml.js';
 import { resolveModel } from '../../../lib/config-yaml/roles.js';
 import { getConversationByName } from '../../../lib/overdeck/conversations.js';
 import { usageProviderOf } from '../../../lib/plan-usage/provider-order.js';
 import { getProjectSync } from '../../../lib/projects.js';
 import { getProviderForModel } from '../../../lib/providers.js';
 import { getDefaultConversationModelApi } from '../../../lib/settings-api.js';
-import { listTriggers } from '../../../lib/triggers/store.js';
 import { cachedIssueTitle } from './cached-issue-title.js';
 import { currentIntegrationInstalls } from './integration-installs.js';
 import { getSharedIssueService } from './issue-service-singleton.js';
@@ -72,16 +71,13 @@ export function describeTarget(target: MessageTarget): ToApproveTarget {
 }
 
 /**
- * Somebody else is on a list of a connected service. `ownerIdOf` is the owner's id in a tracker when
- * it is known; without it, a list of one is taken to be the owner's own.
+ * PAN-7892: what other people write in these services still runs at once. GitHub, Jira and Rally do not ask
+ * the gate at all yet; Linear does, and it lets everything through.
  */
-export async function othersCanWrite(ownerIdOf: (service: 'jira' | 'rally') => string | null): Promise<boolean> {
-  if ((currentIntegrationInstalls()?.peek() ?? []).some(({ installer, allowlist }) => allowlist.some(({ id }) => id !== installer.id))) return true;
-  const others = (service: 'jira' | 'rally', ids: readonly string[]): boolean => {
-    const owner = ownerIdOf(service);
-    return owner === null ? ids.length > 1 : ids.some((id) => id !== owner);
-  };
-  const { rally } = (await loadConfigNoMigration()).config.integrations;
-  if (rally.delegation && others('rally', rally.allowedUsers)) return true;
-  return (await listTriggers()).some(({ target }) => target.kind === 'jira' && others('jira', target.allowedActors.map(({ id }) => id)));
+export const NOT_WAITING_YET: ReadonlySet<DelegationProvider> = new Set(['linear', 'github', 'jira', 'rally']);
+
+/** Somebody else is on the list of a connected service whose messages wait. */
+export function othersCanWrite(): boolean {
+  return (currentIntegrationInstalls()?.peek() ?? [])
+    .some(({ provider, installer, allowlist }) => !NOT_WAITING_YET.has(provider) && allowlist.some(({ id }) => id !== installer.id));
 }
