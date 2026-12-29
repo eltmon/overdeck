@@ -8,17 +8,10 @@ import { tmpdir } from 'os';
  *
  * These tests simulate the full workflow:
  * 1. Create workspace for issue
- * 2. Spawn agent in tmux
- * 3. Agent works on issue
- * 4. Agent completes, work awaits approval
- * 5. User approves and merges
+ * 2. Agent works on issue
+ * 3. Agent completes, work awaits approval
+ * 4. User approves and merges
  */
-
-// Mock tmux commands
-vi.mock('execa', () => ({
-  execa: vi.fn().mockResolvedValue({ stdout: '', exitCode: 0 }),
-  execaSync: vi.fn().mockReturnValue({ stdout: '', exitCode: 0 }),
-}));
 
 // Mock Linear API
 vi.mock('@linear/sdk', () => ({
@@ -118,64 +111,6 @@ feature/test-42-test-feature
     });
   });
 
-  describe('Agent Spawning', () => {
-    it('should spawn tmux session for agent', async () => {
-      const { execa } = await import('execa');
-      const mockExeca = vi.mocked(execa);
-
-      // Simulate tmux new-session
-      mockExeca.mockResolvedValueOnce({
-        stdout: '',
-        exitCode: 0,
-      } as any);
-
-      const result = await execa('tmux', ['new-session', '-d', '-s', 'agent-TEST-42']);
-      expect(result.exitCode).toBe(0);
-    });
-
-    it('should send initial prompt to agent', async () => {
-      const { execa } = await import('execa');
-      const mockExeca = vi.mocked(execa);
-
-      mockExeca.mockResolvedValueOnce({
-        stdout: '',
-        exitCode: 0,
-      } as any);
-
-      const prompt = 'Work on TEST-42: Test Feature Implementation';
-      const result = await execa('tmux', ['send-keys', '-t', 'agent-TEST-42', prompt, 'Enter']);
-      expect(result.exitCode).toBe(0);
-    });
-  });
-
-  describe('Work Status', () => {
-    it('should list running agent sessions', async () => {
-      const { execa } = await import('execa');
-      const mockExeca = vi.mocked(execa);
-
-      mockExeca.mockResolvedValueOnce({
-        stdout: 'agent-TEST-42: 1 windows (created Mon Jan 20 10:00:00 2025)',
-        exitCode: 0,
-      } as any);
-
-      const result = await execa('tmux', ['list-sessions']);
-      expect(result.stdout).toContain('agent-TEST-42');
-    });
-
-    it('should capture agent output', async () => {
-      const { execa } = await import('execa');
-      const mockExeca = vi.mocked(execa);
-
-      mockExeca.mockResolvedValueOnce({
-        stdout: 'Working on implementing feature...\nCreating test file...',
-        exitCode: 0,
-      } as any);
-
-      const result = await execa('tmux', ['capture-pane', '-t', 'agent-TEST-42', '-p']);
-      expect(result.stdout).toContain('Working on');
-    });
-  });
-
   describe('Work Completion', () => {
     it('should update issue status when complete', async () => {
       const { LinearClient } = await import('@linear/sdk');
@@ -186,19 +121,6 @@ feature/test-42-test-feature
       });
 
       expect(result.success).toBe(true);
-    });
-
-    it('should kill tmux session after completion', async () => {
-      const { execa } = await import('execa');
-      const mockExeca = vi.mocked(execa);
-
-      mockExeca.mockResolvedValueOnce({
-        stdout: '',
-        exitCode: 0,
-      } as any);
-
-      const result = await execa('tmux', ['kill-session', '-t', 'agent-TEST-42']);
-      expect(result.exitCode).toBe(0);
     });
   });
 
@@ -223,20 +145,6 @@ Agent crashed while running tests
       const content = readFileSync(join(testWorkspace, '.planning', 'STATE.md'), 'utf8');
       expect(content).toContain('[x] Implement feature');
       expect(content).toContain('crashed');
-    });
-
-    it('should allow resuming after crash', async () => {
-      const { execa } = await import('execa');
-      const mockExeca = vi.mocked(execa);
-
-      // Mock creating/resuming a session
-      mockExeca.mockResolvedValueOnce({
-        stdout: '',
-        exitCode: 0,
-      } as any);
-
-      const result = await execa('tmux', ['new-session', '-d', '-s', 'agent-TEST-42']);
-      expect(result.exitCode).toBe(0);
     });
   });
 });

@@ -39,6 +39,12 @@ Traps:
 
 `integrations/openclaw` has its own npm lock file. Put the exact version into `overrides` of its `package.json`, run `npm install --package-lock-only --before=<today - 7 days>`, take the override out, and run it again.
 
+## Take a package out
+
+1. Search all files of ours for the package name: imports, `vi.mock` calls, build configuration such as `deps.neverBundle`, and docs. A package that only came with it can be imported too.
+2. Take the entry out of each `package.json` that names it, then run `bun install --lockfile-only --minimum-release-age=604800` and `bun install --force --frozen-lockfile`.
+3. No `name@version` in `bun.lock` may be new. Many `+` lines in the diff are normal: Bun moves another copy to the top level when the old one goes.
+
 ## Take a group back
 
 Tried on 2026-12-28 for services, tools and page of [the updates of December 2026](#minor-and-patch-updates-december-2026). Tools and page came back with a plain `git revert`, and every version was as before. Services had a conflict in `bun.lock`; steps 2 and 3 solved it.
@@ -77,7 +83,7 @@ Sorted by what matters: first what ships and gets foreign input, last what only 
 | `parse5` | 8.0.1 → 8.1.1 | server (wiki artifacts), page | yes, HTML files | raised |
 | `hast-util-raw` | 9.1.0 → 9.2.2 | page (Markdown previews) | yes, Markdown with HTML | raised; takes the old `parse5` 7.3.0 away |
 | `dompurify` | 3.4.16 → 3.5.2 | page | yes, documents and diagrams | raised; a `null` result shows an empty document |
-| `cross-spawn` | 7.0.6 → 7.1.2 | CLI and server, through `execa` | arguments, on Windows | raised |
+| `cross-spawn` | 7.0.6 → 7.1.2 | CLI and server, through the MCP SDK, until PAN-7811 also through `execa` | arguments, on Windows | raised |
 | `sharp` | 0.35.4 → 0.35.5 | CLI, through `@huggingface/transformers` | no: we only embed text | raised, with its native `libvips` |
 | `react-router`, `react-router-dom` | 7.18.4 → 7.18.8 | page, phone app | no: both flaws are in the server part | raised |
 | `es-toolkit` | 1.52.0 → 1.53.2 | page, through Mermaid | no: Mermaid does not call `template` | raised |
@@ -148,3 +154,16 @@ Seven groups, one commit each (PAN-7805). Every version was at least 7 days old 
 - `node-forge` 1.4.4: 1.5.0 repairs two findings and is 7 days old on 2027-01-03 (PAN-7857).
 - Every version that came out after 2026-12-21, such as Vite 8.4.6, `chart.js` 4.6.4, `react-resizable-panels` 4.28.2 or `sodium-native` 5.3.0: too young.
 - What is still in `bun outdated --filter "*"` after that is a jump. PAN-7806 decides those.
+
+## Taken out, December 2026
+
+No file of ours imported these packages (PAN-7811). 46 packages that only they needed went with them.
+
+| Package | Declared in | Why it went |
+| --- | --- | --- |
+| `conf` | `package.json`, `apps/desktop/package.json` | nothing imported it |
+| `execa` | `package.json` | only test mocks named it; we run processes with `node:child_process` |
+| `react-chartjs-2` | `src/dashboard/frontend/package.json` | the charts use `chart.js` directly |
+| `ssh2` | `src/dashboard/server/package.json` (optional), `deps.neverBundle` of the server build | nothing imported it |
+| `autoevals` | `package.json` (development) | no eval used it |
+

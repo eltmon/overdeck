@@ -2,7 +2,7 @@
  * Global test setup for Overdeck tests
  */
 
-import { vi, beforeEach, afterEach } from 'vitest';
+import { beforeEach, afterEach } from 'vitest';
 import { rmSync, mkdirSync, existsSync } from 'fs';
 import { join } from 'path';
 
@@ -77,13 +77,3 @@ afterEach(() => {
 // Uncomment if needed:
 // vi.spyOn(console, 'log').mockImplementation(() => {});
 // vi.spyOn(console, 'error').mockImplementation(() => {});
-
-// Global mock for execa to avoid actual shell commands
-vi.mock('execa', async (importOriginal) => {
-  const actual = await importOriginal() as any;
-  return {
-    ...actual,
-    execa: vi.fn().mockResolvedValue({ stdout: '', stderr: '', exitCode: 0 }),
-    execaSync: vi.fn().mockReturnValue({ stdout: '', stderr: '', exitCode: 0 }),
-  };
-});

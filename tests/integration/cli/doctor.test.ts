@@ -18,10 +18,6 @@ import {
 } from '../../helpers/overdeck-test-db.js';
 
 // Mock dependencies
-vi.mock('execa', () => ({
-  execa: vi.fn().mockResolvedValue({ stdout: '', exitCode: 0 }),
-}));
-
 vi.mock('../../../src/lib/agent-directory-cleanup.js', () => ({
   cleanupClosedIssueAgentDirectories: mocks.cleanupClosedIssueAgentDirectories,
 }));
@@ -143,47 +139,6 @@ describe('doctor command', () => {
   });
 
   describe('dependency checks', () => {
-    it('should check for tmux availability', async () => {
-      const { execa } = await import('execa');
-
-      // Mock successful tmux check
-      vi.mocked(execa).mockResolvedValueOnce({
-        stdout: 'tmux 3.3a',
-        stderr: '',
-        exitCode: 0,
-      } as any);
-
-      // Simulate the check
-      const result = await execa('tmux', ['-V']);
-      expect(result.exitCode).toBe(0);
-    });
-
-    it('should check for git availability', async () => {
-      const { execa } = await import('execa');
-
-      vi.mocked(execa).mockResolvedValueOnce({
-        stdout: 'git version 2.40.0',
-        stderr: '',
-        exitCode: 0,
-      } as any);
-
-      const result = await execa('git', ['--version']);
-      expect(result.exitCode).toBe(0);
-    });
-
-    it('should check for docker availability', async () => {
-      const { execa } = await import('execa');
-
-      vi.mocked(execa).mockResolvedValueOnce({
-        stdout: 'Docker version 24.0.0',
-        stderr: '',
-        exitCode: 0,
-      } as any);
-
-      const result = await execa('docker', ['--version']);
-      expect(result.exitCode).toBe(0);
-    });
-
     it('probes the configured Kimi ACP executable', async () => {
       const { checkKimi } = await import('../../../src/cli/commands/doctor.js');
       const probe = vi.fn(async (command: string) => `${command} 0.27.0`);

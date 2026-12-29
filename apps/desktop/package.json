@@ -42,7 +42,6 @@
     "postinstall": "electron-rebuild -f -w node-pty 2>/dev/null; exit 0"
   },
   "dependencies": {
-    "conf": "^13.1.0",
     "electron-updater": "^6.8.11"
   },
   "devDependencies": {
