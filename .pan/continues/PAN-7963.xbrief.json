@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-7963",
   "created": "2026-12-29T15:04:43.712Z",
-  "updated": "2026-12-29T15:04:43.712Z",
+  "updated": "2026-12-29T15:19:26.518Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -10,9 +10,18 @@
   "sessionHistory": [],
   "items": {
     "measure-current": {
-      "status": "in_progress",
+      "status": "completed",
       "claimedBy": "agent-pan-7963",
-      "claimedAt": "2026-12-29T15:04:43.712Z"
+      "claimedAt": "2026-12-29T15:04:43.712Z",
+      "doneAt": "2026-12-29T15:19:26.517Z"
+    },
+    "measure-current.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-29T15:19:26.517Z"
+    },
+    "measure-current.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-29T15:19:26.517Z"
     }
   }
 }
