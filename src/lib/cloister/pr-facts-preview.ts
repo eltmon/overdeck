@@ -14,6 +14,7 @@
  * merged, closed or missing.
  */
 import { gitHubLocalState, type LocalPullRequest } from '../github-state/local-state.js';
+import { knowsBranch, openOrOwn } from '../github-state/own-part.js';
 import { saidApproved, verdictStands } from '../github-state/pr-events.js';
 import type { KeptAnswers } from '../kept-answers.js';
 import { gitLabReposInOrder, resolveProjectReposForIssue } from '../project-repos.js';
@@ -35,7 +36,7 @@ export type LocatedPr =
   | { kind: 'found'; repository: string; pr: LocalPullRequest }
   /** Not open, and not among the lately merged: it may have merged long ago, or never have existed. `closed`: one that closed lately. */
   | { kind: 'not-listed'; repository: string; closed?: LocalPullRequest }
-  /** Nobody asked GitHub yet. A pulse has been asked for. */
+  /** Nobody asked GitHub yet, or more than 1000 are open and not for its branch (PAN-7902). A pulse has been asked for. */
   | { kind: 'unknown'; repository: string };
 
 const merged = (pr: LocalPullRequest): boolean => pr.state === 'merged';
@@ -56,14 +57,16 @@ export function locateIssuePr(issueId: string, preferBranch?: string): LocatedPr
     void local.refresh({ repository });
     return { kind: 'unknown', repository };
   };
-  const open = local.openPullRequests(repository);
+  const open = openOrOwn(local, repository);
   const finished = local.finishedPullRequests(repository);
   if (!open) return unknown();
+  /** Whether one that is not listed is not open. */
+  const isComplete = finished !== null && knowsBranch(local, repository, reviewBranchFor(issueId));
   const adopted = adoptedHomePullRequest(issueId);
   if (adopted !== null) {
     const pr = [...open.value, ...finished?.value ?? []].find((row) => row.key.number === adopted);
     if (pr) return { kind: 'found', repository, pr };
-    return finished ? { kind: 'not-listed', repository } : unknown();
+    return isComplete ? { kind: 'not-listed', repository } : unknown();
   }
   const id = issueId.toLowerCase();
   const branches = [...new Set([...(preferBranch ? [preferBranch] : []), reviewBranchFor(issueId), `feature/${id}`, `strike/${id}`])];
@@ -76,6 +79,7 @@ export function locateIssuePr(issueId: string, preferBranch?: string): LocatedPr
   const ended = branches.flatMap((branch) => on(finished.value, branch));
   const pr = newest(ended.filter(merged), (row) => row.mergedAt);
   if (pr) return { kind: 'found', repository, pr };
+  if (!isComplete) return unknown();
   const closed = newest(ended, (row) => row.updatedAt);
   return { kind: 'not-listed', repository, ...(closed ? { closed } : {}) };
 }
@@ -249,7 +253,8 @@ async function sendWanted(): Promise<void> {
   wanted.clear();
   next = null;
   for (const repository of new Set([...asked.values()].map((entry) => entry.repository))) {
-    for (const pr of gitHubLocalState()?.openPullRequests(repository)?.value ?? []) {
+    const local = gitHubLocalState();
+    for (const pr of (local && openOrOwn(local, repository))?.value ?? []) {
       const id = idOf(repository, pr.key.number);
       if (asked.size >= PULL_REQUESTS_PER_QUERY || pr.fromFork || !pr.checksRead || asked.has(id) || underWay.has(`${id} ${pullRequestMark(pr)}`)) continue;
       if (needsRead(repository, pr)) asked.set(id, { repository, pr });
@@ -381,7 +386,7 @@ export async function previewMemberReadyFacts(issueId: string, url: string): Pro
   return withStandingApproval(await lookedFacts(issueId, repository, pr), (facts) => readForgeApprovalAtHead(facts, lookedReviews, lookLogins));
 }
 
-/** Whether the issue has an open PR. The list of open ones is complete, so one that is not in it is not open. Null: not known. */
+/** Whether the issue has an open PR. One that `locateIssuePr` does not list is not open. Null: not known. */
 export async function hasOpenPullRequest(issueId: string): Promise<boolean | null> {
   const located = locateIssuePr(issueId);
   if (located) return located.kind === 'unknown' ? null : located.kind === 'found' && located.pr.state === 'open';

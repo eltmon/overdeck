@@ -28,6 +28,7 @@ import { getForgeAdapter } from '../forge.js';
 import { resolveTrustedWorkspaceRepoRoots, type TrustedWorkspaceRepoRoot } from '../git/trusted-git-env.js';
 import { decisionRead } from '../github-state/decision-read.js';
 import { gitHubLocalState } from '../github-state/local-state.js';
+import { openOrOwn } from '../github-state/own-part.js';
 import { gitHubRepoForListing } from '../overdeck/github-listing-repos.js';
 import { linkCreatedPullRequestToIssueConversations } from '../overdeck/conversation-pull-requests.js';
 import { resolveProjectReposForIssue } from '../project-repos.js';
@@ -86,7 +87,7 @@ async function mayHaveReadyPullRequest(root: TrustedWorkspaceRepoRoot): Promise<
   if (!local) return true;
   const repository = await gitHubRepoForListing(root.dir).catch(() => null);
   if (!repository) return true;
-  const open = local.openPullRequests(repository);
+  const open = openOrOwn(local, repository);
   if (!open) {
     void local.refresh({ repository });
     return false; // Not known yet: the next tick looks again.

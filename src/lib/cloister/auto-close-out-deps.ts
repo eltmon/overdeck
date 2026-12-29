@@ -16,6 +16,7 @@ import { getIssuePause } from '../agents/agent-state.js';
 import { withGitHubCaller } from '../github-quota/caller-context.js';
 import { isRepositoryDeferred } from '../github-state/deferred.js';
 import { gitHubLocalState, type GitHubLocalState, type LocalPullRequest } from '../github-state/local-state.js';
+import { openOrOwn } from '../github-state/own-part.js';
 import { branchNamesIssue } from '../issue-pr-reference.js';
 import { KeptAnswers } from '../kept-answers.js';
 import type { CloseOutFacts } from '../lifecycle/close-out-facts.js';
@@ -84,7 +85,7 @@ const textOf = (pr: LocalPullRequest): string => `#${pr.key.number} ${pr.state} 
 
 /** Null while GitHub did not say, and then it is asked. */
 function knownPullRequests(local: GitHubLocalState, repository: string): LocalPullRequest[] | null {
-  const open = local.openPullRequests(repository);
+  const open = openOrOwn(local, repository);
   const finished = local.finishedPullRequests(repository);
   if (open && finished) return [...open.value, ...finished.value];
   void local.refresh({ repository });

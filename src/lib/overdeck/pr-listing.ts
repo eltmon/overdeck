@@ -335,10 +335,13 @@ function combineListings(open: SettledListing, closed: SettledListing): readonly
   return [...byNumber.values()].sort((a, b) => (b.number ?? 0) - (a.number ?? 0));
 }
 
-/** The repo's open PRs, or null when the read failed. Never reads the closed listing. */
+/**
+ * The repo's open PRs, or null when the read failed. Never reads the closed listing. Its readers take it for complete,
+ * and the merge train ends a batch when a member is missing, so it is null too while only the own ones are known (PAN-7902).
+ */
 export async function readOpenRepoPullRequests(projectPath: string): Promise<readonly GhPrRow[] | null> {
   const local = await readLocalListing(projectPath);
-  if (local !== undefined) return local?.open ?? null;
+  if (local !== undefined) return local && !local.ownBranches ? local.open : null;
   const open = await cachedOpenPullRequests(projectPath, () => loadOpenPullRequests(projectPath));
   return open?.rows ?? null;
 }
@@ -385,8 +388,14 @@ export function invalidateOpenRepoPullRequests(projectPath: string): void {
 
 const partialListings = new WeakSet<readonly GhPrRow[]>();
 
-/** PAN-7425: older finished pull requests are still missing from this listing: "not in it" is not "has none". */
-export const isPartialListing = (rows: readonly GhPrRow[]): boolean => partialListings.has(rows);
+/** PAN-7902: listings with only the own open pull requests, and the branches that were asked for, in lower case. */
+const ownListings = new WeakMap<readonly GhPrRow[], ReadonlySet<string>>();
+
+/** An open pull request on this branch may be missing, because more than 1000 are open and nobody asked for the branch (PAN-7902). */
+export const mayMissOpen = (rows: readonly GhPrRow[], branch: string): boolean => ownListings.get(rows)?.has(branch.toLowerCase()) === false;
+
+/** "Not in it" is not "has none": older finished pull requests are still missing from this listing (PAN-7425), or `mayMissOpen`. */
+export const isPartialListing = (rows: readonly GhPrRow[], branch: string): boolean => partialListings.has(rows) || mayMissOpen(rows, branch);
 
 /** Open and finished rows from the local GitHub state; undefined when this process holds none, null when either is unknown. */
 async function readLocalRows(projectPath: string, display: boolean): Promise<readonly GhPrRow[] | null | undefined> {
@@ -395,6 +404,7 @@ async function readLocalRows(projectPath: string, display: boolean): Promise<rea
   if (!local.finished) return null;
   const rows = [...local.open, ...local.finished].sort((a, b) => (b.number ?? 0) - (a.number ?? 0));
   if (local.partial) partialListings.add(rows);
+  if (local.ownBranches) ownListings.set(rows, new Set(local.ownBranches.map((branch) => branch.toLowerCase())));
   return rows;
 }
 
@@ -408,7 +418,9 @@ async function readLocalRows(projectPath: string, display: boolean): Promise<rea
 export async function readRepoPullRequests(projectPath: string): Promise<readonly GhPrRow[] | null> {
   const local = await readLocalRows(projectPath, false);
   if (local !== undefined) {
-    if (local) lastRepoPullRequests.set(projectPath, { rows: local, settledAt: Date.now() });
+    // The peeks take the kept one for complete.
+    if (local && ownListings.has(local)) lastRepoPullRequests.delete(projectPath);
+    else if (local) lastRepoPullRequests.set(projectPath, { rows: local, settledAt: Date.now() });
     return local;
   }
   return readRepoPullRequestsFromForge(projectPath);
