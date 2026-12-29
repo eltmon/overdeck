@@ -56,3 +56,24 @@ At 02:37:46 Google's own list of the app's spaces still held "test", one direct 
 ## The question for the switch
 
 `q-fda46372`, sent at 02:54 on 2026-12-29 in place of `q-700c1d7b` (02:37), because the second sign-in had shown that others can connect. With [all facts](https://github.com/eltmon/overdeck/issues/7721#issuecomment-8171932106): Google Chat on at overdeck.ai for machine G in the space "test" only (D-17 of the plan).
+
+The operator's answer, at about 02:55: "Yes, for the test only".
+
+## The list, done
+
+Way A, the free try with the operator's personal account (D-15). The pages are in section 2a of the runbook.
+
+| Step | Done | Seen by |
+| --- | --- | --- |
+| Project without an organization or a billing account, service account without a role, one key | yes | the key works for the app |
+| Chat API off: `probe-off`; then the three services on | yes, 00:59 | recorder |
+| Chat settings: add-on format, one HTTP address, spaces on, error logs off | yes | first event 01:17:08 |
+| Sign-in "External", status "Testing", 0 test users; a web client with two redirect addresses | yes | the Flywheel read the page |
+| New space "test", the app added, the messages of round A | yes, 01:17 to 02:08 | recorder |
+| A second personal account in the space, round B | yes, 02:04 to 02:06 | recorder |
+| Both sign-ins | yes, 02:49 and 02:53:25 | recorder |
+| The app removed from "test" | yes, 02:54:54 | recorder |
+
+Part B of the list, the paid trial, was not chosen, so there is no trial to end and no mail setting was touched: `dig +short MX overdeck.ai` at 02:55 returns only `10 mail.protonmail.ch.` and `20 mailsec.protonmail.ch.`
+
+The price ($0 for 14 days, then $16.80 per user and month), the end of a trial (about January 12, 2027) and the sentence that switching on is a question of its own stand in the [list](https://github.com/eltmon/overdeck/issues/7721#issuecomment-8169083957). **Deviation from the plan:** a yes to that list did not switch the app on. That was asked separately (`q-fda46372`).
