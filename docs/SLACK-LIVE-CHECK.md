@@ -21,7 +21,7 @@ A second dashboard on the same host, built from the branch under test: home `~/.
 
 - **Hide `~/.overdeck.env`.** Several readers open that file by its path, whatever `OVERDECK_HOME` says, so the test machine would list the host's real Linear and GitHub issues. The wrapper `~/.odk-slack/run` starts everything in `bwrap` with an empty file over it, and passes the GitHub sign-in as `GITHUB_TOKEN`.
 - **Set `OVERDECK_ANYWHERE_SUPERVISOR=1`.** Without it a second dashboard never joins the overdeck.ai directory.
-- **Start the server from the test project's directory** with a clean environment (`env -i`), and restart it after `pan account login`.
+- **Start the server from the test project's directory** with a clean environment (`env -i`), and restart it after `pan account login`. Keep `XDG_RUNTIME_DIR` and `DBUS_SESSION_BUS_ADDRESS`: without them `systemd-run` fails and every agent start answers "did not start".
 - **`config.yaml`** is the main one without `tracker_keys` and `integrations`, with `traefik.enabled: false`. `projects.yaml` holds only the test project.
 - **Use `run pan issues --tracker github`.** Without `--tracker` the command asks Linear and finds nothing.
 - **The account needs a free machine slot.** The free plan has three. A sign-in code lives 15 minutes, so start the sign-in only when somebody is there to approve it.
@@ -31,3 +31,40 @@ The test project is the private repository `eltmon/overdeck-slack-check` (key `s
 ## People and channels
 
 The app lives in the free Slack workspace `Overdeck`. The channel `slk-main` gets the test project as its default; `slk-open` gets none. The installer writes most messages. AC-5 needs a second real member who is not on the allowlist: the installer is always allowed, so their own message can never count as a stranger's.
+
+## The checks
+
+Run `npx wrangler tail overdeck-connect --format json` into a file outside the repository the whole time. It holds install codes and headers, so never commit it, and delete it after the last scan. Put one random marker word into every message; the last scan looks for it. Invite Overdeck to both channels first, and set the test project as the default of `slk-main`.
+
+| Check | Do | Expect | Run of 2026-12-29 |
+| --- | --- | --- | --- |
+| Install | **Install Slack** on the test machine; finish in the same browser within 15 minutes | `pan integrations list` shows the workspace as `active` on this machine | passed |
+| AC-1 | `@Overdeck fix SLK-1` in `slk-main`; later merge the pull request | "Starting on …" within 3 s, the pull request line, the merged line | first post after 0.6 s, pull request line after 142 s; see the evidence for the merged line |
+| Question | `pan tell agent-slk-1` to run `pan ask` with two options | A direct message with two buttons; the click reaches the agent; one line in the thread, without the question | passed |
+| AC-2 | A question in `slk-main`, then one in `slk-open` | The answer in the thread; in `slk-open` first "Which project is this about?" | passed |
+| AC-3 | Ask a question in `slk-main` that takes a while. While it runs, `pan tell` its conversation to run the command in `ask.md` | A direct message with **Allow** and **Deny** and exactly the command; **Allow** runs it | failed: [PAN-7875](https://github.com/eltmon/overdeck/issues/7875), [PAN-7876](https://github.com/eltmon/overdeck/issues/7876) |
+| AC-4 | Stop the test server, mention SLK-2, start the server | "Queued: … is offline.", then one start | passed |
+| AC-5 | A second person mentions Overdeck and writes it a direct message | Only that person sees the refusal; nothing starts | see the evidence |
+| AC-6 | `health`, then `replay` with the time of the AC-1 mention; end the tail; `scan --marker <word>` over the tail, `server.log` and the evidence | 401 for bad and stale signatures; `duplicate` and no new post; the scan exits 0 | see the evidence |
+
+What is easy to get wrong:
+
+- **A Slack message cannot order a command.** The conversation gets the text marked as data, so "run this command" is refused. That is why AC-3 sends the command from the test machine. It has to arrive while the Slack question is open: the relay does not watch a conversation whose question is answered.
+- **Agents may not merge**, also not in the test repository. The operator merges the pull request of AC-1.
+- **The merged line is not immediate.** It follows the dashboard's own state, which reads GitHub from time to time.
+- **Slack moves the cursor while it draws a mention.** A script that types a message must compare the text box with the wanted text before it sends.
+- **`replay` with an unknown `--user` and a new time** is a stranger's test without a second person. It proves that nothing starts, not what the person sees.
+- **Do the two last facts at the end.** Switching off the Messages tab and removing the app both break the other checks.
+
+## Facts
+
+`.pan/uat/pan-6604/facts.md` has the answers and how each was seen. A mention inside a thread arrives as two events, and the Worker drops the second. A click carries `message.thread_ts`. A `<` in a command is shown literally.
+
+## Findings
+
+| Issue | What |
+| --- | --- |
+| [PAN-7872](https://github.com/eltmon/overdeck/issues/7872) | overdeck.ai answered 502 during the install; opening the link again helped |
+| [PAN-7875](https://github.com/eltmon/overdeck/issues/7875) | Permission prompts of issue agents are not recognised |
+| [PAN-7876](https://github.com/eltmon/overdeck/issues/7876) | The permission message shows leftover screen text |
+| [PAN-7877](https://github.com/eltmon/overdeck/issues/7877) | "Your message did not arrive." after a start that worked |
