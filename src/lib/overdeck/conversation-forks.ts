@@ -5,7 +5,6 @@ import { readFile, stat } from 'node:fs/promises';
 import { HttpServerResponse } from 'effect/unstable/http';
 
 import { startFailureMessage } from '../deploy/deployment-coherence.js';
-import { hostGitEnv } from '../git/folder-git.js';
 import { jsonResponse } from '../../dashboard/server/http-helpers.js';
 import { loadConfigSync } from '../config-yaml.js';
 import { parseIssueId } from '../issue-id.js';
@@ -14,11 +13,6 @@ import { resolveProjectKeyForCwdAsync } from '../projects.js';
 import { findPrimaryCheckout, primaryCheckoutLabel } from '../projects/primary-checkout.js';
 import { cwdRefusal } from './cwd-containment.js';
 import { isValidConversationEffort, resolveConversationEffort } from './conversation-effort.js';
-import { issueIdFromBranch } from '../webhook-handlers.js';
-import { execFile } from 'node:child_process';
-import { promisify } from 'node:util';
-
-const execFileAsync = promisify(execFile);
 
 import {
   createConversation,
@@ -37,7 +31,6 @@ import {
 } from './conversations.js';
 import {
   extractModelFromSessionFile,
-  isInsideGitWorkTree,
   resolveAllowedHarness,
   resolveRegisteredProject,
   spawnConversationSession,
@@ -86,6 +79,7 @@ import { isAgentRole, type AgentRole } from '@overdeck/contracts';
 import { resolveForkSourceSessionFile, resolvePlainForkTargetSessionFile } from './fork-source-session.js';
 import { freshStartLaneRefusal, freshStartTitle } from './fork-fresh.js';
 import { withHandoffBranchRule } from './handoff-branch-rule.js';
+import { detectIssueIdFromBranch, missingFolderRefusal } from './handoff-start.js';
 import * as self from './conversation-forks.js';
 import { FORK_MESSAGE_GONE, forkThroughBody, forkThroughOwnsPipeline, locateForkCut, resolveForkCutAt, runForkThrough, type ForkCutAt } from './conversation-fork-through.js';
 import { copyClaudeSessionBefore } from '../conversations/rewind-transcript.js';
@@ -670,19 +664,6 @@ export async function recoverStuckForks(): Promise<number> {
   return recovered;
 }
 
-async function detectIssueIdFromBranch(cwd: string): Promise<string | undefined> {
-  try {
-    const { stdout } = await execFileAsync('git', ['rev-parse', '--abbrev-ref', 'HEAD'], {
-      cwd,
-      env: await hostGitEnv(cwd),
-      encoding: 'utf-8',
-    });
-    return issueIdFromBranch(stdout.trim()) ?? undefined;
-  } catch {
-    return undefined;
-  }
-}
-
 export async function resolveForkProjectKey(
   requested: string | undefined,
   source: Pick<Conversation, 'projectKey' | 'cwd'>,
@@ -865,10 +846,9 @@ export async function handleConversationSummaryFork(
     if (mergedSkillOverrides && Object.keys(mergedSkillOverrides).length > 200) {
       return jsonResponse({ error: 'too many skill overrides' }, { status: 400 });
     }
-    if (forkMode === 'handoff' && !fresh && !(await isInsideGitWorkTree(effectiveCwd))) {
-      return jsonResponse({
-        error: `Handoff cwd is not inside a git repository: ${effectiveCwd}. Run the handoff from a git working tree.`,
-      }, { status: 400 });
+    if (forkMode === 'handoff' && !fresh) {
+      const missingFolder = await missingFolderRefusal(effectiveCwd);
+      if (missingFolder) return jsonResponse({ error: missingFolder }, { status: 400 });
     }
     // PAN-4565 FR-10: a fresh successor never inherits the source's issue.
     const inheritedIssueId = fresh ? undefined : conv.issueId;
