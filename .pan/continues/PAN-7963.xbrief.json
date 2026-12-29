@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-7963",
   "created": "2026-12-29T15:04:43.712Z",
-  "updated": "2026-12-29T15:21:49.703Z",
+  "updated": "2026-12-29T15:21:50.400Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -50,6 +50,11 @@
     "ts-control.ac2": {
       "status": "completed",
       "doneAt": "2026-12-29T15:21:49.702Z"
+    },
+    "native": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-7963",
+      "claimedAt": "2026-12-29T15:21:50.400Z"
     }
   }
 }
