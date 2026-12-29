@@ -8,6 +8,7 @@ import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { HttpServerResponse } from 'effect/unstable/http';
+import { eventually } from '../../../../tests/helpers/eventually.js';
 
 const primaryRoot = vi.hoisted(() => ({ current: null as string | null }));
 const registered = vi.hoisted(() => ({ current: [] as Array<{ key: string; config: { name: string; path: string; workspace: { type: 'polyrepo' } } }> }));
@@ -60,7 +61,7 @@ async function handoff(body: Record<string, unknown>) {
   // park at the author, so teardown never races it into the real home.
   if (response.status === 200) {
     const author = body['handoffAuthor'] === 'source' ? requestHandoffFromAgent : authorHandoffExternal;
-    await vi.waitFor(() => expect(author).toHaveBeenCalledTimes(1));
+    await eventually(() => expect(author).toHaveBeenCalledTimes(1));
   }
   const parsed = JSON.parse(await HttpServerResponse.toWeb(response).text()) as {
     error?: string;
@@ -180,7 +181,7 @@ describe('pull request note (PAN-7976)', () => {
     });
     expect(response.status).toBe(200);
     // The pipelines parked by the cases above never finish, so wait for this one's message.
-    await vi.waitFor(() => expect(inject).toHaveBeenCalledTimes(1));
+    await eventually(() => expect(inject).toHaveBeenCalledTimes(1));
     return inject.mock.calls[0]![1];
   }
 
