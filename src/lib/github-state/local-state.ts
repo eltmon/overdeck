@@ -9,6 +9,7 @@
  * caller that guards an action must read GitHub itself, whatever this says.
  */
 import { firstAnswer } from '../network/first-answer.js';
+import type { OwnPullRequests } from './own-part.js';
 import type { PrRecord } from './types.js';
 import type { CheckRow } from '../ci/checks-rule.js';
 
@@ -63,8 +64,13 @@ export interface RefreshOptions {
 export interface GitHubLocalState {
   /** False until GitHub's first answer after a start, and while a copy of the state is too old to say what changed. */
   current: () => boolean;
-  /** The repository's open pull requests. */
+  /** The repository's open pull requests, all of them. Null also for a repository with more than 1000 (PAN-7902). */
   openPullRequests: (repository: string) => LocalAnswer<LocalPullRequest[]> | null;
+  /**
+   * Of a repository with more than 1000 open pull requests: those of this computer and its account, and the branches that
+   * were asked for. Null for every other one. One that is absent may still be open: see `knowsBranch` in `own-part.ts`.
+   */
+  ownPullRequests?: (repository: string) => OwnPullRequests | null;
   /** Pull requests that merged or closed lately, newest first. A PR absent from it may still have merged. */
   finishedPullRequests: (repository: string) => LocalAnswer<LocalPullRequest[]> | null;
   pullRequest: (repository: string, number: number) => LocalAnswer<LocalPullRequest> | null;
@@ -95,10 +101,11 @@ export function setGitHubLocalState(next: GitHubLocalState): () => void {
 export function gitHubLocalState(): GitHubLocalState | null {
   if (!provider) return null;
   const held = provider;
-  const confirmed = <T>(answer: LocalAnswer<T> | null): LocalAnswer<T> | null => (answer?.restored ? null : answer);
+  const confirmed = <A extends LocalAnswer<unknown>>(answer: A | null): A | null => (answer?.restored ? null : answer);
   return {
     ...held,
     openPullRequests: (repository) => confirmed(held.openPullRequests(repository)),
+    ownPullRequests: (repository) => confirmed(held.ownPullRequests?.(repository) ?? null),
     finishedPullRequests: (repository) => confirmed(held.finishedPullRequests(repository)),
     pullRequest: (repository, number) => confirmed(held.pullRequest(repository, number)),
     pullRequestByHead: (repository, branch) => confirmed(held.pullRequestByHead(repository, branch)),

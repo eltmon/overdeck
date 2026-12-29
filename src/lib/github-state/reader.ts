@@ -17,6 +17,7 @@
  * The first pulse goes out at the start, and automatic reads elsewhere wait until
  * every repository where work goes on was asked about (`network/first-answer.ts`, PAN-7441).
  * What rests (PAN-7684) is asked about only after an event, or for somebody who waits.
+ * Of a repository with more than 1000 open pull requests only the own part is tracked (`own-part.ts`, PAN-7902).
  */
 import { AsyncLocalStorage } from 'node:async_hooks';
 
@@ -31,19 +32,18 @@ import { isOverBudget, messageOf, NO_LOGIN, ReadPostponed, SpreadOut, TOO_BIG, u
 import { againTogether, askFirstChecks, firstChecksDue } from './checks-batch.js';
 import { isLastingFailure } from './check-problem.js';
 import { checksDue } from './checks-due.js';
-import { checksEtagKeys, listOpenPullRequests, MAX_LIST_PAGES, readCommitChecks, TOO_MANY_OPEN, type ListPage } from './detail-reads.js';
+import { checksEtagKeys, listOpenPullRequests, readCommitChecks } from './detail-reads.js';
 import { Holds } from './holds.js';
-import { isPipelineBranch } from './interest.js';
-import { NO_ISSUES } from './local-state.js';
 import type { GitHubReaderStatus, RepositoryView } from './local-view.js';
+import { LEAVE_OWN_PART_AT, MOST_OPEN, newOwnPart, NO_OWN_PART, openConfirmedAt, settleOwnPart } from './own-part.js';
 import { PulseCounts, type TakenPulseCounts } from './pulse-counts.js';
 import { markOf } from './pulse-marks.js';
-import { pulseTargetOf, settleShort, viewOf } from './repo-state-parts.js';
+import { dropOthers, followUpMergeable, forgetPr, hasPipelineWork, pulseTargetOf, settleFacts, settleShort, viewOf } from './repo-state-parts.js';
 import {
-  askPulse, FINISHED_PAGE, FIRST_FINISHED_PAGE, isRepositoryName, type PulseAnswer, type PulseBranch, type PulsePullRequest, type PulseTarget, type Rollup,
+  askPulse, FINISHED_PAGE, FIRST_FINISHED_PAGE, isRepositoryName, type PulseAnswer, type PulseBranch, type PulsePullRequest, type PulseResult, type PulseTarget, type Rollup,
 } from './pulse.js';
 import { aloneRetryAt, isDeferred, isRequired, LOW_DATA_PULSE_MS, MIN_PULSE_BATCH, nextRequest, nextRequestAt, overdue, PULSE_BATCH, PULSE_MS, type PulseFacts, type RepositoryPulseFacts } from './pulse-plan.js';
-import { backoff, isCiWanted, isRunning, newRepoState, quietWait, type GitHubStateReaderDeps, type ReaderLimit, type ReaderUsage, type RepoState, type Task, type Waiter } from './reader-state.js';
+import { backoff, FOLLOW_UP_DELAY_MS, isCiWanted, isRunning, newRepoState, quietWait, type GitHubStateReaderDeps, type ReaderLimit, type ReaderUsage, type RepoState, type Task, type Waiter } from './reader-state.js';
 import { confirmedAtOf, type SavedRepository, type SavedState } from './saved.js';
 import { factsFromRest, type PrRecord, type RestPullRequest } from './types.js';
 
@@ -57,12 +57,8 @@ export const HELD_PULSE_MS = MINUTE;
 export const LOW_DATA_HELD_PULSE_MS = 2 * MINUTE;
 /** Refreshes and the end of an outage: at most one pulse per this. */
 export const TRIGGER_SPACING_MS = 30 * SECOND;
-/** A review decision or `mergeable` a webhook left open is asked for this much later, together with whatever else changed. */
-export const FOLLOW_UP_DELAY_MS = 10 * SECOND;
 /** Such follow-ups for repositories nobody waits on share one pulse, at most this often. In low-data mode they wait as long as every other one. */
 export const FOLLOW_UP_SPACING_MS = 2 * MINUTE;
-/** GitHub computes `mergeable` after it is asked for. Null after this many follow-ups stays null until something changes. */
-const MERGEABLE_FOLLOW_UPS = 2;
 /** The list of the deferred ones counts for so long, and for nothing once no pulse was answered for so long. */
 const DEFERRED_VALID_MS = 5 * MINUTE;
 const NO_ANSWER_MS = 15 * MINUTE;
@@ -188,7 +184,7 @@ export class GitHubStateReader {
       ...(this.#answeredAt === null && this.#savedAt !== null ? { savedAt: this.#savedAt } : {}),
       nextPulseAt: this.#nextPulseAt(),
       failure: this.#failure,
-      repositories: Object.fromEntries([...this.#repos].map(([repository, { confirmedAt, failure }]) => [repository, { confirmedAt, failure }])),
+      repositories: Object.fromEntries([...this.#repos].map(([repository, state]) => [repository, { confirmedAt: openConfirmedAt(state), failure: state.failure }])),
     };
   }
 
@@ -214,7 +210,7 @@ export class GitHubStateReader {
       const { repository } = state;
       const view = this.view(repository);
       if (!view) return [];
-      if (state.confirmedAt === null) return [[repository, { view, passed: this.#saved[repository]?.passed ?? {} }]];
+      if (openConfirmedAt(state) === null) return [[repository, { view, passed: this.#saved[repository]?.passed ?? {} }]];
       const passed = [...state.checks.values()].filter((last) => last.rollup === 'success')
         .map((last) => [last.sha, this.#deps.store.checkRecords(repository, last.sha)] as const);
       return [[repository, { view, passed: Object.fromEntries(passed) }]];
@@ -289,7 +285,7 @@ export class GitHubStateReader {
   /** The interest set grew: what the new PR lacks is read without waiting for a pulse. */
   async interestChanged(repository: string): Promise<void> {
     const state = this.#repos.get(repository.toLowerCase());
-    if (state && state.confirmedAt !== null) await this.#planChecks(state);
+    if (state && openConfirmedAt(state) !== null) await this.#planChecks(state);
     this.wake();
   }
 
@@ -480,7 +476,7 @@ export class GitHubStateReader {
       repository, askedAt, wantedAt, movedUp, suspect, aloneFailures, asleep: this.#rests(state), urgentAt: Infinity, askedFor: false, failed: state.failure !== null && !isLastingFailure(state.failure.reason),
       // Before the first look it is only a matter of time. When none works, nothing may count as quiet.
       plan: said === 'no-look-yet' && Date.now() - this.#startedAt >= PULSE_MS ? 'not-known' : said,
-      hasSavedWork: state.confirmedAt === null && Boolean(this.#saved[repository]?.view.open?.value.some((pr) => !pr.fromFork && isPipelineBranch(pr.headBranch))),
+      hasSavedWork: openConfirmedAt(state) === null && hasPipelineWork(this.#saved[repository]?.view),
     };
   }
 
@@ -598,7 +594,7 @@ export class GitHubStateReader {
       this.#listedAt = Date.now();
       for (const repository of this.#repos.keys()) if (!wanted.has(repository)) this.#repos.delete(repository);
       this.#settleWaiters(({ repository }) => repository !== null && !wanted.has(repository));
-      for (const repository of wanted) if (!this.#repos.has(repository)) this.#repos.set(repository, newRepoState(repository));
+      for (const repository of wanted) if (!this.#repos.has(repository)) this.#repos.set(repository, newRepoState(repository, this.#saved[repository]?.view.own));
       if (this.#repos.size === 0) firstAnswerCame(GITHUB_HOST); // Nothing to ask about.
     } catch (error) {
       this.#listedAt = Date.now() - REPO_LIST_MS + RECHECK_MS;
@@ -608,15 +604,19 @@ export class GitHubStateReader {
 
   // ── The pulse ────────────────────────────────────────────────────────────
 
+  #ask(targets: readonly PulseTarget[], forSomebody: boolean): Promise<PulseResult[]> {
+    this.#spend('graphql');
+    const ask = () => askPulse(targets, this.#deps.graphql, this.#end.signal);
+    return forSomebody ? asWaitedFor(ask) : ask();
+  }
+
   /** One request about these. */
   async #pulse(states: readonly RepoState[], forSomebody: boolean): Promise<void> {
     const startedAt = Date.now();
     this.#pulsedAt = startedAt;
     const targets = await Promise.all(states.map((state) => pulseTargetOf(state, this.#deps, this.#isAwaited(state))));
     try {
-      this.#spend('graphql');
-      const ask = () => askPulse(targets, this.#deps.graphql, this.#end.signal);
-      const results = await (forSomebody ? asWaitedFor(ask) : ask());
+      const results = await this.#ask(targets, forSomebody);
       if (this.#stopped) return;
       this.#counts.asked(targets, startedAt);
       for (const [index, result] of results.entries()) {
@@ -627,7 +627,7 @@ export class GitHubStateReader {
         state.aloneFailures = 0;
         // An approval that came while this was on its way may not be in the answer.
         if (state.approvedAt === null || state.approvedAt <= startedAt) state.wantedAt = state.approvedAt = null;
-        if (result.ok) await this.#apply(state, result.answer, startedAt, targets[index]!.short === true);
+        if (result.ok) await this.#apply(state, result.answer, startedAt, targets[index]!);
         else this.#failed(state, result.reason);
       }
     } catch (error) {
@@ -689,7 +689,7 @@ export class GitHubStateReader {
   }
 
   /** GitHub listed only a part of its open pull requests, and nothing is known until the rest is read, which is next. */
-  #needsFirstList = (state: RepoState | undefined): boolean => state?.confirmedAt === null && (state.tasks.get('list')?.at ?? Infinity) <= Date.now();
+  #needsFirstList = (state: RepoState | undefined): boolean => state !== undefined && openConfirmedAt(state) === null && (state.tasks.get('list')?.at ?? Infinity) <= Date.now();
 
   /** What was known stays, with its age; the repository only counts as not answered. */
   #failed(state: RepoState, reason: string): void {
@@ -697,16 +697,16 @@ export class GitHubStateReader {
     state.failure = { reason, since: state.failure?.since ?? Date.now() };
   }
 
-  async #apply(state: RepoState, answer: PulseAnswer, startedAt: number, isShort: boolean): Promise<void> {
+  async #apply(state: RepoState, answer: PulseAnswer, startedAt: number, { short: isShort, own }: PulseTarget): Promise<void> {
     const { repository } = state;
     const { store } = this.#deps;
-    const first = state.confirmedAt === null;
+    const first = openConfirmedAt(state) === null;
     const apply = ({ facts, rollup }: PulsePullRequest) => {
       const before = store.getPrByNumber(repository, facts.number);
       const fresh = before === null || before.updatedAt !== facts.updatedAt;
       store.applyPr(repository, facts);
       state.gone.delete(facts.number);
-      if (facts.state !== 'open') this.#forget(state, facts.number);
+      if (facts.state !== 'open') forgetPr(state, facts.number);
       else if (facts.headSha) state.rollups.set(facts.number, { sha: facts.headSha, rollup });
       return fresh;
     };
@@ -719,35 +719,51 @@ export class GitHubStateReader {
     }
     answer.asked.forEach(apply);
     answer.open?.prs.forEach(apply);
+    answer.own?.prs.forEach(apply);
     if (!isShort) state.mark = markOf(answer);
-    const failure = answer.open ? this.#settleOpen(state, answer.open, startedAt) : 'GitHub did not list the pull requests';
+    const failure = own ? this.#settleOwn(state, answer, own.branches, startedAt) : answer.open ? this.#settleOpen(state, answer.open, startedAt) : 'GitHub did not list the pull requests';
     if (isShort) settleShort(state, answer, startedAt);
     else if (failure !== null) this.#failed(state, failure);
     else if (!state.tasks.has('list')) state.failure = null;
-    if (answer.issuesChangedAt !== undefined) {
-      const value = answer.issuesChangedAt ?? NO_ISSUES;
-      if (value !== state.issuesChangedAt?.value) this.#touch(repository);
-      state.issuesChangedAt = { value, confirmedAt: startedAt, restored: false };
-    }
-    if (answer.defaultBranch) state.defaultBranchName = answer.defaultBranch.name;
-    if (answer.defaultBranch?.rollup !== undefined) {
-      const { sha, rollup, name, committedAt } = answer.defaultBranch;
-      if (sha !== state.defaultBranch?.value.sha || rollup !== state.defaultBranch.value.checks) this.#touch(repository);
-      const watched = this.#deps.ciBranch(repository);
-      const workflows = answer.workflows === undefined || (watched !== null && watched !== answer.defaultBranch.name) ? {} : { workflows: answer.workflows };
-      state.defaultBranch = { value: { sha, checks: rollup, ...workflows, ...(answer.nameOnGitHub ? { nameOnGitHub: answer.nameOnGitHub } : {}), ...(committedAt ? { name, committedAt } : {}) }, confirmedAt: startedAt, restored: false };
-    }
-    if (first && state.confirmedAt !== null) this.#touch(repository);
+    const changed = settleFacts(state, answer, this.#deps.ciBranch(repository), startedAt);
+    if (changed || (first && openConfirmedAt(state) !== null)) this.#touch(repository);
     state.view = null;
 
     await this.#planChecks(state);
     this.#planCi(state, answer);
-    this.#followUpMergeable(state, await this.#deps.interest(repository));
+    followUpMergeable(state, store, await this.#deps.interest(repository));
+  }
+
+  /** The own part of a repository with too many open PRs. Returns why it is not known; what was known stays then. */
+  #settleOwn(state: RepoState, answer: PulseAnswer, asked: readonly string[], startedAt: number): string | null {
+    const settled = settleOwnPart(state, answer, asked, startedAt);
+    if (settled === null) return NO_OWN_PART;
+    if (settled === 'changed') this.#touch(state.repository);
+    this.#deps.store.markSeeded(state.repository);
+    // It answers until the list was read.
+    if ((answer.openTotal ?? Infinity) <= LEAVE_OWN_PART_AT) this.#want(state, 'list', Date.now(), () => this.#list(state));
+    else state.tasks.delete('list');
+    return null;
+  }
+
+  /** The first question for the own part, right after the pulse that said how many are open. */
+  async #askOwn(state: RepoState): Promise<void> {
+    const startedAt = Date.now();
+    const target = await pulseTargetOf(state, this.#deps, true);
+    const [result] = await this.#ask([target], this.#forSomebody);
+    this.#counts.asked([target], startedAt);
+    if (!result?.ok || !result.answer.own) throw new Error(result?.ok === false ? result.reason : NO_OWN_PART);
+    await this.#apply(state, result.answer, startedAt, target);
   }
 
   /** Compare the store's open PRs with GitHub's: which ones left, and whether a full listing is needed. Returns why the repository cannot be tracked. */
   #settleOpen(state: RepoState, open: NonNullable<PulseAnswer['open']>, startedAt: number): string | null {
     const { repository } = state;
+    if (open.total > MOST_OPEN) {
+      [state.own, state.confirmedAt] = [newOwnPart(), null];
+      this.#want(state, 'list', Date.now(), () => this.#askOwn(state), this.#isAskedFor(state));
+      return null;
+    }
     const known = this.#deps.store.listOpenPrs(repository).filter((record) => !state.gone.has(record.key.number));
     if (open.prs.length >= open.total) {
       const listed = new Set(open.prs.map((pr) => pr.facts.number));
@@ -763,7 +779,6 @@ export class GitHubStateReader {
       state.confirmedAt = startedAt;
       return null;
     }
-    if (open.total > MAX_LIST_PAGES * 100) return TOO_MANY_OPEN;
     this.#want(state, 'list', Date.now(), () => this.#list(state), state.confirmedAt === null && this.#isAskedFor(state));
     return null;
   }
@@ -774,24 +789,6 @@ export class GitHubStateReader {
       state.gone.add(number);
       this.#want(state, `pr #${number}`, Date.now(), () => this.#readPr(state, number));
       this.#touch(state.repository);
-    }
-  }
-
-  #forget(state: RepoState, number: number): void {
-    for (const map of [state.rollups, state.checks, state.mergeableFollowUps]) map.delete(number);
-  }
-
-  #followUpMergeable(state: RepoState, interest: ReadonlySet<number>): void {
-    for (const number of interest) {
-      const record = this.#deps.store.getPrByNumber(state.repository, number);
-      if (record?.state !== 'open' || record.mergeable !== null) {
-        state.mergeableFollowUps.delete(number);
-        continue;
-      }
-      const count = state.mergeableFollowUps.get(number) ?? 0;
-      if (count >= MERGEABLE_FOLLOW_UPS) continue;
-      state.mergeableFollowUps.set(number, count + 1);
-      state.wantedAt ??= Date.now() + FOLLOW_UP_DELAY_MS;
     }
   }
 
@@ -905,8 +902,9 @@ export class GitHubStateReader {
     const listed = new Set(pages.flatMap((page) => page.numbers));
     for (const row of rows) store.applyPr(repository, factsFromRest(row));
     for (const number of listed) state.gone.delete(number);
-    this.#leave(state, store.listOpenPrs(repository)
-      .filter((record) => !listed.has(record.key.number) && !state.gone.has(record.key.number) && record.changedAt < startedAt));
+    const missing = store.listOpenPrs(repository).filter(({ key: { number }, changedAt }) => !listed.has(number) && !state.gone.has(number) && changedAt < startedAt);
+    this.#leave(state, dropOthers(state, missing, store));
+    state.own = null;
     state.pages = pages;
     state.confirmedAt = startedAt;
     state.failure = null;
@@ -930,7 +928,7 @@ export class GitHubStateReader {
     if (answer.status === 404) store.dropPr(repository, number);
     else if (answer.status === 200) store.applyPr(repository, factsFromRest(answer.body));
     state.gone.delete(number);
-    this.#forget(state, number);
+    forgetPr(state, number);
     this.#touch(repository);
   }
 

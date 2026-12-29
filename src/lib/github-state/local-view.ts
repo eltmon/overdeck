@@ -5,9 +5,12 @@
  */
 import { firstAnswer } from '../network/first-answer.js';
 import type { GitHubLocalState, LocalAnswer, LocalDefaultBranch, LocalPullRequest } from './local-state.js';
+import type { OwnPullRequests } from './own-part.js';
 
 export interface RepositoryView {
   open: LocalAnswer<LocalPullRequest[]> | null;
+  /** Only of a repository with more than 1000 open pull requests, whose `open` is null (PAN-7902). Null until it was answered. */
+  own?: OwnPullRequests | null;
   finished: LocalAnswer<LocalPullRequest[]> | null;
   issuesChangedAt: LocalAnswer<string> | null;
   defaultBranch: LocalAnswer<LocalDefaultBranch> | null;
@@ -36,8 +39,8 @@ export interface GitHubLocalStateSnapshot {
 }
 
 export function asRestored(view: RepositoryView): RepositoryView {
-  const restored = <T>(answer: LocalAnswer<T> | null): LocalAnswer<T> | null => (answer === null ? null : { ...answer, restored: true });
-  return { open: restored(view.open), finished: restored(view.finished), issuesChangedAt: restored(view.issuesChangedAt), defaultBranch: restored(view.defaultBranch) };
+  const restored = <A extends LocalAnswer<unknown>>(answer: A | null): A | null => (answer === null ? null : { ...answer, restored: true });
+  return { ...(view.own ? { own: restored(view.own) } : {}), open: restored(view.open), finished: restored(view.finished), issuesChangedAt: restored(view.issuesChangedAt), defaultBranch: restored(view.defaultBranch) };
 }
 
 export function localStateFrom(
@@ -48,7 +51,7 @@ export function localStateFrom(
   const find = (repository: string, matches: (pr: LocalPullRequest) => boolean): LocalAnswer<LocalPullRequest> | null => {
     const held = view(repository);
     // A confirmed list answers before one that was only saved, and an open pull request before a finished one.
-    const lists = [held?.open ?? null, held?.finished ?? null].sort((a, b) => Number(a?.restored ?? true) - Number(b?.restored ?? true));
+    const lists = [held?.open ?? null, held?.own ?? null, held?.finished ?? null].sort((a, b) => Number(a?.restored ?? true) - Number(b?.restored ?? true));
     for (const list of lists) {
       const value = list?.value.find(matches);
       if (list && value) return { value, confirmedAt: list.confirmedAt, restored: list.restored };
@@ -59,6 +62,7 @@ export function localStateFrom(
     current: () => firstAnswer('api.github.com') === null,
     ...actions,
     openPullRequests: (repository) => view(repository)?.open ?? null,
+    ownPullRequests: (repository) => view(repository)?.own ?? null,
     finishedPullRequests: (repository) => view(repository)?.finished ?? null,
     pullRequest: (repository, number) => find(repository, (pr) => pr.key.number === number),
     pullRequestByHead: (repository, branch) => find(repository, (pr) => !pr.fromFork && pr.headBranch?.toLowerCase() === branch.toLowerCase()),

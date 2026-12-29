@@ -6,6 +6,7 @@ import type { SaidPlan } from './check-plans.js';
 import type { ListPage, ReaderRequest } from './detail-reads.js';
 import type { LocalAnswer, LocalDefaultBranch } from './local-state.js';
 import type { RepositoryView } from './local-view.js';
+import { newOwnPart, type OwnPart, type OwnPullRequests } from './own-part.js';
 import type { PulseMark } from './pulse-marks.js';
 import { FIRST_FINISHED_PAGE, type PulseBranch, type PulseGraphql, type Rollup } from './pulse.js';
 import type { SavedState } from './saved.js';
@@ -37,6 +38,11 @@ export interface GitHubStateReaderDeps {
   heldRepositories: () => Promise<Iterable<string>>;
   /** Whether webhooks of this repository reach this process now. */
   webhooksArrive: (repository: string) => boolean;
+  /**
+   * The branches of this computer whose pull requests are asked for in a repository with more than 1000 open ones, the
+   * most important first and without duplicates (PAN-7902). Null when git failed.
+   */
+  workBranches?: (repository: string) => Promise<readonly string[] | null>;
   /** Whether a dashboard page is open or something runs. */
   attended: () => Promise<boolean>;
   /** Whose limit a REST read of the repository spends. */
@@ -84,8 +90,10 @@ export interface LastRead {
 export interface RepoState {
   repository: string;
   askedAt: number | null;
-  /** When GitHub last answered for the open PRs, completely (ms). */
+  /** When GitHub last answered for the open PRs, completely (ms). Null while only the own part is tracked. */
   confirmedAt: number | null;
+  /** Set while the repository has too many open PRs to track them all (PAN-7902). */
+  own: OwnPart | null;
   finishedAt: number | null;
   /** What a short answer is compared with. Null: nothing whole was answered since the start or since a webhook. */
   mark: PulseMark | null;
@@ -119,14 +127,16 @@ export interface RepoState {
   view: RepositoryView | null;
 }
 
-/** Nothing is known of it yet. */
-export const newRepoState = (repository: string): RepoState => ({
-  repository, askedAt: null, confirmedAt: null, finishedAt: null, mark: null, issuesChangedAt: null, defaultBranch: null, defaultBranchName: null, failure: null, suspect: null, aloneFailures: 0,
+/** Nothing is known of it yet. With an own part saved before the start, the first question is already the narrow one. */
+export const newRepoState = (repository: string, savedOwn?: OwnPullRequests | null): RepoState => ({
+  repository, askedAt: null, confirmedAt: null, own: savedOwn ? newOwnPart(savedOwn) : null, finishedAt: null, mark: null, issuesChangedAt: null, defaultBranch: null, defaultBranchName: null, failure: null, suspect: null, aloneFailures: 0,
   gone: new Set(), rollups: new Map(), finishedPage: FIRST_FINISHED_PAGE, pages: [], wantedAt: null, movedUp: false, approvedAt: null, tasks: new Map(), failures: new Map(),
   checks: new Map(), mergeableFollowUps: new Map(), ciHead: null, ci: null, ciWantedAt: null, view: null,
 });
 
 const MINUTE = 60_000;
+/** A review decision or `mergeable` a webhook left open is asked for this much later, together with whatever else changed. */
+export const FOLLOW_UP_DELAY_MS = 10_000;
 /** The CI branch's runs are kept current this long after somebody last asked for them. */
 const CI_WANTED_MS = 60 * MINUTE;
 export const isCiWanted = ({ ciWantedAt }: RepoState): boolean => ciWantedAt !== null && Date.now() - ciWantedAt < CI_WANTED_MS;

@@ -25,6 +25,8 @@ export interface SimulatedPr {
   reviewRequested?: boolean;
   fork?: boolean;
   bot?: boolean;
+  /** The signed-in account opened it. */
+  mine?: boolean;
   /** The repository no longer has it. */
   gone?: boolean;
 }
@@ -50,8 +52,8 @@ export interface SimulatedRepository {
   unreadable: string | null;
   /** Every pulse that holds it ends with HTTP 502. */
   tooLarge?: boolean;
-  /** A part of the short question that GitHub does not answer. */
-  leftOut?: 'newest' | 'openCount' | 'finished' | undefined;
+  /** A part of the short question, or of the one for the own part, that GitHub does not answer. */
+  leftOut?: 'newest' | 'openCount' | 'finished' | 'mine' | 'branches' | undefined;
 }
 export interface SimulatedRequest { at: number; kind: 'graphql' | 'rest'; path: string; repositories: string[]; status: number; etag?: string | undefined }
 
@@ -120,8 +122,29 @@ export class SimulatedGitHub {
       const reason = found ? found.unreadable : `Could not resolve to a Repository with the name '${repository}'.`;
       data[alias] = reason === null ? this.#graphqlRepository(found!, body) : null;
       if (reason !== null) errors.push({ type: 'NOT_FOUND', path: [alias], message: reason });
+      else errors.push(...this.#partErrors(found!, alias, body));
     }
+    this.#searches(query, data, errors);
     return { data, errors };
+  }
+
+  /** What GitHub says beside the nulls: a number it does not know, and a branch it could not answer for. */
+  #partErrors(repository: SimulatedRepository, alias: string, body: string): unknown[] {
+    const unknown = [...body.matchAll(/ (p(\d+)):pullRequest\(/g)].filter(([, , number]) => !repository.prs.some((pr) => pr.number === Number(number) && pr.gone !== true));
+    return [
+      ...unknown.map(([, part, number]) => ({ type: 'NOT_FOUND', path: [alias, part], message: `Could not resolve to a PullRequest with the number of ${number}.` })),
+      ...(repository.leftOut === 'branches' && / h0:/.test(body) ? [{ path: [alias, 'h0'], message: 'timeout' }] : []),
+    ];
+  }
+
+  /** The open pull requests of the signed-in account, one line for each repository. */
+  #searches(query: string, data: Record<string, unknown>, errors: unknown[]): void {
+    for (const [, alias, name, first] of query.matchAll(/^(m\d+):search\(query:"repo:(\S+) is:pr is:open author:@me",type:ISSUE,first:(\d+)\)/gm)) {
+      const found = this.repositories.get(name!.toLowerCase());
+      const fails = !found || found.leftOut === 'mine';
+      data[alias!] = fails ? null : { nodes: this.#sorted(found, true).filter((pr) => pr.mine).slice(0, Number(first)).map((pr) => this.#graphqlPr(found, pr)) };
+      if (fails) errors.push({ path: [alias], message: 'timeout' });
+    }
   }
 
   #commits(query: string): Array<{ alias: string; repository: string; sha: string }> {
@@ -295,13 +318,16 @@ export class SimulatedGitHub {
       ...(repository.workflows === 'unsaid' ? {} : { workflows: repository.workflows === null ? null : { oid: repository.workflows ?? 'workflows-1' } }),
       ...(body.includes(' ci:ref(') ? { ci: { ...branch, name: /refs\/heads\/([^"]+)/.exec(body)![1] } } : {}),
       ...(body.includes(' newest:pullRequests(') ? this.#shortParts(repository, open) : {
-        open: { totalCount: open.length, nodes: open.slice(0, page('open')).map((pr) => this.#graphqlPr(repository, pr)) },
+        open: { totalCount: open.length, ...(Number.isNaN(page('open')) ? {} : { nodes: open.slice(0, page('open')).map((pr) => this.#graphqlPr(repository, pr)) }) },
         ...(repository.leftOut === 'finished' ? {} : { finished: { nodes: this.#sorted(repository, false).slice(0, page('finished')).map((pr) => this.#graphqlPr(repository, pr)) } }),
       }),
       ...Object.fromEntries([...body.matchAll(/ p(\d+):pullRequest/g)].map(([, number]) => {
         const pr = repository.prs.find((candidate) => candidate.number === Number(number) && candidate.gone !== true);
         return [`p${number}`, pr ? this.#graphqlPr(repository, pr) : null];
       })),
+      ...Object.fromEntries([...body.matchAll(/ (h\d+):pullRequests\(states:OPEN,headRefName:("(?:[^"\\]|\\.)*"),first:(\d+)/g)].map(([, alias, branch, first]) => [alias, repository.leftOut === 'branches' ? null : {
+        nodes: open.filter((pr) => (pr.branch ?? `feature/pan-${pr.number}`) === JSON.parse(branch!)).slice(0, Number(first)).map((pr) => this.#graphqlPr(repository, pr)),
+      }])),
     };
   }
 

@@ -31,7 +31,7 @@ export async function listOpenPullRequests(repository: string, known: readonly L
   const etags: Etags = [];
   let path: string | null = `repos/${repository}/pulls?state=open&per_page=100&sort=updated&direction=desc`;
   while (path !== null) {
-    if (pages.length >= MAX_LIST_PAGES) throw new Error(TOO_MANY_OPEN);
+    if (pages.length >= MAX_LIST_PAGES) throw new Error('the list of open pull requests grew while it was read');
     const etagKey = `list:${repository}:${pages.length + 1}`;
     const answer: GitHubRestResult<RestPullRequest[]> = await request({ repo: repository, path, etagKey, deferEtag: true });
     if (answer.status === 404) throw new Error('the repository was not found');
