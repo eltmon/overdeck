@@ -20,6 +20,7 @@ export interface ExtractionCost {
 
 export interface ExtractionProviderOptions {
   model?: string;
+  /** Only `cliproxy` sends it: the Anthropic SDK path speaks an API version that refuses it (PAN-7814). */
   temperature?: number;
   maxTokens?: number;
   signal?: AbortSignal;

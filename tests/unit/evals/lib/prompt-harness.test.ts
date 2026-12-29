@@ -93,12 +93,13 @@ describe('evals/lib/prompt-harness', () => {
       expect(params.max_tokens).toBe(128000);
     });
 
-    it('claude-haiku-4-5-20251001 request sends temperature 0 and no thinking or effort', async () => {
+    it('claude-haiku-4-5-20251001 request sends no temperature, thinking or effort', async () => {
       vi.stubEnv('OVERDECK_EVAL_MODEL', 'claude-haiku-4-5-20251001');
-      await runPromptScenario({ system: 'sys', user: 'usr' });
+      const { run } = await runPromptScenario({ system: 'sys', user: 'usr' });
 
       const params = streamMock.mock.calls[0][0];
-      expect(params.temperature).toBe(0);
+      expect(params).not.toHaveProperty('temperature');
+      expect(run).not.toHaveProperty('temperature');
       expect(params).not.toHaveProperty('thinking');
       expect(params).not.toHaveProperty('output_config');
     });

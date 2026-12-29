@@ -11,6 +11,8 @@ const failure = (detail: string) => ({ detail } as unknown as MemoryHealthSnapsh
 describe('MemoryFailureAlert', () => {
   it.each([
     ['could not resolve authentication method', 'The Anthropic API provider has no API key.'],
+    ['anthropic/claude-haiku-5-5: 401 Invalid bearer token', 'The Anthropic API provider has no API key.'],
+    ['cliproxy/gpt-5.4-mini: 401 Invalid bearer token', 'The extraction provider rejected the credentials'],
     ['unknown provider for model gpt-x', 'The configured extraction model is not available on cliproxy.'],
     ['HTTP 401 unauthorized', 'The extraction provider rejected the credentials'],
     ['socket hang up', 'Background memory-extraction calls are failing.'],

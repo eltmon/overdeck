@@ -180,6 +180,14 @@ Major jumps of libraries that the dashboard server uses. Every version was at le
 | `es-module-lexer` | 2.3.2 → 3.0.6 | the three import checks read `specifier` and `type`, and skip a name that is only partly known; Vitest keeps its own 2.3.2 |
 | `@typesafe-ai/sdk` | 0.6.0 → 0.7.0 | needs Node 22; token counts can be `null`, which we record as 0; we switch off its new zstd compression, so Jev gets the same bytes |
 
+## AI SDKs, December 2026 (PAN-7814)
+
+Major jumps of the libraries that call a model API. Every version was at least 7 days old on 2026-12-29.
+
+| Package | From → to | What changes for us |
+| --- | --- | --- |
+| `@anthropic-ai/sdk` | 0.96.0 → 1.24.0 | speaks API version `2026-10-21`, which refuses `temperature`, so memory extraction and prompt evals send none and older models such as Haiku 4.5 answer a little less evenly; the key goes out as `Authorization: Bearer`, and a rejected one reads "Invalid bearer token"; with both `ANTHROPIC_API_KEY` and `ANTHROPIC_AUTH_TOKEN` set, only the key is sent |
+
 ## Taken out, December 2026
 
 No file of ours imported these packages (PAN-7811). 46 packages that only they needed went with them.

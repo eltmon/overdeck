@@ -206,7 +206,7 @@
   },
   "dependencies": {
     "@ai-sdk/openai": "^3.0.118",
-    "@anthropic-ai/sdk": "^0.96.0",
+    "@anthropic-ai/sdk": "^1.24.0",
     "@peculiar/asn1-schema": "2.11.1",
     "@grpc/grpc-js": "^1.14.7",
     "@hyperswarm/secret-stream": "6.9.2",
