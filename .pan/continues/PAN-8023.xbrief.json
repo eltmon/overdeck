@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-8023",
   "created": "2026-12-29T21:41:52.673Z",
-  "updated": "2026-12-29T21:56:38.690Z",
+  "updated": "2026-12-29T22:00:30.292Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -84,9 +84,26 @@
       "doneAt": "2026-12-29T21:56:38.197Z"
     },
     "slack-quote": {
-      "status": "in_progress",
+      "status": "completed",
       "claimedBy": "agent-pan-8023",
-      "claimedAt": "2026-12-29T21:56:38.690Z"
+      "claimedAt": "2026-12-29T21:56:38.690Z",
+      "doneAt": "2026-12-29T22:00:30.291Z"
+    },
+    "slack-quote.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-29T22:00:30.291Z"
+    },
+    "slack-quote.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-29T22:00:30.291Z"
+    },
+    "slack-quote.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-29T22:00:30.291Z"
+    },
+    "slack-quote.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-29T22:00:30.291Z"
     }
   }
 }
