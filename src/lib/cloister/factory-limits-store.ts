@@ -434,6 +434,17 @@ export function anchorScopes(db: SqliteDatabase, evaluated: readonly EvaluatedSc
 
 type HoldIssue = Pick<AttemptInput, 'issueId' | 'projectKey'>;
 
+/**
+ * Two refused launches in one hold: the one that needs the most is what an operator
+ * has to cover. A waiting review stays named (`launchRole`), because its recovery
+ * asks for it again only once no hold of a review is open.
+ */
+function mergeShort(held: HoldDetail, refused: HoldDetail): HoldDetail {
+  const [more, less] = (refused.estimate ?? 0) >= (held.estimate ?? 0) ? [refused, held] : [held, refused];
+  if (less.launchRole !== 'review' || more.launchRole === 'review') return more;
+  return more.estimate === less.estimate ? less : { ...more, launchRole: 'review' };
+}
+
 /** Inserts the hold unless an open one with the same (scope, issue, reason) exists; returns its id. */
 function ensureHold(db: SqliteDatabase, scopeKey: string, attempt: HoldIssue, reason: HoldReason, detail: HoldDetail, now: number): string {
   const id = newId('h');
@@ -443,9 +454,8 @@ function ensureHold(db: SqliteDatabase, scopeKey: string, attempt: HoldIssue, re
   if (inserted.changes > 0) return id;
   const existing = db.prepare('SELECT id, detail_json FROM budget_holds WHERE scope_key = ? AND issue_id = ? AND reason = ? AND resolved_at IS NULL')
     .get(scopeKey, attempt.issueId.toUpperCase(), reason) as { id: string; detail_json: string };
-  // The refusal that needs the most is the one an operator has to cover.
-  if (reason === 'reservation-short' && (detail.estimate ?? 0) >= (parseDetail(existing.detail_json).estimate ?? 0)) {
-    db.prepare('UPDATE budget_holds SET detail_json = ? WHERE id = ?').run(JSON.stringify(detail), existing.id);
+  if (reason === 'reservation-short') {
+    db.prepare('UPDATE budget_holds SET detail_json = ? WHERE id = ?').run(JSON.stringify(mergeShort(parseDetail(existing.detail_json), detail)), existing.id);
   }
   return existing.id;
 }
@@ -468,7 +478,7 @@ function admit(
     const held = blockingHolds(db, scopes.map((scope) => scope.key));
     if (held.length > 0) {
       // A delegated launch's own words and amounts do not describe this one.
-      return refuseHeld(db, attempt, held.map(({ detail: { launch: _launch, launchRole: _role, ...detail }, ...hold }) => ({ ...hold, detail })), now);
+      return refuseHeld(db, attempt, held.map(({ detail: { launch: _launch, launchRole: _role, agentIds: _agents, ...detail }, ...hold }) => ({ ...hold, detail })), now);
     }
 
     const evaluated = evaluateLimits(db, scopes);
