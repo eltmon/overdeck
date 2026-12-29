@@ -3425,7 +3425,11 @@ stage facts plus `feed` and `timeline` rows from the event store
 (`buildIssueTimeline`), up to 7 days back. A later `feed` or `timeline` row with the same id
 replaces the earlier one; a `diagnostic` row does not, so a failed resume stays in the history
 after the agent resumes (PAN-6854). An expanded feed row and the issue drawer's
-Activity tab read it.
+Activity tab read it. The route adds the issue's review routes to `items`: one line per
+decision and one per verdict, with ids `review-route:<n>` and `review-route:<n>:outcome`
+(PAN-7867). They come from `review_route_decisions` and `review_route_outcomes`, not from
+the event store, so they stay longer than 7 days. All other lines end after 7 days. If the
+tables cannot be read, the server logs it and sends the other lines.
 
 **The page.** `ActivityPanel` (`components/ActivityPanel.tsx`) has two halves, **Feed**
 (the default) and **Diagnostics**, with sub-tabs Activity log, Domain events
@@ -6783,6 +6787,16 @@ issues does not grow the snapshot.
 
 An open, approved pull request also has `pr.approvedAtHead`, `pr.checksLeft` and `pr.checksPassedAt`
 (`src/lib/overdeck/derived-pr-facts.ts`). They are for display only: `ready` is decided by the gate's own approval.
+
+**`review_route_decisions`** and **`review_route_outcomes`** (PAN-7867, `overdeck.db`,
+`src/lib/cloister/review-route-records.ts`) hold why each review dispatch got its mode, and how the run
+ended. The DDL is in `src/lib/overdeck/review-records-schema.ts`, beside `review_run_records`. A decision has
+`issue_id` (upper-case), `run_id`, `commit_ref`, `mode`, `rule`, `policy_version`, `chosen_roles`,
+`skipped_roles`, `plan_items` (JSON lists), `workspace_path` and `decided_at` (epoch ms). An outcome has
+`decision_id` (unique), `verdict`, `reviewer_done_at`, `verdict_at`, `reports` (role, SHA-256 and size per
+report) and `pr_url`. Rows are inserted once and never updated. They are for display: no pipeline, merge or
+review code reads them. The rules are in
+[REVIEW-AGENT-ARCHITECTURE.md](REVIEW-AGENT-ARCHITECTURE.md#why-a-dispatch-got-its-mode-pan-7867).
 
 **`delivery_timelines`** (PAN-7338, `overdeck.db`, `src/lib/cloister/delivery-timelines.ts`) holds one
 row per merged pull request: where its time went between the start and the merge. The DDL is in
