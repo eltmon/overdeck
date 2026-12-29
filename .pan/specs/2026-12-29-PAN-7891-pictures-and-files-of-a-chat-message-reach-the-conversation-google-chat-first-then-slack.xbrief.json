@@ -4,17 +4,17 @@
     "created": "2026-12-29T06:27:42Z",
     "author": "overdeck/0.0.0",
     "description": "Plan for PAN-7891: Pictures and files of a chat message reach the conversation (Google Chat first, then Slack)",
-    "updated": "2026-12-29T06:27:43.849Z"
+    "updated": "2026-12-29T06:28:07.357Z"
   },
   "plan": {
     "id": "pan-7891",
     "title": "Pictures and files of a chat message reach the conversation (Google Chat first, then Slack)",
-    "status": "proposed",
+    "status": "running",
     "uid": "5a63d107-b6b2-4e9e-867d-a399ab2f4449",
     "author": "agent:claude-opus-5-6",
-    "sequence": 2,
+    "sequence": 5,
     "created": "2026-12-29T06:27:42Z",
-    "updated": "2026-12-29T06:27:43.849Z",
+    "updated": "2026-12-29T06:28:07.357Z",
     "references": [
       {
         "uri": "https://github.com/eltmon/overdeck/issues/7891",
@@ -868,5 +868,5 @@
       }
     ]
   },
-  "status": "proposed"
+  "status": "active"
 }
