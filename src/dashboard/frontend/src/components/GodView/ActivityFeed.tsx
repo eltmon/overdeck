@@ -1,8 +1,7 @@
 import { useMemo, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
-import { motion, AnimatePresence } from 'framer-motion';
+import { AnimatePresence, domAnimation, LazyMotion, m } from 'framer-motion';
 import { Info, AlertTriangle, CheckCircle2, XCircle } from 'lucide-react';
-import type { DashboardState } from '../../lib/store';
 import { selectGodViewActivityFeed, type GodViewActivityEvent } from '../../hooks/useGodViewSocket';
 import { useDashboardStore } from '../../lib/store';
 import { formatRelativeTime } from '../../lib/formatRelativeTime';
@@ -38,11 +37,6 @@ function isActivityForIssue(event: GodViewActivityEvent, issueId: string): boole
   return event.agentId.toLowerCase() === `agent-${issueId.toLowerCase()}`;
 }
 
-export const selectIssueActivityFeed =
-  (issueId: string) =>
-  (s: DashboardState): GodViewActivityEvent[] =>
-    selectGodViewActivityFeed(s).filter((event) => isActivityForIssue(event, issueId));
-
 interface ActivityFeedProps {
   issueId?: string;
   onIssueHover?: (issueId: string) => void;
@@ -55,7 +49,7 @@ interface HoveredFeedEvent {
 }
 
 export function ActivityFeed({ issueId, onIssueHover, onIssueSelect }: ActivityFeedProps = {}) {
-  const recentActivity = useDashboardStore(issueId ? selectIssueActivityFeed(issueId) : selectGodViewActivityFeed);
+  const recentActivity = useDashboardStore(selectGodViewActivityFeed);
   const [hovered, setHovered] = useState<HoveredFeedEvent | null>(null);
   const { data: restActivity = [] } = useQuery({
     queryKey: ['god-view-activity'],
@@ -66,8 +60,7 @@ export function ActivityFeed({ issueId, onIssueHover, onIssueSelect }: ActivityF
 
   const events = useMemo<GodViewActivityEvent[]>(() => {
     const byId = new Map<string, GodViewActivityEvent>();
-    for (const event of recentActivity ?? []) byId.set(event.id, event);
-    for (const event of restActivity) {
+    for (const event of [...recentActivity, ...restActivity]) {
       if (!issueId || isActivityForIssue(event, issueId)) byId.set(event.id, event);
     }
     return Array.from(byId.values()).sort(
@@ -89,77 +82,79 @@ export function ActivityFeed({ issueId, onIssueHover, onIssueSelect }: ActivityF
             Awaiting events...
           </div>
         ) : (
-          <AnimatePresence initial={false}>
-            {events.map((event: GodViewActivityEvent) => {
-              const color = EVENT_COLORS[event.level] || EVENT_COLORS.info;
-              const icon = EVENT_ICONS[event.level] || EVENT_ICONS.info;
-              return (
-                <motion.div
-                  key={event.id}
-                  initial={{ opacity: 0, x: 20 }}
-                  animate={{ opacity: 1, x: 0 }}
-                  exit={{ opacity: 0, x: -20 }}
-                  transition={{ duration: 0.2 }}
-                  data-issue={event.issueId ?? ''}
-                  onMouseEnter={({ currentTarget }) => {
-                    if (!event.issueId) return;
-                    const rect = currentTarget.getBoundingClientRect();
-                    // .god-view is the containing block for the fixed tooltip (contain: paint).
-                    const root = currentTarget.closest('.god-view')?.getBoundingClientRect();
-                    onIssueHover?.(event.issueId);
-                    setHovered({
-                      event,
-                      anchor: { left: rect.left - (root?.left ?? 0), top: rect.top - (root?.top ?? 0) },
-                    });
-                  }}
-                  onMouseLeave={() => setHovered(null)}
-                  onClick={() => {
-                    if (event.issueId) onIssueSelect?.(event.issueId);
-                  }}
-                  className={`flex items-start gap-1.5 px-1 py-1 rounded ${event.issueId ? 'cursor-pointer' : ''}`}
-                  style={{ background: 'rgba(255,255,255,0.02)' }}
-                >
-                  <span className="mt-0.5 shrink-0" style={{ color }}>
-                    {icon}
-                  </span>
-                  <div className="flex flex-col min-w-0 gap-0.5">
-                    <div className="flex items-center gap-1">
-                      <span
-                        className="text-[10px] font-semibold gv-mono truncate"
-                        style={{ color }}
-                        title={event.source}
-                      >
-                        {event.source}
-                      </span>
-                      <span className="text-[9px] shrink-0" style={{ color: 'var(--gv-text-dim)' }}>
-                        {formatRelativeTime(event.timestamp, new Date())}
-                      </span>
-                    </div>
-                    <div className="flex items-center gap-1 min-w-0">
-                      {event.issueId && (
+          <LazyMotion features={domAnimation} strict>
+            <AnimatePresence initial={false}>
+              {events.map((event: GodViewActivityEvent) => {
+                const color = EVENT_COLORS[event.level] || EVENT_COLORS.info;
+                const icon = EVENT_ICONS[event.level] || EVENT_ICONS.info;
+                return (
+                  <m.div
+                    key={event.id}
+                    initial={{ opacity: 0, x: 20 }}
+                    animate={{ opacity: 1, x: 0 }}
+                    exit={{ opacity: 0, x: -20 }}
+                    transition={{ duration: 0.2 }}
+                    data-issue={event.issueId ?? ''}
+                    onMouseEnter={({ currentTarget }) => {
+                      if (!event.issueId) return;
+                      const rect = currentTarget.getBoundingClientRect();
+                      // .god-view is the containing block for the fixed tooltip (contain: paint).
+                      const root = currentTarget.closest('.god-view')?.getBoundingClientRect();
+                      onIssueHover?.(event.issueId);
+                      setHovered({
+                        event,
+                        anchor: { left: rect.left - (root?.left ?? 0), top: rect.top - (root?.top ?? 0) },
+                      });
+                    }}
+                    onMouseLeave={() => setHovered(null)}
+                    onClick={() => {
+                      if (event.issueId) onIssueSelect?.(event.issueId);
+                    }}
+                    className={`flex items-start gap-1.5 px-1 py-1 rounded ${event.issueId ? 'cursor-pointer' : ''}`}
+                    style={{ background: 'rgba(255,255,255,0.02)' }}
+                  >
+                    <span className="mt-0.5 shrink-0" style={{ color }}>
+                      {icon}
+                    </span>
+                    <div className="flex flex-col min-w-0 gap-0.5">
+                      <div className="flex items-center gap-1">
                         <span
-                          className="text-[9px] px-1 py-0.5 rounded shrink-0 gv-mono"
-                          style={{
-                            color: 'var(--gv-text-secondary)',
-                            background: 'rgba(255,255,255,0.04)',
-                          }}
+                          className="text-[10px] font-semibold gv-mono truncate"
+                          style={{ color }}
+                          title={event.source}
                         >
-                          {event.issueId}
+                          {event.source}
                         </span>
-                      )}
-                      <span
-                        className="text-[10px] truncate leading-tight"
-                        style={{ color: 'var(--gv-text-secondary)' }}
-                        title={event.message}
-                      >
-                        {event.message}
-                      </span>
+                        <span className="text-[9px] shrink-0" style={{ color: 'var(--gv-text-dim)' }}>
+                          {formatRelativeTime(event.timestamp, new Date())}
+                        </span>
+                      </div>
+                      <div className="flex items-center gap-1 min-w-0">
+                        {event.issueId && (
+                          <span
+                            className="text-[9px] px-1 py-0.5 rounded shrink-0 gv-mono"
+                            style={{
+                              color: 'var(--gv-text-secondary)',
+                              background: 'rgba(255,255,255,0.04)',
+                            }}
+                          >
+                            {event.issueId}
+                          </span>
+                        )}
+                        <span
+                          className="text-[10px] truncate leading-tight"
+                          style={{ color: 'var(--gv-text-secondary)' }}
+                          title={event.message}
+                        >
+                          {event.message}
+                        </span>
+                      </div>
                     </div>
-                  </div>
-                </motion.div>
-              );
-            })}
-          </AnimatePresence>
+                  </m.div>
+                );
+              })}
+            </AnimatePresence>
+          </LazyMotion>
         )}
       </div>
       {hovered && <FeedTooltip event={hovered.event} anchor={hovered.anchor} />}

@@ -1,7 +1,8 @@
 import { Command } from 'cmdk';
-import { ExternalLink, Github, Circle } from 'lucide-react';
+import { ExternalLink, Circle } from 'lucide-react';
 import { SearchResult } from '../../hooks/useSearch';
 import { STATUS_LABELS } from '../../types';
+import { GitHubIcon } from '../shared/branding';
 
 interface SearchResultsProps {
   groupedResults: Record<string, SearchResult[]>;
@@ -77,7 +78,7 @@ export function SearchResults({ groupedResults, onSelect, onExternalLink }: Sear
                       {/* Identifier */}
                       <span className="text-sm font-medium text-foreground flex items-center gap-1">
                         {issue.source === 'github' && (
-                          <Github className="w-3 h-3 text-muted-foreground" />
+                          <GitHubIcon className="w-3 h-3 text-muted-foreground" aria-hidden="true" />
                         )}
                         <span className="text-muted-foreground">{issue.identifier}</span>
                       </span>

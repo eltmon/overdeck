@@ -108,39 +108,6 @@ interface Window {
   __orbs?: readonly import('../components/GodView/confluence/useConfluenceData').ConfluenceOrb[];
 }
 
-declare module 'framer-motion' {
-  import * as React from 'react';
-
-  export type Variants = Record<string, Record<string, unknown>>;
-  export type Transition = Record<string, unknown>;
-  export type HTMLMotionProps<T extends keyof React.JSX.IntrinsicElements> =
-    React.ComponentProps<T> & {
-      initial?: Record<string, unknown> | string;
-      animate?: Record<string, unknown> | string;
-      exit?: Record<string, unknown> | string;
-      transition?: Transition;
-      variants?: Variants;
-      layout?: boolean | string;
-      layoutId?: string;
-      whileHover?: Record<string, unknown>;
-      whileTap?: Record<string, unknown>;
-    };
-
-  type MotionComponent = {
-    [K in keyof React.JSX.IntrinsicElements]: React.ComponentType<
-      HTMLMotionProps<K>
-    >;
-  };
-
-  export const motion: MotionComponent;
-  export const AnimatePresence: React.FC<{
-    children?: React.ReactNode;
-    mode?: 'sync' | 'wait' | 'popLayout';
-    initial?: boolean;
-    onExitComplete?: () => void;
-  }>;
-}
-
 declare module '@visx/group' {
   import * as React from 'react';
   export interface GroupProps {

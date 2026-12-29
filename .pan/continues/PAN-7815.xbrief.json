@@ -1,0 +1,112 @@
+{
+  "version": "1",
+  "issueId": "PAN-7815",
+  "created": "2026-12-29T18:01:47.301Z",
+  "updated": "2026-12-29T19:08:44.325Z",
+  "gitState": {},
+  "decisions": [],
+  "hazards": [],
+  "resumePoint": null,
+  "sessionHistory": [
+    {
+      "reason": "feedback",
+      "note": "[2026-12-29T18:44Z] ci-monitor → FAILED — seq 1",
+      "timestamp": "2026-12-29T18:44:38.813Z"
+    }
+  ],
+  "items": {
+    "toasts-icons-entities": {
+      "status": "completed",
+      "claimedBy": "agent-pan-7815",
+      "claimedAt": "2026-12-29T18:01:47.301Z",
+      "doneAt": "2026-12-29T18:16:28.648Z"
+    },
+    "toasts-icons-entities.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-29T18:16:28.648Z"
+    },
+    "toasts-icons-entities.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-29T18:16:28.648Z"
+    },
+    "toasts-icons-entities.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-29T18:16:28.648Z"
+    },
+    "toasts-icons-entities.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-29T18:16:28.648Z"
+    },
+    "framer-motion": {
+      "status": "completed",
+      "claimedBy": "agent-pan-7815",
+      "claimedAt": "2026-12-29T18:16:29.599Z",
+      "doneAt": "2026-12-29T18:18:51.203Z"
+    },
+    "framer-motion.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-29T18:18:51.203Z"
+    },
+    "framer-motion.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-29T18:18:51.203Z"
+    },
+    "framer-motion.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-29T18:18:51.203Z"
+    },
+    "react-grab": {
+      "status": "completed",
+      "claimedBy": "agent-pan-7815",
+      "claimedAt": "2026-12-29T18:18:51.989Z",
+      "doneAt": "2026-12-29T18:21:09.357Z"
+    },
+    "react-grab.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-29T18:21:09.357Z"
+    },
+    "react-grab.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-29T18:21:09.357Z"
+    },
+    "react-grab.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-29T18:21:09.357Z"
+    },
+    "zustand-and-pictures": {
+      "status": "completed",
+      "claimedBy": "agent-pan-7815",
+      "claimedAt": "2026-12-29T18:21:10.319Z",
+      "doneAt": "2026-12-29T19:08:44.324Z"
+    },
+    "zustand-and-pictures.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-29T19:08:44.324Z"
+    },
+    "zustand-and-pictures.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-29T19:08:44.324Z"
+    },
+    "zustand-and-pictures.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-29T19:08:44.324Z"
+    },
+    "zustand-and-pictures.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-29T19:08:44.324Z"
+    },
+    "zustand-and-pictures.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-29T19:08:44.324Z"
+    }
+  },
+  "feedback": [
+    {
+      "seq": 1,
+      "specialist": "ci-monitor",
+      "outcome": "failed",
+      "timestamp": "2026-12-29T18:44:38Z",
+      "markdownBody": "# CI Failure Feedback for PAN-7815\n\nPull request: https://github.com/eltmon/overdeck/pull/8005 (head `7528f21a`)\n\nSource: check_run:test-frontend (1/3)\n\nFailed check: test — this project runs its tests on CI (`verification.tests: ci`), so the CI test job is the verification test gate. Reproduce with the project's test runner scoped to the failing test files; do not run the full suite locally.\n\n## Failing checks (1)\n\n### test-frontend (1/3)\n\nJob log: `gh api repos/eltmon/overdeck/actions/jobs/162719972816/logs`  \nCheck: https://github.com/eltmon/overdeck/actions/runs/52587110523/job/162719972816  \n```\n\u001b[41m\u001b[1m FAIL \u001b[22m\u001b[49m src/components/chat/__tests__/MarkdownFileLink.test.tsx\u001b[2m > \u001b[22mMarkdownFileLink\u001b[2m > \u001b[22mmaps common file extensions to specialized icons and unknown files to a fallback\n\u001b[31m\u001b[1mAssertionError\u001b[22m: expected 'FileBraces' to be 'FileJson' // Object.is equality\u001b[39m\n\nExpected: \u001b[32m\"File\u001b[7mJson\u001b[27m\"\u001b[39m\nReceived: \u001b[31m\"File\u001b[7mBraces\u001b[27m\"\u001b[39m\n\n\u001b[36m \u001b[2m❯\u001b[22m src/components/chat/__tests__/MarkdownFileLink.test.tsx:\u001b[2m401:109\u001b[22m\u001b[39m\n    \u001b[90m399|\u001b[39m\n    \u001b[90m400|\u001b[39m   it('maps common file extensions to specialized icons and unknown fil…\n    \u001b[90m401|\u001b[39m     expect(fileLinkIconForPath('/tmp/data.json').displayName ?? fileLi…\n    \u001b[90m   |\u001b[39m                                                                                                             \u001b[31m^\u001b[39m\n    \u001b[90m402|\u001b[39m     expect(fileLinkIconForPath('/tmp/photo.png').displayName ?? fileLi…\n    \u001b[90m403|\u001b[39m     expect(fileLinkIconForPath('/tmp/archive.zip').displayName ?? file…\n\n\u001b[31m\u001b[2m⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/3]⎯\u001b[22m\u001b[39m\n\n\u001b[41m\u001b[1m FAIL \u001b[22m\u001b[49m src/components/chat/__tests__/ModelPicker.test.tsx\u001b[2m > \u001b[22mchat ModelPicker trigger tooltip (PAN-6168)\u001b[2m > \u001b[22mrenders no pickerLabelCompact span without collapsible (model-short-name.ac4)\n\u001b[31m\u001b[1mAssertionError\u001b[22m: expected SVGSVGElement{ …(2), …(48) } to be null\u001b[39m\n\n\u001b[32m- Expected:\u001b[39m\nnull\n\n\u001b[31m+ Received:\u001b[39m\n<svg\n  aria-hidden=\"true\"\n  class=\"lucide lucide-triangle-exclamation-point lucide-alert-triangle lucide-triangle-alert\"\n  fill=\"none\"\n  height=\"11\"\n  stroke=\"currentColor\"\n  stroke-linecap=\"round\"\n  stroke-linejoin=\"round\"\n  stroke-width=\"2.5\"\n  style=\"color: #f59e0b; flex-shrink: 0;\"\n  viewBox=\"0 0 24 24\"\n  width=\"11\"\n  xmlns=\"http://www.w3.org/2000/svg\"\n>\n  <path\n    d=\"m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3\"\n  />\n  <path\n    d=\"M12 9v4\"\n…\n\u001b[2m Test Files \u001b[22m \u001b[1m\u001b[31m2 failed\u001b[39m\u001b[22m\u001b[2m | \u001b[22m\u001b[1m\u001b[32m516 passed\u001b[39m\u001b[22m\u001b[90m (518)\u001b[39m\n```\n\n## Required action\n\nFix the failing checks, commit the fixes, and push an update. If a failure is marked [INHERITED FROM MAIN], it is not caused by your PR and does not need to be fixed in this branch.\n"
+    }
+  ]
+}

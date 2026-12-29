@@ -4,6 +4,7 @@ import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { useIsFetching, useQueryClient } from '@tanstack/react-query';
 import type { SearchResult } from '../../hooks/useSearch';
 import { SearchModal } from './SearchModal';
+import { GitHubIcon } from '../shared/branding';
 import { useOverlayPanel } from '../frame/useOverlayPanel';
 import { useDashboardStore } from '../../lib/store';
 
@@ -70,6 +71,23 @@ describe('SearchModal', () => {
 
   afterEach(() => {
     vi.restoreAllMocks();
+  });
+
+  it('shows the GitHub mark in the source filter and in a GitHub result', () => {
+    const github = { ...searchResult, issue: { ...searchResult.issue, source: 'github' as const } };
+    mockUseSearch.mockReturnValue({ groupedResults: { github: [github] }, isSearching: false, hasResults: true, resultCount: 1 });
+    render(<SearchModal isOpen onClose={vi.fn()} onSelectIssue={vi.fn()} />);
+    fireEvent.change(screen.getByPlaceholderText('Search all issues…'), { target: { value: 'PAN' } });
+
+    const { container } = render(<GitHubIcon />);
+    const drawing = container.querySelector('path')?.getAttribute('d');
+    const inFilter = screen.getByRole('button', { name: 'Github' }).querySelector('svg');
+    const inRow = screen.getByText('PAN-123').parentElement?.querySelector('svg');
+    for (const mark of [inFilter, inRow]) {
+      expect(mark?.querySelector('path')).toHaveAttribute('d', drawing);
+      expect(mark).toHaveAttribute('aria-hidden', 'true');
+      expect(mark).toHaveClass('w-3', 'h-3');
+    }
   });
 
   it('selects issue and closes modal when search result is clicked', async () => {
