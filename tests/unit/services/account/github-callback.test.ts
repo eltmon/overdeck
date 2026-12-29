@@ -1,10 +1,19 @@
-import { describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi, type MockInstance } from 'vitest';
 import type { RequestContext } from '../../../../services/account/src/env.ts';
-import { lookupUserByLogin, type GitHubIdentity } from '../../../../services/account/src/github.ts';
+import {
+  exchangeCode,
+  fetchUser,
+  GITHUB_EXCHANGE_TIMEOUT_MS,
+  GITHUB_USER_TIMEOUT_MS,
+  lookupUserByLogin,
+  type GitHubFailure,
+  type GitHubIdentity,
+} from '../../../../services/account/src/github.ts';
 import { EXPIRED_LINK_MESSAGE, GITHUB_FAILED_MESSAGE, handleCallback, type PurposeHandlers } from '../../../../services/account/src/github-callback.ts';
 import { addGrant, getPendingAttempt } from '../../../../services/account/src/grants.ts';
 import { json } from '../../../../services/account/src/http.ts';
 import { AUTH_REQUEST_TTL_MS, resolveSignIn, startGitHubLeg, STATE_COOKIE, type Payload } from '../../../../services/account/src/sign-in.ts';
+import { eventually } from '../../../helpers/eventually.ts';
 import { dumpAllTables } from './helpers/d1.ts';
 import { githubMock, MOCK_ACCESS_TOKEN, type GitHubMockOptions } from './helpers/github-mock.ts';
 import { call, dbOf, makeDeps, makeEnv, makeRc, TEST_BASE_URL, TEST_OWNER_GITHUB_ID } from './helpers/harness.ts';
@@ -147,6 +156,200 @@ describe('GitHub leg (PAN-4293 account-github-leg)', () => {
     const res = await call('GET', '/auth/github/callback?code=c&state=s');
     expect(res.status).toBe(400);
     expect(res.headers.get('Content-Security-Policy')).toContain("default-src 'none'");
+  });
+});
+
+const TOKEN_URL = 'https://github.com/login/oauth/access_token';
+const USER_URL = 'https://api.github.com/user';
+const OK_TOKEN = { status: 200, body: JSON.stringify({ access_token: MOCK_ACCESS_TOKEN }) };
+
+/** Records each call with the fake time it was made, relative to `start`. */
+function timedSetup(mock: GitHubMockOptions) {
+  const gh = githubMock(mock);
+  const start = Date.now();
+  const at: number[] = [];
+  const signals: AbortSignal[] = [];
+  const fetch: typeof globalThis.fetch = (input, init) => {
+    at.push(Date.now() - start);
+    if (init?.signal) signals.push(init.signal);
+    return gh.fetch(input, init);
+  };
+  const rc = makeRc({ env: makeEnv(), deps: makeDeps({ fetch }) });
+  const failures: Array<[GitHubFailure, number]> = [];
+  const onFailed = (failure: GitHubFailure, attempt: number) => failures.push([failure, attempt]);
+  return { gh, at, signals, rc, failures, onFailed };
+}
+
+/** The value of `pending` and whether it has one yet. */
+function watch<T>(pending: Promise<T>) {
+  const seen: { value?: T } = {};
+  void pending.then((value) => {
+    seen.value = value;
+  });
+  return seen;
+}
+
+describe('GitHub calls of the sign-in: time limits and repeats (PAN-7872)', () => {
+  beforeEach(() => {
+    vi.useFakeTimers();
+  });
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  it('a network error is repeated once, 300 ms later', async () => {
+    const { rc, at, failures, onFailed } = timedSetup({ tokenAnswers: ['network', OK_TOKEN] });
+    const seen = watch(exchangeCode(rc, 'c', onFailed));
+    await vi.advanceTimersByTimeAsync(299);
+    expect(at).toEqual([0]);
+    await vi.advanceTimersByTimeAsync(1);
+    expect(at).toEqual([0, 300]);
+    expect(seen.value).toEqual({ ok: true, token: MOCK_ACCESS_TOKEN });
+    expect(failures).toEqual([[{ ok: false, step: 'exchange', reason: 'no_answer', status: null, githubError: null }, 1]]);
+  });
+
+  it('two exchange calls without an answer end with no_answer after 8000 + 300 + 8000 ms', async () => {
+    const { rc, at, signals, onFailed } = timedSetup({ tokenAnswers: ['hang', 'hang'] });
+    const seen = watch(exchangeCode(rc, 'c', onFailed));
+    await vi.advanceTimersByTimeAsync(GITHUB_EXCHANGE_TIMEOUT_MS + 300 + GITHUB_EXCHANGE_TIMEOUT_MS - 1);
+    expect(seen.value).toBeUndefined();
+    await vi.advanceTimersByTimeAsync(1);
+    expect(seen.value).toEqual({ ok: false, step: 'exchange', reason: 'no_answer', status: null, githubError: null });
+    expect(at).toEqual([0, 8_300]);
+    expect(signals.map((signal) => signal.aborted)).toEqual([true, true]);
+  });
+
+  it('an exchange body that never ends is given up after 8 s and not repeated', async () => {
+    const { rc, at, signals, onFailed } = timedSetup({ tokenAnswers: ['stall'] });
+    const seen = watch(exchangeCode(rc, 'c', onFailed));
+    await vi.advanceTimersByTimeAsync(GITHUB_EXCHANGE_TIMEOUT_MS - 1);
+    expect(seen.value).toBeUndefined();
+    await vi.advanceTimersByTimeAsync(1);
+    expect(seen.value).toEqual({ ok: false, step: 'exchange', reason: 'no_answer', status: 200, githubError: null });
+    expect(signals[0]?.aborted).toBe(true);
+    await vi.advanceTimersByTimeAsync(60_000);
+    expect(at).toEqual([0]);
+  });
+
+  it.each([
+    ['200 with bad_verification_code', 200, '{"error":"bad_verification_code","error_description":"secret words"}', 'refused', 'bad_verification_code'],
+    ['200 with an error word of another shape', 200, '{"error":"Bad Word!"}', 'refused', 'other'],
+    ['200 with an error that is not a string', 200, '{"error":{"code":1},"access_token":"x"}', 'refused', 'other'],
+    ['503 with an HTML body', 503, '<html>Unicorn</html>', 'http', null],
+    ['200 with a body that is not JSON', 200, '<html>ok</html>', 'unreadable', null],
+    ['200 without a token', 200, '{"access_token":""}', 'unreadable', null],
+    ['200 with a JSON null', 200, 'null', 'unreadable', null],
+  ])('an answered exchange is not repeated: %s', async (_label, status, body, reason, githubError) => {
+    const { rc, at, onFailed } = timedSetup({ tokenAnswers: [{ status, body }] });
+    const seen = watch(exchangeCode(rc, 'c', onFailed));
+    await vi.advanceTimersByTimeAsync(60_000);
+    expect(seen.value).toEqual({ ok: false, step: 'exchange', reason, status, githubError });
+    expect(at).toEqual([0]);
+  });
+
+  it('a user read that answers 502 every time makes three calls with pauses of 300 and 900 ms', async () => {
+    const bad = { status: 502, body: 'Bad gateway' };
+    const { rc, at, failures, onFailed } = timedSetup({ userAnswers: [bad, bad, bad] });
+    const seen = watch(fetchUser(rc, MOCK_ACCESS_TOKEN, onFailed));
+    await vi.advanceTimersByTimeAsync(60_000);
+    expect(at).toEqual([0, 300, 1_200]);
+    expect(seen.value).toEqual({ ok: false, step: 'user', reason: 'http', status: 502, githubError: null });
+    expect(failures.map(([, attempt]) => attempt)).toEqual([1, 2, 3]);
+  });
+
+  it('a user body that stalls is given up after 5 s and the read repeated', async () => {
+    const { rc, at, failures, onFailed } = timedSetup({ userAnswers: ['stall'] });
+    const seen = watch(fetchUser(rc, MOCK_ACCESS_TOKEN, onFailed));
+    await vi.advanceTimersByTimeAsync(GITHUB_USER_TIMEOUT_MS + 300);
+    expect(at).toEqual([0, 5_300]);
+    expect(seen.value).toEqual({ ok: true, identity: { githubId: 1, login: 'owner' } });
+    expect(failures).toEqual([[{ ok: false, step: 'user', reason: 'no_answer', status: 200, githubError: null }, 1]]);
+  });
+
+  it.each([401, 403, 429])('a user read that answers %i is not repeated', async (status) => {
+    const { rc, at, onFailed } = timedSetup({ userAnswers: [{ status, body: '{}' }] });
+    const seen = watch(fetchUser(rc, MOCK_ACCESS_TOKEN, onFailed));
+    await vi.advanceTimersByTimeAsync(60_000);
+    expect(seen.value).toEqual({ ok: false, step: 'user', reason: 'http', status, githubError: null });
+    expect(at).toEqual([0]);
+  });
+});
+
+describe('GitHub callback: repeats and the sign-in log (PAN-7872)', () => {
+  let log: MockInstance<typeof console.log>;
+  beforeEach(() => {
+    vi.useFakeTimers();
+    log = vi.spyOn(console, 'log').mockImplementation(() => undefined);
+  });
+  afterEach(() => {
+    log.mockRestore();
+    vi.useRealTimers();
+  });
+
+  const lines = () => log.mock.calls.map(([line]) => JSON.parse(String(line)) as Record<string, unknown>);
+
+  /** A whole callback: `eventually` moves the fake clock over the pauses. */
+  async function runCallback(mock: GitHubMockOptions, query: Record<string, string> = { code: 'the-secret-code' }) {
+    const ctx = setup(mock);
+    const leg = await startLeg(ctx.rc, 'pkce', { clientState: 'xyz' });
+    const seen = watch(handleCallback(leg.callback(query), ctx.rc, ctx.handlers));
+    const res = await eventually(() => {
+      expect(seen.value).toBeDefined();
+      return seen.value as Response;
+    });
+    const count = (url: string) => ctx.gh.calls.filter((c) => c.url === url).length;
+    return { ...ctx, ...leg, res, tokenCalls: count(TOKEN_URL), userCalls: count(USER_URL) };
+  }
+
+  it('signs in after a network error on the first exchange call', async () => {
+    const { res, seen, tokenCalls } = await runCallback({ tokenAnswers: ['network', OK_TOKEN] });
+    expect(res.status).toBe(200);
+    expect(seen.identity?.payload).toEqual({ clientState: 'xyz' });
+    expect(tokenCalls).toBe(2);
+    expect(lines()).toEqual([
+      { frame: 'github-callback', purpose: 'pkce', step: 'exchange', reason: 'no_answer', status: null, githubError: null, attempt: 1 },
+    ]);
+  });
+
+  it.each([
+    ['answers 502 once', { status: 502, body: 'Bad gateway' }],
+    ['stalls its body', 'stall' as const],
+  ])('signs in with one exchange call when the user read %s', async (_label, first) => {
+    const { res, tokenCalls, userCalls } = await runCallback({ userAnswers: [first] });
+    expect(res.status).toBe(200);
+    expect(tokenCalls).toBe(1);
+    expect(userCalls).toBe(2);
+  });
+
+  it('logs exactly the seven fields and nothing that names the person', async () => {
+    const refused = { status: 200, body: '{"error":"bad_verification_code","error_description":"the-secret-description"}' };
+    const first = await runCallback({ tokenAnswers: [refused] });
+    expect(first.res.status).toBe(502);
+    expect(lines()).toEqual([
+      { frame: 'github-callback', purpose: 'pkce', step: 'exchange', reason: 'refused', status: 200, githubError: 'bad_verification_code', attempt: 1 },
+    ]);
+    const bad = { status: 502, body: 'Bad gateway' };
+    // The second answer holds the login but no id, so it is logged as unreadable.
+    const second = await runCallback({ userAnswers: [bad, { status: 200, body: '{"login":"the-secret-login"}' }] });
+    expect(second.res.status).toBe(502);
+    expect(lines().map((line) => [line.step, line.reason, line.status, line.attempt])).toEqual([
+      ['exchange', 'refused', 200, 1],
+      ['user', 'http', 502, 1],
+      ['user', 'unreadable', 200, 2],
+    ]);
+    const all = log.mock.calls.flat().join('\n');
+    for (const secret of ['the-secret-code', first.state, second.state, MOCK_ACCESS_TOKEN, 'the-secret-login', 'the-secret-description']) {
+      expect(all).not.toContain(secret);
+    }
+  });
+
+  it('a callback without code and error calls nobody and logs one line with attempt 0', async () => {
+    const { res, gh } = await runCallback({}, {});
+    expect(res.status).toBe(502);
+    expect(gh.calls).toHaveLength(0);
+    expect(lines()).toEqual([
+      { frame: 'github-callback', purpose: 'pkce', step: 'exchange', reason: 'refused', status: null, githubError: null, attempt: 0 },
+    ]);
   });
 });
 

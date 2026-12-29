@@ -11,7 +11,14 @@ import * as connectInstall from './connect-install.ts';
 import { sha256Hex } from './crypto.ts';
 import * as deviceFlow from './device-flow.ts';
 import type { Handler, RequestContext } from './env.ts';
-import { exchangeCode, fetchPrimaryVerifiedEmail, fetchUser, type EmailResult, type GitHubIdentity } from './github.ts';
+import {
+  exchangeCode,
+  fetchPrimaryVerifiedEmail,
+  fetchUser,
+  type EmailResult,
+  type GitHubFailure,
+  type GitHubIdentity,
+} from './github.ts';
 import { clearCookie, parseCookies } from './http.ts';
 import * as mcpGateway from './mcp-gateway.ts';
 import { errorPage } from './pages.ts';
@@ -56,6 +63,15 @@ function parsePayload(raw: string): Payload {
   }
 }
 
+/** One line per failed attempt, with these seven fields only (docs/ACCOUNT-SERVICE.md "Sign-in log"). */
+function logFailedAttempt(purpose: Purpose, failed: GitHubFailure, attempt: number): void {
+  const { step, reason, status, githubError } = failed;
+  console.log(JSON.stringify({ frame: 'github-callback', purpose, step, reason, status, githubError, attempt }));
+}
+
+/** A callback with neither `code` nor `error`: nothing to ask GitHub. */
+const NO_CODE: GitHubFailure = { ok: false, step: 'exchange', reason: 'refused', status: null, githubError: null };
+
 export async function handleCallback(req: Request, rc: RequestContext, handlers: PurposeHandlers): Promise<Response> {
   const url = new URL(req.url);
   const state = url.searchParams.get('state');
@@ -77,12 +93,20 @@ export async function handleCallback(req: Request, rc: RequestContext, handlers:
     return withClearedState(await handler.onDenied(rc, payload));
   }
 
+  const failed = () => withClearedState(errorPage(502, GITHUB_FAILED_MESSAGE, 'GitHub sign-in failed'));
+  const onFailed = (failure: GitHubFailure, attempt: number) => logFailedAttempt(row.purpose, failure, attempt);
   const code = url.searchParams.get('code');
-  const token = code ? await exchangeCode(rc, code) : null;
-  const identity = token ? await fetchUser(rc, token) : null;
-  if (!token || !identity) return withClearedState(errorPage(502, GITHUB_FAILED_MESSAGE, 'GitHub sign-in failed'));
+  if (!code) {
+    onFailed(NO_CODE, 0);
+    return failed();
+  }
+  const exchange = await exchangeCode(rc, code, onFailed);
+  if (!exchange.ok) return failed();
+  const user = await fetchUser(rc, exchange.token, onFailed);
+  if (!user.ok) return failed();
 
-  return withClearedState(await handler.onIdentity(rc, payload, identity, { primaryEmail: () => fetchPrimaryVerifiedEmail(rc, token) }));
+  const github: GitHubSession = { primaryEmail: () => fetchPrimaryVerifiedEmail(rc, exchange.token) };
+  return withClearedState(await handler.onIdentity(rc, payload, user.identity, github));
 }
 
 /** GET /auth/github/callback */
