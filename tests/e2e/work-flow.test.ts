@@ -5,6 +5,7 @@ import { tmpdir } from 'os';
 import { execFileSync } from 'node:child_process';
 import { Effect } from 'effect';
 import { capturePane, createSession, killSession, listSessionNames, sendKeys } from '../../src/lib/tmux.js';
+import { eventually } from '../helpers/eventually.js';
 
 /**
  * E2E tests for the work command flow
@@ -43,7 +44,7 @@ const start = (name: string, cwd: string, command: string) => Effect.runPromise(
 const sessions = () => Effect.runPromise(listSessionNames());
 
 function waitForPane(assert: (pane: string) => void): Promise<void> {
-  return vi.waitFor(async () => assert(await capturePane(SESSION)), { timeout: 4_000 });
+  return eventually(async () => assert(await capturePane(SESSION)));
 }
 
 function killTmuxServer(): void {
@@ -224,7 +225,7 @@ Agent crashed while running tests
       mkdirSync(join(testWorkspace, '.planning'), { recursive: true });
       writeFileSync(join(testWorkspace, '.planning', 'STATE.md'), '- [x] Implement feature\n');
       await start(SESSION, testWorkspace, 'exit 1');
-      await vi.waitFor(async () => expect(await sessions()).not.toContain(SESSION), { timeout: 4_000 });
+      await eventually(async () => expect(await sessions()).not.toContain(SESSION));
 
       await start(SESSION, testWorkspace, 'cat .planning/STATE.md; exec cat');
 
