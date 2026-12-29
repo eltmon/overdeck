@@ -17,7 +17,8 @@ import './phoneTokens.css';
 
 export function PhoneAppearance({ name, children }: { name: string; children: ReactNode }) {
   useLayoutEffect(() => {
-    document.documentElement.dataset.theme ||= DEFAULT_DESIGN_LANGUAGE;
+    const { dataset } = document.documentElement;
+    if (!dataset.theme) dataset.theme = DEFAULT_DESIGN_LANGUAGE;
   }, []);
   // A no-op in the phone app, where ShellApp's installAppearance owns light and dark.
   useMobileAppearance();
