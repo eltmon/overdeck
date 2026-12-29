@@ -2,13 +2,18 @@
   "version": "1",
   "issueId": "PAN-7961",
   "created": "2026-12-29T14:47:43.683Z",
-  "updated": "2026-12-29T14:47:43.683Z",
+  "updated": "2026-12-29T15:13:42.807Z",
   "gitState": {},
   "decisions": [
     {
       "id": "D1",
       "summary": "Distribution evidence only, no in-app declaration screen. Trace TestFlight processing separately from the redesign. Record only an explicit, applicable owner decision, keep #7917 responsible for SDK changes and require separate authorization for any build or upload.",
       "recordedAt": "2026-12-29T14:47:43.683Z"
+    },
+    {
+      "id": "D2",
+      "summary": "Flywheel checked App Store Connect on 2026-12-29. The operator answered the encryption question for build 10. It now shows “Ready to Submit” with one invite. Builds 4–9 remain “Missing Compliance”. The selected answer was not observed. Ask the operator for the exact answer when WI-2 starts, before changing any declaration or plist. No answer is inferred here.",
+      "recordedAt": "2026-12-29T15:13:42.807Z"
     }
   ],
   "hazards": [
