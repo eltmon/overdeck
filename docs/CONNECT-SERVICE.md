@@ -295,13 +295,13 @@ With `integrations.slack.delegation` on, `install()` grants `start`, `steer` and
 
 In a direct message the two click answers are normal posts. An answer loses its secrets (`redactSensitiveText`) and its power to notify people, and is cut to 12,000 characters.
 
-**The relay.** Every 10 seconds, one pass at a time in the `pulse` network lane, it first handles the [questions and permission requests](#slack-questions-and-permissions-pan-6602) and then looks at the records with live work. While a conversation waits for a person, its last message is its question, so nothing is posted in the thread, and the wait does not count toward the 30 minutes, whether or not the person could be asked in Slack: the record keeps the time until which a person was still needed. For 15 seconds after the answer, the relay also posts no answer, because the transcript may still end with the question. When the relay cannot read whether a conversation waits, it posts only the 30-minute line. A pass does nothing with the opt-in off or while slack.com is resting. The state of an issue is the dashboard's own derived state; the relay never asks GitHub. A merged or closed state that is the first one seen in a run belongs to an earlier run and is not posted. A post comes before its record write, so a crash between the two can repeat one post. An answer that fails in a transient way is tried again on the next pass, 20 times at most; not reaching Slack at all does not count as a try. A post that Slack refuses is not repeated.
+**The relay.** Every 10 seconds, one pass at a time in the `pulse` network lane, it first handles the [questions and permission requests](#slack-questions-and-permissions-pan-6602) and then looks at the records with live work. While a conversation waits for a person, its last message is its question, so nothing is posted in the thread, and the wait does not count toward the 30 minutes, whether or not the person could be asked in Slack: the record keeps the time until which a person was still needed. For 15 seconds after the answer, the relay also posts no answer, because the transcript may still end with the question. When the relay cannot read whether a conversation waits, it posts only the 30-minute line. A pass does nothing with the opt-in off or while slack.com is resting. The state of an issue is the dashboard's own derived state; the relay never asks GitHub. A merged or closed state that is the first one seen in a run belongs to an earlier run and is not posted. A post comes before its record write, so a crash between the two can repeat one post. An answer that fails in a transient way is tried again on the next pass, 20 times at most; not reaching Slack at all does not count as a try. A post that Slack refuses is not repeated. An answer that may answer an approved message (`entryIds` of the turn) is first offered to the approval gate, which keeps it when the owner wants to see it first (PAN-7881, [DASHBOARD-ARCHITECTURE.md](DASHBOARD-ARCHITECTURE.md)).
 
 **Limits.** Slack lets an app outside its Marketplace read one thread per minute and 15 messages per read. So the machine reads a thread once per start, only when the mention is not the thread's first message, and never for a reply. If Slack refuses, the work starts from the message alone. The thread is passed on as untrusted background, and each line says whether the requester, another person or Overdeck wrote it. Every Slack call from the machine ends after 10 seconds. Log lines are `[slack-agent] <deliveryId> <outcome>` and `[slack-relay] <thread key> <outcome>`, without any text, name or token.
 
 ### Slack questions and permissions (PAN-6602)
 
-When work that Slack started stops at a question or a permission request, the person who started it gets a direct message with buttons. No question, command or answer is posted in the thread. There is no setting of its own: `integrations.slack.delegation` covers it.
+When work that Slack started stops at a question or a permission request, the owner gets a direct message with buttons, whoever started it (PAN-7881). The owner is the installer. No question, command or answer is posted in the thread. There is no setting of its own: `integrations.slack.delegation` covers it.
 
 The rules are in files that know no provider and that [Google Chat](#google-chat-questions-and-permissions-pan-7719) uses too: `chat-ask-sources.ts`, `chat-ask-message.ts`, `chat-ask-store.ts`, `chat-ask-watch.ts` and `chat-asks.ts`. The `slack-ask*.ts` files add what is Slack's: the message, where it goes, and the record file.
 
@@ -317,15 +317,15 @@ The rules are in files that know no provider and that [Google Chat](#google-chat
 
 **What stays in the dashboard:** Codex approvals, Deft questions, plan approvals, prompts of other harnesses, questions of conversations whose harness takes the answer in its terminal, and the asks of review, test and other agents.
 
-**Who gets it.** The person whose message started or last resumed the agent, or opened the conversation. The thread's record keeps their Slack user id in `startedBy`. A thread that only joined a running agent started nothing, so nobody gets a message for it. If two threads started one agent in turn, the newest start counts. Just before the message is sent, the machine asks overdeck.ai whether the person is still allowed.
+**Who gets it.** The owner, because an answer is text for a model and a permission lets it act (PAN-7881 D-7). The thread's record keeps in `startedBy` who started or last resumed the agent, or opened the conversation. When that is somebody else, the ask has `startedByOther`: the line in the thread then names the owner, and it is posted in a direct message too, because the owner is not in it. A thread that only joined a running agent started nothing, so nobody gets a message for it. If two threads started one agent in turn, the newest start counts. Just before the message is sent, the machine asks overdeck.ai again who the owner is. An open ask from before PAN-7881 that went to somebody else is closed there, and the owner gets a new one.
 
 **Only while the thread waits for an answer** are a conversation's asks sent. After its answer or the 30-minute line was posted, a later question of that conversation is in the dashboard only, until somebody writes in the thread again.
 
-**The thread** gets at most one line for each agent or conversation, and none when the work was started in a direct message. If the person is not allowed any more, or Slack refuses the direct message, the line says that Overdeck needs an answer.
+**The thread** gets at most one line for each agent or conversation, and none when the owner started the work in a direct message. If Slack is not connected any more, or Slack refuses the direct message, the line says that Overdeck needs an answer.
 
 **Checks before an answer is delivered** ([`chat-asks.ts`](../src/dashboard/server/services/chat-asks.ts)). If one fails, nothing is delivered and the person hears why:
 
-1. The person is the one who started the work.
+1. The person is the owner, whom the ask was sent to. The click or reply of anybody else does not get past the approval gate.
 2. The click or reply belongs to the ask's own direct message.
 3. The ask is open. It is then marked `answering` on disk, so a second click delivers nothing.
 4. The person is the installer or on the allowlist, asked of overdeck.ai each time.
@@ -356,7 +356,7 @@ The rules are in files that know no provider and that [Google Chat](#google-chat
 | A typed reply to a permission request | "Use the buttons to answer a permission request." |
 | A reply without text | "That reply has no text. Write your answer in this thread." |
 | A reply when the message may show another question of the set, for example after a restart | "Overdeck cannot tell which question that answers. Look at the message above and answer again." |
-| The line in the thread | "Overdeck asked the person who started this in a direct message." |
+| The line in the thread | "Overdeck asked the person who started this in a direct message." For work of somebody else: "Overdeck asked Ed in a direct message." |
 | The line when nobody could be asked | "Overdeck needs an answer. Open it in Overdeck." |
 
 For a conversation, "Your conversation" stands in place of the issue id.
@@ -649,7 +649,7 @@ Log lines are `[google-chat-agent] <deliveryId> <outcome>` and `[google-chat-rel
 
 ### Google Chat questions and permissions (PAN-7719)
 
-When work that Google Chat started stops at a question or a permission request, the person who started it gets a card and answers on it. Nobody else sees the question, the command or the answer. There is no setting of its own: `integrations.google_chat.delegation` covers it.
+When work that Google Chat started stops at a question or a permission request, the owner, who is the connected person, gets a card and answers on it, whoever started it (PAN-7881). Nobody else sees the question, the command or the answer. There is no setting of its own: `integrations.google_chat.delegation` covers it.
 
 What is asked, of whom, and what stays in the dashboard are the same as in [Slack](#slack-questions-and-permissions-pan-6602), from the same files. [`google-chat-asks.ts`](../src/dashboard/server/services/google-chat-asks.ts) says where a card goes, and [`google-chat-ask-card.ts`](../src/dashboard/server/services/google-chat-ask-card.ts) builds it and reads a click. If one agent was started from both Slack and Google Chat, both people are asked, and the first answer counts. The other message then says "answered in Overdeck, or no longer needed."
 
@@ -683,7 +683,7 @@ The thread in the space also gets one line for each agent or conversation, witho
 | It is older than an hour | adds "It has waited 3 hours, and the files may have changed since.", with **Allow anyway** |
 | The ask ended | Title "PAN-123", and "Answered.", "Allowed.", "Denied." or "Answered in Overdeck, or no longer needed." |
 | The answer was lost on its way to the agent | Title "PAN-123", and "Your answer did not reach the agent. Open it in Overdeck." |
-| The line in the thread | "Overdeck asked the person who started this. Only they can see it." |
+| The line in the thread | "Overdeck asked the person who started this. Only they can see it." For work of somebody else: "Overdeck asked Ed. Only they can see it." |
 | The line when nobody could be asked | "Overdeck needs an answer. Open it in Overdeck." |
 | The ask is closed or unknown, or the click comes from another space | "That request is already answered." |
 | Another click is being delivered | "Overdeck is already passing on your answer." |

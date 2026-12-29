@@ -172,6 +172,7 @@
               "configuration/linear-agent",
               "configuration/slack",
               "configuration/google-chat",
+              "configuration/to-approve",
               "configuration/polyrepo",
               "configuration/progressive-polyrepo",
               "configuration/auto-merge",

@@ -5,7 +5,7 @@ description: "Connect Google Chat to start issues, ask questions and follow the 
 
 # Google Chat
 
-When you connect your Google account, you and the people you allow can mention Overdeck in a Google Chat space or send it a direct message, and the work runs on your machine. Overdeck answers in the thread and posts the pull request.
+When you connect your Google account, you and the people you allow can mention Overdeck in a Google Chat space or send it a direct message. What other people write waits until you approve it, and the work runs on your machine. Overdeck answers in the thread and posts the pull request.
 
 A connection belongs to one person, not to a company. A personal Google account is enough to use a published app. If your account belongs to a company or school, its administrator can restrict which Chat apps you may use.
 
@@ -33,7 +33,7 @@ Then add Overdeck to the spaces where people should use it. In Google Chat, clic
 
 ## Who can ask
 
-You can always ask, because you are the connected person. Anyone else must be on the connection's allowlist, because a request starts an agent on your machine.
+You can always ask, because you are the connected person, and your messages start work at once. Anyone else must be on the connection's allowlist, and what they write waits in [To approve](/configuration/to-approve) until you approve it. No model reads it before that. The thread says that the message waits, and later what became of it. Only "stop" does not wait.
 
 - **Add people:** in the panel, open **Add people** on the Google Chat connection and choose **Allow** next to a name, or run `pan integrations allow <name-or-id>`. The list holds the people of the spaces where Overdeck was used.
 - **Somebody is missing:** mention Overdeck in a space with them, then open the list again. The list starts with the spaces used last and can be cut off when there are many.
@@ -79,7 +79,7 @@ Overdeck uses the first of these that fits:
 1. The issue you name: the project that owns its prefix or repository.
 2. A project you name by its key or name, after "in", "project" or "repo", or at the start of the message before ":" or ",".
 3. The space's default project.
-4. Your answer: Overdeck asks "Which project is this about?" with one button per project. Everybody in the space can read the names. Only the person who asked can choose.
+4. Your answer: Overdeck asks "Which project is this about?" with one button per project. Everybody in the space can read the names. Only you are asked. For a message of somebody else, you choose the project when you approve it.
 
 ### Space defaults
 
@@ -109,13 +109,13 @@ An entry whose space is not in the list shows by its id. It belongs to a direct 
 
 ## Questions and approvals
 
-When work that you started from Google Chat stops at a question or needs a permission, Overdeck sends you a card. It goes to your direct messages with Overdeck. If you have none, it appears in the thread, where only you can see it. The thread in a space gets at most one short line for each agent or conversation, never the question or the command.
+When work that was started from Google Chat stops at a question or needs a permission, Overdeck sends you, the connected person, a card, whoever started the work. It goes to your direct messages with Overdeck. If you have none, it appears in the thread of the space, where only you can see it. It never goes into the direct messages of somebody else. The thread in a space gets at most one short line for each agent or conversation, never the question or the command.
 
 - **A question:** click an answer, or write your own in the text field and click **Send my answer**.
 - **A permission request:** click **Allow** or **Deny**. **Allow** counts for this one request.
 - **A reply to a card answers nothing.** Answer on the card itself.
 
-Only the person who started the work can answer, and only while they are allowed. If you only join an agent that already runs, its questions do not come to you.
+Only you can answer. Other people never see the question or the command; their thread reads only that Overdeck asked you. If a thread only joins an agent that already runs, its questions do not come to Google Chat.
 
 Some requests need the dashboard:
 
@@ -154,7 +154,7 @@ integrations:
 
 Your machine then records each request, starts nothing and says so in the thread. The panel and `pan integrations list` show the recorded requests. Starting a connect or a reconnect from this machine sets the value to `true` again.
 
-Only `~/.overdeck/config.yaml` can turn requests on. A project's config file cannot, because Google Chat requests let other people start agents on your machine.
+Only `~/.overdeck/config.yaml` can turn requests on. A project's config file cannot, because Google Chat requests let other people ask for work on your machine.
 
 **Disconnect.** Press **Disconnect** in the panel and confirm, or run:
 
@@ -175,6 +175,6 @@ Overdeck deletes the connection, its allowlist, its list of spaces and any held 
 
 ## What overdeck.ai stores
 
-overdeck.ai keeps your Google id and name, the ids and names of the people you allow, the spaces and people your connection serves, and which machine receives the messages. It keeps no token for your Google account. Messages for your machine are stored only sealed to its key, for at most 24 hours. Your machine's answers, questions and permission requests pass through overdeck.ai to Google and are not stored there. Space defaults stay on your machine.
+overdeck.ai keeps your Google id and name, the ids and names of the people you allow, the spaces and people your connection serves, and which machine receives the messages. It keeps no token for your Google account. Messages for your machine are stored only sealed to its key, for at most 24 hours. Your machine's answers, questions and permission requests pass through overdeck.ai to Google and are not stored there. Space defaults stay on your machine, and so do messages that wait for approval.
 
 The [privacy policy](https://overdeck.ai/privacy/) says how long each part stays and how to have it deleted. See also [Remote access](/configuration/remote-access).
