@@ -1,0 +1,225 @@
+{
+  "xBRIEFInfo": {
+    "version": "0.8",
+    "created": "2026-12-29T06:50:00Z",
+    "author": "overdeck/0.0.0",
+    "description": "Plan for PAN-7926: Flywheel page: \"live\" becomes quiet beside \"running\", and only a stalled loop takes a color",
+    "updated": "2026-12-29T06:53:22.627Z"
+  },
+  "plan": {
+    "id": "pan-7926",
+    "title": "Flywheel page: \"live\" becomes quiet beside \"running\", and only a stalled loop takes a color",
+    "status": "proposed",
+    "uid": "d2ad51d0-a2ef-43b0-8667-ec5728bbcaa9",
+    "author": "agent:claude-opus-5-6",
+    "sequence": 2,
+    "created": "2026-12-29T06:50:00Z",
+    "updated": "2026-12-29T06:53:22.627Z",
+    "references": [
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/7926",
+        "label": "PAN-7926",
+        "type": "issue"
+      }
+    ],
+    "tags": [
+      "dashboard",
+      "flywheel",
+      "style-guide"
+    ],
+    "narratives": {
+      "Problem": "While the loop runs, the Flywheel header shows two blue badges, `running · tick n` and `live`, that say nearly the same, so color no longer points at what is wrong.",
+      "Proposal": "Show the freshness as quiet `last tick <age>` text, keep a red badge only for a stalled loop and put it first in the header, and explain the terms in a tooltip that also opens on tap.",
+      "NonGoals": "- No change to the color, text or meaning of the run chip: `running · tick n` stays blue, also beside a stalled badge.\n- No change to the freshness values or thresholds (`FlywheelFreshness`, `freshnessFor`, 60 seconds and 20 minutes) or to `GET /api/flywheel/status`.\n- No change to `pan flywheel status`, which keeps printing `(live)`, or to the sidebar marker.\n- No new or changed color tokens, and no theme-specific markup.\n- No change to `formatAge` or to `components/shared/Tooltip.tsx`.\n- No setting or feature flag for the old badges."
+    },
+    "autoDecisions": [
+      {
+        "summary": "`live` and `breathing` share one quiet text form.",
+        "rationale": "PRD D-1"
+      },
+      {
+        "summary": "The warning color of `stalled` is today's red (destructive) tone, not amber.",
+        "rationale": "PRD D-2"
+      },
+      {
+        "summary": "A stalled badge stands before the run chip in the header, and the run chip stays blue.",
+        "rationale": "PRD D-3"
+      },
+      {
+        "summary": "The Status tab prints the age once.",
+        "rationale": "PRD D-4"
+      },
+      {
+        "summary": "The explanation uses the shared tooltip and opens on tap, not a native title.",
+        "rationale": "PRD D-5"
+      }
+    ],
+    "metadata": {
+      "expectedBehaviors": [
+        {
+          "id": "quiet-live",
+          "expected": "While the loop runs normally, the freshness is plain muted text and `running · tick n` is the one blue badge.",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "`live` becomes quiet: plain muted text, no badge, no color"
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "quiet-freshness",
+            "criterion": "quiet-freshness.ac1"
+          }
+        },
+        {
+          "id": "stalled-first",
+          "expected": "A stalled loop keeps its warning color and is what one sees first.",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "`stalled` keeps its warning color and becomes the thing one sees first"
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "quiet-freshness",
+            "criterion": "quiet-freshness.ac2"
+          }
+        },
+        {
+          "id": "words-and-tooltip",
+          "expected": "Words carry the state, and the tooltip explains \"live\", \"last tick\" and \"stalled\".",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "The meaning is not carried by color alone: the words say it"
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "quiet-freshness",
+            "criterion": "quiet-freshness.ac3"
+          }
+        },
+        {
+          "id": "same-everywhere",
+          "expected": "The Status tab and the phone behave like the header.",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "The same in the status pane further down and on the phone, wherever `FreshnessBadge` is shown"
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "quiet-freshness",
+            "criterion": "quiet-freshness.ac1"
+          }
+        },
+        {
+          "id": "themes-and-phone",
+          "expected": "The texts are readable in all eight themes, light and dark, and at 390 px.",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "Check all eight themes in light and dark, and 390 px"
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "quiet-freshness",
+            "criterion": "quiet-freshness.ac4"
+          }
+        }
+      ],
+      "canonicalFilename": "2026-12-29-PAN-7926-flywheel-page-live-becomes-quiet-beside-running-and-only-a-stalled-loop-takes-a-color.xbrief.json",
+      "promotionIntent": "automatic"
+    },
+    "items": [
+      {
+        "id": "quiet-freshness",
+        "title": "Quiet last-tick text, a stalled badge that stands first, and a tooltip that opens on tap",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-29T06:50:00Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "frontend",
+          "issueLabel": "pan-7926",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/components/flywheel/FlywheelStatusPane.tsx",
+            "src/dashboard/frontend/src/components/flywheel/primitives.tsx",
+            "src/dashboard/frontend/src/pages/FlywheelPage.tsx",
+            "src/dashboard/frontend/src/components/flywheel/__tests__/FlywheelStatusPane.test.tsx",
+            "src/dashboard/frontend/src/pages/__tests__/FlywheelPage.test.tsx",
+            "src/dashboard/frontend/tests/pan-7926-flywheel-freshness.spec.ts",
+            "features/flywheel.mdx",
+            "docs/FLYWHEEL.md",
+            "changelog.d/pan-7926.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "cd src/dashboard/frontend && npx vitest run --configLoader runner src/components/flywheel/__tests__/FlywheelStatusPane.test.tsx src/pages/__tests__/FlywheelPage.test.tsx",
+            "node scripts/gate-admitted.mjs chain:build -- npm run build && cd src/dashboard/frontend && npx playwright test tests/pan-7926-flywheel-freshness.spec.ts",
+            "npm run lint:docs"
+          ],
+          "expected_outputs": [
+            "FlywheelStatusPane.test.tsx and FlywheelPage.test.tsx report 0 failed tests",
+            "pan-7926-flywheel-freshness.spec.ts reports 0 failed tests for live and stalled at 1440 px and 390 px",
+            "lint:docs exits 0"
+          ],
+          "readiness": "ready"
+        },
+        "narrative": {
+          "Action": "Follow WI-1 of .pan/drafts/PAN-7926.md: make the freshness quiet text unless the loop is stalled, put the stalled badge first in the header, explain the terms in a tap-openable tooltip, and bring tests and docs along."
+        },
+        "items": [
+          {
+            "id": "quiet-freshness.ac1",
+            "title": "Given a running loop whose freshness is `live` or `breathing`, when the Flywheel page shows it, then the header and the Status tab each render `last tick <age>` as muted text without border, background or `data-tone`, the run chip `running · tick <n>` is the only toned badge in the header, and the Status tab's last-tick line contains the age once; a paused run still shows the bare age there.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "quiet-freshness.ac2",
+            "title": "Given a running loop whose freshness is `stalled`, when the page shows it, then the header and the Status tab each render a red (destructive tone) badge that reads `stalled — last tick <age>`, and in the header that badge comes before the run chip in the DOM.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "quiet-freshness.ac3",
+            "title": "Hovering, focusing or tapping the freshness opens a tooltip that contains the terms `Live`, `Last tick` and `Stalled`, each with its meaning; in a Playwright touch context at 390 px the first tap opens it inside the viewport and a tap elsewhere closes it.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "quiet-freshness.ac4",
+            "title": "Given an isolated Playwright browser context against an isolated dashboard, when each of the eight themes is applied in light and dark at 1440 px and 390 px, then the quiet and the stalled text reach a contrast of at least 4.5 to 1 in the header and the Status tab, and the page shows no sideways scroll.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "quiet-freshness.ac5",
+            "title": "The Header section of `features/flywheel.mdx` and the Freshness row of `docs/FLYWHEEL.md` describe the quiet `last tick` text and state that only `stalled` shows a color, and `changelog.d/pan-7926.md` contains an Improved entry that links issue 7926.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      }
+    ],
+    "edges": []
+  },
+  "status": "proposed"
+}
