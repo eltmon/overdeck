@@ -100,7 +100,16 @@ interface ActivityEventStore {
 
 let activityEventStoreProvider: (() => ActivityEventStore) | null = null;
 
-export function setActivityEventStoreProvider(provider: (() => ActivityEventStore) | null): void {
+/**
+ * `keepExisting` (PAN-7974) is for a store that becomes the provider only where no process chose one:
+ * initEventStore() passes it. Without it the Deacon's store, opened after its start, replaced the client
+ * that sends the Deacon's rows to the dashboard, and no page saw them before a restart.
+ */
+export function setActivityEventStoreProvider(
+  provider: (() => ActivityEventStore) | null,
+  options: { keepExisting?: boolean } = {},
+): void {
+  if (options.keepExisting && activityEventStoreProvider) return;
   activityEventStoreProvider = provider;
 }
 

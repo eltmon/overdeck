@@ -32,6 +32,31 @@ describe('activity logger', () => {
     setActivityEventStoreProvider(null);
   });
 
+  it('keepExisting leaves an installed provider, and installs one where none is', () => {
+    const other = { append: vi.fn(() => 1), appendAsync: vi.fn(async () => 1) };
+    const row = { source: 'cloister', level: 'info', audience: 'timeline', message: 'row' } as const;
+
+    setActivityEventStoreProvider(() => other, { keepExisting: true });
+    emitActivityEntry(row);
+    expect(store.appendAsync).toHaveBeenCalledTimes(1);
+    expect(other.appendAsync).not.toHaveBeenCalled();
+
+    setActivityEventStoreProvider(null);
+    setActivityEventStoreProvider(() => other, { keepExisting: true });
+    emitActivityEntry(row);
+    expect(other.appendAsync).toHaveBeenCalledTimes(1);
+  });
+
+  it('a set without keepExisting always replaces', () => {
+    const other = { append: vi.fn(() => 1), appendAsync: vi.fn(async () => 1) };
+
+    setActivityEventStoreProvider(() => other);
+    emitActivityEntry({ source: 'cloister', level: 'info', audience: 'timeline', message: 'row' });
+
+    expect(other.appendAsync).toHaveBeenCalledTimes(1);
+    expect(store.appendAsync).not.toHaveBeenCalled();
+  });
+
   it('persists activity events asynchronously', () => {
     emitActivityEntry({ source: 'cloister', level: 'info', audience: 'timeline', message: 'review started', issueId: 'PAN-829' });
     emitActivityTts({ utterance: 'PAN-829 review started', issueId: 'PAN-829' });
