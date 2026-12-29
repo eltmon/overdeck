@@ -1,0 +1,276 @@
+{
+  "xBRIEFInfo": {
+    "version": "0.8",
+    "created": "2026-12-29T14:47:43.683Z",
+    "author": "overdeck/0.0.0",
+    "description": "Plan for PAN-7942: Phone design system for light, dark, large text and one-handed controls",
+    "updated": "2026-12-29T14:48:16.786Z"
+  },
+  "plan": {
+    "id": "pan-7942",
+    "title": "Phone design system for light, dark, large text and one-handed controls",
+    "status": "proposed",
+    "uid": "85a58710-76c6-4a37-9834-8379ec7b7744",
+    "author": "agent:gpt-6",
+    "sequence": 2,
+    "created": "2026-12-29T14:47:43.683Z",
+    "updated": "2026-12-29T14:48:16.786Z",
+    "references": [
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/7942",
+        "label": "PAN-7942",
+        "type": "issue"
+      },
+      {
+        "uri": "https://github.com/eltmon/overdeck/tree/feature/pan-7941/docs/design/pan-7941",
+        "label": "Mobile design",
+        "type": "document"
+      }
+    ],
+    "tags": [
+      "mobile",
+      "ios",
+      "android"
+    ],
+    "narratives": {
+      "Problem": "The current shared brand exports one row style. Extend it so touch size, focus and semantic color survive themes and large text.",
+      "Proposal": "Build reusable phone typography, touch rows, headers, sheets, status and feedback components. Preserve the control ring and existing appearance choices.",
+      "NonGoals": "- No desktop redesign or new phone privilege.\n- No release, new feature flag or unapproved port of third-party source."
+    },
+    "autoDecisions": [
+      {
+        "summary": "Settings → Appearance and every shared row. Build reusable phone typography, touch rows, headers, sheets, status and feedback components. Preserve the control ring and existing appearance choices.",
+        "rationale": "The current shared brand exports one row style. Extend it so touch size, focus and semantic color survive themes and large text."
+      }
+    ],
+    "metadata": {
+      "expectedBehaviors": [
+        {
+          "id": "outcome-1",
+          "expected": "Given the define semantic tokens and appearance task, verify this result. Changing dark to light with the keyboard open updates shell and shared screen together. Relaunch preserves the choice. Running is blue, waiting amber, failure red and completion green, each with text.",
+          "basis": "inferred",
+          "source": {
+            "type": "scenario",
+            "id": "system-1"
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "system-1",
+            "criterion": "system-1.ac1"
+          }
+        },
+        {
+          "id": "outcome-2",
+          "expected": "Given the build accessible phone primitives task, verify this result. At 320 px and 200% text, long titles wrap above metadata. Back dismisses a sheet once and restores its opener. An error has a named action. A fetch in progress never announces an empty list.",
+          "basis": "inferred",
+          "source": {
+            "type": "scenario",
+            "id": "system-2"
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "system-2",
+            "criterion": "system-2.ac1"
+          }
+        },
+        {
+          "id": "outcome-3",
+          "expected": "configuration/phone-app.mdx contains the verified entry path and describes the restricted or unavailable case.",
+          "basis": "inferred",
+          "source": {
+            "type": "scenario",
+            "id": "docs"
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "docs",
+            "criterion": "docs.ac1"
+          }
+        }
+      ],
+      "canonicalFilename": "2026-12-29-PAN-7942-phone-design-system-for-light-dark-large-text-and-one-handed-controls.xbrief.json",
+      "promotionIntent": "automatic"
+    },
+    "items": [
+      {
+        "id": "system-1",
+        "title": "Define semantic tokens and appearance",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-29T14:47:43.683Z",
+        "metadata": {
+          "difficulty": "complex",
+          "kind": "frontend",
+          "issueLabel": "pan-7942",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/components/mobile/brand.tsx",
+            "src/dashboard/frontend/src/components/mobile/AppearanceChoice.tsx",
+            "apps/mobile/src/shell/appearance.ts",
+            "src/dashboard/frontend/src/components/mobile/PhoneAppearance.tsx",
+            "src/dashboard/frontend/src/components/mobile/__tests__/PhoneAppearance.test.tsx"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "cd src/dashboard/frontend && npx vitest run --configLoader runner src/components/mobile/__tests__/PhoneAppearance.test.tsx"
+          ],
+          "expected_outputs": [
+            "Define semantic tokens and appearance verification exits 0. Given the define semantic tokens and appearance task, verify this result. Changing dark to light with the keyboard open updates shell and shared screen together. Relaunch preserves the choice. Running is blue, waiting amber, failure red and completion green, each with text."
+          ],
+          "readiness": "ready",
+          "parallelSafeReason": "The issue-level prerequisites supply the entry points. Within this plan, blocking edges serialize shared files and test fixtures.",
+          "traces": [
+            "FR-1",
+            "NFR-1"
+          ]
+        },
+        "narrative": {
+          "Action": "Define phone-only type, spacing, status and focus tokens under the phone root. Preserve System, Light and Dark and native status-bar contrast. Use the existing ring and bundled fonts. Extract the phone behavior to `src/dashboard/frontend/src/components/mobile/PhoneAppearance.tsx` (PhoneAppearance). Add `src/dashboard/frontend/src/components/mobile/__tests__/PhoneAppearance.test.tsx` with the cases below."
+        },
+        "items": [
+          {
+            "id": "system-1.ac1",
+            "title": "Given the define semantic tokens and appearance task, verify this result. Changing dark to light with the keyboard open updates shell and shared screen together. Relaunch preserves the choice. Running is blue, waiting amber, failure red and completion green, each with text.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "system-1.ac2",
+            "title": "The evidence for “Define semantic tokens and appearance” records the target machine, visible result and recovery path. At 320 px with large text, no action is clipped or hidden by the keyboard.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "system-2",
+        "title": "Build accessible phone primitives",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-29T14:47:43.683Z",
+        "metadata": {
+          "difficulty": "complex",
+          "kind": "frontend",
+          "issueLabel": "pan-7942",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/components/mobile/MobileChrome.tsx",
+            "src/dashboard/frontend/src/components/mobile/brand.tsx",
+            "src/dashboard/frontend/src/components/mobile/PhonePrimitives.tsx",
+            "src/dashboard/frontend/src/components/mobile/__tests__/PhonePrimitives.test.tsx"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "cd src/dashboard/frontend && npx vitest run --configLoader runner src/components/mobile/__tests__/PhonePrimitives.test.tsx"
+          ],
+          "expected_outputs": [
+            "Build accessible phone primitives verification exits 0. Given the build accessible phone primitives task, verify this result. At 320 px and 200% text, long titles wrap above metadata. Back dismisses a sheet once and restores its opener. An error has a named action. A fetch in progress never announces an empty list."
+          ],
+          "readiness": "ready",
+          "parallelSafeReason": "The issue-level prerequisites supply the entry points. Within this plan, blocking edges serialize shared files and test fixtures.",
+          "traces": [
+            "FR-2",
+            "NFR-1"
+          ]
+        },
+        "narrative": {
+          "Action": "Build shared header, list, sheet and loading, empty, error and retry states. Restore focus on dismissal. Give destructive actions their own confirmation and respect reduced motion. Extract the phone behavior to `src/dashboard/frontend/src/components/mobile/PhonePrimitives.tsx` (PhonePrimitives). Add `src/dashboard/frontend/src/components/mobile/__tests__/PhonePrimitives.test.tsx` with the cases below."
+        },
+        "items": [
+          {
+            "id": "system-2.ac1",
+            "title": "Given the build accessible phone primitives task, verify this result. At 320 px and 200% text, long titles wrap above metadata. Back dismisses a sheet once and restores its opener. An error has a named action. A fetch in progress never announces an empty list.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "system-2.ac2",
+            "title": "The evidence for “Build accessible phone primitives” records the target machine, visible result and recovery path. At 320 px with large text, no action is clipped or hidden by the keyboard.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "docs",
+        "title": "Document the workflow and evidence",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-29T14:47:43.683Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "docs",
+          "issueLabel": "pan-7942",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "configuration/phone-app.mdx",
+            "apps/mobile/README.md",
+            "apps/mobile/acceptance/PAN-7942.md",
+            "changelog.d/pan-7942.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npm run lint:docs",
+            "test -s apps/mobile/acceptance/PAN-7942.md"
+          ],
+          "expected_outputs": [
+            "Document the workflow and evidence verification exits 0. configuration/phone-app.mdx contains the verified entry path and describes the restricted or unavailable case."
+          ],
+          "readiness": "ready",
+          "parallelSafeReason": "The issue-level prerequisites supply the entry points. Within this plan, blocking edges serialize shared files and test fixtures.",
+          "traces": [
+            "NFR-2"
+          ]
+        },
+        "narrative": {
+          "Action": "Document Settings → Appearance and every shared row and its failure recovery in `configuration/phone-app.mdx`, `apps/mobile/README.md`, `apps/mobile/acceptance/PAN-7942.md`, `changelog.d/pan-7942.md`. Include the capability boundary in the module header and attach named iOS and Android evidence. Keep unrelated settings and desktop behavior unchanged."
+        },
+        "items": [
+          {
+            "id": "docs.ac1",
+            "title": "configuration/phone-app.mdx contains the verified entry path and describes the restricted or unavailable case.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs.ac2",
+            "title": "apps/mobile/acceptance/PAN-7942.md records the checks, result and any outstanding device evidence for PAN-7942.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      }
+    ],
+    "edges": [
+      {
+        "type": "blocks",
+        "from": "system-1",
+        "to": "system-2"
+      },
+      {
+        "type": "blocks",
+        "from": "system-2",
+        "to": "docs"
+      }
+    ]
+  },
+  "status": "proposed"
+}
