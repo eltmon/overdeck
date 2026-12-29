@@ -832,7 +832,8 @@ export class HerdrBackend implements TerminalBackend {
         // stalled or timed-out WAIT is not proof the prompt never landed — its
         // own guide says never to re-send on one. Report it delivered, with the
         // state the agent is actually in. `agent_blocked` is different: Herdr
-        // refuses a blocked agent before writing any input, so it stays an error.
+        // refuses a blocked agent before writing any input: a refusal, safe to repeat.
+        if (error instanceof HerdrApiError && error.code === 'agent_blocked') return { refused: true, reason: 'agent_blocked' };
         const settledWait = error instanceof HerdrApiError
           && (error.code === 'agent_prompt_stalled' || error.code === 'timeout');
         if (!settledWait) throw error;

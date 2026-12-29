@@ -26,6 +26,8 @@ export const TIE_TEXT = {
   gone: 'The conversation is archived or gone, so your message was not passed on. Its operator can connect another one.',
   interrupted: 'The conversation stopped before it answered. Mention Overdeck again.',
   lost: 'Your message did not arrive. Mention Overdeck again.',
+  /** It may still stand in the composer (PAN-8045). */
+  unconfirmed: 'Overdeck could not confirm that your message arrived. Mention it again if no answer comes.',
   full: 'Too many messages wait here. Try again later.',
   /** The runner names the files instead when it knows them (`leftOutLine`). */
   files: CHAT_TEXT.filesNotNamed,
