@@ -5,12 +5,13 @@
  * exactly as the verification worker does after a passed run; `list` prints
  * the stored receipts; `replay` re-runs one stored evaluation with its stored
  * synthetic fixtures; `follow-up` shows who owns a failed result and what would
- * be sent to them (PAN-7865). The library modules are imported when a handler runs.
+ * be sent to them, and `--send` sends it (PAN-7865). The library modules are imported when a handler runs.
  */
 
 import { access } from 'node:fs/promises';
 
 import type { FollowUpTarget } from '../../lib/cloister/acceptance-follow-up.js';
+import type { StoredFollowUp } from '../../lib/cloister/acceptance-follow-up-store.js';
 
 function fail(message: string): void {
   console.error(message);
@@ -153,17 +154,50 @@ function targetLine(target: FollowUpTarget): string {
   return `${target.id} (${target.state}). ${target.detail}`;
 }
 
-export async function acceptanceFollowUpCommand(id: string, evaluationId: string, options: { to?: string } = {}): Promise<void> {
+function deliveryWords({ outcome }: StoredFollowUp): string {
+  if (!outcome) return 'delivery not known';
+  const words = outcome.state === 'not-sent' ? 'not sent' : outcome.state;
+  return outcome.reason ? `${words}: ${outcome.reason}` : words;
+}
+
+export async function acceptanceFollowUpCommand(
+  id: string,
+  evaluationId: string,
+  options: { to?: string; send?: boolean; after?: string } = {},
+): Promise<void> {
   const issueId = id.toUpperCase();
+  if (options.send && options.to === undefined) {
+    fail('Not sent: name the target with --to');
+    return;
+  }
+  if (options.after !== undefined && !/^\d+$/.test(options.after)) {
+    fail('Not sent: --after must be a follow-up number, or 0 for none');
+    return;
+  }
   const projectKey = await resolveProjectKey(issueId);
   if (!projectKey) {
     fail(`No project for ${issueId}`);
     return;
   }
-  const { previewFollowUp } = await import('../../lib/cloister/acceptance-follow-up.js');
-  const preview = await previewFollowUp({
-    projectKey, issueId, evaluationId, ...(options.to === undefined ? {} : { target: options.to }), ...(await followUpSender()),
-  });
+  const { previewFollowUp, sendFollowUp } = await import('../../lib/cloister/acceptance-follow-up.js');
+  const request = { projectKey, issueId, evaluationId, ...(await followUpSender()) };
+  if (options.send && options.to !== undefined) {
+    const result = await sendFollowUp({ ...request, target: options.to, after: Number(options.after ?? 0) });
+    if (result.status === 'refused') {
+      fail(`Not sent (${result.reason}): ${result.detail}`);
+      return;
+    }
+    const { followUp } = result;
+    if (result.status === 'existing') {
+      console.log(`Follow-up ${followUp.record.number} already exists (${deliveryWords(followUp)}). Nothing new was sent.`);
+      return;
+    }
+    console.log(`Follow-up ${followUp.record.number} to ${followUp.record.target}: ${deliveryWords(followUp)}`);
+    if (followUp.outcome?.state === 'not-sent') process.exitCode = 1;
+    return;
+  }
+
+  const preview = await previewFollowUp({ ...request, ...(options.to === undefined ? {} : { target: options.to }) });
   const { target, refusal } = preview;
   if (target) {
     console.log(`To: ${targetLine(target)}`);
@@ -171,16 +205,19 @@ export async function acceptanceFollowUpCommand(id: string, evaluationId: string
     console.log('Possible owners (choose one with --to):');
     for (const candidate of preview.candidates) console.log(`  ${targetLine(candidate)}`);
   }
+  for (const earlier of preview.series) {
+    console.log(`Earlier: follow-up ${earlier.record.number} to ${earlier.record.target} (${deliveryWords(earlier)})`);
+  }
   if (preview.message !== null) {
     console.log('');
     console.log(preview.message);
     console.log('');
   }
   if (!refusal && target) {
-    console.log(`Nothing was sent. To send it: pan acceptance follow-up ${issueId} ${evaluationId} --to ${target.id} --send --after 0`);
+    console.log(`Nothing was sent. To send it: pan acceptance follow-up ${issueId} ${evaluationId} --to ${target.id} --send --after ${preview.series.at(-1)?.record.number ?? 0}`);
     return;
   }
-  if (preview.alternatives.length > 0) {
+  if (preview.alternatives.length > 0 && refusal?.reason !== 'repeat-stopped') {
     console.log(`Other agents of ${issueId} (choose one with --to):`);
     for (const other of preview.alternatives) console.log(`  ${targetLine(other)}`);
   }

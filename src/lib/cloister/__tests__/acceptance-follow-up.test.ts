@@ -1,19 +1,23 @@
-import { access, mkdtemp, rm } from 'node:fs/promises';
+import { access, mkdir, mkdtemp, readFile, readdir, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import type { AgentState } from '../../agents/agent-state-read.js';
+import type { MessageDeliveryOutcome } from '../../agents/messaging.js';
 import type { ProjectConfig } from '../../projects.js';
 import type { PromptSender } from '../../terminal-backends/types.js';
 import type { ContinueItemsMap } from '../../xbrief/continue-state.js';
 import type { XBriefDocument } from '../../xbrief/types.js';
+import { listFollowUps, type FollowUpOutcome } from '../acceptance-follow-up-store.js';
 import type { AcceptanceReceipt } from '../factory-receipts.js';
 import {
   composeFollowUpMessage,
   previewFollowUp,
+  sendFollowUp,
   type FollowUpDeps,
   type FollowUpPreviewInput,
+  type FollowUpSendInput,
 } from '../acceptance-follow-up.js';
 
 const HEAD = 'b'.repeat(40);
@@ -320,5 +324,185 @@ Your answer does not pass the check. A new evaluation of the new commit does.`);
     });
     expect(text.match(/e{100,}/)?.[0]).toHaveLength(1999);
     expect(text.match(/a{100,}/)?.[0]).toHaveLength(1999);
+  });
+});
+
+describe('sendFollowUp', () => {
+  const lead: PromptSender = { id: 'conv-lead' };
+  const REPLAY = '33333333-3333-4333-8333-333333333333';
+  const delivered = { delivered: true, queuedToMail: false };
+  const send = (w: World, messageAgent: FollowUpDeps['messageAgent'], input: Partial<FollowUpSendInput> = {}) =>
+    sendFollowUp({ ...INPUT, target: WORK, after: 0, ...input }, { ...deps(w), messageAgent });
+  const stored = () => listFollowUps('proj', 'PAN-1');
+  /** The criterion fails again at a new commit. */
+  const failsAgain = () => world({
+    head: OLD,
+    receipts: [receipt(), receipt({ evaluationId: E2, commit: OLD, finishedAt: '2026-12-02T10:00:00.000Z' })],
+  });
+
+  it('records the follow-up before it delivers, then the outcome', async () => {
+    const messageAgent = vi.fn(async () => {
+      expect(await stored()).toMatchObject([{ record: { number: 1 }, outcome: null }]);
+      return delivered;
+    });
+    const result = await send(world(), messageAgent, { sender: lead, operator: false });
+    expect(result).toMatchObject({ status: 'sent', followUp: { outcome: { state: 'delivered', reason: null } } });
+    const [followUp] = await stored();
+    expect(followUp?.record).toMatchObject({
+      number: 1, issueId: 'PAN-1', evaluationId: E1, commit: HEAD, target: WORK, sentBy: 'conv-lead', scenarioDigest: 'sha256:s',
+      criterion: { itemId: 'sync', subItemId: 'sync.ac1' }, observations: receipt().observations,
+    });
+    expect(messageAgent).toHaveBeenCalledExactlyOnceWith(WORK, followUp?.record.message, 'acceptance-follow-up', {
+      sender: lead, dedupKey: 'acceptance-follow-up:proj:PAN-1:1',
+    });
+  });
+
+  it('delivers once for two sends at the same time, and never for a later one with the same number', async () => {
+    let finish = (): void => undefined;
+    const waiting = new Promise<void>((resolve) => { finish = resolve; });
+    const messageAgent = vi.fn(async () => { await waiting; return delivered; });
+    const first = send(world(), messageAgent);
+    const second = send(world(), messageAgent);
+    // The loser answers while the winner still delivers.
+    const early = await Promise.race([first, second]);
+    expect(early).toMatchObject({ status: 'refused', reason: 'in-flight' });
+    finish();
+    const results = await Promise.all([first, second]);
+    expect(results.map((r) => r.status).sort()).toEqual(['refused', 'sent']);
+
+    expect(await send(world(), messageAgent)).toMatchObject({ status: 'existing', followUp: { record: { number: 1 } } });
+    expect(messageAgent).toHaveBeenCalledTimes(1);
+    expect(await stored()).toHaveLength(1);
+  });
+
+  it('gives back the first follow-up for a replay of the same failure', async () => {
+    const messageAgent = vi.fn(async () => delivered);
+    await send(world(), messageAgent);
+    const replayed = world({ receipts: [receipt(), receipt({ evaluationId: REPLAY, replayOf: E1, finishedAt: '2026-12-03T10:00:00.000Z' })] });
+    expect(await send(replayed, messageAgent, { evaluationId: REPLAY })).toMatchObject({ status: 'existing', followUp: { record: { evaluationId: E1 } } });
+    expect(messageAgent).toHaveBeenCalledTimes(1);
+  });
+
+  it('refuses an old number when another failure was sent since', async () => {
+    const messageAgent = vi.fn(async () => delivered);
+    await send(world(), messageAgent);
+    expect(await send(failsAgain(), messageAgent, { evaluationId: E2, after: 0 })).toMatchObject({ status: 'refused', reason: 'changed' });
+  });
+
+  it.each<[string, () => Promise<MessageDeliveryOutcome>, FollowUpOutcome['state'] | null, string | null]>([
+    ['queued mail', async () => ({ delivered: false, queuedToMail: true, reason: 'agent is paused' }), 'queued', 'agent is paused'],
+    ['a refused sender', async () => ({ delivered: false, queuedToMail: false, reason: 'r', senderRefusal: 'not your worker' }), 'not-sent', 'not your worker'],
+    ['no delivery', async () => ({ delivered: false, queuedToMail: false, reason: 'pane is blocked' }), 'not-sent', 'pane is blocked'],
+    ['an agent that cannot be reached', async () => { throw new Error('no such pane'); }, 'not-sent', 'no such pane'],
+    ['an ambiguous delivery', async () => { throw Object.assign(new Error('lost'), { name: 'AmbiguousKeyedDeliveryError' }); }, null, null],
+  ])('stores the outcome of %s', async (_name, messageAgent, state, reason) => {
+    const result = await send(world(), messageAgent);
+    expect(result.status).toBe('sent');
+    const [followUp] = await stored();
+    expect(followUp?.outcome?.state ?? null).toBe(state);
+    expect(followUp?.outcome?.reason ?? null).toBe(reason);
+  });
+
+  const noKeys = () => new Error('transport codex cannot enforce a dedup key');
+
+  it('sends once more without a key when the transport takes none', async () => {
+    const messageAgent = vi.fn<FollowUpDeps['messageAgent']>().mockRejectedValueOnce(noKeys()).mockResolvedValueOnce(delivered);
+    expect(await send(world(), messageAgent)).toMatchObject({ followUp: { outcome: { state: 'delivered' } } });
+    expect(messageAgent.mock.calls[1]?.[3]).toEqual({ sender: OPERATOR });
+  });
+
+  it('does not know the outcome when the call without a key throws', async () => {
+    const messageAgent = vi.fn<FollowUpDeps['messageAgent']>().mockRejectedValueOnce(noKeys()).mockRejectedValueOnce(new Error('timeout'));
+    expect(await send(world(), messageAgent)).toMatchObject({ status: 'sent', followUp: { outcome: null } });
+  });
+
+  it('lets anyone who may send try again after not-sent', async () => {
+    const messageAgent = vi.fn<FollowUpDeps['messageAgent']>().mockRejectedValueOnce(new Error('no such pane')).mockResolvedValueOnce(delivered);
+    await send(world(), messageAgent, { sender: lead, operator: false });
+    expect(await send(world(), messageAgent, { sender: lead, operator: false, after: 1 })).toMatchObject({ status: 'sent', followUp: { record: { number: 2 } } });
+  });
+
+  it('stops an agent, and not the operator, after an unknown delivery', async () => {
+    const messageAgent = vi.fn<FollowUpDeps['messageAgent']>()
+      .mockRejectedValueOnce(Object.assign(new Error('lost'), { name: 'AmbiguousKeyedDeliveryError' })).mockResolvedValue(delivered);
+    await send(world(), messageAgent);
+    const sender: PromptSender = { id: 'agent-pan-1-lead', issue: 'PAN-1', role: 'work' };
+    expect(await send(world(), messageAgent, { sender, operator: false, after: 1 })).toMatchObject({ status: 'refused', reason: 'repeat-stopped' });
+    expect(messageAgent).toHaveBeenCalledTimes(1);
+    expect(await send(world(), messageAgent, { after: 1 })).toMatchObject({ status: 'sent', followUp: { record: { number: 2 } } });
+  });
+
+  it('shows both attempts when the criterion fails again, and only the operator sends the next one', async () => {
+    const messageAgent = vi.fn(async () => delivered);
+    await send(world(), messageAgent);
+    const again = { evaluationId: E2, after: 1 };
+    const seen = await preview(failsAgain(), { evaluationId: E2, sender: lead, operator: false });
+    expect(seen.series.map((f) => f.record.number)).toEqual([1]);
+    expect(seen.refusal?.reason).toBe('repeat-stopped');
+    expect((await preview(failsAgain(), { evaluationId: E2 })).refusal).toBeNull();
+
+    expect(await send(failsAgain(), messageAgent, { ...again, sender: lead, operator: false })).toMatchObject({ status: 'refused', reason: 'repeat-stopped' });
+    expect(await send(failsAgain(), messageAgent, again)).toMatchObject({ status: 'sent' });
+    expect((await stored()).map((f) => [f.record.number, f.record.commit])).toEqual([[1, HEAD], [2, OLD]]);
+    expect((await stored())[1]?.record.message).toContain('Earlier follow-ups for this criterion: 1\n');
+  });
+
+  it('gives two checks that fail at the same time their own numbers, also in the messages', async () => {
+    const [item] = DOC.plan.items;
+    const second = { ...item!.items![0]!, id: 'sync.ac2', title: 'Edits keep their order' };
+    const doc = { plan: { items: [{ ...item, items: [...item!.items!, second] }] } } as unknown as XBriefDocument;
+    const w = world({ doc, receipts: [receipt(), receipt({ evaluationId: E2, criterion: { itemId: 'sync', subItemId: 'sync.ac2' } })] });
+    const messageAgent = vi.fn(async () => delivered);
+    const results = await Promise.all([send(w, messageAgent), send(w, messageAgent, { evaluationId: E2 })]);
+    expect(results.map((r) => r.status)).toEqual(['sent', 'sent']);
+    const records = (await stored()).map((f) => f.record);
+    expect(records.map((r) => r.number)).toEqual([1, 2]);
+    for (const record of records) expect(record.message).toContain(`ACCEPTANCE FOLLOW-UP ${record.number} for PAN-1`);
+    expect(new Set(records.map((r) => r.criterion.subItemId))).toEqual(new Set(['sync.ac1', 'sync.ac2']));
+  });
+
+  it('leaves the approved plan and the continue file as they were', async () => {
+    const project = join(home, 'project');
+    const workspace = join(project, 'workspaces', 'feature-pan-1');
+    const spec = join(workspace, '.pan', 'specs', '2026-12-01-PAN-1-sync.xbrief.json');
+    const continueFile = join(workspace, '.pan', 'continues', 'PAN-1.xbrief.json');
+    await mkdir(join(workspace, '.pan', 'specs'), { recursive: true });
+    await mkdir(join(workspace, '.pan', 'continues'), { recursive: true });
+    await writeFile(spec, JSON.stringify({ xBRIEFInfo: { version: '0.8' }, plan: { id: 'pan-1', title: 'Sync', status: 'running', edges: [], ...DOC.plan } }));
+    await writeFile(continueFile, JSON.stringify({ version: '1', issueId: 'PAN-1', items: { sync: { status: 'completed', claimedBy: WORK } } }));
+    const before = await Promise.all([spec, continueFile].map((path) => readFile(path)));
+
+    const { readIssuePlan: _fake, ...real } = deps(world());
+    const result = await sendFollowUp({ ...INPUT, target: WORK, after: 0 }, {
+      ...real,
+      project: () => ({ path: project, config: { name: 'proj', path: project, verification: { acceptance: { enabled: true } } } as ProjectConfig }),
+      messageAgent: async () => delivered,
+    });
+    expect(result.status).toBe('sent');
+    expect(await Promise.all([spec, continueFile].map((path) => readFile(path)))).toEqual(before);
+    expect((await readdir(join(workspace, '.pan'), { recursive: true })).sort()).toHaveLength(4);
+  });
+
+  it.each<[string, Partial<FollowUpSendInput>, string]>([
+    ['a sender of another issue', { sender: { id: 'agent-pan-2', issue: 'PAN-2', role: 'work' }, operator: false }, 'sender-not-allowed'],
+    ['the target itself', { sender: { id: WORK, issue: 'PAN-1', role: 'work' }, operator: false }, 'self'],
+    ['an issue agent that names a conversation', { sender: { id: 'agent-pan-1-lead', issue: 'PAN-1', role: 'work' }, operator: false, target: 'conv-a' }, 'sender-not-allowed'],
+  ])('refuses %s before it gives back a stored follow-up', async (_name, input, reason) => {
+    const messageAgent = vi.fn(async () => delivered);
+    await send(world(), messageAgent);
+    const result = await send(world(), messageAgent, input);
+    expect(result).toMatchObject({ status: 'refused', reason });
+    expect(result).not.toHaveProperty('followUp');
+    expect(messageAgent).toHaveBeenCalledTimes(1);
+    expect(await stored()).toHaveLength(1);
+  });
+
+  it('records nothing for a target that cannot be reached or a result that is no current failure', async () => {
+    const messageAgent = vi.fn(async () => delivered);
+    expect(await send(world({ agents: [agent({ paused: true })] }), messageAgent)).toMatchObject({ status: 'refused', reason: 'on-hold' });
+    expect(await send(world({ receipts: [receipt({ commit: OLD })] }), messageAgent)).toMatchObject({ status: 'refused', reason: 'stale' });
+    expect(await send(world({ receipts: [] }), messageAgent)).toMatchObject({ status: 'refused', reason: 'unknown-result' });
+    expect(messageAgent).not.toHaveBeenCalled();
+    expect(await stored()).toEqual([]);
   });
 });

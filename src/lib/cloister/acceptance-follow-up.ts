@@ -15,6 +15,12 @@
  * issue, which may target only registered agents of this issue. The check runs
  * before any read, because the request gate lets a `tell` token reach the route.
  *
+ * Sending (D-5 to D-7): under a lock per criterion and scenario, a send records
+ * the follow-up, delivers it, then records the outcome. `after` names the newest
+ * follow-up the lead saw, so a second click or a retry after a lost reply gets
+ * the existing follow-up back. A repeat after a message that may have arrived
+ * is the operator's decision.
+ *
  * Only a failure at the current head can be sent (FR-7). Nothing here writes to
  * the plan, the continue file, a receipt or the pipeline journal (NFR-1).
  */
@@ -23,6 +29,7 @@ import { getAgentResumeGateBlockReason } from '../agents/agent-state.js';
 import { getAgentState, listAgentStatesAsync, type AgentState } from '../agents/agent-state-read.js';
 import { normalizeAgentId } from '../agents/identity.js';
 import { isAlive, isConfirmedDead, type LivenessVerdict } from '../agents/liveness.js';
+import { messageAgent, type MessageDeliveryOutcome } from '../agents/messaging.js';
 import { getAgentRuntimeStateSync } from '../agents/runtime-state.js';
 import { isWorkerId } from '../agents/worker/ids.js';
 import { listWorkers } from '../agents/worker/list.js';
@@ -33,7 +40,16 @@ import { isOperatorConversation } from '../terminal-backends/prompt-guard.js';
 import type { PromptSender } from '../terminal-backends/types.js';
 import type { ContinueItemsMap } from '../xbrief/continue-state.js';
 import type { XBriefDocument, XBriefItem } from '../xbrief/types.js';
-import { readReceipt, type AcceptanceReceipt } from './factory-receipts.js';
+import {
+  listFollowUps,
+  nextFollowUpNumber,
+  writeFollowUp,
+  writeFollowUpOutcome,
+  type FollowUpOutcome,
+  type FollowUpRecord,
+  type StoredFollowUp,
+} from './acceptance-follow-up-store.js';
+import { acquireEvaluationLock, criterionKey, readReceipt, receiptKey, type AcceptanceReceipt } from './factory-receipts.js';
 import {
   acceptanceViewDeps,
   buildIssueAcceptanceView,
@@ -63,6 +79,9 @@ export type FollowUpRefusalReason =
   | 'not-failed'
   | 'stale'
   | 'superseded'
+  | 'repeat-stopped'
+  | 'in-flight'
+  | 'changed'
   | Exclude<OwnerState, 'ready'>;
 
 export interface FollowUpRefusal {
@@ -93,9 +112,22 @@ export interface FollowUpPreview {
   /** Who the message would go to: the named target, else the owner. */
   target: FollowUpTarget | null;
   message: string | null;
+  /** Earlier follow-ups of this criterion and scenario, at any commit, oldest first. */
+  series: StoredFollowUp[];
   /** Why a send to `target` would be refused now. */
   refusal: FollowUpRefusal | null;
 }
+
+export interface FollowUpSendInput extends FollowUpPreviewInput {
+  /** Sending always names the agent (D-2). */
+  target: string;
+  /** The newest follow-up number of the series that the lead saw; 0 for none (D-6). */
+  after: number;
+}
+
+export type FollowUpSendResult =
+  | { status: 'sent' | 'existing'; followUp: StoredFollowUp }
+  | ({ status: 'refused' } & FollowUpRefusal);
 
 export interface FollowUpDeps extends Omit<AcceptanceViewDeps, 'readPlan'> {
   readIssuePlan(projectPath: string, issueId: string): Promise<{ doc: XBriefDocument; items: ContinueItemsMap } | null>;
@@ -108,6 +140,7 @@ export interface FollowUpDeps extends Omit<AcceptanceViewDeps, 'readPlan'> {
   getConversation(agentId: string): { tmuxSession: string; issueId: string | null } | null;
   isSuspended(agentId: string): boolean;
   isAlive(agentId: string): Promise<LivenessVerdict>;
+  messageAgent: (agentId: string, message: string, caller: string, options: { sender: PromptSender; dedupKey?: string }) => Promise<MessageDeliveryOutcome>;
 }
 
 const defaultDeps: FollowUpDeps = {
@@ -123,6 +156,7 @@ const defaultDeps: FollowUpDeps = {
   // The same in-process read `messageAgent` makes before it decides to resume.
   isSuspended: (agentId) => getAgentRuntimeStateSync(agentId)?.state === 'suspended',
   isAlive: (agentId) => isAlive(agentId),
+  messageAgent,
 };
 
 function sameId(a: string, b: string): boolean {
@@ -298,7 +332,26 @@ export function composeFollowUpMessage(input: {
 }
 
 function refusedPreview(refusal: FollowUpRefusal): FollowUpPreview {
-  return { owner: null, ownerState: null, candidates: [], alternatives: [], target: null, message: null, refusal };
+  return { owner: null, ownerState: null, candidates: [], alternatives: [], target: null, message: null, series: [], refusal };
+}
+
+/** All follow-ups of the result's criterion with its scenario digest, oldest first. */
+async function readSeries(receipt: AcceptanceReceipt): Promise<StoredFollowUp[]> {
+  const key = criterionKey(receipt.criterion);
+  return (await listFollowUps(receipt.projectKey, receipt.issueId)).filter(
+    ({ record }) => criterionKey(record.criterion) === key && record.scenarioDigest === receipt.scenarioDigest,
+  );
+}
+
+/** D-7: once a message may have arrived, only the operator sends the next one. */
+function repeatRefusal(operator: boolean, series: readonly StoredFollowUp[]): FollowUpRefusal | null {
+  const newest = series.at(-1);
+  if (operator || !newest || newest.outcome?.state === 'not-sent') return null;
+  return { reason: 'repeat-stopped', detail: `Follow-up ${newest.record.number} was sent for this check already. Only the operator can send it again.` };
+}
+
+function targetRefusal(input: FollowUpPreviewInput, target: FollowUpTarget): FollowUpRefusal | null {
+  return senderRefusal(input, target.id) ?? (target.state === 'ready' ? null : { reason: target.state, detail: target.detail });
 }
 
 /** Who owns the failure and what would be sent. Writes nothing. */
@@ -321,14 +374,104 @@ export async function previewFollowUp(input: FollowUpPreviewInput, deps?: Partia
   const alternatives = await Promise.all(others.map((state) => resolveTarget(d, issueId, state.id)));
   const target = input.target === undefined ? owner : await resolveTarget(d, issueId, input.target);
 
+  const series = await readSeries(receipt);
+
   let refusal: FollowUpRefusal | null;
   if (target) {
-    refusal = senderRefusal(input, target.id) ?? (target.state === 'ready' ? null : { reason: target.state, detail: target.detail });
+    refusal = targetRefusal(input, target) ?? repeatRefusal(input.operator, series);
   } else if (candidates.length > 1) {
     refusal = { reason: 'ambiguous', detail: `More than one agent may own ${item.id}: ${candidates.map((c) => c.id).join(', ')}. Choose one.` };
   } else {
     refusal = { reason: 'unclaimed', detail: `No agent is recorded for the item ${item.id}.` };
   }
-  const message = composeFollowUpMessage({ number: 1, issueId, criterionTitle: criterion.title, itemId: item.id, item, receipt, earlier: [] });
-  return { owner, ownerState, candidates, alternatives, target, message, refusal };
+  const message = composeFollowUpMessage({
+    number: await nextFollowUpNumber(input.projectKey, issueId),
+    issueId, criterionTitle: criterion.title, itemId: item.id, item, receipt, earlier: series.map(({ record }) => record.number),
+  });
+  return { owner, ownerState, candidates, alternatives, target, message, series, refusal };
+}
+
+const CALLER = 'acceptance-follow-up';
+/** A send refreshes its lock while it runs, so only the lock of a dead process gets this old. */
+const SEND_LOCK_STALE_MS = 5 * 60_000;
+
+function errorText(error: unknown): string {
+  return error instanceof Error ? error.message : String(error);
+}
+
+/** Deliver a recorded follow-up. Null when nobody can say whether the message arrived. */
+async function deliver(d: FollowUpDeps, record: FollowUpRecord, sender: PromptSender): Promise<Omit<FollowUpOutcome, 'at'> | null> {
+  const { target, message, projectKey, issueId, number } = record;
+  let outcome: MessageDeliveryOutcome;
+  try {
+    outcome = await d.messageAgent(target, message, CALLER, { sender, dedupKey: `acceptance-follow-up:${projectKey}:${issueId}:${number}` });
+  } catch (error) {
+    if (error instanceof Error && error.name === 'AmbiguousKeyedDeliveryError') return null;
+    if (!errorText(error).includes('cannot enforce a dedup key')) return { state: 'not-sent', reason: errorText(error) };
+    // The transport refused the key before it typed anything, so one call without it is no repeat.
+    try {
+      outcome = await d.messageAgent(target, message, CALLER, { sender });
+    } catch {
+      return null;
+    }
+  }
+  if (outcome.delivered) return { state: 'delivered', reason: null };
+  if (outcome.senderRefusal) return { state: 'not-sent', reason: outcome.senderRefusal };
+  return { state: outcome.queuedToMail ? 'queued' : 'not-sent', reason: outcome.reason ?? null };
+}
+
+/** Send one follow-up for one failed result, at most once unless the operator repeats it (FR-4, FR-5). */
+export async function sendFollowUp(input: FollowUpSendInput, deps?: Partial<FollowUpDeps>): Promise<FollowUpSendResult> {
+  const d = { ...defaultDeps, ...deps };
+  const { projectKey, evaluationId, sender } = input;
+  const issueId = input.issueId.toUpperCase();
+  const refused = (refusal: FollowUpRefusal): FollowUpSendResult => ({ status: 'refused', ...refusal });
+
+  const denied = senderRefusal(input, input.target);
+  if (denied) return refused(denied);
+  const known = await d.readReceipt(projectKey, issueId, evaluationId);
+  if (!known) return refused(refuse('unknown-result', `${issueId} has no acceptance result ${evaluationId}.`).refusal);
+
+  const lock = await acquireEvaluationLock(
+    `follow-up:${criterionKey(known.criterion)}:${known.scenarioDigest}`, projectKey, issueId, SEND_LOCK_STALE_MS,
+  );
+  if (!lock) return refused({ reason: 'in-flight', detail: 'A follow-up for this check is being sent now.' });
+  try {
+    // Before the other checks, so a retry after a lost reply finds its follow-up whatever changed since.
+    const series = await readSeries(known);
+    const newest = series.at(-1);
+    if ((newest?.record.number ?? 0) !== input.after) {
+      if (newest?.record.receiptKey === receiptKey(known)) return { status: 'existing', followUp: newest };
+      return refused({ reason: 'changed', detail: 'The follow-ups of this check changed. Read the preview again.' });
+    }
+
+    const failure = await loadFailedResult(d, { projectKey, issueId, evaluationId });
+    if ('refusal' in failure) return refused(failure.refusal);
+    const { receipt, criterion, item } = failure;
+    const target = await resolveTarget(d, issueId, input.target);
+    const stopped = targetRefusal(input, target) ?? repeatRefusal(input.operator, series);
+    if (stopped) return refused(stopped);
+
+    let record: FollowUpRecord;
+    do {
+      const number = await nextFollowUpNumber(projectKey, issueId);
+      record = {
+        version: 1, number, projectKey, issueId, criterion: receipt.criterion, scenarioId: receipt.scenarioId, scenarioDigest: receipt.scenarioDigest,
+        evaluationId, receiptKey: receiptKey(receipt), commit: receipt.commit, observations: receipt.observations,
+        target: target.id, sentBy: sender.id,
+        message: composeFollowUpMessage({
+          number, issueId, criterionTitle: criterion.title, itemId: item.id, item, receipt, earlier: series.map((earlier) => earlier.record.number),
+        }),
+        createdAt: new Date().toISOString(),
+      };
+      // Another series of this issue may take the number first.
+    } while (!(await writeFollowUp(record)));
+
+    const delivered = await deliver(d, record, sender);
+    const outcome = delivered && { ...delivered, at: new Date().toISOString() };
+    if (outcome) await writeFollowUpOutcome(record, outcome);
+    return { status: 'sent', followUp: { record, outcome } };
+  } finally {
+    await lock.release();
+  }
 }

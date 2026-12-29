@@ -32,5 +32,7 @@ export function registerAcceptanceCommands(program: Command): void {
     .command('follow-up <id> <evaluationId>')
     .description('Show who owns a failed result and the message that sends it back')
     .option('--to <agent-id>', 'Write to this agent instead of the owner')
+    .option('--send', 'Send the message to the agent named with --to')
+    .option('--after <n>', 'Newest follow-up number you saw for this check (default: 0, none)')
     .action(lazyAction(() => import('./acceptance-actions.js'), 'acceptanceFollowUpCommand'));
 }

@@ -92,6 +92,10 @@ describe('forwarded-verb coverage (PAN-5754 WI-28)', () => {
     },
   );
 
+  it('forwards the flags that send an acceptance follow-up (PAN-7865)', () => {
+    expect(matchSelfCliVerb(['acceptance', 'follow-up', 'PAN-1', 'x'])!.flags).toEqual({ to: 'value', send: 'switch', after: 'value' });
+  });
+
   it('marks only read-only verbs local-read', () => {
     for (const entry of COVERAGE.filter((candidate) => candidate.disposition === 'local-read')) {
       const readOnly = READ_ONLY_PREFIXES.some((prefix) => prefix.every((word, index) => entry.argv[index] === word));

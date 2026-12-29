@@ -15,6 +15,7 @@ const mocks = vi.hoisted(() => ({
   resolveProjectFromIssueSync: vi.fn(() => ({ projectKey: 'proj', projectName: 'proj', projectPath: '/p' })),
   getProjectSync: vi.fn(() => null),
   previewFollowUp: vi.fn(),
+  sendFollowUp: vi.fn(),
   getAgentState: vi.fn((): { issueId: string; role: string } | null => null),
 }));
 
@@ -24,7 +25,10 @@ vi.mock('../../../lib/cloister/factory-verification.js', () => ({
 }));
 vi.mock('../../../lib/cloister/factory-receipts.js', () => ({ listReceipts: mocks.listReceipts }));
 vi.mock('../../../lib/cloister/factory-runner.js', () => ({ replayEvaluation: mocks.replayEvaluation }));
-vi.mock('../../../lib/cloister/acceptance-follow-up.js', () => ({ previewFollowUp: mocks.previewFollowUp }));
+vi.mock('../../../lib/cloister/acceptance-follow-up.js', () => ({
+  previewFollowUp: mocks.previewFollowUp,
+  sendFollowUp: mocks.sendFollowUp,
+}));
 vi.mock('../../../lib/agents/agent-state-read.js', () => ({ getAgentState: mocks.getAgentState }));
 vi.mock('../../../lib/workspace/stack-idle-config.js', () => ({ workspacePathForIssue: mocks.workspacePathForIssue }));
 vi.mock('../../../lib/projects.js', () => ({
@@ -233,7 +237,7 @@ describe('pan acceptance replay', () => {
 
 describe('pan acceptance follow-up', () => {
   const owner = { id: 'agent-pan-1', kind: 'work', state: 'ready', detail: 'agent-pan-1 is running.', running: true };
-  const preview = { owner, ownerState: 'ready', candidates: [owner], alternatives: [], target: owner, message: 'ACCEPTANCE FOLLOW-UP 1', refusal: null };
+  const preview = { owner, ownerState: 'ready', candidates: [owner], alternatives: [], target: owner, message: 'ACCEPTANCE FOLLOW-UP 1', series: [], refusal: null };
 
   beforeEach(() => {
     for (const name of ['OVERDECK_AGENT_ID', 'OVERDECK_ISSUE_ID', 'CLAUDECODE', 'OVERDECK_LAUNCH_ID', 'OVERDECK_SESSION_TYPE']) vi.stubEnv(name, undefined);
@@ -312,5 +316,56 @@ describe('pan acceptance follow-up', () => {
     mocks.previewFollowUp.mockResolvedValue(preview);
     await acceptanceFollowUpCommand('PAN-1', EVAL_OLD);
     expect(mocks.previewFollowUp).toHaveBeenCalledWith(expect.objectContaining({ operator: false }));
+  });
+
+  const sent = (state: string | null, reason: string | null = null) => ({
+    record: { number: 3, target: 'agent-pan-1' }, outcome: state && { state, reason, at: 'x' },
+  });
+
+  it('counts on from the earlier follow-ups in the command it prints', async () => {
+    mocks.previewFollowUp.mockResolvedValue({ ...preview, series: [sent('not-sent', 'no pane')] });
+    await acceptanceFollowUpCommand('PAN-1', EVAL_OLD);
+    expect(printed(log)).toContain('Earlier: follow-up 3 to agent-pan-1 (not sent: no pane)');
+    expect(printed(log).at(-1)).toMatch(/--to agent-pan-1 --send --after 3$/);
+    expect(mocks.sendFollowUp).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ['delivered', null, 'delivered', undefined],
+    ['queued', 'agent is paused', 'queued: agent is paused', undefined],
+    [null, null, 'delivery not known', undefined],
+    ['not-sent', 'no pane', 'not sent: no pane', 1],
+  ])('sends with --send and names the outcome %s', async (state, reason, words, exitCode) => {
+    mocks.sendFollowUp.mockResolvedValue({ status: 'sent', followUp: sent(state, reason) });
+    await acceptanceFollowUpCommand('PAN-1', EVAL_OLD, { to: 'agent-pan-1', send: true, after: '2' });
+    expect(mocks.sendFollowUp).toHaveBeenCalledWith(expect.objectContaining({ target: 'agent-pan-1', after: 2, operator: true }));
+    expect(printed(log)).toEqual([`Follow-up 3 to agent-pan-1: ${words}`]);
+    expect(process.exitCode).toBe(exitCode);
+  });
+
+  it('says that an existing follow-up was not sent again', async () => {
+    mocks.sendFollowUp.mockResolvedValue({ status: 'existing', followUp: sent('delivered') });
+    await acceptanceFollowUpCommand('PAN-1', EVAL_OLD, { to: 'agent-pan-1', send: true });
+    expect(mocks.sendFollowUp).toHaveBeenCalledWith(expect.objectContaining({ after: 0 }));
+    expect(printed(log)).toEqual(['Follow-up 3 already exists (delivered). Nothing new was sent.']);
+    expect(process.exitCode).toBeUndefined();
+  });
+
+  it('prints a refused send and exits 1', async () => {
+    mocks.sendFollowUp.mockResolvedValue({ status: 'refused', reason: 'repeat-stopped', detail: 'Only the operator can.' });
+    await acceptanceFollowUpCommand('PAN-1', EVAL_OLD, { to: 'agent-pan-1', send: true });
+    expect(printed(error)).toEqual(['Not sent (repeat-stopped): Only the operator can.']);
+    expect(process.exitCode).toBe(1);
+  });
+
+  it.each([
+    [{ send: true }, 'Not sent: name the target with --to'],
+    [{ send: true, to: 'agent-pan-1', after: '1x' }, 'Not sent: --after must be a follow-up number, or 0 for none'],
+  ])('refuses %o without sending', async (options, text) => {
+    await acceptanceFollowUpCommand('PAN-1', EVAL_OLD, options);
+    expect(printed(error)).toEqual([text]);
+    expect(process.exitCode).toBe(1);
+    expect(mocks.sendFollowUp).not.toHaveBeenCalled();
+    expect(mocks.previewFollowUp).not.toHaveBeenCalled();
   });
 });
