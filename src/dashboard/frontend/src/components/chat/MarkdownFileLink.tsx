@@ -17,7 +17,7 @@ import { isXbriefName } from '../../../../../../packages/xbrief/names.mjs';
 import { getMarkdownOpenTarget, setMarkdownOpenTarget } from '../../editorPreferences';
 import { readFileAtPath } from '../../lib/fileAtPath';
 import { isPicturePath, openImagePath } from '../../lib/openImagePath';
-import { openInPreferredEditor } from '../../lib/openInEditor';
+import { openInPreferredEditor, revealInFileManager } from '../../lib/openInEditor';
 import { useXbriefFileStore } from '../../lib/xbriefFileStore';
 import { cn } from '../../lib/utils';
 import { getTransport, type PanRpcProtocolClient } from '../../lib/wsTransport';
@@ -275,20 +275,6 @@ export const MarkdownFileLink = memo(function MarkdownFileLink({
       });
   }, [targetPath]);
 
-  // Opens the folder holding the file with the file selected. Uses filePath,
-  // not targetPath: targetPath may end in a `:line[:column]` goto suffix.
-  const revealInFileManager = useCallback(() => {
-    void getTransport()
-      .request((client) => (client as PanRpcProtocolClient)[WS_METHODS.shellOpenInEditor]({
-        cwd: filePath,
-        editor: 'file-manager',
-        reveal: true,
-      }))
-      .catch((error) => {
-        toast.error(`Failed to open containing folder: ${error instanceof Error ? error.message : String(error)}`);
-      });
-  }, [filePath]);
-
   // PAN-4762 — opens the file in a browser by its real path (filePath, never
   // the `:line[:column]`-suffixed targetPath).
   const openInBrowser = useCallback((browser: BrowserEntry) => {
@@ -454,13 +440,13 @@ export const MarkdownFileLink = memo(function MarkdownFileLink({
           },
         })),
         ...browserMenuItems(availableBrowsers),
-        { label: 'Open containing folder', onClick: revealInFileManager },
+        { label: 'Open containing folder', onClick: () => revealInFileManager(filePath) },
         { label: 'Copy relative path', onClick: () => copyPath(displayPath, 'relative path') },
         { label: 'Copy full path', onClick: () => copyPath(targetPath, 'full path') },
       ];
       showContextMenu({ x, y, items });
     });
-  }, [deck, filePath, targetPath, basename, citeTarget, handleOpen, openWithExternalEditor, revealInFileManager, displayPath, copyPath, canOpenInBrowser, browserMenuItems, stageMenuItems]);
+  }, [deck, filePath, targetPath, basename, citeTarget, handleOpen, openWithExternalEditor, displayPath, copyPath, canOpenInBrowser, browserMenuItems, stageMenuItems]);
 
   useEffect(() => {
     const handleKeyDown = (event: KeyboardEvent) => {
@@ -534,7 +520,7 @@ export const MarkdownFileLink = memo(function MarkdownFileLink({
               ...stageMenuItems(),
               { label: 'Open in editor', onClick: handleOpen },
               ...browserMenuItems(availableBrowsers),
-              { label: 'Open containing folder', onClick: revealInFileManager },
+              { label: 'Open containing folder', onClick: () => revealInFileManager(filePath) },
               { label: 'Copy relative path', onClick: () => copyPath(displayPath, 'relative path') },
               { label: 'Copy full path', onClick: () => copyPath(targetPath, 'full path') },
             ],

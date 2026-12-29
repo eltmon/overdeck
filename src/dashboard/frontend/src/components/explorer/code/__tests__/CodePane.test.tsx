@@ -22,10 +22,22 @@ vi.mock('../../rootForConversation', async (importOriginal) => ({
   useRootLabel: (rootId: string | null) => rootId,
 }))
 
+vi.mock('../../outside/OutsideFileNotice', () => ({
+  OutsideFileNotice: (props: { rootId?: string; path: string; onAllowed(state: unknown): void }) => (
+    <button
+      data-testid="outside-notice"
+      data-root={props.rootId}
+      data-path={props.path}
+      onClick={() => props.onAllowed({ rootId: 'outside:%2Fdata', name: 'real.md' })}
+    />
+  ),
+}))
+
+const watch = vi.hoisted(() => vi.fn(() => () => {}))
 vi.mock('../../explorer-rpc', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../../explorer-rpc')>()),
   // The pane subscribes to the watch hub; no server stream in unit tests.
-  subscribeWatchStream: () => () => {},
+  subscribeWatchStream: watch,
   readFile: mocks.readFile,
   // A test that types leaves an autosave armed; the unmount flush writes.
   writeFile: async () => ({ signature: 'saved', mtimeMs: 2 }),
@@ -190,6 +202,27 @@ describe('CodePane', () => {
     mocks.readFile.mockRejectedValue(new PanRpcError({ code: 'NOT_FOUND', message: 'gone' }))
     render(<CodePane pane={pane()} ctx={ctx} />)
     expect((await screen.findByTestId('code-pane-error')).textContent).toContain('This file no longer exists.')
+  })
+
+  it('asks for a link that leads out of its folder, then points the tab at the real file (PAN-7858)', async () => {
+    mocks.readFile.mockRejectedValue(new PanRpcError({ code: 'PATH_OUTSIDE_ROOT', message: 'outside' }))
+    const paneId = usePanesStore.getState().addPane('PAN-1', { paneType: 'code', label: 'link.md', explorerRootId: 'project:p', explorerPath: 'link.md' })
+    render(<CodePane pane={pane({ paneId, explorerRootId: 'project:p', explorerPath: 'link.md' })} ctx={ctx} />)
+    const notice = await screen.findByTestId('outside-notice')
+    expect(notice.getAttribute('data-root')).toBe('project:p')
+    expect(notice.getAttribute('data-path')).toBe('link.md')
+    fireEvent.click(notice)
+    const moved = usePanesStore.getState().panesByWorkspace['PAN-1']?.find((p) => p.paneId === paneId)
+    expect(moved).toMatchObject({ explorerRootId: 'outside:%2Fdata', explorerPath: 'real.md' })
+  })
+
+  it('shows the message for a restored outside tab, and opens no watch (PAN-7858)', async () => {
+    watch.mockClear()
+    mocks.readFile.mockRejectedValue(new PanRpcError({ code: 'OUTSIDE_NOT_ALLOWED', message: 'ask' }))
+    render(<CodePane pane={pane({ explorerRootId: 'outside:%2Fdata', explorerPath: 'real.md' })} ctx={ctx} />)
+    expect((await screen.findByTestId('outside-notice')).getAttribute('data-root')).toBe('outside:%2Fdata')
+    expect(screen.queryByTestId('code-pane-stale')).toBeNull()
+    expect(watch).not.toHaveBeenCalled()
   })
 
   it('shows the stale tab, not "Couldn’t open file", when the root is gone (PAN-5290 FR-13)', async () => {
