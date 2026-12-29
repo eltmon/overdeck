@@ -8,8 +8,8 @@ import chalk from 'chalk';
 import { exitCli } from '../exit.js';
 
 async function askHidden(message: string): Promise<string> {
-  const { default: inquirer } = await import('inquirer');
-  const { key } = await inquirer.prompt<{ key: string }>([{ type: 'password', name: 'key', message }]);
+  const { prompt } = await import('../prompt.js');
+  const { key } = await prompt<{ key: string }>([{ type: 'password', name: 'key', message, toggleMask: false }]);
   return key.trim();
 }
 
@@ -50,8 +50,8 @@ export async function skillsPackKeyCommand(id: string): Promise<void> {
       console.log('Nothing saved.');
       return;
     }
-    const { default: inquirer } = await import('inquirer');
-    const { remove } = await inquirer.prompt<{ remove: boolean }>([
+    const { prompt } = await import('../prompt.js');
+    const { remove } = await prompt<{ remove: boolean }>([
       { type: 'confirm', name: 'remove', message: `Delete the saved key of ${id}?`, default: false },
     ]);
     if (!remove) {

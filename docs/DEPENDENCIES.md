@@ -31,6 +31,8 @@ Traps:
 - `--frozen-lockfile` together with `--lockfile-only` checks nothing: it writes the file. To check without an install, use `bun install --frozen-lockfile --dry-run`.
 - `esbuild` is in the lock several times: give it no override.
 - `@types/bun` needs `bun-types` in the overrides, at the same version.
+- The types of `inquirer` accept an unknown prompt `type`, such as `list`, which then throws at runtime. Ask through `src/cli/prompt.ts`, which names the types we use.
+- `inquirer` throws `ExitPromptError` on Ctrl+C, Ctrl+D and closed input. `src/cli/prompt.ts` ends the command with 130.
 - `electron-builder-squirrel-windows` does not follow an override. For one lock run add it to the `devDependencies` of `apps/desktop`, then take it out and lock again.
 - The page packages need `@radix-ui/react-dialog` in the overrides (it comes through `cmdk`); otherwise there are two versions of the layer code, and Escape can close the wrong one.
 - Vitest keeps the resolved path of a package in its module cache. To compare two versions of a package, run it with `--experimental.fsModuleCache=false`.
@@ -164,6 +166,7 @@ Major jumps of the packages behind the `pan` command line. Every version was at 
 | `chalk` | 5.6.2 → 6.0.1 | `FORCE_COLOR=1` and `=2` give exactly that color level (5.6.2 gave 3 in a true-color terminal); we set it nowhere |
 | `ora` | 8.2.0 → 10.0.0 | writes the same bytes to a pipe; needs `chalk` 6 |
 | `commander` | 12.1.0 → 15.1.0 | every command refuses an argument that it does not take (12 ignored it); in help texts only line breaks differ |
+| `inquirer` | 9.3.8 → 14.3.2 | the `list` prompt is `select`; `@types/inquirer` is gone, the package brings its own types; we ask through `src/cli/prompt.ts`; published now by a GitHub release job of the project, with provenance |
 
 ## Taken out, December 2026
 
