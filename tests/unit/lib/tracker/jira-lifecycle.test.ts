@@ -3,14 +3,13 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { TrackerError } from '../../../../src/lib/errors.js';
 
-const { mockResolveProjectFromIssue, mockLoadProjectsConfig, mockCreateJiraTrackerForProject } = vi.hoisted(() => ({
-  mockResolveProjectFromIssue: vi.fn(),
+const { mockLoadProjectsConfig, mockCreateJiraTrackerForProject } = vi.hoisted(() => ({
   mockLoadProjectsConfig: vi.fn(),
   mockCreateJiraTrackerForProject: vi.fn(),
 }));
 
 vi.mock('../../../../src/lib/projects.js', () => ({
-  resolveProjectFromIssue: mockResolveProjectFromIssue,
+  getIssuePrefix: (config: { issue_prefix?: string }) => config.issue_prefix,
   loadProjectsConfig: mockLoadProjectsConfig,
 }));
 
@@ -25,7 +24,6 @@ import {
 } from '../../../../src/lib/tracker/jira-lifecycle.js';
 
 function registerProject(tracker: string | undefined, statusOwner?: 'tracker') {
-  mockResolveProjectFromIssue.mockReturnValue(Effect.succeed({ projectKey: 'proj', projectName: 'Proj', projectPath: '/p' }));
   mockLoadProjectsConfig.mockReturnValue(Effect.succeed({
     projects: { proj: { name: 'Proj', path: '/p', issue_prefix: 'PROJ', ...(tracker ? { tracker } : {}), ...(statusOwner ? { status_owner: statusOwner } : {}) } },
   }));
@@ -92,8 +90,6 @@ describe('jira write seam', () => {
   });
 
   it('returns not a Jira issue for an unregistered prefix', async () => {
-    mockResolveProjectFromIssue.mockReturnValue(Effect.succeed(null));
-
     await expect(linkJiraPullRequest('NOPE-1', 'https://github.com/o/r/pull/1')).resolves.toEqual({ kind: 'error', message: 'not a Jira issue' });
     expect(mockCreateJiraTrackerForProject).not.toHaveBeenCalled();
   });
@@ -122,6 +118,18 @@ describe('jira write seam', () => {
     registerProject('jira', 'tracker');
     mockCreateJiraTrackerForProject.mockImplementation(() => { throw new Error('JIRA_API_TOKEN not set'); });
 
+    await expect(transitionJiraIssue('PROJ-1', 'done')).resolves.toEqual({ kind: 'kept', message: 'PROJ-1: status left to Jira' });
+    expect(mockCreateJiraTrackerForProject).not.toHaveBeenCalled();
+  });
+
+  // PAN-7807: one of the projects that share the prefix says so, and the ticket has no home.
+  it.each([['proj', 'other'], ['other', 'proj']])('sends nothing when only %s of the projects that share the prefix keeps its status', async (keeps, not) => {
+    mockLoadProjectsConfig.mockReturnValue(Effect.succeed({
+      projects: Object.fromEntries(['proj', 'other'].map((key) => [key, {
+        name: key, path: `/${key}`, issue_prefix: 'PROJ', tracker: 'jira', ...(key === keeps ? { status_owner: 'tracker' } : {}),
+      }])),
+    }));
+    expect(not).not.toBe(keeps);
     await expect(transitionJiraIssue('PROJ-1', 'done')).resolves.toEqual({ kind: 'kept', message: 'PROJ-1: status left to Jira' });
     expect(mockCreateJiraTrackerForProject).not.toHaveBeenCalled();
   });

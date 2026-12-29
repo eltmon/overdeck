@@ -1,25 +1,26 @@
 /**
  * PAN-6033 (FR-4, FR-14) — the memory-extraction failure alert, moved from the
  * Activity Feed to the top of Advanced Home. Same guidance text and the same
- * "Open Settings › Memory" button; below 640 px the button sits under the text.
+ * button to the memory settings; below 640 px the button sits under the text.
  */
 import { AlertTriangle } from 'lucide-react';
-import type { MemoryHealthSnapshot } from '@overdeck/contracts';
+import { settingsPathText, type MemoryHealthSnapshot } from '@overdeck/contracts';
+import { SettingsPathText } from '../../settings-path/SettingsPathText';
 import { RowButton } from '../sheet/RowButton';
 
 /** Map a memory-extraction failure into one actionable sentence for the operator. */
 export function explainMemoryFailure(failure: MemoryHealthSnapshot): string {
   const detail = (failure.detail ?? '').toLowerCase();
   if (detail.includes('could not resolve authentication') || detail.includes('anthropic_api_key') || detail.includes('x-api-key')) {
-    return 'The Anthropic API provider has no API key. Switch the extraction provider to cliproxy (your ChatGPT subscription) in Settings › Memory.';
+    return `The Anthropic API provider has no API key. Switch the extraction provider to cliproxy (your ChatGPT subscription) in ${settingsPathText('memory')}.`;
   }
   if (detail.includes('unknown provider for model') || detail.includes('does not exist') || detail.includes('unknown model')) {
-    return 'The configured extraction model is not available on cliproxy. Pick a served model (e.g. gpt-5.4-mini) in Settings › Memory.';
+    return `The configured extraction model is not available on cliproxy. Pick a served model (e.g. gpt-5.4-mini) in ${settingsPathText('memory')}.`;
   }
   if (detail.includes('401') || detail.includes('unauthorized') || detail.includes('expired')) {
     return 'The extraction provider rejected the credentials — the codex/ChatGPT subscription token used by cliproxy may have expired. Re-authenticate, then it will recover automatically.';
   }
-  return 'Background memory-extraction calls are failing. Check the extraction provider and model in Settings › Memory.';
+  return `Background memory-extraction calls are failing. Check the extraction provider and model in ${settingsPathText('memory')}.`;
 }
 
 const ALERT_STYLE = {
@@ -38,7 +39,7 @@ export function MemoryFailureAlert({ failure, onOpenSettings }: { failure: Memor
       <AlertTriangle className="mt-0.5 h-4 w-4 text-state-stuck" aria-hidden="true" />
       <div className="min-w-0">
         <p className="font-medium text-state-stuck">Memory extraction is failing</p>
-        <p className="mt-0.5 text-[12.5px] text-body-foreground">{explainMemoryFailure(failure)}</p>
+        <p className="mt-0.5 text-[12.5px] text-body-foreground"><SettingsPathText text={explainMemoryFailure(failure)} /></p>
         {failure.detail ? <p className="mt-1.5 break-words font-mono text-[11px] text-muted-foreground">{failure.detail}</p> : null}
         <p className="mt-1.5 text-[11px] text-muted-foreground">
           Memory observations and agent memory injection are disabled until this is fixed.
@@ -46,7 +47,7 @@ export function MemoryFailureAlert({ failure, onOpenSettings }: { failure: Memor
       </div>
       {onOpenSettings ? (
         <div className="col-start-2 mt-2.5 sm:col-start-3 sm:mt-0">
-          <RowButton onClick={onOpenSettings}>Open Settings › Memory</RowButton>
+          <RowButton onClick={onOpenSettings}>Open {settingsPathText('memory')}</RowButton>
         </div>
       ) : null}
     </div>

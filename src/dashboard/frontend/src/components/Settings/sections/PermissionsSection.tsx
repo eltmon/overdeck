@@ -1,5 +1,7 @@
 import { ShieldCheck } from 'lucide-react';
 import { type SettingsConfig } from '../types';
+import { settingsPlaceLabel } from '@overdeck/contracts';
+import { settingsPlaceProps } from '../settingsPlace';
 
 type ClaudePermissionMode = 'auto' | 'bypass';
 type CodexPermissionMode = 'read-only' | 'workspace' | 'auto-review' | 'full-access';
@@ -16,10 +18,10 @@ export function PermissionsSection({
   onCodexPermissionModeChange,
 }: PermissionsSectionProps) {
   return (
-    <section id="permissions" className="py-6 scroll-mt-4">
+    <section {...settingsPlaceProps('permissions')} className="py-6 scroll-mt-4">
       <h2 className="text-foreground text-base font-semibold tracking-tight mb-4 flex items-center gap-2">
         <ShieldCheck className="w-4 h-4 text-muted-foreground" />
-        Permissions
+        {settingsPlaceLabel('permissions')}
       </h2>
       <p className="text-xs text-muted-foreground mb-6">
         How spawned agents are gated, configured per harness. Applies to work agents, specialists,

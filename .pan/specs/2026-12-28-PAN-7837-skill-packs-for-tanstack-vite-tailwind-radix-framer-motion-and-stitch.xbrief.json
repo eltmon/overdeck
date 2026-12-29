@@ -1,0 +1,821 @@
+{
+  "xBRIEFInfo": {
+    "version": "0.8",
+    "created": "2026-12-28T19:26:20.000Z",
+    "author": "overdeck/0.0.0",
+    "description": "Plan for PAN-7837: Skill packs for TanStack, Vite, Tailwind, Radix, Framer Motion and Stitch",
+    "updated": "2026-12-28T19:27:17.485Z"
+  },
+  "plan": {
+    "id": "pan-7837",
+    "title": "Skill packs for TanStack, Vite, Tailwind, Radix, Framer Motion and Stitch",
+    "status": "running",
+    "uid": "4c63e710-e6b4-4aa7-9901-e05eb530c386",
+    "author": "agent:claude-opus-5-6",
+    "sequence": 5,
+    "created": "2026-12-28T19:26:20.000Z",
+    "updated": "2026-12-28T19:27:17.485Z",
+    "references": [
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/7837",
+        "label": "PAN-7837",
+        "type": "issue"
+      }
+    ],
+    "tags": [
+      "skill-packs",
+      "stitch",
+      "tanstack",
+      "vite",
+      "motion",
+      "tailwind",
+      "radix"
+    ],
+    "metadata": {
+      "sizeJustification": "The three maker packs, the key slot and the npm source all change the same pack definitions, preview, mount and add dialog, so sibling issues would wait for each other in line (PRD D-16); the adoption of Tailwind, Radix and the missing TanStack parts is already split off into a follow-up issue.",
+      "canonicalFilename": "2026-12-28-PAN-7837-skill-packs-for-tanstack-vite-tailwind-radix-framer-motion-and-stitch.xbrief.json",
+      "promotionIntent": "automatic"
+    },
+    "narratives": {
+      "Problem": "Agents work with TanStack, Vite, Tailwind, Radix, Motion and Stitch from memory, and Overdeck offers no checked skills for them; its bundled Stitch skills are out of date.",
+      "Proposal": "Add known packs for Vite, Motion and Stitch at fixed commits, add a source for skills that come with a project's npm packages and build the TanStack pack on it, and give the operator a tested comparison to choose from for the rest.",
+      "NonGoals": "- No Tailwind, Radix, TanStack Query, Form or Virtual pack in this issue; the follow-up issue adds what the operator chooses.\n- No text, fork or copy of a maker's skill in an Overdeck repository, test fixtures included.\n- No edit of a maker's skill text at mount apart from the `name:` line.\n- No Motion+ server and no Motion+ sign-in.\n- No pack support for harnesses other than Claude Code and Codex.\n- No loading of npm packages that the project does not name itself, and no automatic confirmation of changed text.\n- No feature flag, environment switch or new setting to hide any of this.\n- No Stitch key in chat, on a command line of Overdeck, in a project file or in a log.\n- No Yarn Plug'n'Play support: a project without node_modules reports that nothing is installed.\n- No change to gcloud or user-made Stitch server registrations in a user's own harness config."
+    },
+    "autoDecisions": [
+      {
+        "summary": "One plan with eight items; only the adoption after the operator's choice becomes a follow-up issue.",
+        "rationale": "PRD D-15 and D-16."
+      },
+      {
+        "summary": "The Vitest skill is included as opt-in.",
+        "rationale": "PRD D-2: it describes Vitest 5 and is wrong for Vitest 4."
+      },
+      {
+        "summary": "Stitch uses the v2 endpoint.",
+        "rationale": "PRD D-6: the skills prefer it and uploads there need no key in the agent's hands."
+      },
+      {
+        "summary": "Four Stitch skills and three Motion skills are opt-in.",
+        "rationale": "PRD D-3 and D-9."
+      },
+      {
+        "summary": "`stitch-setup` stays bundled as the way to the pack; the two older skills go.",
+        "rationale": "PRD D-10: packs reach two harnesses, bundled skills reach all."
+      },
+      {
+        "summary": "npm package skills are trusted by content hash per project, and only a person confirms.",
+        "rationale": "PRD D-12 and D-14."
+      },
+      {
+        "summary": "Packages brought along are listed and not loaded.",
+        "rationale": "PRD D-13: the issue allows only packages the project names; the gap goes into the operator question."
+      },
+      {
+        "summary": "Candidates for Tailwind and Radix are fixed in the PRD, with one run per cell.",
+        "rationale": "WI-6: 12 runs give a first ranking; more runs would cost more than the choice is worth."
+      }
+    ],
+    "items": [
+      {
+        "id": "vite-motion-packs",
+        "title": "Vite and Motion packs, the frontend group and the fuller preview",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-28T19:26:20.000Z",
+        "metadata": {
+          "difficulty": "complex",
+          "kind": "backend",
+          "issueLabel": "pan-7837",
+          "requiresInspection": true,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/skill-packs/adapters.ts",
+            "src/lib/skill-packs/known-frontend.ts",
+            "src/lib/skill-packs/groups.ts",
+            "src/lib/skill-packs/known.ts",
+            "src/lib/skill-packs/sources.ts",
+            "src/lib/skill-overrides/catalog.ts",
+            "src/lib/skill-overrides/launch.ts",
+            "src/lib/skill-overrides/pack-search.ts",
+            "src/cli/commands/skills.ts",
+            "src/dashboard/frontend/src/components/skills/AddPacksDialog.tsx",
+            "src/dashboard/frontend/src/components/skills/AvailablePacksSection.tsx",
+            "src/dashboard/frontend/src/components/skills/availablePacks.ts",
+            "src/lib/mcp/tools-skill-packs.ts",
+            "sync-sources/skills/pan-skills/SKILL.md",
+            "docs/research/frontend-skill-packs.md",
+            "src/lib/skill-packs/__tests__/known-frontend.test.ts",
+            "src/lib/skill-packs/__tests__/known.test.ts",
+            "src/lib/skill-overrides/__tests__/launch-pack-mcp.test.ts",
+            "src/dashboard/frontend/src/components/skills/AddPacksDialog.test.tsx",
+            "tests/unit/skills/pan-skills-skill.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/lib/skill-packs/__tests__/known-frontend.test.ts src/lib/skill-packs/__tests__/known.test.ts src/lib/skill-packs/__tests__/adapters.test.ts src/lib/skill-packs/__tests__/mount.test.ts src/lib/skill-overrides/__tests__/launch-pack-mcp.test.ts src/lib/skill-overrides/__tests__/pack-search.test.ts tests/unit/skills/pan-skills-skill.test.ts",
+            "npx vitest run src/dashboard/frontend/src/components/skills/AddPacksDialog.test.tsx src/dashboard/frontend/src/components/skills/AvailablePacksSection.test.tsx",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "all named test files pass",
+            "typecheck completes without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "FR-8",
+            "FR-9",
+            "NFR-1",
+            "NFR-2",
+            "NFR-3"
+          ],
+          "foundationFor": [
+            "stitch-pack",
+            "npm-package-skills",
+            "package-skills-dashboard"
+          ],
+          "parallelSafeReason": "First of the chain; shares no file with compare-candidates, the only item that runs beside it."
+        },
+        "narrative": {
+          "Action": "Follow WI-1 of .pan/drafts/PAN-7837.md: add both packs from their makers at fixed commits, with declared servers, licence note, maker and harness rows, the group and the search notes."
+        },
+        "items": [
+          {
+            "id": "vite-motion-packs.ac1",
+            "title": "Given no pack is added, `pan skills pack add vite` and `pan skills pack add motion` register the commits of PRD D-1 and turn nothing on; `pan skills pack add --group frontend` adds both.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "vite-motion-packs.ac2",
+            "title": "The preview in the CLI and in the dashboard shows the maker, the licence (for Motion the note that no LICENSE file exists), what is free and what needs Motion+, and that only Claude Code and Codex load packs.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "vite-motion-packs.ac3",
+            "title": "With `motion` on, a Claude Code or Codex launch applies the server `motion` at https://mcp.motion.dev; `vite` extracts only the `vite` and `vitest` skills, and `vitest` and the three Motion skills that need Motion+ stay off until turned on by name.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "vite-motion-packs.ac4",
+            "title": "A search for \"framer\", \"framer-motion\" or \"vitejs\" returns the right pack, and a search for \"tailwindcss\" or \"radix-ui\" returns the note that no pack exists yet, in the dashboard, the CLI list and `list_skill_packs`.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "vite-motion-packs.ac5",
+            "title": "docs/research/frontend-skill-packs.md lists, for each pinned file of both packs, that it was read in full, and names each instruction that loads, runs or sends something; the repository contains no text copied from a maker.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "stitch-pack",
+        "title": "Stitch pack with its server and a key that is asked for once",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-28T19:26:20.000Z",
+        "metadata": {
+          "difficulty": "expert",
+          "kind": "backend",
+          "issueLabel": "pan-7837",
+          "requiresInspection": true,
+          "inspectionDepth": "deep",
+          "files_scope": [
+            "src/lib/skill-packs/known-frontend.ts",
+            "src/lib/skill-packs/adapters.ts",
+            "src/lib/skill-packs/mount.ts",
+            "src/lib/skill-packs/pack-api-key.ts",
+            "src/lib/skill-packs/groups.ts",
+            "src/lib/skill-overrides/launch.ts",
+            "src/lib/skill-overrides/launch-pack-mcp.ts",
+            "src/lib/skill-overrides/store.ts",
+            "src/lib/config-yaml/schema.ts",
+            "src/lib/config-yaml/merge.ts",
+            "src/lib/config-yaml/load.ts",
+            "src/lib/settings-api.ts",
+            "src/dashboard/server/routes/misc/skill-packs.ts",
+            "src/cli/commands/skills.ts",
+            "src/cli/commands/skills-pack-key.ts",
+            "src/dashboard/frontend/src/components/Settings/types.ts",
+            "src/dashboard/frontend/src/components/skills/PackApiKeyField.tsx",
+            "src/dashboard/frontend/src/components/skills/SkillPacksSection.tsx",
+            "src/dashboard/frontend/src/components/skills/AddPacksDialog.tsx",
+            "sync-sources/skills/pan-skills/SKILL.md",
+            "docs/research/frontend-skill-packs.md",
+            "src/lib/skill-packs/__tests__/pack-api-key.test.ts",
+            "src/lib/skill-packs/__tests__/adapters.test.ts",
+            "src/lib/skill-packs/__tests__/mount.test.ts",
+            "src/lib/skill-overrides/__tests__/launch-pack-mcp.test.ts",
+            "src/dashboard/server/routes/__tests__/skill-packs-route.test.ts",
+            "src/dashboard/frontend/src/components/skills/PackApiKeyField.test.tsx",
+            "src/cli/commands/__tests__/skills-pack-key.test.ts",
+            "tests/unit/lib/overdeck/no-loss-matrix.ts",
+            "packages/contracts/src/composer-commands.generated.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/lib/skill-packs/__tests__/pack-api-key.test.ts src/lib/skill-packs/__tests__/adapters.test.ts src/lib/skill-packs/__tests__/mount.test.ts src/lib/skill-overrides/__tests__/launch-pack-mcp.test.ts src/lib/skill-overrides/__tests__/launch.test.ts src/dashboard/server/routes/__tests__/skill-packs-route.test.ts src/cli/commands/__tests__/skills-pack-key.test.ts",
+            "npx vitest run src/dashboard/frontend/src/components/skills/PackApiKeyField.test.tsx src/dashboard/frontend/src/components/skills/SkillPacksSection.test.tsx src/dashboard/frontend/src/components/skills/AddPacksDialog.test.tsx",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "all named test files pass",
+            "typecheck completes without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-2",
+            "FR-3",
+            "FR-8",
+            "NFR-1",
+            "NFR-2",
+            "NFR-3"
+          ],
+          "foundationFor": [
+            "bundled-stitch",
+            "npm-package-skills"
+          ],
+          "parallelSafeReason": "Blocks edges order every item that shares its files."
+        },
+        "narrative": {
+          "Action": "Follow WI-2 of .pan/drafts/PAN-7837.md: add Google's 16 Stitch skills, the v2 server, the renaming of `stitch::` names and the masked key field with its CLI prompt."
+        },
+        "items": [
+          {
+            "id": "stitch-pack.ac1",
+            "title": "Given the `stitch` pack is added, its preview lists 16 skills with names without `stitch::`, and `upload-to-stitch`, `stitch-loop`, `remotion` and `shadcn-ui` as opt-in; a mount rewrites only the `name:` line of renamed skills.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "stitch-pack.ac2",
+            "title": "Given a saved key, a Claude Code or Codex launch with the pack on applies the server https://stitch.googleapis.com/mcp/v2 with the header `X-Goog-Api-Key`; the key appears in no file of the project or its workspace.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "stitch-pack.ac3",
+            "title": "Given no key, the launch goes on without the `stitch` server and emits one warning that names both places to save the key; a second launch or project never asks for a saved key again.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "stitch-pack.ac4",
+            "title": "The masked field on the pack row and the hidden prompt of `pan skills pack key stitch` save, replace and delete the key; every answer of the server returns it masked or not at all, and an agent token is rejected on `PUT /api/skills/packs/key`.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "stitch-pack.ac5",
+            "title": "`mountHash` returns the literal value recorded before this change for a pack without renamed skills.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "bundled-stitch",
+        "title": "Replace the bundled Stitch skills without a gap",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-28T19:26:20.000Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "refactor",
+          "issueLabel": "pan-7837",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "sync-sources/skills/stitch-setup/SKILL.md",
+            "src/lib/cloister/prompts/work.md",
+            "src/cli/commands/skills.ts",
+            "tests/fixtures/synced-skills.txt",
+            "tests/lib/cloister/work-agent-prompt.test.ts",
+            "src/cli/commands/__tests__/skills.test.ts",
+            "features/skills.mdx",
+            "docs/USAGE.md",
+            "guides/stitch-integration.mdx",
+            "sync-sources/skills/stitch-design-md/README.md",
+            "sync-sources/skills/stitch-design-md/SKILL.md",
+            "sync-sources/skills/stitch-design-md/examples/DESIGN.md",
+            "sync-sources/skills/stitch-react-components/README.md",
+            "sync-sources/skills/stitch-react-components/SKILL.md",
+            "sync-sources/skills/stitch-react-components/examples/gold-standard-card.tsx",
+            "sync-sources/skills/stitch-react-components/package-lock.json",
+            "sync-sources/skills/stitch-react-components/package.json",
+            "sync-sources/skills/stitch-react-components/resources/architecture-checklist.md",
+            "sync-sources/skills/stitch-react-components/resources/component-template.tsx",
+            "sync-sources/skills/stitch-react-components/resources/stitch-api-reference.md",
+            "sync-sources/skills/stitch-react-components/resources/style-guide.json",
+            "sync-sources/skills/stitch-react-components/scripts/fetch-stitch.sh",
+            "sync-sources/skills/stitch-react-components/scripts/validate.js",
+            "tests/unit/lib/skills-merge.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run tests/fixtures/synced-skills.test.ts tests/lib/cloister/work-agent-prompt.test.ts src/cli/commands/__tests__/skills.test.ts tests/unit/lib/skills-merge.test.ts",
+            "npm run lint:docs"
+          ],
+          "expected_outputs": [
+            "all named test files pass",
+            "lint:docs exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-4"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-3 of .pan/drafts/PAN-7837.md: delete the two older copies, turn `stitch-setup` into the way to the pack, and update the work prompt, the sync list and the pages that name them."
+        },
+        "items": [
+          {
+            "id": "bundled-stitch.ac1",
+            "title": "Given an unchanged installed copy, `pan sync` deletes `stitch-design-md` and `stitch-react-components` and updates `stitch-setup`; a copy the user changed is preserved.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "bundled-stitch.ac2",
+            "title": "The description of `stitch-setup` contains DESIGN.md from Stitch and Stitch designs to React, and its text shows which pack skill to use for each and how to add the pack.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "bundled-stitch.ac3",
+            "title": "In a harness that loads no packs, `stitch-setup` tells the agent to read the skill file below the `path` that `pan skills pack list --json` returns, and that command returns the directory of each cached pack.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "bundled-stitch.ac4",
+            "title": "The work prompt for an issue with Stitch designs names `/stitch:react-components` and falls back to `/stitch-setup`; no file in src, sync-sources, features, guides or docs/USAGE.md names a deleted skill as available.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "npm-package-skills",
+        "title": "Skills that come with npm packages, and the tanstack pack",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-28T19:26:20.000Z",
+        "metadata": {
+          "difficulty": "expert",
+          "kind": "backend",
+          "issueLabel": "pan-7837",
+          "requiresInspection": true,
+          "inspectionDepth": "deep",
+          "files_scope": [
+            "src/lib/skill-packs/npm-packages.ts",
+            "src/lib/skill-packs/known-frontend.ts",
+            "src/lib/skill-packs/adapters.ts",
+            "src/lib/skill-packs/sources.ts",
+            "src/lib/skill-packs/known.ts",
+            "src/lib/skill-packs/groups.ts",
+            "src/lib/skill-overrides/catalog.ts",
+            "src/lib/skill-overrides/store.ts",
+            "src/lib/skill-overrides/launch.ts",
+            "src/cli/commands/skills.ts",
+            "src/cli/commands/skills-packages.ts",
+            "sync-sources/skills/pan-skills/SKILL.md",
+            "docs/research/frontend-skill-packs.md",
+            "src/lib/skill-packs/__tests__/npm-packages.test.ts",
+            "src/lib/skill-packs/__tests__/sources.test.ts",
+            "src/lib/skill-overrides/__tests__/launch.test.ts",
+            "src/cli/commands/__tests__/skills-packages.test.ts",
+            "packages/contracts/src/composer-commands.generated.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/lib/skill-packs/__tests__/npm-packages.test.ts src/lib/skill-packs/__tests__/sources.test.ts src/lib/skill-packs/__tests__/known.test.ts src/lib/skill-overrides/__tests__/launch.test.ts src/lib/skill-overrides/__tests__/catalog.test.ts src/lib/skill-overrides/__tests__/store.test.ts src/cli/commands/__tests__/skills-packages.test.ts tests/unit/skills/pan-skills-skill.test.ts",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "all named test files pass",
+            "typecheck completes without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-5",
+            "FR-6",
+            "FR-9",
+            "NFR-1",
+            "NFR-2",
+            "NFR-3"
+          ],
+          "foundationFor": [
+            "package-skills-dashboard"
+          ],
+          "parallelSafeReason": "Blocks edges order every item that shares its files."
+        },
+        "narrative": {
+          "Action": "Follow WI-4 of .pan/drafts/PAN-7837.md: read, hash, confirm, snapshot and mount the skills of packages a project names, with the CLI and the `tanstack` entry."
+        },
+        "items": [
+          {
+            "id": "npm-package-skills.ac1",
+            "title": "`pan skills packages --project <key>` returns every package the project names that has skills, with version, licence and skill names, and separately the packages brought along that are not loaded and the refused ones with the reason.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "npm-package-skills.ac2",
+            "title": "Given a project that names @tanstack/react-router and @tanstack/react-query, `pan skills pack add tanstack --project <key>` shows both, says that Query ships no skill, and after the confirmation stores a snapshot; nothing is on until the pack is turned on.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "npm-package-skills.ac3",
+            "title": "A launch mounts the snapshot only when the text installed in its own working directory has a hash this project confirmed; after a change of that text, a missing install or in another project it goes on without the pack and emits the warning of WI-4.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "npm-package-skills.ac4",
+            "title": "The reader rejects a package that the project does not name, a linked local package, a package with a symlink below `skills/` and one above the limits; a confirmation survives a version bump with the same text.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "npm-package-skills.ac5",
+            "title": "When `OVERDECK_AGENT_ID` or `OVERDECK_CONVERSATION` is set, the CLI refuses to add or update an npm package pack, also with `--yes`, and names the Skills page.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "package-skills-dashboard",
+        "title": "npm package skills in the dashboard",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-28T19:26:20.000Z",
+        "metadata": {
+          "difficulty": "complex",
+          "kind": "frontend",
+          "issueLabel": "pan-7837",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/server/routes/misc/skill-packs.ts",
+            "src/lib/skill-packs/known.ts",
+            "src/lib/mcp/tools-skill-packs.ts",
+            "src/dashboard/frontend/src/components/skills/AddPacksDialog.tsx",
+            "src/dashboard/frontend/src/components/skills/PackageSkillsSection.tsx",
+            "src/dashboard/frontend/src/components/skills/SkillOverridesPanel.tsx",
+            "src/dashboard/frontend/src/components/skills/availablePacks.ts",
+            "src/dashboard/server/routes/__tests__/skill-packs-route.test.ts",
+            "src/dashboard/frontend/src/components/skills/AddPacksDialog.test.tsx",
+            "src/dashboard/frontend/src/components/skills/PackageSkillsSection.test.tsx",
+            "tests/unit/lib/overdeck/no-loss-matrix.ts"
+          ],
+          "files_scope_confidence": "medium",
+          "verify_commands": [
+            "npx vitest run src/dashboard/server/routes/__tests__/skill-packs-route.test.ts",
+            "npx vitest run src/dashboard/frontend/src/components/skills/AddPacksDialog.test.tsx src/dashboard/frontend/src/components/skills/PackageSkillsSection.test.tsx src/dashboard/frontend/src/components/skills/SkillOverridesPanel.test.tsx"
+          ],
+          "expected_outputs": [
+            "all named test files pass"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-5",
+            "FR-6",
+            "FR-8",
+            "FR-9"
+          ],
+          "parallelSafeReason": "Runs after all items that share its files, through the chain of blocks edges."
+        },
+        "narrative": {
+          "Action": "Follow WI-5 of .pan/drafts/PAN-7837.md: show, preview and confirm them on the Skills page, with a project choice in the add dialog and no way in for an agent token."
+        },
+        "items": [
+          {
+            "id": "package-skills-dashboard.ac1",
+            "title": "In the Skills page of a project, each named package with skills renders one row with `Review and add`, `Added` or `Changed since you confirmed it`; the last one opens the preview and a confirmation makes it `Added` again.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "package-skills-dashboard.ac2",
+            "title": "One click on the `frontend` group opens one dialog for `stitch`, `vite`, `motion` and `tanstack`; `tanstack` asks for the project when none is given, and a failure there does not stop the other three.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "package-skills-dashboard.ac3",
+            "title": "The preview of `tanstack` shows each package with version, licence and number of skills, the packages found but not loaded, and Query, Form and Virtual as without skills by the makers.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "package-skills-dashboard.ac4",
+            "title": "Given an agent token, the preview route and the add route for an npm package pack return 403 with code `person-needed`; the server still rejects a body with `url`, `ref` or `adapter`.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "compare-candidates",
+        "title": "Compare skills for Tailwind, Radix and the missing TanStack parts",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-28T19:26:20.000Z",
+        "metadata": {
+          "difficulty": "complex",
+          "kind": "spike",
+          "issueLabel": "pan-7837",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "docs/research/frontend-skill-candidates.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npm run lint:docs"
+          ],
+          "expected_outputs": [
+            "lint:docs exits 0; docs/research/frontend-skill-candidates.md holds one table per library"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-7"
+          ],
+          "parallelSafeReason": "Writes one new document that no other item touches."
+        },
+        "narrative": {
+          "Action": "Follow WI-6 of .pan/drafts/PAN-7837.md: read and try the named candidates with the fixed tasks, models and scores, and write the comparison with one recommendation each."
+        },
+        "items": [
+          {
+            "id": "compare-candidates.ac1",
+            "title": "docs/research/frontend-skill-candidates.md shows, for at least three Tailwind and three Radix candidates, licence, author, last change, versions covered, size, instructions that load or send something, and wrong statements with their place.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "compare-candidates.ac2",
+            "title": "The page shows the score of each run of T1, T2 and R1 for \"no skill\" and each tried candidate, point by point, with the model and effort, and states that one run per cell is weak evidence.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "compare-candidates.ac3",
+            "title": "The page shows the same facts, from reading alone, for the third-party candidates for TanStack Query, Form and Virtual named in WI-6.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "compare-candidates.ac4",
+            "title": "The page contains for each of the three parts exactly one recommendation that follows from the rule in WI-6: one named candidate at a fixed commit, or a short skill of our own, or none.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "operator-choice",
+        "title": "Put the open choices to the operator, once and together",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-28T19:26:20.000Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "decision",
+          "issueLabel": "pan-7837",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "pan task status PAN-7837"
+          ],
+          "expected_outputs": [
+            "the item result names four question ids and the follow-up issue"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-7"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-7 of .pan/drafts/PAN-7837.md: file the follow-up issue, then raise the four questions with a recommendation each. Close with `pan task done ... --result \"<question ids, issue>\"`."
+        },
+        "items": [
+          {
+            "id": "operator-choice.ac1",
+            "title": "Four questions (Tailwind; Radix; TanStack Query, Form and Virtual; packages brought along) exist under Needs you at the same time, each with 2 to 4 choices, one recommended, \"none\" among the choices, and a link that returns the comparison page.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "operator-choice.ac2",
+            "title": "One follow-up issue contains the four questions, the recommendations and the page, and stores the answers as comments; every question names that issue.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "operator-choice.ac3",
+            "title": "The result of this item records the question ids and the issue number, and the item closes without waiting for the answers.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "docs-and-tokens",
+        "title": "Docs, measured tokens and changelog",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-28T19:26:20.000Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "docs",
+          "issueLabel": "pan-7837",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "features/skill-packs.mdx",
+            "configuration/skills.mdx",
+            "configuration/mcp.mdx",
+            "docs/SKILL-PACKS.md",
+            "changelog.d/pan-7837.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npm run lint:docs"
+          ],
+          "expected_outputs": [
+            "lint:docs exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-6",
+            "FR-8",
+            "FR-10"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-8 of .pan/drafts/PAN-7837.md: measure the final mounts and describe the packs, the npm source, the key and the replaced skills."
+        },
+        "items": [
+          {
+            "id": "docs-and-tokens.ac1",
+            "title": "features/skill-packs.mdx shows a table with the measured tokens per pack for skill descriptions, server instructions and server tools (Stitch tools as a labelled estimate), with date, harness version and the method to repeat it.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs-and-tokens.ac2",
+            "title": "features/skill-packs.mdx shows for Stitch, Vite, Motion and TanStack the maker, licence, pinned version or source, what leaves the machine and what costs money, and shows that Tailwind and Radix have no pack yet, with a link to the comparison.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs-and-tokens.ac3",
+            "title": "The npm section of features/skill-packs.mdx shows which packages are read, that a person confirms the text, what happens after a change, the other packages found, and that TanStack Query, Form and Virtual have none.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs-and-tokens.ac4",
+            "title": "configuration/skills.mdx shows the stored form of an npm package pack and `api_keys.stitch`; docs/SKILL-PACKS.md states the rules of PRD D-12 and D-14 as invariants.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs-and-tokens.ac5",
+            "title": "changelog.d/pan-7837.md contains, for users of `/stitch-design-md` and `/stitch-react-components`, the skill that replaces each.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      }
+    ],
+    "edges": [
+      {
+        "from": "vite-motion-packs",
+        "to": "stitch-pack",
+        "type": "blocks"
+      },
+      {
+        "from": "stitch-pack",
+        "to": "bundled-stitch",
+        "type": "blocks"
+      },
+      {
+        "from": "stitch-pack",
+        "to": "npm-package-skills",
+        "type": "blocks"
+      },
+      {
+        "from": "npm-package-skills",
+        "to": "package-skills-dashboard",
+        "type": "blocks"
+      },
+      {
+        "from": "compare-candidates",
+        "to": "operator-choice",
+        "type": "blocks"
+      },
+      {
+        "from": "compare-candidates",
+        "to": "docs-and-tokens",
+        "type": "blocks"
+      },
+      {
+        "from": "bundled-stitch",
+        "to": "docs-and-tokens",
+        "type": "blocks"
+      },
+      {
+        "from": "package-skills-dashboard",
+        "to": "docs-and-tokens",
+        "type": "blocks"
+      },
+      {
+        "from": "bundled-stitch",
+        "to": "npm-package-skills",
+        "type": "blocks"
+      }
+    ]
+  },
+  "status": "active"
+}

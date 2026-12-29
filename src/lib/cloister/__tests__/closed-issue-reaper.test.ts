@@ -4,6 +4,7 @@ import { Effect } from 'effect';
 import { mkdirSync, mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { usersHomeInUse } from '../../../../tests/helpers/users-home.js';
 
 const mocks = vi.hoisted(() => ({
   emitActivityEntry: vi.fn(),
@@ -956,5 +957,50 @@ describe('reconcileClosedIssueAgents', () => {
       expect(mocks.collectClosedIssueResidueSnapshot).toHaveBeenCalledTimes(1);
       rmSync(projectPath, { recursive: true, force: true });
     });
+  });
+});
+
+describe('a closed issue of another dashboard (PAN-7850)', () => {
+  let home: string;
+  let restore: () => void;
+
+  beforeEach(() => {
+    vi.clearAllMocks();
+    clearReapedResidueMemo();
+    home = mkdtempSync(join(tmpdir(), 'closed-issue-elsewhere-'));
+    process.env.OVERDECK_HOME = home;
+    restore = usersHomeInUse('projects: [');
+    const project = join(home, 'project');
+    mkdirSync(join(project, 'workspaces', 'feature-pan-1613'), { recursive: true });
+    mkdirSync(join(home, 'agents', 'agent-pan-1614'), { recursive: true });
+    mocks.listProjectsSync.mockReturnValue([{ key: 'overdeck', config: { path: project } }]);
+    mocks.resolveProjectForIssue.mockReturnValue({ path: project });
+    mocks.listRunningAgents.mockReturnValue(Effect.succeed([{ id: 'agent-pan-1613', issueId: 'PAN-1613', role: 'work', status: 'running' }]));
+    mocks.listLiveAgentIds.mockResolvedValue(new Set(['strike-pan-1613']));
+    mocks.collectClosedIssueResidueSnapshot.mockResolvedValue({ docker: null, sessionNames: new Set<string>() });
+    mocks.hasClosedIssueResidue.mockResolvedValue(true);
+    mocks.isIssueClosed.mockResolvedValue(true);
+    mocks.stopAnswer.mockResolvedValue('stop');
+    mocks.exec.mockImplementation((_command: string, opts: unknown, callback?: (error: Error | null, result: { stdout: string; stderr: string }) => void) => {
+      const cb = typeof opts === 'function' ? opts : callback;
+      cb?.(null, { stdout: 'overdeck-feature-pan-1615_devnet\n', stderr: '' });
+      return { on: vi.fn() };
+    });
+  });
+
+  afterEach(() => {
+    restore();
+    rmSync(home, { recursive: true, force: true });
+    delete process.env.OVERDECK_HOME;
+  });
+
+  it.each([
+    ['patrol', () => reconcileClosedIssueAgents()],
+    ['closed event', () => handleIssueStatusChangedClosed('PAN-1613')],
+  ])('is not asked about, stopped or cleaned up: %s', async (_name, run) => {
+    expect(await run()).toEqual([]);
+    expect(mocks.isIssueClosed).not.toHaveBeenCalled();
+    expect(mocks.stopAgent).not.toHaveBeenCalled();
+    expect(mocks.reapIssueResidue).not.toHaveBeenCalled();
   });
 });

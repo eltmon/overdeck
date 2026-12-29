@@ -118,18 +118,20 @@ when the dashboard is not reachable, when the dashboard refuses the request
 ## pan skills pack add
 
 ```bash
-pan skills pack add <id> [url] [--ref <ref>] [--adapter <adapter>] [--browser] [--yes]
-pan skills pack add --group <name> [--yes]
+pan skills pack add <id> [url] [--ref <ref>] [--adapter <adapter>] [--browser] [--project <key>] [--yes]
+pan skills pack add --group <name> [--project <key>] [--yes]
 ```
 
 Registers a git skill pack at the commit a ref resolves to and trusts it;
 enables nothing. Known packs (`mattpocock`, `pstack`, `tstack`, `gstack`,
 `deft`, `sageox`, `atlassian`, `remotion`, `hyperframes`, `openmontage`,
-`video-use`) default the url and, for every one except `mattpocock`,
-`gstack` and `deft`, the ref. For `sageox`, the preview also lists the `go build`
+`video-use`, `vite`, `motion`, `stitch`, `tanstack`) default the url and, for
+every one except `mattpocock`, `gstack` and `deft`, the ref. `tanstack` and
+`npm:<package>` packs read a project's installed npm packages instead of a git
+repository; see [pan skills packages](#pan-skills-packages). For `sageox`, the preview also lists the `go build`
 commands, the paths they write and the downloads, and trusting the commit
 builds `ox` and its two adapters before the pack is registered. When a
-`claude-plugin` pack declares applied MCP servers (see
+pack has MCP servers that Overdeck applies (see
 [Pack MCP servers](/configuration/mcp#pack-mcp-servers)), the preview adds
 an `MCP servers` row, `<name> (<url>)` for each one, and trusting the
 commit records your consent to them.
@@ -139,6 +141,7 @@ commit records your consent to them.
 | `--group <name>` | Add every pack of a [pack group](/features/skill-packs#pack-groups) (for example `video`) in order, each with its known url and ref |
 | `--ref <ref>` | Tag, branch or commit to pin (default: the known pack ref) |
 | `--adapter <adapter>` | `plain`, `claude-plugin`, `deft-readonly`, or `gstack-runtime` |
+| `--project <key>` | The project whose npm packages are read (`tanstack`, `npm:<package>`) |
 | `--browser` | Also build the browser runtime (gstack; asks separately) |
 | `--yes` | Trust the resolved commit without asking; with `--browser`, also accepts the browser runtime's consent |
 
@@ -162,7 +165,7 @@ or `--browser`.
 ## pan skills pack update
 
 ```bash
-pan skills pack update <id> [--ref <ref>] [--yes]
+pan skills pack update <id> [--ref <ref>] [--project <key>] [--yes]
 ```
 
 Moves a pack to the commit its ref (or `--ref`) now resolves to, after
@@ -185,14 +188,20 @@ Exits 1 on a pack source error, or when the new commit was not trusted.
 ## pan skills pack list
 
 ```bash
-pan skills pack list [--json] [--offline]
+pan skills pack list [query] [--json] [--offline]
 ```
 
 Lists registered skill packs with their source, cache state, license, skill
 count, what is not applied, and `update available: <commit>` when the ref
 has moved. Text output then lists the known packs you have not added, each
 with the command that adds it, and the pack groups with any members not
-added; `--json` prints only the registered packs.
+added; `--json` prints only the registered packs, each with `path`, the
+directory that holds its files (null when it is not cached). It ends with the tools
+that have no pack yet, such as Tailwind.
+
+With `query`, only packs, groups and notes that match are listed. It matches a
+pack's id, name, maker or alias, and the skills of an added pack: `framer`
+finds `motion`.
 
 | Flag | Effect |
 | --- | --- |
@@ -201,6 +210,7 @@ added; `--json` prints only the registered packs.
 
 ```bash
 pan skills pack list
+pan skills pack list framer --offline
 ```
 
 ## pan skills pack remove
@@ -263,6 +273,56 @@ pan skills pack gc --max-age-days 14
 
 Exits 1 if `--max-age-days` is not a number of days of 0 or more, or if the
 global config cannot be read or parsed (gc then removes nothing).
+
+## pan skills packages
+
+```bash
+pan skills packages [--project <key> | --issue <id>] [--json]
+```
+
+Lists the skills that come with the npm packages a project names in its
+`package.json` files, with version and licence. It also lists packages that the
+named ones brought along, and packages that were not read, with the reason. It
+loads nothing. Without an option it reads the project of the current directory;
+`--issue` reads the issue's workspace.
+
+To let agents read such a text, a person confirms it for the project:
+
+```bash
+pan skills pack add tanstack --project my-app
+pan skills pack add npm:@vueuse/skills --project my-app
+pan skills set --pack tanstack on --project my-app
+```
+
+A launch loads the skills only when the installed text is one the project
+confirmed. After an install that changes the text, launches go on without the
+pack and print a warning. Review the change with
+`pan skills pack update tanstack --project my-app`. A new version with the same
+text needs nothing.
+
+`pack add` and `pack update` refuse to run for an agent on these packs. The
+settings of the project, under Skills, have the same choice.
+
+Exits 1 when the project is unknown, or names no package that ships skills.
+
+## pan skills pack key
+
+```bash
+pan skills pack key <id>
+```
+
+Saves, replaces or deletes the API key that a pack's MCP server needs. Only
+`stitch` needs one. The key is typed into a hidden prompt and is never an
+argument, so the command needs a terminal. An empty answer deletes a saved
+key after a question. The key is stored in `~/.overdeck/config.yaml` under
+`api_keys` and used in every project. `pan skills pack add stitch` asks for it
+when none is saved.
+
+```bash
+pan skills pack key stitch
+```
+
+Exits 1 when the pack needs no key or there is no terminal.
 
 ## pan skills pack browser
 

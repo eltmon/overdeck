@@ -144,6 +144,14 @@ describe('POST /api/self/cli (PAN-5754 D-7)', () => {
     writeFileSync(join(overdeckHome, 'internal-token'), 'secret');
     expect(await handleSelfCli(token('work'), { argv: ['memory', 'add', 'x', '--body-file', join(overdeckHome, 'internal-token')] }, undefined, deps()))
       .toMatchObject({ status: 400, body: { code: 'path-outside-workspace' } });
+    // Also where the home lies in the workspace, and for an entry that ends in `*` (PAN-7850).
+    const homeInside = join(workspace, 'home');
+    mkdirSync(homeInside);
+    for (const name of ['.overdeck.env', '.overdeck.env.bak']) {
+      writeFileSync(join(homeInside, name), 'secret');
+      expect(await handleSelfCli(token('work'), { argv: ['memory', 'add', 'x', '--body-file', join('home', name)] }, undefined, { ...deps(), overdeckHome: homeInside }), name)
+        .toMatchObject({ status: 400, body: { code: 'path-outside-workspace' } });
+    }
   });
 
   it('gives a longRunning row the 24 h job timeout', async () => {

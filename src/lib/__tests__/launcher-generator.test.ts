@@ -1,30 +1,33 @@
 import { spawnSync } from 'node:child_process';
 import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'fs';
-import { describe, expect, it, beforeEach, afterEach } from 'vitest';
+import { describe, expect, it, beforeEach, afterEach, vi } from 'vitest';
 import { tmpdir } from 'os';
 import { join } from 'path';
 import { generateLauncherScript, type LauncherConfig  } from '../launcher-generator.js';
 import { EFFORT_LEVELS } from '@overdeck/contracts';
 import { resolveEffort } from '../agents/resolve-effort.js';
+import { CHROME_HELPER_ARGS, chromeHelperMarker } from '../agents/worker/chrome-marker.js';
 import { packageRoot } from '../paths.js';
 import { panCliShimLauncherLines } from '../pan-cli-shim.js';
 
 // Pin OVERDECK_HOME to an empty temp dir so the COLORFGBG export (derived
 // from ~/.overdeck/ui-theme.json) deterministically uses the dark default
-// regardless of the developer machine's synced dashboard theme.
+// regardless of the developer machine's synced dashboard theme. It is the
+// `.overdeck` of a temp HOME: another home adds lines of its own (PAN-7850).
+let tempUserHome: string;
 let tempHome: string;
-let prevHome: string | undefined;
 
 beforeEach(() => {
-  tempHome = mkdtempSync(join(tmpdir(), 'pan-launcher-test-'));
-  prevHome = process.env.OVERDECK_HOME;
-  process.env.OVERDECK_HOME = tempHome;
+  tempUserHome = mkdtempSync(join(tmpdir(), 'pan-launcher-test-'));
+  tempHome = join(tempUserHome, '.overdeck');
+  mkdirSync(tempHome);
+  vi.stubEnv('HOME', tempUserHome);
+  vi.stubEnv('OVERDECK_HOME', tempHome);
 });
 
 afterEach(() => {
-  if (prevHome === undefined) delete process.env.OVERDECK_HOME;
-  else process.env.OVERDECK_HOME = prevHome;
-  rmSync(tempHome, { recursive: true, force: true });
+  vi.unstubAllEnvs();
+  rmSync(tempUserHome, { recursive: true, force: true });
 });
 
 const DEFAULT_CONFIG: LauncherConfig = {
@@ -3703,6 +3706,20 @@ describe('generateLauncherScript — skill overrides (PAN-3942)', () => {
         expect(script, `${role} ${spawnMode}`).toContain(`claude --no-chrome ${SETTINGS_ARG}`);
       }
     }
+  });
+
+  it('starts and relaunches a marked worker with Claude in Chrome, and changes nothing else (PAN-7838)', () => {
+    const agentId = 'agent-pan-9-worker-1';
+    const launch = (config: Partial<LauncherConfig>) => generateLauncherScript({ ...DEFAULT_CONFIG, role: 'worker', baseCommand: 'claude', overdeckEnv: { agentId, issueId: 'PAN-9' }, ...config });
+    const starts: Partial<LauncherConfig>[] = [{ sessionId: 'sess-1' }, { spawnMode: 'resume', resumeSessionId: 'sess-1' }, { resumeSessionId: 'sess-1', managedStateKey: agentId }];
+    const before = starts.map(launch);
+    mkdirSync(join(tempHome, 'agents', agentId), { recursive: true });
+    writeFileSync(chromeHelperMarker(agentId), '');
+    starts.forEach((config, index) => {
+      expect(before[index]).toContain(`claude --no-chrome ${SETTINGS_ARG}`);
+      expect(launch(config)).toBe(before[index]!.replace('--no-chrome', CHROME_HELPER_ARGS));
+    });
+    expect(launch({ overdeckEnv: { agentId: 'agent-pan-9-worker-2', issueId: 'PAN-9' } })).toContain('--no-chrome');
   });
 
   it('leaves conversation, remote, strike and Codex launchers without a role or --no-chrome (PAN-7457)', () => {

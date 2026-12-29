@@ -9,6 +9,8 @@ import { TtsSystemVoicePicker } from '../TtsSystemVoicePicker';
 import type { SettingsConfig, TtsConfig } from '../types';
 import { VoiceDesignTab } from '../VoiceDesignTab';
 import { VoicePresetsTab } from '../VoicePresetsTab';
+import { settingsPlaceLabel } from '@overdeck/contracts';
+import { settingsPlaceProps } from '../settingsPlace';
 
 interface TtsHealthResponse {
   ok: boolean;
@@ -201,8 +203,8 @@ export function TtsConfigurationSection({ formData, onSettingsChange }: TtsConfi
 
   return (
     <SettingsSection
-      id="tts"
-      title="TTS"
+      {...settingsPlaceProps('tts')}
+      title={settingsPlaceLabel('tts')}
       description="Built-in voice playback"
       actions={
         <span className={`inline-flex items-center gap-1.5 rounded-full px-2 py-1 text-xs ${

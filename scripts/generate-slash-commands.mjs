@@ -5,6 +5,8 @@ import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import { dirname, join, resolve } from 'node:path';
 import { spawnSync } from 'node:child_process';
 
+import { issueNumbersIn, readSkillEntries } from './lib/visible-descriptions.mjs';
+
 const projectRoot = resolve(import.meta.dirname, '..');
 const cliEntry = join(projectRoot, 'dist', 'cli', 'index.js');
 const curationPath = join(projectRoot, 'scripts', 'slash-commands-curation.json');
@@ -136,6 +138,17 @@ const variants = curation.extras.map(extra => {
     category: extra.category,
   };
 });
+
+const issueNumbers = issueNumbersIn([
+  ...[...manifestEntries, ...variants].map(({ display, description }) => ({ name: display, description })),
+  ...await readSkillEntries(join(projectRoot, 'sync-sources', 'skills')),
+]);
+if (issueNumbers.length > 0) {
+  for (const { name, match } of issueNumbers) {
+    console.error(`${name}: remove the issue number "${match}" from its description; people see it in the / menu.`);
+  }
+  process.exit(1);
+}
 
 await mkdir(dirname(manifestOutputPath), { recursive: true });
 await writeFile(

@@ -40,6 +40,7 @@ import { DELIVERY_TIMELINES_DDL } from './delivery-timelines-schema.js';
 import { EPIC_ITEMS_DDL } from './epic-items-schema.js';
 import { MESSAGE_ORIGINS_DDL } from './message-origins-schema.js';
 import { OVERDECK_PERFORMANCE_INDEX_DDL } from './performance-indexes.js';
+import { REVIEW_RECORDS_DDL } from './review-records-schema.js';
 import { appendCostArchiveEvents, costArchiveKeyIndexPath, createCostArchiveKeyIndex, type CostArchiveKeyIndex } from './cost-archive-keys.js';
 import { getOverdeckDatabasePath, OVERDECK_MIGRATION_PATH } from './paths.js';
 
@@ -149,15 +150,12 @@ function ensureRuntimeIndexesSync(db: SqliteDatabase): void {
   runSchemaTopUp(db, 'ALTER TABLE `cost_reconcile_file_state` ADD COLUMN `byte_offset` integer');
   // PAN-6442 review: hash of the bytes just before byte_offset, checked before tailing.
   runSchemaTopUp(db, 'ALTER TABLE `cost_reconcile_file_state` ADD COLUMN `prefix_hash` text');
-  // PAN-5786: review dispatches and verdicts the server records (`review-run-records.ts`).
-  runSchemaTopUp(db, 'CREATE TABLE IF NOT EXISTS `review_run_records` (`id` integer PRIMARY KEY AUTOINCREMENT NOT NULL, `issue_id` text NOT NULL, `run_id` text NOT NULL, `kind` text NOT NULL, `mode` text, `anchor` text, `verdict` text, `unproven` text, `source` text NOT NULL, `recorded_at` integer NOT NULL)');
-  runSchemaTopUp(db, 'CREATE INDEX IF NOT EXISTS `review_run_records_issue_idx` ON `review_run_records` (`issue_id`, `id`)');
   ensureDeliveryFactsTableSync(db); // PAN-6519: delivery measurement facts.
   // PAN-6944: the project merge slots a spanning issue holds while it merges (`merge-slots.ts`).
   runSchemaTopUp(db, 'CREATE TABLE IF NOT EXISTS `merge_slot_reservations` (`project_key` text PRIMARY KEY NOT NULL, `issue_id` text NOT NULL, `created_at` integer NOT NULL)');
   ensureWorkspaceTablesSync(db);
   // PAN-6436: hot-query indexes (conversations, workspaces, events, event_idempotency). PAN-7204: message senders.
-  for (const ddl of [...COST_EVENT_COLUMN_DDL, ...OVERDECK_PERFORMANCE_INDEX_DDL, ...MESSAGE_ORIGINS_DDL, ...EPIC_ITEMS_DDL, ...DELIVERY_TIMELINES_DDL]) runSchemaTopUp(db, ddl);
+  for (const ddl of [...COST_EVENT_COLUMN_DDL, ...OVERDECK_PERFORMANCE_INDEX_DDL, ...MESSAGE_ORIGINS_DDL, ...EPIC_ITEMS_DDL, ...DELIVERY_TIMELINES_DDL, ...REVIEW_RECORDS_DDL]) runSchemaTopUp(db, ddl);
   // PAN-1577: explicit project assignment override for moving a conversation
   // between projects without relying on cwd-derived grouping.
   runSchemaTopUp(db, 'ALTER TABLE `conversations` ADD COLUMN `project_key` text');
@@ -941,7 +939,7 @@ export interface CostArchiveServiceShape {
 
 export class CostArchive extends Context.Service<CostArchive, CostArchiveServiceShape>()('overdeck/CostArchive') {}
 
-function costArchivePath(): string {
+export function costArchivePath(): string {
   return join(getOverdeckHome(), 'costs', 'events.jsonl');
 }
 

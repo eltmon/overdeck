@@ -11,23 +11,24 @@ import { join } from 'node:path';
 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
+import { usersHomeInUse } from '../../../../tests/helpers/users-home.js';
 import { setGitHubBudgetDoor, type BudgetDoor } from '../../github-quota/budget.js';
 import { resetFirstStartForTests } from '../../github-quota/first-start.js';
 import type { DodRowResult } from '../../lifecycle/dod.js';
 import type { LifecycleContext, WorkflowResult } from '../../lifecycle/types.js';
 
 vi.mock('../../pipeline-notifier.js', () => ({ notifyPipeline: vi.fn() }));
-const world = vi.hoisted(() => ({ resting: [] as string[], listed: [] as object[] }));
+const world = vi.hoisted(() => ({ resting: [] as string[], listed: [] as object[], asked: [] as object[][] }));
 vi.mock('../../projects.js', async (importOriginal) => {
   const actual = await importOriginal<typeof import('../../projects.js')>();
   return { ...actual, resolveProjectFromIssueSync: (issueId: string) => (world.resting.includes(issueId) ? { projectKey: 'resting', projectName: 'Resting', projectPath: '/resting' } : actual.resolveProjectFromIssueSync(issueId)) };
 });
-vi.mock('../verifying-on-main-listing.js', () => ({ listVerifyingOnMainIssues: async () => world.listed, knowsWaitingIssues: () => true }));
-vi.mock('../closed-by-reference.js', async (importOriginal) => ({ ...(await importOriginal<object>()), listClosedByReferenceIssues: async () => [] }));
+vi.mock('../verifying-on-main-listing.js', () => ({ listVerifyingOnMainIssues: async (_now: number, { repos }: { repos: () => object[] }) => { world.asked.push(repos()); return world.listed; }, knowsWaitingIssues: () => true }));
+vi.mock('../closed-by-reference.js', async (importOriginal) => ({ ...(await importOriginal<object>()), listClosedByReferenceIssues: async (_now: number, { repos }: { repos: () => object[] }) => { world.asked.push(repos()); return []; } }));
 vi.mock('../../lifecycle/close-out-gate.js', async (importOriginal) => ({ ...(await importOriginal<object>()), oneQuestionAnswers: () => true }));
 vi.mock('../../tracker-utils.js', async (importOriginal) => {
   const actual = await importOriginal<typeof import('../../tracker-utils.js')>();
-  return { ...actual, resolveGitHubIssue: (issueId: string) => (world.resting.includes(issueId) ? { isGitHub: true, owner: 'o', repo: 'r', number: 9001 } : actual.resolveGitHubIssue(issueId)) };
+  return { ...actual, parseGitHubRepos: () => [{ owner: 'o', repo: 'r', prefix: 'PAN' }], resolveGitHubIssue: (issueId: string) => (world.resting.includes(issueId) ? { isGitHub: true, owner: 'o', repo: 'r', number: 9001 } : actual.resolveGitHubIssue(issueId)) };
 });
 
 /** What `readCloseOutSettings` returns for `close_out.auto_delay_minutes` (PAN-6809). */
@@ -744,4 +745,22 @@ describe('a project that rests (PAN-7684)', () => {
     expect(await pass(deps)).toContain(`auto-close-out: closed out ${ISSUE}`);
     expect(setClosedTicketEntry).toHaveBeenLastCalledWith(ISSUE, null);
   });
+});
+
+it('asks the tracker about no repository of another dashboard (PAN-7850)', async () => {
+  const { listCandidates, knowsWaiting } = productionAutoCloseOutDeps();
+  world.asked = [];
+  await listCandidates();
+  expect(world.asked).toEqual([[expect.objectContaining({ prefix: 'PAN' })], [expect.objectContaining({ prefix: 'PAN' })]]);
+  expect(knowsWaiting(ISSUE)).toBe(true);
+
+  const restore = usersHomeInUse();
+  try {
+    world.asked = [];
+    expect(await listCandidates()).toEqual([]);
+    expect(world.asked).toEqual([[], []]);
+    expect(knowsWaiting(ISSUE)).toBe(false);
+  } finally {
+    restore();
+  }
 });

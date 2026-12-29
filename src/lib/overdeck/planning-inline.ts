@@ -16,7 +16,7 @@ import { isPreWorktreeMetadataOnlyDir } from '../workspace-manager/worktree-ops.
 import { checkPlanWorkflow } from '../xbrief/factory-recipes-load.js';
 import { findWorkspaceDraftPlan, readPlan } from '../xbrief/io.js';
 import type { XBriefDocument } from '../xbrief/types.js';
-import { resolveIssueProjectPath } from './issue-reads.js';
+import { issueProjectPath } from '../issue-project-path.js';
 import { resolvePlanningWorkspaceGit } from './planning-workspace-git.js';
 
 const execFileAsync = promisify(execFile);
@@ -28,8 +28,8 @@ export type InlineFinalizeCheck =
 /** True when the body asks for an inline finalize and the issue's plan is still provisional. */
 export async function inlineFinalizeAllowed(issueId: string, body: unknown): Promise<boolean> {
   if ((body as { inline?: unknown } | null)?.inline !== true) return false;
-  const projectPath = resolveIssueProjectPath(issueId);
-  return Boolean(projectPath) && await inlinePlanPending(join(projectPath, 'workspaces', `feature-${issueId.toLowerCase()}`));
+  const projectPath = issueProjectPath(issueId);
+  return projectPath !== null && await inlinePlanPending(join(projectPath, 'workspaces', `feature-${issueId.toLowerCase()}`));
 }
 
 /** FR-11 and FR-12: every reason to refuse an inline finalize that must hold before anything is written. */

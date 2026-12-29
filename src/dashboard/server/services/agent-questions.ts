@@ -45,6 +45,7 @@ import {
   reopenAgentQuestion,
   reopenInterruptedAgentQuestions,
 } from '../../../lib/overdeck/agent-question-records.js';
+import { hasLocalLink, localLinkRefusal } from '../../../lib/local-links.js';
 import { getConversationByName } from '../../../lib/overdeck/conversations.js';
 import { senderFromEnv } from '../../../lib/terminal-backends/prompt-guard.js';
 import { captureTranscriptUserRecordSnapshot, probeTranscriptSince } from '../../../lib/transcript-landing.js';
@@ -154,6 +155,8 @@ function parseAsk(body: Record<string, unknown>): ParsedAsk | string {
   }
   const link = body['link'] === undefined || body['link'] === null ? null : text(body['link'], QUESTION_LIMITS.link);
   if (body['link'] !== undefined && body['link'] !== null && (link === null || !webLink(link))) return 'link must be an http or https address';
+  const local = [['title', title], ['context', context], ['link', link ?? ''], ...choices.map((c) => ['a choice', `${c.label}\n${c.effect}`])].find(([, value]) => hasLocalLink(value!));
+  if (local) return localLinkRefusal(local[0]!);
   for (const flag of ['careful', 'allowFreeAnswer'] as const) {
     if (body[flag] !== undefined && typeof body[flag] !== 'boolean') return `${flag} must be true or false`;
   }

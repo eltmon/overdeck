@@ -7,9 +7,7 @@ import { fileURLToPath } from 'node:url';
 import { Effect } from 'effect';
 import { HttpServerRequest } from 'effect/unstable/http';
 
-import { resolveProjectFromIssueSync } from '../../../../lib/projects.js';
 import { resolveGitHubIssue } from '../../../../lib/tracker-utils.js';
-import { getGitHubConfig } from '../../services/tracker-config.js';
 
 // ─── Package version ──────────────────────────────────────────────────────────
 
@@ -83,20 +81,6 @@ export async function saveProjectMappings(mappings: ProjectMapping[]): Promise<v
   await writeFile(PROJECT_MAPPINGS_FILE, JSON.stringify(mappings, null, 2));
 }
 
-// ─── Project path helper ──────────────────────────────────────────────────────
-
-export async function getProjectPath(issuePrefix?: string): Promise<string> {
-  if (issuePrefix) {
-    const issueId = `${issuePrefix}-1`;
-    const resolved = resolveProjectFromIssueSync(issueId);
-    if (resolved) return resolved.projectPath;
-    const mappings = await getProjectMappings();
-    const mapping = mappings.find(m => m.linearPrefix === issuePrefix);
-    if (mapping) return mapping.localPath;
-  }
-  return homedir();
-}
-
 // ─── GitHub issue helper ──────────────────────────────────────────────────────
 
 export function isGitHubIssue(issueId: string): {
@@ -110,19 +94,6 @@ export function isGitHubIssue(issueId: string): {
     return { isGitHub: true, owner: resolved.owner, repo: resolved.repo, number: resolved.number };
   }
   return { isGitHub: false };
-}
-
-export function getGitHubLocalPaths(): Record<string, string> {
-  const ghConfig = getGitHubConfig();
-  if (!ghConfig) return {};
-  const out: Record<string, string> = {};
-  for (const r of ghConfig.repos) {
-    const localPath = (r as { localPath?: unknown }).localPath;
-    if (typeof localPath === 'string') {
-      out[`${r.owner}/${r.repo}`] = localPath;
-    }
-  }
-  return out;
 }
 
 // ─── Shared body reader ───────────────────────────────────────────────────────

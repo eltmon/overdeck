@@ -1,6 +1,6 @@
 ---
 name: pan-handoff
-description: "pan handoff <conv> — agent-authored conversation handoff that spawns a new conversation. Keep the focus short and steering; the hard cap is 10000 characters (PAN-3737). Pass --title to name the successor. --fresh starts a clean conversation with no summary and no parent link."
+description: "pan handoff <conv> — agent-authored conversation handoff that spawns a new conversation. Keep the focus short and steering; the hard cap is 10000 characters. Pass --title to name the successor. --fresh starts a clean conversation with no summary and no parent link."
 triggers:
   - pan handoff
   - hand off conversation

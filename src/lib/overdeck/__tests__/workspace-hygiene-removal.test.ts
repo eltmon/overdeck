@@ -12,6 +12,8 @@ import { join } from 'node:path';
 import { Effect } from 'effect';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
+import { seedSharedPrefix } from '../../../../tests/helpers/shared-prefix.js';
+
 const mocks = vi.hoisted(() => ({
   exec: vi.fn(),
   deleteLocalBranch: vi.fn(async (..._args: unknown[]) => 'deleted' as const),
@@ -41,9 +43,7 @@ vi.mock('../issue-transitions.js', () => ({
   isOrphanedIssue: vi.fn(() => true),
   runDestructiveIssueLifecycle: vi.fn(),
 }));
-vi.mock('../issue-reads.js', () => ({
-  resolveIssueProjectPath: vi.fn(() => mocks.projectRoot.current),
-}));
+vi.mock('../../issue-project-path.js', () => ({ issueProjectPath: () => mocks.projectRoot.current }));
 vi.mock('../../workspaces/resolver.js', () => ({
   getWorkspaceForIssue: vi.fn(() => ({ id: 'ws-1', name: 'feature-pan-999959' })),
 }));
@@ -149,5 +149,27 @@ describe('cleanupWorkspaceForIssue workspace removal (PAN-5959)', () => {
     await cleanup();
 
     expect(mocks.teardownWorkspaceDockerByName).toHaveBeenCalledWith('pan-999959', { wipeVolumes: 'caches' });
+  });
+
+  it('refuses a ticket of a shared prefix that has no home, and removes and wipes nothing (PAN-7807)', async () => {
+    const cleanupRegistry = seedSharedPrefix({ analytics: { issue_prefix: 'ACME', tracker: 'jira' }, monolith: { issue_prefix: 'ACME', tracker: 'jira' } });
+    try {
+      const { cleanupWorkspaceForIssue, deepWipeIssue } = await import('../workspace-hygiene.js');
+      const transitions = await import('../issue-transitions.js');
+      const folder = join(mocks.projectRoot.current, 'workspaces', 'feature-acme-2');
+      mkdirSync(folder, { recursive: true });
+      stubExec({ listed: '' });
+
+      await expect((async () => cleanupWorkspaceForIssue('ACME-2', eventStore))()).rejects.toThrow('pan project home ACME-2');
+      await expect((async () => deepWipeIssue('ACME-2', { deleteWorkspace: true }, eventStore))()).rejects.toThrow('pan project home ACME-2');
+
+      expect(existsSync(folder)).toBe(true);
+      expect(mocks.exec).not.toHaveBeenCalled();
+      expect(mocks.teardownWorkspaceDockerByName).not.toHaveBeenCalled();
+      expect(transitions.runDestructiveIssueLifecycle).not.toHaveBeenCalled();
+      expect(appended).toEqual([]);
+    } finally {
+      cleanupRegistry();
+    }
   });
 });

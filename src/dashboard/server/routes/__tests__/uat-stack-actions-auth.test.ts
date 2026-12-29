@@ -22,7 +22,6 @@ const mocks = vi.hoisted(() => ({
   existsSync: vi.fn(() => true),
   resolveProjectFromIssueSync: vi.fn(() => null),
   getProjectSync: vi.fn(() => null),
-  getProjectPath: vi.fn(() => '/project'),
   composeProjectNameForWorkspace: vi.fn(() => 'overdeck-feature-pan-1'),
   requestWorkspaceWake: vi.fn(),
   execFileAsync: vi.fn(async () => ({ stdout: '', stderr: '' })),
@@ -57,10 +56,8 @@ vi.mock('../../../../lib/projects.js', async (importOriginal) => ({
   getProjectSync: mocks.getProjectSync,
 }));
 
-vi.mock('../workspaces.js', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('../workspaces.js')>()),
-  getProjectPath: mocks.getProjectPath,
-}));
+vi.mock('../../../../lib/issue-project-path.js', () => ({ issueProjectPath: () => '/project', issueProjectConfig: () => null }));
+vi.mock('../../../../lib/issue-home.js', () => ({ requireIssueHome: () => null, requireIssueProjectPath: () => '/project' }));
 
 vi.mock('../../../../lib/workspace/rebuild-stack.js', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../../../../lib/workspace/rebuild-stack.js')>()),
@@ -172,7 +169,6 @@ describe('POST /api/workspaces/:issueId/stack/start (PAN-6449)', () => {
     mocks.existsSync.mockReturnValue(true);
     mocks.resolveProjectFromIssueSync.mockReturnValue(null);
     mocks.getProjectSync.mockReturnValue(null);
-    mocks.getProjectPath.mockReturnValue('/project');
     mocks.composeProjectNameForWorkspace.mockReturnValue('overdeck-feature-pan-1');
     mocks.requestWorkspaceWake.mockReset();
     mocks.emitActivityEntry.mockReset();

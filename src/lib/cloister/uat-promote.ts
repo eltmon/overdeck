@@ -25,6 +25,7 @@ import type { GenerationStorePort } from './uat-generation-engine.js';
 import { isUatGenerationPartiallyPromoted, isUatGenerationPromoting, withUatGenerationPromoting } from './uat-promote-inflight.js';
 import { mergeBatch, PROMOTE_GIT_TIMEOUT_MS, pushMerge } from './uat-promote-merge.js';
 import { ABANDON_HINT, landedStampRefusal, movedUatHeads } from './uat-promote-resume.js';
+import { pathResponsibility } from '../projects/responsible.js';
 import { spanningExclusion } from '../workspace-manager/spanning-exclusion.js';
 
 const execFileAsync = promisify(execFile);
@@ -155,7 +156,7 @@ export interface UatPromoteDeps {
 }
 
 /** `stack-unhealthy`: UAT is required and the stack is not running (PAN-4753 WI-9, `promote-stack-gate.ts`). */
-export type PromoteFailureReason = 'not-found' | 'wrong-status' | 'member-not-ready' | 'stale-base' | 'merge-failed' | 'stack-unhealthy';
+export type PromoteFailureReason = 'not-found' | 'not-responsible' | 'wrong-status' | 'member-not-ready' | 'stale-base' | 'merge-failed' | 'stack-unhealthy';
 
 export type PromoteResult =
   | {
@@ -183,7 +184,8 @@ const SWEPT: readonly UatGenerationStatus[] = ['ready', 'superseded'];
  * promotable status. Returns null when `gen` is ready to promote, so a
  * caller can refuse before any forge read (PAN-4970: the Merge batch button
  * on a stale/invalidated card used to pay for a round of per-member forge
- * reads before reporting the same 409).
+ * reads before reporting the same 409). Another dashboard on this machine that
+ * is responsible for the project refuses here too (PAN-7850).
  */
 export function promoteStatusRefusal(
   name: string,
@@ -200,7 +202,8 @@ export function promoteStatusRefusal(
       message: `${name} is ${gen.status} — only the current ready batch can be merged to main`,
     };
   }
-  return null;
+  const here = pathResponsibility(gen.projectRoot);
+  return here.ours ? null : { success: false, reason: 'not-responsible', message: here.reason };
 }
 
 export function buildPromoteMergeMessage(gen: UatGeneration): string {

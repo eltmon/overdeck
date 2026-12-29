@@ -1,7 +1,6 @@
 #!/usr/bin/env node
 import { readFileSync, existsSync } from 'fs';
 import { join } from 'path';
-import { homedir } from 'os';
 import { ensureCompatibleNode } from './node-preflight.js';
 import { maybePrintVersionAndExit, preparseYoloFlag, runEarlyCliSteps } from './cli-preflight.js';
 import { ignoreClosedReaders } from './stdio.js';
@@ -15,31 +14,9 @@ await ensureCompatibleNode();
 // PAN-6443: `pan --version` answers before the program is built.
 maybePrintVersionAndExit(join(import.meta.dirname, '../../package.json'));
 
-// Load ~/.overdeck.env before any other imports
-// This makes API keys and other env vars available to all commands
-const OVERDECK_ENV_FILE = join(homedir(), '.overdeck.env');
-if (existsSync(OVERDECK_ENV_FILE)) {
-  try {
-    const envContent = readFileSync(OVERDECK_ENV_FILE, 'utf-8');
-    for (const line of envContent.split('\n')) {
-      const trimmed = line.trim();
-      // Skip comments and empty lines
-      if (!trimmed || trimmed.startsWith('#')) continue;
-
-      const match = trimmed.match(/^([A-Za-z_][A-Za-z0-9_]*)=(.*)$/);
-      if (match) {
-        const [, key, value] = match;
-        // Only set if not already defined in process.env
-        if (process.env[key] === undefined) {
-          process.env[key] = value.trim();
-        }
-      }
-    }
-  } catch (error) {
-    // Non-fatal: warn but continue. An isolated agent's sandbox denies the file on purpose (PAN-7023).
-    if (process.env.OVERDECK_ISOLATED !== '1') console.warn('Warning: Failed to load ~/.overdeck.env:', (error as Error).message);
-  }
-}
+// PAN-7850: only the tokens this home may use, from its own .overdeck.env, before anything reads one.
+const { applyUserAccess } = await import('../lib/env-loader.js');
+applyUserAccess();
 
 import { Command, Option } from 'commander';
 import chalk from 'chalk';

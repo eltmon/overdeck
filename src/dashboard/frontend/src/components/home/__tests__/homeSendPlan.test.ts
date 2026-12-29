@@ -53,6 +53,12 @@ describe('planHomeSend: plain text and picked skills', () => {
     });
   });
 
+  it('a skill picked for Claude Code becomes the sentence for OpenCode (PAN-7868)', () => {
+    expect(plan({ harness: 'opencode', text: '/bug-fix x', picked: ['bug-fix'] })).toMatchObject({
+      kind: 'create', body: { message: 'Use the bug-fix skill. x', harness: 'opencode' },
+    });
+  });
+
   it('codex: creates a Codex conversation with picked skills as $name', () => {
     expect(plan({ route: 'codex', text: '/bug-fix x', picked: ['bug-fix'] })).toEqual({
       kind: 'create', then: 'navigate', body: { message: '$bug-fix x', harness: 'codex' },

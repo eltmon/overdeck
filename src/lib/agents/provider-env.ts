@@ -62,7 +62,7 @@ export async function getProviderEnvForModel(model: string, harness?: RuntimeNam
     if (apiKey) {
       return getProviderEnv(provider, apiKey, harness);
     }
-    throw new Error(`OpenRouter API key not configured. Add your key in Settings → OpenRouter before using model "${model}".`);
+    throw new Error(`OpenRouter API key not configured. Add your key in Settings → Providers → OpenRouter before using model "${model}".`);
   }
 
   const apiKey = config.apiKeys[provider.name as keyof typeof config.apiKeys];
@@ -79,8 +79,8 @@ export async function getProviderEnvForModel(model: string, harness?: RuntimeNam
     const configuredKey = apiKey || authStatus.hasOpenAIApiKey;
     throw new Error(
       configuredKey
-        ? `OpenAI API-key routing is no longer supported for model "${model}" because api.openai.com does not expose an Anthropic-compatible /v1/messages endpoint. Sign in with a Codex/ChatGPT subscription via \`pan admin specialists codex login\` or Dashboard Settings → Codex Login.`
-        : `Codex/ChatGPT subscription login required for OpenAI model "${model}". Sign in via \`pan admin specialists codex login\` or Dashboard Settings → Codex Login.`,
+        ? `OpenAI API-key routing is no longer supported for model "${model}" because api.openai.com does not expose an Anthropic-compatible /v1/messages endpoint. Sign in with a Codex/ChatGPT subscription via \`pan admin specialists codex login\` or Dashboard Settings → Providers → OpenAI.`
+        : `Codex/ChatGPT subscription login required for OpenAI model "${model}". Sign in via \`pan admin specialists codex login\` or Dashboard Settings → Providers → OpenAI.`,
     );
   }
 

@@ -136,6 +136,13 @@ describe('SkillPacksSection', () => {
     expect(screen.getByText('Overdeck also bundles grilling')).toBeTruthy();
   });
 
+  it('shows the key field only on the row of a pack that needs a key (PAN-7837)', () => {
+    const apiKey = { label: 'Stitch API key', getKeyUrl: 'https://stitch.withgoogle.com', saved: false };
+    renderSection({ level: 'global', packs: [pack(), pack({ id: 'stitch', apiKey })] });
+    expect(within(packRow('stitch')).getByTestId('pack-api-key').textContent).toContain('Key needed');
+    expect(within(packRow('mattpocock')).queryByTestId('pack-api-key')).toBeNull();
+  });
+
   it('shows the sageox disclosure and none for a pack without one', () => {
     const disclosure = 'SageOx records agent sessions on this machine. With uploads off nothing is sent.';
     renderSection({ level: 'global', packs: [pack(), pack({ id: 'sageox', disclosure, skills: [] })] });

@@ -22,13 +22,13 @@ vi.mock('../../../../../src/dashboard/server/services/issue-service-singleton.js
   getSharedIssueService: () => ({ resetPollCadence: vi.fn() }),
 }));
 
-const previous = { HOME: process.env.HOME, OVERDECK_DEV_WEBHOOKS: process.env.OVERDECK_DEV_WEBHOOKS };
+const previous = { OVERDECK_HOME: process.env.OVERDECK_HOME, OVERDECK_DEV_WEBHOOKS: process.env.OVERDECK_DEV_WEBHOOKS };
 let home: string;
 let webhooks: typeof import('../../../../../src/dashboard/server/routes/webhooks.js');
 
 beforeAll(async () => {
   home = await mkdtemp(join(tmpdir(), 'webhook-secret-'));
-  process.env.HOME = home; // The route fixes its secret path from HOME when it is imported.
+  process.env.OVERDECK_HOME = home; // The route fixes its secret path when it is imported (PAN-7850).
   delete process.env.OVERDECK_DEV_WEBHOOKS;
   webhooks = await import('../../../../../src/dashboard/server/routes/webhooks.js');
 }, 30_000);
@@ -50,8 +50,8 @@ const deliver = (secret: string, number: number) => {
 const bodyOf = (response: Awaited<ReturnType<typeof deliver>>) =>
   new TextDecoder().decode((response.body as unknown as { body: Uint8Array }).body);
 const storeSecret = async (secret: string) => {
-  await mkdir(join(home, '.overdeck', 'github-app'), { recursive: true });
-  await writeFile(join(home, '.overdeck', 'github-app', 'webhook-secret'), secret);
+  await mkdir(join(home, 'github-app'), { recursive: true });
+  await writeFile(join(home, 'github-app', 'webhook-secret'), secret);
 };
 
 it('answers 503 without a secret, then accepts a signed delivery once the file is there', async () => {

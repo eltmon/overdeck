@@ -12,6 +12,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { usersHomeInUse } from '../../../../tests/helpers/users-home.js';
 
 const mocks = vi.hoisted(() => ({
   liveAgentInventory: vi.fn(),
@@ -461,4 +462,17 @@ describe('after a start in low-data mode (PAN-7396)', () => {
     await recoverUndispatchedReviews(NOW + MINUTE);
     expect(mocks.requestReviewThroughRoute).toHaveBeenCalledTimes(1);
   });
+});
+
+it("asks for no review of another dashboard's issue (PAN-7850)", async () => {
+  passedTail(10);
+  const restore = usersHomeInUse();
+  try {
+    expect(await recoverUndispatchedReviews(NOW)).toEqual([]);
+    expect(mocks.requestReviewThroughRoute).not.toHaveBeenCalled();
+  } finally {
+    restore();
+  }
+  await recoverUndispatchedReviews(NOW);
+  expect(mocks.requestReviewThroughRoute).toHaveBeenCalledOnce();
 });

@@ -47,16 +47,19 @@ version's block already exists (a retag).
    which case it leaves `changelog.mdx` unchanged and still releases; it
    refuses to proceed on a malformed entry, a misnamed file, or a leftover
    Upcoming block, and `pan release canary` never folds. Details:
-   `docs/RELEASING.md`, "Update the public changelog". Both `pan release
+   `docs/RELEASING.md`, "Update the public changelog". The same block becomes
+   Highlights of the GitHub release; `pan release notes --update vX.Y.Z` takes a
+   later correction on `main` over to it. Both `pan release
    stable` and `pan release canary` also stamp the `@overdeck/core` pins
    under `integrations/`.
 2. Run:
    ```bash
    pan release check
    ```
+   It never runs the test suite: `main` must be green on CI for these files.
    Without a green `desktop-build` run of these files it starts one on `main` and
    is red. Wait about 30 minutes for the run, then check again. `pan release
-   stable` and `pan release canary` make no tag without it.
+   stable` and `pan release canary` make no tag without both.
 3. Create a stable or canary release:
    ```bash
    pan release stable --version 0.7.1
@@ -161,7 +164,7 @@ troubleshooting live in `docs/RELEASING.md`.
 
 ## Releasing as an agent (guards you will hit)
 
-An agent cutting a release trips guards a human operator never sees. All three
+An agent cutting a release trips guards a human operator never sees. Both
 have sanctioned levers — **never reach for `--no-verify`**, which is a one-way
 door.
 
@@ -186,30 +189,10 @@ OVERDECK_OPERATOR_PUSH=1 git push origin main
 OVERDECK_OPERATOR_PUSH=1 git push origin vX.Y.Z
 ```
 
-**3. Preflight tests failing for the wrong reason (PAN-3081 / PAN-3189).** The
-per-agent `~/.overdeck/agents/<id>/git-guard` shim used to intercept
-`git reset --hard` and `git rebase` *inside test fixtures that legitimately run
-them against their own temp repos*, so preflight reported failures that did not
-exist — **10 failures with the shim on `PATH`, 0 without.**
-
-PAN-3189 fixed both halves at the source: the guard now fires only for git
-commands targeting the agent's own worktree, and each launcher strips any
-inherited guard directory from `PATH` before installing its own. A session
-spawned since that landed needs no workaround.
-
-A session started *before* it — or any shell that inherited an old shim — can
-still see the artifact. Check first, and only reach for the workaround if the
-shim is actually there:
-
-```bash
-echo $PATH | tr ':' '\n' | grep git-guard    # expect: your own agent's dir, or nothing
-CLEAN=$(echo $PATH | tr ':' '\n' | grep -v git-guard | paste -sd:)
-PATH="$CLEAN" npm test          # must be genuinely green
-pan release stable --version X.Y.Z --skip-tests
-```
-
-`--skip-tests` is legitimate **only** when you have run the suite clean and seen
-it pass. It skips a corrupted measurement, not the verification itself.
+**The tests are no guard to get around.** `pan release` never runs the suite here. It takes the green CI
+run of `main` for the same files as the proof, and there is no option to go
+around it. When "Tests on CI" is red, `docs/RELEASING.md`, section
+"'Tests on CI' is red", says what to do in each case.
 
 **Ordering note.** If `git push origin main` is rejected because the remote moved
 ahead, merge rather than rebase (`git rebase` is blocked by the agent git guard)

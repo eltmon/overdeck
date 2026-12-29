@@ -6,19 +6,21 @@
 // path with `dryRun: true` (so other tabs do not act too), opens it in this
 // tab's deck, and moves the URL to the project's deck. A path outside every
 // project opens in the plan viewer when it is an xBRIEF plan (PAN-7058), else
-// the host offers to add its folder as a project. A portable link to a
+// the host offers to add its folder as a project, or to open only the file
+// (PAN-7858). A portable link to a
 // repository this machine has no checkout of offers to clone it, or to open
 // the file on its forge; nothing happens without the viewer's click.
 
 import { useEffect, useRef, useState } from 'react'
 import { toast } from 'sonner'
-import { codeLinkHostLabel, codeLinkWebUrl, type UiOpenResolution } from '@overdeck/contracts'
+import { codeLinkHostLabel, codeLinkWebUrl, outsideRootId, type UiOpenResolution } from '@overdeck/contracts'
 import { fetchWithTimeout } from '../../lib/apiFetch'
 import { readFileAtPath } from '../../lib/fileAtPath'
 import { useXbriefFileStore } from '../../lib/xbriefFileStore'
 import { openPathInDeck } from '../../lib/uiCommands/openPathInDeck'
 import { dashboardMutationJsonHeaders } from '../../lib/wsTransport'
 import { useDeckNavigation, type DeckNavigation } from '../frame/deck/deckNavigation'
+import { useOutsideFileStore } from '../explorer/outside/outsideFileStore'
 import { buttonClass } from '../project/new/ProjectCreateForm'
 import { useAddProjectDialog } from '../project/new/addProjectDialogStore'
 import { Modal } from '../shared/Modal'
@@ -77,9 +79,16 @@ function openOnForge(request: RepoRequest): void {
   window.open(codeLinkWebUrl(request), '_blank', 'noopener,noreferrer')
 }
 
+interface OutsidePath {
+  /** The folder to offer as a project. */
+  dir: string
+  /** The asked path, when it is a file. */
+  file: string | null
+}
+
 interface ResolveHandlers {
   navigation: () => Pick<DeckNavigation, 'openInDeck'>
-  onOutside: (dir: string) => void
+  onOutside: (outside: OutsidePath) => void
   onMissingRepo: (request: RepoRequest) => void
 }
 
@@ -137,7 +146,7 @@ async function resolveOpen(request: OpenRequest, handlers: ResolveHandlers): Pro
       if (typeof body['worktreeOf'] === 'string') {
         toast.error(`${folder} is a worktree of ${body['worktreeOf']}. Register it with: ${String(body['suggestion'])}`)
       } else {
-        handlers.onOutside(folder)
+        handlers.onOutside({ dir: folder, file: body['kind'] === 'file' ? request.path : null })
       }
     } else if (body['error'] === 'no-root') {
       toast.error(`${request.path} is inside ${String(body['projectKey'])} but not in a feature or scratch workspace`)
@@ -156,7 +165,7 @@ export function OpenPathHost() {
   const navigationRef = useRef(navigation)
   navigationRef.current = navigation
   const started = useRef(false)
-  const [outsideDir, setOutsideDir] = useState<string | null>(null)
+  const [outside, setOutside] = useState<OutsidePath | null>(null)
   const [missingRepo, setMissingRepo] = useState<RepoRequest | null>(null)
 
   useEffect(() => {
@@ -170,7 +179,7 @@ export function OpenPathHost() {
     }
     void resolveOpen(request, {
       navigation: () => navigationRef.current,
-      onOutside: setOutsideDir,
+      onOutside: setOutside,
       onMissingRepo: setMissingRepo,
     })
   }, [])
@@ -184,15 +193,16 @@ export function OpenPathHost() {
         onCloned={() =>
           void resolveOpen(request, {
             navigation: () => navigationRef.current,
-            onOutside: setOutsideDir,
+            onOutside: setOutside,
             onMissingRepo: setMissingRepo,
           })
         }
       />
     )
   }
-  if (outsideDir === null) return null
-  const close = () => setOutsideDir(null)
+  if (outside === null) return null
+  const { dir, file } = outside
+  const close = () => setOutside(null)
   return (
     <Modal
       title="Add it as a project?"
@@ -202,12 +212,25 @@ export function OpenPathHost() {
           <button type="button" className={buttonClass} onClick={close}>
             Cancel
           </button>
+          {file === null ? null : (
+            <button
+              type="button"
+              className={buttonClass}
+              onClick={() => {
+                close()
+                useOutsideFileStore.getState().open({ rootId: outsideRootId(folderOf(file, 'file')), path: file.slice(file.lastIndexOf('/') + 1) })
+                if (window.location.pathname === OPEN_PATHNAME) window.history.replaceState(null, '', '/')
+              }}
+            >
+              Open only this file
+            </button>
+          )}
           <button
             type="button"
             className={buttonClass}
             onClick={() => {
               close()
-              useAddProjectDialog.getState().show('existing', undefined, { initialPath: outsideDir })
+              useAddProjectDialog.getState().show('existing', undefined, { initialPath: dir })
             }}
           >
             Add project
@@ -216,7 +239,7 @@ export function OpenPathHost() {
       }
     >
       <p className="text-sm text-foreground">
-        <span className="font-mono">{outsideDir}</span> isn&apos;t in a project. Add it as a project?
+        <span className="font-mono">{dir}</span> isn&apos;t in a project. Add it as a project?
       </p>
     </Modal>
   )

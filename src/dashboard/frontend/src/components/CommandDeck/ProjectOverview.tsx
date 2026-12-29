@@ -57,6 +57,8 @@ interface ProjectOverviewProps {
   nextTryAt?: string;
   /** FR-12: the project's issue prefixes; null while the registration loads. */
   issuePrefixes: readonly string[] | null;
+  /** Whether a ticket's home is another project that shares the prefix (PAN-7807). */
+  isElsewhere?: (issueId: string) => boolean;
   /** Opens the Start an issue dialog for the project (the empty line's link). */
   onStartIssue?: () => void;
 }
@@ -181,6 +183,7 @@ export function ProjectOverview({
   keptAt,
   nextTryAt,
   issuePrefixes,
+  isElsewhere,
   onStartIssue,
 }: ProjectOverviewProps) {
   const derivedByIssueId = useDashboardStore(state => state.derivedIssueStateByIssueId);
@@ -199,7 +202,7 @@ export function ProjectOverview({
   });
   const groups = groupPipelineEntries(bucketedFeatures, { agentsPending });
   const laneOf = laneByIssue(groups, { agentsPending });
-  const backlog = useProjectBacklog({ projectKey: projectKey ?? null, prefixes: issuePrefixes, laneIssueIds: new Set(laneOf.keys()), laneOf });
+  const backlog = useProjectBacklog({ projectKey: projectKey ?? null, prefixes: issuePrefixes, isElsewhere, laneIssueIds: new Set(laneOf.keys()), laneOf });
 
   const onRowAction = (row: BacklogRow, action: RowAction) => {
     if (action === 'start') openStartIssueDialog({ projectKey, query: row.issueId });

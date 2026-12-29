@@ -51,13 +51,16 @@ function printIgnoredHarnessNotice(flag: '--harness' | '--author-harness', harne
  * PAN-5464: `--group` adds each cached member pack of a pack group to `--pack`, without duplicates.
  * A member that is not added, or added but not cached, is skipped with the command that fixes it;
  * an unknown group returns null.
+ * A pack of npm packages that the project of `cwd` has not confirmed is skipped too (PAN-7837).
  */
-async function expandPackGroups(groups: readonly string[], packs: readonly string[]): Promise<string[] | null> {
-  const [{ resolvePackGroup, PackGroupError }, { listPackCatalog }] = await Promise.all([
+async function expandPackGroups(groups: readonly string[], packs: readonly string[], cwd: string): Promise<string[] | null> {
+  const [{ resolvePackGroup, PackGroupError }, { listPackCatalog }, { resolveLaunchScope }] = await Promise.all([
     import('../../lib/skill-packs/groups.js'),
     import('../../lib/skill-overrides/catalog.js'),
+    import('../../lib/skill-overrides/launch-scope.js'),
   ]);
-  const catalog = new Map((await listPackCatalog()).map((pack) => [pack.id, pack]));
+  const { projectKey } = await resolveLaunchScope({ cwd });
+  const catalog = new Map((await listPackCatalog({ projectKey })).map((pack) => [pack.id, pack]));
   const merged = [...packs];
   for (const group of groups) {
     let members: readonly string[];
@@ -72,6 +75,8 @@ async function expandPackGroups(groups: readonly string[], packs: readonly strin
       const entry = catalog.get(id);
       if (!entry) {
         console.log(chalk.yellow(`skipped ${id}: not added (pan skills pack add --group ${group})`));
+      } else if (entry.confirmed?.length === 0) {
+        console.log(chalk.yellow(`skipped ${id}: not confirmed for this project (pan skills pack add ${id} --project ${projectKey ?? '<key>'})`));
       } else if (!entry.cached) {
         console.log(chalk.yellow(`skipped ${id}: not cached (pan skills pack sync ${id})`));
       } else if (!merged.includes(id)) {
@@ -175,7 +180,10 @@ export async function handoffCommand(
   }
   let packs = options.pack;
   if (options.group?.length) {
-    const expanded = await expandPackGroups(options.group, packs ?? []);
+    // The directory the server gives the new conversation: --cwd, the workspace of --issue, else the source's.
+    const workspace = issueId ? (await import('../../lib/overdeck/issue-projects.js')).getIssueWorkspacePath(issueId) : null;
+    const cwd = options.cwd ?? (workspace && existsSync(workspace) ? workspace : conv.cwd);
+    const expanded = await expandPackGroups(options.group, packs ?? [], cwd);
     if (!expanded) return exitCli(1);
     packs = expanded;
   }

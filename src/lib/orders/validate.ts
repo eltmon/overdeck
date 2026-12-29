@@ -10,7 +10,7 @@ import {
   readIssueMembersSync,
 } from '../workspace-manager/issue-members.js';
 import { homeWorkspacePath } from '../workspace-manager/issue-members.js';
-import { emptyBookTrackerFinding, foreignProjectFindings, trackerFindings, unresolvedIssueMessage } from './issue-sources.js';
+import { emptyBookTrackerFinding, foreignProjectFindings, homeMissingFindings, trackerFindings, unresolvedIssueMessage } from './issue-sources.js';
 import type { OrderIssueSources, OrderProjectRef } from './issue-sources.js';
 import { listBooks, normalizeOrderIssueId, orderIssueStoreStatus } from './resolver.js';
 import { liveOrderIssueLookup } from './resolver.js';
@@ -30,6 +30,10 @@ import type {
  * in that home: the issue's feature workspace draft, then the home's plan
  * directory. The book's own directory and the work project are never
  * searched for it. A home that cannot be resolved gives `home-unresolved`.
+ *
+ * PAN-7807: open tickets of a prefix that several projects share, with no home
+ * chosen, give one blocking `home-missing` per prefix. They have no plan
+ * directory yet, so they get no `missing-prd` besides.
  */
 
 function hasNonEmptyFile(path: string): boolean {
@@ -462,13 +466,20 @@ export function validateBookForStart(
 
   const pinnedHomes = options.pinnedHomes ?? orderPinnedHomes(book.items.map((item) => item.issue));
 
+  // PAN-7807: an unreadable record keeps its `home-unresolved`, because choosing a home cannot repair it.
+  const homeMissing = sources
+    ? homeMissingFindings(openItems.map((item) => item.issue.toUpperCase()).filter((issue) => pinnedHomes.get(issue)?.home !== null), sources, book.id)
+    : [];
+  blocks.push(...homeMissing);
+  const homeless = new Set(homeMissing.flatMap((finding) => finding.issues ?? []));
+
   // PAN-6923 D-5: foreign-project never blocks, and does not need the issue store.
   // PAN-6944: an issue whose pinned home is unreadable gets `home-unresolved` instead.
   if (sources) {
     const homeRefs = orderHomeRefs(pinnedHomes);
     const runnable = openItems
       .map((item) => item.issue.toUpperCase())
-      .filter((issue) => !pinnedHomes.has(issue) || homeRefs.has(issue));
+      .filter((issue) => !homeless.has(issue) && (!pinnedHomes.has(issue) || homeRefs.has(issue)));
     warns.push(...foreignProjectFindings(runnable, sources, homeRefs));
   }
 
@@ -539,6 +550,7 @@ export function validateBookForStart(
   const prdSources = options.issueSources;
   const hasPrd = options.hasPrd ?? createOrderPrdLookup(stateRoot, prdSources, pinnedHomes);
   for (const item of openItems) {
+    if (homeless.has(item.issue.toUpperCase())) continue;
     // PAN-6944: checked apart from `hasPrd`, which is a boolean and cannot say why a home is unreadable.
     const homeFinding = orderHomeFinding(item.issue, pinnedHomes);
     if (homeFinding) {

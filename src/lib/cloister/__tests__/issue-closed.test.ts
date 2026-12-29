@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { Effect } from 'effect';
+import { usersHomeInUse } from '../../../../tests/helpers/users-home.js';
 
 const mocks = vi.hoisted(() => ({
   execFileAsync: vi.fn(),
@@ -337,4 +338,20 @@ describe('linear closed detection', () => {
       expect(mocks.linearGetIssue).toHaveBeenCalledTimes(2);
     });
   });
+});
+
+it('never says that an issue of another dashboard is closed (PAN-7850)', async () => {
+  clearIssueClosedCache();
+  vi.clearAllMocks();
+  mocks.resolveGitHubIssue.mockReturnValue({ isGitHub: true, owner: 'eltmon', repo: 'overdeck', number: 1613 });
+  mocks.execFileAsync.mockResolvedValue({ stdout: JSON.stringify({ state: 'CLOSED' }), stderr: '' });
+  const restore = usersHomeInUse();
+  try {
+    await expect(readLiveTrackerIssueState('PAN-1613')).rejects.toThrow('only looks at');
+    await expect(confirmClosedForRemoval('PAN-1613')).resolves.toContain('only looks at');
+    await expect(isTrackerIssueClosed('PAN-1613')).resolves.toBe(false);
+    expect(mocks.execFileAsync).not.toHaveBeenCalled();
+  } finally {
+    restore();
+  }
 });

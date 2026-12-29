@@ -1,94 +1,54 @@
 ---
 name: stitch-setup
-description: Set up Google Stitch MCP server for AI-powered UI design generation
+description: Set up and use Google Stitch. Connect the Stitch design server, write a DESIGN.md from Stitch, and turn Stitch designs into React components. Use when a task names Stitch and no stitch pack skill is loaded.
 ---
 
-# Stitch MCP Server Setup
+# Stitch setup
 
-This skill helps you set up the Google Stitch MCP server, which enables AI agents to generate UI designs.
+Google's own Stitch skills and its design server come in Overdeck's `stitch` skill pack. This skill finds the right one.
 
-## What is Stitch?
+## 1. A pack skill is loaded: use it
 
-Google Stitch is a free AI-powered UI design tool that generates production-ready HTML/CSS from natural language descriptions. The Stitch MCP server connects Claude Code and other AI agents to the Stitch API.
+| Task | Skill |
+| --- | --- |
+| Write a DESIGN.md from a Stitch project | `/stitch:design-md` |
+| Turn Stitch designs into React components | `/stitch:react-components` |
+| Create or edit a design | `/stitch:generate-design` |
 
-## Prerequisites
+## 2. Claude Code or Codex without the pack: offer to add it
 
-- Google Cloud account
-- Node.js 18+
-
-## Quick Setup
-
-Run the initialization command:
-
-```bash
-npx @_davideast/stitch-mcp init
-```
-
-This automates the entire setup process:
-1. Installs Google Cloud CLI if needed
-2. Guides you through Google authentication
-3. Sets up application credentials
-4. Lets you select a GCP project
-5. Configures required IAM permissions
-6. Enables the Stitch API
-7. Generates MCP configuration
-
-## Manual Configuration
-
-After running init, add the Stitch MCP server to your Claude Code settings:
-
-**For Claude Code (`~/.claude/settings.json`):**
-
-```json
-{
-  "mcpServers": {
-    "stitch": {
-      "command": "npx",
-      "args": ["@_davideast/stitch-mcp", "proxy"],
-      "env": {
-        "STITCH_PROJECT_ID": "your-project-id"
-      }
-    }
-  }
-}
-```
-
-## Verify Setup
-
-Run the doctor command to verify your setup:
+Ask the user first. Adding the pack trusts Google's repository at one commit, and turning it on connects Google's server.
 
 ```bash
-npx @_davideast/stitch-mcp doctor
+pan skills pack add stitch          # shows what the pack holds and what leaves the machine
+pan skills set --pack stitch on     # new sessions load it
 ```
 
-## Using Stitch
+Only the user can give the API key. They type it into the `stitch` row under Skill packs on the Skills page, or into the
+hidden prompt of `pan skills pack key stitch`. They create the key on
+stitch.withgoogle.com, under API Keys in the settings there. Never ask for
+the key in chat, never read it from a config file, and never put it on a command line or in a project file.
 
-Once configured, you can use Stitch in Claude Code with commands like:
+A running conversation loads the pack only after a restart, because the pack brings a server. `pan skills add self --pack stitch`
+saves the choice for this conversation; then ask the user to restart it. You cannot restart your own conversation.
 
-- "Create a login page with email and password fields"
-- "Design a dashboard with sidebar navigation"
-- "Generate a product listing page with cards"
+## 3. Any other harness: read the skill file
 
-## Related Skills
+Other harnesses load no packs, but the files are on the machine once the pack is added:
 
-- `/stitch-design-md` - Create DESIGN.md files documenting design systems
-- `/stitch-react-components` - Convert Stitch designs to React components
-
-## Troubleshooting
-
-### Authentication Issues
-
-If you already have gcloud configured, set the environment variable:
 ```bash
-export STITCH_USE_SYSTEM_GCLOUD=1
+pan skills pack list stitch --json --offline
 ```
 
-### Environment Detection
+Take `path` from the answer and read the file below it, then follow it:
 
-The MCP server automatically detects WSL, SSH, Docker, and Cloud Shell environments.
+- `plugins/stitch-utilities/skills/design-md/SKILL.md` for a DESIGN.md
+- `plugins/stitch-build/skills/react-components/SKILL.md` for React components
 
-## Resources
+`path` is null when the pack is not on the machine yet; `pan skills pack sync stitch` fetches it. These skills need the
+Stitch server. If your harness has no `stitch` server, ask the user to export the HTML from Stitch and work from that.
 
-- [Stitch Documentation](https://stitch.withgoogle.com/docs/)
-- [Stitch MCP GitHub](https://github.com/davideast/stitch-mcp)
-- [Google MCP Servers](https://github.com/google/mcp)
+## A server you set up by hand
+
+A `stitch` server the user configured before keeps working while no key is saved in Overdeck. If Stitch refuses an old
+project, the user opens it once on stitch.withgoogle.com, which upgrades it.

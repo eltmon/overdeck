@@ -12,6 +12,7 @@
 
 import chalk from 'chalk';
 import { listPatrolBudgetRows, type PatrolBudgetRow } from '../../lib/cloister/patrol-budget.js';
+import { withSettingsAddress } from '../settings-links.js';
 
 interface CheckResult {
   name: string;
@@ -92,14 +93,15 @@ export function printDoctorTextReport(checks: CheckResult[], options: { strict: 
 
   for (const check of checks) {
     const icon = icons[check.status];
-    const message = check.status === 'error' ? chalk.red(check.message) :
-                    check.status === 'warn' ? chalk.yellow(check.message) :
-                    chalk.dim(check.message);
+    const text = withSettingsAddress(check.message, process.stdout);
+    const message = check.status === 'error' ? chalk.red(text) :
+                    check.status === 'warn' ? chalk.yellow(text) :
+                    chalk.dim(text);
 
     console.log(`${icon} ${check.name}: ${message}`);
 
     if (check.fix && check.status !== 'ok') {
-      console.log(chalk.dim(`  Fix: ${check.fix}`));
+      console.log(chalk.dim(`  Fix: ${withSettingsAddress(check.fix, process.stdout)}`));
     }
 
     if (check.status === 'error') hasErrors = true;

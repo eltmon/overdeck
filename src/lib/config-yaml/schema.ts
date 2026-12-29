@@ -17,7 +17,7 @@ import type { NormalizedOllamaConfig, YamlOllamaConfig } from './ollama.js';
 export type { SubscriptionPlan, AuthMode };
 
 /** Keys `api_keys` (YAML) and `apiKeys` (normalized) may hold. */
-export type ApiKeyName = 'openai' | 'voyage' | 'google' | 'minimax' | 'zai' | 'kimi' | 'mimo' | 'openrouter' | 'nous' | 'dashscope' | 'xai' | 'quantumllama' | 'typesafe';
+export type ApiKeyName = 'openai' | 'voyage' | 'google' | 'minimax' | 'zai' | 'kimi' | 'mimo' | 'openrouter' | 'nous' | 'dashscope' | 'xai' | 'quantumllama' | 'typesafe' | 'stitch';
 
 /** Which credential the antigravity harness uses (PAN-6434). Unset = automatic. */
 export type AntigravityAuthSetting = 'google-sign-in' | 'api-key' | 'agent-platform';
@@ -555,6 +555,8 @@ export interface YamlConfig {
     jira_email?: string;
     jira_base_url?: string;
   };
+
+  user_access?: string[]; // PAN-7850: read by user-access.ts, only from an other home's own file
 
   /** Shadow mode configuration */
   shadow?: ShadowConfig;

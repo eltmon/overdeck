@@ -18,7 +18,7 @@ import { getIssuePause, type IssuePause } from '../agents/agent-state.js';
 import { messageAgent, type MessageDeliveryOutcome } from '../agents/messaging.js';
 import { runGh } from '../github-quota/run-gh.js';
 import { resolvePlanHome } from '../pan-dir/paths.js';
-import { listWorkspaces } from '../workspaces/resolver.js';
+import { listOurWorkspaces } from '../workspaces/ours.js';
 import type { WorkspaceRow } from '../workspaces/types.js';
 import { readItemStatusesAsync } from '../xbrief/continue-state.js';
 import { formatBlockerRef, parseStoredBlockerRef, type BlockerRef } from './blocker-refs.js';
@@ -190,7 +190,7 @@ interface Resolved {
 
 function resolveDeps(deps: BlockerWakeDeps): Resolved {
   return {
-    listWorkspaces: deps.listWorkspaces ?? (() => listWorkspaces()),
+    listWorkspaces: deps.listWorkspaces ?? listOurWorkspaces,
     readJournal: deps.readJournal ?? ((path) => readPipelineJournal(path)),
     appendEntry: deps.appendEntry ?? appendPipelineEntry,
     getIssuePause: deps.getIssuePause ?? getIssuePause,

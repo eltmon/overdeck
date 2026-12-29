@@ -8,6 +8,7 @@ import { probeContainerUsage } from '../workspace/stack-usage-probe.js';
 import { listWorkspaces } from '../workspaces/resolver.js';
 import { pruneVerificationRunArtifacts } from './verification-artifact.js';
 import { RALLY_ID } from '../issue-id-pattern.js';
+import { isIssueOurs } from '../projects/responsible.js';
 
 const execAsync = promisify(exec);
 
@@ -257,6 +258,9 @@ export async function reconcileIdleWorkspaceStacks(
     const m = name.match(UI_CONTAINER_RE);
     if (!m) continue;
     const issueLower = m[1].toLowerCase();
+    // PAN-7850: Docker lists the containers of the whole machine, but the live agents are those of this home,
+    // so the stack of an issue of another dashboard would always look idle here.
+    if (!isIssueOurs(issueLower)) continue;
     const arr = byIssue.get(issueLower) ?? [];
     arr.push(name);
     byIssue.set(issueLower, arr);
@@ -337,7 +341,7 @@ export async function reconcileIdleWorkspaceStacks(
   for (const c of composeContainers) {
     if (!c.composeProject) continue;
     const m = c.composeProject.match(FEATURE_PROJECT_RE);
-    if (!m) continue;
+    if (!m || !isIssueOurs(m[1])) continue;
     const entry = byProject.get(c.composeProject) ?? { issueLower: m[1].toLowerCase(), names: [] };
     entry.names.push(c.name);
     byProject.set(c.composeProject, entry);

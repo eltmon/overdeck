@@ -63,8 +63,6 @@ interface JiraMeta {
 
 export class JiraInstallHost extends InstallHostBase {
   protected readonly provider = PROVIDER;
-  /** The tail of the install and uninstall queue; it never rejects. */
-  private changes: Promise<unknown> = Promise.resolve();
   /** The refresh in flight and the revision it started from. */
   private refreshing: { readonly revision: number; readonly result: Promise<TokenResult> } | null = null;
 
@@ -106,13 +104,6 @@ export class JiraInstallHost extends InstallHostBase {
       super.wipe();
       this.writeMeta(null);
     });
-  }
-
-  /** Runs `change` after every earlier install and uninstall has finished. */
-  private exclusive<T>(change: () => Promise<T>): Promise<T> {
-    const result = this.changes.then(change);
-    this.changes = result.catch(() => undefined);
-    return result;
   }
 
   private async install(body: Record<string, unknown>): Promise<Response> {

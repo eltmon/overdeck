@@ -44,6 +44,8 @@ JIRA_BASE_URL=https://acme.atlassian.net
 
 Put each comment on its own line: Overdeck does not strip a `#` comment after a value.
 
+A second dashboard with its own `OVERDECK_HOME` does not read this file. It reads `.overdeck.env` in that folder, and it takes your tokens and sign-ins only when `user_access` in its own `config.yaml` names them. It also only looks at a project that your main dashboard has too. See [A second dashboard with its own home](https://github.com/eltmon/overdeck/blob/main/docs/CONFIGURATION.md#a-second-dashboard-with-its-own-home).
+
 ## Unified Issue ID Parser
 
 Overdeck uses one issue ID parser for every tracker. Issue IDs are `PREFIX-NUMBER` with a letters-only prefix, or a Rally artifact ID (`US123`, `DE45`, and so on).
@@ -101,7 +103,9 @@ A separate work GitHub account and GitHub Enterprise Server hosts are not suppor
 
 ### Delegate from GitHub Issues
 
-**Not tried with the real service.** This part is tested only with made-up answers. If something does not work, please [tell us](https://github.com/eltmon/overdeck/issues).
+**Tried with the real service on 2026-12-28.** A mention started the agent, the question and its answer went through the issue, and Overdeck posted "is ready". `stop` stopped a second run, and a delivery that GitHub sent again started nothing.
+
+The try showed one defect: a project added while the dashboard ran had its events refused until a restart ([#7792](https://github.com/eltmon/overdeck/issues/7792)). It is fixed since Overdeck 0.102.1; only on an older version do you need to run `pan restart` after you add a project. If something does not work, please [tell us](https://github.com/eltmon/overdeck/issues).
 
 Enable a repository only if everyone with **write or admin access** may start agents on this machine. Overdeck checks the sender's current access with GitHub for each request. Anyone who can read the issue can see the agent's questions and progress.
 
@@ -572,6 +576,32 @@ projects:
 
 You can also register a Jira project with `pan project add <path> --tracker jira --jira-site https://acme.atlassian.net`, or choose **Issue tracker → Jira** under Options in the dashboard's Add-project dialog.
 
+### Several projects, one Jira project
+
+Several registered projects can use one Jira project. `ACME-1` can then run in `analytics` and `ACME-3` in `monolith`. Each ticket runs in exactly one of them, its **home project**. Set it up in this order:
+
+1. **Share the prefix.** Name the project that joins, and the prefix that another project already uses:
+
+   ```bash
+   pan project share-prefix monolith ACME
+   ```
+
+   The command copies the tracker settings that `monolith` needs from the project that has the prefix. Tickets that already have a workspace keep the project they are in. When `monolith` reads its issues in another tracker today, the command refuses; add `--switch-tracker` to change that. Linear and Rally prefixes can be shared in the same way. GitHub and GitLab prefixes can't, because their tickets belong to one repository.
+2. **Choose the homes.** One command takes as many tickets as you like:
+
+   ```bash
+   pan project home ACME-1=analytics ACME-3=monolith
+   pan project home ACME-4                        # shows the home, or a suggestion
+   pan project home --suggested ACME-4 ACME-5     # saves the suggested homes
+   ```
+
+   In the dashboard, an [order book](/configuration/order-books#problems) offers **Choose homes** for its tickets. For a ticket in no order book, use the command. Overdeck suggests a project when it is the only one with a workspace or branch of the ticket, with a draft or spec for it, or named by one of the ticket's labels. It never saves a suggestion by itself.
+3. **Keep one Jira trigger.** When you use [delegation from Jira](#delegate-work-from-jira-with-status-and-comment-replies), create the trigger in one of the projects. It serves every ticket of the prefix, and each ticket runs in its own home. `pan triggers add` refuses a second trigger for the same prefix in another project.
+
+Until a ticket has a home, Overdeck starts nothing for it and changes nothing in the tracker. `pan start`, `pan plan`, `pan close`, `pan wipe` and the dashboard then name the projects and the command that chooses one. The ticket still shows on the board, once.
+
+A home can change until work exists. After that, `pan project home` refuses and names what it found: a workspace or branch of the ticket in another of the projects, attached member projects, or an open pull request in the old home.
+
 ### Status mapping
 
 Overdeck maps a Jira status to its own state by status name first, then by status category. `jira.status_map` entries replace the defaults below.
@@ -643,8 +673,8 @@ The same Jira email and API token that authenticate the tracker also sign agents
 
 ### Delegate work from Jira with status and comment replies
 
-- **Jira Cloud:** **Not tried with the real service.** This part is tested only with made-up answers. If something does not work, please [tell us](https://github.com/eltmon/overdeck/issues).
-- **Jira Data Center:** Tried with the real service on 2026-12-28 (version 10.3). It works from the label to the merge. The try showed three defects, which are fixed since ([#7728](https://github.com/eltmon/overdeck/issues/7728), [#7729](https://github.com/eltmon/overdeck/issues/7729), [#7730](https://github.com/eltmon/overdeck/issues/7730)); the fixes were not tried again with a real Jira.
+- **Jira Cloud:** Tried with the real service on 2026-12-28. It works from the label to the merge, with Jira's own automation rules and the overdeck.ai inbox. The try showed no defect.
+- **Jira Data Center:** Tried with the real service on 2026-12-28 (version 10.3). It works from the label to the merge. The try showed three defects ([#7728](https://github.com/eltmon/overdeck/issues/7728), [#7729](https://github.com/eltmon/overdeck/issues/7729), [#7730](https://github.com/eltmon/overdeck/issues/7730)). They are fixed, and a second try with a real Jira on the same day confirmed each fix.
 
 A Jira trigger lets people hand Jira issues to Overdeck from Jira. Adding a label to an issue starts it, a comment that starts with `/overdeck` stops it or writes to the agent, and Overdeck reports progress, questions and the result as Jira comments. Each project opts in with its own trigger. Without one, Overdeck never reads Jira for delegation, and polling, status writes and pull request links work as before.
 
@@ -657,16 +687,16 @@ Only the Jira users you name can act. Overdeck never trusts the request itself: 
    ```
 
    It prints the trigger URL once and the two rules below with that URL filled in. Publish `/hooks` with [Tailscale Funnel](/configuration/triggers#publish-with-tailscale-funnel), or add `--inbox` to hold deliveries while this machine is off.
-2. In the Jira project, open **Project settings → Automation** and create two rules. Each uses the action **Send web request** with the printed URL, method `POST`, header `Content-Type: application/json` and web request body **Custom data**. Mark the URL as hidden where Jira offers it.
+2. In the Jira project, open **Space settings → Automation** (Jira Data Center: **Project settings → Automation**) and create two rules, which Jira Cloud calls flows. Each uses the action **Send web request** with the printed URL, method `POST`, header `Content-Type: application/json` and web request body **Custom data**. Mark the URL as hidden where Jira offers it.
 
 | Rule | Jira trigger | Condition | Web request body |
 | --- | --- | --- | --- |
-| Overdeck: start | Field value changed (field: Labels) | Labels contains `overdeck` | `{"v":1,"event":"label","issue":"{{issue.key}}"}` |
+| Overdeck: start | Field value changed (field: Labels) | `{{issue.labels}}` contains `overdeck` | `{"v":1,"event":"label","issue":"{{issue.key}}"}` |
 | Overdeck: comments | Work item commented | `{{comment.body}}` starts with `/overdeck` | `{"v":1,"event":"comment","issue":"{{issue.key}}","comment":"{{comment.id}}"}` |
 
 Use your own start label in the first condition when you passed `--start-label`.
 
-The table uses the names of Jira Cloud. Jira Data Center 10.3 differs in these places:
+The table uses the names of Jira Cloud, which shows both conditions as **Compare two values**. For the start rule, `pan triggers add` prints `Labels contains overdeck` instead. The Jira Cloud try used the form in the table. Jira Data Center 10.3 differs in these places:
 
 - The comment trigger is called **Issue commented**, and the request body field is called **Webhook body**. Jira offers no option to hide the URL.
 - For the label condition, choose **Issue fields condition**, then `Labels` and **contains any of**. Jira offers only labels that an issue already has, so add the start label to any issue before you build the rule.
@@ -675,7 +705,7 @@ The table uses the names of Jira Cloud. Jira Data Center 10.3 differs in these p
 
 #### Worked example
 
-Dana adds the label `overdeck` to `ACME-12`. Overdeck reads the change from Jira, sees that Dana made it, runs `pan start ACME-12 --plan auto` and writes its status comment. The agent asks "Which database?" with the options Postgres and SQLite, and Overdeck posts the question as a comment. Dana comments `/overdeck 1`, and the agent gets Postgres as its answer. After review and checks pass, Overdeck comments that ACME-12 is ready to merge, and after the merge that it is done. The run goes through the usual planning, review and test pipeline, with the configured roles and every human hold.
+Dana adds the label `overdeck` to `ACME-12`. Overdeck reads the change from Jira, sees that Dana made it, runs `pan start ACME-12 --plan auto` and writes its status comment. The agent asks "Which database?" with the options Postgres and SQLite, and Overdeck posts the question as a comment. Dana comments `/overdeck 1`, and the agent gets Postgres as its answer. After review and checks pass, Overdeck comments that ACME-12 is ready to merge. It posts one result comment per run, so after the merge only the status comment changes, to "merged". If the merge comes before "ready to merge", as in a repository without checks, the result comment says that ACME-12 is done. The run goes through the usual planning, review and test pipeline, with the configured roles and every human hold.
 
 Overdeck keeps one status comment per run and edits it in place without notifying anyone:
 

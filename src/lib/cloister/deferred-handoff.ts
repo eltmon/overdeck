@@ -44,7 +44,7 @@ import { planningHandoffStartedBy } from '../agents/provenance.js';
 import { AUTOMATIC_SPAWN_GUARDRAIL_ACKNOWLEDGEMENT } from '../agents/spawn-guardrail-kinds.js';
 import { type AutoSpawnConsentRetryState, readAutoSpawnConsentForRetry } from '../planning/auto-spawn-consent.js';
 import { liveAgentInventory } from '../terminal-backends/inventory.js';
-import { listWorkspaces } from '../workspaces/resolver.js';
+import { listOurWorkspaces } from '../workspaces/ours.js';
 import { getCloisterEventStore } from './event-store-provider.js';
 import { appendPipelineEntry, lastPipelineEntry, type PipelineJournalEntry } from './pipeline-journal.js';
 import { spawnWorkAgentThroughAgentsEndpoint, type SpawnWorkAgentResult } from './work-agent-start.js';
@@ -248,7 +248,7 @@ function operatorStandDownReason(
 }
 
 export interface RetryDeferredHandoffsDeps {
-  listWorkspaces?: typeof listWorkspaces;
+  listWorkspaces?: typeof listOurWorkspaces;
   liveAgentInventory?: typeof liveAgentInventory;
   getAgentState?: typeof getAgentState;
   /** `true`/`false` read as `granted`/`gone`; a throw means the consent is unreadable (PAN-5529). */
@@ -287,9 +287,9 @@ export async function retryDeferredHandoffs(
   if (inventory === null) return actions;
   const liveAgentIds = new Set(inventory.panes.map((pane) => pane.agentId));
 
-  let workspaces: ReturnType<typeof listWorkspaces>;
+  let workspaces: ReturnType<typeof listOurWorkspaces>;
   try {
-    workspaces = (deps.listWorkspaces ?? listWorkspaces)();
+    workspaces = (deps.listWorkspaces ?? listOurWorkspaces)();
   } catch (err) {
     console.error('[deacon-lite] Could not list workspaces for deferred hand-off retries:', err);
     return actions;

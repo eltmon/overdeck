@@ -18,6 +18,10 @@
     "bindings": [{ "name": "DIRECTORY", "class_name": "AccountDirectory", "script_name": "overdeck-connect" }]
   },
   "triggers": { "crons": ["0 * * * *"] },
+  // Workers Logs keep what this Worker writes to the console for 7 days, for the sign-in log (PAN-7872). The last two
+  // settings must stay: invocation logs hold each request's URL and headers, and a query string holds the sign-in's
+  // one-time `code` and `state` (docs/ACCOUNT-SERVICE.md "Sign-in log"; privacy block P163).
+  "observability": { "enabled": true, "redact_query_string": true, "logs": { "enabled": true, "invocation_logs": false } },
   "vars": {
     "PUBLIC_BASE_URL": "https://account.overdeck.ai",
     "SHARE_BASE_URL": "https://share.overdeck.ai",

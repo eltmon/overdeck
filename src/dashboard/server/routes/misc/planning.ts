@@ -10,14 +10,14 @@ import { ensureSessionContextBriefingFile } from '../../../../lib/briefing-fresh
 import { getClaudePermissionFlagsString } from '../../../../lib/claude-permissions.js';
 import { loadConfigSync as loadYamlConfig, resolveModel } from '../../../../lib/config-yaml.js';
 import { workspaceContextFile } from '../../../../lib/context-layers/layers.js';
-import { extractPrefix } from '../../../../lib/issue-id.js';
+import { requireIssueProjectRoot } from '../../../../lib/issue-home.js';
+import { issueProjectPath } from '../../../../lib/issue-project-path.js';
 import { prepareHarnessLaunch } from '../../../../lib/harness-binary.js';
 import { googleHarnessRefusal } from '../../../../lib/harness-policy.js';
 import { generateLauncherScript } from '../../../../lib/launcher-generator.js';
 import { prepareAgentLaunchAccess } from '../../../../lib/mcp/agent-injection.js';
 import { PAN_CONTINUE_FILENAME, PAN_DIRNAME } from '../../../../lib/pan-dir/types.js';
 import { getOverdeckHome } from '../../../../lib/paths.js';
-import { extractTeamPrefix, findProjectByTeam } from '../../../../lib/projects.js';
 import { loadRemoteAgentState } from '../../../../lib/remote/remote-agents.js';
 import { getAgentState, saveAgentStateSync } from '../../../../lib/agents/agent-state.js';
 import { deliverAgentMessage } from '../../../../lib/agents/delivery.js';
@@ -29,8 +29,6 @@ import { EventStoreService } from '../../services/domain-services.js';
 import { jsonResponse } from '../../http-helpers.js';
 import { httpHandler } from '../http-handler.js';
 import {
-  getGitHubLocalPaths,
-  getProjectPath,
   isGitHubIssue,
   readJsonBody,
 } from './shared.js';
@@ -104,11 +102,11 @@ const getPlanningStatusRoute = HttpRouter.add(
     const issueId = (yield* HttpRouter.params)['issueId'] ?? '';
     const sessionName = `planning-${issueId.toLowerCase()}`;
     const issueLower = issueId.toLowerCase();
-    const issuePrefix = extractPrefix(issueId) ?? issueId.split('-')[0];
 
     return yield* Effect.promise(async () => {
       try {
-        const projectPath = await getProjectPath(issuePrefix);
+        const projectPath = issueProjectPath(issueId);
+        if (!projectPath) return jsonResponse({ active: false, sessionName, planningCompleted: false });
         const workspacePath = join(projectPath, 'workspaces', `feature-${issueLower}`);
         const remoteState = loadRemoteAgentState(sessionName);
         const isRemote = !!remoteState;
@@ -199,30 +197,10 @@ const postPlanningMessageRoute = HttpRouter.add(
     if (!message) {
       return jsonResponse({ error: 'Message required' }, { status: 400 });
     }
+    const projectPath = requireIssueProjectRoot(issueId);
 
     return yield* Effect.promise(async () => {
       try {
-        // Determine project path
-        const githubCheck = isGitHubIssue(issueId);
-        let projectPath = '';
-
-        if (githubCheck.isGitHub && githubCheck.owner && githubCheck.repo) {
-          const localPaths = getGitHubLocalPaths();
-          projectPath = localPaths[`${githubCheck.owner}/${githubCheck.repo}`] || '';
-        }
-        if (!projectPath) {
-          const teamPrefix = extractTeamPrefix(issueId);
-          const projectConfig = teamPrefix ? findProjectByTeam(teamPrefix) : null;
-          projectPath = projectConfig?.path || '';
-        }
-
-        if (!projectPath) {
-          return jsonResponse(
-            { error: `Could not find project path for ${issueId}. Check projects.yaml.` },
-            { status: 404 },
-          );
-        }
-
         const workspacePath = join(projectPath, 'workspaces', `feature-${issueLower}`);
         const planningDir = join(workspacePath, PAN_DIRNAME);
         if (!existsSync(planningDir)) {

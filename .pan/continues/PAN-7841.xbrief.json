@@ -1,0 +1,229 @@
+{
+  "version": "1",
+  "issueId": "PAN-7841",
+  "created": "2026-12-28T21:06:48Z",
+  "updated": "2026-12-28T21:57:14.552Z",
+  "gitState": {
+    "branch": "feature/pan-7841",
+    "sha": "9361d29",
+    "dirty": false
+  },
+  "resumePoint": null,
+  "sessionHistory": [
+    {
+      "reason": "feedback",
+      "note": "[2026-12-28T21:57Z] review-agent → CHANGES-REQUESTED — seq 1",
+      "timestamp": "2026-12-28T21:57:14.551Z"
+    }
+  ],
+  "decisions": [
+    {
+      "id": "D1",
+      "summary": "An entry of pan cost backfill (source reconciler:) is compared without its time, because the recorder stored the time of its hook, up to a minute later (measured: 196 entries, all in both stores). It needs a whole transcript, and the entry of the recorder stays (order of the lead conversation, 2026-12-28). The list of a backup says nothing about these entries.",
+      "recordedAt": "2026-12-28T21:06:48Z"
+    },
+    {
+      "id": "D2",
+      "summary": "Only what a transcript proves is corrected, with a copy and a way back (operator, 2026-12-28).",
+      "recordedAt": "2026-12-28T21:06:48Z"
+    },
+    {
+      "id": "D3",
+      "summary": "In place with spaces, and not a new file with a rename as deduplicateEvents does: recorders append without a lock, and a line that is appended between the copy and the rename would be lost.",
+      "recordedAt": "2026-12-28T21:06:48Z"
+    },
+    {
+      "id": "D4",
+      "summary": "Not a counter entry with negative numbers: more than 25 queries count rows or read tokens, and prices that are applied when reading need every entry to be a real request.",
+      "recordedAt": "2026-12-28T21:06:48Z"
+    },
+    {
+      "id": "D5",
+      "summary": "Counted from the archive lines, not from cost_events: on the measured machine 54 of 75,269 proven groups have one more line in the archive than in the database.",
+      "recordedAt": "2026-12-28T21:06:48Z"
+    },
+    {
+      "id": "D6",
+      "summary": "Rule for a group: same session, model and four token counts, less than 1 second from the first to the last. 60 groups that take longer stay.",
+      "recordedAt": "2026-12-28T21:06:48Z"
+    },
+    {
+      "id": "D7",
+      "summary": "For the measured machine most transcripts are deleted. The proof is a list of groups that was made from old backup copies. It is at ~/.overdeck/pan-7841-double-costs-proof.json (mode 600), outside of every repository, and is deleted when the correction has run. It is given once to correctDoubleCounts as `proof` by hand; the product gets no command for it.",
+      "recordedAt": "2026-12-28T21:06:48Z"
+    },
+    {
+      "id": "D8",
+      "summary": "An error after the copy of a session was begun ends the run, with done false. The unfinished session then stays the last one in the copy, and the next run repeats it. Before, the session was passed over and never repaired. Only a transcript that cannot be read is still passed over.",
+      "recordedAt": "2026-12-28T21:59:52Z"
+    },
+    {
+      "id": "D9",
+      "summary": "The same holds for a run with a proof in place of transcripts. The normal run does not repeat its unfinished session, because it has ended by then; the run with the proof is called again until it says done.",
+      "recordedAt": "2026-12-28T21:59:52Z"
+    },
+    {
+      "id": "D10",
+      "summary": "After a read in the worker the usage ledger takes its rows also when the correction went on meanwhile. They keep the older mark, so the next read begins again in the worker, never on the main thread.",
+      "recordedAt": "2026-12-28T21:59:52Z"
+    }
+  ],
+  "hazards": [
+    {
+      "id": "H1",
+      "summary": "The process stops between the file, the database and the archive.",
+      "mitigation": "The file comes first and has everything; an unfinished batch is done again from it, and each step changes nothing the second time. A test stops after every step."
+    },
+    {
+      "id": "H2",
+      "summary": "The usage ledger keeps sums of bytes it has read and would show the old figures for up to 91 days.",
+      "mitigation": "It compares size and time of double-counted.jsonl, which gets its last line after the archive was changed."
+    },
+    {
+      "id": "H3",
+      "summary": "Someone replaces the archive (POST /api/costs/deduplicate) and the offsets are wrong.",
+      "mitigation": "Nothing is overwritten unless the exact text is at the offset."
+    },
+    {
+      "id": "H4",
+      "summary": "The archive has more than 1 GB.",
+      "mitigation": "One streamed read in the database worker with the pacing of the other sweeps; only offsets and counts of the affected sessions are kept in memory."
+    },
+    {
+      "id": "H5",
+      "summary": "Tests with fresh databases run over their limit on a busy disk.",
+      "mitigation": "Few databases for each file, and TMPDIR in memory for local runs."
+    }
+  ],
+  "items": {
+    "proof.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-28T21:51:15.118Z"
+    },
+    "proof.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-28T21:51:15.118Z"
+    },
+    "proof.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-28T21:51:15.118Z"
+    },
+    "proof.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-28T21:51:15.118Z"
+    },
+    "proof": {
+      "status": "completed",
+      "doneAt": "2026-12-28T21:51:15.118Z"
+    },
+    "sums.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-28T21:51:15.118Z"
+    },
+    "sums.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-28T21:51:15.118Z"
+    },
+    "sums": {
+      "status": "completed",
+      "doneAt": "2026-12-28T21:51:15.118Z"
+    },
+    "take-out.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-28T21:51:15.118Z"
+    },
+    "take-out.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-28T21:51:15.118Z"
+    },
+    "take-out.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-28T21:51:15.118Z"
+    },
+    "take-out.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-28T21:51:15.118Z"
+    },
+    "take-out.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-28T21:51:15.118Z"
+    },
+    "take-out": {
+      "status": "completed",
+      "doneAt": "2026-12-28T21:51:15.118Z"
+    },
+    "readers.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-28T21:51:15.118Z"
+    },
+    "readers.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-28T21:51:15.118Z"
+    },
+    "readers": {
+      "status": "completed",
+      "doneAt": "2026-12-28T21:51:15.118Z"
+    },
+    "restore.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-28T21:51:15.118Z"
+    },
+    "restore.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-28T21:51:15.118Z"
+    },
+    "restore.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-28T21:51:15.118Z"
+    },
+    "restore": {
+      "status": "completed",
+      "doneAt": "2026-12-28T21:51:15.118Z"
+    },
+    "service.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-28T21:51:15.118Z"
+    },
+    "service.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-28T21:51:15.118Z"
+    },
+    "service": {
+      "status": "completed",
+      "doneAt": "2026-12-28T21:51:15.118Z"
+    },
+    "notice.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-28T21:51:15.118Z"
+    },
+    "notice.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-28T21:51:15.118Z"
+    },
+    "notice": {
+      "status": "completed",
+      "doneAt": "2026-12-28T21:51:15.118Z"
+    },
+    "docs.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-28T21:51:15.118Z"
+    },
+    "docs.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-28T21:51:15.118Z"
+    },
+    "docs": {
+      "status": "completed",
+      "doneAt": "2026-12-28T21:51:15.118Z"
+    }
+  },
+  "feedback": [
+    {
+      "seq": 1,
+      "specialist": "review-agent",
+      "outcome": "changes-requested",
+      "timestamp": "2026-12-28T21:57:14Z",
+      "markdownBody": "# Review CHANGES REQUESTED for PAN-7841\n\n# Review — PAN-7841\n\n## Verdict: CHANGES REQUESTED — an error after the copy is written (a locked database is enough) leaves a session half corrected for good\n\n## Context\n\n- Run ID: agent-pan-7841-review-157a08a7\n- Manifest: `/home/eltmon/Projects/overdeck/workspaces/feature-pan-7841/.pan/review/agent-pan-7841-review-157a08a7/context.json`\n- Branch / workspace: `feature/pan-7841`, `/home/eltmon/Projects/overdeck/workspaces/feature-pan-7841`, PR #7855\n- HEAD reviewed: 157a08a782cb1f0f411abc2a6aaa0c08e4d5d296\n- Base / prior cycle SHA: 5e1a769a7fc25b763aace66352a9ceb6e3175419 / none\n\n## Blocking Findings\n\n### [correctness] A session whose correction fails midway is skipped and never repaired — `src/lib/costs/double-count-correction.ts:363`\n\n- Severity: !\n- Classification / requirement scope: implementation defect; in_pr_scope. It breaks the recovery that acceptance criterion 8 asks for (\"given a stop after each of the four steps, when it runs again, then the result is the same as without a stop\") and that the file header promises at line 13.\n- Trigger and changed-code connection: `correctDoubleCounts` writes the copy (`appendCopy(batch)`, line 363) and then calls `finish` (line 364), which deletes the rows in several transactions and blanks the archive lines. Each transaction is a `BEGIN IMMEDIATE` with a `busy_timeout` of 5 s, so a writer that holds the lock longer makes it throw `database is locked`. The `catch` at line 367 treats this like an unreadable transcript: it records the error, sets `state.after = session` (line 372) and goes on. Two things then prevent the repair:\n  1. If it was the last session, `state.done = true` (line 376) is saved, and every later run returns at line 327 before it reads the copy.\n  2. If another session follows, its batch comes after the unfinished one in `double-counted.jsonl`. The loop at line 348 keeps only the last batch's state, so a finished batch overwrites the unfinished one.\n- Expected: the next run repeats the unfinished session from its copy, and both stores count the reply once.\n- Observed: the stores disagree permanently. The database has lost some rows, the archive still has every line, and the result says `done`.\n- Impact: issue costs and spend limits (from `cost_events`) and the Usage page (from the archive) show different figures for that session, and nothing corrects it later. The notice leaves the session out, while `pan cost restore-double-counted` counts it as taken out. The only remedy is a full restore, which also turns the correction off for good.\n- Evidence: runtime reproduction in an isolated home with the real module. A second process held the SQLite write lock for 7 s after the first small delete transaction. The pacer was injected with 2 rows per transaction, to place the lock between two transactions.\n\n  | Case | After run 1 | After run 2 |\n  | --- | --- | --- |\n  | One session, 6 entries of one reply | `done: true`, error `database is locked`, archive 6, rows 4 | `done: true`, no error, archive 6, rows 4 |\n  | Two sessions, the first one fails | session 1: archive 6, rows 4; session 2: 1 and 1 | unchanged |\n\n  In the second case the notice says $5, and the restore command says $10.\n- Limits of the evidence: with default pacing, a session with few rows is deleted in one transaction. A lock error there leaves both stores uncorrected but equal, and that session is still skipped for good. The mismatch needs an error after the first commit: a later transaction, the archive write, or the finished line. If the lock lasts so long that `saveState` at line 373 fails too, the job rejects and the next run does recover. I did not measure how often such locks happen; `cost-batch.ts` exists because long lock holds did happen (PAN-6109).\n- Fix: once the copy is written, do not treat an error as \"this transcript proves nothing\". Let an error from `appendCopy` or `finish` end the run, without moving `state.after` and without setting `done`, so that the unfinished batch stays last in the copy and the next run repeats it. Keep the skip for errors from `proofOfSession` and `makeBatch`. Add a test that makes a delete transaction fail after the first commit, once for the last session and once with a session after it.\n\n## Non-blocking Findings\n\n### [performance] While the correction runs, the usage ledger can read the whole archive on the main thread — `src/dashboard/server/services/usage-ledger.ts:338`\n\n- Severity: ~\n- Classification: implementation defect; in_pr_scope.\n- `rebuild` reads the archive in the worker and keeps the rows with the mark it saw at its start. If the correction finishes a session meanwhile, line 338 takes a newer mark, `loadKept` refuses the rows, and the main thread reads everything from byte 0. The file header (line 18) says that this never happens on the main thread.\n- Evidence: a probe with a 67 MB archive read 0 MB on the main thread normally, and 67 MB when one session finished during the rebuild. The total time rose from 477 ms to 1,034 ms. The archive on this machine is 1.16 GB, so I estimate roughly 10 s of work, in 1 MiB pieces that let other requests in between. It can repeat for each request that needs the ledger during the correction's turns (30 s every 5 minutes), and it stops when the correction is done.\n- Suggestion: after a rebuild, accept rows whose mark is older, and let the next `catchUp` compare again.\n\n### [correctness] The notice can say \"$0.00\" — `src/dashboard/frontend/src/components/usage/spend/DoubleCountedNotice.tsx:8`\n\n- Severity: ?\n- When all entries that were taken out had no price, `usd` is 0 and the notice says that costs are lower by $0.00. Hiding it at 0 would be clearer.\n\n### Stub scan: `PastCostsNotice.tsx` returns null\n\n- Not a defect. The null is the state after a person closed the notice; the component is complete and tested.\n\n### CodeRabbit and Semgrep\n\n- The manifest has no findings from either.\n\n## Coverage\n\n### Changed files\n\n| File | Result |\n| --- | --- |\n| `src/lib/costs/double-count-correction.ts` | Reviewed; blocking finding |\n| `src/lib/costs/double-count-proof.ts` | Reviewed; rules match the plan and stay on the safe side |\n| `src/lib/costs/double-counted-file.ts` | Reviewed |\n| `src/lib/overdeck/cost-issue-rollup.ts` | Reviewed; the update trigger's SQL is only moved into a constant, the delete trigger is new |\n| `src/lib/timelapse/spend-index.ts` | Reviewed |\n| `src/dashboard/server/services/usage-ledger.ts` | Reviewed; advisory |\n| `src/dashboard/server/services/cost-reconcile-service.ts` | Reviewed |\n| `src/dashboard/server/services/cost-summary.ts` | Reviewed |\n| `src/dashboard/server/services/dashboard-db-task.ts`, `dashboard-db-worker.ts` | Reviewed; both paths dispatch the new source |\n| `src/cli/commands/cost.ts`, `cost-restore-double-counted.ts` | Reviewed |\n| `DoubleCountedNotice.tsx`, `PastCostsNotice.tsx`, `MadeUpNotice.tsx`, `SpendView.tsx` | Reviewed; the older notice keeps its storage key and text |\n| `packages/contracts/src/composer-commands.generated.ts` | Reviewed; one entry, matches the command |\n| `features/costs.mdx`, `cli/core-commands.mdx`, `docs/DASHBOARD-ARCHITECTURE.md`, `changelog.d/pan-7841.md` | Reviewed; they match the code, except for the recovery described in the blocking finding |\n| 10 test files | Reviewed and run |\n| `.pan/specs/…PAN-7841…`, `.pan/continues/PAN-7841.xbrief.json` | Spec read for scope; the continue file is a planning artifact, not applicable |\n\n### Dimensions\n\n- **Correctness:** traced from the reconcile service through the worker to both stores, the triggers and the readers. Checked other archive readers (key index, ledger, spend index, `deduplicateEvents`): spaces at the end of a line do not harm them.\n- **Security:** no new route and no input from outside. The copy has mode 600. Column names in the restore come from Overdeck's own copy file, which is inside the trusted local boundary. No finding.\n- **Performance:** deletes are paced, and the archive is read once per turn. One advisory above.\n- **Requirements and UX:** see the table below.\n\n### Acceptance criteria\n\n| # | Criterion (short) | Result | Evidence |\n| --- | --- | --- | --- |\n| 1 | Second archive line of one reply is too many | Met | proof and correction tests |\n| 2 | Two message ids: none | Met | proof test |\n| 3 | No transcript, fewer lines, 1 s or more: stays | Met | proof and correction tests |\n| 4 | Backfill entry goes only with a whole transcript | Met | three backfill tests |\n| 5 | Issue sum follows a deletion | Met | delete trigger test |\n| 6 | Database without the trigger gets it | Met | install test |\n| 7 | Proven groups counted once, copy complete | Met | first correction test |\n| 8 | Same result after a stop at each step | **Unmet** | the simulated stops pass; an error between the steps is never repaired (blocking finding) |\n| 9 | No line lost beside a recorder | Met | test with a second process appending 2,000 lines |\n| 10 | Unproven groups byte for byte the same | Met | correction test |\n| 11 | Replaced archive: nothing changed, reported | Met | two tests |\n| 12 | Ledger has corrected sums, also after a restart | Met | ledger test |\n| 13 | Only added bytes are read otherwise | Met | ledger and spend index tests |\n| 14 | Restore gives the old archive, rows and sums | Met | restore test |\n| 15 | Nothing is corrected again after a restore | Met | restore test |\n| 16 | Without `--write` it only prints | Met | CLI and restore tests |\n| 17 | Goes on while sessions are left, stops when done | Met | service test |\n| 18 | A failure is logged and the other sweeps have run | Met | service test |\n| 19 | Usage page says days and sum | Met | component and summary tests |\n| 20 | Closed notice stays closed | Met | component test |\n| 21 | Release note | Met | read |\n| 22 | `features/costs.mdx` | Met | read |\n\nThe non-goals are respected: no estimate, no flag, no rename of the archive, and `deduplicate` is untouched.\n\n## Verification\n\n- Root tests, two runs side by side: 5 files with 37 tests and 4 files with 66 tests, all passed.\n- Frontend notice tests: 2 files with 4 tests, all passed.\n- Probe with a real SQLite lock from a second process: reproduces the blocking finding.\n- Probe of the usage ledger with a 67 MB archive: supports the advisory.\n- `npm run lint:effect-diagnostics`: started at this HEAD and not finished when this report was written, so unverified here. CI's `lint-group (effect)` was pending.\n- CI on PR #7855, looked at without waiting: no failed job; the test, lint and build jobs were pending. Unverified, and not used for the verdict.\n- Not run: the full test suite and a browser check of the Usage page.\n\nSource: /home/eltmon/Projects/overdeck/workspaces/feature-pan-7841/.pan/review/agent-pan-7841-review-157a08a7/review.md\n\n## Required action\n\nFix every blocking review finding, commit the fixes, then re-request review with:\n\n`pan review request PAN-7841 -m \"Fixed review issues\"`"
+    }
+  ]
+}

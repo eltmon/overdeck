@@ -35,7 +35,7 @@ export function registerAgentsCommands(admin: Command): void {
 
   agents
     .command('exited <agentId>')
-    .description('Record that an agent process exited (reported by its launcher; PAN-3848)')
+    .description('Record that an agent process exited (reported by its launcher)')
     .requiredOption('--code <n>', 'Process exit code')
     .action(async (agentId: string, options: { code: string }) => {
       await agentsExitedCommand(agentId, options);

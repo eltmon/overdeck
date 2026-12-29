@@ -62,6 +62,7 @@ import { isRewinding } from '../conversations/rewind-lock.js';
 import { ensureOnCurrentClaudeAccount } from '../claude-account-use.js';
 import { ALLOWED_ATTACHMENT_EXTENSIONS, IMAGE_ATTACHMENT_EXTENSIONS } from './attachment-extensions.js';
 import { draftAttachmentDirName, isValidDraftId } from './conversation-drafts.js';
+import { rewriteTypedSkill } from './typed-skill-invocation.js';
 import {
   isImageAttachmentPath,
   MAX_ATTACHMENT_PATHS_PER_MESSAGE,
@@ -203,6 +204,8 @@ export interface ConversationMessageDependencies {
   generateAiTitle(name: string, message: string): Promise<void>;
   shouldInterceptManualCompact?(message: string): boolean;
   transformMessageForHarness?(message: string, harness: RuntimeName, attachmentPaths: string[]): string;
+  /** PAN-7868: a leading `/<skill>` in the harness's own form; default is the shared conversion. */
+  rewriteTypedSkill?: typeof rewriteTypedSkill;
   /** PAN-4268: move Claude Code's input to the main agent before pasting. */
   ensureMainInputTarget?: (agentId: string) => Promise<EnsureMainResult>;
   /** PAN-4278: the permission prompt check that runs before ensure-main. */
@@ -618,7 +621,8 @@ async function deliverConversationMessage(
     await captureTurnSnapshot(conv, 'begin');
   }
   const transformForHarness = deps.transformMessageForHarness ?? transformMessageForHarness;
-  let deliveredMessage = transformForHarness(outboundMessage, harness, effectiveAttachmentPaths);
+  const skillMessage = await (deps.rewriteTypedSkill ?? rewriteTypedSkill)(outboundMessage, harness, { conversationName: conv.name });
+  let deliveredMessage = transformForHarness(skillMessage, harness, effectiveAttachmentPaths);
   if (behavior.injectsPromptTimeMemory) {
     deliveredMessage = await injectPiConversationMemory(
       { cwd: conv.cwd, issueId: conv.issueId, conversationName: conv.name, harness },

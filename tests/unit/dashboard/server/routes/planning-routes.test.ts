@@ -65,18 +65,16 @@ vi.mock('../../../../../src/dashboard/server/routes/misc/shared.js', async (impo
   const actual = await importOriginal<typeof import('../../../../../src/dashboard/server/routes/misc/shared.js')>();
   return {
     ...actual,
-    getProjectPath: async () => mocks.projectPath,
     isGitHubIssue: () => ({ isGitHub: false }),
-    getGitHubLocalPaths: () => ({}),
   };
 });
 
+vi.mock('../../../../../src/lib/issue-project-path.js', () => ({ issueProjectPath: () => mocks.projectPath }));
 vi.mock('../../../../../src/lib/projects.js', async (importOriginal) => {
   const actual = await importOriginal<typeof import('../../../../../src/lib/projects.js')>();
   return {
     ...actual,
     extractTeamPrefix: () => 'PAN',
-    findProjectByTeam: () => ({ path: mocks.projectPath }),
   };
 });
 

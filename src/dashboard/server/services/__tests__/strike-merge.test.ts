@@ -81,10 +81,10 @@ describe('postStrikeMergePayload', () => {
  * prefix the project registry does not know.
  */
 describe('buildStrikeMergeRequest default project path', () => {
-  it('uses the getProjectPath repo-prefix fallback', async () => {
+  it('uses the GITHUB_REPOS folder of a prefix that no project claims', async () => {
     vi.resetModules();
-    vi.doMock('../project-path.js', () => ({
-      getProjectPath: vi.fn((_linear: string | undefined, prefix: string) => (prefix === 'KRUX' ? '/home/op/Projects/krux' : '/home/op/Projects')),
+    vi.doMock('../../../../lib/issue-project-path.js', () => ({
+      issueProjectPath: (issueId: string) => (issueId === 'KRUX-7' ? '/home/op/Projects/krux' : null),
     }));
     try {
       const { buildStrikeMergeRequest: build } = await import('../strike-merge.js');
@@ -98,7 +98,7 @@ describe('buildStrikeMergeRequest default project path', () => {
         request: expect.objectContaining({ workspacePath: '/home/op/Projects/krux/workspaces/feature-krux-7-strike' }),
       }));
     } finally {
-      vi.doUnmock('../project-path.js');
+      vi.doUnmock('../../../../lib/issue-project-path.js');
       vi.resetModules();
     }
   });

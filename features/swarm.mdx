@@ -28,6 +28,22 @@ Each worker commits once per item, with `Item: <id>` and one `Item: <id>.acN` li
 
 `pan task claim` refuses to claim an item that a live agent already holds, or whose `files_scope` overlaps an item a live agent holds. An item whose `files_scope_confidence` is `low` refuses any concurrent claim at all. `--steal` overrides this. It is meant for the foreman or an operator; nothing checks who passes it.
 
+## Ownership and shared interfaces
+
+Separate files do not stop two workers from building against different facts. A plan can therefore state what each item owns, what is not its job, and what it expects at an interface it shares with another item. `pan plan finalize` refuses a plan whose items contradict each other; see [Ownership and shared interfaces](/features/planning#ownership-and-shared-interfaces).
+
+A plan finalized with `--no-quality-lint` can still have such conflicts. `pan swarm`, `pan swarm dispatch` and `pan spawn` print them before they start anything:
+
+```text
+Ownership and interface conflicts in the plan of PAN-1148:
+  [error] Items handler and queue disagree on "webhook job key": handler expects "delivery ID", queue expects "event ID". Agree on one text and copy it into each item.
+Return PAN-1148 to planning to fix them.
+```
+
+The commands then go on: they start the same work and return the same exit code as without a conflict. The lines go to stderr, so the output of `pan swarm dispatch --json` stays valid JSON. `pan spawn` prints only the conflicts that name its item.
+
+Every worker reads the agreed text in its brief and again when it claims the item. The brief of an item with a conflict tells the worker to stop and report it.
+
 ## Who can message a worker
 
 Only the issue's own work pane, the worker's parent, or an operator conversation may send a message to a worker's pane.

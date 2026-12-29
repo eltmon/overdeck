@@ -1,0 +1,286 @@
+{
+  "xBRIEFInfo": {
+    "version": "0.8",
+    "created": "2026-12-28T19:01:34Z",
+    "author": "overdeck/0.102.1",
+    "description": "Plan for PAN-7810: the release takes the green CI run as the proof"
+  },
+  "plan": {
+    "id": "pan-7810",
+    "title": "pan release takes the green CI run of main as the proof, and the server build removes its old output",
+    "status": "running",
+    "uid": "2e59852a-0060-41aa-a5f3-e7b4c79b0736",
+    "author": "agent:claude-opus-5-6",
+    "sequence": 1,
+    "created": "2026-12-28T19:01:34Z",
+    "updated": "2026-12-28T19:01:34Z",
+    "references": [
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/7810",
+        "label": "PAN-7810",
+        "type": "issue"
+      }
+    ],
+    "tags": [
+      "release",
+      "ci",
+      "build"
+    ],
+    "narratives": {
+      "Problem": "pan release check, stable and canary run the full test suite on the computer that cuts the release. Nobody may do that here, and CI has already run it for each commit of main. The cut of 0.102.1 also stopped in a check because dist/dashboard held 15,454 files of old builds: the server build never clears it.",
+      "Proposal": "The tests step becomes a look at the CI runs of main, as for the desktop builds. --skip-tests goes. After a good build the server build removes the files of older builds, unless a dashboard runs from the folder.",
+      "NonGoals": "- It starts no CI run and no test suite.\n- release.yml keeps its own test run at the tag.\n- pan reload does not change: it builds in a new folder.\n- No setting and no option."
+    },
+    "metadata": {
+      "sizeJustification": "Two small parts of one thing: a release that can be cut from any computer without running the suite and without clearing folders by hand. The Flywheel put the second part into this issue."
+    },
+    "autoDecisions": [],
+    "items": [
+      {
+        "id": "proof",
+        "title": "The green CI run of main is the proof that the tests pass",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-28T19:01:34Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "backend",
+          "issueLabel": "pan-7810",
+          "files_scope": [
+            "src/lib/release/ci-run-check.ts",
+            "src/lib/release/desktop-build-check.ts",
+            "src/lib/release/__tests__/ci-run-check.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/lib/release/__tests__/ci-run-check.test.ts src/lib/release/__tests__/desktop-build-check.test.ts"
+          ],
+          "expected_outputs": [
+            "all tests pass"
+          ],
+          "readiness": "sequential",
+          "requiresInspection": false
+        },
+        "narrative": {
+          "Action": "New src/lib/release/ci-run-check.ts with checkCiRun(repoRoot, deps) after the pattern of desktop-build-check.ts; both share the read through runGh and the comparison of files (hasFilesOf with a list of paths that do not count). It reads the push runs of ci.yml on main, newest first, and takes those whose commit has the same files as HEAD, apart from .pan/** and .overdeck/memory/** (ci.yml ignores them) and changelog.d/** and changelog.mdx. cancelled is passed over. The newest finished one decides; a run that is going decides only when no finished one is there. It never starts anything."
+        },
+        "items": [
+          {
+            "id": "proof.ac1",
+            "title": "Given a success run of a commit with the same files as HEAD, or with a difference only in plans, memory facts or release notes, when it is checked, then it is green and names the run; given any other difference or a commit that is not here, then that run does not count",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "proof.ac2",
+            "title": "Given the newest matching run is cancelled, when it is checked, then the one before it decides; given it failed or timed out, then the check is red and names it, also when an older one is green",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "proof.ac3",
+            "title": "Given a run is still going for a commit that changes only release notes, when an older matching run is green, then the check is green; given no finished one, then it is red and says that it is still running",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "proof.ac4",
+            "title": "Given no matching run, or GitHub gives no answer, when it is checked, then it is red and says what to do, and no request other than a read is sent",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "command",
+        "title": "pan release takes that proof and never starts the test suite",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-28T19:01:34Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "backend",
+          "issueLabel": "pan-7810",
+          "files_scope": [
+            "src/cli/commands/release.ts",
+            "tests/unit/cli/release-ci-proof.test.ts",
+            "packages/contracts/src/composer-commands.generated.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run tests/unit/cli/release-ci-proof.test.ts"
+          ],
+          "expected_outputs": [
+            "all tests pass"
+          ],
+          "readiness": "sequential",
+          "requiresInspection": false
+        },
+        "narrative": {
+          "Action": "src/cli/commands/release.ts: runPreflight loses the tests step and its option. pan release check asks for the CI run beside the desktop builds, before the build, and once more at the end when it was still running. pan release stable and canary ask before the build and stop when it is red, as for the desktop builds. --skip-tests goes from both; the slash-command manifest is made new."
+        },
+        "items": [
+          {
+            "id": "command.ac1",
+            "title": "Given pan release check, stable or canary, when it runs, then npm test is never started",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "command.ac2",
+            "title": "Given the CI run is red, missing or still going, when pan release stable runs, then it stops before the build and writes no file and no tag",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "command.ac3",
+            "title": "Given --skip-tests, when it is passed, then the command refuses it as an unknown option",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "output",
+        "title": "The server build removes its own old output",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-28T19:01:34Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "infra",
+          "issueLabel": "pan-7810",
+          "files_scope": [
+            "scripts/old-server-output.mjs",
+            "src/dashboard/server/tsdown.config.ts",
+            "tests/unit/scripts/old-server-output.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run tests/unit/scripts/old-server-output.test.ts"
+          ],
+          "expected_outputs": [
+            "all tests pass"
+          ],
+          "readiness": "sequential",
+          "requiresInspection": false
+        },
+        "narrative": {
+          "Action": "New scripts/old-server-output.mjs, only with Node's own modules: removeOldOutput(folder, written) removes the .js and .js.map files right in the folder that are not in written. A plugin in tsdown.config.ts calls it in writeBundle with the names of the bundle, after the four assertions. With nothing old it looks no further. Otherwise it looks for processes whose script is one of the server entries in this folder: the folder of the script, by device and inode; a relative script through /proc/<pid>/cwd, an absolute one through /proc/<pid>/root, so a container that runs from this folder counts too. Without /proc it reads ps; an absolute script is compared, a relative one counts as ours. When it cannot be decided, nothing is removed. Never clean: true, because public/, prompts/ and the spawn helpers of other steps are in the same folder."
+        },
+        "items": [
+          {
+            "id": "output.ac1",
+            "title": "Given old and new .js and .js.map files, when the build is done and nobody runs from the folder, then the old ones are gone and the new ones, public/, prompts/ and .mjs files are there",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "output.ac2",
+            "title": "Given a real Node process that runs a server entry from the folder, started with a relative or an absolute path, when the build is done, then all files stay and one line names the process; after its end the next build removes them",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "output.ac3",
+            "title": "Given a process that runs from another folder and has this checkout as its working directory, when the build is done, then the old files are removed",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "output.ac4",
+            "title": "Given the processes cannot be read, or a file cannot be removed, when the build is done, then it does not fail and says it in one line",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "docs",
+        "title": "Documents and skill",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-28T19:01:34Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "docs",
+          "issueLabel": "pan-7810",
+          "files_scope": [
+            "docs/RELEASING.md",
+            "docs/BUILD.md",
+            "sync-sources/skills/pan-release/SKILL.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run tests/unit/cli/release-ci-proof.test.ts"
+          ],
+          "expected_outputs": [
+            "all tests pass"
+          ],
+          "readiness": "sequential",
+          "requiresInspection": false
+        },
+        "narrative": {
+          "Action": "docs/RELEASING.md: the list of pan release check (the green CI run instead of npm test), what to do when it is red, missing or still going, and the passage on the no-loss matrix. docs/BUILD.md: the server build removes its old output, and when it does not. The skill pan-release: section 3 on tests that fail for the wrong reason goes, with --skip-tests. No release note: users see nothing of it."
+        },
+        "items": [
+          {
+            "id": "docs.ac1",
+            "title": "Given docs/RELEASING.md, when pan release check is red because of CI, then it says for each case what to do",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs.ac2",
+            "title": "Given the repository, when it is searched for --skip-tests, then no document or skill still names it",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      }
+    ],
+    "edges": [
+      {
+        "from": "proof",
+        "to": "command",
+        "type": "blocks"
+      },
+      {
+        "from": "command",
+        "to": "docs",
+        "type": "blocks"
+      },
+      {
+        "from": "output",
+        "to": "docs",
+        "type": "blocks"
+      }
+    ]
+  }
+}

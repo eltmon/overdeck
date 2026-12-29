@@ -2,8 +2,8 @@ import { describe, it, expect, afterEach } from 'vitest';
 import { mkdtempSync, writeFileSync, readFileSync, statSync, rmSync } from 'node:fs';
 import { tmpdir, homedir } from 'node:os';
 import { join } from 'node:path';
+import { displayPath } from '../projects/path-containment.js';
 import {
-  displayPath,
   remoteEnabledHint,
   configYamlSetsRemoteEnabled,
   enableRemoteInConfigToml,

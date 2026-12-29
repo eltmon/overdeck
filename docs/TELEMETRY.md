@@ -529,6 +529,9 @@ It rewrites the domain table and the lists. Edit the event table by hand.
 - `/api/explorer/edit-workspaces/:workspaceId/discard`
 - `/api/explorer/edit-workspaces/:workspaceId/merge`
 - `/api/explorer/edit-workspaces/:workspaceId/pr`
+- `/api/explorer/outside`
+- `/api/explorer/outside/folders`
+- `/api/explorer/outside/open`
 - `/api/explorer/upload`
 - `/api/fleet/conversations`
 - `/api/fleet/issues/:id/activity`
@@ -557,6 +560,7 @@ It rewrites the domain table and the lists. Edit the event table by hand.
 - `/api/hooks/turn-complete`
 - `/api/hooks/user-prompt-submit`
 - `/api/internal/agents/:id/permissions/request`
+- `/api/issue-homes`
 - `/api/issues`
 - `/api/issues/:id`
 - `/api/issues/:id/activity`
@@ -774,6 +778,7 @@ It rewrites the domain table and the lists. Edit the event table by hand.
 - `health`
 - `hooks`
 - `internal`
+- `issue-homes`
 - `issues`
 - `jev`
 - `joins`

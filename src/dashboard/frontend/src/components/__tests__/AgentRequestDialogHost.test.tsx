@@ -143,6 +143,21 @@ describe('AgentRequestDialogHost', () => {
     expect(screen.queryByRole('button')).toBeNull();
   });
 
+  it("keeps the dialog of a sign-in in the own browser open beside one in Overdeck's, and closes it once answered (PAN-7838)", async () => {
+    const fetchMock = mockFetch(200, { requestId: REQUEST_ID, status: 'done' });
+    const signIn: AgentRequestRow = { ...secretRow, kind: 'sign-in', name: 'Slack', prompt: 'To create the app', url: 'https://api.slack.com/apps' };
+    const client = renderHost([signIn, { ...signIn, id: 'other', url: undefined, tabId: 'tab-1', why: 'It stays open for hours.' }]);
+    act(() => openAgentRequestDialog('own-sign-in:PAN-1'));
+    expect(screen.getByRole('dialog', { name: 'Sign-in requested' })).toHaveTextContent('Sign in to Slack for PAN-1');
+    await act(async () => { await Promise.resolve(); });
+    expect(screen.getByRole('link', { name: 'Open api.slack.com' })).toHaveAttribute('href', 'https://api.slack.com/apps');
+
+    await userEvent.click(screen.getByRole('button', { name: 'Done' }));
+    expect(fetchMock).toHaveBeenCalledWith(`/api/agent-requests/${REQUEST_ID}/sign-in`, expect.objectContaining({ method: 'POST', body: '{"outcome":"done"}' }));
+    client.setQueryData(['agent-requests'], []);
+    await waitFor(() => expect(useAgentRequestDialogStore.getState().requestId).toBeNull());
+  });
+
   it('Link a machine… closes this dialog and opens the anywhere dialog with the request id (AC4)', async () => {
     mockFetch(200, {});
     renderHost([linkRow]);

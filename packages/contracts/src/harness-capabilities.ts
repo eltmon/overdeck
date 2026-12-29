@@ -27,6 +27,8 @@ export type HarnessPlanAccountRoute = "codex-native" | "by-model"
 export type HarnessConversationSkillApply = "hot-reload" | "restart"
 /** How a typed skill mention is written: slash = /<name> (the harness runs a typed /<skill>), dollar = $<name> (Codex skill mention). */
 export type HarnessSkillMention = "slash" | "dollar"
+/** The text a harness understands as "run this skill" (PAN-7868): slash = /<name>, dollar = $<name>, sentence = "Use the <name> skill." */
+export type HarnessSkillInvocation = HarnessSkillMention | "sentence"
 
 /**
  * How Edit from here / Fork from here truncate a harness's history (PAN-5852):
@@ -89,8 +91,8 @@ export interface HarnessCapabilities {
   readonly runsOnFlyMachine: boolean
   /** Launches get the `overdeck` MCP server with a per-agent token (PAN-4927 D-13): Claude Code (PAN-4932), Codex (PAN-4933 W-INJ2) and the ACP harnesses (PAN-4934). */
   readonly overdeckMcp: boolean
-  /** The composer / menu lists skills as /<name> because the harness runs a typed /<skill> (PAN-5347). */
-  readonly skillSlashCommands: boolean
+  /** The form a skill picked in the composer / menu, or typed as /<name>, reaches the harness in (PAN-7868); null = it cannot run skills. */
+  readonly skillInvocation: HarnessSkillInvocation | null
   /** The composer $ menu inserts a skill as /<name> (slash) or $<name> (dollar); null = no $ menu (PAN-5662). */
   readonly skillMention: HarnessSkillMention | null
   /** How pack skills added to a running conversation load (PAN-5465), or null when this harness gets no conversation packs. */
@@ -124,6 +126,8 @@ export interface HarnessCapabilities {
   readonly supportsBackgroundTasks: boolean
   /** PAN-7712: the transcript, not the runtime state, says whether a turn of a conversation runs now. */
   readonly transcriptShowsRunningTurn: boolean
+  /** PAN-7838: a worker on this harness can act in the operator's own Chrome (`pan worker run --chrome`; Claude Code only). */
+  readonly chromeHelper: boolean
 }
 
 /**
@@ -159,7 +163,7 @@ export const HARNESS_CAPABILITY_KEYS = [
   "askAnswerDelivery",
   "runsOnFlyMachine",
   "overdeckMcp",
-  "skillSlashCommands",
+  "skillInvocation",
   "skillMention",
   "conversationSkillApply",
   "startupMenuStallSignal",
@@ -169,6 +173,7 @@ export const HARNESS_CAPABILITY_KEYS = [
   "tokenReporting",
   "supportsBackgroundTasks",
   "transcriptShowsRunningTurn",
+  "chromeHelper",
 ] as const satisfies readonly (keyof HarnessCapabilities)[]
 
 export const CLAUDE_CODE_CAPABILITIES: HarnessCapabilities = {
@@ -195,7 +200,7 @@ export const CLAUDE_CODE_CAPABILITIES: HarnessCapabilities = {
   askAnswerDelivery: "message",
   runsOnFlyMachine: true,
   overdeckMcp: true,
-  skillSlashCommands: true,
+  skillInvocation: "slash",
   skillMention: "slash",
   conversationSkillApply: "hot-reload",
   startupMenuStallSignal: true,
@@ -205,6 +210,7 @@ export const CLAUDE_CODE_CAPABILITIES: HarnessCapabilities = {
   tokenReporting: "per-request",
   supportsBackgroundTasks: true,
   transcriptShowsRunningTurn: false,
+  chromeHelper: true,
 }
 
 export const OHMYPI_CAPABILITIES: HarnessCapabilities = {
@@ -231,7 +237,7 @@ export const OHMYPI_CAPABILITIES: HarnessCapabilities = {
   askAnswerDelivery: "pi-ask-modal",
   runsOnFlyMachine: false,
   overdeckMcp: false,
-  skillSlashCommands: false,
+  skillInvocation: "sentence",
   skillMention: null,
   conversationSkillApply: null,
   startupMenuStallSignal: false,
@@ -241,6 +247,7 @@ export const OHMYPI_CAPABILITIES: HarnessCapabilities = {
   tokenReporting: "swept",
   supportsBackgroundTasks: false,
   transcriptShowsRunningTurn: false,
+  chromeHelper: false,
 }
 
 /**
@@ -284,7 +291,7 @@ export const CODEX_CAPABILITIES: HarnessCapabilities = {
   askAnswerDelivery: "codex-approval",
   runsOnFlyMachine: true,
   overdeckMcp: true,
-  skillSlashCommands: false,
+  skillInvocation: "dollar",
   skillMention: "dollar",
   conversationSkillApply: "restart",
   startupMenuStallSignal: false,
@@ -294,6 +301,7 @@ export const CODEX_CAPABILITIES: HarnessCapabilities = {
   tokenReporting: "swept",
   supportsBackgroundTasks: false,
   transcriptShowsRunningTurn: true,
+  chromeHelper: false,
 }
 
 export const ACP_CAPABILITIES: HarnessCapabilities = {
@@ -320,7 +328,7 @@ export const ACP_CAPABILITIES: HarnessCapabilities = {
   askAnswerDelivery: "message",
   runsOnFlyMachine: false,
   overdeckMcp: true,
-  skillSlashCommands: false,
+  skillInvocation: "sentence",
   skillMention: null,
   conversationSkillApply: null,
   startupMenuStallSignal: false,
@@ -330,6 +338,7 @@ export const ACP_CAPABILITIES: HarnessCapabilities = {
   tokenReporting: "not-live",
   supportsBackgroundTasks: false,
   transcriptShowsRunningTurn: true,
+  chromeHelper: false,
 }
 
 export const KIMI_CODE_CAPABILITIES: HarnessCapabilities = {
@@ -358,7 +367,7 @@ export const KIMI_CODE_CAPABILITIES: HarnessCapabilities = {
   askAnswerDelivery: "message",
   runsOnFlyMachine: false,
   overdeckMcp: false,
-  skillSlashCommands: false,
+  skillInvocation: "sentence",
   skillMention: null,
   conversationSkillApply: null,
   startupMenuStallSignal: false,
@@ -368,6 +377,7 @@ export const KIMI_CODE_CAPABILITIES: HarnessCapabilities = {
   tokenReporting: "not-live",
   supportsBackgroundTasks: false,
   transcriptShowsRunningTurn: false,
+  chromeHelper: false,
 }
 
 export const OPENCODE_CAPABILITIES: HarnessCapabilities = {
@@ -394,7 +404,7 @@ export const OPENCODE_CAPABILITIES: HarnessCapabilities = {
   askAnswerDelivery: "message",
   runsOnFlyMachine: false,
   overdeckMcp: true,
-  skillSlashCommands: false,
+  skillInvocation: "sentence",
   skillMention: null,
   conversationSkillApply: null,
   startupMenuStallSignal: false,
@@ -404,6 +414,7 @@ export const OPENCODE_CAPABILITIES: HarnessCapabilities = {
   tokenReporting: "not-live",
   supportsBackgroundTasks: false,
   transcriptShowsRunningTurn: true,
+  chromeHelper: false,
 }
 
 export const GROK_CAPABILITIES: HarnessCapabilities = {
@@ -420,6 +431,8 @@ export const ANTIGRAVITY_CAPABILITIES: HarnessCapabilities = {
   installHint: "curl -fsSL https://antigravity.google/cli/install.sh | bash",
   updateArgs: ["update"],
   npmPackage: null,
+  // Overdeck gives Antigravity its own data folder, which holds no skills (PAN-7868).
+  skillInvocation: null,
 }
 
 export const MUSE_CAPABILITIES: HarnessCapabilities = {
@@ -446,7 +459,7 @@ export const MUSE_CAPABILITIES: HarnessCapabilities = {
   askAnswerDelivery: "message",
   runsOnFlyMachine: false,
   overdeckMcp: false,
-  skillSlashCommands: false,
+  skillInvocation: "sentence",
   skillMention: null,
   conversationSkillApply: null,
   startupMenuStallSignal: false,
@@ -456,6 +469,7 @@ export const MUSE_CAPABILITIES: HarnessCapabilities = {
   tokenReporting: "not-live",
   supportsBackgroundTasks: false,
   transcriptShowsRunningTurn: false,
+  chromeHelper: false,
 }
 
 export const PRIME_AGENT_CAPABILITIES: HarnessCapabilities = {
@@ -482,7 +496,7 @@ export const PRIME_AGENT_CAPABILITIES: HarnessCapabilities = {
   askAnswerDelivery: "message",
   runsOnFlyMachine: false,
   overdeckMcp: false,
-  skillSlashCommands: false,
+  skillInvocation: "sentence",
   skillMention: null,
   conversationSkillApply: null,
   startupMenuStallSignal: false,
@@ -492,4 +506,5 @@ export const PRIME_AGENT_CAPABILITIES: HarnessCapabilities = {
   tokenReporting: "not-live",
   supportsBackgroundTasks: false,
   transcriptShowsRunningTurn: false,
+  chromeHelper: false,
 }

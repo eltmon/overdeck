@@ -1,6 +1,6 @@
 ---
 name: pan-skills
-description: "pan skills — turn skills and skill packs on or off, and add known skill packs when a requested skill is missing: the video group (Remotion, HyperFrames, OpenMontage, video-use), pstack, tstack, atlassian, sageox, gstack, mattpocock, deft"
+description: "pan skills — turn skills and skill packs on or off, and add known skill packs when a requested skill is missing: the video group (Remotion, HyperFrames, OpenMontage, video-use), the frontend group (Vite, Motion, Stitch), pstack, tstack, atlassian, sageox, gstack, mattpocock, deft"
 triggers:
   - skill is missing
   - skill not installed
@@ -38,6 +38,10 @@ If the user asks for a skill that is not in your skill list, do not say it does 
 | `hyperframes` | HeyGen | HyperFrames (HTML-to-video) skills, including media-use and figma | yes | `video` |
 | `openmontage` | OpenMontage | OpenMontage video production and provider skills | yes | `video` |
 | `video-use` | Browser Use | video-use editing skill (transcribes with ElevenLabs Scribe) | yes | `video` |
+| `vite` | Anthony Fu | Vite skill for Vite 8; the `vitest` skill is opt-in because it is wrong for Vitest 4 | yes | `frontend` |
+| `motion` | Motion | Motion (formerly Framer Motion) animation skills with the free Motion documentation server; three skills that need Motion+ are opt-in | yes | `frontend` |
+| `stitch` | Google Labs | Stitch design skills with Google's Stitch server; needs an API key, which a person saves with `pan skills pack key stitch` or on the Skills page | yes | `frontend` |
+| `tanstack` | TanStack | Skills from the TanStack packages the project has installed (Router, Start, Table, DB, AI; Query, Form and Virtual ship none); a person confirms the text per project | no: `pan skills pack add tanstack --project <key>` | `frontend` |
 | `pstack` | poteto | pstack workflow skills (Claude Code build) | yes | none |
 | `tstack` | Theo Browne | tstack PR workflow skills (file, modernize, catch up, PR comments; opt-in skills open, watch or merge PRs) | yes | none |
 | `atlassian` | Atlassian | Atlassian Rovo MCP plugin skills for Jira and Confluence | yes | none |
@@ -48,7 +52,7 @@ If the user asks for a skill that is not in your skill list, do not say it does 
 
 When the user names a pack by its author or another name (for example "poteto's skills"), the `list_skill_packs` MCP tool takes a `query` and returns the matching packs with their skill ids: `query: "poteto"` returns `pstack`.
 
-The `video` group is `remotion`, `hyperframes`, `openmontage` and `video-use`. Operators can add groups in `~/.overdeck/config.yaml` under `skills.pack_groups`.
+The `video` group is `remotion`, `hyperframes`, `openmontage` and `video-use`. The `frontend` group is `vite`, `motion`, `stitch` and `tanstack`. Tailwind and Radix have no pack yet; `pan skills pack list` and `list_skill_packs` say so. Operators can add groups in `~/.overdeck/config.yaml` under `skills.pack_groups`.
 
 ## Add, enable, load
 

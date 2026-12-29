@@ -17,6 +17,7 @@ const mocks = vi.hoisted(() => ({
   scheduleDerivedStateRefreshForIssues: vi.fn(),
   enqueueProjectResourceRefresh: vi.fn(),
   listDerivedStates: vi.fn(),
+  getDerivedState: vi.fn(),
   gitHubRepoForListing: vi.fn(),
 }));
 
@@ -33,12 +34,13 @@ vi.mock('../../../../lib/projects.js', () => ({
   listProjectsSync: mocks.listProjectsSync,
 }));
 vi.mock('../issue-service-singleton.js', () => ({
-  getSharedIssueService: () => ({ scheduleDerivedStateRefreshForIssues: mocks.scheduleDerivedStateRefreshForIssues, listDerivedStates: mocks.listDerivedStates }),
+  getSharedIssueService: () => ({ scheduleDerivedStateRefreshForIssues: mocks.scheduleDerivedStateRefreshForIssues, listDerivedStates: mocks.listDerivedStates, getDerivedState: mocks.getDerivedState }),
 }));
 vi.mock('../project-resource-refresh-queue.js', () => ({
   enqueueProjectResourceRefresh: mocks.enqueueProjectResourceRefresh,
 }));
 
+import { getOverdeckDatabase } from '../../../../lib/overdeck/infra.js';
 import { setGitHubLocalState } from '../../../../lib/github-state/local-state.js';
 import { _resetDeliveryTimelineRecorderForTests, startDeliveryTimelineRecorder } from '../delivery-timeline-recorder.js';
 import { invalidatePullRequestListingOnApproval, refreshDerivedStateOnJournalEntry, refreshIssuePullRequestStateNow, refreshMergedIssueStates, refreshOnPipelineJournalEntry } from '../issue-pr-refresh.js';
@@ -288,6 +290,35 @@ describe('refreshOnPipelineJournalEntry: the dashboard pipeline.entry handler (P
     refreshOnPipelineJournalEntry({ type: 'review.verdict', issueId: 'PAN-7', data: { verdict: 'APPROVED' } });
 
     expect(mocks.invalidateRepoPullRequests).toHaveBeenCalledWith('/repos/overdeck');
+  });
+
+  describe('a verdict closes the review route record of its run (PAN-7867)', () => {
+    const verdict = (data: Record<string, unknown> = {}) =>
+      refreshOnPipelineJournalEntry({ type: 'review.verdict', issueId: 'PAN-7', at: '2026-12-20T10:12:00.000Z', data: { verdict: 'CHANGES_REQUESTED', subRole: 'review', runId: 'run-7', ...data } });
+    const outcomes = () => getOverdeckDatabase().prepare('SELECT * FROM review_route_outcomes').all<Record<string, unknown>>();
+
+    beforeEach(() => {
+      const db = getOverdeckDatabase();
+      db.exec('DELETE FROM review_route_outcomes; DELETE FROM review_route_decisions;');
+      db.prepare(`INSERT INTO review_route_decisions (issue_id, run_id, mode, rule, policy_version, chosen_roles, skipped_roles, workspace_path, decided_at)
+        VALUES ('PAN-7', 'run-7', 'quick', 'default', 1, '["combined"]', '[]', '/no/such/workspace', ?)`).run(Date.parse('2026-12-20T10:00:00.000Z'));
+    });
+
+    it('with the pull request address and no part of the notes', () => {
+      mocks.getDerivedState.mockReturnValue({ pr: { url: 'https://github.com/o/r/pull/7' } });
+      const secret = ['ghp', 'A1b2C3d4E5f6G7h8I9j0K1l2M3n4O5p6Q7r8'].join('_');
+
+      verdict({ summary: `found ${secret}`, uatNotes: secret });
+
+      expect(outcomes()).toEqual([expect.objectContaining({ verdict: 'CHANGES_REQUESTED', pr_url: 'https://github.com/o/r/pull/7' })]);
+      expect(JSON.stringify(outcomes())).not.toContain(secret);
+    });
+
+    it('also when the derived state cannot be read', () => {
+      mocks.getDerivedState.mockImplementation(() => { throw new Error('boom'); });
+      verdict();
+      expect(outcomes()).toEqual([expect.objectContaining({ verdict: 'CHANGES_REQUESTED', pr_url: null })]);
+    });
   });
 
   it('never throws', () => {

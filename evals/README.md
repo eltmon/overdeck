@@ -230,6 +230,34 @@ Measured values (replace an estimate when a model is measured; the full table is
 - `gpt-6-luna` (via `cliproxy`, effort `high`, 2026-09-29), cost basis `api-equivalent`: review-recall — 20 cases, 177,968 input / 28,834 output tokens, $0.0315, mean score 0.100 (2 of 20 blockers found). plan-quality — 8 cases, 151,435 / 48,161 tokens, $0.0392, mean 0.444 (7 of 8 schema-valid, none lint-clean). summary-faithfulness — 10 cases, 34,125 / 8,477 tokens, $0.0053, mean 0.719. feedback-acceptance — 6 cases, 16,793 / 3,212 tokens, $0.0022, mean 1.000. All four suites: 380,321 input / 88,684 output tokens, $0.078.
 - `claude-opus-5-5`, `claude-sonnet-5-5`, `claude-haiku-4-5` (need `ANTHROPIC_API_KEY`, or the `claude-cli` route on a subscription) and `gpt-6-sol` (needs `OPENAI_API_KEY`): pending an operator run with the commands above.
 
+### Quick and full review compared (PAN-7867)
+
+[`compare-review-routes.ts`](./compare-review-routes.ts) answers one question: which known defects does one route find that the other misses, and at what cost and time? It is a script and not an `*.eval.ts` suite, so `npm run eval` does not pay for it.
+
+```bash
+OVERDECK_EVAL_MODEL=<id> npx tsx evals/compare-review-routes.ts           # the 4 invented changes
+OVERDECK_EVAL_MODEL=<id> npx tsx evals/compare-review-routes.ts --mined   # and the 20 cases of fixtures/review-recall/
+```
+
+- **What runs.** Both arms get the same frozen diff. Quick is one call with `roles/review.md`. Full is four calls with `roles/review-<lane>.md` at the same time, then one synthesis call with `roles/review.md` and the four reports. That is 6 model calls per case: 24 without `--mined`, 144 with it. The script prints the number before the first call.
+- **What it writes.** One result file per run, `evals/results/review-routes/<time>.json` (ignored by git). The model settings and routes are those of the [shared harness](#shared-harness), so the `claude-cli` route also keeps its own session files.
+- **What it is not.** The reviewers have no tools and no repository, so a number here is not a measurement of production reviews. The repository contains no result of this comparison yet.
+
+How to read the tables:
+
+| Row | Meaning |
+| --- | --- |
+| Missed known defects | Defects of the case that no blocking finding of the final report names. An advisory finding does not count. Matching is by file, line and keywords, as in E2, but at most 5 lines away in the invented cases, because those files are short. |
+| False blockers | Blocking findings that match no known defect. `not known` where the case does not list every defect of its diff. |
+| Cost | The sum of the calls. `not known` when one of them has no price. |
+| Time | Quick: the call. Full: the slowest lane plus the synthesis. In the totals: the sum over the cases. |
+
+An arm is `incomplete` when a call failed, answered nothing, was cut off, or wrote a final report without a readable `## Blocking Findings` section. Its case then leaves the totals of both arms, so both totals always cover the same cases.
+
+A case in `fixtures/review-routes/` is a JSON file with `id`, `issue` (`id`, `title`, `acceptanceCriteria`), `diff`, `allDefectsKnown` and `defects` (each with `id`, `title`, `file`, `lines` in the new file, `keywords`). The code is invented. Set `allDefectsKnown` to `true` only when `defects` lists every defect of the diff, because any other blocker then counts as false. The prompts hold the issue and the diff, never the case id, a defect or a keyword. With `--mined`, the case's one known blocker is the known defect, and `allDefectsKnown` is `false`.
+
+The logic is in [`lib/review-route-comparison.ts`](./lib/review-route-comparison.ts) and runs offline with canned answers in `tests/unit/evals/lib/review-route-comparison.test.ts`. Output from canned answers starts with `SIMULATED: canned answers, no model ran.`
+
 ### Fixture rules
 
 - Fixtures load through [`evals/lib/fixtures.ts`](./lib/fixtures.ts), which rejects any fixture containing a credential-shaped string. Tests never call `readFile` themselves; they use `loadFixtureDir` and `readRepoText`.

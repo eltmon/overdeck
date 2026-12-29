@@ -15,8 +15,8 @@ export const OVERDECK_MCP_INSTRUCTIONS = [
   "- A PR you open or are given: `link_pull_request`, then `watch_pull_request` to hear of changes. To wait for its checks, review or merge, call `wait_pull_request`; for CI on a branch, `wait_ci`.",
   '- A skill the operator names that is not in your skill list: call `list_skill_packs` with the name before you say it is unavailable; load it with `add_skills`.',
   "- Answering another conversation's prompt needs the `approve` scope; most agents lack it.",
-  '- A web page to check or drive: the `browser_*` tools act on the tab the operator sees. Read with `browser_snapshot`, act with `browser_act`.',
-  '- A page that needs a sign-in: call `request_sign_in`.',
+  '- A web page to test: `browser_snapshot` reads, `browser_act` drives the tab the operator sees.',
+  '- A sign-in or a key page: give its public `url` to `request_sign_in`/`request_secret`; never a localhost link.',
 ].join('\n');
 
 export const OVERDECK_CLI_INSTRUCTIONS = [
@@ -29,8 +29,8 @@ export const OVERDECK_CLI_INSTRUCTIONS = [
   '- A durable fact: `pan memory add <id> --type <type> --description "<line>"`. Look first: `pan memory search <query>`.',
   '- Gauntlet lanes: `pan lane start`.',
   '- A PR you open or are given: `pan conversations link-pr <conversation> <url>`.',
-  '- A web page to drive: `pan browser snapshot`, then `pan browser click --element <ref>` (`pan browser --help`).',
-  '- A page that needs a sign-in: `pan browser sign-in --site <name> --reason <why>`.',
+  '- A web page to test: `pan browser snapshot`, then `pan browser click --element <ref>`.',
+  '- A sign-in: `pan browser sign-in --site <name> --reason <why> --url <public address>`.',
   '- A skill the operator names that is not in your skill list: check `pan skills list` before you say it is unavailable; load it with `pan skills add self --pack <id>`.',
   '- A secret or a machine link needs the operator, in the dashboard. Never ask for a secret or pairing code in chat.',
 ].join('\n');

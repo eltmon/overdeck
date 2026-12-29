@@ -1,7 +1,5 @@
 import chalk from 'chalk';
 import { existsSync } from 'fs';
-import { join } from 'path';
-import { homedir } from 'os';
 
 interface HealthCheck {
   name: string;
@@ -31,9 +29,8 @@ export async function systemHealthCommand(): Promise<void> {
 
   // smee-client webhook relay
   try {
-    const { isSmeeProcessRunning } = await import('../../lib/smee.js');
-    const smeeUrlPath = join(homedir(), '.overdeck', 'github-app', 'smee-url');
-    if (!existsSync(smeeUrlPath)) {
+    const { isSmeeProcessRunning, SMEE_URL_PATH } = await import('../../lib/smee.js');
+    if (!existsSync(SMEE_URL_PATH)) {
       checks.push({
         name: 'smee-client Webhook Relay',
         status: 'unknown',

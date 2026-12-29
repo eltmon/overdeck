@@ -8,7 +8,6 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { DerivedIssueState } from '@overdeck/contracts';
 
 const routeMocks = vi.hoisted(() => ({
-  getProjectPath: vi.fn(),
   getWorkspaceInfoForIssue: vi.fn(),
   completePendingOperation: vi.fn(),
   getDerivedIssueState: vi.fn(),
@@ -27,11 +26,12 @@ vi.mock('../../../../../lib/cloister/merge-verification.js', () => ({
   shouldSkipDispatchAsMerged: routeMocks.shouldSkipDispatchAsMerged,
 }));
 
+vi.mock('../../../../../lib/issue-project-path.js', () => ({ issueProjectPath: () => '/repo', issueProjectConfig: () => null }));
+vi.mock('../../../../../lib/issue-home.js', () => ({ requireIssueHome: () => null, requireIssueProjectPath: () => '/repo' }));
 vi.mock('../../workspaces.js', async (importOriginal) => {
   const actual = await importOriginal<typeof import('../../workspaces.js')>();
   return {
     ...actual,
-    getProjectPath: routeMocks.getProjectPath,
     getWorkspaceInfoForIssue: routeMocks.getWorkspaceInfoForIssue,
     completePendingOperation: routeMocks.completePendingOperation,
   };
@@ -98,7 +98,6 @@ function approved(checks: 'green' | 'pending'): DerivedIssueState {
 beforeEach(() => {
   _resetAutoRequeueCountsForTests();
   for (const mock of Object.values(routeMocks)) mock.mockReset();
-  routeMocks.getProjectPath.mockReturnValue('/repo');
   // No workspace: a request that reaches the pipeline stops at its first check.
   routeMocks.getWorkspaceInfoForIssue.mockReturnValue({ exists: false, isRemote: false });
   routeMocks.resolveProjectFromIssueSync.mockReturnValue({ projectKey: 'overdeck', projectPath: '/repo' });

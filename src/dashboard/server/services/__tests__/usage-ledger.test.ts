@@ -289,6 +289,40 @@ describe('usage ledger over a restart (PAN-7176)', () => {
     expect((await start()).readFromStart).toBe(false);
   });
 
+  it('reads every line again when a correction blanked one in place, also after a restart, and then only what is new', async () => {
+    // Not one of the last 4 KB: they alone would show that kept rows do not fit.
+    const blankSecond = () => {
+      const [first, second, ...rest] = readFileSync(file, 'utf8').split('\n');
+      writeFileSync(file, [`${first} ${' '.repeat(Buffer.byteLength(second!))}`, ...rest].join('\n'));
+      writeFileSync(join(dir, 'double-counted.jsonl'), 'copy\n', { flag: 'a' });
+    };
+    const count = (ledger: ReturnType<typeof createUsageLedger>) => ledger.rows(0).reduce((sum, row) => sum + row.count, 0);
+    writeFileSync(file, event(HOUR).repeat(40));
+    rmSync(keptFile(), { force: true });
+    const running = createUsageLedger({ file, now: () => NOW, keptFile: keptFile() });
+    await running.catchUp();
+    expect(count(running)).toBe(40);
+    blankSecond();
+    await running.catchUp();
+    expect(count(running)).toBe(39);
+
+    const restarted = createUsageLedger({ file, now: () => NOW, keptFile: keptFile() });
+    await restarted.catchUp();
+    expect(count(restarted)).toBe(39);
+
+    const { size } = statSync(file);
+    appendFileSync(file, event(0));
+    const spy = spyingDeps();
+    const later = createUsageLedger({ ...spy.deps, keptFile: keptFile() });
+    await later.catchUp();
+    expect(count(later)).toBe(40);
+    expect(spy.positions.filter((position) => position === 0 || position === size)).toContain(size);
+    appendFileSync(file, event(0));
+    const reads = spy.positions.length;
+    await later.catchUp();
+    expect(spy.positions.slice(reads)).toEqual([size + Buffer.byteLength(event(0))]);
+  });
+
   it('reads every line when more days are asked for than were kept', async () => {
     expect((await start({ retainDays: 200 })).readFromStart).toBe(true);
   });
@@ -325,6 +359,45 @@ describe('usage ledger over a restart (PAN-7176)', () => {
       expect(result).toEqual(await truth());
       // The worker kept what it read, so nothing long was left to read here.
       expect((JSON.parse(readFileSync(keptFile(), 'utf8')) as { offset: number }).offset).toBe(statSync(file).size);
+    });
+
+    it('takes the rows of the worker when a correction ends meanwhile, and asks it again at the next read', async () => {
+      const copy = join(dir, 'double-counted.jsonl');
+      const count = (ledger: ReturnType<typeof createUsageLedger>) => ledger.rows(0).reduce((sum, row) => sum + row.count, 0);
+      rmSync(keptFile());
+      writeFileSync(file, event(HOUR).repeat(3));
+      grow();
+      appendFileSync(file, event(HOUR).repeat(40)); // the blanked line is not one of the last 4 KB
+      writeFileSync(copy, 'copy\n');
+      const spy = spyingDeps();
+      const read = rebuild();
+      const worker = vi.fn(async () => {
+        await read();
+        if (worker.mock.calls.length > 1) return;
+        const [first, second, ...rest] = readFileSync(file, 'utf8').split('\n');
+        writeFileSync(file, [`${first} ${' '.repeat(Buffer.byteLength(second!))}`, ...rest].join('\n'));
+        appendFileSync(copy, 'copy\n');
+      });
+      const ledger = createUsageLedger({ ...spy.deps, keptFile: keptFile(), rebuild: worker });
+      await ledger.catchUp();
+      expect(count(ledger)).toBe(44);
+      await ledger.catchUp();
+      expect(count(ledger)).toBe(43);
+      await ledger.catchUp();
+      expect(worker).toHaveBeenCalledTimes(2);
+      expect(spy.positions).not.toContain(0);
+    });
+
+    it('does not take rows from before a correction when the worker fails', async () => {
+      grow();
+      await createUsageLedger({ file, now: () => NOW, keptFile: keptFile() }).catchUp();
+      const [first, second, ...rest] = readFileSync(file, 'utf8').split('\n');
+      writeFileSync(file, [`${first} ${' '.repeat(Buffer.byteLength(second!))}`, ...rest].join('\n'));
+      writeFileSync(join(dir, 'double-counted.jsonl'), 'copy\n');
+      vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+      const { readFromStart, result } = await start({ rebuild: () => Promise.reject(new Error('worker died')) });
+      expect(readFromStart).toBe(true);
+      expect(result).toEqual(await truth());
     });
 
     it('reads it here when the worker fails', async () => {

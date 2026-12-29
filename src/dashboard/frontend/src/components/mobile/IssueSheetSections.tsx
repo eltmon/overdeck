@@ -7,6 +7,7 @@ import { ChatMarkdown } from '../chat/ChatMarkdown';
 import { openOwnerTabs, useOwnerTabs } from './browser/MobileBrowserEntry';
 import { openBrowserTab } from './browser/mobileBrowserApi';
 import { mobileBrowserPath, mobileTimelapsePath, navigateMobilePath } from './mobileNavigation';
+import { useIssueHomes } from '../../lib/issueHomes';
 import { fetchMobileProjects, MOBILE_PROJECTS_QUERY_KEY, projectKeyForIssue } from './mobileProjects';
 import { formatRelativeTime } from '../../lib/formatRelativeTime';
 import { useMoneyFormat } from '../../lib/displayCurrency';
@@ -282,7 +283,8 @@ export function TimelapseSection({ issueId }: { issueId: string }) {
   const projectsQuery = useQuery({ queryKey: MOBILE_PROJECTS_QUERY_KEY, queryFn: fetchMobileProjects, staleTime: 60_000 });
   const workspace = workspaceQuery.data?.workspace?.isGitRepository ? workspaceQuery.data.workspace : null;
   const projects = projectsQuery.data ?? [];
-  const projectKey = projectKeyForIssue(issueId, projects);
+  const homes = useIssueHomes(projects);
+  const projectKey = projectKeyForIssue(issueId, projects, homes);
   const project = projectKey ? projects.find((p) => p.key === projectKey) : undefined;
   const loading = workspaceQuery.isLoading || projectsQuery.isLoading;
   return (

@@ -7,6 +7,7 @@
 import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
 
+import { NO_SIGN_IN } from '../user-access.js';
 import { queueLedgerEntry } from './ledger.js';
 
 const execFileAsync = promisify(execFile);
@@ -41,6 +42,7 @@ async function readToken(read: ReadGhToken): Promise<string | null> {
 
 /** The `gh` user's token, or null when `gh` has none. A failure is not cached. */
 export async function getGhUserToken(read: ReadGhToken = execGhAuthToken): Promise<string | null> {
+  if (process.env.GH_TOKEN === NO_SIGN_IN) return null;
   if (cached && Date.now() - cached.at < USER_TOKEN_TTL_MS) return cached.token;
   const entry = { token: readToken(read), at: Date.now() };
   cached = entry;

@@ -19,15 +19,20 @@
  * by name however the server was started.
  *
  * PAN-7253: it drops the server's own malloc setting, which the C library has read by now.
+ *
+ * PAN-7850: it applies this home's access (`applyUserAccess`), so no module sees a token this dashboard
+ * may not use. The Deacon child inherits the result.
  */
 import { dirname, delimiter } from 'node:path';
 
+import { applyUserAccess } from '../../lib/env-loader.js';
 import { applyGitRepoExecGuard } from '../../lib/git-repo-exec-guard.js';
 import { withHomebrewDirs } from '../../lib/homebrew-path.js';
 import { dropServerMallocEnv } from '../../lib/server-malloc-env.js';
 
 applyGitRepoExecGuard(process.env);
 dropServerMallocEnv(process.env);
+applyUserAccess(process.env);
 
 const execDir = dirname(process.execPath);
 const parts = (process.env.PATH ?? '').split(delimiter);

@@ -39,6 +39,8 @@ function seedStores(): void {
   writeJson('agents/agent-pan-1/remote-state.json', { id: 'agent-pan-1', projectKey: OLD });
   writeJson('remote-lanes/lane-a/lane.json', { name: 'lane-a', projectKey: OLD });
   writeJson('specialists/registry.json', { version: '3.0', projects: { first: {}, [OLD]: { review: { runs: 1 } }, last: {} } });
+  writeJson('issue-members/acme-3.json', { version: 1, issue: 'ACME-3', home: OLD, members: [] }, 0o600);
+  writeJson('issue-members/acme-4.json', { version: 1, issue: 'ACME-4', home: 'other', members: [{ key: 'other' }, { key: OLD }] }, 0o600);
   for (const dir of [`specialists/${OLD}/review`, `packs/sageox/bindings/${OLD}`, `locks/records/${OLD}`, `state/${OLD}`]) {
     mkdirSync(join(home, dir), { recursive: true });
   }
@@ -121,6 +123,10 @@ describe('overdeckFileSteps (PAN-6230 W20)', () => {
       expect(existsSync(join(home, dir))).toBe(true);
     }
     expect(readFileSync(join(home, 'state', NEW, 'marker.txt'), 'utf-8')).toBe('old state');
+    // PAN-7807: the chosen home of a ticket, and its member projects.
+    expect(JSON.parse(readFileSync(join(home, 'issue-members/acme-3.json'), 'utf-8'))).toEqual({ version: 1, issue: 'ACME-3', home: NEW, members: [] });
+    expect(JSON.parse(readFileSync(join(home, 'issue-members/acme-4.json'), 'utf-8'))).toMatchObject({ home: 'other', members: [{ key: 'other' }, { key: NEW }] });
+    expect(statSync(join(home, 'issue-members/acme-3.json')).mode & 0o777).toBe(0o600);
     // PAN-6522: the feedback store moves with its audit log, and its state names the new key.
     expect(JSON.parse(readFileSync(join(home, 'customer-feedback', NEW, 'state.json'), 'utf-8'))).toEqual({ v: 1, projectKey: NEW, items: [], proposals: [] });
     expect(statSync(join(home, 'customer-feedback', NEW, 'state.json')).mode & 0o777).toBe(0o600);

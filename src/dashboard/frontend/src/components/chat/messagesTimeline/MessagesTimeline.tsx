@@ -44,6 +44,7 @@ import { RoundDivider } from './dividers';
 import { TimelineRowRenderer } from './TimelineRowRenderer';
 import { forkAnchorsFor } from './forkAnchors';
 import { useTimelineJump } from './useTimelineJump';
+import { useTranscriptReturn } from './useTranscriptReturn';
 import { createVisibleRange, measureVisibleRange } from '../messageBars/visibleRange';
 import { MessageBars } from '../messageBars/MessageBars';
 import { useBarJump } from '../messageBars/useBarJump';
@@ -540,6 +541,16 @@ export const MessagesTimeline = memo(function MessagesTimeline({
     ...jumpThrough,
     request: jumpRequest,
     settle: (nonce, state) => { if (state !== 'loading') bookmarksCtx?.resolveJump(nonce, state === 'found'); },
+  });
+
+  useTranscriptReturn({
+    rows, hasOlder: jumpThrough.hasOlder, loadOlderUntil: onLoadOlderUntil,
+    conversationName, scrollRef: scrollContainerRef, scrollToRow,
+    unpin: () => {
+      isPinnedToBottomRef.current = false;
+      userScrollIntentRef.current = true;
+      setShowScrollToBottom(true);
+    },
   });
 
   useEffect(() => {

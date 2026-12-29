@@ -32,6 +32,7 @@ import {
   type ProjectConfig,
   type ResolvedProject,
 } from '../../../lib/projects.js';
+import { projectResponsibility } from '../../../lib/projects/responsible.js';
 import type { MergeQueueItem } from '../../../lib/flywheel-merge-order.js';
 import { gatherMergeEligibility, isMergeEligible } from '../../../lib/cloister/merge-eligibility.js';
 import { emitActivityTts } from '../../../lib/activity-logger.js';
@@ -362,6 +363,8 @@ export async function postMergeTrainAssemblePayload(payload: unknown): Promise<{
     const projectKey = raw.trim();
     const config = getProjectSync(projectKey);
     if (!config) return { status: 404, body: { error: `Unknown project key: ${projectKey}` } };
+    const here = projectResponsibility(projectKey);
+    if (!here.ours) return { status: 409, body: { error: here.reason, refused: true } };
     const { runUatTrainReconcile } = await import('../services/uat-train.js');
     const result = await runUatTrainReconcile({ force: true, projectRoot: resolve(config.path) });
     return { status: 200, body: { projects: [{ projectKey, result }] } };

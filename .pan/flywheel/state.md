@@ -1477,3 +1477,28 @@ main was red ~2 h (PAN-6600 divider spec, sub-pixel flake). PAN-6150, PAN-6507, 
 - **An answer of the operator to an agent's question does not reach the Flywheel.** At 09:16 they approved a restart to agent-pan-7779, and nobody did it until 09:28. Agents tell conv-flywheel themselves.
 - **A sign-in for an agent: give the direct link** `http://localhost:3011/m/browser?tab=<tabId>`. The normal view of an issue has no button "Web" (#7797).
 - **Before a deploy that was approved for named fixes, look what else reached the same service since.** Three Google Chat parts had; the deploy went from the older commit.
+
+## 2026-12-28 afternoon
+- **0.102.1** (tag c93084fb5, 13:43) removes `dbus-next` (#7803). Before a cut in the release folder: clear `dist/dashboard`, the server build never does it (part of #7810); five old files there stopped the first try.
+- **`pan release check` runs the full suite on this computer** until #7810 is merged. Use the CI run and `desktop-build.yml` by hand, then `pan release stable --skip-tests`.
+- **The npm package had no `dist/hooks` from 0.97.0 to 0.102.1** (#7828): `pretest` built the CLI again before packing. The guard now checks the packed files. Lesson: check what was PACKED, not what was built.
+- **"Built in" is out of sight for `npm audit`.** Whoever bundles a package has to audit the bundle too (#7824).
+- **Saving tokens took a tool away nobody asked about** (#7457 started agents without Chrome; the operator met localhost links instead, #7838). Before something is switched off for everybody, ask what the agents used it for.
+- **A bound from the Flywheel can cost users something:** "no plain transfer" would have taken saved passwords from KDE users. Ask what a bound breaks for people who update.
+- **Numbers for the operator: proven or concluded?** I passed on "surely" for the double counted costs, only 1 percent was proven. Ask the finder for that before it goes out.
+- overdeck.ai deployed 14:53 from af0349054be; way back: account 8fa980f0-0c68-4d78-8e1c-898cf8aa46a4, connect f9b0b998-835d-46cf-84af-acad92fa8c74.
+- **0.102.2** (tag 3a3d7cdd4, 15:41; on npm 17:26): a real `npm install` prints 0 warnings. Highlights on GitHub now come from the changelog (`pan release notes --update vX.Y.Z`, #7851).
+- **Large downloads of agents go into the hourly home backup** (24 GB blocked it for hours, #7835). Touch `.nobackup` in the folder before the download.
+- **The processor of this computer reaches 90 degrees at a load of 1** (long limit already 72 W): the cooler is suspect. Few agents at once, no graphics card runs beside builds.
+- **A second dashboard read the real access file** and tried to close real tickets (#7850, merged). Test homes need their own access.
+- Sign-in codes of overdeck.ai live 15 minutes: load a fresh one at every tick while the operator is away.
+
+### 2026-12-28, evening
+
+- **Google Chat works from a free personal account (PAN-7721).** A Workspace account is not needed: a personal account can make the app, and its visibility is locked to the maker. Proven live: a second personal account that is on no list can use the app in a space where the maker added it, cannot find it through "New chat", and never sees private answers or cards. The app can download uploaded pictures and PDFs itself; files without a mention do not reach it.
+- **A test app that is live answers in every space where its maker mentions it.** During the check the app was added to a second space by a mention. A recorder for a live check needs a list of allowed spaces from the first minute, not after the first surprise.
+- **Pages for sign-ins open in the operator's own Chrome.** Localhost links for sign-ins annoyed the operator; PAN-7838 changed the rule and the agents' texts.
+- **Sign-in on overdeck.ai (PAN-7872).** The old callback turned every GitHub hiccup into "sign-in failed" and logged nothing. Now it repeats safe steps, names the reason, and keeps one line per failure for 7 days. The command line cannot read stored Worker logs; the check needs the Cloudflare page.
+- **Ask what a measured setting depends on before calling it fixed.** The processor's power limit looked fixed at 72 W; `thermald` moves it all the time.
+- **Large downloads under the home folder block the hourly backup.** 24 GB of model files held it for hours. Put a `.nobackup` file into such a folder before the download.
+- **Costs counted twice (PAN-7841).** The automatic correction took out only entries that transcripts on this computer prove; the rest needs older copies of the logs. State a sum as proven only for the entries that were compared.

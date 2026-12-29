@@ -12,6 +12,7 @@ import { join } from 'node:path';
 import { decodeDelegation, googleChatForwardBody, type DelegationEffect, type IntegrationChatCard } from '@overdeck/contracts';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
+import { seedSharedPrefix } from '../../../../../tests/helpers/shared-prefix.js';
 import { eventually } from '../../../../../tests/helpers/eventually.js';
 import { sealTo } from '../../../../../services/connect/src/seal.ts';
 import type { MachineKeyPair } from '../../../../lib/anywhere/machine-key.js';
@@ -202,7 +203,7 @@ function open(overrides: Partial<GoogleChatHandlerDeps> = {}): GoogleChatHandler
     config: async () => ({ delegation, spaceProjects }),
     listProjects: async () => projects,
     resolveProject: (issueId) => (/^(PAN|KRUX)-/.test(issueId) ? { projectKey: 'overdeck', projectPath: '/work/overdeck' } : null),
-    github: { repos: () => [], trackerOf: () => 'github', repoOf: () => null, projectOf: () => null, hasJiraProject: () => false },
+    github: { repos: () => [], trackerOf: () => 'github', repoOf: () => null, projectOf: () => null, missingHome: () => null, hasJiraProject: () => false },
     derivedState: () => null,
     workAgentAction: async (issueId) => (running.has(issueId) ? 'running' : action),
     runningAgentOf: async (issueId) => (running.has(issueId) ? `agent-${issueId.toLowerCase()}` : null),
@@ -299,6 +300,17 @@ describe('a mention in a space', () => {
       space: SPACE, direct: false, threads: ['t1'], askedAt: NOW, starting: null, projectKey: 'overdeck', requestedBy: ALICE,
       issue: { issueId: 'PAN-123', startedBy: { user: ALICE, at: NOW } },
     });
+  });
+
+  it('names the projects to choose from for a ticket without a home, and starts nothing (PAN-7807)', async () => {
+    const cleanup = seedSharedPrefix({ monolith: { issue_prefix: 'ACME', tracker: 'jira' }, analytics: { issue_prefix: 'ACME', tracker: 'jira' } });
+    try {
+      await say({ text: 'fix ACME-3' });
+    } finally {
+      cleanup();
+    }
+    expect(JSON.stringify(chat.posts)).toMatch(/ACME-3 has no home project\..* monolith and analytics\./);
+    expect([launches, created, messages]).toEqual([[], [], []]);
   });
 
   it('a second mention in the thread reaches the agent', async () => {

@@ -25,6 +25,8 @@ import {
 } from './botsApi';
 import { CONNECT_PLATFORM_LABELS, connectMessageFor, writeClipboard } from './connectMessage';
 import { CopyField } from './McpUrlDialog';
+import { settingsPlaceLabel } from '@overdeck/contracts';
+import { settingsPlaceProps } from '../settingsPlace';
 
 /** `expires in N minute(s)` for `live`, `expired` for `expired`, `code used` for `used`. */
 function requestExpiryText(request: ConnectorRequestRow): string {
@@ -165,16 +167,17 @@ export function BotsPanel() {
   };
 
   return (
-    <div data-component="anywhere-bots-panel">
+    <div {...settingsPlaceProps('anywhere-bots')} data-component="anywhere-bots-panel" className="scroll-mt-4">
       <div className="flex items-center justify-between mb-2">
-        <h3 className="text-sm font-medium text-foreground">Bots</h3>
+        <h3 className="text-sm font-medium text-foreground">{settingsPlaceLabel('anywhere-bots')}</h3>
         {!forbidden && (
           <button
             type="button"
+            {...settingsPlaceProps('anywhere-connect-bot')}
             onClick={() => openAnywhereDialog('connect-bot')}
             className="rounded-md border border-border px-2.5 py-1 text-xs text-foreground hover:bg-muted/50 transition-colors"
           >
-            Connect a bot
+            {settingsPlaceLabel('anywhere-connect-bot')}
           </button>
         )}
       </div>

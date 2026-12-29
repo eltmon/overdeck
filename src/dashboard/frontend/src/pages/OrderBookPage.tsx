@@ -22,11 +22,13 @@ import { usePrereqReasoner } from '../components/orders/usePrereqReasons';
 import { BookList } from '../components/orders/BookList';
 import { bookKey, finishedRule } from '../components/orders/bookRows';
 import { bookWorkOf, itemStatus, orderBookContext } from '../components/orders/itemStatus';
+import { ChooseHomes } from '../components/orders/ChooseHomes';
 import { MoreSettings } from '../components/orders/MoreSettings';
 import { bookPath, errorMessage, orderBookRequest } from '../components/orders/orderBookApi';
 import { OrderBookProjectPicker } from '../components/orders/OrderBookProjectPicker';
 import type { BookListRow, OrderBookFindingView, OrderBookView } from '../components/orders/types';
 import { useOrderBooks } from '../components/orders/useOrderBooks';
+import { SettingsPathText } from '../components/settings-path/SettingsPathText';
 import { FLYWHEEL_STATUS_QUERY_KEY, useFlywheelRunning } from '../lib/flywheelApi';
 import { openSettingsSection } from '../lib/settingsSection';
 import { useDashboardStore } from '../lib/store';
@@ -289,6 +291,8 @@ function BookNotices({ book, onResume, onRemove }: {
   onResume: () => void;
   onRemove: (issue: string) => void;
 }) {
+  /** The tickets the Choose homes dialog is open for (PAN-7807). */
+  const [homeless, setHomeless] = useState<string[] | null>(null);
   if (book.phase === 'archived') return null;
   const blocks = book.validation?.blocks ?? [];
   const warns = book.validation?.warns ?? [];
@@ -302,7 +306,7 @@ function BookNotices({ book, onResume, onRemove }: {
       {warning && <AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0 text-warning" aria-label="Warning" />}
       <span className="shrink-0 font-mono text-foreground">{finding.issue}</span>
       <span className="min-w-0 flex-1 text-body-foreground">
-        {finding.message}
+        <SettingsPathText text={finding.message} />
         {finding.settingsSection && (
           <>
             {' '}
@@ -324,11 +328,17 @@ function BookNotices({ book, onResume, onRemove }: {
           Remove
         </button>
       )}
+      {finding.code === 'home-missing' && (
+        <button type="button" onClick={() => setHomeless(finding.issues ?? [finding.issue])} className="shrink-0 rounded-md border border-border bg-card px-1.5 py-0.5 text-[11px] text-foreground hover:bg-accent">
+          Choose homes
+        </button>
+      )}
     </li>
   );
 
   return (
     <>
+      {homeless && <ChooseHomes issues={homeless} onClose={() => setHomeless(null)} />}
       {paused && (
         <div role="status" data-notice="paused" className="flex flex-wrap items-center gap-3 rounded-lg border border-warning/[0.32] bg-warning/[0.08] p-3 text-xs">
           <div className="min-w-0 flex-1">

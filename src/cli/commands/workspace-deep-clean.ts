@@ -29,7 +29,8 @@ import {
   DangerousOpBlockedError,
 } from '../../lib/safety/dangerous-git-ops.js';
 import { GIT_CLEAN_EXCLUDES } from '../../lib/safety/protected-paths.js';
-import { extractTeamPrefix, findProjectByTeam } from '../../lib/projects.js';
+import { issueHomeStatus } from '../../lib/issue-home.js';
+import { issueProjectConfig } from '../../lib/issue-project-path.js';
 
 export interface WorkspaceDeepCleanOptions {
   /** Skip the interactive confirmation. Only honoured when stdin is a TTY. */
@@ -56,8 +57,12 @@ export async function workspaceDeepCleanCommand(
   }
 
   const issueLower = issueId.toLowerCase();
-  const teamPrefix = extractTeamPrefix(issueId);
-  const projectConfig = teamPrefix ? findProjectByTeam(teamPrefix) : null;
+  const status = issueHomeStatus(issueId);
+  if (status.kind === 'missing') {
+    console.error(chalk.red(`✗ ${status.message}`));
+    return exitCli(1);
+  }
+  const projectConfig = issueProjectConfig(issueId);
   if (!projectConfig) {
     console.error(chalk.red(`✗ No project found for issue ${issueId}`));
     return exitCli(1);

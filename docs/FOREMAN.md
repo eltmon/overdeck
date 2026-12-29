@@ -63,6 +63,15 @@ it refuses an item whose `files_scope` overlaps another item a running agent
 already holds, so a dispatch mistake fails the claim instead of silently
 clobbering files.
 
+Every dispatch prompt, also one for `pan worker run`, contains the unchanged
+output of `pan task show <id> <item-id> --brief`. It has the item's action and
+acceptance criteria, and what the plan states about ownership: what the item
+owns, what is not its job, what it only reviews, and the agreed text of each
+shared interface. Workers that share an interface so read the same line, and
+`pan task claim` prints it again. A `CONFLICT` line means that two items state
+different texts: do not dispatch the item, and return the issue to planning.
+See [Ownership and shared interfaces](./XBRIEF.md#ownership-and-shared-interfaces-pan-7864).
+
 ## Per-item protocol
 
 Every worker, whichever way it was dispatched, follows the same loop:

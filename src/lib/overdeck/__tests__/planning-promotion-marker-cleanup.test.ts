@@ -47,7 +47,6 @@ vi.mock('../../planning/spawn-planning-session.js', () => ({
 vi.mock('../../projects.js', () => ({
   extractTeamPrefix: () => 'PAN',
   findProjectByPath: () => null,
-  findProjectByTeam: () => null,
   resolveProjectFromIssueSync: () => null,
 }));
 vi.mock('../../remote/remote-agents.js', () => ({
@@ -65,9 +64,7 @@ vi.mock('../../xbrief/quality-lint.js', () => ({
   assertPlanQuality: vi.fn(),
   PlanQualityLintError: class PlanQualityLintError extends Error {},
 }));
-vi.mock('../issue-reads.js', () => ({
-  resolveIssueProjectPath: () => testState.projectPath,
-}));
+vi.mock('../../issue-home.js', () => ({ requireIssueHome: () => null, requireIssueProjectPath: () => testState.projectPath }));
 
 import { completePlanningForIssue } from '../planning-promotion.js';
 

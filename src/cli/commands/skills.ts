@@ -8,6 +8,8 @@
  *   pan skills set --group <name> on|off|inherit [--project <key> | --issue <id>]   (PAN-5464; every pack of a pack group)
  *   pan skills launch-settings --harness <h> --cwd <dir> [--issue <id>] [--conversation <tmuxSession>] [--codex-home <dir>] [--plugin-link <path>] [--launch-record <path>] [--role <role>]   (hidden; launchers)
  *   pan skills pack add <id> [url] [--ref <ref>] [--adapter plain|claude-plugin|deft-readonly|gstack-runtime] [--browser] [--yes]      (PAN-4334; known packs default url/ref, PAN-4728)
+ *   pan skills packages [--project <key> | --issue <id>] [--json]   (PAN-7837; skills that come with npm packages, ./skills-packages.ts)
+ *   pan skills pack add <tanstack | npm:<name>> | update <id> [--project <key> | --issue <id>] [--yes]   (PAN-7837)
  *   pan skills pack add --group <name> [--yes]   (PAN-5464; adds each pack of a pack group in order)
  *   pan skills pack update <id> [--ref <ref>] [--yes]
  *   pan skills pack browser <id> [on|off] [--yes]   (PAN-4730; gstack's browser runtime, second consent; ./skills-pack-browser.ts)
@@ -43,15 +45,16 @@ interface LaunchSettingsOptions {
   /** PAN-7457: the pipeline role whose skills and MCP servers apply (claude-code). */
   role?: string;
 }
-interface PackAddOptions { ref?: string; adapter?: string; yes?: boolean; browser?: boolean; group?: string }
+interface PackAddOptions { ref?: string; adapter?: string; yes?: boolean; browser?: boolean; group?: string; project?: string; issue?: string }
 interface PackBrowserOptions { yes?: boolean }
-interface PackUpdateOptions { ref?: string; yes?: boolean }
+interface PackUpdateOptions { ref?: string; yes?: boolean; project?: string; issue?: string }
 interface PackListOptions { json?: boolean; offline?: boolean }
 interface PackGcOptions { maxAgeDays?: string }
 interface SageoxStatusOptions { project?: string; json?: boolean }
 interface SageoxUploadOptions { project: string }
 
 type PackPreview = import('../../lib/skill-packs/sources.js').PackPreview;
+type PreviewFacts = { author: string | null; disclosure: string | undefined; harnesses: readonly string[] };
 type NotAppliedLabels = (capabilities: PackPreview['manifest']['capabilities']) => string[];
 type PackAdapterId = import('../../lib/skill-packs/adapters.js').PackAdapterId;
 /** PackAddOptions once skillsPackAddCommand has validated `--adapter`. */
@@ -378,7 +381,7 @@ async function failOnPackError(error: unknown): Promise<never> {
 const short = (commit: string): string => commit.slice(0, 7);
 const listOrNone = (items: readonly string[]): string => (items.length > 0 ? items.join(', ') : 'none');
 
-function printPackPreview(preview: PackPreview, notAppliedLabels: NotAppliedLabels): void {
+function printPackPreview(preview: PackPreview, notAppliedLabels: NotAppliedLabels, { author, disclosure, harnesses }: PreviewFacts): void {
   const { manifest } = preview;
   const optIn = manifest.skills.filter(skill => skill.optIn).map(skill => skill.name);
   const executables = manifest.capabilities.executables;
@@ -388,9 +391,20 @@ function printPackPreview(preview: PackPreview, notAppliedLabels: NotAppliedLabe
     ['Source', `${preview.url} @ ${preview.ref} (${short(preview.commit)})`],
     ...(preview.pluginRoot ? ([['Root', preview.pluginRoot]] as Array<[string, string]>) : []),
     ['Adapter', preview.adapter],
+    ...(author ? ([['Maker', author]] as Array<[string, string]>) : []),
     ['License', manifest.license ?? 'unknown'],
+    ['Works in', `${harnesses.join(', ')}. Other harnesses load no packs.`],
     ['Skills', `${manifest.skills.length}${optIn.length > 0 ? ` (${optIn.length} opt-in: ${optIn.join(', ')})` : ''}`],
   ];
+  if (preview.packages) {
+    // PAN-7837: which installed packages the text comes from, and what the project has but this pack does not load.
+    const { loaded, broughtAlong, withoutSkills, refused } = preview.packages;
+    const section = (label: string, lines: string[]): void => lines.forEach((line, i) => rows.push([i === 0 ? label : '', line]));
+    section('Packages', loaded.map(pkg => `${pkg.name} ${pkg.version ?? ''} (${pkg.license ?? 'no licence stated'}): ${pkg.skills.join(', ')}`));
+    section('Not loaded', broughtAlong.map(pkg => `${pkg.name} ${pkg.version ?? ''} (has skills; your project does not name it)`));
+    section('No skills', withoutSkills.map(pkg => `${pkg.name} ${pkg.version ?? ''} (ships no skills)`));
+    section('Not read', refused.map(pkg => `${pkg.name}: ${pkg.reason}`));
+  }
   if (manifest.excluded?.length) {
     rows.push(['Not mounted', `${manifest.excluded.length}: ${manifest.excluded.map(skill => `${skill.name} (${skill.reason})`).join('; ')}`]);
   }
@@ -405,6 +419,7 @@ function printPackPreview(preview: PackPreview, notAppliedLabels: NotAppliedLabe
     rows.push(['MCP servers', Object.entries(manifest.mcpServers).map(([n, s]) => `${n} (${s.url})`).join(', ')]);
   }
   rows.push(['Not applied', listOrNone(notAppliedLabels(manifest.capabilities))]);
+  if (disclosure) rows.push(['Disclosure', disclosure]);
   if (runtime) rows.push(['Requires', listOrNone(manifest.capabilities.requiresCli)]);
   if (preview.diff && preview.previousCommit) {
     rows.push(
@@ -434,9 +449,13 @@ async function packConfirm(
   note?: string,
   question = 'Trust this commit? [y/N] ',
 ): Promise<(preview: PackPreview) => Promise<boolean>> {
-  const { notAppliedLabels } = await import('../../lib/skill-packs/adapters.js');
+  const [{ KNOWN_PACKS, notAppliedLabels }, { PACK_HARNESSES }] = await Promise.all([
+    import('../../lib/skill-packs/adapters.js'),
+    import('../../lib/skill-packs/known.js'),
+  ]);
   return async preview => {
-    printPackPreview(preview, notAppliedLabels);
+    const known = KNOWN_PACKS[preview.id];
+    printPackPreview(preview, notAppliedLabels, { author: known?.author ?? null, disclosure: known?.disclosure, harnesses: PACK_HARNESSES });
     // PAN-4730 D13: the browser runtime's command, downloads and writes join the preview (add --browser, browser on, update).
     if (preview.browser) (await import('./skills-pack-browser.js')).printBrowserPreview(preview.browser);
     if (note) console.log(note);
@@ -523,6 +542,17 @@ async function addOnePack(id: string, url: string | undefined, options: AddOneOp
     import('../../lib/skill-packs/adapters.js'),
     import('../../lib/skill-packs/known.js'),
   ]);
+  const packages = await (await import('./skills-packages.js')).confirmPackages(url?.startsWith('npm:') ? url : id, options, async (packId, project) =>
+    packConfirm(
+      options.yes,
+      `Confirming lets agents of ${project.key} read this text and enables nothing. Turn it on with: pan skills set --pack ${packId} on --project ${project.key}`,
+      'Trust this text? [y/N] ',
+    ));
+  if (packages) {
+    if (packages.outcome === 'unchanged') console.log(`${packages.id}: the installed text is already confirmed for ${packages.project}.`);
+    if (packages.outcome === 'written') console.log(`Confirmed ${packages.id} for ${packages.project}.`);
+    return packages.outcome === 'declined' ? 'declined' : 'added';
+  }
   const known = KNOWN_PACKS[id];
   const { url: resolvedUrl, ref } = knownPackSource(id, { url, ref: options.ref });
   const runtimeNote =
@@ -537,6 +567,7 @@ async function addOnePack(id: string, url: string | undefined, options: AddOneOp
   );
   if (!result.written) return 'declined';
   console.log(`Trusted ${id} @ ${short(result.preview.commit)}.`);
+  await (await import('./skills-pack-key.js')).offerPackKey(id);
   return 'added';
 }
 
@@ -582,6 +613,15 @@ export async function skillsPackUpdateCommand(id: string, options: PackUpdateOpt
   const confirm = await packConfirm(options.yes);
   let result;
   try {
+    const packages = await (await import('./skills-packages.js')).confirmPackages(id, options, () =>
+      packConfirm(options.yes, undefined, 'Trust this text? [y/N] '));
+    if (packages) {
+      if (packages.outcome === 'declined') return exitCli(1);
+      console.log(packages.outcome === 'written'
+        ? `Confirmed ${packages.id} for ${packages.project}.`
+        : `${packages.id} is up to date for ${packages.project}.`);
+      return;
+    }
     result = await updatePack(id, options.ref ? { ref: options.ref } : {}, async preview => {
       asked = true;
       return confirm(preview);
@@ -597,13 +637,22 @@ export async function skillsPackUpdateCommand(id: string, options: PackUpdateOpt
   console.log(`Trusted ${id} @ ${short(result.preview.commit)}.`);
 }
 
-export async function skillsPackListCommand(options: PackListOptions): Promise<void> {
-  const [{ packUpdateAvailable }, { listPackCatalog }, { notAppliedLabels }] = await Promise.all([
+/** `query` (PAN-7837) searches as the Skills page and `list_skill_packs` do: id, name, maker, alias or skill. */
+export async function skillsPackListCommand(query: string | undefined, options: PackListOptions): Promise<void> {
+  const [
+    { packExtractDir, packUpdateAvailable }, { listPackCatalog }, { notAppliedLabels },
+    { listAvailablePacks, formatAvailablePackLines }, { searchAvailablePacks },
+  ] = await Promise.all([
     import('../../lib/skill-packs/sources.js'),
     import('../../lib/skill-overrides/catalog.js'),
     import('../../lib/skill-packs/adapters.js'),
+    import('../../lib/skill-packs/known.js'),
+    import('../../lib/skill-overrides/pack-search.js'),
   ]);
-  const catalog = await listPackCatalog();
+  const text = query?.trim();
+  const fullCatalog = await listPackCatalog();
+  const listing = text ? searchAvailablePacks(await listAvailablePacks(), fullCatalog, text) : await listAvailablePacks();
+  const catalog = text ? fullCatalog.filter(pack => listing.packs.some(found => found.id === pack.id)) : fullCatalog;
   const rows = await Promise.all(catalog.map(async pack => ({
     id: pack.id,
     url: pack.url,
@@ -611,6 +660,8 @@ export async function skillsPackListCommand(options: PackListOptions): Promise<v
     commit: pack.commit,
     adapter: pack.adapter,
     cached: pack.cached,
+    // PAN-7837: where a harness that loads no packs reads the skill files.
+    path: pack.cached ? packExtractDir(pack.id, pack.commit) : null,
     license: pack.manifest?.license ?? null,
     skills: pack.manifest?.skills.length ?? 0,
     notApplied: pack.manifest ? notAppliedLabels(pack.manifest.capabilities) : [],
@@ -623,7 +674,7 @@ export async function skillsPackListCommand(options: PackListOptions): Promise<v
     return;
   }
   if (rows.length === 0) {
-    console.log('No skill packs added.');
+    console.log(text ? `No added skill pack matches ${text}.` : 'No skill packs added.');
   } else {
     console.log(chalk.bold(`\nSkill packs (${rows.length})\n`));
     for (const row of rows) {
@@ -635,9 +686,8 @@ export async function skillsPackListCommand(options: PackListOptions): Promise<v
     }
   }
   // PAN-5540: known packs not added and group add commands, text output only (--json rows unchanged, D-10).
-  const { listAvailablePacks, formatAvailablePackLines } = await import('../../lib/skill-packs/known.js');
   console.log('');
-  for (const line of formatAvailablePackLines(await listAvailablePacks())) console.log(line);
+  for (const line of formatAvailablePackLines(listing)) console.log(line);
 }
 
 /** gstack skills write `.gstack/` and `.gstack-worktrees/` in the projects they run in (PAN-4727 D9); remove never deletes them. */
@@ -709,11 +759,13 @@ export async function skillsPackRemoveCommand(id: string): Promise<void> {
 
 export async function skillsPackSyncCommand(id: string | undefined): Promise<void> {
   const { listPacks, syncPack } = await import('../../lib/skill-packs/sources.js');
-  const ids = id ? [id] : (await listPacks()).map(entry => entry.id);
+  const packs = await listPacks();
+  const ids = id ? [id] : packs.map(entry => entry.id);
   let failed = false;
   for (const packId of ids) {
     try {
-      const { commit } = await syncPack(packId);
+      const npm = packs.some(entry => entry.id === packId && entry.adapter === 'npm-packages');
+      const { commit } = npm ? await (await import('./skills-packages.js')).syncPackages(packId) : await syncPack(packId);
       console.log(`${packId}: cached ${short(commit)}`);
     } catch (error) {
       if (!(error instanceof Error)) throw error;
@@ -834,6 +886,11 @@ export function registerSkillsCommands(program: Command): void {
     .option('--off <id>', 'pack/skill or skill to turn off', collect, []).option('--restart', 'Restart the conversation when it cannot load them in place')
     .action(async (conversation: string, options: SkillsAddOptions) =>
       (await import('./skills-add.js')).skillsAddCommand(conversation, options));
+  skills.command('packages').description('List the skills that come with a project\'s installed npm packages (loads nothing)')
+    .option('--project <key>', 'Project to read (default: the current directory)').option('--issue <id>', "Read the issue's workspace")
+    .option('--json', 'Output as JSON')
+    .action(async (options: { project?: string; issue?: string; json?: boolean }) =>
+      (await import('./skills-packages.js')).skillsPackagesCommand(options));
   skills.command('launch-settings', { hidden: true }).description('Resolve skill overrides for a managed launch (used by launchers)')
     .requiredOption('--harness <harness>', 'claude-code or codex').requiredOption('--cwd <dir>', 'Launch working directory')
     .option('--issue <id>', 'Issue id').option('--codex-home <dir>', 'CODEX_HOME to write (codex)')
@@ -850,13 +907,19 @@ export function registerSkillsCommands(program: Command): void {
     .option('--ref <ref>', 'Tag, branch or commit to pin (default: the known pack ref)')
     .option('--adapter <adapter>', 'plain, claude-plugin, deft-readonly, or gstack-runtime')
     .option('--browser', 'Also build the browser runtime (gstack; asks separately)')
+    .option('--project <key>', 'Project whose npm packages are read (tanstack, npm:<name>)')
+    .option('--issue <id>', "Read the npm packages in the issue's workspace")
     .option('--yes', 'Trust the resolved commit without asking').action(skillsPackAddCommand);
   pack.command('update <id>').description('Move a pack to the commit its ref (or --ref) now resolves to')
     .option('--ref <ref>', 'Switch to a different tag or branch').option('--yes', 'Trust the new commit without asking')
+    .option('--project <key>', 'Project whose npm packages are read (npm package packs)')
+    .option('--issue <id>', "Read the npm packages in the issue's workspace")
     .action(skillsPackUpdateCommand);
   pack.command('browser <id> [state]').description("Turn a runtime pack's browser runtime on or off (gstack)")
     .option('--yes', 'Trust without asking').action(skillsPackBrowserCommand);
-  pack.command('list').description('List registered skill packs')
+  pack.command('key <id>').description("Save, replace or delete the API key a pack's server needs (hidden prompt)")
+    .action(async (id: string) => (await import('./skills-pack-key.js')).skillsPackKeyCommand(id));
+  pack.command('list [query]').description('List registered skill packs, or search all packs by name, maker, alias or skill')
     .option('--json', 'Output as JSON').option('--offline', 'Skip the update check (no network)')
     .action(skillsPackListCommand);
   pack.command('remove <id>').description('Unregister a pack, clear its global toggles, and delete its cache')
@@ -866,7 +929,7 @@ export function registerSkillsCommands(program: Command): void {
   pack.command('gc').description('Remove unused skill pack mounts, dangling launch links, stale renders and orphaned pack state')
     .option('--max-age-days <n>', 'Keep unused mounts younger than this', '7').action(skillsPackGcCommand);
 
-  const sageox = pack.command('sageox').description('SageOx pack state and per-project upload opt-in (PAN-2444)');
+  const sageox = pack.command('sageox').description('SageOx pack state and per-project upload opt-in');
   sageox.command('status').description('Show, per project, the sageox pack state, the upload state and the link state')
     .option('--project <key>', 'Only this project').option('--json', 'Output as JSON')
     .action(skillsPackSageoxStatusCommand);

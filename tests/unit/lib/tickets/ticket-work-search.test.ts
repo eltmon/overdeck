@@ -1,7 +1,9 @@
+import { seedSharedPrefix } from '../../../helpers/shared-prefix.js';
 import { describe, expect, it, vi } from 'vitest';
 import {
   findTicketWork,
   findTicketWorkForKeys,
+  epicProjectFor,
   ticketHomeFor,
   type TicketCandidatePr,
   type TicketKeysSourceWork,
@@ -249,34 +251,33 @@ describe('findTicketWork', () => {
     await resultPromise;
   });
 
-  it('home is the owning project; a missing or shared prefix is an error', async () => {
-    expect(ticketHomeFor('ABC', [{ key: 'widgets', config: { issue_prefix: 'ABC' } }])).toEqual({
-      projectKey: 'widgets',
-    });
+  it('home is the owning project, and a missing prefix is an error', async () => {
+    const owner = [{ key: 'widgets', config: { path: '/code/widgets', issue_prefix: 'ABC' } }];
+    expect(ticketHomeFor('ABC-123', owner)).toEqual({ projectKey: 'widgets' });
+    expect(epicProjectFor('ABC', owner)).toEqual({ projectKey: 'widgets' });
 
-    expect(ticketHomeFor('ABC', [])).toEqual({ error: 'No registered project owns the prefix ABC' });
+    const none = { error: 'No registered project owns the prefix ABC' };
+    expect(ticketHomeFor('ABC-123', [])).toEqual(none);
+    expect(epicProjectFor('ABC', [])).toEqual(none);
+    expect((await findTicketWork('ABC-123', { sources: async () => [], projects: async () => [] })).home).toEqual(none);
+  });
 
-    expect(
-      ticketHomeFor('ABC', [
-        { key: 'widgets', config: { issue_prefix: 'ABC' } },
-        { key: 'gadgets', config: { issue_prefixes: ['ABC'] } },
-      ]),
-    ).toEqual({ error: 'The prefix ABC is claimed by widgets, gadgets' });
-
-    const result = await findTicketWork('ABC-123', {
-      sources: async () => [],
-      projects: async () => [],
-    });
-    expect(result.home).toEqual({ error: 'No registered project owns the prefix ABC' });
-
-    const sharedResult = await findTicketWork('ABC-123', {
-      sources: async () => [],
-      projects: async () => [
-        { key: 'widgets', config: { issue_prefix: 'ABC' } },
-        { key: 'gadgets', config: { issue_prefixes: ['ABC'] } },
-      ],
-    });
-    expect(sharedResult.home).toEqual({ error: 'The prefix ABC is claimed by widgets, gadgets' });
+  it('takes the home of a ticket when projects share the prefix, and the project with its tracker for an epic (PAN-7807)', async () => {
+    const projects = [
+      { key: 'widgets', config: { path: '/code/widgets', issue_prefix: 'ABC' } },
+      { key: 'gadgets', config: { path: '/code/gadgets', issue_prefixes: ['ABC'], tracker: 'jira' as const } },
+    ];
+    const cleanup = seedSharedPrefix({}, { 'ABC-123': 'gadgets' });
+    try {
+      const homeOf = async (key: string) => (await findTicketWork(key, { sources: async () => [], projects: async () => projects })).home;
+      expect(await homeOf('ABC-123')).toEqual({ projectKey: 'gadgets' });
+      expect(await homeOf('ABC-124')).toEqual({
+        error: 'ABC-124 has no home project. The prefix ABC is shared by widgets and gadgets. Choose one with "pan project home ABC-124=<project>", or on the order book\'s page.',
+      });
+      expect(epicProjectFor('ABC', projects)).toEqual({ projectKey: 'gadgets' });
+    } finally {
+      cleanup();
+    }
   });
 
   it('drops body and commit messages from the result', async () => {

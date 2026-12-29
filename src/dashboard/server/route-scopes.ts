@@ -47,6 +47,9 @@ export const ROUTE_SCOPES: ReadonlyArray<RouteScope> = [
   // PAN-6944: the issue's registered member projects (public data), and the attach door; the route refuses agent tokens on POST.
   { method: 'GET', path: '/api/issues/:id/members', scope: 'read:state' },
   { method: 'POST', path: '/api/issues/:id/members', scope: 'operate' },
+  // PAN-7807: the home projects of tickets of a shared prefix; the route refuses isolated agent tokens.
+  { method: 'GET', path: '/api/issue-homes', scope: 'read:state' },
+  { method: 'POST', path: '/api/issue-homes', scope: 'operate' },
   // PAN-6984: a ticket key's PRs and branches across registered projects (read-only forge search).
   { method: 'GET', path: '/api/tickets/:key/work', scope: 'read:state' },
   // PAN-7138: the epics the operator keeps; the route refuses isolated agent tokens.
@@ -458,6 +461,12 @@ export const ROUTE_SCOPES: ReadonlyArray<RouteScope> = [
   // PAN-5188: file explorer download and upload (parent PRD PAN-5183 D-8: explicit admin).
   { method: 'GET', path: '/api/explorer/download', scope: 'admin' },
   { method: 'POST', path: '/api/explorer/upload', scope: 'admin' },
+  // PAN-7858: files outside of the home folder; the handlers let only a person change a permission.
+  { method: 'GET', path: '/api/explorer/outside', scope: 'admin' },
+  { method: 'POST', path: '/api/explorer/outside/open', scope: 'admin' },
+  { method: 'GET', path: '/api/explorer/outside/folders', scope: 'admin' },
+  { method: 'POST', path: '/api/explorer/outside/folders', scope: 'admin' },
+  { method: 'DELETE', path: '/api/explorer/outside/folders', scope: 'admin' },
   // PAN-5349: pan open resolves a path and publishes an open-path UI command.
   { method: 'POST', path: '/api/ui/open', scope: 'operate' },
   // PAN-5191: explorer edit workspaces (parent PRD PAN-5183 D-8: explicit admin).

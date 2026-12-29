@@ -31,6 +31,8 @@ export interface HomeMessageBoxProps {
   projectKey?: string
   /** The project's issue prefixes and tree features, as Start an issue searches them. */
   prefixes: readonly string[]
+  /** Whether a ticket's home is another project that shares the prefix (PAN-7807). */
+  isElsewhere?: (issueId: string) => boolean
   features: readonly ProjectFeature[]
   /** A conversation is being created. */
   busy: boolean
@@ -81,7 +83,7 @@ function Marked({ text, needle }: { text: string; needle: string }) {
  * One list shows at a time: the issues give way to a menu and to a command.
  */
 export function HomeMessageBox({
-  draftKey, creationProjectKey, projectLabel, projectKey, prefixes, features, busy, error, onSend, onCollapse, onFinish,
+  draftKey, creationProjectKey, projectLabel, projectKey, prefixes, isElsewhere, features, busy, error, onSend, onCollapse, onFinish,
 }: HomeMessageBoxProps) {
   const { model, harness } = useNewConversationDefaults()
   const composer = useFirstMessageComposer({
@@ -108,7 +110,7 @@ export function HomeMessageBox({
   const oneLine = text.trim()
   const searchable = projectKey !== undefined && !busy && !body.waiting && !menuOpen && !oneLine.startsWith('/')
     && oneLine.length >= 2 && oneLine.length <= PROJECT_ISSUE_TITLE_MAX_CHARS && !oneLine.includes('\n')
-  const { options, hidden } = useProjectIssueOptions({ query: searchable ? oneLine : '', prefixes, features })
+  const { options, hidden } = useProjectIssueOptions({ query: searchable ? oneLine : '', prefixes, features, isElsewhere })
   const rows: Row[] = searchable
     ? [
         { kind: 'conversation' },

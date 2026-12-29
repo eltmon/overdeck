@@ -19,9 +19,17 @@ describe('the sign-in tools', () => {
     const pending = { requestId: 'r1', status: 'pending', message: 'm', next: { tool: 'sign_in_wait', arguments: { requestId: 'r1' } } };
     const api = fakeApi({ 'POST /api/browser/agent/sign-in': { status: 201, json: pending } });
     const client = await connectClient(api, ['read:state', 'tell'], true);
-    const args = { tabId: 't1', site: 'Atlassian', reason: 'Create a token', doneUrl: 'https://acme.atlassian.net' };
-    expect(resultJson(await callTool(client, 'request_sign_in', args))).toEqual(pending);
-    expect(api.calls).toEqual([{ method: 'POST', path: '/api/browser/agent/sign-in', body: args }]);
+    const own = { site: 'Atlassian', reason: 'Create a token', url: 'https://id.atlassian.com' };
+    const overdeck = { browser: 'overdeck', why: 'It stays open for hours', tabId: 't1', site: 'Atlassian', reason: 'Create a token', doneUrl: 'https://acme.atlassian.net' };
+    for (const args of [own, overdeck]) expect(resultJson(await callTool(client, 'request_sign_in', args))).toEqual(pending);
+    expect(api.calls).toEqual([own, overdeck].map((body) => ({ method: 'POST', path: '/api/browser/agent/sign-in', body })));
+  });
+
+  it('request_sign_in asks for the public address first, and names the helper in Chrome (PAN-7838)', async () => {
+    const tool = SIGN_IN_TOOLS[0]!;
+    expect(tool.description).toContain('public address of the page as url');
+    expect(tool.description).toContain('delegate_task with chrome: true');
+    expect(Object.keys(tool.inputSchema.properties ?? {})).toEqual(expect.arrayContaining(['url', 'browser', 'why']));
   });
 
   it('sign_in_wait waits 50 s, encodes the id and shows a refusal as an error', async () => {

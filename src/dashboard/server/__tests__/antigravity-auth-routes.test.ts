@@ -1,5 +1,5 @@
 /**
- * PAN-6434 WI-11 (D12): the Settings → Google Antigravity routes — status, sign-in terminal,
+ * PAN-6434 WI-11 (D12): the Settings → Providers → Google Antigravity routes — status, sign-in terminal,
  * sign-out and mode — with agy, the terminal and the config writer faked.
  */
 import { Effect } from 'effect';

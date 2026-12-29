@@ -3,6 +3,7 @@
  * agents on a Deft issue, now through assertSpawnAdmitted.
  */
 import { describe, expect, it, vi } from 'vitest';
+import { usersHomeInUse } from '../../../helpers/users-home.js';
 
 const deft = vi.hoisted(() => ({ isDeft: vi.fn(async () => true) }));
 vi.mock('../../../../src/lib/deft/issue-pipeline.js', () => ({ isDeftPipelineIssue: deft.isDeft }));
@@ -19,4 +20,15 @@ describe('assertSpawnAdmitted', () => {
   it('admits a work agent on a Deft issue', async () => {
     await expect(assertSpawnAdmitted('PAN-1', 'work')).resolves.toBeUndefined();
   });
+});
+
+it('refuses a start for an issue of another dashboard, before anything else is asked (PAN-7850)', async () => {
+  deft.isDeft.mockClear();
+  const restore = usersHomeInUse();
+  try {
+    await expect(assertSpawnAdmitted('PAN-1', 'work')).rejects.toThrow('only looks at PAN-1');
+    expect(deft.isDeft).not.toHaveBeenCalled();
+  } finally {
+    restore();
+  }
 });

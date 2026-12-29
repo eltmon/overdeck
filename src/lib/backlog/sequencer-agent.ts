@@ -19,6 +19,7 @@ import {
   roleRunTurnFinished,
   waitForPaneGone,
 } from '../agents/warm-idle-reap.js';
+import { pathResponsibility } from '../projects/responsible.js';
 import { closeAgentPane } from '../terminal-backends/launch.js';
 import {
   getProjectSync,
@@ -273,6 +274,8 @@ export async function spawnSequencerAgent(
   // the registry entry that contains the root; there is no default key (NFR-1).
   const projectRoot = opts.projectRoot ?? (opts.projectKey ? registeredProjectRoot(opts.projectKey) : process.cwd());
   const projectKey = opts.projectKey ?? await sequencerProjectKeyForRoot(projectRoot);
+  const here = pathResponsibility(projectRoot);
+  if (!here.ours) throw new Error(here.reason);
   const agentId = sequencerAgentIdFor(projectKey);
   const assertUnpaused = () => {
     if (getAgentState(agentId)?.paused) {

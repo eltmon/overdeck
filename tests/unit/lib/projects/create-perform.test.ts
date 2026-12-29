@@ -78,6 +78,7 @@ import {
   performProjectCreate,
   finishProjectSetup,
 } from '../../../../src/lib/projects/create-perform.js';
+import { readStoredHome } from '../../../../src/lib/issue-home-record.js';
 import {
   PROJECTS_CONFIG_FILE,
   invalidateProjectsConfigCache,
@@ -666,5 +667,54 @@ describe('performProjectCreate — linked worktree root (PAN-6652)', () => {
     const result = await performProjectCreate(intent);
 
     expect(result.mainWorkspaceId).toBe('ws-main');
+  });
+});
+
+describe('performProjectCreate: a Jira prefix of another project (PAN-7807)', () => {
+  /** `alpha` has the Jira prefix; the clone of `widget`, which joins it, has started. */
+  async function startJoin(folder: string) {
+    const alpha = join(TEST_HOME, 'alpha');
+    mkdirSync(join(alpha, 'workspaces', 'feature-acme-3'), { recursive: true });
+    writeFileSync(PROJECTS_CONFIG_FILE, `projects:\n  alpha:\n    name: alpha\n    path: ${alpha}\n    issue_prefix: ACME\n    tracker: jira\n    status_owner: tracker\n    jira:\n      site: https://acme.atlassian.net\n`);
+    invalidateProjectsConfigCache();
+    const parent = join(TEST_HOME, folder);
+    mkdirSync(parent, { recursive: true });
+    execFileMock.mockImplementation((_cmd: string, args: string[], _opts: unknown, cb: Function) => {
+      if (args[0] === 'ls-remote') cb(null, { stdout: 'ref: refs/heads/main\tHEAD\n', stderr: '' });
+      else cb(new Error('no git in this test'));
+    });
+    const intent = await resolveProjectCreateIntent({ mode: 'clone', url: 'acme/widget', parentDir: parent, homeBoundary: false, homeDir: TEST_HOME, tracker: 'jira', issuePrefix: 'ACME' });
+    const child = new FakeChild();
+    const cloneStarted = new Promise<void>((started) => {
+      spawnMock.mockImplementation(() => { started(); return child; });
+    });
+
+    const running = performProjectCreate(intent);
+    await cloneStarted;
+    return { child, running };
+  }
+
+  it('joins the prefix with the facts of the project that has it, and keeps the homes of its tickets', async () => {
+    const { child, running } = await startJoin('p-share');
+    child.emit('close', 0);
+    await running;
+
+    expect(getProjectSync('widget')).toMatchObject({
+      github_repo: 'acme/widget', issue_prefix: 'ACME', tracker: 'jira', status_owner: 'tracker', jira: { site: 'https://acme.atlassian.net' },
+    });
+    expect(readStoredHome('ACME-3')).toEqual({ kind: 'home', home: 'alpha' });
+  });
+
+  it('names the command that joins the prefix when that step fails, because finish-setup does not do it', async () => {
+    const { child, running } = await startJoin('p-share-fails');
+    // The project that has the prefix leaves the registry while the clone runs.
+    writeFileSync(PROJECTS_CONFIG_FILE, 'projects: {}\n');
+    invalidateProjectsConfigCache();
+    child.emit('close', 0);
+
+    const { failure } = (await running.catch((error) => error)) as ProjectCreateFailureError;
+    expect(failure).toMatchObject({ code: 'setup-incomplete', recovery: { action: 'finish-setup', key: 'widget' } });
+    expect(failure.detail).toContain('No other project has the issue prefix ACME');
+    expect(failure.detail).toContain('pan project share-prefix widget ACME --switch-tracker');
   });
 });

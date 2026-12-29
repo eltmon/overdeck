@@ -28,7 +28,7 @@ import { emitActivityEntry } from '../activity-logger.js';
 import { getIssuePause } from '../agents/agent-state.js';
 import { getAgentState } from '../agents/agent-state-read.js';
 import { liveAgentInventory } from '../terminal-backends/inventory.js';
-import { listWorkspaces } from '../workspaces/resolver.js';
+import { listOurWorkspaces } from '../workspaces/ours.js';
 import { withExternalReviewCheckouts } from '../workspace-manager/issue-members.js';
 import type { DeaconTickContext } from './deacon-tick-context.js';
 import { currentEarlyReview, reviewStepBehindPass } from './early-review.js';
@@ -125,9 +125,9 @@ export async function recoverUndispatchedReviews(now = Date.now(), tick?: Deacon
   if (inventory === null) return actions;
   const livePaneIds = inventory.panes.map((pane) => pane.agentId);
 
-  let workspaces: ReturnType<typeof listWorkspaces>;
+  let workspaces: ReturnType<typeof listOurWorkspaces>;
   try {
-    workspaces = tick?.getWorkspaces() ?? listWorkspaces();
+    workspaces = tick?.getWorkspaces() ?? listOurWorkspaces();
   } catch (err) {
     console.error('[deacon-lite] Could not list workspaces for undispatched-review recovery:', err);
     return actions;

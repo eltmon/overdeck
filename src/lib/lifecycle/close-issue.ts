@@ -20,6 +20,7 @@ import { extractNumber, extractPrefix, normalizeIssueId } from '../issue-id.js';
 import { getAgentState, markAgentStoppedState, saveAgentState } from '../agents.js';
 import { resolveTrackerType } from '../tracker-utils.js';
 import { commentOnJiraIssue, linkJiraPullRequest, transitionJiraIssue } from '../tracker/jira-lifecycle.js';
+import { issueResponsibility } from '../projects/responsible.js';
 import { githubIssueWrite } from '../tracker/github-issue-write.js';
 import { TICKET_STATUS_KEPT, trackerOwnsStatus } from '../tracker/status-owner.js';
 import { printLines } from '../github-quota/gh-pick.js';
@@ -134,6 +135,10 @@ export function closeIssue(
   opts: CloseIssueOptions = {},
 ): Effect.Effect<StepResult[]> {
   return Effect.gen(function* () {
+    // PAN-7850: another dashboard on this machine closes this one. Its agent is not stopped here either.
+    const here = issueResponsibility(ctx.issueId);
+    if (!here.ours) return [stepFailed('close-issue:transition', here.reason)];
+
     // PAN-6979: a ticket gathered from existing PRs on Jira, Linear or Rally keeps
     // the status its own workflow gives it: no transition, no close comment, no PR
     // link and no labels. The work agent still stops. Checked before the milder
@@ -152,7 +157,7 @@ export function closeIssue(
     // PAN-7293: GitHub #n may be something else than this ticket.
     const write = ctx.github ? yield* Effect.promise(() => githubIssueWrite(ctx.issueId)) : null;
     if (write && !write.may) {
-      if (write.kind === 'unknown') return [stepFailed('close-issue:transition', write.reason)];
+      if (write.kind === 'unknown' || write.kind === 'elsewhere') return [stepFailed('close-issue:transition', write.reason)];
       yield* Effect.promise(() => markWorkAgentStoppedForIssue(ctx.issueId));
       return [stepSkipped('close-issue:transition', [write.reason])];
     }

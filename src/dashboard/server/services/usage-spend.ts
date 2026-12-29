@@ -41,7 +41,8 @@ import {
   listArchivedConversations,
   listConversations,
 } from '../../../lib/overdeck/conversations.js';
-import { listProjectsAsync } from '../../../lib/projects.js';
+import { getIssuePrefix, listProjectsAsync, resolveProjectFromIssueSync } from '../../../lib/projects.js';
+import { prefixSharers } from '../../../lib/projects-lookup-cache.js';
 import { conversationSessionsForProject } from './project-spend.js';
 import { getUsageLedger } from './shared-usage-ledger.js';
 import type { UsageLedger } from './usage-ledger.js';
@@ -51,10 +52,11 @@ const HEATMAP_DAYS = 42;
 /** Issue prefix and conversation session ⇒ project, from projects.yaml and the conversation list. */
 export async function buildProjectResolver(): Promise<ProjectResolver> {
   const projects = await listProjectsAsync();
+  const sharers = prefixSharers(Object.fromEntries(projects.map(({ key, config }) => [key, config])), getIssuePrefix);
   const prefixToProject = new Map<string, string>();
   for (const { key, config } of projects) {
     for (const prefix of [config.issue_prefix, ...(config.issue_prefixes ?? [])]) {
-      if (typeof prefix === 'string' && prefix && !prefixToProject.has(prefix.toUpperCase())) {
+      if (typeof prefix === 'string' && prefix && !sharers.has(prefix.toUpperCase()) && !prefixToProject.has(prefix.toUpperCase())) {
         prefixToProject.set(prefix.toUpperCase(), key);
       }
     }
@@ -66,7 +68,13 @@ export async function buildProjectResolver(): Promise<ProjectResolver> {
       if (!sessionToProject.has(session)) sessionToProject.set(session, key);
     }
   }
-  return { prefixToProject, sessionToProject };
+  const homes = new Map<string, string | null>();
+  const homeOf = (issueId: string) => {
+    if (!homes.has(issueId)) homes.set(issueId, resolveProjectFromIssueSync(issueId)?.projectKey ?? null);
+    return homes.get(issueId)!;
+  };
+  const shared = { projects: new Map([...sharers].map(([prefix, entries]) => [prefix, entries.map(({ key }) => key)])), homeOf };
+  return { prefixToProject, sessionToProject, shared };
 }
 
 /** One database lookup per distinct session per request. */

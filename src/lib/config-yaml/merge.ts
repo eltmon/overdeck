@@ -600,6 +600,10 @@ export function mergeConfigs(...configs: (YamlConfig | null)[]): { config: Norma
       if (config.api_keys.typesafe) {
         result.apiKeys.typesafe = resolveEnvVar(config.api_keys.typesafe);
       }
+      // Stitch is a skill pack's server, not a model provider (PAN-7837).
+      if (config.api_keys.stitch) {
+        result.apiKeys.stitch = resolveEnvVar(config.api_keys.stitch);
+      }
     }
 
     // An empty map (pan admin migrate-config wrote `overrides: {}` into every

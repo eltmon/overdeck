@@ -119,7 +119,12 @@ const EFFECT_FLAW_SELECTORS = [
   },
   { selector: "MemberExpression[object.name='Cookies'][property.name=/^(make|set)/]", message: EFFECT_COOKIE_MESSAGE },
   {
-    selector: 'ImportDeclaration[source.value=/^effect\\/unstable\\/http/] > ImportSpecifier[imported.name=/^(securitySetCookie|makeCookie|setAll|set$|setUnsafe|(set|expire|update|merge|replace)(All)?Cookie)/]',
+    selector: 'ImportDeclaration[source.value=/^effect\\/unstable\\/http/] > ImportSpecifier[imported.name=/^(securitySetCookie|makeCookie|(set|expire|update|merge|replace)(All)?Cookie)/]',
+    message: EFFECT_COOKIE_MESSAGE,
+  },
+  {
+    // Headers and UrlParams have a `set` and a `setAll` too.
+    selector: 'ImportDeclaration[source.value=/^effect\\/unstable\\/http\\/Cookies$/] > ImportSpecifier[imported.name=/^set(All)?(Unsafe)?$/]',
     message: EFFECT_COOKIE_MESSAGE,
   },
   { selector: "MemberExpression[object.name='HttpApiBuilder'][property.name='securitySetCookie']", message: EFFECT_COOKIE_MESSAGE },

@@ -109,6 +109,16 @@ describe('factory-limits-store', () => {
       .toMatchObject({ status: 'paused', reasons: ['spend-exhausted'], holds: [{ detail: { settled: 9, limit: 10 } }] });
   });
 
+  it('counts only the tickets that belong to the project when others share its prefix (PAN-7807)', () => {
+    const project: LaunchScope = {
+      kind: 'project', key: 'project:shop:2026-12-14', limits: { ok: true, limits: { max_usd: 10 } },
+      spend: { kind: 'prefix', prefix: 'ACME', counts: (issueId) => issueId === 'ACME-3' },
+    };
+    for (const [id, usd] of [['acme-3', 4], ['ACME-3', 5], ['ACME-6', 100], ['ACME-7', 100]] as const) cost(id, usd);
+    expect(reserveRun([runScope('ACME-4'), project], attempt('ACME-4'), 2, Date.now()))
+      .toMatchObject({ status: 'paused', reasons: ['spend-exhausted'], holds: [{ detail: { settled: 9, limit: 10 } }] });
+  });
+
   it('keeps another run\'s young attempt in flight even when its agent says stopped, and settles it after the grace', () => {
     const readAgentStatus = () => 'stopped';
     const limits = { max_usd: 10 };

@@ -8,6 +8,7 @@ import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { DerivedIssueState } from '@overdeck/contracts';
 
+import { seedSharedPrefix } from '../../../../../tests/helpers/shared-prefix.js';
 import { eventually } from '../../../../../tests/helpers/eventually.js';
 import type { RallyArtifactResolution, RallyPost } from '../../../../lib/tracker/rally-discussion.js';
 import { RallyPortError, type RallyPort } from '../factory-rally.js';
@@ -401,6 +402,22 @@ describe('startRallyDelegation tick (PAN-6509 WI-9)', () => {
     const lists = feed.calls.filter((entry) => entry.startsWith('listPosts'));
     expect(lists).toEqual([`listPosts ${NOW - 3_000_000 - 5 * 60_000}`, `listPosts ${NOW - 2_000_000 + RALLY_PAGE_SIZE - 1}`]);
     await expect(store.cursor()).resolves.toMatchObject({ at: NOW - 2_000_000 + RALLY_PAGE_SIZE + 49 });
+  });
+
+  it('answers a start for a work item without a home with the projects to choose from, and starts nothing (PAN-7807)', async () => {
+    const shared = { rally_project: '/project/67890', issue_prefixes: ['US'] };
+    const cleanup = seedSharedPrefix({ web: shared, api: shared });
+    try {
+      await store.setCursor({ workspaceId: WORKSPACE, floor: NOW - 3_600_000, at: NOW - 3_000_000 });
+      feed.posts = [command('900', US100_REF, NOW - 60_000)];
+      start({ handler: { pipelineReady: () => true, workAgentAction: async () => 'start', launch: async (args) => { launches.push([...args]); return { completion: Promise.resolve() }; }, issueUrl: (id) => `https://overdeck.example/issues/${id}` } });
+      await service.tick();
+    } finally {
+      cleanup();
+    }
+    expect(feed.replies).toEqual([{ artifactRef: US100_REF, html: expect.stringMatching(/did not start US100\. US100 has no home project\..* web and api\./) as string }]);
+    expect(launches).toEqual([]);
+    await expect(store.run('US100')).resolves.toBeNull();
   });
 
   it('posts the updates of the active runs of this workspace', async () => {

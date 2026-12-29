@@ -34,7 +34,6 @@ const lifecycleMocks = vi.hoisted(() => ({
 const projectMocks = vi.hoisted(() => ({
   resolveProjectFromIssueSync: vi.fn(),
   extractTeamPrefix: vi.fn(),
-  findProjectByTeam: vi.fn(),
 }));
 
 const trackerMocks = vi.hoisted(() => ({
@@ -175,7 +174,6 @@ vi.mock('../../../../lib/projects.js', async (importOriginal) => {
     ...actual,
     resolveProjectFromIssueSync: projectMocks.resolveProjectFromIssueSync,
     extractTeamPrefix: projectMocks.extractTeamPrefix,
-    findProjectByTeam: projectMocks.findProjectByTeam,
   };
 });
 
@@ -346,7 +344,6 @@ describe('operator.intervention dashboard routes', () => {
     lifecycleMocks.resetToTodo.mockReturnValue(Effect.succeed({ success: true, steps: [] }));
     projectMocks.extractTeamPrefix.mockReturnValue('PAN');
     projectMocks.resolveProjectFromIssueSync.mockReturnValue({ projectPath: '/tmp/project', projectName: 'overdeck' });
-    projectMocks.findProjectByTeam.mockReturnValue({ name: 'overdeck', workspace: {} });
     trackerMocks.resolveGitHubIssue.mockReturnValue({ isGitHub: false });
     trackerMocks.resolveTrackerType.mockReturnValue('github');
     issueServiceMock.getIssueSource.mockReturnValue('github');

@@ -1,0 +1,145 @@
+{
+  "version": "1",
+  "issueId": "PAN-7828",
+  "created": "2026-12-28T18:25:36Z",
+  "updated": "2026-12-28T18:44:46Z",
+  "gitState": {
+    "branch": "feature/pan-7828",
+    "sha": "278d9be",
+    "dirty": false
+  },
+  "resumePoint": null,
+  "sessionHistory": [],
+  "decisions": [
+    {
+      "id": "D1",
+      "summary": "Repair and making-up are two pull requests: the repair is urgent and small (Flywheel, 2026-12-28).",
+      "recordedAt": "2026-12-28T18:25:36Z"
+    },
+    {
+      "id": "D2",
+      "summary": "The cause is repaired in build:cli and not by leaving pretest out in release.yml: npm test in any checkout has the same effect on its dist.",
+      "recordedAt": "2026-12-28T18:25:36Z"
+    },
+    {
+      "id": "D3",
+      "summary": "The check on CI packs after pretest. A check after the build alone would have been green all the time.",
+      "recordedAt": "2026-12-28T18:25:36Z"
+    },
+    {
+      "id": "D4",
+      "summary": "postinstall copies the bundles only from an installed package: the dist of a checkout can be older than what pan sync wrote.",
+      "recordedAt": "2026-12-28T18:25:36Z"
+    },
+    {
+      "id": "D5",
+      "summary": "Wider than the plan (Flywheel, 2026-12-28): the recorder gives each request its own time. It wrote the time of the reading, so a session that ran on through the gap would have put days of cost on the day of the update.",
+      "recordedAt": "2026-12-28T18:44:46Z"
+    },
+    {
+      "id": "D6",
+      "summary": "A request without a time in the transcript (none in 526,810 measured ones) gets that of the line before it, else that of the start of the transcript, never the present time.",
+      "recordedAt": "2026-12-28T18:44:46Z"
+    },
+    {
+      "id": "D7",
+      "summary": "Nothing is counted twice when a transcript is read from its beginning: a reply without a request id (models of other providers) is known by its message id, and the row in the database comes before the line in the archive, as for subagents.",
+      "recordedAt": "2026-12-28T18:44:46Z"
+    }
+  ],
+  "hazards": [
+    {
+      "id": "H1",
+      "summary": "PAN-7824 writes dist/THIRD-PARTY-LICENSES.txt, which would vanish the same way.",
+      "mitigation": "PAN-7824 is merged after this and adds the file to KEPT and REQUIRED."
+    },
+    {
+      "id": "H2",
+      "summary": "PAN-7824 changes the same job of ci.yml and the same guard.",
+      "mitigation": "The one that is merged second (PAN-7824) brings both together: the tarball of the new step is used with Node 22.16.0 too."
+    }
+  ],
+  "items": {
+    "keep.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-28T18:27:22.112Z"
+    },
+    "keep.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-28T18:27:22.112Z"
+    },
+    "keep.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-28T18:27:22.112Z"
+    },
+    "keep": {
+      "status": "completed",
+      "doneAt": "2026-12-28T18:27:22.112Z"
+    },
+    "package.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-28T18:27:22.112Z"
+    },
+    "package.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-28T18:27:22.112Z"
+    },
+    "package.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-28T18:27:22.112Z"
+    },
+    "package.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-28T18:27:22.112Z"
+    },
+    "package.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-28T18:27:22.112Z"
+    },
+    "package": {
+      "status": "completed",
+      "doneAt": "2026-12-28T18:27:22.112Z"
+    },
+    "update.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-28T18:27:22.112Z"
+    },
+    "update.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-28T18:27:22.112Z"
+    },
+    "update.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-28T18:27:22.112Z"
+    },
+    "update": {
+      "status": "completed",
+      "doneAt": "2026-12-28T18:27:22.112Z"
+    },
+    "desktop.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-28T18:27:22.112Z"
+    },
+    "desktop.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-28T18:27:22.112Z"
+    },
+    "desktop": {
+      "status": "completed",
+      "doneAt": "2026-12-28T18:27:22.112Z"
+    },
+    "docs.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-28T18:27:22.112Z"
+    },
+    "docs.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-28T18:27:22.112Z"
+    },
+    "docs": {
+      "status": "completed",
+      "doneAt": "2026-12-28T18:27:22.112Z"
+    }
+  },
+  "feedback": []
+}

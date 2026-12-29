@@ -93,6 +93,7 @@ const notes: Record<JiraNote, string> = {
   usage: 'comment `/overdeck start`, `/overdeck stop`, or `/overdeck` and a message for the agent.',
   no_run: 'nothing started from Jira is running for {issue}. Comment `/overdeck start` to start it, or to join the agent that already runs.',
   prefix_conflict: 'another Overdeck project owns the issue key {issue}, so nothing ran.',
+  no_home: '{issue} has no home project in Overdeck yet, so nothing ran. Choose one in Overdeck, then try again.',
 };
 
 const states: Partial<Record<DerivedIssueState['state'], string>> = {

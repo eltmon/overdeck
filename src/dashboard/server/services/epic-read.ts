@@ -53,7 +53,7 @@ import { searchGitHubRepositories } from '../../../lib/tickets/ticket-github-sou
 import { readHeldRemoteBranches } from '../../../lib/tickets/ticket-remote-branches.js';
 import { parseTicketKey } from '../../../lib/tickets/ticket-key.js';
 import {
-  findTicketWorkForKeys, ticketHomeFor,
+  epicProjectFor, findTicketWorkForKeys, ticketHomeFor,
   type TicketKeysSourceWork, type TicketKeysWorkDeps, type TicketPrMatch, type TicketWorkSource,
 } from '../../../lib/tickets/ticket-work-search.js';
 import { parseGitHubRepos } from '../../../lib/tracker-utils.js';
@@ -364,7 +364,7 @@ export function createEpicReader(overrides: Partial<EpicReadDeps> = {}) {
       const key = keyOf(issue.ref);
       if (key === epic.key || children.has(key)) continue;
       const parsed = parseEpicKey(key);
-      const home = parsed ? ticketHomeFor(parsed.prefix, projects) : null;
+      const home = parsed ? ticketHomeFor(parsed.key, projects) : null;
       children.set(key, { key, issue, projectKey: home && 'projectKey' in home ? home.projectKey : null });
     }
     return [...children.values()];
@@ -733,7 +733,7 @@ export function createEpicReader(overrides: Partial<EpicReadDeps> = {}) {
     const epic = parseEpicKey(text);
     if (!epic) return { ok: false, status: 400, body: { error: 'Invalid ticket key' } };
     const projects = await deps.listProjects();
-    const home = ticketHomeFor(epic.prefix, projects);
+    const home = epicProjectFor(epic.prefix, projects);
     if ('error' in home) return { ok: false, status: 404, body: { error: home.error } };
     const project = projects.find((candidate) => candidate.key === home.projectKey)!;
 

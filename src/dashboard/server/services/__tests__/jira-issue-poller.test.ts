@@ -18,6 +18,7 @@ vi.mock('../../../../lib/tracker/factory.js', () => ({
 import { withDeliberateLane } from '../../../../lib/network/network-call.js';
 import { NOTHING_RESTS, setResting } from '../../../../lib/projects/resting.js';
 import { fetchJiraDashboardIssues } from '../jira-issue-poller.js';
+import { seedSharedPrefix } from '../../../../../tests/helpers/shared-prefix.js';
 
 // Built at runtime so push protection never sees a token-shaped literal (NFR-3).
 const fakeToken = ['fake', 'jira', 'token'].join('-');
@@ -118,5 +119,40 @@ describe('fetchJiraDashboardIssues', () => {
 
     await expect(fetchJiraDashboardIssues()).resolves.toMatchObject({ rows: [], failures: [expect.any(Error)] });
     expect(warn).toHaveBeenCalledWith('[jira-poll] nokey: Project nokey has no issue_prefix');
+  });
+
+  describe('projects that share a prefix (PAN-7807)', () => {
+    const keys = ['monolith', 'shared-lib', 'analytics', 'assistant'];
+    const config = { tracker: 'jira' as const, issue_prefix: 'ACME' };
+    let cleanup: () => void;
+    beforeEach(() => {
+      cleanup = seedSharedPrefix(Object.fromEntries(keys.map((key) => [key, config])), { 'ACME-3': 'monolith', 'ACME-6': 'shared-lib' });
+      mockFindJiraProjectsAsync.mockResolvedValue(keys.map((key) => ({ key, config: { name: key, path: `/nowhere/${key}`, ...config } })));
+    });
+    afterEach(() => cleanup());
+    const projects = (rows: Array<Record<string, unknown>>) => rows.map((row) => [row.identifier, (row.project as { id: string }).id, (row.project as { name: string }).name]);
+
+    it('asks once, and each ticket has one row under its home', async () => {
+      mockCreateJiraTrackerForProject.mockReturnValue(stubTracker(['ACME-3', 'ACME-6', 'ACME-7'].map((key) => rawIssue(key, 'In Progress'))));
+      const { rows, leftOut } = await fetchJiraDashboardIssues();
+      expect(mockCreateJiraTrackerForProject).toHaveBeenCalledTimes(1);
+      expect(projects(rows)).toEqual([['ACME-3', 'jira-monolith', 'monolith'], ['ACME-6', 'jira-shared-lib', 'shared-lib'], ['ACME-7', 'jira-ACME', 'ACME']]);
+      expect(leftOut).toEqual([]);
+
+      mockCreateJiraTrackerForProject.mockImplementation(() => { throw new Error('down'); });
+      const kept = await fetchJiraDashboardIssues(rows);
+      expect(projects(kept.rows)).toEqual(projects(rows));
+      expect(kept.failures).toHaveLength(1);
+    });
+
+    it('asks through the first project that does not rest, and leaves them out when all rest', async () => {
+      mockCreateJiraTrackerForProject.mockReturnValue(stubTracker([rawIssue('ACME-3', 'In Progress')]));
+      setResting({ projects: ['monolith'], repositories: [], linear: false }, 60_000);
+      expect((await fetchJiraDashboardIssues()).leftOut).toEqual([]);
+      expect(mockCreateJiraTrackerForProject.mock.calls[0]![0]).toBe('shared-lib');
+      setResting({ projects: keys, repositories: [], linear: false }, 60_000);
+      expect((await fetchJiraDashboardIssues()).leftOut).toEqual(keys);
+      expect(mockCreateJiraTrackerForProject).toHaveBeenCalledTimes(1);
+    });
   });
 });

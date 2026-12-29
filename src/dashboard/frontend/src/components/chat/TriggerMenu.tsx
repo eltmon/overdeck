@@ -2,7 +2,8 @@
  * The composer's shared trigger menu (PAN-5662): one presentational listbox
  * and one keyboard handler serve the `/` commands, `@` files and `$` skills
  * menus. Callers pass rows that are already filtered and ordered; the menu
- * groups them by category, highlights the filter, closes on a click outside,
+ * puts a heading over each run of one category (PAN-7868: a category can come
+ * back later in the list), highlights the filter, closes on a click outside,
  * and keeps the selected row in view. It renders into `document.body` (PAN-7493):
  * a size container around the composer would become the containing block of its
  * fixed position, and inside a form a row click would submit it.
@@ -10,14 +11,13 @@
 import { useEffect, useLayoutEffect, useRef, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import styles from '../CommandDeck/styles/command-deck.module.css';
+import { anySpelling } from './slashCommandFilter';
 import type { SlashCommand } from './slashCommandTypes';
 
 export function renderHighlightedText(text: string, filter: string, className: string) {
   if (!filter) return text;
 
-  const normalizedText = text.toLowerCase();
-  const normalizedFilter = filter.toLowerCase();
-  const matchIndex = normalizedText.indexOf(normalizedFilter);
+  const matchIndex = anySpelling(text).indexOf(anySpelling(filter));
 
   if (matchIndex < 0) return text;
 
@@ -63,7 +63,7 @@ function menuPosition(anchorRect: DOMRect | null): MenuPosition {
 }
 
 export interface TriggerMenuProps {
-  /** Rows, already filtered and in display order (category-contiguous). */
+  /** Rows, already filtered and in display order. */
   items: SlashCommand[];
   /** The typed filter, used only for highlighting. */
   filter: string;
@@ -107,16 +107,16 @@ export function TriggerMenu({ items, filter, selectedIndex, onSelect, onClose, a
   if (items.length === 0 && !hint) return null;
 
   const position = menuPosition(anchorRect);
+  const greyedRows = items.filter((item) => item.disabledReason).length;
 
-  // Group rows by category
-  const groupedItems = items.reduce((acc, item) => {
+  // One group per run of a category, so the rows on screen keep the order of `items`.
+  const runs: { category: string; start: number; items: SlashCommand[] }[] = [];
+  items.forEach((item, index) => {
     const category = item.category || 'Commands';
-    if (!acc[category]) acc[category] = [];
-    acc[category].push(item);
-    return acc;
-  }, {} as Record<string, SlashCommand[]>);
-
-  const categories = Object.keys(groupedItems);
+    const last = runs.at(-1);
+    if (last?.category === category) last.items.push(item);
+    else runs.push({ category, start: index, items: [item] });
+  });
 
   return createPortal(
     <div
@@ -128,23 +128,34 @@ export function TriggerMenu({ items, filter, selectedIndex, onSelect, onClose, a
     >
       {header}
       {items.length === 0 && <div className={styles.slashMenuHint}>{hint}</div>}
-      {categories.map((category) => (
-        <div key={category}>
+      {/* PAN-7868: the greyed rows can be far below the rows that can be picked. */}
+      {greyedRows > 0 && greyedRows < items.length && (
+        <div className={styles.slashMenuHint}>
+          {greyedRows === 1
+            ? "1 matching skill can't run here. It is at the end of the list."
+            : `${greyedRows} matching skills can't run here. They are at the end of the list.`}
+        </div>
+      )}
+      {runs.map((run, runNumber) => (
+        <div key={`${runNumber}-${run.category}`}>
           <div className="text-xs font-semibold uppercase tracking-wider text-gray-500 px-3 py-1.5">
-            {category}
+            {run.category}
           </div>
-          {groupedItems[category].map((item) => {
-            const globalIndex = items.findIndex(c => c.id === item.id);
-            const labelMatches = filter ? item.label.toLowerCase().includes(filter.toLowerCase()) : false;
+          {run.items.map((item, indexInRun) => {
+            const globalIndex = run.start + indexInRun;
+            const selected = globalIndex === selectedIndex && !item.disabledReason;
+            const labelMatches = filter ? anySpelling(item.label).includes(anySpelling(filter)) : false;
             return (
               <button
                 key={item.id}
-                className={`${styles.slashMenuItem} ${globalIndex === selectedIndex ? styles.slashMenuItemSelected : ''}`}
+                className={`${styles.slashMenuItem} ${selected ? styles.slashMenuItemSelected : ''} ${item.disabledReason ? styles.slashMenuItemDisabled : ''}`}
                 // Keep focus and the caret in the editor: the @ and $ menus splice at the live selection.
                 onMouseDown={(e) => e.preventDefault()}
-                onClick={() => onSelect(item)}
+                // Not the `disabled` attribute: a click on such a button takes the focus from the editor.
+                onClick={() => { if (!item.disabledReason) onSelect(item); }}
                 role="option"
-                aria-selected={globalIndex === selectedIndex}
+                aria-selected={selected}
+                aria-disabled={item.disabledReason ? true : undefined}
               >
                 {item.tag ? (
                   // PAN-6034: a tag ("yours") sits at the end of the name's line.
@@ -162,9 +173,9 @@ export function TriggerMenu({ items, filter, selectedIndex, onSelect, onClose, a
                   </span>
                 )}
                 <span className={styles.slashMenuDescription}>
-                  {labelMatches
+                  {item.disabledReason ? item.disabledReason : labelMatches
                     ? item.description
-                    : renderHighlightedText(item.description, filter, styles.slashMenuMatch)}
+                    : renderHighlightedText(item.description, filter.trim(), styles.slashMenuMatch)}
                 </span>
               </button>
             );

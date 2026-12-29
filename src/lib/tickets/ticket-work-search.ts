@@ -1,5 +1,8 @@
 import { withConcurrencyLimit } from '../concurrency.js';
 import { parseTicketKey, textNamesTicket, ticketKeyPattern } from './ticket-key.js';
+import { extractPrefix } from '../issue-id.js';
+import { homeAmongSharers, missingHomeText } from '../issue-home-record.js';
+import { prefixFacts } from '../project-tracker-type.js';
 import type { ProjectConfig } from '../projects.js';
 
 export type TicketMatchField = 'branch' | 'title' | 'body' | 'commit';
@@ -90,7 +93,7 @@ export interface TicketWorkResult {
 
 export interface TicketWorkDeps {
   sources: () => Promise<TicketWorkSource[]>;
-  projects: () => Promise<Array<{ key: string; config: Pick<ProjectConfig, 'issue_prefix' | 'issue_prefixes'> }>>;
+  projects: () => Promise<Array<{ key: string; config: PrefixOwner }>>;
   /** Defaults: 4 and 20_000. Tests may lower them. */
   concurrency?: number;
   sourceBudgetMs?: number;
@@ -149,20 +152,26 @@ function errorMessageFor(err: unknown): string {
   return firstLine.slice(0, 200);
 }
 
-export function ticketHomeFor(
-  prefix: string,
-  projects: Array<{ key: string; config: Pick<ProjectConfig, 'issue_prefix' | 'issue_prefixes'> }>,
-): TicketHome {
-  const claimants: string[] = [];
-  for (const { key, config } of projects) {
-    const single = config.issue_prefix?.toUpperCase();
-    const multi = config.issue_prefixes?.some((p) => p.toUpperCase() === prefix) ?? false;
-    const derived = !single && !config.issue_prefixes && key.toUpperCase().replace(/-/g, '') === prefix;
-    if (single === prefix || multi || derived) claimants.push(key);
-  }
-  if (claimants.length === 1) return { projectKey: claimants[0]! };
-  if (claimants.length === 0) return { error: `No registered project owns the prefix ${prefix}` };
-  return { error: `The prefix ${prefix} is claimed by ${claimants.join(', ')}` };
+type PrefixOwner = Pick<ProjectConfig, 'path' | 'issue_prefix' | 'issue_prefixes'> & Partial<ProjectConfig>;
+
+const factsOf = (prefix: string, projects: Array<{ key: string; config: PrefixOwner }>) =>
+  prefixFacts(Object.fromEntries(projects.map(({ key, config }) => [key, config as ProjectConfig])), prefix);
+
+const unowned = (prefix: string): TicketHome => ({ error: `No registered project owns the prefix ${prefix}` });
+
+/** The project a ticket runs in. When several share its prefix that is its home (PAN-7807), or the refusal text without one. */
+export function ticketHomeFor(issueId: string, projects: Array<{ key: string; config: PrefixOwner }>): TicketHome {
+  const prefix = parseTicketKey(issueId)?.prefix ?? extractPrefix(issueId) ?? issueId;
+  const facts = factsOf(prefix, projects);
+  if (!facts) return unowned(prefix);
+  const home = facts.claimants.length > 1 ? homeAmongSharers(issueId, facts.claimants) : facts;
+  return home ? { projectKey: home.key } : { error: missingHomeText(issueId, prefix, facts.claimants.map(({ key }) => key)) };
+}
+
+/** The project whose tracker has an epic of the prefix. An epic runs nowhere, so it needs no home (PAN-7807). */
+export function epicProjectFor(prefix: string, projects: Array<{ key: string; config: PrefixOwner }>): TicketHome {
+  const facts = factsOf(prefix, projects);
+  return facts ? { projectKey: facts.key } : unowned(prefix);
 }
 
 /** Where a PR names the key; empty when it does not. */
@@ -274,7 +283,7 @@ export async function findTicketWork(key: string, deps: TicketWorkDeps): Promise
   const budget = deps.sourceBudgetMs ?? DEFAULT_SOURCE_BUDGET_MS;
 
   const [sources, projects] = await Promise.all([deps.sources(), deps.projects()]);
-  const home = ticketHomeFor(parsed.prefix, projects);
+  const home = ticketHomeFor(parsed.key, projects);
 
   const tasks = sources.map((source) => async (): Promise<TicketSourceWork> => {
     const outcome = await withinBudget(budget, now, (remaining) => searchSource(source, parsed.key, remaining));

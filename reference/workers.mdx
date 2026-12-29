@@ -43,7 +43,7 @@ conversations and not workers.
 pan worker run --issue <id> (--prompt <text> | --brief <file>)
                [--model <m>] [--harness <h>] [--effort <level>] [--read-only] [--cwd <path>]
                [--parent <id>] [--name <label>]
-               [--detach] [--timeout <seconds>] [--stop-after-report]
+               [--detach] [--timeout <seconds>] [--stop-after-report] [--chrome]
                [--machine <label|environment-id|auto>] [--needs <tag,…>] [--push-first | --ignore-unpushed]
 pan worker wait <worker-id> [--after <seq>] [--timeout <seconds>]
 pan worker report <worker-id> (--file <path> | --stdin) [--status done|blocked|failed]
@@ -93,6 +93,46 @@ before creating a worker or worktree. It prints this reason.
 
 Pass a compatible model with `--model`. Overdeck also rejects an explicit
 model if the harness cannot serve its provider.
+
+## A helper in your own Chrome
+
+`--chrome` (`chrome: true` on `delegate_task`) starts a **Chrome helper**: a
+worker that acts in your own Chrome, where you are signed in. An agent uses one
+to go on in a site after your sign-in, without a second sign-in in Overdeck's
+browser.
+
+```bash
+pan worker run --issue PAN-123 --chrome --prompt "On https://api.slack.com/apps, open the app Deck and report its app id."
+```
+
+It needs Claude Code with a Claude subscription, and Chrome on this computer with
+the Claude extension connected. It does not work in WSL. Overdeck refuses to start
+it when:
+
+- the harness is not `claude-code`, or the model is not an Anthropic model with a
+  subscription sign-in;
+- [agent isolation](/configuration/agent-isolation) is on, because your Chrome is
+  outside the sandbox;
+- another Chrome helper is at work. One that sat idle for more than 10 minutes is
+  stopped, and the new one starts;
+- you combine it with `--machine`, `--needs` or `--cwd`. A linked machine cannot
+  start a helper in your Chrome.
+
+What limits a helper:
+
+- **It does one task and stops.** After its report, whatever the status, Overdeck
+  stops it.
+- **Overdeck removes some Chrome tools from it:** the ones that run scripts on a page,
+  read a page's requests or console, record, or run several actions in one call.
+- **It is told not to open a page that shows a key, token or password,** but
+  Overdeck does not enforce that: the tools it needs can read any page. It is told
+  to stop before such a page and to report the address, so that you copy the value.
+- **It is told to stop at a sign-in page, a code or a CAPTCHA,** and to report
+  `blocked` with the address.
+- It runs read-only in the issue workspace, like `--read-only`.
+
+A helper costs about 40,000 tokens, because the Chrome tools and their
+instructions are long. Every other worker starts without them.
 
 ## Workers on another machine
 
@@ -279,6 +319,7 @@ embedded worktree.
 | `~/.overdeck/agents/<id>/state.json` | The agent state: role `worker`, `parentId`, `startedBy: pan-worker`. |
 | `~/.overdeck/agents/<id>/worker.json` | Write-once launch facts: issue, parent, read-only, cwd, branch, name, start time. |
 | `~/.overdeck/agents/<id>/reports/<seq>.json` | The reports. |
+| `~/.overdeck/agents/<id>/chrome-helper` | Empty; present only for a Chrome helper, so that a relaunch gets Chrome again. |
 
 ## Externally spawned agents
 

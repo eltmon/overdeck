@@ -16,6 +16,7 @@ import type { Harness } from '../shared/ModelPicker';
 import type { Conversation } from './ConversationList';
 import { NO_PROJECT_LABEL, resolveConversationProject, type RegisteredProjectLite } from './projectsData';
 import { parseHandoffComposerArgs } from './handoffComposerArgs';
+import { SettingsPath } from '../settings-path/SettingsPath';
 
 const FORK_HELP_CONTENT = `## Ways to continue
 
@@ -598,7 +599,7 @@ export function ForkModal({ conversation, initialMode, initialFocus, initialLaun
                         ? 'Picked for this handoff.'
                         : handoffAuthorModel
                           ? 'Your Handoff author model from Settings.'
-                          : "This conversation's own model. Set a default in Settings → Conversations."}
+                          : <>This conversation&apos;s own model. Set a default in <SettingsPath to="conversations-handoff-model" onNavigate={onClose} />.</>}
                     </p>
                     <p className={formStyles.hint}>
                       The model and harness that read the source transcript and emit the

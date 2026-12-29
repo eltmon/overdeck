@@ -64,7 +64,7 @@ describe('SimpleBrowserTabs', () => {
     renderTabs({ tabs: [tab('tab-1', 'https://slack.com/', 'Slack')], requests: [other, signIn] });
     const tabs = await screen.findByRole('region', { name: 'Open browser tabs' });
     const request = await screen.findByRole('region', { name: 'Sign in to Slack for PAN-7' });
-    expect(within(request).getByRole('button', { name: 'Open the sign-in page' })).toBeInTheDocument();
+    expect(within(request).getByRole('button', { name: "Open in Overdeck's browser" })).toBeInTheDocument();
     expect(request.compareDocumentPosition(tabs) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     expect(screen.queryByText(/GitHub/)).toBeNull();
   });

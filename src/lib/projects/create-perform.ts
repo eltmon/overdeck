@@ -51,6 +51,7 @@ import {
 } from './create-errors.js';
 import { inferProjectGithubRepo } from './infer-tracker.js';
 import { collectProjectCiWarnings } from './ci-warning.js';
+import { sharePrefix } from './share-prefix.js';
 
 const execFileAsync = promisify(execFile);
 
@@ -73,7 +74,15 @@ function applyJiraTracker(extras: ProjectRegistrationExtras, intent: ResolvedPro
   if (intent.jiraSite) extras.jira = { site: intent.jiraSite };
 }
 
+/** What registration writes. PAN-7807: a prefix that another project has is left to `sharePrefix`, which also keeps its tickets' homes. */
 function buildExtras(intent: ResolvedProjectIntent): ProjectRegistrationExtras {
+  const extras = detectedExtras(intent);
+  if (!intent.sharesPrefixWith) return extras;
+  const { tracker: _tracker, issue_prefix: _prefix, jira: _jira, ...rest } = extras;
+  return rest;
+}
+
+function detectedExtras(intent: ResolvedProjectIntent): ProjectRegistrationExtras {
   const extras: ProjectRegistrationExtras = {};
 
   if (intent.workspaceRepos.length > 0) {
@@ -491,6 +500,14 @@ export async function performProjectCreate(
   }
 
   try {
+    if (intent.sharesPrefixWith && intent.proposedIssuePrefix) {
+      const prefix = intent.proposedIssuePrefix;
+      await sharePrefix(registeredKey, prefix, { switchTracker: true }).catch((error: unknown) => {
+        // `finish-setup` repairs the rest, but it does not join a prefix.
+        const reason = error instanceof Error ? error.message : String(error);
+        throw new Error(`${reason} ${registeredKey} has no issue tracker yet. When that is solved, run "pan project share-prefix ${registeredKey} ${prefix} --switch-tracker".`);
+      });
+    }
     const result = await finishProjectSetup({ key: registeredKey, expectedPath: intent.path });
     hooks.onProgress?.({ phase: 'done', percent: 100 });
     return result;

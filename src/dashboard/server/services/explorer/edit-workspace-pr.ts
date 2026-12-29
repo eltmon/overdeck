@@ -18,6 +18,7 @@
  */
 import type { EditWorkspaceCreatePrResult, EditWorkspaceStatus } from '@overdeck/contracts';
 import { hostGitEnv } from '../../../../lib/git/folder-git.js';
+import { pathResponsibility } from '../../../../lib/projects/responsible.js';
 import { getForgeAdapter, type MergeReviewArtifactInput } from '../../../../lib/forge.js';
 import { EditWorkspaceError } from './edit-workspace-errors.js';
 import { commitAll, headSha, isClean, pushHead } from './edit-workspace-git.js';
@@ -139,6 +140,8 @@ export function mergeEditWorkspace(workspaceId: string, deps: EditWorkspacePrDep
 
 async function mergeEditWorkspaceLocked(workspaceId: string, deps: EditWorkspacePrDeps): Promise<{ merged: true }> {
   const { root, row, project } = await resolveEditWorkspace(workspaceId, deps);
+  const here = pathResponsibility(project.config.path);
+  if (!here.ours) throw new EditWorkspaceError('NOT_RESPONSIBLE', 409, here.reason);
   const { repo } = editSupport(project.config);
   const branch = row.branchName as string;
   const pr = repo ? await readPrWithVerdict(deps.gh ?? defaultGh, repo, branch, root.absPath, deps.sleep ?? defaultSleep) : null;

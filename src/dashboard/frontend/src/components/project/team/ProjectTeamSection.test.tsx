@@ -77,7 +77,7 @@ describe('ProjectTeamSection (PAN-2608)', () => {
     mockFetch(() => ({ state: 'local', signedIn: false }));
     renderSection();
     expect(await screen.findByText('This project is local to this machine.')).toBeTruthy();
-    expect(screen.getByText('Sign in to overdeck.ai in Settings → Anywhere first.')).toBeTruthy();
+    expect(screen.getByText(/Sign in to overdeck.ai in/).textContent).toBe('Sign in to overdeck.ai in Settings → Anywhere first.');
     expect((screen.getByRole('button', { name: 'Share with a team' }) as HTMLButtonElement).disabled).toBe(true);
     expect((screen.getByRole('button', { name: 'Join with an invitation' }) as HTMLButtonElement).disabled).toBe(true);
     expect((screen.getByRole('button', { name: 'Link to a team you belong to' }) as HTMLButtonElement).disabled).toBe(true);

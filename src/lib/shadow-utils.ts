@@ -6,18 +6,17 @@
  */
 
 import { existsSync, readFileSync } from 'fs';
-import { join } from 'path';
-import { homedir } from 'os';
 import chalk from 'chalk';
 import { Effect } from 'effect';
 import { FsError } from './errors.js';
+import { userAccess } from './user-access.js';
 
 /**
  * Get Linear API key from environment or config file.
  * Falls back to process.env.LINEAR_API_KEY if the config file is absent or unreadable.
  */
 export function getLinearApiKey(): Effect.Effect<string | null> {
-  const envFile = join(homedir(), '.overdeck.env');
+  const { envFile } = userAccess();
   if (!existsSync(envFile)) {
     return Effect.succeed(process.env.LINEAR_API_KEY ?? null);
   }

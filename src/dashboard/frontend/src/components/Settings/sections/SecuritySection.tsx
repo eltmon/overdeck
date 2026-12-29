@@ -2,13 +2,16 @@
  * Settings → Security (PAN-4594): the `security.semgrep` controls, backed by the
  * path-scoped settings door (`GET`/`PUT /api/semgrep/settings`), plus the managed
  * install button (`POST /api/prereqs/install`). Self-contained, like
- * `MergeTrainBatchingSection`.
+ * `MergeTrainBatchingSection`. `OutsideFoldersPanel` follows them.
  */
 import { useState } from 'react';
 import { ShieldAlert } from 'lucide-react';
 import { SettingsRow } from '../primitives';
 import { useSemgrepSettings } from '../hooks/useSemgrepSettings';
 import { Modal } from '../../shared/Modal';
+import { settingsPlaceLabel } from '@overdeck/contracts';
+import { settingsPlaceProps } from '../settingsPlace';
+import { OutsideFoldersPanel } from './OutsideFoldersPanel';
 
 const SEMGREP_TOKEN_PATTERN = /^[0-9a-f]{64}$/;
 
@@ -147,13 +150,13 @@ export function SecuritySection() {
   const header = (
     <h2 className="text-foreground text-base font-semibold tracking-tight mb-4 flex items-center gap-2">
       <ShieldAlert className="w-4 h-4 text-muted-foreground" />
-      Security
+      {settingsPlaceLabel('security')}
     </h2>
   );
 
   if (loadError) {
     return (
-      <section id="security" className="py-6 scroll-mt-4">
+      <section {...settingsPlaceProps('security')} className="py-6 scroll-mt-4">
         {header}
         <div
           data-testid="semgrep-settings-load-error"
@@ -161,6 +164,7 @@ export function SecuritySection() {
         >
           Fix security.semgrep in ~/.overdeck/config.yaml: {loadError}
         </div>
+        <OutsideFoldersPanel />
       </section>
     );
   }
@@ -220,7 +224,7 @@ export function SecuritySection() {
   };
 
   return (
-    <section id="security" className="py-6 scroll-mt-4">
+    <section {...settingsPlaceProps('security')} className="py-6 scroll-mt-4">
       {header}
       <p className="text-xs text-muted-foreground mb-4">
         Opt-in static analysis with a managed Semgrep CLI. Gate, severity, rule configs and timeout
@@ -414,6 +418,8 @@ export function SecuritySection() {
           {serverError ?? clientError ?? tokenError}
         </p>
       )}
+
+      <OutsideFoldersPanel />
 
       {consentOpen && (
         <Modal

@@ -60,6 +60,7 @@ import { createLookAgain } from '../../../lib/github-state/look-again.js';
 import type { PrFacts } from '../../../lib/cloister/pr-facts.js';
 import type { GhPrRow } from '../../../lib/overdeck/pr-listing.js';
 import type { ProjectConfig } from '../../../lib/projects.js';
+import { isProjectOurs } from '../../../lib/projects/responsible.js';
 import { withoutResting } from '../../../lib/projects/resting.js';
 import { spanningExclusion } from '../../../lib/workspace-manager/spanning-exclusion.js';
 import { RALLY_ID } from '../../../lib/issue-id-pattern.js';
@@ -327,6 +328,7 @@ export async function dispatchStrikeReviews(deps: DispatchStrikeReviewsDeps = {}
   let started = 0;
   for (const { key, config } of withoutResting(listProjects())) {
     if (!isCurrent() || started >= STRIKE_REVIEWS_PER_TICK) break;
+    if (!isProjectOurs(key)) continue;
     const projectPath = resolve(config.path);
     let rows: readonly GhPrRow[] | null;
     try {

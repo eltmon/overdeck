@@ -106,7 +106,7 @@ export function s2Provider(id: string, name: string, accounts: PlanUsageAccount[
 export const ACCESS_ASK = "Allow usage access to show this agent's limits.";
 export const ANTIGRAVITY_NO_LIMITS =
   'Antigravity is using a Gemini API key or Agent Platform, which have no plan limits. ' +
-  'Sign in with Google in Settings → Google to use your Google AI plan.';
+  'Sign in with Google in Settings → Providers → Google to use your Google AI plan.';
 
 export function kimiProvider(): PlanUsageProvider {
   return s2Provider('kimi', 'Kimi Code', [account({

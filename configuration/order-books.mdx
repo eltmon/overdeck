@@ -206,13 +206,14 @@ The problems box lists what must be fixed before a draft can be queued:
 - an issue was not found: correct its number, or **Remove** takes it out of the book;
 - an issue belongs to another book that is not archived (**Remove** takes it out);
 - an issue waits for a prerequisite that could not be found: correct the prerequisites in the issue's **Options**;
+- issues have no home project (`home-missing`): several registered projects share the issue prefix, and nobody chose the project that each ticket runs in. The box names the tickets and the projects. Click **Choose homes**, check the suggested projects and save, or run `pan project home --book <id>` to list the tickets and `pan project home ACME-3=monolith` to choose. See [Several projects, one Jira project](/configuration/issue-trackers#several-projects-one-jira-project);
 - issues wait for each other in a circle: remove one of the prerequisites that the box names;
 - a one-at-a-time issue has no draft PRD or canonical spec in the book's project or, when the issue's work runs in another registered project, that project's plan home either; the problem names each `.pan/` directory it searched;
 - the book has no issues (`empty-book`);
 - no connected tracker knows one or more of the book's issues (`tracker-not-connected`): the box names the issues, the project and the tracker, and links to **Settings → Tracker Keys** when missing credentials are the cause; or
 - the dashboard is still starting its issue service (`issue-store-unavailable`): wait a few seconds, then retry.
 
-A landed issue is never a problem, in a draft or in any other book, and it never stops **Queue book**. An issue that was closed without its work being done stops a draft only; in a queued or active book it is a warning, and the book goes on. Adding an issue that is already closed still gives a warning, from the issue menu, the backlog page, `pan orders add` and `add_order_book_issues`. A one-at-a-time issue marked **Write the plan when it starts** turns the missing-PRD result into a warning. An issue that belongs to another registered project also warns instead of blocking: its work runs in that other project. The same warning shows when two registered projects use the same issue prefix, as Rally projects often do, and the other project comes first in `~/.overdeck/projects.yaml`: the work runs in the first project. Warnings stay visible but do not block queueing. An issue whose work runs in another registered project can keep its PRD in that project's `.pan/drafts/`; the book finds it there, so there is no need to copy it.
+A landed issue is never a problem, in a draft or in any other book, and it never stops **Queue book**. An issue that was closed without its work being done stops a draft only; in a queued or active book it is a warning, and the book goes on. Adding an issue that is already closed still gives a warning, from the issue menu, the backlog page, `pan orders add` and `add_order_book_issues`. A one-at-a-time issue marked **Write the plan when it starts** turns the missing-PRD result into a warning. An issue that belongs to another registered project also warns instead of blocking: its work runs in that other project. The same warning shows for a ticket of a shared prefix whose home is another project than the book's. Warnings stay visible but do not block queueing. An issue whose work runs in another registered project can keep its PRD in that project's `.pan/drafts/`; the book finds it there, so there is no need to copy it.
 
 ### More settings
 
@@ -271,6 +272,14 @@ pan orders add 2026-07-18-refactor-p3-remainder PAN-2445
 pan orders add 2026-07-18-refactor-p3-remainder PAN-2233 --lane B --reverify
 pan orders move 2026-07-18-refactor-p3-remainder PAN-2445 --lane A --order 1
 pan orders remove 2026-07-18-refactor-p3-remainder PAN-2445
+```
+
+When several projects share an issue prefix, `pan project home` chooses the project that each ticket runs in:
+
+```bash
+pan project home --book 2026-12-28-acme-rollout               # the tickets without a home, with suggestions
+pan project home --book 2026-12-28-acme-rollout --suggested   # save every suggestion
+pan project home ACME-1=analytics ACME-3=monolith             # choose them yourself
 ```
 
 `add` defaults to Lane A. `--after <issue>` inserts after an existing item in the target lane. `--reverify` keeps the issue held until its PRD has been checked against current `main`. See [pan orders](/cli/pipeline-commands#pan-orders) for the full option reference.
@@ -342,6 +351,7 @@ A book is files in `<planHome>/.pan/orders/`. The dashboard, the MCP tools and t
 | Add an epic's children in build order | Add to order book on an epic | `pan orders add-epic` | `add_order_book_epic` |
 | Move or reorder an issue | drag, Run one at a time | `pan orders move` | `update_order_book_issue` |
 | Issue options | Options | `pan orders item` | `update_order_book_issue` |
+| Choose the home projects of a shared prefix | Choose homes | `pan project home` | not a tool |
 | Remove an issue | Remove | `pan orders remove` | `remove_order_book_issue` |
 | Backlog candidates | Add issues panel | `pan orders candidates` | `list_order_book_candidates` |
 | Preview the brief | More settings | `pan orders preview` | `preview_order_book_brief` |

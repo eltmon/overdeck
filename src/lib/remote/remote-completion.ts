@@ -46,7 +46,7 @@ import {
   sendToRemoteAgent,
   remoteTmuxTarget,
 } from './remote-agents.js';
-import { resolveProjectFromIssueSync, extractTeamPrefix, findProjectByTeam } from '../projects.js';
+import { issueProjectConfig } from '../issue-project-path.js';
 import { createWorkspace } from '../workspace-manager.js';
 import { workspaceNeedsSetup } from '../workspace-manager/setup-marker.js';
 import { PAN_DIRNAME, PAN_CONTINUE_FILENAME } from '../pan-dir/index.js';
@@ -284,10 +284,8 @@ export async function reapCompletedRemoteAgents(opts: { issueId?: string; dryRun
         }
       }
 
-      const teamPrefix = extractTeamPrefix(issueId);
-      const projectConfig = teamPrefix ? findProjectByTeam(teamPrefix) : null;
-      const resolved = resolveProjectFromIssueSync(issueId, []);
-      const projectRoot = projectConfig?.path ?? resolved?.projectPath;
+      const projectConfig = issueProjectConfig(issueId);
+      const projectRoot = projectConfig?.path;
       if (!projectRoot) {
         throw new Error(`Cannot resolve project for ${issueId}`);
       }

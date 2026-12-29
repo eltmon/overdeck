@@ -8,6 +8,7 @@
 import { Schema } from 'effect';
 import { DomainEvent as DomainEventSchema, type DomainEvent } from '@overdeck/contracts';
 
+import { resolveProjectFromIssueSync } from '../../lib/projects.js';
 import type { StoredEvent } from './event-store.js';
 import { shouldBroadcastDashboardEvent } from './services/agent-output-stream.js';
 
@@ -44,4 +45,10 @@ export function validateBroadcastDomainEvent(stored: StoredEvent, options: Valid
   }
   cache.set(stored, result);
   return result;
+}
+
+/** Whether the project, given by its key or name, is the one the issue runs in: for a shared prefix its home (PAN-7807). */
+export function issueBelongsToProject(issueId: string, project: string): boolean {
+  const own = resolveProjectFromIssueSync(issueId);
+  return own !== null && (own.projectKey === project || own.projectName === project);
 }

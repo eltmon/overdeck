@@ -130,8 +130,12 @@ vi.mock('../../../../../lib/overdeck/merge.js', () => ({
   markMergeProcessing: vi.fn(),
 }));
 
+vi.mock('../../../../../lib/issue-home.js', () => ({ requireIssueHome: () => null, requireIssueProjectPath: () => '/project' }));
+vi.mock('../../../../../lib/issue-project-path.js', () => ({
+  issueProjectPath: vi.fn(() => '/project'),
+  issueProjectConfig: vi.fn(() => ({ workspace: { type: 'monorepo' }, quality_gates: {} })),
+}));
 vi.mock('../../../../../lib/projects.js', () => ({
-  findProjectByTeam: vi.fn(() => ({ workspace: { type: 'monorepo' }, quality_gates: {} })),
   resolveProjectFromIssueSync: vi.fn(() => null),
 }));
 
@@ -165,7 +169,6 @@ vi.mock('../../../../../lib/forge.js', async (importOriginal) => ({
 vi.mock('../../workspaces.js', () => ({
   completePendingOperation: mocks.completePendingOperation,
   getPendingOperation: vi.fn(() => null),
-  getProjectPath: vi.fn(() => '/project'),
   getWorkspaceInfoForIssue: vi.fn(() => ({ isRemote: false, localPath: '/workspace/feature-pan-3668' })),
   readJsonBody: vi.fn(),
   setPendingOperation: vi.fn(),

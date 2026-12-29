@@ -11,6 +11,7 @@ import { decodeDelegation, type DerivedIssueState } from '@overdeck/contracts';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { eventually } from '../../../../../tests/helpers/eventually.js';
+import { usersHomeInUse } from '../../../../../tests/helpers/users-home.js';
 import { currentGitHubEvent } from '../../../../lib/github-quota/event.js';
 import type { GitHubRepoPermission } from '../../../../lib/github-issue-comments.js';
 import type { PendingQuestion } from '../../../../lib/agent-enrichment.js';
@@ -79,6 +80,7 @@ class World {
   repos = [{ owner: 'acme', repo: 'web', prefix: 'WEB' }];
   tracker = 'github';
   jira = false;
+  missingHome: string | null = null;
   permissions: Record<string, GitHubRepoPermission> = { alice: 'write' };
   permissionFails = false;
   covering: string | null = '9001';
@@ -132,6 +134,7 @@ class World {
         trackerOf: () => this.tracker,
         repoOf: (issueId) => ({ owner: 'acme', repo: 'web', number: Number(issueId.split('-')[1]) }),
         projectOf: () => ({ projectKey: 'web', projectPath: '/projects/web' }),
+        missingHome: () => this.missingHome,
         hasJiraProject: () => this.jira,
       },
       workAgentAction: async () => this.agentAction,
@@ -396,6 +399,26 @@ describe('delegateGitHub intake', () => {
     await expect(world.deliver(mention())).resolves.toEqual({ kind: 'failed', outcome: note, issueUrl: ISSUE_URL });
     expect(await world.record()).toMatchObject({ state: 'refused', note, issueId: null });
     expect(world.launches).toEqual([]);
+  });
+
+  it('answers a request for a ticket without a home with the projects to choose from, and starts nothing (PAN-7807)', async () => {
+    world.missingHome = 'WEB-42 has no home project. The prefix WEB is shared by web and site.';
+    await expect(world.deliver(mention())).resolves.toEqual({ kind: 'failed', outcome: 'no_home', issueUrl: ISSUE_URL });
+    expect(await world.record()).toMatchObject({ state: 'refused', note: 'no_home', issueId: 'WEB-42', projectKey: null });
+    expect(world.launches).toEqual([]);
+
+    const bodies: string[] = [];
+    const mirror = startGitHubMirror({
+      store: world.store, dashboardUrl: 'https://overdeck.localhost', repositories: async () => ['acme/web'], botLogin: async () => 'overdeck-agent[bot]',
+      find: async () => null, create: async (_owner, _repo, _number, body) => { bodies.push(body); return 1; }, edit: async () => {},
+      derivedState: () => null, runningAgent: async () => null, pendingQuestions: async () => [], missingHome: () => world.missingHome, log: () => {},
+    });
+    try {
+      await mirror.reconcileNow(KEY);
+    } finally {
+      mirror.stop();
+    }
+    expect(bodies).toEqual([expect.stringContaining('The prefix WEB is shared by web and site.')]);
   });
 
   it('refuses a closed issue and an agent that cannot start', async () => {
@@ -746,4 +769,16 @@ describe('delegated GitHub issue', () => {
     await mirror.reconcileNow();
     expect(comments.size).toBe(2);
   });
+});
+
+it('leaves an assignment and a comment on an issue of another dashboard to that dashboard (PAN-7850)', async () => {
+  const restore = usersHomeInUse();
+  try {
+    await expect(world.deliver(assignment())).resolves.toEqual({ kind: 'ignored', reason: 'elsewhere' });
+    await expect(world.deliver(mention())).resolves.toEqual({ kind: 'ignored', reason: 'elsewhere' });
+    expect(world.message).not.toHaveBeenCalled();
+    await expectUntouched();
+  } finally {
+    restore();
+  }
 });

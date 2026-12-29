@@ -128,7 +128,7 @@ A Claude Code pipeline agent (`plan`, `work`, `review`, `test`, `worker`,
 | Claude Code's native memory | `CLAUDE_CODE_DISABLE_AUTO_MEMORY=1` (`claudeLaunchEnv`), for every agent pane |
 | Descriptions of skills outside the role's list | `skillOverrides: name-only` (`src/lib/skill-overrides/role-profile.ts`); the skill still loads by name |
 | Linear or Atlassian MCP server of a tracker the project does not use | `deniedMcpServers` (`src/lib/skill-overrides/role-launch.ts`) |
-| Claude in Chrome instructions | `--no-chrome` |
+| Claude in Chrome instructions | `--no-chrome`; a Chrome helper (`src/lib/agents/worker/chrome.ts`) starts with `--chrome` and without five of its tools |
 
 `pan sync` also:
 
@@ -245,9 +245,11 @@ reports each native skill's root as `origin` (`overdeck`, `personal`, or
 states a launch of that conversation applies — its own cwd, issue, and
 per-conversation overrides — falling back to the `cwd`/`issue` query
 parameters for an agent session, which has no conversation row of its own.
-The dashboard composer's `/` menu uses this to list skills on harnesses that
-declare `skillSlashCommands`. The `$` menu (PAN-5662) uses the same request
-on harnesses that declare `skillMention`.
+The dashboard composer's `/` menu uses this to list skills on every harness;
+`skillInvocation` decides the inserted text, and a skill the harness cannot run
+is greyed out (PAN-7868, [COMPOSER-SLASH-COMMANDS.md](COMPOSER-SLASH-COMMANDS.md)).
+The `$` menu (PAN-5662) uses the same request on harnesses that declare
+`skillMention`.
 
 Each group header shows a `<on> on · <total>` count. Groups start
 collapsed, except a group holding a row with an explicit choice made in this

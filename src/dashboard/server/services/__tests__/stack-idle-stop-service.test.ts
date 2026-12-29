@@ -6,6 +6,7 @@
 import type { BackendPane } from '@overdeck/contracts';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
+import { usersHomeInUse } from '../../../../../tests/helpers/users-home.js';
 import type { PipelineJournalEntry } from '../../../../lib/cloister/pipeline-journal.js';
 import type { QualityGateQueueSnapshot } from '../../../../lib/cloister/quality-gate-admission.js';
 import type { IdleStopConfig } from '../../../../lib/workspace/stack-idle-config.js';
@@ -333,4 +334,18 @@ describe('runStackIdleStopPoll', () => {
       vi.unstubAllEnvs();
     }
   });
+});
+
+it('never stops a container of an issue of another dashboard (PAN-7850)', async () => {
+  vi.setSystemTime(new Date());
+  const { deps } = world();
+  const restore = usersHomeInUse();
+  try {
+    startStackIdleStopService(deps);
+    await polls(25);
+    expect(deps.listRunningContainers).toHaveBeenCalled();
+    expect(deps.stopContainer).not.toHaveBeenCalled();
+  } finally {
+    restore();
+  }
 });

@@ -3,6 +3,7 @@ import {
   addedIssueWarnings,
   emptyBookTrackerFinding,
   foreignProjectFindings,
+  homeMissingFindings,
   trackerFindings,
   unresolvedIssueMessage,
   type OrderIssueSources,
@@ -20,6 +21,7 @@ function sourcesWith(trackerOf: (issueId: string) => OrderIssueTracker, override
     ownerOf: () => null,
     workProjectOf: () => null,
     workPlanDirOf: () => null,
+    homeStatusOf: () => ({ kind: 'unclaimed' }),
     trackerOf,
     lookupFailure: () => null,
     ...overrides,
@@ -339,6 +341,37 @@ describe('addedIssueWarnings', () => {
   });
 });
 
+describe('homeMissingFindings (PAN-7807)', () => {
+  const missing = (prefix: string, keys: string[], message: string) => ({
+    kind: 'missing' as const, prefix, message, sharers: keys.map((key) => ({ key, name: key.toUpperCase() })),
+  });
+  const connected = () => ({ status: 'connected' as const, tracker: 'jira' as const, project: GOTU });
+
+  it('gives one finding per prefix, with every ticket, that names the sharers and the command', () => {
+    const sources = sourcesWith(connected, {
+      homeStatusOf: (id) => (id.startsWith('ACME') ? missing('ACME', ['analytics', 'monolith'], 'x')
+        : id === 'US12' ? missing('US', ['east', 'west'], 'US12 has no home project. The one text.') : { kind: 'unclaimed' }),
+    });
+
+    expect(homeMissingFindings(['ACME-1', 'US12', 'ACME-2', 'PAN-1', 'ACME-3', 'ACME-4', 'ACME-5'], sources, 'book-1')).toEqual([
+      {
+        code: 'home-missing',
+        issue: 'ACME-1',
+        issues: ['ACME-1', 'ACME-2', 'ACME-3', 'ACME-4', 'ACME-5'],
+        message: 'ACME-1, ACME-2, ACME-3 and 2 more have no home project. The prefix ACME is shared by analytics and monolith. Choose their homes on the order book\'s page, or list them with "pan project home --book book-1".',
+      },
+      { code: 'home-missing', issue: 'US12', issues: ['US12'], message: 'US12 has no home project. The one text.' },
+    ]);
+  });
+
+  it('is part of what an add answers', () => {
+    const finding: OrderBookFinding = { code: 'home-missing', issue: 'ACME-1', issues: ['ACME-1', 'ACME-2'], message: 'm' };
+
+    expect(addedIssueWarnings({ blocks: [finding], warns: [] }, ['ACME-2'], [])).toEqual([finding]);
+    expect(addedIssueWarnings({ blocks: [finding], warns: [] }, ['ACME-9'], [])).toEqual([]);
+  });
+});
+
 describe('foreignProjectFindings', () => {
   const MYN: OrderProjectRef = { key: 'myn', name: 'MYN' };
 
@@ -349,6 +382,7 @@ describe('foreignProjectFindings', () => {
       ownerOf,
       workProjectOf: ownerOf,
       workPlanDirOf: () => null,
+      homeStatusOf: () => ({ kind: 'unclaimed' }),
       trackerOf: () => ({ status: 'connected', tracker: 'linear', project: GOTU }),
       lookupFailure: () => null,
     };
@@ -399,6 +433,7 @@ describe('foreignProjectFindings', () => {
       ownerOf: () => MYN,
       workProjectOf: () => MYN,
       workPlanDirOf: () => null,
+      homeStatusOf: () => ({ kind: 'unclaimed' }),
       trackerOf: () => ({ status: 'connected', tracker: 'linear', project: MYN }),
       lookupFailure: () => null,
     };
@@ -413,6 +448,7 @@ describe('foreignProjectFindings', () => {
       ownerOf: () => GOTU,
       workProjectOf: () => MYN,
       workPlanDirOf: () => null,
+      homeStatusOf: () => ({ kind: 'unclaimed' }),
       trackerOf: () => ({ status: 'connected', tracker: 'linear', project: GOTU }),
       lookupFailure: () => null,
     };
@@ -421,14 +457,14 @@ describe('foreignProjectFindings', () => {
       code: 'foreign-project',
       issue: 'GOTU-9',
       issues: ['GOTU-9'],
-      message: 'The work of GOTU-9 runs in MYN, not Gotu: both projects use the same issue prefix, and MYN comes first in ~/.overdeck/projects.yaml.',
+      message: 'The work of GOTU-9 runs in MYN, not Gotu: both projects use the same issue prefix, and its home is MYN.',
     }]);
 
     expect(foreignProjectFindings(['GOTU-9', 'GOTU-10'], sharedOne)).toEqual([{
       code: 'foreign-project',
       issue: 'GOTU-9',
       issues: ['GOTU-9', 'GOTU-10'],
-      message: 'The work of GOTU-9 and GOTU-10 runs in MYN, not Gotu: both projects use the same issue prefix, and MYN comes first in ~/.overdeck/projects.yaml.',
+      message: 'The work of GOTU-9 and GOTU-10 runs in MYN, not Gotu: both projects use the same issue prefix, and their home is MYN.',
     }]);
   });
 
@@ -439,6 +475,7 @@ describe('foreignProjectFindings', () => {
       ownerOf: (id) => (id === 'GOTU-9' ? GOTU : MYN),
       workProjectOf: () => MYN,
       workPlanDirOf: () => null,
+      homeStatusOf: () => ({ kind: 'unclaimed' }),
       trackerOf: () => ({ status: 'connected', tracker: 'linear', project: GOTU }),
       lookupFailure: () => null,
     };
@@ -450,7 +487,7 @@ describe('foreignProjectFindings', () => {
         code: 'foreign-project',
         issue: 'GOTU-9',
         issues: ['GOTU-9'],
-        message: 'The work of GOTU-9 runs in MYN, not Gotu: both projects use the same issue prefix, and MYN comes first in ~/.overdeck/projects.yaml.',
+        message: 'The work of GOTU-9 runs in MYN, not Gotu: both projects use the same issue prefix, and its home is MYN.',
       },
       {
         code: 'foreign-project',
@@ -468,6 +505,7 @@ describe('foreignProjectFindings', () => {
       ownerOf: () => MYN,
       workProjectOf: () => GOTU,
       workPlanDirOf: () => null,
+      homeStatusOf: () => ({ kind: 'unclaimed' }),
       trackerOf: () => ({ status: 'connected', tracker: 'linear', project: GOTU }),
       lookupFailure: () => null,
     };

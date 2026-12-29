@@ -2,7 +2,8 @@
  * Tracker Configuration Readers
  *
  * Extracted from server/index.ts for reuse by IssueDataService.
- * Priority: config.yaml (Settings page) > ~/.overdeck.env > environment variables
+ * Priority: config.yaml (Settings page) > .overdeck.env > environment variables
+ * The file is the one this home reads (`userAccess().envFile`, PAN-7850).
  *
  * NOTE: .overdeck.env content is cached at startup to avoid blocking FS reads
  * during request handling (PAN-70 type issue). See initTrackerConfigCache().
@@ -12,10 +13,9 @@
 
 import { existsSync } from 'fs';
 import { readFile } from 'fs/promises';
-import { join } from 'path';
-import { homedir } from 'os';
 import { loadConfigSync as loadYamlConfig } from '../../../lib/config-yaml.js';
 import { loadProjectsConfigSync, getIssuePrefix } from '../../../lib/projects.js';
+import { userAccess } from '../../../lib/user-access.js';
 
 interface GitHubRepoEntry { owner: string; repo: string; prefix?: string }
 
@@ -25,7 +25,7 @@ let initialized = false;
 
 export async function initTrackerConfigCache(): Promise<void> {
   try {
-    const envFile = join(homedir(), '.overdeck.env');
+    const { envFile } = userAccess();
     if (existsSync(envFile)) {
       cachedEnvContent = await readFile(envFile, 'utf-8');
     }
@@ -79,7 +79,7 @@ function registeredRepos(): RegisteredRepos {
   return registered;
 }
 
-/** The `GITHUB_REPOS` entries of ~/.overdeck.env (`owner/repo[:PREFIX]`, comma-separated). */
+/** The `GITHUB_REPOS` entries of the env file (`owner/repo[:PREFIX]`, comma-separated). */
 function envGitHubRepos(): GitHubRepoEntry[] {
   const reposMatch = cachedEnvContent?.match(/GITHUB_REPOS=(.+)/);
   if (!reposMatch) return [];
@@ -118,7 +118,7 @@ export interface RallyConfig {
 
 /**
  * Load Linear API key.
- * Priority: config.yaml > ~/.overdeck.env > env var
+ * Priority: config.yaml > env file > env var
  */
 export function getLinearApiKey(): string | null {
   // 1. Check config.yaml (Settings page)
@@ -127,7 +127,7 @@ export function getLinearApiKey(): string | null {
     if (yamlConfig.config.trackerKeys.linear) return yamlConfig.config.trackerKeys.linear;
   } catch { /* ignore */ }
 
-  // 2. Check cached ~/.overdeck.env (populated at startup to avoid blocking FS read)
+  // 2. Check cached env file (populated at startup to avoid blocking FS read)
   if (cachedEnvContent) {
     const match = cachedEnvContent.match(/LINEAR_API_KEY=(.+)/);
     if (match) return match[1].trim();
@@ -139,7 +139,7 @@ export function getLinearApiKey(): string | null {
 
 /**
  * Load Rally configuration.
- * Priority: config.yaml > ~/.overdeck.env > env var
+ * Priority: config.yaml > env file > env var
  */
 export function getRallyConfig(): RallyConfig | null {
   let apiKey: string | undefined;
@@ -153,7 +153,7 @@ export function getRallyConfig(): RallyConfig | null {
     if (yamlConfig.config.trackerKeys.rally) apiKey = yamlConfig.config.trackerKeys.rally;
   } catch { /* ignore */ }
 
-  // 2. Check cached ~/.overdeck.env (also get server/workspace/project from here)
+  // 2. Check cached env file (also get server/workspace/project from here)
   if (cachedEnvContent) {
     if (!apiKey) {
       const apiKeyMatch = cachedEnvContent.match(/RALLY_API_KEY=(.+)/);
@@ -217,7 +217,7 @@ export function mergePrefixedRepos(env: readonly GitHubRepoEntry[], prefixed: re
 
 /**
  * Load GitHub configuration.
- * Priority: config.yaml > ~/.overdeck.env > env var
+ * Priority: config.yaml > env file > env var
  */
 export function getGitHubConfig(): GitHubConfig | null {
   let token: string | undefined;
@@ -228,7 +228,7 @@ export function getGitHubConfig(): GitHubConfig | null {
     if (yamlConfig.config.trackerKeys.github) token = yamlConfig.config.trackerKeys.github;
   } catch { /* ignore */ }
 
-  // 2. Check cached ~/.overdeck.env
+  // 2. Check cached env file
   if (cachedEnvContent && !token) {
     const tokenMatch = cachedEnvContent.match(/GITHUB_TOKEN=(.+)/);
     if (tokenMatch) token = tokenMatch[1].trim();
