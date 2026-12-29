@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-7880",
   "created": "2026-12-29T01:20:09.366Z",
-  "updated": "2026-12-29T01:45:41.408Z",
+  "updated": "2026-12-29T01:45:42.414Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -56,6 +56,11 @@
     "tied-message-round-trip.ac5": {
       "status": "completed",
       "doneAt": "2026-12-29T01:45:41.407Z"
+    },
+    "ties-api-and-cli": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-7880",
+      "claimedAt": "2026-12-29T01:45:42.414Z"
     }
   }
 }
