@@ -7,6 +7,9 @@
  * - `compare` measures it again next to the TypeScript control and Blood.
  * - `verify` recomputes the published tables and the verdict from the stored rows.
  *
+ * `compare` needs `--archive FILE`, the pinned Blood release archive; it checks
+ * the SHA-256 and unpacks it into scratch. Nothing is installed.
+ *
  * `--out DIR` (inside the managed scratch root) writes the evidence of a repeated
  * run there. Without it the evidence goes next to this file, once: stored
  * evidence is never overwritten. A repeated baseline is compared with the stored one.
@@ -135,15 +138,16 @@ const MODES = {
     if (JSON.stringify(identityOf(manifest)) !== JSON.stringify(identityOf(readEvidence(HERE, 'baseline').manifest))) throw new Error('the repeated run has other inputs or results than the stored baseline');
     return `recorded ${manifest.runId}; every input and result digest equals the stored baseline`;
   },
-  compare: async (out) => {
+  compare: async (out, { archive }) => {
     requireAdmission();
-    return (await import('./compare.mjs')).compare(out);
+    if (existsSync(join(out, 'results.json'))) throw new Error('results.json exists and is never overwritten; use --out for a repeated run');
+    return (await import('./compare.mjs')).compare(out, { archive });
   },
   verify: async () => (await import('./report.mjs')).verify(),
 };
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
-  const { values, positionals } = parseArgs({ allowPositionals: true, options: { out: { type: 'string' } } });
+  const { values, positionals } = parseArgs({ allowPositionals: true, options: { out: { type: 'string' }, archive: { type: 'string' } } });
   const [mode] = positionals;
   if (positionals.length !== 1 || !Object.hasOwn(MODES, mode)) {
     process.stderr.write(`unsupported mode ${JSON.stringify(mode ?? '')}; use one of: ${Object.keys(MODES).join(', ')}\n`);
@@ -151,7 +155,7 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
   }
   try {
     const out = values.out ? assertInside(managedScratchRoot(), values.out) : HERE;
-    process.stdout.write(`${await MODES[mode](out)}\n`);
+    process.stdout.write(`${await MODES[mode](out, values)}\n`);
   } catch (error) {
     process.stderr.write(`${mode} failed: ${error.message}\n`);
     process.exit(1);

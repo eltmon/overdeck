@@ -1,0 +1,41 @@
+namespace activity
+
+test "kinds of commands" {
+    assert is_gate("npx --yes vitest run")
+    assert is_gate("cd x &&\ttsc")
+    assert is_gate("./node_modules/.bin/eslint src")
+    assert is_gate("pnpm run build:x")
+    assert !is_gate("grep vitest package.json")
+    assert !is_gate(" vitest")
+    assert !is_gate("npx tscx")
+    assert is_queued_gate("yarn test") && !is_queued_gate("yarn build")
+    assert is_wait_command("until x; do sleep 5; done")
+    assert !is_wait_command("sleep ")
+    assert is_wait_command("pan ci  wait x")
+    assert is_wait_tool("mcp__overdeck__wait_ci") && !is_wait_tool("waiter")
+}
+
+test "times" {
+    assert parse_time("1970-01-01T00:00:00.000Z") == .Some(0)
+    assert parse_time("2026-12-20T12:00:06.5+02:00") == .Some(1797760806500)
+    assert parse_time("2026-12-20T24:00:01Z") == .None
+    assert parse_time("soon") == .None
+}
+
+test "a broken line, a deep one and a tape" {
+    let tape: Vec<Node> = []
+    let open: Vec<u64> = []
+    let found: Vec<u64> = []
+    let line: str = "{\"a\":[1,{\"b\":[]}],\"c\":\"x\\u0041\",\"c\":\"y\"} "
+    assert parse(line, mut tape, mut open)
+    members(line, tape, 0, ["c", "a", "z"], mut found)
+    assert text_is(line, tape, found[0], "y")
+    assert starts_with(line, tape, found[1], '[')
+    assert found[2] == ABSENT && !text_is(line, tape, ABSENT, "y")
+    assert !parse("{\"a\":[1,]}", mut tape, mut open)
+    assert !parse("{} x", mut tape, mut open)
+    let deep = std.bytes.Bytes.new()
+    for _ in 0..5000 { deep.push_byte('[') }
+    for _ in 0..5000 { deep.push_byte(']') }
+    assert parse(deep, mut tape, mut open)
+}
