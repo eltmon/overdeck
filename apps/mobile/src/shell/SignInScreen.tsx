@@ -27,7 +27,7 @@ export function SignInScreen({ onSignIn, error }: SignInScreenProps) {
   return (
     <section
       data-component="sign-in-screen"
-      className="flex flex-1 flex-col gap-4 px-4 pb-[env(safe-area-inset-bottom)] pt-[calc(env(safe-area-inset-top)+2rem)]"
+      className="phone-scroll-column flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto px-4 pb-[env(safe-area-inset-bottom)] pt-[calc(env(safe-area-inset-top)+2rem)]"
     >
       <h1 className="flex justify-center py-6">
         <OverdeckLockup className="h-8" />
@@ -37,11 +37,11 @@ export function SignInScreen({ onSignIn, error }: SignInScreenProps) {
         type="button"
         onClick={() => void signIn()}
         disabled={busy}
-        className="min-h-11 w-full rounded-sm bg-primary px-3 text-sm font-medium text-primary-foreground disabled:opacity-50"
+        className="min-h-touch w-full rounded-sm bg-phone-action px-3 text-sm font-medium text-phone-action-ink active:bg-phone-action-pressed disabled:opacity-50"
       >
         Sign in
       </button>
-      {shown ? <p role="alert" className="text-sm text-destructive">{shown}</p> : null}
+      {shown ? <p role="alert" className="text-sm text-phone-danger">{shown}</p> : null}
     </section>
   );
 }

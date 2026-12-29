@@ -39,7 +39,6 @@ vi.mock('../../lib/simple/useSimpleActions', () => ({
     recover: { mutate: vi.fn(), isPending: false },
     unstick: { mutate: vi.fn(), isPending: false },
     answer: { mutate: mockAnswerMutate, isPending: mockAnswerPending },
-    startWork: { mutate: vi.fn(), isPending: false },
   }),
 }));
 
@@ -69,6 +68,7 @@ function makeIssue(overrides: Partial<Issue> = {}): Issue {
 }
 
 function renderRow(derived: DerivedIssueState) {
+  seedDashboardStore({ ...INITIAL_READ_MODEL_STATE, derivedIssueStateByIssueId: { [derived.issueId]: derived } } as Parameters<typeof seedDashboardStore>[0]);
   const item = deriveSimpleIssue(makeIssue(), [], derived, []);
   const qc = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } });
   render(
@@ -79,7 +79,7 @@ function renderRow(derived: DerivedIssueState) {
 }
 
 describe('NeedsYouRow — work-not-started (PAN-4399)', () => {
-  it('shows "Work agent not started", the recorded error, and an enabled Start work button', () => {
+  it('says that the start failed, why, and offers to start again', () => {
     renderRow({
       issueId: 'PAN-4399',
       state: 'working',
@@ -87,17 +87,28 @@ describe('NeedsYouRow — work-not-started (PAN-4399)', () => {
       workStart: { status: 'not-started', at: '2026-09-29T10:00:00.000Z', error: 'spawn guardrails still refused the work agent' },
     });
 
-    expect(screen.getByText('Work agent not started')).toBeInTheDocument();
-    expect(screen.getByText('spawn guardrails still refused the work agent')).toBeInTheDocument();
-    const button = screen.getByRole('button', { name: 'Start work' });
-    expect(button).toBeEnabled();
+    expect(screen.getByText('The start failed')).toBeInTheDocument();
+    expect(screen.getByText(/Something went wrong while starting\./)).toHaveAttribute('title', 'spawn guardrails still refused the work agent');
+    expect(screen.getByRole('button', { name: 'Start again' })).toBeEnabled();
+  });
+
+  it('says the same about a start that the server recorded as failed (PAN-7978)', () => {
+    renderRow({
+      issueId: 'PAN-4399',
+      state: 'planned',
+      start: { phase: 'failed', step: 'work', at: '2026-12-29T10:00:00.000Z', reason: 'Overdeck restarted during the start.' },
+    });
+
+    expect(screen.getByText('The start failed')).toBeInTheDocument();
+    expect(screen.getByText(/Overdeck restarted during the start\./)).toBeInTheDocument();
+    expect(screen.queryByText('Plan ready')).toBeNull();
   });
 
   it('falls back to the ordinary "Plan ready" label when there is no workStartError', () => {
     renderRow({ issueId: 'PAN-4399', state: 'planned' });
 
     expect(screen.getByText('Plan ready')).toBeInTheDocument();
-    expect(screen.queryByText('Work agent not started')).toBeNull();
+    expect(screen.queryByText('The start failed')).toBeNull();
   });
 });
 

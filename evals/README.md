@@ -111,7 +111,7 @@ OVERDECK_EVAL_MODEL=claude-sonnet-5-5 OVERDECK_EVAL_ANTHROPIC_VIA=claude-cli npm
 - `ANTHROPIC_API_KEY` is removed from the child environment, so the CLI uses the subscription login. `--bare` is never passed: it disables OAuth.
 - `CLAUDE_CODE_MAX_OUTPUT_TOKENS` is set to the resolved output cap.
 - Claude Code adds about 500 tokens of context per call (an environment block and an account note), the same for every model. So CLI-route input token counts are not byte-identical to the API route.
-- The CLI cannot send `temperature: 0` (this matters only for models with no effort levels, such as Haiku 4.5), and it decides thinking itself.
+- The CLI decides thinking itself.
 - Multi-turn cases (E5) replay their history through a fabricated session: the harness writes `~/.claude/projects/<cwd slug>/<id>.jsonl` and runs `--resume <id> --fork-session`. The id is a hash of the model and the history, so there is one file per distinct history; a rerun overwrites it. These files are never deleted.
 - When a reply hits the output cap, the CLI continues by itself with a synthetic "Output token limit hit" turn and joins the segments with no separator. The harness returns only the first segment, with `stopReason: max_tokens`, which matches how the API route truncates at the cap.
 - The call rejects when the CLI reports a served model other than the configured one, so a silent CLI model fallback cannot score the wrong model.
@@ -137,14 +137,14 @@ The harness always sends effort explicitly, because Opus 5.5's API default effor
 ### Request shape per model
 
 - An effort-capable Anthropic model (its catalog row has a non-empty `effortLevels`) gets `thinking: { type: 'adaptive' }` and `output_config: { effort }`. A model with no `effortLevels` gets neither field.
-- `temperature: 0` is sent only when the model is not getting adaptive thinking **and** its catalog row does not set `supportsSamplingParams: false`. Models that reject sampling parameters (Sonnet 5.5, Opus 5, Opus 5.5, Fable) never receive `temperature`, and neither does any model once adaptive thinking is on (the API rejects non-default temperature alongside thinking).
+- No request carries `temperature`, `top_p` or `top_k`: the API version of the installed Anthropic SDK (`2026-10-21`) refuses `temperature`, and the OpenAI call sends none either.
 - `max_tokens` (Anthropic) / `max_output_tokens` (OpenAI) is the catalog row's `maxOutputTokens`, or `EVAL_DEFAULT_MAX_OUTPUT_TOKENS` (16,000) when the row has none, capped by the caller's `opts.maxTokens` when given.
 - The Anthropic call always streams (`client.messages.stream(params).finalMessage()`) — the installed SDK requires streaming once `max_tokens` is large enough to make a non-streaming call risk exceeding the 10-minute request timeout.
 - The OpenAI call is `POST <base>/v1/responses` with `instructions` (the system prompt), one `input` item per turn (role `user` or `assistant`), `max_output_tokens`, `reasoning: { effort }` when effort is not null, and no `temperature`.
 
 ### Run info and cost
 
-Every `runPromptScenario` call returns `{ text, run }`. `run` carries: `model`, `provider`, `effort`, `thinking`, `temperature`, `maxTokens`, `openaiVia`, `anthropicVia`, `usage` (`inputTokens`, `outputTokens`, `cacheReadTokens`, `cacheWriteTokens`, `reasoningTokens`), `costUsd`, `costBasis`, `stopReason`, and `durationMs`. Both live evals (`flywheel-launch.eval.ts`, `review-synthesis.eval.ts`) put `run` into their Evalite task output, so every stored result shows the model, provider, effort, tokens, and cost.
+Every `runPromptScenario` call returns `{ text, run }`. `run` carries: `model`, `provider`, `effort`, `thinking`, `maxTokens`, `openaiVia`, `anthropicVia`, `usage` (`inputTokens`, `outputTokens`, `cacheReadTokens`, `cacheWriteTokens`, `reasoningTokens`), `costUsd`, `costBasis`, `stopReason`, and `durationMs`. Both live evals (`flywheel-launch.eval.ts`, `review-synthesis.eval.ts`) put `run` into their Evalite task output, so every stored result shows the model, provider, effort, tokens, and cost.
 
 `costBasis` is `'api-equivalent'` when the call went through CLIProxy or the `claude` CLI on a subscription (the number shows what the same tokens would have cost on the API) and `'api'` otherwise. `costUsd` is `null` when `src/lib/cost.ts` has no pricing row for the model.
 

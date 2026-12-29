@@ -79,7 +79,8 @@ export function planSkippedReason(plan: DerivedIssueState['plan']): string {
 
 /**
  * Simple mode's four-step track (Started · Writing code · Checking · Ready)
- * projected from the same machine state. Index 4 means every step is behind us.
+ * projected from the same machine state. Index 4 means every step is behind us;
+ * null means that no step is lit (PAN-7978).
  *
  * This is deliberately NOT derived from `currentPhase` + the six-phase rail:
  * the rail marks `work` current the moment a plan exists, which on the
@@ -87,7 +88,7 @@ export function planSkippedReason(plan: DerivedIssueState['plan']): string {
  * A finished plan that nobody has started sits on step 0 — it started, and it
  * is waiting on you before it writes anything.
  */
-const SIMPLE_STEP_BY_PIPELINE_STATE: Record<PipelineState, number> = {
+const SIMPLE_STEP_BY_PIPELINE_STATE: Record<PipelineState, number | null> = {
   planning_active:             0,
   planning_done_awaiting_work: 0,
   in_progress_work_running:    1,
@@ -98,11 +99,11 @@ const SIMPLE_STEP_BY_PIPELINE_STATE: Record<PipelineState, number> = {
   ready_to_merge:              3,
   merged:                      4,
   done:                        4,
-  canceled:                    0,
-  generic:                     0,
+  canceled:                    null,
+  generic:                     null,
 };
 
-export function simpleStepIndex(pipelineState: PipelineState): number {
+export function simpleStepIndex(pipelineState: PipelineState): number | null {
   return SIMPLE_STEP_BY_PIPELINE_STATE[pipelineState];
 }
 

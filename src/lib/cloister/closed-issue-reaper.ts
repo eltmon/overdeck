@@ -21,6 +21,7 @@ import { readIssueStates, type IssueStates } from './issue-state-index.js';
 import { withGitHubCaller } from '../github-quota/caller-context.js';
 import { withGitHubEvent } from '../github-quota/event.js';
 import { closedOutLately, forgetClosedOut } from '../lifecycle/closed-out-lately.js';
+import { loadCloisterConfigSync } from './config.js';
 import { reapIssueResidue, type ReapIssueResidueOptions } from './reap-issue-residue.js';
 import {
   collectClosedIssueResidueSnapshot,
@@ -377,7 +378,8 @@ async function reconcileClosedIssueAgentsMetered(): Promise<string[]> {
   const residue = await collectClosedIssueResidueSnapshot(sessionNames);
   // With the sessions of tmux, whatever the selected backend is.
   const liveNames = liveIds && new Set([...liveIds, ...agents.map((agent) => agent.id), ...residue.sessionNames]);
-  const hasBranch = createBranchRefIndex();
+  // PAN-7991: a branch is something to clean up only when the reaper may delete it; else every closed issue has one for good.
+  const hasBranch = loadCloisterConfigSync().close_out?.delete_feature_branch ? createBranchRefIndex() : async () => false;
   const reapOptions = (issueId: string): ReapIssueResidueOptions => ({
     dockerResidue: issueDockerResidue(residue, issueId),
     silentWhenNothingDone: true,

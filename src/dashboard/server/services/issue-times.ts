@@ -15,6 +15,7 @@ import { readPipelineJournal } from '../../../lib/cloister/pipeline-journal.js';
 import { planFinalizedAt } from '../../../lib/overdeck/derived-spec-exists.js';
 import { getReviewWorkspacePath } from '../../../lib/overdeck/issue-projects.js';
 import { resolveProjectFromIssueSync } from '../../../lib/projects.js';
+import { issueRecordsFolder } from '../../../lib/workspaces/kept-records.js';
 import { getEventStore, type StoredEvent } from '../event-store.js';
 
 const EVENT_TYPES = ['pipeline.journal', 'planning.started', 'issue.statusChanged'];
@@ -109,7 +110,7 @@ function spansOf(state: DerivedIssueState, held: readonly StepEntry[], now: numb
   const closed = state.state === 'closed';
   if (closed && !held.some(({ type, at }) => type === 'issue.done' && now - at < CLOSED_TIMES_KEPT_MS)) return [];
   const workspace = getReviewWorkspacePath(state.issueId);
-  const journaled = workspace ? readPipelineJournal(workspace).flatMap((entry) => stepEntry(entry) ?? []) : [];
+  const journaled = workspace ? readPipelineJournal(issueRecordsFolder(state.issueId, workspace)).flatMap((entry) => stepEntry(entry) ?? []) : [];
   const spans = issueSpans([...held, ...journaled], state);
   return (closed || state.state === 'merged') && !firstBuildKnown(spans)
     ? withDeliveryStart(spans, deliveryStartsOfIssue(state.issueId))

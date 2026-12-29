@@ -13,9 +13,10 @@
  * at most two connections and the first that allows the person takes the message (D-7): the person's
  * own, then the one a route names. A click on a card asks only the connection the card belongs to.
  *
- * The answer to Google's request is the status line (D-10), so no call to Google is needed. Google
- * repeats a request that fails, so only a failure worth repeating answers 5xx; everything a person
- * should read answers 200 with a text.
+ * The answer to Google's request is the status line (D-10), so no call to Google is needed. A delivered
+ * message has none: the answer is `{}`, which acknowledges it, and the machine posts what the thread reads
+ * (PAN-8000). Google repeats a request that fails, so only a failure worth repeating answers 5xx;
+ * everything a person should read answers 200 with a text.
  *
  * No page or log line carries a code, a token, a state or a name.
  */
@@ -127,7 +128,6 @@ async function finish(rc: RequestContext, config: GoogleChatConfig, state: Insta
 
 /** What the person reads in Google Chat. Every name and label is passed through `plain` first. */
 export const GOOGLE_CHAT_TEXT = {
-  delivered: (machine: string) => `Sent to ${machine}.`,
   offline: (machine: string) => `Queued: ${machine} is offline. Overdeck delivers this when it reconnects, within 24 hours.`,
   refused: (installer: string) => `Only people ${installer} has allowed can use Overdeck here. They can add you in Overdeck Settings.`,
   notConnected: 'Overdeck is not connected here yet. Connect Google Chat in Overdeck Settings, then try again.',
@@ -243,12 +243,12 @@ function answerOf(event: GoogleChatInbound, connection: string, answer: Record<s
   const label = plain(answer['label'], 'the target machine');
   const machine = connection === event.actorId ? label : `${label} (${installer}'s machine)`;
   switch (answer['outcome']) {
-    case 'forwarded': return event.source === 'action' ? silent() : say(GOOGLE_CHAT_TEXT.delivered(machine));
+    case 'forwarded':
+    case 'duplicate': return silent();
     case 'held': return say(GOOGLE_CHAT_TEXT.offline(machine));
     case 'full': return say(GOOGLE_CHAT_TEXT.full(machine));
     case 'no_machine': return say(GOOGLE_CHAT_TEXT.machineGone);
     case 'refused': return say(GOOGLE_CHAT_TEXT.refused(installer));
-    case 'duplicate': return silent();
     default: return say(GOOGLE_CHAT_TEXT.notConnected);
   }
 }

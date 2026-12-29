@@ -6,7 +6,7 @@ The overdeck.ai directory, the WebRTC introduction, the relay add-on's credentia
 
 - **One Durable Object per account** (`AccountDirectory`, SQLite storage), named by the account's `userId` (`DIRECTORY.idFromName(userId)`). It owns every directory socket of that account's machines.
 - **The Worker** checks each device token through the account service's `AccountRpc.verifyDevice` (service binding `ACCOUNT`), then hands the socket to the account's Durable Object with the verified identity in `X-Connect-Identity`. The token comes from `Authorization` (machines) or, when that header is absent, from the `overdeck.bearer.<token>` WebSocket subprotocol (phones, whose WebView cannot set headers); the Worker echoes that exact subprotocol on the 101 so the browser keeps the socket. The token never reaches the Durable Object, which never reads `Authorization`.
-- **It carries transport only** (D-15), **except for the integration intake**, which keeps Linear and Slack installs' tokens (encrypted) and posts fixed status replies into Linear and Slack (PAN-6140, PAN-6141, epic D-1; see [Integration intake](#integration-intake-pan-6140)), and for people's Jira sign-ins, whose tokens it keeps (encrypted) and renews ([Jira sign-in](#jira-sign-in-pan-6924)). For Google Chat it stores no token, answers Google's own requests with a status line, and posts the messages, cards and private messages that a machine asks for, because Google's app token must not leave the Worker ([Google Chat](#google-chat-pan-7672)). It does not store what it posts. Conversation bytes never cross it; it introduces two machines and steps aside. It never vouches for a key (D-18): linking needs the two-screen approval or a pairing code.
+- **It carries transport only** (D-15), **except for the integration intake**, which keeps Linear and Slack installs' tokens (encrypted) and posts fixed status replies into Linear and Slack (PAN-6140, PAN-6141, epic D-1; see [Integration intake](#integration-intake-pan-6140)), and for people's Jira sign-ins, whose tokens it keeps (encrypted) and renews ([Jira sign-in](#jira-sign-in-pan-6924)). For Google Chat it stores no token, answers Google's own requests, with a status line when a message cannot go through, and posts the messages, cards and private messages that a machine asks for, because Google's app token must not leave the Worker ([Google Chat](#google-chat-pan-7672)). It does not store what it posts. Conversation bytes never cross it; it introduces two machines and steps aside. It never vouches for a key (D-18): linking needs the two-screen approval or a pairing code.
 - Layout copies `services/share`: own Bun workspace (`@overdeck/connect-service`, FSL-1.1-MIT), Web APIs only, only `src/index.ts` imports `cloudflare:workers`, typechecked by `npm run typecheck:connect`, tests under `tests/unit/services/connect/` and `tests/integration/services/connect/`.
 - A new stored field or time limit also changes the public privacy policy in `docs/legal/` (`docs/legal/EVIDENCE.md`, PAN-7694).
 
@@ -118,7 +118,7 @@ Linear users delegate an issue to Overdeck, or mention it, and the work runs on 
 
 **Authorization (D-6140-4, D-6140-12, FR-7).** `created` is authorized by `agentSession.creatorId`, `prompted` by `agentActivity.userId`. The installer is always allowed and cannot be removed; the allowlist holds at most 200 other users. A missing or unknown actor gets a `response` activity: "Only people on this workspace's Overdeck allowlist can use Overdeck here. Ask <installer> to add you in Overdeck Settings → Anywhere → Integrations." Nothing is forwarded.
 
-**Status replies (FR-10).** On `created`: a `thought` "Sent to <label>." when delivered, or "Queued: <label> is offline. Work starts when it reconnects (within 24 hours)." when held. On a held `prompted`: "Queued: <label> is offline. Your reply is delivered when it reconnects." Queue full: an `error` "Overdeck's queue for <label> is full, so this was not delivered. Try again later." Target machine gone: an `error` "The machine this workspace was installed for is no longer signed in. Reinstall Overdeck from Settings → Anywhere → Integrations." A held `created` event that expires unacknowledged: an `error` "<label> did not reconnect within 24 hours, so nothing ran. Delegate the issue again once it is online." (D-6140-9). A failed post is logged and never retried; a 401 gets one forced refresh and one retry.
+**Status replies (FR-10).** On `created`: a `thought` "Overdeck got your message. The answer comes here." when delivered (Linear calls an agent unresponsive without a first activity within 10 seconds), or "Queued: <label> is offline. Work starts when it reconnects (within 24 hours)." when held. On a held `prompted`: "Queued: <label> is offline. Your reply is delivered when it reconnects." Queue full: an `error` "Overdeck's queue for <label> is full, so this was not delivered. Try again later." Target machine gone: an `error` "The machine this workspace was installed for is no longer signed in. Reinstall Overdeck from Settings → Anywhere → Integrations." A held `created` event that expires unacknowledged: an `error` "<label> did not reconnect within 24 hours, so nothing ran. Delegate the issue again once it is online." (D-6140-9). A failed post is logged and never retried; a 401 gets one forced refresh and one retry.
 
 **Hold (D-6140-6, D-6140-8, FR-9).** The install DO forwards an `IntegrationEventEnvelope` (routing fields plus the verified webhook body, unchanged for Linear and Slack; for Google Chat a new body [without Google's tokens](#google-chat-pan-7672)) to the account DO's `/integration-event`, which seals it to the target machine's key and sends `integration-event` live or holds it. The frame, the row and the envelope share one event id. Held events go out after the machine's `welcome`, are deleted on `integration-ack`, are re-sent after `integration-nack` at `max(retryAfterSeconds, 60 s)` through the alarm, and expire after 24 hours. The held row stores, unsealed, only ids: provider, workspace id, session id (for Slack and Google Chat, the thread key) and kind.
 
@@ -200,7 +200,7 @@ People mention Overdeck in a Slack channel, or send it a direct message, and the
 
 **Refusals (FR-8, D-15).** The installer is always allowed; the allowlist holds the other Slack user ids. A mention, DM or click from anyone else gets "Only people on this workspace's Overdeck allowlist can use Overdeck here. Ask <@installer> to add you in Overdeck Settings → Anywhere → Integrations." In a channel it is ephemeral (only that person sees it), inside the thread only when the event already was in one, because an ephemeral reply in a new thread does not show. In a DM it is a normal message. Nothing is forwarded. A plain message from someone not allowed in a bound thread gets no answer and records no key, so a mention in the same message is still refused.
 
-**Status lines (FR-10, NFR-3).** Every Slack call runs after the answer, inside `ctx.waitUntil`, and is tried once; its log line carries an outcome code only. Posts go to the event's channel and thread, with link and media unfurls off, and the machine label passes through `escapeSlack`. A start: "Sent to <label>." when delivered, or "Queued: <label> is offline. It is delivered when it reconnects, within 24 hours." when held. A held reply or click: "Queued: <label> is offline. Your message is delivered when it reconnects." A delivered reply or click gets no line. Queue full: "Overdeck's queue for <label> is full, so this was not delivered. Try again later." Target machine gone: "The machine this workspace was installed for is no longer signed in. Reinstall Overdeck from Settings → Anywhere → Integrations." A held start that expires: "<label> did not reconnect within 24 hours, so nothing ran. Mention Overdeck again once it is online." (through `/expired`, which decodes the thread key).
+**Status lines (FR-10, NFR-3).** Every Slack call runs after the answer, inside `ctx.waitUntil`, and is tried once; its log line carries an outcome code only. Posts go to the event's channel and thread, with link and media unfurls off, and the machine label passes through `escapeSlack`. A held start: "Queued: <label> is offline. It is delivered when it reconnects, within 24 hours." A held reply or click: "Queued: <label> is offline. Your message is delivered when it reconnects." A delivered start, reply or click gets no line (PAN-8000): the machine says what it does with it. Queue full: "Overdeck's queue for <label> is full, so this was not delivered. Try again later." Target machine gone: "The machine this workspace was installed for is no longer signed in. Reinstall Overdeck from Settings → Anywhere → Integrations." A held start that expires: "<label> did not reconnect within 24 hours, so nothing ran. Mention Overdeck again once it is online." (through `/expired`, which decodes the thread key).
 
 **Token custody (FR-7, D-9).** The bot token is stored only as AES-256-GCM ciphertext with AAD `slack:<teamId>:access`, under the same `INTEGRATION_TOKEN_KEYS` as Linear; the expiry and refresh columns stay null, because token rotation is off and the token does not expire. Only the target machine gets it, sealed to its key, with `expiresAt` one hour ahead: the machine's token client needs a finite time, and the lease makes a removed install visible within an hour. `forceRefresh` asks `auth.test`: a live token is returned again; a dead one (`invalid_auth`, `account_inactive`, `token_revoked`, `token_expired`, `not_authed`) marks the install `reconnect`, clears the ciphertext and broadcasts `integration-changed`; an unreachable Slack answers `upstream_unavailable` and changes nothing. A post that finds the token dead does the same.
 
@@ -212,7 +212,7 @@ People mention Overdeck in a Slack channel, or send it a direct message, and the
 2. `readSlackEvent` reads source `mention`, actor `U1`, channel `C1`, root `1765800000.000100` and event id `msg:C1:1765800000.000100`. The limiter key is `slack:T1`, and the route POSTs `{ "body": <the raw JSON> }` to the install DO `slack:T1` with `X-Connect-Provider: slack`.
 3. The install DO finds the install active, the key unseen and `U1` allowed (the installer). The thread key `C1-1765800000_000100` is not bound yet, so this is a start. It builds the version 2 envelope `{ v: 2, eventId: <UUID>, provider: "slack", installationId: "T1", receivedAt, actorId: "U1", body }` and POSTs it to the account DO's `/integration-event` with `kind: "created"` and `sessionId: "C1-1765800000_000100"`.
 4. The account DO seals the envelope to Studio's key and sends the `integration-event` frame live; it answers `{ delivered: true, label: "Studio" }`.
-5. The install DO records the key, binds the thread, and answers `forwarded`; the route answers 200 `{ "ok": true }`. After the answer, `ctx.waitUntil` posts "Sent to Studio." with `chat.postMessage` to channel `C1`, thread `1765800000.000100`.
+5. The install DO records the key, binds the thread, and answers `forwarded`; the route answers 200 `{ "ok": true }`. Studio got the event at once, so the Worker posts nothing. For a held one, `ctx.waitUntil` would post "Queued: …" with `chat.postMessage` to channel `C1`, thread `1765800000.000100`.
 6. Studio opens the box, and `decodeDelegation` reads a `start` with `text: "<@UBOT> fix PAN-123"`, `sessionId: "C1-1765800000_000100"` and `replyTo: { kind: "slack-thread", channel: "C1", threadTs: "1765800000.000100" }`.
 
 The `message.channels` copy of the same top-level message has no mention and no thread, so the route answers it with `{ "ignored": true }` and nothing more. A later reply in that thread, without a mention, is a `thread` event in a bound thread: it is forwarded as `prompted` and decodes to `steer`, with no status line while Studio is online. `tests/integration/services/connect/miniflare-slack.test.ts` runs these steps on real workerd.
@@ -264,7 +264,7 @@ With `integrations.slack.delegation` on, `install()` grants `start`, `steer` and
 
 **Record file.** `${OVERDECK_HOME}/integrations/slack-threads.json` (mode 0600) has one record per workspace and thread, with an optional issue run and an optional conversation side by side. It holds ids, conversation names, states and times: never a message, a person's name or a token. A record without live work is dropped 30 days after its last change, and at most 1000 are kept. A file that does not parse is moved aside to `slack-threads.json.corrupt-<ms>`.
 
-**What the machine posts.** The Worker posts "Sent to <label>." and the queue lines. The machine posts these in the thread:
+**What the machine posts.** The Worker posts the queue lines, and nothing for a delivered message. The machine posts these in the thread:
 
 | When | Post |
 | --- | --- |
@@ -280,6 +280,8 @@ With `integrations.slack.delegation` on, `install()` grants `start`, `steer` and
 | Somebody else clicks | "Only the person who asked can choose the project." (only that person sees it) |
 | The question is no longer open | "That question is closed." (only the person who clicked sees it) |
 | A restart lost the request text | "Overdeck restarted and no longer has your message. Mention it again." |
+| The connected person's message starts or resumes an issue, when the launch is accepted | "Overdeck works on PAN-123. The result is posted here." |
+| The connected person's message opens a conversation | "Overdeck works on it. The answer comes here." |
 | The agent already runs | "PAN-123 is already running. Your message goes to its agent." |
 | The launched command fails | "PAN-123 did not start. Open it in Overdeck to see why." |
 | The conversation cannot be created | "The conversation did not start. Open Overdeck to see why." |
@@ -330,7 +332,7 @@ No log line, error or telemetry event holds a file's name, ticket, address or by
 
 ### A place connected to a conversation (PAN-7880)
 
-The operator can tie a Slack channel or a Google Chat space (a **place**) to one existing conversation. The screens say "connect". In a tied place, a mention that names no issue and no project goes to that conversation, for anybody but the owner after the owner's approval, and only the answer to it comes back, into its thread. This all happens on the machine; the Worker knows nothing about it.
+The operator can tie a Slack channel or a Google Chat space (a **place**) to one existing conversation. The screens say "connect". In a tied place, a mention that names no issue and no project goes to that conversation, for anybody but the owner after the owner's approval, and only the answer to it comes back: in Slack into its thread, in Google Chat [into the space or the thread](#where-the-answer-goes-pan-7990). This all happens on the machine; the Worker knows nothing about it.
 
 | File in `src/dashboard/server/services/` | What it does |
 | --- | --- |
@@ -338,20 +340,21 @@ The operator can tie a Slack channel or a Google Chat space (a **place**) to one
 | `chat-tie-runner.ts` | One for the process and both providers, so one conversation has one queue. It delivers a message when the conversation is free, waits for the end of the turn and posts |
 | `chat-tie-doors.ts` | How the runner reads, resumes and prompts a conversation |
 | `chat-tie-answer.ts` | Which answer belongs to a message |
+| `chat-tie-resend.ts` | The last 20 answers of a tied conversation, to send one again (PAN-7990) |
 | `chat-tie-turn.ts` | Whether anything else spoke to the model in that turn, read from the transcript itself |
-| `chat-tie-text.ts` | Every line a thread can get, and the message that the conversation gets |
+| `chat-tie-text.ts` | Every line a place can get, the line that names a question, and the message that the conversation gets |
 
-[`chat-ties.ts`](../src/dashboard/server/routes/chat-ties.ts) in `routes/` serves `GET` and `POST /api/anywhere/chat-ties` and `DELETE …/:id`. All are admin-only without a `route-scopes.ts` row, so no agent token can tie a conversation. A second tie on a place answers `409 place_tied` unless the body has `replace: true`.
+[`chat-ties.ts`](../src/dashboard/server/routes/chat-ties.ts) in `routes/` serves `GET` and `POST /api/anywhere/chat-ties`, `DELETE …/:id`, and `GET` and `POST …/:id/answers`. All are admin-only without a `route-scopes.ts` row, so no agent token can tie a conversation. A second tie on a place answers `409 place_tied` unless the body has `replace: true`.
 
 **Who may write.** The approval gate decides (PAN-7881, [DASHBOARD-ARCHITECTURE.md](DASHBOARD-ARCHITECTURE.md)), as it does in every other place. The tied conversation is one more destination (`tie`) of `ChatDelegation.plan`, so the card in "To approve" names it. `approved()` hands the text that the owner let through to `ChatTies.enqueue`, with the id of the entry. When 20 messages wait already, the entry waits again with that reason. An approved message goes only where its card said: one that came before the place was tied keeps its project, and one whose card named another conversation is not sent. No earlier message of the thread and no quoted text is passed on, because other people may have written it, and the card shows none.
 
-**Show me the answer first.** The runner offers the answer to an approved message to `approvalGate.holdAnswer` before it posts it, with the id of the entry and the id of the message. When the gate keeps the answer, the message is removed, and the gate posts the answer in the same thread after the owner's second yes. The fixed lines are never held.
+**Show me the answer first.** The runner offers the answer to an approved message to `approvalGate.holdAnswer` before it posts it, with the id of the entry and the id of the message. When the gate keeps the answer, the message is removed, and the gate posts the answer after the owner's second yes, where the runner would have posted it. The fixed lines are never held.
 
 **Which conversation.** The tie keeps the name it was made with. Every use follows `/clear` and a finished handoff ([`conversation-successor.ts`](../src/lib/overdeck/conversation-successor.ts)), but no fork and no lane. A conversation that the operator stopped is not started again; one whose session ended is resumed.
 
 **Which answer.** The delivered text holds the message's own id. The answer is the last assistant text after the row with that id. When any other user row follows it, nobody can say whose answer it is, so the thread gets a line and no answer. The parsed messages leave out some prompts: the reports of background tasks and subagents. So `chat-tie-turn.ts` reads the records after the message and treats such a report the same way, unless the turn started that task itself (Claude Code names the tool call in the report). A message that came into a turn that ran already has no answer of its own either. An API error is never posted. A found answer is stored as `answered` before it is posted, so a retry posts the same text.
 
-**Record file.** `${OVERDECK_HOME}/integrations/chat-ties.json` (mode 0600) holds the ties and their open messages, at most 20 waiting for each tie. A message goes through `waiting`, `sending`, `sent` and `answered`, and is removed after its post. Its text is emptied as soon as it is delivered. One that a restart cut off in `sending` is never sent twice: its id in the transcript makes it `sent`, and without it after 5 minutes the thread hears that it did not arrive. A message waits for a free conversation for at most a day; then its thread hears that no answer came.
+**Record file.** `${OVERDECK_HOME}/integrations/chat-ties.json` (mode 0600) holds the ties and their open messages, at most 20 waiting for each tie. A message goes through `waiting`, `sending`, `sent` and `answered`, and is removed after its post. Its text is emptied as soon as it is delivered. `asked`, the first words of a Google Chat question that opened its thread, stays until the end is posted. One that a restart cut off in `sending` is never sent twice: its id in the transcript makes it `sent`, and without it after 5 minutes the thread hears that it did not arrive. A message waits for a free conversation for at most a day; then its thread hears that no answer came.
 
 **Files.** The record keeps the refs of a waiting message, and the runner loads the [files](#files-of-a-message-pan-7891) when the conversation can take it. Slack's documentation does not list `files` for `app_mention`, though its SDK type does; without it the number is 0 and no notice comes.
 
@@ -361,6 +364,34 @@ The operator can tie a Slack channel or a Google Chat space (a **place**) to one
 2. Ada writes `@Overdeck why is CI red?` with a picture. `enqueue` stores a message in `waiting`. `otter` works on something else, so the thread gets the introduction and "The conversation is busy. Your message waits for its turn."
 3. The turn of `otter` ends. The runner writes `sending`, delivers the text with the message's id, writes `sent`. The picture went along, so the thread hears nothing of it.
 4. The turn ends with "A test is flaky." The runner stores that as `answered`, posts it in the thread and removes the message.
+
+#### Where the answer goes (PAN-7990)
+
+Google Chat folds the replies of a thread away, so an answer there is easy to miss. Slack is unchanged: every answer goes into the thread.
+
+- **An opening question** is a mention in a space that is no reply. Every message of a space has a thread, so the thread does not tell. The decoder reads Google's `threadReply` and sets `opensThread: true` in `replyTo`. The Google handler then passes the writer's words as `asked`, and `enqueue` keeps the first 80 characters without markup.
+- **With `asked`, the end is posted with `thread: null`**, as a new message of the space. The end is the answer, or the closing line when there is none. It begins with `Bo asked: "why is CI red?"`. A long answer is up to 5 messages, in order.
+- **Without `asked`, everything stays in the thread.** That holds for a question inside a thread, for Slack, and for messages stored before the update.
+- **The lines before the end always stay in the thread:** the introduction, busy, still working, files and approval.
+- **A held answer** already contains the line, so the owner reads what will be posted. The line shows the writer's own words, never the owner's edit. `postAnswer` in `factory-google-chat.ts` posts it in the space when `asked` is there, the space still has a tie, and the thread has no work of its own. Otherwise it goes into the thread.
+
+**Sending an answer again.** `GET …/:id/answers` returns `{ answers: [{ id, at, text }] }`, newest first: the last text of each turn, without the turn that still runs. `POST` takes `{ "answer": "<id>" }`, reads the transcript again and returns `{ "posted": true }`. The post carries the answer alone, because the question may be the operator's private one. Each sending has a new random key, because Google and the Worker drop a second post with the same key. Nothing retries it. A refusal is `{ error, code }`:
+
+| Status | `code` |
+| --- | --- |
+| 400 | `bad_request` |
+| 404 | `unknown_tie`, `unknown_answer` |
+| 409 | `not_google_chat`, `conversation_unusable`, `off` (the opt-in) |
+| 502 | `unsure` (Google did not confirm, so the post may be there), `refused` |
+| 503 | `offline`, `peer` |
+
+**Worked example.** The space `Team` (`AAAA`) is tied to `otter`. Ada is connected, and Bo is on the allowlist.
+
+1. Bo writes `@Overdeck why is CI red?` in the space. Google sends the thread `t1` and `threadReply: false`, so `replyTo` gets `opensThread: true`. The gate keeps the message, and `t1` gets the line that it waits for Ada.
+2. Ada approves it with the text "Say why CI is red. Change nothing.". `enqueue` stores that as `text` and "why is CI red?" as `asked`. The introduction goes into `t1`.
+3. The turn ends with "A test is flaky." The runner posts `Bo asked: "why is CI red?"`, an empty line and the answer with `thread: null`. It stands at the bottom of `Team`.
+4. Bo replies in the thread of that answer: `@Overdeck since when?`. `threadReply` is true, so `asked` is absent, and the answer comes into that thread.
+5. Somebody missed the first answer. Ada runs `pan integrations send-answer Team`, takes the id from the list and runs it again with the id. "A test is flaky." appears once more at the bottom, without the line.
 
 ### Slack questions and permissions (PAN-6602)
 
@@ -434,7 +465,7 @@ For a conversation, "Your conversation" stands in place of the issue id.
 
 ### Google Chat (PAN-7672)
 
-People mention Overdeck in a Google Chat space, or send it a direct message, and the work runs on their own machine. The Worker does the sign-in, takes the events, answers each with a status line, and posts for the machine. What the machine does with a request is in [Google Chat on the machine](#google-chat-on-the-machine-pan-7718). The app is a Google Workspace add-on (D-1), so Google sends every event of every customer to one address and shows the message that the answer carries.
+People mention Overdeck in a Google Chat space, or send it a direct message, and the work runs on their own machine. The Worker does the sign-in, takes the events, answers each, with a status line when the message cannot go through, and posts for the machine. What the machine does with a request is in [Google Chat on the machine](#google-chat-on-the-machine-pan-7718). The app is a Google Workspace add-on (D-1), so Google sends every event of every customer to one address and shows the message that the answer carries.
 
 **A connection is a person** (D-2), not a company: Google leaves the customer id out for direct messages and personal accounts. So `workspaceId` is the digits of the person's Google id and `workspaceName` is their name.
 
@@ -461,13 +492,12 @@ People mention Overdeck in a Google Chat space, or send it a direct message, and
 | Direct message | the writer's own connection | the connection that last took a message of this person in a space |
 | Click on a card | the connection the card names (`overdeckInstall`) | nobody |
 
-So a person with a connection always works on their own machine, also where a colleague has allowed them. A space goes to the first connected person who mentions Overdeck there, and stays theirs until they disconnect or Overdeck leaves the space. When a message goes to somebody else's machine, the answer names that person. The connection writes a route after it has forwarded or held a mention. If that write fails, the message still counts as sent. Connects and disconnects of one Google account run one at a time. A connection ends on a disconnect, when another overdeck.ai account takes the Google account over, and when a new connection cannot be published to its account. It then takes no new event, waits for the running ones, clears its routes and deletes its data, so the disconnect answers only after those events. A takeover tells the first account before anything is cleared; if that call fails, the first connection goes on unchanged. An event whose connection ended or was made again while it was forwarded records no id and writes no route. A route whose clear call failed is cleared when it is next used.
+So a person with a connection always works on their own machine, also where a colleague has allowed them. A space goes to the first connected person who mentions Overdeck there, and stays theirs until they disconnect or Overdeck leaves the space. When a message goes to somebody else's machine and is held or not taken, the answer names that person. The connection writes a route after it has forwarded or held a mention. If that write fails, the message still counts as sent. Connects and disconnects of one Google account run one at a time. A connection ends on a disconnect, when another overdeck.ai account takes the Google account over, and when a new connection cannot be published to its account. It then takes no new event, waits for the running ones, clears its routes and deletes its data, so the disconnect answers only after those events. A takeover tells the first account before anything is cleared; if that call fails, the first connection goes on unchanged. An event whose connection ended or was made again while it was forwarded records no id and writes no route. A route whose clear call failed is cleared when it is next used.
 
-**Answers (D-10).** The status line is the answer to Google's own request, so it needs no API call and no token. Names and labels lose the characters `<>[]*_~`, backslashes and backticks first.
+**Answers (D-10).** The status line is the answer to Google's own request, so it needs no API call and no token. A delivered message has none (PAN-8000): the Worker answers `{}`, the empty response with which Google lets an app [acknowledge an event](https://developers.google.com/workspace/add-ons/chat/build). Names and labels lose the characters `<>[]*_~`, backslashes and backticks first.
 
 | Case | Text (`GOOGLE_CHAT_TEXT`) |
 | --- | --- |
-| Delivered | "Sent to Studio.", or "Sent to Studio (Ada's machine)." |
 | Machine offline | "Queued: Studio is offline. Overdeck delivers this when it reconnects, within 24 hours." |
 | Refused | "Only people Ada has allowed can use Overdeck here. They can add you in Overdeck Settings." |
 | No connection | "Overdeck is not connected here yet. Connect Google Chat in Overdeck Settings, then try again." |
@@ -475,7 +505,7 @@ So a person with a connection always works on their own machine, also where a co
 | Machine signed out | "This connection's machine is signed out. Connect Google Chat again in Overdeck Settings." |
 | Over the rate limit | "Too many requests. Try again in a minute." |
 | Added to a space | "Hello, this is Overdeck. Mention me with a task to start work on your own machine." |
-| Delivered click, repeated event, unknown event, added by a mention, removed from a space | `{}`: Google shows nothing |
+| Delivered message or click, repeated event, unknown event, added by a mention, removed from a space | `{}`: Google shows nothing |
 
 All of these are status 200, because Google repeats a request that fails. Only a failure worth repeating answers 5xx, and nothing is recorded for it. Google sends no event id (D-11), so the key is `msg:<space>:<message>` for a message and `act:<space>:<message>:<eventTime>:<person>` for a click. A mention decodes to `start`, also inside a thread; a reply in a direct message's thread decodes to `steer`; a click decodes to `answer` (D-12). A message that is only "stop", "stop." or "stop!" decodes to `stop` (PAN-7718). A `start` carries the text of the message it quotes as `context`, and `replyTo.direct` says whether the event came from a direct message.
 
@@ -505,7 +535,7 @@ All of these are status 200, because Google repeats a request that fails. Only a
 
 2. The route builds the new body, without `authorizationEventObject`, and asks `google-chat:1002`, which answers `not_installed`. The route `google-chat-route:space-AAAA` names `1001`, so it asks `google-chat:1001`.
 3. Ada's connection finds Bo on the allowlist and the key `msg:AAAA:m1.m1` unseen. It sends the account DO the envelope `{ v: 2, eventId: <UUID>, provider: "google-chat", installationId: "1001", receivedAt, actorId: "1002", body }`, which is sealed to Studio's key and delivered. It then sets `google-chat-route:user-1002` to `1001`, so Bo's direct messages reach Studio too.
-4. Google shows Bo "Sent to Studio (Ada's machine)."
+4. The Worker answers `{}`, so Google shows Bo nothing. What the thread reads comes from Studio.
 5. Studio opens the box, and `decodeDelegation` reads `action: "start"`, `actorId: "1002"`, `text: " fix PAN-123"`, `sessionId: "4-AAAA-t1"` (the length of the space id, the space and the thread) and `replyTo: { kind: "google-chat-thread", space: "AAAA", thread: "t1", direct: false }`. The [worked example](#google-chat-on-the-machine-pan-7718) of the machine goes on from here.
 
 **Posting for a machine (PAN-7717).** The target machine asks the Worker to post, with one `integration-chat` frame per call: `{ type, requestId, provider: "google-chat", workspaceId, call }`. The Worker makes one of six fixed calls and never passes on a request to Google as the machine wrote it. The machine's side is [`google-chat-api.ts`](../src/dashboard/server/services/google-chat-api.ts).
@@ -647,7 +677,7 @@ Open work is a start, a conversation, or an issue whose agent runs. A reply in a
 
 A thread with a conversation and a running issue stops both, with one text each. A message that waited behind the stop is told that it did not arrive. A dashboard restart during a stop loses it, and the person has to write it again.
 
-**What the machine posts.** The Worker answers each message with its status line. The machine posts these:
+**What the machine posts.** The Worker posts nothing for a delivered message. The machine posts these:
 
 | When | Post |
 | --- | --- |
@@ -663,6 +693,8 @@ A thread with a conversation and a running issue stops both, with one text each.
 | Somebody else clicks | "Only the person who asked can choose the project." (only that person sees it) |
 | The question is no longer open | "That question is closed." (only the person who clicked sees it) |
 | A restart lost the request text | "Overdeck restarted and no longer has your message. Mention it again." |
+| The connected person's message starts or resumes an issue, when the launch is accepted | "Overdeck works on PAN-123. The result is posted here." |
+| The connected person's message opens a conversation | "Overdeck works on it. The answer comes here." |
 | The agent already runs | "PAN-123 is already running. Your message goes to its agent." |
 | A direct message goes to an agent by the 2-hour rule (once per run) | "Your message goes to PAN-123's agent. For something else, start with a project, for example "web: why is CI red?"." |
 | The launched command fails | "PAN-123 did not start. Open it in Overdeck to see why." |
@@ -984,6 +1016,18 @@ The Flywheel, or the conversation that merges, does this after the merge, in thi
 6. **Changelog entry.** Add `changelog.d/pan-7891.md` with the text of the pull request, and close the issue.
 
 To go back, `npx wrangler rollback`: the older Worker counts files, and the thread says that they were not passed on. The scope can stay in the Slack app.
+
+### Delivered messages without a line: rollout (PAN-8000)
+
+A Worker with PAN-8000 posts nothing for a delivered Google Chat or Slack message, and a dashboard without it says nothing at a start. So the dashboards go first. After the merge, **every** deploy of this Worker from `main` ships the silent Worker, also one for another ticket. The Flywheel, or the conversation that merges, does this in order:
+
+1. **The operator's yes** to the deploy. The privacy text stays as it is.
+2. **Every machine that receives messages runs the new dashboard** (the lines "Overdeck works on …"): from a release, or in a source checkout by `pan reload`. Until then nobody deploys this Worker from `main`.
+3. **Deploy this Worker** (`npx wrangler deploy`). It needs no new secret.
+4. **Live check.** A mention in Google Chat shows no "not responding", and the thread gets the line that work began. A mention in Slack gets that line and no "Sent to". If Google does show "not responding", `forwarded` in `google-chat-routes.ts` answers "Overdeck got your message. The answer comes here." instead, and the Worker is deployed again.
+5. **Changelog entry** of the Worker's part, with the text of the pull request.
+
+To go back, `npx wrangler rollback`.
 
 ### Jira rollout checklist (PAN-6924)
 

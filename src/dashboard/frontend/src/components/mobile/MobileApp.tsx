@@ -51,7 +51,7 @@ import { LogoWatermark, MobileEmptyState, MobileScreenHeader, OverdeckLockup } f
 import { LogoSting } from './LogoSting';
 import { NetworkLine } from './NetworkLine';
 import { MobileHintsBanner, MobileSettingsSheet, useInstallPrompt } from './MobileChrome';
-import { useMobileAppearance } from './useMobileAppearance';
+import { PhoneAppearance } from './PhoneAppearance';
 import { MobileIssueSheet } from './MobileIssueSheet';
 import { MobilePairScreen } from './MobilePairScreen';
 import { MobilePipeline } from './MobilePipeline';
@@ -208,8 +208,6 @@ export default function MobileApp({ headerSlot, capabilities, connectionNotice }
   useServiceWorkerRegistration();
   useVisualViewportVars();
   useNotificationPauseSync(); // PAN-6264 D-11
-  // The /m web shell's System/Light/Dark (PAN-5208 D-6); a no-op in the phone app.
-  useMobileAppearance();
   // Once, from the first render: the install event fires only near page load.
   const installPrompt = useInstallPrompt();
   const [settingsOpen, setSettingsOpen] = useState(false);
@@ -248,13 +246,10 @@ export default function MobileApp({ headerSlot, capabilities, connectionNotice }
     || (route.tab === 'timelapse' && Boolean(route.timelapseTarget));
 
   return (
-    // app-viewport-shell: pinned to the visual viewport (PAN-5585), so the
-    // shell never makes the document overflow and the iOS keyboard never
-    // pushes the header off-screen.
     <PhoneCapabilitiesContext.Provider value={capabilities ?? null}>
     <MobileSettingsLinkProvider openSettingsSheet={native ? undefined : () => setSettingsOpen(true)}>
     <MobileBrowserLinkProvider>
-    <div data-component="mobile-app" className="app-viewport-shell flex flex-col bg-background text-foreground">
+    <PhoneAppearance name="mobile-app">
       <EventRouter />
       {sessionAuthFailed && !native ? (
         <MobilePairScreen />
@@ -267,14 +262,14 @@ export default function MobileApp({ headerSlot, capabilities, connectionNotice }
               leading={<OverdeckLockup className="h-6" />}
               trailing={
                 native ? (
-                  // The phone app's machine button, sized up to the phone's 44 px tap target.
-                  <div className="flex items-center gap-2 [&_button]:min-h-11 [&_button]:min-w-11">{headerSlot}</div>
+                  // The phone app's machine button, sized up to the phone's tap target.
+                  <div className="flex min-w-0 items-center gap-2 [&_button]:min-h-touch [&_button]:min-w-touch">{headerSlot}</div>
                 ) : (
                   <button
                     type="button"
                     aria-label="Settings"
                     onClick={() => setSettingsOpen(true)}
-                    className="-mr-2 flex min-h-11 min-w-11 items-center justify-center text-muted-foreground active:text-foreground"
+                    className="-mr-2 flex min-h-touch min-w-touch items-center justify-center text-muted-foreground active:text-foreground"
                   >
                     <Settings className="h-5 w-5" aria-hidden />
                   </button>
@@ -284,7 +279,6 @@ export default function MobileApp({ headerSlot, capabilities, connectionNotice }
           )}
           {/* PAN-7408: the machine is offline or saves data. */}
           {!fullScreen && <NetworkLine />}
-          {!native && !fullScreen && <MobileHintsBanner prompt={installPrompt} />}
           {/* PAN-6644 review fix: on a full-screen route MobileScreenHeader does not
               render, so the notice is the first in-flow child and needs its own
               top safe-area padding; the non-full-screen header already pads it. */}
@@ -295,6 +289,8 @@ export default function MobileApp({ headerSlot, capabilities, connectionNotice }
           <div className="relative min-h-0 flex-1">
             {!fullScreen && <LogoWatermark />}
             <main className="relative h-full overflow-y-auto">
+              {/* PAN-7942: inside the scroller, so that with large text it cannot push the tab bar off the screen. */}
+              {!native && !fullScreen && <MobileHintsBanner prompt={installPrompt} />}
               {route.tab === 'needs-you' ? (
                 <MobileNeedsYou subjectId={route.subjectId} />
               ) : route.tab === 'to-approve' ? (
@@ -359,14 +355,14 @@ export default function MobileApp({ headerSlot, capabilities, connectionNotice }
                     aria-current={current ? 'page' : undefined}
                     aria-label={tab === 'to-approve' ? `${label}, ${waiting} waiting` : undefined}
                     onClick={() => navigateMobile({ tab, subjectId: null, conversationId: null, issueId: null })}
-                    className={`flex min-h-14 min-w-11 flex-auto flex-col items-center justify-center gap-0.5 whitespace-nowrap text-[11px] ${
+                    className={`flex min-h-touch min-w-touch flex-auto flex-col items-center justify-center gap-0.5 whitespace-nowrap py-[8px] text-[length:var(--phone-text-tab)] ${
                       current ? 'font-medium text-foreground' : 'text-muted-foreground'
                     }`}
                   >
                     <span className="relative">
-                      <Icon className="h-5 w-5" aria-hidden />
+                      <Icon className="h-[min(1.25rem,7vw)] w-[min(1.25rem,7vw)]" aria-hidden />
                       {tab === 'to-approve' && (
-                        <span data-testid="mobile-to-approve-count" className={`absolute -top-1 left-full ml-0.5 text-[11px] font-medium tabular-nums ${waiting > 0 ? 'text-state-needs-you' : ''}`}>{waiting}</span>
+                        <span data-testid="mobile-to-approve-count" className={`absolute -top-1 left-full ml-0.5 text-[length:var(--phone-text-tab)] font-medium tabular-nums ${waiting > 0 ? 'text-state-needs-you' : ''}`}>{waiting}</span>
                       )}
                     </span>
                     {label}
@@ -382,7 +378,7 @@ export default function MobileApp({ headerSlot, capabilities, connectionNotice }
       )}
       {/* PAN-5208 D-9: an overlay over the mounted app, never a gate. The phone app plays its own from ShellApp. */}
       {!native && <LogoSting ready={sessionAuthFailed || hasSnapshot} skip={initialDeepLink} />}
-    </div>
+    </PhoneAppearance>
     </MobileBrowserLinkProvider>
     </MobileSettingsLinkProvider>
     </PhoneCapabilitiesContext.Provider>

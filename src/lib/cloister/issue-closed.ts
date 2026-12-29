@@ -56,12 +56,24 @@ async function ticketHolder(issueId: string): Promise<TrackerTypeResolution> {
  * ticket gives no clear answer.
  */
 export async function readLiveTrackerIssueState(issueId: string): Promise<LiveTrackerIssueState> {
+  return (await readLiveTrackerIssue(issueId)).state;
+}
+
+/** `closedAt` is null for an open issue, and when the tracker gives no date. */
+export interface LiveTrackerIssue { state: LiveTrackerIssueState; closedAt: string | null }
+
+const liveIssue = (isClosed: boolean, closedAt: unknown): LiveTrackerIssue => ({
+  state: isClosed ? 'closed' : 'open', closedAt: isClosed && typeof closedAt === 'string' && closedAt ? closedAt : null,
+});
+
+/** PAN-7991: the same read, with the date of the close. Only GitHub gives one; elsewhere the last update counts, which is later. */
+export async function readLiveTrackerIssue(issueId: string): Promise<LiveTrackerIssue> {
   const holder = await ticketHolder(issueId);
   const resolved = resolveGitHubIssue(issueId);
   if (resolved.isGitHub && holder === 'github') {
     if (await appCoversRepo(resolved.owner, resolved.repo)) {
       const issue = await getIssueState(resolved.owner, resolved.repo, resolved.number);
-      return issue.state === 'closed' ? 'closed' : 'open';
+      return liveIssue(issue.state === 'closed', issue.closedAt);
     }
 
     // PAN-4264: metered with the caller from context — the reaper's
@@ -73,13 +85,13 @@ export async function readLiveTrackerIssueState(issueId: string): Promise<LiveTr
       '--repo',
       `${resolved.owner}/${resolved.repo}`,
       '--json',
-      'state',
+      'state,closedAt',
     ], { fallbackCaller: 'lifecycle', timeout: 10_000 });
-    const parsed = JSON.parse(stdout) as { state?: unknown };
+    const parsed = JSON.parse(stdout) as { state?: unknown; closedAt?: unknown };
     if (typeof parsed.state !== 'string') {
       throw new Error(`Tracker state response for ${issueId} did not contain a state`);
     }
-    return parsed.state.toLowerCase() === 'closed' ? 'closed' : 'open';
+    return liveIssue(parsed.state.toLowerCase() === 'closed', parsed.closedAt);
   }
 
   const resolvedProject = resolveProjectFromIssueSync(issueId);
@@ -103,7 +115,7 @@ export async function readLiveTrackerIssueState(issueId: string): Promise<LiveTr
   if (issue.ref?.toUpperCase() !== issueId.toUpperCase()) {
     throw new Error(`Tracker lookup for ${issueId} resolved ${issue.ref || '<missing ref>'}`);
   }
-  return issue.state === 'closed' ? 'closed' : 'open';
+  return liveIssue(issue.state === 'closed', issue.updatedAt);
 }
 
 /**

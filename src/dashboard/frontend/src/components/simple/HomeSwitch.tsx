@@ -14,7 +14,7 @@ export function HomeSwitch({ advanced }: HomeSwitchProps) {
   const mode = useUiMode((s) => s.mode);
   const simpleIssueId = useUiMode((s) => s.simpleIssueId);
   if (mode === 'simple') {
-    return simpleIssueId ? <SimpleIssuePage issueId={simpleIssueId} /> : <SimpleHomePage />;
+    return simpleIssueId ? <SimpleIssuePage key={simpleIssueId} issueId={simpleIssueId} /> : <SimpleHomePage />;
   }
   return <>{advanced}</>;
 }

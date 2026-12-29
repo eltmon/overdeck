@@ -19,6 +19,7 @@
  * - test-removal-waiver.json: `cloister/test-skip-waiver.ts`
  * - sast-latest.json: `cloister/sast-run.ts`
  * - stack-pin.json: `workspace/stack-idle-config.ts`; stack-reclaim.lock: `workspace/stack-restore.ts`
+ * - keep-folder.json: `workspaces/keep-folder.ts` (PAN-7991)
  * - deft-install.json, deft-lift/, deft-run-summary.jsonl: `deft/` (the summary through `DEFT_RUN_SUMMARY_PATH`)
  * - plan-artifact-backups/: `overdeck/plan-artifact-commit.ts`
  * - config.yaml, projects.yaml, settings.json: `workspace-manager/migration.ts` (copies of `~/.overdeck`)
@@ -42,6 +43,7 @@ const RUNTIME_FILES = new Set([
   'test-removal-waiver.json',
   'sast-latest.json',
   'stack-pin.json',
+  'keep-folder.json',
   'stack-reclaim.lock',
   'deft-install.json',
   'deft-run-summary.jsonl',

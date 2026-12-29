@@ -17,6 +17,8 @@
  *   every agent of the issue; any other thread stops following it.
  * - `recorded`: the opt-in is off, and the thread is told that nothing runs.
  *
+ * PAN-8000: when the owner's message starts work, the thread hears so. Nothing waits for that post.
+ *
  * In a place that is tied to a conversation (`chat-ties.ts`, PAN-7880) what names no issue and no project
  * goes to that conversation. The thread's record gets no work from it. Nothing goes along that somebody
  * else may have written: no earlier message of the thread and no quoted one.
@@ -101,6 +103,11 @@ export interface ChatAsk extends ChatFileFacts {
   readonly requester: string;
   /** The message as a person reads it, or the value of the clicked button. */
   readonly text: string;
+  /**
+   * The writer's own words when the message opens its thread: its answer from a tied conversation is then posted
+   * in the place itself (PAN-7990). Never the text as the owner edited it.
+   */
+  readonly asked?: string;
   /** The text of the message it quotes: background, never the request. */
   readonly quoted?: string | null;
   /** The owner saw no quoted message on the card, although there was one. */
@@ -481,12 +488,12 @@ export class ChatDelegation<A extends ChatAsk, R extends ChatThreadRecord> {
   /** Hands the message to the tied conversation, which stores it before this resolves. Throws when the tie has just ended. */
   private async passToTie(ask: A): Promise<'queued' | 'full'> {
     const at = this.port.placeOf(ask);
-    const { eventId, requester, text, files = 0, fileRefs, passed } = ask;
+    const { eventId, requester, text, asked, files = 0, fileRefs, passed } = ask;
     if (at === null || this.deps.ties === undefined || passed === null) throw new Error('the place is not connected');
     const refs = chatFileRefs(ask);
     // The runner loads the files, when the conversation can take the message.
     const given = refs.length === 0 ? {} : this.withoutFiles(ask) ? { left: allLeft(refs, 'not_approved').left } : { fileRefs };
-    const said = { thread: at.thread, eventId, requester, name: ask.approved?.writer.name ?? null, text, quote: hasQuote(ask), files, ...given, passed };
+    const said = { thread: at.thread, eventId, requester, name: ask.approved?.writer.name ?? null, text, ...(asked === undefined ? {} : { asked }), quote: hasQuote(ask), files, ...given, passed };
     const result = await this.deps.ties.enqueue(at, said);
     if (result === 'untied') throw new Error('the place was disconnected just now');
     return result;
@@ -706,6 +713,7 @@ export class ChatDelegation<A extends ChatAsk, R extends ChatThreadRecord> {
     try {
       ({ completion } = await deps.launch(resume ? ['resume', issueId] : ['start', issueId, '--plan', 'auto'], { issueId, cwd: project.projectPath }));
       this.log(ask, resume ? 'resumed' : 'started');
+      this.saysWorkBegan(ask, this.port.texts.worksOn(issueId));
     } catch (error) {
       completion = Promise.reject(error);
     }
@@ -737,6 +745,7 @@ export class ChatDelegation<A extends ChatAsk, R extends ChatThreadRecord> {
     const conversation = { name, startedBy: ask.requester, turn: { sentAt, baselineMessageId: null, attempts: 0, ...entriesOf(ask, null) } };
     await this.change(ask, (current) => ({ conversation, starting: current.starting?.id === startId ? null : current.starting }));
     this.log(ask, 'conversation');
+    this.saysWorkBegan(ask, this.port.texts.works);
     await this.tellLeftOut(ask, passed);
   }
 
@@ -926,6 +935,11 @@ export class ChatDelegation<A extends ChatAsk, R extends ChatThreadRecord> {
   private tell(ask: A, outcome: string, text: string): Promise<void> {
     this.log(ask, outcome);
     return this.post(ask, outcome, text);
+  }
+
+  /** Says that the owner's message started work. An approved message has its own line. */
+  private saysWorkBegan(ask: A, text: string): void {
+    if (ask.passed?.by === 'owner') this.follow(this.post(ask, 'works_on_it', text));
   }
 
   /** Only the person who clicked sees it. */

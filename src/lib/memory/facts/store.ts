@@ -13,6 +13,7 @@ import { parse as parseYaml, stringify as stringifyYaml } from 'yaml';
 import { getOverdeckHome } from '../../paths.js';
 import { resolvePlanHome } from '../../pan-dir/paths.js';
 import { redactSensitiveText } from '../../secret-redaction.js';
+import { citationProblem, MAX_CITATIONS } from './citations.js';
 
 export const MEMORY_FACT_TYPES = ['feedback', 'project', 'reference', 'user'] as const;
 export type MemoryFactType = (typeof MEMORY_FACT_TYPES)[number];
@@ -26,7 +27,7 @@ export const MACHINE_PATH_PATTERN = /\/home\/[^/\s]+\/|\/Users\/[^/\s]+\/|\b[A-Z
 export const MEMORY_FACT_STATUSES = ['active', 'superseded', 'retired'] as const;
 export type MemoryFactStatus = (typeof MEMORY_FACT_STATUSES)[number];
 const KNOWN_FRONTMATTER_KEYS: readonly string[] = [
-  'type', 'title', 'description', 'tags', 'always', 'created', 'updated', 'source', 'status', 'supersedes', 'superseded_by', 'review',
+  'type', 'title', 'description', 'tags', 'always', 'created', 'updated', 'source', 'citations', 'status', 'supersedes', 'superseded_by', 'review',
 ];
 const DATE_PATTERN = /^\d{4}-\d{2}-\d{2}$/;
 
@@ -40,6 +41,8 @@ export interface MemoryFact {
   readonly created: string | null; // YYYY-MM-DD
   readonly updated: string | null; // YYYY-MM-DD
   readonly source: string | null;
+  /** PAN-7923: where to check the fact, in stored form (citations.ts); unknown kinds are kept. */
+  readonly citations: readonly string[];
   readonly status: MemoryFactStatus; // 'active' when the key is absent
   readonly supersedes: readonly string[];
   readonly supersededBy: string | null; // frontmatter key: superseded_by
@@ -52,8 +55,8 @@ export interface MemoryFact {
 }
 
 /** Write input: the new fields are optional and default to an active, unlinked, non-always fact. */
-export type MemoryFactInput = Omit<MemoryFact, 'file' | 'scope' | 'created' | 'status' | 'supersedes' | 'supersededBy' | 'extra' | 'always'>
-  & Partial<Pick<MemoryFact, 'created' | 'status' | 'supersedes' | 'supersededBy' | 'extra' | 'always'>>;
+export type MemoryFactInput = Omit<MemoryFact, 'file' | 'scope' | 'created' | 'citations' | 'status' | 'supersedes' | 'supersededBy' | 'extra' | 'always'>
+  & Partial<Pick<MemoryFact, 'created' | 'citations' | 'status' | 'supersedes' | 'supersededBy' | 'extra' | 'always'>>;
 
 export interface MemoryFactProblem {
   readonly file: string;
@@ -185,6 +188,17 @@ export function parseMemoryFact(file: string, raw: string, scope: MemoryFactScop
     return { file, reason: 'source must be one line of at most 200 characters' };
   }
 
+  let citations: string[] = [];
+  if (frontmatter.citations !== undefined) {
+    if (!isStringArray(frontmatter.citations)) return { file, reason: 'citations must be a list of strings' };
+    citations = frontmatter.citations;
+    if (citations.length > MAX_CITATIONS) return { file, reason: `a fact can have at most ${MAX_CITATIONS} citations` };
+    for (const [index, citation] of citations.entries()) {
+      const problem = citationProblem(citation);
+      if (problem !== null) return { file, reason: `citation ${index + 1}: ${problem}` };
+    }
+  }
+
   const extra: Record<string, unknown> = {};
   for (const key of Object.keys(frontmatter)) {
     if (!KNOWN_FRONTMATTER_KEYS.includes(key)) extra[key] = frontmatter[key];
@@ -200,7 +214,9 @@ export function parseMemoryFact(file: string, raw: string, scope: MemoryFactScop
   }
 
   if (scope === 'project' || scope === 'user') {
-    const haystack = [title, description, ...tags, body].join('\n');
+    // PAN-7923: a `repo:` path is relative (citationProblem), so `src/components/home/x/y.ts` is no home folder.
+    const pathCitations = citations.filter((citation) => !citation.startsWith('repo:'));
+    const haystack = [title, description, ...tags, ...pathCitations, body].join('\n');
     const machineMatch = haystack.match(MACHINE_PATH_PATTERN);
     if (machineMatch) {
       return {
@@ -211,7 +227,8 @@ export function parseMemoryFact(file: string, raw: string, scope: MemoryFactScop
   }
 
   return {
-    id, scope, type, title, description, tags, created, updated, source, status, supersedes, supersededBy, review, extra, body, file, always,
+    id, scope, type, title, description, tags, created, updated, source, citations, status, supersedes, supersededBy, review,
+    extra, body, file, always,
   };
 }
 
@@ -243,6 +260,7 @@ export function serializeMemoryFact(fact: MemoryFactInput): string {
   if (fact.created != null) frontmatter.created = fact.created;
   if (fact.updated !== null) frontmatter.updated = fact.updated;
   if (fact.source !== null) frontmatter.source = fact.source;
+  if (fact.citations && fact.citations.length > 0) frontmatter.citations = fact.citations;
   if (fact.status !== undefined && fact.status !== 'active') frontmatter.status = fact.status;
   if (fact.supersedes && fact.supersedes.length > 0) frontmatter.supersedes = fact.supersedes;
   if (fact.supersededBy != null) frontmatter.superseded_by = fact.supersededBy;

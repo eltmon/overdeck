@@ -1148,6 +1148,32 @@ describe("google chat delegations (PAN-7672)", () => {
     }
   })
 
+  it("says when a mention opens its thread", () => {
+    const cases = [
+      { body: message(), opensThread: true },
+      { body: message({ threadReply: false }), opensThread: true },
+      { body: message({ threadReply: true }) },
+      { body: message({}, "DIRECT_MESSAGE") },
+      { body: message({ threadReply: true }, "DIRECT_MESSAGE") },
+      { body: click() },
+      { body: click("42", "tok_abc", "DIRECT_MESSAGE") },
+    ]
+    for (const { body, ...opens } of cases) {
+      const result = decodeDelegation({ ...envelope({}), body: googleChatForwardBody(body)! }, INSTALL)
+      if (!result.ok) throw new Error("expected a command")
+      const direct = JSON.stringify(body).includes("DIRECT_MESSAGE")
+      expect(result.command.replyTo).toEqual({ kind: "google-chat-thread", space: "S-1", thread: "t_1", direct, ...opens })
+      expect(parseDelegationCommand(encodeDelegationCommand(result.command))).toEqual({ ok: true, command: result.command })
+    }
+    const stored = decodeDelegation(envelope(message()), INSTALL)
+    if (!stored.ok) throw new Error("expected a command")
+    const replyTo = { kind: "google-chat-thread", space: "S-1", thread: "t_1", direct: false }
+    // What was stored before the update has no such field, and any other value counts as none.
+    for (const more of [{}, { opensThread: false }, { opensThread: "yes" }]) {
+      expect(parseDelegationCommand(JSON.stringify({ ...stored.command, replyTo: { ...replyTo, ...more } }))).toEqual({ ok: true, command: { ...stored.command, replyTo } })
+    }
+  })
+
   it("decodes stop in a space and a direct message, and not in a longer text or a click", () => {
     const actionOf = (body: unknown): string | null => {
       const result = decodeDelegation(envelope(body), INSTALL)
@@ -1218,7 +1244,7 @@ describe("google chat delegations (PAN-7672)", () => {
   it("rejects a persisted reply address with a malformed space or thread, or without direct", () => {
     const result = decodeDelegation(envelope(message({ thread: undefined })), INSTALL)
     if (!result.ok) throw new Error("expected a command")
-    expect(result.command.replyTo).toEqual({ kind: "google-chat-thread", space: "S-1", thread: null, direct: false })
+    expect(result.command.replyTo).toEqual({ kind: "google-chat-thread", space: "S-1", thread: null, direct: false, opensThread: true })
     const direct = false
     for (const replyTo of [{ space: "", thread: null, direct }, { space: "S-1", direct }, { space: "S/1", thread: null, direct }, { space: "S-1", thread: "", direct }, { space: "S-1", thread: null }, { space: "S-1", thread: null, direct: "yes" }]) {
       const text = JSON.stringify({ ...result.command, replyTo: { kind: "google-chat-thread", ...replyTo } })

@@ -5,6 +5,7 @@ import { describe, expect, it } from 'vitest';
 import type { AgentSnapshot } from '@overdeck/contracts';
 import { bucketSimpleHome, deriveExpectation, deriveSimpleIssue, hasWorkAgent, isBareTurnEnd, isPlanReadyToStart, simplePipelineState } from '../simple/derive';
 import { simpleStepIndex } from '../simple/phases';
+import { startProblem } from '../simple/startProblem';
 import type { BackendPane, DerivedIssueState, DerivedIssueStateName, Issue } from '../../types';
 
 function makeIssue(overrides: Partial<Issue> = {}): Issue {
@@ -258,7 +259,7 @@ describe('deriveSimpleIssue', () => {
   });
 
   it('changes requested → needs-you with fix-them action', () => {
-    const d = deriveSimpleIssue(makeIssue({ state: 'in_review' }), [], derived('changes-requested'));
+    const d = deriveSimpleIssue(makeIssue({ state: 'in_review' }), [agent({ status: 'stopped' })], derived('changes-requested'));
     expect(d.display.state).toBe('needs-you');
     expect(d.display.primaryAction).toBe('Tell the agent to fix them');
   });
@@ -271,28 +272,20 @@ describe('deriveSimpleIssue', () => {
     expect(d.rail.ship).toBe('pending');
   });
 
-  // PAN-4399: workStartError carries the not-started reason through to the
-  // needs-you card; a retrying or absent workStart carries nothing.
-  it('a not-started workStart carries its error as workStartError and reads as needs-you', () => {
+  // PAN-4399, PAN-7978: work that never started after planning is a failed start; a retrying one is not.
+  it('a not-started workStart reads as a failed start', () => {
     const d = deriveSimpleIssue(makeIssue(), [], derived('working', {
       attention: 'work-not-started',
       workStart: { status: 'not-started', at: '2026-09-29T10:00:00.000Z', error: 'gave up' },
     }));
-    expect(d.workStartError).toBe('gave up');
-    expect(d.display.state).toBe('needs-you');
-    expect(d.display.primaryAction).toBe('Start work');
+    expect(d.display).toMatchObject({ state: 'needs-you', title: 'The start failed', primaryAction: 'Start again', needsYouReason: 'start-work', step: null });
   });
 
-  it('a retrying workStart carries no workStartError', () => {
+  it('a retrying workStart is no failed start', () => {
     const d = deriveSimpleIssue(makeIssue(), [agent()], derived('working', {
       workStart: { status: 'retrying', at: '2026-09-29T10:00:00.000Z' },
     }), WORK);
-    expect(d.workStartError).toBeNull();
-  });
-
-  it('no workStart at all carries no workStartError', () => {
-    const d = deriveSimpleIssue(makeIssue(), [agent()], derived('working'), WORK);
-    expect(d.workStartError).toBeNull();
+    expect(d.display.title).toBe('Writing code');
   });
 
   // PAN-4670 — PAN-4643 showed "The plan is ready / Start work" while its work
@@ -379,6 +372,63 @@ describe('deriveSimpleIssue', () => {
       expect(d.display.primaryAction).toBeNull();
     },
   );
+});
+
+/** PAN-7978: the state × control table of docs/ISSUE-VIEW.md, one line per row. */
+describe('the state table of the simple page', () => {
+  const PR = { url: 'https://github.com/x/y/pull/1', number: 1, reviewState: 'approved' as const, checks: 'green' as const, mergeable: true };
+  const start = (phase: 'preparing' | 'failed', step: 'plan' | 'work' = 'work', reason?: string) => ({ phase, step, at: '2026-12-29T12:00:00.000Z', ...(reason ? { reason } : {}) });
+  const planner = agent({ id: 'planning-pan-1', role: 'plan' });
+  const stopped = agent({ status: 'stopped' });
+  const asks = agent({ pendingAskUserQuestion: { toolUseId: 't', askedAt: '', questions: [] } });
+  type Row = [string, Parameters<typeof deriveSimpleIssue>, string, string | null, number | null];
+
+  it.each<Row>([
+    ['not started', [makeIssue({ state: 'todo' }), [], derived('backlog')], 'Not started', 'Start work', null],
+    ['no state yet', [makeIssue({ state: 'todo', hasPlan: true }), []], 'Not started', 'Start work', null],
+    ['preparing', [makeIssue({ state: 'todo' }), [], derived('backlog', { start: start('preparing', 'plan') })], 'Getting ready', null, 0],
+    ['preparing the work beside an idle planner', [makeIssue({ hasPlan: true }), [planner], derived('planned', { start: start('preparing') }), PLAN], 'Getting ready', null, 0],
+    ['start failed', [makeIssue({ state: 'todo' }), [], derived('planned', { start: start('failed', 'work', 'Overdeck restarted during the start.') })], 'The start failed', 'Start again', null],
+    ['planning', [makeIssue(), [planner], derived('working', { plan: 'planning' }), PLAN], 'Planning', null, 0],
+    ['planning, not counted as work', [makeIssue(), [planner], derived('backlog', { plan: 'planning' }), PLAN], 'Planning', null, 0],
+    ['plan ready', [makeIssue({ hasPlan: true }), [], derived('planned')], 'The plan is ready', 'Start work', 0],
+    ['plan ready, its commit counts as work', [makeIssue({ hasPlan: true }), [agent({ ...planner, status: 'stopped' })], derived('working')], 'The plan is ready', 'Start work', 0],
+    ['working', [makeIssue(), [agent()], derived('working'), WORK], 'Writing code', null, 1],
+    ['working outranks an open start', [makeIssue(), [agent()], derived('working', { start: start('preparing') }), WORK], 'Writing code', null, 1],
+    ['paused mid-work', [makeIssue({ hasPlan: true }), [stopped], derived('working')], 'Paused mid-work', null, 1],
+    ['question', [makeIssue(), [asks], derived('working'), WORK], 'Question for you', 'Answer', 1],
+    ['question outranks a failed start', [makeIssue(), [asks], derived('working', { start: start('failed') })], 'Question for you', 'Answer', 1],
+    ['stuck', [makeIssue(), [agent()], derived('working', { attention: 'stuck' }), WORK], 'Stuck', 'Get it unstuck', 1],
+    ['stuck without an agent', [makeIssue(), [], derived('working', { attention: 'stuck' })], 'Stuck', null, 1],
+    ['checking', [makeIssue(), [stopped], derived('in-review')], 'Being checked', null, 2],
+    ['almost there', [makeIssue(), [stopped], derived('in-review', { pr: PR })], 'Almost there', null, 2],
+    ['changes requested', [makeIssue(), [stopped], derived('changes-requested')], 'Problems found', 'Tell the agent to fix them', 2],
+    ['changes requested without an agent', [makeIssue(), [], derived('changes-requested')], 'Problems found', null, 2],
+    ['ready to merge', [makeIssue(), [stopped], derived('ready', { pr: PR })], 'Ready to merge', 'Merge to main', 3],
+    ['merged', [makeIssue(), [], derived('merged', { pr: PR })], 'Merged', 'See what changed', 4],
+    ['done', [makeIssue(), [], derived('closed')], 'Done', 'See what changed', 4],
+    ['canceled', [makeIssue({ state: 'canceled' as never }), [], derived('closed')], 'Canceled', 'See what changed', null],
+    ['parked', [makeIssue({ hasPlan: true }), [], derived('parked')], 'Set aside', 'Start anyway', null],
+    ['parked by its label', [makeIssue({ hasPlan: true, labels: ['parked'] }), [], derived('planned')], 'Set aside', 'Start anyway', null],
+    ['vetoed', [makeIssue({ hasPlan: true, labels: ['vetoed', 'parked'] }), [], derived('parked')], 'Not started', null, null],
+    ['epic', [makeIssue({ labels: ['epic'] }), [], derived('backlog')], 'Not started', null, null],
+    ['blocked', [makeIssue({ hasPlan: true }), [], derived('planned'), [], { pending: false, problem: null, hold: { blockers: ['PAN-2'] } }], 'Not started', null, null],
+    ['a hold says nothing about work that runs', [makeIssue({ labels: ['vetoed'] }), [agent()], derived('working'), WORK], 'Writing code', null, 1],
+  ])('%s', (_name, input, title, primaryAction, step) => {
+    expect(deriveSimpleIssue(...input).display).toMatchObject({ title, primaryAction, step });
+  });
+
+  it('what this tab knows of a start wins over the record', () => {
+    const issue = makeIssue({ state: 'todo' });
+    expect(deriveSimpleIssue(issue, [], derived('backlog'), [], { pending: true, problem: null }).display.title).toBe('Getting ready');
+    const failed = deriveSimpleIssue(issue, [], derived('backlog'), [], { pending: false, problem: startProblem(null) });
+    expect(failed.display).toMatchObject({ title: 'The start failed', sentence: 'Overdeck did not answer.' });
+  });
+
+  it('a request that failed is no failed start while the planner writes the plan', () => {
+    const d = deriveSimpleIssue(makeIssue(), [planner], derived('working', { plan: 'planning' }), PLAN, { pending: false, problem: startProblem(null) });
+    expect(d.display.title).toBe('Planning');
+  });
 });
 
 describe('simplePipelineState', () => {

@@ -32,11 +32,10 @@ describe('resolveEvalModelConfig', () => {
     );
   });
 
-  it('claude-sonnet-5-5 at default effort: adaptive thinking, effort high, no temperature, 128000 max tokens', () => {
+  it('claude-sonnet-5-5 at default effort: adaptive thinking, effort high, 128000 max tokens', () => {
     const config = resolveEvalModelConfig({ OVERDECK_EVAL_MODEL: 'claude-sonnet-5-5' });
     expect(config.thinking).toBe('adaptive');
     expect(config.effort).toBe('high');
-    expect(config.temperature).toBeNull();
     expect(config.maxTokens).toBe(128000);
   });
 
@@ -45,16 +44,15 @@ describe('resolveEvalModelConfig', () => {
     expect(config.effort).toBe('high');
   });
 
-  it('claude-sonnet-4-6 with thinking on sends no temperature', () => {
+  it('claude-sonnet-4-6 gets adaptive thinking', () => {
     const config = resolveEvalModelConfig({ OVERDECK_EVAL_MODEL: 'claude-sonnet-4-6' });
     expect(config.thinking).toBe('adaptive');
-    expect(config.temperature).toBeNull();
   });
 
-  it('claude-haiku-4-5-20251001 resolves to the haiku row: no effort, no thinking, temperature 0, 16000 max tokens', () => {
+  it('claude-haiku-4-5-20251001 resolves to the haiku row: no effort, no thinking, 16000 max tokens', () => {
     const config = resolveEvalModelConfig({ OVERDECK_EVAL_MODEL: 'claude-haiku-4-5-20251001' });
     expect(config.catalogId).toBe('claude-haiku-4-5');
-    expect(config.temperature).toBe(0);
+    expect(config).not.toHaveProperty('temperature');
     expect(config.effort).toBeNull();
     expect(config.thinking).toBeNull();
     expect(config.maxTokens).toBe(EVAL_DEFAULT_MAX_OUTPUT_TOKENS);
@@ -91,7 +89,6 @@ describe('resolveEvalModelConfig', () => {
     const config = resolveEvalModelConfig({ OVERDECK_EVAL_MODEL: 'gpt-6-luna', OVERDECK_EVAL_OPENAI_VIA: 'cliproxy' });
     expect(config.openaiVia).toBe('cliproxy');
     expect(config.thinking).toBeNull();
-    expect(config.temperature).toBeNull();
     expect(config.effort).toBe('high');
   });
 
