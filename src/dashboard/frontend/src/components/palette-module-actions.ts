@@ -3,6 +3,7 @@
  * that previously spread directly into CommandPalette.tsx's static list, so
  * adding a module's palette row never grows that file past its size cap.
  */
+import { appearancePaletteActions } from './palette-appearance-actions';
 import { computerUsePaletteActions } from './palette-computer-use-actions';
 import { issuePaletteActions } from './palette-issue-actions';
 import { useNotificationPausePaletteActions } from './palette-notification-actions';
@@ -13,6 +14,7 @@ export function useModulePaletteActions(onNavigate: (tab: string) => void) {
   const notificationRows = useNotificationPausePaletteActions();
   return [
     ...issuePaletteActions(),
+    ...appearancePaletteActions(onNavigate),
     ...usagePaletteActions(onNavigate),
     ...computerUsePaletteActions(onNavigate),
     ...restartRecoveryPaletteActions(),

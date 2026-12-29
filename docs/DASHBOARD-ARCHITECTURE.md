@@ -5329,9 +5329,10 @@ the other at the same size. `display: none` would measure its virtual rows as
 4. **Menu, bottom.** Plan usage (`PlanUsageWidget`: one ring per provider when narrow,
    chips when open), then `LeftColumnFooter.tsx`: **Machines** with the online count
    (`MachinesNavItem.tsx`), **Bots**, **Settings** and **Help** (`HelpMenu.tsx`:
-   keyboard shortcuts, the version, which opens the updater, **Rebuild** in a source
-   checkout only, and the age of the data). `HelpMenu` owns the rebuild outside its
-   popup: the entry has a blue dot while it builds and a red one when it failed. The
+   **Appearance**, **What the colors mean** (a dialog with `StatusColorTable`), keyboard
+   shortcuts, the version, which opens the updater, **Rebuild** in a source
+   checkout only, and the age of the data). `HelpMenu` owns the dialog and the rebuild
+   outside its popup: the entry has a blue dot while it builds and a red one when it failed. The
    top part scrolls in a short window; the bottom part never leaves the view, down to a window
    320 px high. For that, plan usage takes at most 35 % of the menu, open or narrow, and scrolls.
 5. **Conversations** (`ConversationsSection.tsx`). `ConversationList` fills the pane:

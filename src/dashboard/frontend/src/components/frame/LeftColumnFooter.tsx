@@ -2,7 +2,7 @@
  * LeftColumnFooter — the bottom part of the left menu (PAN-5293 F-D19,
  * PAN-7480 FR-1), always in view: Machines, Bots (PAN-6218: the Bots page, with
  * a one-time "New" hint beside the menu until it is first opened), Settings and
- * Help (shortcuts, version, Rebuild, data age). The theme toggle and search live
+ * Help (Appearance, the colors, shortcuts, version, Rebuild, data age). The theme toggle and search live
  * in the top bar.
  */
 
@@ -10,6 +10,7 @@ import { useRef } from 'react';
 import { Bot, Settings } from 'lucide-react';
 import { markBotsHintSeen, useBotsHintSeen } from '../bots/botsHint';
 import type { Tab } from '../Header';
+import { requestSettingsSection } from '../../lib/settingsSection';
 import { MachinesNavItem } from '../sidebar/MachinesNavItem';
 import { BesideMenu } from './BesideMenu';
 import { HelpMenu } from './HelpMenu';
@@ -71,7 +72,12 @@ export function LeftColumnFooter({ activeTab, onTabChange, onOpenUpdater, onOpen
         active={activeTab === 'settings'}
         onClick={() => onTabChange('settings')}
       />
-      <HelpMenu open={open} onOpenUpdater={onOpenUpdater} onOpenShortcuts={onOpenShortcuts} />
+      <HelpMenu
+        open={open}
+        onOpenAppearance={() => { requestSettingsSection('appearance'); onTabChange('settings'); }}
+        onOpenUpdater={onOpenUpdater}
+        onOpenShortcuts={onOpenShortcuts}
+      />
     </nav>
   );
 }

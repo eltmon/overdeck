@@ -1,6 +1,6 @@
 /**
- * HelpMenu — the left menu's last entry (PAN-7480): keyboard shortcuts, the
- * version (opens the updater; its tooltip says whether this is a source
+ * HelpMenu — the left menu's last entry (PAN-7480): Appearance and what the status
+ * colors mean (PAN-7928), keyboard shortcuts, the version (opens the updater; its tooltip says whether this is a source
  * checkout, replacing the DEV/PROD badge), the changelog (PAN-7787), Rebuild in a source checkout only,
  * and the age of the data. The rebuild belongs to the entry, not to the popup,
  * so closing the popup loses neither the run nor its result: the entry has a
@@ -10,24 +10,29 @@
 import { useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { useMutation } from '@tanstack/react-query';
-import { ArrowUpCircle, CircleHelp, Hammer, Keyboard, Loader2, ScrollText } from 'lucide-react';
+import { ArrowUpCircle, CircleHelp, Hammer, Info, Keyboard, Loader2, Palette, ScrollText } from 'lucide-react';
+import { settingsPlaceLabel } from '@overdeck/contracts';
 import { changelogUrl, useOverdeckVersion } from '../../lib/overdeckVersion';
 import { openExternalUrl } from '../mobile/phoneCapabilities';
 import { FreshnessIndicator } from '../FreshnessIndicator';
 import { MenuItemButton, MenuOverlay, MenuSeparator, MenuSurface } from '../shared/ContextMenu';
+import { Modal } from '../shared/Modal';
+import { StatusColorTable } from '../shared/StatusColorTable';
 import { MenuButton } from './MenuButton';
 
 export interface HelpMenuProps {
   /** The menu shows names beside its icons. */
   open: boolean;
+  onOpenAppearance: () => void;
   onOpenUpdater: () => void;
   onOpenShortcuts: () => void;
 }
 
 const ICON = 'h-3.5 w-3.5 shrink-0 text-muted-foreground';
 
-export function HelpMenu({ open, onOpenUpdater, onOpenShortcuts }: HelpMenuProps) {
+export function HelpMenu({ open, onOpenAppearance, onOpenUpdater, onOpenShortcuts }: HelpMenuProps) {
   const [shown, setShown] = useState(false);
+  const [colorsShown, setColorsShown] = useState(false);
   const buttonRef = useRef<HTMLButtonElement>(null);
   // BackendHealthPoller keeps the answer fresh; the menu only reads it.
   const { version, isDev, newerVersion } = useOverdeckVersion();
@@ -47,6 +52,11 @@ export function HelpMenu({ open, onOpenUpdater, onOpenShortcuts }: HelpMenuProps
         ? `Build failed: ${rebuild.error.message || 'unknown error'} · try again`
         : 'Rebuild Overdeck';
   const close = () => setShown(false);
+  // The entry that opened the dialog is gone by now, so Modal has nothing to give the focus back to.
+  const closeColors = () => {
+    setColorsShown(false);
+    buttonRef.current?.focus();
+  };
 
   return (
     <>
@@ -74,6 +84,14 @@ export function HelpMenu({ open, onOpenUpdater, onOpenShortcuts }: HelpMenuProps
             anchorSide="right"
             className="fixed z-[1000] w-[240px]"
           >
+            <MenuItemButton data-testid="left-menu-appearance" onClick={() => { close(); onOpenAppearance(); }}>
+              <Palette aria-hidden className={ICON} />
+              {settingsPlaceLabel('appearance')}
+            </MenuItemButton>
+            <MenuItemButton data-testid="left-menu-colors" onClick={() => { close(); setColorsShown(true); }}>
+              <Info aria-hidden className={ICON} />
+              What the colors mean
+            </MenuItemButton>
             <MenuItemButton data-testid="left-column-shortcuts" onClick={() => { close(); onOpenShortcuts(); }}>
               <Keyboard aria-hidden className={ICON} />
               Keyboard shortcuts
@@ -123,6 +141,11 @@ export function HelpMenu({ open, onOpenUpdater, onOpenShortcuts }: HelpMenuProps
           </MenuSurface>
         </>,
         document.body,
+      )}
+      {colorsShown && (
+        <Modal title="What the colors mean" onClose={closeColors}>
+          <StatusColorTable label="What the colors mean" />
+        </Modal>
       )}
     </>
   );

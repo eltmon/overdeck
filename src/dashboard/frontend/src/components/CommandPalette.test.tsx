@@ -1388,3 +1388,23 @@ describe('CommandPalette semantic search notice (PAN-5850)', () => {
     expect(screen.queryByTestId('palette-semantic-notice')).not.toBeInTheDocument();
   });
 });
+
+describe('CommandPalette Appearance row (PAN-7928)', () => {
+  beforeEach(() => {
+    vi.useFakeTimers();
+    sessionStorage.removeItem('overdeck.settingsSection');
+  });
+
+  afterEach(() => {
+    vi.useRealTimers();
+    sessionStorage.removeItem('overdeck.settingsSection');
+  });
+
+  it.each(['appearance', 'theme', 'dark', 'light', 'contrast', 'font', 'text size', 'colors'])('finds Appearance by %s', (word) => {
+    const { onNavigate } = renderPalette();
+    fireEvent.change(screen.getByRole('combobox'), { target: { value: word } });
+    selectPaletteResult(getOptionByValue('open-appearance'));
+    expect(onNavigate).toHaveBeenCalledWith('settings');
+    expect(sessionStorage.getItem('overdeck.settingsSection')).toBe('appearance');
+  });
+});
