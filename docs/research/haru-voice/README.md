@@ -97,5 +97,10 @@ and were not checked here. A frame is 133 ms of speech: the time to compute one 
 
 ## Where the trial files are
 
-In `~/.overdeck/voice-trial/` on the computer of the trial, 24 GB. They are deleted when this issue ends. A later trial
-downloads them again; the scripts and every command for it are in [scripts/voice-trial](../../../scripts/voice-trial/README.md).
+They were deleted on 2026-12-28, after the operator's choice (24 GB). A later trial downloads them again; the scripts and
+every command for it are in [scripts/voice-trial](../../../scripts/voice-trial/README.md).
+
+## What comes next
+
+The operator chose to build Talk with the layout `panel` (question od-9123c6a4). The missing trial is the first step of
+[issue 7859](https://github.com/eltmon/overdeck/issues/7859), once the cooling is repaired and the operator says yes to it.
