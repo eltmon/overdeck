@@ -1,0 +1,742 @@
+{
+  "xBRIEFInfo": {
+    "version": "0.8",
+    "created": "2026-12-29T00:35:54Z",
+    "author": "overdeck/0.0.0",
+    "description": "Plan for PAN-7866: Costs: reserve budget for workers and specialist reviews before dispatch",
+    "updated": "2026-12-29T00:36:04.673Z"
+  },
+  "plan": {
+    "id": "pan-7866",
+    "title": "Costs: reserve budget for workers and specialist reviews before dispatch",
+    "status": "proposed",
+    "uid": "e0dc78a4-c00e-429c-a75a-5351eb6279e3",
+    "author": "agent:claude-opus-5-6",
+    "sequence": 2,
+    "created": "2026-12-29T00:35:54Z",
+    "updated": "2026-12-29T00:36:04.673Z",
+    "references": [
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/7866",
+        "label": "PAN-7866",
+        "type": "issue"
+      },
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/6517",
+        "label": "PAN-6517",
+        "type": "issue"
+      }
+    ],
+    "tags": [
+      "costs",
+      "budgets",
+      "workers",
+      "review",
+      "cloister"
+    ],
+    "metadata": {
+      "sizeJustification": "One ledger has to know every launch: with only workers or only reviews reserving, the same dollars are promised twice, and a reservation without settlement or a visible shortfall blocks work with no way out. The files are many because each launch path and each place that reports a wait or a hold needs a small change to the same mechanism.",
+      "canonicalFilename": "2026-12-29-PAN-7866-costs-reserve-budget-for-workers-and-specialist-reviews-before-dispatch.xbrief.json",
+      "promotionIntent": "automatic"
+    },
+    "narratives": {
+      "Problem": "Hard budgets check only work agents, so workers and reviewers can overspend a run, project or order book before their cost is recorded.",
+      "Proposal": "Reserve every worker and specialist launch, a review as one group, in the same ledger as work agents, settle each reservation once, and show shortfalls, live reservations and deadline checkpoints.",
+      "NonGoals": "- No new feature flag, environment variable, config key or per-worker budget or deadline option.\n- No check of swarm slots, pan spawn panes, plan, strike, sequencer or Flywheel launches.\n- No killing, pausing or interrupting of a running agent because of a budget or a deadline.\n- No smaller, quicker or partial review in place of the configured one when the budget is short.\n- No reservation for a message sent to a live worker after its report.\n- No cross-machine ledger: a --machine worker is checked only by the ledger of the machine that runs it.\n- No change to the checks, retry counting, hold reasons or scope-wide pauses of work-agent launches, except that delegated reservations count as in flight and in-flight amounts are offset by the agent's own cost.\n- No estimate per model or per role, and no change to how cost events are recorded.\n- No project scope for council workers that have no issue; they run under COUNCIL_<PROJECT> and keep today's behavior."
+    },
+    "autoDecisions": [
+      {
+        "summary": "Delegated launches means worker, review, test, ship and knowledge roles; swarm slots and pan spawn panes are not checked.",
+        "rationale": "PRD D-11"
+      },
+      {
+        "summary": "Every member of a launch group reserves the existing budgets.reserve_usd; no new key.",
+        "rationale": "PRD D-2"
+      },
+      {
+        "summary": "A launch that does not fit but whose scope is not used up gets a hold that does not pause other launches.",
+        "rationale": "PRD D-6"
+      },
+      {
+        "summary": "The run deadline is max_minutes of the run or order book; there is no per-worker deadline option.",
+        "rationale": "PRD D-10"
+      },
+      {
+        "summary": "Only workers are asked for a checkpoint; Overdeck never stops them.",
+        "rationale": "PRD D-10"
+      },
+      {
+        "summary": "A reservation settles at the report or the verdict file, although the agent stays warm.",
+        "rationale": "PRD D-8, D-9"
+      },
+      {
+        "summary": "Delegated relaunches do not count toward max_retries.",
+        "rationale": "PRD D-1"
+      },
+      {
+        "summary": "One issue instead of sibling issues, although it is over the 25-file limit.",
+        "rationale": "plan.metadata.sizeJustification: a ledger that knows only some launches promises the same dollars twice."
+      },
+      {
+        "summary": "The dashboard list is on the Usage page and uses the existing holds route.",
+        "rationale": "PRD WI-6: no new route, and the page is visible without experimental features."
+      }
+    ],
+    "items": [
+      {
+        "id": "launch-ledger",
+        "title": "Reserve delegated launches as groups in the shared budget ledger",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-29T00:35:54Z",
+        "metadata": {
+          "difficulty": "expert",
+          "kind": "backend",
+          "issueLabel": "pan-7866",
+          "requiresInspection": true,
+          "inspectionDepth": "deep",
+          "files_scope": [
+            "src/lib/cloister/factory-limits.ts",
+            "src/lib/cloister/factory-limits-store.ts",
+            "src/lib/cloister/factory-limits-gate.ts",
+            "src/lib/cloister/budget-launches.ts",
+            "packages/contracts/src/needs-you-decisions.ts",
+            "src/dashboard/server/routes/budgets.ts",
+            "src/dashboard/frontend/src/lib/budgetHolds.ts",
+            "src/lib/cloister/__tests__/budget-launches.test.ts",
+            "src/lib/cloister/__tests__/factory-limits-fixture.ts",
+            "src/lib/cloister/__tests__/factory-limits-store.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/lib/cloister/__tests__/budget-launches.test.ts src/lib/cloister/__tests__/factory-limits-store.test.ts src/lib/cloister/__tests__/factory-limits-gate.test.ts src/lib/cloister/__tests__/factory-limits.test.ts src/dashboard/server/routes/__tests__/budgets.test.ts",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "budget-launches.test.ts and the four existing budget test files pass",
+            "typecheck completes without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "FR-2",
+            "FR-4",
+            "FR-5",
+            "FR-6",
+            "NFR-1",
+            "NFR-2",
+            "NFR-3"
+          ],
+          "foundationFor": [
+            "launch-gates",
+            "settlement",
+            "review-group",
+            "deadline-checkpoint",
+            "reservation-views"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-1 of .pan/drafts/PAN-7866.md: add budget_launches, the atomic group reservation, per-agent in-flight sums, the reservation-short hold and the gate functions."
+        },
+        "items": [
+          {
+            "id": "launch-ledger.ac1",
+            "title": "Given $2 left and reserve_usd 2, when two worker launches are admitted, then the first records one open reservation and the second throws BudgetPausedError, records no reservation and leaves the first one open.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "launch-ledger.ac2",
+            "title": "Given a five-member group of which only three fit, when it is reserved, then the ledger contains zero new budget_launches rows and one hold whose estimate is the sum for all five, and the refusal text states what is needed, what is free, the shortfall and the pan cost resume command.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "launch-ledger.ac3",
+            "title": "Given a work agent and a worker of one issue with open reservations, when cost is recorded under the worker, then only the worker's in-flight amount shrinks; a work-agent launch in the same project or order book is evaluated with both amounts.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "launch-ledger.ac4",
+            "title": "Given a member that holds the last reserved dollars and died, when it is admitted again, then its open row is reused, no second row is created and max_retries usage is unchanged.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "launch-ledger.ac5",
+            "title": "Given an open reservation-short hold on a scope, when the work agent of that scope launches and fits, then it is admitted; given recorded spend at max_usd, a delegated refusal records spend-exhausted, which blocks the scope as before.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "launch-gates",
+        "title": "Workers and specialists ask the budget gate on every launch path",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-29T00:35:54Z",
+        "metadata": {
+          "difficulty": "complex",
+          "kind": "backend",
+          "issueLabel": "pan-7866",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/agents/spawn.ts",
+            "src/lib/agents/registered-slot-spawn.ts",
+            "src/lib/agents/resume.ts",
+            "src/lib/agents/recovery.ts",
+            "src/lib/agents/worker/start.ts",
+            "src/lib/cloister/factory-limits-gate.ts",
+            "src/dashboard/server/routes/workers.ts",
+            "src/dashboard/server/routes/fleet-work.ts",
+            "src/dashboard/server/routes/self-workers.ts",
+            "src/dashboard/server/__tests__/workers-route.test.ts",
+            "src/dashboard/server/__tests__/fleet-workers.test.ts",
+            "src/lib/agents/__tests__/budget-launch-gates.test.ts",
+            "src/lib/agents/worker/__tests__/start.test.ts",
+            "src/dashboard/server/__tests__/self-workers.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/lib/agents/__tests__/budget-launch-gates.test.ts src/lib/agents/worker/__tests__/start.test.ts src/dashboard/server/__tests__/workers-route.test.ts src/dashboard/server/__tests__/fleet-workers.test.ts src/dashboard/server/__tests__/self-workers.test.ts",
+            "bash scripts/lint-file-size.sh"
+          ],
+          "expected_outputs": [
+            "the five named test files pass",
+            "the file-size guard exits 0 with spawn.ts at or below 1089 lines"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "FR-4",
+            "FR-5",
+            "FR-7",
+            "NFR-1",
+            "NFR-3"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-2 of .pan/drafts/PAN-7866.md: gate spawnRun, resume, restart, recover and startWorker, and answer a refusal with 409 on the worker routes."
+        },
+        "items": [
+          {
+            "id": "launch-gates.ac1",
+            "title": "Given a budget that does not fit one more launch, when startWorker runs, then it rejects with BudgetPausedError before a worktree is created, and no agent folder and no open reservation remain.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "launch-gates.ac2",
+            "title": "Given the same budget, when spawnRun starts a test, ship, knowledge or tier-supervisor role, or resumeAgent, restartAgent or recoverAgent relaunches a worker or reviewer, then it throws or returns the refusal, opens no new pane and stops no running agent.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "launch-gates.ac3",
+            "title": "Given a worker whose spawn throws after the reservation, when its agent is confirmed dead, then the reservation is settled once as launch-failed; when its pane may exist, the reservation stays open.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "launch-gates.ac4",
+            "title": "Given a budget refusal, when POST /api/workers, POST /api/fleet/workers or POST /api/self/workers starts a local worker, then it returns 409 with code budget-paused, the hold ids and the refusal text; an unavailable ledger returns 503.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "launch-gates.ac5",
+            "title": "Given enforce unset or false, when each of these paths launches, then no budget row is written and the launch proceeds; swarm slots, strike, plan and Flywheel launches are never checked in either setting.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "settlement",
+        "title": "Settle each reservation once and reconcile crashes and restarts",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-29T00:35:54Z",
+        "metadata": {
+          "difficulty": "complex",
+          "kind": "backend",
+          "issueLabel": "pan-7866",
+          "requiresInspection": true,
+          "inspectionDepth": "deep",
+          "files_scope": [
+            "src/lib/cloister/budget-reconcile.ts",
+            "src/lib/cloister/budget-launches.ts",
+            "src/lib/cloister/factory-limits-gate.ts",
+            "src/lib/cloister/factory-limits-store.ts",
+            "src/lib/cloister/deacon-lite.ts",
+            "src/lib/cloister/__tests__/budget-reconcile.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/lib/cloister/__tests__/budget-reconcile.test.ts src/lib/cloister/__tests__/budget-launches.test.ts",
+            "npm run lint:circular"
+          ],
+          "expected_outputs": [
+            "budget-reconcile.test.ts and budget-launches.test.ts pass with fake timers",
+            "lint:circular reports no new cycle"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-6",
+            "FR-7",
+            "NFR-1"
+          ],
+          "foundationFor": [
+            "review-group",
+            "deadline-checkpoint",
+            "reservation-views"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-3 of .pan/drafts/PAN-7866.md: add the reconcile sweep that settles launches from reports, verdict files, idleness and confirmed death, and clears short holds that fit."
+        },
+        "items": [
+          {
+            "id": "settlement.ac1",
+            "title": "Given a worker that died without a report, when two sweeps run after the launch grace, one of them on a reopened database, then the reservation is settled exactly once with reason died and its recorded cost.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "settlement.ac2",
+            "title": "Given a liveness probe that returns runtime-indeterminate, when the sweep runs, then the reservation stays open.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "settlement.ac3",
+            "title": "Given a worker that reported and stays alive, when 60 seconds have passed and its cost is recorded, then its reservation is settled as reported; when no cost has arrived, it is settled only after 10 minutes; its later cost still counts as recorded spend.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "settlement.ac4",
+            "title": "Given a reservation-short hold, when settled reservations free enough budget for its estimate, then the sweep resolves the hold; a spend-exhausted hold stays open until the operator resumes it.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "settlement.ac5",
+            "title": "Given a globally paused Deacon and a dead worker with an open reservation, when a new worker launch is admitted, then the dead worker's reservation is settled first and does not count.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "review-group",
+        "title": "Reserve a whole review before any reviewer starts or stops",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-29T00:35:54Z",
+        "metadata": {
+          "difficulty": "expert",
+          "kind": "backend",
+          "issueLabel": "pan-7866",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/cloister/review-budget.ts",
+            "src/lib/cloister/review-agent.ts",
+            "src/lib/cloister/review-convoy.ts",
+            "src/lib/cloister/review-synthesis-recovery.ts",
+            "src/lib/cloister/silent-reviewer-recovery.ts",
+            "src/lib/cloister/undispatched-review-recovery.ts",
+            "src/lib/cloister/deacon-lite.ts",
+            "src/lib/cloister/__tests__/review-budget.test.ts",
+            "src/lib/cloister/__tests__/deacon-lite-recover-undispatched-review.test.ts",
+            "src/lib/cloister/__tests__/deacon-lite-recover-stalled-reviews.test.ts",
+            "src/lib/cloister/__tests__/deacon-lite-recover-silent-reviewers.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/lib/cloister/__tests__/review-budget.test.ts src/lib/cloister/__tests__/review-agent.test.ts src/lib/cloister/__tests__/deacon-lite-recover-undispatched-review.test.ts src/lib/cloister/__tests__/deacon-lite-recover-stalled-reviews.test.ts src/lib/cloister/__tests__/deacon-lite-recover-silent-reviewers.test.ts src/lib/cloister/__tests__/silent-reviewer-recovery-doors.test.ts",
+            "bash scripts/lint-file-size.sh"
+          ],
+          "expected_outputs": [
+            "the six named test files pass",
+            "the file-size guard exits 0 with review-agent.ts below 1000 lines"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-2",
+            "FR-3",
+            "FR-4",
+            "FR-5"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-4 of .pan/drafts/PAN-7866.md: wrap the review door and its recovery paths in one group reservation and keep a refused review owed."
+        },
+        "items": [
+          {
+            "id": "review-group.ac1",
+            "title": "Given a full review of which only three of five reviewers fit, when the review door runs, also with force, then it returns success false and gated true, launches no pane, stops no live reviewer, records no reservation and records one hold that names five reviewers.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "review-group.ac2",
+            "title": "Given an affordable full review, when the first reviewer launches, then all five reservations already exist, and a lane that retries after state-write contention keeps its own reservation.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "review-group.ac3",
+            "title": "Given a run whose parent is resumed on the same head with two lanes already reported, when it is reserved, then only the parent and the two missing lanes are counted.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "review-group.ac4",
+            "title": "Given a refused review, when deacon-lite ticks for longer than its attempt cap, then it sends no review request while the hold is open and never reports giving up; after the hold is resolved a later tick requests the review once.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "review-group.ac5",
+            "title": "Given a refused lane, synthesis or silent-reviewer recovery, when it returns, then no pane was closed, no agent state was removed, no review.stalled entry was written and the next try waits for its cooldown or a later tick.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "deadline-checkpoint",
+        "title": "Ask live workers for a checkpoint when the run deadline passes",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-29T00:35:54Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "backend",
+          "issueLabel": "pan-7866",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/cloister/budget-checkpoint.ts",
+            "src/lib/cloister/budget-launches.ts",
+            "src/lib/cloister/deacon-lite.ts",
+            "src/lib/cloister/__tests__/budget-checkpoint.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/lib/cloister/__tests__/budget-checkpoint.test.ts"
+          ],
+          "expected_outputs": [
+            "budget-checkpoint.test.ts passes with fake timers"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-8"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-5 of .pan/drafts/PAN-7866.md: add the deacon-lite routine that sends one checkpoint request per deadline and derives whether the worker reported, stopped or still runs."
+        },
+        "items": [
+          {
+            "id": "deadline-checkpoint.ac1",
+            "title": "Given a run or book scope whose max_minutes has passed, when the routine ticks many times and once after a restart, then each live worker of that scope receives exactly one checkpoint message; its work agent and reviewers receive none.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "deadline-checkpoint.ac2",
+            "title": "Given a worker that ignores the request, when later ticks run, then Overdeck does not stop it, its reservation stays open and its checkpoint state returns requested; after a report it returns reported and after confirmed death it returns stopped.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "deadline-checkpoint.ac3",
+            "title": "Given a delivery that fails, when the routine ticks, then it tries at most three times and the state returns undelivered with the stored error.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "deadline-checkpoint.ac4",
+            "title": "Given an operator grant of more minutes, when the new deadline passes, then the worker receives one new request.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "reservation-views",
+        "title": "Show reservations, shortfall and checkpoint state in the CLI, the tools and the dashboard",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-29T00:35:54Z",
+        "metadata": {
+          "difficulty": "complex",
+          "kind": "frontend",
+          "issueLabel": "pan-7866",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/cli/commands/worker.ts",
+            "src/cli/commands/cost.ts",
+            "packages/contracts/src/composer-commands.generated.ts",
+            "packages/contracts/src/needs-you-decisions.ts",
+            "src/dashboard/server/services/budget-hold-list.ts",
+            "src/dashboard/server/routes/budgets.ts",
+            "src/dashboard/server/routes/self-workers.ts",
+            "src/dashboard/server/__tests__/self-workers.test.ts",
+            "src/dashboard/frontend/src/lib/budgetHolds.ts",
+            "src/dashboard/frontend/src/components/BudgetHoldCard.tsx",
+            "src/dashboard/frontend/src/components/usage/spend/SpendView.tsx",
+            "src/dashboard/frontend/src/components/usage/spend/BudgetReservationsSection.tsx",
+            "src/dashboard/frontend/src/components/usage/spend/__tests__/BudgetReservationsSection.test.tsx",
+            "src/dashboard/frontend/src/components/__tests__/BudgetHoldCard.test.tsx",
+            "tests/unit/cli/worker-command.test.ts",
+            "tests/unit/cli/cost-budget-holds.test.ts",
+            "src/dashboard/server/routes/__tests__/budgets.test.ts",
+            "src/dashboard/frontend/tests/pan-7866-budget-reservations.spec.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run tests/unit/cli/worker-command.test.ts tests/unit/cli/cost-budget-holds.test.ts src/dashboard/server/routes/__tests__/budgets.test.ts src/dashboard/server/__tests__/self-workers.test.ts",
+            "cd src/dashboard/frontend && npx vitest run --configLoader runner src/components/__tests__/BudgetHoldCard.test.tsx src/components/usage/spend/__tests__/BudgetReservationsSection.test.tsx",
+            "cd src/dashboard/frontend && npx playwright test tests/pan-7866-budget-reservations.spec.ts"
+          ],
+          "expected_outputs": [
+            "the four root test files and the two frontend test files pass",
+            "the Playwright spec passes and its screenshots show the section in both themes"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-4",
+            "FR-6",
+            "FR-9",
+            "FR-10",
+            "NFR-1"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-6 of .pan/drafts/PAN-7866.md: extend the holds answer, pan worker wait and list, pan cost reservations, the hold card and the Usage page."
+        },
+        "items": [
+          {
+            "id": "reservation-views.ac1",
+            "title": "Given a live worker with a reservation, when pan worker wait or task_wait times out, then the answer shows the worker as running with its reserved and recorded amounts, the CLI exits 3, and the worker and its reservation are unchanged.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "reservation-views.ac2",
+            "title": "Given open and settled reservations, when an operator calls GET /api/budgets/holds or runs pan cost reservations, then each row shows reserved and recorded amounts separately, the agent state, the settle reason and the checkpoint state; a non-root credential still receives 403.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "reservation-views.ac3",
+            "title": "Given a reservation-short hold for a review, when the Decisions panel renders its card, then it shows needed, free and short amounts, prefills the shortfall, and after a resume states that Overdeck starts the review again.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "reservation-views.ac4",
+            "title": "Given reservations, when the Usage page opens in an isolated Playwright browser profile, then a Budget reservations section renders running, stopped and checkpoint-requested workers in light and dark themes; with no reservations or a refused read the section is absent.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "reservation-views.ac5",
+            "title": "Given enforce off, when pan worker wait, pan worker list and task_wait run, then their output contains no budget amounts and is otherwise unchanged.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "budget-docs",
+        "title": "Document worker and review reservations",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-29T00:35:54Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "docs",
+          "issueLabel": "pan-7866",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "features/costs.mdx",
+            "docs/PIPELINE-GATES.md",
+            "docs/REVIEW-AGENT-ARCHITECTURE.md",
+            "reference/workers.mdx",
+            "cli/core-commands.mdx",
+            "changelog.d/pan-7866.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npm run lint:docs"
+          ],
+          "expected_outputs": [
+            "lint:docs exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "FR-4",
+            "FR-6",
+            "FR-8",
+            "FR-9",
+            "FR-10"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-7 of .pan/drafts/PAN-7866.md: describe the checked launches, the review group, shortfall recovery, settlement and the deadline request on the named pages."
+        },
+        "items": [
+          {
+            "id": "budget-docs.ac1",
+            "title": "features/costs.mdx shows a worked example of a refused review with needed, free and short amounts and its pan cost resume command, and contains no statement that review or test launches are unchecked.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "budget-docs.ac2",
+            "title": "reference/workers.mdx shows the timeout line with reserved and recorded amounts, features/costs.mdx contains the rule that neither a wait timeout nor a deadline stops a worker, and its Limitations section contains swarm slots, follow-up messages and linked machines.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "budget-docs.ac3",
+            "title": "docs/PIPELINE-GATES.md records the budget_launches table, the launch sites, the settle reasons and the reservation-short rule, and docs/REVIEW-AGENT-ARCHITECTURE.md shows the group reservation before reviewers are stopped or started.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "budget-docs.ac4",
+            "title": "cli/core-commands.mdx contains a pan cost reservations row, changelog.d/pan-7866.md contains one entry under New, and npm run lint:docs exits 0.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      }
+    ],
+    "edges": [
+      {
+        "from": "launch-ledger",
+        "to": "launch-gates",
+        "type": "blocks"
+      },
+      {
+        "from": "launch-ledger",
+        "to": "settlement",
+        "type": "blocks"
+      },
+      {
+        "from": "launch-gates",
+        "to": "settlement",
+        "type": "blocks"
+      },
+      {
+        "from": "settlement",
+        "to": "review-group",
+        "type": "blocks"
+      },
+      {
+        "from": "launch-gates",
+        "to": "review-group",
+        "type": "blocks"
+      },
+      {
+        "from": "settlement",
+        "to": "deadline-checkpoint",
+        "type": "blocks"
+      },
+      {
+        "from": "review-group",
+        "to": "deadline-checkpoint",
+        "type": "blocks"
+      },
+      {
+        "from": "deadline-checkpoint",
+        "to": "reservation-views",
+        "type": "blocks"
+      },
+      {
+        "from": "reservation-views",
+        "to": "budget-docs",
+        "type": "blocks"
+      }
+    ]
+  },
+  "status": "proposed"
+}
