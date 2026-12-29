@@ -38,6 +38,12 @@ vi.mock('../../agents.js', () => ({
   messageAgent: world.messageAgent,
   listAgentStates: () => [],
 }));
+// Vitest answers all but the first of several concurrent `import('../agents.js')` calls, as the lanes make,
+// with the original module. These mocks stand behind it, so that no lane reaches a real launch.
+vi.mock('../../agents/spawn.js', () => ({ spawnRun: world.spawnRun }));
+vi.mock('../../agents/resume.js', () => ({ resumeAgent: world.resumeAgent }));
+vi.mock('../../agents/termination.js', () => ({ stopAgent: (id: string) => Effect.sync(() => { world.stopAgent(id); }) }));
+vi.mock('../../agents/messaging.js', () => ({ messageAgent: world.messageAgent }));
 vi.mock('../../agents/agent-state.js', async (importOriginal) => ({
   ...await importOriginal<typeof import('../../agents/agent-state.js')>(),
   getAgentState: (id: string) => world.saved.get(id) ?? null,
@@ -121,6 +127,7 @@ afterEach(() => {
 async function fixture(maxUsd: number, options: FixtureOptions = {}): Promise<BudgetFixture> {
   fx = await budgetFixture({ enforce: true, reserveUsd: 2, projectBudget: { period: 'day', max_usd: maxUsd }, ...options });
   workspace = fx.workspace('DEMO-1');
+  await vi.importActual('../../agents.js'); // loaded before the fake clock moves
   return fx;
 }
 
@@ -129,7 +136,8 @@ async function review(options: { force?: boolean; reviewMode?: 'full' | 'quick' 
   let done = false;
   const run = Effect.runPromise(spawnReviewRoleForIssue({ issueId: 'DEMO-1', workspace, branch: 'feature/demo-1', reviewMode: 'full', ...options }))
     .finally(() => { done = true; });
-  while (!done) await vi.advanceTimersByTimeAsync(100);
+  // The clock moves only for a waiting timer, never for a module that is still loading.
+  while (!done) await (vi.getTimerCount() > 0 ? vi.advanceTimersByTimeAsync(100) : new Promise((resolve) => { setImmediate(resolve); }));
   return run;
 }
 
