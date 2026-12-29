@@ -9,7 +9,7 @@ import { useEffect, useRef, useState } from 'react';
 import { PanRpcError } from '@overdeck/contracts';
 import { recognize } from '../../../../../../packages/xbrief/model.mjs';
 import { readFileAtPath, writeFileAtPath } from '../../lib/fileAtPath';
-import { openInPreferredEditor } from '../../lib/openInEditor';
+import { openInEditor, usePreferredEditor } from '../../lib/openInEditor';
 import type { XbriefFileTarget } from '../../lib/xbriefFileStore';
 import { OutsideFileNotice } from '../explorer/outside/OutsideFileNotice';
 import { buttonClass } from '../project/new/ProjectCreateForm';
@@ -47,6 +47,8 @@ export default function XBriefFile({ target, onClose, inWindow = false }: XBrief
   const [load, setLoad] = useState<LoadState>({ status: 'loading' });
   // Counts up when a person allowed the file, which reads it again.
   const [attempt, setAttempt] = useState(0);
+  // Only the text view has an editor button; the viewer and OutsideFileNotice do not need one here.
+  const editor = usePreferredEditor(load.status === 'error' ? !load.outside : load.status === 'ready' && (json === true || !load.plan));
   const mtime = useRef(0);
   // Edits kept when another plan took this one's place. They save against the version they started from.
   const key = pathDraftKey(path);
@@ -162,9 +164,11 @@ export default function XBriefFile({ target, onClose, inWindow = false }: XBrief
       size="xl"
       onClose={onClose}
       footer={
-        <button type="button" className={buttonClass} onClick={() => openInPreferredEditor(path)}>
-          Open in editor
-        </button>
+        editor && !(load.status === 'error' && load.outside) && (
+          <button type="button" className={buttonClass} onClick={() => openInEditor(path, editor.id)}>
+            Open in {editor.label}
+          </button>
+        )
       }
     >
       {load.status === 'loading' && <p className="text-sm text-muted-foreground">Opening…</p>}

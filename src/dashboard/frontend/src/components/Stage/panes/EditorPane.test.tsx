@@ -1,4 +1,4 @@
-import { beforeAll, describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 import { act, render, screen, fireEvent, waitFor, within } from '@testing-library/react'
 import { PanRpcError, WS_METHODS, type ExplorerListDirResult } from '@overdeck/contracts'
 import { EditorPane } from './EditorPane'
@@ -275,7 +275,7 @@ describe('EditorPane', () => {
     expect(screen.queryByTestId('editor-pane-conflict')).not.toBeInTheDocument()
   })
 
-  it('renders an error state with Open externally for FILE_TOO_LARGE', async () => {
+  it('names the editor in the error of a file that is too large', async () => {
     wsTransportMock.readFileAtPath.mockRejectedValue(
       new PanRpcError({ message: 'File exceeds 1048576 bytes', code: 'FILE_TOO_LARGE' }),
     )
@@ -283,8 +283,9 @@ describe('EditorPane', () => {
     render(<EditorPane pane={pane()} ctx={ctx} />)
 
     await waitFor(() => expect(screen.getByTestId('editor-pane-error')).toBeInTheDocument())
-    const openExternally = screen.getByRole('button', { name: 'Open externally' })
-    fireEvent.click(openExternally)
+    expect(screen.getByTestId('editor-pane-error')).toHaveTextContent('File exceeds 1048576 bytes')
+    expect(screen.getByTestId('editor-pane-error')).toHaveTextContent('/repo/docs/flywheel-brief.md')
+    fireEvent.click(await screen.findByRole('button', { name: 'Open in VS Code' }))
 
     await waitFor(() => {
       expect(wsTransportMock.shellOpenInEditor).toHaveBeenCalledWith({
@@ -294,15 +295,17 @@ describe('EditorPane', () => {
     })
   })
 
-  it('renders an error state without an Open-externally action for other read errors', async () => {
+  it('offers no program for a file that does not exist, and starts none by itself', async () => {
     wsTransportMock.readFileAtPath.mockRejectedValue(
-      new PanRpcError({ message: 'Path is a directory', code: 'NOT_A_FILE' }),
+      new PanRpcError({ message: 'File not found', code: 'FILE_NOT_FOUND' }),
     )
 
     render(<EditorPane pane={pane()} ctx={ctx} />)
 
     await waitFor(() => expect(screen.getByTestId('editor-pane-error')).toBeInTheDocument())
-    expect(screen.queryByRole('button', { name: 'Open externally' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: /^Open in/ })).not.toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Copy path' })).toBeInTheDocument()
+    expect(wsTransportMock.shellOpenInEditor).not.toHaveBeenCalled()
   })
 
   it('asks for a file outside of the projects, and shows it read only after the yes (PAN-7858)', async () => {
@@ -469,10 +472,11 @@ describe('EditorPane Preview cite', () => {
     document.dispatchEvent(new Event('selectionchange'))
   }
 
-  it('selecting Preview text shows Cite; Save stores a file citation and shows a toast with an "Open conversation" action', async () => {
+  it.each([['with', true], ['without', false]])('selecting Preview text shows Cite; Save stores a file citation; "Open conversation" is in the toast %s a deck', async (_with, hasDeck) => {
+    const deck = hasDeck ? { deckKey: 'p', openOrFocusEditorPane: vi.fn(), openOrFocusAgentPane: vi.fn() } : null
     wsTransportMock.readFileAtPath.mockResolvedValue({ text: 'Step one\nStep two', lang: 'markdown', mtimeMs: 100, totalLines: 2, writable: true })
 
-    render(<EditorPane pane={pane({ citeConversationName: 'conv-a' })} ctx={ctx} />)
+    render(<StageDeckProvider value={deck}><EditorPane pane={pane({ citeConversationName: 'conv-a' })} ctx={ctx} /></StageDeckProvider>)
     await waitFor(() => expect(screen.getByTestId('editor-pane-textarea')).toHaveValue('Step one\nStep two'))
 
     fireEvent.click(screen.getByRole('tab', { name: 'Preview' }))
@@ -490,10 +494,11 @@ describe('EditorPane Preview cite', () => {
     expect(citations[0]!.source).toEqual({ kind: 'file', path: '/repo/docs/flywheel-brief.md' })
     expect(citations[0]!.comment).toBe('Wrong step')
 
-    expect(toastMock.success).toHaveBeenCalledWith(
-      'Citation added',
-      expect.objectContaining({ action: expect.objectContaining({ label: 'Open conversation' }) }),
-    )
+    expect(toastMock.success).toHaveBeenCalledWith('Citation added', expect.anything())
+    const { action } = toastMock.success.mock.calls[0]![1] as { action?: { label: string; onClick: () => void } }
+    expect(action?.label).toBe(hasDeck ? 'Open conversation' : undefined)
+    action?.onClick()
+    if (deck) expect(deck.openOrFocusAgentPane).toHaveBeenCalledWith('conv-a', 'Agent')
   })
 
   it('renders no Cite button when the pane has no citeConversationName', async () => {
@@ -531,17 +536,14 @@ describe('EditorPane Preview cite', () => {
   })
 })
 
-// The first import of the Stage loads most of the dashboard. That takes 8 to 14 s on a busy machine, so it
-// happens before the tests that mount a deck, whose own time limit is for what they check.
-const loadStage = async (): Promise<void> => void (await import('../index'))
+// Load the Stage up front, so the test does not spend its time limit on that on a busy machine.
+await import('../index')
 
 // PAN-3260 editor-pane.ac5 — the Stage self-heal effect (index.tsx's
 // ISSUE_SCOPED set) must not drop 'editor' panes that carry no issueId, the
 // way it drops files/commits/plan/docs panes created without one. An editor
 // pane's identity is its editorFilePath, not an issue.
 describe('editor pane survives the Stage self-heal effect', () => {
-  beforeAll(loadStage, 60_000)
-
   it('keeps a workspace-less editor pane open across a deck mount', async () => {
     wsTransportMock.readFileAtPath.mockResolvedValue({ text: 'brief body', lang: 'markdown', mtimeMs: 1, totalLines: 1, writable: true })
 
@@ -592,8 +594,6 @@ describe('editor pane survives the Stage self-heal effect', () => {
 // soon as an editor or agent pane becomes active, so calls happen inside
 // act() against the previously-captured reference, not via rendered buttons.
 describe('StageDeckContext — citeConversationName and openOrFocusAgentPane', () => {
-  beforeAll(loadStage, 60_000)
-
   async function mountDeck(): Promise<{ captured: StageDeckContextValue }> {
     wsTransportMock.readFileAtPath.mockResolvedValue({ text: 'body', lang: 'markdown', mtimeMs: 1, totalLines: 1, writable: true })
 

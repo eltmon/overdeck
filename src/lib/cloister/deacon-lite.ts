@@ -13,7 +13,11 @@
  * resumes a work agent that `reconcileAgentLiveness` confirmed dead with no
  * recorded stop. `settleDeadAgentStates` (PAN-6068, in dead-agent-settle.ts)
  * records a launch stuck at `starting` as failed, and moves a dead non-work
- * agent's `running` row to `stopped`. `watchFlywheelLoop` (PAN-5667, in flywheel-watchdog.ts)
+ * agent's `running` row to `stopped`. `reconcileBudgetLaunches` (PAN-7866, in
+ * budget-reconcile.ts) settles the budget reservations of workers and
+ * specialists that finished or died, and `requestBudgetCheckpoints` (in
+ * budget-checkpoint.ts) asks live workers to report when the time budget is used
+ * up. `watchFlywheelLoop` (PAN-5667, in flywheel-watchdog.ts)
  * wakes a Flywheel loop whose tick timer died and resumes one a host reboot
  * stopped. `watchStartableOrderItems` (PAN-6956, in flywheel-startable-watch.ts)
  * tells a ticking loop about an order-book item it left startable for 30 minutes,
@@ -67,6 +71,8 @@ import { createDeaconTickContext, type DeaconTickContext } from './deacon-tick-c
 import { releaseHeldCodeRabbitFeedback } from './coderabbit-held-release.js';
 import { recoverAdvisoryFollowups } from './advisory-followup-patrol.js';
 import { resumeCrashedWorkAgents } from './crashed-work-resume.js';
+import { requestBudgetCheckpoints } from './budget-checkpoint.js';
+import { reconcileBudgetLaunches } from './budget-reconcile.js';
 import { settleDeadAgentStates } from './dead-agent-settle.js';
 import { recoverNeverStartedWorkAgents } from './never-started-recovery.js';
 import { watchFlywheelLoop } from './flywheel-watchdog.js';
@@ -639,6 +645,7 @@ export async function recoverStalledReviews(now = Date.now(), tick?: DeaconTickC
       } else if (!recovery.success) {
         // Nothing was launched: do not journal a re-dispatch that never happened.
         console.warn(`[deacon-lite] Stalled-review recovery declined for ${issueId}: ${recovery.message}`);
+        if (recovery.budgetHeld) lastReviewRedispatchAt.set(issueId, now); // PAN-7866: ask again after the cooldown, not every minute
         continue;
       } else if (recovery.stale) {
         // PAN-5519: the saved run reviews an earlier head or already has its
@@ -732,6 +739,11 @@ async function runRoutine(name: string, run: () => Promise<readonly string[]>): 
   }
 }
 
+/** PAN-7866: a budget ledger that cannot be read must not end the patrol for the routines below. */
+function runBudgetRoutine(name: string, run: () => Promise<string[]>): Promise<void> {
+  return runRoutine(name, () => run().catch((err: unknown) => [`${name} failed: ${err instanceof Error ? err.message : String(err)}`]));
+}
+
 export async function runDeaconLite(): Promise<void> {
   // D7 keeps DeaconPauseToggle / pan admin cloister pause — honor it here so
   // a manual "run patrol now" and the interval both respect it. Host hygiene
@@ -772,6 +784,9 @@ export async function runDeaconLite(): Promise<void> {
     notifyStatusChanged: (state, previousStatus) => agentStatusChangedNotifier?.(state, previousStatus, false),
   }));
   tick.refreshAgents();
+  // PAN-7866: give back the budget of workers and specialists that finished or died.
+  await runBudgetRoutine('reconcileBudgetLaunches', reconcileBudgetLaunches);
+  await runBudgetRoutine('requestBudgetCheckpoints', requestBudgetCheckpoints);
   // PAN-6066: the reaper runs beside the patrol, never in it. A first pass
   // after a deacon restart revisits every closed issue and took ~40 minutes,
   // holding every routine below (deferred hand-off retries among them).

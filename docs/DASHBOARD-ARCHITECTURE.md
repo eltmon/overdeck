@@ -3893,8 +3893,9 @@ Stage's `usePaneWindowHost` derives a tab's detached state from that lock
 (nothing is stored) and renders `DetachedPanePlaceholder` for it. Messages
 travel on the BroadcastChannel `overdeck.pane-windows`
 (`components/Stage/paneWindows/messages.ts`): `hello`, `spec`, `closed`, `bye`,
-`adopt`, `open-beside`, `open-agent` and `open-editor` from the pane window,
-and `dock` from the dashboard. `PaneWindowInbox`, mounted once in App's
+`adopt`, `open-beside` and `open-agent` from the pane window, and `dock` from
+the dashboard. A Markdown file link sends no message: the file opens over the
+pane window (PAN-7869, `docs/MARKDOWN-EDITOR-PANE.md`). `PaneWindowInbox`, mounted once in App's
 dashboard branch, applies them to the panes store even while the deck's Stage
 is unmounted (it loads the deck first); it must never mount in a pane window,
 where it would load and persist dashboard decks. A new pane type opts in
@@ -3917,7 +3918,8 @@ its tab. So the body hands its tab a `remoteStageApi` whose calls post
 `select-feature`, `issue-drawer`, `plan-dialog`, `xbrief` and `needs-you`. Its path forwarder
 (`paneWindows/pathForwarder.ts`) turns a same-origin `pushState` or
 `replaceState` to another path, and a click on a same-origin link, into an
-`open-path` message; writes that keep `/popout/pane` apply as usual. Every new
+`open-path` message. It skips a file link (`data-file-link`), whose address is
+a file on disk. Writes that keep `/popout/pane` apply as usual. Every new
 message carries `deckKey` and `paneId`. `PaneWindowInbox` carries out
 `stage-api` through the deck's mounted `StageApi` (registered by
 `usePaneWindowHost` as `DeckOpenHandlers.api`) or, when the deck's Stage is not

@@ -69,6 +69,21 @@ describe('BudgetHoldCard', () => {
     expect(JSON.parse(String(init.body))).toEqual({ add: { usd: 5 }, reason: 'more budget' });
   });
 
+  it.each([
+    ['review', 'the review (5 reviewers)', 'Resumed. Overdeck starts the review again by itself.'],
+    ['worker', 'worker agent-demo-1-worker-1', 'Resumed. Start the worker again.'],
+  ])('names what a refused %s needs, prefills the shortfall and says what follows (PAN-7866)', async (launchRole, launch, after) => {
+    const fetchMock = vi.fn(async () => new Response(JSON.stringify({ resolved: ['h3'], grants: [] }), { status: 200 }));
+    vi.stubGlobal('fetch', fetchMock);
+    renderCard({ ...SPEND, id: 'h3', scope: 'run', scopeKey: 'run:DEMO-1', reason: 'reservation-short', detail: { metric: 'usd', settled: 44, inFlight: 2, limit: 50, estimate: 10, launch, launchRole } });
+    expect(screen.getByTestId('budget-hold-reason').textContent).toBe(`Cannot start ${launch}: $6.00 short (needs $10.00, $4.00 of $50.00 is free).`);
+    expect((screen.getByTestId('budget-hold-amount') as HTMLInputElement).value).toBe('6');
+    await userEvent.type(screen.getByTestId('budget-hold-reason-input'), 'room for it');
+    await userEvent.click(screen.getByRole('button', { name: 'Resume' }));
+    await waitFor(() => expect(screen.getByRole('status').textContent).toBe(after));
+    expect(JSON.parse(String((fetchMock.mock.calls[0] as unknown as [string, RequestInit])[1].body))).toEqual({ add: { usd: 6 }, reason: 'room for it' });
+  });
+
   it('asks a pricing hold to allow the unpriced model instead of a number', async () => {
     const fetchMock = vi.fn(async () => new Response(JSON.stringify({ resolved: ['h2'], grants: [] }), { status: 200 }));
     vi.stubGlobal('fetch', fetchMock);

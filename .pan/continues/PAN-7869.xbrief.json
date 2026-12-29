@@ -1,0 +1,150 @@
+{
+  "version": "1",
+  "issueId": "PAN-7869",
+  "created": "2026-12-29T00:19:46.682Z",
+  "updated": "2026-12-29T03:43:03.062Z",
+  "gitState": {},
+  "decisions": [],
+  "hazards": [],
+  "resumePoint": null,
+  "sessionHistory": [
+    {
+      "reason": "feedback",
+      "note": "[2026-12-29T01:30Z] review-agent → CHANGES-REQUESTED — seq 1",
+      "timestamp": "2026-12-29T01:30:07.972Z"
+    },
+    {
+      "reason": "feedback",
+      "note": "[2026-12-29T02:08Z] ci-monitor → FAILED — seq 2",
+      "timestamp": "2026-12-29T02:08:16.060Z"
+    },
+    {
+      "reason": "feedback",
+      "note": "[2026-12-29T02:27Z] verification-gate → FAILED — seq 3",
+      "timestamp": "2026-12-29T02:27:03.098Z"
+    },
+    {
+      "reason": "feedback",
+      "note": "[2026-12-29T03:15Z] ci-monitor → FAILED — seq 4",
+      "timestamp": "2026-12-29T03:15:29.195Z"
+    },
+    {
+      "reason": "feedback",
+      "note": "[2026-12-29T03:43Z] ci-monitor → FAILED — seq 5",
+      "timestamp": "2026-12-29T03:43:03.061Z"
+    }
+  ],
+  "items": {
+    "named-external-editor": {
+      "status": "completed",
+      "claimedBy": "agent-pan-7869",
+      "claimedAt": "2026-12-29T00:19:46.682Z",
+      "doneAt": "2026-12-29T00:22:09.272Z"
+    },
+    "named-external-editor.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-29T00:22:09.272Z"
+    },
+    "named-external-editor.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-29T00:22:09.272Z"
+    },
+    "named-external-editor.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-29T00:22:09.272Z"
+    },
+    "named-external-editor.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-29T00:22:09.272Z"
+    },
+    "editor-over-page": {
+      "status": "completed",
+      "claimedBy": "agent-pan-7869",
+      "claimedAt": "2026-12-29T00:22:09.821Z",
+      "doneAt": "2026-12-29T00:31:15.685Z"
+    },
+    "editor-over-page.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-29T00:31:15.685Z"
+    },
+    "editor-over-page.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-29T00:31:15.685Z"
+    },
+    "editor-over-page.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-29T00:31:15.685Z"
+    },
+    "editor-over-page.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-29T00:31:15.685Z"
+    },
+    "editor-over-page.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-29T00:31:15.685Z"
+    },
+    "phone-and-menu-test": {
+      "status": "completed",
+      "claimedBy": "agent-pan-7869",
+      "claimedAt": "2026-12-29T00:31:16.393Z",
+      "doneAt": "2026-12-29T01:04:58.026Z"
+    },
+    "phone-and-menu-test.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-29T01:04:58.026Z"
+    },
+    "phone-and-menu-test.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-29T01:04:58.026Z"
+    },
+    "phone-and-menu-test.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-29T01:04:58.026Z"
+    },
+    "phone-and-menu-test.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-29T01:04:58.026Z"
+    },
+    "phone-and-menu-test.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-29T01:04:58.026Z"
+    }
+  },
+  "feedback": [
+    {
+      "seq": 1,
+      "specialist": "review-agent",
+      "outcome": "changes-requested",
+      "timestamp": "2026-12-29T01:30:07Z",
+      "markdownBody": "# Review CHANGES REQUESTED for PAN-7869\n\n# Review — PAN-7869\n## Verdict: CHANGES REQUESTED — a Markdown link clicked in an agent, issue or Home pane window also navigates the dashboard to the file path and raises it\n\n## Context\n- Run ID: agent-pan-7869-review-2490edc6\n- Manifest: /home/eltmon/Projects/overdeck/workspaces/feature-pan-7869/.pan/review/agent-pan-7869-review-2490edc6/context.json\n- Branch / workspace: feature/pan-7869, /home/eltmon/Projects/overdeck/workspaces/feature-pan-7869, PR #7882\n- HEAD reviewed: 2490edc6c93044b0fa85c721f86323b3acb3e10f\n- Base / prior cycle SHA: 9190cc392f1985aac08e7a07d4818d5cfcf20fe4 / none (first cycle)\n\n## Blocking Findings\n\n### [correctness] A Markdown link click in a pane window still sends the file path to the dashboard — `src/dashboard/frontend/src/App/StandalonePaneRoute.tsx:335`\n- Severity: !\n- Classification / requirement scope: implementation defect; in_pr_scope (WI-2 \"Pane window\", D-3). The forwarder itself is older; this change removes the message that followed it and promises that nothing is sent.\n- Trigger and changed-code connection: open an issue's agent tab, an issue tab or Home in its own window (`/popout/pane`), then left-click a Markdown file link in it with the default \"internal\" choice.\n  1. `PaneWindowDeckBody.tsx:160` installs `installPathForwarder` for these three pane types.\n  2. Its document-level capture listener (`pathForwarder.ts`, `onClick`) takes every same-origin `<a href>`. The file link is `<a href={targetPath}>`, so `/home/.../a.md:3` is posted as `open-path`.\n  3. The click then reaches the link's own handler, which calls the new `openOrFocusEditorPane` and opens the overlay.\n  4. In the dashboard, `PaneWindowInbox.tsx` `isDashboardPath` accepts any path that starts with `/`. It calls `openPath('/home/.../a.md:3')` and `raise()`.\n- Expected: the file opens over the pane window and the dashboard does nothing. `docs/DASHBOARD-ARCHITECTURE.md` says \"A Markdown file link sends no message\", and `features/mission-control.mdx` says the file opens over the tab's window.\n- Observed: the overlay opens, and the dashboard window also leaves its current view for a junk address, resolves it to the Home tab, and is brought to the front.\n- Impact: the default click loses the operator's place in the dashboard and can put that window over the file just opened. On the base the same stray message was sent, but `open-editor` followed it, and that handler opened the file in the deck and called `reveal()`. With that message gone, only the stray navigation is left.\n- Evidence: scratch probe with the real `MarkdownFileLink`, `installPathForwarder` and `applyPaneWindowMessage`:\n  - `overlay /home/op/repo/docs/a.md forwarded [\"/home/op/repo/docs/a.md:3\"]`\n  - `dashboard url /home/op/repo/docs/a.md:3 tab home raised 1 deck shown 0`\n  - Limits: one happy-dom page played both windows, one after the other. I did not run two real windows. The base behaviour is a static reading. The new test in `StandalonePaneRoute.test.tsx` misses this because it calls the deck function from a `<button>` with a mocked deck body, so there is no anchor and no forwarder.\n- Not affected: the menu item (a `<button>`), and code, editor, docs, plan, commits, wiki and browser pane windows, which do not install the forwarder.\n- Fix: make the forwarder skip file links, for example with a data attribute on the link that `onClick` checks. Code and picture links have the same stray forward today, and this fixes them too. Add a test that clicks a real `MarkdownFileLink` with the forwarder installed and expects no forwarded path.\n\n### [requirements] Focus does not return to the link when the file was opened from its menu — `src/dashboard/frontend/src/components/chat/MarkdownFileLink.tsx:293`\n- Severity: !\n- Classification / requirement scope: implementation defect; in_pr_scope. AC 6 (`editor-over-page.ac2`): \"focus returns to the link when it is still on the page\".\n- Trigger and changed-code connection: right-click a Markdown link without a Stage, choose \"Open in internal editor\", then close the file.\n  1. The click on the menu item moves focus from the link to the menu button.\n  2. `contextMenuFallback.ts` removes the menu before it calls `onClick`, so focus falls to `<body>`.\n  3. `Modal` records `document.activeElement` at its first render as the opener, which is now `<body>`.\n- Expected / observed / impact: focus should be on the link after closing. It is on `<body>`, so a keyboard or screen-reader user loses their place. This is one of the two ways AC 5 names for opening the file.\n- Evidence: scratch probe with the real link, menu, `FileOverlayHost` and `Modal`: `via click link focused after close: true A`, `via menu link focused after close: false BODY`. A separate Chromium check of the same event order on a minimal page gave `after right-click A ; at overlay open BODY`, so the browser does move focus this way. `FileOverlay.test.tsx` covers only the plain click.\n- Fix: focus the link before `openInternal()` opens the overlay (the component already has `containerRef`), or have the menu give focus back to what had it before. Add the menu route to the focus test.\n\n## Non-blocking Findings\n\n- `~` [requirements] **Back on the phone does not close a plan.** A plan link on `/m` opens through `XBriefFileHost`, which has no history entry, so Back leaves the conversation with the plan still open over the next screen. AC 12 says \"a file open over a conversation\", but WI-3 specifies Back only for the overlay store and the docs promise it only for Markdown. Pre-existing behaviour and an ambiguous criterion: a spec point to settle. Static reading only.\n- `~` [correctness] **A failed lookup blames the picture's location.** `openImagePath` answers `refused` for a network error or a server error too, so the message \"It shows pictures that are inside your projects\" can be wrong. The text follows D-5 literally, so this is a spec correction, for example a third result for a failed request.\n- `?` [correctness] **\"Open in editor\" fallback can still pick the file manager.** `resolvePreferredEditor` falls back to the first available entry of `EDITORS`, which includes `file-manager`, while `preferredEditorOf` excludes it. With no editor installed, a plain click on a code file opens the file manager. Pre-existing, and the toast now names it correctly.\n- `~` [validation gap] `EditorPane.test.tsx` \"keeps a workspace-less editor pane open across a deck mount\" timed out at 5 s twice here on a loaded machine. It passed with a 60 s limit in 4.7 s, and CI passed. It imports the whole Stage inside the test body. The test is not changed by this PR.\n\nCodeRabbit posted no findings, Semgrep is absent, and there are no author replies.\n\n## Coverage\n\n### Changed files\nPaths are relative to `src/dashboard/frontend/src/` unless they start with another top folder.\n\n| File | Result |\n| --- | --- |\n| `App/StandalonePaneRoute.tsx` | reviewed; blocker 1 |\n| `components/chat/MarkdownFileLink.tsx` | reviewed; blocker 2 |\n| `App.tsx`, `main.tsx`, `components/xbrief/PlanWindowPage.tsx` | reviewed; one `Toaster` remains in product code |\n| `components/Stage/index.tsx`, `openEditorInDeck.ts`, `paneWindows/PaneWindowInbox.tsx`, `paneWindows/messages.ts` | reviewed; no sender or handler of `open-editor` is left |\n| `components/Stage/panes/EditorPane.tsx` | reviewed; no finding |\n| `components/open/FileOpenProblem.tsx`, `FileOverlay.tsx`, `FileOverlayHost.tsx` | reviewed; blocker 2 shows through `Modal` |\n| `lib/fileOverlayStore.ts` | reviewed; push, hold, back and leftover-token paths traced |\n| `lib/openInEditor.ts`, `lib/openImagePath.ts` | reviewed; advisories |\n| `lib/phonePage.ts`, `lib/copyPath.ts` | reviewed; no finding |\n| `components/explorer/menu/ExplorerContextMenu.tsx`, `components/xbrief/XBriefFile.tsx` | reviewed; no finding |\n| 12 test files (`StandalonePaneRoute`, `usePaneWindowHost`, `PaneWindowInbox`, `EditorPane`, `MarkdownFileLink`, `MarkdownFileLink.menu`, `ExplorerContextMenu`, `FileOverlay`, `MemberApp`, `XBriefFile`, `openImagePath`, `openInEditor`) | reviewed; gaps named in the blockers. All match the frontend Vitest include patterns |\n| `docs/DASHBOARD-ARCHITECTURE.md`, `docs/MARKDOWN-EDITOR-PANE.md`, `features/conversations.mdx`, `features/mission-control.mdx`, `features/planning.mdx`, `changelog.d/pan-7869.md` | reviewed; the \"sends no message\" and \"gives focus back\" statements are not yet true for the two blockers |\n| `docs/screenshots/pan-7869/*` (6) | all viewed |\n| `.pan/drafts/PAN-7869.md`, `.pan/specs/...PAN-7869...xbrief.json` | read as requirements |\n| `.pan/continues/PAN-7869.xbrief.json` | not applicable: pipeline artifact, contents not reviewed |\n\n### Dimensions\n- Correctness: two blockers. Also traced the overlay's unsaved-text question, repeated Back, navigation while a file is open, and Escape inside the issue drawer. No further defect found.\n- Security: no server change, so read and write limits are the same. The overlay uses the existing `readFileAtPath` and `writeFileAtPath` doors. No finding.\n- Performance: the editor list is cached and requested only when needed, and the overlay is a lazy chunk. No finding.\n- Requirements and UX: matrix below.\n\n### Acceptance criteria\n| # | Result | Evidence |\n| --- | --- | --- |\n| 1 Named item opens Cursor | met | `MarkdownFileLink.menu.test.tsx` |\n| 2 No item without an editor | met | `MarkdownFileLink`, `ExplorerContextMenu` and `XBriefFile` tests |\n| 3 Program matches its label | met | `openInEditor.test.tsx`; both callers pass the label's id |\n| 4 Message names the program | met | `openInEditor.test.tsx`, `MarkdownFileLink.test.tsx` |\n| 5 Opens over the page, no program starts | met as worded; blocker 1 is a side effect in pane windows | overlay and link tests, probe |\n| 6 Same place, focus returns | **unmet** for the menu route | blocker 2. Composer text is tested; scroll position is by design (the conversation stays mounted), not measured |\n| 7 Unsaved text asks or refuses | met | `FileOverlay.test.tsx` |\n| 8 Reason and path shown first | met | `FileOverlay`, `EditorPane` and `MarkdownFileLink` tests |\n| 9 One message in every window | met by static trace | the single `Toaster` in `main.tsx`; not run in each window |\n| 10 Phone keeps the remembered choice | met | `MarkdownFileLink.menu.test.tsx` |\n| 11 Phone menus start no program | met | menu test, `phone-code.webp` |\n| 12 Back closes the file | met for the overlay | `FileOverlay.test.tsx` with a simulated history; see the advisory on plans |\n| 13 Table test over every item | met | 12 cells; an unknown label throws |\n| 14 390 px and light/dark pictures | met for layout; the pictures are in the branch | six screenshots viewed; I did not read the PR text |\n\n## Verification\n- CI on this exact HEAD, read once at the end: all reported checks pass, including `test`, `test-frontend` 1 to 3, `test-browser`, `test-e2e-shard` 1 to 4, `lint` and `build`.\n- `npm run lint:effect-diagnostics`: reused CI `lint-group (effect)`, pass on this HEAD.\n- Overdeck verification on this HEAD: install and typecheck pass.\n- Local, six focused test files: 154 of 155 passed. The one timeout is explained in the advisories.\n- Local scratch probes, kept outside the repository: 3 of 3 ran; their output is quoted in the blockers.\n- Not run: the full test suite (CI ran it), a live dashboard, and a two-window browser session.\n\nSource: /home/eltmon/Projects/overdeck/workspaces/feature-pan-7869/.pan/review/agent-pan-7869-review-2490edc6/review.md\n\n## Required action\n\nFix every blocking review finding, commit the fixes, then re-request review with:\n\n`pan review request PAN-7869 -m \"Fixed review issues\"`"
+    },
+    {
+      "seq": 2,
+      "specialist": "ci-monitor",
+      "outcome": "failed",
+      "timestamp": "2026-12-29T02:08:16Z",
+      "markdownBody": "# CI Failure Feedback for PAN-7869\n\nPull request: https://github.com/eltmon/overdeck/pull/7882 (head `ec5a5be7`)\n\nSource: check_run:test-shard (1/4)\n\nFailed check: test — this project runs its tests on CI (`verification.tests: ci`), so the CI test job is the verification test gate. Reproduce with the project's test runner scoped to the failing test files; do not run the full suite locally.\n\n## Failing checks (1)\n\n### test-shard (1/4)\n\nJob log: `gh api repos/eltmon/overdeck/actions/jobs/162182926475/logs`  \nCheck: https://github.com/eltmon/overdeck/actions/runs/52428314087/job/162182926475  \n```\n\u001b[41m\u001b[1m FAIL \u001b[22m\u001b[49m \u001b[30m\u001b[42m root \u001b[49m\u001b[39m src/dashboard/server/services/__tests__/strike-review.test.ts\u001b[2m > \u001b[22mstartStrikeReview (PAN-4753 WI-5)\u001b[2m > \u001b[22masks again after the stall window when the reviewer of this head is gone\n\u001b[41m\u001b[1m FAIL \u001b[22m\u001b[49m \u001b[30m\u001b[42m root \u001b[49m\u001b[39m src/dashboard/server/services/__tests__/strike-review.test.ts\u001b[2m > \u001b[22mstartStrikeReview (PAN-4753 WI-5)\u001b[2m > \u001b[22masks again after the stall window when the reviewer of this head is gone\n\u001b[31m\u001b[1mAssertionError\u001b[22m: expected { started: false, …(1) } to deeply equal { started: false, …(1) }\u001b[39m\n\n\u001b[32m- Expected\u001b[39m\n\u001b[31m+ Received\u001b[39m\n\n\u001b[2m  {\u001b[22m\n\u001b[32m-   \"reason\": \"review-in-flight\",\u001b[39m\n\u001b[31m+   \"reason\": \"already-reviewed-at-head\",\u001b[39m\n\u001b[2m    \"started\": false,\u001b[22m\n\u001b[2m  }\u001b[22m\n\n\u001b[36m \u001b[2m❯\u001b[22m src/dashboard/server/services/__tests__/strike-review.test.ts:\u001b[2m100:55\u001b[22m\u001b[39m\n    \u001b[90m 98|\u001b[39m     deps\u001b[33m.\u001b[39mreviewerBusy \u001b[33m=\u001b[39m \u001b[35masync\u001b[39m () \u001b[33m=>\u001b[39m busy\u001b[33m;\u001b[39m\n    \u001b[90m 99|\u001b[39m     clock \u001b[33m+=\u001b[39m \u001b[33mSTRIKE_REVIEW_STALL_MS\u001b[39m \u001b[33m+\u001b[39m \u001b[34m1\u001b[39m\u001b[33m;\u001b[39m\n    \u001b[90m100|\u001b[39m     await expect(startStrikeReview('PAN-9', {}, deps)).resolves.toEqua…\n    \u001b[90m   |\u001b[39m                                                       \u001b[31m^\u001b[39m\n    \u001b[90m101|\u001b[39m     busy \u001b[33m=\u001b[39m \u001b[35mfalse\u001b[39m\u001b[33m;\u001b[39m\n    \u001b[90m102|\u001b[39m     await expect(startStrikeReview('PAN-9', {}, deps)).resolves.toEqua…\n\n\u001b[31m\u001b[2m⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/2]⎯\u001b[22m\u001b[39m\n\n\n\u001b[2m Test Files \u001b[22m \u001b[1m\u001b[31m1 failed\u001b[39m\u001b[22m\u001b[2m | \u001b[22m\u001b[1m\u001b[32m1230 passed\u001b[39m\u001b[22m\u001b[2m | \u001b[22m\u001b[33m2 skipped\u001b[39m\u001b[90m (1233)\u001b[39m\n```\n\n## Required action\n\nFix the failing checks, commit the fixes, and push an update. If a failure is marked [INHERITED FROM MAIN], it is not caused by your PR and does not need to be fixed in this branch.\n"
+    },
+    {
+      "seq": 3,
+      "specialist": "verification-gate",
+      "outcome": "failed",
+      "timestamp": "2026-12-29T02:27:03Z",
+      "markdownBody": "VERIFICATION FAILED for PAN-7869 (attempt 1/3):\n\nFailed check: sync-target-branch\n\nSync with main FAILED — merge conflicts detected:\n\nMerge conflicts with main:\n  - docs/MARKDOWN-EDITOR-PANE.md\n  - features/conversations.mdx\n  - src/dashboard/frontend/src/components/Stage/panes/EditorPane.test.tsx\n  - src/dashboard/frontend/src/components/chat/MarkdownFileLink.tsx\n  - src/dashboard/frontend/src/components/xbrief/XBriefFile.tsx\n  - src/dashboard/frontend/src/main.tsx\n\n## REQUIRED: Resolve merge conflicts BEFORE resubmitting\n\n1. Run: `git fetch origin main && git merge origin/main`\n2. Resolve all conflicts in the listed files\n3. Run the project's build and tests to verify nothing broke\n4. Commit and push ALL changes\n\nAfter fixing:\n1. Run the project's build and tests\n2. Commit and push ALL changes\n3. ONLY THEN resubmit: pan review request PAN-7869 -m \"Fixed sync-target-branch\"\n\nDo NOT resubmit until all repos sync cleanly and tests pass."
+    },
+    {
+      "seq": 4,
+      "specialist": "ci-monitor",
+      "outcome": "failed",
+      "timestamp": "2026-12-29T03:15:29Z",
+      "markdownBody": "# CI Failure Feedback for PAN-7869\n\nPull request: https://github.com/eltmon/overdeck/pull/7882 (head `96fd37e1`)\n\nSource: check_run:test-e2e-shard (4/4)\n\nFailed check: test — this project runs its tests on CI (`verification.tests: ci`), so the CI test job is the verification test gate. Reproduce with the project's test runner scoped to the failing test files; do not run the full suite locally.\n\n## Failing checks (1)\n\n### test-e2e-shard (4/4)\n\nJob log: `gh api repos/eltmon/overdeck/actions/jobs/162213454275/logs`  \nCheck: https://github.com/eltmon/overdeck/actions/runs/52437626746/job/162213454275  \n```\n-action id=__0ae96eb2-555f-4cab-a26b-c03f47ead16b.__actions_cache;outcome=skipped;conclusion=skipped;duration_ms=0]\nPost job cleanup.\n[command]/usr/bin/git version\ngit version 2.56.1\nTemporarily overriding HOME='/home/runner/work/_temp/bafed3e1-d23b-4cdf-b4f8-d1f56f94fbb5' before making global git config changes\nAdding repository directory to the temporary git global config as a safe directory\n[command]/usr/bin/git config --global --add safe.directory /home/runner/work/overdeck/overdeck\n[command]/usr/bin/git config --local --name-only --get-regexp core\\.sshCommand\n[command]/usr/bin/git submodule foreach --recursive sh -c \"git config --local --name-only --get-regexp 'core\\.sshCommand' && git config --local --unset-all 'core.sshCommand' || :\"\n[command]/usr/bin/git config --local --name-only --get-regexp http\\.https\\:\\/\\/github\\.com\\/\\.extraheader\nhttp.https://github.com/.extraheader\n[command]/usr/bin/git config --local --unset-all http.https://github.com/.extraheader\n[command]/usr/bin/git submodule foreach --recursive sh -c \"git config --local --name-only --get-regexp 'http\\.https\\:\\/\\/github\\.com\\/\\.extraheader' && git config --local --unset-all 'http.https://github.com/.extraheader' || :\"\n[command]/usr/bin/git config --local --name-only --get-regexp ^includeIf\\.gitdir:\n[command]/usr/bin/git submodule foreach --recursive git config --local --show-origin --name-only --get-regexp remote.origin.url\nCleaning up orphan processes\nTerminate orphan process: pid (2442) (node)\nTerminate orphan process: pid (2455) (overdeck-spawn-helper)\nTerminate orphan process: pid (2548) (node)\nTerminate orphan process: pid (3173) (cliproxy)\n##[warning]Node.js 20 is deprecated. The following actions target Node.js 20 but are being forced to run on Node.js 24: actions/cache@v4, actions/checkout@v4, actions/download-artifact@v4, actions/setup-node@v4, actions/upload-artifact@v4. For more information see: https://github.blog/changelog/2025-09-19-deprecation-of-node-20-on-github-actions-runners/\n```\n\n## Required action\n\nFix the failing checks, commit the fixes, and push an update. If a failure is marked [INHERITED FROM MAIN], it is not caused by your PR and does not need to be fixed in this branch.\n"
+    },
+    {
+      "seq": 5,
+      "specialist": "ci-monitor",
+      "outcome": "failed",
+      "timestamp": "2026-12-29T03:43:03Z",
+      "markdownBody": "# CI Failure Feedback for PAN-7869\n\nPull request: https://github.com/eltmon/overdeck/pull/7882 (head `3783e46b`)\n\nSource: check_run:test-shard (4/4)\n\nFailed check: test — this project runs its tests on CI (`verification.tests: ci`), so the CI test job is the verification test gate. Reproduce with the project's test runner scoped to the failing test files; do not run the full suite locally.\n\n## Failing checks (1)\n\n### test-shard (4/4)\n\nJob log: `gh api repos/eltmon/overdeck/actions/jobs/162224722098/logs`  \nCheck: https://github.com/eltmon/overdeck/actions/runs/52441064308/job/162224722098  \n```\n\u001b[41m\u001b[1m FAIL \u001b[22m\u001b[49m \u001b[30m\u001b[42m root \u001b[49m\u001b[39m src/lib/runtimes/__tests__/kimi-code.test.ts\u001b[2m > \u001b[22mwithKimiSessionCaptureLock (PAN-1837 review fix — concurrent same-cwd conversations)\u001b[2m > \u001b[22mdoes NOT reclaim a lock directory still owned by a live process, even once its directory mtime is stale\n\u001b[31m\u001b[1mError\u001b[22m: [test-guard] /tmp/pt-YmxKGt/overdeck-kimi-code-runtime-Vv4zGB/locks/kimi-capture/742ad9685888720b99ba2207.lock is still being written while the test removes /tmp/pt-YmxKGt/overdeck-kimi-code-runtime-Vv4zGB/locks/kimi-capture/742ad9685888720b99ba2207.lock. Either the clean-up itself started that write: `await writesHaveEnded()` (tests/helpers/writes-have-ended.ts) before the removal. Or the test ran into its time limit, and its body goes on.\u001b[39m\n\u001b[36m \u001b[2m❯\u001b[22m assertNobodyWritesIn tests/setup/no-real-home-writes.ts:\u001b[2m88:11\u001b[22m\u001b[39m\n\n\u001b[90m \u001b[2m❯\u001b[22m Proxy.guardedFsRemoval tests/setup/no-real-home-writes.ts:\u001b[2m119:5\u001b[22m\u001b[39m\n\u001b[90m \u001b[2m❯\u001b[22m src/lib/runtimes/__tests__/kimi-code.test.ts:\u001b[2m920:5\u001b[22m\u001b[39m\n\n\u001b[31m\u001b[2m⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/2]⎯\u001b[22m\u001b[39m\n\n\u001b[41m\u001b[1m FAIL \u001b[22m\u001b[49m \u001b[30m\u001b[42m root \u001b[49m\u001b[39m src/lib/runtimes/__tests__/kimi-code.test.ts\u001b[2m > \u001b[22mwithKimiSessionCaptureLock (PAN-1837 review fix — concurrent same-cwd conversations)\u001b[2m > \u001b[22mdoes NOT reclaim a lock directory still owned by a live process, even once its directory mtime is stale\n\u001b[31m\u001b[1mError\u001b[22m: [test-guard] /tmp/pt-YmxKGt/overdeck-kimi-code-runtime-d0h21C/locks/kimi-capture/8a731179dd5042459346f999.lock is still being written while the test removes /tmp/pt-YmxKGt/overdeck-kimi-code-runtime-d0h21C/locks/kimi-capture/8a731179dd5042459346f999.lock. Either the clean-up itself started that write: `await writesHaveEnded()` (tests/helpers/writes-have-ended.ts) before the removal. Or the test ran into its time limit, and its body goes on.\u001b[39m\n\u001b[3\n…\n\u001b[2m Test Files \u001b[22m \u001b[1m\u001b[31m1 failed\u001b[39m\u001b[22m\u001b[2m | \u001b[22m\u001b[1m\u001b[32m1235 passed\u001b[39m\u001b[22m\u001b[90m (1236)\u001b[39m\n```\n\n## Required action\n\nFix the failing checks, commit the fixes, and push an update. If a failure is marked [INHERITED FROM MAIN], it is not caused by your PR and does not need to be fixed in this branch.\n"
+    }
+  ]
+}

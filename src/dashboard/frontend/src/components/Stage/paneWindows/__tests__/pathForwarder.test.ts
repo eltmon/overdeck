@@ -92,7 +92,7 @@ describe('installPathForwarder (PAN-6404 D13)', () => {
     expect(forward).toHaveBeenCalledWith('/issues/PAN-1?tab=files')
   })
 
-  it('a link with target=_blank, another origin, a modifier key, a non-primary button, a download or a /popout/ path is left alone', () => {
+  it('a link with target=_blank, another origin, a modifier key, a non-primary button, a download, a file link or a /popout/ path is left alone', () => {
     const forward = install()
     const events = [
       click(link('/board', { target: '_blank' })),
@@ -102,6 +102,7 @@ describe('installPathForwarder (PAN-6404 D13)', () => {
       click(link('/board'), { shiftKey: true }),
       click(link('/board'), { button: 1 }),
       click(link('/files/a.txt', { download: '' })),
+      click(link('/home/op/repo/a.md:3', { 'data-file-link': '' })),
       click(link('/popout/pane?deck=proj&pane=p2')),
     ]
     expect(forward).not.toHaveBeenCalled()

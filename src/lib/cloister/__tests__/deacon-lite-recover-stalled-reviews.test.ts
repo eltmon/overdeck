@@ -943,6 +943,18 @@ describe('recoverStalledReviews', () => {
   });
 });
 
+it('asks again after the cooldown, not every minute, when a budget refuses the lanes (PAN-7866)', async () => {
+  journal([{ type: 'review.dispatched', minutesAgo: 30 }]);
+  mocks.recoverMissingConvoyReviewers.mockResolvedValue({ success: false, budgetHeld: true, message: 'Review dispatch deferred: PAN-3705 cannot start the review' });
+
+  expect(await recoverStalledReviews(NOW)).toEqual([]);
+  await recoverStalledReviews(NOW + MINUTE);
+  expect(mocks.recoverMissingConvoyReviewers).toHaveBeenCalledTimes(1);
+  expect(readPipelineJournal(workspace).map((entry) => entry.type)).toEqual(['review.dispatched']);
+  await recoverStalledReviews(NOW + 60 * MINUTE);
+  expect(mocks.recoverMissingConvoyReviewers).toHaveBeenCalledTimes(2);
+});
+
 // #4134: every lane of the run reported, but the synthesis parent died before
 // posting a verdict. Nothing relaunches a lane, so only the synthesis gate acts.
 describe('recoverStalledReviews — synthesis recovery', () => {

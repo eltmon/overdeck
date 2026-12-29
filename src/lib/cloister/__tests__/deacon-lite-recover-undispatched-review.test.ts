@@ -27,6 +27,7 @@ const mocks = vi.hoisted(() => ({
   getAgentState: vi.fn(),
   currentEarlyReview: vi.fn(),
   recordHeldVerdict: vi.fn(),
+  reviewBudgetHold: vi.fn<() => string | null>(),
 }));
 
 vi.mock('../../terminal-backends/inventory.js', () => ({ liveAgentInventory: mocks.liveAgentInventory }));
@@ -47,6 +48,7 @@ vi.mock('../held-review-verdict.js', async (importOriginal) => ({
 }));
 vi.mock('../verified-head.js', () => ({ readPrimaryHead8: mocks.readPrimaryHead8 }));
 vi.mock('../review-agent.js', () => ({ resolveReviewMode: mocks.resolveReviewMode }));
+vi.mock('../review-budget.js', () => ({ reviewBudgetHold: mocks.reviewBudgetHold }));
 vi.mock('../review-request-route.js', () => ({ requestReviewThroughRoute: mocks.requestReviewThroughRoute }));
 vi.mock('../../pipeline-notifier.js', () => ({ notifyPipeline: mocks.notifyPipeline }));
 vi.mock('../../activity-logger.js', () => ({ emitActivityEntry: mocks.emitActivityEntry }));
@@ -108,6 +110,7 @@ beforeEach(() => {
   mocks.getAgentState.mockReturnValue(null);
   mocks.currentEarlyReview.mockResolvedValue(null);
   mocks.recordHeldVerdict.mockResolvedValue(true);
+  mocks.reviewBudgetHold.mockReturnValue(null);
   vi.spyOn(console, 'log').mockImplementation(() => {});
   vi.spyOn(console, 'warn').mockImplementation(() => {});
   vi.spyOn(console, 'error').mockImplementation(() => {});
@@ -116,6 +119,65 @@ beforeEach(() => {
 afterEach(() => {
   vi.useRealTimers();
   rmSync(workspace, { recursive: true, force: true });
+});
+
+it('waits for budget without using up its attempts, then requests the review once (PAN-7866)', async () => {
+  passedTail(10);
+  mocks.reviewBudgetHold.mockReturnValue('budget hold h1 (reservation-short) refuses its reviewers');
+  const HOUR = 60 * MINUTE;
+  let now = NOW;
+  for (let tick = 0; tick < UNDISPATCHED_REVIEW_ATTEMPT_CAP + 3; tick++) {
+    now = NOW + tick * HOUR;
+    vi.setSystemTime(now);
+    expect(await recoverUndispatchedReviews(now)).toEqual([]);
+  }
+  expect(mocks.requestReviewThroughRoute).not.toHaveBeenCalled();
+  expect(mocks.emitActivityEntry).not.toHaveBeenCalled();
+  expect(vi.mocked(console.log).mock.calls.filter(([line]) => String(line).includes('budget hold h1'))).toHaveLength(1);
+
+  mocks.reviewBudgetHold.mockReturnValue(null);
+  await recoverUndispatchedReviews(now + MINUTE);
+  await recoverUndispatchedReviews(now + 2 * MINUTE);
+  expect(mocks.requestReviewThroughRoute).toHaveBeenCalledTimes(1);
+});
+
+describe('a review that its budget refused (PAN-7866)', () => {
+  const refused = (data: Record<string, unknown>, minutesAgo = 10) => ({ type: 'review.budget-refused', minutesAgo, source: 'review-budget', data: { head: HEAD, ...data } });
+
+  it.each([
+    [{}, 'quick', undefined],
+    [{ force: true }, 'quick', { force: true }],
+    [{ reviewMode: 'full' }, 'quick', { reviewMode: 'full' }],
+    [{ reviewMode: 'full' }, 'none', { reviewMode: 'full' }],
+    // The work agent can write the journal: never a weaker review than the configured one.
+    [{ force: true, reviewMode: 'quick' }, 'full', { force: true, reviewMode: 'full' }],
+  ])('is asked for as it was requested: %j with mode %s', async (data, configured, owed) => {
+    mocks.resolveReviewMode.mockReturnValue(configured);
+    journal([refused(data)]);
+    expect(await recoverUndispatchedReviews(NOW)).toHaveLength(1);
+    expect(mocks.requestReviewThroughRoute).toHaveBeenCalledTimes(1);
+    expect(mocks.requestReviewThroughRoute.mock.calls[0]![1]).toEqual({ message: expect.stringContaining('budget'), source: 'deacon-lite', ...(owed ? { owed } : {}) });
+  });
+
+  it('is not asked for when reviews were switched off meanwhile, or for a moved head', async () => {
+    journal([refused({ force: true })]);
+    mocks.resolveReviewMode.mockReturnValue('none');
+    expect(await recoverUndispatchedReviews(NOW)).toEqual([]);
+    mocks.resolveReviewMode.mockReturnValue('quick');
+    mocks.readPrimaryHead8.mockResolvedValue('def67890');
+    expect(await recoverUndispatchedReviews(NOW)).toEqual([]);
+    expect(mocks.requestReviewThroughRoute).not.toHaveBeenCalled();
+  });
+
+  it('does not count requests that ended in a refusal as attempts', async () => {
+    journal(Array.from({ length: UNDISPATCHED_REVIEW_ATTEMPT_CAP + 1 }, (_, round) => 200 - round * 20).flatMap((minutesAgo) => [
+      { type: 'review.requested', minutesAgo, source: 'deacon-lite' },
+      { type: 'verification.passed', minutesAgo: minutesAgo - 5, source: 'request-review', data: { head: HEAD } },
+      refused({}, minutesAgo - 6),
+    ]));
+    expect(await recoverUndispatchedReviews(NOW)).toHaveLength(1);
+    expect(mocks.emitActivityEntry).not.toHaveBeenCalled();
+  });
 });
 
 describe('a review that started beside its verification (PAN-7335)', () => {

@@ -23,7 +23,6 @@ import { setPendingPreviewScroll } from '../../explorer/code/preview-scroll'
 import { DeckNavigationContext, type DeckNavigation } from '../../frame/deck/deckNavigation'
 import { openIssueTabIn, useDeckDialogs } from '../../frame/deck/useIssueSessionActions'
 import { openPath } from '../../home/advanced/homeLinks'
-import { openOrFocusEditorInDeck } from '../openEditorInDeck'
 import { openConversationBeside, showConversation } from '../openConversationInDeck'
 import type { OpenBesideInput } from '../StageDeckContext'
 import type { StageApi } from '../types'
@@ -37,7 +36,6 @@ export interface DeckOpenHandlers {
   api: StageApi
   openBeside(input: OpenBesideInput): unknown
   openOrFocusAgentPane(conversationId: string, label: string): void
-  openOrFocusEditorPane(filePath: string, label: string, citeConversationName?: string | null): void
 }
 
 const deckHandlers = new Map<string, DeckOpenHandlers>()
@@ -137,14 +135,6 @@ export function applyPaneWindowMessage(
       }
       reveal()
       return
-    case 'open-editor': {
-      const before = loaded(deckKey).activePaneByWorkspace[deckKey] ?? null
-      if (handlers) handlers.openOrFocusEditorPane(message.filePath, message.label, message.citeConversationName)
-      else openOrFocusEditorInDeck(deckKey, message.filePath, message.label, message.citeConversationName)
-      placeInSplit(deckKey, before, usePanesStore.getState().activePaneByWorkspace[deckKey] ?? undefined)
-      reveal()
-      return
-    }
     case 'stage-api':
       applyStageApiCall(deckKey, message.paneId, message.call, handlers?.api)
       reveal()

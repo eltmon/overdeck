@@ -4,6 +4,7 @@
  */
 import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest';
 
+import { BudgetPausedError } from '../../../lib/cloister/factory-limits-gate.js';
 import { _setAgentIsolationEnabledForTests } from '../../../lib/agent-isolation/config.js';
 
 import type { WorkerFacts } from '../../../lib/agents/worker/facts.js';
@@ -119,6 +120,17 @@ describe('POST /api/self/workers (PAN-4938 D-1, D-2)', () => {
     expect(startFleetWorker).not.toHaveBeenCalled();
   });
 
+  it('answers a budget refusal of the Chrome helper with 409 (PAN-7866)', async () => {
+    _setAgentIsolationEnabledForTests(false);
+    onTestFinished(() => _setAgentIsolationEnabledForTests(null));
+    const startChromeHelper = async (): Promise<never> => { throw new BudgetPausedError('PAN-1', [{
+    holdId: 'h1', kind: 'run', scopeKey: 'run:PAN-1', reason: 'reservation-short',
+    detail: { metric: 'usd', settled: 49, inFlight: 0, limit: 50, estimate: 2, launch: 'worker agent-pan-1-worker-2', launchRole: 'worker' },
+  }], ['reservation-short']); };
+    expect(await handleSelfWorkerStart(AGENT_TOKEN, { task: 'x', chrome: true }, { caller: callerDeps(), startChromeHelper }))
+      .toMatchObject({ status: 409, body: { code: 'budget-paused', holdIds: ['h1'], reasons: ['reservation-short'], error: expect.stringContaining('PAN-1 cannot start worker agent-pan-1-worker-2: its run budget is $1.00 short') } });
+  });
+
   it('the doors that a linked machine or a connector reaches start no Chrome helper (PAN-7838)', async () => {
     const start = vi.fn(async (_options: StartWorkerOptions) => ({ id: 'agent-pan-1-worker-4', cwd: '/w', branch: null }));
     expect((await startWorkerFromBody({ issueId: 'PAN-1', prompt: 'x', chrome: true }, start)).status).toBe(200);
@@ -218,6 +230,15 @@ describe('GET /api/self/workers/:id/wait (PAN-4938 D-3, D-5)', () => {
     expect(approvalWait).toHaveBeenCalledWith(MINE);
   });
 
+  it('a running answer carries the worker\'s budget reservation, when it has one (PAN-7866)', async () => {
+    const wait = async (): Promise<WaitOutcome> => ({ kind: 'timeout' });
+    const reservation = { reservedUsd: 5, recordedUsd: 1.2, checkpointRequestedAt: null };
+    expect((await handleSelfWorkerWait(AGENT_TOKEN, MINE, null, null, undefined, { ...ownership(), wait, reservationOf: () => reservation })).body)
+      .toMatchObject({ status: 'running', workerId: MINE, reservation });
+    expect((await handleSelfWorkerWait(AGENT_TOKEN, MINE, null, null, undefined, { ...ownership(), wait, reservationOf: () => null })).body)
+      .not.toHaveProperty('reservation');
+  });
+
   describe('with the real waitForWorkerReport', () => {
     beforeEach(() => {
       vi.useFakeTimers();
@@ -307,6 +328,11 @@ describe('GET /api/self/workers and /api/self/workers/:id (PAN-4938 D-6)', () =>
   it('a live worker that waits for approval says so with the age (PAN-7057)', async () => {
     const live = { ...readDeps(), isAlive: async () => ({ alive: true, paneAlive: true }) as const, approvalWait: async () => 'Waiting for approval, 22 h' };
     expect((await handleSelfWorkerGet(AGENT_TOKEN, MINE, live)).body).toMatchObject({ state: 'running', approvalWait: 'Waiting for approval, 22 h' });
+  });
+
+  it('an entry carries the worker\'s budget reservation (PAN-7866)', async () => {
+    const reservation = { reservedUsd: 5, recordedUsd: 1.2, checkpointRequestedAt: '2026-11-03T12:00:00.000Z' };
+    expect((await handleSelfWorkerGet(AGENT_TOKEN, MINE, { ...readDeps(), reservationOf: () => reservation })).body).toMatchObject({ id: MINE, reservation });
   });
 
   it('a plain token is refused 403', async () => {

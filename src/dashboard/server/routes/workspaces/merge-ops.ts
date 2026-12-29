@@ -39,6 +39,7 @@ import { isAlive } from '../../../../lib/agents/liveness.js';
 import { resolveIssueWorkspaceSyncTarget } from '../../../../lib/workspaces/resolver.js';
 import { clearMergeRetryHold, MERGE_RETRY_MS, mergeRetryHold, noteMergeRetry, noteMergeSettled } from '../../../../lib/cloister/merge-retry.js';
 import { MERGED_BUT, type PassingReason, passingReason, refusalData, workflowFileRefusal, workflowFilesIn, workflowRefusalNote } from '../../../../lib/cloister/merge-refusal.js';
+import { recordOwedReview } from '../../../../lib/cloister/owed-review.js';
 import { appendPipelineEntry } from '../../../../lib/cloister/pipeline-journal.js';
 import { getIssueWorkspacePath } from '../../../../lib/overdeck/issue-projects.js';
 import { workspaceGitEnvFor } from '../../../../lib/git/trusted-git-env.js';
@@ -1570,7 +1571,7 @@ const postWorkspaceApproveRoute = HttpRouter.add(
         // posts the verdict via /api/review/:id/status. Test dispatch is NOT
         // part of the review prompt — reactive Cloister picks up the
         // review.approved lifecycle event and spawns the test role.
-        let reviewResult: { success: boolean; message: string; error?: string; gated?: boolean };
+        let reviewResult: { success: boolean; message: string; error?: string; gated?: boolean; budgetHeld?: boolean };
         try {
           const { spawnReviewRoleForIssue } = await import('../../../../lib/cloister/review-agent.js');
           reviewResult = await Effect.runPromise(spawnReviewRoleForIssue({
@@ -1590,6 +1591,7 @@ const postWorkspaceApproveRoute = HttpRouter.add(
         if (!reviewResult.success) {
           if (reviewResult.gated) {
             console.log(`[approve] review dispatch deferred for ${issueId}: ${reviewResult.message}`);
+          await recordOwedReview(issueId, workspacePath, reviewResult);
             completePendingOperation(issueId, reviewResult.message);
             return jsonResponse({
               success: false,

@@ -57,6 +57,7 @@ import { type LinkActorInit, linkFetch } from '../../../lib/anywhere/link-client
 import { listLinks, type MachineLink } from '../../../lib/anywhere/link-store.js';
 import { currentMachineProfile, TAG_PATTERN } from '../../../lib/anywhere/machine-capabilities.js';
 import { gitOriginOf } from '../../../lib/anywhere/project-origin.js';
+import { budgetRefusalResponse } from '../../../lib/cloister/factory-limits-gate.js';
 import type { ConversationStartOrigin } from '../../../lib/overdeck/conversation-started-by.js';
 import { ensureEnvironmentIdentity } from '../../../lib/environment-identity.js';
 import { getProjectSync, resolveProjectFromIssue } from '../../../lib/projects.js';
@@ -326,6 +327,8 @@ export async function handleFleetWorker(raw: unknown, caller: FleetCaller, deps:
       const { id } = await deps.startLocal({ ...parsed.value, parentId });
       return jsonResponse({ id, machine: machineOf(target), reason: target.reason, remote: false });
     } catch (error) {
+      const refusal = budgetRefusalResponse(error);
+      if (refusal) return jsonResponse(refusal.body, { status: refusal.status });
       return jsonResponse({ error: error instanceof Error ? error.message : String(error) }, { status: 400 });
     }
   }

@@ -19,11 +19,13 @@ import { resolve } from 'node:path';
 
 import type { Command } from 'commander';
 import { Effect } from 'effect';
-import { EFFORT_LEVELS, isEffortLevel } from '@overdeck/contracts';
+import { EFFORT_LEVELS, isEffortLevel, type WorkerReservation } from '@overdeck/contracts';
 
 import { exitCli } from '../exit.js';
 import { readApprovalWaits } from '../approval-waits.js';
 import { resolveIssueId } from '../../lib/issue-id.js';
+import { openReservationOf } from '../../lib/cloister/budget-reservations.js';
+import { formatDisplayCost } from '../../lib/currency/display.js';
 import type { RuntimeName } from '../../lib/runtimes/types.js';
 import { isAlive as livenessIsAlive, isConfirmedDead, type LivenessVerdict } from '../../lib/agents/liveness.js';
 import {
@@ -86,6 +88,8 @@ export interface WorkerCliDeps {
   stderr: (text: string) => void;
   /** PAN-7057: who waits for approval; absent ⇒ nobody is marked. */
   approvalWaits?: () => Promise<ReadonlyMap<string, string>>;
+  /** PAN-7866: a worker's open budget reservation; absent ⇒ none is shown. */
+  reservationOf?: (id: string) => WorkerReservation | null;
   /** PAN-4651: the fleet calls behind `--machine`; absent ⇒ the defaults. */
   remote?: RemoteWorkerCliDeps;
 }
@@ -121,6 +125,7 @@ export function defaultWorkerCliDeps(): WorkerCliDeps {
     stdinIsTTY: () => Boolean(process.stdin.isTTY),
     env: process.env,
     approvalWaits: () => readApprovalWaits(),
+    reservationOf: openReservationOf,
     stdout: (text) => { process.stdout.write(text.endsWith('\n') ? text : `${text}\n`); },
     stderr: (text) => { process.stderr.write(text.endsWith('\n') ? text : `${text}\n`); },
   };
@@ -152,6 +157,14 @@ export function resolveWorkerParent(
 export const MISSING_PARENT_MESSAGE =
   'Cannot tell which conversation or agent is spawning this worker. Pass --parent <conversation-or-agent-id>.';
 
+/** What a waiting parent reads about the budget; empty without a reservation. */
+function reservationText(reservation: WorkerReservation | null): string {
+  if (!reservation) return '';
+  const { reservedUsd, recordedUsd, checkpointRequestedAt } = reservation;
+  return `${formatDisplayCost(reservedUsd)} reserved, ${formatDisplayCost(recordedUsd)} recorded; `
+    + (checkpointRequestedAt === null ? '' : `checkpoint requested ${checkpointRequestedAt}; `);
+}
+
 /**
  * Print a wait outcome per D17 and return the exit code. The status line names
  * the report's seq and the exact next wait (`--after <seq>`), so a caller that
@@ -160,7 +173,7 @@ export const MISSING_PARENT_MESSAGE =
 export function reportOutcome(
   id: string,
   outcome: WaitOutcome,
-  deps: Pick<WorkerCliDeps, 'stdout' | 'stderr'>,
+  deps: Pick<WorkerCliDeps, 'stdout' | 'stderr' | 'reservationOf'>,
   afterSeq?: number,
 ): number {
   switch (outcome.kind) {
@@ -185,7 +198,7 @@ export function reportOutcome(
       return WORKER_EXIT.noReport;
     }
     case 'timeout':
-      deps.stderr(`worker ${id} is still running; run: pan worker wait ${id}${afterSeq !== undefined ? ` --after ${afterSeq}` : ''}`);
+      deps.stderr(`worker ${id} is still running; ${reservationText(deps.reservationOf?.(id) ?? null)}run: pan worker wait ${id}${afterSeq !== undefined ? ` --after ${afterSeq}` : ''}`);
       return WORKER_EXIT.timeout;
   }
 }
@@ -447,6 +460,10 @@ export async function workerListCommand(
     ...(options.parent ? { parentId: options.parent } : {}),
   });
   const waits = listings.length > 0 ? await deps.approvalWaits?.() : undefined;
+  const reservations = new Map(listings.flatMap(({ id }) => {
+    const reservation = deps.reservationOf?.(id) ?? null;
+    return reservation ? [[id, reservation] as const] : [];
+  }));
   const rows = await Promise.all(listings.map(async (listing) => ({
     id: listing.id,
     issue: listing.facts?.issueId ?? null,
@@ -456,6 +473,7 @@ export async function workerListCommand(
     state: livenessLabel(await deps.isAlive(listing.id).catch(() => ({ alive: false, reason: 'runtime-indeterminate' }) as const)),
     approvalWait: waits?.get(listing.id) ?? null,
     latestReport: listing.latestReport ? { seq: listing.latestReport.seq, status: listing.latestReport.status, at: listing.latestReport.at } : null,
+    ...(reservations.has(listing.id) ? { reservation: reservations.get(listing.id) } : {}),
   })));
 
   if (options.json) {
@@ -466,13 +484,16 @@ export async function workerListCommand(
     deps.stderr('No workers.');
     return WORKER_EXIT.done;
   }
+  // Without a reservation the table is as before: no hard budget covers these workers.
+  const budgetCell = (cell: string) => (reservations.size > 0 ? [cell] : []);
   const table = [
-    ['ID', 'ISSUE', 'PARENT', 'STATE', 'REPORT'],
+    ['ID', 'ISSUE', 'PARENT', 'STATE', ...budgetCell('BUDGET'), 'REPORT'],
     ...rows.map((row) => [
       row.id,
       row.issue ?? '-',
       row.parent ?? '-',
       row.approvalWait && row.state !== 'stopped' ? row.approvalWait : row.state,
+      ...budgetCell(row.reservation ? `${formatDisplayCost(row.reservation.reservedUsd)} reserved, ${formatDisplayCost(row.reservation.recordedUsd)} recorded` : '-'),
       row.latestReport ? `#${row.latestReport.seq} ${row.latestReport.status}` : '-',
     ]),
   ];

@@ -29,6 +29,9 @@
  *    Minutes: with an anchor, `now − anchor ≥ max_minutes` → `time-exhausted`.
  *    Spend: `settled + inFlight ≥ max_usd`, or with an estimate above 0,
  *    `settled + inFlight + estimate > max_usd` → `spend-exhausted`.
+ *    A delegated launch (PAN-7866: a worker or a specialist) that does not fit
+ *    while `settled < max_usd` gives `reservation-short` instead. That hold
+ *    refuses only the launch that made it; the other reasons pause the scope.
  *
  * This module is pure: no file, database or process I/O. The ledger is
  * `factory-limits-store.ts`; the launch gate is `factory-limits-gate.ts`.
@@ -39,7 +42,7 @@ export type LimitScopeKind = 'run' | 'project' | 'book';
 export type BudgetMetric = 'usd' | 'minutes' | 'retries';
 /** What a grant adjusts: one metric, or permission to run an unpriced model. */
 export type GrantMetric = BudgetMetric | 'unpriced';
-export type HoldReason = 'spend-exhausted' | 'time-exhausted' | 'retries-exhausted' | 'pricing-unknown' | 'limits-unreadable';
+export type HoldReason = 'spend-exhausted' | 'reservation-short' | 'time-exhausted' | 'retries-exhausted' | 'pricing-unknown' | 'limits-unreadable';
 export type BudgetPeriod = 'day' | 'week' | 'month';
 
 export interface ScopeLimits { max_usd?: number; max_minutes?: number; max_retries?: number }
@@ -76,6 +79,12 @@ export interface HoldDetail {
   used?: number;
   field?: string;
   model?: string;
+  /** PAN-7866: the refused delegated launch in words, e.g. "the review (5 reviewers)". */
+  launch?: string;
+  /** PAN-7866: the role of that launch; `reviewer` is one reviewer that an operator restarted. */
+  launchRole?: string;
+  /** PAN-7866: the agents of that launch, whose own reservations it would take over. */
+  agentIds?: string[];
 }
 
 export interface ScopeFinding { reason: HoldReason; detail: HoldDetail }
@@ -85,7 +94,9 @@ export interface PausedHold { holdId: string; kind: LimitScopeKind; scopeKey: st
 export type Admission =
   | { status: 'allowed' }
   | { status: 'reserved'; attemptId: string }
-  | { status: 'paused'; holds: PausedHold[]; reasons: HoldReason[] };
+  | Refusal;
+
+export interface Refusal { status: 'paused'; holds: PausedHold[]; reasons: HoldReason[] }
 
 export interface Grant { metric: GrantMetric; amount: number }
 
@@ -225,6 +236,8 @@ export interface ScopeUsage {
   /** The scope's anchor (first reservation), absent before it has one. */
   anchor?: number;
   now: number;
+  /** PAN-7866: a worker or specialist launch, whose shortfall does not pause the scope. */
+  delegated?: true;
 }
 
 /** Tolerance for floating-point dollar sums such as 0.1 + 0.2. */
@@ -246,14 +259,46 @@ export function evaluateScope(limits: BudgetParse<ScopeLimits>, usage: ScopeUsag
     const overNow = spent >= maxUsd - USD_EPSILON;
     const overWithEstimate = usage.estimate > 0 && spent + usage.estimate > maxUsd + USD_EPSILON;
     if (overNow || overWithEstimate) {
-      findings.push({ reason: 'spend-exhausted', detail: { metric: 'usd', settled: usage.settled, inFlight: usage.inFlight, limit: maxUsd, estimate: usage.estimate } });
+      const short = usage.delegated === true && usage.settled < maxUsd - USD_EPSILON;
+      findings.push({ reason: short ? 'reservation-short' : 'spend-exhausted', detail: { metric: 'usd', settled: usage.settled, inFlight: usage.inFlight, limit: maxUsd, estimate: usage.estimate } });
     }
   }
   return findings;
 }
 
+/** What must be added to the limit before the refused launch fits, rounded up to a cent. */
+export function shortfallUsd(detail: HoldDetail): number {
+  const over = (detail.settled ?? 0) + (detail.inFlight ?? 0) + (detail.estimate ?? 0) - (detail.limit ?? 0);
+  // Without an estimate, spend must stay below the limit, so reaching it is one cent short.
+  return Math.max(1, Math.ceil(over * 100 - 1e-6)) / 100;
+}
+
 function dollars(value: number | undefined): string {
   return formatUsd(value ?? 0);
+}
+
+/** PAN-7866 D-6: what a delegated launch needs, what is free and what is missing. */
+function shortText(detail: HoldDetail): string {
+  const free = Math.max(0, (detail.limit ?? 0) - (detail.settled ?? 0) - (detail.inFlight ?? 0));
+  return `${dollars(shortfallUsd(detail))} short (needs ${dollars(detail.estimate)}, ${dollars(free)} of ${dollars(detail.limit)} is free)`;
+}
+
+/** The `pan cost resume` flag that lets this hold go, with the smallest amount that is enough. */
+function resumeFlag(hold: PausedHold): string {
+  const { detail } = hold;
+  switch (hold.reason) {
+    case 'spend-exhausted':
+    case 'reservation-short':
+      return ` --add-usd ${shortfallUsd(detail)}`;
+    case 'time-exhausted':
+      return ` --add-minutes ${Math.max(1, (detail.used ?? 0) + 1 - (detail.limit ?? 0))}`;
+    case 'retries-exhausted':
+      return ` --add-retries ${Math.max(1, (detail.used ?? 0) + 1 - (detail.limit ?? 0))}`;
+    case 'pricing-unknown':
+      return ' --allow-unpriced';
+    case 'limits-unreadable':
+      return '';
+  }
 }
 
 /** D-17: the reason text for one hold. */
@@ -261,6 +306,8 @@ export function holdReasonText(kind: LimitScopeKind, reason: HoldReason, detail:
   switch (reason) {
     case 'spend-exhausted':
       return `spent ${dollars(detail.settled)} plus ${dollars(detail.inFlight)} in flight of ${dollars(detail.limit)}`;
+    case 'reservation-short':
+      return shortText(detail);
     case 'time-exhausted':
       return `${detail.used ?? 0} of ${detail.limit ?? 0} minutes used`;
     case 'retries-exhausted':
@@ -272,8 +319,21 @@ export function holdReasonText(kind: LimitScopeKind, reason: HoldReason, detail:
   }
 }
 
-/** D-17: the full refusal message for one hold. */
+/** The command that resumes this hold; exact for a delegated launch, whose shortfall is known. */
+export function resumeCommand(hold: PausedHold): string {
+  return `pan cost resume ${hold.holdId}${hold.detail.launch === undefined ? '' : resumeFlag(hold)} --reason "<why>"`;
+}
+
+/** D-17: the full refusal message for one hold. A delegated launch names itself, the amounts and the exact command. */
 export function pausedMessage(issueId: string, hold: PausedHold): string {
+  const { launch, metric } = hold.detail;
+  if (launch !== undefined) {
+    const why = metric === 'usd'
+      ? `its ${hold.kind} budget is ${shortText(hold.detail)}`
+      : `it is paused by its ${hold.kind} budget (${holdReasonText(hold.kind, hold.reason, hold.detail)})`;
+    return `${issueId} cannot start ${launch}: ${why}. Nothing was started. `
+      + `An operator ${metric === 'usd' ? 'adds budget' : 'resumes it'} in Needs you, or with: ${resumeCommand(hold)}`;
+  }
   return `${issueId} is paused by its ${hold.kind} budget (${holdReasonText(hold.kind, hold.reason, hold.detail)}). `
-    + `An operator resumes it from Needs you, or with: pan cost resume ${hold.holdId} --reason "<why>"`;
+    + `An operator resumes it from Needs you, or with: ${resumeCommand(hold)}`;
 }

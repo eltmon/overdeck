@@ -9,7 +9,8 @@
  * calls the same `startWorker()` core as `pan worker run`, in process, with
  * `parentId: null` (D-4649-11). 200 `{ id, cwd, branch }`; an invalid body or
  * a `startWorker` error answers 400 with the error text `pan worker run`
- * prints.
+ * prints. A hard budget that has no room answers 409 `budget-paused`, and an
+ * unreadable budget ledger 503 (PAN-7866).
  *
  * PAN-4651 D-4651-4: two owner routes let a linked machine follow a worker it
  * delegated here. `GET /api/workers/:id/status?after=<seq>` (`read:state`)
@@ -30,6 +31,7 @@ import { idleAgeMs, isAlive, isConfirmedDead, type LivenessVerdict } from '../..
 import { readWorkerFacts, type WorkerFacts } from '../../../lib/agents/worker/facts.js';
 import { listWorkerReports, type WorkerReport } from '../../../lib/agents/worker/report.js';
 import { startWorker, type StartWorkerOptions } from '../../../lib/agents/worker/start.js';
+import { budgetRefusalResponse, type BudgetRefusalResponse } from '../../../lib/cloister/factory-limits-gate.js';
 import type { RuntimeName } from '../../../lib/runtimes/types.js';
 import { jsonResponse } from '../http-helpers.js';
 import { AGENT_FENCED } from '../link-fence.js';
@@ -70,7 +72,8 @@ export function parseStartWorkerBody(body: unknown): ParsedStartWorkerBody {
 
 export type StartWorkerRouteResult =
   | { status: 200; body: { id: string; cwd: string; branch: string | null } }
-  | { status: 400; body: { error: string } };
+  | { status: 400; body: { error: string } }
+  | BudgetRefusalResponse;
 
 /** Validate and start one worker; `start` is injectable for tests. */
 export async function startWorkerFromBody(
@@ -91,6 +94,8 @@ export async function startWorkerFromBody(
     });
     return { status: 200, body: { id, cwd, branch } };
   } catch (error: unknown) {
+    const refusal = budgetRefusalResponse(error);
+    if (refusal) return refusal;
     return { status: 400, body: { error: error instanceof Error ? error.message : String(error) } };
   }
 }

@@ -54,6 +54,8 @@ const routeMocks = vi.hoisted(() => ({
   deriveReviewRunHead8: vi.fn(),
   shouldSkipDispatchAsMerged: vi.fn(),
   resolveReviewMode: vi.fn(),
+  reviewBudgetHold: vi.fn(),
+  readPrimaryHead8: vi.fn(),
 }));
 
 // PAN-7128: every issue is ordinary unless a test sets push_policy: operator.
@@ -79,6 +81,11 @@ vi.mock('../../dashboard-auth.js', async (importOriginal) => {
 
 vi.mock('../../../../../lib/cloister/merge-verification.js', () => ({ shouldSkipDispatchAsMerged: routeMocks.shouldSkipDispatchAsMerged }));
 vi.mock('../../../../../lib/cloister/review-run-head.js', () => ({ deriveReviewRunHead8: routeMocks.deriveReviewRunHead8 }));
+vi.mock('../../../../../lib/cloister/review-budget.js', () => ({ reviewBudgetHold: routeMocks.reviewBudgetHold }));
+vi.mock('../../../../../lib/cloister/verified-head.js', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../../../../../lib/cloister/verified-head.js')>()),
+  readPrimaryHead8: routeMocks.readPrimaryHead8,
+}));
 vi.mock('../../../../../lib/cloister/merged-review-refusal.js', () => ({ refuseMergedReview: routeMocks.refuseMergedReview }));
 
 // PAN-5932: the paths here are fixtures, not worktrees; the door check passes unless a test refuses it.
@@ -263,6 +270,7 @@ beforeEach(() => {
   routeMocks.deriveReviewRunHead8.mockResolvedValue('unknown');
   routeMocks.shouldSkipDispatchAsMerged.mockResolvedValue({ skip: false, reason: 'no merged pull request' });
   routeMocks.resolveReviewMode.mockReturnValue('quick');
+  routeMocks.readPrimaryHead8.mockResolvedValue(undefined);
   routeMocks.getWorkspaceInfoForIssue.mockReturnValue({
     exists: true,
     isRemote: false,
@@ -443,6 +451,60 @@ describe('POST /api/review/:issueId/trigger — derived guards', () => {
       expect(routeMocks.spawnReviewRoleForIssue).toHaveBeenCalledOnce();
     });
     expect(routeMocks.spawnReviewRoleForIssue.mock.calls[0][0]).not.toHaveProperty('reviewMode');
+  });
+});
+
+describe('a review that its budget refused after /trigger (PAN-7866)', () => {
+  const REFUSED = { success: false, gated: true, budgetHeld: true, message: 'Review dispatch deferred: the issue cannot start the review (5 reviewers)' };
+  let path: string;
+
+  beforeEach(() => {
+    path = mkdtempSync(join(tmpdir(), 'pan-7866-owed-review-'));
+    writeFileSync(join(path, 'package.json'), '{}');
+    routeMocks.getWorkspaceInfoForIssue.mockReturnValue({ exists: true, isRemote: false, localPath: path });
+    routeMocks.pushLocalReviewBranches.mockResolvedValue(undefined);
+    routeMocks.runVerificationForIssue.mockReturnValue(Effect.succeed({ outcome: 'passed' }));
+    routeMocks.readPrimaryHead8.mockResolvedValue('head0001');
+    vi.stubGlobal('fetch', vi.fn(async (url: URL, init: RequestInit) => {
+      const answer = await post(url.pathname, init);
+      return new Response(JSON.stringify(answer.body), { status: answer.status });
+    }));
+  });
+
+  afterEach(() => {
+    vi.unstubAllGlobals();
+    rmSync(path, { recursive: true, force: true });
+  });
+
+  it.each([
+    { issue: 'PAN-78661', name: 'Request review', body: {}, repeated: '/api/review/PAN-78661/request', dispatch: { force: true } },
+    { issue: 'PAN-78662', name: 'Review again, full', body: { force: true, reviewMode: 'full' }, repeated: '/api/review/PAN-78662/trigger', dispatch: { force: true, reviewMode: 'full', operatorRequested: true } },
+  ])('$name: it stays owed and is asked for once, after the hold is resolved', async ({ issue, body, repeated, dispatch }) => {
+    const { recoverUndispatchedReviews, __resetUndispatchedReviewStateForTests } = await import('../../../../../lib/cloister/undispatched-review-recovery.js');
+    const { readPipelineJournal } = await import('../../../../../lib/cloister/pipeline-journal.js');
+    __resetUndispatchedReviewStateForTests();
+    const tick = { getInventory: async () => ({ backend: 'herdr', panes: [] }), getWorkspaces: () => [{ id: 'w1', issueId: issue, path }] };
+    const sweep = (minutes: number) => recoverUndispatchedReviews(Date.now() + minutes * 60_000, tick as never);
+    routeMocks.spawnReviewRoleForIssue.mockReturnValueOnce(Effect.succeed(REFUSED));
+
+    expect((await post(`/api/review/${issue}/trigger`, { method: 'POST', headers: authHeaders, body: JSON.stringify(body) })).status).toBe(200);
+    await eventually(() => expect(routeMocks.completePendingOperation).toHaveBeenCalledWith(issue, REFUSED.message));
+    await eventually(() => expect(requestReviewPipeline.isInFlight(issue)).toBe(false));
+    expect(readPipelineJournal(path).at(-1)).toMatchObject({ type: 'review.budget-refused', data: { reason: REFUSED.message, head: 'head0001', ...body } });
+
+    routeMocks.reviewBudgetHold.mockReturnValue('budget hold h1 (reservation-short) refuses its reviewers');
+    expect(await sweep(6)).toEqual([]);
+    expect(fetch).not.toHaveBeenCalled();
+
+    routeMocks.reviewBudgetHold.mockReturnValue(null);
+    routeMocks.spawnReviewRoleForIssue.mockReturnValue(Effect.succeed({ success: true, message: 'spawned' }));
+    expect(await sweep(7)).toEqual([`recoverUndispatchedReviews: re-requested the undispatched ${issue} review`]);
+    expect(await sweep(8)).toEqual([]);
+
+    expect(vi.mocked(fetch).mock.calls.map(([url]) => (url as URL).pathname)).toEqual([repeated]);
+    await eventually(() => expect(routeMocks.spawnReviewRoleForIssue).toHaveBeenCalledTimes(2));
+    expect(routeMocks.spawnReviewRoleForIssue.mock.calls[1][0]).toMatchObject(dispatch);
+    expect(readPipelineJournal(path).filter((entry) => entry.type === 'review.requested').map((entry) => entry.source)).toEqual(['api', 'deacon-lite']);
   });
 });
 

@@ -4,19 +4,24 @@
  * - `GET /api/budgets/holds` lists the open holds, newest first. A project
  *   hold of an ended period is left out: a new period has a new scope key, so
  *   it never blocks a launch again (it stays unresolved in the ledger).
+ *   With `?reservations=1` it also answers `reservations` (PAN-7866): the open
+ *   reservations of workers and specialists and those settled in the last 24
+ *   hours. That probes each of their agents, so a poll of the holds leaves it out.
  * - `POST /api/budgets/holds/:id/resume` raises the matching limit with a
  *   logged grant and resolves every open hold of that scope. It appends the
  *   audit line first; when that append fails, it answers 500 and changes
- *   nothing. It never starts an agent: the operator starts the issue again.
+ *   nothing. It never starts an agent; `next` says what follows.
  *
  * Both admit only a root credential (the internal token or the root session);
  * an agent token, a paired device or a linked machine gets 403. Their
  * route-scope rows are `admin`, which no agent token holds.
  */
-import { Effect, Layer } from 'effect';
+import { budgetResumeNextStep } from '@overdeck/contracts';
+import { Effect, Layer, Option } from 'effect';
 import { HttpRouter, HttpServerRequest, HttpServerResponse } from 'effect/unstable/http';
 
 import { appendBudgetAudit, type BudgetAuditAdd } from '../../../lib/cloister/budget-audit.js';
+import { listReservations } from '../../../lib/cloister/budget-reservations.js';
 import type { Grant, HoldReason } from '../../../lib/cloister/factory-limits.js';
 import { getHold, resolveHold } from '../../../lib/cloister/factory-limits-store.js';
 import { jsonResponse } from '../http-helpers.js';
@@ -87,7 +92,8 @@ export function parseResumeBody(body: Record<string, unknown>): ResumeBody | str
 /** What each hold reason needs before it can be resumed; `null` when the body has it. */
 function missingFor(reason: HoldReason, body: ResumeBody): string | null {
   switch (reason) {
-    case 'spend-exhausted': return body.add.usd === undefined ? 'add.usd' : null;
+    case 'spend-exhausted':
+    case 'reservation-short': return body.add.usd === undefined ? 'add.usd' : null;
     case 'time-exhausted': return body.add.minutes === undefined ? 'add.minutes' : null;
     case 'retries-exhausted': return body.add.retries === undefined ? 'add.retries' : null;
     case 'pricing-unknown': return body.allowUnpriced ? null : 'allowUnpriced';
@@ -108,7 +114,10 @@ const listHoldsRoute = HttpRouter.add('GET', '/api/budgets/holds', httpHandler(E
   const request = yield* HttpServerRequest.HttpServerRequest;
   const rejected = rejectRequest(request, false);
   if (rejected) return rejected;
-  return json({ holds: yield* Effect.sync(listedBudgetHolds) });
+  const holds = yield* Effect.sync(listedBudgetHolds);
+  const url = HttpServerRequest.toURL(request);
+  if (Option.isNone(url) || url.value.searchParams.get('reservations') !== '1') return json({ holds });
+  return json({ holds, reservations: yield* Effect.promise(() => listReservations()) });
 })));
 
 const resumeHoldRoute = HttpRouter.add('POST', '/api/budgets/holds/:id/resume', httpHandler(Effect.gen(function* () {
@@ -140,7 +149,7 @@ const resumeHoldRoute = HttpRouter.add('POST', '/api/budgets/holds/:id/resume', 
   if (result.status === 'not-found') return json({ error: `Unknown budget hold ${id}` }, 404);
   if (result.status === 'already-resolved') return json({ error: `Budget hold ${id} is already resolved` }, 409);
   wakeNeedsYouWatch('budgetHolds');
-  return json({ resolved: result.resolved, grants: result.grants });
+  return json({ resolved: result.resolved, grants: result.grants, next: budgetResumeNextStep(hold.detail.launchRole) });
 })));
 
 export const budgetsRouteLayer = Layer.mergeAll(listHoldsRoute, resumeHoldRoute);

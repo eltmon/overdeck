@@ -33,7 +33,7 @@ function setup() {
       pendingInput: [{ name: 'chat', title: 'Chat', pendingInputKinds: ['paneChoice'] }],
       agentRequests: { requests: [] },
       questions: { questions: [{ id: 'q-0000000a', askerKind: 'conversation', askerId: 'chat', issueId: null, title: 'Which?', context: 'c', askedAt: '' }], endedIds: [] },
-      budgetHolds: { holds: [{ id: 'h1', issueId: 'PAN-2', scope: 'run', createdAt: '' }] },
+      budgetHolds: { holds: [{ id: 'h1', issueId: 'PAN-2', scope: 'run', detail: {}, createdAt: '' }] },
       usageLimitHold: { entries: [], run: null },
     },
   };

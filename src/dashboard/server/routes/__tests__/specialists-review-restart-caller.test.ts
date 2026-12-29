@@ -13,6 +13,8 @@ import { Effect } from 'effect';
 import { HttpRouter, HttpServerRequest } from 'effect/unstable/http';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
+import { readPipelineJournal } from '../../../../lib/cloister/pipeline-journal.js';
+
 const mocks = vi.hoisted(() => ({
   killAllReviewerSessions: vi.fn(),
   spawnReviewRoleForIssue: vi.fn(),
@@ -117,5 +119,25 @@ describe('POST /api/specialists/:project/:issueId/review/restart — operator st
     await restart({ callerKind: 'operator' });
 
     expect(mocks.spawnReviewRoleForIssue.mock.calls[0][0]).toMatchObject({ operatorRequested: true });
+  });
+});
+
+describe('POST /api/specialists/:project/:issueId/review/restart — budget (PAN-7866)', () => {
+  it('leaves stopping the reviewers to the door, stops none on a refusal, and keeps the review owed', async () => {
+    const message = 'Review dispatch deferred: PAN-3853 cannot start the review (5 reviewers)';
+    mocks.spawnReviewRoleForIssue.mockResolvedValue({ success: false, gated: true, budgetHeld: true, message });
+
+    expect(await restart({})).toEqual({ status: 409, body: expect.objectContaining({ success: false, gated: true, message, error: message }) });
+
+    expect(mocks.killAllReviewerSessions).not.toHaveBeenCalled();
+    expect(mocks.spawnReviewRoleForIssue.mock.calls[0][0]).toMatchObject({ force: true });
+    expect(readPipelineJournal(join(projectRoot, 'workspaces', 'feature-pan-3853')))
+      .toMatchObject([{ type: 'review.budget-refused', issueId: 'PAN-3853', data: { reason: message, force: true } }]);
+  });
+
+  it('journals nothing for a merge conflict, which is not a budget refusal', async () => {
+    mocks.spawnReviewRoleForIssue.mockResolvedValue({ success: false, gated: true, message: 'conflicts' });
+    expect((await restart({})).status).toBe(409);
+    expect(readPipelineJournal(join(projectRoot, 'workspaces', 'feature-pan-3853'))).toEqual([]);
   });
 });
