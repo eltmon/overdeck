@@ -42,3 +42,4 @@ Proven on 2026-12-29, before the operator was asked for a Google account.
 
 - The first list was posted on [#7721](https://github.com/eltmon/overdeck/issues/7721#issuecomment-8168986468) and withdrawn before any question was sent. The paid Workspace account in it does not make Overdeck usable in a space of personal Google accounts.
 - Question `q-45dc2a24`, sent on 2026-12-29 after the dark deploy, links [the new list](https://github.com/eltmon/overdeck/issues/7721#issuecomment-8169083957): try it for free with a personal account first, start the paid trial, or not now. See D-13 of the plan.
+- `q-45dc2a24` was withdrawn without an answer: a partner offers an account in their Workspace. The new question links [the third list](https://github.com/eltmon/overdeck/issues/7721#issuecomment-8169139039). Nothing is made before the partner's yes. See D-14 of the plan.
