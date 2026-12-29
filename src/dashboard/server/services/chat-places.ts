@@ -1,6 +1,7 @@
 /**
  * The notices "People to allow" (PAN-7895): the Slack channels and Google Chat spaces where the owner
- * used Overdeck for the first time and has not seen the people yet. `chat-place-records.ts` keeps them.
+ * used Overdeck for the first time and has not seen the people yet. `chat-place-records.ts` keeps them;
+ * `firstMention` in `chat-delegation.ts` adds them, and an open page shows a new one at its next check.
  */
 import type { ChatPlaceNoticeRow } from '@overdeck/contracts';
 

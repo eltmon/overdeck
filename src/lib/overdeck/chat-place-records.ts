@@ -23,6 +23,13 @@ export interface OpenChatPlace extends ChatPlaceRef {
   readonly offeredAtMs: number;
 }
 
+export interface NewChatPlace extends ChatPlaceRef {
+  readonly label: string | null;
+  /** Nobody needs a notice of it. */
+  readonly done: boolean;
+  readonly now: number;
+}
+
 interface Row {
   provider: ChatPlaceRef['provider'];
   installation_id: string;
@@ -44,8 +51,8 @@ function database(): SqliteDatabase {
   return db;
 }
 
-/** Stores a place that is not known yet; `done` means that nobody needs a notice of it. True when the row is new. */
-export function offerPlace({ provider, installationId, place, label, done, now }: ChatPlaceRef & { readonly label: string | null; readonly done: boolean; readonly now: number }): boolean {
+/** Stores a place that is not known yet. True when the row is new. */
+export function offerPlace({ provider, installationId, place, label, done, now }: NewChatPlace): boolean {
   return database().prepare(
     'INSERT OR IGNORE INTO chat_places (provider, installation_id, place, label, offered_at, done_at) VALUES (?, ?, ?, ?, ?, ?)',
   ).run(provider, installationId, place, label, now, done ? now : null).changes === 1;
