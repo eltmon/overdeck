@@ -4,17 +4,17 @@
     "created": "2026-12-29T21:45:00Z",
     "author": "overdeck/0.0.0",
     "description": "Plan for PAN-8023: Google Chat: in a connected space a message that the owner quotes does not reach the conversation",
-    "updated": "2026-12-29T21:41:14.583Z"
+    "updated": "2026-12-29T21:41:45.761Z"
   },
   "plan": {
     "id": "pan-8023",
     "title": "Google Chat: in a connected space a message that the owner quotes does not reach the conversation",
-    "status": "proposed",
+    "status": "running",
     "uid": "91514f71-83c0-4d16-b804-848dffafc210",
     "author": "agent:claude-opus-5-6",
-    "sequence": 2,
+    "sequence": 5,
     "created": "2026-12-29T21:45:00Z",
-    "updated": "2026-12-29T21:41:14.583Z",
+    "updated": "2026-12-29T21:41:45.761Z",
     "references": [
       {
         "uri": "https://github.com/eltmon/overdeck/issues/8023",
@@ -754,5 +754,5 @@
       }
     ]
   },
-  "status": "proposed"
+  "status": "active"
 }
