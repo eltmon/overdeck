@@ -221,6 +221,7 @@ One defect: after every start of an issue the thread also says "Your message did
 1. **Connect** in Settings → Anywhere → Integrations. The page says "Connected as".
 2. **Person B is refused** in a space and in a direct message. Machine G receives nothing.
 3. **Space:** a mention starts the issue, the private card's choice answers the question, and the pull request link and a conversation's answer arrive in the thread. `stop` stops a second run. Person B does not see the card.
+   Then, for a space without earlier work ([PAN-7895](https://github.com/eltmon/overdeck/issues/7895)): after the first mention person A reads one private line, person B does not see it, and "Needs you" on machine G shows "People to allow". **Add people** lists the people of that space only. Allow nobody. After a second mention nothing new appears.
 4. **Direct message:** the same four.
 5. **Person B stays off the list.** The operator decided on 2026-12-29 that no model reads another person's message before the owner approves it ([PAN-7881](https://github.com/eltmon/overdeck/issues/7881)), and that approval does not exist yet. So person B only tests the refusal and the recorder. No agent runs on their words, and person B is never put on the list. Person A does not quote person B's messages either, because a quoted text goes along to the model. That an allowed person can start work is checked after that issue is built.
 6. **Offline:** stop machine G, mention, read "Queued", start machine G, and the message runs.

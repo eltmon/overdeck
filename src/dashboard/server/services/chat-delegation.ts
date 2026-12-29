@@ -47,6 +47,7 @@ import { createHash, randomUUID } from 'node:crypto';
 import type { ChatFileFacts, ChatFileRef, ChatQuoteFacts, DelegationProvider, DerivedIssueState, MessageTarget } from '@overdeck/contracts';
 
 import { missingHomeForOutside } from '../../../lib/issue-home.js';
+import type { offerPlace } from '../../../lib/overdeck/chat-place-records.js';
 import { resolveTiedConversation } from '../../../lib/overdeck/conversation-successor.js';
 import { listProjectsAsync, resolveProjectFromIssueSync } from '../../../lib/projects.js';
 import type { ApprovedMessage, Passed, RunResult } from './approval-gate.js';
@@ -195,6 +196,8 @@ export interface ChatDelegationDeps<R extends ChatThreadRecord> {
   readonly store: Pick<ChatThreadStore<R>, 'get' | 'update'>;
   /** Absent: no place is tied to a conversation. */
   readonly ties?: Pick<ChatTies, 'at' | 'enqueue' | 'drop' | 'mentioned'>;
+  /** Absent: a new place is not offered to the owner (PAN-7895). */
+  readonly places?: { readonly offer: typeof offerPlace };
   /** The conversation that the one of a tie means now; the same name when there is none. */
   tiedConversation(name: string): string;
   listProjects(): Promise<readonly ProjectEntry[]>;
@@ -357,6 +360,30 @@ export class ChatDelegation<A extends ChatAsk, R extends ChatThreadRecord> {
         return (await this.passToTie(ask)) === 'full' ? this.tieNotice(ask, 'full') : this.done(ask, 'passed_to_tie');
       case 'ask':
         return this.askForProject(ask, projects);
+    }
+  }
+
+  /**
+   * PAN-7895: offers the place of the owner's mention to them once. Await it before the message gets a record of its
+   * own, or every place looks `known`. One private line says where to allow people. It never rejects, and does not wait for `label`; undefined there means no offer.
+   */
+  async firstMention(ask: A, { known, label }: { known(): Promise<boolean>; label(): Promise<string | null | undefined> }): Promise<void> {
+    const { places } = this.deps;
+    const at = this.port.placeOf(ask);
+    if (places === undefined || at === null || ask.passed?.by !== 'owner') return;
+    const { provider, installationId, place } = at;
+    const failed = () => this.log(ask, 'place_not_offered');
+    const offer = async (done: boolean) => {
+      const name = done ? null : await label(); // Nobody sees the name of a place that is done.
+      if (name === undefined || !places.offer({ provider, installationId, place, label: name, done, now: this.deps.now() }) || done) return;
+      this.tellPerson(ask, this.port.texts.allowPeople(this.port.name.place), 'allow_people');
+    };
+    try {
+      const done = (await known()) || (await this.isTied(ask));
+      // In turn: a second mention looks known, and must not come first while the first one waits for the name.
+      this.follow(this.threads.run(`place|${installationId}|${place}`, () => offer(done).catch(failed)));
+    } catch {
+      failed();
     }
   }
 

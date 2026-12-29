@@ -54,6 +54,20 @@ describe('every entry names what a person can do (PAN-7478)', () => {
   });
 });
 
+describe('a place whose people the owner has not looked at (PAN-7895)', () => {
+  const chatPlaces = [{ provider: 'google-chat' as const, workspaceId: '1001', place: 'AAAA', label: 'Team Secretname', offeredAt: '2026-12-29T12:00:00.000Z' }];
+
+  it('is one entry that does not block, and whose texts do not name the place', () => {
+    const items = list({ decisions: feedDecisions({ chatPlaces }, new Map()) });
+    expect(items).toHaveLength(1);
+    expect(items[0]).toMatchObject({
+      key: 'decision:chat-place:google-chat:1001:AAAA', kind: 'decision', title: 'People to allow', ask: 'Allow people, or choose Not now',
+      since: '2026-12-29T12:00:00.000Z', decision: { blocking: false, chatPlace: chatPlaces[0] },
+    });
+    expect(JSON.stringify({ ...items[0], decision: undefined })).not.toContain('Secretname');
+  });
+});
+
 describe('buildNeedsYouList: the Activity rows that need a person', () => {
   it('lists an issue row and a system row with their text, and leaves out rows that need nobody', () => {
     const items = list({ feedRows: [issueRow('PAN-1'), issueRow('PAN-2', { needsYou: false }), entry('memory-governor:x', 'memory', 'Only 1 GB is free.'), entry('note:1')] });

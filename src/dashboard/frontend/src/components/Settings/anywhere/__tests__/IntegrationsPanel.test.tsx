@@ -8,6 +8,7 @@ import userEvent from '@testing-library/user-event';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 
 import { DialogProvider } from '../../../DialogProvider';
+import { useAddPeopleStore } from '../addPeopleLink';
 import { IntegrationsPanel } from '../IntegrationsPanel';
 import type { IntegrationInstallRow, IntegrationRequestRow, IntegrationsResponse } from '../integrationsApi';
 
@@ -672,5 +673,49 @@ describe('IntegrationsPanel with Google Chat (PAN-7720 WI-2)', () => {
 
     await waitFor(() => expect(screen.queryByText('Ada Lovelace')).toBeNull());
     expect(calls('DELETE').map(([url]) => url)).toEqual(['/api/anywhere/integrations/google-chat/1001']);
+  });
+});
+
+describe('the add-people target (PAN-7895)', () => {
+  const UNKNOWN = 'This link is for a connection that this account does not have any more.';
+  const GOOGLE: IntegrationInstallRow = { ...ACTIVE, provider: 'google-chat', workspaceId: '1001', workspaceName: 'Ada Lovelace' };
+  const SLACK: IntegrationInstallRow = { ...ACTIVE, provider: 'slack', workspaceId: '1001', workspaceName: 'Same id' };
+
+  beforeEach(() => {
+    fetchMock = vi.fn((input: string | URL | Request) => Promise.resolve(input.toString() === '/api/anywhere/integrations'
+      ? jsonResponse(200, response({ installs: [SLACK, GOOGLE] }))
+      : jsonResponse(200, { members: [{ id: '1002', name: 'Bo', displayName: 'Bo' }], truncated: false, place: { id: 'AAAA', name: 'Team' } })));
+    vi.stubGlobal('fetch', fetchMock);
+  });
+  afterEach(() => {
+    useAddPeopleStore.setState({ target: null });
+    vi.unstubAllGlobals();
+  });
+
+  it('opens the picker of that connection only', async () => {
+    useAddPeopleStore.setState({ target: { provider: 'google-chat', workspaceId: '1001', place: 'AAAA' } });
+    renderPanel();
+    expect(await screen.findByRole('heading', { name: 'People of “Team”' })).toBeInTheDocument();
+    expect(screen.getAllByTestId('integration-member-picker')).toHaveLength(1);
+    expect(screen.getByText('Ada Lovelace').closest('li')).toContainElement(screen.getByTestId('integration-member-picker'));
+    expect(screen.queryByText(UNKNOWN)).toBeNull();
+  });
+
+  it('says that the account does not have the connection, and opens no picker', async () => {
+    useAddPeopleStore.setState({ target: { provider: 'google-chat', workspaceId: '9', place: 'AAAA' } });
+    renderPanel();
+    expect(await screen.findByText(UNKNOWN)).toBeInTheDocument();
+    expect(screen.queryByTestId('integration-member-picker')).toBeNull();
+    await userEvent.click(screen.getByRole('button', { name: 'Dismiss' }));
+    expect(screen.queryByText(UNKNOWN)).toBeNull();
+    expect(useAddPeopleStore.getState().target).toBeNull();
+  });
+
+  it('does not say so while the installs could not be read', async () => {
+    useAddPeopleStore.setState({ target: { provider: 'google-chat', workspaceId: '9', place: 'AAAA' } });
+    answerGet(200, response({ installs: null, installsError: { code: 'offline', message: 'overdeck.ai is offline' } }));
+    renderPanel();
+    expect(await screen.findByText('overdeck.ai is offline')).toBeInTheDocument();
+    expect(screen.queryByText(UNKNOWN)).toBeNull();
   });
 });
