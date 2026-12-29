@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-7812",
   "created": "2026-12-29T13:45:54.816Z",
-  "updated": "2026-12-29T13:47:40.541Z",
+  "updated": "2026-12-29T13:52:02.120Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -58,9 +58,34 @@
       "doneAt": "2026-12-29T13:47:38.024Z"
     },
     "inquirer": {
-      "status": "in_progress",
+      "status": "completed",
       "claimedBy": "agent-pan-7812",
-      "claimedAt": "2026-12-29T13:47:40.541Z"
+      "claimedAt": "2026-12-29T13:47:40.541Z",
+      "doneAt": "2026-12-29T13:52:02.120Z"
+    },
+    "inquirer.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-29T13:52:02.120Z"
+    },
+    "inquirer.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-29T13:52:02.120Z"
+    },
+    "inquirer.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-29T13:52:02.120Z"
+    },
+    "inquirer.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-29T13:52:02.120Z"
+    },
+    "inquirer.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-29T13:52:02.120Z"
+    },
+    "inquirer.ac6": {
+      "status": "completed",
+      "doneAt": "2026-12-29T13:52:02.120Z"
     }
   }
 }
