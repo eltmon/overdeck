@@ -1,0 +1,241 @@
+{
+  "xBRIEFInfo": {
+    "version": "0.8",
+    "created": "2026-12-29T06:20:00Z",
+    "author": "overdeck/0.0.0",
+    "description": "Plan for PAN-7811: Dependencies: Remove packages nothing uses",
+    "updated": "2026-12-29T06:15:42.693Z"
+  },
+  "plan": {
+    "id": "pan-7811",
+    "title": "Dependencies: Remove packages nothing uses",
+    "status": "proposed",
+    "uid": "c8a35e20-baeb-49d2-a10b-9e3cf2aaf766",
+    "author": "agent:claude-opus-5-6",
+    "sequence": 2,
+    "created": "2026-12-29T06:20:00Z",
+    "updated": "2026-12-29T06:15:42.693Z",
+    "references": [
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/7811",
+        "label": "PAN-7811",
+        "type": "issue"
+      }
+    ],
+    "tags": [
+      "dependencies",
+      "cleanup"
+    ],
+    "narratives": {
+      "Problem": "Five packages that no file of ours uses are still declared, so an install brings them and 46 more packages that only they need, and every audit watches them.",
+      "Proposal": "Take the declarations, the tests that only test an execa mock and the current mentions out in one commit, and let Bun write a lock file in which no version is new.",
+      "NonGoals": "- No other package is raised, lowered or replaced; the other majors belong to PAN-7812 to PAN-7822\n- No bun.lock line is edited by hand, and no entry of overrides or trustedDependencies changes\n- No new tests that only balance the count of the test-skip gate, and no change to that gate\n- The work agent does not write .overdeck/test-removal-waiver.json; only the operator grants the waiver\n- The remaining cases of tests/e2e/work-flow.test.ts and tests/integration/cli/doctor.test.ts are not rewritten\n- Dated records keep the package names: docs/DEPENDENCY-MAJORS-2026-12-28.md, docs/research/, docs/codebase-health/, docs/prds/\n- scripts/lint-permissions.sh keeps its search for execa('claude'\n- No pictures of the page: no package in a page bundle changes"
+    },
+    "autoDecisions": [
+      {
+        "summary": "One item and one commit for all five packages.",
+        "rationale": "PRD D-1; one bun.lock, one way back, and about half of the changed lines are written by Bun."
+      },
+      {
+        "summary": "The execa mock in tests/setup.ts goes too, although the issue names only two test files.",
+        "rationale": "PRD D-2"
+      },
+      {
+        "summary": "The nine removed fake test cases get no replacement; the operator is asked for a test-removal waiver after the last commit.",
+        "rationale": "PRD D-3; the issue itself asks for the removal."
+      },
+      {
+        "summary": "No pictures of the page.",
+        "rationale": "PRD D-4"
+      },
+      {
+        "summary": "Dated records and the execa guard in lint-permissions.sh stay.",
+        "rationale": "PRD D-5"
+      }
+    ],
+    "metadata": {
+      "expectedBehaviors": [
+        {
+          "id": "packages-gone",
+          "expected": "An install no longer brings conf, execa, react-chartjs-2, ssh2 or autoevals",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "We get a smaller install and five fewer packages to watch for findings"
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "remove-unused-packages",
+            "criterion": "remove-unused-packages.ac1"
+          }
+        },
+        {
+          "id": "nothing-else-changes",
+          "expected": "Overdeck works as before for its users",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "no behavior changes"
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "remove-unused-packages",
+            "criterion": "remove-unused-packages.ac3"
+          }
+        },
+        {
+          "id": "lock-minimal",
+          "expected": "No other package moves to another version",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "The lock file changes only where it must."
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "remove-unused-packages",
+            "criterion": "remove-unused-packages.ac2"
+          }
+        },
+        {
+          "id": "desktop-green",
+          "expected": "The desktop app still builds on macOS, Windows and Linux before the merge",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "the desktop build must pass on macOS, Windows and Linux before the merge"
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "remove-unused-packages",
+            "criterion": "remove-unused-packages.ac5"
+          }
+        },
+        {
+          "id": "fake-tests-gone",
+          "expected": "The test cases that only test their own execa mock are gone",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "Remove those cases and the `vi.mock('execa', ...)` blocks."
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "remove-unused-packages",
+            "criterion": "remove-unused-packages.ac4"
+          }
+        }
+      ],
+      "sizeJustification": "All workspaces share one bun.lock. Four of the 12 files are package.json files that lose one to three lines each. Splitting them would make several pull requests that rewrite the same lock file and each need their own three-platform desktop build. No code that runs changes, only one line of build configuration.",
+      "canonicalFilename": "2026-12-29-PAN-7811-dependencies-remove-packages-nothing-uses.xbrief.json",
+      "promotionIntent": "automatic"
+    },
+    "items": [
+      {
+        "id": "remove-unused-packages",
+        "title": "Remove conf, execa, react-chartjs-2, ssh2 and autoevals with their mocks and mentions",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-29T06:20:00Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "infra",
+          "issueLabel": "pan-7811",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "package.json",
+            "apps/desktop/package.json",
+            "src/dashboard/frontend/package.json",
+            "src/dashboard/server/package.json",
+            "src/dashboard/server/tsdown.config.ts",
+            "bun.lock",
+            "tests/setup.ts",
+            "tests/e2e/work-flow.test.ts",
+            "tests/integration/cli/doctor.test.ts",
+            "docs/BUILD.md",
+            "docs/DEPENDENCIES.md",
+            "changelog.d/pan-7811.md"
+          ],
+          "files_scope_confidence": "high",
+          "readiness": "ready",
+          "verify_commands": [
+            "bun install --force --frozen-lockfile",
+            "npx vitest run tests/e2e/work-flow.test.ts tests/integration/cli/doctor.test.ts tests/unit/cli/doctor-first-run.test.ts tests/unit/ci-workflow.test.ts",
+            "npm run build",
+            "node scripts/clean-install-check.mjs --pack",
+            "npm run lint:docs"
+          ],
+          "expected_outputs": [
+            "bun install exits 0 and leaves bun.lock unchanged",
+            "work-flow.test.ts reports 6 cases and doctor.test.ts 11, all green",
+            "npm run build exits 0",
+            "clean-install-check.mjs exits 0 and reports no STALE row",
+            "lint:docs exits 0"
+          ],
+          "acJustification": "Six separate results of one commit (PRD D-1): declarations, lock file, build, tests, desktop build, docs. A reviewer can tell which one failed."
+        },
+        "narrative": {
+          "Action": "Follow WI-1 of .pan/drafts/PAN-7811.md: take out the declarations, lock again with Bun, delete the three execa mocks and the nine cases that test them, and correct the docs."
+        },
+        "items": [
+          {
+            "id": "remove-unused-packages.ac1",
+            "title": "Given the branch, when all package.json files, bun.lock and src/dashboard/server/tsdown.config.ts are searched for conf, execa, react-chartjs-2, ssh2 and autoevals as package names, then the search returns nothing, and src/dashboard/frontend/package.json still contains chart.js",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "remove-unused-packages.ac2",
+            "title": "Given the name@version values of all entries in bun.lock on the branch and on origin/main, when the two sets are compared, then the branch contains no value that main lacks, and `bun install --frozen-lockfile` exits 0",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "remove-unused-packages.ac3",
+            "title": "Given the branch, when `npm run build` and then `node scripts/clean-install-check.mjs --pack` run, then both exit 0, and under src/ the diff contains only the two package.json files of the dashboard and the ssh2 line in tsdown.config.ts",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "remove-unused-packages.ac4",
+            "title": "Given tests/, when it is searched for execa, then the search returns nothing; tests/e2e/work-flow.test.ts still covers its 6 other cases and tests/integration/cli/doctor.test.ts its 11 other cases, among them the Kimi probe, and no it( call was added to balance the count",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "remove-unused-packages.ac5",
+            "title": "Given the pull request, when desktop-build.yml runs on its last commit that changes bun.lock, then the linux, mac and win jobs each produce an installer before the merge",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "remove-unused-packages.ac6",
+            "title": "Given the docs on the branch, when a reader opens them, then docs/BUILD.md shows only node-pty as the example of a native binding, and docs/DEPENDENCIES.md shows how to take a package out and a table of the five packages with where each was declared",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      }
+    ],
+    "edges": []
+  },
+  "status": "proposed"
+}
