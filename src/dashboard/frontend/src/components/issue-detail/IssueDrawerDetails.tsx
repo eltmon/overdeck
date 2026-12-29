@@ -28,7 +28,6 @@ import { DrawerActivityRailView } from '../drawer/DrawerActivityRail';
 import { VerificationGates } from '../issue-view/VerificationGates';
 import { usePipelineRail } from '../issue-view/IssuePipelineStrip';
 import { UatEnvironmentPanel } from '../CommandDeck/UatEnvironmentPanel';
-import { useIssueActions } from '../IssueActionMenu/useIssueActions';
 import { useIssueCostsQuery, usePrQuery } from '../CommandDeck/ZoneCOverviewTabs/queries';
 import { CostsTab } from '../CommandDeck/ZoneCOverviewTabs/CostsTab';
 import { StatusNarrative } from '../Stage/cockpit/StatusNarrative';
@@ -215,7 +214,6 @@ export function IssueDrawerDetails({
   const prReviewVerdict = derived?.pr?.reviewState === 'approved'
     ? 'Review approved.'
     : derived?.pr?.reviewState === 'changes-requested' ? 'Review requested changes.' : null;
-  const hasPlan = useIssueActions(issueId).state.hasPlan;
   // `StatusNarrative` is Stage-owned and used unedited (D-14/D-15), so a
   // pane-only work phase (D-13: a live backend pane with no agent record)
   // is folded in here rather than inside its own workRunning check — the
@@ -247,7 +245,7 @@ export function IssueDrawerDetails({
         <section data-section="NowPanel" data-testid="drawer-details-status">
           <h3 className={HEADING_CLASS}>Status</h3>
           {/* PAN-6327: the headline is in the header on every tab; Status says what comes next. */}
-          <StatusNarrative issueId={issueId} hasPlan={hasPlan} workRunning={workRunning} part="next" />
+          <StatusNarrative issueId={issueId} workRunning={workRunning} part="next" />
         </section>
 
         <TimeSection issueId={issueId} issue={issue} />

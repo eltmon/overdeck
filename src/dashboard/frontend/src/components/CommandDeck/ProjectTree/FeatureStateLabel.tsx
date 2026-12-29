@@ -1,23 +1,16 @@
 /**
  * The label in an unfolded row of the left list (PAN-7616). The row's own line
  * says the state, so the label is there for what that line does not say: a start
- * that failed, or commits without an agent.
+ * that failed, or commits without an agent (`issueStateNote`).
  */
+import type { IssueStateNote } from '../../../lib/issueStateWords';
 import styles from '../styles/command-deck.module.css';
-import type { FeatureStateBadge } from './featureStateBadge';
 
-const NOT_IN_THE_LINE: ReadonlySet<string> = new Set(['work-not-started', 'work-start-held', 'work-start-retrying', 'unmerged-commits']);
-
-export function FeatureStateLabel({ badge }: { badge: FeatureStateBadge }) {
-  if (!NOT_IN_THE_LINE.has(badge.key)) return null;
+export function FeatureStateLabel({ note }: { note: IssueStateNote }) {
+  const tone = note.key === 'work-not-started' ? styles.featureStateBadge_human : note.key === 'unmerged-commits' ? styles.featureStateBadge_rest : styles.featureStateBadge_machine;
   return (
-    <span
-      className={`${styles.featureStateBadge} ${styles[`featureStateBadge_${badge.tone}` as keyof typeof styles]} max-w-full`}
-      data-testid="feature-state"
-      data-state={badge.key}
-      title={badge.title}
-    >
-      <span className="truncate">{badge.label}</span>
+    <span className={`${styles.featureStateBadge} ${tone} max-w-full`} data-testid="feature-state" data-state={note.key} title={note.title}>
+      <span className="truncate">{note.text}</span>
     </span>
   );
 }

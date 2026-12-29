@@ -41,7 +41,8 @@ export interface IssueStateWordsInput {
   now: number;
 }
 
-const NOTHING_NEEDS_YOU = 'Nothing needs you.';
+/** The sentence ends with it where nobody waits for the operator. */
+export const NOTHING_NEEDS_YOU = 'Nothing needs you.';
 const REPAIR = 'It has to be repaired before it can merge.';
 const LAST_TESTS = { headline: 'Approved, the last tests run', sentence: 'It can merge when they pass.' };
 

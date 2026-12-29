@@ -782,7 +782,6 @@ describe('IssueDrawer', () => {
         : baseFetch(input, init)
     )));
     useDashboardStore.setState({
-      // PAN-7130: "working" needs a live agent to read as "Working".
       derivedIssueStateByIssueId: { 'PAN-1': { issueId: 'PAN-1', state: 'working', agentLive: true } },
     } as Parameters<typeof useDashboardStore.setState>[0]);
     useDashboardStore.getState().openIssue('PAN-1');
@@ -790,7 +789,7 @@ describe('IssueDrawer', () => {
     renderDrawer();
 
     const header = screen.getByTestId('issue-drawer').querySelector('header') as HTMLElement;
-    expect(within(header).getByTestId('drawer-state-badge')).toHaveTextContent('Working');
+    expect(within(header).getByTestId('drawer-state-badge')).toHaveTextContent('Building');
     expect(await within(header).findByTestId('drawer-cost')).toHaveTextContent('$18.90');
     expect(header.querySelector('h2')).toHaveAttribute('title', 'Drawer issue');
   });

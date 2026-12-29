@@ -235,7 +235,7 @@ describe('buildIssueViewModel', () => {
   it('says of a planned issue that nobody started it (PAN-8011)', () => {
     const now = (state: DerivedIssueState['state']) => buildIssueViewModel('PAN-2499', undefined, undefined, undefined, makeDerived(state), undefined, undefined, undefined, {}).narrative.now;
     expect(now('planned')).toBe('Planned, not started');
-    expect(now('backlog')).toBe('Idle — awaiting the pipeline');
+    expect(now('backlog')).toBe('Not started');
   });
 
   it('derives merged ship status', () => {
@@ -257,7 +257,7 @@ describe('buildIssueViewModel', () => {
       makeDerived('merged', { pr: GREEN_PR, ticket: { tracker: 'jira', status: 'QA', closedOut: true } }),
       undefined, undefined, undefined, {},
     );
-    expect(model.narrative.now).toBe('Merged and closed out. Ticket: QA in Jira');
+    expect(model.narrative.now).toBe('Merged. Ticket: QA in Jira');
     expect(model.narrative.nextAction).toBe('nothing — the tracker closes the ticket');
   });
 
@@ -291,7 +291,7 @@ describe('buildIssueViewModel', () => {
     expect(model.pipeline.review.done).toBe(true);
     expect(model.pipeline.test.done).toBe(true);
     expect(model.pipeline.ship).toMatchObject({ status: 'merged', done: true });
-    expect(model.narrative.now).toBe('Merged and closed out');
+    expect(model.narrative.now).toBe('Closed');
     expect(model.agents.map((agent) => agent.label)).toEqual(['Plan', 'Work', 'Review']);
     expect(model.operator.needsYouItems).toEqual([]);
   });
@@ -322,15 +322,13 @@ describe('buildIssueViewModel', () => {
     expect(model.operator.needsYouItems).toEqual([]);
   });
 
-  // PAN-5310 (ac1): the Now text names the still-open PR instead of implying
-  // the issue is merged or that nothing has happened.
-  it('names the still-open pull request in the Now text for a closed issue', () => {
+  it('has the word of the table in the Now text for a closed issue with an open pull request (PAN-8028)', () => {
     const model = buildIssueViewModel(
       'PAN-2499', undefined, undefined, undefined,
       makeDerived('closed', { pr: { ...GREEN_PR, number: 614, mergeable: false } }),
       undefined, undefined, undefined, {},
     );
-    expect(model.narrative.now).toBe('Closed, but pull request #614 is still open');
+    expect(model.narrative.now).toBe('Closed');
   });
 
   // PAN-5310 (ac2, ac3): a closed issue's plan can never be "waiting for

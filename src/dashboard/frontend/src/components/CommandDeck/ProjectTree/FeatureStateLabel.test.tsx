@@ -68,13 +68,14 @@ describe('the state in an unfolded row (PAN-7616)', () => {
     fireEvent.mouseEnter(line);
     act(() => { vi.advanceTimersByTime(400); });
     expect(screen.getByTestId('issue-peek-state').textContent).toBe(words);
-    if (state.state !== 'parked') expect(screen.getByTestId('drawer-state-badge')).toHaveTextContent(words);
+    expect(screen.getByTestId('drawer-state-badge')).toHaveTextContent(words);
   });
 
-  it.each(STATES)('"%s": the label says it when the row starts with "Needs you"', (words, state) => {
+  it.each(STATES.filter(([, state]) => state.state !== 'merged'))('"%s": is the hover text when the row says "Needs you", and no second word (PAN-8028)', (words, state) => {
     show({ ...state, attention: 'needs-you' });
     expect(screen.getByTestId('issue-state-words')).toHaveTextContent(/^Needs you$/);
-    expect(screen.getByTestId('feature-state').textContent).toBe(words);
+    expect(screen.getByTestId('issue-state-words').firstElementChild).toHaveAttribute('title', words);
+    expect(screen.queryByTestId('feature-state')).toBeNull();
   });
 
   it.each(['planned', 'backlog'] as const)('says "Planning" while a planner works on an issue that is still "%s"', (name) => {
