@@ -24,6 +24,19 @@ function fixture336(name: string): string {
   return readFileSync(new URL(`../__fixtures__/claude-code-2.1.336/${name}`, import.meta.url), 'utf8');
 }
 
+// PAN-7875: a named session (`--name`) draws its name into a border under the prompt.
+function fixture358(name: string): string {
+  return readFileSync(new URL(`../__fixtures__/claude-code-2.1.358/${name}`, import.meta.url), 'utf8');
+}
+
+/** `pane` without its last non-blank line. */
+function withoutLastLine(pane: string): string {
+  return pane.trimEnd().split('\n').slice(0, -1).join('\n');
+}
+
+const NAMED_BORDER = '────────────── agent-slk-1 ─';
+const ODD_NAMED_BORDER = '────────────── Fix ── é 修复: esc to cancel ─';
+
 const RESUME_GATE_MENU = [
   'This session is 4h 5m old and 146.9k tokens.',
   '',
@@ -276,5 +289,45 @@ describe('permissionKeystrokes', () => {
   it('allow-always returns null when the prompt offers only 2 options', () => {
     const prompt = parsePermissionPrompt(fixture('permission-dangerous-rm.txt'))!;
     expect(permissionKeystrokes(prompt, 'allow-always')).toBeNull();
+  });
+});
+
+describe('parsePermissionPrompt — border with the session name (PAN-7875)', () => {
+  it('recognises a prompt above a border with the session name', () => {
+    const pane = fixture358('permission-named-session.txt');
+    const prompt = parsePermissionPrompt(pane);
+    const unnamed = parsePermissionPrompt(withoutLastLine(pane))!;
+    expect(unnamed).not.toBeNull();
+    expect(prompt).not.toBeNull();
+    expect(prompt!.header).toBe(unnamed.header);
+    expect(prompt!.options).toEqual(unnamed.options);
+    expect(prompt!.options.map((o) => o.label)).toEqual(['Yes', 'No']);
+    expect(prompt!.signature).toBe(unnamed.signature);
+  });
+
+  it('recognises the border of a pane narrower than the name', () => {
+    const pane = fixture358('permission-named-session-narrow.txt');
+    const prompt = parsePermissionPrompt(pane);
+    expect(prompt).not.toBeNull();
+    expect(prompt!.options.map((o) => o.label)).toEqual(['Yes', 'No']);
+  });
+
+  it('recognises a border name with spaces, rules and key words', () => {
+    const pane = `${withoutLastLine(fixture358('permission-named-session.txt'))}\n${ODD_NAMED_BORDER}`;
+    const prompt = parsePermissionPrompt(pane);
+    expect(prompt).not.toBeNull();
+    expect(prompt!.options.map((o) => o.label)).toEqual(['Yes', 'No']);
+  });
+
+  it('recognises the always-allow prompt above a named border', () => {
+    const prompt = parsePermissionPrompt(`${fixture('permission-bash.txt').trimEnd()}\n${NAMED_BORDER}`);
+    expect(prompt).not.toBeNull();
+    expect(prompt!.options.map((o) => o.choice)).toEqual(['allow-once', 'allow-always', 'deny']);
+  });
+
+  it('returns null when output or the composer follows the named border', () => {
+    const pane = fixture358('permission-named-session.txt').trimEnd();
+    expect(parsePermissionPrompt(`${pane}\n● Ran printf odk-ask-x`)).toBeNull();
+    expect(parsePermissionPrompt(`${pane}\n❯\n${'─'.repeat(40)}`)).toBeNull();
   });
 });
