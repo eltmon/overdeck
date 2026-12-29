@@ -9,6 +9,7 @@ import {
   type XBriefItemMetadata,
   type XBriefSubItem,
 } from './types.js';
+import { checkOwnership } from '../../../packages/xbrief/ownership.mjs';
 import { analyzeSwarmReadiness } from './swarm-readiness.js';
 
 export interface QualityIssue {
@@ -507,6 +508,16 @@ export function lintPlanMembers(doc: XBriefDocument, options: QualityLintOptions
   return issues;
 }
 
+/** PAN-7864: what the items own and assume about each other must fit together. */
+function lintOwnership(doc: XBriefDocument): QualityIssue[] {
+  return checkOwnership(doc).issues.map(({ rule, severity, itemIds, message }) => ({
+    itemId: itemIds.length === 1 ? itemIds[0]! : null,
+    rule,
+    message,
+    severity,
+  }));
+}
+
 export function lintPlanQuality(doc: XBriefDocument, options: QualityLintOptions = {}): QualityIssue[] {
   return [
     ...lintProjectedSurface(doc),
@@ -516,6 +527,7 @@ export function lintPlanQuality(doc: XBriefDocument, options: QualityLintOptions
     ...lintTraceCoverage(doc, options.prdText),
     ...lintOverlapAudit(doc, options),
     ...lintPlanMembers(doc, options),
+    ...lintOwnership(doc),
   ];
 }
 

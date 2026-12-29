@@ -3,6 +3,7 @@
  */
 import { existsSync } from 'fs';
 import type { ReleasePrereq } from '@overdeck/contracts';
+import { itemBoundaryLines } from '../../../packages/xbrief/ownership.mjs';
 import { releasesSatisfied } from '../orders/eligibility.js';
 import { subItemsOf, type XBriefDocument, type XBriefItem, type XBriefItemStatus, type XBriefSubItem } from './types.js';
 
@@ -366,6 +367,8 @@ export interface ActiveSlice {
   nearbyContext: XBriefItem[];
   /** Direct child acceptance criteria/items for prompt-size boundedness. */
   acceptanceCriteria: XBriefSubItem[];
+  /** What the item owns, leaves alone, reviews and assumes at shared interfaces (PAN-7864). */
+  boundaries: string[];
   /** Synthesis context for DAG convergence points, when available. */
   synthesisContext?: string;
   /** Minimal markdown prompt payload for work agents. */
@@ -447,6 +450,7 @@ export function createActiveSlice(doc: XBriefDocument, options: ActiveSliceOptio
   const excludedIds = new Set([item.id, ...currentWorkSet.map(i => i.id), ...blockers.map(i => i.id), ...unlocks.map(i => i.id)]);
   const nearbyContext = nearbyItems(doc, item, excludedIds);
   const acceptanceCriteria = subItemsOf(item);
+  const boundaries = itemBoundaryLines(doc, item.id);
   const synthesisContext = options.synthesisOutputs?.[item.id]?.contextUpdate;
   const globalConstraints = [doc.plan.narratives?.Constraint, doc.plan.narratives?.Risk]
     .filter((value): value is string => Boolean(value));
@@ -465,6 +469,7 @@ export function createActiveSlice(doc: XBriefDocument, options: ActiveSliceOptio
     unlocks,
     nearbyContext,
     acceptanceCriteria,
+    boundaries,
     synthesisContext,
   });
   return {
@@ -481,6 +486,7 @@ export function createActiveSlice(doc: XBriefDocument, options: ActiveSliceOptio
     unlocks,
     nearbyContext,
     acceptanceCriteria,
+    boundaries,
     synthesisContext,
     prompt,
   };
@@ -496,6 +502,7 @@ export function renderActiveSlicePrompt(slice: Omit<ActiveSlice, 'prompt'>): str
   lines.push(``, `## Current Work Set`, ...slice.currentWorkSet.map(renderItemLine));
   lines.push(``, `## Target Item`, renderItemLine(slice.item));
   if (slice.item.narrative?.Action) lines.push(`- Action: ${slice.item.narrative.Action}`);
+  if (slice.boundaries.length > 0) lines.push(``, `## Ownership and Interfaces`, ...slice.boundaries);
   if (slice.blockers.length > 0) {
     lines.push(``, `## Direct Blockers`);
     for (const dep of slice.blockers) lines.push(renderItemLine(dep));

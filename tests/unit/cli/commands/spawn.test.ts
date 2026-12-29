@@ -135,6 +135,38 @@ describe('pan spawn', () => {
     expect(printed).toEqual(['w1:p2']);
   });
 
+  it('prints the conflicts of its item on stderr before it creates the worktree, and only those (PAN-7864)', async () => {
+    const START = 'start one job per event';
+    const items = [
+      { id: 'handler', metadata: { owns: [START] } },
+      { id: 'queue', metadata: { owns: [START] } },
+      { id: 'audit', metadata: { reviews: ['send the invoice'] } },
+      { id: 'item-a', metadata: {} },
+    ].map((entry) => ({ title: entry.id, status: 'pending', ...entry }));
+    mocks.readPlan.mockReturnValue({ plan: { id: 'PAN-1', items, edges: [] } });
+    const errors = () => vi.mocked(console.error).mock.calls.flat().join('\n');
+    let before = '';
+    const spawn = (item: string) => spawnCommand(
+      { issue: 'PAN-1', item, model: 'opus', harness: 'claude-code' },
+      {
+        resolveBackend: async () => fakeBackend(started),
+        createWorktree: async (workspacePath, itemId) => { before = errors(); return itemWorktree(workspacePath, itemId); },
+      },
+    );
+
+    await spawn('handler');
+    expect(before).toContain('Ownership and interface conflicts in the plan of PAN-1:');
+    expect(before).toContain(`Items handler and queue own "${START}"`);
+    expect(before).not.toContain('audit');
+    expect(started).toHaveLength(1);
+    expect(printed).toEqual(['w1:p2']);
+
+    vi.mocked(console.error).mockClear();
+    await spawn('item-a');
+    expect(errors()).toBe('');
+    expect(started).toHaveLength(2);
+  });
+
   it('stamps the FR-5 metadata tokens with role worker', async () => {
     await spawnCommand(
       { issue: 'PAN-1', item: 'item-a', model: 'sonnet', harness: 'codex' },
