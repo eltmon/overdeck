@@ -81,8 +81,8 @@ routes of the dashboard, in this order:
 3. Stop ends the agent. Resume continues the same transcript, and a third
    message is answered.
 4. The app ends. Herdr and the agent live on. The script asks the window to
-   close first, but at a first start the question "Start Overdeck
-   automatically?" waits in front of it, so the script then kills the app.
+   close first, but at a first start a dialog of the app waits in front of it,
+   so the script then kills the app.
 
 All steps passed in
 [run 52806400930](https://github.com/eltmon/overdeck/actions/runs/52806400930) of
@@ -98,11 +98,13 @@ network folder (`isInsideFolder` in `src/lib/overdeck/cwd-containment.ts`).
 
 ## What is missing
 
-None of this is proved with the real Claude Code. The parts that are left:
+None of this is proved with the real Claude Code. So the notice that the app
+shows at its first start stays right: agents can't start on Windows yet
+(`apps/desktop/src/windows-notice.ts`). #8132 changes it. The parts that are
+left:
 
 | Issue | What is missing on Windows |
 | --- | --- |
-| [#8129](https://github.com/eltmon/overdeck/issues/8129) | The app, the README and the site do not yet say what works |
 | [#8130](https://github.com/eltmon/overdeck/issues/8130) | The hooks are bash scripts that need `jq`, so the mode `auto` does not work |
 | [#8131](https://github.com/eltmon/overdeck/issues/8131) | The app does not bring Herdr, Git and Node: the user must install them |
 | [#8132](https://github.com/eltmon/overdeck/issues/8132) | A conversation with the real Claude Code, one that npm installed, and the live terminal |
