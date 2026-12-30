@@ -152,6 +152,18 @@ function start(command, args, { env, cwd, stdin }) {
   });
 }
 
+/** Deletes a folder. On Windows it stays busy until the cost run in it ends, and rmSync's own retries do not cover that. */
+async function remove(folder) {
+  for (let attempt = 1; ; attempt += 1) {
+    try {
+      return rmSync(folder, { recursive: true, force: true });
+    } catch (error) {
+      if (attempt === 40) throw error;
+      await new Promise((resolve) => setTimeout(resolve, 250));
+    }
+  }
+}
+
 const byPath = (requests) => requests.map((request, index) => ({ request, index }))
   .sort((a, b) => (a.request.path < b.request.path ? -1 : a.request.path > b.request.path ? 1 : a.index - b.index))
   .map(({ request }) => request);
@@ -207,7 +219,7 @@ export async function runHookFixture(fixture, buildDir = BUILT_DIR) {
     ].filter(Boolean);
   } finally {
     if (fixture.responses !== null) await server.close();
-    rmSync(root, { recursive: true, force: true, maxRetries: 10 });
+    await remove(root);
   }
 }
 
