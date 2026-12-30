@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-7820",
   "created": "2026-12-30T05:35:31.337Z",
-  "updated": "2026-12-30T05:51:50.615Z",
+  "updated": "2026-12-30T06:10:25.227Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -54,9 +54,30 @@
       "doneAt": "2026-12-30T05:51:49.857Z"
     },
     "react-compiler-0163": {
-      "status": "in_progress",
+      "status": "completed",
       "claimedBy": "agent-pan-7820",
-      "claimedAt": "2026-12-30T05:51:50.615Z"
+      "claimedAt": "2026-12-30T05:51:50.615Z",
+      "doneAt": "2026-12-30T06:10:25.227Z"
+    },
+    "react-compiler-0163.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-30T06:10:25.227Z"
+    },
+    "react-compiler-0163.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-30T06:10:25.227Z"
+    },
+    "react-compiler-0163.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-30T06:10:25.227Z"
+    },
+    "react-compiler-0163.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-30T06:10:25.227Z"
+    },
+    "react-compiler-0163.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-30T06:10:25.227Z"
     }
   }
 }
