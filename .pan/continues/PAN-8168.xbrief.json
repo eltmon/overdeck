@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-8168",
   "created": "2026-12-30T23:43:29.565Z",
-  "updated": "2026-12-30T23:46:28.852Z",
+  "updated": "2026-12-30T23:51:31.846Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -30,6 +30,30 @@
     "project-notice.ac4": {
       "status": "completed",
       "doneAt": "2026-12-30T23:46:28.852Z"
+    },
+    "address-opening": {
+      "status": "completed",
+      "doneAt": "2026-12-30T23:51:31.846Z"
+    },
+    "address-opening.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-30T23:51:31.846Z"
+    },
+    "address-opening.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-30T23:51:31.846Z"
+    },
+    "address-opening.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-30T23:51:31.846Z"
+    },
+    "address-opening.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-30T23:51:31.846Z"
+    },
+    "address-opening.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-30T23:51:31.846Z"
     }
   }
 }
