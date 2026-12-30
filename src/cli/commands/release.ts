@@ -502,6 +502,24 @@ function runPreflight(repoRoot: string): PreflightResult[] {
       : `${trackedLegacyPlanning.split('\n').length} file(s) tracked — strip before tagging`,
   });
 
+  // PAN-8143: without --force, Bun keeps the folder of a package whose own version did not change, with its links to
+  // the old versions of its dependencies. The build and the steps after it would judge packages that bun.lock does not name.
+  try {
+    runStreaming('bun install --force --frozen-lockfile', repoRoot);
+    results.push({
+      name: 'Dependencies',
+      ok: true,
+      detail: 'installed again from bun.lock',
+    });
+  } catch {
+    results.push({
+      name: 'Dependencies',
+      ok: false,
+      detail: 'bun install --force --frozen-lockfile failed, nothing was built',
+    });
+    return results;
+  }
+
   try {
     runStreaming('npm run build', repoRoot);
     results.push({
