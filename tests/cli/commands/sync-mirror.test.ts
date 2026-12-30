@@ -369,22 +369,6 @@ describe('syncCommand — layered sync (PAN-1201)', () => {
     consoleSpy.mockRestore();
   });
 
-  it('points missing-jq users to the sudo-free installer without installing during sync', async () => {
-    mockExecSync.mockImplementation((command: string) => {
-      if (command === 'which jq') throw new Error('jq missing');
-      return Buffer.from('');
-    });
-    const consoleSpy = vi.spyOn(console, 'log').mockImplementation(() => {});
-
-    const { syncCommand } = await import('../../../src/cli/commands/sync.js');
-    await syncCommand({});
-
-    expect(consoleSpy.mock.calls.some(
-      ([message]) => typeof message === 'string' && message.includes('curl -fsSL https://overdeck.ai/install | sh'),
-    )).toBe(true);
-    consoleSpy.mockRestore();
-  });
-
   it('skips execution under --if-changed when startup sync inputs are unchanged', async () => {
     mockStartupSyncNeeded.mockReturnValue({ needed: false, reason: 'inputs unchanged' });
     const consoleSpy = vi.spyOn(console, 'log').mockImplementation(() => {});

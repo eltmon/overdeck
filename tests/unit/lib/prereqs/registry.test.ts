@@ -88,24 +88,24 @@ describe("detectLinuxPackageManager", () => {
 
 describe("Linux package install commands", () => {
   it.each([
-    ["pacman", "sudo pacman -S --noconfirm jq"],
-    ["dnf", "sudo dnf install -y jq"],
-    ["zypper", "sudo zypper install -y jq"],
-    ["apk", "sudo apk add jq"],
-    ["apt-get", "sudo apt-get update && sudo apt-get install -y jq"],
-  ] as const)("builds the jq command for %s", (packageManager, expected) => {
-    expect(getLinuxInstallCommand("jq", packageManager)).toBe(expected);
+    ["pacman", "sudo pacman -S --noconfirm tmux"],
+    ["dnf", "sudo dnf install -y tmux"],
+    ["zypper", "sudo zypper install -y tmux"],
+    ["apk", "sudo apk add tmux"],
+    ["apt-get", "sudo apt-get update && sudo apt-get install -y tmux"],
+  ] as const)("builds the tmux command for %s", (packageManager, expected) => {
+    expect(getLinuxInstallCommand("tmux", packageManager)).toBe(expected);
   });
 
   it("uses the detected package-manager command in manual hints", () => {
-    expect(getLinuxManualInstallHint("jq", "pacman")).toBe(
-      "sudo pacman -S --noconfirm jq",
+    expect(getLinuxManualInstallHint("tmux", "pacman")).toBe(
+      "sudo pacman -S --noconfirm tmux",
     );
   });
 
-  it("links to jq downloads when no supported package manager is available", () => {
-    expect(getLinuxManualInstallHint("jq", null)).toBe(
-      "jq — download from https://jqlang.github.io/jq/download/",
+  it("links to the tmux downloads when no supported package manager is available", () => {
+    expect(getLinuxManualInstallHint("tmux", null)).toBe(
+      "tmux — download from https://github.com/tmux/tmux/wiki/Installing",
     );
   });
 });

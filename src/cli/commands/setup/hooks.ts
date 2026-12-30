@@ -18,7 +18,6 @@ import { readSettingsOrAbort, diffJson } from './safe-settings.js';
 import { provisionClaudeHooks } from '../../../lib/claude-hooks-provision.js';
 import { applyOverdeckHookRegistrations, type ClaudeSettings } from '../../../lib/claude-hooks-registration.js';
 import { BUILT_HOOKS_DIR, getOverdeckHome } from '../../../lib/paths.js';
-import { ensureJqInstalled, jqUsable } from '../../../lib/prereqs/jq.js';
 
 const RTK_VERSION = '0.41.0';
 const RTK_RELEASE_TAG = `v${RTK_VERSION}`;
@@ -206,21 +205,12 @@ export async function setupHooksCommand(opts: SetupHooksOptions = {}): Promise<v
     console.log(chalk.cyan('— dry run: no settings.json write will be performed —\n'));
   }
 
-  // 1. jq (PAN-6656): the shared installer (pinned binary into the shim dir; never sudo).
-  const jq = await ensureJqInstalled();
-  if (!jqUsable(jq)) {
-    console.log(chalk.red(`\n✗ Setup failed: ${jq.message}`));
-    if (jq.fix) console.log(chalk.dim(`  ${jq.fix}`));
-    return exitCli(1);
-  }
-  console.log(chalk.green(`✓ ${jq.message}`));
-
-  // 2. Ensure the runtime folders exist
+  // 1. Ensure the runtime folders exist
   const overdeckHome = getOverdeckHome();
   const binDir = join(overdeckHome, 'bin');
   mkdirSync(join(overdeckHome, 'heartbeats'), { recursive: true });
 
-  // 3. Copy the hook files and register them; src/lib/claude-hooks-provision.ts keeps the order that
+  // 2. Copy the hook files and register them; src/lib/claude-hooks-provision.ts keeps the order that
   // is safe for running sessions. PAN-1137: an unreadable settings.json ends this here, unwritten.
   const settingsPath = join(homedir(), '.claude', 'settings.json');
   const before: ClaudeSettings = await readSettingsOrAbort(settingsPath);
@@ -249,7 +239,7 @@ export async function setupHooksCommand(opts: SetupHooksOptions = {}): Promise<v
   if (provisioned.retired.length > 0) console.log(chalk.green(`✓ Removed ${provisioned.retired.length} old hook files`));
   if (provisioned.warning) console.log(chalk.yellow(`⚠ ${provisioned.warning}`));
 
-  // 4. Install caveman hook files and compress scripts to ~/.overdeck/hooks/caveman/
+  // 3. Install caveman hook files and compress scripts to ~/.overdeck/hooks/caveman/
   try {
     const { setupCavemanHooks, setupCavemanCompressScripts } = await import('../../../lib/caveman/setup.js');
     const { Effect } = await import('effect');
@@ -271,7 +261,7 @@ export async function setupHooksCommand(opts: SetupHooksOptions = {}): Promise<v
 
   await installRtk(binDir);
 
-  // 5. Success message
+  // 4. Success message
   console.log(chalk.green.bold('\n✓ Setup complete!\n'));
   console.log(chalk.dim('Claude Code hooks are now configured:'));
   console.log(chalk.dim('  • PreToolUse        - Records tool usage before tools run'));

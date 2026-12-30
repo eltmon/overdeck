@@ -15,7 +15,6 @@ import { Effect } from "effect";
 import { detectPlatform } from "../platform.js";
 import { loadConfigSync } from "../config-yaml.js";
 import { findExecutableOnPath } from "../pan-cli-shim.js";
-import { ensureJqInstalled, jqAvailable, jqUsable, probeJq } from "./jq.js";
 import { ensureSemgrepInstalled, managedSemgrepPath, readSemgrepVersion, SEMGREP_VERSION } from "../semgrep/install.js";
 import { hostTerminalBackendName } from "../terminal-backends/select.js";
 import type { TerminalBackendName } from "../terminal-backends/types.js";
@@ -29,7 +28,6 @@ export const PREREQ_REGISTRY = {
   spawnAgent: ["tmux"],
   openInteractiveTerminal: ["ttyd"],
   enableHttps: ["mkcert", "docker", "traefik"],
-  runClaudeCodeHooks: ["jq"],
   useClaudeCodeRoutedAgents: [],
   useOxAgents: ["ox"],
   useSemgrep: ["semgrep"],
@@ -43,7 +41,6 @@ export const INSTALLABLE_TOOLS: readonly PrereqTool[] = [
   "tmux",
   "ttyd",
   "mkcert",
-  "jq",
   "ox",
   "semgrep",
 ];
@@ -58,7 +55,7 @@ async function checkCommand(cmd: string, args: string[] = ["--version"]): Promis
 }
 
 export type LinuxPackageManager = "pacman" | "dnf" | "zypper" | "apk" | "apt-get";
-type LinuxPackageTool = "tmux" | "jq";
+type LinuxPackageTool = "tmux";
 type CommandAvailable = (command: string) => Promise<boolean>;
 
 const LINUX_PACKAGE_MANAGERS: readonly LinuxPackageManager[] = [
@@ -101,11 +98,7 @@ export function getLinuxManualInstallHint(
   packageManager: LinuxPackageManager | null,
 ): string {
   if (packageManager) return getLinuxInstallCommand(tool, packageManager);
-  const downloadUrl =
-    tool === "jq"
-      ? "https://jqlang.github.io/jq/download/"
-      : "https://github.com/tmux/tmux/wiki/Installing";
-  return `${tool} — download from ${downloadUrl}`;
+  return `${tool} — download from https://github.com/tmux/tmux/wiki/Installing`;
 }
 
 async function installLinuxPackage(tool: LinuxPackageTool): Promise<void> {
@@ -168,7 +161,6 @@ export async function isToolInstalled(tool: PrereqTool): Promise<boolean> {
     // The managed binary is ~/.overdeck/bin/semgrep, not a PATH entry.
     return (await readSemgrepVersion(managedSemgrepPath())) === SEMGREP_VERSION;
   }
-  if (tool === "jq") return jqAvailable(await probeJq());
   return checkCommand(tool);
 }
 
@@ -188,8 +180,6 @@ export async function installTool(tool: PrereqTool): Promise<InstallResult> {
         return await installTtyd();
       case "mkcert":
         return await installMkcert();
-      case "jq":
-        return await installJq();
       case "ox":
         return await installOx();
       case "semgrep":
@@ -219,40 +209,26 @@ export interface EnsureHostToolsDeps {
  * Boot-time host-tool step for `pan up`. tmux is required only under the tmux
  * backend: there a failed install exits the process. Under Herdr agents and
  * conversations don't need tmux, so a missing tmux only warns and no installer
- * runs (PAN-5169, matching `pan install` and `pan doctor`). jq is best-effort.
+ * runs (PAN-5169, matching `pan install` and `pan doctor`).
  */
 export async function ensureHostTools(deps: EnsureHostToolsDeps = {}): Promise<void> {
   const backend = deps.backend ?? (await hostTerminalBackendName());
-  const tools: Array<{ tool: LinuxPackageTool; label: string; fatal: boolean }> = [
-    { tool: "tmux", label: "tmux", fatal: backend === "tmux" },
-    { tool: "jq", label: "jq", fatal: false },
-  ];
-  for (const { tool, label, fatal } of tools) {
-    if (await isToolInstalled(tool)) continue;
-    if (tool === "tmux" && !fatal) {
-      console.log(chalk.yellow(
-        `  ⚠ tmux not found — the Herdr terminal backend does not need it; plain terminals in the dashboard do. Install manually: ${await getManualInstallHint("tmux")}`,
-      ));
-      continue;
-    }
-    console.log(chalk.yellow(`  ${label} not found. Installing...`));
-    const result = await installTool(tool);
-    if (result.success) {
-      console.log(chalk.green(`  ✓ ${result.message}`));
-      continue;
-    }
-    console.error(
-      fatal
-        ? chalk.red(`  ✗ Failed to install ${label}: ${result.message}`)
-        : chalk.yellow(`  ⚠ Failed to install ${label}: ${result.message}`),
-    );
-    // PAN-6656: the jq result message already carries its fix; only tmux needs this line.
-    if (tool === "tmux") {
-      const manual = await getManualInstallHint(tool);
-      console.error(chalk.dim(`  Install manually: ${manual}`));
-    }
-    if (fatal) process.exit(1);
+  if (await isToolInstalled("tmux")) return;
+  if (backend !== "tmux") {
+    console.log(chalk.yellow(
+      `  ⚠ tmux not found — the Herdr terminal backend does not need it; plain terminals in the dashboard do. Install manually: ${await getManualInstallHint("tmux")}`,
+    ));
+    return;
   }
+  console.log(chalk.yellow("  tmux not found. Installing..."));
+  const result = await installTool("tmux");
+  if (result.success) {
+    console.log(chalk.green(`  ✓ ${result.message}`));
+    return;
+  }
+  console.error(chalk.red(`  ✗ Failed to install tmux: ${result.message}`));
+  console.error(chalk.dim(`  Install manually: ${await getManualInstallHint("tmux")}`));
+  process.exit(1);
 }
 
 // ─── Per-tool installers ──────────────────────────────────────────────────────
@@ -322,11 +298,6 @@ async function installMkcert(): Promise<InstallResult> {
     success: true,
     message: `mkcert installed to ${mkcertPath} and CA set up`,
   };
-}
-
-async function installJq(): Promise<InstallResult> {
-  const outcome = await ensureJqInstalled();
-  return { tool: "jq", success: jqUsable(outcome), message: outcome.fix ? `${outcome.message} — ${outcome.fix}` : outcome.message };
 }
 
 async function installOx(): Promise<InstallResult> {

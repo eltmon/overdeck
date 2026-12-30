@@ -215,8 +215,8 @@ Neither mode is a sandbox. The guardrails that stop specific mistakes (the agent
 
 ### Prereq for `auto` mode
 
-`pan sync` registers Overdeck's auto-approve hook in `~/.claude/settings.json` (it needs
-`jq`). `pan doctor` reports a `Claude Permission Mode` row that is `error` when resolved
+`pan sync` registers Overdeck's hook program in `~/.claude/settings.json`; its `PreToolUse`
+entry approves the calls. `pan doctor` reports a `Claude Permission Mode` row that is `error` when resolved
 mode is `auto` and the hook is not registered. Every local Claude Code launch site runs a
 launch guard (`ensureAutoApproveHookReady`, `src/lib/agents/hook-readiness.ts`) that
 registers the hook on demand or refuses the launch — rather than spawning an agent that
@@ -289,7 +289,7 @@ opt an existing installation into `auto`.
 For sessions Overdeck launches, Auto and Bypass both run without stopping for routine approval, so the choice rarely changes what an agent may do. Choose Bypass when:
 
 - An agent runs on a backend with no Overdeck hooks. Remote Fly agents require it; a remote launch under `auto` is refused.
-- The auto-approve hook cannot be registered (it needs `jq`), so every local launch under `auto` is refused.
+- Overdeck's hook cannot be registered, so every local launch under `auto` is refused.
 - An Overdeck-launched session has no recognized agent id and would otherwise stop at Claude Code's prompts.
 
 ---
