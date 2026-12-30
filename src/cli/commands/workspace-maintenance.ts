@@ -11,6 +11,7 @@ import {
   getProjectSync,
   listProjectsSync,
 } from '../../lib/projects.js';
+import { canonicalPath } from '../../lib/projects/path-containment.js';
 import { requireIssueHome } from '../../lib/issue-home.js';
 import { issueProjectConfig } from '../../lib/issue-project-path.js';
 import { applyProjectTemplateOverlay, mergeSkillsIntoWorkspace } from '../../lib/skills-merge.js';
@@ -39,7 +40,7 @@ export async function useConfigCommand(issueId: string, options: UseConfigOption
 
     if (options.project) {
       const { project: projectPath } = options;
-      project = listProjectsSync().find(({ config }) => config.path === projectPath)?.config ?? { path: projectPath };
+      project = listProjectsSync().find(({ config }) => canonicalPath(config.path) === canonicalPath(projectPath))?.config ?? { path: projectPath };
       const workspacesDir = join(options.project, 'workspaces');
       workspacePath = join(workspacesDir, folderName);
     } else {

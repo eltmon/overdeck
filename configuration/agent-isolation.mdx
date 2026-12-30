@@ -258,7 +258,7 @@ in `.overdeck/` and of `mcp.json` in `.claude/`. The dashboard removes them at e
 - **What goes:** a copy that equals your file of today, or that setup wrote. In `.claude/settings.json`, the `env`
   entries that have the same name and value as in your `~/.claude/settings.json`.
 - **What stays:** a file that git tracks, a file from your project's template, a link, and every file that somebody
-  changed or put there.
+  changed or put there. An `env` entry with another value stays too, because it can be your project's own.
 - **What you see:** `pan doctor` shows the row `Workspace settings copies`. It warns with the path of each file that
   stays and may hold keys, and never shows what is in it. Look at the file, and delete it if you do not need it.
 

@@ -1,7 +1,7 @@
 /** PAN-8064: `pan workspace use-config` and `POST /api/issues/:id/copy-settings`, the two doors to the settings copies. */
-import { mkdirSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, rmSync, utimesSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { dirname, join, relative } from 'node:path';
 
 import { HttpServerResponse } from 'effect/unstable/http';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -9,14 +9,21 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 const spinner = vi.hoisted(() => ({ text: '', succeed: vi.fn(), fail: vi.fn(), warn: vi.fn() }));
 const issue = vi.hoisted(() => ({ project: { name: 'Test', path: '' } }));
 
+const projects = vi.hoisted(() => ({ list: [] as unknown[] }));
+
 vi.mock('ora', () => ({ default: () => ({ start: () => spinner }) }));
 vi.mock('../../../src/cli/exit.js', () => ({ exitCli: vi.fn() }));
+vi.mock('../../../src/lib/projects.js', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../../../src/lib/projects.js')>()),
+  listProjectsSync: () => projects.list,
+}));
 vi.mock('../../../src/lib/issue-home.js', () => ({ requireIssueHome: () => null, requireIssueProjectPath: () => issue.project.path }));
 vi.mock('../../../src/lib/issue-project-path.js', () => ({ issueProjectConfig: () => issue.project, issueProjectPath: () => issue.project.path }));
 
 import { useConfigCommand } from '../../../src/cli/commands/workspace-maintenance.js';
 import { copySettingsToWorkspace } from '../../../src/lib/overdeck/workspace-hygiene.js';
 import { getOverdeckHome } from '../../../src/lib/paths.js';
+import { recordWrittenFiles } from '../../../src/lib/workspaces/written-files-record.js';
 
 let root: string;
 let workspace: string;
@@ -60,6 +67,21 @@ describe('an ordinary project', () => {
     expect(await callRoute()).toEqual({ status: 200, body: { success: true, copied: [], removed: [], kept: [], errors: [] } });
     expect(files()).toEqual([]);
   });
+});
+
+it("--project with a relative path keeps a file of the project's template", async () => {
+  const mcp = join(workspace, '.claude', 'mcp.json');
+  for (const file of [join(root, 'infra', '.claude', 'mcp.json'), mcp, join(workspace, '.claude', '.caveman-variant')]) {
+    mkdirSync(dirname(file), { recursive: true });
+    writeFileSync(file, '{}');
+    utimesSync(file, 1_700_000_000, 1_700_000_000);
+  }
+  await recordWrittenFiles(workspace, ['.claude/mcp.json']);
+  projects.list = [{ key: 'p', config: { ...issue.project, workspace: { agent: { template_dir: 'infra', copy_dirs: ['.claude'] } } } }];
+
+  await useConfigCommand('PAN-8064', { project: relative(process.cwd(), root) });
+
+  expect(existsSync(mcp)).toBe(true);
 });
 
 describe('a workspace of Overdeck', () => {

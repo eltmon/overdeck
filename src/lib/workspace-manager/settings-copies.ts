@@ -146,6 +146,12 @@ async function trackedPaths(workspacePath: string): Promise<Set<string>> {
   return new Set(stdout.split('\0').filter(Boolean));
 }
 
+/** Whether the project's `workspace` config makes setup write `path`. */
+async function isTemplatePath(project: CopiesProject, path: string): Promise<boolean> {
+  return project.workspace !== undefined
+    && (await workspaceSetupPaths(expandHome(project.path), project.workspace)).includes(path);
+}
+
 /** Who a file belongs to. `leave` is a file with a known owner, so nobody has to look at it. */
 type Verdict = 'leave' | 'remove' | 'keep';
 
@@ -160,13 +166,15 @@ async function judgeCopy(
   const content = await readFile(file);
   if (isUnchangedTestCopy(content.toString('utf-8')) || (await tracked()).has(copy.path)) return 'leave';
 
+  // The project's template can write this path too, and at the same moment as setup wrote the copies.
+  const fromTemplate = await isTemplatePath(project, copy.path);
+  if (fromTemplate) {
+    const recorded = (await readWrittenFilesRecord(workspacePath))?.[copy.path];
+    if (recorded !== undefined && recorded === await fileHash(file)) return 'leave';
+  }
   const source = await readFile(copy.source).catch(() => null);
   if (source !== null && content.equals(source)) return 'remove';
-  // The project's template can write this path too, and at the same moment as setup wrote the copies.
-  if (project.workspace && (await workspaceSetupPaths(expandHome(project.path), project.workspace)).includes(copy.path)) {
-    const recorded = (await readWrittenFilesRecord(workspacePath))?.[copy.path];
-    return recorded !== undefined && recorded === await fileHash(file) ? 'leave' : 'keep';
-  }
+  if (fromTemplate) return 'keep';
   const variant = await lstatIfPresent(join(workspacePath, VARIANT_FILE));
   const age = variant === null ? -1 : Number(stats.mtimeMs) - Number(variant.mtimeMs);
   return age >= 0 && age <= SETUP_WINDOW_MS ? 'remove' : 'keep';
@@ -184,18 +192,23 @@ async function readUserEnv(): Promise<Json> {
   }
 }
 
-/** Setup merged the user's `env` into the workspace's Claude settings. Takes out the entries that equal the user's. */
+/**
+ * Setup merged the user's `env` into the workspace's Claude settings. Takes out the entries that equal the user's. Any
+ * other entry can be an old value of theirs, so the file is named, unless the project tracks it or its template writes it.
+ */
 async function removeUserEnv(
-  workspacePath: string, tracked: () => Promise<Set<string>>, dryRun: boolean, result: SettingsCopies,
+  workspacePath: string, project: CopiesProject, tracked: () => Promise<Set<string>>, dryRun: boolean, result: SettingsCopies,
 ): Promise<void> {
   const file = join(workspacePath, CLAUDE_SETTINGS);
   const text = await readIfPresent(file);
-  const userEnv = text === null ? {} : await readUserEnv();
-  if (text === null || Object.keys(userEnv).length === 0) return;
+  if (text === null) return;
   const settings = asMap(JSON.parse(text));
   const env = asMap(settings.env);
+  if (Object.keys(env).length === 0 || (await tracked()).has(CLAUDE_SETTINGS)) return;
+  const userEnv = await readUserEnv();
   const copied = Object.keys(env).filter((name) => Object.hasOwn(userEnv, name) && env[name] === userEnv[name]);
-  if (copied.length === 0 || (await tracked()).has(CLAUDE_SETTINGS)) return;
+  if (copied.length < Object.keys(env).length && !await isTemplatePath(project, CLAUDE_SETTINGS)) result.kept.push(CLAUDE_SETTINGS);
+  if (copied.length === 0) return;
 
   const stats = await lstat(file);
   if (!stats.isFile() || !await isOwnFolder(workspacePath, dirname(CLAUDE_SETTINGS))) {
@@ -228,11 +241,12 @@ export async function removeSettingsCopies(
     }
   }
   try {
-    await removeUserEnv(workspacePath, tracked, dryRun, result);
+    await removeUserEnv(workspacePath, project, tracked, dryRun, result);
   } catch (error) {
     result.kept.push(CLAUDE_SETTINGS);
     result.errors.push(`${CLAUDE_SETTINGS}: ${reason(error)}`);
   }
+  result.kept = [...new Set(result.kept)];
   return result;
 }
 

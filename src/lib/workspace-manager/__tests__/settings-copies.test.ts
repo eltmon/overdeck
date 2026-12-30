@@ -120,7 +120,7 @@ describe('what stays and is named', () => {
     expect(existsSync(join(lone, MCP))).toBe(true);
   });
 
-  it("a folder that links to the user's own ~/.overdeck: his files stay", async () => {
+  it("a folder that links to the user's own ~/.overdeck: their files stay", async () => {
     symlinkSync(join(homedir(), '.overdeck'), join(workspace, '.overdeck'));
 
     expect(await removeSettingsCopies(workspace, project)).toEqual(report({ kept: [CONFIG] }));
@@ -165,6 +165,9 @@ describe('what stays silently', () => {
 
     expect(await sweepSettingsCopies()).toEqual([]);
 
+    putUser(MCP, '{"template":true}'); // equal to the user's, and still the template's
+    expect(await sweepSettingsCopies()).toEqual([]);
+
     put(workspace, MCP, '{"template":false}');
     expect(await sweepSettingsCopies()).toEqual([{ workspace, ...report({ kept: [MCP] }) }]);
   });
@@ -177,13 +180,25 @@ describe('the env of .claude/settings.json', () => {
     put(workspace, CLAUDE, JSON.stringify({ ...own, env: { SAME: 'x', OTHER: 'mine', EXTRA: 'x' } }), 900);
     const mode = statSync(join(workspace, CLAUDE)).mode;
 
-    expect(await sweepSettingsCopies()).toEqual([{ workspace, ...report({ removed: [`${CLAUDE} (env entries)`] }) }]);
+    expect(await sweepSettingsCopies()).toEqual([{ workspace, ...report({ removed: [`${CLAUDE} (env entries)`], kept: [CLAUDE] }) }]);
     expect(JSON.parse(readFileSync(join(workspace, CLAUDE), 'utf8'))).toEqual({ ...own, env: { OTHER: 'mine', EXTRA: 'x' } });
     expect(statSync(join(workspace, CLAUDE)).mode).toBe(mode);
 
     put(workspace, CLAUDE, JSON.stringify({ ...own, env: { SAME: 'x' } }));
     await sweepSettingsCopies();
     expect(JSON.parse(readFileSync(join(workspace, CLAUDE), 'utf8'))).toEqual(own);
+  });
+
+  it('names the file when an entry stays that can be an old value of the user, also when they have no env now', async () => {
+    const text = JSON.stringify({ env: { SAME: 'old' } });
+    put(workspace, CLAUDE, text);
+
+    expect(await sweepSettingsCopies()).toEqual([{ workspace, ...report({ kept: [CLAUDE] }) }]);
+    expect(readFileSync(join(workspace, CLAUDE), 'utf8')).toBe(text);
+
+    put(project.path, 'infra/.claude/settings.json', text);
+    register({ app: { ...project, workspace: { agent: { template_dir: 'infra', copy_dirs: ['.claude'] } } } as ProjectConfig });
+    expect(await sweepSettingsCopies()).toEqual([]);
   });
 
   it('never quotes a file that is not valid JSON', async () => {

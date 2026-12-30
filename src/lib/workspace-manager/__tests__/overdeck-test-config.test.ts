@@ -24,7 +24,7 @@ api_keys: { openai: marker-api }
 tracker_keys: { linear: marker-tracker }
 user_access: [marker-access]
 brand_new_section: { value: marker-unknown }
-ui: { language: en }
+ui: { language: en, editor: 'env EDITOR_TOKEN=marker-assigned code {path}', other: 'code {path}' }
 `;
 
 describe('testConfigYaml', () => {
@@ -36,7 +36,7 @@ describe('testConfigYaml', () => {
     expect(parse(copy)).toEqual({
       models: { default_conversation_model: 'claude-opus-5-6', providers: { zai: { enabled: true } } },
       roles: { work: { model: 'claude-opus-5-6', list: ['plain'] } },
-      ui: { language: 'en' },
+      ui: { language: 'en', other: 'code {path}' },
     });
   });
 

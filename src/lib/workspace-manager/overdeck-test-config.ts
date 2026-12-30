@@ -7,7 +7,7 @@ import { createHash } from 'node:crypto';
 import { parse, stringify } from 'yaml';
 import { isSecretSettingKey } from '../diagnostics/redact.js';
 import { canonicalPathAsync } from '../projects/path-containment.js';
-import { findSecretMatches } from '../secret-redaction.js';
+import { redactSensitiveText } from '../secret-redaction.js';
 
 /** Never `user_access`: in the user's home it means nothing, in another home it hands over the user's tokens. */
 const CONFIG_KEYS = [
@@ -29,7 +29,8 @@ function asMap(value: unknown): Data {
   return typeof value === 'object' && value !== null && !Array.isArray(value) ? value as Data : {};
 }
 
-const hasSecret = (text: string): boolean => findSecretMatches(text).length > 0;
+/** Also a secret that only its label shows, such as `X_TOKEN=value` in a command. */
+const hasSecret = (text: string): boolean => redactSensitiveText(text) !== text;
 
 /** `value` without its secrets; undefined when the value itself is one. */
 function withoutSecrets(value: unknown, path: string): unknown {
