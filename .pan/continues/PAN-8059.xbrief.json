@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-8059",
   "created": "2026-12-30T01:25:26.644Z",
-  "updated": "2026-12-30T01:28:31.388Z",
+  "updated": "2026-12-30T01:30:01.296Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -36,9 +36,30 @@
       "doneAt": "2026-12-30T01:28:30.588Z"
     },
     "small-path-policy": {
-      "status": "in_progress",
+      "status": "completed",
       "claimedBy": "agent-pan-8059",
-      "claimedAt": "2026-12-30T01:28:31.388Z"
+      "claimedAt": "2026-12-30T01:28:31.388Z",
+      "doneAt": "2026-12-30T01:30:01.295Z"
+    },
+    "small-path-policy.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-30T01:30:01.295Z"
+    },
+    "small-path-policy.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-30T01:30:01.295Z"
+    },
+    "small-path-policy.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-30T01:30:01.295Z"
+    },
+    "small-path-policy.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-30T01:30:01.295Z"
+    },
+    "small-path-policy.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-30T01:30:01.295Z"
     }
   }
 }
