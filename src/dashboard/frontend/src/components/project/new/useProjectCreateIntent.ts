@@ -34,6 +34,7 @@ import {
   type ProjectCreateProgress,
   type ProjectIntentField,
   type ProjectIntentFinding,
+  type ProjectSetupGaps,
   type ProjectSubmissionState,
   type ResolvedProjectIntent,
 } from './projectCreateTypes.js';
@@ -287,7 +288,7 @@ export function useProjectCreateIntent({
           return;
         }
         const body = (await response.json()) as
-          | { status: 'completed'; key: string; name?: string; path: string; mainWorkspaceId?: string }
+          | { status: 'completed'; key: string; name?: string; path: string; mainWorkspaceId?: string; setupGaps?: ProjectSetupGaps }
           | { status: 'needs-setup'; key: string; path: string; reason: string }
           | { status: 'conflict'; reason: string }
           | { status: 'unknown'; reason: string }
@@ -300,6 +301,7 @@ export function useProjectCreateIntent({
             name: body.name ?? body.key,
             path: body.path,
             mainWorkspaceId: body.mainWorkspaceId,
+            setupGaps: body.setupGaps,
           });
           return;
         }
