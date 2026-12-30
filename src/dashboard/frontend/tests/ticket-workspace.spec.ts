@@ -369,7 +369,7 @@ for (const width of [1440, 390]) {
   });
 }
 
-test('"Terminal and plan" from Overview and from Workspaces opens the workspace view, and its Back opens the issue', async ({ browser }) => {
+test('"Terminal and plan" from Overview and from a Workspaces row opens the workspace view, and its Back opens the issue', async ({ browser }) => {
   const page = await open(browser, urlOf('drawer', 'ABC-123', 'overview'));
   await page.getByTestId('issue-terminal-and-plan').click(LOAD);
   await expect(page.getByTestId('workspace-view')).toBeVisible();
