@@ -414,7 +414,7 @@ describe('createWorkspace', () => {
       for (const call of mockExecAsync.mock.calls) {
         const cmd = call[0];
         if (typeof cmd === 'string') {
-          expect(cmd.trim().endsWith(' install')).toBe(false);
+          expect(cmd).not.toMatch(/^(npm|pnpm|bun) install\b/);
         }
       }
 
@@ -464,7 +464,7 @@ describe('createWorkspace', () => {
       });
 
       expect(result.steps).toContain('Installed dependencies (npm)');
-      expect(mockExecAsync).toHaveBeenCalledWith('npm install', expect.objectContaining({ cwd: workspacePath }));
+      expect(mockExecAsync).toHaveBeenCalledWith('npm install --no-package-lock', expect.objectContaining({ cwd: workspacePath }));
     } finally {
       unregisterProject('wm-test-monorepo-install');
     }
@@ -517,7 +517,7 @@ describe('createWorkspace', () => {
         writeFileSync(join(targetPath, 'package.json'), JSON.stringify({ name: 'x', private: true }), 'utf8');
         return { stdout: '', stderr: '' };
       }
-      if (command === 'npm install') {
+      if (command === 'npm install --no-package-lock') {
         throw new Error('npm boom');
       }
       return { stdout: '', stderr: '' };
@@ -578,10 +578,10 @@ describe('createWorkspace', () => {
       expect(result.steps).toContain('Installed dependencies in fe (pnpm)');
 
       const installCalls = mockExecAsync.mock.calls.filter(
-        ([cmd]) => typeof cmd === 'string' && cmd.trim().endsWith(' install'),
+        ([cmd]) => typeof cmd === 'string' && /^(npm|pnpm|bun) install\b/.test(cmd),
       );
       expect(installCalls).toHaveLength(1);
-      expect(installCalls[0][0]).toBe('pnpm install');
+      expect(installCalls[0][0]).toBe('pnpm install --no-lockfile');
       expect(installCalls[0][1]).toEqual(expect.objectContaining({ cwd: join(workspacePath, 'fe') }));
     } finally {
       unregisterProject('wm-test-per-repo-install');
@@ -599,7 +599,7 @@ describe('createWorkspace', () => {
         writeFileSync(join(targetPath, 'package.json'), JSON.stringify({ name: 'x', private: true }), 'utf8');
         return { stdout: '', stderr: '' };
       }
-      if (command === 'pnpm install') {
+      if (command === 'pnpm install --no-lockfile') {
         throw new Error('pnpm boom');
       }
       return { stdout: '', stderr: '' };

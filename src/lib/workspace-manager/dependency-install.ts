@@ -9,6 +9,54 @@ export function hasPackageJson(dir: string): boolean {
   return existsSync(join(dir, 'package.json'));
 }
 
-export function installCommandFor(pkgManager: WorkspacePackageManager): string {
-  return pkgManager === 'bun' ? 'bun install' : `${pkgManager} install`;
+interface InstallForms {
+  /** The manager's own lock files. */
+  lockFiles: string[];
+  /** Installs without writing a lock file. It ignores one that exists, so only use it when none does. */
+  writesNone: string;
+  /** Added to the install of an existing lock file that must stay as it is. */
+  keepFlag: string;
+}
+
+const INSTALL_FORMS: Record<WorkspacePackageManager, InstallForms> = {
+  npm: {
+    lockFiles: ['package-lock.json', 'npm-shrinkwrap.json'],
+    writesNone: 'npm install --no-package-lock',
+    keepFlag: '--no-save',
+  },
+  pnpm: {
+    lockFiles: ['pnpm-lock.yaml'],
+    writesNone: 'pnpm install --no-lockfile',
+    keepFlag: '--frozen-lockfile',
+  },
+  bun: {
+    lockFiles: ['bun.lock', 'bun.lockb'],
+    // Bun turns another manager's lock file into a new bun.lock under every flag.
+    writesNone: 'bun install --no-save; code=$?; rm -f bun.lock bun.lockb; exit $code',
+    keepFlag: '--frozen-lockfile',
+  },
+};
+
+/** Overdeck installs a Yarn project with npm. This keeps the versions of yarn.lock and puts the file back. */
+const NPM_IN_YARN_PROJECT =
+  'before=$(mktemp) && cp yarn.lock "$before" || exit 1; npm install --no-save; code=$?; cat "$before" > yarn.lock; rm -f "$before"; exit $code';
+
+/**
+ * The shell command for an install that Overdeck runs in `dir`. PAN-8058: it writes no lock file
+ * that was not there before, because an untracked one counts as somebody's uncommitted work at the
+ * start gate, in `pan done` and at the merge. Call it directly before the command runs.
+ * `keepLockfile` (PAN-7003): an existing lock file may not change either.
+ */
+export function installCommandFor(
+  pkgManager: WorkspacePackageManager,
+  dir: string,
+  options: { keepLockfile?: boolean } = {},
+): string {
+  // projects.yaml can hold a manager outside the type.
+  const forms = INSTALL_FORMS[pkgManager] as InstallForms | undefined;
+  if (forms && !forms.lockFiles.some((name) => existsSync(join(dir, name)))) {
+    return pkgManager === 'npm' && existsSync(join(dir, 'yarn.lock')) ? NPM_IN_YARN_PROJECT : forms.writesNone;
+  }
+  const keep = options.keepLockfile ? ` ${forms?.keepFlag ?? '--frozen-lockfile'}` : '';
+  return `${pkgManager} install${keep}`;
 }
