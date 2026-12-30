@@ -14,8 +14,8 @@ import { PanOpenInPicker } from '../PanOpenInPicker';
 import type { WorkspaceInfo } from '../../lib/workspace-types';
 
 /** Open the issue on its tracker in a new tab (where the planner wrote its objection). */
-export function openIssueOnTracker(issueId: string) {
-  const href = trackerIssueUrl(issueId);
+export function openIssueOnTracker(issueId: string, url?: string | null) {
+  const href = trackerIssueUrl(issueId, url);
   if (href) window.open(href, '_blank', 'noopener,noreferrer');
 }
 

@@ -74,7 +74,7 @@ function Objection({ issueId, onRead }: { issueId: string; onRead: () => void })
   };
   return (
     <div data-testid="why-it-waits-objection" className="my-[10px] rounded-[var(--radius)] border p-[10px] badge-bg-warning badge-border-warning">
-      <p className="text-[12px] leading-[1.45] text-warning-foreground">
+      <p className="text-[12px] leading-[1.45] text-foreground">
         The planner thinks this work should not be done as written. It wrote why on the issue.
       </p>
       <div className={styles.buttons}>

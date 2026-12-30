@@ -296,7 +296,7 @@ export function IssueDrawerDetails({
         </section>
 
         {!issueClosed ? (
-          <WhyItWaits key={issueId} issueId={issueId} stage={pickupStageFor(derived?.state)} onReadObjection={() => openIssueOnTracker(issueId)} />
+          <WhyItWaits key={issueId} issueId={issueId} stage={pickupStageFor(derived?.state)} onReadObjection={() => openIssueOnTracker(issueId, issue?.url)} />
         ) : null}
 
         <section data-testid="drawer-details-latest">
