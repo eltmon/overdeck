@@ -21,7 +21,7 @@
  * | State             | Rule                                                            |
  * | ----------------- | --------------------------------------------------------------- |
  * | backlog           | issue open, no spec file                                          |
- * | parked            | tracker label `parked`, or listed in `.pan/parked.md`             |
+ * | parked            | a parked label (`hasParkedLabel`), or a line in `.pan/parked.md`  |
  * | planned           | spec file exists, also when it is only on the feature branch      |
  * | working           | a live pane whose `issue` token is this issue, or (tracker open, no PR) a commit ahead of main that is not planning, or a plan that says it was started |
  * | in-review         | PR open (any review state but changes-requested), or a reviewer pane live |
@@ -58,8 +58,7 @@
  * to the operator and outranks an inferred stall.
  */
 
-import { readFileSync } from 'node:fs';
-import { access, readdir, readFile } from 'node:fs/promises';
+import { access, readdir } from 'node:fs/promises';
 import { join } from 'node:path';
 
 import type {
@@ -77,7 +76,8 @@ import type {
 } from '@overdeck/contracts';
 import { isPaneStateLive, terminalHandle } from '@overdeck/contracts';
 
-import { hasEpicLabel } from '../backlog/pickup.js';
+import { parkedListOf } from '../backlog/parked-list.js';
+import { hasEpicLabel, hasParkedLabel } from '../backlog/pickup.js';
 import { readBranchWithGit, readStartFacts } from './branch-work.js';
 import { loadPushFacts, localReviewStateOf, visibleOperatorPush } from './derived-local-review.js';
 import { derivePlanFact, planEvidenceFor, readRecordedPlans, type PlanEvidence, type RecordedPlanLookup } from './derived-plan-fact.js';
@@ -158,7 +158,7 @@ export interface IssueStateFacts {
   readonly issueOpen: boolean | null;
   /** Tracker labels, lower-cased by the loader. */
   readonly labels: readonly string[];
-  /** The issue appears in `<planHome>/.pan/parked.md`. */
+  /** A line of `<planHome>/.pan/parked.md` parks the issue (`backlog/parked-list.ts`). */
   readonly parkedListed: boolean;
   /** `<planHome>/.pan/specs/*<ISSUE>*.xbrief.json` exists on main or the feature branch. */
   readonly specExists: boolean;
@@ -263,7 +263,7 @@ function deriveState(facts: IssueStateFacts): IssueState {
   const ahead = facts.onlyPlanning === undefined ? (facts.branch?.aheadOfMain ?? 0) > 0 : !facts.onlyPlanning;
   if (!mergedSlice && facts.issueOpen !== null && (ahead || facts.planStarted === true)) return 'working';
 
-  if (facts.labels.includes('parked') || facts.parkedListed) return 'parked';
+  if (hasParkedLabel(facts.labels) || facts.parkedListed) return 'parked';
   if (facts.specExists) return 'planned';
   return 'backlog';
 }
@@ -551,17 +551,6 @@ function forgeReader(projectPath: string, readRows?: typeof readRepoPullRequests
   return (issueId, path, branch) => readPrWithGh(issueId, path, branch, readRows);
 }
 
-/** `<planHome>/.pan/parked.md` is the operator's parked list. */
-export function parkedListedIn(issueId: string, projectPath: string): boolean {
-  const { panDir } = getProjectPanPaths(projectPath);
-  try {
-    const text = readFileSync(join(panDir, 'parked.md'), 'utf-8');
-    return new RegExp(`\\b${issueId.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\b`, 'i').test(text);
-  } catch {
-    return false;
-  }
-}
-
 /**
  * One backend snapshot as the dashboard read model carries it. The pane's
  * `stateSince` is remembered across refreshes — a pane that has not changed
@@ -752,7 +741,7 @@ export async function loadIssueStateFacts(
     // No tracker answer is `null` — unknown — and never a silent "open".
     issueOpen: issue ? issue.open : null,
     labels: (issue?.labels ?? []).map((label) => label.toLowerCase()),
-    parkedListed: parkedListedIn(issueId, projectPath),
+    parkedListed: parkedListOf(projectPath).has(issueId.toUpperCase()),
     ...start,
     ...(planEvidence ? { planEvidence } : {}),
     panes,
@@ -801,15 +790,9 @@ export function issueIdFromBranch(branch: string | undefined): string | null {
 
 // ─── the batch door ──────────────────────────────────────────────────────────
 
-/** PAN-6480: `parkedListedIn`'s match against text the batch read once. */
-function issueMatchesParkedText(issueId: string, parkedText: string): boolean {
-  if (!parkedText) return false;
-  return new RegExp(`\\b${issueId.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\b`, 'i').test(parkedText);
-}
-
 /**
  * Derive many issues at once. One forge listing per repo (cached), one backend
- * inventory read, one async listing of `.pan/specs/`, `parked.md` and
+ * inventory read, one read of `parked.md`, one async listing of `.pan/specs/` and
  * `workspaces/` per batch (PAN-6480), and a git read only for the issues that
  * have no PR — that row is the only one needing `aheadOfMain`.
  *
@@ -875,12 +858,11 @@ export async function loadIssueStatesForProject(
     for (const issueId of normalizedIds) if (!prByIssue.has(issueId) && isPartialListing(rows, featureBranchFor(issueId))) prUnread.add(issueId);
   }
 
-  // PAN-6480: one pane index and one async read of parked.md, .pan/specs/ and
+  // PAN-6480: one pane index and one read of parked.md, .pan/specs/ and
   // workspaces/ per batch, instead of O(N×P) scans and O(N) sync reads.
-  const { panDir } = getProjectPanPaths(projectPath);
-  const [panes, parkedText, promotedSpecIssues, workspaceDirs] = await Promise.all([
+  const parkedList = parkedListOf(projectPath);
+  const [panes, promotedSpecIssues, workspaceDirs] = await Promise.all([
     deps.panes ? Promise.resolve(deps.panes) : listPanesWithBackend(now),
-    readFile(join(panDir, 'parked.md'), 'utf-8').catch(() => ''),
     listSpecIssues(projectPath),
     readdir(join(projectPath, 'workspaces')).then((entries) => new Set(entries), () => new Set<string>()),
   ]);
@@ -965,7 +947,7 @@ export async function loadIssueStatesForProject(
       issueId,
       issueOpen: issue ? issue.open : null,
       labels: (issue?.labels ?? []).map((label) => label.toLowerCase()),
-      parkedListed: issueMatchesParkedText(issueId, parkedText),
+      parkedListed: parkedList.has(issueId.toUpperCase()),
       ...start,
       ...(planEvidence ? { planEvidence } : {}),
       panes: issuePanes,

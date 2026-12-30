@@ -15,7 +15,7 @@
  * `overdeck/derived-issue-state.ts`: each would close an import cycle.
  */
 import { detectIsEpic } from '../backlog/backlog-input.js';
-import { LEGACY_PARKED_LABELS, PARKED_LABEL } from '../backlog/pickup.js';
+import { hasParkedLabel } from '../backlog/pickup.js';
 import type { CreateReviewArtifactResult, ForgeType } from '../forge.js';
 import { branchNamesIssue } from '../issue-pr-reference.js';
 import { readRepoMergeRequests, peekRepoMergeRequests } from '../overdeck/gitlab-mr-listing.js';
@@ -247,6 +247,8 @@ export function orderIssueStateOf(issue: {
   issue: string;
   open: boolean;
   labels: readonly string[];
+  /** The project's `.pan/parked.md` parks it: `isListedAsParked` (PAN-7962). */
+  parkedListed: boolean;
   title: string;
   /** The tracker says that the issue was closed without its work (PAN-7627). */
   closedWithoutWork?: boolean;
@@ -256,7 +258,7 @@ export function orderIssueStateOf(issue: {
   return {
     issue: issue.issue,
     open: issue.open,
-    parked: labels.includes(PARKED_LABEL) || LEGACY_PARKED_LABELS.some((label) => labels.includes(label)),
+    parked: hasParkedLabel(labels) || issue.parkedListed,
     ...(detectIsEpic(issue.title, labels) ? { epic: true as const } : {}),
     ...(closedOut ? { closedOut: true as const } : {}),
     // The close-out proved the merge, so it wins over the close reason.

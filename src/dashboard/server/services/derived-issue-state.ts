@@ -53,7 +53,6 @@ export {
   loadIssueStateFacts,
   mrFromGlabRow,
   paneFromBackendSnapshot,
-  parkedListedIn,
   prFromGhRow,
   readIssueFromTracker,
   readOpenRepoPullRequests,

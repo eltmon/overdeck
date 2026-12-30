@@ -1,0 +1,407 @@
+{
+  "xBRIEFInfo": {
+    "version": "0.8",
+    "created": "2026-12-29T23:43:09Z",
+    "author": "overdeck/0.102.2",
+    "description": "Plan for PAN-7962: A parked order-book item is reported as ready to start",
+    "updated": "2026-12-29T23:43:12.506Z"
+  },
+  "plan": {
+    "id": "pan-7962",
+    "title": "A parked order-book item is reported as ready to start",
+    "status": "proposed",
+    "uid": "78fb64a0-78dd-449f-acd7-b6bc1daba0d8",
+    "author": "agent:claude-opus-5-6",
+    "sequence": 2,
+    "created": "2026-12-29T23:43:09Z",
+    "updated": "2026-12-29T23:43:12.506Z",
+    "references": [
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/7962",
+        "label": "PAN-7962",
+        "type": "issue"
+      }
+    ],
+    "tags": [
+      "flywheel",
+      "backlog",
+      "order-books"
+    ],
+    "narratives": {
+      "Problem": "Two records say that an issue is parked, the tracker label and a line in .pan/parked.md, and the parts of Overdeck read different ones. An item that the loop parked in the file stays startable.",
+      "Proposal": "Either record parks an issue, and one pair of functions answers for all readers. A line parks only the issues it starts with. The loop writes both records, and Unpark removes both.",
+      "NonGoals": "- No change to the automatic close-out, which compares the labels on GitHub\n- No change to Park for trackers other than GitHub (PAN-8053)\n- No change to what a parked item means in an order book\n- No forced write into a checkout with other changes of the file, no flag and no setting"
+    },
+    "autoDecisions": [],
+    "metadata": {
+      "sizeJustification": "One answer has four readers in four subsystems, and each reader changes by a few lines. More than half of the files are tests, docs and the skill. A part of the readers alone would keep the fault.",
+      "expectedBehaviors": [
+        {
+          "id": "one-answer",
+          "expected": "All readers agree whether an issue is parked",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "One answer to \"is this parked?\" for the pickup state, the order book, the startable reminder and the page"
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "one-parked-answer",
+            "criterion": "one-parked-answer.ac1"
+          }
+        },
+        {
+          "id": "row-goes",
+          "expected": "An open row goes away when the issue is parked",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "A row that is open when an issue gets parked goes away by itself"
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "one-parked-answer",
+            "criterion": "one-parked-answer.ac3"
+          }
+        },
+        {
+          "id": "same-docs",
+          "expected": "The docs and the skill say the same",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "and the skill say the same"
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "same-words",
+            "criterion": "same-words.ac1"
+          }
+        },
+        {
+          "id": "unparked",
+          "expected": "An issue taken out of parking is not parked any more",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "one that is taken out of parking"
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "unpark-both",
+            "criterion": "unpark-both.ac1"
+          }
+        },
+        {
+          "id": "consistent-parked-state",
+          "expected": "An order-book item parked by label, by file, or by both is treated as parked in pickup state, the order book, startable reminders, and the page.",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "One answer to \"is this parked?\" for the pickup state, the order book, the startable reminder and the page."
+          },
+          "foundBy": "critic",
+          "decision": {
+            "type": "covered",
+            "item": "one-parked-answer",
+            "criterion": "one-parked-answer.ac1"
+          }
+        },
+        {
+          "id": "tracker-without-labels",
+          "expected": "A project whose tracker cannot accept labels from Overdeck can still park an item through the file.",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "For a project whose tracker does not take labels from Overdeck, the file has to count."
+          },
+          "foundBy": "critic",
+          "decision": {
+            "type": "covered",
+            "item": "one-parked-answer",
+            "criterion": "one-parked-answer.ac1"
+          }
+        },
+        {
+          "id": "open-row-clears",
+          "expected": "An already open needs-you row disappears automatically when its issue is parked.",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "A row that is open when an issue gets parked goes away by itself."
+          },
+          "foundBy": "critic",
+          "decision": {
+            "type": "covered",
+            "item": "one-parked-answer",
+            "criterion": "one-parked-answer.ac3"
+          }
+        },
+        {
+          "id": "parking-docs-agree",
+          "expected": "The Flywheel and backlog documentation and the skill describe the same parking rule.",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "Documentation: `docs/FLYWHEEL.md`, `docs/BACKLOG-SEQUENCING.md` and the skill say the same."
+          },
+          "foundBy": "critic",
+          "decision": {
+            "type": "covered",
+            "item": "same-words",
+            "criterion": "same-words.ac2"
+          }
+        }
+      ],
+      "canonicalFilename": "2026-12-29-PAN-7962-a-parked-order-book-item-is-reported-as-ready-to-start.xbrief.json",
+      "promotionIntent": "manual"
+    },
+    "items": [
+      {
+        "id": "one-parked-answer",
+        "title": "The label and the file give one answer everywhere",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-29T23:43:09Z",
+        "metadata": {
+          "difficulty": "complex",
+          "kind": "backend",
+          "issueLabel": "pan-7962",
+          "files_scope": [
+            "src/lib/backlog/pickup.ts",
+            "src/lib/backlog/parked-list.ts",
+            "src/lib/backlog/lookups.ts",
+            "src/lib/orders/merge-landing.ts",
+            "src/lib/orders/resolver.ts",
+            "src/lib/orders/prerequisite-check.ts",
+            "src/lib/cloister/autonomous-work-dispatch.ts",
+            "src/lib/cloister/autonomous-plan-dispatch.ts",
+            "src/lib/overdeck/derived-issue-state.ts",
+            "src/dashboard/server/services/derived-issue-state.ts",
+            "src/dashboard/frontend/src/components/issue-view/useIssueView.ts",
+            "src/lib/backlog/__tests__/parked-list.test.ts",
+            "tests/unit/lib/orders/merge-landing.test.ts",
+            "tests/unit/lib/overdeck/derived-issue-state-batch.test.ts",
+            "tests/unit/lib/cloister/flywheel-startable-watch.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/lib/backlog/__tests__/parked-list.test.ts tests/unit/lib/orders/merge-landing.test.ts tests/unit/lib/overdeck/derived-issue-state-batch.test.ts tests/unit/lib/cloister/flywheel-startable-watch.test.ts src/lib/backlog/__tests__/lookups-pickup-facts.test.ts"
+          ],
+          "expected_outputs": [
+            "the five test files pass"
+          ],
+          "readiness": "sequential",
+          "traces": [
+            "FR-1",
+            "FR-2",
+            "FR-4",
+            "NFR-1"
+          ],
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "foundationFor": []
+        },
+        "narrative": {
+          "Action": "Follow WI-1 of .pan/drafts/pan-7962.md: hasParkedLabel, the reader of parked.md, and its use in the pickup gate, the order books, the automatic starts and the derived state."
+        },
+        "items": [
+          {
+            "id": "one-parked-answer.ac1",
+            "title": "Given an issue that is parked by the label, by the file, by both or by neither, when the pickup gate, the order books, the automatic starts and the derived state read it, then the test observes the same answer from each of them",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "one-parked-answer.ac2",
+            "title": "Given a list item for PAN-7675 whose reason says \"after PAN-7875 and PAN-7876\", when parked.md is read, then the test observes PAN-7675 as the only parked issue",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "one-parked-answer.ac3",
+            "title": "Given an order-book item that gets a line in parked.md, when the startable list is computed, then it does not contain the item, and the test observes that its open \"ready to start\" row is replaced",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "one-parked-answer.ac4",
+            "title": "Given a changed parked.md, when the next read runs, then it returns the new list; given no file, then it returns an empty list",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "unpark-both",
+        "title": "Unpark removes the label and the line, and says when it cannot",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-29T23:43:09Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "backend",
+          "issueLabel": "pan-7962",
+          "files_scope": [
+            "src/lib/backlog/parked-list-remove.ts",
+            "src/lib/backlog/label-ops.ts",
+            "src/lib/backlog/__tests__/label-ops.test.ts",
+            "src/dashboard/server/routes/backlog.ts",
+            "src/dashboard/frontend/src/components/backlog/pickupLabelAnswer.ts",
+            "src/dashboard/frontend/src/components/backlog/usePickupState.ts",
+            "src/dashboard/frontend/src/components/backlog/list/BacklogPickupMenuItems.tsx",
+            "src/lib/backlog/__tests__/parked-list-remove.test.ts",
+            "tests/unit/dashboard/routes/backlog-labels.test.ts",
+            "src/dashboard/frontend/src/components/backlog/list/__tests__/BacklogPickupMenuItems.test.tsx",
+            "src/dashboard/frontend/src/components/backlog/__tests__/PickupGateControls.test.tsx"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/lib/backlog/__tests__/parked-list-remove.test.ts src/lib/backlog/__tests__/label-ops.test.ts tests/unit/dashboard/routes/backlog-labels.test.ts",
+            "cd src/dashboard/frontend && npx vitest run src/components/backlog/list/__tests__/BacklogPickupMenuItems.test.tsx src/components/backlog/__tests__/PickupGateControls.test.tsx"
+          ],
+          "expected_outputs": [
+            "the three test files pass",
+            "the two page test files pass"
+          ],
+          "readiness": "sequential",
+          "traces": [
+            "FR-3"
+          ],
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "foundationFor": []
+        },
+        "narrative": {
+          "Action": "Follow WI-2 of .pan/drafts/pan-7962.md: removeParkedListing with the commit rule of the project, the labels route, and the two callers in the page."
+        },
+        "items": [
+          {
+            "id": "unpark-both.ac1",
+            "title": "Given a listed issue with the label, when POST /api/backlog/sequence/labels gets parked false, then the test observes that its line is gone, the other lines are unchanged, the change is committed, and the label is removed; given an issue of another tracker that only the file parks, then its line goes as well",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "unpark-both.ac2",
+            "title": "Given a parked.md with uncommitted changes, one that changed between the check and the write, or a label command that fails, when Unpark runs, then the route returns 409 with the reason, and the test observes that nothing is written over the text in the file",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "unpark-both.ac3",
+            "title": "Given an issue with the label needs-design or needs-discussion, when Unpark runs, then the route returns 409 with the name of that label, and the test observes no write",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "unpark-both.ac4",
+            "title": "Given commit_project_artifacts false, when Unpark runs, then the file changes without a commit, and the answer contains a note that says so",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "unpark-both.ac5",
+            "title": "Given a refusal or a note, when the menu or the Park switch gets it, then the page displays its text, and after a refusal the switch shows Parked again",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "same-words",
+        "title": "The skill, the role and the docs state the same rule",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-29T23:43:09Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "docs",
+          "issueLabel": "pan-7962",
+          "files_scope": [
+            "sync-sources/skills/pan-flywheel/SKILL.md",
+            "roles/flywheel.md",
+            "docs/FLYWHEEL.md",
+            "docs/BACKLOG-SEQUENCING.md",
+            "docs/DASHBOARD-ARCHITECTURE.md",
+            "configuration/order-books.mdx",
+            "features/flywheel.mdx",
+            "changelog.d/pan-7962.md",
+            "tests/unit/skills/pan-flywheel-skill.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run tests/unit/skills/pan-flywheel-skill.test.ts tests/unit/prompts/prompt-invariants.test.ts",
+            "npm run lint:docs"
+          ],
+          "expected_outputs": [
+            "both test files pass",
+            "lint:docs passes"
+          ],
+          "readiness": "sequential",
+          "traces": [
+            "FR-5"
+          ],
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "foundationFor": []
+        },
+        "narrative": {
+          "Action": "Follow WI-3 of .pan/drafts/pan-7962.md: the loop writes the label and the reason, and the docs name both records and what they do in an order book."
+        },
+        "items": [
+          {
+            "id": "same-words.ac1",
+            "title": "The Phase 5 text of sync-sources/skills/pan-flywheel/SKILL.md contains the label command and an example line, and the skill test asserts that parkedIssuesIn reads the issue from that line",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "same-words.ac2",
+            "title": "configuration/order-books.mdx contains that an item parked by either record counts as finished and lets the issues start that wait for it; features/flywheel.mdx, docs/FLYWHEEL.md, docs/BACKLOG-SEQUENCING.md and the skill contain that either record parks an issue",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      }
+    ],
+    "edges": [
+      {
+        "from": "one-parked-answer",
+        "to": "unpark-both",
+        "type": "blocks"
+      },
+      {
+        "from": "one-parked-answer",
+        "to": "same-words",
+        "type": "blocks"
+      }
+    ]
+  }
+}

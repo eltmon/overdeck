@@ -7,6 +7,7 @@ import { peekPullRequestIssueIds } from '../overdeck/pr-listing.js';
 import { getProjectPanPaths } from '../pan-dir/paths.js';
 import { AGENTS_DIR } from '../paths.js';
 import { parseXBriefFilename } from '../xbrief/lifecycle.js';
+import { parkedListOf } from './parked-list.js';
 import type { ClassifyLookups } from './pickup.js';
 import { RALLY_ID } from '../issue-id-pattern.js';
 
@@ -191,10 +192,12 @@ export async function buildClassifyLookups(
     })(),
   ]);
   const hasWorkspace = (id: string) => workspaceDirs.has(`feature-${id.toLowerCase()}`);
+  const parkedList = parkedListOf(projectRoot);
   const isClosed = (id: string) => issueStates.get(id.toUpperCase())?.open === false;
 
   return {
     labels: opts?.labels ?? ((id) => labelsByIssue.get(id.toUpperCase()) ?? []),
+    isParkedListed: (id) => parkedList.has(id.toUpperCase()),
     isPlanned: (id) => {
       const u = id.toUpperCase();
       return specIssues.has(u) || workspacePlanned.has(u);
