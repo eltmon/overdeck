@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-2649",
   "created": "2026-12-30T17:07:24.979Z",
-  "updated": "2026-12-30T17:44:25.791Z",
+  "updated": "2026-12-30T17:54:46.578Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -115,9 +115,26 @@
       "doneAt": "2026-12-30T17:44:24.820Z"
     },
     "missing-harness": {
-      "status": "in_progress",
+      "status": "completed",
       "claimedBy": "agent-pan-2649",
-      "claimedAt": "2026-12-30T17:44:25.791Z"
+      "claimedAt": "2026-12-30T17:44:25.791Z",
+      "doneAt": "2026-12-30T17:54:46.578Z"
+    },
+    "missing-harness.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-30T17:54:46.578Z"
+    },
+    "missing-harness.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-30T17:54:46.578Z"
+    },
+    "missing-harness.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-30T17:54:46.578Z"
+    },
+    "missing-harness.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-30T17:54:46.578Z"
     }
   }
 }
