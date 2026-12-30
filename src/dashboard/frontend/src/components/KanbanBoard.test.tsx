@@ -923,16 +923,20 @@ describe('IssueCard', () => {
   });
 
   it.each([
-    ['an epic', ['epic'], false], ['any other issue', [], true],
-  ] as const)('offers a start of a planned issue on its card, but none of an epic (PAN-8078): %s', (_name, labels, starts) => {
+    ['an epic', ['epic'], []], ['any other issue', [], ['▶ Start · TEST-123', 'Start work']],
+  ] as const)('of a planned issue offers a start, and of an epic none (PAN-8078): %s', (_name, labels, starts) => {
+    vi.stubGlobal('fetch', vi.fn(async () => Response.json({})));
     useDashboardStore.setState({
       derivedIssueStateByIssueId: { 'TEST-123': { issueId: 'TEST-123', state: 'planned' } }, backendPanesById: {},
     } as Parameters<typeof useDashboardStore.setState>[0]);
-    renderIssueCard({ issue: createMockIssue({ status: 'Todo', state: 'todo', labels: [...labels], hasPlan: true, hasTasks: true }) });
-    const actions = inlineBoardActionIds();
-    const buttons = within(screen.getByTestId('issue-card-TEST-123')).queryAllByRole('button').filter((button) => /start|plan/i.test(button.textContent ?? ''));
-    expect(buttons.length > 0).toBe(starts);
-    expect(actions.includes('issue-action-startAgent')).toBe(starts);
+    const { unmount } = renderIssueCard({ issue: createMockIssue({ status: 'Todo', state: 'todo', labels: [...labels], hasPlan: true, hasTasks: true }) });
+    fireEvent.pointerEnter(screen.getByTestId('issue-card-TEST-123'));
+    const buttons = within(screen.getByTestId('issue-card-TEST-123')).getAllByRole<HTMLButtonElement>('button', { name: /start|plan/i });
+    expect(buttons.filter((button) => !button.disabled).map((button) => button.textContent)).toEqual(starts);
+    // The gray button of an epic says why.
+    if (starts.length === 0) expect(buttons.map((button) => button.title)).toEqual(['An epic is never started. Its child issues are built instead.']);
+    unmount();
+    vi.unstubAllGlobals();
   });
 
   it('does not render Board card launch controls after planning completes', () => {
