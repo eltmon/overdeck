@@ -1,5 +1,5 @@
 import type { ReactElement } from 'react';
-import { fireEvent, screen, waitFor, within } from '@testing-library/react';
+import { act, cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { FlywheelInFlightRow, FlywheelLastTick } from '@overdeck/contracts';
 
@@ -99,6 +99,47 @@ describe('FlywheelNeedsYouCards (PAN-5283 FR-8)', () => {
     expect(fireEvent.click(screen.getByTestId('flywheel-needs-you-link'))).toBe(true);
     expect(openIssue).not.toHaveBeenCalled();
     expect(onNeedsYouClick).not.toHaveBeenCalled();
+  });
+
+  it('shows the hover card on an own issue, in the words and as the target, and none on a pull request (PAN-8072)', () => {
+    vi.useFakeTimers();
+    vi.spyOn(window, 'matchMedia').mockReturnValue({ matches: true } as MediaQueryList);
+    const requests: string[] = [];
+    stubFetch((url) => { requests.push(url); return undefined; });
+    useDashboardStore.setState({ issuesRaw: [{ id: '1', identifier: 'PAN-8020', title: 'Do it', labels: [] }], derivedIssueStateByIssueId: {} } as unknown as Parameters<typeof useDashboardStore.setState>[0]);
+    renderWithDrawer(
+      <DialogProvider>
+        <FlywheelNeedsYouCards
+          tick={tick([
+            { text: `Approve the plan <${OWN_ISSUE_URL}>`, firstRaisedTick: 35, firstRaisedAt: raisedAt },
+            { text: 'Look at the PR <https://github.com/eltmon/overdeck/pull/1>', firstRaisedTick: 35, firstRaisedAt: raisedAt },
+            { text: 'Merge PAN-8020', firstRaisedTick: 35, firstRaisedAt: raisedAt },
+          ])}
+          inFlight={[]}
+          nowMs={NOW}
+        />
+      </DialogProvider>,
+    );
+    const [target, pullRequest] = screen.getAllByTestId('flywheel-needs-you-link');
+    const segment = screen.getByTestId('flywheel-needs-you-issue');
+    expect(segment).toHaveAttribute('href', '/issues/PAN-8020');
+    // The cards read what the main layout holds; the open hover card reads its own state.
+    expect(requests.filter((url) => /registered-projects|issue-homes/.test(url))).toEqual([]);
+    const before = requests.length;
+    const cardOn = (element: HTMLElement) => {
+      fireEvent.mouseEnter(element);
+      act(() => { vi.advanceTimersByTime(400); });
+      const shown = document.querySelector('[data-component="issue-peek"]') !== null;
+      fireEvent.keyDown(window, { key: 'Escape' });
+      return shown;
+    };
+    expect(cardOn(pullRequest!)).toBe(false);
+    expect(requests).toHaveLength(before);
+    expect(cardOn(target!)).toBe(true);
+    expect(cardOn(segment)).toBe(true);
+    cleanup();
+    vi.useRealTimers();
+    vi.restoreAllMocks();
   });
 
   it('card shows why and since', () => {
