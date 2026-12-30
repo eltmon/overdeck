@@ -113,6 +113,26 @@ describe('scheduled-messages routes (PAN-4641 WI-5)', () => {
     expect(decode(response)).toMatchObject({ code: 'limit-detection-unsupported' });
   });
 
+  it('POST with forStart keeps the message behind the others, or answers already-started (PAN-8169)', async () => {
+    const { createKeptConversation, beginStartAttempt, claimKeptMessages, finishStart } = await import('../../../../lib/overdeck/kept-start.js');
+    // Codex: a kept message needs no usage-limit support.
+    createKeptConversation({ name: 'conv-wait', tmuxSession: 'conv-conv-wait', cwd: testHome, harness: 'codex' }, 'one');
+    const path = '/api/conversations/conv-wait/scheduled-messages';
+    const added = await request('POST', path, { message: 'two', forStart: true });
+    expect(added.status).toBe(201);
+    expect(decode(added)).toMatchObject({ message: { text: 'two', status: 'pending', resetSource: 'start' } });
+    expect(decode(await request('GET', path))).toMatchObject({ messages: [{ text: 'one' }, { text: 'two' }] });
+    expect((await request('POST', path, { message: ' ', forStart: true })).status).toBe(422);
+    expect((await request('POST', '/api/conversations/missing/scheduled-messages', { message: 'x', forStart: true })).status).toBe(404);
+
+    const token = beginStartAttempt('conv-wait')!;
+    claimKeptMessages('conv-wait', token);
+    finishStart('conv-wait', token);
+    const late = await request('POST', path, { message: 'three', forStart: true });
+    expect(late.status).toBe(409);
+    expect(decode(late)).toMatchObject({ code: 'already-started' });
+  });
+
   it('PATCH edits a pending row and returns 409 once it is sent', async () => {
     await seedConversation('conv-d');
     const created = decode(await request('POST', '/api/conversations/conv-d/scheduled-messages', { message: 'one' })) as { message: { id: number } };

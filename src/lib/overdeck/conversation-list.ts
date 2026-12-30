@@ -240,7 +240,7 @@ const SPAWN_WINDOW_MS = 10 * 60_000;
  */
 async function startedSinceBuild(rows: readonly EnrichedListRow[], nowMs = Date.now()): Promise<Set<string>> {
   const starting = rows.filter((row) => {
-    if (row.sessionAlive || row.status !== 'active' || row.endedAt !== null || row.forkStatus || row.spawnError) return false;
+    if (row.sessionAlive || row.status !== 'active' || row.endedAt !== null || row.forkStatus || row.spawnError || row.awaitingStart) return false;
     const createdMs = Date.parse(String(row.createdAt));
     return Number.isFinite(createdMs) && nowMs - createdMs < SPAWN_WINDOW_MS;
   });

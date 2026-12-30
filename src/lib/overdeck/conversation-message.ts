@@ -25,6 +25,7 @@ import { isOperatorSender, senderRefusalOf } from '../terminal-backends/prompt-g
 import type { PromptSender } from '../terminal-backends/types.js';
 import { conversationPendingPermission, type PendingPermission } from './conversation-permission.js';
 import { conversationWriteRefusal } from './conversation-release.js';
+import { keepMessageForStart } from './kept-start.js';
 import { shutdownDrainingRefusal } from '../shutdown/refusal.js';
 import {
   ComposerCommandConfirmationError,
@@ -462,6 +463,49 @@ export async function handleConversationMessage(
   return response;
 }
 
+/**
+ * PAN-8169 D-10: a conversation that waits for its first start keeps the operator's text; everyone
+ * else is asked to send again later. Null: it started meanwhile, so the message is delivered as usual.
+ */
+function keepForStart(
+  conv: Conversation,
+  message: string,
+  origin: MessageOrigin,
+  gate: ConversationDeliveryGate,
+): ReturnType<typeof jsonResponse> | null {
+  if (origin !== 'typed') {
+    return jsonResponse({
+      error: 'This conversation has not started yet. Send the message again after it starts.',
+      code: 'awaiting-start',
+      deliveryUnknown: false,
+      retryable: true,
+    }, { status: 409 });
+  }
+  if (!gate.commit()) return cancelledBeforeDeliveryResponse();
+  const kept = keepMessageForStart(conv.name, message);
+  switch (kept.status) {
+    case 'kept':
+      return jsonResponse({ ok: true, kept: true, message: kept.message }, { status: 202 });
+    case 'invalid':
+      return jsonResponse({ error: kept.error, code: kept.code }, { status: 422 });
+    case 'queue-full':
+      return jsonResponse({ error: 'Too many queued messages (max 20)', code: 'queue-full' }, { status: 409 });
+    case 'not-waiting':
+      return null;
+  }
+}
+
+/** Names a conversation that has only its default title after `message`. */
+function titleFromMessage(conv: Conversation, message: string, deps: ConversationMessageDependencies): void {
+  if (conv.titleSource !== 'default') return;
+  const derivedTitle = derivePromptTitle(message);
+  if (derivedTitle) updateConversationTitle(conv.name, derivedTitle, 'auto');
+  void deps.generateAiTitle(conv.name, message).catch((err: unknown) => {
+    const msg = err instanceof Error ? err.message : String(err);
+    console.error(`[TITLE-GEN-FAILED] AI title generation FAILED for "${conv.name}" — NO RETRY, NO FALLBACK:`, msg);
+  });
+}
+
 async function deliverConversationMessage(
   name: string,
   body: Record<string, unknown>,
@@ -525,6 +569,16 @@ async function deliverConversationMessage(
       token: error.token,
       expected: error.expected,
     }, { status });
+  }
+
+  // PAN-7204: a missing sender is Overdeck itself, never the operator.
+  const origin: MessageOrigin = deps.origin ?? (deps.sender ? originOfSender(deps.sender) : 'system');
+  if (conv.awaitingStart) {
+    const kept = keepForStart(conv, message, origin, gate);
+    if (kept) {
+      if (kept.status < 300) titleFromMessage(conv, message, deps);
+      return kept;
+    }
   }
 
   const interceptManualCompact = deps.shouldInterceptManualCompact ?? shouldInterceptManualCompact;
@@ -638,8 +692,6 @@ async function deliverConversationMessage(
 
   let switchedFromSubagent: string | undefined;
   let steerDegraded: string | undefined;
-  // PAN-7204: a missing sender is Overdeck itself, never the operator.
-  const origin: MessageOrigin = deps.origin ?? (deps.sender ? originOfSender(deps.sender) : 'system');
   if (isPiControlChannelHarness(harness)) {
     if (!gate.commit()) return cancelledBeforeDeliveryResponse();
     await withMessageOrigin(conv.tmuxSession, deliveredMessage, { origin, senderId: deps.sender?.id ?? null }, () =>
@@ -778,16 +830,7 @@ async function deliverConversationMessage(
     }
   }
 
-  if (conv.titleSource === 'default') {
-    const derivedTitle = derivePromptTitle(message);
-    if (derivedTitle) {
-      updateConversationTitle(name, derivedTitle, 'auto');
-    }
-    void deps.generateAiTitle(name, message).catch((err: unknown) => {
-      const msg = err instanceof Error ? err.message : String(err);
-      console.error(`[TITLE-GEN-FAILED] AI title generation FAILED for "${name}" — NO RETRY, NO FALLBACK:`, msg);
-    });
-  }
+  titleFromMessage(conv, message, deps);
 
   return jsonResponse({
     ok: true,

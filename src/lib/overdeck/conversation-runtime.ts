@@ -46,6 +46,7 @@ import { codexLaunchPermissions } from '../agent-isolation/codex.js';
 import { isAgentIsolationActive } from '../agent-isolation/config.js';
 import { cwdRefusal } from './cwd-containment.js';
 import { conversationWriteRefusal } from './conversation-release.js';
+import { retryStart, wakeKeptStart } from './kept-start.js';
 import { shutdownDrainingRefusal } from '../shutdown/refusal.js'; import { startFailureMessage } from '../deploy/deployment-coherence.js';
 import { closeConversationPane, conversationHarnessAlive, conversationSessionAlive, waitForConversationSession } from './conversation-liveness.js';
 import { isSupersededConversation, resolveClearChainHead } from './conversation-clear-chain.js';
@@ -69,6 +70,7 @@ import { getHarnessBehavior } from '../runtimes/behavior.js';
 import { piFifoPaths } from '../runtimes/pi-fifo.js';
 import { generateLauncherScript } from '../launcher-generator.js';
 import { waitForClaudeReady } from './claude-readiness.js';
+import { piFamilyNotReadyMessage, waitForPiTuiReady } from './conversation-pi-readiness.js';
 import { claudeSystemPromptFiles, getAcpLauncherFields, waitForCodexAppServerReady, waitForHostReady, waitForPromptReady } from '../agents/runtime-command.js';
 import { reapPrimeAgentDaemon } from '../prime-agent/daemon.js';
 import { getPrimeAgentLauncherFields } from '../prime-agent/launcher-fields.js';
@@ -223,13 +225,14 @@ const PI_CONVERSATION_SOURCE_CONTRACT = [
   "A message marked source:'extension' was injected by the Overdeck orchestrator or another agent, not typed by the human operator.",
   'Treat it as coordination guidance; do not attribute it to the human operator.',
 ].join(' ');
-export async function resolveAllowedHarness(requested: unknown, model?: string | null): Promise<RuntimeName> {
+/** `deferReadiness`: see `ResolveHarnessInput`. */
+export async function resolveAllowedHarness(requested: unknown, model?: string | null, options: { deferReadiness?: boolean } = {}): Promise<RuntimeName> {
   if (!model) return 'claude-code';
   const explicit: RuntimeName | undefined =
     requested === 'pi' || requested === 'ohmypi' || requested === 'claude-code' || requested === 'codex' || requested === 'acp' || requested === 'kimi-code' || requested === 'opencode' || requested === 'muse' || requested === 'prime-agent' || requested === 'grok' || requested === 'antigravity'
       ? requested
       : undefined;
-  return resolveHarness({ model, explicit });
+  return resolveHarness({ model, explicit, ...options });
 }
 export async function isInsideGitWorkTree(dir: string): Promise<boolean> {
   try {
@@ -239,64 +242,7 @@ export async function isInsideGitWorkTree(dir: string): Promise<boolean> {
     return false;
   }
 }
-/**
- * The conversation pane's screen on the host's backend (PAN-3921): tmux
- * `capture-pane`, or Herdr `pane.read`. `''` when it cannot be read yet — a
- * readiness waiter keeps polling until its own deadline.
- */
-async function readConversationPane(tmuxSession: string, lines: number): Promise<string> {
-  const { readAgentPaneText } = await import('../terminal-backends/agent-pane-io.js');
-  return readAgentPaneText(tmuxSession, lines, undefined, 'visible').catch(() => '');
-}
-function isPiTuiInputReady(snapshot: string): boolean {
-  return /^\s*[❯›>]\s/m.test(snapshot)
-    || /(?:^|\s)0(?:\.\d+)?%\s+context\s+used\b/i.test(snapshot)
-    // pi 0.85 (PAN-5212): the editor box has no prompt glyph; the footer
-    // under it reads `0.0%/131k (auto)` once the TUI accepts input.
-    || /(?:^|\s)\d+(?:\.\d+)?%\/\d+(?:\.\d+)?[kKmM]?\b/.test(snapshot);
-}
-/**
- * Wait until a pi-family (pi or omp) conversation accepts input.
- *
- * For pi the deterministic signal is the Overdeck extension's `ready.json`,
- * written at `session_start` (PAN-5223; `readyFileMeansInteractive` in the
- * pi-family profile). spawnConversationSession deletes any previous one
- * before the launch, so only this launch's file counts. The TUI text match is
- * kept as an either-or fallback, and is the only signal for omp. On Herdr it currently sees
- * no text: Overdeck's `pane.read` reader returns '' (it reads `result.text`,
- * herdr 0.9.1 answers `{ read: { text } }`), tracked separately.
- */
-export async function waitForPiTuiReady(tmuxSession: string, timeoutMs = 60_000, harness?: RuntimeName): Promise<boolean> {
-  const deadline = Date.now() + timeoutMs;
-  const readyPath = harness && getPiFamilyProfile(harness).readyFileMeansInteractive ? piFifoPaths(tmuxSession).readyPath : null;
-  let stableV17FooterPolls = 0;
-  while (Date.now() < deadline) {
-    if (readyPath && await fileExists(readyPath)) {
-      console.log(`[conversations] Pi-family extension ready.json present for ${tmuxSession}`);
-      return true;
-    }
-    const snapshot = await readConversationPane(tmuxSession, 40);
-    const mcpConnecting = /Connecting to MCP servers/i.test(snapshot) && !/MCP finished/i.test(snapshot);
-    // omp v17 paints its footer before MCP startup and redraws again afterward.
-    stableV17FooterPolls = /⬢[^\n]*[◕◉]/.test(snapshot) && !mcpConnecting ? stableV17FooterPolls + 1 : 0;
-    if (isPiTuiInputReady(snapshot) || stableV17FooterPolls >= 21) {
-      console.log(`[conversations] Pi TUI ready for ${tmuxSession}`);
-      return true;
-    }
-    await new Promise<void>((r) => setTimeout(r, 250));
-  }
-  console.warn(`[conversations] Timed out waiting for Pi TUI to render in ${tmuxSession}`);
-  return false;
-}
-/** The readiness failure for a pi-family conversation, naming the real harness (PAN-5223). */
-export function piFamilyNotReadyMessage(tmuxSession: string, harness: RuntimeName): string {
-  return `${getHarnessBehavior(harness).displayName} (${harness}) did not become interactive in ${tmuxSession} within the startup window: `
-    + 'the Overdeck extension wrote no ready.json and the TUI never showed its input prompt. '
-    + 'Check the pane for a startup error, and that the extension bundle exists (pan doctor).';
-}
-async function fileExists(path: string): Promise<boolean> {
-  return stat(path).then(() => true, () => false);
-}
+export { piFamilyNotReadyMessage, waitForPiTuiReady };
 export function shouldReportUnresolvedLiveSession(
   conv: Pick<Conversation, 'status' | 'harness'> | null | undefined,
 ): boolean {
@@ -406,6 +352,7 @@ export async function handleConversationSwitchModel(
   const conv = getConversationByName(name);
   if (!conv) return jsonResponse({ error: 'Conversation not found' }, { status: 404 });
   const refusal = conversationWriteRefusal(conv); if (refusal) return refusal;
+  if (conv.awaitingStart) return jsonResponse({ error: 'This conversation has not started yet. Change the model after it starts.', code: 'awaiting-start' }, { status: 409 }); // PAN-8169
   const chosen = chosenModelId(typeof body['model'] === 'string' ? body['model'].trim() : undefined, conv.model);
   const model = chosen && launchModelId(chosen); // PAN-8044: what runs; `chosen` is what the row stores
   const currentHarness: RuntimeName = conv.harness ?? 'claude-code';
@@ -617,9 +564,9 @@ export async function spawnConversationSession(
   model = model && launchModelId(model); // PAN-8044: every conversation launch
   const bareContext = launch.bareContext === true;
   const behavior = getHarnessBehavior(harness);
-  if (behavior.launchCommandKind === 'claude-code') await ensureAutoApproveHookReady(); // PAN-5151
   const launchEffort = resolveConversationEffort({ effort, model, harness, issueId });
-  const harnessLaunch = await prepareHarnessLaunch(harness, { model });
+  const harnessLaunch = await prepareHarnessLaunch(harness, { model }); // PAN-8169: before the hook, so a missing agent is what the person reads about
+  if (behavior.launchCommandKind === 'claude-code') await ensureAutoApproveHookReady(); // PAN-5151
   const stateDir = conversationStateDir(tmuxSession);
   await mkdir(stateDir, { recursive: true });
   if (launch.role) await writeConversationPaneRole(tmuxSession, launch.role);
@@ -1160,6 +1107,11 @@ export async function handleConversationResume(
       const head = resolveClearChainHead(conv);
       if (!head) return jsonResponse({ error: 'Conversation was cleared and its continuation is unavailable', code: 'conversation-cleared' }, { status: 409 });
       conv = head; name = head.name;
+    }
+    if (conv.awaitingStart) { // PAN-8169 D-8: its driver launches it, so no second session starts beside the attempt
+      if (deps.resumeCause !== 'system') retryStart(name); // after a final failure only a person starts a new try
+      wakeKeptStart(name);
+      return jsonResponse({ ...(getConversationByName(name) ?? conv), reattached: false, sessionAlive: false });
     }
     const chosen = chosenModelId(typeof body['model'] === 'string' ? body['model'].trim() : undefined, conv.model);
     const model = chosen && launchModelId(chosen); // PAN-8044: what runs, before the Gemini rule; `chosen` stays stored

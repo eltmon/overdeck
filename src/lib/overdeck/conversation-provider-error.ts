@@ -31,6 +31,17 @@ export interface ConversationUsageLimit {
   variant?: 'workspace-cap' | 'credits-depleted' | null;
 }
 
+/** Whether a conversation waits on a usage limit now; see `readConversationUsageLimit`. */
+export interface ConversationLimitState {
+  /** False once `resetsAt` has passed; true while it is in the future or unknown. */
+  limited: boolean;
+  resetsAt: string | null;
+  window: string | null;
+  source: ConversationUsageLimit['source'];
+  /** The error record's timestamp. */
+  errorAt: string;
+}
+
 export interface ConversationProviderError {
   message: string;
   at: string;
