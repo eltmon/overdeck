@@ -963,6 +963,7 @@ setting for it:
 | --- | --- |
 | Overdeck merges by itself (GitHub, not polyrepo, not held for UAT, `OVERDECK_DISABLE_AUTO_MERGE` unset) and no tracker owns the ticket status (`status_owner: tracker`, PAN-7108) | Everything below |
 | Any other project with a GitHub repository | One activity entry with the merges since the last green commit, from the dashboard's own CI record and the local git log. No GitHub read, no write, no hold, no message |
+| A project where the `gh` user cannot push to any repository (PAN-8099), also where Overdeck merges by itself | The patrol treats it as the row above, with or without a star, and clears the entries that it wrote there before. The hold stays: a merge that the GitHub App makes still waits for a green `main` |
 
 In a project of the first kind that names another tracker than GitHub, no
 flaky-test issue is opened; the activity feed names the test instead.

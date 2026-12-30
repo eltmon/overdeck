@@ -8,8 +8,23 @@ vi.mock('../../../../lib/ci/project-ci-github.js', async (original) => {
   const real = await original<typeof import('../../../../lib/ci/project-ci-github.js')>();
   return { ...real, projectCiGhApi: (path: string) => (github.answer ?? real.projectCiGhApi)(path) };
 });
-vi.mock('../../../../lib/overdeck/project-personal.js', () => ({ listProjectPersonal: () => personal.rows }));
-const personal = vi.hoisted(() => ({ rows: [] as Array<{ key: string; lastUsedAtMs: number }> }));
+vi.mock('../../../../lib/overdeck/project-personal.js', () => ({
+  listProjectPersonal: () => {
+    if (personal.isUnreadable) throw new Error('database is locked');
+    return personal.rows;
+  },
+  onProjectsStarred: (listener: (keys: readonly string[]) => void) => {
+    personal.listeners.add(listener);
+    return () => { personal.listeners.delete(listener); };
+  },
+}));
+const personal = vi.hoisted(() => ({
+  rows: [] as Array<{ key: string; lastUsedAtMs: number; starredAtMs?: number | null }>,
+  isUnreadable: false,
+  listeners: new Set<(keys: readonly string[]) => void>(),
+}));
+const ofOthers = vi.hoisted(() => new Set<string>());
+vi.mock('../project-repositories.js', async (original) => ({ ...await original<object>(), isProjectOfOthers: (key: string) => ofOthers.has(key) }));
 vi.mock('../../../../lib/projects.js', async (original) => ({ ...await original<object>(), listProjectsSync: () => registered }));
 const registered = ['a', 'b', 'c', 'd'].map((key) => ({ key, config: { name: key, path: `/${key}`, github_repo: `o/${key}` } }));
 
@@ -101,6 +116,8 @@ describe('project CI refill startup', () => {
     beforeEach(() => {
       _resetOpenProjectsForTests();
       for (const mock of [refill.fillSoon, refill.stop, start]) mock.mockClear();
+      // The refills of earlier tests were not stopped.
+      personal.listeners.clear();
     });
     afterEach(() => { setDetailsPlan(null); });
 
@@ -200,6 +217,7 @@ describe('project CI refill startup', () => {
         for (const { config } of registered) mainRunsChanged(config.github_repo!, 'main');
         registered.splice(0, registered.length, ...before);
         personal.rows = [];
+        ofOthers.clear();
         github.answer = null;
         vi.useRealTimers();
       });
@@ -246,6 +264,17 @@ describe('project CI refill startup', () => {
         expect([budget.report().automatic, refused()]).toEqual([17, 0]);
         await vi.advanceTimersByTimeAsync(3 * 60_000);
         expect(stored).toEqual(['b', 'd']);
+      });
+
+      it('a last known red of a project of others brings no question in the start (PAN-8099)', async () => {
+        records = { a: known('success'), b: known('failure'), d: known('success') };
+        registered.splice(0, registered.length, ...before.filter(({ key }) => key !== 'c'));
+        ofOthers.add('b');
+        await startWith({ open: 'd' });
+        await vi.advanceTimersByTimeAsync(3 * 60_000);
+        expect(sent.filter((what) => what !== 'd')).toEqual([]);
+        expect(stored).toEqual(['d']);
+        expect(records.b).toMatchObject({ lastKnown: true });
       });
 
       describe('when the pulse names main only after the pass (PAN-7800)', () => {
@@ -393,6 +422,42 @@ describe('project CI refill startup', () => {
           expect(sent).toHaveLength(all);
         });
       });
+    });
+
+    it('reads the CI of main of a project of others only with a star or on a page, and at once when that begins (PAN-8099)', async () => {
+      vi.useFakeTimers();
+      const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+      personal.rows = [{ key: 'c', lastUsedAtMs: 1, starredAtMs: 5 }, { key: 'b', lastUsedAtMs: 2, starredAtMs: null }];
+      for (const key of ['b', 'c', 'd']) ofOthers.add(key);
+      try {
+        const started = await begin();
+        const passes = () => start.mock.calls[0]![1]!.projects!().map(({ key }) => key).sort().join('');
+        expect(passes()).toBe('ac');
+
+        withDeliberateLane(() => noteOpenProjects({ page: 'tab', seq: 1, projects: ['d'], used: ['d'] }, Date.now()));
+        expect(refill.fillSoon.mock.calls).toEqual([['d']]);
+        expect(passes()).toBe('acd');
+
+        refill.fillSoon.mockClear();
+        personal.rows = [...personal.rows.slice(0, 1), { key: 'b', lastUsedAtMs: 2, starredAtMs: 9 }];
+        for (const listener of personal.listeners) listener(['a', 'b']);
+        // A star on an own project changes nothing: it is read anyway.
+        expect(refill.fillSoon.mock.calls).toEqual([['b']]);
+        expect(passes()).toBe('abcd');
+
+        personal.rows = [];
+        personal.isUnreadable = true;
+        expect(passes()).toBe('abcd');
+
+        started!.stop();
+        expect(personal.listeners.size).toBe(0);
+      } finally {
+        personal.rows = [];
+        personal.isUnreadable = false;
+        ofOthers.clear();
+        warn.mockRestore();
+        vi.useRealTimers();
+      }
     });
 
     it('fills the projects on a page first, then those with work (PAN-7682)', async () => {
