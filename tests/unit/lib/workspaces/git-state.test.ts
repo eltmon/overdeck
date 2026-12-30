@@ -200,6 +200,82 @@ describe('git-state', () => {
       expect(state.ahead).toBeNull();
     });
 
+    describe('the target branch of an issue (PAN-8030)', () => {
+      const target = { branch: 'main', ref: 'origin/main' };
+
+      /** A pushed branch, even with its upstream, while main on the remote has two more commits. */
+      function pushedBranchBehindMain(): void {
+        git(ws, 'checkout', '-q', '-b', 'feature/x');
+        git(ws, 'push', '-q', '-u', 'origin', 'feature/x');
+        commit(seed, 'a.txt', 'a\n', 'main a');
+        commit(seed, 'b.txt', 'b\n', 'main b');
+        git(seed, 'push', '-q', 'origin', 'main');
+      }
+
+      it('counts a pushed branch as even with its upstream and behind main', async () => {
+        pushedBranchBehindMain();
+        git(ws, 'fetch', '-q', 'origin');
+
+        const state = await getWorkspaceGitState(ws, { target });
+
+        expect(state).toMatchObject({ ahead: 0, behind: 0, upstreamRef: 'origin/feature/x', target: { branch: 'main', behind: 2 } });
+      });
+
+      it('answers target null when none is given', async () => {
+        expect((await getWorkspaceGitState(ws)).target).toBeNull();
+      });
+
+      it('answers behind null, never 0, for a ref that does not exist', async () => {
+        const state = await getWorkspaceGitState(ws, { target: { branch: 'gone', ref: 'origin/gone' } });
+        expect(state.target).toEqual({ branch: 'gone', behind: null });
+      });
+
+      it('updates origin/main with the fetch of the branch, and only with a fetch', async () => {
+        pushedBranchBehindMain();
+        expect((await getWorkspaceGitState(ws, { target })).target?.behind).toBe(0);
+
+        const state = await getWorkspaceGitState(ws, { fetch: true, target });
+
+        expect(state.target?.behind).toBe(2);
+        expect(state.fetchFailed).toBe(false);
+        expect(git(ws, 'rev-parse', 'origin/main')).toBe(git(seed, 'rev-parse', 'main'));
+      });
+
+      it('updates origin/main for a branch without an upstream', async () => {
+        pushedBranchBehindMain();
+        git(ws, 'checkout', '-q', '-b', 'local-only');
+        expect((await getWorkspaceGitState(ws, { fetch: true, target })).target?.behind).toBe(2);
+      });
+
+      it('fetches the target from origin when the upstream is on another remote', async () => {
+        pushedBranchBehindMain();
+        const fork = join(root, 'fork.git');
+        execFileSync('git', ['init', '--bare', '-q', '-b', 'main', fork], { encoding: 'utf-8' });
+        git(ws, 'remote', 'add', 'fork', fork);
+        git(ws, 'push', '-q', '-u', 'fork', 'feature/x');
+
+        const state = await getWorkspaceGitState(ws, { fetch: true, target });
+
+        expect(state).toMatchObject({ upstreamRef: 'fork/feature/x', fetchFailed: false, target: { branch: 'main', behind: 2 } });
+      });
+
+      it('says that the fetch failed when the remote has no such target', async () => {
+        pushedBranchBehindMain();
+        const state = await getWorkspaceGitState(ws, { fetch: true, target: { branch: 'gone', ref: 'origin/gone' } });
+        expect(state).toMatchObject({ fetchFailed: true, fetchedAt: null, target: { branch: 'gone', behind: null } });
+      });
+
+      it('compares with a local ref and never fetches it', async () => {
+        pushedBranchBehindMain();
+        const before = git(ws, 'rev-parse', 'origin/main');
+
+        const state = await getWorkspaceGitState(ws, { fetch: true, target: { branch: 'main', ref: 'refs/heads/main' } });
+
+        expect(state.target).toEqual({ branch: 'main', behind: 0 });
+        expect(git(ws, 'rev-parse', 'origin/main')).toBe(before);
+      });
+    });
+
     it('does not execute shell metacharacters in branch names or paths', async () => {
       // A branch name that would run a command if any git call were assembled as
       // a shell string. Argument-vector spawning makes it inert.

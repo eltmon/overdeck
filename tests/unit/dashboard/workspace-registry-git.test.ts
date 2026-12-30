@@ -28,7 +28,10 @@ const routeMocks = vi.hoisted(() => ({
   getWorkspaceGitState: vi.fn(),
   pullWorkspaceFastForward: vi.fn(),
   knownRemoteHead: vi.fn(),
+  issueTarget: vi.fn(),
 }));
+
+vi.mock('../../../src/lib/workspaces/issue-target.js', () => ({ issueTarget: routeMocks.issueTarget }));
 
 vi.mock('../../../src/lib/workspaces/remote-head.js', () => ({ knownRemoteHead: routeMocks.knownRemoteHead }));
 
@@ -98,6 +101,7 @@ function gitState(overrides: Partial<WorkspaceGitState> = {}): WorkspaceGitState
     recentRemoteCommits: [],
     fetchedAt: null,
     fetchFailed: false,
+    target: null,
     ...overrides,
   };
 }
@@ -141,6 +145,7 @@ beforeEach(() => {
   routeMocks.readRecentObservations.mockResolvedValue([]);
   routeMocks.getWorkspaceGitState.mockResolvedValue(gitState());
   routeMocks.knownRemoteHead.mockResolvedValue(null);
+  routeMocks.issueTarget.mockReturnValue(null);
 });
 
 afterEach(() => {
@@ -187,7 +192,7 @@ describe('GET /api/workspace-registry/:id/git (FR-2)', () => {
 
     expect(routeMocks.getWorkspaceGitState).toHaveBeenCalledTimes(3);
     for (const callArgs of routeMocks.getWorkspaceGitState.mock.calls) {
-      expect(callArgs[1]).toEqual({ fetch: false });
+      expect(callArgs[1]).toEqual({ fetch: false, target: null });
     }
   });
 
@@ -199,11 +204,11 @@ describe('GET /api/workspace-registry/:id/git (FR-2)', () => {
       gitState({ fetchedAt: options.fetch ? Date.now() : null }));
 
     await call('GET', '/api/workspace-registry/ws-main/git?fetch=refresh');
-    expect(routeMocks.getWorkspaceGitState.mock.calls[0]![1]).toEqual({ fetch: true });
+    expect(routeMocks.getWorkspaceGitState.mock.calls[0]![1]).toEqual({ fetch: true, target: null });
 
     vi.advanceTimersByTime(29_000);
     await call('GET', '/api/workspace-registry/ws-main/git?fetch=refresh');
-    expect(routeMocks.getWorkspaceGitState.mock.calls[1]![1]).toEqual({ fetch: false });
+    expect(routeMocks.getWorkspaceGitState.mock.calls[1]![1]).toEqual({ fetch: false, target: null });
   });
 
   it('fetches again once the throttle window has elapsed', async () => {
@@ -217,7 +222,7 @@ describe('GET /api/workspace-registry/:id/git (FR-2)', () => {
     vi.advanceTimersByTime(30_000);
     await call('GET', '/api/workspace-registry/ws-main/git?fetch=refresh');
 
-    expect(routeMocks.getWorkspaceGitState.mock.calls[1]![1]).toEqual({ fetch: true });
+    expect(routeMocks.getWorkspaceGitState.mock.calls[1]![1]).toEqual({ fetch: true, target: null });
   });
 
   it('reports the last fetch time even on a throttled read', async () => {
@@ -246,7 +251,7 @@ describe('GET /api/workspace-registry/:id/git (FR-2)', () => {
     routeMocks.getWorkspaceById.mockReturnValue(baseWorkspace({ path: uniquePath() }));
     await call('GET', '/api/workspace-registry/ws-b/git?fetch=refresh');
 
-    expect(routeMocks.getWorkspaceGitState.mock.calls[1]![1]).toEqual({ fetch: true });
+    expect(routeMocks.getWorkspaceGitState.mock.calls[1]![1]).toEqual({ fetch: true, target: null });
   });
 });
 
@@ -348,6 +353,48 @@ describe('fetches only after a change (PAN-7440)', () => {
     routeMocks.getWorkspaceGitState.mockResolvedValue(gitState({ upstreamRef: null, hasUpstream: false }));
     await read();
     expect(routeMocks.knownRemoteHead).not.toHaveBeenCalled();
+  });
+});
+
+describe('the target branch of an issue (PAN-8030)', () => {
+  const target = { branch: 'main', ref: 'origin/main' };
+  const read = async (query = '') => (await call('GET', `/api/workspace-registry/ws-issue/git${query}`)).body.git as WorkspaceGitState;
+
+  beforeEach(() => {
+    vi.useFakeTimers();
+    vi.setSystemTime(1_000_000);
+    routeMocks.getWorkspaceById.mockReturnValue(baseWorkspace({ id: 'ws-issue', kind: 'issue', issueId: 'PAN-1', path: uniquePath() }));
+    routeMocks.issueTarget.mockReturnValue(target);
+    routeMocks.getWorkspaceGitState.mockImplementation(async (_path: string, options: { fetch?: boolean }) =>
+      gitState({ upstreamRef: 'origin/feature/pan-1', fetchedAt: options.fetch ? Date.now() : null, target: { branch: 'main', behind: 2 } }));
+  });
+
+  it('answers the target beside the unchanged counts, and only opening the tab fetches nothing', async () => {
+    expect(await read()).toMatchObject({ ahead: 0, behind: 0, target: { branch: 'main', behind: 2 }, fetchedAt: null });
+    expect(routeMocks.getWorkspaceGitState.mock.calls.map((c) => c[1])).toEqual([{ fetch: false, target }]);
+  });
+
+  it('takes the target along on Refresh and on the fetch for a new head of the branch', async () => {
+    await read('?fetch=refresh');
+    vi.advanceTimersByTime(30_000);
+    routeMocks.knownRemoteHead.mockResolvedValue({ head: 'b', tracking: 'a', confirmedAt: 1 });
+    await read();
+    const fetching = routeMocks.getWorkspaceGitState.mock.calls.filter((c) => c[1]?.fetch === true);
+    expect(fetching.map((c) => c[1])).toEqual([{ fetch: true, target }, { fetch: true, target }]);
+  });
+
+  it('does not count GitHub\'s word about the feature branch as a read of the remote', async () => {
+    routeMocks.knownRemoteHead.mockResolvedValue({ head: 'a', tracking: 'a', confirmedAt: 1_200_000 });
+    expect((await read()).fetchedAt).toBeNull();
+    await read('?fetch=refresh');
+    expect((await read()).fetchedAt).toBe(1_000_000);
+  });
+
+  it('answers target null for a main row', async () => {
+    routeMocks.issueTarget.mockReturnValue(null);
+    routeMocks.getWorkspaceById.mockReturnValue(baseWorkspace({ path: uniquePath() }));
+    routeMocks.getWorkspaceGitState.mockResolvedValue(gitState());
+    expect(await read()).toEqual(gitState());
   });
 });
 
