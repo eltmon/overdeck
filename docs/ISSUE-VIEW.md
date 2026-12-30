@@ -212,8 +212,9 @@ Every click on an issue opens the drawer over the current page, in both modes. N
 
 **"Full page"** (`useOpenFullPage`) first closes the drawer and then calls `openInDeck`, because the deck notes the current address on the entry that it leaves. It is absent without a project. After the deck has the new address, it sends `overdeck:issue-address` (`ISSUE_ADDRESS_EVENT`): a full page that is already open (`IssueMissionControl`) reads its tab again from the address on that event and on `popstate` (PAN-8030).
 
-**Search.** Ctrl+K and / share a list that includes closed issues. The issue title opens the drawer
-over the current page. Its sibling tracker link opens a separate tab. The search dialog disables
+**Search.** Ctrl+K and / share a list that includes closed issues. In Issues, select Closed to
+narrow the list. Clicking the title or pressing Enter on the selected result opens the drawer
+over the current page. Tab to the tracker link and press Enter to open a separate tab. The search dialog disables
 drawer interception of links so even a registered project's tracker URL opens externally.
 
 **The folder of an issue.** Every way to the tab Folder uses `useOpenIssueFolder(issueId)` (`components/issue-link/`): **Folder** on Overview, the small button **Open the folder of &lt;ID&gt;** on a Workspaces row, and **Run workspace command** in the command palette. It closes the drawer and opens the full page on the tab. For an issue without a project it opens the drawer on the tab.
