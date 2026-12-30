@@ -153,11 +153,15 @@ export function formatHitDate(ts: string | null): string {
   return d.toLocaleDateString(undefined, opts);
 }
 
-/** "Claude session 3f2b1a4c", "Codex session 12345678": ids of the other harnesses begin with a date or a fixed word. */
-function sessionLabel(sessionId: string, harness: string | null | undefined): string {
-  if (harness === undefined || harness === 'claude-code') return `Claude session ${sessionId.slice(0, 8)}`;
+/**
+ * "Claude session 3f2b1a4c", "Codex session 12345678". Only Claude's ids are chosen by the launcher and
+ * random from the first character; the others begin with a date or a fixed word. No harness: an older machine, Claude only.
+ */
+function sessionLabel(sessionId: string, harness: string | null = 'claude-code'): string {
   const name = normalizeHarnessName(harness);
-  return `${name ? `${getRuntimeBehavior(name).displayName} session` : 'Session'} ${sessionId.slice(-8)}`;
+  if (!name) return `Session ${sessionId.slice(-8)}`;
+  const { displayName, sessionIdSource } = getRuntimeBehavior(name);
+  return sessionIdSource === 'launcher-session-id' ? `Claude session ${sessionId.slice(0, 8)}` : `${displayName} session ${sessionId.slice(-8)}`;
 }
 
 export function describeConversationHit(hit: PaletteConversationHit): ConversationHitDescription {
