@@ -14,6 +14,7 @@ import { userRow, useTestHome } from './kept-start-harness.js';
 
 const { closeOverdeckDatabase } = await import('../infra.js');
 const { createConversation } = await import('../conversations.js');
+const { conversationTranscriptMissing } = await import('../conversation-reads.js');
 const { evidenceInMessages, readKeptStartEvidence } = await import('../kept-start-evidence.js');
 const { kimiWirePath } = await import('../../runtimes/storage/kimi-code.js');
 const { ACP_TRANSCRIPT_FILE } = await import('../../runtimes/storage/acp.js');
@@ -190,5 +191,13 @@ describe('evidenceInMessages', () => {
       { ...userRow('fix it'), role: 'assistant' },
       { ...userRow('a reminder'), kind: 'system' },
     ], ['fix it'])).toBe('absent');
+  });
+});
+
+describe('a conversation without a transcript', () => {
+  it('has lost nothing while it waits for its first start, also with a title from its message', () => {
+    const conv = createConversation({ name: 'fresh', tmuxSession: 'conv-fresh', cwd: home, title: 'Fix the login page', titleSource: 'auto' });
+    expect(conversationTranscriptMissing({ ...conv, awaitingStart: 'waiting' }, false, null)).toBe(false);
+    expect(conversationTranscriptMissing({ ...conv, awaitingStart: null }, false, null)).toBe(true);
   });
 });

@@ -8,7 +8,7 @@ import type { Conversation } from '../../CommandDeck/ConversationList';
 import { StartWaitNotice } from '../StartWaitNotice';
 
 const popoutTerminal = vi.hoisted(() => vi.fn());
-vi.mock('../../TerminalPanel', () => ({ popoutTerminal }));
+vi.mock('../../../lib/popoutTerminal', () => ({ popoutTerminal }));
 vi.mock('../../../lib/wsTransport', () => ({ dashboardMutationJsonHeaders: async () => ({ 'Content-Type': 'application/json' }) }));
 const native = vi.hoisted(() => ({ on: false }));
 vi.mock('../../../lib/nativeShell', async (importOriginal) => ({

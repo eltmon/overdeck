@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { popoutTerminal } from '../../lib/popoutTerminal';
 import { dashboardMutationJsonHeaders } from '../../lib/wsTransport';
 import type { GetSetUpReport } from './setUpReport';
 
@@ -21,9 +22,6 @@ export interface SetupTerminals {
 const WATCH_MS = 5_000;
 const WATCH_LIMIT_MS = 10 * 60_000;
 
-// Module-level: a dynamic import() in a component is a React Compiler skip.
-const loadTerminalPanel = () => import('../TerminalPanel');
-
 function isDone(id: SetupTerminal, report: GetSetUpReport | undefined): boolean {
   if (id === 'gh') return report?.auth?.gh.ok === true;
   if (id === 'bubblewrap') return report?.isolation?.bubblewrap.found === true;
@@ -35,7 +33,6 @@ async function openTerminal(id: SetupTerminal, title: string): Promise<void> {
   const res = await fetch(`/api/prereqs/terminals/${id}`, { method: 'POST', headers: await dashboardMutationJsonHeaders() });
   const body = (await res.json().catch(() => ({}))) as { sessionName?: string; error?: string };
   if (!res.ok || !body.sessionName) throw new Error(body.error ?? `HTTP ${res.status}`);
-  const { popoutTerminal } = await loadTerminalPanel();
   popoutTerminal(body.sessionName, title);
 }
 

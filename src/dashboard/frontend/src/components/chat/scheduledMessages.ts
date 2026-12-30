@@ -33,8 +33,6 @@ export interface ScheduledMessagesSnapshot {
 
 export interface ScheduledMessagesApi extends ScheduledMessagesSnapshot {
   schedule: (text: string) => Promise<void>;
-  /** PAN-8169: adds a message for the start. False: it has started already, so send the ordinary way. */
-  keepForStart: (text: string) => Promise<boolean>;
   edit: (id: number, text: string) => Promise<void>;
   cancel: (id: number) => Promise<void>;
 }
@@ -164,6 +162,17 @@ async function mutate(name: string, method: 'POST' | 'PATCH' | 'DELETE', path: s
   await refreshScheduledMessages(name);
 }
 
+/** Keeps a message until the conversation starts. False: it has started, so the ordinary send is right (PAN-8169). */
+export async function keepForStart(conversationName: string, text: string): Promise<boolean> {
+  try {
+    await mutate(conversationName, 'POST', '', { message: text, forStart: true });
+    return true;
+  } catch (error) {
+    if (error instanceof ScheduledRequestError && error.code === 'already-started') return false;
+    throw error;
+  }
+}
+
 /** A conversation's scheduled messages; no request at all while `enabled` is false. */
 export function useScheduledMessages(conversationName: string, enabled: boolean): ScheduledMessagesApi {
   const subscribe = useCallback((listener: () => void) => {
@@ -182,18 +191,9 @@ export function useScheduledMessages(conversationName: string, enabled: boolean)
   }, [conversationName, enabled]);
   const snapshot = useSyncExternalStore(subscribe, () => (enabled ? snapshots.get(conversationName) ?? EMPTY : EMPTY));
   const schedule = useCallback((text: string) => mutate(conversationName, 'POST', '', { message: text }), [conversationName]);
-  const keepForStart = useCallback(async (text: string) => {
-    try {
-      await mutate(conversationName, 'POST', '', { message: text, forStart: true });
-      return true;
-    } catch (error) {
-      if (error instanceof ScheduledRequestError && error.code === 'already-started') return false;
-      throw error;
-    }
-  }, [conversationName]);
   const edit = useCallback((id: number, text: string) => mutate(conversationName, 'PATCH', `/${id}`, { message: text }), [conversationName]);
   const cancel = useCallback((id: number) => mutate(conversationName, 'DELETE', `/${id}`), [conversationName]);
-  return { ...snapshot, schedule, keepForStart, edit, cancel };
+  return { ...snapshot, schedule, edit, cancel };
 }
 
 function clockLabel(iso: string, now: Date): string {

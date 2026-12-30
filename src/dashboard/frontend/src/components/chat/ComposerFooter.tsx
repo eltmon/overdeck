@@ -35,7 +35,7 @@ import { SignInResumeNotice } from './SignInResumeNotice';
 import { USAGE_LIMITS_COMMAND, useUsageLimitsBanner } from './UsageLimitsBanner';
 import { useCompactAndSend } from './useCompactAndSend';
 import { useCachedUsageSettings } from '../plan-usage/useUsageSettings';
-import { useScheduledMessages } from './scheduledMessages';
+import { keepForStart, useScheduledMessages } from './scheduledMessages';
 import { useComposerEffort, type EffortResolution } from './useComposerEffort';
 import { ComposerToolbar } from './ComposerToolbar';
 import { VaultContinueDialog } from './VaultContinueDialog';
@@ -221,7 +221,7 @@ function ComposerFooterInput({
   const rewinding = useConversationRewindStore((state) => !!state.rewinding[conversation.name]);
   // The phone app (PAN-4837): no model picker (admin reads) and no voice input (its own session mint).
   const native = isNativeShell();
-  const canEditModelBeforeStart = !agentId && !conversation.sessionAlive && !conversation.claudeSessionId;
+  const canEditModelBeforeStart = !agentId && !conversation.sessionAlive && !conversation.claudeSessionId && !conversation.startWait;
   const isEmpty = text.trim() === '';
 
   // A failed attachment is not something to send; one that still uploads is.
@@ -271,7 +271,7 @@ function ComposerFooterInput({
     });
   }, [agentId, compactPending, conversation.name, piConversation]);
 
-  const { schedule: scheduleMessage, keepForStart, supported: scheduleSupported, limit: usageLimit } = useScheduledMessages(conversation.name, !agentId);
+  const { schedule: scheduleMessage, supported: scheduleSupported, limit: usageLimit } = useScheduledMessages(conversation.name, !agentId);
   const handleSubmit = useCallback(async (directMessageText?: string, deliverAsOverride?: 'steer', schedule?: boolean) => {
     const editor = editorRef.current;
     if (!editor) {
@@ -407,7 +407,7 @@ function ComposerFooterInput({
       let kept = false;
       setSendingFor(submitConversationName, true);
       try {
-        kept = await keepForStart(submissionMessage);
+        kept = await keepForStart(conversation.name, submissionMessage);
       } catch (err) {
         toast.error(err instanceof Error ? err.message : 'Failed to keep the message');
         return;
@@ -549,7 +549,7 @@ function ComposerFooterInput({
       // Refocus editor
       editor.focus();
     }
-  }, [addCommandResult, agentId, conversation, consumeAttachmentsForConversation, deliverAs, heldKickoff, holdSend, isDisabled, keepForStart, onKept, onSend, onSendAcknowledged, onSendFailed, scheduleMessage, sending, setSendingFor, showDeliverySelector, steerKind, waitsToStart, showUsageLimitsBanner, compactBeforeSend, compactAndSend, compactTokensLabel]);
+  }, [addCommandResult, agentId, conversation, consumeAttachmentsForConversation, deliverAs, heldKickoff, holdSend, isDisabled, onKept, onSend, onSendAcknowledged, onSendFailed, scheduleMessage, sending, setSendingFor, showDeliverySelector, steerKind, waitsToStart, showUsageLimitsBanner, compactBeforeSend, compactAndSend, compactTokensLabel]);
   // PAN-6034 FR-2: a /pan command typed on Home waits in the draft until the session is alive.
   usePendingComposerCommand(conversation.name, conversation.sessionAlive, () => void handleSubmit());
 
