@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-8091",
   "created": "2026-12-30T23:48:21.580Z",
-  "updated": "2026-12-30T23:55:03.502Z",
+  "updated": "2026-12-30T23:57:07.078Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -62,9 +62,30 @@
       "doneAt": "2026-12-30T23:55:02.541Z"
     },
     "add-project-field": {
-      "status": "in_progress",
+      "status": "completed",
       "claimedBy": "agent-pan-8091",
-      "claimedAt": "2026-12-30T23:55:03.502Z"
+      "claimedAt": "2026-12-30T23:55:03.502Z",
+      "doneAt": "2026-12-30T23:57:07.077Z"
+    },
+    "add-project-field.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-30T23:57:07.077Z"
+    },
+    "add-project-field.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-30T23:57:07.077Z"
+    },
+    "add-project-field.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-30T23:57:07.077Z"
+    },
+    "add-project-field.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-30T23:57:07.077Z"
+    },
+    "add-project-field.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-30T23:57:07.077Z"
     }
   }
 }
