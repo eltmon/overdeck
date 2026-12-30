@@ -4,17 +4,17 @@
     "created": "2026-12-30T01:59:18Z",
     "author": "overdeck/0.0.0",
     "description": "Plan for PAN-7818: Dependencies: Lint",
-    "updated": "2026-12-30T02:06:20.050Z"
+    "updated": "2026-12-30T02:06:49.650Z"
   },
   "plan": {
     "id": "pan-7818",
     "title": "Dependencies: Lint",
-    "status": "proposed",
+    "status": "running",
     "uid": "8d110332-62c5-460b-b8db-66a1693cfa9b",
     "author": "agent:claude-opus-5-6",
-    "sequence": 2,
+    "sequence": 5,
     "created": "2026-12-30T01:59:18Z",
-    "updated": "2026-12-30T02:06:20.050Z",
+    "updated": "2026-12-30T02:06:49.650Z",
     "references": [
       {
         "uri": "https://github.com/eltmon/overdeck/issues/7818",
@@ -361,5 +361,5 @@
       }
     ]
   },
-  "status": "proposed"
+  "status": "active"
 }
