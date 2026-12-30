@@ -273,8 +273,8 @@ Per-check failures on a PR head (`listFailedChecks`, `listFailedTestChecks`,
    `buildPanStartArgs` in `routes/agents/shared.ts`)
 
 Conversations pin harness at creation in `handleConversationCreate`
-(`src/lib/overdeck/conversation-runtime.ts` ~:939, called from `POST /api/conversations` in
-`routes/conversations.ts` ~:304) — not a spawn site. Conversation kickoff templates read at
+(`src/lib/overdeck/conversation-runtime.ts` ~:1062, called from `POST /api/conversations` in
+`routes/conversations.ts` ~:331) — not a spawn site. Conversation kickoff templates read at
 request time live in `roles/` (`handoff.md`, `retrospective.md`); `src/lib/cloister/prompts/*.md`
 are build-copied to `dist/dashboard/prompts/` and cached by `renderPrompt`.
 
