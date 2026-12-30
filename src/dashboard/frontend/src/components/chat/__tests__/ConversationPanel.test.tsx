@@ -9,6 +9,8 @@ import { installStrictFetchMock } from '../../../test-utils/strictFetchMock';
 import { ConversationPanel } from '../ConversationPanel';
 import { DialogProvider } from '../../DialogProvider';
 import { MESSAGES_HTTP_FALLBACK_MS } from '../useMessagesHttpFallback';
+import { TURN_STALL_MS } from '@overdeck/contracts';
+import { SPAWN_PLACEHOLDER_MAX_AGE_MS } from '../sessionStartSignal';
 import { StageDeckProvider, type StageDeckContextValue } from '../../Stage/StageDeckContext';
 import type { TerminalPendingPermission } from '../../../lib/permissionPromptView';
 import { useConversationViewRequest } from '../../../lib/conversationViewRequest';
@@ -1371,6 +1373,64 @@ describe('ConversationPanel spawn-placeholder window (post-reboot interrupted ro
       { messages: [], workLog: [], streaming: false },
     );
     expect(screen.getByText('Starting…')).toBeInTheDocument();
+  });
+});
+
+describe('ConversationPanel header follows the clock (PAN-7820)', () => {
+  beforeEach(() => {
+    queryClients = [];
+    fetchControl = installStrictFetchMock(({ method, url }) => defaultConversationResponse(method, url));
+    vi.clearAllMocks();
+    localStorage.clear();
+    vi.useFakeTimers({ toFake: ['Date'], now: new Date('2026-12-30T12:00:00Z') });
+  });
+
+  afterEach(async () => {
+    cleanup();
+    vi.useRealTimers();
+    await Promise.all(queryClients.map((client) => client.cancelQueries()));
+    queryClients.forEach((client) => client.clear());
+    await fetchControl.assertNoUnexpectedRequests();
+    localStorage.clear();
+    vi.clearAllMocks();
+  });
+
+  /** Renders the panel, and renders it again with the very same conversation and data, only later. */
+  function renderThenWait(
+    conversation: React.ComponentProps<typeof ConversationPanel>['conversation'],
+    messagesData: Parameters<typeof makeClient>[0],
+  ) {
+    const { client, rerender } = renderPanel(conversation, {}, messagesData);
+    return (ms: number) => {
+      vi.setSystemTime(Date.now() + ms);
+      rerender(
+        <DialogProvider>
+          <QueryClientProvider client={client}>
+            <ConversationPanel conversation={conversation} viewMode="conversation" onArchived={() => {}} />
+          </QueryClientProvider>
+        </DialogProvider>,
+      );
+    };
+  }
+
+  it('drops the starting status once the spawn window has passed', () => {
+    const wait = renderThenWait(
+      { ...mockConversation, sessionAlive: false, status: 'active', endedAt: null, createdAt: new Date().toISOString() },
+      { messages: [], workLog: [], streaming: false },
+    );
+    expect(screen.getByText('starting')).toBeInTheDocument();
+    wait(SPAWN_PLACEHOLDER_MAX_AGE_MS + 1_000);
+    expect(screen.queryByText('starting')).toBeNull();
+  });
+
+  it('stops showing a stalled turn as working', () => {
+    const wait = renderThenWait(
+      { ...mockConversation, harness: 'pi', sessionAlive: true, status: 'active', endedAt: null },
+      { messages: [{ id: 'u1', role: 'user', text: 'go', createdAt: new Date().toISOString() }], workLog: [], streaming: false },
+    );
+    expect(screen.getByRole('button', { name: 'Stop current turn' })).toBeInTheDocument();
+    wait(TURN_STALL_MS + 1_000);
+    expect(screen.queryByRole('button', { name: 'Stop current turn' })).toBeNull();
   });
 });
 

@@ -110,7 +110,8 @@ beforeEach(() => {
     vi.fn(async (input: string, init: RequestInit = {}) => {
       const call = { method: init.method ?? 'GET', url: input, body: init.body ? JSON.parse(String(init.body)) : undefined }
       calls.push(call)
-      const answer = routes(call)
+      // The toolbar reads the profiles; an answer without the list is not one the server gives.
+      const answer = call.url === '/api/browser/profiles' ? { status: 200, body: { profiles: [] } } : routes(call)
       return json(answer.status, answer.body)
     }),
   )
