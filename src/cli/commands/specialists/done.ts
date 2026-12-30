@@ -39,6 +39,7 @@ import { appendPipelineEntry } from '../../../lib/cloister/pipeline-journal.js';
 import { recordFeedbackUndelivered } from '../../../lib/cloister/feedback-delivery-record.js';
 import { formatReviewedHeads, recordVerdictThroughRoute } from '../../../lib/cloister/review-verdict-record-client.js';
 import { emitActivityEntry, emitActivityEntryOncePortable } from '../../../lib/activity-logger.js';
+import { issueStaysLocal } from '../../../lib/projects/stays-local.js';
 import {
   readMemberMrFacts,
   resolveReviewArtifactTargets,
@@ -292,7 +293,7 @@ async function recordVerdict(
   const callerRefusal = caller
     ? reviewVerdictRefusal({ caller, issueId: normalizedIssueId, status: options.status, facts: null })
     : null;
-  if (callerRefusal) return refuseReviewVerdict(callerRefusal);
+  if (callerRefusal && !issueStaysLocal(normalizedIssueId)) return refuseReviewVerdict(callerRefusal);
 
   // #3853: the marker's `sha=` must name the commit this run reviewed, not
   // whatever the head is when the verdict is posted. The run id carries the
@@ -305,6 +306,15 @@ async function recordVerdict(
       // No readable run: the reviewed commit is unknown and the marker
       // carries no sha, so it proves nothing.
     }
+  }
+
+  // PAN-8021: no pull request exists for it, so the dashboard's own record is the verdict.
+  if (issueStaysLocal(normalizedIssueId)) {
+    const { finishStaysLocalVerdict } = await import('./done-stays-local.js');
+    const code = await finishStaysLocalVerdict({
+      issueId: normalizedIssueId, role, status: options.status, workspacePath, caller, runId, notes: options.notes, withDeadline: withFeedbackDeadline,
+    });
+    return code === 0 ? undefined : exitCli(1);
   }
 
   // PAN-5614: the forge comes from the project configuration. A polyrepo

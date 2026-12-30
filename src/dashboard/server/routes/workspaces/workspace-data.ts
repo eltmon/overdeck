@@ -849,8 +849,8 @@ const patchWorkspacePlanInspectionPolicyRoute = HttpRouter.add(
 
     const projectPath = requireIssueProjectPath(issueId);
     const plan = yield* Effect.tryPromise(() => readIssuePlan(projectPath, issueId));
-    // A plan that is only on the remote default branch cannot be written.
-    if (!plan || plan.readFrom === 'origin') {
+    // A plan that is only on the remote default branch, or on the issue's own, cannot be written.
+    if (!plan || plan.readFrom === 'origin' || plan.readFrom === 'branch') {
       return jsonResponse(
         { error: 'No xBRIEF plan found for this workspace' },
         { status: 404 }

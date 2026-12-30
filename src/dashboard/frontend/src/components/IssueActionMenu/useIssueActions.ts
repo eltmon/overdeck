@@ -285,14 +285,16 @@ export function useIssueActions(issueId: string): UseIssueActionsResult {
 
   const state: IssueActionState = useMemo(() => {
     const workspaceInfo = workspace ?? { exists: false, issueId, path: undefined };
+    // PAN-8011: `hasPlan` of the issue row knows only plans in a workspace. An epic is not started, its children are.
+    const planned = derived?.state === 'planned' && !isEpic;
     return {
       derived: derived ?? null,
       panes,
       agent: agent ?? null,
       lifecycle: lifecycle ?? agent?.lifecycle ?? null,
       workspace: workspaceInfo,
-      hasPlan: issue?.hasPlan ?? false,
-      hasTasks: issue?.hasTasks ?? false,
+      hasPlan: planned || (issue?.hasPlan ?? false),
+      hasTasks: planned || (issue?.hasTasks ?? false),
       hasInference: false,
       hasTranscripts: false,
       hasDiscussions: false,

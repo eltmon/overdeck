@@ -485,6 +485,8 @@ export interface MarkItemsDoneOptions {
   rootById?: ReadonlyMap<string, string>;
   /** PAN-6987: each root's target branch; `main` for a root not listed. Commits on `origin/<target>` are never evidence. */
   targetBranchByRoot?: ReadonlyMap<string, string>;
+  /** PAN-8021: the full ref that stands for the target branch in a root; `refs/remotes/origin/<target>` for a root not listed. */
+  baseRefByRoot?: ReadonlyMap<string, string>;
   /** Operator-push issue: each root's issue branch. Set → the commit may be local, and it is recorded as evidence. */
   localBranchByRoot?: ReadonlyMap<string, string>;
   /** Ids that close without a commit, with their evidence. */
@@ -530,7 +532,7 @@ export async function markItemsDone(
     && stored[id]?.status === 'completed' && stored[id]?.evidence !== undefined));
   const ids = allIds.filter((id) => !options.commitless?.has(id) && !alreadyDone.has(id));
   const repoRoots = options.repoRoots?.length ? [...new Set(options.repoRoots)] : [planHome];
-  const baseRefOf = (root: string) => `refs/remotes/origin/${options.targetBranchByRoot?.get(root) ?? 'main'}`;
+  const baseRefOf = (root: string) => options.baseRefByRoot?.get(root) ?? `refs/remotes/origin/${options.targetBranchByRoot?.get(root) ?? 'main'}`;
   const searchedRoots = ids.length === 0 ? new Set<string>()
     : options.rootById ? new Set(ids.flatMap((id) => options.rootById?.get(id) ?? [])) : new Set(repoRoots);
   const rootsWithBase = new Set<string>();
@@ -546,7 +548,7 @@ export async function markItemsDone(
       continue;
     }
     if (!searchRoots.some((root) => rootsWithBase.has(root))) {
-      const missing = searchRoots.map((root) => `${baseRefOf(root).slice('refs/remotes/'.length)} in ${root}`).join(', ');
+      const missing = searchRoots.map((root) => `${baseRefOf(root).replace(/^refs\/(?:remotes|heads)\//, '')} in ${root}`).join(', ');
       idsWithoutBase.set(missing, [...(idsWithoutBase.get(missing) ?? []), id]);
       continue;
     }

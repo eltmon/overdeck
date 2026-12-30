@@ -83,6 +83,13 @@ export function hasTypedMessageSince(sessions: readonly string[], sinceMs: numbe
     .get(JSON.stringify(sessions), sinceMs) !== undefined;
 }
 
+/** When Overdeck last sent this text to the session after `afterMs`; null when it did not (PAN-7651). */
+export function lastSentAt(session: string, text: string, afterMs: number): number | null {
+  return getOverdeckDatabase()
+    .prepare('SELECT MAX(sent_at) AS at FROM message_origins WHERE session = ? AND preview = ? AND sent_at > ?')
+    .get<{ at: number | null }>(session, userMessagePreview(text), afterMs)?.at ?? null;
+}
+
 /** Deletes the record of a delivery that did not happen. A matched record stays. */
 export function forgetMessageOrigin(id: number): void {
   getOverdeckDatabase().prepare('DELETE FROM message_origins WHERE id = ? AND message_id IS NULL').run(id);

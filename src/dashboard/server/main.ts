@@ -219,6 +219,7 @@ await bootConversationEnvironmentOrWarn();
 
 if (!isPeerDashboardProcess() || process.env.OVERDECK_RESTART_RECOVERY_IN_PEER === '1') (await import('./services/backend-restart-recovery.js')).startBackendRestartRecovery(); // PAN-5091: before the read model starts the inventory; PAN-5803: an isolated test server opts in
 if (!isPeerDashboardProcess()) (await import('./services/usage-limit-hold.js')).startUsageLimitHold(); // PAN-5856
+if (!isPeerDashboardProcess()) (await import('./services/connection-break.js')).startConnectionBreaks(); // PAN-7651
 (await import('../../lib/overdeck/conversation-sign-in-resume.js')).startSignInResumeWatch({ onSignIn: () => wakePageStatus('codexAuth') }); // PAN-7429: does nothing in a peer dashboard
 if (!isPeerDashboardProcess()) await (await import('./services/plan-usage-alerts.js')).startPlanUsageAlerts(); // PAN-6057
 if (!isPeerDashboardProcess()) (await import('./services/idle-compaction.js')).startIdleCompaction(); // PAN-6057
@@ -391,6 +392,8 @@ if (startUatTrainReconciler({
     runApprovalAtHeadRefreshTick().catch((err) => console.warn('[approval-refresh] tick failed:', err instanceof Error ? err.message : err)),
     // PAN-7272: say which merges made main red, and check it again once.
     import('./services/red-main.js').then(({ runRedMainTick }) => runRedMainTick()).catch((err) => console.warn('[red-main] tick failed:', err instanceof Error ? err.message : err)),
+    // PAN-8021: the same two things for issues of projects that stay on this computer.
+    import('./services/local-auto-merge.js').then(({ runLocalAutoMergeTick }) => runLocalAutoMergeTick()).catch((err) => console.warn('[local-auto-merge] tick failed:', err instanceof Error ? err.message : err)),
     import('./services/strike-review.js').then(({ runStrikeReviewTick }) => runStrikeReviewTick()).catch((err) => console.warn('[strike-review] tick failed:', err instanceof Error ? err.message : err)),
     // PAN-4753 D4: merge a batch whose combined CI is green; drop a failing member.
     import('./routes/specialists.js')

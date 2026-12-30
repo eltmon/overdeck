@@ -126,7 +126,6 @@ import {
 } from '../../../lib/overdeck/conversations.js';
 import {
   sendRawKeystroke,
-  sendKeysAsync,
   MessageDeliveryFailed,
   capturePane,
   isHarnessProcessAlive,

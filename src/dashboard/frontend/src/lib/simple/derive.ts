@@ -218,24 +218,23 @@ export function deriveSimpleIssue(
   // PAN-7978: a planner is live and has no plan yet, so the issue is being planned, whatever its branch looks like.
   const pipelineState = derived?.plan === 'planning' && BEFORE_WORK.has(fromState) ? 'planning_active' : fromState;
   const workAgentExists = hasWorkAgent(pipelineState, panes);
+  // PAN-8011: the state says that the work began, and its agent has stopped.
+  const workBegan = workAgentExists || (pipelineState === 'in_progress_work_idle' && agents.some((a) => a.role === 'work'));
   // PAN-4670 — once work exists, a planner idle at a bare turn end is a
   // finished planner, not a question. Skip it so the display falls through
   // to the real pipeline state and a later agent's real question is found.
   const pendingInputAgent = agents.find(
-    (a) => hasPendingInput(a) && !(workAgentExists && a.role === 'plan' && isBareTurnEnd(a)),
+    (a) => hasPendingInput(a) && !(workBegan && a.role === 'plan' && isBareTurnEnd(a)),
   );
 
-  const planReadyToStart = isPlanReadyToStart(issue, pendingInputAgent, workAgentExists)
-    // PAN-7978: a finished plan whose commit made the issue read as "working", with nobody there to work on it.
-    || (derived !== undefined && issue.hasPlan === true && !workAgentExists && !pendingInputAgent && pipelineState !== 'planning_active'
-      && !hasLivePane(panes, 'plan') && !agents.some((a) => a.role === 'work'));
+  const planReadyToStart = isPlanReadyToStart(issue, pendingInputAgent, workBegan);
   const startable = !workAgentExists && (planReadyToStart || pipelineState === 'generic' || pipelineState === 'planning_done_awaiting_work');
 
   // A start shows until its agent is there. A failure says nothing about an issue that is being planned.
   const recorded = recordedStartFailure(derived);
   const pending = page ? page.pending : derived?.start?.phase === 'preparing';
   const problem = page ? page.problem : recorded && startProblem(recorded.raw);
-  const step = derived?.start?.step ?? (issue.hasPlan === true ? 'work' : 'plan');
+  const step = derived?.start?.step ?? (issue.hasPlan === true || derived?.state === 'planned' ? 'work' : 'plan');
   const start = workAgentExists ? undefined
     : pending ? { phase: 'preparing' as const, step }
       : problem && (planReadyToStart || pipelineState !== 'planning_active') ? { phase: 'failed' as const, step, problem } : undefined;

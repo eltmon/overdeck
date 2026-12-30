@@ -51,7 +51,6 @@ vi.mock('../../src/lib/tmux.js', () => ({
   sessionExists: vi.fn().mockReturnValue(true),
   sessionExistsSync: vi.fn().mockReturnValue(true),
   sessionExistsAsync: vi.fn().mockResolvedValue(true),
-  sendKeysAsync: vi.fn().mockResolvedValue(undefined),
   listSessionNamesAsync: vi.fn().mockResolvedValue(['specialist-merge-agent']),
   createSessionAsync: vi.fn().mockResolvedValue(undefined),
   killSession: vi.fn(),

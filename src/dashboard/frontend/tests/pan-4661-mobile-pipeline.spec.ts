@@ -173,7 +173,7 @@ test('lists active issues by phase', async ({ browser }) => {
 
     await page.goto(`${baseUrl}/m/pipeline`, { waitUntil: 'domcontentloaded' });
     await expect(page.locator('[data-component="mobile-app"]')).toBeVisible({ timeout: 30_000 });
-    await expect(page.getByRole('button', { name: 'Pipeline', exact: true })).toHaveAttribute('aria-current', 'page', { timeout: 30_000 });
+    await expect(page.getByRole('button', { name: 'Projects', exact: true })).toHaveAttribute('aria-current', 'page', { timeout: 30_000 });
 
     const phaseSections = page.locator('section[data-phase]');
     await expect(phaseSections).toHaveCount(4, { timeout: 30_000 });
@@ -236,7 +236,8 @@ test('tab navigation and unknown issue', async ({ browser }) => {
 
     await page.goto(`${baseUrl}/m`, { waitUntil: 'domcontentloaded' });
     await expect(page.locator('[data-component="mobile-app"]')).toBeVisible({ timeout: 30_000 });
-    await page.getByRole('button', { name: 'Pipeline', exact: true }).tap();
+    await page.getByRole('button', { name: 'Projects', exact: true }).tap();
+    await page.getByRole('button', { name: /^Pipeline/ }).tap();
     await expect(page).toHaveURL(`${baseUrl}/m/pipeline`);
     await expect(page.locator('[data-issue-id="PAN-90001"]')).toBeVisible({ timeout: 30_000 });
 

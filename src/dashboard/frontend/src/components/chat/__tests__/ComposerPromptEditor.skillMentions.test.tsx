@@ -102,7 +102,9 @@ vi.mock('lexical', () => ({
   $getSelection: () => fakeSelection,
   $isRangeSelection: (selection: unknown) => selection === fakeSelection,
   $isTextNode: (node: unknown) => node === fakeTextNode,
+  CLICK_COMMAND: 'click',
   KEY_ENTER_COMMAND: 'enter',
+  COMMAND_PRIORITY_LOW: 1,
   COMMAND_PRIORITY_HIGH: 1,
   LexicalEditor: class {},
 }));

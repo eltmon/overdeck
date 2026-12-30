@@ -46,6 +46,7 @@ import { DISK_ALERT_QUERY_KEY, fetchDiskAlert } from './diskAlert';
 import { fetchHarnessAutoUpdate, HARNESS_AUTO_UPDATE_QUERY_KEY } from './harnessAutoUpdate';
 import { BACKEND_RESTART_RECOVERY_QUERY_KEY, fetchBackendRestartRecovery } from './backendRestartRecovery';
 import { fetchUsageLimitHold, USAGE_LIMIT_HOLD_QUERY_KEY } from './usageLimitHold';
+import { useConnectionBreakFeed } from './useConnectionBreak';
 import { publishUsageLimitHold } from './useUsageLimitHoldEntry';
 import { BUDGET_HOLDS_QUERY_KEY, fetchBudgetHolds } from './budgetHolds';
 import { useDismissedPlanUsageAlerts } from './planUsageAlerts';
@@ -64,6 +65,7 @@ import {
   fetchConnectorAccessRequests,
   fetchConnectorNotices,
 } from '../components/Settings/anywhere/botsApi';
+import { CHAT_PLACES_QUERY_KEY, fetchChatPlaces } from '../components/Settings/anywhere/integrationsApi';
 
 // PAN-7283: what a decision is, and how each feed becomes one, is shared with the server.
 export {
@@ -71,6 +73,7 @@ export {
   agentRequestDecisions,
   backendRestartDecisions,
   budgetHoldDecisions,
+  chatPlaceDecisions,
   connectorNoticeDecisions,
   connectorRequestDecisions,
   diskAlertDecisions,
@@ -304,6 +307,7 @@ export function useDecisions(): Decision[] {
     retry: false,
   });
   useEffect(() => publishUsageLimitHold(usageLimitHold), [usageLimitHold]); // PAN-6057: rows' Limited marks
+  const connectionBreaks = useConnectionBreakFeed(); // PAN-7651
   // PAN-6057 D-9: near-limit rows from the snapshot; warn_percent from the cached settings (no fetch here).
   const planUsage = useDashboardStore(selectPlanUsage);
   const { data: settingsData } = useQuery<SettingsConfig>({ queryKey: ['settings'], enabled: false });
@@ -339,6 +343,13 @@ export function useDecisions(): Decision[] {
     ...polling,
     enabled: canSeeMcpSignIns,
   });
+  // PAN-7895 — the places whose people the owner has not looked at, root only as well.
+  const { data: chatPlaces = [] } = useQuery({
+    queryKey: CHAT_PLACES_QUERY_KEY,
+    queryFn: ({ signal }) => fetchChatPlaces(signal),
+    ...polling,
+    enabled: canSeeMcpSignIns,
+  });
 
   // PAN-6517 — budget holds, root only: both budget routes refuse every other credential.
   const { data: budgetHolds = [] } = useQuery({
@@ -364,12 +375,13 @@ export function useDecisions(): Decision[] {
         githubApp,
         backendRestart,
         usageLimitHold,
+        connectionBreaks,
         planUsage: { snapshot: planUsage, warnPercent },
         derived: derivedIssueStates,
         // PAN-4946 review — a disabled query still returns its last cached rows
         // (`enabled: false` only stops refetching), so a viewer that just dropped
         // from root to device could otherwise still see a stale approval's detail.
-        ...(canSeeMcpSignIns ? { mcpSignIns: mcpSignInApprovals, connectorRequests: connectorAccessRequests, connectorNotices, budgetHolds } : {}),
+        ...(canSeeMcpSignIns ? { mcpSignIns: mcpSignInApprovals, connectorRequests: connectorAccessRequests, connectorNotices, chatPlaces, budgetHolds } : {}),
       }, titleByIssueId).filter((decision) => !dismissedAlerts.has(decision.id)),
     ];
 
@@ -381,7 +393,7 @@ export function useDecisions(): Decision[] {
       return a.since.localeCompare(b.since);
     });
     return out;
-  }, [agentSubjects, convRows, fleet, agentRequestRows, questions, mcpSignInApprovals, connectorAccessRequests, connectorNotices, budgetHolds, canSeeMcpSignIns, titleByIssueId, diskAlert, harnessAutoUpdate, githubApp, backendRestart, usageLimitHold, planUsage, warnPercent, dismissedAlerts, derivedIssueStates]);
+  }, [agentSubjects, convRows, fleet, agentRequestRows, questions, mcpSignInApprovals, connectorAccessRequests, connectorNotices, chatPlaces, budgetHolds, canSeeMcpSignIns, titleByIssueId, diskAlert, harnessAutoUpdate, githubApp, backendRestart, usageLimitHold, connectionBreaks, planUsage, warnPercent, dismissedAlerts, derivedIssueStates]);
 }
 
 /** PAN-6220 FR-2: whether the decision feeds have answered, so a phone screen can tell loading from empty. */

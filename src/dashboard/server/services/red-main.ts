@@ -56,6 +56,7 @@ import { runGh } from '../../../lib/github-quota/run-gh.js';
 import { isFlywheelRequireUatBeforeMerge } from '../../../lib/overdeck/control-settings.js';
 import { issueIdFromBranch } from '../../../lib/overdeck/derived-issue-state.js';
 import { getProjectSync, listProjectsSync, resolveProjectFromIssueSync, type ProjectConfig } from '../../../lib/projects.js';
+import { projectStaysLocal } from '../../../lib/projects/stays-local.js';
 import { inferProjectForge } from '../../../lib/project-repos.js';
 import { isProjectOurs } from '../../../lib/projects/responsible.js';
 import { projectIssuePrefixes } from '../../../lib/project-tracker-type.js';
@@ -93,7 +94,7 @@ interface WatchedProject { key: string; path: string; repo: string; branch: stri
 
 /** What Overdeck may do about a red default branch of this project. */
 export function redMainRole(key: string, config: ProjectConfig, env: NodeJS.ProcessEnv = process.env): 'act' | 'show' | null {
-  if (!config.github_repo) return null;
+  if (!config.github_repo || projectStaysLocal(config)) return null;
   const mergesByItself = config.workspace?.type !== 'polyrepo'
     && manualMergeReason({ env, workspaceType: config.workspace?.type, forge: () => inferProjectForge(config) ?? 'github' }) === null
     && !projectHoldsForUat(config, isFlywheelRequireUatBeforeMerge());

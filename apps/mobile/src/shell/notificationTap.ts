@@ -5,6 +5,7 @@
  */
 import { PushNotifications, type PushNotificationsPlugin } from '@capacitor/push-notifications';
 
+import { PHONE_HOME_PATH } from '../../../../src/dashboard/frontend/src/components/mobile/mobileNavigation';
 import type { PairedMachine } from './types';
 
 export type TapTarget = { kind: 'machine'; environmentId: string; path: string } | { kind: 'machines' };
@@ -13,17 +14,20 @@ export type TapTarget = { kind: 'machine'; environmentId: string; path: string }
 const HANDLED_KEY = 'overdeck.notificationHandled';
 const BASE = 'https://phone.invalid';
 
-/** The same-origin `/m` path in `url`, else `/m` (NFR-3). */
+/**
+ * The same-origin `/m` path in `url`, else Home (NFR-3, PAN-7945). `/m` alone is kept: an older machine
+ * sends it for its "Needs you" list. The machine never comes from the address.
+ */
 export function safeMobilePath(url: unknown): string {
-  if (typeof url !== 'string' || url === '') return '/m';
+  if (typeof url !== 'string' || url === '') return PHONE_HOME_PATH;
   let parsed: URL;
   try {
     parsed = new URL(url, BASE);
   } catch {
-    return '/m';
+    return PHONE_HOME_PATH;
   }
-  if (parsed.origin !== BASE) return '/m';
-  if (parsed.pathname !== '/m' && !parsed.pathname.startsWith('/m/')) return '/m';
+  if (parsed.origin !== BASE) return PHONE_HOME_PATH;
+  if (parsed.pathname !== '/m' && !parsed.pathname.startsWith('/m/')) return PHONE_HOME_PATH;
   return parsed.pathname + parsed.search;
 }
 

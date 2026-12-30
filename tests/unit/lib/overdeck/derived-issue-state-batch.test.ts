@@ -183,7 +183,11 @@ describe('the batched branch read', () => {
     // One `for-each-ref` listing (plus the once-per-process `git --version`)
     // for five issues — never a per-issue rev-list.
     expect(git.calls.filter((args) => args[0] === 'for-each-ref')).toHaveLength(1);
-    expect(git.calls.every((args) => args[0] === 'for-each-ref' || args[0] === '--version')).toBe(true);
+    // PAN-8011: beside it, one `git log` for each open issue that is ahead of main.
+    const others = git.calls.filter((args) => args[0] !== 'for-each-ref' && args[0] !== '--version');
+    expect(others.map((args) => (args.includes('log') ? args.at(-1) : args.join(' ')))).toEqual([
+      'origin/main..feature/pan-2', 'origin/main..feature/pan-3', 'origin/main..feature/pan-4',
+    ]);
 
     expect(states.get('PAN-1')?.branch).toBeUndefined();
     expect(states.get('PAN-2')?.branch).toEqual({ name: 'feature/pan-2', aheadOfMain: 1, pushed: false, committedAt });

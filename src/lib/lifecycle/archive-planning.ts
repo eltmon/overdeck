@@ -37,6 +37,7 @@ import { stepOk, stepSkipped, stepFailed } from './types.js';
 // PAN-7108: split out so a read-only lookup doesn't drag this module's
 // child_process dependency into callers that only need the lookup.
 import { findAllWorkspacePaths, findWorkspacePath } from './workspace-lookup.js';
+import { localLanding } from '../overdeck/derived-local-review.js';
 export { findAllWorkspacePaths, findWorkspacePath };
 
 const execAsync = promisify(exec);
@@ -125,7 +126,7 @@ async function movePrdImpl(
     // a bare "Move X PRD to completed" is rejected by commit-msg, and before the
     // guard below that left the rename staged with the close-out wedged (PAN-3211).
     await execAsync(`git commit -m "chore: move ${ctx.issueId} PRD to completed"`, { cwd: ctx.projectPath });
-    if (pushToRemote) {
+    if (pushToRemote && await localLanding(ctx.issueId) === null) { // PAN-8021: what was merged here stays here.
       await execAsync('git push', { cwd: ctx.projectPath });
     }
     const sidecarNote = resolvedSidecarSource ? ' (with xBRIEF sidecar)' : '';

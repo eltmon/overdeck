@@ -22,13 +22,16 @@
  * | ----------------- | --------------------------------------------------------------- |
  * | backlog           | issue open, no spec file                                          |
  * | parked            | tracker label `parked`, or listed in `.pan/parked.md`             |
- * | planned           | spec file exists                                                  |
- * | working           | a live pane whose `issue` token is this issue, or (tracker open) feature branch ahead of main with no PR |
+ * | planned           | spec file exists, also when it is only on the feature branch      |
+ * | working           | a live pane whose `issue` token is this issue, or (tracker open, no PR) a commit ahead of main that is not planning, or a plan that says it was started |
  * | in-review         | PR open (any review state but changes-requested), or a reviewer pane live |
  * | changes-requested | latest PR review state is `CHANGES_REQUESTED`                     |
  * | ready             | PR approved, checks green, `mergeable` true                       |
  * | merged            | PR merged (never for an open `epic` issue — see below)            |
  * | closed            | issue closed                                                      |
+ *
+ * PAN-8011: the commit that stores the plan starts nothing. `branch-work.ts` tells
+ * planning from work; what git cannot answer counts as work.
  *
  * PAN-5279: an epic lands in slices. On an open issue labeled `epic`, a merged
  * PR is a merged slice, not the issue shipping: the state falls through to the
@@ -55,30 +58,28 @@
  * to the operator and outranks an inferred stall.
  */
 
-import { execFile } from 'node:child_process';
 import { readFileSync } from 'node:fs';
 import { access, readdir, readFile } from 'node:fs/promises';
 import { join } from 'node:path';
-import { promisify } from 'node:util';
 
 import type {
   BackendPane,
   DerivedBranchState,
   DerivedIssueState,
-  DerivedOperatorPush,
+  DerivedLocalReview, DerivedOperatorPush,
   DerivedPrOutsidePipeline,
   DerivedPrState,
   DerivedTicket,
   DerivedWorkStart,
-  IssueAttention,
-  IssueState,
+  IssueAttention, IssueState,
   PrChecksState,
   PrReviewState,
 } from '@overdeck/contracts';
 import { isPaneStateLive, terminalHandle } from '@overdeck/contracts';
 
 import { hasEpicLabel } from '../backlog/pickup.js';
-import { loadOperatorPushFacts, visibleOperatorPush } from './derived-operator-push.js';
+import { readBranchWithGit, readStartFacts } from './branch-work.js';
+import { loadPushFacts, localReviewStateOf, visibleOperatorPush } from './derived-local-review.js';
 import { derivePlanFact, planEvidenceFor, readRecordedPlans, type PlanEvidence, type RecordedPlanLookup } from './derived-plan-fact.js';
 import { listSpecIssues, specExistsFor, specExistsInWorkspace } from './derived-spec-exists.js';
 
@@ -138,8 +139,6 @@ export {
   toChecksStateFromPipeline,
 } from './gitlab-mr-listing.js';
 
-const execFileAsync = promisify(execFile);
-
 /** Idle for this long with unpushed commits is `stuck`. */
 export const DEFAULT_STUCK_AFTER_MS = 20 * 60_000;
 
@@ -163,6 +162,8 @@ export interface IssueStateFacts {
   readonly parkedListed: boolean;
   /** `<planHome>/.pan/specs/*<ISSUE>*.xbrief.json` exists on main or the feature branch. */
   readonly specExists: boolean;
+  /** PAN-8011: what the branch's commits and the plan's status prove (`readStartFacts`). */
+  readonly onlyPlanning?: boolean; readonly planStarted?: boolean;
   /** Live panes carrying this issue's token, from the terminal backend. */
   readonly panes: readonly BackendPane[];
   readonly branch?: DerivedBranchState;
@@ -202,7 +203,7 @@ export interface IssueStateFacts {
   readonly landedCount?: number;
   readonly requiredCount?: number;
   /** PAN-7128: the open operator-push wait, and whether the issue's project sets push_policy: operator. */
-  readonly operatorPush?: DerivedOperatorPush; readonly operatorPushPolicy?: boolean;
+  readonly operatorPush?: DerivedOperatorPush; readonly operatorPushPolicy?: boolean; readonly staysLocal?: true; readonly localReview?: DerivedLocalReview; // PAN-8021
   /** PAN-7108: a merged, kept issue's ticket facts (`mergedTicketFacts`); present only then. */
   readonly ticket?: DerivedTicket;
   /** PAN-7198: what the loaders' search for a plan found (`derived-plan-fact.ts`). */
@@ -249,6 +250,7 @@ function deriveState(facts: IssueStateFacts): IssueState {
     // the issue is still the pipeline's move, never parked (the W1 note).
     return 'in-review';
   }
+  const local = localReviewStateOf(facts.localReview); if (local) return local; // PAN-8021: no pull request says it.
   if (livePanes.some((pane) => pane.role === 'review' || pane.role === 'test' || pane.role === 'uat')) {
     return 'in-review';
   }
@@ -257,7 +259,9 @@ function deriveState(facts: IssueStateFacts): IssueState {
   // A squash-merged slice leaves its own commits ahead of main, so for a
   // merged-slice epic the branch says nothing about new work.
   // PAN-7130: a squash merge leaves the branch ahead of main for good, so with no tracker answer commits prove nothing.
-  if (!mergedSlice && facts.issueOpen !== null && facts.branch && facts.branch.aheadOfMain > 0) return 'working';
+  // PAN-8011: commits that are not known to be planning count as work.
+  const ahead = facts.onlyPlanning === undefined ? (facts.branch?.aheadOfMain ?? 0) > 0 : !facts.onlyPlanning;
+  if (!mergedSlice && facts.issueOpen !== null && (ahead || facts.planStarted === true)) return 'working';
 
   if (facts.labels.includes('parked') || facts.parkedListed) return 'parked';
   if (facts.specExists) return 'planned';
@@ -316,6 +320,7 @@ export function deriveIssueState(facts: IssueStateFacts): DerivedIssueState {
   if (facts.pr && isOpenEpicWithMergedSlice(facts)) derived.mergedSlice = { number: facts.pr.number, url: facts.pr.url };
   else if (facts.pr) derived.pr = facts.pr;
   else if (facts.prUnknown) derived.prUnknown = true;
+  if (facts.staysLocal) derived.staysLocal = true; if (facts.localReview) derived.localReview = facts.localReview;
   if (facts.branch) derived.branch = facts.branch;
   if (facts.requiredCount !== undefined) { derived.landedCount = facts.landedCount ?? 0; derived.requiredCount = facts.requiredCount; }
   if (facts.prOutsidePipeline && facts.issueOpen !== false) derived.prOutsidePipeline = facts.prOutsidePipeline;
@@ -323,7 +328,7 @@ export function deriveIssueState(facts: IssueStateFacts): DerivedIssueState {
   // PAN-4399: a post-planning auto-start's journal read only means anything
   // while there is no PR and no live pane already telling the same story,
   // and the issue is still open — a closed issue is never "waiting on you".
-  if (facts.issueOpen !== false && !facts.pr && !facts.prUnknown && !facts.prMerged && facts.panes.filter(isLive).length === 0 && facts.workStart) {
+  if (facts.issueOpen !== false && !facts.pr && !facts.prUnknown && !facts.prMerged && facts.panes.filter(isLive).length === 0 && facts.workStart && !facts.localReview) {
     derived.workStart = facts.workStart;
     if (facts.workStart.status === 'not-started' && !derived.attention) {
       derived.attention = 'work-not-started';
@@ -546,26 +551,6 @@ function forgeReader(projectPath: string, readRows?: typeof readRepoPullRequests
   return (issueId, path, branch) => readPrWithGh(issueId, path, branch, readRows);
 }
 
-async function readBranchWithGit(projectPath: string, branch: string): Promise<DerivedBranchState | null> {
-  const run = async (args: string[]): Promise<string | null> => {
-    try {
-      const { stdout } = await execFileAsync('git', args, { cwd: projectPath, encoding: 'utf-8', timeout: 15_000 });
-      return stdout.trim();
-    } catch {
-      return null;
-    }
-  };
-  const ahead = await run(['rev-list', '--count', `origin/main..${branch}`]);
-  if (ahead === null) return null;
-  const remote = await run(['rev-parse', '--verify', `origin/${branch}`]);
-  const local = await run(['rev-parse', '--verify', branch]);
-  return {
-    name: branch,
-    aheadOfMain: Number.parseInt(ahead, 10) || 0,
-    pushed: remote !== null && local !== null && remote === local,
-  };
-}
-
 /** `<planHome>/.pan/parked.md` is the operator's parked list. */
 export function parkedListedIn(issueId: string, projectPath: string): boolean {
   const { panDir } = getProjectPanPaths(projectPath);
@@ -724,7 +709,8 @@ export async function loadIssueStateFacts(
     ?? (await listPanesWithBackend(now)).filter((pane) => pane.issue === issueId.toUpperCase());
 
   const issue = deps.issue ?? await (deps.readIssue ?? readIssueFromTracker)(issueId);
-  const branch = await (deps.readBranch ?? readBranchWithGit)(projectPath, branchName);
+  const readBranch = deps.readBranch ?? readBranchWithGit;
+  const branch = await readBranch(projectPath, branchName);
   // PAN-6944: a spanning issue's PR is the member aggregate's; its home PR alone never merges it.
   const members = await loadMemberMergeAggregate(issueId, memberReaders(deps));
   let pr = members ? members.primaryPr : await (deps.readPr ?? forgeReader(projectPath, deps.readMemberPullRequests))(issueId, projectPath, branchName);
@@ -750,10 +736,13 @@ export async function loadIssueStateFacts(
     })
     : undefined;
 
-  const specExists = specExistsFor(issueId, projectPath);
+  const start = await readStartFacts({
+    issueId, projectPath, open: issue?.open === true, hasPr: Boolean(pr), hasLivePane: panes.some(isLive), branch, readBranch,
+    specExists: specExistsFor(issueId, projectPath), startMissing: workStart !== undefined,
+  });
   // PAN-7198: without a registered project there is no place to look for a plan.
   const planEvidence = project ? await planEvidenceFor(issueId, projectPath, {
-    specExists,
+    specExists: start.specExists,
     hasWorkspaceDir: await access(join(projectPath, 'workspaces', `feature-${issueId.toLowerCase()}`)).then(() => true, () => false),
     pastPlanning: isPastPlanning({ pr, panes, branch, issue }),
   }, () => readRecordedPlans(projectPath)) : undefined;
@@ -764,7 +753,7 @@ export async function loadIssueStateFacts(
     issueOpen: issue ? issue.open : null,
     labels: (issue?.labels ?? []).map((label) => label.toLowerCase()),
     parkedListed: parkedListedIn(issueId, projectPath),
-    specExists,
+    ...start,
     ...(planEvidence ? { planEvidence } : {}),
     panes,
     prMerged: pr?.merged ?? false, prUnknown,
@@ -781,7 +770,7 @@ export async function loadIssueStateFacts(
     ...(prOutsidePipeline ? { prOutsidePipeline } : {}),
     ...((await (deps.isDeftPipeline ?? isDeftPipelineIssue)(issueId)) ? { deftPipeline: true } : {}),
     ...memberCountFacts(members),
-    ...loadOperatorPushFacts(issueId, project ? join(project.projectPath, 'workspaces', `feature-${issueId.toLowerCase()}`) : null),
+    ...await loadPushFacts(issueId, project ? join(project.projectPath, 'workspaces', `feature-${issueId.toLowerCase()}`) : null, issue?.open === false),
     ...(pr?.merged ? (() => { const ticket = mergedTicketFacts(issueId, projectPath, issue); return ticket ? { ticket } : {}; })() : {}),
   };
   return facts;
@@ -920,7 +909,7 @@ export async function loadIssueStatesForProject(
   // inject it.
   let branchMapPromise: Promise<Map<string, DerivedBranchState>> | null = null;
   const readBranchBatched = (_projectPath: string, branch: string): Promise<DerivedBranchState | null> => {
-    if (!branch.startsWith('feature/')) return readBranchWithGit(projectPath, branch); // PAN-7003: the listing holds feature/* only
+    if (!/^(origin\/)?feature\//.test(branch)) return readBranchWithGit(projectPath, branch); // PAN-7003: the listing holds feature/* only
     branchMapPromise ??= readFeatureBranchesCached(projectPath);
     return branchMapPromise.then((branches) => branches.get(branch) ?? null);
   };
@@ -962,17 +951,22 @@ export async function loadIssueStatesForProject(
     const deftPipeline = pr && !pr.merged ? await (deps.isDeftPipeline ?? isDeftPipelineIssue)(issueId) : false;
     const workspaceDirName = `feature-${issueId.toLowerCase()}`;
     const hasWorkspaceDir = workspaceDirs.has(workspaceDirName);
-    const specExists = promotedSpecIssues.has(issueId)
-      || (hasWorkspaceDir && await specExistsInWorkspace(join(projectPath, 'workspaces', workspaceDirName), issueId));
+    const start = await readStartFacts({
+      issueId, projectPath, open: issue?.open === true, hasPr: Boolean(pr), hasLivePane: issuePanes.some(isLive), branch,
+      readBranch: deps.readBranch ? undefined : readBranchBatched,
+      specExists: promotedSpecIssues.has(issueId)
+        || (hasWorkspaceDir && await specExistsInWorkspace(join(projectPath, 'workspaces', workspaceDirName), issueId)),
+      startMissing: workStart !== undefined,
+    });
     const planEvidence = await planEvidenceFor(issueId, projectPath, {
-      specExists, hasWorkspaceDir, pastPlanning: isPastPlanning({ pr, panes: issuePanes, branch, issue }),
+      specExists: start.specExists, hasWorkspaceDir, pastPlanning: isPastPlanning({ pr, panes: issuePanes, branch, issue }),
     }, recordedPlans);
     const facts: IssueStateFacts = {
       issueId,
       issueOpen: issue ? issue.open : null,
       labels: (issue?.labels ?? []).map((label) => label.toLowerCase()),
       parkedListed: issueMatchesParkedText(issueId, parkedText),
-      specExists,
+      ...start,
       ...(planEvidence ? { planEvidence } : {}),
       panes: issuePanes,
       prMerged: pr?.merged ?? false,
@@ -990,7 +984,7 @@ export async function loadIssueStatesForProject(
       ...(prOutsidePipeline ? { prOutsidePipeline } : {}),
       ...(deftPipeline ? { deftPipeline: true } : {}),
       ...memberCountFacts(members),
-      ...loadOperatorPushFacts(issueId, hasWorkspaceDir ? join(projectPath, 'workspaces', workspaceDirName) : null),
+      ...await loadPushFacts(issueId, hasWorkspaceDir ? join(projectPath, 'workspaces', workspaceDirName) : null, issue?.open === false),
       ...(pr?.merged ? (() => { const ticket = mergedTicketFacts(issueId, projectPath, issue); return ticket ? { ticket } : {}; })() : {}),
     };
     out.set(issueId, deriveIssueState(facts));

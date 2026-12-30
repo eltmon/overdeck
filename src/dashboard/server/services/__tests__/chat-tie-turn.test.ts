@@ -6,9 +6,10 @@ import { mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
+import type { HarnessTranscriptKind } from '@overdeck/contracts';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
-import { readAnswerTo, type TieAnswer } from '../chat-tie-answer.js';
+import { readAnswerTo, tieTurnEnds, type TieAnswer } from '../chat-tie-answer.js';
 import { turnOfMessage } from '../chat-tie-turn.js';
 import { parseEntireConversation } from '../conversation/parser.js';
 import { parsePiConversationMessages } from '../pi-conversation-parser.js';
@@ -36,7 +37,8 @@ const BEFORE = [typed('export the prices'), runs('operators'), result('operators
 
 let dir: string;
 beforeEach(async () => {
-  next = 0;
+  // After the records of BEFORE: the parser sorts by time.
+  next = BEFORE.length;
   dir = await mkdtemp(join(tmpdir(), 'tie-turn-'));
 });
 afterEach(async () => {
@@ -48,9 +50,9 @@ async function write(records: readonly object[]): Promise<string> {
   await writeFile(path, records.map((record) => `${JSON.stringify(record)}\n`).join(''));
   return path;
 }
-async function answerIn(records: readonly object[], parse: (path: string) => Promise<{ messages: { role: string; text: string; sequence?: number }[] }> = parseEntireConversation): Promise<TieAnswer> {
+async function answerIn(records: readonly object[], parse: (path: string) => Promise<{ messages: { role: string; text: string; sequence?: number; createdAt?: string }[] }> = parseEntireConversation, kind: HarnessTranscriptKind = 'claude-jsonl'): Promise<TieAnswer> {
   const path = await write(records);
-  return readAnswerTo('otter', MARKER, { messages: async () => (await parse(path)).messages, transcript: async () => path });
+  return readAnswerTo('otter', MARKER, { messages: async () => (await parse(path)).messages, transcript: async () => path, turnEnds: (_name, file) => tieTurnEnds(file, kind) });
 }
 
 describe('a Claude Code turn', () => {
@@ -62,11 +64,14 @@ describe('a Claude Code turn', () => {
   });
 
   it('is mixed when the report of the operator\'s task starts the next turn', async () => {
-    expect(await answerIn([...BEFORE, typed(OURS), says(FRIDAY), reportRow('operators'), says(PRIVATE)])).toEqual({ kind: 'mixed' });
+    expect(await answerIn([...BEFORE, typed(OURS), says(FRIDAY), reportRow('operators'), says(PRIVATE)])).toEqual({ kind: 'mixed', text: FRIDAY });
+    // Claude Code writes the thinking of the last message as a record of its own, which has the end of the turn too.
+    const thinks = { type: 'assistant', message: { role: 'assistant', stop_reason: 'end_turn', content: [{ type: 'thinking', thinking: 'x' }] }, ...at() };
+    expect(await answerIn([typed(OURS), runs('a'), result('a'), { ...thinks, ...at() }, says(FRIDAY), reportRow('operators'), { ...thinks, ...at() }, says(PRIVATE)])).toEqual({ kind: 'mixed', text: FRIDAY });
   });
 
   it('is mixed when that report joins our turn', async () => {
-    expect(await answerIn([...BEFORE, typed(OURS), runs('a'), reportInTurn('operators'), result('a'), says(`${PRIVATE} ${FRIDAY}`)])).toEqual({ kind: 'mixed' });
+    expect(await answerIn([...BEFORE, typed(OURS), runs('a'), reportInTurn('operators'), result('a'), says(`${PRIVATE} ${FRIDAY}`)])).toEqual({ kind: 'mixed', text: `${PRIVATE} ${FRIDAY}` });
   });
 
   it('keeps its answer when the report is of a task that it started itself', async () => {
@@ -75,18 +80,18 @@ describe('a Claude Code turn', () => {
   });
 
   it('is mixed when both kinds of task report, and when a report names no task', async () => {
-    expect(await answerIn([...BEFORE, typed(OURS), runs('ours'), result('ours'), reportInTurn('ours'), reportInTurn('operators'), says(PRIVATE)])).toEqual({ kind: 'mixed' });
+    expect(await answerIn([...BEFORE, typed(OURS), runs('ours'), result('ours'), reportInTurn('ours'), reportInTurn('operators'), says(PRIVATE)])).toEqual({ kind: 'mixed', text: PRIVATE });
     const nameless = queued('<task-notification><status>completed</status></task-notification>', 'task-notification', 'task-notification');
-    expect(await answerIn([...BEFORE, typed(OURS), nameless, says(PRIVATE)])).toEqual({ kind: 'mixed' });
+    expect(await answerIn([...BEFORE, typed(OURS), nameless, says(PRIVATE)])).toEqual({ kind: 'mixed', text: PRIVATE });
   });
 
   it('is mixed when our message came into a turn that ran already', async () => {
-    expect(await answerIn([...BEFORE, reportRow('operators'), runs('a'), queued(OURS, 'prompt', 'human'), result('a'), says(`${PRIVATE} ${FRIDAY}`)])).toEqual({ kind: 'mixed' });
+    expect(await answerIn([...BEFORE, reportRow('operators'), runs('a'), queued(OURS, 'prompt', 'human'), result('a'), says(`${PRIVATE} ${FRIDAY}`)])).toEqual({ kind: 'mixed', text: `${PRIVATE} ${FRIDAY}` });
   });
 
   it('is mixed after any other hidden prompt, such as the message of another agent', async () => {
     const peer = { type: 'user', isMeta: true, origin: { kind: 'peer' }, message: { role: 'user', content: '<agent-message>hi</agent-message>' }, ...at() };
-    expect(await answerIn([typed(OURS), says(FRIDAY), peer, says(PRIVATE)])).toEqual({ kind: 'mixed' });
+    expect(await answerIn([typed(OURS), says(FRIDAY), peer, says(PRIVATE)])).toEqual({ kind: 'mixed', text: FRIDAY });
   });
 
   it('has no answer when it ends on an API error', async () => {
@@ -103,7 +108,7 @@ describe('a turn of another harness', () => {
   it('of Pi is mixed after a message that an extension sent to the model', async () => {
     const notice = { type: 'custom_message', customType: 'subagent-notify', content: PRIVATE, display: true, ...at() };
     expect(await answerIn([pi('user', OURS), pi('assistant', FRIDAY)], parsePiConversationMessages)).toEqual({ kind: 'answer', text: FRIDAY });
-    expect(await answerIn([pi('user', OURS), notice, pi('assistant', PRIVATE)], parsePiConversationMessages)).toEqual({ kind: 'mixed' });
+    expect(await answerIn([pi('user', OURS), notice, pi('assistant', PRIVATE)], parsePiConversationMessages, 'ohmypi-jsonl')).toEqual({ kind: 'mixed', text: PRIVATE });
   });
 
   it('of Codex is foreign after the report of a subagent, and not after its own context', async () => {

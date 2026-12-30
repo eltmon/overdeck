@@ -319,6 +319,15 @@ export const THEME_PAGES: readonly ThemePage[] = [
     await page.goto(`${baseUrl}/m`, { waitUntil: 'domcontentloaded' });
     await expect(page.getByText('Ship the phone shell').first()).toBeVisible({ timeout: 30_000 });
   } },
+  { id: 'phone-home', viewport: PHONE, open: async (page, baseUrl, mode) => {
+    await seedStore(page, mode, {}, { 'overdeck.appearance': mode });
+    await page.addInitScript(() => sessionStorage.setItem('overdeck.logoSting.played', '1'));
+    await answer(page, 'registered-projects', [PROJECT]);
+    await answer(page, 'conversations', [CONVERSATION]);
+    await answer(page, 'conversations/pending-input', []);
+    await page.goto(`${baseUrl}/m?tab=home`, { waitUntil: 'domcontentloaded' });
+    await expect(page.getByRole('list', { name: 'Recent chats' })).toBeVisible({ timeout: 30_000 });
+  } },
 ];
 
 /** Simple mode with three issues: one ready to merge, one planned, and one being built. */
@@ -340,7 +349,7 @@ async function openSimple(page: Page, baseUrl: string, mode: Mode, path: string,
   await delayedSign(page);
 }
 
-/** Simple mode, the default of a fresh browser profile. Not in the recorded baseline, which has the nine pages above. */
+/** Simple mode, the default of a fresh browser profile. Not in the recorded baseline, which has the ten pages above. */
 export const SIMPLE_PAGES: readonly ThemePage[] = [
   { id: 'simple-home', viewport: DESKTOP, open: (page, baseUrl, mode) => openSimple(page, baseUrl, mode, '/', '[data-component="simple-home-page"]') },
   { id: 'simple-ready', viewport: DESKTOP, open: (page, baseUrl, mode) => openSimple(page, baseUrl, mode, '/issues/PAN-301', '[data-slot="primary-action"]') },
@@ -439,7 +448,9 @@ export const REQUIRED_PROBES: readonly Probe[] = [
     'open navigation': '[data-testid="topbar-open-navigation"]',
     'project Home title': '[data-testid="project-home"] h2[class*="_title_"].display-lg',
   }),
-  ...on('phone', {
+  ...on('phone', { 'phone header': '[data-component="mobile-app"] header' }),
+  // The lockup and the Settings button stand on Home (PAN-7945).
+  ...on('phone-home', {
     'phone header': '[data-component="mobile-app"] header',
     'phone header lockup ring': 'header [data-component="overdeck-lockup"] circle:nth-of-type(1)',
     'phone header lockup hub': 'header [data-component="overdeck-lockup"] circle:nth-of-type(2)',
@@ -468,9 +479,9 @@ export const UNPROBED: ReadonlyArray<{ file: string; site: string; reason: strin
   { file: 'components/chat/messagesTimeline/messageRows.tsx', site: 'pending message spinner', reason: 'Shown only while a message is being sent.' },
   { file: 'components/chat/messagesTimeline/dividers.tsx', site: 'running round', reason: 'Needs recorded review rounds of an agent.' },
   { file: 'components/CommandDeck/styles/command-deck.module.css', site: 'active fork step', reason: 'Shown only while a conversation is forked.' },
-  { file: 'components/ResourceCard.tsx', site: 'running agent dot', reason: 'The Resources page is not one of the nine pages.' },
+  { file: 'components/ResourceCard.tsx', site: 'running agent dot', reason: 'The Resources page is not one of the ten pages.' },
   { file: 'components/drawer/DrawerSecondaryPanels.tsx', site: 'work entry', reason: 'On the Activity tab; the Overview tab draws the same entries in the rail.' },
-  { file: 'components/mobile/MobileConversations.tsx', site: 'conversation header', reason: 'The phone page shows the Needs you tab.' },
+  { file: 'components/mobile/MobileConversations.tsx', site: 'conversation header', reason: 'The phone pages show Needs you and Home.' },
   { file: 'components/tts/TtsControl.tsx', site: 'mute button', reason: 'Shown only while speech is on; the seed has it off.' },
 ];
 

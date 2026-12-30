@@ -2,9 +2,11 @@
 import type { ListBranchPullRequests } from '../github-pr-lookup.js';
 import { buildRealConflictGateDeps, getCachedConflictGateMergeability, resolveConflictGate } from './conflict-gate.js';
 import { getPrFacts } from './pr-facts.js';
+import { issueStaysLocal } from '../projects/stays-local.js';
 
 /** Why the review waits, or null. A fresh local probe answers without any read. */
 export async function conflictDeferral(issueId: string, workspace: string, listPullRequests: ListBranchPullRequests): Promise<string | null> {
+  if (issueStaysLocal(issueId)) return null; // PAN-8021: `pan done` looked for a conflict, and the merge looks again.
   const cached = getCachedConflictGateMergeability(issueId);
   if (cached === 'conflicts') return 'merge conflict with main must be resolved before review dispatch';
   if (cached === 'unknown') return 'mergeability against main could not be verified; deferring review conservatively';

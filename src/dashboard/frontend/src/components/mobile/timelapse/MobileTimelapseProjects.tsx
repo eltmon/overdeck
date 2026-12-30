@@ -29,7 +29,6 @@ export function MobileTimelapseProjects({ onOpen }: { onOpen: (projectKey: strin
 
   return (
     <div data-component="mobile-timelapse-projects">
-      <p className="px-4 pt-3 text-xs text-muted-foreground">Codebase timelapse</p>
       <ul className="divide-y divide-border">
         {projects.map((project) => (
           <li key={project.key}>

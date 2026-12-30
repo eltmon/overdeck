@@ -89,7 +89,7 @@ async function answersBackend(home: string): Promise<{ tieId: string; posts: Spa
   const { chatTiesRouteLayer } = await import('../../server/routes/chat-ties.js');
   const posts: SpacePost[] = [];
   const ties = new ChatTies({ store: new ChatTieStore(() => join(home, 'pan-7990-ties.json')), installs: { get: async () => null }, files: { forget: async () => undefined }, queued: () => undefined, now: Date.now, newId: randomUUID });
-  const runner = new ChatTieRunner({ ties, doors: {} as never, files: {} as never, fileDoors: {} as never, now: Date.now, log: () => undefined, holdAnswer: () => false, refused: () => undefined });
+  const runner = new ChatTieRunner({ ties, doors: {} as never, files: {} as never, fileDoors: {} as never, now: Date.now, log: () => undefined, holdAnswer: () => false, holdMixed: () => false, refused: () => undefined });
   const google = { isOnline: () => true, file: async () => null, post: async (_id: string, { space, thread }: { space: string; thread: string | null }, post: object) => void posts.push({ to: { place: space, thread }, post }) };
   runner.register('google-chat', { ...googleChatTiePort(google), enabled: async () => true });
   setChatTies(runner);
@@ -197,6 +197,9 @@ for (const theme of ['light', 'dark'] as const) {
     await expect(dialog.getByTestId('chat-tie-consequence')).toContainText('Everyone in the channel can read the answers.');
     await dialog.screenshot({ path: join(SHOT_DIR, `dialog-${theme}.png`) });
     await dialog.getByRole('button', { name: 'Connect', exact: true }).click();
+    await expect(dialog.getByRole('button', { name: 'Copy text' })).toBeVisible();
+    await dialog.screenshot({ path: join(SHOT_DIR, `dialog-offer-${theme}.png`) });
+    await dialog.getByRole('button', { name: 'Done' }).click();
 
     await expect(dialog).toHaveCount(0);
     await expect(bar).toContainText('Connected to #design in Slack. Your messages that mention Overdeck come in. Those of other people wait in To approve.');
@@ -227,6 +230,9 @@ test('Settings shows the connected channel and ends it, and connects one from th
   await dialog.getByRole('radio', { name: new RegExp(TITLE) }).check();
   await dialog.screenshot({ path: join(SHOT_DIR, 'settings-dialog-light.png') });
   await dialog.getByRole('button', { name: 'Connect', exact: true }).click();
+  await expect(dialog.getByRole('button', { name: 'Copy text' })).toBeVisible();
+  await dialog.screenshot({ path: join(SHOT_DIR, 'settings-offer-light.png') });
+  await dialog.getByRole('button', { name: 'Done' }).click();
   await expect(row.getByRole('link', { name: TITLE })).toHaveAttribute('href', `/conv/${conversationId}`);
   await page.context().close();
 });
@@ -253,7 +259,9 @@ test('sends an answer again into the space, from the bar', async ({ browser }) =
       await dialog.getByRole('button', { name: /^Send the answer of/ }).click();
       await expect(dialog).toHaveCount(0);
       await expect(page.getByText('Sent to Team')).toBeVisible();
-      expect(real.posts.splice(0)).toEqual([{ to: { place: 'AAAA', thread: null }, post: expect.objectContaining({ what: 'answer', markdown: 'The header is navy.' }) }]);
+      // A space that was never mentioned in by anybody else gets the answer with how to answer (PAN-8019).
+      const markdown = 'The header is navy.\n\nTo answer, type @ and choose Overdeck from the list.';
+      expect(real.posts.splice(0)).toEqual([{ to: { place: 'AAAA', thread: null }, post: expect.objectContaining({ what: 'answer', markdown }) }]);
 
       await page.setViewportSize({ width: 390, height: 844 });
       await expect(bar.getByRole('button', { name: 'Disconnect Team' })).toBeVisible();

@@ -203,7 +203,7 @@ test('the phone list shows the fixed titles (screen 14/29 on phone)', async ({ b
 
     await page.goto(`${dashboard.baseUrl}/m`, { waitUntil: 'domcontentloaded' });
     await waitForFirstLoad(page);
-    await page.getByRole('button', { name: 'Conversations' }).tap();
+    await page.getByRole('button', { name: 'Chats' }).tap();
     const list = page.getByRole('list', { name: 'Conversations' });
     await expect(list).toBeVisible({ timeout: 15_000 });
     await expect(list.getByText('New conversation')).toHaveCount(2, { timeout: 15_000 });

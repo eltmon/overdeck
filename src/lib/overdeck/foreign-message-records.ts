@@ -28,13 +28,18 @@
  */
 import type { ChatFileWhy, MessageTarget, ToApproveKind, ToApproveStatus, ToApproveThread } from '@overdeck/contracts';
 
-import type { SqliteDatabase } from '../database/driver.js';
+import type { SqliteBindValue, SqliteDatabase } from '../database/driver.js';
 import { getOverdeckDatabase, runSchemaTopUp } from './infra.js';
 
 export interface ForeignMessageContext {
   /** The owner's name as the service gives it, for the texts to the writer. */
   readonly ownerName: string | null;
   readonly quoted: string | null;
+  /** As in `ToApproveEntry`: absent when the message quotes no chat message. */
+  readonly quotedWriter?: string | null;
+  readonly quoteMissing?: true;
+  /** For an answer: something else spoke in the turn that wrote it. */
+  readonly mixed?: true;
   readonly thread: ToApproveThread | null;
   readonly files: number;
 }
@@ -179,7 +184,7 @@ function fromRow(row: Row): ForeignMessageRecord {
   };
 }
 
-const rows = (sql: string, ...values: (string | number)[]): ForeignMessageRecord[] => database().prepare(sql).all<Row>(...values).map(fromRow);
+const rows = (sql: string, ...values: SqliteBindValue[]): ForeignMessageRecord[] => database().prepare(sql).all<Row>(...values).map(fromRow);
 
 /** Throws when the event already has an entry. */
 export function insertForeignMessage(message: NewForeignMessage): void {
@@ -240,12 +245,13 @@ export function countLiveForeignMessages(door: string, writerId: string): { all:
 
 /**
  * Raises `repeats` of the waiting entry with the same text by the same writer in the same thread; its id, or null
- * when there is none. An entry with files is another message, whatever its text (PAN-7891).
+ * when there is none. The quoted message and its writer have to be the same too. An entry with files (PAN-7891), or
+ * with a quote that could not be read (PAN-8023), is another message, whatever its text.
  */
-export function repeatForeignMessage(same: Pick<NewForeignMessage, 'door' | 'writerId' | 'threadKey' | 'text'>): string | null {
+export function repeatForeignMessage(same: Pick<NewForeignMessage, 'door' | 'writerId' | 'threadKey' | 'text'> & { readonly quoted: string | null; readonly quotedWriter?: string | null }): string | null {
   const [known] = rows(
-    "SELECT * FROM foreign_messages WHERE kind = 'message' AND status = 'waiting' AND door = ? AND writer_id = ? AND thread_key = ? AND text = ? AND COALESCE(json_extract(context, '$.files'), 0) = 0 ORDER BY arrived_at LIMIT 1",
-    same.door, same.writerId, same.threadKey, same.text,
+    "SELECT * FROM foreign_messages WHERE kind = 'message' AND status = 'waiting' AND door = ? AND writer_id = ? AND thread_key = ? AND text = ? AND json_extract(context, '$.quoted') IS ? AND json_extract(context, '$.quotedWriter') IS ? AND json_type(context, '$.quoteMissing') IS NULL AND COALESCE(json_extract(context, '$.files'), 0) = 0 ORDER BY arrived_at LIMIT 1",
+    same.door, same.writerId, same.threadKey, same.text, same.quoted, same.quotedWriter ?? null,
   );
   if (known === undefined) return null;
   const { changes } = database().prepare("UPDATE foreign_messages SET repeats = repeats + 1 WHERE id = ? AND status = 'waiting' AND revision = ?").run(known.id, known.revision);

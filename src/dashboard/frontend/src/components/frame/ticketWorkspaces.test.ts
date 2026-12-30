@@ -45,6 +45,11 @@ describe('signalFor via ticketWorkspaceSummary (PAN-7130)', () => {
     expect(ticketWorkspaceSummary(unknownWithPr).signal).toEqual({ tone: 'muted', text: 'Checks running' });
   });
 
+  it('a planned ticket without a pull request says so, a backlog one has no PRs yet (PAN-8011)', () => {
+    expect(ticketWorkspaceSummary(ticket({ pipeline: { state: 'planned' } })).signal).toEqual({ tone: 'muted', text: 'Planned, not started' });
+    expect(ticketWorkspaceSummary(ticket({ pipeline: { state: 'backlog' } })).signal).toEqual({ tone: 'muted', text: 'No PRs yet' });
+  });
+
   it('reads Status unknown with no badge at all, as before', () => {
     expect(ticketWorkspaceSummary(ticket()).signal).toEqual({ tone: 'muted', text: 'Status unknown' });
   });

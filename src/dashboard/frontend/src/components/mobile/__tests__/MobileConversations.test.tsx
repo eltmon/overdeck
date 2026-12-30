@@ -80,6 +80,17 @@ describe('MobileConversations', () => {
     expect(screen.getAllByTestId('unread-mark')).toHaveLength(1);
   });
 
+  it('reads the broken connections itself, because this page has no event stream, and shows them on the row (PAN-7651)', async () => {
+    const entry = { session: 'conv-1', id: 'conv-1', kind: 'conversation', label: 'One', issueId: null, role: null, since: '2026-11-01T00:00:00.000Z', tries: 0, state: 'operator', reason: null };
+    stubFetch([row(1, 'One', '2026-11-01T00:00:00.000Z', { tmuxSession: 'conv-1', sessionAlive: true })]);
+    const rest = fetch;
+    vi.stubGlobal('fetch', vi.fn((input: string | URL | Request) =>
+      String(input).includes('/api/connection-breaks') ? Promise.resolve(Response.json({ entries: [entry] })) : rest(input)));
+    renderWithQuery(<MobileConversations conversationId={null} onOpen={() => {}} onBack={() => {}} />);
+    await expandGroup('No project');
+    expect(await screen.findByText('Connection to Claude broke')).toBeVisible();
+  });
+
   it('opens a row by id', async () => {
     stubFetch([row(7, 'Seven', '2026-11-01T00:00:00.000Z')]);
     const onOpen = vi.fn();

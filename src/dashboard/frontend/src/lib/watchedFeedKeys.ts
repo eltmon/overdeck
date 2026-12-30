@@ -11,10 +11,12 @@ import { DISK_ALERT_QUERY_KEY } from './diskAlert';
 import { HARNESS_AUTO_UPDATE_QUERY_KEY } from './harnessAutoUpdate';
 import { NETWORK_STATUS_QUERY_KEY } from './networkStatus';
 import { USAGE_LIMIT_HOLD_QUERY_KEY } from './usageLimitHold';
+import { CONNECTION_BREAKS_QUERY_KEY } from './useConnectionBreak';
 import { DEACON_PAUSE_QUERY_KEY } from '../components/DeaconPauseToggle';
 import { DEFT_ISSUES_QUERY_KEY } from '../components/deft/queries';
 import { MCP_OAUTH_APPROVALS_QUERY_KEY } from '../components/Settings/anywhere/anywhereApi';
 import { BOTS_ACCESS_REQUESTS_QUERY_KEY, BOTS_CONNECTOR_NOTICES_QUERY_KEY } from '../components/Settings/anywhere/botsApi';
+import { CHAT_PLACES_QUERY_KEY } from '../components/Settings/anywhere/integrationsApi';
 import { TTS_CONTROL_QUERY_KEY } from '../components/tts/ttsControlModel';
 
 /** The small answers of `GET /api/page-status`. The pause of notifications is missing: it has a store of its own. */
@@ -55,8 +57,10 @@ export const NEEDS_YOU_FEEDS: Record<string, NeedsYouFeed> = {
   mcpSignIns: { queryKey: MCP_OAUTH_APPROVALS_QUERY_KEY, pick: rowsIn('approvals'), rows: true },
   connectorRequests: { queryKey: BOTS_ACCESS_REQUESTS_QUERY_KEY, pick: rowsIn('requests'), rows: true },
   connectorNotices: { queryKey: BOTS_CONNECTOR_NOTICES_QUERY_KEY, pick: rowsIn('notices'), rows: true },
+  chatPlaces: { queryKey: CHAT_PLACES_QUERY_KEY, pick: rowsIn('places'), rows: true },
   budgetHolds: { queryKey: BUDGET_HOLDS_QUERY_KEY, pick: rowsIn('holds'), rows: true },
   usageLimitHold: { queryKey: USAGE_LIMIT_HOLD_QUERY_KEY, pick: whole, rows: false },
+  connectionBreaks: { queryKey: CONNECTION_BREAKS_QUERY_KEY, pick: whole, rows: false },
   backendRestart: { queryKey: BACKEND_RESTART_RECOVERY_QUERY_KEY, pick: whole, rows: false },
   fleet: { queryKey: ['fleet-needs-you'], pick: whole, rows: false },
   toApprove: { queryKey: TO_APPROVE_QUERY_KEY, pick: whole, rows: false },

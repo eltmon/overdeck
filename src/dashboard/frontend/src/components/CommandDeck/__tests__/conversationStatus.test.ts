@@ -98,6 +98,13 @@ describe('resolveConversationStatus (PAN-6564 §4.3)', () => {
         .toBe('Waiting for approval');
     });
 
+    it('a broken connection is not idle, and a usage limit beats it (PAN-7651)', () => {
+      const connectionBreak = 'Connection to Claude broke, goes on by itself';
+      expect(resolveConversationStatus({ ...base, sessionAlive: true, connectionBreak })).toMatchObject({ kind: 'stuck', variant: 'stalled', label: connectionBreak, activityWord: 'Connection broke' });
+      expect(resolveConversationStatus({ ...base, usageLimited: true, connectionBreak }).kind).toBe('limited');
+      expect(resolveConversationStatus({ ...base, sessionAlive: true, connectionBreak: null }).kind).toBe('idle');
+    });
+
     it('usageLimited beats pendingInputCount', () => {
       expect(resolveConversationStatus({ ...base, usageLimited: true, pendingInputCount: 1 }).kind).toBe('limited');
     });

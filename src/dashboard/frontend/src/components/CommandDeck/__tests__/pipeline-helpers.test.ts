@@ -3,6 +3,7 @@ import type { ProjectFeature } from '../ProjectTree/ProjectNode';
 import type { DerivedIssueState } from '../../../types';
 import type { IssueBuilder } from '../../../lib/issueBuilders';
 import {
+  bucketFeaturePhase,
   groupPipelineEntries,
   homeLaneFor,
   homeStageTag,
@@ -171,6 +172,21 @@ describe('isStalledFeature', () => {
       resourceDetails: { ...makeFeature().resourceDetails!, branchAheadOfMain: true },
     });
     expect(isStalledFeature(feature, undefined)).toBe(true);
+  });
+
+  it('is false for a planned issue, however old: nobody started it (PAN-8011)', () => {
+    const feature = makeFeature({
+      resourceDetails: { ...makeFeature().resourceDetails!, branchAheadOfMain: true },
+      taskTotals: { total: 4, closed: 0, inProgress: 0, lastUpdated: new Date(Date.now() - 20 * DAYS).toISOString() },
+    });
+    const old = { branch: { aheadOfMain: 1, committedAt: new Date(Date.now() - 20 * DAYS).toISOString() } };
+    const lane = (state: 'planned' | 'working') => {
+      const derived = derivedState(state, old as Partial<DerivedIssueState>);
+      const entry = { feature, derived, phase: bucketFeaturePhase(feature, derived) };
+      return { stalled: isStalledFeature(feature, derived), lane: homeLaneFor(entry), standing: issueStanding(entry)?.kind ?? null };
+    };
+    expect(lane('planned')).toEqual({ stalled: false, lane: null, standing: null });
+    expect(lane('working')).toEqual({ stalled: true, lane: 'stalled', standing: 'stalled' });
   });
 
   it('returns true when there is partial task progress and no live agent', () => {

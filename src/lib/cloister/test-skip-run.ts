@@ -41,12 +41,14 @@ export async function evaluateTestSkipGate(
   workspacePath: string,
   roots: readonly TestSkipRepoRoot[],
   head: string | undefined,
+  /** PAN-8021: the ref that stands for a target branch (`targetRefOf`). */
+  targetRef: (targetBranch: string) => string = (branch) => `origin/${branch}`,
 ): Promise<TestSkipGateEvaluation> {
   const waiver = resolveActiveTestSkipWaiver(workspacePath, head);
   const violations: TestSkipViolation[] = [];
   const errors: string[] = [];
   for (const root of roots) {
-    const outcome = await runTestSkipGate(root.dir, `origin/${root.targetBranch}`, {
+    const outcome = await runTestSkipGate(root.dir, targetRef(root.targetBranch), {
       waiveRemovedTests: waiver !== null,
     });
     if (outcome.error) errors.push(`${root.repoKey}: ${outcome.error}`);

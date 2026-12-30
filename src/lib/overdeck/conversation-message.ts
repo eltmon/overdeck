@@ -20,6 +20,7 @@ import { noteGivenAnswer } from '../given-answers.js';
 import type { DeliverAgentMessageOptions, DeliveryResult } from '../agents/delivery.js';
 import { originOfSender, withMessageOrigin, type MessageOrigin } from '../agents/message-origin.js';
 import { ensureMainInputTarget, type EnsureMainResult } from '../agents/input-target.js';
+import { refusedBeforeTyping } from '../terminal-backends/agent-pane-io.js';
 import { isOperatorSender, senderRefusalOf } from '../terminal-backends/prompt-guard.js';
 import type { PromptSender } from '../terminal-backends/types.js';
 import { conversationPendingPermission, type PendingPermission } from './conversation-permission.js';
@@ -748,6 +749,7 @@ async function deliverConversationMessage(
         error: `Not delivered: ${delivery.failure ?? 'the terminal refused the message'}`,
         code: 'not-delivered',
         deliveryUnknown: false,
+        ...(refusedBeforeTyping(delivery.failure) ? {} : { mayHaveTyped: true }), // PAN-7651: an automatic sender must not repeat it
         retryable: true,
       }, { status: 502 });
     }

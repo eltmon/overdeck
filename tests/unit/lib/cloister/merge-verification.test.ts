@@ -61,6 +61,11 @@ vi.mock('../../../../src/lib/tracker-utils.js', () => ({
   resolveGitHubIssue: resolveGitHubIssueMock,
 }));
 
+// PAN-8021: no issue here was merged on this computer (`local-merge.test.ts` has those).
+vi.mock('../../../../src/lib/overdeck/derived-local-review.js', () => ({
+  localMergeVerdict: async () => ({ merged: false, reason: 'none on record' }),
+}));
+
 vi.mock('../../../../src/lib/cloister/merge-completeness.js', () => ({
   assessMergeCompleteness: assessMergeCompletenessMock,
   hasPositiveMergedEvidence: (repos: Array<{ state: string }>) => repos.some((repo) => repo.state === 'merged'),

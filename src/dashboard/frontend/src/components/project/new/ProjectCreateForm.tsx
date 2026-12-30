@@ -134,6 +134,8 @@ export function ProjectCreateForm({ create, titleId, banner, onChange, onCancel 
     setTracker,
     jiraSite,
     setJiraSite,
+    staysLocal,
+    setStaysLocal,
     hasOverrides,
     resetOverrides,
     intent,
@@ -360,6 +362,18 @@ export function ProjectCreateForm({ create, titleId, banner, onChange, onCancel 
             {destinationLine.split(/(\/.*)/)[0]}
             <span className="font-mono">{targetPath}</span>
           </p>
+        )}
+
+        {intent?.suggestsStaysLocal && (
+          <div>
+            <label className="flex items-center gap-2 text-sm font-medium text-foreground">
+              <input type="checkbox" checked={staysLocal} onChange={(event) => setStaysLocal(event.target.checked)} />
+              Keep this project on this computer
+            </label>
+            <p className="mt-1 text-sm text-muted-foreground">
+              This repository has no remote. Overdeck reviews and merges here, never pushes, and there is no other copy.
+            </p>
+          </div>
         )}
 
         {/* Options: a disclosure, not a step. */}
