@@ -312,11 +312,11 @@
       "name": "@overdeck/frontend",
       "version": "0.1.0",
       "dependencies": {
-        "@betteroffice/docx": "0.5.1",
-        "@betteroffice/fonts": "0.4.0",
-        "@betteroffice/fonts-cjk": "0.4.0",
-        "@betteroffice/pptx": "0.5.1",
-        "@betteroffice/xlsx": "0.5.1",
+        "@betteroffice/docx": "0.7.1",
+        "@betteroffice/fonts": "0.6.0",
+        "@betteroffice/fonts-cjk": "0.6.0",
+        "@betteroffice/pptx": "0.7.1",
+        "@betteroffice/xlsx": "0.7.1",
         "@dnd-kit/core": "^6.3.1",
         "@dnd-kit/utilities": "^3.2.2",
         "@excalidraw/excalidraw": "^0.18.1",
@@ -507,15 +507,17 @@
 
     "@bcoe/v8-coverage": ["@bcoe/v8-coverage@1.0.2", "", {}, "sha512-6zABk/ECA/QYSCQ1NGiVwwbQerUCZ+TQbp64Q3AgmfNvurHH0j8TtXa1qbShXA6qqkpAj4V5W8pP6mLe1mcMqA=="],
 
-    "@betteroffice/docx": ["@betteroffice/docx@0.5.1", "", { "peerDependencies": { "@betteroffice/fonts": "^0" }, "optionalPeers": ["@betteroffice/fonts"] }, "sha512-90OVOjArTdk7KmHNSGBPMLDPg1sU+k/LI0HooZDdALwidGpjNjFAazkKSTg29K6fpmv6qmygCdJiXCCoxL2GRw=="],
+    "@betteroffice/docx": ["@betteroffice/docx@0.7.1", "", { "dependencies": { "@betteroffice/fonts": "^0.6.0" } }, "sha512-FudlzEIaxTW/4o21+sN7x9t89m1G/yiNzr8Q6SGzI/4sSOwOFxC+/KlpGiMzAzxV0gCsEn1eN7dOFEpmMiE2BA=="],
 
-    "@betteroffice/fonts": ["@betteroffice/fonts@0.4.0", "", { "peerDependencies": { "@betteroffice/fonts-cjk": "^0" }, "optionalPeers": ["@betteroffice/fonts-cjk"] }, "sha512-x1BVwYDAgY5R6TWI4t9NLguSiAEbH5GItN2ZlpBIFoRXTIJgjBsXd6sUxPGpexXOyY6KdhRjG8XvHjyAYxEGCw=="],
+    "@betteroffice/fonts": ["@betteroffice/fonts@0.6.0", "", { "dependencies": { "@betteroffice/fonts-latin": "0.6.0" }, "peerDependencies": { "@betteroffice/fonts-cjk": "^0", "@betteroffice/fonts-intl": "^0" }, "optionalPeers": ["@betteroffice/fonts-cjk", "@betteroffice/fonts-intl"] }, "sha512-BhSo1j8uvR8P8BRhzUVA6mdZVT0YlKeX1dgAvHlH9+5J26QEq/zQJcb3p1RdXY5MNO2edx5RBGK7WIxa3k5P5Q=="],
 
-    "@betteroffice/fonts-cjk": ["@betteroffice/fonts-cjk@0.4.0", "", {}, "sha512-gLLqoIdVA02H5GQs+TpGrHWzxYEbpxj8a1Kzkf3cGQUea+cCpzoCuO38sV0zSDmBbub3gRldzf0N5fPpKCsS5g=="],
+    "@betteroffice/fonts-cjk": ["@betteroffice/fonts-cjk@0.6.0", "", {}, "sha512-2yRb2rW5KgCA76FLVoBTgna+VRJ42vVZXrBca9pICDFm4cm9kUZw/isP90hUyIi4lOAC/AvEzXRKsH+WqEsnkw=="],
 
-    "@betteroffice/pptx": ["@betteroffice/pptx@0.5.1", "", {}, "sha512-2Rn51fx1GCDfcus1Ly2giDk7CnhLmWjJFPq3QL2DiBAF2BF+A5R9PdRDHYX5gQm0sfWK97C2osTmR3/klJKF2Q=="],
+    "@betteroffice/fonts-latin": ["@betteroffice/fonts-latin@0.6.0", "", {}, "sha512-UYjd2sZ7ntJLgkD8TPOxjZlzckBImEzl7gHzat+sbOpzveVVSrPyTCM5y9FUGYunQRqcrapdHHWMdHOh3DJcMg=="],
 
-    "@betteroffice/xlsx": ["@betteroffice/xlsx@0.5.1", "", {}, "sha512-UHOnzcMML6Ud9D1M4d8FZKmw3AAg2/DttE/sVxM858SgiIpOtzGOqlh62RM9/8y/JW8bR8t+wN69EX8UJvR8EQ=="],
+    "@betteroffice/pptx": ["@betteroffice/pptx@0.7.1", "", { "dependencies": { "@betteroffice/fonts": "^0.6.0" } }, "sha512-URWRz8+dL4GeuaRkCDX9ptbrZkChP/qFS6X/QjWCxFruA/Xz0eRMuO+/MPltg9Ey2vkqKL5ikN2LaMOb6t9XiQ=="],
+
+    "@betteroffice/xlsx": ["@betteroffice/xlsx@0.7.1", "", { "dependencies": { "@betteroffice/fonts": "^0.6.0" } }, "sha512-S2L6JoYQJ1o6vX0ubgM/a2SDMNwj2FKZ9wiH0VFfkzM948ybiJBQ1zyA2aQaVJ86dPtBMf1vIqAZ+VZZFSQhyQ=="],
 
     "@borewit/text-codec": ["@borewit/text-codec@0.2.2", "", {}, "sha512-DDaRehssg1aNrH4+2hnj1B7vnUGEjU6OIlyRdkMd0aUdIUvKXrJfXsy8LVtXAy7DRvYVluWbMspsRhz2lcW0mQ=="],
 

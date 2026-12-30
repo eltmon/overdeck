@@ -39,6 +39,7 @@ Traps:
 - Before you raise a package, search for every file of ours that imports it, and run the tests of all of them. `useVirtualList.ts` repeats a rule of `@tanstack/react-virtual` and must be compared with each new version.
 - An optional peer that is missing gives no error. `@pierre/theming` imports `shiki/core` but names `shiki` only as an optional peer, so our page names it. Without it Vite writes a chunk that throws `Could not resolve`, and the page reloads again and again. Look at the built page, not only at the build.
 - Monaco drops things without an error. With each new version, compare the features of the Context page (find, links, right-click menu, folding), because a language import brings none of them, and look for new size variables: search the `.css` and `.js` files of its `esm/vs` for `var(--vscode-` and add what is new to `src/dashboard/frontend/src/lib/monaco-sizes.css`.
+- The type-check does not see a new script name or a new rule for column widths in `@betteroffice/*`. With each new version, open a Word file with Thai text and drag a column of an Excel file whose standard font is not Calibri; `tests/pan-7817-office-files.spec.ts` of the page does both.
 
 `integrations/openclaw` has its own npm lock file. Put the exact version into `overrides` of its `package.json`, run `npm install --package-lock-only --before=<today - 7 days>`, take the override out, and run it again.
 
@@ -211,6 +212,15 @@ The code editor and the message box of the dashboard page. Every version was at 
 | --- | --- | --- |
 | `monaco-editor` | 0.55.1 → 0.58.0 | a hover no longer loads remote images and shows an empty frame; menu lines are 24 px high, not 26; the find box stands 4 px lower; corners are rounder; import paths lose `esm/vs/`; the Context page imports the editor features itself, and `monaco-sizes.css` defines the sizes that only VS Code sets; after a right click Monaco 0.58 opens no hover until the next click, which `keepHoversAfterMenu` in `monaco-setup.ts` repairs; brings `@vscode/diff` 0.0.2-145, a new package of the same Microsoft account without provenance |
 | `lexical`, `@lexical/react` | 0.41.0 → 0.54.0 | repairs, among them for input methods; `ComposerPromptEditor.tsx` now keeps the triple click inside one paragraph and names the role and tab stop of the locked box, because Lexical no longer does; the start files grow by about 27 KB compressed; published now by a GitHub release job of the project, with provenance; brings `@lexical/a11y`, `@lexical/code-core` and `@lexical/internal`, and takes out `@lexical/code`, `@lexical/offset`, `yjs`, `lib0`, `isomorphic.js`, `prismjs` and `react-error-boundary` |
+
+## Page: office files, December 2026 (PAN-7817)
+
+The engines that draw Word, PowerPoint and Excel files in the file viewer. Every version was at least 7 days old on 2026-12-29. The release notes stand in `packages/<name>/CHANGELOG.md` of `openooxml/betteroffice`; same npm maintainer, published by its GitHub release job with provenance, as before.
+
+| Package | From → to | What changes for us |
+| --- | --- | --- |
+| `@betteroffice/docx`, `@betteroffice/pptx`, `@betteroffice/xlsx` | 0.5.1 → 0.7.1 | equations in Word files are drawn; Excel shows conditional colors, and its columns follow the standard font of the workbook, so most are a little narrower; charts and rotated groups on slides are closer to PowerPoint; lines may move by a few pixels; three repairs of ours are needed with it: `word-document.ts` drops the script names we have no faces for and gives equal columns their own widths, and `spreadsheet.worker.ts` measures the pixels of a column |
+| `@betteroffice/fonts`, `@betteroffice/fonts-cjk` | 0.4.0 → 0.6.0 | Arabic, Segoe UI and Aptos use other faces, and bold Calibri Light is bold; the faces are packed as `.zst`; the packed npm package of Overdeck grows by about 33 MB, mostly in parts of the Asian faces; `fonts.ts` switches the font server off; brings `@betteroffice/fonts-latin` 0.6.0, a new package of the same publisher that holds the Latin faces, always at the version of `fonts` |
 
 ## Taken out, December 2026
 
