@@ -31,3 +31,9 @@ scripts/frontend-test-subset.txt merge=union
 # WARNING: The single-JSON state files under .pan/specs/, .pan/continues/, and .pan/records/
 # must NOT receive a content-merge driver like `union`. union concatenates hunks into
 # invalid JSON. These files need a take-one-whole-side strategy, not line-level merging.
+
+# A checkout on Windows may write CRLF, and bash cannot run a shell file with it (PAN-8131). The
+# Windows build stops at one (apps/desktop/scripts/check-shell-line-endings.mjs). text=auto leaves
+# binary files alone, and the files that have a carriage return in the repository.
+*.sh text eol=lf
+sync-sources/** text=auto eol=lf
