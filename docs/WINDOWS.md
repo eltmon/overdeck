@@ -80,7 +80,14 @@ routes of the dashboard, in this order:
    message.
 3. Stop ends the agent. Resume continues the same transcript, and a third
    message is answered.
-4. The app closes. Herdr and the agent live on.
+4. The app ends. Herdr and the agent live on. The script asks the window to
+   close first, but at a first start the question "Start Overdeck
+   automatically?" waits in front of it, so the script then kills the app.
+
+All steps passed in
+[run 52806400930](https://github.com/eltmon/overdeck/actions/runs/52806400930) of
+2026-12-30. [Run 52799920720](https://github.com/eltmon/overdeck/actions/runs/52799920720)
+shows what a failed step prints and uploads.
 
 It uses `claude.permissionMode: bypass`. In the default mode `auto` a launch
 needs the bash hooks and `jq` (#8130).
@@ -104,6 +111,21 @@ None of this is proved with the real Claude Code. The parts that are left:
 | [#8135](https://github.com/eltmon/overdeck/issues/8135) | Agents that make room for other programs |
 
 The sandbox for agents, Docker stacks and tmux are not planned for the start.
+
+The log of the packed app also names code that still expects Unix. None of it
+stops a conversation, and none of it is repaired yet:
+
+- The dashboard cannot listen on `agent-api\dashboard.sock` and
+  `sockets\github.sock` below `<OVERDECK_HOME>` (`EACCES`), because Node needs a
+  named pipe on Windows. What that breaks for an agent's commands is not checked.
+- The memory patrol reads `/proc/meminfo`, so it watches nothing.
+- The clean-up after a stop calls `ps -eo`, which the `ps` of Git does not know.
+  Closing the pane ends the agent all the same.
+- The app finds its own files through `/dist/` in its path. Started from
+  `apps/desktop/dist/win-unpacked`, it finds neither its CLI nor its database
+  worker, so move that folder elsewhere before you start it.
+- A Windows build may package the bash hooks with CRLF line ends, which bash
+  does not run. No job has checked it.
 
 ## The stand-in for Claude Code
 
