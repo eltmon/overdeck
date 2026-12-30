@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-8033",
   "created": "2026-12-30T16:48:47.580Z",
-  "updated": "2026-12-30T17:00:40.051Z",
+  "updated": "2026-12-30T17:00:41.945Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -78,6 +78,11 @@
     "remove-page.ac4": {
       "status": "completed",
       "doneAt": "2026-12-30T17:00:40.051Z"
+    },
+    "prune-shared": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-8033",
+      "claimedAt": "2026-12-30T17:00:41.944Z"
     }
   }
 }
