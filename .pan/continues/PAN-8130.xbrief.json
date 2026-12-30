@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-8130",
   "created": "2026-12-30T16:46:17.264Z",
-  "updated": "2026-12-30T17:20:27.108Z",
+  "updated": "2026-12-30T17:20:27.918Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -112,6 +112,11 @@
     "standalone-hooks.ac5": {
       "status": "completed",
       "doneAt": "2026-12-30T17:20:27.107Z"
+    },
+    "switch-over": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-8130",
+      "claimedAt": "2026-12-30T17:20:27.917Z"
     }
   }
 }
