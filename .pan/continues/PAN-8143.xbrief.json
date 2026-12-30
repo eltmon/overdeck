@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-8143",
   "created": "2026-12-30T16:44:00.879Z",
-  "updated": "2026-12-30T16:46:18.660Z",
+  "updated": "2026-12-30T16:46:20.221Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -34,6 +34,11 @@
     "one-ignore-list.ac5": {
       "status": "completed",
       "doneAt": "2026-12-30T16:46:18.660Z"
+    },
+    "install-from-lock": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-8143",
+      "claimedAt": "2026-12-30T16:46:20.220Z"
     }
   }
 }
