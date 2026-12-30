@@ -5,7 +5,7 @@
  * doctor.ts emitted (git, tmux, Node.js), except tmux becomes a `warn` — not
  * an `error` — when the host terminal backend is Herdr, where agents don't
  * need tmux (it still hosts plain terminals in the dashboard terminal
- * drawer). `checkFirstRunLogins` adds Claude and GitHub CLI login rows; both
+ * drawer). Windows has no tmux row (PAN-8131). `checkFirstRunLogins` adds Claude and GitHub CLI login rows; both
  * are skipped when their CLI isn't installed, because the CLI's own presence
  * row already reports that.
  *
@@ -48,7 +48,9 @@ export interface FirstRunDoctorDeps {
   ghLogin: () => Promise<GhLoginCheck>;
 }
 
-export function checkCoreCommands(deps: Pick<FirstRunDoctorDeps, 'backend' | 'has'>): CheckResult[] {
+export function checkCoreCommands(
+  deps: Pick<FirstRunDoctorDeps, 'backend' | 'has'> & { platform?: NodeJS.Platform },
+): CheckResult[] {
   const checks: CheckResult[] = [];
 
   checks.push(
@@ -57,7 +59,9 @@ export function checkCoreCommands(deps: Pick<FirstRunDoctorDeps, 'backend' | 'ha
       : { name: 'Git', status: 'error', message: 'Not found', fix: 'Install git' },
   );
 
-  if (deps.has('tmux')) {
+  if ((deps.platform ?? process.platform) === 'win32') {
+    // Overdeck does not use tmux there.
+  } else if (deps.has('tmux')) {
     checks.push({ name: 'tmux', status: 'ok', message: 'Installed' });
   } else if (deps.backend === 'herdr') {
     checks.push({

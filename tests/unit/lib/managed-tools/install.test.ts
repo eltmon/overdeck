@@ -1,7 +1,7 @@
 /** PAN-8103: a tool arrives checked and complete, or not at all, and a good tool of the user always wins. */
 import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, readlinkSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -10,6 +10,19 @@ import { renderGitWrapper } from '../../../../src/lib/managed-tools/git-wrapper.
 import { ensureManagedTool, planManagedTools, repairToolLinks, type ManagedToolDeps } from '../../../../src/lib/managed-tools/install.js';
 import { MANAGED_TOOLS, type ManagedTool, type ManagedToolAsset } from '../../../../src/lib/managed-tools/pins.js';
 import { isConnectionFailure } from '../../../../src/lib/network/failure.js';
+
+const renameFails = vi.hoisted(() => ({ on: '', times: 0, seen: 0 }));
+vi.mock('node:fs/promises', async (original) => {
+  const fs = await original<typeof import('node:fs/promises')>();
+  const rename: typeof fs.rename = async (from, to) => {
+    if (renameFails.on && String(to).endsWith(renameFails.on)) {
+      renameFails.seen += 1;
+      if (renameFails.seen <= renameFails.times) throw Object.assign(new Error('EPERM: operation not permitted, rename'), { code: 'EPERM' });
+    }
+    return fs.rename(from, to);
+  };
+  return { ...fs, rename };
+});
 
 let root: string;
 let home: string;
@@ -180,5 +193,153 @@ describe('planManagedTools', () => {
     expect(await planManagedTools(['gh', 'glab'], deps)).toEqual({ missing: ['gh'], bytes: asset.bytes });
     await ensureManagedTool('gh', deps);
     expect(await planManagedTools(['gh', 'glab'], deps)).toEqual({ missing: [], bytes: 0 });
+  });
+});
+
+describe('on Windows', () => {
+  afterEach(() => {
+    vi.useRealTimers();
+    Object.assign(renameFails, { on: '', times: 0, seen: 0 });
+  });
+
+  /** Runs on Linux, so the programs are scripts and the packages are tar.gz, except that of Git. */
+  function windows(tool: ManagedTool, inner: string, body: string, own: string | null = null) {
+    const { asset, bytes } = packed({ [tool]: inner }, body);
+    const fetchImpl = vi.fn<typeof fetch>(async () => new Response(new Uint8Array(bytes)));
+    const specs = { ...MANAGED_TOOLS, [tool]: { ...MANAGED_TOOLS[tool], assets: { 'win32-x64': asset } } };
+    const findOwn = vi.fn<NonNullable<ManagedToolDeps['findOwn']>>(async () => own);
+    const deps: ManagedToolDeps = { home, userHome: join(root, 'user'), pathEnv: userBin, platform: 'win32', arch: 'x64', fetchImpl, specs, findOwn };
+    return { deps, fetchImpl, findOwn };
+  }
+
+  /** PortableGit as a script that unpacks itself into the folder of `-o`. */
+  function portableGit(own: string | null = null, { without = '', keepsPostInstall = false } = {}) {
+    const files = ['cmd/git.exe', 'bin/bash.exe', 'usr/bin/msys-2.0.dll', 'LICENSE.txt'].filter((file) => file !== without);
+    const bytes = Buffer.from([
+      '#!/bin/sh',
+      'dir="${1#-o}"',
+      'mkdir -p "$dir/cmd" "$dir/bin" "$dir/usr/bin"',
+      ...files.map((file) => `printf '#!/bin/sh\\necho git version 2.56.1.windows.2\\n' > "$dir/${file}"; chmod 755 "$dir/${file}"`),
+      ...(keepsPostInstall ? ['touch "$dir/post-install.bat"'] : []),
+      '',
+    ].join('\n'));
+    const asset: ManagedToolAsset = {
+      ...MANAGED_TOOLS.git.assets['win32-x64']!, bytes: bytes.length, sha256: createHash('sha256').update(bytes).digest('hex'),
+    };
+    const fetchImpl = vi.fn<typeof fetch>(async () => new Response(new Uint8Array(bytes)));
+    const specs = { ...MANAGED_TOOLS, git: { ...MANAGED_TOOLS.git, assets: { 'win32-x64': asset } } };
+    const deps: ManagedToolDeps = { home, pathEnv: userBin, platform: 'win32', arch: 'x64', fetchImpl, specs, findOwn: async () => own };
+    return { deps, fetchImpl };
+  }
+  const versions = (tool: string) => (existsSync(join(home, 'tools', tool)) ? readdirSync(join(home, 'tools', tool)) : []);
+
+  it.each([
+    ['node', 'node-v24.24.0-win-x64/node.exe', '24.24.0', 'node-v24.24.0-win-x64', 'node.exe'],
+    ['herdr', 'herdr.exe', '0.9.5', '', 'herdr.exe'],
+    ['gh', 'bin/gh.exe', '2.108.0', 'bin', 'gh.exe'],
+  ] as const)('links the folder of %s', async (tool, inner, version, folder, exe) => {
+    const { deps, fetchImpl } = windows(tool, inner, `echo ${version}`);
+    expect(await ensureManagedTool(tool, deps)).toMatchObject({ status: 'installed', path: join(link(tool), exe) });
+    expect(readlinkSync(link(tool))).toBe(join(home, 'tools', tool, version, folder).replace(/\/$/, ''));
+    expect(execFileSync(join(link(tool), exe), { encoding: 'utf8' })).toContain(version);
+    expect(await ensureManagedTool(tool, deps)).toMatchObject({ status: 'installed' });
+    expect(fetchImpl).toHaveBeenCalledTimes(1);
+    expect(readdirSync(join(home, 'tools', 'bin'))).toEqual([tool]);
+  });
+
+  it('links the root of Git, which comes with its licence and an offer of its source', async () => {
+    expect(await ensureManagedTool('git', portableGit().deps)).toMatchObject({ status: 'installed', path: join(link('git'), 'cmd', 'git.exe') });
+    expect(readlinkSync(link('git'))).toBe(join(home, 'tools', 'git', '2.56.1'));
+    expect(existsSync(join(link('git'), 'bin', 'bash.exe'))).toBe(true);
+    expect(existsSync(join(link('git'), 'LICENSE.txt'))).toBe(true);
+    expect(readFileSync(join(link('git'), 'SOURCE.txt'), 'utf8')).toContain('releases/tag/v2.56.1.windows.2');
+    expect(readdirSync(join(home, 'tools', 'tmp'))).toEqual([]);
+  });
+
+  it.each([
+    ['bin/bash.exe is missing', { without: 'bin/bash.exe' }],
+    ['post-install.bat did not run', { keepsPostInstall: true }],
+  ])('keeps no folder of a Git when %s', async (reason, fault) => {
+    const result = await ensureManagedTool('git', portableGit(null, fault).deps);
+    expect(result).toMatchObject({ status: 'failed', message: expect.stringContaining(reason) });
+    expect(versions('git')).toEqual([]);
+    expect(existsSync(link('git'))).toBe(false);
+    expect(readdirSync(join(home, 'tools', 'tmp'))).toEqual([]);
+  });
+
+  it("uses the user's Git with Git Bash, and links its root when it is not on PATH", async () => {
+    const own = script(join(root, 'Git', 'cmd', 'git.exe'), 'echo git version 2.40.0.windows.1');
+    const { deps, fetchImpl } = portableGit(own);
+    expect(await ensureManagedTool('git', { ...deps, pathEnv: `C:\\Windows;${dirname(own)}/` })).toMatchObject({ status: 'system', path: own });
+    expect(existsSync(link('git'))).toBe(false);
+    expect(await ensureManagedTool('git', deps)).toMatchObject({ status: 'linked', path: own });
+    expect(readlinkSync(link('git'))).toBe(join(root, 'Git'));
+    expect(fetchImpl).not.toHaveBeenCalled();
+  });
+
+  it('replaces a Git without Git Bash', async () => {
+    // MinGit: `git.exe` on PATH and no `bash.exe`, so the real `findGitBash` finds nothing.
+    script(join(root, 'MinGit', 'cmd', 'git.exe'), 'echo git version 2.56.1.windows.2');
+    const { deps } = portableGit();
+    expect(await ensureManagedTool('git', { ...deps, findOwn: undefined, pathEnv: join(root, 'MinGit', 'cmd') })).toMatchObject({ status: 'installed' });
+  });
+
+  it("uses the user's Node.js only from 22.16.0 and with npm.cmd", async () => {
+    const own = script(join(root, 'nodejs', 'node.exe'), 'echo v22.16.0');
+    const { deps, fetchImpl } = windows('node', 'node.exe', 'echo v24.24.0', own);
+    expect(await ensureManagedTool('node', deps)).toMatchObject({ status: 'installed' });
+    script(join(root, 'nodejs', 'npm.cmd'), '');
+    fetchImpl.mockClear();
+    expect(await ensureManagedTool('node', deps)).toMatchObject({ status: 'linked', path: own });
+    expect(readlinkSync(link('node'))).toBe(join(root, 'nodejs'));
+    expect(fetchImpl).not.toHaveBeenCalled();
+    script(own, 'echo v22.15.0');
+    expect(await ensureManagedTool('node', deps)).toMatchObject({ status: 'installed' });
+  });
+
+  it('never offers its own copies as a tool of the user', async () => {
+    const { deps, findOwn } = windows('gh', 'bin/gh.exe', 'echo gh version 2.108.0');
+    const managed = ['git/cmd', 'node', 'herdr', 'gh'].map((dir) => join(home, 'tools', 'bin', dir));
+    await ensureManagedTool('gh', { ...deps, pathEnv: [...managed, 'C:\\Windows'].join(';') });
+    expect(findOwn).toHaveBeenCalledWith('gh', 'C:\\Windows');
+  });
+
+  /** `work`, with each wait between two renames skipped. */
+  async function afterRetries<T>(work: Promise<T>): Promise<T> {
+    let done = false;
+    void work.finally(() => { done = true; });
+    while (!done) {
+      if (renameFails.seen > 0 && vi.getTimerCount() > 0) await vi.advanceTimersByTimeAsync(500);
+      await new Promise((resolve) => setImmediate(resolve));
+    }
+    return work;
+  }
+
+  it('tries again while Defender holds the unpacked folder', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    Object.assign(renameFails, { on: join('herdr', '0.9.5'), times: 20 });
+    const { deps } = windows('herdr', 'herdr.exe', 'echo herdr 0.9.5');
+    expect(await afterRetries(ensureManagedTool('herdr', deps))).toMatchObject({ status: 'installed' });
+    expect(renameFails.seen).toBe(21);
+  });
+
+  it('gives up after 20 more tries and leaves no folder', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    Object.assign(renameFails, { on: join('herdr', '0.9.5'), times: 99 });
+    const { deps } = windows('herdr', 'herdr.exe', 'echo herdr 0.9.5');
+    expect(await afterRetries(ensureManagedTool('herdr', deps))).toMatchObject({ status: 'failed', message: expect.stringContaining('EPERM') });
+    expect(renameFails.seen).toBe(21);
+    expect(versions('herdr')).toEqual([]);
+  });
+
+  it('points a junction at the tool the user installed later', async () => {
+    const own = script(join(root, 'GitHub CLI', 'gh.exe'), 'echo gh version 2.90.0');
+    const { deps, findOwn } = windows('gh', 'bin/gh.exe', 'echo gh version 2.108.0');
+    await repairToolLinks(['gh'], { ...deps, findOwn: async () => own });
+    expect(existsSync(link('gh'))).toBe(false);
+    await ensureManagedTool('gh', deps);
+    findOwn.mockResolvedValue(own);
+    await repairToolLinks(['gh'], deps);
+    expect(readlinkSync(link('gh'))).toBe(dirname(own));
   });
 });

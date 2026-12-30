@@ -10,7 +10,7 @@ import { codexModelMinimumVersion } from '../codex/model-floors.js';
 import { listConfiguredModels } from '../claude-code/requirements.js';
 import { isCodexChatGptSignIn } from '../codex/launch-floor.js';
 import { loadConfigSync } from '../config-yaml.js';
-import { compareSemver } from '../herdr-setup/binary.js';
+import { compareSemver } from '../semver-text.js';
 import { listHarnessInstalls } from '../harness-binary.js';
 import { getHarnessBehavior } from '../runtimes/behavior.js';
 import type { RuntimeName } from '../runtimes/types.js';
