@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-8026",
   "created": "2026-12-30T01:31:00.454Z",
-  "updated": "2026-12-30T02:57:56.791Z",
+  "updated": "2026-12-30T02:57:57.216Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -156,6 +156,11 @@
     "overview-and-short.ac4": {
       "status": "completed",
       "doneAt": "2026-12-30T02:57:56.790Z"
+    },
+    "browser-and-docs": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-8026",
+      "claimedAt": "2026-12-30T02:57:57.216Z"
     }
   }
 }
