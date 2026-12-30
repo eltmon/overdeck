@@ -28,7 +28,8 @@ const installPaletteFetchMock: typeof installStrictFetchMock = (handler) => inst
   if (request.method === 'GET' && request.url.startsWith('/api/fleet/search')) return Response.json({ machines: [] });
   const answer = handler(request);
   if (answer || request.method !== 'GET') return answer;
-  return request.url === '/api/registered-projects' || request.url === '/api/conversations' ? Response.json([]) : undefined;
+  if (request.url.startsWith('/api/issues?') || request.url.startsWith('/api/issues/resource-allocated?')) return Response.json([]);
+  return request.url === '/api/registered-projects' || request.url.startsWith('/api/conversations') ? Response.json([]) : undefined;
 });
 
 function issue(overrides: Partial<Issue>): Issue {

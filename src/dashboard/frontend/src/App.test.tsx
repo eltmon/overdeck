@@ -105,11 +105,9 @@ vi.mock('./components/sessionFeed/SessionFeedSidebar', () => ({
 vi.mock('./components/frame/deck/useProjectScope', () => ({
   useProjectScope: () => ({ projectIssueIds: [], projectConvIdSet: new Set<number>() }),
 }));
-vi.mock('./components/search/SearchModal', () => ({
-  SearchModal: ({ onSelectIssue }: { onSelectIssue: (issueId: string) => void }) => <button onClick={() => onSelectIssue('PAN-123')}>Search result</button>,
-}));
 vi.mock('./components/CommandPalette', () => ({
-  CommandPalette: ({ isOpen, onOpenConversationHit }: { isOpen: boolean; onOpenConversationHit: (hit: ConversationPaletteOpenRequest) => void }) => (isOpen ? <div data-testid="command-palette">
+  CommandPalette: ({ isOpen, onNavigate, onOpenConversationHit }: { isOpen: boolean; onNavigate: (tab: string, id: string) => void; onOpenConversationHit: (hit: ConversationPaletteOpenRequest) => void }) => (isOpen ? <div data-testid="command-palette">
+    <button onClick={() => onNavigate('issues', 'PAN-123')}>Search result</button>
     <button onClick={() => onOpenConversationHit({ sessionId: 'palette-A', conversationId: 'palette-A', projectId: '', projectKey: 'alpha', byteOffset: null, label: 'A' })}>Open palette A</button>
   </div> : null),
 }));

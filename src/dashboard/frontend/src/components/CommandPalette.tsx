@@ -15,6 +15,8 @@
 
 import { useEffect, useMemo, useState, useCallback } from 'react';
 import { Command } from 'cmdk';
+import { useWordsOf } from './issue-times/useWordsOf';
+import { usePaletteIssues, SearchIssueMeta, SearchTrackerLink } from './search/SearchResults';
 import { toast } from 'sonner';
 import {
   Play,
@@ -82,6 +84,8 @@ export interface PaletteAction {
   keywords?: string[];
   onSelect: () => void;
   destructive?: boolean;
+  issue?: Issue;
+  branch?: string;
   // Optional rich excerpt rendering (memory/observation results).
   excerptSegments?: ExcerptSegment[];
   // Optional structured metadata chips (rendered instead of `description`).
@@ -117,6 +121,7 @@ export interface CommandPaletteProps {
   onOpenConversationHit?: (hit: ConversationPaletteOpenRequest) => void | Promise<void>;
   /** PAN-2908 C-CONVO: preset scope on open (⌘J jumps to conversations). */
   initialScope?: PaletteScope;
+  projectPrefix?: string | null;
   /** PAN-1990: activate a workspace-registry row and open its Workspace view. */
   onSelectWorkspace?: (workspaceId: string) => void;
   /** PAN-3330 FR-6b: open the New Workspace dialog. */
@@ -220,7 +225,7 @@ const SCOPE_LABEL: Record<PaletteScope, string> = {
  *  Conversation hits only exist after a typed server search, so without this
  *  the chip would be invisible on open (and Ctrl-J's initialScope='conversations'
  *  would have nothing to pin to). */
-const PINNED_SCOPES: Exclude<PaletteScope, 'all'>[] = ['conversations'];
+const PINNED_SCOPES: Exclude<PaletteScope, 'all'>[] = ['conversations', 'issues'];
 
 /** Map a result group heading to the scope chip it belongs under. */
 function groupScope(group: string): Exclude<PaletteScope, 'all'> {
@@ -395,7 +400,7 @@ function useDebouncedValue<T>(value: T, delayMs: number): T {
 
 // ─── Main component ───────────────────────────────────────────────────────────
 
-export function CommandPalette({ isOpen, query, onQueryChange, onSearchingChange, onClose, onNavigate, onOpenConversationHit, initialScope = 'all', onSelectWorkspace, onNewWorkspace }: CommandPaletteProps) {
+export function CommandPalette({ isOpen, query, onQueryChange, onSearchingChange, onClose, onNavigate, onOpenConversationHit, initialScope = 'all', projectPrefix, onSelectWorkspace, onNewWorkspace }: CommandPaletteProps) {
   const debouncedQuery = useDebouncedValue(query, 120);
   const agents = useDashboardStore((state) => isOpen ? selectAgents(state) : EMPTY_AGENTS) as unknown as Agent[];
   const issues = useDashboardStore((state) => isOpen ? selectIssues(state) : EMPTY_ISSUES) as Issue[];
@@ -628,47 +633,41 @@ export function CommandPalette({ isOpen, query, onQueryChange, onSearchingChange
 
   // ─── Dynamic: issues + agents ─────────────────────────────────────────────
 
-  const { issueActions, agentActions } = useMemo(() => {
-    const activeAgents = agents.filter((agent) => isAgentRunningStatus(agent.status));
-    const activeIssueIds = new Set(activeAgents.map((a) => a.issueId?.toLowerCase()).filter(Boolean));
-    const branchByIssueId = new Map(
-      activeAgents
-        .filter((agent) => agent.issueId && agent.git?.branch)
-        .map((agent) => [agent.issueId!.toLowerCase(), agent.git!.branch]),
-    );
-
-    const issueActs: PaletteAction[] = issues.map((issue) => {
-      const issueKey = issue.identifier.toLowerCase();
-      const branch = branchByIssueId.get(issueKey);
-      const active = activeIssueIds.has(issueKey);
-      return {
-        id: `issue-${issue.identifier}`,
-        label: issue.identifier,
-        description: branch ? `${issue.title} · ${branch}` : issue.title,
-        icon: FolderOpen,
-        group: active ? 'Active Workspaces' : 'Issues',
-        keywords: [issue.id, issue.identifier, issue.title, branch ?? '', issue.workspacePath ?? ''].filter(Boolean),
-        onSelect: () => {
-          openIssue(issue.identifier);
-        },
-      };
-    });
-
-    const agentActs: PaletteAction[] = activeAgents.map((agent) => ({
-      id: `agent-${agent.id}`,
-      label: agent.issueId ?? agent.id,
-      description: agent.issueId ? `Working on ${agent.issueId}` : agent.status,
-      icon: User,
-      group: 'Running Agents',
-      keywords: [agent.id, agent.issueId ?? '', agent.git?.branch ?? '', agent.status],
-      onSelect: () => {
-        if (agent.issueId) openIssue(agent.issueId);
-        else onNavigate('agents');
-      },
-    }));
-
-    return { issueActions: issueActs, agentActions: agentActs };
-  }, [agents, issues, openIssue, onNavigate]);
+  const activeAgents = agents.filter(agent => isAgentRunningStatus(agent.status));
+  const branches = new Map<string, string>();
+  const activeIssueIds = new Set<string>();
+  for (const agent of activeAgents) {
+    if (!agent.issueId) continue;
+    const id = agent.issueId.toLowerCase();
+    activeIssueIds.add(id);
+    if (agent.git?.branch) branches.set(id, agent.git.branch);
+  }
+  const showIssues = scope === 'issues' || (scope === 'all' && query.trim().length > 0);
+  const issueSearch = usePaletteIssues(query, isOpen && showIssues, scope === 'issues', issues, branches, projectPrefix);
+  const wordsOf = useWordsOf();
+  const issueActions: PaletteAction[] = showIssues ? issueSearch.results.map(({ issue, score, matchType }) => ({
+    id: `issue-${issue.identifier}`,
+    label: issue.title,
+    issue,
+    branch: branches.get(issue.identifier.toLowerCase()),
+    description: matchType === 'description' ? 'Matched in description' : undefined,
+    icon: FolderOpen,
+    rank: -score,
+    group: activeIssueIds.has(issue.identifier.toLowerCase()) ? 'Active Workspaces' : 'Issues',
+    onSelect: () => openIssue(issue.identifier),
+  })) : [];
+  const agentActions: PaletteAction[] = activeAgents.map(agent => ({
+    id: `agent-${agent.id}`,
+    label: agent.issueId ?? agent.id,
+    description: agent.issueId ? `Working on ${agent.issueId}` : agent.status,
+    icon: User,
+    group: 'Running Agents',
+    keywords: [agent.id, agent.issueId ?? '', agent.git?.branch ?? '', agent.status],
+    onSelect: () => {
+      if (agent.issueId) openIssue(agent.issueId);
+      else onNavigate('agents');
+    },
+  }));
 
   // ─── Dynamic: workspaces (PAN-1990) ─────────────────────────────────────────
   // Favorites first, then most-recent-first (same ordering as the Sidebar rail).
@@ -863,7 +862,7 @@ export function CommandPalette({ isOpen, query, onQueryChange, onSearchingChange
     return allActions.filter((action) => {
       // Server-side search results are pre-matched against the query, so
       // include them unconditionally (sort handles ranking).
-      if (action.group === 'Files' || action.group === 'Conversations' || action.group === 'Memory' || action.group === 'Observations' || action.group === 'Memory · Summaries') {
+      if (action.issue || action.group === 'Files' || action.group === 'Conversations' || action.group === 'Memory' || action.group === 'Observations' || action.group === 'Memory · Summaries') {
         return true;
       }
       return (
@@ -952,6 +951,9 @@ export function CommandPalette({ isOpen, query, onQueryChange, onSearchingChange
         </div>
       )}
 
+      {scope === 'issues' && <div onKeyDown={event => event.stopPropagation()}>{issueSearch.controls}</div>}
+      {issueSearch.failed && <p role="status">Could not load all issues. Showing available results.</p>}
+      {issueSearch.loading && <p role="status">Reading issues…</p>}
       {/* Results */}
       <Command.List className="max-h-[480px] overflow-y-auto py-2">
         {isSearchLoading && query.trim().length >= 2 && (
@@ -997,8 +999,8 @@ export function CommandPalette({ isOpen, query, onQueryChange, onSearchingChange
                 .map((action) => {
                   const accent = accentForGroup(action.group);
                   return (
+                  <div key={action.id}>
                   <Command.Item
-                    key={action.id}
                     value={action.id}
                     onSelect={() => handleSelect(action)}
                     className="flex items-start gap-3 px-3 py-2.5 mx-1 rounded-lg cursor-pointer data-[selected=true]:bg-popover transition-colors group"
@@ -1014,6 +1016,7 @@ export function CommandPalette({ isOpen, query, onQueryChange, onSearchingChange
                       }`}>
                         <Highlighted text={action.label} terms={highlightTerms} />
                       </p>
+                      {action.issue && <div><SearchIssueMeta issue={action.issue} wordsOf={wordsOf} branch={action.branch} /></div>}
                       {action.meta && action.meta.length > 0 ? (
                         <div className="flex items-center gap-1.5 mt-1 flex-wrap">
                           {action.meta.map((m, i) => (
@@ -1048,6 +1051,8 @@ export function CommandPalette({ isOpen, query, onQueryChange, onSearchingChange
                       )}
                     </div>
                   </Command.Item>
+                  {action.issue?.url && <SearchTrackerLink issue={action.issue} />}
+                  </div>
                   );
                 })}
             </Command.Group>

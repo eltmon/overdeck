@@ -53,7 +53,7 @@ export function CommandPaletteFrame({ query, onQueryChange, searching, onClose, 
         className="relative w-full max-w-xl bg-card border border-border rounded-xl shadow-2xl overflow-hidden"
         onClick={(e) => e.stopPropagation()}
       >
-        <Command shouldFilter={false} className="[&_[cmdk-input-wrapper]]:border-b [&_[cmdk-input-wrapper]]:border-border">
+        <Command label="Search Overdeck" shouldFilter={false} className="[&_[cmdk-input-wrapper]]:border-b [&_[cmdk-input-wrapper]]:border-border">
           {/* Search input */}
           <div className="flex items-center gap-3 px-4 py-3 border-b border-border">
             <Zap className="w-4 h-4 text-primary shrink-0" />
