@@ -23,7 +23,6 @@ import { ensureHerdr, isHerdrSetupSkipped, type EnsureHerdrReport } from '../../
 import { probeHerdrServer, type HerdrServerProbe } from '../../../lib/herdr-setup/server-probe.js';
 import { heldStart, runUnlessHeld } from '../../../lib/network/start-hold.js';
 import { automaticInstallAllowed, type SetupInstaller } from '../../../lib/setup-installer.js';
-import { HERDR_DOWN_NEXT_STEP } from '../../../lib/terminal-backends/herdr-api.js';
 import {
   describeTerminalBackendBoot,
   herdrSessionName,
@@ -87,7 +86,7 @@ async function recoverHerdrServer(
     resetFirstRunCheckMemo();
   }
   console.error(`[terminal] Herdr session server '${target.session}' could not be started: ${failure} `
-    + `Conversations and agents cannot start or be reached until it runs. ${HERDR_DOWN_NEXT_STEP}`);
+    + `Conversations and agents cannot start or be reached until it runs. Run \`pan sync\` to start it; \`pan doctor\` shows its state.`);
 }
 
 /** Run `install` now, or once the operator releases a start on a metered link. Answers whether it ran. */

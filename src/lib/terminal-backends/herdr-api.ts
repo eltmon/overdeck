@@ -34,6 +34,8 @@ import { Data } from 'effect';
 import { herdrSocketPath } from './select.js';
 import { toWellFormedText } from '../well-formed-text.js';
 
+import { HERDR_DOWN_NEXT_STEP } from './next-steps.js';
+
 /** Protocol generation and schema version this adapter was written against. */
 const HERDR_FIXTURE_DIR = join(
   dirname(fileURLToPath(import.meta.url)),
@@ -113,10 +115,6 @@ export function herdrFailureMessage(cause: HerdrApiError): string {
   if (cause.code !== 'socket_error' || (code !== 'ECONNREFUSED' && code !== 'ENOENT')) return `${cause.code}: ${cause.message}`;
   return `Herdr, the terminal backend, is not running or not accepting connections (${cause.message}). ${HERDR_DOWN_NEXT_STEP}`;
 }
-
-/** What the operator does when the Herdr session server is down. */
-export const HERDR_DOWN_NEXT_STEP =
-  'Run `pan sync` to start it; `pan doctor` shows its state.';
 
 /** The duplex the client talks to. `net.Socket` in production, a fake in tests. */
 export interface HerdrSocket {

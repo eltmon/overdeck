@@ -537,7 +537,7 @@ async function writeConfigForClientKey(deps: CliproxyClientKeyDeps): Promise<voi
   if (!(await deps.binaryCurrent())) {
     throw new CliproxyError({
       operation: 'ensureCliproxyClientKey',
-      message: 'CLIProxy is not installed at the pinned version; run pan restart --cliproxy',
+      message: 'CLIProxy, which connects this model to your ChatGPT sign-in, is not ready yet. Overdeck gets it by itself. Try again in a few minutes.',
     });
   }
   try {
