@@ -40,7 +40,7 @@ Small path for PAN-123: one session plans and builds (backlog size XS).
 A planner plans PAN-124 first: its backlog size is M, not XS.
 ```
 
-Pass `--plan auto` to use a planner for any issue. The small path never runs for an issue with the label `architecture`, `substrate-improvement` or `security`, an issue whose labels cannot be read, a remote start, an active swarm, a Deft issue, an issue that spans projects, or a project with `push_policy: operator`. There `--plan inline` exits 1 and names the reason. See [Plan a small issue in the work session](/features/planning#plan-a-small-issue-in-the-work-session).
+Pass `--plan auto` to use a planner for any issue. The small path never runs for an issue with the label `architecture`, `substrate-improvement` or `security`, an issue whose labels cannot be read, a remote start, an active swarm, a Deft issue, an issue that spans projects, or a project with `push_policy: operator`. There `--plan inline` exits 1 and names the reason, with the `push_policy` value from `projects.yaml`. A project with `push_policy: never` can use the small path, because nothing there waits for a push. See [Plan a small issue in the work session](/features/planning#plan-a-small-issue-in-the-work-session).
 
 Planning runs only when the issue has no plan yet. Once a plan exists, `--plan` is ignored and the work agent starts directly. With `auto` or `interactive`, `pan start` never stops at Planned: the work agent starts on its own as soon as planning finalizes.
 

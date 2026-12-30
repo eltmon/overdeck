@@ -452,7 +452,7 @@ async function createWorkspaceHoldingReservation(
       return result;
     }
 
-    const installCmd = installCommandFor(pkgManager);
+    const installCmd = installCommandFor(pkgManager, workspacePath);
     try {
       // No timeout — cold installs on fresh machines can take several minutes.
       // A failed install leaves a broken workspace; treat it as fatal.
@@ -488,7 +488,7 @@ async function createWorkspaceHoldingReservation(
       }
       progress('Installing dependencies', `${repo.name} (${repo.package_manager})`);
       try {
-        await execAsync(installCommandFor(repo.package_manager), { cwd: repoDir, encoding: 'utf-8' });
+        await execAsync(installCommandFor(repo.package_manager, repoDir), { cwd: repoDir, encoding: 'utf-8' });
         result.steps.push(`Installed dependencies in ${repo.name} (${repo.package_manager})`);
       } catch (installErr: any) {
         result.errors.push(`Dependency install failed in ${repo.name} (${repo.package_manager}): ${installErr.message?.slice(0, 200)}`);

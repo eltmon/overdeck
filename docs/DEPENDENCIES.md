@@ -31,6 +31,7 @@ Traps:
 - `--frozen-lockfile` together with `--lockfile-only` checks nothing: it writes the file. To check without an install, use `bun install --frozen-lockfile --dry-run`.
 - `esbuild` is in the lock several times: give it no override.
 - `@types/bun` needs `bun-types` in the overrides, at the same version.
+- `madge` brings `detective-typescript`, which would keep an older `@typescript-eslint/typescript-estree` beside the new parser. For the first lock run, put `typescript-estree`, `types`, `visitor-keys`, `project-service` and `tsconfig-utils` (all `@typescript-eslint/`) into `overrides` too, at the version of the parser.
 - The types of `inquirer` accept an unknown prompt `type`, such as `list`, which then throws at runtime. Ask through `src/cli/prompt.ts`, which names the types we use.
 - `inquirer` throws `ExitPromptError` on Ctrl+C, Ctrl+D and closed input. `src/cli/prompt.ts` ends the command with 130.
 - `electron-builder-squirrel-windows` does not follow an override. For one lock run add it to the `devDependencies` of `apps/desktop`, then take it out and lock again.
@@ -151,7 +152,6 @@ Seven groups, one commit each (PAN-7805). Every version was at least 7 days old 
 - `sharp` 0.35.5: Miniflare pins it. A newer one would be there twice.
 - `electron-updater` 6.8.12: it has only the npm tag `v26`, not `latest`. Its repair is about credentials, which our updater does not send.
 - `http_ece` 1.2.1: `web-push` 4 pins it, and a newer one would be there twice.
-- `@typescript-eslint/*`: PAN-7818.
 - `effect`, `@effect/*`: a real jump (PAN-4551).
 - `@types/node`: the tickets of the major versions (PAN-7811 to PAN-7822).
 - Capacitor with its plugins, `vitest`, `@vitest/coverage-v8`, `js-yaml`, `posthog-node`, `@fontsource/*`: "later" in PAN-7806.
@@ -221,6 +221,19 @@ The engines that draw Word, PowerPoint and Excel files in the file viewer. Every
 | --- | --- | --- |
 | `@betteroffice/docx`, `@betteroffice/pptx`, `@betteroffice/xlsx` | 0.5.1 → 0.7.1 | equations in Word files are drawn; Excel shows conditional colors, and its columns follow the standard font of the workbook, so most are a little narrower; charts and rotated groups on slides are closer to PowerPoint; lines may move by a few pixels; three repairs of ours are needed with it: `word-document.ts` drops the script names we have no faces for and gives equal columns their own widths, and `spreadsheet.worker.ts` measures the pixels of a column |
 | `@betteroffice/fonts`, `@betteroffice/fonts-cjk` | 0.4.0 → 0.6.0 | Arabic, Segoe UI and Aptos use other faces, and bold Calibri Light is bold; the faces are packed as `.zst`; the packed npm package of Overdeck grows by about 33 MB, mostly in parts of the Asian faces; `fonts.ts` switches the font server off; brings `@betteroffice/fonts-latin` 0.6.0, a new package of the same publisher that holds the Latin faces, always at the version of `fonts` |
+
+## Lint, December 2026 (PAN-7818)
+
+The linter of `src/` and the check of commit messages. The configuration of the linter moved from `.eslintrc.cjs` to `eslint.config.js`, with the same rules for each file. Every version was at least 7 days old on 2026-12-30.
+
+| Package | From → to | What changes for us |
+| --- | --- | --- |
+| `eslint` | 8.57.1 → 10.17.0 | it reads only `eslint.config.js` and has no `--ext`; the configuration names the file types itself; it needs Node `^20.19.0`, `^22.13.0` or 24 and newer; same publisher as before |
+| `@typescript-eslint/parser` | 8.70.1 → 8.77.0 | nothing that we see: we use the parser only, and the range is `^` now, as for the plugin; published by its GitHub release job with provenance, as before |
+| `@typescript-eslint/eslint-plugin` | 8.70.1 → 8.77.0 | nothing that we see: we use only `no-explicit-any` |
+| `@commitlint/cli`, `@commitlint/config-conventional` | 20.5.3 → 21.3.0 | the hook accepts and refuses the same messages; it shows the message below `--- input ---`, and it reads `PAN-123:` as a type, so for such a header it names `type-enum`, `type-case` and, with a capital after it, `subject-case` where it named `type-empty` and `subject-empty`; it needs Node 22.12 or newer; same publisher as before |
+
+A workspace from before this change can stop its lint with `Invalid option '--ext'`: its `package.json` still passes the flag, and its ESLint 8 finds the `eslint.config.js` of the primary checkout in a folder above. `pan sync-main <ID>` repairs it, also before `bun install`.
 
 ## Taken out, December 2026
 

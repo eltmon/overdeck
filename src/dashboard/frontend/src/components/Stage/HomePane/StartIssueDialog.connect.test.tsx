@@ -14,6 +14,7 @@ vi.mock('../../../lib/wsTransport', async (importOriginal) => ({
 }))
 
 const PATH = '/api/projects/dfai/issue-tracker'
+const WORD_LISTS = ['/api/issues/resource-allocated?scan=1&kept=1', '/api/registered-projects', '/api/conversations']
 const PROJECT = { key: 'dfai', name: 'DFAI', path: '/repo', issuePrefixes: ['DFAI'] }
 
 let view: ProjectIssueTrackerView
@@ -24,6 +25,8 @@ let client: QueryClient
 beforeEach(async () => {
   view = { status: 'suggest-github', githubRepo: 'eltmon/dfai' }
   fetchControl = installStrictFetchMock(({ method, url }) => {
+    // The lists behind the word of each option (`useWordsOf`).
+    if (method === 'GET' && WORD_LISTS.includes(url)) return Response.json([])
     if (url !== PATH) return undefined
     return method === 'POST' ? answer() : Response.json(view)
   })
@@ -39,7 +42,7 @@ afterEach(async () => {
   vi.unstubAllGlobals()
 })
 
-const requests = (method: string) => fetchControl.fetchMock.mock.calls.filter(([, init]) => (init?.method ?? 'GET') === method)
+const requests = (method: string) => fetchControl.fetchMock.mock.calls.filter(([url, init]) => (init?.method ?? 'GET') === method && !WORD_LISTS.includes(String(url)))
 const connectButton = (repo = 'eltmon/dfai') => screen.getByRole('button', { name: `Use GitHub Issues in ${repo}` })
 
 describe('StartIssueDialog: connect GitHub Issues', () => {

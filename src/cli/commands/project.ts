@@ -26,11 +26,13 @@ import {
   ProjectCreateFailureError,
   type ProjectCreateInput,
   type ProjectCreateProgress,
+  type ProjectCreateResult,
   type ResolvedProjectIntent,
 } from '../../lib/projects/create.js';
 import { performProjectCreate, finishProjectSetup } from '../../lib/projects/create-perform.js';
 import { projectRenameKeyCommand, type ProjectRenameKeyOptions } from './project-rename-key.js';
 import { projectHomeCommand } from './project-home.js';
+import { printScriptGates, printSetupGaps } from './project-setup-gaps.js';
 import { projectSharePrefixCommand } from './project-share-prefix.js';
 import { projectStatusOwnerCommand, TRACKER_LABEL } from './project-status-owner.js';
 import { projectStatusOwner, projectStatusOwnerTracker } from '../../lib/tracker/status-owner.js';
@@ -253,6 +255,7 @@ export async function projectAddCommand(
   // Step 3: Perform the actual create
   let regResult: Awaited<ReturnType<typeof registerProjectFromPath>>;
   let ciWarnings: string[] | undefined;
+  let setupGaps: ProjectCreateResult['setupGaps'];
   try {
     const result = await performProjectCreate(intent);
     // The real written config, not a stub: the spread below replaces the whole
@@ -267,6 +270,7 @@ export async function projectAddCommand(
       sharedHooksDir: result.sharedHooksDir,
     };
     ciWarnings = result.ciWarnings;
+    setupGaps = result.setupGaps;
   } catch (err) {
     if (err instanceof DuplicateProjectError) {
       console.log(chalk.yellow(`Project already registered with key: ${err.key}`));
@@ -373,6 +377,9 @@ export async function projectAddCommand(
 
   console.log(chalk.bold('Next Steps:\n'));
 
+  // The Linear team and the Rally project were written after the gaps were found, and both name the tracker.
+  printSetupGaps(regResult.key, setupGaps && (linearTeam || options.rallyProject) ? { ...setupGaps, tracker: null } : setupGaps);
+
   // Step 0: Polyrepo detected - highlight this
   if (isPolyrepo) {
     console.log(chalk.yellow.bold('⚠️  POLYREPO DETECTED'));
@@ -470,6 +477,7 @@ export async function projectCloneCommand(
     process.stderr.write('\n');
     reportCreated('Cloned and registered', result);
     console.log('');
+    printSetupGaps(result.key, result.setupGaps);
   } catch (err) {
     process.stderr.write('\n');
     if (err instanceof DuplicateProjectError) {
@@ -488,6 +496,8 @@ export async function projectCloneCommand(
 
 interface FinishSetupOptions {
   path?: string;
+  /** Write the gates that fit the project, when it has none. */
+  scriptGates?: boolean;
 }
 
 /**
@@ -513,7 +523,7 @@ export async function projectFinishSetupCommand(
   const expectedPath = options.path ? resolve(options.path) : config.path;
 
   try {
-    const result = await finishProjectSetup({ key, expectedPath });
+    const result = await finishProjectSetup({ key, expectedPath, ...(options.scriptGates ? { scriptGates: true } : {}) });
     console.log('');
     console.log(chalk.green(`✓ Setup complete: ${result.name}`));
     console.log(chalk.dim(`  Key: ${result.key}`));
@@ -521,7 +531,9 @@ export async function projectFinishSetupCommand(
     console.log(chalk.dim(`  Main workspace: ${result.mainWorkspaceId}`));
     reportSharedHooks(result.sharedHooksDir);
     printCiWarnings(result.ciWarnings);
+    printScriptGates(result);
     console.log('');
+    printSetupGaps(result.key, result.setupGaps);
   } catch (err) {
     if (err instanceof ProjectCreateFailureError) {
       await reportFailureAndExit(err.failure);
@@ -823,6 +835,7 @@ export function registerProjectCommands(command: Command): void {
     .command('finish-setup <key>')
     .description('Finish setup for a registered project whose creation did not complete')
     .option('--path <path>', 'Expected project path; refuses if it does not match the registration')
+    .option('--script-gates', 'Write quality_gates for the typecheck, lint and test scripts of package.json, when the project has none')
     .action(projectFinishSetupCommand);
 
   command

@@ -8,6 +8,7 @@ import { cn } from '../../lib/utils';
 import { epicNext, epicProgress, epicTickets, type EpicNextItem, type EpicSegment } from './epicModel';
 import { EPIC_TRACKER_NAMES } from './epicText';
 import { useOpenEpicTicket } from './useEpic';
+import { useEpicWordOf } from './useEpicWordOf';
 
 const PRIMARY = 'inline-flex min-h-[40px] shrink-0 items-center justify-center gap-[6px] rounded-md bg-primary px-3.5 text-[13px] font-medium text-primary-foreground hover:brightness-110 @[720px]:min-h-[32px]';
 
@@ -43,7 +44,7 @@ function Progress({ epic }: { epic: EpicReadResponse }) {
 }
 
 export function EpicNext({ epic, conversations }: { epic: EpicReadResponse; conversations: readonly EpicConversation[] }) {
-  const next = epicNext(epic, conversations);
+  const next = epicNext(epic, conversations, useEpicWordOf());
   return (
     <section aria-label="Open next" data-testid="epic-next" data-kind={next.kind} className="rounded-md border border-border bg-card">
       <div className="flex flex-col gap-2.5 px-4 py-3.5 @[720px]:flex-row @[720px]:items-center @[720px]:gap-4">

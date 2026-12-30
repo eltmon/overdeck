@@ -64,6 +64,7 @@ import {
 } from '../projects.js';
 import { canonicalJiraSite } from '../tracker/jira-bindings.js';
 import { getMainWorkspace } from '../workspaces/resolver.js';
+import type { ProjectSetupGaps, ScriptGatesResult } from './setup-gaps.js';
 
 const execFileAsync = promisify(execFile);
 
@@ -217,6 +218,10 @@ export interface ProjectCreateResult {
   sharedHooksDir: string | null;
   /** PAN-6689: one line per GitHub repo with no CI; absent when there are none. */
   ciWarnings?: string[];
+  /** PAN-8059: what the project still needs before an issue can run in it; absent when nothing is missing. */
+  setupGaps?: ProjectSetupGaps;
+  /** PAN-8059: what happened to the gates that the caller accepted; absent when it accepted none. */
+  scriptGates?: ScriptGatesResult;
 }
 
 

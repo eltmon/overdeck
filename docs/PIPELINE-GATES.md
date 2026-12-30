@@ -308,12 +308,46 @@ and `npm run typecheck` already runs `typecheck:frontend` — though
 the strict zero-error check `build:dashboard:frontend`'s `tsc` runs, so the two
 are not the same check. CI's `build` and `lint` jobs run both.
 
+**A project without `quality_gates` (PAN-8059).** Verification then runs
+`DEFAULT_GATES`, which cannot pass in every project:
+
+- `typecheck` and `lint` run `npm run typecheck` and `npm run lint`, so they fail
+  when `package.json` has no such script or does not exist.
+- `test` also runs Overdeck's own dashboard tests, so it passes only in Overdeck.
+  In `ci` tests mode verification drops this gate, and it does no harm.
+
+Registration checks this once (`findProjectSetupGaps` in
+`src/lib/projects/setup-gaps.ts`) and offers the gates that fit: one
+`npm run <name>` gate for each of the scripts `typecheck`, `lint` and `test` that
+`package.json` has. The test script that `npm init` writes does not count. A person
+accepts the offer with `pan project finish-setup <key> --script-gates` or in the
+last step of the Add-project dialog. Existing `quality_gates` never change. When no
+script fits, set `quality_gates` in `projects.yaml` by hand. A multi-repo project
+gets no offer.
+
 An `install` gate such as `bun install --frozen-lockfile` is worth keeping
 even though the runner always installs dependencies on its own: that built-in
 install is warn-only (see
 [What a verification run does](#what-a-verification-run-does), step 4), so an
 explicit `install` gate is what turns a stale or broken lockfile into a real
 failure instead of a log warning.
+
+A host gate whose whole command is a plain install (`npm install`, `pnpm i`,
+`bun install`) runs as the install that Overdeck itself runs, so it writes no new
+lock file either (PAN-8058, see
+[`package_manager`](WORKSPACE-DEPENDENCIES.md#package_manager)). The run log
+names the command that ran. Every other text (`npm ci`, a command with flags,
+`cd web && npm install`) runs as written, and so do container and remote gates.
+
+A gate with a `path` also runs as written when its folder has no lock file and a
+folder above it, up to the repository root, has one. That lock file can apply to
+the folder, as in a workspace package. Two cases can then still get a new lock
+file: a separate package without its own lock file below a root that has one, and
+a Yarn workspace, where `npm install` adds `package-lock.json`.
+
+Wherever a command runs as written and the project has no lock file, use a form
+that writes none (for example `npm install --no-package-lock`), or the new lock
+file blocks `pan done`.
 
 The tradeoff: dropping a local `lint` or `build` gate means a lint or build
 failure no longer blocks review from starting. It instead shows up after
@@ -4313,7 +4347,7 @@ ledger of an isolated agent" in AGENT-ISOLATION.md).
 **Every call goes through a door (PAN-6698).** Code in `src/` reaches GitHub
 only through `runGh`, the App REST door (`githubApi` and `appRestFetch`), the
 PAT client (`ghFetch`) or `createMeteredOctokit`. `RAW_GITHUB_SELECTORS` in
-`.eslintrc.cjs` rejects a raw `gh` exec, a raw `fetch` of `api.github.com` and
+`eslint.config.js` rejects a raw `gh` exec, a raw `fetch` of `api.github.com` and
 `new Octokit` anywhere else. Every call names its caller: `opts.caller`, else
 the enclosing `withGitHubCaller`, else the door's own default
 (`fallbackCaller`, `withDefaultGitHubCaller`). A call with none records
@@ -4547,10 +4581,10 @@ safe to run while the first start is still launching: the second start finds the
 claim or its live pane, prints "already running" and exits 0, and it never stops the first agent
 (PAN-5243; see "One start per agent at a time" in [TERMINAL-BACKENDS.md](TERMINAL-BACKENDS.md)).
 
-Command Deck's state badge renders "Work agent not started" (a `not-started`
+The note of a left-list row says "Work agent not started" (a `not-started`
 workStart), "Work start retrying" (a `retrying`, unheld one), or "Work start
-held" (a `retrying`, `held` one) in place of the ordinary state badge
-(`featureStateBadge.ts`), and groups `work-not-started` into Needs-you with a
+held" (a `retrying`, `held` one) beside the word of the issue
+(`issueStateNote`, `lib/issueStateWords.ts`). Command Deck groups `work-not-started` into Needs-you with a
 subline naming the recorded error. The "Start work" card in the Needs-you
 strip's **Planned, not started** group (`NeedsYouStrip.tsx`) shows the same "Work
 agent not started" label and error text in place of the generic "Planned, not

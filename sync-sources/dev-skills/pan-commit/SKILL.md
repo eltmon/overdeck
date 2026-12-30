@@ -133,7 +133,7 @@ Do not bypass hooks. Fix the message and retry.
 
 Common fixes:
 
-- `subject-empty` or `type-empty` → rewrite as a conventional commit header
+- `subject-empty` or `type-empty`, and `type-enum`, `type-case` or `subject-case` on a header such as `PAN-123: text` → rewrite as a conventional commit header, such as `fix: text (PAN-123)`
 - `scope-enum` warning → switch to one of the known repo scopes, or omit the scope
 - `body-max-line-length` → wrap the body to shorter lines
 - `header-max-length` → shorten the subject

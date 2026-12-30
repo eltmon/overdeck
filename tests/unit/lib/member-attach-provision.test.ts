@@ -97,9 +97,12 @@ afterEach(() => {
 
 describe('member attach provisioning', () => {
   it('runs the JS install in the member worktree, never its parent', async () => {
-    await setup({ 'package.json': JSON.stringify({ name: 'deploy', version: '1.0.0', private: true }) }, { package_manager: 'npm' });
+    const manifest = { name: 'deploy', version: '1.0.0', private: true, scripts: { postinstall: 'pwd > installed.txt' } };
+    await setup({ 'package.json': JSON.stringify(manifest) }, { package_manager: 'npm' });
     await attachIssueMember('SVC-42', 'deploy');
-    expect(existsSync(join(memberWs(), 'package-lock.json'))).toBe(true);
+    expect(readFileSync(join(memberWs(), 'installed.txt'), 'utf-8').trim()).toBe(await git(memberWs(), 'rev-parse', '--show-toplevel'));
+    // PAN-8058: the install writes no lock file.
+    expect(existsSync(join(memberWs(), 'package-lock.json'))).toBe(false);
     expect(existsSync(join(root, 'service', 'workspaces', '.members', 'deploy', 'package-lock.json'))).toBe(false);
     expect(existsSync(join(root, 'service', 'workspaces', 'package-lock.json'))).toBe(false);
     expect(readIssueMembersSync('SVC-42')!.members[1]!.state).toBe('ready');

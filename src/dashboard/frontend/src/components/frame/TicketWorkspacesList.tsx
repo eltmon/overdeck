@@ -34,8 +34,9 @@ import {
   ticketWorkspaceSummary,
   type SectionRow,
   type SectionRows,
-  type TicketSignal,
+  type TicketSignalTone,
 } from './ticketWorkspaces';
+import { useTicketWordOf, type TicketWordOf } from './useTicketWordOf';
 import type { WorkspaceRegistryRow } from './workspaceRows';
 
 /** The ticket title: the registry row's title, else the tracker issue's title, else none. */
@@ -45,7 +46,7 @@ export function useTicketTitle(row: Pick<WorkspaceRegistryRow, 'title' | 'issueI
 }
 
 /** The two lines of a ticket's or an epic's row: key and title, then a quiet text and one signal. */
-function RowLines({ issueKey, title, text, signal, signalTestId }: { issueKey: string | null; title: string | null; text: string; signal: TicketSignal; signalTestId: string }) {
+function RowLines({ issueKey, title, text, tone, word, signalTestId }: { issueKey: string | null; title: string | null; text: string; tone: TicketSignalTone; word: string; signalTestId: string }) {
   return (
     <>
       <span className="flex w-full min-w-0 items-baseline gap-[6px]">
@@ -55,8 +56,8 @@ function RowLines({ issueKey, title, text, signal, signalTestId }: { issueKey: s
       <span className="flex w-full min-w-0 items-center gap-[6px] text-[11px] text-muted-foreground">
         <span className="min-w-0 truncate">{text}</span>
         <span className="ml-auto flex shrink-0 items-center gap-[4px]" data-testid={signalTestId}>
-          <span aria-hidden className={cn('inline-block h-[6px] w-[6px] rounded-full', SIGNAL_DOT_CLASSES[signal.tone])} />
-          {signal.text}
+          <span aria-hidden className={cn('inline-block h-[6px] w-[6px] rounded-full', SIGNAL_DOT_CLASSES[tone])} />
+          {word}
         </span>
       </span>
     </>
@@ -65,7 +66,7 @@ function RowLines({ issueKey, title, text, signal, signalTestId }: { issueKey: s
 
 const ROW = 'list-row flex w-full flex-col gap-[2px] rounded-md px-2 py-1.5 text-left';
 
-function TicketRow({ row, selected, nested = false, onSelect }: { row: WorkspaceRegistryRow; selected: boolean; nested?: boolean; onSelect: (id: string) => void }) {
+function TicketRow({ row, word, selected, nested = false, onSelect }: { row: WorkspaceRegistryRow; word: string; selected: boolean; nested?: boolean; onSelect: (id: string) => void }) {
   const title = useTicketTitle(row);
   const summary = ticketWorkspaceSummary(row);
   return (
@@ -77,7 +78,7 @@ function TicketRow({ row, selected, nested = false, onSelect }: { row: Workspace
       data-testid={`sidebar-ticket-workspace-${row.id}`}
       className={cn(ROW, nested && 'pl-[32px]', selected && 'bg-accent')}
     >
-      <RowLines issueKey={row.issueId} title={title} text={ticketCountsText(summary)} signal={summary.signal} signalTestId={`sidebar-ticket-signal-${row.id}`} />
+      <RowLines issueKey={row.issueId} title={title} text={ticketCountsText(summary)} tone={summary.signal.tone} word={word} signalTestId={`sidebar-ticket-signal-${row.id}`} />
     </button>
   );
 }
@@ -87,8 +88,8 @@ export function epicCountsText({ needed }: Pick<EpicSummary, 'needed'>): string 
   return needed && needed.total > 0 ? `Epic · ${needed.byState.finished} of ${needed.total} finished` : 'Epic';
 }
 
-function EpicRow({ epic, tickets, selected, selectedWorkspaceId, onSelectWorkspace }: {
-  epic: EpicSummary; tickets: readonly WorkspaceRegistryRow[]; selected: boolean; selectedWorkspaceId: string | null; onSelectWorkspace: (id: string) => void;
+function EpicRow({ epic, tickets, wordOf, selected, selectedWorkspaceId, onSelectWorkspace }: {
+  epic: EpicSummary; tickets: readonly WorkspaceRegistryRow[]; wordOf: TicketWordOf; selected: boolean; selectedWorkspaceId: string | null; onSelectWorkspace: (id: string) => void;
 }) {
   const onScreen = selected || tickets.some((row) => isTicketOnScreen(row, selectedWorkspaceId));
   const [toggled, setToggled] = useState<{ onScreen: boolean; open: boolean } | null>(null);
@@ -121,14 +122,14 @@ function EpicRow({ epic, tickets, selected, selectedWorkspaceId, onSelectWorkspa
           data-testid={`sidebar-epic-row-${epic.key}`}
           className={cn(ROW, tickets.length > 0 && 'pl-[22px]', selected && 'bg-accent')}
         >
-          <RowLines issueKey={epic.key} title={title} text={epicCountsText(epic)} signal={signal} signalTestId={`sidebar-epic-signal-${epic.key}`} />
+          <RowLines issueKey={epic.key} title={title} text={epicCountsText(epic)} tone={signal.tone} word={signal.text} signalTestId={`sidebar-epic-signal-${epic.key}`} />
         </button>
       </div>
       {open ? (
         <>
           {shown.map((row, index) => (
             <div key={row.id} className={cn(css.kid, more === 0 && index === shown.length - 1 && css.last)}>
-              <TicketRow row={row} nested selected={isTicketOnScreen(row, selectedWorkspaceId)} onSelect={onSelectWorkspace} />
+              <TicketRow row={row} word={wordOf(row)} nested selected={isTicketOnScreen(row, selectedWorkspaceId)} onSelect={onSelectWorkspace} />
             </div>
           ))}
           {more > 0 ? (
@@ -152,6 +153,7 @@ export interface TicketWorkspacesListProps {
 }
 
 export function TicketWorkspacesList({ sections, selectedWorkspaceId = null, selectedEpicKey = null, onSelectWorkspace, onOpenAllWorkspaces }: TicketWorkspacesListProps) {
+  const wordOf = useTicketWordOf();
   const active = sections.active.slice(0, SECTION_ACTIVE_LIMIT);
   const finished = sections.finished.slice(0, SECTION_FINISHED_LIMIT);
   const rowOf = (entry: SectionRow) => (entry.type === 'epic' ? (
@@ -159,11 +161,12 @@ export function TicketWorkspacesList({ sections, selectedWorkspaceId = null, sel
       key={`epic ${entry.epic.key}`}
       epic={entry.epic}
       tickets={entry.tickets}
+      wordOf={wordOf}
       selected={entry.epic.key === selectedEpicKey}
       selectedWorkspaceId={selectedWorkspaceId}
       onSelectWorkspace={onSelectWorkspace}
     />
-  ) : <TicketRow key={entry.row.id} row={entry.row} selected={entry.row.id === selectedWorkspaceId} onSelect={onSelectWorkspace} />);
+  ) : <TicketRow key={entry.row.id} row={entry.row} word={wordOf(entry.row)} selected={entry.row.id === selectedWorkspaceId} onSelect={onSelectWorkspace} />);
   return (
     <div data-testid="sidebar-ticket-workspaces">
       {active.map(rowOf)}

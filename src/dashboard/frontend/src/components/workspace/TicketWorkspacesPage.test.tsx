@@ -24,6 +24,7 @@ let onSelectWorkspace: ReturnType<typeof vi.fn>;
 
 beforeEach(() => {
   onSelectWorkspace = vi.fn();
+  vi.stubGlobal('fetch', vi.fn(async () => Response.json([])));
   useDashboardStore.setState({ issuesRaw: [] } as unknown as Parameters<typeof useDashboardStore.setState>[0]);
   const client = new QueryClient({ defaultOptions: { queries: { retry: false, staleTime: Infinity } } });
   client.setQueryData(['workspace-registry'], ROWS);
@@ -35,14 +36,14 @@ beforeEach(() => {
   );
 });
 
-afterEach(() => cleanup());
+afterEach(() => { cleanup(); vi.unstubAllGlobals(); });
 
 describe('TicketWorkspacesPage (PAN-6979)', () => {
   it('counts Active and Finished in the tabs and lists the active rows with their needs', () => {
     expect(screen.getByTestId('ticket-workspaces-tab-active')).toHaveTextContent('Active · 2');
     expect(screen.getByTestId('ticket-workspaces-tab-finished')).toHaveTextContent('Finished · 1');
     const row = screen.getByTestId('ticket-workspaces-row-acme-1482');
-    expect(within(row).getByText('Checks failing')).toBeInTheDocument();
+    expect(within(row).getByText('In review')).toBeInTheDocument();
     expect(row).toHaveTextContent('1 of 2');
     expect(screen.queryByTestId('ticket-workspaces-row-acme-1500')).toBeNull();
     expect(row).toHaveTextContent('checkout-service, storefront-web');

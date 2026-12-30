@@ -1,15 +1,23 @@
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { render, screen } from '@testing-library/react';
+import type { ReactNode } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { useDashboardStore } from '../../../../lib/store';
 import { OrbTooltip, resolveHoverOrb, tooltipPosition } from '../OrbTooltip';
 import type { ConfluenceOrb } from '../useConfluenceData';
 
 const NOW = new Date('2026-08-02T12:47:00.000Z');
+const wrapper = ({ children }: { children: ReactNode }) => (
+  <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>{children}</QueryClientProvider>
+);
 
 beforeEach(() => {
   vi.useFakeTimers();
   vi.setSystemTime(NOW);
+  vi.stubGlobal('fetch', vi.fn(async () => Response.json([])));
+  useDashboardStore.setState({ issuesRaw: [], derivedIssueStateByIssueId: { 'PAN-3447': { issueId: 'PAN-3447', state: 'in-review' } } } as unknown as Parameters<typeof useDashboardStore.setState>[0]);
 });
 
 afterEach(() => {
@@ -79,7 +87,7 @@ describe('OrbTooltip', () => {
 
   it('renders the union field set and flips left near the right canvas edge', () => {
     const anchor = { x: 780, y: 90, canvasWidth: 900 };
-    render(<OrbTooltip orb={orb()} anchor={anchor} hookRate={17} eventsFired={42} />);
+    render(<OrbTooltip orb={orb()} anchor={anchor} hookRate={17} eventsFired={42} />, { wrapper });
 
     const tooltip = screen.getByTestId('orb-tooltip');
     expect(tooltip).toHaveClass('flipped');
@@ -89,10 +97,11 @@ describe('OrbTooltip', () => {
       'Yield reason', 'Warning', 'Convoy',
     ]) expect(screen.getByText(label)).toBeInTheDocument();
     for (const text of [
-      'PAN-3447', 'God View Confluence', 'REVIEW', 'review', 'overdeck', 'stale',
+      'PAN-3447', 'God View Confluence', 'In review', 'review', 'overdeck',
       'claude-opus-5', 'claude-code', '17 ev/m', '42', '47m', 'yield: review admission',
       'verification pending', 'security · synthesis', 'click for issue rail →',
     ]) expect(screen.getByText(text)).toBeInTheDocument();
+    for (const old of ['REVIEW', 'stale']) expect(screen.queryByText(old)).toBeNull();
     expect(screen.getByText(/Frost/).parentElement).toHaveTextContent('100%');
     expect(tooltipPosition(anchor).flipped).toBe(true);
   });

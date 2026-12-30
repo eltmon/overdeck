@@ -287,6 +287,23 @@ serialize `toPublicProjectIntent`, which redacts URL userinfo. Diagnostics are
 sanitized once (ANSI stripped, credentials and auth headers removed) and bounded
 to a 4 KiB tail before they reach a response, a log, or a job record.
 
+### Comments in projects.yaml
+
+Every write through `src/lib/projects.ts` edits the text of the file
+(`src/lib/projects/registry-text.ts`) and touches only the lines of the values that changed.
+
+- **What stays.** All comments outside the changed value stay, also the note at the end of a changed
+  line. The example comments that `pan project init` writes stay below the first project. An empty
+  `projects:` key counts as an empty list.
+- **What goes with a removed project.** The comments inside its entry go, and so do comment lines
+  directly below it that are indented deeper than its key. The comment directly above its key stays,
+  because it can be a heading for several projects.
+- **What goes with a changed value.** A list, or a block whose keys are all replaced, is written again
+  as a whole, so the comments inside it are lost.
+- **The fallback.** The written text must parse to exactly the intended values. If a text edit cannot
+  reach them, for example because it removed an anchor (`&name`) that another project uses, the file
+  is written from its values. All comments are lost then, and the write prints one warning.
+
 ### Routes
 
 | Route | Auth | Behavior |
@@ -1118,20 +1135,23 @@ pull requests, so an older merged one would otherwise look like a stranger.
 
 **The state.** `epicTicketState` (`src/lib/epics/epic-state.ts`) decides; the
 first row that matches wins. "Open" and "merged" mean counting pull requests.
+The texts are `ISSUE_WORDS`. For a ticket that Overdeck has a state for, the page
+shows the word of `issueStateWords` instead (`useEpicWordOf`, PAN-8028); a
+replaced ticket keeps its text, and the group still comes from this table.
 
 | # | State | When | Text |
 | --- | --- | --- | --- |
 | 1 | `finished` | The operator marked it as replaced by another ticket. | `Replaced by <key>` |
 | 2 | `unknown` | The tracker did not give the ticket's status. | `Status unknown: <tracker> did not answer` |
-| 3 | `finished` | The tracker says it is done, and no pull request is open. | `Finished`, or `Closed` when cancelled |
+| 3 | `finished` | The tracker says it is done, and no pull request is open. | `Closed` |
 | 4 | `blocked` | An open pull request waits for another one, and that wait is not done. | `Blocked` |
 | 5 | `needs-you` | An agent asks something. | `Needs you` |
-| 6 | `needs-you` | An open pull request's checks fail. | `Checks failing` |
+| 6 | `needs-you` | An open pull request's checks fail. | `In review, a test failed` |
 | 7 | `needs-you` | An open pull request has changes requested. | `Changes requested` |
-| 8 | `needs-you` | An open pull request is not a draft, is mergeable, has passing checks, and is approved on the forge or by Overdeck's merge gate. | `Ready to merge` |
-| 9 | `needs-you` | Overdeck waits for your push, or could not start the work. | `Waiting for your push`, `Work not started` |
-| 10 | `in-progress` | A live agent works on the ticket. | `Agent working` |
-| 11 | `in-progress` | A pull request is open. | `Checks running`, else `Pull request open` |
+| 8 | `needs-you` | An open pull request is not a draft, is mergeable, has passing checks, and is approved on the forge or by Overdeck's merge gate. | `Approved, waits for the merge` |
+| 9 | `needs-you` | Overdeck waits for your push, or could not start the work. | `Ready, waiting for your push`, `Planned, not started` |
+| 10 | `in-progress` | A live agent works on the ticket. | `Building` |
+| 11 | `in-progress` | A pull request is open. | `In review` |
 | 12 | `merged-not-finished` | A pull request merged, and the tracker does not say done. | `Merged, <status>` |
 | 13 | `in-progress` | The tracker says the work started. | `<status> in <tracker>` |
 | 14 | `not-started` | None of these. | `Not started` |
@@ -1471,7 +1491,7 @@ the issue is merged or closed. The rules are in
 
 **Epics in the section (PAN-7139).** Each kept epic is one row, and
 `nestEpics` (`ticketWorkspaces.ts`) puts its active ticket workspaces under it.
-The rule for active, finished and "Agent working" above does not change.
+The rule for active and finished above does not change.
 
 - Epics and tickets are one list, newest first, and an epic counts as one of the
   four rows. Its time is the later of its last opening and its newest ticket.
@@ -1491,13 +1511,16 @@ The rule for active, finished and "Agent working" above does not change.
   would have no row in the section.
 - After a restart an epic says "Not read yet" until its first read.
 
-**Wording (PAN-7130).** The blue signal reads "Agent working" only with a
-live pane carrying the issue's token (the derived state's `agentLive`); a
-branch ahead of main with no live agent reads "Unmerged commits", muted,
-never blue. With no tracker answer and no live agent or unmerged PR to show
-instead, the row reads "Status unknown", muted — a squash merge leaves a
-branch ahead of main for good, so leftover commits alone no longer derive
-`working` once the tracker is unknown (`derived-issue-state.ts`).
+**Wording (PAN-7130, PAN-8028).** The text beside the dot is the word for the
+state of the issue, as in every list (`useTicketWordOf`, [the
+table](ISSUE-VIEW.md#the-words-and-the-times-pan-7616-pan-8028)). The dot says
+the rest: blue only with a live pane carrying the issue's token (the derived
+state's `agentLive`), muted for a branch ahead of main with no live agent, red
+for a failed check or a stuck agent, amber when a person has to act. With no
+tracker answer and no live agent or unmerged PR to show instead, the row reads
+"Status unknown", muted. A squash merge leaves a branch ahead of main for good,
+so leftover commits alone no longer derive `working` once the tracker is unknown
+(`derived-issue-state.ts`).
 Commits that only store the plan are no unmerged work: such an issue derives
 `planned` until somebody starts it (PAN-8011, `branch-work.ts`).
 

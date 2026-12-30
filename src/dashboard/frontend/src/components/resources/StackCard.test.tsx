@@ -1,8 +1,19 @@
 import { fireEvent, render, screen } from '@testing-library/react';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { pipelineChipFor } from '../CommandDeck/pipeline-helpers';
 import { StacksSection } from './StacksSection';
-import type { ResourceStack } from '../../types';
+import type { DerivedIssueState, ResourceStack } from '../../types';
+
+vi.mock('../issue-times/useWordsOf', async () => {
+  const { issueStateWords } = await import('../../lib/issueStateWords');
+  const { useDashboardStore } = await import('../../lib/store');
+  return {
+    useWordsOf: () => (issueId: string, listed?: DerivedIssueState['state']) => issueStateWords({
+      derived: useDashboardStore.getState().derivedIssueStateByIssueId[issueId] ?? (listed && { issueId, state: listed }), standing: null, now: 0,
+    }),
+  };
+});
+
 
 describe('StacksSection', () => {
   it('renders stack cards grouped by issue and expands service rows', () => {
@@ -14,13 +25,14 @@ describe('StacksSection', () => {
     expect(screen.getByText('pan-1-api')).toBeTruthy();
   });
 
-  it('uses the same review chip label and classes as pipelineChipFor', () => {
+  it('shows the word of the issue in the colours of pipelineChipFor, or "no issue" (PAN-8028)', () => {
     const expected = pipelineChipFor({ phase: 'review', feature: { id: 'PAN-1', title: 'Review stack' } as any, derived: undefined });
-    render(<StacksSection stacks={[stack('PAN-1', { state: 'in-review' })]} filter="" groupBy="workspace" />);
+    render(<StacksSection stacks={[stack('PAN-1', { state: 'in-review' }), stack('PAN-2', { issueId: undefined, state: null })]} filter="" groupBy="workspace" />);
 
-    const chip = screen.getByText(expected.label);
+    const chip = screen.getByText('In review');
     expect(chip).toHaveClass(expected.textClass);
     expect(chip).toHaveClass(expected.bgClass);
+    expect(screen.getByText('no issue')).toBeInTheDocument();
   });
 
   it('renders red and amber memory limit states with OOM count', () => {

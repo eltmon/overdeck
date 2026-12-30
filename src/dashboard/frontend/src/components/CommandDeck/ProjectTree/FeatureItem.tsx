@@ -25,7 +25,7 @@ import { conversationRouteKey, isLinkedConversation } from '../../../lib/linkedC
 import { useDerivedIssueState } from '../../../lib/store';
 import { usePageStatusPolling, usePageStatusPush } from '../../../lib/pageStatusPush';
 import { Money } from '../../shared/Money';
-import { resolveFeatureStateBadge } from './featureStateBadge';
+import { issueStateNote } from '../../../lib/issueStateWords';
 import { StatusDot } from '../StatusDot';
 import { PIPE_ORDER, PIPE_CLASS, PIPE_STEP_LABELS, derivePipeline, describePipeline, describePipeSegment } from './pipelineStrip';
 import { ResourceCluster } from './ResourceCluster';
@@ -636,24 +636,16 @@ export function FeatureItem({ feature, isSelected, onSelect, selectedSessionId, 
   const resolvedState = storeDerived?.state ?? feature.state ?? null;
   const isReady = resolvedState === 'ready';
   const issue = useDashboardStore((state) => issueByIdentifier(state.issuesRaw, feature.issueId));
-  const needsYou = storeDerived?.attention === 'needs-you';
   const standing = listRowStanding(feature, storeDerived, issue, builder, agentsPending || !buildersLoaded);
 
   const aggregateSessions = feature.sessions?.filter(isWorkOrSpecialistSession) ?? [];
   const activityState = getAggregateActivityState(aggregateSessions);
   const activitySummary = buildActivitySummary(aggregateSessions);
   const aggregateBadges = getAggregateBadges(aggregateSessions);
-  const stateBadge = resolveFeatureStateBadge({
-    storeState: storeDerived?.state,
-    restState: feature.state,
-    sessions: feature.sessions,
-    pipelineBucket: feature.pipelineBucket,
-    rawTrackerState: feature.rawTrackerState,
-    workStart: storeDerived?.workStart,
-    prOutsidePipeline: storeDerived?.prOutsidePipeline,
-    operatorPush: storeDerived?.operatorPush,
+  // PAN-7562: who works on the issue is in the row's line, and is the news before a start that failed.
+  const stateNote = standing ? null : issueStateNote({
+    derived: storeDerived ?? (resolvedState ? { issueId: feature.issueId, state: resolvedState } : undefined),
     agentLive: storeDerived?.agentLive === true || feature.sessions?.some((s) => s.presence === 'active' || s.presence === 'idle') === true,
-    standing,
   });
 
   // Dominant session state for the feature row StatusDot (blocker-7)
@@ -771,7 +763,7 @@ export function FeatureItem({ feature, isSelected, onSelect, selectedSessionId, 
             )}
           </span>
           <FeatureMetaWords
-            issueId={feature.issueId} state={listedState(feature)} opened={feature} needsYou={needsYou} standing={standing} sessions={feature.sessions} taskTotals={feature.taskTotals}
+            issueId={feature.issueId} state={listedState(feature)} opened={feature} standing={standing} sessions={feature.sessions} taskTotals={feature.taskTotals}
             lead={<span className={styles.featureId_sidebar} title={activitySummary}>{feature.issueId}</span>}
           />
         </button>
@@ -828,8 +820,8 @@ export function FeatureItem({ feature, isSelected, onSelect, selectedSessionId, 
                 </span>
               )}
             </span>
-          ) : stateBadge ? (
-            <FeatureStateLabel issueId={feature.issueId} badge={stateBadge} standing={standing} needsYou={needsYou} />
+          ) : stateNote ? (
+            <FeatureStateLabel note={stateNote} />
           ) : null}
           {isReady && (
             <span data-section="MergeButton"><MergeButton

@@ -5,7 +5,7 @@
  * Overdeck closes most merged issues by itself, so the words name what happens
  * next: when the issue closes, what holds it, or that a person has to close it.
  */
-import type { DerivedCloseOut } from '@overdeck/contracts';
+import { ISSUE_WORDS, type DerivedCloseOut } from '@overdeck/contracts';
 import { formatSpan } from './issueTimes';
 
 export interface MergedWords {
@@ -44,18 +44,18 @@ function sentences(details: string | undefined, last: string): string {
 
 /** `live`: the running Overdeck has the change, after a wait for its restart. */
 export function mergedWords(closeOut: DerivedCloseOut | undefined, now = Date.now(), live = false): MergedWords {
-  const words = (next: string, title: string, needsYou = false, first = 'Merged'): MergedWords => ({ text: `${first}, ${next}`, title, needsYou });
+  const words = (next: string, title: string, needsYou = false, first: string = ISSUE_WORDS.merged): MergedWords => ({ text: `${first}, ${next}`, title, needsYou });
   if (closeOut && !isOverdue(closeOut, now)) {
     switch (closeOut.status) {
       case 'not-live':
         return words('waits for a restart', 'The running Overdeck does not have this change yet. After it does, the issue closes by itself.');
       case 'scheduled':
-        return words(`closes by itself ${closingTime(closeOut.closesAt!, now)}`, 'Nothing to do. Overdeck looks every 5 minutes, so it can be a few minutes later.', false, live ? 'Live' : 'Merged');
+        return words(`closes by itself ${closingTime(closeOut.closesAt!, now)}`, 'Nothing to do. Overdeck looks every 5 minutes, so it can be a few minutes later.', false, live ? 'Live' : ISSUE_WORDS.merged);
       case 'held':
         return words(`not closed: ${closeOut.reason}`, sentences(closeOut.details, 'Overdeck looks again by itself.'), closeOut.needsYou === true);
       case 'manual':
         return words('close it yourself', sentences(closeOut.details, 'Use Close out in the Actions menu.'));
     }
   }
-  return { text: 'Merged', title: 'Merged. It is not known yet when the issue closes.', needsYou: false };
+  return { text: ISSUE_WORDS.merged, title: 'Merged. It is not known yet when the issue closes.', needsYou: false };
 }

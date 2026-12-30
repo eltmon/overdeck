@@ -5,8 +5,8 @@
  *
  * Both go through `resolveThenCreateProject`, the one create core. The batch
  * runs one repository at a time; a failing row keeps its message and the rest
- * continue. When every row succeeds the dialog reports the last project once
- * and closes; otherwise it stays open with per-row results and a Done button.
+ * continue. When every row succeeds the step hands over all added projects
+ * once; otherwise it stays open with per-row results and a Done button.
  */
 
 import { AddProjectHeading } from './AddProjectHeading.js';
@@ -22,7 +22,8 @@ interface AddProjectNestedStepProps {
   folder: string;
   homeDir: string | undefined;
   repositories: NestedRepository[];
-  onCreated: (project: CreatedProject) => void;
+  /** Every project that was added, in order. */
+  onCreated: (projects: CreatedProject[]) => void;
   /** Back to choosing a folder. */
   onBack: () => void;
   onCancel: () => void;
@@ -46,8 +47,8 @@ export function AddProjectNestedStep({
   const [checked, setChecked] = useState<Set<string>>(() => new Set(repositories.map((repo) => repo.path)));
   const [rows, setRows] = useState<Record<string, RowState>>({});
   const [running, setRunning] = useState(false);
-  /** Set after a batch with a failure: the last project that did get added. */
-  const [finished, setFinished] = useState<{ lastAdded: CreatedProject | null } | null>(null);
+  /** Set after a batch with a failure: the projects that did get added. */
+  const [finished, setFinished] = useState<CreatedProject[] | null>(null);
   const [folderError, setFolderError] = useState<string | null>(null);
 
   useEffect(() => {
@@ -69,13 +70,13 @@ export function AddProjectNestedStep({
 
   const addEach = async () => {
     setRunning(true);
-    let lastAdded: CreatedProject | null = null;
+    const added: CreatedProject[] = [];
     let failed = false;
     for (const repo of selected) {
       setRows((current) => ({ ...current, [repo.path]: { kind: 'adding' } }));
       const result = await resolveThenCreateProject({ mode: 'existing', path: repo.path });
       if (result.ok) {
-        lastAdded = result.project;
+        added.push(result.project);
         setRows((current) => ({ ...current, [repo.path]: { kind: 'added' } }));
       } else {
         failed = true;
@@ -84,8 +85,8 @@ export function AddProjectNestedStep({
     }
     setRunning(false);
     void queryClient.invalidateQueries({ queryKey: PROJECT_SUGGESTIONS_QUERY_KEY });
-    if (!failed && lastAdded) onCreated(lastAdded);
-    else setFinished({ lastAdded });
+    if (!failed && added.length > 0) onCreated(added);
+    else setFinished(added);
   };
 
   const addAsOne = async () => {
@@ -99,7 +100,7 @@ export function AddProjectNestedStep({
     setRunning(false);
     if (result.ok) {
       void queryClient.invalidateQueries({ queryKey: PROJECT_SUGGESTIONS_QUERY_KEY });
-      onCreated(result.project);
+      onCreated([result.project]);
     } else {
       setFolderError(result.message);
     }
@@ -168,7 +169,7 @@ export function AddProjectNestedStep({
           <button
             type="button"
             className={buttonClass}
-            onClick={() => (finished.lastAdded ? onCreated(finished.lastAdded) : onCancel())}
+            onClick={() => (finished.length > 0 ? onCreated(finished) : onCancel())}
           >
             Done
           </button>

@@ -68,7 +68,7 @@ function renderCards(cards: Array<{ issue: Issue; workAgent?: Agent }>) {
     <QueryClientProvider client={client}>
       <DialogProvider>
         {cards.map(({ issue: item, workAgent }) => (
-          <IssueCard key={item.id} issue={item} workAgent={workAgent} isSelected={false} onSelect={() => {}} />
+          <IssueCard key={item.id} issue={item} workAgent={workAgent} standing={null} isSelected={false} onSelect={() => {}} />
         ))}
       </DialogProvider>
     </QueryClientProvider>,

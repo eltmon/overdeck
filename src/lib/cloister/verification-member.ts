@@ -26,6 +26,7 @@ import { workspaceRootGitEnv } from '../git/trusted-git-env.js';
 import { toFeatureIdent, type TemplatePlaceholders } from '../workspace-config.js';
 import { parseCompositeSnapshot, type HeadAnchor } from '../git-utils.js';
 import { loadWorkspaceEnvForProject } from '../workspace-env.js';
+import { installCommandFor } from '../workspace-manager/dependency-install.js';
 import { requireMemberConfig } from '../workspace-manager/issue-members.js';
 import { isKeyedRoot, layoutOfRoot } from '../workspace-root-layout.js';
 import { issuePushPolicy } from '../projects/push-policy.js';
@@ -158,8 +159,7 @@ export async function installWorkspaceDependencies(
 ): Promise<boolean> {
   if (options.keepLockfile && !existsSync(join(workspacePath, 'package.json'))) return false;
   const packageManager = projectConfig?.package_manager || 'npm';
-  const keepLockfile = packageManager === 'npm' ? ' --no-save' : ' --frozen-lockfile';
-  const installCmd = `${packageManager} install${options.keepLockfile ? keepLockfile : ''}`;
+  const installCmd = installCommandFor(packageManager, workspacePath, options);
   let installed = false;
   try {
     console.log(`[${logPrefix}] Installing dependencies: ${installCmd}`);

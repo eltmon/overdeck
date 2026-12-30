@@ -19,6 +19,7 @@ import { EpicRowMenu } from './EpicRowMenu';
 import { epicStateTone, prForge, prStateText, TONE_TEXT_CLASSES } from './epicText';
 import { EpicWaits } from './EpicWaits';
 import { useOpenEpicTicket } from './useEpic';
+import { useEpicWordOf } from './useEpicWordOf';
 
 const ROW = 'grid grid-cols-[minmax(0,1fr)_auto_32px] items-start gap-x-2 gap-y-1 border-t border-border py-2.5 pl-3.5 pr-2 text-[13px] @[560px]/work:grid-cols-[minmax(0,1fr)_156px_100px_26px] @[560px]/work:gap-x-2.5';
 const TITLE_CELL = 'col-span-2 col-start-1 row-start-1 min-w-0 @[560px]/work:col-span-1';
@@ -112,7 +113,7 @@ const HEADER = 'list-group-bar flex w-full items-center gap-2 px-3.5 py-2 text-l
 export function EpicWorkList({ epic, conversations }: { epic: EpicReadResponse; conversations: readonly EpicConversation[] }) {
   const [finishedOpen, setFinishedOpen] = useState(false);
   const openTicket = useOpenEpicTicket();
-  const groups = epicGroups(epic, conversations);
+  const groups = epicGroups(epic, conversations, useEpicWordOf());
   if (groups.length === 0) return null;
   return (
     <div data-testid="epic-work" className="@container/work overflow-hidden rounded-md border border-border bg-card">

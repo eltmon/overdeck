@@ -17,13 +17,12 @@ import { useIssueTimes } from './useIssueTimes';
 
 export interface IssueStateLineProps {
   issueId: string;
-  standing?: IssueStateWordsInput['standing'];
+  /** From `useStandingOf`, called once in the list. Null on the phone, which does not name the conversation. */
+  standing: IssueStateWordsInput['standing'];
   /** The state in the list that shows the row, while the store has none. */
   state?: IssueState;
   /** The row of that list, for the open time while the store has no such issue. */
   opened?: Opened;
-  /** Somebody asks the operator something: the line starts with that, and the state is its hover text. */
-  needsYou?: boolean;
   /** More words after the state, such as the model. They get the room that is left. */
   extra?: readonly string[];
   /** What stands before the words, such as the issue ID. */
@@ -31,9 +30,8 @@ export interface IssueStateLineProps {
   className?: string;
 }
 
-export function IssueStateLine({ issueId, standing, state, opened, needsYou = false, extra = [], lead, className = '' }: IssueStateLineProps) {
+export function IssueStateLine({ issueId, standing, state, opened, extra = [], lead, className = '' }: IssueStateLineProps) {
   const { words, time, open } = useIssueTimes(issueId, standing, null, state, opened);
-  const amber = needsYou || words.needsYou === true;
   return (
     <span data-component="issue-state-line" className={`block min-w-0 text-muted-foreground ${className}`}>
       <span className={styles.clip}>
@@ -41,8 +39,8 @@ export function IssueStateLine({ issueId, standing, state, opened, needsYou = fa
           <span className={`${styles.group} flex min-w-0 max-w-full items-baseline gap-x-1.5`}>
             {lead}
             <span data-testid="issue-state-words" className="min-w-0 truncate">
-              <span className={amber ? 'text-state-needs-you' : undefined} title={needsYou ? words.text : words.title ?? words.text}>
-                {needsYou ? 'Needs you' : words.text}
+              <span className={words.needsYou ? 'text-state-needs-you' : undefined} title={words.title ?? words.text}>
+                {words.text}
               </span>
             </span>
           </span>

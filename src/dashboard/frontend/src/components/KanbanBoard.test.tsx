@@ -989,6 +989,7 @@ describe('IssueCard', () => {
     });
     const defaultProps: ComponentProps<typeof IssueCard> = {
       issue: createMockIssue(),
+      standing: null,
       isSelected: false,
       onSelect: vi.fn(),
       onPlan: vi.fn(),
@@ -1040,7 +1041,7 @@ describe('IssueCard', () => {
       issue: createMockIssue({ status: 'Todo' }),
     });
 
-    expect(screen.getByText('QUEUED FOR PLAN')).toBeInTheDocument();
+    expect(screen.getByText('Not started')).toBeInTheDocument();
     expect(screen.queryByTestId('action-auto-plan-TEST-123')).not.toBeInTheDocument();
     expect(screen.queryByTestId('card-start-agent-TEST-123')).not.toBeInTheDocument();
   });
@@ -1148,60 +1149,40 @@ describe('IssueCard', () => {
     expect(screen.queryByTestId('card-attention-TEST-123')).toBeNull();
   });
 
-  it('surfaces an INPUT verb badge when an agent has an actual pending question (count > 0)', () => {
-    renderIssueCard({
-      issue: createMockIssue({ status: 'In Progress', state: 'in_progress', hasPlan: true, hasBeads: true }),
-      workAgent: createMockAgent({
-        id: 'agent-test-123',
-        role: 'work',
-        status: 'running',
-        hasPendingQuestion: true,
-        pendingQuestionCount: 1,
-      }),
-    });
-
-    const card = screen.getByTestId('issue-card-TEST-123');
-    const badge = card.querySelector('[data-component="verb-badge"]') as HTMLElement;
-    expect(badge).toHaveAttribute('data-variant', 'INPUT');
-  });
-
-  it('surfaces an INPUT verb badge when an agent has an actual pending question (prompt)', () => {
-    renderIssueCard({
-      issue: createMockIssue({ status: 'In Progress', state: 'in_progress', hasPlan: true, hasBeads: true }),
-      workAgent: createMockAgent({
-        id: 'agent-test-123',
-        role: 'work',
-        status: 'running',
-        hasPendingQuestion: true,
-        pendingQuestionCount: 0,
-        pendingQuestionPrompt: 'Which approach?',
-      }),
-    });
-
-    const card = screen.getByTestId('issue-card-TEST-123');
-    const badge = card.querySelector('[data-component="verb-badge"]') as HTMLElement;
-    expect(badge).toHaveAttribute('data-variant', 'INPUT');
-  });
-
-  it('does not surface INPUT when hasPendingQuestion is true but count is zero and prompt is empty', () => {
+  it.each<[string, DerivedIssueState, string]>([
+    ['works', WORKING_DERIVED, 'Building'],
+    ['asks', { ...WORKING_DERIVED, attention: 'needs-you' }, 'Needs you'],
+  ])('a card whose agent %s says the word once and has no badge for it (PAN-8028)', (_name, state, word) => {
     useDashboardStore.setState({
-      derivedIssueStateByIssueId: { 'TEST-123': WORKING_DERIVED },
+      derivedIssueStateByIssueId: { 'TEST-123': state },
       backendPanesById: { [WORK_PANE.id]: WORK_PANE },
     } as Parameters<typeof useDashboardStore.setState>[0]);
     renderIssueCard({
       issue: createMockIssue({ status: 'In Progress', state: 'in_progress', hasPlan: true, hasBeads: true }),
       workAgent: createMockAgent({
-        id: 'agent-test-123',
-        role: 'work',
-        status: 'running',
-        hasPendingQuestion: true,
-        pendingQuestionCount: 0,
+        id: 'agent-test-123', role: 'work', status: 'running',
+        ...(state.attention ? { hasPendingQuestion: true, pendingQuestionCount: 1 } : {}),
       }),
     });
 
     const card = screen.getByTestId('issue-card-TEST-123');
-    const badge = card.querySelector('[data-component="verb-badge"]') as HTMLElement;
-    expect(badge).not.toHaveAttribute('data-variant', 'INPUT');
+    expect(within(card).getAllByText(word)).toHaveLength(1);
+    expect(card.querySelector('[data-component="verb-badge"]')).toBeNull();
+    expect(card).not.toHaveTextContent('WORK RUNNING');
+  });
+
+  it('a merged card says it once: the word stays, the label of that name does not show (PAN-8028)', () => {
+    const show = (state: DerivedIssueState) => {
+      useDashboardStore.setState({ derivedIssueStateByIssueId: { 'TEST-123': state }, backendPanesById: {} } as Parameters<typeof useDashboardStore.setState>[0]);
+      renderIssueCard({ issue: createMockIssue({ status: 'In Progress', state: 'in_progress', labels: ['merged', 'enhancement'] }) });
+      return within(screen.getByTestId('issue-card-TEST-123'));
+    };
+    const merged = show({ issueId: 'TEST-123', state: 'merged' });
+    expect(merged.getAllByText(/^merged/i)).toHaveLength(1);
+    expect(merged.getByText('enhancement')).toBeInTheDocument();
+    cleanup();
+    // Opened again: the word is another one, so the label is news.
+    expect(show(WORKING_DERIVED).getByText('merged')).toBeInTheDocument();
   });
 
   it('opens the primary-strip Board action overflow menu on right-click', async () => {

@@ -51,6 +51,9 @@ vi.mock('../lib/convoDock', () => ({
   })),
 }));
 
+// PAN-8028: the words come from the project list and the conversations, whose reads are out of scope here.
+vi.mock('../components/issue-times/useWordsOf', () => ({ useWordsOf: () => () => ({ text: 'Building', headline: 'An agent writes the code', sentence: 'Nothing needs you.' }) }));
+
 vi.mock('../lib/simple/derive', () => ({
   bucketSimpleHome: vi.fn(),
   deriveSimpleIssue: vi.fn(),
