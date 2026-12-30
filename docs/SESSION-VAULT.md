@@ -485,8 +485,11 @@ not open yet ([#8162](https://github.com/eltmon/overdeck/issues/8162)).
   in between, the store enters its own values into the mirror, otherwise it pulls. After a conflict it pulls before it
   answers, so the caller reads the winning value. If the mirror then still shows what the service refused, the mirror is
   wrong and is pulled from zero.
-- **Lost answers.** A commit is never sent twice. When its answer is lost, the store throws `VaultOfflineError`; the next
-  sync sees whether it landed.
+- **Lost answers.** A commit is never sent twice. When its answer is lost, the store throws `VaultOfflineError`, although
+  the commit may have landed. `settle()` finds out: when the record holds a newer position of this computer than the local
+  index, it continues from there, so each line is saved once. The first save of a conversation writes its id to the index
+  before it commits, and a fork gets the same id at each attempt, so that a repeated save finds the record of the lost one.
+  When the commit was confirmed and only the pull after it fails, the save succeeded.
 - **Another vault.** Signing in with another account, or a vault that was emptied, replaces the mirror. `refresh()` then
   throws `vault-gone` once if the old mirror had a header.
 - **An emptied vault.** While the vault holds nothing, `openVaultContext()` answers `key-mismatch` with `empty: true`, and

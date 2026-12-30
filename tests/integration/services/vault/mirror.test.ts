@@ -135,6 +135,20 @@ describe('the mirror', { timeout: 60_000 }, () => {
     expect(await text(store, REF)).toBe('landed');
   });
 
+  it('a commit that was confirmed succeeds although the pull after it fails', async () => {
+    const { a } = await twoMachines();
+    const store = await a.open();
+    a.network = async (input, init) => {
+      if (init?.method === 'GET') throw new TypeError('fetch failed');
+      return fetch(input, init);
+    };
+    // The first write of a vault needs a pull, for the id of the new vault.
+    expect(await store.casRef(REF, null, Buffer.from('landed'))).toBe('ok');
+    a.network = fetch;
+    await store.refresh();
+    expect(await text(store, REF)).toBe('landed');
+  });
+
   it('opens without a request once it has a state, also signed out', async () => {
     const { a } = await twoMachines();
     await (await a.open()).casRef(REF, null, Buffer.from('x'));

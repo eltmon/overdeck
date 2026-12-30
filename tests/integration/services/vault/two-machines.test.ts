@@ -29,6 +29,8 @@ const day = (iso: string) => Date.parse(`${iso}T12:00:00Z`);
 /** One request without its Authorization header, in latin1 so that every byte can be searched. */
 const sent: string[] = [];
 let vaultDown = false;
+/** The next commit reaches the vault, and its answer does not come back. */
+let loseAnswer = false;
 const realFetch = globalThis.fetch;
 
 let worker: VaultWorker;
@@ -49,12 +51,18 @@ beforeEach(() => {
   fx = new Fixture();
   sent.length = 0;
   vaultDown = false;
+  loseAnswer = false;
   vi.spyOn(globalThis, 'fetch').mockImplementation(async (input, init) => {
     if (vaultDown) throw new TypeError('fetch failed');
     const headers = [...new Headers(init?.headers)].filter(([name]) => name !== 'authorization');
     const body = init?.body === undefined ? '' : Buffer.from(init.body as Uint8Array).toString('latin1');
     sent.push(`${init?.method} ${String(input)} ${JSON.stringify(headers)} ${body}`);
-    return realFetch(input, init);
+    const res = await realFetch(input, init);
+    if (loseAnswer && init?.method === 'POST') {
+      loseAnswer = false;
+      throw new TypeError('fetch failed');
+    }
+    return res;
   });
 });
 afterEach(() => {
@@ -249,6 +257,37 @@ describe('pan vault with overdeck://vault', () => {
     await use('bob');
     expect((await sync()).code).toBe(0);
     expect(await savedText(ofBob.path)).toEqual(['bob one', 'bob two']);
+  });
+
+  it('a lost answer leaves each line once in the vault and in a resumed conversation', { timeout: 60_000 }, async () => {
+    const { use } = await computers('ada', 'bob');
+    await use('ada');
+    const passphrase = passphraseOf(await setup());
+    const synced = conversation('9', 'one');
+    const grown = conversation('10', 'one');
+    for (const talk of [synced, grown]) {
+      await talk.save();
+      talk.say('two');
+      loseAnswer = true;
+      expect((await talk.save()).stdout[0]).toContain('offline');
+    }
+    grown.say('three');
+    expect((await grown.save()).code).toBe(0);
+    expect((await grown.save()).code).toBe(0);
+    expect((await sync()).code).toBe(0);
+    expect(await savedText(synced.path)).toEqual(['one', 'two']);
+    expect(await savedText(grown.path)).toEqual(['one', 'two', 'three']);
+    const { vaultId } = (await listOwned())[synced.path]!;
+
+    const bob = await use('bob');
+    await joinWith(passphrase);
+    const checkout = join(fx.root, 'checkout');
+    mkdirSync(checkout);
+    expect((await cli((io) => resumeCommand(vaultId, { launch: false, cwd: checkout }, io))).code).toBe(0);
+    const projects = join(bob.home, '.claude', 'projects');
+    const folder = join(projects, readdirSync(projects)[0]!);
+    const resumed = readFileSync(join(folder, readdirSync(folder)[0]!), 'utf8').trim().split('\n');
+    expect(resumed.map((line) => JSON.parse(line).message.content)).toEqual(['one', 'two']);
   });
 
   it('a computer without a free place can join and read', { timeout: 60_000 }, async () => {

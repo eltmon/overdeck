@@ -17,6 +17,7 @@ import { refusal } from './refusals.js';
 import {
   KEYWRAP_OBJECT_NAME,
   VaultOfflineError,
+  VaultRefusedError,
   assertDistinctRefNames,
   assertNotSlotName,
   assertObjectId,
@@ -230,8 +231,11 @@ export class HostedVaultStore implements VaultStore {
     if (result === null) throw new Error('vault.overdeck.ai did not commit the last part of a batch');
     const state = await this.mirrorState();
     if (state === null || state.vaultId === null || state.seq !== result.prevSeq) {
-      // Others wrote too, or this write made the vault.
-      await this.pull();
+      // Others wrote too, or this write made the vault. The commit is known to have landed, so a failure
+      // here must not make the caller write it again; the next refresh pulls the rest.
+      await this.pull().catch((error: unknown) => {
+        if (!(error instanceof VaultOfflineError || error instanceof VaultRefusedError)) throw error;
+      });
       return 'ok';
     }
     await this.mirror.writeRefs(ops.flatMap(({ name, value }) => (value === undefined ? [] : [{ name, value }])));
