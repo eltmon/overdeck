@@ -111,6 +111,7 @@ vi.mock('./components/search/SearchModal', () => ({
 vi.mock('./components/CommandPalette', () => ({
   CommandPalette: ({ isOpen, onOpenConversationHit }: { isOpen: boolean; onOpenConversationHit: (hit: ConversationPaletteOpenRequest) => void }) => (isOpen ? <div data-testid="command-palette">
     <button onClick={() => onOpenConversationHit({ sessionId: 'palette-A', conversationId: 'palette-A', projectId: '', projectKey: 'alpha', byteOffset: null, label: 'A' })}>Open palette A</button>
+    <button onClick={() => onOpenConversationHit({ sessionId: 'rollout-x', conversationId: 'rollout-x', projectId: '', projectKey: 'alpha', byteOffset: null, label: 'X', unregisteredSession: { harness: 'codex' } })}>Open palette session</button>
   </div> : null),
 }));
 vi.mock('./components/ResourcesPanel', () => ({ ResourcesPanel: () => null }));
@@ -454,6 +455,16 @@ describe('App conversation view routing', () => {
     });
     expect(usePanesStore.getState().activePaneByWorkspace.alpha).toBe(home.paneId);
     push.mockRestore();
+  });
+
+  it('marks the pane of a hit that no conversation row owns, so a reload can show it (PAN-2649)', async () => {
+    usePanesStore.getState().ensureHome('alpha');
+    history.replaceState(null, '', '/command-deck/alpha');
+    renderApp();
+    fireEvent.keyDown(window, { key: 'k', ctrlKey: true });
+    fireEvent.click(await screen.findByText('Open palette session'));
+    await waitFor(() => expect(usePanesStore.getState().panesByWorkspace.alpha)
+      .toContainEqual(expect.objectContaining({ conversationId: 'rollout-x', unregisteredSession: { harness: 'codex' } })));
   });
 
   it('restores terminal view from the URL on initial render', async () => {

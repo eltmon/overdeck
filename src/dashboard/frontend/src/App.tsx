@@ -412,6 +412,7 @@ function DesktopApp() {
         });
         usePanesStore.getState().updatePane(projectKey, paneId, locator
           ? {
+            unregisteredSession: hit.unregisteredSession,
             viewMode: 'conversation',
             targetMessageId: locator.messageId,
             targetMessageIndex: locator.messageIndex,
@@ -421,6 +422,7 @@ function DesktopApp() {
           // Clear a reused pane's stale target explicitly (PAN-4358 review
           // hardening) rather than leaving a prior target unconsumed.
           : {
+            unregisteredSession: hit.unregisteredSession,
             viewMode: 'conversation',
             targetMessageId: undefined,
             targetMessageIndex: undefined,

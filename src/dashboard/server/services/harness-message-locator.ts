@@ -6,7 +6,7 @@
  * text window, so it always lies inside that line. Each parser makes its ids in
  * its own way; this module must give the same id as the parser.
  */
-import { open } from 'node:fs/promises';
+import { open, stat } from 'node:fs/promises';
 import type { ChatMessage } from '@overdeck/contracts';
 
 import { readCompleteJsonlLines } from '../../../lib/conversation-search/chunker.js';
@@ -87,6 +87,8 @@ async function countedMessage(
   byteOffset: number,
   readShownMessages: () => Promise<readonly ChatMessage[]>,
 ): Promise<ChatMessage | null> {
+  // The file is shorter than when it was indexed, so the hit is gone.
+  if (byteOffset >= (await stat(filePath)).size) return null;
   const counts = { user: 0, assistant: 0 };
   let hit: HarnessMessage | null = null;
   for await (const message of readHarnessMessages(kind, filePath, 0)) {

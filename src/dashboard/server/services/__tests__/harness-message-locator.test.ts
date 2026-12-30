@@ -1,4 +1,4 @@
-import { appendFileSync, mkdtempSync, rmSync } from 'node:fs';
+import { appendFileSync, mkdtempSync, rmSync, truncateSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
@@ -45,6 +45,15 @@ describe.each(OTHER_KINDS)('%s', (kind) => {
       if (found.at(-1) !== message!.id) found.push(message!.id);
     }
     expect(found).toEqual(messages.filter(({ role }) => role !== 'system').map(({ id }) => id));
+  });
+
+  it('finds nothing when the transcript was cut before the message', async () => {
+    const { head, user, answer } = TRANSCRIPT_FIXTURES[kind];
+    const kept = head + user('A question');
+    const filePath = writeTranscript(kind, home, 'conv-one', user('A question') + answer('An answer'));
+    const hit = (await chunksOf(filePath)).at(-1)!;
+    truncateSync(filePath, Buffer.byteLength(kept));
+    expect(await locate(kind, filePath, hit.byteOffset)).toBeNull();
   });
 
   it('finds nothing past the end or in a line without a message', async () => {

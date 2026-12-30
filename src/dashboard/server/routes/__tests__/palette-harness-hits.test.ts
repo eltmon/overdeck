@@ -39,6 +39,17 @@ vi.mock('../../../../lib/conversation-search/embedding-provider.js', async (impo
   createConversationEmbeddingProvider: () => provider,
 }));
 
+/** While on, the check of which transcripts still exist never answers. */
+const liveFilter = vi.hoisted(() => ({ hangs: false }));
+vi.mock('../../services/dashboard-db-task.js', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('../../services/dashboard-db-task.js')>();
+  const runDashboardDbJob: typeof actual.runDashboardDbJob = (operation, payload, timeoutMs, options) =>
+    liveFilter.hangs && operation === 'filterLiveConversationSessions'
+      ? new Promise((_, reject) => { options!.signal!.addEventListener('abort', () => reject(options!.signal!.reason)); })
+      : actual.runDashboardDbJob(operation, payload, timeoutMs, options);
+  return { ...actual, runDashboardDbJob };
+});
+
 import { FIXTURE_CWD, fixtureUuid, TRANSCRIPT_FIXTURES, writeTranscript } from '../../../../lib/conversation-search/__tests__/transcript-fixtures.js';
 import { getConversationSearchConfig } from '../../../../lib/config-yaml.js';
 import { indexConversationFile } from '../../../../lib/conversation-search/indexer.js';
@@ -174,6 +185,11 @@ describe('opening a hit at its message (PAN-2649 FR-6)', () => {
     expect(body).toEqual({ messageId: null, reason: 'other-transcript' });
   });
 
+  it('says so when the hit is no longer in the index, so the conversation still opens', async () => {
+    const answer = await getConversationMessageLocator('talk-kimi-code', 0, deps, undefined, 'session_gone');
+    expect(answer).toEqual({ body: { messageId: null, reason: 'not-shown' } });
+  });
+
   it('answers as before without a session, for a Claude session and for an unknown conversation', async () => {
     const path = writeTranscript('claude-jsonl', home, 'claude', TRANSCRIPT_FIXTURES['claude-jsonl'].user('A question for Claude'));
     const id = sessionIdFromPath(path);
@@ -183,5 +199,19 @@ describe('opening a hit at its message (PAN-2649 FR-6)', () => {
     expect(await getConversationMessageLocator('talk-claude', 0, deps, undefined, id)).toEqual(before);
     expect(await getConversationMessageLocator('talk-claude', 1_000_000, deps, undefined, id)).toEqual({ body: { error: 'Message not found for byteOffset' }, status: 404 });
     expect(await getConversationMessageLocator('nobody', 0, deps, undefined, 'x')).toMatchObject({ status: 404 });
+  });
+});
+
+describe('a search that ran out of time', () => {
+  it('does not call a session a Claude one because its id is a UUID', async () => {
+    const path = writeTranscript('muse-jsonl', home, 'worker-muse', TRANSCRIPT_FIXTURES['muse-jsonl'].user('A lone needlemuseworker'));
+    await index(path);
+    expect((await textHits('needlemuseworker'))[0]).toMatchObject({ conversationId: sessionIdFromPath(path), harness: 'muse' });
+    liveFilter.hangs = true;
+    try {
+      expect((await textHits('needlemuseworker'))[0]).toMatchObject({ conversationId: sessionIdFromPath(path), harness: null });
+    } finally {
+      liveFilter.hangs = false;
+    }
   });
 });

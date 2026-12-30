@@ -719,8 +719,10 @@ export async function getConversationMessageLocator(
     }
 
     const claudeHit = agentId !== undefined || !sessionId || (isClaudeSessionId(sessionId) && isClaudeSessionFile(targetFile));
-    const hitFile = claudeHit ? null : await indexedTranscript(sessionId);
-    if (hitFile) return result(await locateHarnessMessage(hitFile, targetFile, byteOffset));
+    if (!claudeHit) {
+      const hitFile = await indexedTranscript(sessionId);
+      return result(hitFile ? await locateHarnessMessage(hitFile, targetFile, byteOffset) : { messageId: null, reason: 'not-shown' });
+    }
 
     const locator = await resolveConversationMessageLocator(targetFile, byteOffset);
     if (!locator) return result({ error: 'Message not found for byteOffset' }, 404);

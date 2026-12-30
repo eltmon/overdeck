@@ -14,6 +14,7 @@
  */
 
 import { getRuntimeBehavior, normalizeHarnessName } from '@overdeck/contracts';
+import type { UnregisteredSession } from '../lib/panesStore';
 
 export interface PaletteConversationHit {
   /** Best chunk's session id; title-only rows: the conversation's Claude session locator, else conversationId. */
@@ -90,6 +91,8 @@ export interface ConversationPaletteOpenRequest {
   sourceLabel?: string;
   /** Bare subagent id when the hit is a subagent transcript; opens on the parent (PAN-3982). */
   subagentId?: string | null;
+  /** Set when no conversation row owns the session: it opens read-only, as this harness (PAN-2649). */
+  unregisteredSession?: UnregisteredSession;
 }
 
 export interface ConversationHitChip {
@@ -211,6 +214,8 @@ export function describeConversationHit(hit: PaletteConversationHit): Conversati
       label: fullLabel,
       sourceLabel,
       subagentId,
+      // An older linked machine gives no harness and searches only Claude transcripts.
+      ...(isDashboardConversation ? {} : { unregisteredSession: { harness: hit.harness === undefined ? 'claude-code' : normalizeHarnessName(hit.harness) } }),
     },
   };
 }

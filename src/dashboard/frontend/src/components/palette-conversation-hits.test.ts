@@ -51,6 +51,16 @@ describe('describeConversationHit', () => {
     expect(source({ conversationId: 'a-conversation', harness: 'codex' })).toBe('Conversation a-conversation');
   });
 
+  it('marks a session without a conversation, with its harness, so that it opens read-only (PAN-2649)', () => {
+    const unregistered = (overrides: Partial<PaletteConversationHit>) => describeConversationHit(hit(overrides)).openRequest.unregisteredSession;
+    expect(unregistered({ harness: 'codex' })).toEqual({ harness: 'codex' });
+    expect(unregistered({ harness: null })).toEqual({ harness: null });
+    expect(unregistered({})).toEqual({ harness: 'claude-code' });
+    expect(unregistered({ sessionId: 'agent-1', parentSessionId: 'sess-a', harness: 'claude-code' })).toEqual({ harness: 'claude-code' });
+    expect(unregistered({ conversationId: 'a-conversation', harness: 'codex' })).toBeUndefined();
+    expect(unregistered({ byteOffset: null })).toBeUndefined();
+  });
+
   it('renders a hit of an older linked machine, which sends no harness and no model, as before (PAN-2649)', () => {
     const old = hit();
     expect('harness' in old || 'model' in old).toBe(false);

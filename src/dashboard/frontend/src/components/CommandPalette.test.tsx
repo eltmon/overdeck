@@ -328,6 +328,7 @@ describe('CommandPalette conversation results', () => {
       label: 'semantic transcript hit',
       sourceLabel: 'Claude session session-',
       subagentId: null,
+      unregisteredSession: { harness: 'claude-code' },
     });
     expect(getOptionByValue('conv-session-a-42').querySelector('svg.lucide-message-circle')).not.toBeNull();
   });
