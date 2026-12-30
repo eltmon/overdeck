@@ -1,0 +1,825 @@
+{
+  "xBRIEFInfo": {
+    "version": "0.8",
+    "created": "2026-12-30T09:13:39.000Z",
+    "author": "overdeck/0.0.0",
+    "description": "Plan for PAN-8030: Tab \"Folder\" in the issue takes over the page \"Terminal and plan\"",
+    "updated": "2026-12-30T09:20:27.803Z"
+  },
+  "plan": {
+    "id": "pan-8030",
+    "title": "Tab \"Folder\" in the issue takes over the page \"Terminal and plan\"",
+    "status": "proposed",
+    "uid": "3ac17305-9f19-434c-b506-f07459b173e3",
+    "author": "agent:claude-opus-5-6",
+    "sequence": 2,
+    "created": "2026-12-30T09:13:39.000Z",
+    "updated": "2026-12-30T09:20:27.803Z",
+    "references": [
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/8030",
+        "label": "PAN-8030",
+        "type": "issue"
+      }
+    ],
+    "tags": [
+      "dashboard",
+      "issue-view",
+      "workspaces"
+    ],
+    "narratives": {
+      "Problem": "The folder of an issue has a page of its own that is hard to find and shows no state.",
+      "Proposal": "The full page of an issue gets the tab \"Folder\" with everything from that page, and every old way leads there.",
+      "NonGoals": "- The page of a main or scratch folder gets no new function.\n- Phone screens (#7941): `/m` and the phone's issue sheet get no such tab.\n- The end of the Simple page (#8033).\n- The issue buttons in the left column (#8031).\n- No change of what updating from the target branch does, and no confirmation before it.\n- A folder that is no git repository itself (a wrapper over several repositories) has no git card, as today.\n- No tab for an issue whose folder is archived or gone.\n- No feature flag or setting.\n- The mockup folder `docs/design/pan-8024` is not changed."
+    },
+    "autoDecisions": [
+      {
+        "summary": "The tab is only on the full page; the drawer shows it only for an issue without a registered project.",
+        "rationale": "PRD D-1"
+      },
+      {
+        "summary": "The agent terminal is embedded, not a button as in the mockup.",
+        "rationale": "PRD D-4: the acceptance criterion says that the terminal works in the tab."
+      },
+      {
+        "summary": "No message box while the embedded terminal is live.",
+        "rationale": "PRD D-5"
+      },
+      {
+        "summary": "The tabs keep wrapping; they get narrower padding under 640 px only if \"Folder\" adds a line.",
+        "rationale": "PRD D-6: PAN-7060 made sideways scrolling a fault."
+      },
+      {
+        "summary": "The git state gets a count against the target branch, because today it only compares with the branch's own remote.",
+        "rationale": "PRD D-7"
+      },
+      {
+        "summary": "An open full page follows its address.",
+        "rationale": "PRD D-8: without it the palette would change only the address."
+      },
+      {
+        "summary": "\"Terminal and plan\" is renamed to \"Folder\".",
+        "rationale": "PRD D-9"
+      },
+      {
+        "summary": "The dragged panel widths go for issues.",
+        "rationale": "PRD, table \"Where each part of the old page goes\": the tab has a fixed layout that also works at 390 px."
+      },
+      {
+        "summary": "A ticket row in Workspaces stays current, now by the issue on screen.",
+        "rationale": "PRD FR-8 and WI-4: the old page marked it, and no function may get lost."
+      }
+    ],
+    "metadata": {
+      "sizeJustification": "The issue asks that the old view goes \"only when each line works at its new place\", with documents and changelog in the same pull request. Split, the dashboard would have two places for one folder and two targets for one address. More than half of the files are tests and documents, and most others change by a few lines because they open the page.",
+      "expectedBehaviors": [
+        {
+          "id": "folder-tab",
+          "expected": "The full page of an issue with a folder has a tab \"Folder\".",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "The full page of an issue with a folder gets a tab \"Folder\" with everything from that page."
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "folder-tab",
+            "criterion": "folder-tab.ac1"
+          }
+        },
+        {
+          "id": "all-functions",
+          "expected": "Git state, app, terminal, files, notes and time lapse work in the tab.",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "then git state, app, terminal, files, notes and time lapse work in the tab"
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "browser-walk",
+            "criterion": "browser-walk.ac1"
+          }
+        },
+        {
+          "id": "against-main",
+          "expected": "The tab says how far the branch is behind its target, and updates it.",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "Git: state against main, fetch, update from main"
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "shared-parts",
+            "criterion": "shared-parts.ac1"
+          }
+        },
+        {
+          "id": "no-issue-folder",
+          "expected": "A folder without an issue keeps its page.",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "A folder without an issue keeps its page."
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "shared-parts",
+            "criterion": "shared-parts.ac3"
+          }
+        },
+        {
+          "id": "old-address",
+          "expected": "?view=tools leads to the tab.",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "Old addresses (`?view=tools`) lead to the tab."
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "openers",
+            "criterion": "openers.ac1"
+          }
+        },
+        {
+          "id": "conversations",
+          "expected": "The conversations of the folder are in the tab Conversation.",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "Conversations of this folder"
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "openers",
+            "criterion": "openers.ac5"
+          }
+        },
+        {
+          "id": "palette-run",
+          "expected": "\"Run workspace command\" lands on the tab.",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "the tab \"Folder\" is the right place for it"
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "openers",
+            "criterion": "openers.ac2"
+          }
+        },
+        {
+          "id": "height-390",
+          "expected": "One more tab takes no more height at 390 px.",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "One more tab makes it tighter, so look at the height here"
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "browser-walk",
+            "criterion": "browser-walk.ac2"
+          }
+        },
+        {
+          "id": "title-click",
+          "expected": "A press on the title or on the number itself works.",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "a click test presses the title and the number themselves"
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "browser-walk",
+            "criterion": "browser-walk.ac3"
+          }
+        },
+        {
+          "id": "calm-retry",
+          "expected": "A failed read is not asked again without a pause.",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "a failed read never asks again without a pause (count the requests in a test)"
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "folder-tab",
+            "criterion": "folder-tab.ac3"
+          }
+        },
+        {
+          "id": "nothing-lost",
+          "expected": "Each function of the old page has a place.",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "No function may get lost"
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "folder-tab",
+            "criterion": "folder-tab.ac1"
+          }
+        }
+      ],
+      "integrationChecks": [
+        {
+          "interface": "WorkspaceGitState.target",
+          "owner": "browser-walk",
+          "check": "In the browser, the git card of the tab shows the count that the git route sent, and Refresh asks with fetch=refresh"
+        },
+        {
+          "interface": "tab value folder",
+          "owner": "browser-walk",
+          "check": "In the browser, the old address, the Overview button, the Workspaces row button and the palette each show the tab, also from the open full page on Overview"
+        },
+        {
+          "interface": "shared folder parts",
+          "owner": "browser-walk",
+          "check": "In the browser, the notes, the run terminal and Timelapse work in the tab of an issue and on the page of a scratch folder"
+        }
+      ],
+      "canonicalFilename": "2026-12-30-PAN-8030-tab-folder-in-the-issue-takes-over-the-page-terminal-and-plan.xbrief.json",
+      "promotionIntent": "automatic"
+    },
+    "items": [
+      {
+        "id": "target-state",
+        "title": "The git state knows the target branch",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-30T09:13:39.000Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "api",
+          "issueLabel": "pan-8030",
+          "requiresInspection": true,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/workspaces/types.ts",
+            "src/lib/workspaces/issue-target.ts",
+            "src/lib/workspaces/git-state.ts",
+            "src/dashboard/server/routes/workspace-registry.ts",
+            "tests/unit/lib/workspaces/git-state.test.ts",
+            "tests/unit/lib/workspaces/issue-target.test.ts",
+            "tests/unit/dashboard/workspace-registry-git.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run tests/unit/lib/workspaces/git-state.test.ts tests/unit/lib/workspaces/issue-target.test.ts tests/unit/dashboard/workspace-registry-git.test.ts"
+          ],
+          "expected_outputs": [
+            "the three test files pass"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-3",
+            "NFR-3"
+          ],
+          "foundationFor": [
+            "browser-walk"
+          ],
+          "owns": [
+            "The `target` field of WorkspaceGitState"
+          ],
+          "interfaces": [
+            {
+              "name": "WorkspaceGitState.target",
+              "expects": "{ branch: string; behind: number | null } | null; null for a folder without an issue, behind null when git cannot count"
+            }
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-1 of .pan/drafts/PAN-8030.md: count how far an issue branch is behind its target branch, and fetch the target on Refresh."
+        },
+        "items": [
+          {
+            "id": "target-state.ac1",
+            "title": "Given a pushed issue branch that is even with its own remote and 2 commits behind main, when the git route answers, then it returns target {branch: \"main\", behind: 2} beside the unchanged ahead and behind",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "target-state.ac2",
+            "title": "Given a target ref that does not exist or a membership record that cannot be read, then the route returns behind null or target null, never 0",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "target-state.ac3",
+            "title": "Given Refresh, or the automatic fetch after GitHub has a new head of the branch, then that one fetch also updates the target ref; given a tab that only opens, or a project that stays local, then the target never starts a fetch",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "target-state.ac4",
+            "title": "Given a main or scratch row, then the route returns target null and the same other fields as before",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "shared-parts",
+        "title": "Parts that the page and the tab share",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-30T09:13:39.000Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "refactor",
+          "issueLabel": "pan-8030",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/components/workspace/WorkspaceMemory.tsx",
+            "src/dashboard/frontend/src/components/workspace/WorkspaceRunTerminal.tsx",
+            "src/dashboard/frontend/src/components/workspace/useOpenTimelapse.ts",
+            "src/dashboard/frontend/src/components/workspace/WorkspaceActionBand.tsx",
+            "src/dashboard/frontend/src/components/workspace/WorkspaceView.tsx",
+            "src/dashboard/frontend/src/components/workspace/__tests__/WorkspaceActionBand.test.tsx",
+            "src/dashboard/frontend/src/components/workspace/__tests__/WorkspaceView.test.tsx"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/dashboard/frontend/src/components/workspace/__tests__/WorkspaceActionBand.test.tsx src/dashboard/frontend/src/components/workspace/__tests__/WorkspaceView.test.tsx"
+          ],
+          "expected_outputs": [
+            "both test files pass"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-3",
+            "FR-6",
+            "FR-7",
+            "NFR-1",
+            "NFR-2"
+          ],
+          "interfaces": [
+            {
+              "name": "WorkspaceGitState.target",
+              "expects": "{ branch: string; behind: number | null } | null; null for a folder without an issue, behind null when git cannot count"
+            },
+            {
+              "name": "shared folder parts",
+              "expects": "WorkspaceMemory({ workspaceId }), WorkspaceRunTerminal({ workspaceId }) and useOpenTimelapse() work in the page of a folder and in the tab"
+            }
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-2 of .pan/drafts/PAN-8030.md: move the notes, the run terminal and the time lapse opener out of WorkspaceView, and let the band show the target."
+        },
+        "items": [
+          {
+            "id": "shared-parts.ac1",
+            "title": "Given target {branch: \"main\", behind: 3}, then the git card shows \"3 commits behind main\" and its button reads \"Update from main\"; with behind null it shows \"State against main unknown\"",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "shared-parts.ac2",
+            "title": "Given a git read, a notes read or a workspace read that failed, then its place shows that it could not be read, not a dash or \"Loading workspace…\"",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "shared-parts.ac3",
+            "title": "Given a main or scratch folder, then its page renders the cards, the run terminal, the conversations, the notes, Timelapse, Favorite, Relocate and Archive as before",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "shared-parts.ac4",
+            "title": "Given an edit draft of the run command in one workspace, when the page shows another workspace, then the draft is not shown there",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "folder-tab",
+        "title": "The tab Folder in the issue view",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-30T09:13:39.000Z",
+        "metadata": {
+          "difficulty": "complex",
+          "kind": "frontend",
+          "issueLabel": "pan-8030",
+          "requiresInspection": true,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/components/issue-detail/issueTabs.ts",
+            "src/dashboard/frontend/src/components/issue-detail/FolderTab.tsx",
+            "src/dashboard/frontend/src/components/issue-detail/IssueDetail.tsx",
+            "src/dashboard/frontend/src/components/issue-view/dockMode.ts",
+            "src/dashboard/frontend/src/components/frame/workspaceRegistry.ts",
+            "src/dashboard/frontend/src/components/issue-detail/issueTabs.test.ts",
+            "src/dashboard/frontend/src/components/issue-detail/FolderTab.test.tsx",
+            "src/dashboard/frontend/src/components/issue-detail/IssueDetail.test.tsx",
+            "src/dashboard/frontend/src/components/issue-view/dockMode.test.ts",
+            "src/dashboard/frontend/src/components/issue-detail/issue-session-tabs.no-loss.test.tsx",
+            "src/dashboard/frontend/src/components/Stage/cockpit/IssueMissionControl.sections.test.tsx",
+            "src/dashboard/frontend/src/components/drawer/IssueDrawer.test.tsx"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/dashboard/frontend/src/components/issue-detail/issueTabs.test.ts src/dashboard/frontend/src/components/issue-detail/FolderTab.test.tsx src/dashboard/frontend/src/components/issue-detail/IssueDetail.test.tsx src/dashboard/frontend/src/components/issue-view/dockMode.test.ts src/dashboard/frontend/src/components/issue-detail/issue-session-tabs.no-loss.test.tsx src/dashboard/frontend/src/components/Stage/cockpit/IssueMissionControl.sections.test.tsx src/dashboard/frontend/src/components/drawer/IssueDrawer.test.tsx",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "the seven test files pass",
+            "the type-check exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "FR-2",
+            "FR-7",
+            "NFR-1",
+            "NFR-2"
+          ],
+          "foundationFor": [
+            "openers",
+            "browser-walk"
+          ],
+          "interfaces": [
+            {
+              "name": "tab value folder",
+              "expects": "?tab=folder names the tab; shownIssueTab(tab, repositories, folder) shows overview when the issue has no folder"
+            },
+            {
+              "name": "shared folder parts",
+              "expects": "WorkspaceMemory({ workspaceId }), WorkspaceRunTerminal({ workspaceId }) and useOpenTimelapse() work in the page of a folder and in the tab"
+            }
+          ],
+          "parallel_safe_reason": "It runs after shared-parts, and no other open item changes the issue-detail files at that time."
+        },
+        "narrative": {
+          "Action": "Follow WI-3 of .pan/drafts/PAN-8030.md: add the tab with the cards, the terminals, the notes and Timelapse to the full page."
+        },
+        "items": [
+          {
+            "id": "folder-tab.ac1",
+            "title": "Given the full page of an issue with an active folder, then the strip lists \"Folder\" last, and the tab renders the git, run and open cards, the agent terminal, the run terminal, the notes and Timelapse",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "folder-tab.ac2",
+            "title": "Given an issue without a folder, or the drawer of an issue with a project, then \"Folder\" is not listed and the value folder shows Overview; given an issue without a registered project, then its drawer shows the tab",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "folder-tab.ac3",
+            "title": "Given a workspace list, detail, git or notes read that fails, then the tab says so and the test counts at most one request of that read in each poll interval",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "folder-tab.ac4",
+            "title": "Given a live agent, then the tab shows its terminal and no message box; given no live session, then the message box is shown",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "openers",
+        "title": "Every way leads to the tab, and the old view of an issue goes",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-30T09:13:39.000Z",
+        "metadata": {
+          "difficulty": "complex",
+          "kind": "frontend",
+          "issueLabel": "pan-8030",
+          "requiresInspection": true,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/components/workspace/openMainWorkspace.ts",
+            "src/dashboard/frontend/src/components/workspace/WorkspaceRoute.tsx",
+            "src/dashboard/frontend/src/components/workspace/WorkspaceView.tsx",
+            "src/dashboard/frontend/src/components/xbrief/IssuePlanSummary.tsx",
+            "src/dashboard/frontend/src/App/routes.ts",
+            "src/dashboard/frontend/src/components/issue-detail/IssueDrawerDetails.tsx",
+            "src/dashboard/frontend/src/components/frame/WorkspacePageButton.tsx",
+            "src/dashboard/frontend/src/components/frame/WorkspacesSection.tsx",
+            "src/dashboard/frontend/src/components/CommandPalette.tsx",
+            "src/dashboard/frontend/src/components/issue-link/useOpenFullPage.ts",
+            "src/dashboard/frontend/src/components/Stage/cockpit/IssueMissionControl.tsx",
+            "src/dashboard/frontend/src/components/workspace/WorkspaceRoute.test.tsx",
+            "src/dashboard/frontend/src/components/workspace/openMainWorkspace.test.ts",
+            "src/dashboard/frontend/src/App/routes.issueAddress.test.ts",
+            "src/dashboard/frontend/src/App/routes.legacy-redirect.test.ts",
+            "src/dashboard/frontend/src/components/issue-detail/IssueDrawerDetails.test.tsx",
+            "src/dashboard/frontend/src/components/CommandPalette.test.tsx",
+            "src/dashboard/frontend/src/components/Stage/cockpit/IssueMissionControl.test.tsx",
+            "src/dashboard/frontend/src/components/frame/TicketWorkspacesList.test.tsx",
+            "src/dashboard/frontend/src/components/frame/__tests__/WorkspacesSection.test.tsx",
+            "src/dashboard/frontend/src/components/workspace/TicketWorkspacesPage.test.tsx",
+            "src/dashboard/frontend/src/components/workspace/__tests__/WorkspaceView.test.tsx",
+            "src/dashboard/frontend/src/components/workspace/TicketWorkspacesPage.tsx",
+            "src/dashboard/frontend/src/components/issue-link/useOpenIssueFolder.ts",
+            "src/dashboard/frontend/src/components/issue-link/useOpenIssueFolder.test.tsx"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/dashboard/frontend/src/components/workspace/WorkspaceRoute.test.tsx src/dashboard/frontend/src/components/workspace/openMainWorkspace.test.ts src/dashboard/frontend/src/App/routes.issueAddress.test.ts src/dashboard/frontend/src/App/routes.legacy-redirect.test.ts src/dashboard/frontend/src/components/issue-detail/IssueDrawerDetails.test.tsx src/dashboard/frontend/src/components/CommandPalette.test.tsx",
+            "npx vitest run src/dashboard/frontend/src/components/Stage/cockpit/IssueMissionControl.test.tsx src/dashboard/frontend/src/components/frame/TicketWorkspacesList.test.tsx src/dashboard/frontend/src/components/frame/__tests__/WorkspacesSection.test.tsx src/dashboard/frontend/src/components/workspace/TicketWorkspacesPage.test.tsx src/dashboard/frontend/src/components/workspace/__tests__/WorkspaceView.test.tsx src/dashboard/frontend/src/components/issue-link/useOpenIssueFolder.test.tsx"
+          ],
+          "expected_outputs": [
+            "the twelve test files pass"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-4",
+            "FR-5",
+            "FR-6",
+            "FR-8",
+            "NFR-3"
+          ],
+          "foundationFor": [
+            "browser-walk"
+          ],
+          "interfaces": [
+            {
+              "name": "tab value folder",
+              "expects": "?tab=folder names the tab; shownIssueTab(tab, repositories, folder) shows overview when the issue has no folder"
+            }
+          ],
+          "parallel_safe_reason": "It runs after folder-tab and shared-parts, so WorkspaceView.tsx has one writer at a time."
+        },
+        "narrative": {
+          "Action": "Follow WI-4 of .pan/drafts/PAN-8030.md: send the old address, the buttons and the palette to the tab, and let an open page follow its address."
+        },
+        "items": [
+          {
+            "id": "openers.ac1",
+            "title": "Given /workspace/<id>?view=tools of an issue, then the address is replaced and the tab Folder opens, also in Simple mode; given the same address of a scratch folder, then its page opens",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "openers.ac2",
+            "title": "Given the full page of an issue on Overview, when the palette runs its workspace command or the button of its Workspaces row is pressed, then that page shows the tab Folder; a page of another issue keeps its tab",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "openers.ac3",
+            "title": "Given \"Run workspace command\" for a main or scratch folder, then the page of that folder opens",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "openers.ac4",
+            "title": "Given the full page of a ticket that is listed in Workspaces, then its row has aria-current \"page\"",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "openers.ac5",
+            "title": "Given the tab Conversation of an issue, then it lists the conversations that ran in its folder, and the old page that listed them no longer renders for an issue",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "browser-walk",
+        "title": "The browser proves the tab, wide and narrow",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-30T09:13:39.000Z",
+        "metadata": {
+          "difficulty": "complex",
+          "kind": "test",
+          "issueLabel": "pan-8030",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/tests/pan-8030-folder-tab.spec.ts",
+            "src/dashboard/frontend/tests/ticket-workspace.spec.ts",
+            "docs/screenshots/pan-8030/*.png"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npm run build",
+            "cd src/dashboard/frontend && npx playwright test tests/pan-8030-folder-tab.spec.ts tests/ticket-workspace.spec.ts tests/pan-7060-issue-tab-width.spec.ts tests/pan-8026-issue-top.spec.ts"
+          ],
+          "expected_outputs": [
+            "the four specs pass",
+            "pictures in docs/screenshots/pan-8030/, each one looked at"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "FR-2",
+            "FR-4",
+            "FR-5",
+            "FR-6",
+            "FR-7",
+            "NFR-1"
+          ],
+          "interfaces": [
+            {
+              "name": "WorkspaceGitState.target",
+              "expects": "{ branch: string; behind: number | null } | null; null for a folder without an issue, behind null when git cannot count"
+            },
+            {
+              "name": "tab value folder",
+              "expects": "?tab=folder names the tab; shownIssueTab(tab, repositories, folder) shows overview when the issue has no folder"
+            }
+          ],
+          "parallel_safe_reason": "It runs last and writes only specs and pictures."
+        },
+        "narrative": {
+          "Action": "Follow WI-5 of .pan/drafts/PAN-8030.md: walk through the tab in an isolated dashboard at 1440 and 390 px and look at the pictures."
+        },
+        "items": [
+          {
+            "id": "browser-walk.ac1",
+            "title": "Given 1440 and 390 px in light and dark, when each control of the tab is pressed, then its request is sent, and a picture of each state is saved in docs/screenshots/pan-8030/",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "browser-walk.ac2",
+            "title": "Given 390 px, then the strip has as many lines with \"Folder\" as without it, with and without Repositories; given a long title and an open question with four explained choices, when the wheel turns over the sentence of the top band, then the notes come into view and nothing scrolls sideways",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "browser-walk.ac3",
+            "title": "Given a press on the text of the title and a press on the number of a Workspaces row, then each opens the drawer; given the address ?issue=<ID>&tab=folder, then the drawer shows Overview and its \"Full page\" shows the tab Folder",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "browser-walk.ac4",
+            "title": "Given a workspace list that answers HTTP 500, when the tab is open for 12 seconds, then the spec counts no more than 3 requests for it, and one press on \"Try again\" sends exactly one more",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "documentation",
+        "title": "The documents name the tab",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-30T09:13:39.000Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "docs",
+          "issueLabel": "pan-8030",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "docs/ISSUE-VIEW.md",
+            "docs/WORKSPACES-AND-PROJECTS.md",
+            "docs/DASHBOARD-ARCHITECTURE.md",
+            "docs/XBRIEF.md",
+            "features/workspaces.mdx",
+            "features/dashboard-views.mdx",
+            "features/timelapse.mdx",
+            "configuration/shared-sessions.mdx",
+            "changelog.d/pan-8030.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npm run lint:docs"
+          ],
+          "expected_outputs": [
+            "the docs lint exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "FR-3",
+            "FR-4",
+            "FR-5"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-6 of .pan/drafts/PAN-8030.md: replace \"Terminal and plan\" by the tab Folder in the developer and user pages and write the changelog entry."
+        },
+        "items": [
+          {
+            "id": "documentation.ac1",
+            "title": "Given docs/ISSUE-VIEW.md, then its address table shows /workspace/<id>?view=tools leading to ?tab=folder, and its table of tab values lists folder",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "documentation.ac2",
+            "title": "Given a search for \"Terminal and plan\" in docs/*.md, features/ and configuration/, then it returns no instruction to press that button",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "documentation.ac3",
+            "title": "Given changelog.d/pan-8030.md, then it says in the format of changelog.d/README.md where the terminal, the app and the git state of an issue are now",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      }
+    ],
+    "edges": [
+      {
+        "from": "shared-parts",
+        "to": "folder-tab",
+        "type": "blocks"
+      },
+      {
+        "from": "shared-parts",
+        "to": "openers",
+        "type": "blocks"
+      },
+      {
+        "from": "folder-tab",
+        "to": "openers",
+        "type": "blocks"
+      },
+      {
+        "from": "target-state",
+        "to": "browser-walk",
+        "type": "blocks"
+      },
+      {
+        "from": "openers",
+        "to": "browser-walk",
+        "type": "blocks"
+      }
+    ]
+  },
+  "status": "proposed"
+}
