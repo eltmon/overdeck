@@ -166,6 +166,14 @@ describe('pickDefaultSessionId (PAN-6824)', () => {
     expect(pickDefaultSessionId([agent({ id: 'agent-work', role: 'work', status: 'stopped' })], [author], 'PAN-1')).toBe('agent-work');
   });
 
+  it('never chooses one that only ran in a checkout of the issue (PAN-8029)', () => {
+    const visitor = { ...linkedConversation({ name: '20261229-5555', issueId: null }), checkout: 'web' };
+    const started = { ...linkedConversation({ name: '20261229-6666', issueId: null }), checkout: '' };
+    expect(pickDefaultSessionId([], [visitor, started], 'PAN-1')).toBeNull();
+    expect(pickDefaultSessionId([], [visitor, ended], 'PAN-1')).toBe('20261218-3353');
+    expect(pickDefaultSessionId([agent({ id: 'agent-review', role: 'review' })], [visitor], 'PAN-1')).toBe('agent-review');
+  });
+
   it('prefers any agent over an ended conversation, and an ended conversation over nothing', () => {
     expect(pickDefaultSessionId([agent({ id: 'agent-work', role: 'work', status: 'stopped' })], [ended], 'PAN-1')).toBe('agent-work');
     expect(pickDefaultSessionId([], [ended], 'PAN-1')).toBe('20261218-3353');

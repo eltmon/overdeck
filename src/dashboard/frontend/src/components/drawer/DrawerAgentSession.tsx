@@ -96,9 +96,12 @@ export function pickDefaultDrawerAgent(agents: readonly SessionAgent[]): Session
  * `conversations` is ordered by `linkedIssueConversations` (PAN-6824). One that
  * neither is linked to this issue nor wrote its commits only visited it, so it
  * never displaces an agent. One that wrote them goes before an agent that did
- * not work on the issue, such as its reviewer (PAN-7324).
+ * not work on the issue, such as its reviewer (PAN-7324). One that only ran in a
+ * checkout of the issue is never chosen: the message box would write to a
+ * conversation that has nothing to do with the issue (PAN-8029).
  */
-export function pickDefaultSessionId(agents: readonly SessionAgent[], conversations: readonly IssueConversation[], issueId: string): string | null {
+export function pickDefaultSessionId(agents: readonly SessionAgent[], listed: readonly IssueConversation[], issueId: string): string | null {
+  const conversations = listed.filter((conversation) => conversation.checkout === undefined);
   const agent = pickDefaultDrawerAgent(agents);
   if (agent?.role === 'work' && !isEndedAgent(agent)) return agent.id;
   const live = conversations.find((conversation) => conversation.sessionAlive && (ownsWork(conversation, issueId) || !agent));

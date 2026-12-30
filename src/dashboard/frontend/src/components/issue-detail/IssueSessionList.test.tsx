@@ -1,5 +1,6 @@
 /** PAN-7324: the Conversation tab lists everyone who worked on the issue. */
-import { cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { IssueSessionList } from './IssueSessionList';
@@ -13,7 +14,10 @@ const author: IssueConversation = {
   issueWork: { reasons: ['commits'], pullRequests: [71], alsoWorkedOn: ['PAN-2', 'PAN-3'] },
 };
 
-afterEach(cleanup);
+afterEach(() => {
+  cleanup();
+  vi.unstubAllGlobals();
+});
 
 describe('IssueSessionList', () => {
   it('lists the agents and the conversations, and opens one of another issue with one click', () => {
@@ -72,5 +76,46 @@ describe('IssueSessionList', () => {
     expect(row(live.id)).toHaveTextContent(/ended · plan finalized · started/);
     expect(row(reviewer.id)).toHaveTextContent(/idle · started/);
     expect(tone(reviewer.id)).toBe('quiet');
+  });
+
+  it('says why each conversation is there, and shows its harness and model (PAN-8029)', () => {
+    const { issueWork: _work, ...plain } = author;
+    const rows: IssueConversation[] = [
+      { ...plain, name: '@studio/1', issueId: 'PAN-1', origin: 'linked', machineLabel: 'studio.local', harness: 'claude-code', model: 'claude-sonnet-5-5' },
+      { ...plain, name: 'in-web', issueId: null, checkout: 'web', harness: 'codex', model: 'gpt-5.6' },
+      { ...plain, name: 'in-home', issueId: null, checkout: '' },
+      { ...author, name: 'wrote' },
+      { ...plain, name: 'linked', issueId: 'PAN-1' },
+    ];
+    const onSelect = vi.fn();
+    render(<IssueSessionList issueId="PAN-1" agents={[]} conversations={rows} selectedId={null} onSelect={onSelect} />);
+    const row = (name: string) => screen.getByTestId(`issue-session-${name}`);
+    expect(row('@studio/1')).toHaveTextContent('On studio · names PAN-1');
+    expect(row('@studio/1')).toHaveTextContent('Claude Code · ');
+    expect(row('@studio/1')).toHaveTextContent(/sonnet/i);
+    expect(row('in-web')).toHaveTextContent('Ran in the web checkout');
+    expect(row('in-web')).toHaveTextContent(/Codex · .*5\.6/);
+    expect(row('in-home')).toHaveTextContent('Started in this workspace');
+    expect(row('wrote')).toHaveTextContent('Wrote #71');
+    expect(row('linked')).toHaveTextContent('Linked to this issue');
+    fireEvent.click(row('in-web'));
+    expect(onSelect).toHaveBeenCalledExactlyOnceWith('in-web');
+  });
+
+  it.each([['one agent', [reviewer]], ['no session', []]])('links a conversation with %s too (PAN-8029)', async (_name, agents) => {
+    const { issueWork: _work, ...plain } = author;
+    const fetchMock = vi.fn(async (input: RequestInfo | URL, _init?: RequestInit) => Response.json(String(input) === '/api/conversations' ? [{ ...plain, issueId: null }] : {}));
+    vi.stubGlobal('fetch', fetchMock);
+    render(
+      <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+        <IssueSessionList issueId="PAN-1" agents={agents} conversations={[]} selectedId={null} onSelect={vi.fn()} />
+      </QueryClientProvider>,
+    );
+    expect(screen.queryByTestId('issue-session-list')).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Link a conversation' }));
+    const candidate = await screen.findByTestId('link-candidate-20261224-41cb');
+    fireEvent.click(within(candidate).getByRole('button', { name: 'Link' }));
+    await waitFor(() => expect(screen.queryByTestId('link-conversation-panel')).toBeNull());
+    expect(fetchMock.mock.calls.some(([url, init]) => String(url) === '/api/conversations/20261224-41cb/issue' && init?.method === 'PATCH')).toBe(true);
   });
 });
