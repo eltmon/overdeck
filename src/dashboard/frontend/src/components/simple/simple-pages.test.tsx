@@ -14,6 +14,7 @@ import { SimpleHomePage } from './SimpleHomePage';
 import { SimpleIssuePage } from './SimpleIssuePage';
 import { registerDrawerHost } from '../../lib/openIssue';
 import { useDashboardStore } from '../../lib/store';
+import { pickupStateAnswer } from '../../test-utils/pickupStateAnswer';
 import { useUiMode } from '../../lib/simple/uiMode';
 import { useAskUserQuestionUiStore } from '../../lib/askUserQuestionUiStore';
 import { useAnswerDrafts } from '../../lib/needsYou/answerDrafts';
@@ -719,7 +720,9 @@ describe('SimpleIssuePage (C-SIMPLE)', () => {
 
     it('a start of this tab shows at once, and its refusal too', async () => {
       let refuse: (response: Response) => void = () => {};
-      vi.stubGlobal('fetch', vi.fn((_url: string, init?: RequestInit) => (init?.method === 'POST' ? new Promise<Response>((resolve) => { refuse = resolve; }) : Promise.resolve(Response.json({})))));
+      vi.stubGlobal('fetch', vi.fn((url: string, init?: RequestInit) => (init?.method === 'POST'
+        ? new Promise<Response>((resolve) => { refuse = resolve; })
+        : Promise.resolve(url.startsWith('/api/backlog/issue-state') ? pickupStateAnswer() : Response.json({})))));
       seed({ issues: [makeIssue({ hasPlan: true })], derivedState: derived('planned') });
       renderWithProviders(<SimpleIssuePage issueId="PAN-1" />);
       fireEvent.click(screen.getByRole('button', { name: 'Start work' }));

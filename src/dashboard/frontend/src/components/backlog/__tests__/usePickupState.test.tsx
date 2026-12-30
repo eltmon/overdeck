@@ -7,7 +7,7 @@ vi.mock('../../../lib/wsTransport', () => ({
   dashboardMutationJsonHeaders: vi.fn(async () => ({ 'Content-Type': 'application/json' })),
 }));
 
-import { usePickupState } from '../usePickupState';
+import { parseIssueStateResponse, usePickupState } from '../usePickupState';
 
 // PAN-6327 WI-3: the pickup query and its mutations in one hook.
 
@@ -100,6 +100,11 @@ describe('usePickupState constraint (PAN-6395)', () => {
     await waitFor(() => expect(result.current.loaded).toBe(true));
     expect(result.current.constraint).toBeNull();
   });
+});
+
+it('reads constraintUnread, and takes an answer without it as checked (PAN-8078)', () => {
+  expect(parseIssueStateResponse(issueState({ constraintUnread: true }))?.constraintUnread).toBe(true);
+  expect(parseIssueStateResponse(issueState())?.constraintUnread).toBe(false);
 });
 
 describe('usePickupState: answered (PAN-8089)', () => {

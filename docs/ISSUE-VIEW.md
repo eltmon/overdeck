@@ -711,18 +711,25 @@ Every button that starts or plans an issue goes through `lib/issueStart.ts`, so 
 `requestIssueStart(deps, issueId, { model?, harness? })` is what a button calls. It reads the issue at the press and decides in this order:
 
 1. A start of the issue already runs: nothing happens.
-2. The issue is parked: it asks once. The label stays.
-3. The issue has a plan, or its derived state is `planned`, and the last failure was not "no plan": it starts work (`POST /api/agents`). When the issue waits for another one, it asks first (below).
-4. The last start in this tab was a planning that failed: it sends the same plan request again.
-5. Otherwise it opens the plan window.
+2. The issue has a plan, or its derived state is `planned`, and the last failure was not "no plan": it reads what holds the issue back, asks when there is something to ask (below), and starts work (`POST /api/agents`).
+3. The last start in this tab was a planning that failed: it sends the same plan request again.
+4. Otherwise it opens the plan window.
 
-**The question before a start that has to wait** (PAN-8032). `requestIssueStart` reads `GET /api/backlog/issue-state` first. With a `constraint` it asks through `askStartWait` (`lib/startWaitStore.ts`); `StartWaitDialogHost` in `main.tsx` shows the dialog, which names each blocker with its title and state:
+Steps 3 and 4 read nothing. They ask once first when the page knows that the issue is parked, ruled out or objected to. Buttons that open the plan window directly do not ask, because planning starts no work.
 
-- **Start anyway** starts the work as usual.
-- **Start when that has landed** writes `ready` and `released`, and starts no agent: the Flywheel starts a released issue in its turn, which is after its blocker. The message says so, and also when the Flywheel does not run. The outcome is `waits`. It is not offered for a parked, ruled out or objected issue or an epic, because a release alone starts none of them.
+**The question before a start** (PAN-8032, PAN-8078). `askBeforeStart` reads `GET /api/backlog/issue-state` and asks through `askStartWait` (`lib/startWaitStore.ts`). `StartWaitDialogHost` in `main.tsx` shows one dialog with everything that there is to say, in this order:
+
+1. One sentence for each reason: parked, ruled out, objected to. A reason counts when the row, the derived state or the read says so.
+2. Each blocker with its title and state (`constraint`), or "Overdeck could not check what this issue waits for." The latter shows when the request failed, its body is not valid, it had no answer after 3 seconds, or the server says `constraintUnread: true`.
+
+Its buttons:
+
+- **Start anyway** starts the work as usual. A parked, ruled out or objected issue keeps its mark.
+- **Try again** is there only when the wait could not be checked. It cancels a read that still hangs and reads again with the same limit. Then it behaves like a new press: it starts a free issue at once, asks about what it found, or says again that it could not check.
+- **Start when that has landed** writes `ready` and `released`, and starts no agent: the Flywheel starts a released issue in its turn, which is after its blocker. The message says so, and also when the Flywheel does not run. The outcome is `waits`. It is offered only with a `constraint`, and not for a parked, ruled out or objected issue, because a release alone starts none of them.
 - **Cancel** or Escape sends nothing.
 
-The button says "Starting…" from the press on, also during the read and the question (`useStartPending`); Cancel gives it back. There is no question when nothing holds the issue back, when the read fails, and when it takes over 3 seconds. A second question answers the first one with Cancel. `runIssueStart` never asks, so **Start again** and the plan window do not ask twice.
+The button says "Starting…" from the press on, also during the read and the question (`useStartPending`); Cancel gives it back. There is no question when nothing holds the issue back. **Rebuild & start** in the Stack part sends its own request, and asks the same question first. Resume, Restart and Recover go on with something and do not ask. A second question answers the first one with Cancel. `runIssueStart` never asks, so **Start again** and the plan window do not ask twice.
 
 `runIssueStart(deps, issueId, request)` sends exactly one request, `{ step: 'work' }` or `{ step: 'plan', auto, autoStart }`. The plan window and **Start again** use it. A start is a mutation under `['start-issue', <ID>]`, run without a hook, so its pending state and its failure outlive the button and never show on another issue. `useStartIssue(issueId)` reads them for a component.
 

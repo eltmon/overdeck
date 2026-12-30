@@ -18,7 +18,7 @@ import { refreshDashboardState } from '../../lib/refresh-dashboard-state';
 import { dashboardMutationJsonHeaders } from '../../lib/wsTransport';
 import { recoveryFromBody, useResumeRecovery } from '../../lib/resumeRecovery';
 import { requestIssueMerge, useMergePending } from '../../lib/issueMerge';
-import { requestIssueStart, useStartPending } from '../../lib/issueStart';
+import { askBeforeStart, requestIssueStart, useStartPending, whileAsking } from '../../lib/issueStart';
 import { getHelpUrl } from '../../lib/simple/helpUrl';
 import { openIssuePlanDialog } from '../../lib/planDialogStore';
 import { toastResumeOutcome } from '../../lib/resumeOutcome';
@@ -461,7 +461,7 @@ export function useIssueActions(issueId: string): UseIssueActionsResult {
   const isActionPending = useCallback((key: IssueActionKey) => (key === 'startAgent' || key === 'plan'
     ? startPending
     : key === 'merge' ? mergePending
-    : pendingKey === key && (postActionMutation.isPending || addToOrderBookMutation.isPending)), [addToOrderBookMutation.isPending, mergePending, pendingKey, postActionMutation.isPending, startPending]);
+    : (key === 'rebuildAndStart' && startPending) || pendingKey === key && (postActionMutation.isPending || addToOrderBookMutation.isPending)), [addToOrderBookMutation.isPending, mergePending, pendingKey, postActionMutation.isPending, startPending]);
 
   const runAction = useCallback(async (action: IssueActionEntry) => {
     if (!action.enabledWhen(state)) return;
@@ -522,6 +522,9 @@ export function useIssueActions(issueId: string): UseIssueActionsResult {
     }
 
     if (!action.endpoint) return;
+    // PAN-8078: it starts the agent with its own request, so it asks what every other start asks.
+    if (action.key === 'rebuildAndStart'
+      && await whileAsking(queryClient, issueId, () => askBeforeStart({ queryClient, confirm }, issueId)) !== 'start') return;
     submitDialogAction(action);
   }, [confirm, issueId, openIssue, queryClient, state, submitDialogAction]);
 

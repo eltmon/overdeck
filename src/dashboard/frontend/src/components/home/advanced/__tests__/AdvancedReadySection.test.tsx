@@ -5,6 +5,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { renderWithStarts as render } from '../../../simple/__tests__/renderWithStarts';
 import { captureNavigation, d } from './fixtures';
 import { useDashboardStore } from '../../../../lib/store';
+import { pickupStateAnswer } from '../../../../test-utils/pickupStateAnswer';
 import { AdvancedReadySection } from '../AdvancedReadySection';
 
 vi.mock('../../../../lib/refresh-dashboard-state', () => ({ refreshDashboardState: vi.fn(async () => {}) }));
@@ -48,7 +49,8 @@ describe('AdvancedReadySection', () => {
   });
 
   it('a failed start shows in its row', async () => {
-    const fetchMock = vi.fn(async () => Response.json({ error: 'boom' }, { status: 500 }));
+    const fetchMock = vi.fn(async (url: string) => (
+      url.startsWith('/api/backlog/issue-state') ? pickupStateAnswer() : Response.json({ error: 'boom' }, { status: 500 })));
     vi.stubGlobal('fetch', fetchMock);
     useDashboardStore.setState({ ...INITIAL_READ_MODEL_STATE, issuesRaw: [{ identifier: 'PAN-2', hasPlan: true }] } as never);
     render(<AdvancedReadySection ready={[]} readyToStart={[d('PAN-2', { issue: { hasPlan: true } })]} filed={[]} now={NOW} />);

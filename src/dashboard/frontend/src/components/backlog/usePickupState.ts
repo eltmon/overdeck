@@ -20,11 +20,13 @@ export interface IssueStateResponse {
   rank: number | null; autoPickupBacklog: boolean; activeBookMember: boolean;
   /** PAN-6395: the dependency or zone wait; null when none, or from a server that sends none. */
   constraint: PickupConstraint | null;
+  /** PAN-8078: the server could not check the wait, so `constraint: null` says nothing. False from a server that sends none. */
+  constraintUnread: boolean;
   /** PAN-8032: the sequencer's condition, for example "stale"; null when the issue is not ranked. */
   condition: string | null;
 }
 
-function isIssueStateBody(value: unknown): value is Omit<IssueStateResponse, 'rank' | 'autoPickupBacklog' | 'activeBookMember' | 'constraint' | 'condition'> & Partial<IssueStateResponse> {
+function isIssueStateBody(value: unknown): value is Omit<IssueStateResponse, 'rank' | 'autoPickupBacklog' | 'activeBookMember' | 'constraint' | 'constraintUnread' | 'condition'> & Partial<IssueStateResponse> {
   if (!value || typeof value !== 'object') return false;
   const candidate = value as Partial<IssueStateResponse>;
   return (
@@ -56,7 +58,7 @@ function parseConstraint(value: unknown): PickupConstraint | null {
  * Validates the response. A server older than PAN-6327 (seen during a rolling
  * restart) lacks rank, autoPickupBacklog and activeBookMember: default them.
  * One older than PAN-6395 sends no constraint, and one older than PAN-8032 no
- * condition: null.
+ * condition: null. One older than PAN-8078 sends no constraintUnread: false.
  */
 export function parseIssueStateResponse(value: unknown): IssueStateResponse | null {
   if (!isIssueStateBody(value)) return null;
@@ -66,6 +68,7 @@ export function parseIssueStateResponse(value: unknown): IssueStateResponse | nu
     autoPickupBacklog: value.autoPickupBacklog === true,
     activeBookMember: value.activeBookMember === true,
     constraint: parseConstraint(value.constraint),
+    constraintUnread: value.constraintUnread === true,
     condition: typeof value.condition === 'string' ? value.condition : null,
   };
 }
