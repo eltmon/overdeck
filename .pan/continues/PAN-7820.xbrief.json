@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-7820",
   "created": "2026-12-30T05:35:31.337Z",
-  "updated": "2026-12-30T05:35:59.215Z",
+  "updated": "2026-12-30T05:36:04.777Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -26,6 +26,11 @@
     "jest-dom-7.ac3": {
       "status": "completed",
       "doneAt": "2026-12-30T05:35:59.214Z"
+    },
+    "tsdown-023": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-7820",
+      "claimedAt": "2026-12-30T05:36:04.777Z"
     }
   }
 }
