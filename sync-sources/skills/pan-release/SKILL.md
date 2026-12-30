@@ -56,6 +56,8 @@ version's block already exists (a retag).
    ```bash
    pan release check
    ```
+   It installs again from `bun.lock` (`bun install --force --frozen-lockfile`),
+   then builds; when the install fails, nothing is built.
    It never runs the test suite: `main` must be green on CI for these files.
    Without a green `desktop-build` run of these files it starts one on `main` and
    is red. Wait about 30 minutes for the run, then check again. `pan release
