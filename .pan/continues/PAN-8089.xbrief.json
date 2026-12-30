@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-8089",
   "created": "2026-12-30T13:42:59.432Z",
-  "updated": "2026-12-30T13:47:13.524Z",
+  "updated": "2026-12-30T13:48:43.414Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -36,9 +36,18 @@
       "doneAt": "2026-12-30T13:47:08.138Z"
     },
     "no-release-swap": {
-      "status": "in_progress",
+      "status": "completed",
       "claimedBy": "agent-pan-8089",
-      "claimedAt": "2026-12-30T13:47:13.523Z"
+      "claimedAt": "2026-12-30T13:47:13.523Z",
+      "doneAt": "2026-12-30T13:48:43.414Z"
+    },
+    "no-release-swap.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-30T13:48:43.414Z"
+    },
+    "no-release-swap.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-30T13:48:43.414Z"
     }
   }
 }
