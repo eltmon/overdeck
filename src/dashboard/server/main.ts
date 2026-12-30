@@ -97,7 +97,8 @@ import { primeWorkOwnership } from '../../lib/teams/work-ownership.js';
 import { startSyncAutoService, stopSyncAutoService } from './services/sync-auto-service.js';
 import { startOperatorMemorySyncService, stopOperatorMemorySyncService } from './services/operator-memory-sync-service.js';
 import { startEventLoopMonitor, stopEventLoopMonitor } from './services/event-loop-monitor.js';
-import { formatBootGateState, resolveBootGates } from '../../lib/boot-gates.js';
+import { formatBootGateState, hostsMachineLinks, isPeerDashboardProcess, resolveBootGates } from '../../lib/boot-gates.js';
+import { prependManagedToolsPath } from '../../lib/managed-tools/path.js';
 import { startDeaconChild, stopDeaconChild } from './services/deacon-supervisor.js';
 import { stopAllKnowledgeViewers } from './services/knowledge-viewer.js';
 import { existsSync } from 'node:fs';
@@ -113,7 +114,6 @@ import { startAnywhere } from './services/anywhere-boot.js';
 import { getShareManager } from './services/share-host.js';
 import { fleetUpdateService } from './services/fleet-update-service.js';
 import { installDashboardExceptionHandlers, startServerBootTelemetry } from './telemetry.js';
-import { hostsMachineLinks, isPeerDashboardProcess } from '../../lib/boot-gates.js';
 import { stampDashboardRunCleanExit } from './services/restart-recovery/run-marker.js';
 import { isSmeeConfigured, startSmeeProcess } from '../../lib/smee.js';
 import { reconcileWorkspacesAtBoot, seedProjectsFromYaml } from '../../lib/workspaces/rebuild.js';
@@ -127,6 +127,7 @@ declare const Bun: unknown;
 // the desktop app, not just detached `pan up`.
 initDashboardLogFile();
 installDashboardExceptionHandlers(); // PAN-7249: after the log file, so what it catches is recorded
+prependManagedToolsPath(process.env); // PAN-8103: the tools Overdeck installed, for everything this process starts
 // Boot-timing anchor: performance.now() here is ms since process start, so this
 // first line's value is the cost of loading/evaluating the bundled module graph
 // (everything before the first statement runs). Combined with the per-line

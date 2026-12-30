@@ -1,0 +1,51 @@
+/** PAN-8103: every local launch finds the managed tools before the guards look, and no isolated agent can write them. */
+import { join, sep } from 'node:path';
+import { describe, expect, it } from 'vitest';
+
+import { sharedWritableRoots } from '../../../../src/lib/agent-isolation/policy.js';
+import { generateLauncherScript, type LauncherConfig } from '../../../../src/lib/launcher-generator.js';
+import { managedToolsBinDir, managedToolsLauncherLines, prependManagedToolsPath } from '../../../../src/lib/managed-tools/path.js';
+import { getOverdeckHome } from '../../../../src/lib/paths.js';
+
+const config = (over: Partial<LauncherConfig>): LauncherConfig => ({
+  role: 'work',
+  workingDir: '/tmp/workspace',
+  baseCommand: 'claude',
+  overdeckEnv: { agentId: 'agent-pan-1', issueId: 'PAN-1', sessionType: 'work' },
+  ...over,
+} as LauncherConfig);
+const [pathLine] = managedToolsLauncherLines();
+
+describe('managed tools on PATH', () => {
+  it.each([
+    ['a work agent', config({})],
+    ['a conversation', config({ spawnMode: 'conversation', ghShim: { id: 'conv-1', denyGrantLabels: false } })],
+  ])('come before the guards of %s store the real git and gh', (_name, launch) => {
+    const lines = generateLauncherScript(launch).split('\n');
+    const at = lines.indexOf(pathLine!);
+    expect(at).toBeGreaterThan(0);
+    expect(lines.findIndex((line) => line.includes('command -v git'))).toBeGreaterThan(at);
+    expect(lines.findIndex((line) => line.includes('command -v gh '))).toBeGreaterThan(at);
+  });
+
+  it('are not on a remote machine', () => {
+    expect(generateLauncherScript(config({ spawnMode: 'remote' }))).not.toContain(managedToolsBinDir());
+  });
+
+  it('lie outside every folder an isolated agent can write', () => {
+    const home = getOverdeckHome();
+    const bin = managedToolsBinDir();
+    expect(bin).toBe(join(home, 'tools', 'bin'));
+    for (const root of sharedWritableRoots('/home/user/.overdeck', [])) {
+      const target = managedToolsBinDir('/home/user/.overdeck');
+      expect(target === root || target.startsWith(root + sep)).toBe(false);
+    }
+  });
+
+  it('go first on the PATH of the process, once', () => {
+    const env = { PATH: `/usr/bin:${managedToolsBinDir()}:/bin` };
+    prependManagedToolsPath(env);
+    prependManagedToolsPath(env);
+    expect(env.PATH).toBe(`${managedToolsBinDir()}:/usr/bin:/bin`);
+  });
+});

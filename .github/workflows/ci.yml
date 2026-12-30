@@ -348,6 +348,10 @@ jobs:
           sudo mdutil -a -i off || echo "::warning::mdutil could not turn off indexing"
           mdutil -a -s || true
 
+      # PAN-8103: Overdeck gives a Mac without the Command Line Tools this Git.
+      - name: The managed Git for macOS answers over HTTPS
+        run: npx --yes tsx@4 scripts/managed-git-check.mts
+
       - name: Bare-host smoke (macOS /bin/bash 3.2)
         run: /bin/bash scripts/bare-host-smoke.sh --tarball "$(ls "$RUNNER_TEMP"/subject/*.tgz)" --work-dir "$RUNNER_TEMP/bare-host"
 
