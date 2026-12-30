@@ -90,7 +90,7 @@ const MACHINE: Record<string, unknown> = {
     health: { lastErrorAt: '2026-12-26T11:00:00Z', lastErrorReason: 'Your API key has expired.', lastSuccessAt: null, watcher: null },
   },
   'tracker-status': { configured: [{ type: 'linear', name: 'Linear', envVar: 'LINEAR_API_KEY', hasKey: false }] },
-  'cliproxy/status': { running: false },
+  'cliproxy/status': { running: false, needed: true },
   'settings/codex-auth': { status: 'valid' },
   'linear-mcp-auth': { status: 'none', authUrl: null, authUrlAgentId: null, authUrlExpiresAt: null, declaredAt: null, blockedAgents: [] },
   'prerequisites': { platform: 'linux', checks: [] },

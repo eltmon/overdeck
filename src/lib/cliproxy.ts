@@ -42,7 +42,7 @@ import {
   statSync,
   writeFileSync,
 } from 'fs';
-import { chmod, copyFile, mkdir, readFile, rm, writeFile } from 'fs/promises';
+import { chmod, copyFile, mkdir, readdir, readFile, rm, writeFile } from 'fs/promises';
 import { homedir } from 'os';
 import { join } from 'path';
 import { spawn, execSync, exec, type ChildProcess } from 'child_process';
@@ -123,6 +123,15 @@ export function getCliproxyConfigPath(): string {
 
 export function getCliproxyAuthDir(): string {
   return join(getCliproxyDir(), 'auth');
+}
+
+/** Whether an account of any provider is signed in through CLIProxy (PAN-8159). */
+export async function hasCliproxyAccounts(): Promise<boolean> {
+  try {
+    return (await readdir(getCliproxyAuthDir())).some((name) => name.endsWith('.json'));
+  } catch {
+    return false;
+  }
 }
 
 function getCliproxyManagementKeyPath(): string {

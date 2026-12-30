@@ -2,17 +2,21 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 
 const cliproxy = vi.hoisted(() => ({
   isCliproxyRunning: vi.fn(async () => false), isCliproxyInstalled: vi.fn(() => false), isCliproxyUpToDate: vi.fn(async () => false),
-  restartCliproxy: vi.fn(async () => undefined), readPidFile: vi.fn(() => null),
+  hasCliproxyAccounts: vi.fn(async () => false), restartCliproxy: vi.fn(async () => undefined), readPidFile: vi.fn(() => null),
 }));
 vi.mock('../../../../lib/cliproxy.js', async (importOriginal) => ({ ...(await importOriginal<typeof import('../../../../lib/cliproxy.js')>()), ...cliproxy }));
 
 import { resetDataModeForTests, setDataModeState } from '../../../../lib/network/data-mode.js';
 import { beginStartHold, heldStart, releaseStartHold, resetStartHoldForTests } from '../../../../lib/network/start-hold.js';
-import { startCliproxyWatchdog } from '../cliproxy.js';
+import { refreshStatus, startCliproxyWatchdog } from '../cliproxy.js';
 
 beforeEach(() => {
   vi.useFakeTimers();
   vi.clearAllMocks();
+  cliproxy.hasCliproxyAccounts.mockResolvedValue(false);
+  cliproxy.isCliproxyInstalled.mockReturnValue(false);
+  cliproxy.isCliproxyUpToDate.mockResolvedValue(false);
+  cliproxy.restartCliproxy.mockReset().mockResolvedValue(undefined);
   vi.spyOn(console, 'log').mockImplementation(() => undefined);
   vi.spyOn(console, 'error').mockImplementation(() => undefined);
   setDataModeState({ setting: 'auto', low: true, reason: 'iPhone hotspot' });
@@ -44,4 +48,33 @@ it('restarts an installed, current CLIProxy in low-data mode: that needs no netw
   await vi.advanceTimersByTimeAsync(0);
   expect(cliproxy.restartCliproxy).toHaveBeenCalledTimes(1);
   expect(heldStart()!.items).toEqual([]);
+});
+
+it('is needed with an account, once the first download is over (PAN-8159)', async () => {
+  setDataModeState({ setting: 'auto', low: false, reason: null });
+  expect((await refreshStatus()).needed).toBe(false);
+  cliproxy.isCliproxyInstalled.mockReturnValue(true);
+  expect((await refreshStatus()).needed).toBe(false);
+  cliproxy.hasCliproxyAccounts.mockResolvedValue(true);
+  expect(await refreshStatus()).toMatchObject({ running: false, needed: true });
+
+  // The first download runs, then fails.
+  cliproxy.isCliproxyInstalled.mockReturnValue(false);
+  let fail!: (reason: Error) => void;
+  cliproxy.restartCliproxy.mockReturnValueOnce(new Promise((_, reject) => { fail = reject; }));
+  startCliproxyWatchdog();
+  await vi.advanceTimersByTimeAsync(0);
+  expect(cliproxy.restartCliproxy).toHaveBeenCalledTimes(1);
+  expect((await refreshStatus()).needed).toBe(false);
+  fail(new Error('no network'));
+  await vi.advanceTimersByTimeAsync(0);
+  expect((await refreshStatus()).needed).toBe(true);
+  cliproxy.hasCliproxyAccounts.mockResolvedValue(false);
+  expect((await refreshStatus()).needed).toBe(false);
+
+  // The next download works, so a missing CLIProxy is no fault any more.
+  cliproxy.hasCliproxyAccounts.mockResolvedValue(true);
+  await vi.advanceTimersByTimeAsync(5 * 60_000);
+  expect(cliproxy.restartCliproxy).toHaveBeenCalledTimes(2);
+  expect((await refreshStatus()).needed).toBe(false);
 });
