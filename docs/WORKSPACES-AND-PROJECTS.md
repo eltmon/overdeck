@@ -287,6 +287,23 @@ serialize `toPublicProjectIntent`, which redacts URL userinfo. Diagnostics are
 sanitized once (ANSI stripped, credentials and auth headers removed) and bounded
 to a 4 KiB tail before they reach a response, a log, or a job record.
 
+### Comments in projects.yaml
+
+Every write through `src/lib/projects.ts` edits the text of the file
+(`src/lib/projects/registry-text.ts`) and touches only the lines of the values that changed.
+
+- **What stays.** All comments outside the changed value stay, also the note at the end of a changed
+  line. The example comments that `pan project init` writes stay below the first project. An empty
+  `projects:` key counts as an empty list.
+- **What goes with a removed project.** The comments inside its entry go, and so do comment lines
+  directly below it that are indented deeper than its key. The comment directly above its key stays,
+  because it can be a heading for several projects.
+- **What goes with a changed value.** A list, or a block whose keys are all replaced, is written again
+  as a whole, so the comments inside it are lost.
+- **The fallback.** The written text must parse to exactly the intended values. If a text edit cannot
+  reach them, for example because it removed an anchor (`&name`) that another project uses, the file
+  is written from its values. All comments are lost then, and the write prints one warning.
+
 ### Routes
 
 | Route | Auth | Behavior |
