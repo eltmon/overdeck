@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-8029",
   "created": "2026-12-30T07:27:12.165Z",
-  "updated": "2026-12-30T07:39:45.834Z",
+  "updated": "2026-12-30T07:40:11.056Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -105,6 +105,10 @@
       "status": "in_progress",
       "claimedBy": "agent-pan-8029",
       "claimedAt": "2026-12-30T07:39:45.834Z"
+    },
+    "old-addresses.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-30T07:40:11.056Z"
     }
   }
 }
