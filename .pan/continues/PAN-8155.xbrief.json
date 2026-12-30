@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-8155",
   "created": "2026-12-30T17:44:12.363Z",
-  "updated": "2026-12-30T18:12:43.101Z",
+  "updated": "2026-12-30T18:13:33.373Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -154,9 +154,38 @@
       "doneAt": "2026-12-30T18:12:42.027Z"
     },
     "landing-draft": {
-      "status": "in_progress",
+      "status": "completed",
       "claimedBy": "agent-pan-8155",
-      "claimedAt": "2026-12-30T18:12:43.101Z"
+      "claimedAt": "2026-12-30T18:12:43.101Z",
+      "doneAt": "2026-12-30T18:13:33.373Z",
+      "evidence": {
+        "kind": "result",
+        "text": "https://github.com/eltmon/overdeck-landing/pull/46"
+      }
+    },
+    "landing-draft.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-30T18:13:33.373Z",
+      "evidence": {
+        "kind": "result",
+        "text": "https://github.com/eltmon/overdeck-landing/pull/46"
+      }
+    },
+    "landing-draft.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-30T18:13:33.373Z",
+      "evidence": {
+        "kind": "result",
+        "text": "https://github.com/eltmon/overdeck-landing/pull/46"
+      }
+    },
+    "landing-draft.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-30T18:13:33.373Z",
+      "evidence": {
+        "kind": "result",
+        "text": "https://github.com/eltmon/overdeck-landing/pull/46"
+      }
     }
   }
 }
