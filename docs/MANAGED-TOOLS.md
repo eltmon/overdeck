@@ -17,8 +17,10 @@ CLIProxyAPI of these tools.
 | `~/.local/bin/herdr` | Herdr, where its own installer puts it, so `herdr update` keeps working (`src/lib/herdr-setup/binary.ts`). |
 | `~/.local` | Coding agents the user picks, from npm (`src/lib/coding-agent-install.ts`). |
 
-`tools/bin` holds a tool only when the computer has none that is good enough, so it hides nothing the
-user chose. Nothing adds it to the user's own shell.
+`tools/bin` holds a tool only when the computer has none that is good enough. Each start of the dashboard
+checks again, and points a tool in the folder at the user's own one when the user installed a good one in the
+meantime. Nothing adds the folder to the user's own shell. In an agent the folder comes after the agent's
+`git-guard` folder, so the `git` and `gh` guards stay in front.
 
 ## When a tool is installed
 

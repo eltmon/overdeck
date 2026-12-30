@@ -7,7 +7,7 @@ import { dirname, join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { renderGitWrapper } from '../../../../src/lib/managed-tools/git-wrapper.js';
-import { ensureManagedTool, planManagedTools, type ManagedToolDeps } from '../../../../src/lib/managed-tools/install.js';
+import { ensureManagedTool, planManagedTools, repairToolLinks, type ManagedToolDeps } from '../../../../src/lib/managed-tools/install.js';
 import { MANAGED_TOOLS, type ManagedTool, type ManagedToolAsset } from '../../../../src/lib/managed-tools/pins.js';
 import { isConnectionFailure } from '../../../../src/lib/network/failure.js';
 
@@ -159,6 +159,23 @@ describe('ensureManagedTool', () => {
     const [first, second] = await Promise.all([ensureManagedTool('gh', deps), ensureManagedTool('gh', deps)]);
     expect(second).toBe(first);
     expect(fetchImpl).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('repairToolLinks', () => {
+  it('points a managed tool at the one the user installed later, and downloads and adds nothing', async () => {
+    const { deps, fetchImpl } = gh();
+    await ensureManagedTool('gh', deps);
+    fetchImpl.mockClear();
+    await repairToolLinks(['gh', 'glab'], deps);
+    expect(realpathSync(link('gh'))).toContain(join('tools', 'gh', '2.108.0'));
+
+    const own = script(join(userBin, 'gh'), 'echo "gh version 2.90.0"');
+    script(join(userBin, 'glab'), 'echo "glab 1.60.0"');
+    await repairToolLinks(['gh', 'glab'], deps);
+    expect(realpathSync(link('gh'))).toBe(own);
+    expect(existsSync(link('glab'))).toBe(false);
+    expect(fetchImpl).not.toHaveBeenCalled();
   });
 });
 

@@ -48,4 +48,15 @@ describe('managed tools on PATH', () => {
     prependManagedToolsPath(env);
     expect(env.PATH).toBe(`${managedToolsBinDir()}:/usr/bin:/bin`);
   });
+
+  it('stay behind the git and gh guards of the agent that runs pan', () => {
+    const guard = join(getOverdeckHome(), 'agents', 'agent-pan-1', 'git-guard');
+    const launched = { PATH: `${guard}:${managedToolsBinDir()}:/usr/bin` };
+    prependManagedToolsPath(launched);
+    expect(launched.PATH).toBe(`${guard}:${managedToolsBinDir()}:/usr/bin`);
+    // An agent from before the update has no managed folder on its PATH yet.
+    const older = { PATH: `/opt/harness:${guard}:/usr/bin` };
+    prependManagedToolsPath(older);
+    expect(older.PATH).toBe(`/opt/harness:${guard}:${managedToolsBinDir()}:/usr/bin`);
+  });
 });

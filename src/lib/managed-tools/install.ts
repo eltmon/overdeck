@@ -172,7 +172,7 @@ async function linkManagedTool({ tool, home, binDir, platform }: Context, asset:
   await replaceEntry(wrapper, (temp) => writeFile(temp, script, { mode: 0o755 }));
 }
 
-// ─── The two entry points ─────────────────────────────────────────────────────
+// ─── The entry points ─────────────────────────────────────────────────────
 
 const versionDir = ({ home, tool, spec }: Context): string => join(managedToolsDir(home), tool, spec.version);
 
@@ -225,6 +225,19 @@ export function ensureManagedTool(tool: InstallableTool, deps: ManagedToolDeps =
     .finally(() => running.delete(key));
   running.set(key, job);
   return job;
+}
+
+/**
+ * Point each of `tools` that is in `tools/bin` at the user's own one, when the computer has a good one by now.
+ * Downloads nothing.
+ */
+export async function repairToolLinks(tools: readonly InstallableTool[], deps: ManagedToolDeps = {}): Promise<void> {
+  await Promise.all(tools.map(async (tool) => {
+    const context = contextOf(tool, deps);
+    if (!(await lstat(join(context.binDir, tool)).then(() => true, () => false))) return;
+    const found = await findUserTool(context);
+    if (found) await linkUserTool(context, found.path, true);
+  }));
 }
 
 /** Which of `tools` must be downloaded, and how many bytes that is. Tools without a build for this computer are left out. */
