@@ -2,18 +2,19 @@
  * The one selection of issues for Board and List (PAN-8035). Both draw the `groups` of
  * `selectWorkIssues` and pick no issue themselves, so the same filter shows the same issues in both.
  *
- * The derived state decides the group, like the word on each row (PAN-8028). The tracker decides only
- * where Overdeck knows nothing of an issue. The table of the groups is in docs/ISSUE-VIEW.md
+ * The derived state decides the group, like the word on each row (PAN-8028). Where Overdeck knows
+ * nothing of an issue, the tracker decides only whether it is done or canceled. The table of the groups is in docs/ISSUE-VIEW.md
  * "Work: one selection, two layouts (PAN-8035)". The phone keeps `groupPipelineIssues`.
  */
 import { ISSUE_WORDS, presenceForPaneState, type BackendPane } from '@overdeck/contracts';
 
 import { groupByCanceledType } from '../../components/KanbanBoard/kanban-utils';
 import type { PhaseHeaderPhase } from '../../components/primitives/PhaseHeader';
-import { STATUS_LABELS, type CanonicalState, type DerivedIssueState, type Issue } from '../../types';
+import type { DerivedIssueState, Issue } from '../../types';
 import { compareIssueTimes, issueMoments } from '../issueTimes';
-import { comparePipelineIssues, derivedForIssue, isClosedIssue, isPipelineReady } from '../pipeline-state';
+import { derivedForIssue, isClosedIssue, isPipelineReady } from '../pipeline-state';
 import type { ProjectResolver } from '../selectors/projectOf';
+import { progressElsewhere, trackerState } from '../trackerState';
 import { WORK_GROUP_IDS, type WorkFilters, type WorkGroupId, type WorkGrouping } from './workFilters';
 import { matchesWorkQuery } from './workRoute';
 
@@ -86,19 +87,6 @@ export function isOpenMergeRequest(derived?: DerivedIssueState | null): boolean 
 
 const hasLabel = (issue: Issue, label: string) => (issue.labels ?? []).some((own) => own.toLowerCase() === label);
 
-/** What the tracker says, or the person who moved the card, or the children of a Rally feature. */
-function trackerState(issue: Issue): CanonicalState {
-  if (issue.targetCanonicalState) return issue.targetCanonicalState;
-  const own = STATUS_LABELS[issue.status];
-  if (issue.shadowStatus) {
-    if (issue.shadowStatus === 'closed') return 'done';
-    return own ?? (issue.shadowStatus === 'in_progress' ? 'in_progress' : 'backlog');
-  }
-  if (issue.derivedStatus === 'closed') return 'done';
-  if (issue.derivedStatus === 'in_progress') return 'in_progress';
-  return own ?? 'backlog';
-}
-
 /** The upper-cased IDs of the issues whose live agents only plan. A shell without a role is no agent. */
 function issuesOnlyPlanned(panes: Iterable<BackendPane>): Set<string> {
   const planned = new Set<string>();
@@ -134,8 +122,7 @@ function workGroupOf(issue: Issue, derived: DerivedIssueState | undefined, onlyP
     default:
   }
   if (tracker === 'done' || hasLabel(issue, 'merged')) return 'done';
-  if (tracker === 'in_review') return 'review';
-  if (tracker === 'in_progress') return 'building';
+  // In progress or in review only in the tracker: no agent of Overdeck builds or reviews it. The row says so.
   return issue.hasPlan ? 'planned' : 'not-started';
 }
 
@@ -144,6 +131,8 @@ function waitsForCloseOut(issue: Issue, derived: DerivedIssueState | undefined):
   return derived?.state !== 'closed' && trackerState(issue) !== 'done' && !isClosedIssue(issue);
 }
 
+/** The highest priority first, an issue without one after them, then the last change. */
+const byPriority = (a: Issue, b: Issue) => (a.priority || 5) - (b.priority || 5) || (b.updatedAt ?? '').localeCompare(a.updatedAt ?? '');
 const byFinished = (a: Issue, b: Issue) => (b.completedAt ?? b.updatedAt ?? '').localeCompare(a.completedAt ?? a.updatedAt ?? '');
 
 export function selectWorkIssues({ issues, derivedByIssueId, panes, filters, project, query, resolver }: WorkIssuesInput): WorkSelection {
@@ -151,13 +140,16 @@ export function selectWorkIssues({ issues, derivedByIssueId, panes, filters, pro
   const moments = (issue: Issue) => issueMoments(issue.identifier, derivedOf(issue), issue);
   const { sort } = filters;
   const byTime = sort ? (a: Issue, b: Issue) => compareIssueTimes(sort, moments(a), moments(b)) : null;
+  // Somebody works on these without Overdeck. Among hundreds of others nobody would find them.
+  const elsewhere = (issue: Issue) => (progressElsewhere(derivedOf(issue), issue) ? 0 : 1);
+  const byWork = (a: Issue, b: Issue) => elsewhere(a) - elsewhere(b) || byPriority(a, b);
   const inScope = issues.filter((issue) =>
     (!project || resolver.issue(issue.identifier) === project) && matchesWorkQuery([issue.identifier, issue.title], query));
   const byGroup: Record<WorkGroupId, Issue[]> = { 'not-started': [], planned: [], building: [], review: [], done: [] };
 
   if (filters.show === 'canceled') {
     const groups = groupByCanceledType(inScope).map(({ name, issues: canceled }): WorkGroup => ({
-      id: name.toLowerCase().replaceAll(/[^a-z]+/g, '-'), title: name, phase: 'todo', issues: canceled.sort(byTime ?? comparePipelineIssues), more: 0,
+      id: name.toLowerCase().replaceAll(/[^a-z]+/g, '-'), title: name, phase: 'todo', issues: canceled.sort(byTime ?? byPriority), more: 0,
     }));
     return { groups, counts: { 'not-started': 0, planned: 0, building: 0, review: 0, done: 0 }, total: inScope.length };
   }
@@ -176,7 +168,7 @@ export function selectWorkIssues({ issues, derivedByIssueId, panes, filters, pro
   const groups = WORK_GROUP_IDS.filter((id) => !filters.phase || id === filters.phase).map((id): WorkGroup => {
     const all = byGroup[id];
     const head = { id, title: WORK_GROUP_TITLES[id], phase: GROUP_PHASES[id] };
-    if (id !== 'done') return { ...head, issues: all.sort(byTime ?? comparePipelineIssues), more: 0 };
+    if (id !== 'done') return { ...head, issues: all.sort(byTime ?? byWork), more: 0 };
     const waiting = all.filter((issue) => waitsForCloseOut(issue, derivedOf(issue))).sort(byTime ?? byFinished);
     const waitingIds = new Set(waiting.map((issue) => issue.identifier));
     const done = [...waiting, ...all.filter((issue) => !waitingIds.has(issue.identifier)).sort(byTime ?? byFinished)];

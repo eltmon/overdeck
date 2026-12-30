@@ -1,6 +1,6 @@
 /** PAN-8035: Board and List are one page. The same filter shows the same issues, and it lives in the address. */
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { cleanup, act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { useDashboardStore } from '../../lib/store';
@@ -63,7 +63,8 @@ beforeEach(() => {
     issuesRaw: ISSUES, derivedIssueStateByIssueId: DERIVED, backendPanesById: {}, agentsById: {}, drawer: { issueId: null, tab: 'overview' },
   } as unknown as Parameters<typeof useDashboardStore.setState>[0]);
 });
-afterEach(() => { vi.useRealTimers(); vi.unstubAllGlobals(); window.history.replaceState(null, '', '/'); });
+// Unmounted first: a page that is still there would read again without the stub.
+afterEach(() => { cleanup(); vi.useRealTimers(); vi.unstubAllGlobals(); window.history.replaceState(null, '', '/'); });
 
 describe('WorkIssues', () => {
   it('draws the five groups of the List in their order with their counts', async () => {

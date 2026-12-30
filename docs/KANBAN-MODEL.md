@@ -14,7 +14,7 @@ The Board of Work (`/work/board`) has **5 columns**. The List (`/work/list`) sho
 | **Review and merge** | A pull request is in review, has to be repaired, or can merge |
 | **Done** | Merged or closed; those that still wait for their close-out come first |
 
-The state that Overdeck derives decides the column, and the tracker status only where Overdeck knows nothing of the issue. The rules are in [ISSUE-VIEW.md](ISSUE-VIEW.md), "Work: one selection, two layouts (PAN-8035)".
+The state that Overdeck derives decides the column, and the tracker status only whether an issue is done or canceled that Overdeck knows nothing of. The rules are in [ISSUE-VIEW.md](ISSUE-VIEW.md), "Work: one selection, two layouts (PAN-8035)".
 
 **Canceled** is a terminal state, not a column. The filter **Canceled** of Work shows those issues.
 

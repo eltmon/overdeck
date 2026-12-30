@@ -99,15 +99,16 @@ An unfolded row has only the issue's agents and conversations, and **Full page**
 | Waiting: &lt;conversation&gt;; Stalled: no agent since &lt;date&gt; | Nobody works on it now | why the conversation waits, or since when nobody works |
 | Planning | An agent plans it | The plan comes before any code. Nothing needs you. |
 | Building | An agent writes the code. Without one: The work has stopped | N of M tasks are done. Without an agent: It was started, but no agent works on it now. |
-| Planned, not started | the word | The plan is ready. No agent works on it. |
+| Planned, not started | the word | The plan is ready. No agent works on it. When the ticket is in progress or in review: Linear says it is in progress. |
 | Parked | the word | Nothing starts it until you unpark it. |
+| In progress in &lt;tracker&gt;; In review in &lt;tracker&gt; | the word | No Overdeck agent works on it. Ask who does before you start one. |
 | Not started | the word | It has no plan yet. An agent plans it first. |
 
 - An agent that is stuck, cannot reach its model or did not start changes the headline and the sentence. The word stays the state. A list has no headline, so Home, Backlog and Loop say the reason after the word (`agentStoppedReason`): "Building: the agent got stuck", "Building: the agent cannot go on".
 - An open epic with a merged part has the headline "One part is merged (#N)".
 - "Needs you" comes from `derived.attention`, and no surface sets it. A merged or closed issue keeps its own words. The hover text of "Needs you" is the state.
 - A group name (a lane, a column, a tab, a chip) is no state of an issue and has its own name. A reason ("not released", "waits for PAN-12") stands after the word.
-- An issue of which nobody knows a state reads "Not started".
+- An issue in the state `backlog`, or of which Overdeck knows no state, reads what its ticket says when that is in progress or in review: "In progress in Linear" (PAN-8035). Somebody works on it without Overdeck. Every other such issue reads "Not started". `progressElsewhere` (`lib/trackerState.ts`) decides it, for the word and for the order in Work.
 
 **`standing` is required.** It names who builds the issue ("Building: Fix login") or since when nobody does, so a list that forgets it does not compile. A list calls `useWordsOf()` or `useStandingOf()` (`components/issue-times/useWordsOf.ts`) once and hands the answer to its rows. A view of one issue calls `useIssueTimes(id, useIssueStanding(id))`. The phone passes `null`. `agentLive` is for a surface that knows its agents itself; it never changes the word. A planned issue that nobody started is never Stalled, however old it is (PAN-8011). `issueStanding` (`CommandDeck/pipeline-helpers.ts`) decides the standing (PAN-7562, PAN-7582): it replaces the words before the review, never those of an issue in review, ready, merged or closed. The badge cuts the conversation's name at 28 characters and links to it.
 
@@ -132,7 +133,7 @@ The bar has three tones: work (planned, built, reviewed), wait, and the present 
 
 Board (`/work/board`) and List (`/work/list`) are two layouts of one page. `WorkIssues` (`components/work/WorkIssues.tsx`) stays mounted while the layout changes. It calls `selectWorkIssues` (`lib/work/workIssues.ts`) once and hands the groups to `KanbanBoard` or `PipelineView`, which pick no issue themselves. So a filter shows the same issues in both, and a new filter goes into `selectWorkIssues`, never into a layout.
 
-**The group of an issue.** The derived state decides, like the word on each row. The tracker decides only where Overdeck knows nothing of the issue. The first line that fits wins:
+**The group of an issue.** The derived state decides, like the word on each row. Where Overdeck knows nothing of the issue, the tracker decides only whether it is done or canceled. An issue that only its ticket calls in progress or in review stands under Planned or Not started, because no agent of Overdeck builds or reviews it. Its row says "In progress in Linear", and with the sort **Priority** it comes first in its group. The first line that fits wins:
 
 | Fact | Group |
 | --- | --- |
@@ -144,7 +145,6 @@ Board (`/work/board`) and List (`/work/list`) are two layouts of one page. `Work
 | derived `planned` | Planned |
 | derived `parked` | Not started |
 | derived `backlog` or none, and tracker done or the label `merged` | Done |
-| derived `backlog` or none, tracker in review / in progress | Review and merge / Building |
 | derived `backlog` or none, `hasPlan` | Planned |
 | everything else | Not started |
 
@@ -704,7 +704,7 @@ The title is the word of `issueStateWords`, except for a start, which answers a 
 
 | State | Title | Main button |
 |---|---|---|
-| Not started | Not started | Plan and start…; Start work when it has a plan |
+| Not started | Not started; In progress in Linear, when only the ticket says so | Plan and start…; Start work when it has a plan |
 | Start sent or accepted | Getting ready | none |
 | Start refused or failed | The start failed | Start again |
 | Planning | Planning | none |

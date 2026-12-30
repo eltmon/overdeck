@@ -150,6 +150,7 @@ describe('every surface says the word of the table', () => {
   interface State { name: string; word: string; derived: Omit<DerivedIssueState, 'issueId'>; issue?: object; agents?: object[]; panes?: object[]; conversations?: object[] }
   const STATES: readonly State[] = [
     { name: 'backlog', word: 'Not started', derived: { state: 'backlog' }, issue: { status: 'Todo', state: 'todo', hasPlan: false } },
+    { name: 'in progress only in the tracker', word: 'In progress in GitHub', derived: { state: 'backlog' }, issue: { source: 'github', hasPlan: false } },
     { name: 'parked', word: 'Parked', derived: { state: 'parked' }, issue: { status: 'Todo', state: 'todo', labels: ['parked'] } },
     { name: 'planned', word: 'Planned, not started', derived: { state: 'planned', branch: { exists: true, aheadOfMain: 1, committedAt: at(60) } } },
     { name: 'planning', word: 'Planning', derived: { state: 'working', plan: 'planning' }, issue: { hasPlan: false }, agents: [{ ...agent, id: 'planning-pan-1', role: 'plan' }], panes: [{ ...pane, role: 'plan' }] },
@@ -233,7 +234,7 @@ describe('every surface says the word of the table', () => {
   ];
   /** The phone does not name the conversation. */
   const PHONE: Surface[] = [
-    ['the phone list', () => <MobilePipeline onOpen={() => undefined} />, 'li[data-issue-id]', ['backlog', 'parked', 'closed']],
+    ['the phone list', () => <MobilePipeline onOpen={() => undefined} />, 'li[data-issue-id]', ['backlog', 'in progress only in the tracker', 'parked', 'closed']],
     ['the phone sheet', () => <MobileIssueSheet issueId="PAN-1" onBack={() => undefined} />, '[data-testid="mobile-issue-state"] dd'],
   ];
 

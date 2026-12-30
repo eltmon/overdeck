@@ -1,7 +1,8 @@
-import type { BackendPane } from '@overdeck/contracts';
+import { ISSUE_WORDS, type BackendPane } from '@overdeck/contracts';
 import { describe, expect, it } from 'vitest';
 
 import type { DerivedIssueState, DerivedIssueStateName, Issue } from '../../types';
+import { issueStateWords } from '../issueStateWords';
 import { NO_WORK_FILTERS, WORK_GROUP_IDS, type WorkFilters } from './workFilters';
 import { DONE_LIMIT, isBlockedFromMerge, isOpenMergeRequest, listOrder, sectionsBy, selectWorkIssues, type WorkSelection } from './workIssues';
 
@@ -57,10 +58,12 @@ describe('the group of an issue (PAN-8035)', () => {
     ['working with a planner and a work agent', 'building', {}, derived('PAN-1', 'working'), [pane('PAN-1', 'plan', 'idle'), pane('PAN-1', 'work')]],
     ['working with no agent, in Todo', 'building', { status: 'Todo' }, derived('PAN-1', 'working')],
     ['planned', 'planned', { status: 'Todo' }, derived('PAN-1', 'planned')],
-    ['backlog, and the tracker says in review', 'review', { status: 'In Review' }, derived('PAN-1', 'backlog')],
-    ['nothing derived, and the tracker says in progress', 'building', { status: 'In Progress' }, null],
-    ['nothing derived, and the children of a Rally feature are in progress', 'building', { derivedStatus: 'in_progress' }, null],
-    ['nothing derived, and a person moved the card to review', 'review', { targetCanonicalState: 'in_review' }, null],
+    ['backlog, and the tracker says in review', 'not-started', { status: 'In Review' }, derived('PAN-1', 'backlog')],
+    ['backlog with a plan, and the tracker says in progress', 'planned', { status: 'In Progress', hasPlan: true }, derived('PAN-1', 'backlog')],
+    ['nothing derived, and the tracker says in progress', 'not-started', { status: 'In Progress' }, null],
+    ['nothing derived with a plan, and the tracker says in review', 'planned', { status: 'In Review', hasPlan: true }, null],
+    ['nothing derived, and the children of a Rally feature are in progress', 'not-started', { derivedStatus: 'in_progress' }, null],
+    ['nothing derived, and a person moved the card to review', 'not-started', { targetCanonicalState: 'in_review' }, null],
     ['nothing derived, and the shadow status is closed', 'done', { shadowStatus: 'closed', status: 'In Progress' }, null],
     ['backlog with a plan', 'planned', { hasPlan: true }, derived('PAN-1', 'backlog')],
     ['parked, also with a plan', 'not-started', { hasPlan: true, status: 'In Progress' }, derived('PAN-1', 'parked')],
@@ -72,6 +75,18 @@ describe('the group of an issue (PAN-8035)', () => {
     const selection = select([issue('PAN-1', over)], { derived: state ? [state] : [], panes });
     expect(idsOf(selection)).toEqual(group === null ? {} : { [group]: ['PAN-1'] });
     expect(selection.total).toBe(group === null ? 0 : 1);
+  });
+
+  it('has no issue under Building or Review and merge whose row says "Not started"', () => {
+    const states: Array<DerivedIssueStateName | null> = [null, 'backlog', 'parked', 'planned', 'working', 'in-review', 'changes-requested', 'ready'];
+    const said = states.flatMap((state) => ['Backlog', 'Todo', 'In Progress', 'In Review', 'Someday'].flatMap((status) => [false, true].flatMap((hasPlan) => {
+      const row = issue('PAN-1', { status, hasPlan });
+      const known = state ? derived('PAN-1', state) : undefined;
+      const group = select([row], { derived: known ? [known] : [] }).groups.find((one) => one.issues.length > 0)!.id;
+      return group === 'building' || group === 'review' ? [issueStateWords({ derived: known, issue: row, standing: null, now: 0 }).text] : [];
+    })));
+    expect(said).toHaveLength(40);
+    expect(said).not.toContain(ISSUE_WORDS.notStarted);
   });
 
   it('gives all five groups in the order of the Board, also empty ones, with their titles', () => {
@@ -161,6 +176,20 @@ describe('the order of Work', () => {
     expect(idsOf(select(issues))['not-started']).toEqual(['PAN-3', 'PAN-2', 'PAN-1']);
     expect(idsOf(select(issues, { filters: { sort: 'newest' } }))['not-started']).toEqual(['PAN-2', 'PAN-3', 'PAN-1']);
     expect(idsOf(select(issues, { filters: { sort: 'open' } }))['not-started']).toEqual(['PAN-1', 'PAN-3', 'PAN-2']);
+  });
+
+  it('puts what somebody does without Overdeck first in its group, but only by priority', () => {
+    const issues = [
+      issue('PAN-1', { priority: 1, createdAt: '2026-11-04T00:00:00Z' }),
+      issue('MIN-2', { priority: 4, status: 'In Progress', createdAt: '2026-11-03T00:00:00Z' }),
+      issue('MIN-3', { priority: 2, status: 'In Review', createdAt: '2026-11-02T00:00:00Z' }),
+      issue('PAN-4', { priority: 1, hasPlan: true }), issue('MIN-5', { priority: 0, hasPlan: true, status: 'In Progress' }),
+      issue('PAN-6', { priority: 2, status: 'In Progress' }), issue('PAN-7', { priority: 0 }),
+    ];
+    // Overdeck knows a plan of PAN-6, so its own state counts.
+    const given = { derived: [derived('PAN-6', 'planned')] };
+    expect(idsOf(select(issues, given))).toEqual({ 'not-started': ['MIN-3', 'MIN-2', 'PAN-1', 'PAN-7'], planned: ['MIN-5', 'PAN-4', 'PAN-6'] });
+    expect(idsOf(select(issues, { ...given, filters: { sort: 'newest' } }))['not-started']).toEqual(['PAN-7', 'PAN-1', 'MIN-2', 'MIN-3']);
   });
 
   const finished = Array.from({ length: DONE_LIMIT + 3 }, (_, index) =>

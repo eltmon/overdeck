@@ -507,7 +507,7 @@ describe('KanbanBoard j/k card navigation', () => {
         createBoardIssue({ identifier: 'PAN-3', title: 'In progress', status: 'In Progress', state: 'in_progress' }),
       ],
       agentsById: {},
-      derivedIssueStateByIssueId: {},
+      derivedIssueStateByIssueId: { 'PAN-3': { issueId: 'PAN-3', state: 'working' } },
       backendPanesById: {},
     } as Parameters<typeof useDashboardStore.setState>[0]);
 

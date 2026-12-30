@@ -2,8 +2,8 @@
  * PAN-2908 · C-BOARD — the backlog rollup.
  *
  * A column of hundreds of backlog cards is worthless as a view (and expensive
- * to render). The rollup groups backlog by project — count + top items by
- * priority — with per-group expand to reach every card. Backlog stays a
+ * to render). The rollup groups backlog by project — count + the first items
+ * of the column's order — with per-group expand to reach every card. Backlog stays a
  * filter problem, never a wall.
  */
 import { useMemo, useState, type ReactNode } from 'react';
@@ -16,6 +16,7 @@ const PRIORITY_TICK: Record<number, string> = {
   3: 'bg-muted-foreground/60',
 };
 
+/** The issues keep the order of the column, so the chosen sort holds here too (PAN-8035). */
 export function backlogGroups(issues: Issue[]): { project: string; issues: Issue[] }[] {
   const byProject = new Map<string, Issue[]>();
   for (const issue of issues) {
@@ -24,10 +25,7 @@ export function backlogGroups(issues: Issue[]): { project: string; issues: Issue
     list.push(issue);
     byProject.set(key, list);
   }
-  const groups = [...byProject.entries()].map(([project, list]) => ({
-    project,
-    issues: [...list].sort((a, b) => (a.priority || 4) - (b.priority || 4) || (b.updatedAt ?? '').localeCompare(a.updatedAt ?? '')),
-  }));
+  const groups = [...byProject.entries()].map(([project, list]) => ({ project, issues: list }));
   groups.sort((a, b) => b.issues.length - a.issues.length);
   return groups;
 }

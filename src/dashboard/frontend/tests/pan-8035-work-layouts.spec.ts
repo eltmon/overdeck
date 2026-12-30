@@ -33,7 +33,7 @@ const SEEDS: readonly Seed[] = [
   { id: 'PAN-9704', title: 'Keep the draft of a message', tracker: 'todo', derived: { state: 'planned' }, extra: { hasPlan: true } },
   { id: 'PAN-9705', title: 'Remember the last open project', tracker: 'todo', derived: { state: 'working', agentLive: true }, agent: true },
   { id: 'PAN-9706', title: 'Close the menu with Escape', tracker: 'in_progress', derived: { state: 'working', agentLive: true }, agent: true },
-  { id: 'MIN-9707', title: 'Share a note with a friend', tracker: 'in_progress' },
+  { id: 'MIN-9707', title: 'Share a note with a friend', tracker: 'in_progress', extra: { source: 'linear' } },
   { id: 'PAN-9708', title: 'Count the words of a note', tracker: 'in_review', derived: { state: 'in-review', pr: PR } },
   { id: 'PAN-9709', title: 'Read the settings only once', tracker: 'in_progress', derived: { state: 'changes-requested', pr: { ...PR, reviewState: 'changes-requested', checks: 'red' } } },
   { id: 'PAN-9710', title: 'Show the newest release first', tracker: 'in_review', derived: { state: 'ready', pr: { ...PR, reviewState: 'approved', approvedAtHead: true, checks: 'green' } } },
@@ -51,9 +51,9 @@ const DONE = SEEDS.slice(12).map(({ id }) => id);
 const FILTERS: ReadonlyArray<{ search: string; ids: readonly string[] }> = [
   { search: '', ids: [...SEEDS.slice(0, 11).map(({ id }) => id), ...DONE.slice(0, 11)] },
   { search: '?done=all&closedOut=1', ids: SEEDS.map(({ id }) => id) },
-  { search: '?phase=not-started', ids: ['PAN-9701', 'PAN-9702', 'MIN-9703'] },
+  { search: '?phase=not-started', ids: ['PAN-9701', 'PAN-9702', 'MIN-9703', 'MIN-9707'] },
   { search: '?phase=planned', ids: ['PAN-9704'] },
-  { search: '?phase=building', ids: ['PAN-9705', 'PAN-9706', 'MIN-9707'] },
+  { search: '?phase=building', ids: ['PAN-9705', 'PAN-9706'] },
   { search: '?phase=review&sort=open', ids: ['PAN-9708', 'PAN-9709', 'PAN-9710'] },
   { search: '?phase=done', ids: ['PAN-9711', ...DONE.slice(0, 11)] },
   { search: '?blocked=1', ids: ['PAN-9709'] },
@@ -145,6 +145,23 @@ for (const width of [1440, 390]) {
         await page.getByTestId('work-tab-board').click();
         await expect.poll(() => shownIds(page, 'board'), { message: `Board again ${search}` }).toEqual([...ids].sort());
         expect(parameters(new URL(page.url()).search), search).toEqual(parameters(search));
+      }
+    });
+
+    // The ticket of MIN-9707 says in progress, and Overdeck knows nothing of it.
+    test('no row under Building or Review and merge says "Not started"', async ({ page }) => {
+      const says = () => page.locator('[data-component="issue-row"][data-issue-id]').allInnerTexts();
+      await open(page, '/work/list?phase=not-started');
+      await expect.poll(says, { timeout: 30_000 }).toHaveLength(4);
+      const others = (await says()).filter((text) => !text.includes('Not started'));
+      expect(others).toHaveLength(1);
+      expect(others[0]).toContain('In progress in Linear');
+      // It stands first, so that somebody finds it.
+      expect((await says())[0]).toBe(others[0]);
+      for (const [phase, rows] of [['building', 2], ['review', 3]] as const) {
+        await open(page, `/work/list?phase=${phase}`);
+        await expect.poll(says, { timeout: 30_000 }).toHaveLength(rows);
+        expect((await says()).filter((text) => /not started/i.test(text)), phase).toEqual([]);
       }
     });
 

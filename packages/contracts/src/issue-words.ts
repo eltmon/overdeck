@@ -27,6 +27,9 @@ export const ISSUE_WORDS = {
   plannedNotStarted: 'Planned, not started',
   parked: 'Parked',
   notStarted: 'Not started',
+  // Before the name of the tracker, where only the tracker knows of the work: "In progress in Linear" (PAN-8035).
+  inProgressIn: 'In progress in',
+  inReviewIn: 'In review in',
   /** The group of Work, not the word of one issue: that says `plannedNotStarted` or `planning` (PAN-8035). */
   planned: 'Planned',
   // Until the state of the issue knows the answer that the person gave (PAN-8027).
