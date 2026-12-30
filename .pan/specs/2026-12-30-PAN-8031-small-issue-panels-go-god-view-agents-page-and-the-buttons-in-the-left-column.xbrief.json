@@ -1,0 +1,1015 @@
+{
+  "xBRIEFInfo": {
+    "version": "0.8",
+    "created": "2026-12-30T11:55:00.000Z",
+    "author": "overdeck/0.0.0",
+    "description": "Plan for PAN-8031: Small issue panels go: God View, Agents page and the buttons in the left column",
+    "updated": "2026-12-30T11:57:16.778Z"
+  },
+  "plan": {
+    "id": "pan-8031",
+    "title": "Small issue panels go: God View, Agents page and the buttons in the left column",
+    "status": "running",
+    "uid": "3e53ee5b-b477-4d46-bd8c-58c05b357c92",
+    "author": "agent:claude-opus-5-6",
+    "sequence": 5,
+    "created": "2026-12-30T11:55:00.000Z",
+    "updated": "2026-12-30T11:57:16.778Z",
+    "references": [
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/8031",
+        "label": "PAN-8031",
+        "type": "issue"
+      }
+    ],
+    "tags": [
+      "dashboard",
+      "issue-view",
+      "god-view",
+      "agents",
+      "left-column"
+    ],
+    "narratives": {
+      "Problem": "God View, the Agents page and the left column each have their own small issue panel, with functions that differ from the one issue view.",
+      "Proposal": "Give the drawer the functions it lacks, then let God View open it, cut the Agents page to one line, and cut the unfolded row to agents and conversations.",
+      "NonGoals": "- Phone screens (PAN-7941).\n- The right-click menu of the issue row and the menus of agent rows do not change.\n- No change of the rules for start, resume or merge.\n- No new server route, and no removal of `?view=containers`.\n- No change to the Board.\n- No feature flag.\n- No other part of the Overview is redesigned after the mockup."
+    },
+    "autoDecisions": [
+      {
+        "summary": "The new places are built first; the old views go only after them.",
+        "rationale": "PRD D-1."
+      },
+      {
+        "summary": "\"Full page\" stays in the unfolded row as well as in the drawer.",
+        "rationale": "PRD D-2."
+      },
+      {
+        "summary": "God View leaves full screen before it opens the drawer.",
+        "rationale": "PRD D-3."
+      },
+      {
+        "summary": "The last events are the transcript and Activity; no copy of God View's 60 second list.",
+        "rationale": "PRD D-4."
+      },
+      {
+        "summary": "The distance from main comes from the git state of the Folder tab.",
+        "rationale": "PRD D-5."
+      },
+      {
+        "summary": "\"Message worker\" stays on the Agents page.",
+        "rationale": "PRD D-6."
+      },
+      {
+        "summary": "\"Delete workspace\" in Actions is the clean-up of a closed issue.",
+        "rationale": "PRD D-7."
+      },
+      {
+        "summary": "CPU and memory of a stack stay on the Resources page only.",
+        "rationale": "PRD D-8."
+      },
+      {
+        "summary": "The Rally counter moves into the words of the row.",
+        "rationale": "PRD D-9."
+      },
+      {
+        "summary": "The no-loss inventory keeps its 52 sections with new homes; five unreachable container actions go.",
+        "rationale": "PRD D-10."
+      },
+      {
+        "summary": "The action \"Reap\" is called \"Remove workspace\" in the dashboard.",
+        "rationale": "PRD D-11."
+      }
+    ],
+    "metadata": {
+      "expectedBehaviors": [
+        {
+          "id": "god-view-click",
+          "expected": "A click on an issue in God View opens the drawer.",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "God View: a click on an issue opens the drawer."
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "god-view",
+            "criterion": "god-view.ac1"
+          }
+        },
+        {
+          "id": "agents-one-line",
+          "expected": "The Agents page has one line with the state, who started the agent, and a link to the issue.",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "one line with the state, who started the agent, and a link to the issue remains."
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "agents-page",
+            "criterion": "agents-page.ac1"
+          }
+        },
+        {
+          "id": "row-shows-sessions",
+          "expected": "The unfolded row shows agents and conversations.",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "the unfolded row shows agents and conversations."
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "left-column",
+            "criterion": "left-column.ac1"
+          }
+        },
+        {
+          "id": "agent-menu-stays",
+          "expected": "The menu of an agent row stays in the left column.",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "The menu of an agent row stays there."
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "left-column",
+            "criterion": "left-column.ac2"
+          }
+        },
+        {
+          "id": "buttons-in-drawer",
+          "expected": "Start, resume and merge are at the top of the drawer.",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "The buttons of the issue are in the drawer"
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "test-stack",
+            "criterion": "test-stack.ac5"
+          }
+        },
+        {
+          "id": "test-stack",
+          "expected": "The Overview has the app and the test stack with all its actions.",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "the test stack is in its Overview."
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "test-stack",
+            "criterion": "test-stack.ac1"
+          }
+        },
+        {
+          "id": "agent-facts",
+          "expected": "Conversation and Activity show the agents with model, freshness and last events.",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "Agents with model, how lively they are, how fresh the state is, the last events"
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "agent-facts",
+            "criterion": "agent-facts.ac1"
+          }
+        },
+        {
+          "id": "merge-facts",
+          "expected": "Changes says whether the issue can merge, is pushed and how far it is from main.",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "Can it merge, is it pushed, how far is it from main"
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "changes-facts",
+            "criterion": "changes-facts.ac1"
+          }
+        },
+        {
+          "id": "cleanup-and-full-page",
+          "expected": "Actions cleans up a closed issue, and \"Full page\" is in the drawer.",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "Clean up a closed issue, full screen"
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "test-stack",
+            "criterion": "test-stack.ac5"
+          }
+        },
+        {
+          "id": "nothing-lost",
+          "expected": "A test finds each function at its new place before the old one is removed.",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "a test finds it at its new place before the old one is removed."
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "test-stack",
+            "criterion": "test-stack.ac5"
+          }
+        },
+        {
+          "id": "wide-and-narrow",
+          "expected": "The result is checked in a real browser, wide and narrow, with pictures.",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "Checked in a real browser, wide and narrow, with the pictures looked at."
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "browser-walk",
+            "criterion": "browser-walk.ac2"
+          }
+        },
+        {
+          "id": "failed-read-pauses",
+          "expected": "A read that failed is not asked again without a pause.",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "a failed read never asks again without a pause (count the requests in a test)"
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "changes-facts",
+            "criterion": "changes-facts.ac5"
+          }
+        }
+      ],
+      "sizeJustification": "The issue forbids that a function gets lost, so each old panel can go only together with the new place of its functions, and the documents and user pages must change in the same pull request. Split into sibling issues, the same buttons would exist twice between them. About half of the files are deleted or change by a few lines.",
+      "integrationChecks": [
+        {
+          "interface": "stack action list",
+          "owner": "browser-walk",
+          "check": "In the browser, \"Test stack\" of a stopped stack offers Start and after the press shows the pending state without a reload"
+        },
+        {
+          "interface": "distance from the target branch",
+          "owner": "browser-walk",
+          "check": "Changes and the Folder tab of the same issue show the same \"commits behind main\" text"
+        },
+        {
+          "interface": "open issue in the drawer",
+          "owner": "browser-walk",
+          "check": "A click on a second orb while the drawer is open moves the drawer and the ring to that issue"
+        }
+      ],
+      "canonicalFilename": "2026-12-30-PAN-8031-small-issue-panels-go-god-view-agents-page-and-the-buttons-in-the-left-column.xbrief.json",
+      "promotionIntent": "automatic"
+    },
+    "items": [
+      {
+        "id": "test-stack",
+        "title": "The Overview has the part \"Test stack\" with the app and every stack action",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-30T11:55:00.000Z",
+        "metadata": {
+          "difficulty": "complex",
+          "kind": "frontend",
+          "issueLabel": "pan-8031",
+          "requiresInspection": true,
+          "inspectionDepth": "deep",
+          "files_scope": [
+            "src/dashboard/frontend/src/components/CommandDeck/uat-actions.ts",
+            "src/dashboard/frontend/src/components/CommandDeck/UatEnvironmentPanel.tsx",
+            "src/dashboard/frontend/src/components/CommandDeck/StartAppButton.tsx",
+            "src/dashboard/frontend/src/components/CommandDeck/ProjectTree/uat-action-handlers.ts",
+            "src/dashboard/frontend/src/components/CommandDeck/ProjectTree/FeatureAppLink.tsx",
+            "src/dashboard/frontend/src/components/CommandDeck/ProjectTree/FeatureItem.tsx",
+            "src/dashboard/frontend/src/components/issue-detail/IssueDrawerDetails.tsx",
+            "src/dashboard/frontend/src/components/Stage/cockpit/OverviewTab.tsx",
+            "src/dashboard/frontend/src/components/deft/DeftBadges.tsx",
+            "scripts/react-compiler-skip-baseline.txt",
+            "src/dashboard/frontend/src/components/CommandDeck/uat-actions.test.ts",
+            "src/dashboard/frontend/src/components/CommandDeck/UatEnvironmentPanel.test.tsx",
+            "src/dashboard/frontend/src/components/CommandDeck/ProjectTree/uat-action-handlers.test.ts",
+            "src/dashboard/frontend/src/components/deft/DeftBadges.test.tsx",
+            "src/dashboard/frontend/src/components/issue-detail/IssueDrawerDetails.test.tsx",
+            "src/dashboard/frontend/src/components/drawer/issueFunctions.noLoss.test.tsx"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "cd src/dashboard/frontend && npx vitest run --configLoader runner src/components/CommandDeck/uat-actions.test.ts src/components/CommandDeck/UatEnvironmentPanel.test.tsx src/components/CommandDeck/ProjectTree/uat-action-handlers.test.ts src/components/deft/DeftBadges.test.tsx src/components/issue-detail/IssueDrawerDetails.test.tsx src/components/drawer/issueFunctions.noLoss.test.tsx",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "the six named test files pass",
+            "typecheck ends without an error"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-4",
+            "FR-7"
+          ],
+          "foundationFor": [
+            "changes-facts",
+            "god-view",
+            "left-column"
+          ],
+          "owns": [
+            "start, stop, rebuild and remove the test stack from the issue"
+          ],
+          "interfaces": [
+            {
+              "name": "stack action list",
+              "expects": "allUatActions(state) returns each stack action once, without open-uat and open-api, reap last"
+            }
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-1 of .pan/drafts/PAN-8031.md: add the part \"Test stack\" with the app, the state and all stack actions to the Overview, and the Deft drift to its part \"Ship\"."
+        },
+        "items": [
+          {
+            "id": "test-stack.ac1",
+            "title": "Given a stack that is healthy, starting, unhealthy, stopped, missing or orphaned, when the Overview opens, then \"Test stack\" shows each action that the row's buttons and menu offer for that state, and a press sends one request to the route of that action.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "test-stack.ac2",
+            "title": "Given a stopped or reclaimed stack with an app address, when \"Start and open the app\" is pressed, then the browser tab opens before the wake request is sent.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "test-stack.ac3",
+            "title": "Given a running `pendingOperation` or a press that has not returned, then the part shows the pending state and its buttons are disabled.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "test-stack.ac4",
+            "title": "Given \"Remove workspace\", when the person refuses the question, then no request is sent; when the person accepts, then the reap route receives one request and deep-wipe receives none.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "test-stack.ac5",
+            "title": "Given a planned, a changes-requested, a ready and a closed issue, when `issueFunctions.noLoss.test.tsx` renders the drawer, then it shows Start, Resume, Merge and \"Delete workspace\" in turn, and also the tracker link, \"Full page\", close, the message box, the transcript of an agent in Conversation and the timeline in Activity.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "changes-facts",
+        "title": "The tab Changes says whether the work can merge, is pushed, and how far it is from main",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-30T11:55:00.000Z",
+        "metadata": {
+          "difficulty": "complex",
+          "kind": "frontend",
+          "issueLabel": "pan-8031",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/components/issue-detail/IssueMergeFacts.tsx",
+            "src/dashboard/frontend/src/components/issue-detail/IssueDetailTabBodies.tsx",
+            "src/dashboard/frontend/src/components/issue-detail/useUatTrainMembership.ts",
+            "src/dashboard/frontend/src/components/workspace/workspaceGitState.ts",
+            "src/dashboard/frontend/src/components/workspace/WorkspaceActionBand.tsx",
+            "src/dashboard/frontend/src/components/CommandDeck/ProjectTree/FeatureItem.tsx",
+            "src/dashboard/frontend/src/components/issue-detail/IssueMergeFacts.test.tsx",
+            "src/dashboard/frontend/src/components/issue-detail/IssueDetailTabBodies.test.tsx",
+            "src/dashboard/frontend/src/components/workspace/__tests__/WorkspaceActionBand.test.tsx"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "cd src/dashboard/frontend && npx vitest run --configLoader runner src/components/issue-detail/IssueMergeFacts.test.tsx src/components/issue-detail/IssueDetailTabBodies.test.tsx src/components/workspace/__tests__/WorkspaceActionBand.test.tsx",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "the three named test files pass",
+            "typecheck ends without an error"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-5",
+            "FR-7",
+            "NFR-1",
+            "NFR-2"
+          ],
+          "owns": [
+            "show whether the issue can merge, is pushed and how far it is from its target"
+          ],
+          "interfaces": [
+            {
+              "name": "distance from the target branch",
+              "expects": "the key ['workspace-registry', <id>, 'git'] holds one WorkspaceGitState shape for the Folder tab and for Changes; target.behind is null when it could not compare"
+            }
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-2 of .pan/drafts/PAN-8031.md: add the line of merge facts above the views of the tab Changes, with the git state of the Folder tab and the merge batch."
+        },
+        "items": [
+          {
+            "id": "changes-facts.ac1",
+            "title": "Given an issue with an open pull request, a pushed branch and a workspace, when Changes opens in any of its four views, then the line shows the merge word, the pull request number as a link, the branch, \"Pushed\", the commits ahead and \"3 commits behind main\".",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "changes-facts.ac2",
+            "title": "Given a distance that could not be compared, then the line shows \"State against main unknown\" and never \"up to date\"; without a pull request it shows no merge word.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "changes-facts.ac3",
+            "title": "Given an issue that stays on this computer, then the line shows the merge word of its local review, and neither a link nor a pushed word.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "changes-facts.ac4",
+            "title": "Given an issue in a merge batch, then the line shows \"In merge batch <name>, 2 of 5\".",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "changes-facts.ac5",
+            "title": "Given a git read and a merge batch read that fail, when three parts mount in 29 seconds, then each route receives one request, and the second one only after 30 seconds.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "agent-facts",
+        "title": "The tab Conversation names the model of each agent and when it was last active",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-30T11:55:00.000Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "frontend",
+          "issueLabel": "pan-8031",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/lib/useLastActive.ts",
+            "src/dashboard/frontend/src/components/issue-detail/IssueSessionList.tsx",
+            "src/dashboard/frontend/src/components/issue-detail/conversationMeta.ts",
+            "src/dashboard/frontend/src/components/drawer/DrawerAgentSession.tsx",
+            "src/dashboard/frontend/src/components/issue-detail/IssueSessionList.test.tsx",
+            "src/dashboard/frontend/src/components/drawer/DrawerAgentSession.test.tsx",
+            "src/dashboard/frontend/src/lib/useLastActive.test.tsx"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "cd src/dashboard/frontend && npx vitest run --configLoader runner src/components/issue-detail/IssueSessionList.test.tsx src/components/drawer/DrawerAgentSession.test.tsx src/lib/useLastActive.test.tsx",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "the three named test files pass",
+            "typecheck ends without an error"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-6",
+            "FR-7",
+            "NFR-3"
+          ],
+          "owns": [
+            "show how fresh an agent is"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-3 of .pan/drafts/PAN-8031.md: show harness and model on each agent row, and when a live agent was last active, on its row and above its transcript."
+        },
+        "items": [
+          {
+            "id": "agent-facts.ac1",
+            "title": "Given two agents of one issue, when Conversation opens, then each row shows its harness and model; a live one shows \"active 2m ago\" and an ended one shows when it started.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "agent-facts.ac2",
+            "title": "Given an issue with one live agent and so no list, then the line above its transcript shows when it was last active.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "agent-facts.ac3",
+            "title": "Given twenty hook events of one agent within the same minute, when they reach the store, then a probe with `useLastActive` records no new render; in the next minute the text updates.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "god-view",
+        "title": "A click on an issue in God View opens the drawer, and the rail goes",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-30T11:55:00.000Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "frontend",
+          "issueLabel": "pan-8031",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/components/GodView/openIssueFromGodView.ts",
+            "src/dashboard/frontend/src/components/GodView/confluence/GodViewConfluence.tsx",
+            "src/dashboard/frontend/src/components/GodView/confluence/IssueRail.tsx",
+            "src/dashboard/frontend/src/components/GodView/confluence/OrbTooltip.tsx",
+            "src/dashboard/frontend/src/components/GodView/confluence/ConfluenceHelp.tsx",
+            "src/dashboard/frontend/src/components/GodView/confluence/confluence.css",
+            "src/dashboard/frontend/src/components/GodView/confluence/__tests__/rail-link.test.tsx",
+            "src/dashboard/frontend/src/components/issue-times/sameWords.test.tsx",
+            "src/dashboard/frontend/src/components/GodView/confluence/__tests__/drawer-link.test.tsx",
+            "src/dashboard/frontend/src/components/GodView/confluence/__tests__/GodViewConfluence.test.tsx",
+            "src/dashboard/frontend/src/components/GodView/confluence/__tests__/feed-link.test.tsx",
+            "src/dashboard/frontend/src/components/GodView/confluence/__tests__/orb-tooltip.test.tsx",
+            "src/dashboard/frontend/src/components/GodView/confluence/__tests__/confluence-help.test.tsx",
+            "src/dashboard/frontend/src/components/GodView/confluence/__tests__/confluence-smoke.test.tsx"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "cd src/dashboard/frontend && npx vitest run --configLoader runner src/components/GodView/confluence/__tests__/drawer-link.test.tsx src/components/GodView/confluence/__tests__/GodViewConfluence.test.tsx src/components/GodView/confluence/__tests__/feed-link.test.tsx src/components/GodView/confluence/__tests__/orb-tooltip.test.tsx src/components/GodView/confluence/__tests__/confluence-help.test.tsx src/components/GodView/confluence/__tests__/confluence-smoke.test.tsx src/components/issue-times/sameWords.test.tsx",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "the seven named test files pass",
+            "typecheck ends without an error"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "FR-7"
+          ],
+          "owns": [
+            "open an issue from God View"
+          ],
+          "interfaces": [
+            {
+              "name": "open issue in the drawer",
+              "expects": "drawer.issueId of the dashboard store names the issue of the open drawer, and openIssueFromClick sets it"
+            }
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-4 of .pan/drafts/PAN-8031.md: send the clicks on orbs and feed rows to the drawer, leave full screen first, and delete the rail."
+        },
+        "items": [
+          {
+            "id": "god-view.ac1",
+            "title": "Given an orb or an issue row of the feed, when it is clicked, then the drawer opens with that issue, also when the issue has no orb; a click on the empty canvas opens nothing.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "god-view.ac2",
+            "title": "Given God View in full screen, when an issue is clicked, then full screen ends before the drawer opens; when leaving full screen fails, then the drawer still opens.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "god-view.ac3",
+            "title": "Given an open drawer, then the ring marks the orb of its issue, and it goes when the drawer closes.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "god-view.ac4",
+            "title": "Given the tooltip of an orb, then it still shows events per minute, the yield reason and the warning, and says \"click to open the issue →\".",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "agents-page",
+        "title": "The Agents page has one line for the issue of an agent",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-30T11:55:00.000Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "frontend",
+          "issueLabel": "pan-8031",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/components/Agents/directory/DirectoryIssueLine.tsx",
+            "src/dashboard/frontend/src/components/Agents/directory/DirectoryDetail.tsx",
+            "src/dashboard/frontend/src/components/Agents/directory/DirectoryIssueContext.tsx",
+            "src/dashboard/frontend/src/components/Agents/directory/DirectoryDetail.test.tsx",
+            "src/dashboard/frontend/src/components/issue-times/sameWords.test.tsx"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "cd src/dashboard/frontend && npx vitest run --configLoader runner src/components/Agents/directory/DirectoryDetail.test.tsx src/components/issue-times/sameWords.test.tsx",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "the two named test files pass",
+            "typecheck ends without an error"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-2",
+            "FR-7"
+          ],
+          "owns": [
+            "show the issue and the starter of an agent on the Agents page"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-5 of .pan/drafts/PAN-8031.md: replace the issue block of an agent by one line with the link, the state in words and who started the agent."
+        },
+        "items": [
+          {
+            "id": "agents-page.ac1",
+            "title": "Given an agent of an issue, when it is selected on the Agents page, then one line shows the number and title, the state in the shared words and \"Spawned by <name>\"; a press on the number and a press on the title each open the drawer.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "agents-page.ac2",
+            "title": "Given a starter that is not in the list, then its button is disabled; given an unknown starter, then the line shows none; given an agent without an issue, then the line shows only the starter.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "agents-page.ac3",
+            "title": "Given a worker, when \"Message worker\" is used, then its message is sent as before, and the page shows no action menu and no merge facts of the issue.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "left-column",
+        "title": "The unfolded row of the left column keeps agents and conversations only",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-30T11:55:00.000Z",
+        "metadata": {
+          "difficulty": "complex",
+          "kind": "frontend",
+          "issueLabel": "pan-8031",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/components/CommandDeck/ProjectTree/FeatureItem.tsx",
+            "src/dashboard/frontend/src/components/CommandDeck/ProjectTree/featureRowMeta.ts",
+            "src/dashboard/frontend/src/components/CommandDeck/ProjectTree/ProjectNode.tsx",
+            "src/dashboard/frontend/src/components/CommandDeck/ProjectTree/ResourceCluster.tsx",
+            "src/dashboard/frontend/src/components/CommandDeck/ProjectTree/ResourcesGroup.tsx",
+            "src/dashboard/frontend/src/components/CommandDeck/ProjectTree/ContainerNode.tsx",
+            "src/dashboard/frontend/src/components/CommandDeck/ProjectTree/FeatureStateLabel.tsx",
+            "src/dashboard/frontend/src/components/CommandDeck/ProjectTree/FeatureAppLink.tsx",
+            "src/dashboard/frontend/src/components/CommandDeck/ProjectTree/UatStackTreeGroup.tsx",
+            "src/dashboard/frontend/src/components/CommandDeck/ProjectTree/pipelineStrip.ts",
+            "src/dashboard/frontend/src/components/CommandDeck/ProjectTree/FeatureItem.pullRequest.test.tsx",
+            "src/dashboard/frontend/src/components/CommandDeck/ProjectTree/FeatureItem.shipWording.test.tsx",
+            "src/dashboard/frontend/src/components/CommandDeck/ProjectTree/ResourcesGroup.test.tsx",
+            "src/dashboard/frontend/src/components/CommandDeck/ProjectTree/FeatureStateLabel.test.tsx",
+            "src/dashboard/frontend/src/components/CommandDeck/ProjectTree/FeatureAppLink.test.tsx",
+            "src/dashboard/frontend/src/components/CommandDeck/ProjectTree/pipelineStrip.test.ts",
+            "src/dashboard/frontend/src/components/CommandDeck/ProjectTree/feature-types.ts",
+            "src/dashboard/frontend/src/components/MergeButton.tsx",
+            "src/dashboard/frontend/src/components/MergeButton.test.tsx",
+            "src/dashboard/frontend/src/components/Stage/cockpit/IssueMissionControl.header-title.test.tsx",
+            "src/dashboard/frontend/src/components/Stage/cockpit/IssueMissionControl.render-count.test.tsx",
+            "src/dashboard/frontend/tests/fixtures/theme-pages.ts",
+            "src/dashboard/frontend/src/hooks/useResourceStats.ts",
+            "src/dashboard/frontend/src/components/frame/IssuesSection.tsx",
+            "src/dashboard/frontend/src/components/frame/deck/useContainerStats.ts",
+            "src/dashboard/frontend/src/components/frame/deck/useIssueSessionActions.ts",
+            "src/dashboard/frontend/src/components/CommandDeck/ZoneCOverviewTabs/queries.ts",
+            "src/dashboard/frontend/src/components/CommandDeck/UatStackStatus.tsx",
+            "src/dashboard/frontend/src/components/CommandDeck/styles/command-deck.module.css",
+            "src/dashboard/frontend/src/components/issue-view/IssueView.tsx",
+            "src/dashboard/frontend/src/components/issue-view/index.ts",
+            "src/dashboard/frontend/src/components/issue-view/inventory.ts",
+            "src/dashboard/frontend/src/lib/issueActions.ts",
+            "scripts/manual-memo-baseline.txt",
+            "scripts/frontend-test-exclusions.txt",
+            "tests/unit/dashboard/frontend/issue-view-no-loss.test.ts",
+            "src/dashboard/frontend/src/components/CommandDeck/ProjectTree/FeatureItem.test.tsx",
+            "src/dashboard/frontend/src/components/CommandDeck/ProjectTree/FeatureItem.firstReads.test.tsx",
+            "src/dashboard/frontend/src/components/CommandDeck/ProjectTree/FeatureItem.restingReads.test.tsx",
+            "src/dashboard/frontend/src/components/CommandDeck/ProjectTree/FeatureItem.linkedConversation.test.tsx",
+            "src/dashboard/frontend/src/components/CommandDeck/ProjectTree/featureRowMeta.test.ts",
+            "src/dashboard/frontend/src/App/AppHealthHosts.requests.test.tsx",
+            "src/dashboard/frontend/src/lib/__tests__/issueActions.no-actions-lost.test.ts",
+            "src/dashboard/frontend/src/lib/__tests__/issue-actions-surface-parity.test.tsx",
+            "src/dashboard/frontend/src/components/CommandDeck/UatStackStatus.test.tsx"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "cd src/dashboard/frontend && npx vitest run --configLoader runner src/components/CommandDeck/ProjectTree/FeatureItem.test.tsx src/components/CommandDeck/ProjectTree/FeatureItem.firstReads.test.tsx src/components/CommandDeck/ProjectTree/FeatureItem.restingReads.test.tsx src/components/CommandDeck/ProjectTree/FeatureItem.linkedConversation.test.tsx src/components/CommandDeck/ProjectTree/featureRowMeta.test.ts src/App/AppHealthHosts.requests.test.tsx src/lib/__tests__/issueActions.no-actions-lost.test.ts src/lib/__tests__/issue-actions-surface-parity.test.tsx src/components/CommandDeck/UatStackStatus.test.tsx",
+            "cd src/dashboard/frontend && npx vitest run --configLoader runner src/components/Stage/cockpit/IssueMissionControl.header-title.test.tsx src/components/Stage/cockpit/IssueMissionControl.render-count.test.tsx",
+            "npx vitest run tests/unit/dashboard/frontend/issue-view-no-loss.test.ts",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "the eleven frontend test files and the no-loss test pass",
+            "typecheck ends without an error"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-3",
+            "FR-7",
+            "NFR-1"
+          ],
+          "owns": [
+            "show an issue's agents and conversations in the left column"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-6 of .pan/drafts/PAN-8031.md: remove the buttons, the test stack and the resources from the row with their files and reads, and give the inventory its new homes."
+        },
+        "items": [
+          {
+            "id": "left-column.ac1",
+            "title": "Given an unfolded row of an issue that is ready to merge and has a test stack, then the row shows only its arrow, \"Full page\", its title and words, its agents and its conversations.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "left-column.ac2",
+            "title": "Given an agent row, when its menu opens, then it shows pause, resume, stop, restart with another model and wipe, and the right-click menu of the issue row opens as before.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "left-column.ac3",
+            "title": "Given an unfolded row with containers, when 60 seconds pass, then no request is sent for its workspace, resource details, merge batches or container figures.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "left-column.ac4",
+            "title": "Given a row without agents and conversations, when it is unfolded, then it shows \"No agents or conversations yet.\" and \"Full page\"; given a Rally feature, then its words contain \"2 of 5 stories\".",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "left-column.ac5",
+            "title": "Given the no-loss inventory, then it contains all 52 sections, and the seven that left the row resolve to files that exist outside `ProjectTree/`.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "browser-walk",
+        "title": "A browser walk proves each function at its new place, wide and narrow, and the documents say so",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-30T11:55:00.000Z",
+        "metadata": {
+          "difficulty": "complex",
+          "kind": "test",
+          "issueLabel": "pan-8031",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/tests/pan-8031-small-panels.spec.ts",
+            "src/dashboard/frontend/tests/pan-8027-issue-drawer.spec.ts",
+            "src/dashboard/frontend/tests/fixtures/issue-places.ts",
+            "src/dashboard/frontend/tests/command-deck-resource-strip.spec.ts",
+            "src/dashboard/frontend/tests/pan-4201-issue-tree.spec.ts",
+            "src/dashboard/frontend/tests/pan-7616-issue-times.spec.ts",
+            "docs/ISSUE-VIEW.md",
+            "docs/GOD-VIEW.md",
+            "docs/DASHBOARD-ARCHITECTURE.md",
+            "docs/MERGE-WORKFLOW.md",
+            "docs/WORKSPACES-AND-PROJECTS.md",
+            ".overdeck/context/codebase/architecture.md",
+            "reference/god-view.mdx",
+            "reference/agents-directory.mdx",
+            "features/mission-control.mdx",
+            "features/dashboard-views.mdx",
+            "changelog.d/pan-8031.md",
+            "docs/screenshots/pan-8031/*.png",
+            "docs/design/pan-7134/look-baseline.json"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npm run build",
+            "cd src/dashboard/frontend && npx playwright test tests/pan-8031-small-panels.spec.ts tests/pan-8027-issue-drawer.spec.ts tests/pan-7616-issue-times.spec.ts tests/pan-7134-theme-parity.spec.ts",
+            "npm run lint:docs"
+          ],
+          "expected_outputs": [
+            "the four named browser specs pass",
+            "lint:docs ends without an error"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "FR-2",
+            "FR-3",
+            "FR-4",
+            "FR-5",
+            "FR-6",
+            "FR-7",
+            "NFR-1",
+            "NFR-2"
+          ],
+          "reviews": [
+            "start, stop, rebuild and remove the test stack from the issue",
+            "show whether the issue can merge, is pushed and how far it is from its target",
+            "show how fresh an agent is",
+            "open an issue from God View",
+            "show the issue and the starter of an agent on the Agents page",
+            "show an issue's agents and conversations in the left column"
+          ],
+          "interfaces": [
+            {
+              "name": "stack action list",
+              "expects": "allUatActions(state) returns each stack action once, without open-uat and open-api, reap last"
+            },
+            {
+              "name": "distance from the target branch",
+              "expects": "the key ['workspace-registry', <id>, 'git'] holds one WorkspaceGitState shape for the Folder tab and for Changes; target.behind is null when it could not compare"
+            },
+            {
+              "name": "open issue in the drawer",
+              "expects": "drawer.issueId of the dashboard store names the issue of the open drawer, and openIssueFromClick sets it"
+            }
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-7 of .pan/drafts/PAN-8031.md: write the browser test with its pictures, and update the developer and user documents and the changelog."
+        },
+        "items": [
+          {
+            "id": "browser-walk.ac1",
+            "title": "Given an isolated dashboard and a browser context of its own, when the walk runs at 1440 and at 390 px in light and dark, then each function of the PRD table \"Where each function goes\" opens or acts by a real press at its new place, and each action sends its request once.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "browser-walk.ac2",
+            "title": "Given a 120-character title and an open question at 390 px, then the drawer, the row and the line of the Agents page fit the width: nothing scrolls sideways and the starter is not cut off.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "browser-walk.ac3",
+            "title": "Given an orb, a feed row and the line of the Agents page, when the number and the title are pressed themselves, then the drawer opens with that issue; a part below the edge is reached by a scroll that the test names.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "browser-walk.ac4",
+            "title": "Given the git read and the merge batch read of Changes answer 500, when the drawer stays open for 5 seconds and the tabs change, then each route receives at most one more request.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "browser-walk.ac5",
+            "title": "Given the pictures in `docs/screenshots/pan-8031/` beside proposal A, then `docs/ISSUE-VIEW.md` and the four user pages name \"Test stack\", the merge facts, God View's click and the one line, and a reader finds no rail, issue block or Merge button of the row when searching them.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      }
+    ],
+    "edges": [
+      {
+        "from": "test-stack",
+        "to": "changes-facts",
+        "type": "blocks"
+      },
+      {
+        "from": "test-stack",
+        "to": "god-view",
+        "type": "blocks"
+      },
+      {
+        "from": "test-stack",
+        "to": "left-column",
+        "type": "blocks"
+      },
+      {
+        "from": "changes-facts",
+        "to": "left-column",
+        "type": "blocks"
+      },
+      {
+        "from": "changes-facts",
+        "to": "agents-page",
+        "type": "blocks"
+      },
+      {
+        "from": "agent-facts",
+        "to": "god-view",
+        "type": "blocks"
+      },
+      {
+        "from": "god-view",
+        "to": "agents-page",
+        "type": "blocks"
+      },
+      {
+        "from": "agents-page",
+        "to": "browser-walk",
+        "type": "blocks"
+      },
+      {
+        "from": "left-column",
+        "to": "browser-walk",
+        "type": "blocks"
+      }
+    ]
+  },
+  "status": "active"
+}

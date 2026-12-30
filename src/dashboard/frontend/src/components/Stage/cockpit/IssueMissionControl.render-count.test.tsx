@@ -43,7 +43,6 @@ vi.mock('../../issue-view/useIssueRecord', () => ({
 }))
 vi.mock('../../../lib/simple/useSimpleActions', () => ({ useSimpleActions: () => ({}) }))
 vi.mock('../../IssueActionMenu/useIssueActions', () => ({ useIssueActions: () => queryMocks.actions }))
-vi.mock('../../MergeButton', () => ({ MergeButton: () => <div /> }))
 vi.mock('../../issue-view/StartAgentCta', () => ({ StartAgentCta: () => <div /> }))
 vi.mock('../../drawer/DrawerReviewSpecialists', () => ({ default: () => <div /> }))
 vi.mock('../../drawer/DrawerArtifactsPanel', () => ({ default: () => <div /> }))

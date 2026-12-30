@@ -130,22 +130,6 @@ async function mockApi(page: Page) {
   await page.route('**/api/pipeline/membership**', async (route) => {
     await route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify([]) });
   });
-  await page.route('**/api/issues/*/resource-details', async (route) => {
-    const url = new URL(route.request().url());
-    const issueId = url.pathname.split('/').at(-2)?.toUpperCase();
-    const issue = MOCK_ISSUES.find((i) => i.issueId === issueId);
-    const payload = issue
-      ? {
-          workspacePaths: [`/tmp/workspaces/feature-${issue.issueId.toLowerCase()}`],
-          localBranchNames: [issue.branch],
-          remoteBranchNames: [],
-          tmuxSessionNames: [],
-          prs: [],
-          dockerContainerNames: [],
-        }
-      : null;
-    await route.fulfill({ status: payload ? 200 : 404, contentType: 'application/json', body: JSON.stringify(payload ?? { error: 'Not found' }) });
-  });
   await page.route('**/api/session-trees**', async (route) => {
     await route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ trees: [] }) });
   });
@@ -188,14 +172,10 @@ async function selectSidebarProject(page: Page, projectName: string) {
   await row.dispatchEvent('click');
 }
 
-async function gotoIssueTree(page: Page, theme: 'light' | 'dark', expandIds: string[] = []) {
+async function gotoIssueTree(page: Page, theme: 'light' | 'dark') {
   await mockApi(page);
   await page.goto(`${DASHBOARD_URL}/command-deck`);
-  // PAN-5293 F-D16: state badges and status dots sit in a row's expanded body.
-  await page.evaluate(({ t, ids }) => {
-    localStorage.setItem('overdeck.ui.theme', t);
-    for (const id of ids) localStorage.setItem(`mc-feature-expanded:${id}`, 'true');
-  }, { t: theme, ids: expandIds });
+  await page.evaluate((t) => localStorage.setItem('overdeck.ui.theme', t), theme);
   await page.reload();
   await selectSidebarProject(page, 'overdeck');
   await page.getByTestId('left-list-tab-issues').click();
@@ -206,18 +186,14 @@ for (const theme of ['light', 'dark'] as const) {
   test.describe(`PAN-4201 issue tree (${theme})`, () => {
     test.use({ viewport: { width: 1440, height: 900 } });
 
-    test(`renders real state badges, no Allocated text, one live dot (${theme})`, async ({ page }) => {
-      await gotoIssueTree(page, theme, [...Object.keys(EXPECTED_STATE_LABEL), 'PAN-99002']);
+    test(`renders real state badges, no Allocated text (${theme})`, async ({ page }) => {
+      await gotoIssueTree(page, theme);
 
       await expect(page.getByText('Allocated')).toHaveCount(0);
       for (const [issueId, label] of Object.entries(EXPECTED_STATE_LABEL)) {
         const row = page.locator(`[data-component="feature-item"][data-issue-id="${issueId}"]`);
         await expect(row.locator('[data-testid="issue-state-words"]')).toHaveText(label);
       }
-
-      const workingRow = page.locator('[data-component="feature-item"][data-issue-id="PAN-99002"]');
-      await expect(workingRow.locator('[data-testid="status-dot"]')).toHaveCount(1);
-      await expect(workingRow.locator('[data-testid="status-dot"]')).toHaveAttribute('data-status', 'active');
 
       await expect(page.getByText('branch local 1')).toHaveCount(0);
 
