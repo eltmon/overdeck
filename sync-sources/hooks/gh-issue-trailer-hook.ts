@@ -2,7 +2,6 @@
 import { existsSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { homedir, tmpdir } from 'node:os';
 import { basename, join } from 'node:path';
-import { fileURLToPath } from 'node:url';
 
 interface PreToolUseEvent {
   tool_name?: string;
@@ -290,7 +289,8 @@ export function runGhIssueTrailerHook(input: string, env: HookEnv = process.env)
   return JSON.stringify(buildUpdatedInput(updatedCommand));
 }
 
-if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) {
+// By name, not by import.meta.url: overdeck-hook.cjs holds this file too, and must not run this (PAN-8130).
+if (basename(process.argv[1] ?? '') === 'gh-issue-trailer-hook.js') {
   const input = readFileSync(0, 'utf-8');
   process.stdout.write(runGhIssueTrailerHook(input));
 }
