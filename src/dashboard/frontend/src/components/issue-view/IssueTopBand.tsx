@@ -36,6 +36,7 @@ import { forgetFixFindings, pressFixFindings, useFixFindingsPresses } from './fi
 import { waitsForStart } from './issueNextSteps';
 import { useIssueView } from './useIssueView';
 import { useSentAnswer } from './useSentAnswer';
+import { usePublishSentAnswer } from '../../lib/sentAnswerStore';
 
 const BUTTON_CLASS = 'inline-flex h-[28px] shrink-0 items-center gap-[6px] whitespace-nowrap rounded-[var(--radius)] px-[10px] text-[12.5px] font-medium transition-colors disabled:cursor-not-allowed disabled:opacity-60';
 const STYLE_CLASS = {
@@ -109,6 +110,8 @@ export function IssueTopBand({ issueId, agents, onOpenAgentConversation }: {
     otherAgentWaits: (answeredIds) => needs.some(({ kind, sessionId }) => kind === 'stopped'
       || (kind === 'awaiting_input' && !answeredIds.includes(agentIdOf(sessionId) ?? ''))),
   });
+  // While another question waits, the badge keeps the word of the state.
+  usePublishSentAnswer(issueId, cards.length > 0 ? null : sentAnswer);
   const words = sentAnswer === null ? stateWords : {
     headline: sentAnswer === 'sending' ? 'Sending your answer…' : 'Your answer was sent',
     next: cards.length > 0 ? 'Another question is waiting for you.' : NOTHING_NEEDS_YOU,

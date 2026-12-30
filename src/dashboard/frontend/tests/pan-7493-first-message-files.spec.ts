@@ -270,7 +270,7 @@ test('an issue chosen with a file attached leaves the file in the draft', async 
   await expect(box.root(page).getByText("An issue can't take files. The attached file stays in this box.")).toBeVisible();
   await page.keyboard.press('ArrowDown');
   await page.keyboard.press('Enter');
-  await expect(page).toHaveURL(/\/issues\/PAN-203/);
+  await expect(page).toHaveURL(/\?issue=PAN-203/);
   expect(creates).toEqual([]);
 
   await page.goBack();

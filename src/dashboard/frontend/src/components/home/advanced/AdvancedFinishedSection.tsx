@@ -21,6 +21,7 @@ export function AdvancedFinishedSection({ finished }: { finished: SimpleIssueDer
         id={id}
         title={d.issue.title}
         onOpen={() => navigateToIssue(id)}
+        peekIssueId={id}
         sub={pr ? `PR #${pr}` : undefined}
       />
     );

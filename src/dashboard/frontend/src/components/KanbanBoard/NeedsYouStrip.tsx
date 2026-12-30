@@ -41,6 +41,7 @@ import { matchesWorkQuery, workUrlForTab } from '../../lib/work/workRoute';
 import { AgentQuestionCard } from '../needsYou/AgentQuestionCard';
 import { NeedsYouRowActions } from '../needsYou/NeedsYouRowActions';
 import { QuestionCard } from '../needsYou/QuestionCard';
+import { IssueOpener } from '../issue-link/IssueOpener';
 import { BoardDecision } from './factory-answers';
 
 const KIND_TONE: Record<NeedsYouKind, string> = {
@@ -73,7 +74,7 @@ export function NeedsYouRow({
   return (
     <div className={`flex-none w-[340px] rounded-xl border bg-card p-3 shadow-sm ${KIND_TONE[kind]}`} data-needs-you={item.issue.identifier}>
       <div className="flex items-center gap-2">
-        <span className="font-mono text-[10px] text-muted-foreground">{item.issue.identifier}</span>
+        <IssueOpener issueId={item.issue.identifier} className="font-mono text-[10px] text-muted-foreground" />
         <span className="text-[10px] font-medium uppercase tracking-wide text-muted-foreground">{label}</span>
         {kind === 'question' && <span className="text-[10px] text-muted-foreground">Question</span>}
       </div>
@@ -162,7 +163,7 @@ function StripCardView({
 function NeedsYouItemRow({ item, onOpen }: { item: NeedsYouItem; onOpen: () => void }) {
   return (
     <div className="flex-none w-[340px] rounded-xl border bg-card p-3 shadow-sm border-warning/40" data-needs-you-item={item.key}>
-      <div className="text-xs font-medium">{item.title}</div>
+      <div className="text-xs font-medium">{item.issueId ? <IssueOpener issueId={item.issueId}>{item.title}</IssueOpener> : item.title}</div>
       <div className="mt-1 text-[11.5px] text-muted-foreground line-clamp-2">{item.ask}</div>
       <div className="mt-2 flex flex-wrap items-center gap-2">
         <NeedsYouRowActions item={item} />

@@ -1,7 +1,8 @@
 /**
  * The shell every Activity feed row shares (PAN-6732): ID, title, one badge, time and a chevron on
- * the title line, one sentence below, then the row's actions. A row with children expands in place;
- * a row with `onOpen` goes straight to its destination.
+ * the title line, one sentence below, then the row's actions. A row with `onOpen` goes to its
+ * destination, and with children too its chevron is a button that expands them (PAN-8027). A row
+ * with only children expands in place.
  *
  * Narrow first: the wide layout starts when the feed's own container reaches 560 px (FR-15), so the
  * right-column drawer stays narrow on a wide screen.
@@ -10,6 +11,7 @@ import { useId, useState, type ComponentProps, type ReactNode } from 'react';
 import { ChevronRight } from 'lucide-react';
 import { FEED_STAGE_META, type FeedSignal, type FeedStage } from '@overdeck/contracts';
 import { cn } from '../../lib/utils';
+import { IssuePeek } from '../issue-detail/IssuePeek';
 import { feedTime, timelineTime } from './feedText';
 
 const BADGE_CLASS: Record<FeedSignal, string> = {
@@ -71,48 +73,67 @@ export interface FeedRowProps {
 export function FeedRow({ id, icon, title, badge, at, now, summary, note, actions, children, onOpen, testId }: FeedRowProps) {
   const [open, setOpen] = useState(false);
   const detailId = useId();
+  const toggle = { 'aria-expanded': open, 'aria-controls': open ? detailId : undefined, onClick: () => setOpen((value) => !value) };
+  const split = onOpen !== undefined && Boolean(children);
+  const chevron = (
+    <ChevronRight
+      aria-hidden="true"
+      className={cn('h-3.5 w-3.5 shrink-0 text-faint-foreground transition-transform duration-150 motion-reduce:transition-none', open && 'rotate-90')}
+    />
+  );
+  const main = (
+    <button
+      type="button"
+      {...(onOpen ? { onClick: onOpen } : toggle)}
+      className="grid w-full min-w-0 grid-cols-[minmax(0,1fr)_auto] gap-x-3 gap-y-1 p-2.5 text-left transition-colors hover:bg-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring @[560px]:px-3"
+    >
+      <span className="flex min-w-0 flex-wrap items-baseline gap-x-1.5 gap-y-0.5 @[560px]:flex-nowrap @[560px]:gap-x-2">
+        {icon}
+        {id && <span className="shrink-0 font-mono-ui text-[12px] text-muted-foreground">{id}</span>}
+        <span
+          data-testid="feed-row-title"
+          title={title}
+          className="line-clamp-2 min-w-0 text-[13px] font-medium text-foreground [overflow-wrap:anywhere] @[560px]:block @[560px]:truncate"
+        >
+          {title}
+        </span>
+      </span>
+      <span className="flex items-center gap-2.5 self-start @[560px]:row-span-2">
+        {badge}
+        {at && (
+          <time
+            dateTime={at}
+            title={new Date(at).toLocaleString()}
+            className="text-right font-mono-ui text-[11px] tabular-nums text-muted-foreground @[560px]:min-w-14"
+          >
+            {feedTime(at, now)}
+          </time>
+        )}
+        {!split && chevron}
+      </span>
+      {(summary || note) && (
+        <span className="col-span-2 flex min-w-0 flex-col gap-0.5 text-[12px] text-muted-foreground [overflow-wrap:anywhere] @[560px]:col-span-1">
+          {summary && <span className="text-body-foreground">{summary}</span>}
+          {note}
+        </span>
+      )}
+    </button>
+  );
   return (
     <div data-testid={testId ?? 'feed-row'}>
-      <button
-        type="button"
-        {...(onOpen ? {} : { 'aria-expanded': open, 'aria-controls': open ? detailId : undefined })}
-        onClick={onOpen ?? (() => setOpen((value) => !value))}
-        className="grid w-full grid-cols-[minmax(0,1fr)_auto] gap-x-3 gap-y-1 p-2.5 text-left transition-colors hover:bg-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring @[560px]:px-3"
-      >
-        <span className="flex min-w-0 flex-wrap items-baseline gap-x-1.5 gap-y-0.5 @[560px]:flex-nowrap @[560px]:gap-x-2">
-          {icon}
-          {id && <span className="shrink-0 font-mono-ui text-[12px] text-muted-foreground">{id}</span>}
-          <span
-            data-testid="feed-row-title"
-            title={title}
-            className="line-clamp-2 min-w-0 text-[13px] font-medium text-foreground [overflow-wrap:anywhere] @[560px]:block @[560px]:truncate"
+      <div className="flex">
+        {id && onOpen ? <IssuePeek issueId={id}>{main}</IssuePeek> : main}
+        {split && (
+          <button
+            type="button"
+            {...toggle}
+            aria-label={`Show details of ${id ?? title}`}
+            className="flex shrink-0 items-start pr-2.5 pt-3 transition-colors @[560px]:-ml-0.5 @[560px]:pr-3 hover:bg-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
           >
-            {title}
-          </span>
-        </span>
-        <span className="flex items-center gap-2.5 self-start @[560px]:row-span-2">
-          {badge}
-          {at && (
-            <time
-              dateTime={at}
-              title={new Date(at).toLocaleString()}
-              className="text-right font-mono-ui text-[11px] tabular-nums text-muted-foreground @[560px]:min-w-14"
-            >
-              {feedTime(at, now)}
-            </time>
-          )}
-          <ChevronRight
-            aria-hidden="true"
-            className={cn('h-3.5 w-3.5 shrink-0 text-faint-foreground transition-transform duration-150 motion-reduce:transition-none', open && 'rotate-90')}
-          />
-        </span>
-        {(summary || note) && (
-          <span className="col-span-2 flex min-w-0 flex-col gap-0.5 text-[12px] text-muted-foreground [overflow-wrap:anywhere] @[560px]:col-span-1">
-            {summary && <span className="text-body-foreground">{summary}</span>}
-            {note}
-          </span>
+            {chevron}
+          </button>
         )}
-      </button>
+      </div>
       {actions && <div className="flex flex-wrap gap-2 px-2.5 pb-2.5 pt-0.5 @[560px]:px-3">{actions}</div>}
       {open && children && (
         <div id={detailId} data-testid="feed-row-detail" className="px-2.5 pb-3 pt-1.5 text-[12px] @[560px]:px-3">

@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, it, expect, vi } from 'vitest'
-import { cleanup, fireEvent, render as rtlRender, screen, waitFor, within } from '@testing-library/react'
+import { act, cleanup, fireEvent, render as rtlRender, screen, waitFor, within } from '@testing-library/react'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
+import { registerDrawerHost } from '../../../lib/openIssue'
 import { useDashboardStore } from '../../../lib/store'
 import { useResumeRecovery } from '../../../lib/resumeRecovery'
 import { usePlanDialog } from '../../../lib/planDialogStore'
@@ -56,7 +57,7 @@ function postedBodies(): unknown[] {
 
 const field = () => screen.getByRole('combobox', { name: 'Issue' })
 /** The issue rows, without the last row, which creates an issue. */
-const rowIds = () => screen.getAllByRole('option').slice(0, -1).map((row) => row.firstElementChild?.textContent)
+const rowIds = () => screen.getAllByRole('option').slice(0, -1).map((row) => row.querySelector('span')?.textContent)
 
 function render(onClose = vi.fn(), props: Partial<StartIssueDialogProps> = {}) {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
@@ -209,14 +210,17 @@ describe('StartIssueDialog (PAN-5294 G-D9)', () => {
     useDashboardStore.setState({
       agentsById: { 'agent-wfx-2': { id: 'agent-wfx-2', issueId: 'wfx-2', status: 'running' } },
     } as unknown as Parameters<typeof useDashboardStore.setState>[0])
+    const unregister = registerDrawerHost()
     const onClose = render()
     try {
       fireEvent.change(field(), { target: { value: 'WFX-2 title' } })
       fireEvent.keyDown(field(), { key: 'Enter' })
-      expect(window.location.pathname).toBe('/issues/WFX-2')
+      expect(useDashboardStore.getState().drawer.issueId).toBe('WFX-2')
       expect(onClose).toHaveBeenCalledTimes(1)
       expect(postedBodies()).toEqual([])
     } finally {
+      act(() => useDashboardStore.getState().closeIssue())
+      unregister()
       window.history.replaceState(null, '', '/')
     }
   })

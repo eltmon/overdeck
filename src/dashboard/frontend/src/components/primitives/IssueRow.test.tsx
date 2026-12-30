@@ -46,7 +46,7 @@ describe('IssueRow', () => {
     expect(row).toHaveAttribute('data-priority', 'high');
     expect(row).toHaveAttribute('data-variant', 'pipeline');
     expect(row).toHaveClass('@[1100px]:grid', '@[1100px]:gap-[14px]', 'py-[10px]', 'pl-[18px]', 'pr-[22px]', 'before:bg-warning');
-    expect(row.getAttribute('style')).toContain('grid-template-columns: 14px 78px 14px 1fr 220px 84px 26px;');
+    expect(row.getAttribute('style')).toContain('grid-template-columns: 14px 92px 14px 1fr 220px 84px 26px;');
 
     expect(row.querySelector('[data-component="phase-glyph"]')).toHaveAttribute('data-phase', 'ship');
     expect(row.querySelector('[data-component="verb-badge"]')).toHaveAttribute('data-variant', 'WORK RUNNING');
@@ -66,6 +66,16 @@ describe('IssueRow', () => {
     expect(onOpen).toHaveBeenCalledWith('PAN-123');
   });
 
+  it('opens the issue from its ID, and the tracker from a button beside it (PAN-8027)', () => {
+    const { onOpen } = renderIssueRow();
+    fireEvent.click(screen.getByText('PAN-123'));
+    expect(onOpen).toHaveBeenCalledTimes(1);
+    const tracker = screen.getByRole('link', { name: 'Open PAN-123 on its tracker' });
+    expect(tracker).toHaveAttribute('target', '_blank');
+    fireEvent.click(tracker);
+    expect(onOpen).toHaveBeenCalledTimes(1);
+  });
+
   it('renders command-deck density and empty ledger state', () => {
     render(
       <IssueRow
@@ -82,7 +92,7 @@ describe('IssueRow', () => {
 
     expect(row).toHaveAttribute('data-variant', 'command-deck');
     expect(row).toHaveClass('@[1100px]:gap-[12px]', 'py-[9px]', 'pl-[18px]', 'pr-[22px]', 'before:bg-transparent');
-    expect(row.getAttribute('style')).toContain('grid-template-columns: 14px 78px 14px 1fr 220px 84px 26px;');
+    expect(row.getAttribute('style')).toContain('grid-template-columns: 14px 92px 14px 1fr 220px 84px 26px;');
     expect(ledger).toHaveClass('opacity-55');
     expect(within(ledger).getAllByText('—')).toHaveLength(2);
     expect(screen.getByText('Unassigned')).toHaveClass('italic', 'text-muted-foreground');

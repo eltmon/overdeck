@@ -14,6 +14,8 @@ import { useMutation } from '@tanstack/react-query';
 import { ChevronDown, ChevronRight } from 'lucide-react';
 import { toast } from 'sonner';
 import { useConfirm } from '../../DialogProvider';
+import { IssuePeek } from '../../issue-detail/IssuePeek';
+import { IssueButton } from '../../issue-link/IssueOpener';
 import { postJson } from '../mergeTrainApi';
 import type { StrikeState, TrainStrike } from './boardTypes';
 import { AutoMergeCancelledLine } from './AutoMergeCancelledLine';
@@ -84,20 +86,23 @@ function StrikeRow({ strike, run, onNavigateIssue }: {
       className={`rounded-md border border-border border-l-2 bg-card ${ROW_BORDER[tone === 'success' ? 'muted' : tone]}`}
     >
       <div className="flex min-w-0 flex-wrap items-center justify-end gap-x-2 gap-y-1 px-2 py-1.5">
-        <button
-          type="button"
-          aria-expanded={expanded}
-          aria-label={`${expanded ? 'Collapse' : 'Expand'} ${strike.issueId}`}
-          disabled={!hasDetail}
-          onClick={() => setExpanded((v) => !v)}
-          className="flex min-w-[11rem] flex-1 items-center gap-2 text-left disabled:cursor-default"
-        >
-          {hasDetail
-            ? (expanded ? <ChevronDown className="h-3.5 w-3.5 shrink-0 text-muted-foreground" /> : <ChevronRight className="h-3.5 w-3.5 shrink-0 text-muted-foreground" />)
-            : <span className="w-3.5 shrink-0" />}
-          <span className="shrink-0 rounded bg-muted px-1.5 py-0.5 font-mono text-[11px] text-foreground">{strike.issueId}</span>
-          <span className="min-w-0 flex-1 truncate text-[12px] text-foreground" title={strike.title}>{strike.title}</span>
-        </button>
+        <div className="flex min-w-[11rem] flex-1 items-center gap-2">
+          {hasDetail ? (
+            <button
+              type="button"
+              aria-expanded={expanded}
+              aria-label={`${expanded ? 'Collapse' : 'Expand'} ${strike.issueId}`}
+              onClick={() => setExpanded((v) => !v)}
+              className="-m-1 shrink-0 rounded p-1 text-muted-foreground hover:bg-accent hover:text-foreground"
+            >
+              {expanded ? <ChevronDown className="h-3.5 w-3.5" /> : <ChevronRight className="h-3.5 w-3.5" />}
+            </button>
+          ) : <span className="w-3.5 shrink-0" />}
+          <IssuePeek issueId={strike.issueId}>
+            <IssueButton issueId={strike.issueId} className="shrink-0 rounded bg-muted px-1.5 py-0.5 font-mono text-[11px] text-foreground" />
+            <IssueButton issueId={strike.issueId} title={strike.title} className="min-w-0 truncate text-[12px] text-foreground">{strike.title}</IssueButton>
+          </IssuePeek>
+        </div>
         <a href={strike.prUrl} target="_blank" rel="noreferrer" className="shrink-0 font-mono text-[11px] text-primary-ink hover:underline">
           #{strike.prNumber} ↗
         </a>

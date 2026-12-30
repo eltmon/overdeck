@@ -15,6 +15,7 @@ vi.mock('../../../lib/wsTransport', () => ({ getTransport: () => ({ request: vi.
 import { ChatMarkdown } from '../ChatMarkdown';
 import { ConversationPullRequestProvider } from '../TranscriptPullRequestLink';
 import { IssueDrawerAvailableContext } from '../../drawer/issueDrawerAvailableContext';
+import { registerDrawerHost } from '../../../lib/openIssue';
 import { useDashboardStore } from '../../../lib/store';
 
 const REGISTERED_PROJECTS = [
@@ -186,5 +187,60 @@ describe('ChatMarkdown issue links (PAN-4714)', () => {
     expect(openIssueMock).toHaveBeenCalledWith('PAN-3659', 'overview', 'https://github.com/eltmon/overdeck/issues/3659');
     expect(openIssueMock).toHaveBeenCalledWith('PAN-4645', 'overview', 'https://github.com/eltmon/overdeck/issues/4645');
     expect(window.open).not.toHaveBeenCalled();
+  });
+});
+
+describe.each([false, true])('ChatMarkdown issue numbers (PAN-8027, useStreamdown=%s)', (useStreamdown) => {
+  let unregister = () => {};
+  beforeEach(async () => {
+    if (useStreamdown) await import('streamdown');
+    unregister = registerDrawerHost();
+  });
+  afterEach(() => unregister());
+
+  it('opens the drawer from a number in the text and from one as inline code; a modified click keeps the new tab', async () => {
+    renderIn(<ChatMarkdown useStreamdown={useStreamdown} text="Look at PAN-4645, then `LEX-7`." />);
+    for (const issueId of ['PAN-4645', 'LEX-7']) {
+      const link = await screen.findByRole('link', { name: issueId });
+      expect(link).toHaveAttribute('href', `/issues/${issueId}`);
+      expect(link).toHaveAttribute('target', '_blank');
+      expect(fireEvent.click(link, { ctrlKey: true })).toBe(true);
+      expect(fireEvent.click(link, { metaKey: true })).toBe(true);
+      expect(openIssueMock).not.toHaveBeenCalled();
+      expect(fireEvent.click(link)).toBe(false);
+      expect(openIssueMock).toHaveBeenCalledWith(issueId, undefined, undefined, undefined);
+      openIssueMock.mockClear();
+    }
+    expect(screen.getByRole('link', { name: 'LEX-7' }).querySelector('code')).not.toBeNull();
+  });
+
+  it('links the numbers of a message that was shown before the project list came', async () => {
+    let answer!: (response: Response) => void;
+    fetchMock.mockImplementation(() => new Promise<Response>((resolve) => { answer = resolve; }));
+    renderIn(<ChatMarkdown useStreamdown={useStreamdown} text="PAN-4645 is next." />);
+    expect(await screen.findByText('PAN-4645 is next.')).toBeInTheDocument();
+    expect(screen.queryByRole('link')).not.toBeInTheDocument();
+    await waitFor(() => expect(answer).toBeDefined());
+    answer(Response.json(REGISTERED_PROJECTS));
+    expect(await screen.findByRole('link', { name: 'PAN-4645' })).toBeInTheDocument();
+  });
+
+  it('links nothing that is no issue of a known project', async () => {
+    const text = ['Known PAN-1.', 'UTF-8 and #123 and ABC-9.', 'See https://example.com/PAN-2 and PAN-3.md.', '```\nPAN-4\n```'].join('\n\n');
+    renderIn(<ChatMarkdown useStreamdown={useStreamdown} text={text} />);
+    expect(await screen.findByRole('link', { name: 'PAN-1' })).toBeInTheDocument();
+    const links = screen.getAllByRole('link').map((link) => link.getAttribute('href'));
+    expect(links.filter((href) => href?.startsWith('/issues/'))).toEqual(['/issues/PAN-1']);
+  });
+
+  it('keeps the new tab in a window without the drawer, and reads no projects outside a conversation', async () => {
+    renderIn(<ChatMarkdown useStreamdown={useStreamdown} text="PAN-4645 here" />, { drawerAvailable: false });
+    expect(fireEvent.click(await screen.findByRole('link', { name: 'PAN-4645' }))).toBe(true);
+    expect(openIssueMock).not.toHaveBeenCalled();
+
+    fetchMock.mockClear();
+    renderIn(<ChatMarkdown useStreamdown={useStreamdown} text="PAN-99 there" />, { inConversation: false });
+    expect(await screen.findByText('PAN-99 there')).toBeInTheDocument();
+    expect(fetchMock).not.toHaveBeenCalled();
   });
 });

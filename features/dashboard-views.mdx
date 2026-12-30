@@ -116,8 +116,11 @@ prompts open the conversation view to answer there. Simple Home never merges on 
 card (when no project is registered), "Things to try" starters that fill in the composer, and a line
 that says where work will appear.
 
-**The Simple issue page** opens when you click a task in Simple mode. One card says what the task is
-doing or what it needs from you, with at most one main button. Its title is the state of the task, in
+A click on a task opens the [issue drawer](#issue-drawer-and-full-issue-view) over Home, in Simple mode as
+in Advanced mode.
+
+**The Simple issue page** opens in Simple mode when you load the address of a task, `/issues/<ID>`: from a
+bookmark, or from a link in a chat or a ticket. One card says what the task is doing or what it needs from you, with at most one main button. Its title is the state of the task, in
 the words of every other list.
 
 - **Start work** starts the agent when the plan is ready. A task without a plan has **Plan and start…**,
@@ -796,7 +799,8 @@ Awaiting Merge (`/awaiting-merge`) lists issues that are approved, have green ch
 with the empty state "Nothing awaiting merge." At the top sit a **Merge train** switch (see
 [Merge batches](/features/merge-batches)) and a collapsible **Merge policy** summary.
 
-Each row shows the issue ID and title, **View PR**, a **UAT** link that opens the workspace's running
+Each row shows the issue ID and title, which open the [issue drawer](#issue-drawer-and-full-issue-view), a
+button for the tracker, **View PR**, a **UAT** link that opens the workspace's running
 app (or **Rebuild to UAT** when the stack is down), an Auto/Hold toggle (see
 [Auto-merge](/configuration/auto-merge)), a **Merge** button, and an expandable panel with what to
 test and the expected changes. **Merge** asks before it merges, like every Merge button in Overdeck; a
@@ -931,10 +935,29 @@ and `clean-uv-cache`; they only preview until you add `--yes`.
 
 ## Issue drawer and full issue view
 
-Clicking any issue, or opening `/issues/<id>` directly, opens the **issue drawer** over whatever view
-you were on (or over Pipeline if you had none). In Simple mode, `/issues/<id>` opens the Simple issue
-page instead. The case of the id in the address does not matter. `Escape` or a click outside closes the
-drawer.
+A click on an issue opens the **issue drawer** over the page you are on, wherever the issue is shown and
+in Simple mode too: on Home, in the left column, on the Board, the List and the Loop, in Activity, Usage,
+Resources, Awaiting Merge, To approve and the Flywheel page, on an epic, in the search window and in a
+conversation. The page behind it stays as it was, with its scroll position and its filters. `Escape`, the
+close button, a click outside or your browser's Back button closes the drawer.
+
+- **Rest on an issue** with the mouse to see a small card first: its steps, its state and its times.
+- **An arrow unfolds, a click opens.** In a list where a row can unfold, such as the left column or Activity,
+  only the arrow at the row unfolds it.
+- **The tracker has a button of its own**, beside the issue ID and at the top of the drawer.
+- **Full page**, at the top of the drawer, closes the drawer and opens the same view as a tab of the project.
+  It is not there for an issue that belongs to none of your projects.
+
+**The address of an issue** is `/issues/<ID>`. The case of the ID does not matter. What it opens when you
+load it, for example from a link in a chat, depends on where you are:
+
+| Where | What opens |
+| --- | --- |
+| A computer | The full page. For an issue of no registered project, the drawer |
+| A phone | The issue on the phone's pipeline screen, `/m/pipeline` |
+| Simple mode, on a computer | The Simple issue page |
+
+A narrow window on a computer counts as a computer.
 
 The top is the same for every issue. The header has the issue id, its state, the cost, an **Actions**
 menu with every action, and a link to the tracker issue; the title has its own row. Below it, a row of
@@ -967,7 +990,7 @@ The **message box** is at the bottom of every tab. The line above it says who ge
 or conversation that the Conversation tab shows. When none works on the issue, your message starts a
 conversation about it. The conversation itself and the terminal have their own input.
 
-The same content opens as a full page at `/command-deck/<project>/<issue>`, as a Command Deck tab
+**Full page** opens the same content at `/command-deck/<project>/<issue>`, as a Command Deck tab
 with a breadcrumb and a **Tracker** link. See [Command Deck](/features/mission-control).
 
 <ThemedImage
@@ -985,7 +1008,7 @@ permissions, Flywheel requests, starts that gave up and critical machine conditi
 the last 24 hours has one row with its title, the state it is in now (such as **Building**, **In review** or
 **Merged**) and one sentence. **Needs you** holds only what a person has to do, and each entry says what
 that is. Work that a machine does shows in the feed and not in **Needs you**: a red `main` that is being
-checked again or repaired, for example, moves up only when nobody is on it. Click a row to read the issue's timeline. Issues that start planning
+checked again or repaired, for example, moves up only when nobody is on it. Click a row to open the issue, or the arrow at its end to read the issue's timeline here. Issues that start planning
 together, restarts on one day and tool updates each share one row. The feed follows the selected
 project; system rows show under **All projects**.
 

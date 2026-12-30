@@ -2,6 +2,8 @@ import { afterEach, describe, it, expect, vi } from 'vitest'
 import { cleanup, fireEvent, render, screen, within } from '@testing-library/react'
 import { createRef } from 'react'
 import type { NeedsYouItem } from '../../../lib/selectors/needsYou'
+import { registerDrawerHost } from '../../../lib/openIssue'
+import { useDashboardStore } from '../../../lib/store'
 import { HomeNeedsYou } from './HomeNeedsYou'
 
 function items(): NeedsYouItem[] {
@@ -23,7 +25,7 @@ describe('HomeNeedsYou (PAN-5294 G-D12)', () => {
 
     const rows = screen.getAllByTestId('needs-you-row')
     expect(rows).toHaveLength(4)
-    expect(rows.map((row) => within(row).getByRole('button').textContent)).toEqual(['Answer', 'Open', 'Open Flywheel', 'Decide'])
+    expect(rows.map((row) => within(row).getAllByRole('button').at(-1)?.textContent)).toEqual(['Answer', 'Open', 'Open Flywheel', 'Decide'])
     expect(rows[0]).toHaveTextContent('waiting on you')
     expect(rows[0]).toHaveTextContent('Which branch should I use?')
     expect(rows[1]).toHaveTextContent('WFX-2')
@@ -37,7 +39,7 @@ describe('HomeNeedsYou (PAN-5294 G-D12)', () => {
     render(<HomeNeedsYou items={items()} />)
     for (const row of screen.getAllByTestId('needs-you-row')) {
       expect(row.getAttribute('style')).toBeNull()
-      expect(within(row).getByRole('button')).toHaveClass('shrink-0', 'whitespace-nowrap')
+      expect(within(row).getAllByRole('button').at(-1)).toHaveClass('shrink-0', 'whitespace-nowrap')
     }
     expect(screen.getByText('Flywheel parked an item')).toHaveAttribute('title', 'Flywheel parked an item')
     expect(screen.getByText('Decide the merge order')).toHaveAttribute('title', 'Decide the merge order')
@@ -66,6 +68,21 @@ describe('HomeNeedsYou (PAN-5294 G-D12)', () => {
     expect(list[3]!.open).toHaveBeenCalledTimes(1)
   })
 
+  it('opens the drawer on the number and on the title of an issue, and the action keeps its own work (PAN-8027)', () => {
+    const unregister = registerDrawerHost()
+    const list = items()
+    render(<HomeNeedsYou items={list} />)
+    for (const name of ['WFX-2', 'Add the widget']) {
+      useDashboardStore.setState({ drawer: { issueId: null, tab: 'overview' } })
+      fireEvent.click(screen.getByRole('button', { name }))
+      expect(useDashboardStore.getState().drawer.issueId).toBe('WFX-2')
+    }
+    expect(list[1]!.open).not.toHaveBeenCalled()
+    expect(screen.queryByRole('button', { name: 'Fixture conversation' })).toBeNull()
+    useDashboardStore.setState({ drawer: { issueId: null, tab: 'overview' } })
+    unregister()
+  })
+
   it('forwards its ref to the section', () => {
     const ref = createRef<HTMLElement>()
     render(<HomeNeedsYou ref={ref} items={items()} />)
@@ -86,8 +103,7 @@ describe('HomeNeedsYou (PAN-5294 G-D12)', () => {
     const [row] = screen.getAllByTestId('needs-you-row')
     expect(row).toHaveTextContent('MIN-1157')
     expect(within(row!).getByTestId('needs-you-row-target')).toHaveAttribute('href', 'https://linear.app/x/issue/MIN-1157')
-    fireEvent.click(within(row!).getByRole('button'))
-    expect(within(row!).getByRole('button')).toHaveTextContent('Open Flywheel')
+    fireEvent.click(within(row!).getByRole('button', { name: 'Open Flywheel' }))
     expect(open).toHaveBeenCalledTimes(1)
   })
 
@@ -98,7 +114,7 @@ describe('HomeNeedsYou (PAN-5294 G-D12)', () => {
     ]
     render(<HomeNeedsYou items={list} />)
     const rows = screen.getAllByTestId('needs-you-row')
-    expect(within(rows[0]!).getByRole('button')).toHaveTextContent('Open Flywheel')
+    expect(within(rows[0]!).getByRole('button', { name: 'Open Flywheel' })).toBeInTheDocument()
     expect(within(rows[0]!).queryByTestId('needs-you-row-target')).toBeNull()
     expect(within(rows[1]!).getByRole('button')).toHaveTextContent('Open Flywheel')
   })

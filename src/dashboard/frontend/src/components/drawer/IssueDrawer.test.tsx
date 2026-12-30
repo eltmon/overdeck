@@ -23,6 +23,7 @@ import { useDashboardStore } from '../../lib/store';
 import { useConnectionState } from '../../lib/connectionState';
 import type { Issue } from '../../types';
 import { DialogProvider } from '../DialogProvider';
+import { TestDeckNavigationProvider } from '../frame/deck/deckNavigation';
 import { IssueDrawer } from './IssueDrawer';
 import { resetDrawerIssueSubscriptionForTest } from './useDrawerData';
 import { DENSITY_SECTIONS } from '../issue-view/densitySections';
@@ -581,6 +582,42 @@ describe('IssueDrawer', () => {
     });
     expect(scroller.scrollTop).toBe(120);
     scroller.remove();
+  });
+
+  it('marks the Escape that closes it as handled, so a panel under it stays open', () => {
+    useDashboardStore.getState().openIssue('PAN-1', 'overview');
+    renderDrawer();
+    const event = new KeyboardEvent('keydown', { key: 'Escape', cancelable: true });
+    act(() => { window.dispatchEvent(event); });
+    expect(event.defaultPrevented).toBe(true);
+    expect(useDashboardStore.getState().drawer.issueId).toBeNull();
+  });
+
+  describe('Full page (PAN-8027)', () => {
+    function renderInDeck(projects: unknown[]) {
+      const queryClient = createQueryClient();
+      queryClient.setQueryDefaults(['registered-projects'], { staleTime: Infinity });
+      queryClient.setQueryData(['registered-projects'], projects);
+      const openInDeck = vi.fn(() => ({ address: window.location.pathname + window.location.search }));
+      window.history.replaceState(null, '', '/resources');
+      useDashboardStore.getState().openIssue('PAN-1', 'terminal', undefined, 'agent-pan-1');
+      render(<TestDeckNavigationProvider navigation={{ openInDeck }}>{drawerUi(queryClient)}</TestDeckNavigationProvider>);
+      return openInDeck;
+    }
+
+    it('closes the drawer first, then opens the project tab by the name of the project, on the same tab and agent', () => {
+      const openInDeck = renderInDeck([{ key: 'od', name: 'Overdeck', path: '/p', issuePrefixes: ['PAN'] }]);
+      fireEvent.click(screen.getByRole('button', { name: 'Full page' }));
+      expect(openInDeck).toHaveBeenCalledWith({ projectKey: 'Overdeck', issueId: 'PAN-1', tab: 'terminal', agentId: 'agent-pan-1' });
+      expect(openInDeck).toHaveReturnedWith({ address: '/resources' });
+      expect(useDashboardStore.getState().drawer.issueId).toBeNull();
+    });
+
+    it('has no button for an issue without a project', () => {
+      renderInDeck([{ key: 'od', name: 'Overdeck', path: '/p', issuePrefixes: ['ABC'] }]);
+      expect(screen.getByTestId('issue-drawer')).toBeInTheDocument();
+      expect(screen.queryByTestId('drawer-full-page')).toBeNull();
+    });
   });
 
   it('stays open when an Escape keydown was already handled (defaultPrevented)', () => {

@@ -11,6 +11,7 @@ import type { LoopIssueGroup, LoopIssueRow } from '../../lib/loop/groups';
 import { RowButton } from '../home/sheet/RowButton';
 import type { RowTone } from '../home/sheet/HomeRow';
 import { useAddProjectDialog } from '../project/new/addProjectDialogStore';
+import { IssueButton } from '../issue-link/IssueOpener';
 import { Kc, LoopColumn, LoopEmpty, LoopGroupBar, LoopRow, LoopShowMore } from './LoopColumn';
 import { TicketsBeingRead } from '../tickets-being-read/TicketsBeingRead';
 import { ticketsBeingReadWords, useTicketsBeingRead } from '../tickets-being-read/useTicketsBeingRead';
@@ -102,7 +103,7 @@ export function LoopIssuesColumn({ groups, gaps = NO_ISSUE_STATE_GAPS, focused, 
         tone={tone.dot}
         kind={(
           <>
-            <span className="font-mono-ui text-[11px] text-body-foreground">{id}</span>
+            <IssueButton issueId={id} className="font-mono-ui text-[11px] text-body-foreground" />
             {row.projectKey ? <span>{row.projectKey}</span> : null}
             <span aria-hidden>·</span>
             <span className={tone.word}>{display.title}</span>
@@ -111,6 +112,7 @@ export function LoopIssuesColumn({ groups, gaps = NO_ISSUE_STATE_GAPS, focused, 
         )}
         title={issue.title}
         onOpen={() => onOpen(id)}
+        peekIssueId={id}
         actions={actions}
       />
     );

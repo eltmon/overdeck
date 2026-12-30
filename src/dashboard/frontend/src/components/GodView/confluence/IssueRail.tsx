@@ -116,7 +116,7 @@ export function IssueRail({ orb, agents, entries, onClose, onOpenIssue }: IssueR
 
       <div className="confluence-rail-actions">
         <button type="button" className="confluence-rail-button" onClick={() => onOpenIssue(orb.id)}>
-          Open issue page →
+          Open issue →
         </button>
         {tracker && (
           <a className="confluence-rail-button ghost" href={tracker} target="_blank" rel="noopener noreferrer">

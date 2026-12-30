@@ -471,6 +471,19 @@ describe('IssueMissionControl (Stage frame, PAN-5246)', () => {
       expect(window.location.search).toBe('?tab=terminal')
     })
 
+    it('opens on the tab and the agent that the address names, but not on those of an open drawer (PAN-8027)', () => {
+      window.history.replaceState(null, '', '/command-deck/overdeck/PAN-1661?tab=terminal&agent=agent-pan-1661-review')
+      renderMissionControl()
+      expect(screen.getByTestId('issue-detail-page-mock')).toHaveAttribute('data-tab', 'terminal')
+      expect(screen.getByTestId('issue-detail-page-mock')).toHaveAttribute('data-focus-agent', 'agent-pan-1661-review')
+      cleanup()
+
+      window.history.replaceState(null, '', '/command-deck/overdeck/PAN-1661?issue=PAN-2&tab=terminal&agent=agent-pan-2')
+      renderMissionControl()
+      expect(screen.getByTestId('issue-detail-page-mock')).not.toHaveAttribute('data-tab', 'terminal')
+      expect(screen.getByTestId('issue-detail-page-mock')).not.toHaveAttribute('data-focus-agent', 'agent-pan-2')
+    })
+
     it('writes a tab click to the URL and keeps the other query parameters', () => {
       window.history.replaceState(null, '', '/command-deck/overdeck/PAN-1661?foo=1')
       const historyLength = window.history.length

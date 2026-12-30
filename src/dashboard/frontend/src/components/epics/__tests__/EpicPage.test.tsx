@@ -3,6 +3,7 @@ import { act, cleanup, fireEvent, screen, waitFor, within } from '@testing-libra
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { toast } from 'sonner';
 
+import { registerDrawerHost } from '../../../lib/openIssue';
 import { useDashboardStore } from '../../../lib/store';
 import { conversation, epicOf, item, lastToast, loose, mergedPr, preview, pullRequest, readyPr, renderEpicPage, stubServer, ticket, wait } from './epicFixtures';
 
@@ -114,21 +115,27 @@ describe('EpicPage', () => {
     expect(window.location.pathname).toBe('/conv/load');
   });
 
-  it('opens a ticket in its workspace, else on its own page, else in the tracker', async () => {
+  it('opens a ticket in the drawer, and one that no project here owns on its tracker (PAN-8027)', async () => {
+    const unregister = registerDrawerHost();
+    const { pathname } = window.location;
     const open = vi.spyOn(window, 'open').mockReturnValue(null);
     stubServer(epicOf([ticket('F-1', 'not-started'), ticket('F-2', 'not-started'), ticket('acme/x#3', 'not-started', { projectKey: null })]), {
       registry: [{ id: 'ws-1', kind: 'issue', issueId: 'F-1', isArchived: false }],
     });
     renderEpicPage();
-    fireEvent.click(await screen.findByRole('button', { name: /^F-2/ }));
-    expect(window.location.pathname).toBe('/workspace/ticket%3AF-2');
-    await waitFor(() => {
-      fireEvent.click(screen.getByRole('button', { name: /^F-1/ }));
-      expect(window.location.pathname).toBe('/workspace/ws-1');
-    });
+    for (const key of ['F-2', 'F-1']) {
+      fireEvent.click(await screen.findByRole('button', { name: new RegExp(`^${key}`) }));
+      expect(useDashboardStore.getState().drawer.issueId).toBe(key);
+      expect(window.location.pathname).toBe(pathname);
+      act(() => useDashboardStore.getState().closeIssue());
+    }
+    expect(open).not.toHaveBeenCalled();
+    expect(screen.getByRole('link', { name: 'Open F-1 on its tracker' })).toHaveAttribute('href', 'https://tracker.test/browse/F-1');
     fireEvent.click(screen.getByRole('button', { name: /^acme\/x#3/ }));
     expect(open).toHaveBeenCalledWith('https://tracker.test/browse/acme/x#3', '_blank', 'noopener,noreferrer');
+    expect(useDashboardStore.getState().drawer.issueId).toBeNull();
     open.mockRestore();
+    unregister();
   });
 
   it('keeps the epic in Workspaces, and takes it out with Undo', async () => {

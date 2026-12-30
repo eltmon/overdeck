@@ -18,8 +18,8 @@ import { useDashboardStore } from '../../lib/store';
 import { useHomeDerivations } from '../../lib/simple/useHomeDerivations';
 import { selectActivePauses } from '../../lib/selectors/activePauses';
 import { SIMPLE_STRINGS } from '../../lib/simple/strings';
-import { useUiMode, syncSimpleIssueUrl } from '../../lib/simple/uiMode';
 import { needsYouCount, useNeedsYouGaps } from '../../lib/needsYouPush';
+import { navigateToIssue } from '../AgentPillPopoverRow';
 import { fetchProjects } from '../CommandDeck/projectsData';
 import { HomeComposer } from '../home/HomeComposer';
 import { HomeProjectNews } from '../home/HomeProjectNews';
@@ -38,7 +38,6 @@ const S = SIMPLE_STRINGS.home;
 export function SimpleHomePage() {
   const agentsById = useDashboardStore((s) => s.agentsById);
   const derivedByIssueId = useDashboardStore((s) => s.derivedIssueStateByIssueId);
-  const openSimpleIssue = useUiMode((s) => s.openSimpleIssue);
   const { buckets, byIdentifier, needsItems, cards, secondary, working: unpausedWorking, filed } = useHomeDerivations();
   const setup = useGetSetUpReport();
   const needsYouGaps = useNeedsYouGaps();
@@ -53,11 +52,6 @@ export function SimpleHomePage() {
     agent,
     derivation: agent.issueId ? byIdentifier.get(agent.issueId.toLowerCase()) : undefined,
   }));
-
-  const openIssue = (issueId: string) => {
-    openSimpleIssue(issueId);
-    syncSimpleIssueUrl(issueId);
-  };
 
   const fresh = cards.length === 0
     && buckets.ready.length === 0
@@ -96,10 +90,10 @@ export function SimpleHomePage() {
         ) : (
           <>
             <HomeProjectNews projects={projectsQuery.data ?? []} />
-            <SimpleNeedsYouSection cards={cards} onOpenIssue={openIssue} />
-            <SimpleReadySection ready={buckets.ready} readyToStart={secondary.readyToStart} filed={filed} onOpenIssue={openIssue} />
-            <SimpleWorkingSection working={working} trouble={trouble} paused={paused} onOpenIssue={openIssue} />
-            <SimpleFinishedSection finished={buckets.finished} onOpenIssue={openIssue} />
+            <SimpleNeedsYouSection cards={cards} onOpenIssue={navigateToIssue} />
+            <SimpleReadySection ready={buckets.ready} readyToStart={secondary.readyToStart} filed={filed} onOpenIssue={navigateToIssue} />
+            <SimpleWorkingSection working={working} trouble={trouble} paused={paused} onOpenIssue={navigateToIssue} />
+            <SimpleFinishedSection finished={buckets.finished} onOpenIssue={navigateToIssue} />
           </>
         )}
 

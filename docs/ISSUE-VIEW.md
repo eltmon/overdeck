@@ -157,12 +157,36 @@ The drawer and the Stage issue tab render one issue view: `IssueTitleRow` and th
 | Header | the same three-row header (PAN-6327); the title is an `h2`; trailing: an icon-only tracker link (`Open <ID> on its tracker`) and the close button | the same three-row header; the title is an `h1`; leading: the `project / Issues /` breadcrumb (from a 900px container); trailing: the tracker link with the word **Tracker** |
 | Tab state | the dashboard store and the URL (`?issue=…`, plus `&tab=…` once a tab is named) | frame state; read from `?tab=` through `resolveIssueTab` and written back on every tab click (`history.replaceState`) |
 | Overview footer | none | the launch composition |
+| Opens with | a click on an issue anywhere | **Full page** in the drawer or the left column, and the address `/issues/<ID>` on a desktop |
 
 **The header has three rows (PAN-6327 D-1).** `IssueTitleRow` is a container-query root. Row A, the meta row (`data-row="meta"`), holds the breadcrumb (Stage only), the issue id, the derived state badge, a spacer, the cost, the **Actions** menu, the tracker link and the close button (drawer only); no label in it wraps. Row B is the title alone, clamped at two lines in both shells, with the full title in its `title` attribute. Row C is the pipeline strip in `IssueDetail`: the steps, then the chips.
 
 **Four parts, the same in both shells (PAN-8026).** 1. The header and the row of steps. 2. The top band: one plain sentence, then the question that waits or the one button that comes next. 3. The tabs and the body of the tab. 4. The message box. `IssueDetail` renders parts 2 to 4 for `drawer` and `page`, so the two sizes cannot differ. `issue-view/sameTop.test.tsx` compares them for every state, and `tests/pan-8026-issue-top.spec.ts` does it in a browser at 1440 and 390 px.
 
 The header has no next step of its own: the band has it. The **Actions** menu lists every action, also those that were an outlined second button before.
+
+### A click on an issue (PAN-8027)
+
+Every click on an issue opens the drawer over the current page, in both modes. No view does it on its own; all use one door, `openIssueFromClick(issueId, { tab, agentId, trackerUrl })` in `lib/openIssue.ts`:
+
+| Use | For |
+| --- | --- |
+| `IssueOpener` (`components/issue-link/`) | an ID or a title as a button, with the hover card |
+| `IssueButton` (same file) | the same button in a row that has the hover card itself |
+| `navigateToIssue` (`AgentPillPopoverRow.tsx`) | a row that has its own click handler; wrap it in `IssuePeek` |
+| `openPath`, `navigateToDecisionSubject` | a path that can name an issue; both ask `openIssueAddress(path)` first |
+| `IssueNumberLink` (`chat/TranscriptIssueLink.tsx`) | an issue number in a conversation |
+| `TrackerButton` (`components/issue-link/`) | the separate button for the tracker |
+
+**The host.** Only the main layout mounts `<IssueDrawer />`, and it says so with `registerDrawerHost()`. There the door calls the store's `openIssue` and sends no `popstate`, so the page behind does not mount again. A window without a host (the phone pages, a pop-out, a pane window) goes to `/issues/<ID>`; a pane window forwards that path to the main window. A unit test of a click registers a host first, or it sees the address.
+
+**The history entry.** `lib/drawerHistory.ts` writes the address. Opening adds one entry with `?issue=`; another issue or tab in the open drawer replaces it; closing replaces it too and never calls `history.back()`. So Back closes the drawer, Forward opens it again, and one Back after Escape can show no change. The next open reuses that closed entry. A write keeps the rest of `history.state`, and the path of a deck entry follows it, or the deck would lose its pane.
+
+**"Full page"** (`useOpenFullPage`) first closes the drawer and then calls `openInDeck`, because the deck notes the current address on the entry that it leaves. It is absent without a project.
+
+**In a row,** a click opens and only the arrow unfolds, as two buttons side by side. **The hover card** (`IssuePeek`) shows only where the device can hover. It stands in `document.body`, because a list that moves its rows with a `transform` would misplace it, and wholly below or above the pointer, so that it never takes the click. Its wrapper is a `div`: in a table put it inside the cell.
+
+`tests/pan-8027-issue-drawer.spec.ts` clicks an issue in each place at 1440 and 390 px. A new list of issues gets a row in its table `PLACES`.
 
 ### The top band (PAN-8026)
 

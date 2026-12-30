@@ -1185,7 +1185,8 @@ door that does not exist; a real record read door would be a separate change.
   `parseTrackerIssueUrl` / `resolveTrackerIssueId` (`@overdeck/contracts`)
   against `/api/registered-projects` (`linearTeam` prefix, `githubRepo`, and the
   `tracker` field from `tryResolveProjectTrackerType`). A plain click calls
-  `openIssue(id, 'overview')`; links outside a conversation are unchanged.
+  `openIssue(id, 'overview')`; links outside a conversation are unchanged. An issue number of a known
+  project in the text is a link too: `components/chat/remarkIssueReferences.ts` (PAN-8027).
   `TranscriptIssueLink` only intercepts the click when
   `IssueDrawerAvailableContext` (`components/drawer/issueDrawerAvailableContext.ts`,
   a leaf module with no component imports, to avoid a circular dependency
@@ -2003,6 +2004,15 @@ first open as before. A failed idle import raises `vite:preloadError`, which
 owns that sync instead: an effect calling `syncDrawerFromUrl()` runs on
 mount, declared before the effect that calls `applyIssueRoute()`, so a direct
 deep link still opens the drawer once `IssueDrawer`'s chunk mounts.
+
+**The address of an issue (PAN-8027).** Only a page load, Back and Forward use `/issues/<ID>`; a click inside the
+dashboard opens the drawer without it (see "A click on an issue" in
+[ISSUE-VIEW.md](ISSUE-VIEW.md#a-click-on-an-issue-pan-8027)). On a phone, `main.tsx` replaces the address with
+`phoneIssueSheetPath(id)` before it renders anything (`phoneIssueAddress` in `App/routes.ts`: a coarse pointer and a
+short screen side under 600 px). Else `applyIssueRoute` opens the Simple page in Simple mode, or the full page with
+`openInDeck` and `withDeckHistoryMode('replace', …)` once the project list has settled. Without a project it opens
+the drawer over the last surface. An address that also has `?issue=` is a page with an open drawer, so
+`applyIssueRoute` sets only the page behind it.
 
 **The CSS-in-lazy-factory rule.** A library's own stylesheet imported at
 module scope (`import '@excalidraw/excalidraw/index.css'`) ships in the

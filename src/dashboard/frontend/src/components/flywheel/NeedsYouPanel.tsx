@@ -15,6 +15,7 @@ import { formatRelativeTime } from '../../lib/formatRelativeTime';
 import { useNow } from '../../hooks/useNow';
 import { fetchRegisteredProjects } from '../CommandDeck/UnknownProjectState';
 import { RowButton } from '../home/sheet/RowButton';
+import { IssuePeek } from '../issue-detail/IssuePeek';
 import { isAnsweredOnCard } from '../needsYou/DecisionAnswer';
 import { GapLine } from '../needsYou/GapLine';
 import { hasRowActions, NeedsYouRowActions } from '../needsYou/NeedsYouRowActions';
@@ -60,24 +61,27 @@ const ROW_BUTTON_CLASS =
   'rounded px-3 py-1.5 text-left text-xs outline-none transition-colors hover:bg-accent hover:text-accent-foreground focus-visible:bg-accent focus-visible:text-accent-foreground';
 
 function PanelRow({ item, open, onToggle, onClose }: { item: NeedsYouItem; open: boolean; onToggle: () => void; onClose: () => void }) {
+  const title = (
+    <button
+      type="button"
+      data-testid="needs-you-row"
+      className={`flex min-w-0 flex-1 items-center gap-2 ${ROW_BUTTON_CLASS}`}
+      onClick={() => {
+        onClose();
+        item.open();
+      }}
+    >
+      <span aria-hidden="true" className="h-1.5 w-1.5 shrink-0 rounded-full bg-state-needs-you" />
+      <span className="min-w-0 flex-1">
+        <span className="block truncate font-medium">{item.title}</span>
+        <NeedsYouRowSubline item={item} />
+      </span>
+    </button>
+  );
   return (
     <div>
       <div className="flex items-center gap-1.5 pr-3">
-        <button
-          type="button"
-          data-testid="needs-you-row"
-          className={`flex min-w-0 flex-1 items-center gap-2 ${ROW_BUTTON_CLASS}`}
-          onClick={() => {
-            onClose();
-            item.open();
-          }}
-        >
-          <span aria-hidden="true" className="h-1.5 w-1.5 shrink-0 rounded-full bg-state-needs-you" />
-          <span className="min-w-0 flex-1">
-            <span className="block truncate font-medium">{item.title}</span>
-            <NeedsYouRowSubline item={item} />
-          </span>
-        </button>
+        {item.issueId ? <IssuePeek issueId={item.issueId}>{title}</IssuePeek> : title}
         {isAnsweredOnCard(item) && (
           <RowButton expanded={open} label={`Answer ${item.title}`} onClick={onToggle}>Answer</RowButton>
         )}

@@ -7,6 +7,7 @@ import type { SessionAgent } from '../../lib/agentConversation';
 import type { Conversation } from '../CommandDeck/conversation-types';
 import type { ProjectFeature } from '../CommandDeck/ProjectTree/feature-types';
 import { useDashboardStore } from '../../lib/store';
+import { usePublishSentAnswer, type SentAnswer } from '../../lib/sentAnswerStore';
 import { IssueCostChip, IssueStateBadge } from './IssueHeaderFacts';
 
 function seedDerived(state: DerivedIssueState['state'] | null, extra: Partial<DerivedIssueState> = {}) {
@@ -79,6 +80,28 @@ describe('IssueStateBadge', () => {
     seedDerived('ready');
     renderBadge();
     expect(screen.queryByTestId('stays-local')).toBeNull();
+  });
+
+  it('says that the answer is on its way and was sent, not "Needs you", until a band no longer says so (PAN-8027)', () => {
+    const Band = ({ answer }: { answer: SentAnswer | null }) => { usePublishSentAnswer('pan-1', answer); return null; };
+    seedDerived('working', { attention: 'needs-you' });
+    renderBadge();
+    const badge = () => screen.getByTestId('drawer-state-badge');
+    expect(badge()).toHaveTextContent(/^Needs you/);
+
+    const page = render(<Band answer="sending" />);
+    expect(badge()).toHaveTextContent(/^Sending your answer$/);
+    expect(badge()).toHaveClass('badge-bg-muted');
+    page.rerender(<Band answer="sent" />);
+    expect(badge()).toHaveTextContent(/^Answer sent$/);
+
+    // The drawer closes over the full page of the same issue: the page still says that the answer was sent.
+    render(<Band answer="sent" />).unmount();
+    expect(badge()).toHaveTextContent(/^Answer sent$/);
+
+    // Another question waits, or the new state arrived: the word of the state is back.
+    page.rerender(<Band answer={null} />);
+    expect(badge()).toHaveTextContent(/^Needs you/);
   });
 
   it('IssueStateBadge renders nothing without a state or a tracker status', () => {

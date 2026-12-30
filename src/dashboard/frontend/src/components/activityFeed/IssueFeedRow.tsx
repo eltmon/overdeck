@@ -1,5 +1,6 @@
 import { FEED_STAGE_META, type FeedIssueRow } from '@overdeck/contracts';
 import type { IssueStateWordsInput } from '../../lib/issueStateWords';
+import { openIssueFromClick } from '../../lib/openIssue';
 import { useIssueTimes } from '../issue-times/useIssueTimes';
 import { FeedBadge, FeedRow } from './FeedRow';
 import { IssueTimeline } from './IssueTimeline';
@@ -22,6 +23,7 @@ export function IssueFeedRow({ row, now, standing }: { row: FeedIssueRow; now: D
       at={row.at}
       now={now}
       summary={title ? row.summary : undefined}
+      onOpen={() => openIssueFromClick(row.issueId)}
     >
       <IssueTimeline issueId={row.issueId} now={now} link={row.link} />
     </FeedRow>

@@ -20,7 +20,7 @@ vi.mock('../../lib/queryRecovery', () => ({ installQueryRecovery: () => undefine
 vi.mock('../../recovery', () => ({ installRecovery: () => undefined, RootErrorBoundary: ({ children }: { children: React.ReactNode }) => <>{children}</> }));
 vi.mock('../../hooks/useDesignLanguage', () => ({ useDesignLanguage: { getState: () => ({ reconcileFromServer: async () => undefined }) } }));
 vi.mock('../../hooks/useColorTheme', () => ({ useColorTheme: { getState: () => ({ reconcileFromServer: async () => undefined }) } }));
-vi.mock('../../App/routes', () => ({ normalizeCurrentRoute: () => undefined }));
+vi.mock('../../App/routes', () => ({ normalizeCurrentRoute: () => undefined, phoneIssueAddress: () => null }));
 vi.mock('../DialogProvider', () => ({ DialogProvider: ({ children }: { children: React.ReactNode }) => <>{children}</> }));
 vi.mock('../DisplayCurrencyBootstrap', () => ({ DisplayCurrencyBootstrap: () => null }));
 vi.mock('../chat/LinkPullRequestDialog', () => ({ LinkPullRequestDialogHost: () => null }));

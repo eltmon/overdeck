@@ -4,6 +4,7 @@ import { AlertTriangle, Loader2, ExternalLink, CheckCircle2, Link2 } from 'lucid
 import type { LinearMcpAuthBlockedAgent } from '../hooks/useLinearMcpAuthStatus';
 import { useLinearConnectFlow, type LinearConnectPhase } from '../hooks/useLinearConnectFlow';
 import { trackerIssueUrl } from '../lib/issueLinks';
+import { isPlainClick, openIssueAddress } from '../lib/openIssue';
 import { isLoopbackHost } from '../lib/loopbackHost';
 
 /**
@@ -115,7 +116,12 @@ export function LinearMcpAuthBanner() {
             return (
               <li key={agent.agentId}>
                 {href ? (
-                  <a href={href} title={agent.agentId} className="font-semibold underline hover:opacity-80">
+                  <a
+                    href={href}
+                    title={agent.agentId}
+                    className="font-semibold underline hover:opacity-80"
+                    onClick={(event) => { if (isPlainClick(event) && openIssueAddress(href)) event.preventDefault(); }}
+                  >
                     {label}
                   </a>
                 ) : (

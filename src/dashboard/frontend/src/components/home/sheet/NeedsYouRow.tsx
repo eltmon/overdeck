@@ -168,6 +168,7 @@ export function NeedsYouRow({
         id={issueId ?? '—'}
         title={title}
         onOpen={open}
+        peekIssueId={issueId}
         sub={(
           <>
             {lead && <span className={tone === 'stuck' ? 'text-state-stuck' : 'text-state-needs-you'}>{lead}</span>}
@@ -193,6 +194,7 @@ export function NeedsYouRow({
       kind={<RowKind word={lead} wordTone={tone} id={issueId} extra={second && <span>{second}</span>} />}
       title={title}
       onOpen={open}
+      peekIssueId={issueId}
       body={body}
       actions={rowActions}
     >

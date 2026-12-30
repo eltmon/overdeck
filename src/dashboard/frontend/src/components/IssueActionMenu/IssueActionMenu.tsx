@@ -56,6 +56,8 @@ export interface IssueActionMenuProps {
   leading?: ReactNode;
   /** 'next-step' only: false leaves out the "Actions" menu, which the header already has. */
   trigger?: boolean;
+  /** The drawer: its menu is another one than that of the card of the same issue behind it (PAN-8027). */
+  menuScope?: 'drawer';
 }
 
 const AGENT_SCOPE_ACTION_KEYS = new Set<IssueActionKey>([
@@ -477,6 +479,11 @@ export function IssueActionDialogHost({ actions, onAfterClose }: { issueId?: str
   );
 }
 
+/** Names the open menu in the store. No `useId`: the open state survives a new mount (PAN-2937). */
+function menuKeyOf({ issueId, menuScope }: Pick<IssueActionMenuProps, 'issueId' | 'menuScope'>): string {
+  return menuScope ? `issue-action:${menuScope}:${issueId}` : `issue-action:${issueId}`;
+}
+
 /**
  * PAN-6446: an `overflow-only` menu with no pins renders a button-only shell
  * until it is first opened (click, an open menu key, or `openSignal`), so a
@@ -485,7 +492,7 @@ export function IssueActionDialogHost({ actions, onAfterClose }: { issueId?: str
  * activated, the full menu stays mounted so dialogs opened from it survive.
  */
 export function IssueActionMenu(props: IssueActionMenuProps) {
-  const menuKey = `issue-action:${props.issueId}`;
+  const menuKey = menuKeyOf(props);
   const isOpen = useMenuOpen((s) => s.openMenuKey === menuKey);
   const setOpenMenu = useMenuOpen((s) => s.setOpenMenu);
   const [clickedOpen, setClickedOpen] = useState(false);
@@ -527,6 +534,7 @@ function IssueActionMenuLoaded({
   steps = [],
   leading,
   trigger = true,
+  menuScope,
 }: IssueActionMenuProps) {
   const actions = useIssueActions(issueId);
   const overflowTriggerRef = useRef<HTMLButtonElement>(null);
@@ -592,7 +600,7 @@ function IssueActionMenuLoaded({
             label="Actions"
             triggerRef={overflowTriggerRef}
             openSignal={openSignal}
-            menuKey={`issue-action:${issueId}`}
+            menuKey={menuKeyOf({ issueId, menuScope })}
             ignorePlacement={agentScopeOnly}
           />
         ) : null}
@@ -612,7 +620,7 @@ function IssueActionMenuLoaded({
           count={overflowCount}
           triggerRef={overflowTriggerRef}
           openSignal={openSignal}
-          menuKey={`issue-action:${issueId}`}
+          menuKey={menuKeyOf({ issueId, menuScope })}
           ignorePlacement={agentScopeOnly}
           iconOnly={mode === 'overflow-only' && !hasPins}
         />

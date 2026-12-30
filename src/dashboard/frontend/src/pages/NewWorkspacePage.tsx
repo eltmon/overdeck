@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { ChevronDown, ChevronRight, Folder, FolderPlus, Plus } from 'lucide-react';
 import { getNewWorkspaceProjectFromSearch } from '../App/routes.js';
+import { navigateToIssue } from '../components/AgentPillPopoverRow.js';
 import { FolderPicker } from '../components/CommandDeck/FolderPicker.js';
 import { useAddProjectDialog } from '../components/project/new/addProjectDialogStore.js';
 import { useWorkspaceCreateIntent } from '../components/workspace/new/useWorkspaceCreateIntent.js';
@@ -267,10 +268,7 @@ export function NewWorkspacePage({ onCancel, onCreated }: NewWorkspacePageProps)
           prefixes={issuePrefixes}
           projectPrefix={selectedProjectPrefix}
           branchCandidates={intent.intent?.branchCandidates ?? []}
-          onOpenIssue={(id) => {
-            window.history.pushState({}, '', `/issues/${encodeURIComponent(id)}`);
-            window.dispatchEvent(new PopStateEvent('popstate'));
-          }}
+          onOpenIssue={navigateToIssue}
           onPickBranch={(branch) => {
             intent.setParentBranch(branch);
             setShowAdvanced(true);

@@ -12,6 +12,7 @@ import { INITIAL_READ_MODEL_STATE } from '@overdeck/contracts';
 import { DialogProvider } from '../DialogProvider';
 import { SimpleHomePage } from './SimpleHomePage';
 import { SimpleIssuePage } from './SimpleIssuePage';
+import { registerDrawerHost } from '../../lib/openIssue';
 import { useDashboardStore } from '../../lib/store';
 import { useUiMode } from '../../lib/simple/uiMode';
 import { useAskUserQuestionUiStore } from '../../lib/askUserQuestionUiStore';
@@ -120,6 +121,30 @@ describe('SimpleHomePage (C-SIMPLE)', () => {
     expect(screen.getByText(/task 4 of 13/)).toBeInTheDocument();
     expect(screen.getByText('Building')).toBeInTheDocument();
     expect(screen.queryByText('Writing code')).toBeNull();
+  });
+
+  it('opens the drawer over Home, not the Simple page, and the hover card goes with the click (PAN-8027)', () => {
+    vi.useFakeTimers();
+    const unregister = registerDrawerHost();
+    try {
+      seed({ issues: [makeIssue()], agents: { 'agent-pan-1': makeAgent() }, derivedState: derived('working'), panes: [workPane()] });
+      renderWithProviders(<SimpleHomePage />);
+      const title = screen.getByRole('button', { name: 'Set up PostHog product analytics' });
+      const card = () => document.querySelector('[data-component="issue-peek"]');
+      fireEvent.mouseEnter(title.parentElement!);
+      act(() => { vi.advanceTimersByTime(400); });
+      expect(card()).toHaveTextContent('It was started, but no agent works on it now.');
+
+      fireEvent.click(title);
+      expect(card()).toBeNull();
+      expect(useDashboardStore.getState().drawer.issueId).toBe('PAN-1');
+      expect(useUiMode.getState().simpleIssueId).toBeNull();
+      expect(window.location.pathname).toBe('/');
+    } finally {
+      act(() => useDashboardStore.getState().closeIssue());
+      unregister();
+      vi.useRealTimers();
+    }
   });
 
   it('surfaces a pending question in Needs you with an answer input', () => {
