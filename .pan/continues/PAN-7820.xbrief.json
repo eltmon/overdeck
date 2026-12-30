@@ -1,0 +1,18 @@
+{
+  "version": "1",
+  "issueId": "PAN-7820",
+  "created": "2026-12-30T05:35:31.337Z",
+  "updated": "2026-12-30T05:35:31.337Z",
+  "gitState": {},
+  "decisions": [],
+  "hazards": [],
+  "resumePoint": null,
+  "sessionHistory": [],
+  "items": {
+    "jest-dom-7": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-7820",
+      "claimedAt": "2026-12-30T05:35:31.337Z"
+    }
+  }
+}
