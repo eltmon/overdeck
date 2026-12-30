@@ -6,7 +6,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { Effect } from 'effect';
-import { HttpRouter, HttpServerRequest } from 'effect/unstable/http';
+import { HttpRouter, HttpServerRequest } from 'effect/http';
 import type { DashboardCredential } from '../dashboard-auth.js';
 
 const TEST_HOME = join(tmpdir(), `pan-6985-issue-link-route-${Date.now()}-${Math.random().toString(36).slice(2)}`);

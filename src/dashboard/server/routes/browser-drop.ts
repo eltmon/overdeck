@@ -14,8 +14,8 @@ import { join } from 'node:path';
 
 import { BROWSER_DROP_MAX_BYTES, BROWSER_DROP_MAX_FILES } from '@overdeck/contracts';
 import { Effect, Layer } from 'effect';
-import { HttpRouter, HttpServerRequest, HttpServerResponse } from 'effect/unstable/http';
-import * as Multipart from 'effect/unstable/http/Multipart';
+import { HttpRouter, HttpServerRequest, HttpServerResponse } from 'effect/http';
+import * as Multipart from 'effect/http/Multipart';
 
 import { safeFileName } from '../../../lib/browser/tab-downloads.js';
 import { dropFiles, takeDropTicket } from '../../../lib/browser/tab-drop.js';

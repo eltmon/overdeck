@@ -1,7 +1,7 @@
 /** PAN-1696: Per-project merge-train override endpoints (GET/POST); the POST drops the board cache (PAN-5363). */
 
 import { Effect, Layer } from 'effect';
-import { HttpRouter, HttpServerRequest } from 'effect/unstable/http';
+import { HttpRouter, HttpServerRequest } from 'effect/http';
 import { httpHandler } from './http-handler.js';
 import { jsonResponse } from '../http-helpers.js';
 import { getProjectSync, setProjectMergeTrain } from '../../../lib/projects.js';

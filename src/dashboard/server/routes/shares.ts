@@ -19,7 +19,7 @@
  */
 import { parseTimelapseTargetId, type SendSharePromptRequest, type ShareCommand } from '@overdeck/contracts';
 import { Effect, Layer } from 'effect';
-import { HttpRouter, HttpServerRequest, HttpServerResponse } from 'effect/unstable/http';
+import { HttpRouter, HttpServerRequest, HttpServerResponse } from 'effect/http';
 
 import { conversationWriteRefusalBody } from '../../../lib/overdeck/conversation-release.js';
 import { getConversationByName } from '../../../lib/overdeck/conversations.js';

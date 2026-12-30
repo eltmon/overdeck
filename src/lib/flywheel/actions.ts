@@ -155,9 +155,9 @@ async function defaultSendMessage(session: string, message: string, caller: stri
   if (!delivery.ok) throw new Error(`Flywheel message not delivered (${caller}): ${delivery.failure ?? delivery.path}`);
 }
 
-async function handlerResult(response: import('effect/unstable/http').HttpServerResponse.HttpServerResponse): Promise<HandlerResult> {
+async function handlerResult(response: import('effect/http').HttpServerResponse.HttpServerResponse): Promise<HandlerResult> {
   try {
-    const { HttpServerResponse } = await import('effect/unstable/http');
+    const { HttpServerResponse } = await import('effect/http');
     const parsed = JSON.parse(await HttpServerResponse.toWeb(response).text()) as { error?: unknown; reattached?: unknown };
     return {
       status: response.status,

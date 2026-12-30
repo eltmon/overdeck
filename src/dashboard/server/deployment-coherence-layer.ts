@@ -17,7 +17,7 @@
  */
 
 import { Cause, Effect, Exit } from 'effect';
-import { HttpRouter, HttpServerError, HttpServerRequest, type HttpServerResponse } from 'effect/unstable/http';
+import { HttpRouter, HttpServerError, HttpServerRequest, type HttpServerResponse } from 'effect/http';
 
 import { DASHBOARD_FILES_CHANGED_CODE, dashboardFilesChangedMessage } from '../../lib/deploy/deployment-coherence.js';
 import { buildDashboardHealthResponse } from './health-response.js';

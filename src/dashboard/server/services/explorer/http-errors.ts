@@ -6,7 +6,7 @@
  * `{ error, code }` with the matching HTTP status; anything unmapped is a 500
  * without a code, and its message is logged.
  */
-import type { HttpServerResponse } from 'effect/unstable/http';
+import type { HttpServerResponse } from 'effect/http';
 import { jsonResponse } from '../../http-helpers.js';
 
 const STATUS_BY_CODE: Readonly<Record<string, number>> = {

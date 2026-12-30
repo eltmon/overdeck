@@ -10,7 +10,7 @@
 - **Build:** tsdown (rolldown) for CLI / server / contracts (`tsdown.config.ts`
   at root, `src/dashboard/server/`, `packages/contracts/`, `scripts/`); Vite for
   the frontend. `npm run build` builds all.
-- **Server:** Effect.js HTTP + Effect RPC over WebSocket (`/ws/rpc`); raw `ws`
+- **Server:** Effect 4.2.2 HTTP + Effect RPC over WebSocket (`/ws/rpc`); raw `ws`
   + `@lydell/node-pty` for tmux terminal streaming (`/ws/terminal`); Herdr
   terminals stream through `herdr terminal session observe|control` NDJSON
   (`src/lib/terminal-backends/herdr-stream.ts`, base64 bytes decoded as UTF-8). SQLite for event store / deacon state.
@@ -34,7 +34,7 @@
   the server tsdown build bundles everything not in
   `src/dashboard/server/package.json`. The only cron library is `croner`
   (pinned `11.2.0`, PAN-4640), always constructed `paused: true`.
-- **Tests:** Vitest (`npm test` = root + frontend projects). Fake timers
+- **Tests:** Vitest 5 (`npm test` = root + frontend projects). Fake timers
   mandatory for delay-based logic. Playwright MCP for browser UAT.
   Browser specs (Vite + Chromium) are `tests/e2e/browser/*.slow.test.ts`, run by
   `npm run test:e2e:browser` in the `test-browser` CI job; the test shards install no browser.

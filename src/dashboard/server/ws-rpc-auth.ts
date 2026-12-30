@@ -23,8 +23,8 @@
  * key, so a revoke written by another process lands within one refresh (5 s).
  */
 import { Deferred, Effect } from 'effect';
-import { HttpServerResponse, type HttpServerRequest } from 'effect/unstable/http';
-import type { Rpc, RpcGroup } from 'effect/unstable/rpc';
+import { HttpServerResponse, type HttpServerRequest } from 'effect/http';
+import type { Rpc, RpcGroup } from 'effect/rpc';
 import { PanRpcGroup, WS_METHODS } from '@overdeck/contracts';
 
 import { onAccessTokensRevoked, scopeSatisfies } from '../../lib/access-tokens.js';

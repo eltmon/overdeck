@@ -18,7 +18,7 @@
 // running browser does not block the read (a private copy), except a Windows exclusive lock
 // (`busy` → `browserRunning`). Overdeck also skips rows whose origin is not http(s).
 import { Effect, FileSystem, Schema } from 'effect';
-import type { ChildProcessSpawner } from 'effect/unstable/process/ChildProcessSpawner';
+import type { ChildProcessSpawner } from 'effect/process/ChildProcessSpawner';
 
 import { openDatabase } from '../../database/driver.js';
 import { decryptChromiumValue } from '../cookie-import/chromium-cookies.js';
@@ -60,7 +60,7 @@ export const ChromiumPasswordImportFailure = Schema.Literals([
 export type ChromiumPasswordImportFailure = typeof ChromiumPasswordImportFailure.Type;
 
 /** Why the import read failed. Carries no row data, path or value. */
-export class ChromiumPasswordImportError extends Schema.TaggedErrorClass<ChromiumPasswordImportError>()(
+export class ChromiumPasswordImportError extends Schema.TaggedError<ChromiumPasswordImportError>()(
   'ChromiumPasswordImportError',
   { reason: ChromiumPasswordImportFailure },
 ) {

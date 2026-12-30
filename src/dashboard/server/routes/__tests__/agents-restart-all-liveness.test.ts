@@ -1,5 +1,5 @@
 import { Effect } from 'effect'
-import { HttpRouter, HttpServerRequest, HttpServerResponse } from 'effect/unstable/http'
+import { HttpRouter, HttpServerRequest, HttpServerResponse } from 'effect/http'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { EventStoreService } from '../../services/domain-services.js'

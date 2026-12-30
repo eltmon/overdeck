@@ -1,6 +1,6 @@
 /** PAN-5465 WI-5: the conversation skill routes. The apply service is spied; the conversation lookup is mocked. */
 import { Effect } from 'effect';
-import { HttpRouter, HttpServerRequest } from 'effect/unstable/http';
+import { HttpRouter, HttpServerRequest } from 'effect/http';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import type { SelfCallerDeps } from '../../self-caller.js';

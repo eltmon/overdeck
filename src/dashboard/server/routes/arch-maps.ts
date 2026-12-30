@@ -36,7 +36,7 @@ import { stat } from 'node:fs/promises';
 import { isAbsolute, resolve } from 'node:path';
 
 import { Effect, Layer } from 'effect';
-import { HttpRouter, HttpServerRequest, HttpServerResponse } from 'effect/unstable/http';
+import { HttpRouter, HttpServerRequest, HttpServerResponse } from 'effect/http';
 import type { ArchMapListResponse, ArchMapShowResponse, ImpactResult } from '@overdeck/contracts';
 
 import { computeImpact } from '../../../lib/arch-map/impact.js';
