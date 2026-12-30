@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-8027",
   "created": "2026-12-30T04:47:08.568Z",
-  "updated": "2026-12-30T04:55:22.629Z",
+  "updated": "2026-12-30T04:55:23.100Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -74,6 +74,11 @@
     "issue-repairs.ac3": {
       "status": "completed",
       "doneAt": "2026-12-30T04:55:22.629Z"
+    },
+    "list-places": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-8027",
+      "claimedAt": "2026-12-30T04:55:23.100Z"
     }
   }
 }
