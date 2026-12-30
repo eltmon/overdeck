@@ -477,6 +477,32 @@ describe('IssueTopBand: what holds the issue', () => {
   });
 });
 
+describe('IssueTopBand: without the server (PAN-8033)', () => {
+  beforeEach(() => useConnectionState.setState({ serverReachable: false }));
+  const REASON = /Can't reach the Overdeck server/;
+
+  it('does not recover an agent, and says why', async () => {
+    show({ agents: [agent({ status: 'stopped' })] });
+    const button = await screen.findByTestId('issue-band-recover');
+    expect(button).toBeDisabled();
+    expect(button).toHaveAttribute('title', expect.stringMatching(REASON));
+  });
+
+  it('does not let a paused agent continue, and says why', async () => {
+    show({ agents: [agent({ status: 'stopped', paused: true })] });
+    const button = await screen.findByTestId('issue-band-continue');
+    expect(button).toBeDisabled();
+    expect(button).toHaveAttribute('title', expect.stringMatching(REASON));
+  });
+
+  it('does not unpark an issue, and says why', async () => {
+    show({ derived: { state: 'parked' }, pickup: { parked: true } });
+    const button = await screen.findByTestId('issue-next-unpark');
+    expect(button).toBeDisabled();
+    expect(button).toHaveAttribute('title', expect.stringMatching(REASON));
+  });
+});
+
 describe('IssueTopBand: the next step', () => {
   it('asks before it merges, and merges nothing before the answer', async () => {
     const band = show({ derived: { state: 'ready', pr: PR } });
