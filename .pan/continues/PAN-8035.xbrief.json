@@ -2,12 +2,18 @@
   "version": "1",
   "issueId": "PAN-8035",
   "created": "2026-12-30T16:40:43.249Z",
-  "updated": "2026-12-30T18:51:34.309Z",
+  "updated": "2026-12-30T20:49:36.986Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
   "resumePoint": null,
-  "sessionHistory": [],
+  "sessionHistory": [
+    {
+      "reason": "feedback",
+      "note": "[2026-12-30T20:49Z] verification-gate → FAILED — seq 1",
+      "timestamp": "2026-12-30T20:49:36.986Z"
+    }
+  ],
   "items": {
     "work-selection": {
       "status": "completed",
@@ -127,5 +133,14 @@
       "status": "completed",
       "doneAt": "2026-12-30T18:51:34.309Z"
     }
-  }
+  },
+  "feedback": [
+    {
+      "seq": 1,
+      "specialist": "verification-gate",
+      "outcome": "failed",
+      "timestamp": "2026-12-30T20:49:36Z",
+      "markdownBody": "VERIFICATION FAILED for PAN-8035 (attempt 1/3):\n\nFailed check: sync-target-branch\n\nSync with main FAILED — merge conflicts detected:\n\nMerge conflicts with main:\n  - scripts/manual-memo-baseline.txt\n  - src/dashboard/frontend/src/components/issue-times/sameWords.test.tsx\n\n## REQUIRED: Resolve merge conflicts BEFORE resubmitting\n\n1. Run: `git fetch origin main && git merge origin/main`\n2. Resolve all conflicts in the listed files\n3. Run the project's build and tests to verify nothing broke\n4. Commit and push ALL changes\n\nAfter fixing:\n1. Run the project's build and tests\n2. Commit and push ALL changes\n3. ONLY THEN resubmit: pan review request PAN-8035 -m \"Fixed sync-target-branch\"\n\nDo NOT resubmit until all repos sync cleanly and tests pass."
+    }
+  ]
 }
