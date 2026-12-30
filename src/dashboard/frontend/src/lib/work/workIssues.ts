@@ -53,7 +53,7 @@ export interface WorkIssuesInput {
 
 export const WORK_GROUP_TITLES: Record<WorkGroupId, string> = {
   'not-started': ISSUE_WORDS.notStarted,
-  planned: 'Planned',
+  planned: ISSUE_WORDS.planned,
   building: ISSUE_WORDS.building,
   review: 'Review and merge',
   done: 'Done',

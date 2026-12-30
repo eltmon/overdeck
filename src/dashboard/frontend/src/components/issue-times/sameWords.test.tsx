@@ -1,9 +1,9 @@
 /** PAN-7616: Home, Backlog and Work say the same of one issue, and keep the order by time while the clock moves. */
-import { act, fireEvent, render, screen } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { Command } from 'cmdk';
 import { ISSUE_WORDS, type DerivedIssueState } from '@overdeck/contracts';
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { useConnectionState } from '../../lib/connectionState';
 import { useIssueBuilders } from '../../lib/issueBuilders';
 import type { NeedsYouItem } from '../../lib/selectors/needsYou';
@@ -32,10 +32,10 @@ import { MobileIssueSheet } from '../mobile/MobileIssueSheet';
 import { MobilePipeline } from '../mobile/MobilePipeline';
 import { BookIssueList } from '../orders/BookIssueList';
 import type { OrderBookView } from '../orders/types';
-import { PipelineView } from '../Pipeline/PipelineView';
 import { StacksSection } from '../resources/StacksSection';
 import { SearchResults } from '../search/SearchResults';
 import { SimpleIssuePage } from '../simple/SimpleIssuePage';
+import { WorkIssues } from '../work/WorkIssues';
 import { useIssueNarrative } from '../Stage/cockpit/StatusNarrative';
 import { StartIssueSearch } from '../Stage/HomePane/StartIssueSearch';
 import { IssueStateLine } from './IssueStateLine';
@@ -68,6 +68,15 @@ const HOME = '[data-testid="pipeline-row"]';
 const WORK = '[data-component="issue-row"]';
 const idsOf = (selector: string) => rows(selector).map((row) => row.dataset.issueId);
 
+// Work loads its List lazily. After the first time it renders at once.
+beforeAll(async () => {
+  vi.stubGlobal('fetch', vi.fn(async () => Response.json({})));
+  const { unmount } = wrap(<WorkIssues layout="list" />);
+  await waitFor(() => expect(rows('[data-component="pipeline-view"]')).toHaveLength(1), { timeout: 10_000 });
+  unmount();
+  vi.unstubAllGlobals();
+});
+
 describe('the tables and the Work list (PAN-7616)', () => {
   beforeEach(() => {
     vi.useFakeTimers({ now: NOW });
@@ -84,7 +93,7 @@ describe('the tables and the Work list (PAN-7616)', () => {
   afterEach(() => { vi.useRealTimers(); vi.unstubAllGlobals(); });
 
   it('say the same words and the same times of an approved issue with 2 tests left', () => {
-    wrap(<><Table sort={{ key: 'rank', desc: false }} /><PipelineView /></>);
+    wrap(<><Table sort={{ key: 'rank', desc: false }} /><WorkIssues layout="list" /></>);
     for (const selector of [HOME, WORK]) {
       const row = rows(selector).find((element) => element.dataset.issueId === 'PAN-4')!;
       expect(row).toHaveTextContent('Approved, 2 tests left');
@@ -98,7 +107,7 @@ describe('the tables and the Work list (PAN-7616)', () => {
     ['Open the longest', ['PAN-4', 'PAN-3', 'PAN-1', 'PAN-2']],
     ['Newest first', ['PAN-2', 'PAN-1', 'PAN-3', 'PAN-4']],
   ])('"%s" orders the rows of a phase, also 10 minutes later', (label, order) => {
-    wrap(<PipelineView />);
+    wrap(<WorkIssues layout="list" />);
     fireEvent.change(screen.getByTestId('work-sort-select'), { target: { value: screen.getByRole<HTMLOptionElement>('option', { name: label }).value } });
     expect(idsOf(WORK)).toEqual(order);
     act(() => { vi.advanceTimersByTime(10 * MIN); });
@@ -208,7 +217,7 @@ describe('every surface says the word of the table', () => {
     ['the line of a row', () => <RowLine />, '[data-testid="issue-state-words"]'],
     ['the left list', () => <LeftRow />, '[data-testid="issue-state-words"]'],
     ['the lanes of Home', () => <Lanes />, '[data-testid="pipeline-row"] [data-cell="status"]'],
-    ['Work', () => <PipelineView />, WORK, ['backlog', 'parked', 'closed']],
+    ['Work', () => <WorkIssues layout="list" />, WORK],
     ['a card of the Board', () => <Card />, '[data-testid="issue-card-PAN-1"]'],
     ['a row of Backlog', () => <BacklogRow />, '[data-cell="status"]'],
     ['an order book', () => <BookIssueList book={bookOf()} />, '[data-issue="PAN-1"]'],

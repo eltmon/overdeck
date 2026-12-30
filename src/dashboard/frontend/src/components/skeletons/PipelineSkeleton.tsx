@@ -1,20 +1,7 @@
-/** Shimmer skeleton for the Pipeline view — matches TopBar, MetricStrip, filter row, and phase sections. */
+/** Shimmer skeleton for the Pipeline view — matches the MetricStrip and the groups. The filter bar of Work is not part of it. */
 export function PipelineSkeleton() {
-  const phases = ['Ship', 'Review', 'Work', 'Plan'];
-
   return (
     <div className="flex h-full w-full flex-col overflow-hidden bg-background">
-      {/* TopBar */}
-      <div className="flex h-[52px] shrink-0 items-center gap-[12px] border-b border-border bg-background px-[22px]">
-        <div className="min-w-0 space-y-[4px]">
-          <div className="h-[8px] w-[80px] animate-pulse rounded bg-muted" />
-          <div className="h-[14px] w-[100px] animate-pulse rounded bg-muted" />
-        </div>
-        <div className="flex-1 h-[32px] min-w-0 animate-pulse rounded-[var(--radius-lg)] bg-muted" />
-        <div className="h-[32px] w-[120px] animate-pulse rounded-[var(--radius-lg)] bg-muted" />
-        <div className="ml-auto h-[32px] w-[110px] animate-pulse rounded-[var(--radius-lg)] bg-muted" />
-      </div>
-
       {/* MetricStrip — 5 tiles */}
       <div className="flex shrink-0 border-b border-border bg-background">
         {Array.from({ length: 5 }).map((_, i) => (
@@ -26,22 +13,11 @@ export function PipelineSkeleton() {
         ))}
       </div>
 
-      {/* Filter row pills */}
-      <div className="flex shrink-0 items-center gap-[8px] border-b border-border bg-background px-[22px] py-[10px]">
-        {Array.from({ length: 6 }).map((_, i) => (
-          <div key={i} className={`h-[28px] animate-pulse rounded-[var(--radius-sm)] bg-muted ${i === 0 ? 'w-[40px]' : 'w-[56px]'}`} />
-        ))}
-        <div className="ml-auto flex gap-[6px]">
-          <div className="h-[28px] w-[70px] animate-pulse rounded-[var(--radius-sm)] bg-muted" />
-          <div className="h-[28px] w-[60px] animate-pulse rounded-[var(--radius-sm)] bg-muted" />
-        </div>
-      </div>
-
-      {/* Phase sections */}
+      {/* The five groups */}
       <div className="flex-1 overflow-auto">
-        {phases.map((phase) => (
-          <section key={phase}>
-            {/* Phase header */}
+        {Array.from({ length: 5 }).map((_, group) => (
+          <section key={group}>
+            {/* Group header */}
             <div className="flex items-center gap-[10px] border-b border-border px-[22px] py-[12px]">
               <div className="h-[8px] w-[8px] animate-pulse rounded-full bg-muted" />
               <div className="h-[14px] w-[60px] animate-pulse rounded bg-muted" />

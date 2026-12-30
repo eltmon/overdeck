@@ -27,6 +27,8 @@ export const ISSUE_WORDS = {
   plannedNotStarted: 'Planned, not started',
   parked: 'Parked',
   notStarted: 'Not started',
+  /** The group of Work, not the word of one issue: that says `plannedNotStarted` or `planning` (PAN-8035). */
+  planned: 'Planned',
   // Until the state of the issue knows the answer that the person gave (PAN-8027).
   sendingAnswer: 'Sending your answer',
   answerSent: 'Answer sent',
