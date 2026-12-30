@@ -12,7 +12,8 @@ import { useConfirm } from '../../DialogProvider';
 import { addWarningText, bookPath, errorMessage, orderBookRequest } from '../../orders/orderBookApi';
 import type { OrderBookView } from '../../orders/types';
 import { openStartIssueDialog } from '../../Stage/HomePane/startIssueDialogStore';
-import { openIssuePlanDialog } from '../../Stage/HomePane/startIssue';
+import { PLAN_AND_START } from '../../../lib/issueStateWords';
+import { openIssuePlanDialog } from '../../../lib/planDialogStore';
 import { BacklogIssueActions } from '../BacklogIssueActions';
 import { PickupGateControls } from '../PickupGateControls';
 import { writePickupLabels } from '../list/BacklogPickupMenuItems';
@@ -236,7 +237,7 @@ function Buttons({ issueId, index, row, projectKey, onOpenIssue }: Pick<BacklogI
       {row && ['next', 'waiting', 'notReleased'].includes(row.group) && (
         <button type="button" className={styles.button} onClick={() => openStartIssueDialog({ projectKey: projectKey ?? undefined, query: issueId })}>Start now…</button>
       )}
-      {row && (row.group === 'needsPlan' || (row.group === 'queued' && !facts?.planned)) && <button type="button" className={strong} onClick={() => openIssuePlanDialog(issueId)}>Plan…</button>}
+      {row && (row.group === 'needsPlan' || (row.group === 'queued' && !facts?.planned)) && <button type="button" className={strong} onClick={() => openIssuePlanDialog(issueId)}>{PLAN_AND_START}</button>}
       {row && index.node(issueId)?.condition === 'stale' && <button type="button" className={styles.button} onClick={() => { void closeStale(); }}>Close issue…</button>}
       {facts?.parked && !facts.vetoed && <button type="button" className={strong} onClick={() => write({ parked: false })}>Unpark</button>}
       {onOpenIssue && (

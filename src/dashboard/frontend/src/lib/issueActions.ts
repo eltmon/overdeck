@@ -2,6 +2,7 @@ import { RESOURCE_ACTION_CATALOG, RESOURCE_ACTION_PREVIEW_ENDPOINT, type Resourc
 import type { WorkspaceInfo } from './workspace-types';
 import type { Agent, BackendPane, DerivedIssueState, WorkAgentLifecycle } from '../types';
 import { derivePipelineState, normalizeCanonicalState } from './issuePipelineState';
+import { PLAN_AND_START } from './issueStateWords';
 
 export type PipelinePhase =
   | 'QUEUED_FOR_PLAN'
@@ -637,7 +638,7 @@ const PHASE_PRIMARY_ACTION_KEYS_BY_ACTION: Partial<Record<IssueActionKey, Pipeli
 ) as Partial<Record<IssueActionKey, PipelinePhase[]>>;
 
 const ISSUE_ACTION_DEFINITIONS: Omit<IssueActionEntry, 'scope'>[] = [
-  { key: 'plan', label: 'Plan…', description: 'Open the planning dialog and choose whether the AI planner interviews you or plans on its own.', panVerb: 'plan', endpoint: '/api/issues/:id/start-planning', enabledWhen: canPlan, phasePrimary: phasePrimary('plan'), kind: 'dialog', group: 'lifecycle', placement: 'menu' },
+  { key: 'plan', label: PLAN_AND_START, description: 'Choose whether the plan is made by itself or together with you; work can start by itself afterwards.', panVerb: 'plan', endpoint: '/api/issues/:id/start-planning', enabledWhen: canPlan, phasePrimary: phasePrimary('plan'), kind: 'dialog', group: 'lifecycle', placement: 'menu' },
   { key: 'watchPlanning', label: 'Open planning session', description: 'Open this issue’s live planning conversation so you can watch it or answer its questions.', panVerb: null, endpoint: null, enabledWhen: (state) => deriveIssueActionPhase(state) === 'PLANNING', phasePrimary: phasePrimary('watchPlanning'), kind: 'safe', group: 'lifecycle', placement: 'menu' },
   { key: 'donePlanning', label: 'Accept plan', description: 'Accept the finished plan so work can start.', panVerb: 'plan finalize', endpoint: '/api/issues/:id/complete-planning', enabledWhen: canFinalizePlanning, phasePrimary: phasePrimary('donePlanning'), kind: 'safe', group: 'lifecycle', placement: 'menu' },
   { key: 'startAgent', label: 'Start work', description: 'Start an AI agent that implements this issue from its plan.', panVerb: 'start', endpoint: '/api/agents', enabledWhen: canStartAgent, phasePrimary: phasePrimary('startAgent'), kind: 'dialog', group: 'lifecycle', placement: 'menu' },

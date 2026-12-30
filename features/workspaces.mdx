@@ -165,7 +165,7 @@ keeps running until the workspace is torn down, unless the project lists
 
 ### Dashboard Integration
 
-The planning dialog includes a "Start Docker containers" checkbox:
+The plan window has a "Start Docker containers" checkbox under **More options**:
 - **Default:** Off (planning agents don't need Docker)
 - **Preference saved:** Your choice is remembered in browser localStorage
 
@@ -214,7 +214,7 @@ pan workspace destroy MIN-123
 3. Deletes the local feature branch
 4. Removes the workspace's record; `--purge-memory` also deletes its memory
 
-After an issue's pull request merges, close it out with `pan close <id>` or the **Close Out** button; [Cleaning up after close-out](#cleaning-up-after-close-out) explains what that removes.
+After an issue's pull request merges, close it out with `pan close <id>` or the **Close Out** button. When you select several issues on the Board, **Close Out** first asks: the question lists the issues, and one with a running agent is marked and skipped. [Cleaning up after close-out](#cleaning-up-after-close-out) explains what that removes.
 
 ## Finding a workspace
 

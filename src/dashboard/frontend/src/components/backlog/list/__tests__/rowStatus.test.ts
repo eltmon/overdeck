@@ -49,7 +49,7 @@ describe('backlogRowStatus: one case per Status rules row', () => {
     });
   });
 
-  it('rule 6: not planned → Needs a plan with Plan…', () => {
+  it('rule 6: not planned → Needs a plan with Plan and start…', () => {
     expect(backlogRowStatus(input({ planned: false }))).toEqual({
       group: 'needsPlan', status: { tone: 'wait', headline: 'Needs a plan', rest: ': nobody has planned it yet', action: 'plan' },
     });

@@ -12,6 +12,9 @@ import { getPipelineIssuePhase, isClosedIssue, shipRowStatus } from './pipeline-
 /** PAN-8011: a plan is written and nobody started the work. Every surface takes the words from here. */
 export const PLANNED_NOT_STARTED = 'Planned, not started';
 
+/** PAN-8025: the button of an issue without a plan, wherever it can be started or planned. It opens the plan window. */
+export const PLAN_AND_START = 'Plan and start…';
+
 export interface IssueStateWords {
   text: string;
   /** The hover text, where there is more to say. */

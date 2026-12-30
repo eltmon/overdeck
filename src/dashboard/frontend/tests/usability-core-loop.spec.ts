@@ -27,6 +27,7 @@ const BASE = process.env.OVERDECK_DASHBOARD_URL ?? 'http://localhost:3011';
 const PRIMARY_ACTION_LABELS = [
   'Merge to main',
   'Start work',
+  'Plan and start…',
   'Get it unstuck',
   'Tell the agent to fix them',
   'See what changed',

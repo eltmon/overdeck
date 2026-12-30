@@ -71,7 +71,7 @@ describe('Just filed (C-SIMPLE)', () => {
     }));
   });
 
-  it('shows just-filed issues with Start planning, and hides old ones', () => {
+  it('shows just-filed issues with Plan and start…, and hides old ones', () => {
     seed([
       makeIssue({ identifier: 'PAN-9', title: 'Filed ten minutes ago', createdAt: new Date(Date.now() - 10 * 60_000).toISOString() }),
       makeIssue({ identifier: 'PAN-10', title: 'Filed last week', createdAt: new Date(Date.now() - 7 * 24 * 3600 * 1000).toISOString() }),
@@ -80,6 +80,6 @@ describe('Just filed (C-SIMPLE)', () => {
     expect(screen.getByText('Just filed')).toBeInTheDocument();
     expect(screen.getByText('Filed ten minutes ago')).toBeInTheDocument();
     expect(screen.queryByText('Filed last week')).toBeNull();
-    expect(screen.getByRole('button', { name: 'Start planning' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Plan and start…' })).toBeInTheDocument();
   });
 });

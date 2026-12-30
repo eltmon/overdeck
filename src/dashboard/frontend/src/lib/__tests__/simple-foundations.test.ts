@@ -158,7 +158,8 @@ describe('userFacingState (C-SIMPLE)', () => {
       expect(d.primaryAction === null || typeof d.primaryAction === 'string').toBe(true);
     }
     expect(userFacingDisplay({ pipelineState: 'ready_to_merge' }).primaryAction).toBe('Merge to main');
-    expect(userFacingDisplay({ pipelineState: 'generic' }).primaryAction).toBe('Start work');
+    expect(userFacingDisplay({ pipelineState: 'generic' }).primaryAction).toBe('Plan and start…');
+    expect(userFacingDisplay({ pipelineState: 'generic', planned: true }).primaryAction).toBe('Start work');
   });
 });
 

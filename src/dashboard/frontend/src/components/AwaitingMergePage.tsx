@@ -5,13 +5,14 @@
  * appears here when its derived state is `ready` — approved, checks green,
  * `mergeable` true — and offers two actions per row:
  *   1. Open the workspace's frontendUrl in a new tab so the user can UAT.
- *   2. POST to /api/issues/:id/merge once UAT passes.
+ *   2. Merge it once UAT passes, through the one merge question (`lib/issueMerge.ts`).
  */
 import { useMemo, useState } from 'react';
 import { useQueries, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { GitMerge, ExternalLink, Loader2, CheckCircle, ShieldAlert, XCircle, GitPullRequest, ChevronDown, ChevronUp, ThumbsUp, TriangleAlert, Circle, RotateCw } from 'lucide-react';
 import { toast } from 'sonner';
 import { capture, captureException } from '../lib/telemetry';
+import { useMergeIssue } from '../lib/issueMerge';
 import { useBusyText } from '../lib/useBusyText';
 import { useDashboardStore, selectAwaitingMerge, selectBlockedFromMerge, selectOpenMergeRequests, selectIssues } from '../lib/store';
 import { useConfirm } from './DialogProvider';
@@ -19,7 +20,7 @@ import { AutoMergeToggle } from './AutoMergeToggle';
 import { MergePolicySection } from './merge-train/MergePolicySection';
 import { MergeTrainSection } from './merge-train/MergeTrainSection';
 import { UatStackStatus } from './CommandDeck/UatStackStatus';
-import { fetchUatContext, fetchWorkspace, forgeApprove, forgeMerge, mergeIssue, rebuildStack, type UatContext, type WorkspaceInfo } from './awaitingMergeApi';
+import { fetchUatContext, fetchWorkspace, forgeApprove, forgeMerge, rebuildStack, type UatContext, type WorkspaceInfo } from './awaitingMergeApi';
 import type { WorkspaceContainerStatus, WorkspacePendingOperation } from './CommandDeck/ZoneCOverviewTabs/queries';
 import type { DerivedIssueState, Issue } from '../types';
 
@@ -217,16 +218,7 @@ export function AwaitingMergeRow({
   onMerged,
 }: RowProps) {
   const queryClient = useQueryClient();
-  const mergeMutation = useMutation({
-    mutationFn: () => mergeIssue(issueId),
-    onSuccess: () => {
-      capture('issue_merged', { merge_kind: 'pipeline' }); toast.success(`Merge started for ${identifier}`);
-      onMerged();
-    },
-    onError: (err: Error) => {
-      captureException(err, { action: 'merge' }); toast.error(`Merge failed for ${identifier}`, { description: err.message });
-    },
-  });
+  const { merge, pending: isMerging } = useMergeIssue(issueId);
 
   const rebuildMutation = useMutation({
     mutationFn: () => rebuildStack(issueId),
@@ -239,7 +231,6 @@ export function AwaitingMergeRow({
     },
   });
 
-  const isMerging = mergeMutation.isPending;
   const mergeLabel = useBusyText(isMerging, isMerging ? 'Merging…' : 'Merge');
   const rebuildFailed = pendingOperation?.type === 'rebuild-stack' && pendingOperation.status === 'failed';
   const stackPending = rebuildMutation.isPending || (pendingOperation?.status === 'running' && ['containerize', 'start', 'rebuild-stack', 'start-stack', 'stop-stack', 'restart-stack', 'reap-workspace'].includes(pendingOperation.type));
@@ -338,7 +329,7 @@ export function AwaitingMergeRow({
           )}
           <AutoMergeToggle issueId={issueId} compact />
           <button
-            onClick={() => mergeMutation.mutate()}
+            onClick={() => void merge().then((outcome) => { if (outcome === 'started') onMerged(); })}
             disabled={isMerging}
             className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md text-sm bg-primary text-primary-foreground hover:opacity-90 transition-opacity disabled:opacity-50 disabled:cursor-not-allowed"
             data-testid={`merge-btn-${identifier}`}

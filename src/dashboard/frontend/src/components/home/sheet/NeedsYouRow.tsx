@@ -134,7 +134,7 @@ export function NeedsYouRow({
     if (startProblem) tone = 'stuck';
     answer = <StartProblemLine problem={startProblem} />;
     primary = (
-      <RowButton disabled={starting} onClick={() => start(derivation)}>
+      <RowButton disabled={starting} onClick={start}>
         {starting ? S.starting : startProblem ? S.startAgain : derivation.display.primaryAction ?? 'Start work'}
       </RowButton>
     );

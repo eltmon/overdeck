@@ -17,6 +17,9 @@ import { addWarningText } from '../orders/orderBookApi';
 import { refreshDashboardState } from '../../lib/refresh-dashboard-state';
 import { dashboardMutationJsonHeaders } from '../../lib/wsTransport';
 import { recoveryFromBody, useResumeRecovery } from '../../lib/resumeRecovery';
+import { requestIssueMerge, useMergePending } from '../../lib/issueMerge';
+import { requestIssueStart, useStartPending } from '../../lib/issueStart';
+import { openIssuePlanDialog } from '../../lib/planDialogStore';
 import { toastResumeOutcome } from '../../lib/resumeOutcome';
 import { pauseOutcomeNotice, toastPauseOutcome, unpauseOutcomeNotice } from '../../lib/pauseOutcome';
 import { isWriteBlockedPhase, OFFLINE_ACTION_REASON, useConnectionPhase } from '../../lib/connectionState';
@@ -119,8 +122,6 @@ const REVIEW_MODE_SUBMENU_OPTIONS = [
 
 function bodyForAction(action: IssueActionEntry, issueId: string, issue: Issue | undefined) {
   switch (action.key) {
-    case 'startAgent':
-      return { issueId, projectId: issue?.project?.id };
     case 'createWorkspace':
       return { issueId, projectId: issue?.project?.id };
     case 'resetIssue':
@@ -190,7 +191,6 @@ function disabledReasonForAction(action: IssueActionEntry) {
 }
 
 const dialogActionKeys = new Set<IssueActionKey>([
-  'plan',
   'tell',
   'open',
   // PAN-4198: Restart agent… asks keep-memory vs fresh-session in its dialog.
@@ -451,7 +451,13 @@ export function useIssueActions(issueId: string): UseIssueActionsResult {
     }
   }, [alert, issueId, queryClient]);
 
-  const isActionPending = useCallback((key: IssueActionKey) => pendingKey === key && (postActionMutation.isPending || addToOrderBookMutation.isPending), [addToOrderBookMutation.isPending, pendingKey, postActionMutation.isPending]);
+  // PAN-8025: a start or a merge belongs to the issue, whichever button sent it.
+  const startPending = useStartPending(issueId);
+  const mergePending = useMergePending(issueId);
+  const isActionPending = useCallback((key: IssueActionKey) => (key === 'startAgent' || key === 'plan'
+    ? startPending
+    : key === 'merge' ? mergePending
+    : pendingKey === key && (postActionMutation.isPending || addToOrderBookMutation.isPending)), [addToOrderBookMutation.isPending, mergePending, pendingKey, postActionMutation.isPending, startPending]);
 
   const runAction = useCallback(async (action: IssueActionEntry) => {
     if (!action.enabledWhen(state)) return;
@@ -459,6 +465,18 @@ export function useIssueActions(issueId: string): UseIssueActionsResult {
     if (action.key === 'viewPr') {
       const url = state.prUrl ?? state.workspace?.mrUrl;
       if (url) window.open(url, '_blank', 'noopener,noreferrer');
+      return;
+    }
+    if (action.key === 'startAgent') {
+      await requestIssueStart({ queryClient, confirm }, issueId);
+      return;
+    }
+    if (action.key === 'plan') {
+      openIssuePlanDialog(issueId);
+      return;
+    }
+    if (action.key === 'merge') {
+      await requestIssueMerge({ queryClient, confirm }, issueId);
       return;
     }
     if (action.key === 'openEpicPage') {
@@ -490,18 +508,6 @@ export function useIssueActions(issueId: string): UseIssueActionsResult {
       if (!confirmed) return;
     }
 
-    // Merge is safe-kind but irreversible-ish: keep the old MergeButton's
-    // confirm step (C-ACTIONS — same guard, one registry path).
-    if (action.key === 'merge') {
-      const confirmed = await confirm({
-        title: 'Merge to main',
-        message: `Merge ${issueId} into main?\n\nThe branch is approved and checks are green. This cannot be un-merged automatically.`,
-        confirmLabel: 'Merge to main',
-        variant: 'default',
-      });
-      if (!confirmed) return;
-    }
-
     if (dialogActionKeys.has(action.key) || (!action.endpoint && action.kind === 'dialog') || action.key === 'open') {
       setActiveDialog({ key: action.key, action });
       return;
@@ -509,7 +515,7 @@ export function useIssueActions(issueId: string): UseIssueActionsResult {
 
     if (!action.endpoint) return;
     submitDialogAction(action);
-  }, [confirm, issueId, openIssue, state, submitDialogAction]);
+  }, [confirm, issueId, openIssue, queryClient, state, submitDialogAction]);
 
   const writeBlocked = isWriteBlockedPhase(useConnectionPhase());
   const all = useMemo<IssueActionView[]>(() => ISSUE_ACTIONS.map((action) => {

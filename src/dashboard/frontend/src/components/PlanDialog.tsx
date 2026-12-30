@@ -1,21 +1,20 @@
-import { useState, useEffect, useRef, useCallback } from 'react';
+import { useState, useEffect, useRef } from 'react';
 import { createPortal } from 'react-dom';
 import { toast } from 'sonner';
-import { DEFAULT_EFFORT, KNOWN_HARNESSES, type EffortLevel } from '@overdeck/contracts';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { X, Loader2, CheckCircle2, AlertCircle, Sparkles, Play, Terminal, Square, List, RefreshCw } from 'lucide-react';
+import { X, Loader2, CheckCircle2, AlertCircle, Sparkles, Terminal, Square, List, RefreshCw } from 'lucide-react';
 import { Rnd } from 'react-rnd';
 import modal from './shared/Modal.module.css';
 import form from './shared/ModalForm.module.css';
+import { runIssueStart, type PlanningEvent } from '../lib/issueStart';
 import { useDashboardStore } from '../lib/store';
 import { Issue } from '../types';
 import { XTerminal } from './XTerminal';
 import { TasksPanel } from './TasksPanel';
 import { useConfirm } from './DialogProvider';
 import { PlanSetupScreen, type SetupProgressEvent } from './PlanSetupScreen';
-import { PlanOptionCheckbox } from './PlanOptionCheckbox';
-import { PlanEffortPicker } from './PlanEffortPicker';
-import { canUsePickerHarness, ModelHarnessPicker, type Harness, type HarnessPolicyDecisions, type ModelGroup } from './shared/ModelPicker';
+import { PlanStartScreen, type PlanRequest } from './PlanStartScreen';
+import { usePlanningModels } from './usePlanningModels';
 
 interface PlanDialogProps {
   issue: Issue;
@@ -23,26 +22,6 @@ interface PlanDialogProps {
   onClose: () => void;
   onComplete: () => void;
   onTerminalReleased?: () => void;
-}
-
-interface StartPlanningResult {
-  success: boolean;
-  issue: {
-    id: string;
-    identifier: string;
-    title: string;
-    newState: string;
-  };
-  workspace: {
-    created: boolean;
-    path: string;
-    error?: string;
-  };
-  planningAgent: {
-    started: boolean;
-    sessionName?: string;
-    error?: string;
-  };
 }
 
 interface PlanningStatus {
@@ -59,269 +38,77 @@ interface PlanningStatus {
 
 type Step = 'checking' | 'ready' | 'starting' | 'setting-up' | 'planning' | 'error';
 
-type SettingsResponse = {
-  workhorses?: Record<string, string>;
-  roles?: {
-    plan?: {
-      model?: string;
-      // PAN-1055: per-role harness override surfaced through Settings → Model Routing → Role Models.
-      harness?: 'claude-code' | 'pi' | 'ohmypi' | 'codex' | 'acp' | 'kimi-code' | 'opencode' | 'muse' | 'prime-agent' | 'grok' | 'antigravity';
-    };
-  };
-};
+/** Why the window shows its error screen, and what to do. */
+interface PlanError { text: string; todo?: string }
 
-function resolveSettingsModelRef(
-  modelRef: string | undefined,
-  workhorses: Record<string, string> | undefined,
-): string | undefined {
-  if (!modelRef) return undefined;
-  if (!modelRef.startsWith('workhorse:')) return modelRef;
-  const slot = modelRef.slice('workhorse:'.length);
-  return workhorses?.[slot] ?? modelRef;
-}
-
-// Default for startDocker - can be overridden by localStorage
-const getDefaultStartDocker = (): boolean => {
-  const stored = localStorage.getItem('overdeck.planning.startDocker');
-  return stored !== null ? stored === 'true' : false; // Default to false — planning agents don't need Docker
-};
-
-// Default for workspace location - can be overridden by localStorage
-const getDefaultWorkspaceLocation = (): 'local' | 'remote' => {
-  const stored = localStorage.getItem('overdeck.planning.workspaceLocation');
-  return stored === 'remote' ? 'remote' : 'local'; // Default to local
-};
+const PLANNING_STATUSES = ['In Planning', 'Planning', 'Planned', 'Discovery'];
 
 export function PlanDialog({ issue, isOpen, onClose, onComplete, onTerminalReleased }: PlanDialogProps) {
   const [step, setStep] = useState<Step>('checking');
-  const [result, setResult] = useState<StartPlanningResult | null>(null);
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useState<PlanError | null>(null);
   const [minimized, setMinimized] = useState(false);
   const [position, setPosition] = useState({ x: -1, y: -1 }); // -1 means centered
   const [size, setSize] = useState({ width: 900, height: 720 });
-  const [startDocker, setStartDocker] = useState(getDefaultStartDocker);
-  const [workspaceLocation, setWorkspaceLocation] = useState<'local' | 'remote'>(getDefaultWorkspaceLocation);
-  const [shadowMode, setShadowMode] = useState(false);
-  const [modelOverride, setModelOverride] = useState<string>(''); // '' = use settings default
-  // The picked model row, or null before a pick; its harness (if any) is sent with it (PAN-7431).
-  const [pickedRow, setPickedRow] = useState<{ harness?: Harness } | null>(null);
-  const [effort, setEffort] = useState<EffortLevel>(DEFAULT_EFFORT);
-  const [watchPlanning, setWatchPlanning] = useState(true);
-  // Ref so async SSE callbacks always read the live checkbox value, not a stale closure copy
-  const watchPlanningRef = useRef(true);
   const [showTasksPanel, setShowTasksPanel] = useState(false);
   const [setupSteps, setSetupSteps] = useState<SetupProgressEvent[]>([]);
-  const [setupSessionName, setSetupSessionName] = useState<string | null>(null);
-  // PAN-4198 (D8): what "start without planning" actually meant. The old
-  // startSkipPlanning entry auto-clicked Auto-plan and never sent the server's
-  // autoStart field, so nothing started; this checkbox sends it.
-  const [startAfterPlanning, setStartAfterPlanning] = useState(false);
+  const [sessionName, setSessionName] = useState<string | null>(null);
+  // What the operator chose: Retry sends the same request again.
+  const [request, setRequest] = useState<PlanRequest | null>(null);
 
-  // Track if we've actually connected to a planning session in THIS dialog instance.
-  const hasConnectedToSession = useRef(false);
   const queryClient = useQueryClient();
   const confirm = useConfirm();
 
-  // Fetch settings to know the default plan role model.
-  const settingsQuery = useQuery({
-    queryKey: ['settings'],
-    queryFn: async () => {
-      const res = await fetch('/api/settings');
-      if (!res.ok) throw new Error('Failed to load settings');
-      return res.json() as Promise<SettingsResponse>;
-    },
-    staleTime: 60000,
-  });
-  const defaultPlanningModel = resolveSettingsModelRef(
-    settingsQuery.data?.roles?.plan?.model,
-    settingsQuery.data?.workhorses,
-  );
-  // PAN-1055: without a pick, honor the harness configured for the plan role
-  // under Settings → Model Routing → Role Models. With neither, the request names no harness and the
-  // server applies the provider default (PAN-7431).
-  const rolePlanningHarness = settingsQuery.data?.roles?.plan?.harness;
-  const planningHarness = pickedRow
-    ? pickedRow.harness
-    : rolePlanningHarness && KNOWN_HARNESSES.has(rolePlanningHarness) ? rolePlanningHarness : undefined;
+  // Asked for when the window opens, so that the start screen knows the default model when it shows.
+  const models = usePlanningModels();
 
-  // Fetch available models from all configured providers
-  const availableModelsQuery = useQuery({
-    queryKey: ['available-models'],
-    queryFn: async () => {
-      const res = await fetch('/api/settings/available-models');
-      if (!res.ok) throw new Error('Failed to load available models');
-      return res.json() as Promise<Record<string, Array<{ id: string; name: string; costPer1MTokens: number; harness?: Harness }>>>;
-    },
-    staleTime: 60000,
-  });
-
-  const PROVIDER_LABELS: Record<string, string> = {
-    anthropic: 'Anthropic',
-    openai: 'OpenAI',
-    google: 'Google',
-    minimax: 'MiniMax',
-    zai: 'Z.AI',
-    kimi: 'Kimi',
-    nous: 'Nous Portal',
-    dashscope: 'Alibaba DashScope',
-  meta: 'Meta (Muse)',
-    openrouter: 'OpenRouter',
+  // `runIssueStart` says in a toast how the start went; this shows its steps. "Start again" in that toast comes through
+  // here as well, so every event sets the whole screen.
+  const onPlanningEvent = (event: PlanningEvent) => {
+    switch (event.type) {
+      case 'started':
+        setSetupSteps([]);
+        setError(null);
+        setSessionName(event.sessionName ?? null);
+        setStep('setting-up');
+        return;
+      case 'progress': {
+        const { type: _type, ...progress } = event;
+        setSetupSteps((prev) => {
+          // Match by step number AND label (workspace sub-steps share step 1 but have different labels)
+          const same = (s: SetupProgressEvent) => s.step === progress.step && s.label === progress.label;
+          return prev.some(same) ? prev.map((s) => (same(s) ? progress : s)) : [...prev, progress];
+        });
+        return;
+      }
+      case 'complete':
+        if (event.sessionName) setSessionName(event.sessionName);
+        void queryClient.invalidateQueries({ queryKey: ['planningStatus', issue.identifier] });
+        // Brief delay to let the user see the completed state
+        setTimeout(() => setStep('planning'), 600);
+        return;
+      case 'error':
+        setError(event.problem);
+        setStep('error');
+    }
   };
 
-
-  const planningModelGroups: ModelGroup[] = availableModelsQuery.data
-    ? Object.entries(availableModelsQuery.data)
-      .filter(([, models]) => models.length > 0)
-      .map(([provider, models]) => ({
-        provider,
-        label: PROVIDER_LABELS[provider] || provider,
-        models: models.map((model) => ({
-          id: model.id,
-          label: model.name,
-          provider,
-          costPer1MTokens: model.costPer1MTokens,
-          ...(model.harness ? { harness: model.harness } : {}),
-        })),
-      }))
-    : [];
-  const planningPolicyQuery = useQuery({
-    queryKey: ['harness-policy', planningModelGroups.map((group) => group.models.map((model) => model.id).join('|')).join('|')],
-    queryFn: async () => {
-      const modelIds = planningModelGroups.flatMap((group) => group.models.map((model) => model.id));
-      if (modelIds.length === 0) return {} as HarnessPolicyDecisions;
-      const res = await fetch(`/api/settings/harness-policy?models=${encodeURIComponent(modelIds.join(','))}`);
-      if (!res.ok) throw new Error('Failed to load harness policy');
-      const data = await res.json() as { decisions?: HarnessPolicyDecisions };
-      return data.decisions ?? {};
-    },
-    enabled: planningModelGroups.length > 0,
-    staleTime: 60000,
-  });
-
-  const effectivePlanningModel = modelOverride || defaultPlanningModel || '';
-  const planningHarnessDecision = planningHarness
-    ? canUsePickerHarness(planningHarness, effectivePlanningModel, planningPolicyQuery.data)
-    : { allowed: true };
-
-  // Start planning via SSE stream — replaces the old fire-and-forget mutation.
-  // Uses fetch with streaming body parsing since EventSource only supports GET.
-  const startPlanningViaSSE = useCallback(async (auto = false) => {
-    setStep('setting-up');
+  const startPlanning = (next: PlanRequest) => {
+    setRequest(next);
     setSetupSteps([]);
-    setSetupSessionName(null);
+    setSessionName(null);
     setError(null);
+    setStep('setting-up');
+    void runIssueStart({ queryClient, confirm }, issue.identifier, next, onPlanningEvent);
+  };
 
-    try {
-      const res = await fetch(`/api/issues/${issue.identifier}/start-planning`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ startDocker, workspaceLocation, shadowMode, model: modelOverride || undefined, harness: planningHarness, effort, auto, autoStart: startAfterPlanning }),
-      });
-
-      if (!res.ok) {
-        // Non-SSE error response (e.g. 409 conflict, 500 server error, 502 Bad Gateway)
-        let errorMsg = 'Failed to start planning';
-        try {
-          const data = await res.json();
-          errorMsg = data.error || errorMsg;
-        } catch {
-          const text = await res.text().catch(() => '');
-          errorMsg = text || `Server error (${res.status})`;
-        }
-        setError(errorMsg);
-        setStep('error');
-        return;
-      }
-
-      // Parse SSE stream from response body
-      const reader = res.body?.getReader();
-      if (!reader) {
-        setError('No response stream');
-        setStep('error');
-        return;
-      }
-
-      const decoder = new TextDecoder();
-      let buffer = '';
-
-      while (true) {
-        const { done, value } = await reader.read();
-        if (done) break;
-
-        buffer += decoder.decode(value, { stream: true });
-
-        // Parse complete SSE events from buffer
-        const lines = buffer.split('\n');
-        buffer = lines.pop() || ''; // Keep incomplete line in buffer
-
-        for (const line of lines) {
-          if (!line.startsWith('data: ')) continue;
-          try {
-            const event = JSON.parse(line.slice(6));
-
-            if (event.type === 'started') {
-              // Initial metadata — build a result object for compatibility
-              setResult({
-                success: true,
-                issue: event.issue,
-                workspace: { created: true, path: event.workspace.path },
-                planningAgent: { started: true, sessionName: event.sessionName },
-              });
-            } else if (event.type === 'progress') {
-              setSetupSteps(prev => {
-                const updated = [...prev];
-                const progressEvent: SetupProgressEvent = {
-                  step: event.step,
-                  total: event.total,
-                  label: event.label,
-                  detail: event.detail,
-                  status: event.status,
-                };
-                // Match by step number AND label (workspace sub-steps share step 1 but have different labels)
-                const existing = updated.findIndex(s => s.step === event.step && s.label === event.label);
-                if (existing >= 0) {
-                  updated[existing] = progressEvent;
-                } else {
-                  updated.push(progressEvent);
-                }
-                return updated;
-              });
-
-              // If a step errored, show error state
-              if (event.status === 'error') {
-                setError(event.detail);
-                setStep('error');
-              }
-            } else if (event.type === 'complete') {
-              setSetupSessionName(event.sessionName);
-              if (watchPlanningRef.current) {
-                hasConnectedToSession.current = true;
-                queryClient.invalidateQueries({ queryKey: ['planningStatus', issue.identifier] });
-                // Brief delay to let the user see the completed state
-                setTimeout(() => setStep('planning'), 600);
-              } else {
-                // Close dialog — planning continues in background
-                onClose();
-              }
-            } else if (event.type === 'error') {
-              setError(event.error || 'Planning setup failed');
-              setStep('error');
-            }
-          } catch {
-            // Ignore malformed SSE lines
-          }
-        }
-      }
-    } catch (err: any) {
-      setError(err.message || 'Connection failed');
-      setStep('error');
+  const choose = (next: PlanRequest, stay: boolean) => {
+    if (stay) {
+      startPlanning(next);
+      return;
     }
-  }, [issue.identifier, startDocker, workspaceLocation, shadowMode, modelOverride, planningHarness, effort, startAfterPlanning, queryClient, onClose]);
-
-  // Legacy mutation wrapper — keeps the same handleStartPlanning interface
-  const startPlanningMutation = {
-    isPending: step === 'setting-up',
-    mutate: startPlanningViaSSE,
+    // The toast goes on without the window.
+    onClose();
+    void runIssueStart({ queryClient, confirm }, issue.identifier, next);
   };
 
   // Poll for planning status (active session) or fetch once (viewing completed)
@@ -409,7 +196,7 @@ export function PlanDialog({ issue, isOpen, onClose, onComplete, onTerminalRelea
     },
     onError: (err: Error) => {
       console.error('Stop planning failed:', err);
-      setError(err.message);
+      setError({ text: err.message });
       setStep('error');
     },
   });
@@ -433,7 +220,7 @@ export function PlanDialog({ issue, isOpen, onClose, onComplete, onTerminalRelea
       onClose();
     },
     onError: (err: Error) => {
-      setError(err.message);
+      setError({ text: err.message });
     },
   });
 
@@ -445,33 +232,16 @@ export function PlanDialog({ issue, isOpen, onClose, onComplete, onTerminalRelea
     const issueChanged = prevIssueRef.current !== null && prevIssueRef.current !== issue.identifier;
     prevIssueRef.current = issue.identifier;
 
-    if (!isOpen) {
+    if (!isOpen || issueChanged) {
       setStep('checking'); // Start with checking on reopen
-      setResult(null);
       setError(null);
       setMinimized(false);
       setSetupSteps([]);
-      setSetupSessionName(null);
-      setWatchPlanning(true);
-      watchPlanningRef.current = true;
-      hasConnectedToSession.current = false;
-    } else if (issueChanged) {
-      // Switching to a different issue - reset state and unminimize
-      setStep('checking');
-      setResult(null);
-      setError(null);
-      setMinimized(false);
-      setSetupSteps([]);
-      setSetupSessionName(null);
-      setWatchPlanning(true);
-      watchPlanningRef.current = true;
-      hasConnectedToSession.current = false;
-      queryClient.invalidateQueries({ queryKey: ['planningStatus', issue.identifier] });
-    } else {
-      // Dialog is opening - invalidate stale cache before checking session status
-      queryClient.invalidateQueries({ queryKey: ['planningStatus', issue.identifier] });
-      hasConnectedToSession.current = false;
+      setSessionName(null);
+      setRequest(null);
     }
+    // Dialog is opening - invalidate stale cache before checking session status
+    if (isOpen) queryClient.invalidateQueries({ queryKey: ['planningStatus', issue.identifier] });
   }, [isOpen, issue.identifier, queryClient]);
 
   // Check if planning session already exists when dialog opens
@@ -483,10 +253,8 @@ export function PlanDialog({ issue, isOpen, onClose, onComplete, onTerminalRelea
         .then((data: PlanningStatus & { planningCompleted?: boolean }) => {
           if (data.active) {
             // Session is running - connect to it directly (skip ready step)
-            if (!watchPlanningRef.current) { onClose(); return; }
-            // Seed setupSessionName so XTerminal mounts immediately without waiting for statusQuery
-            if (data.sessionName) setSetupSessionName(data.sessionName);
-            hasConnectedToSession.current = true;
+            // Seed the session name so XTerminal mounts immediately without waiting for statusQuery
+            if (data.sessionName) setSessionName(data.sessionName);
             setStep('planning');
           } else {
             // No active session - show the planning dialog so the user can resume or start.
@@ -504,10 +272,6 @@ export function PlanDialog({ issue, isOpen, onClose, onComplete, onTerminalRelea
   // Previous attempts to auto-detect session ending via polling caused persistent
   // premature transitions due to stale cache, Docker network disruption
   // (PAN-207), and PTY disconnect race conditions.
-
-  const handleStartPlanning = (auto = false) => {
-    startPlanningViaSSE(auto);
-  };
 
   const handleStopPlanning = () => {
     // Transition away from 'planning' step IMMEDIATELY to unmount XTerminal
@@ -539,12 +303,27 @@ export function PlanDialog({ issue, isOpen, onClose, onComplete, onTerminalRelea
       .then((r) => r.ok ? r.json() : null)
       .then((data) => {
         if (data?.status === 'failed' || data?.error) {
-          setError(data.error || 'Planning failed');
+          setError({ text: data.error || 'Planning failed' });
           setStep('error');
         }
       })
       .catch(() => {});
   }, [isOpen, step, issue.identifier, storeSequence]);
+
+  // Escape does what a click does: it leaves the question like the X, and puts a planner that runs aside like the scrim.
+  // On `document`, because the drawer behind this window listens on `window` and leaves a handled key alone.
+  const asks = step === 'checking' || step === 'ready' || step === 'error';
+  useEffect(() => {
+    if (!isOpen || minimized) return;
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key !== 'Escape' || event.defaultPrevented || event.isComposing) return;
+      event.preventDefault();
+      if (asks) onClose();
+      else setMinimized(true);
+    };
+    document.addEventListener('keydown', onKeyDown);
+    return () => document.removeEventListener('keydown', onKeyDown);
+  }, [isOpen, minimized, asks, onClose]);
 
   const [viewport, setViewport] = useState(() => ({ width: window.innerWidth, height: window.innerHeight }));
   useEffect(() => {
@@ -571,7 +350,7 @@ export function PlanDialog({ issue, isOpen, onClose, onComplete, onTerminalRelea
         className="fixed bottom-4 right-4 z-[100] bg-card rounded-lg shadow-2xl border border-border px-4 py-2 flex items-center gap-3 cursor-pointer hover:bg-popover transition-colors"
         onClick={() => setMinimized(false)}
       >
-        <div className="flex h-6 w-6 items-center justify-center rounded border border-signal-review/32 bg-signal-review/8">
+        <div className="flex h-6 w-6 items-center justify-center rounded border badge-border-signal-review badge-bg-signal-review">
           <Sparkles className="h-3 w-3 text-signal-review-foreground" />
         </div>
         <span className="text-sm text-foreground font-medium">Plan: {issue.identifier}</span>
@@ -689,207 +468,14 @@ export function PlanDialog({ issue, isOpen, onClose, onComplete, onTerminalRelea
 
               {/* Ready step - start planning */}
               {step === 'ready' && (
-                <div className="flex-1 flex flex-col items-center p-8 pt-6 overflow-y-auto">
-                  <div className="mb-6 flex h-20 w-20 items-center justify-center rounded-2xl border border-signal-review/32 bg-signal-review/8">
-                    <Terminal className="w-10 h-10 text-signal-review" />
-                  </div>
-                  {/* Check if already in planning state */}
-                  {(['In Planning', 'Planning', 'Planned', 'Discovery'].includes(issue.status) || issue.labels?.some(l => l.toLowerCase() === 'planning')) ? (
-                    <>
-                      <h3 className="text-xl font-semibold text-foreground mb-2">Resume Planning Session</h3>
-                      <p className="text-muted-foreground text-center max-w-md mb-6">
-                        This issue is in <span className="text-signal-review font-medium">"In Planning"</span> state.
-                        You can resume planning or abort to return to Todo.
-                      </p>
-
-                      <div className="bg-popover/50 rounded-lg p-4 mb-6 max-w-md w-full">
-                        <h4 className="text-sm font-medium text-foreground mb-2">Options:</h4>
-                        <ul className="space-y-2 text-sm text-muted-foreground">
-                          <li className="flex items-center gap-2">
-                            <Play className="w-4 h-4 text-signal-review" />
-                            <span><strong className="text-signal-review">Resume</strong> - Start a new planning agent session</span>
-                          </li>
-                          <li className="flex items-center gap-2">
-                            <X className="w-4 h-4 text-warning-foreground" />
-                            <span><strong className="text-warning-foreground">Abort</strong> - Return issue to Todo (keeps workspace)</span>
-                          </li>
-                        </ul>
-                      </div>
-
-                      <div className="w-full max-w-md mb-6">
-                        <label className="flex items-center gap-3 cursor-pointer">
-                          <input
-                            type="checkbox"
-                            checked={watchPlanning}
-                            onChange={(e) => { setWatchPlanning(e.target.checked); watchPlanningRef.current = e.target.checked; }}
-                            className="w-4 h-4 rounded border-border bg-popover text-signal-review focus:ring-signal-review focus:ring-offset-background"
-                          />
-                          <span className="text-sm text-foreground">
-                            Stay and watch planning
-                            <span className="text-muted-foreground ml-1">(keep dialog open; you&apos;ll see INPUT when agent needs you)</span>
-                          </span>
-                        </label>
-                      </div>
-
-                      <div className="flex flex-wrap justify-center gap-3">
-                        <button
-                          onClick={handleAbortPlanning}
-                          disabled={abortPlanningMutation.isPending}
-                          className="flex items-center gap-2 px-5 py-3 badge-bg-warning hover:bg-warning/20 text-state-needs-you rounded-lg transition-colors font-medium disabled:opacity-50"
-                        >
-                          <X className="w-5 h-5" />
-                          {abortPlanningMutation.isPending ? 'Aborting...' : 'Abort Planning'}
-                        </button>
-                        <button
-                          onClick={() => handleStartPlanning()}
-                          className="flex items-center gap-2 px-6 py-3 border badge-border-signal-review badge-bg-signal-review hover:border-signal-review text-signal-review-foreground rounded-lg transition-colors font-medium"
-                        >
-                          <Play className="w-5 h-5" />
-                          Resume Planning
-                        </button>
-                      </div>
-                    </>
-                  ) : (
-                    <>
-                      <h3 className="text-xl font-semibold text-foreground mb-2">Start Planning Session</h3>
-                      <p className="text-muted-foreground text-center max-w-md mb-6">
-                        This will move the issue to <span className="text-signal-review font-medium">"In Planning"</span>,
-                        create a workspace, and start an AI discovery session to help define the implementation plan.
-                      </p>
-
-                      <div className="bg-popover/50 rounded-lg p-4 mb-6 max-w-md w-full">
-                        <h4 className="text-sm font-medium text-foreground mb-2">What happens:</h4>
-                        <ul className="space-y-2 text-sm text-muted-foreground">
-                          <li className="flex items-center gap-2">
-                            <CheckCircle2 className="w-4 h-4 text-success" />
-                            Issue moves to "In Planning" in {issue.source === 'github' ? 'GitHub' : 'Linear'}
-                          </li>
-                          <li className="flex items-center gap-2">
-                            <CheckCircle2 className="w-4 h-4 text-success" />
-                            Git worktree created for feature branch
-                          </li>
-                          <li className="flex items-center gap-2">
-                            <CheckCircle2 className="w-4 h-4 text-success" />
-                            Planning agent starts discovery conversation
-                          </li>
-                        </ul>
-                      </div>
-
-                      {/* Options section */}
-                      <div className="w-full max-w-md space-y-4 mb-6">
-                        {/* Workspace location */}
-                        <div>
-                          <label className="text-sm font-medium text-foreground mb-2 block">Workspace Location</label>
-                          <div className="flex gap-4">
-                            <label className="flex items-center gap-2 cursor-pointer">
-                              <input
-                                type="radio"
-                                name="workspaceLocation"
-                                value="local"
-                                checked={workspaceLocation === 'local'}
-                                onChange={() => {
-                                  setWorkspaceLocation('local');
-                                  localStorage.setItem('overdeck.planning.workspaceLocation', 'local');
-                                }}
-                                className="w-4 h-4 border-border bg-popover text-signal-review focus:ring-signal-review focus:ring-offset-background"
-                              />
-                              <span className="text-sm text-foreground">Local</span>
-                            </label>
-                            <label className="flex items-center gap-2 cursor-pointer">
-                              <input
-                                type="radio"
-                                name="workspaceLocation"
-                                value="remote"
-                                checked={workspaceLocation === 'remote'}
-                                onChange={() => {
-                                  setWorkspaceLocation('remote');
-                                  localStorage.setItem('overdeck.planning.workspaceLocation', 'remote');
-                                }}
-                                className="w-4 h-4 border-border bg-popover text-signal-review focus:ring-signal-review focus:ring-offset-background"
-                              />
-                              <span className="text-sm text-foreground">Remote (Fly.io)</span>
-                            </label>
-                          </div>
-                        </div>
-
-                        {/* Checkboxes */}
-                        <PlanOptionCheckbox
-                          checked={startAfterPlanning}
-                          onChange={setStartAfterPlanning}
-                          label="Start work as soon as the plan is ready"
-                          hint="(a work agent picks it up the moment planning finalizes)"
-                        />
-
-                        <PlanOptionCheckbox
-                          checked={watchPlanning}
-                          onChange={(next) => { setWatchPlanning(next); watchPlanningRef.current = next; }}
-                          label="Stay and watch planning"
-                          hint="(keep dialog open; you'll see INPUT when agent needs you)"
-                        />
-
-                        <PlanOptionCheckbox
-                          checked={shadowMode}
-                          onChange={setShadowMode}
-                          accent="primary"
-                          label="Shadow Engineering"
-                          hint="(AI observes your workflow, doesn't modify code)"
-                        />
-
-                        <PlanOptionCheckbox
-                          checked={startDocker}
-                          onChange={(next) => {
-                            setStartDocker(next);
-                            localStorage.setItem('overdeck.planning.startDocker', String(next));
-                          }}
-                          label="Start Docker containers"
-                          hint="(dev environment ready for testing)"
-                        />
-
-                        <ModelHarnessPicker
-                          model={effectivePlanningModel}
-                          harness={planningHarness}
-                          onModelChange={(model, row) => {
-                            setModelOverride(model === defaultPlanningModel ? '' : model);
-                            setPickedRow({ harness: row?.harness });
-                          }}
-                          groups={planningModelGroups}
-                          modelLabel="Model"
-                        />
-                        {/* PAN-1048: surface that no per-spawn override is set so
-                            users can tell at a glance which model is being used. */}
-                        {!modelOverride && defaultPlanningModel && (
-                          <p className="text-xs text-muted-foreground mt-1">
-                            Settings default ({defaultPlanningModel})
-                          </p>
-                        )}
-                        {!planningHarnessDecision.allowed && (
-                          <p className="text-xs text-warning mt-1">{planningHarnessDecision.reason}</p>
-                        )}
-
-                        {/* Effort level */}
-                        <PlanEffortPicker effort={effort} onChange={setEffort} />
-                      </div>
-
-                      <div className="flex flex-wrap justify-center gap-3">
-                        <button
-                          onClick={() => handleStartPlanning()}
-                          className="flex items-center gap-2 px-6 py-3 border badge-border-signal-review badge-bg-signal-review hover:border-signal-review text-signal-review-foreground rounded-lg transition-colors font-medium"
-                        >
-                          <Play className="w-5 h-5" />
-                          Plan with me
-                        </button>
-                        <button
-                          onClick={() => handleStartPlanning(true)}
-                          className={`${form.primaryFill} flex items-center gap-2 px-6 py-3 rounded-lg transition-colors font-medium`}
-                          title="Run planning without interactive questions"
-                        >
-                          <Sparkles className="w-5 h-5" />
-                          Plan automatically
-                        </button>
-                      </div>
-                    </>
-                  )}
-                </div>
+                <PlanStartScreen
+                  issueId={issue.identifier}
+                  inPlanning={PLANNING_STATUSES.includes(issue.status) || (issue.labels?.some((l) => l.toLowerCase() === 'planning') ?? false)}
+                  models={models}
+                  aborting={abortPlanningMutation.isPending}
+                  onAbort={() => void handleAbortPlanning()}
+                  onChoose={choose}
+                />
               )}
 
               {/* Starting step — brief transition before SSE connects */}
@@ -907,7 +493,7 @@ export function PlanDialog({ issue, isOpen, onClose, onComplete, onTerminalRelea
                   issueIdentifier={issue.identifier}
                   issueTitle={issue.title}
                   steps={setupSteps}
-                  error={error}
+                  error={error?.text}
                 />
               )}
 
@@ -922,17 +508,9 @@ export function PlanDialog({ issue, isOpen, onClose, onComplete, onTerminalRelea
                       </div>
                     ) : (
                       <>
-                        {/* Use result.planningAgent.sessionName as primary source, then setupSessionName from SSE, then status query */}
-                        {(result?.planningAgent.sessionName || setupSessionName) ? (
+                        {(sessionName || statusQuery.data?.sessionName) ? (
                           <XTerminal
-                            sessionName={(result?.planningAgent.sessionName || setupSessionName)!}
-                            onDisconnect={() => {
-                              statusQuery.refetch();
-                            }}
-                          />
-                        ) : statusQuery.data?.sessionName ? (
-                          <XTerminal
-                            sessionName={statusQuery.data.sessionName}
+                            sessionName={(sessionName || statusQuery.data?.sessionName)!}
                             onDisconnect={() => {
                               statusQuery.refetch();
                             }}
@@ -1029,9 +607,9 @@ export function PlanDialog({ issue, isOpen, onClose, onComplete, onTerminalRelea
                     <AlertCircle className="w-10 h-10 text-destructive" />
                   </div>
                   <h3 className="text-xl font-semibold text-foreground mb-2">Planning Failed</h3>
-                  <p className="text-destructive text-center max-w-md mb-2">{error}</p>
+                  <p className="text-destructive text-center max-w-md mb-2">{error?.text}</p>
                   <p className="text-sm text-muted-foreground text-center max-w-md mb-6">
-                    The planning agent could not start. You can retry or abort to return the issue to Todo.
+                    {error?.todo ?? 'You can retry, or abort to return the issue to Todo.'}
                   </p>
 
                   <div className="flex flex-wrap justify-center gap-3">
@@ -1049,17 +627,13 @@ export function PlanDialog({ issue, isOpen, onClose, onComplete, onTerminalRelea
                       <X className="w-4 h-4" />
                       {abortPlanningMutation.isPending ? 'Aborting...' : 'Abort'}
                     </button>
+                    {/* Without a request the window found a planner that another start began: then ask how to plan. */}
                     <button
-                      onClick={() => {
-                        setError(null);
-                        setStep('starting');
-                        startPlanningMutation.mutate();
-                      }}
-                      disabled={startPlanningMutation.isPending}
-                      className="flex items-center gap-2 px-4 py-2 border badge-border-signal-review badge-bg-signal-review hover:border-signal-review text-signal-review-foreground rounded-lg transition-colors disabled:opacity-50"
+                      onClick={() => (request ? startPlanning(request) : setStep('ready'))}
+                      className="flex items-center gap-2 px-4 py-2 border badge-border-signal-review badge-bg-signal-review hover:border-signal-review text-signal-review-foreground rounded-lg transition-colors"
                     >
                       <RefreshCw className="w-4 h-4" />
-                      {startPlanningMutation.isPending ? 'Retrying...' : 'Retry'}
+                      {request ? 'Retry' : 'Plan again…'}
                     </button>
                   </div>
                 </div>

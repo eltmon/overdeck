@@ -136,7 +136,7 @@ test.describe('PAN-6887 Start an issue', () => {
 
     await page.keyboard.press('Enter');
     await expect(fieldOf(page)).toHaveValue('DEMO-1');
-    await expect(dialogOf(page).getByRole('button', { name: 'Plan DEMO-1…' })).toBeEnabled();
+    await expect(dialogOf(page).getByRole('button', { name: 'Plan and start DEMO-1…' })).toBeEnabled();
     await closeWithEscape(page);
     await closeContextQuietly(context);
   });
