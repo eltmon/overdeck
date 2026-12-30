@@ -285,7 +285,7 @@ that exist, the answers of the dashboard, and what the hook must print, send and
 `src/cli/commands/__tests__/fixgh-*.test.ts` run the generated wrapper under `/bin/bash` and `/bin/sh` against a stub
 `gh`. The `gh-shim-macos` workflow (`.github/workflows/gh-shim-macos.yml`) runs them on macOS, where both are Bash 3.2,
 for a pull request that changes the wrapper. On Linux, set `OVERDECK_TEST_BASH` to a Bash 3.2 binary to run the same
-cases under it.
+cases under it. See [the agent `gh` wrapper on Bash 3.2](agent-fleets/fixgh.md).
 
 ### Real-time waits
 

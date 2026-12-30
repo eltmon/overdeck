@@ -35,8 +35,9 @@
  * Both are PATH shims, not a sandbox: an absolute `/usr/bin/git` or
  * `/usr/bin/gh`, `OVERDECK_PAN_GIT_OP=1`, and `GIT_DIR`/`--git-dir` bypass them.
  * Overdeck's own merge and rebase pushes run in the dashboard server, outside
- * any agent shim. Plain POSIX sh; every `$` is a runtime expansion, escaped by
- * the line builders for the launcher's unquoted heredoc.
+ * any agent shim. Plain POSIX sh that Bash 3.2 can run too (macOS, PAN-8210,
+ * docs/agent-fleets/fixgh.md); every `$` is a runtime expansion, escaped by the
+ * line builders for the launcher's unquoted heredoc.
  */
 
 const PUSH_GUARD_SH = [
