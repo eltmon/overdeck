@@ -37,6 +37,8 @@ function announce(name: string): void {
 }
 
 const startingAfterWait = new Set<string>();
+/** The user said Start anyway: Claude Code has a sign-in that Overdeck cannot see. */
+const startsWithoutSignIn = new Set<string>();
 
 /** The wait is over and the session is on its way up. A list row says so, because it may be hours old by now. */
 export function isStartingAfterSetup(name: string): boolean {
@@ -46,7 +48,7 @@ export function isStartingAfterSetup(name: string): boolean {
 /** A check that breaks is no blocker: the start then names the fault. */
 async function lookForBlocker(conv: Conversation, deps: SetupWaitDeps, signIn = true): Promise<SetupBlocker | null> {
   try {
-    return await (deps.findBlocker ?? findSetupBlocker)({ harness: conv.harness ?? 'claude-code', model: conv.model, signIn });
+    return await (deps.findBlocker ?? findSetupBlocker)({ harness: conv.harness ?? 'claude-code', model: conv.model, signIn, cwd: conv.cwd, issueId: conv.issueId ?? undefined });
   } catch (error) {
     console.warn(`[setup-wait] ${conv.name}: could not check the setup; starting anyway: ${errorText(error)}`);
     return null;
@@ -95,8 +97,11 @@ export async function startWhenReady(input: StartConversationRuntimeInput, start
 async function waitAndStart(name: string, start: StartConversation, deps: SetupWaitDeps): Promise<void> {
   for (;;) {
     const conv = getConversationByName(name);
-    if (!isOpen(conv) || !readSetupWait(name)) return;
-    const blocker = await lookForBlocker(conv, deps);
+    if (!isOpen(conv) || !readSetupWait(name)) {
+      startsWithoutSignIn.delete(name);
+      return;
+    }
+    const blocker = await lookForBlocker(conv, deps, !startsWithoutSignIn.has(name));
     if (blocker) {
       if (updateSetupBlocker(name, blocker)) announce(name);
       await sleep(LOOK_AGAIN_MS);
@@ -104,6 +109,7 @@ async function waitAndStart(name: string, start: StartConversation, deps: SetupW
     }
     const messages = claimSetupMessages(name);
     if (!messages) return;
+    startsWithoutSignIn.delete(name);
     startingAfterWait.add(name);
     try {
       announce(name);
@@ -149,11 +155,16 @@ function refusalText({ blocker, agent }: SetupBlocker): string {
 /**
  * D-8: why a stopped conversation cannot resume now, or null. A resume keeps no message, so nothing is
  * stored. A missing sign-in does not stop it: Claude Code then says so in the conversation itself.
+ * `withoutSignIn` is the button Start anyway of a waiting one, which then starts with its kept message.
  */
-export async function setupRefusal(conv: Conversation, deps: SetupWaitDeps = {}): Promise<ReturnType<typeof jsonResponse> | null> {
+export async function setupRefusal(conv: Conversation, withoutSignIn = false, deps: SetupWaitDeps = {}): Promise<ReturnType<typeof jsonResponse> | null> {
   const refuse = (blocker: SetupBlocker) => jsonResponse({ error: refusalText(blocker), code: 'setup-needed' }, { status: 409 });
   // It has not started yet and does so by itself; a second start would send its message to nobody.
   const waiting = readSetupWait(conv.name);
+  if (waiting?.blocker === 'sign-in' && withoutSignIn) {
+    startsWithoutSignIn.add(conv.name);
+    return jsonResponse({ success: true, starting: true }, { status: 202 });
+  }
   if (waiting) return refuse(waiting);
   const until = Date.now() + RESUME_WAIT_MS;
   for (;;) {

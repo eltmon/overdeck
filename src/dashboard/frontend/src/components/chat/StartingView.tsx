@@ -4,7 +4,7 @@ import type { SetupWait } from '../CommandDeck/conversation-types';
 import styles from '../CommandDeck/styles/command-deck.module.css';
 import { SetupWaitNotice } from './SetupWaitNotice';
 
-export function StartingView({ setupWait }: { setupWait?: SetupWait }) {
+export function StartingView({ conversationName, setupWait }: { conversationName: string; setupWait?: SetupWait }) {
   return (
     <div className={styles.conversationEmptyState}>
       <p className={styles.conversationEmptyStateTitle}>
@@ -12,7 +12,7 @@ export function StartingView({ setupWait }: { setupWait?: SetupWait }) {
         {setupWait ? 'Waiting for setup' : 'Starting…'}
       </p>
       <div className={styles.conversationEmptyStateSubtitle}>
-        {setupWait ? <SetupWaitNotice wait={setupWait} /> : 'Waiting for the session to start.'}
+        {setupWait ? <SetupWaitNotice wait={setupWait} conversationName={conversationName} /> : 'Waiting for the session to start.'}
       </div>
     </div>
   );

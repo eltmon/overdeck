@@ -1160,7 +1160,7 @@ export async function handleConversationResume(
     const refusedCwd = await cwdRefusal(conv.cwd);
     if (refusedCwd) return jsonResponse({ error: refusedCwd }, { status: 400 });
     if (model && modelChanged && !SAFE_MODEL_PATTERN.test(model)) return jsonResponse({ error: 'Invalid model' }, { status: 400 });
-    const setup = await setupRefusal(conv); if (setup) return setup; // PAN-8132: after every refusal that no setup removes
+    const setup = await setupRefusal(conv, body['withoutSignIn'] === true); if (setup) return setup; // PAN-8132: after every refusal that no setup removes
     if (chosen && modelChanged) setConversationModel(name, chosen);
     const bodyEffort = typeof body['effort'] === 'string' && body['effort'].trim() ? body['effort'].trim() : undefined;
     if (bodyEffort && !isValidConversationEffort(bodyEffort, harness)) return jsonResponse({ error: 'Invalid effort' }, { status: 400 });

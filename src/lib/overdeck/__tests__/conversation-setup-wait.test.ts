@@ -26,7 +26,7 @@ const SIGN_IN: Blocker = { blocker: 'sign-in', agent: 'claude' };
 
 let blocker: Blocker;
 let count = 0;
-const findBlocker = vi.fn(async () => blocker);
+const findBlocker = vi.fn(async (what: { signIn?: boolean; cwd: string }): Promise<Blocker> => (blocker?.blocker === 'sign-in' && what.signIn === false ? null : blocker));
 const start = vi.fn(async (_input: { message: string; tmuxSession: string; claudeSessionId: string }) => undefined);
 const later = (ms: number) => vi.advanceTimersByTimeAsync(ms);
 const sent = () => start.mock.calls.map(([input]) => input.message);
@@ -193,7 +193,7 @@ describe('setupRefusal', () => {
 
   it('waits for Herdr, then lets the resume go on', async () => {
     blocker = TOOLS;
-    const refusal = setupRefusal(conversation(), { findBlocker });
+    const refusal = setupRefusal(conversation(), false, { findBlocker });
     await later(30_000);
     blocker = null;
     await later(3_000);
@@ -202,12 +202,12 @@ describe('setupRefusal', () => {
 
   it('answers 409 after 60 seconds, and at once for a coding agent that is not installed', async () => {
     blocker = TOOLS;
-    const refusal = setupRefusal(conversation(), { findBlocker });
+    const refusal = setupRefusal(conversation(), false, { findBlocker });
     await later(63_000);
     expect(await answer(await refusal)).toMatchObject({ status: 409, body: { error: expect.stringContaining('still setting up') } });
 
     blocker = NOT_INSTALLED;
-    expect(await answer(await setupRefusal(conversation(), { findBlocker }))).toMatchObject({ status: 409, body: { error: expect.stringContaining('Claude Code is not installed yet') } });
+    expect(await answer(await setupRefusal(conversation(), false, { findBlocker }))).toMatchObject({ status: 409, body: { error: expect.stringContaining('Claude Code is not installed yet') } });
   });
 
   it('refuses a second start of a conversation that still waits', async () => {
@@ -215,7 +215,47 @@ describe('setupRefusal', () => {
     const conv = conversation();
     void begin(conv);
     await later(0);
-    expect((await setupRefusal(conv, { findBlocker }))!.status).toBe(409);
+    expect((await setupRefusal(conv, false, { findBlocker }))!.status).toBe(409);
+    markConversationEnded(conv.name);
+    await later(3_000);
+  });
+
+  it('starts a conversation that waits for a sign-in when the user says so, with its kept message', async () => {
+    blocker = SIGN_IN;
+    const conv = conversation();
+    const done = begin(conv, 'kept');
+    await later(0);
+    expect(findBlocker).toHaveBeenCalledWith(expect.objectContaining({ cwd: TEST_HOME, signIn: true }));
+    expect((await setupRefusal(conv, true, { findBlocker }))!.status).toBe(202);
+    await later(3_000);
+    await done;
+    expect(sent()).toEqual(['kept']);
+  });
+
+  it('does not start without the program, whatever the user says', async () => {
+    blocker = NOT_INSTALLED;
+    const conv = conversation();
+    void begin(conv);
+    await later(0);
+    expect((await setupRefusal(conv, true, { findBlocker }))!.status).toBe(409);
+    await later(3_000);
+    expect(start).not.toHaveBeenCalled();
+    markConversationEnded(conv.name);
+    await later(3_000);
+  });
+
+  it('forgets Start anyway when the conversation is stopped before it starts', async () => {
+    blocker = SIGN_IN;
+    const conv = conversation();
+    void begin(conv);
+    await later(0);
+    await setupRefusal(conv, true, { findBlocker });
+    markConversationEnded(conv.name);
+    await later(3_000);
+    markConversationActive(conv.name);
+    void begin(conv, 'again');
+    await later(6_000);
+    expect(start).not.toHaveBeenCalled();
     markConversationEnded(conv.name);
     await later(3_000);
   });

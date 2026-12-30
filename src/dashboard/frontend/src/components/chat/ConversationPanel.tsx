@@ -809,7 +809,7 @@ function ConversationView({ conversation, onResume, onArchive, archivePending = 
       ) : !firstMessage && messagesFetchFailed ? (
         <HistoryFetchFailedView onRetry={retryMessagesRead} />
       ) : !firstMessage && (isSpawning || kickoffStartPending) ? (
-        <StartingView setupWait={conversation.setupWait} />
+        <StartingView conversationName={conversation.name} setupWait={conversation.setupWait} />
       ) : !firstMessage && isSpawnFailed ? (
         <SpawnFailedView error={conversation.spawnError} onArchive={onArchive} archivePending={archivePending} />
       ) : isHeldUnsent ? (
@@ -935,6 +935,7 @@ function ConversationView({ conversation, onResume, onArchive, archivePending = 
         />
         {firstMessage && (
           <FirstMessageNotice
+            conversationName={conversation.name}
             setupWait={conversation.setupWait}
             spawnError={conversation.spawnError ?? null} starting={isSpawning} historyError={data?.error ?? null} fetchFailed={messagesFetchFailed}
             ended={isOrphaned} transcriptMissing={conversation.transcriptMissing ?? false} onRetry={retryMessagesRead} onArchive={onArchive} archivePending={archivePending}

@@ -2827,6 +2827,11 @@ hooks of Claude Code have no Node.js, and this dashboard installs tools by itsel
 button for it here) and `sign-in` (Claude Code with an Anthropic model, no stored sign-in, and
 `claude auth status` prints `"loggedIn": false`). Every other failure is a spawn error, as before.
 A check that breaks or takes more than 10 seconds is no blocker: the start then names the fault.
+The command runs in the folder of the conversation with the environment of its launch, so a project
+that signs Claude Code in by itself counts (`src/lib/claude-code/sign-in-status.ts`). Conversations in
+one folder share its answer for 15 seconds. A sign-in that only the user's shell file sets stays
+unseen; **Start anyway** is for that. It sends `withoutSignIn: true` to
+`POST /api/conversations/:name/resume`, and the wait then goes on without the sign-in check.
 
 **Who waits.** Only a conversation with `startedBy: operator`, because only a person sees the button.
 Triggers, delegation, agents, linked machines and lanes get `spawnError` at once.
@@ -2844,7 +2849,7 @@ conversation with the messages joined by an empty line, so each one is sent once
 **What the page gets.** The list row carries `setupWait: { blocker, agent, since }`, never the text.
 After the wait it carries `startingAfterSetup: true` until the start has ended, because the row can
 be older than the ten minutes in which a row without a session counts as starting. `SetupWaitNotice`
-shows the text and the button (Try again, Install, Sign in).
+shows the text and the buttons (Try again, Install, Sign in with Start anyway).
 
 **Resume** keeps no message. While `tools` blocks, `POST /api/conversations/:name/resume` waits up to
 60 seconds, because Herdr starts again after a restart of the computer, and then answers 409 with

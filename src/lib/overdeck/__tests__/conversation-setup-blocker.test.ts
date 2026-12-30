@@ -21,7 +21,8 @@ const ready = (): SetupBlockerDeps => ({
   claudeLogin: async () => ({ ok: true }),
   claudeStatus: async () => '{ "loggedIn": true }',
 });
-const CLAUDE = { harness: 'claude-code', model: 'claude-opus-5-6' } as const;
+const CLAUDE = { harness: 'claude-code', model: 'claude-opus-5-6', cwd: '/work/project', issueId: 'PAN-1' } as const;
+const CODEX = { harness: 'codex', model: 'gpt-5.5', cwd: '/work/project' } as const;
 const find = (deps: Partial<SetupBlockerDeps>, what: Parameters<typeof findSetupBlocker>[0] = CLAUDE) => findSetupBlocker(what, { ...ready(), ...deps });
 
 beforeEach(() => { vi.spyOn(console, 'warn').mockImplementation(() => undefined); });
@@ -44,7 +45,7 @@ describe('findSetupBlocker', () => {
 
   it('needs a Node.js for the hooks of Claude Code only', async () => {
     expect(await find({ hookNode: () => null })).toEqual({ blocker: 'tools', agent: null });
-    expect(await find({ hookNode: () => null }, { harness: 'codex', model: 'gpt-5.5' })).toBeNull();
+    expect(await find({ hookNode: () => null }, CODEX)).toBeNull();
   });
 
   it('does not wait for tools that will not come', async () => {
@@ -56,9 +57,9 @@ describe('findSetupBlocker', () => {
 
   it('does not wait for a coding agent that Overdeck cannot install here', async () => {
     const program = async () => null;
-    expect(await find({ program }, { harness: 'codex', model: 'gpt-5.5' })).toEqual({ blocker: 'coding-agent', agent: 'codex' });
-    expect(await find({ program, installs: () => targets(['codex']) }, { harness: 'codex', model: 'gpt-5.5' })).toBeNull();
-    expect(await find({ program }, { harness: 'grok', model: null })).toBeNull();
+    expect(await find({ program }, CODEX)).toEqual({ blocker: 'coding-agent', agent: 'codex' });
+    expect(await find({ program, installs: () => targets(['codex']) }, CODEX)).toBeNull();
+    expect(await find({ program }, { harness: 'grok', model: null, cwd: '/work/project' })).toBeNull();
   });
 
   it('waits for the end of an install, because npm puts a placeholder in place first', async () => {
@@ -70,7 +71,7 @@ describe('findSetupBlocker', () => {
     const claudeStatus = vi.fn(async () => { throw new Error('spawn UNKNOWN'); });
     expect(await find({ installs, claudeLogin: async () => ({ ok: false }), claudeStatus })).toEqual({ blocker: 'coding-agent', agent: 'claude' });
     expect(claudeStatus).not.toHaveBeenCalled();
-    expect(await find({ installs }, { harness: 'codex', model: 'gpt-5.5' })).toBeNull();
+    expect(await find({ installs }, CODEX)).toBeNull();
   });
 
   describe('sign-in', () => {
@@ -81,6 +82,12 @@ describe('findSetupBlocker', () => {
       expect(await find({ claudeLogin, claudeStatus: async () => '{ "loggedIn": true, "apiProvider": "bedrock" }' })).toBeNull();
     });
 
+    it('asks for the folder and the issue of the conversation, because its project can sign in', async () => {
+      const claudeStatus = vi.fn(async () => '{ "loggedIn": true }');
+      expect(await find({ claudeLogin, claudeStatus })).toBeNull();
+      expect(claudeStatus).toHaveBeenCalledWith('/home/u/.local/bin/agent', { cwd: '/work/project', issueId: 'PAN-1' });
+    });
+
     it('starts when the answer does not come in time or cannot be read', async () => {
       expect(await find({ claudeLogin, claudeStatus: async () => { throw new Error('timed out'); } })).toBeNull();
       expect(await find({ claudeLogin, claudeStatus: async () => 'unknown command: auth' })).toBeNull();
@@ -88,8 +95,8 @@ describe('findSetupBlocker', () => {
 
     it('does not ask for a model or a harness that uses another sign-in, nor for a resume', async () => {
       const claudeStatus = vi.fn(async () => '{ "loggedIn": false }');
-      expect(await find({ claudeLogin, claudeStatus }, { harness: 'claude-code', model: 'gpt-5.5' })).toBeNull();
-      expect(await find({ claudeLogin, claudeStatus }, { harness: 'codex', model: 'gpt-5.5' })).toBeNull();
+      expect(await find({ claudeLogin, claudeStatus }, { ...CLAUDE, model: 'gpt-5.5' })).toBeNull();
+      expect(await find({ claudeLogin, claudeStatus }, CODEX)).toBeNull();
       expect(await find({ claudeLogin, claudeStatus }, { ...CLAUDE, signIn: false })).toBeNull();
       expect(claudeStatus).not.toHaveBeenCalled();
     });

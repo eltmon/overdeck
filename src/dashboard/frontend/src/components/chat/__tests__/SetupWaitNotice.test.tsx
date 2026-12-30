@@ -24,7 +24,7 @@ function show(setupWait: SetupWait) {
   render(
     <QueryClientProvider client={new QueryClient()}>
       <FirstMessageNotice
-        setupWait={setupWait} spawnError="claude not found" starting historyError={null} fetchFailed={false}
+        conversationName="first one" setupWait={setupWait} spawnError="claude not found" starting historyError={null} fetchFailed={false}
         ended={false} transcriptMissing={false} onRetry={() => {}}
       />
     </QueryClientProvider>,
@@ -65,6 +65,13 @@ describe('SetupWaitNotice', () => {
     expect(posts).toEqual(['/api/prereqs/terminals/claude']);
   });
 
+  it('starts anyway for a sign-in that Overdeck cannot see', async () => {
+    show(SIGN_IN);
+    fireEvent.click(screen.getByRole('button', { name: 'Start anyway' }));
+    expect(await screen.findByRole('button', { name: 'Starting…' })).toBeDisabled();
+    expect(posts).toEqual(['/api/conversations/first%20one/resume']);
+  });
+
   it('offers Try again for the tools only while no job runs, with the reason of the last one', async () => {
     jobs = { tools: { state: 'failed', trigger: 'boot', startedAt: SINCE, finishedAt: SINCE, message: 'Could not download Git.' } };
     show(TOOLS);
@@ -82,13 +89,13 @@ describe('SetupWaitNotice', () => {
 
 describe('StartingView', () => {
   it('shows the same notice in a browser that does not have the message', () => {
-    render(<QueryClientProvider client={new QueryClient()}><StartingView setupWait={SIGN_IN} /></QueryClientProvider>);
+    render(<QueryClientProvider client={new QueryClient()}><StartingView conversationName="first" setupWait={SIGN_IN} /></QueryClientProvider>);
     expect(screen.getByText('Waiting for setup')).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Sign in' })).toBeInTheDocument();
   });
 
   it('says Starting… otherwise', () => {
-    render(<StartingView />);
+    render(<StartingView conversationName="first" />);
     expect(screen.getByText('Starting…')).toBeInTheDocument();
   });
 });

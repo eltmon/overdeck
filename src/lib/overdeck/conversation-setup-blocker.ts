@@ -8,11 +8,12 @@
  *    never end, so there this is no blocker.
  * 2. `coding-agent`: the program is missing, and Overdeck has an install button for it here.
  * 3. `sign-in`: Claude Code with an Anthropic model has no sign-in. The credentials file alone would
- *    miss gateway tokens and Bedrock, so Claude Code itself is asked before anybody waits.
+ *    miss gateway tokens and Bedrock, so Claude Code itself is asked before anybody waits, for the
+ *    folder of the conversation. What only the user's shell file sets stays unseen; for that the
+ *    notice has Start anyway.
  */
-import { execFile } from 'node:child_process';
-
 import { sharedSetupInstaller } from '../../dashboard/server/services/setup-installs.js';
+import { readClaudeStatus, type SessionFolder } from '../claude-code/sign-in-status.js';
 import { CODING_AGENT_PACKAGES, type InstallableCodingAgent } from '../coding-agent-install.js';
 import { CODING_AGENT_SETUP } from '../coding-agent-readiness.js';
 import { checkClaudeLogin } from '../first-run-checks.js';
@@ -22,10 +23,8 @@ import { getProviderForModel } from '../providers.js';
 import type { RuntimeName } from '../runtimes/types.js';
 import { automaticInstallAllowed, type SetupInstallsReport } from '../setup-installer.js';
 import { herdrSessionName, hostTerminalBackendName, probeHerdrAvailability } from '../terminal-backends/select.js';
-import { claudeProgramEnv, findGitBash } from '../windows/git-bash.js';
+import { findGitBash } from '../windows/git-bash.js';
 import type { SetupBlocker } from './conversation-setup-store.js';
-
-const STATUS_TIMEOUT_MS = 10_000;
 
 export interface SetupBlockerDeps {
   platform: NodeJS.Platform;
@@ -38,18 +37,7 @@ export interface SetupBlockerDeps {
   program: (harness: RuntimeName) => Promise<string | null>;
   claudeLogin: () => Promise<{ ok: boolean }>;
   /** What `claude auth status` prints. Rejects when it does not end in time. */
-  claudeStatus: (program: string) => Promise<string>;
-}
-
-/** Claude Code ends with 1 when nobody is signed in and prints its answer all the same. */
-async function readClaudeStatus(program: string): Promise<string> {
-  const env = { ...process.env, ...await claudeProgramEnv() };
-  return new Promise((resolve, reject) => {
-    execFile(program, ['auth', 'status'], { env, timeout: STATUS_TIMEOUT_MS, windowsHide: true }, (error, stdout) => {
-      if (error && (error.killed || !stdout)) reject(error);
-      else resolve(stdout);
-    });
-  });
+  claudeStatus: (program: string, folder: SessionFolder) => Promise<string>;
 }
 
 const defaultDeps: SetupBlockerDeps = {
@@ -79,10 +67,10 @@ function installableAgent(harness: RuntimeName): InstallableCodingAgent | null {
 }
 
 /** Only a clear no counts. Anything else starts the conversation, which then says itself what is wrong. */
-async function claudeSaysNo(program: string, deps: SetupBlockerDeps): Promise<boolean> {
+async function claudeSaysNo(program: string, folder: SessionFolder, deps: SetupBlockerDeps): Promise<boolean> {
   let output: string;
   try {
-    output = await deps.claudeStatus(program);
+    output = await deps.claudeStatus(program, folder);
   } catch (error) {
     console.warn('[setup-wait] Claude Code did not say whether it is signed in; starting anyway:', error instanceof Error ? error.message : error);
     return false;
@@ -93,7 +81,7 @@ async function claudeSaysNo(program: string, deps: SetupBlockerDeps): Promise<bo
 }
 
 export async function findSetupBlocker(
-  { harness, model, signIn = true }: { harness: RuntimeName; model: string | null | undefined; /** False leaves the sign-in out. */ signIn?: boolean },
+  { harness, model, signIn = true, ...folder }: SessionFolder & { harness: RuntimeName; model: string | null | undefined; /** False leaves the sign-in out. */ signIn?: boolean },
   overrides: Partial<SetupBlockerDeps> = {},
 ): Promise<SetupBlocker | null> {
   const deps = { ...defaultDeps, ...overrides };
@@ -110,5 +98,5 @@ export async function findSetupBlocker(
 
   const spendsClaudeSignIn = runsClaudeCode(harness) && (!model || getProviderForModel(model).name === 'anthropic');
   if (!signIn || !spendsClaudeSignIn || (await deps.claudeLogin()).ok) return null;
-  return await claudeSaysNo(program, deps) ? { blocker: 'sign-in', agent } : null;
+  return await claudeSaysNo(program, folder, deps) ? { blocker: 'sign-in', agent } : null;
 }
