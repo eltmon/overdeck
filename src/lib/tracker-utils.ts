@@ -10,6 +10,7 @@ import { readOverdeckEnvText } from './env-loader.js';
 import { loadProjectsConfigSync, getIssuePrefix, resolveProjectFromIssueSync } from './projects.js';
 import { extractPrefix, extractNumber } from './issue-id.js';
 import { namedWorkflowTracker, prefixFacts, prefixFactsForIssue, projectIssuePrefixes, ticketTrackerOutsideGitHub } from './project-tracker-type.js';
+import { codeRepositoryOf, hasOwnTicketsRepository, issueTicketsProblem, prefixTicketsProblem, ticketsRepositoryOf } from './projects/issues-repo.js';
 import { issueStaysLocal } from './projects/stays-local.js';
 import { userAccess } from './user-access.js';
 
@@ -63,21 +64,23 @@ export function parseGitHubRepos(): GitHubRepoConfig[] {
     const { projects } = loadProjectsConfigSync();
     // PAN-7293: `status_owner: tracker` says where the tickets are, so an env entry for the same prefix does not
     // turn them into GitHub issues. The pull requests are found through `github_repo`, so it must be there.
+    // PAN-8020: `issues_repo` says it too, and an old env entry must not cancel it without a word.
     const kept = new Set(Object.entries(projects).flatMap(([key, project]) =>
-      project.status_owner === 'tracker' && project.github_repo && ticketTrackerOutsideGitHub(project) ? projectIssuePrefixes(key, project) : []));
+      hasOwnTicketsRepository(project)
+      || (project.status_owner === 'tracker' && project.github_repo && ticketTrackerOutsideGitHub(project)) ? projectIssuePrefixes(key, project) : []));
     for (let i = repos.length - 1; i >= 0; i -= 1) if (kept.has(repos[i]!.prefix)) repos.splice(i, 1);
     const envPrefixes = new Set(repos.map(r => r.prefix));
     for (const [key, project] of Object.entries(projects)) {
       // PAN-5152, PAN-7293: the code is on GitHub but the tickets are in the project's own tracker.
-      if (project.github_repo && !ticketTrackerOutsideGitHub(project)) {
-        const [owner, repo] = project.github_repo.split('/');
+      const tickets = ticketsRepositoryOf(project);
+      if (tickets) {
         // Derive prefix: linear_team if set, otherwise uppercase project key
         const prefix = (getIssuePrefix(project) || key.toUpperCase().replace(/-/g, '')).toUpperCase();
         // PAN-7807: another project of a shared prefix says that its tickets are in Linear, Jira or Rally.
         const facts = prefixFacts(projects, prefix);
         if (facts && facts.project !== project && namedWorkflowTracker(facts.project)) continue;
-        if (owner && repo && prefix && !envPrefixes.has(prefix)) {
-          repos.push({ owner, repo, prefix });
+        if (prefix && !envPrefixes.has(prefix) && !prefixTicketsProblem(projects, prefix)) {
+          repos.push({ ...tickets, prefix });
         }
       }
     }
@@ -96,9 +99,11 @@ function extractIssuePrefix(issueId: string): string {
 }
 
 /**
- * Resolve an issue ID to its GitHub repo config, or determine it's not a GitHub issue.
+ * Resolve an issue ID to the GitHub repo that holds its ticket, or determine it's not a GitHub issue.
  *
- * Checks the issue prefix against all prefixes configured in GITHUB_REPOS.
+ * Checks the issue prefix against all prefixes configured in GITHUB_REPOS and projects.yaml.
+ * PAN-8020: that is the project's `issues_repo` when it has one. For pull requests, branches, checks
+ * and merges ask {@link resolveGitHubPullRequestRepo}.
  * Returns the matching repo config with parsed issue number, or { isGitHub: false }.
  */
 export function resolveGitHubIssue(issueId: string): IssueResolution {
@@ -127,7 +132,8 @@ export function resolveGitHubIssue(issueId: string): IssueResolution {
  *
  * PAN-7807: for a prefix that several projects share it is the repo of the
  * ticket's home, and null when the ticket has none. PAN-8021: null too when the
- * issue stays on this computer.
+ * issue stays on this computer. PAN-8020: the project's `github_repo` when its
+ * tickets are in `issues_repo`, and null when it names no `github_repo`.
  */
 export function resolveGitHubPullRequestRepo(issueId: string): { owner: string; repo: string } | null {
   if (issueStaysLocal(issueId)) return null;
@@ -136,6 +142,8 @@ export function resolveGitHubPullRequestRepo(issueId: string): { owner: string; 
   if (facts && facts.claimants.length > 1) {
     const home = resolveProjectFromIssueSync(issueId)?.projectKey;
     repository = facts.claimants.find(({ key }) => key === home)?.project.github_repo;
+  } else if (facts && hasOwnTicketsRepository(facts.project)) {
+    return codeRepositoryOf(facts.project);
   } else {
     const resolved = resolveGitHubIssue(issueId);
     if (resolved.isGitHub) return { owner: resolved.owner, repo: resolved.repo };
@@ -168,6 +176,8 @@ export function resolveTrackerType(issueId: string): TrackerTypeResolution {
   // issues live in Jira). Other trackers keep the GitHub-first order (PAN-2449).
   // PAN-7293: except when the project says that its tracker owns the ticket status.
   const facts = prefixFactsForIssue(issueId);
+  // PAN-8020: the tickets are on GitHub, also when the repository is written wrongly. Never go on to another tracker.
+  if (issueTicketsProblem(issueId) || (facts && hasOwnTicketsRepository(facts.project))) return 'github';
   const outside = facts ? ticketTrackerOutsideGitHub(facts.project) : null;
   if (outside) return outside;
   // Check GitHub first (existing logic)

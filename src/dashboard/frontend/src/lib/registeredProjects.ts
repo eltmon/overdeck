@@ -11,6 +11,8 @@ export interface RegisteredProject {
   linearTeam?: string | null;
   /** `owner/repo` on GitHub. */
   githubRepo?: string | null;
+  /** `owner/repo` of the tickets when they are not in `githubRepo`, `''` when that setting is wrong, else null (PAN-8020). */
+  issuesRepo?: string | null;
   /** The tracker that its issues are read from, null when it cannot be told. */
   tracker?: string | null;
   /** Where Overdeck reads the issues, which `tracker` does not always say; an older server does not send it (PAN-8088). */

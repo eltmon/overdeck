@@ -223,29 +223,32 @@ export async function uploadReleaseSourcemaps(
   const env = options.env ?? process.env;
   const warn = options.warn ?? console.warn;
   const directory = join(repoRoot, 'dist', 'dashboard', 'public');
-  if (!env.POSTHOG_CLI_API_KEY) {
-    warn('Warning: POSTHOG_CLI_API_KEY is not set; skipping PostHog sourcemap upload.');
+  if (!env.HOG_PERSONAL_API_KEY) {
+    warn('Warning: HOG_PERSONAL_API_KEY is not set; skipping PostHog sourcemap upload.');
     await removeSourcemaps(directory);
     return;
   }
 
   const runCommand = options.run ?? runSourcemapCommand;
+  // symbol-set: hog's default, event, writes a release ID into each script, and the page would send it to PostHog.
   const releaseArgs = [
-    '--directory', directory,
     '--release-name', 'overdeck-dashboard',
     '--release-version', version,
+    '--release-mode', 'symbol-set',
   ];
 
   try {
-    await runCommand('npx', ['--no-install', 'posthog-cli', 'sourcemap', 'inject', ...releaseArgs], {
+    await runCommand('npx', ['--no-install', 'hog', 'error-tracking', 'inject', directory, ...releaseArgs], {
       cwd: repoRoot,
       env,
     });
     await runCommand('npx', [
       '--no-install',
-      'posthog-cli',
-      'sourcemap',
+      'hog',
+      'error-tracking',
       'upload',
+      directory,
+      '--kind', 'js',
       ...releaseArgs,
       '--delete-after',
     ], { cwd: repoRoot, env });
@@ -501,6 +504,24 @@ function runPreflight(repoRoot: string): PreflightResult[] {
       ? 'clean'
       : `${trackedLegacyPlanning.split('\n').length} file(s) tracked — strip before tagging`,
   });
+
+  // PAN-8143: without --force, Bun keeps the folder of a package whose own version did not change, with its links to
+  // the old versions of its dependencies. The build and the steps after it would judge packages that bun.lock does not name.
+  try {
+    runStreaming('bun install --force --frozen-lockfile', repoRoot);
+    results.push({
+      name: 'Dependencies',
+      ok: true,
+      detail: 'installed again from bun.lock',
+    });
+  } catch {
+    results.push({
+      name: 'Dependencies',
+      ok: false,
+      detail: 'bun install --force --frozen-lockfile failed, nothing was built',
+    });
+    return results;
+  }
 
   try {
     runStreaming('npm run build', repoRoot);

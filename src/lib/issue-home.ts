@@ -28,6 +28,7 @@ import { getIssueDraftPath } from './pan-dir/drafts.js';
 import { findSpecByIssue } from './pan-dir/specs.js';
 import { resolveConfiguredRepos, type ResolvedProjectRepo } from './project-repos.js';
 import { getIssuePrefix, getProjectSync, listProjectsSync, projectsForPrefix, resolveProjectFromIssueSync, type ProjectConfig, type ResolvedProject } from './projects.js';
+import { issueTicketsProblem } from './projects/issues-repo.js';
 import {
   IssueHomeMissingError,
   normalizeRepoPath,
@@ -75,8 +76,13 @@ export function issueHomeStatus(issueId: string): IssueHomeStatus {
   };
 }
 
-/** The ticket's home, or null when no project claims its prefix. Throws `IssueHomeMissingError` when it has none. */
+/**
+ * The ticket's home, or null when no project claims its prefix. Throws `IssueHomeMissingError` when it has none,
+ * and when `issues_repo` is wrong (PAN-8020): a caller would take "no GitHub issue" for a ticket of another tracker.
+ */
 export function requireIssueHome(issueId: string): ResolvedProject | null {
+  const problem = issueTicketsProblem(issueId);
+  if (problem) throw new IssueHomeMissingError(issueId, problem);
   const status = issueHomeStatus(issueId);
   if (status.kind === 'missing') throw new IssueHomeMissingError(issueId, status.message);
   return status.kind === 'home' ? status.project : null;

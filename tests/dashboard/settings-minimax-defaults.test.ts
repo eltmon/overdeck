@@ -42,9 +42,9 @@ describe('GET /api/settings/minimax-defaults — route handler payload', () => {
 
     expect(defaults.models).not.toHaveProperty('overrides');
     expect(defaults.workhorses).toEqual({
-      expensive: 'minimax-m2.7-highspeed',
-      mid: 'minimax-m2.7-highspeed',
-      cheap: 'minimax-m2.7-highspeed',
+      expensive: 'MiniMax-M4',
+      mid: 'MiniMax-M3.1-Flash',
+      cheap: 'MiniMax-M3.1-Flash',
     });
     for (const role of ['plan', 'work', 'review', 'test', 'ship'] as const) {
       expect(defaults.roles?.[role]?.model).toBeDefined();

@@ -483,13 +483,13 @@ describe('settings-api', () => {
       expect(settings.models.providers.kimi).toBe(false);
     });
 
-    it('should set all workhorse slots to minimax-m2.7-highspeed', () => {
+    it('should set the MiniMax workhorse slots to M4 and M3.1 Flash', () => {
       const settings = getMiniMaxDefaultsApi();
 
       expect(settings.workhorses).toEqual({
-        expensive: 'minimax-m2.7-highspeed',
-        mid: 'minimax-m2.7-highspeed',
-        cheap: 'minimax-m2.7-highspeed',
+        expensive: 'MiniMax-M4',
+        mid: 'MiniMax-M3.1-Flash',
+        cheap: 'MiniMax-M3.1-Flash',
       });
     });
 
