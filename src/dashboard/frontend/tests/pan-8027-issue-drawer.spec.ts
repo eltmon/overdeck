@@ -12,7 +12,7 @@ import { fileURLToPath } from 'node:url';
 import { devices, expect, test, type Locator, type Page } from '@playwright/test';
 import { startIsolatedDashboard, type IsolatedDashboard } from './fixtures/isolated-dashboard.js';
 import { pressOrb } from './fixtures/god-view.js';
-import { CONVERSATION, EPIC, FLYWHEEL_CARD, FLYWHEEL_SHIPPED, seedIssuePlaces, titleOf, usageHome } from './fixtures/issue-places.js';
+import { ASKED, ASKED_REQUEST, CONVERSATION, EPIC, FLYWHEEL_CARD, FLYWHEEL_SHIPPED, flywheelRequest, flywheelStatusAsking, seedIssuePlaces, titleOf, usageHome } from './fixtures/issue-places.js';
 
 test.setTimeout(120_000);
 // One dashboard per worker; the tests share nothing.
@@ -59,6 +59,7 @@ interface Place {
 const filter = (label: string | RegExp, text: string) => async (page: Page) => { await page.getByPlaceholder(label).fill(text); };
 const main = (page: Page) => page.locator('main');
 
+const askedCard = (page: Page) => page.getByTestId('flywheel-needs-you-item').filter({ hasText: ASKED.title });
 const BACKLOG = '/backlog?project=overdeck';
 const backlogRow = (page: Page, issue: string) => page.locator(`[data-testid="backlog-row"][data-issue-id="${issue}"]`);
 const laneRow = (page: Page, issue: string) => page.getByTestId('pipeline-lanes').getByTestId('pipeline-row').filter({ hasText: issue });
@@ -132,6 +133,10 @@ const PLACES: Place[] = [
   { name: 'agents-line', path: '/agents?view=history', issue: 'PAN-101', short: true, noCard: true, before: pickAgent, target: (page) => agentLine(page).getByRole('button', { name: titleOf('PAN-101') }) },
   { name: 'conversation', path: `/conv/${CONVERSATION.id}`, issue: 'PAN-106', noCard: true, target: (page) => main(page).getByRole('link', { name: 'PAN-106', exact: true }) },
   { name: 'conversation-code', path: `/conv/${CONVERSATION.id}`, issue: 'PAN-111', noCard: true, target: (page) => main(page).getByRole('link', { name: 'PAN-111', exact: true }) },
+  // PAN-8088: links to the tracker page of an own issue.
+  { name: 'flywheel-request-title', path: '/flywheel', issue: ASKED.issue, noCard: true, target: (page) => askedCard(page).getByTestId('flywheel-needs-you-link') },
+  { name: 'flywheel-request-number', path: '/flywheel', issue: ASKED.issue, noCard: true, target: (page) => askedCard(page).getByTestId('flywheel-request-text').getByRole('link', { name: ASKED.issue }) },
+  { name: 'conversation-tracker-link', path: `/conv/${CONVERSATION.id}`, issue: 'PAN-112', noCard: true, target: (page) => main(page).getByRole('link', { name: 'PAN-112', exact: true }) },
 ];
 
 const WINDOWS = { 1440: { width: 1440, height: 900 }, 390: { width: 390, height: 844 } } as const;
@@ -366,6 +371,40 @@ test('a number in a conversation opens in a new tab with Ctrl, and other words a
   await number.click({ modifiers: ['ControlOrMeta'] });
   expect(new URL((await opened).url()).pathname).toBe('/issues/PAN-106');
   await expect(drawer(page)).toHaveCount(0);
+});
+
+test('a tracker link of a request: a click keeps the card where it is, Ctrl opens the tracker, and a pull request opens', async ({ page, context }) => {
+  // Nothing leaves the machine.
+  for (const host of ['https://github.com/**', 'https://fly.io/**']) await context.route(host, (route) => route.fulfill({ contentType: 'text/html', body: 'page' }));
+  const pullRequest = 'https://github.com/acme/overdeck/pull/940';
+  await seedIssuePlaces(page);
+  await page.route('**/api/flywheel/status', (route) => route.fulfill({ json: flywheelStatusAsking(ASKED_REQUEST, flywheelRequest('Look at the pull request', pullRequest, 'It waits.')) }));
+  await page.setViewportSize(WINDOWS[1440]);
+  await page.goto(`${dashboard.baseUrl}/flywheel`, { waitUntil: 'domcontentloaded' });
+  const title = askedCard(page).getByTestId('flywheel-needs-you-link');
+  await expect(title).toBeVisible({ timeout: 30_000 });
+  await settled(page);
+  const jump = page.getByTestId('flywheel-needs-you-jump-status');
+
+  for (const link of [title, askedCard(page).getByTestId('flywheel-request-text').getByRole('link', { name: ASKED.issue })]) {
+    await link.click();
+    await expect(drawer(page)).toHaveAccessibleName(`Issue ${ASKED.issue}`);
+    await expect(jump).toHaveCount(0);
+    await page.keyboard.press('Escape');
+    await expect(drawer(page)).toHaveCount(0);
+  }
+
+  for (const [link, url, modifiers] of [
+    [title, ASKED.url, ['ControlOrMeta']],
+    [page.getByTestId('flywheel-needs-you-link').filter({ hasText: 'Look at the pull request' }), pullRequest, []],
+  ] as const) {
+    const opened = context.waitForEvent('page');
+    await link.click({ modifiers: [...modifiers] });
+    await expect.poll(async () => (await opened).url()).toBe(url);
+    await expect(drawer(page)).toHaveCount(0);
+    await expect(jump).toHaveCount(0);
+  }
+  expect(pathOf(page)).toBe('/flywheel');
 });
 
 test('"Full page" opens the project tab of the issue, and Back returns to the page', async ({ page }) => {
