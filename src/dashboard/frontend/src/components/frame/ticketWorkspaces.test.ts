@@ -1,15 +1,13 @@
 /**
- * PAN-7130: the row-signal wording rules — "Agent working" only with a live
- * agent, "Unmerged commits" for a branch ahead of main with none, and
- * "Status unknown" when the tracker never answered and there is nothing else
- * to show. These are unit tests of the pure summary function; the rendered
+ * PAN-7130: the row-signal rules — blue only with a live agent, and unknown
+ * when the tracker never answered and there is nothing else to show. These are unit tests of the pure summary function; the rendered
  * row (TicketWorkspacesList.test.tsx) and the browser spec
  * (tests/ticket-workspace.spec.ts) cover the same rule end to end.
  */
 import { describe, expect, it } from 'vitest';
 import type { EpicSummary } from '@overdeck/contracts';
 
-import { groupTicketWorkspaces, nestEpics, shownEpicTickets, ticketWorkspaceSummary, type NestEpicsInput, type SectionRow } from './ticketWorkspaces';
+import { groupTicketWorkspaces, nestEpics, shownEpicTickets, ticketWorkspaceSummary, type NestEpicsInput, type SectionRow, type TicketSignal } from './ticketWorkspaces';
 import type { WorkspaceRegistryRow } from './workspaceRows';
 
 function ticket(overrides: Partial<WorkspaceRegistryRow> = {}): WorkspaceRegistryRow {
@@ -21,47 +19,22 @@ function ticket(overrides: Partial<WorkspaceRegistryRow> = {}): WorkspaceRegistr
 }
 
 describe('signalFor via ticketWorkspaceSummary (PAN-7130)', () => {
-  it('(ac2) "Agent working" only with agentLive true, "Unmerged commits" otherwise', () => {
-    const live = ticket({ pipeline: { state: 'working', agentLive: true } });
-    const noAgent = ticket({ pipeline: { state: 'working' } });
-    expect(ticketWorkspaceSummary(live).signal).toEqual({ tone: 'info', text: 'Agent working' });
-    expect(ticketWorkspaceSummary(noAgent).signal).toEqual({ tone: 'muted', text: 'Unmerged commits' });
-  });
-
-  it('(ac1 wording) an unknown tracker with no live agent and no unmerged PR reads Status unknown', () => {
-    const unknown = ticket({ pipeline: { state: 'backlog', trackerUnknown: true } });
-    expect(ticketWorkspaceSummary(unknown).signal).toEqual({ tone: 'muted', text: 'Status unknown' });
-  });
-
-  it('(ac3 wording) an unknown tracker with a live agent reads Agent working, not Status unknown', () => {
-    const unknownButLive = ticket({ pipeline: { state: 'working', trackerUnknown: true, agentLive: true } });
-    expect(ticketWorkspaceSummary(unknownButLive).signal).toEqual({ tone: 'info', text: 'Agent working' });
-  });
-
-  it('(ac3 wording) an unknown tracker with an unmerged PR reads its normal PR-based signal, not Status unknown', () => {
-    const unknownWithPr = ticket({
-      pipeline: { state: 'in-review', trackerUnknown: true, pr: { checks: 'pending', reviewState: 'review-requested', mergeable: null, merged: false } },
-    });
-    expect(ticketWorkspaceSummary(unknownWithPr).signal).toEqual({ tone: 'muted', text: 'Checks running' });
-  });
-
-  it('a planned ticket without a pull request says so, a backlog one has no PRs yet (PAN-8011)', () => {
-    expect(ticketWorkspaceSummary(ticket({ pipeline: { state: 'planned' } })).signal).toEqual({ tone: 'muted', text: 'Planned, not started' });
-    expect(ticketWorkspaceSummary(ticket({ pipeline: { state: 'backlog' } })).signal).toEqual({ tone: 'muted', text: 'No PRs yet' });
-  });
-
-  it('reads Status unknown with no badge at all, as before', () => {
-    expect(ticketWorkspaceSummary(ticket()).signal).toEqual({ tone: 'muted', text: 'Status unknown' });
-  });
-
-  it('a finished ticket keeps Merged/Closed wording, never Status unknown even with an unknown tracker', () => {
-    const closed = ticket({ pipeline: { state: 'closed', trackerUnknown: true } });
-    expect(ticketWorkspaceSummary(closed).signal).toEqual({ tone: 'muted', text: 'Closed' });
-  });
-
-  it('an open operator decision reads Needs you even with an unknown tracker and no live agent', () => {
-    const needsYou = ticket({ pipeline: { state: 'backlog', trackerUnknown: true, attention: 'needs-you' } });
-    expect(ticketWorkspaceSummary(needsYou).signal).toEqual({ tone: 'warning', text: 'Needs you' });
+  it.each<[string, WorkspaceRegistryRow['pipeline'], TicketSignal]>([
+    ['a live agent works', { state: 'working', agentLive: true }, { tone: 'info' }],
+    ['commits and no agent', { state: 'working' }, { tone: 'muted' }],
+    ['no tracker answer, no agent, no open PR', { state: 'backlog', trackerUnknown: true }, { tone: 'muted', unknown: true }],
+    ['no tracker answer, a live agent', { state: 'working', trackerUnknown: true, agentLive: true }, { tone: 'info' }],
+    ['no tracker answer, an open PR', { state: 'in-review', trackerUnknown: true, pr: { checks: 'pending', reviewState: 'review-requested', mergeable: null, merged: false } }, { tone: 'muted' }],
+    ['planned', { state: 'planned' }, { tone: 'muted' }],
+    ['no badge at all', undefined, { tone: 'muted', unknown: true }],
+    ['closed, and no tracker answer', { state: 'closed', trackerUnknown: true }, { tone: 'muted' }],
+    ['an open question, and no tracker answer', { state: 'backlog', trackerUnknown: true, attention: 'needs-you' }, { tone: 'warning', needsYou: true }],
+    ['a stuck agent', { state: 'working', agentLive: true, attention: 'stuck' }, { tone: 'destructive' }],
+    ['failing checks', { state: 'in-review', pr: { checks: 'red', reviewState: 'none', mergeable: true, merged: false } }, { tone: 'destructive' }],
+    ['changes requested', { state: 'changes-requested' }, { tone: 'warning' }],
+    ['a PR that can merge', { state: 'ready', pr: { checks: 'green', reviewState: 'approved', mergeable: true, merged: false } }, { tone: 'warning' }],
+  ])('%s', (_name, pipeline, signal) => {
+    expect(ticketWorkspaceSummary(ticket({ pipeline })).signal).toEqual(signal);
   });
 });
 

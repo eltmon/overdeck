@@ -104,7 +104,9 @@ for (const theme of ['light', 'dark'] as const) {
   test(`the issue page says what holds the issue (${theme})`, async ({ page }) => {
     await open(page, theme, `/command-deck/${PROJECT}/PAN-99704?tab=overview`);
     const headline = page.getByTestId('status-narrative').first();
-    await expect(headline).toHaveText('Merged, not closed: a branch still has unmerged commits', { timeout: 30_000 });
+    // The badge has the words of the lists, the headline says it short (PAN-8028).
+    await expect(headline).toHaveText('Merged', { timeout: 30_000 });
+    await expect(page.getByTestId('drawer-state-badge').first()).toContainText('Merged, not closed: a branch still has unmerged commits');
     await expect(headline).toHaveClass(/text-state-needs-you/);
     await expect(headline).toHaveAttribute('title', `${HELD.details} Overdeck looks again by itself.`);
     await expect(page.getByTestId('status-narrative-next').first()).toHaveText(`${HELD.details} Overdeck looks again by itself.`);

@@ -26,12 +26,13 @@ export interface IssueTimesModel {
 }
 
 /**
+ * `standing`: who works on the issue. Null where the caller shows only times, and on the phone.
  * `record`: the issue as its own read gave it, for an issue that the dashboard's list does not hold.
  * `listedState`: what another list says of it, while the store has no derived state.
  * `opened`: the row of the list that shows it, for the open time while there is no such issue (PAN-7647).
  */
 export function useIssueTimes(
-  issueId: string, standing?: IssueStateWordsInput['standing'], record?: Issue | null, listedState?: IssueState, opened?: Opened,
+  issueId: string, standing: IssueStateWordsInput['standing'], record?: Issue | null, listedState?: IssueState, opened?: Opened,
 ): IssueTimesModel {
   const now = useSharedTick().getTime();
   const known = useDerivedIssueState(issueId);

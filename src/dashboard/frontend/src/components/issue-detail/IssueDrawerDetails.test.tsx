@@ -173,7 +173,7 @@ describe('IssueDrawerDetails', () => {
     } as Parameters<typeof useDashboardStore.setState>[0]);
     renderDetails();
     const status = screen.getByTestId('drawer-details-status');
-    expect(status).toHaveTextContent('The crew is addressing them, then review runs again.');
+    expect(status).toHaveTextContent('They get repaired, then the review runs again.');
     expect(status).not.toHaveTextContent('Changes requested');
     expect(within(status).queryByTestId('status-narrative')).toBeNull();
   });
@@ -190,7 +190,7 @@ describe('IssueDrawerDetails', () => {
     const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
     render(
       <QueryClientProvider client={queryClient}>
-        <StatusNarrative issueId="PAN-1" hasPlan={false} workRunning={false} />
+        <StatusNarrative issueId="PAN-1" workRunning={false} />
       </QueryClientProvider>,
     );
     expect(screen.getByTestId('status-narrative')).toBeInTheDocument();
@@ -203,8 +203,8 @@ describe('IssueDrawerDetails', () => {
       derivedIssueStateByIssueId: { 'PAN-1': { issueId: 'PAN-1', state: 'working', agentLive: true } },
     } as Parameters<typeof useDashboardStore.setState>[0]);
     renderDetails();
-    expect(screen.getByTestId('drawer-details-status')).not.toHaveTextContent('Waiting to start');
-    expect(screen.getByTestId('drawer-details-status')).not.toHaveTextContent('Planning what to build');
+    expect(screen.getByTestId('drawer-details-status')).toHaveTextContent('Nothing needs you.');
+    expect(screen.getByTestId('drawer-details-status')).not.toHaveTextContent('no agent works on it now');
   });
 
   // PAN-7130 ac4: unmerged commits with no live agent and no work agent
@@ -215,7 +215,7 @@ describe('IssueDrawerDetails', () => {
     } as Parameters<typeof useDashboardStore.setState>[0]);
     renderDetails();
     const status = screen.getByTestId('drawer-details-status');
-    expect(status).toHaveTextContent('work begins when it’s picked up');
+    expect(status).toHaveTextContent('It was started, but no agent works on it now.');
   });
 
   it('renders the six pipeline rows in order', () => {

@@ -122,7 +122,7 @@ export function AdvancedWorkingSection({
           id={issueId ?? 'conv'}
           title={title}
           onOpen={open}
-          sub={problem ? <span className="text-state-stuck">Hit a problem</span> : <span className="text-state-live">{word}</span>}
+          sub={problem ? <><span className="text-state-stuck">{word}</span> · Hit a problem</> : <span className="text-state-live">{word}</span>}
           who={agentLabel(agent)}
           when={agent?.startedAt ? relativeTime(agent.startedAt, now) : undefined}
           actions={(
@@ -152,7 +152,7 @@ export function AdvancedWorkingSection({
             id={issueId}
             title={d.issue.title}
             onOpen={() => navigateToIssue(issueId)}
-            sub={<><span className="text-state-stuck">Hit a problem</span>{d.display.sentence ? ` · ${d.display.sentence}` : ''}</>}
+            sub={<><span className="text-state-stuck">{d.display.title}</span> · Hit a problem{d.display.sentence ? ` · ${d.display.sentence}` : ''}</>}
             who={agentLabel(agent)}
             actions={(
               <>
@@ -177,7 +177,7 @@ export function AdvancedWorkingSection({
           id={issueId}
           title={(issueId && issuesById.get(issueId)?.title) || issueId || agent.id}
           onOpen={issueId ? () => navigateToIssue(issueId) : undefined}
-          sub={`Paused by you${progress ? ` · task ${progress.completed} of ${progress.total}` : ''}`}
+          sub={`${derivation ? `${derivation.display.title} · ` : ''}Paused by you${progress ? ` · task ${progress.completed} of ${progress.total}` : ''}`}
           who={agentLabel(agent)}
           when={agent.pausedAt ? relativeTime(agent.pausedAt, now) : undefined}
           actions={<RowButton disabled={actions.unpause.isPending} onClick={() => actions.unpause.mutate({ agentId: agent.id })}>Resume</RowButton>}

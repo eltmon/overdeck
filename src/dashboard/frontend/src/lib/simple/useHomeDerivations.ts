@@ -8,6 +8,7 @@
  * No manual memoization: the React Compiler memoizes this hook.
  */
 import type { AgentSnapshot } from '@overdeck/contracts';
+import { useWordsOf } from '../../components/issue-times/useWordsOf';
 import { useDashboardStore } from '../store';
 import type { Issue } from '../../types';
 import { useNeedsYouItems, type NeedsYouItem } from '../selectors/needsYou';
@@ -47,6 +48,7 @@ export function useHomeDerivations(): HomeDerivations {
   const derivedByIssueId = useDashboardStore((s) => s.derivedIssueStateByIssueId);
   const panesById = useDashboardStore((s) => s.backendPanesById);
   const needsItems = useNeedsYouItems();
+  const wordsOf = useWordsOf();
 
   const issues = (issuesRaw as Issue[]) ?? [];
   const allAgents = Object.values(agentsById ?? {}) as AgentSnapshot[];
@@ -62,6 +64,7 @@ export function useHomeDerivations(): HomeDerivations {
   const derivations = issues.map((issue) =>
     deriveSimpleIssue(
       issue,
+      wordsOf(issue.identifier),
       agentsByIssue.get(issue.identifier.toLowerCase()) ?? [],
       derivedByIssueId?.[issue.identifier],
       panes.filter((pane) => pane.issue?.toUpperCase() === issue.identifier.toUpperCase()),

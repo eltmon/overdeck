@@ -36,6 +36,7 @@ import { ColumnContent } from './KanbanBoard/columns';
 import { CanceledListView } from './KanbanBoard/CanceledListView';
 import { buildBoardColumns } from './KanbanBoard/planColumns';
 import { NeedsYouStrip } from './KanbanBoard/NeedsYouStrip';
+import { useStandingOf } from './issue-times/useWordsOf';
 import { BoardColumnNav } from './KanbanBoard/BoardColumnNav';
 import { useDragDrop } from './KanbanBoard/hooks/useDragDrop';
 import { KanbanFilterBar, VirtualizedIssueList } from './KanbanBoard/views';
@@ -120,6 +121,7 @@ export function KanbanBoard({ selectedIssue: externalSelectedIssue, onSelectIssu
   const [showAllDone, setShowAllDone] = useState(false);
   const boardRef = useRef<HTMLDivElement>(null); // PAN-7061: scroll target for BoardColumnNav
 
+  const standingOf = useStandingOf();
   // Rally feature expand/collapse state (lifted from ColumnContent for expand/collapse all)
   const [collapsedFeatures, setCollapsedFeatures] = useState<Set<string>>(new Set());
 
@@ -745,6 +747,7 @@ export function KanbanBoard({ selectedIssue: externalSelectedIssue, onSelectIssu
                   </div>
                   <ColumnContent
                     issues={columnIssues}
+                    standingOf={standingOf}
                     issueWorkAgentsById={issueWorkAgentsById}
                     agents={agents}
                     specialists={specialists}

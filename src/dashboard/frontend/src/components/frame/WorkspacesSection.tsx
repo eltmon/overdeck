@@ -124,7 +124,7 @@ export function WorkspacesSection({ selectedProject, selectedWorkspaceId = null,
         count={sections.active.length + sections.finished.length + active.length || archived.length}
         open={open}
         onToggle={always ? undefined : () => useLeftLists.setState({ workspacesOpen: !unfolded })}
-        dot={ticketRows.some((row) => ticketWorkspaceSummary(row).signal.text === 'Needs you')}
+        dot={ticketRows.some((row) => ticketWorkspaceSummary(row).signal.needsYou)}
         end={open && (
           <button
             type="button"

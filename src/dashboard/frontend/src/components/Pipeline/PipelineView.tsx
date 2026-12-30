@@ -13,19 +13,15 @@ import {
   derivedForIssue,
   firstAgentByIssueId,
   getPipelineIssuePhase,
-  hasActualPendingQuestion,
   hasReleasedLabel,
   isOutsidePipeline,
   issueIdsWithLiveReviewer,
   PIPELINE_BOARD_PHASES,
-  reviewPhaseVerb,
-  shipRowStatus,
   workAgentByIssue,
   type AgentPhaseFacts,
+  type AgentPhaseVerb,
   type IssueAgentActivity,
   type PipelineIssuePhase,
-  type ReviewPhaseVerb,
-  type ShipRowStatus,
   type WorkAgentRecord,
 } from '../../lib/pipeline-state';
 import { compareIssueTimes, ISSUE_TIME_ORDERS, issueMoments, type IssueTimeOrder } from '../../lib/issueTimes';
@@ -44,6 +40,8 @@ import TopBar from '../primitives/TopBar';
 import VerbBadge from '../primitives/VerbBadge';
 import { IssueActionMenu } from '../IssueActionMenu';
 import { IssueStateLine } from '../issue-times/IssueStateLine';
+import { useStandingOf } from '../issue-times/useWordsOf';
+import type { IssueStanding } from '../CommandDeck/issueStanding';
 import { NoTickets, TicketsBeingRead } from '../tickets-being-read/TicketsBeingRead';
 
 // 'todo' (raw backlog) is intentionally excluded from the rendered phases — only
@@ -180,35 +178,14 @@ function MetricIcon({ label }: { label: string }) {
   return <span aria-hidden="true">{label}</span>;
 }
 
-/** A merged row has no badge: its words say that, and what happens next (PAN-7616). */
-const SHIP_BADGE: Record<ShipRowStatus, 'READY TO MERGE' | 'CLOSED' | null> = {
-  'ready-to-merge': 'READY TO MERGE',
-  merged: null,
-  closed: 'CLOSED',
-};
+/** These verbs say the state of the issue a second time: the row's own line has the word for it (PAN-8028). */
+const STATE_VERBS: ReadonlySet<AgentPhaseVerb> = new Set(['WORK RUNNING', 'PLANNING', 'PLAN READY']);
 
-/**
- * PAN-6349: the Ship filter's Blocked/No PR chips force an unmerged open-PR
- * row (`isBlockedFromMerge` / `isOpenMergeRequest`) into the ship group for
- * display, even though `getPipelineIssuePhase` would never put it there.
- * `shipRowStatus` has no way to know the row is unmerged and falls through
- * to its 'merged' default, asserting a merge that has not happened
- * — so these forced rows get the review verb (or a blocked verb) instead.
- */
-function shipFilterForcedBadge(derived: DerivedIssueState | undefined, reviewerLive: boolean): 'MERGE BLOCKED' | 'CI BLOCKED' | ReviewPhaseVerb | null {
-  if (derived?.pr?.mergeable === false) return 'MERGE BLOCKED';
-  if (derived?.pr?.checks === 'red') return 'CI BLOCKED';
-  return reviewPhaseVerb(derived, reviewerLive);
-}
-
-function verbForPhase(phase: PipelineIssuePhase, issue: Issue, derived: DerivedIssueState | undefined, reviewerLive: boolean, agentFacts: AgentPhaseFacts) {
-  if (phase === 'ship') {
-    if (isBlockedFromMerge(derived) || isOpenMergeRequest(derived)) return shipFilterForcedBadge(derived, reviewerLive);
-    return SHIP_BADGE[shipRowStatus(derived, issue)];
-  }
-  if (phase === 'review') return reviewPhaseVerb(derived, reviewerLive);
-  if (phase === 'work' || phase === 'plan') return agentPhaseVerb(phase, agentFacts);
-  return phase === 'ready' ? 'READY' : 'QUEUED FOR PLAN';
+/** The badge of a row: what its agent does, where the word does not say it. */
+function agentVerb(phase: PipelineIssuePhase, facts: AgentPhaseFacts): AgentPhaseVerb | null {
+  if (phase !== 'work' && phase !== 'plan') return null;
+  const verb = agentPhaseVerb(phase, facts);
+  return STATE_VERBS.has(verb) ? null : verb;
 }
 
 type PipelineViewProps = {
@@ -230,13 +207,12 @@ type PipelineIssueRowProps = {
   onOpen: (issueId: string) => void;
   /** PAN-1234: keyboard navigation focus indicator. */
   focused?: boolean;
-  derived?: DerivedIssueState;
-  reviewerLive: boolean;
   activity?: IssueAgentActivity;
   workAgent?: WorkAgentRecord;
+  standing: IssueStanding | null;
 };
 
-function PipelineIssueRow({ issue, phase, agent, costEvents, now, onOpen, focused = false, derived, reviewerLive, activity, workAgent }: PipelineIssueRowProps) {
+function PipelineIssueRow({ issue, phase, agent, costEvents, now, onOpen, focused = false, activity, workAgent, standing }: PipelineIssueRowProps) {
   const [openSignal, setOpenSignal] = useState(0);
   const costSum = costEvents?.reduce((sum, event) => sum + event.cost, 0) ?? 0;
   const ledger = {
@@ -246,9 +222,7 @@ function PipelineIssueRow({ issue, phase, agent, costEvents, now, onOpen, focuse
     cost: costSum > 0 ? <Money usd={costSum} mode="compact" /> : undefined,
   };
   const agentFacts: AgentPhaseFacts = { activity, workAgent, planComplete: issue.planningComplete === true, released: hasReleasedLabel(issue) };
-  // PAN-1234: override the phase verb with INPUT when the agent has an actual
-  // pending operator question (hasActualPendingQuestion covers count/prompt).
-  const verb = hasActualPendingQuestion(agent) ? 'INPUT' : verbForPhase(phase, issue, derived, reviewerLive, agentFacts);
+  const verb = agentVerb(phase, agentFacts);
 
   return (
     <IssueRow
@@ -258,9 +232,8 @@ function PipelineIssueRow({ issue, phase, agent, costEvents, now, onOpen, focuse
       title={issue.title}
       project={issue.project ? { name: issue.project.name } : undefined}
       labels={issue.labels.slice(0, 3)}
-      // PAN-8011: the row's own line says it.
-      verbBadge={verb && verb !== 'PLAN READY' && <VerbBadge variant={verb} />}
-      stateLine={<IssueStateLine issueId={issue.identifier} className="mr-[6px] leading-[1.35]" />}
+      verbBadge={verb && <VerbBadge variant={verb} />}
+      stateLine={<IssueStateLine issueId={issue.identifier} standing={standing} className="mr-[6px] leading-[1.35]" />}
       agent={agent ? { name: agent.id, sub: agentSub(agent) } : undefined}
       ledger={ledger}
       assignee={issue.assignee ? { name: issue.assignee.name } : undefined}
@@ -287,6 +260,7 @@ export function PipelineView({ onSearchOpen, keyboardShortcutsDisabled = false, 
   // would recompute metricTiles on every render if used as a memo dependency.
   const liveReviewerCount = liveReviewerIssueIds.size;
   const openIssue = useDashboardStore((state) => state.openIssue);
+  const standingOf = useStandingOf();
   const drawerIssueId = useDashboardStore((state) => state.drawer.issueId);
   const resolver = useProjectResolver();
   const [filter, setFilter] = useState(readFilterState);
@@ -642,10 +616,9 @@ export function PipelineView({ onSearchOpen, keyboardShortcutsDisabled = false, 
                     now={now}
                     focused={selectedIssueId === issue.identifier}
                     onOpen={(id) => { savedScrollTop.current = scrollContainerRef.current?.scrollTop ?? 0; openIssue(id); }}
-                    derived={derivedForIssue(derivedByIssueId, issue)}
-                    reviewerLive={liveReviewerIssueIds.has(issue.identifier.toUpperCase())}
                     activity={agentActivity.get(issue.identifier.toUpperCase())}
                     workAgent={workAgents.get(issue.identifier.toUpperCase())}
+                    standing={standingOf(issue.identifier)}
                   />
                 </div>
               );

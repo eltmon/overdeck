@@ -140,7 +140,6 @@ describe('WorkspacesSection (PAN-5293 F-D9)', () => {
       issuesRaw: [{ id: 'PAN-9001', identifier: 'PAN-9001', title: 'Apple Pay at checkout', status: 'In Progress', priority: 4, labels: [], url: '', createdAt: '', updatedAt: '' } as Issue],
     } as unknown as Parameters<typeof useDashboardStore.setState>[0]);
     renderSection([
-      // PAN-7130: "working" needs a live agent to read as "Agent working".
       ws({ id: 'ws-issue', kind: 'issue', name: 'feature-pan-9001', issueId: 'PAN-9001', memberProjects: ['overdeck', 'krux'], pipeline: { state: 'working', agentLive: true } }),
       ws({ id: 'ws-scratch', name: 'scratch-notes' }),
     ]);
@@ -148,7 +147,7 @@ describe('WorkspacesSection (PAN-5293 F-D9)', () => {
     expect(ticket).toHaveTextContent('PAN-9001');
     expect(ticket).toHaveTextContent('Apple Pay at checkout');
     expect(ticket).toHaveTextContent('2 repos');
-    expect(screen.getByTestId('sidebar-ticket-signal-ws-issue')).toHaveTextContent('Agent working');
+    expect(screen.getByTestId('sidebar-ticket-signal-ws-issue')).toHaveTextContent('Building');
     expect(screen.getByTestId('sidebar-workspace-ws-scratch').textContent).toBe('scratch-notes');
   });
 
@@ -161,13 +160,13 @@ describe('WorkspacesSection (PAN-5293 F-D9)', () => {
     expect(screen.queryByTestId('sidebar-workspace-memory-phase-ws-issue')).toBeNull();
   });
 
-  it('signals Ready to merge for an approved, green, mergeable PR and selects the ticket on click (PAN-6979)', () => {
+  it('shows the state beside the dot and selects the ticket on click (PAN-6979)', () => {
     renderSection([
       ws({ id: 'ws-pan-9', kind: 'issue', name: 'feature-pan-9', issueId: 'PAN-9', gathered: true, pipeline: { state: 'in-review', pr: { checks: 'green', reviewState: 'approved', mergeable: true, merged: false } } }),
       ws({ id: 'ws-pan-1', kind: 'issue', name: 'feature-pan-1', issueId: 'PAN-1', gathered: true, pipeline: { state: 'in-review', pr: { checks: 'red', reviewState: 'approved', mergeable: true, merged: false } } }),
     ]);
-    expect(screen.getByTestId('sidebar-ticket-signal-ws-pan-9')).toHaveTextContent('Ready to merge');
-    expect(screen.getByTestId('sidebar-ticket-signal-ws-pan-1')).toHaveTextContent('Checks failing');
+    expect(screen.getByTestId('sidebar-ticket-signal-ws-pan-9')).toHaveTextContent('In review');
+    expect(screen.getByTestId('sidebar-ticket-signal-ws-pan-1')).toHaveTextContent('In review');
     fireEvent.click(screen.getByTestId('sidebar-ticket-workspace-ws-pan-9'));
     expect(onSelectWorkspace).toHaveBeenCalledWith('ws-pan-9');
   });

@@ -62,6 +62,12 @@ const ROWS: Row[] = [
     times: { spans: [...spans(['review', 21 * MIN]).slice(0, 3), { step: 'closing', from: null }] },
   }),
 ];
+/** What the top of the page says of these words (PAN-8028). */
+const HEADLINES: Record<string, string> = {
+  'In review': 'A reviewer reads the change', 'In review again': 'A reviewer reads the change', 'Changes requested': 'The review found problems',
+  'Approved, 2 tests left': 'Approved, the last tests run', 'Approved, waits for the merge': 'Ready to merge',
+};
+const headlineOf = (words: string) => HEADLINES[words] ?? (/^(Merged|Live),/.test(words) ? 'Merged' : words);
 /** Open since a little before the first step. */
 const opened = ({ state }: Row) => (state.times!.spans[0]!.from ?? NOW) - 5 * HOUR;
 
@@ -144,7 +150,7 @@ test('the row, the hover card and the page say the same of every state', async (
     await expect(card(page).getByTestId('issue-times-bar')).toBeVisible();
     await listRow(page, id).getByTestId('issue-state-words').click();
     await expect(page).toHaveURL(new RegExp(id));
-    await expect(page.getByTestId('status-narrative').first()).toHaveText(words);
+    await expect(page.getByTestId('status-narrative').first()).toHaveText(headlineOf(words));
     await expect(page.getByTestId('drawer-state-badge').first()).toHaveText(time === NO_TIME ? words : `${words} ${time}`);
   }
 });

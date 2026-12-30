@@ -5,14 +5,19 @@
  * - userFacingState.ts: five-state projection + signal overrides + one-button rule
  * - strings.ts: banned-words copy lint over the simple-mode catalogs
  */
+import { ISSUE_WORDS, type DerivedIssueState, type IssueState } from '@overdeck/contracts';
 import { describe, expect, it } from 'vitest';
 import { readFileSync, readdirSync, existsSync } from 'node:fs';
 import { join } from 'node:path';
 import { PHASES, phaseLabel, phaseRailState, planSkippedReason, currentPhase, simpleStepIndex, type PhaseRailState } from '../simple/phases';
 import { USER_FACING_STATES, userFacingState, userFacingDisplay } from '../simple/userFacingState';
 import type { PipelineState } from '../issuePipelineState';
+import { issueStateWords } from '../issueStateWords';
 import { startProblem } from '../simple/startProblem';
 import { BANNED_WORDS, findBannedWords, SIMPLE_STRINGS } from '../simple/strings';
+
+const wordsOf = (derived?: Omit<DerivedIssueState, 'issueId'>) => issueStateWords({ derived: derived && { issueId: 'PAN-1', ...derived }, standing: null, now: Date.now() });
+const WORDS = wordsOf();
 
 const ALL_PIPELINE_STATES: PipelineState[] = [
   'planning_active',
@@ -139,27 +144,27 @@ describe('userFacingState (C-SIMPLE)', () => {
 
   it('every PipelineState maps to a user-facing state (exhaustive)', () => {
     for (const ps of ALL_PIPELINE_STATES) {
-      expect(USER_FACING_STATES).toContain(userFacingState({ pipelineState: ps }));
+      expect(USER_FACING_STATES).toContain(userFacingState({ words: WORDS, pipelineState: ps }));
     }
   });
 
   it('pending input and stuck always win (needs-you)', () => {
-    expect(userFacingState({ pipelineState: 'in_progress_work_running', pendingInput: true })).toBe('needs-you');
-    expect(userFacingState({ pipelineState: 'ready_to_merge', pendingInput: true })).toBe('needs-you');
-    expect(userFacingState({ pipelineState: 'in_review_reviewers_running', stuck: true })).toBe('needs-you');
+    expect(userFacingState({ words: WORDS, pipelineState: 'in_progress_work_running', pendingInput: true })).toBe('needs-you');
+    expect(userFacingState({ words: WORDS, pipelineState: 'ready_to_merge', pendingInput: true })).toBe('needs-you');
+    expect(userFacingState({ words: WORDS, pipelineState: 'in_review_reviewers_running', stuck: true })).toBe('needs-you');
   });
 
   it('one-button rule: at most one primary action per display', () => {
     for (const ps of ALL_PIPELINE_STATES) {
-      const d = userFacingDisplay({ pipelineState: ps });
+      const d = userFacingDisplay({ words: WORDS, pipelineState: ps });
       expect(Array.isArray(d.secondaryActions)).toBe(true);
       expect(d.secondaryActions.length).toBeLessThanOrEqual(2);
       // primaryAction is a single string or null by construction
       expect(d.primaryAction === null || typeof d.primaryAction === 'string').toBe(true);
     }
-    expect(userFacingDisplay({ pipelineState: 'ready_to_merge' }).primaryAction).toBe('Merge to main');
-    expect(userFacingDisplay({ pipelineState: 'generic' }).primaryAction).toBe('Plan and start…');
-    expect(userFacingDisplay({ pipelineState: 'generic', planned: true }).primaryAction).toBe('Start work');
+    expect(userFacingDisplay({ words: WORDS, pipelineState: 'ready_to_merge' }).primaryAction).toBe('Merge to main');
+    expect(userFacingDisplay({ words: WORDS, pipelineState: 'generic' }).primaryAction).toBe('Plan and start…');
+    expect(userFacingDisplay({ words: WORDS, pipelineState: 'generic', planned: true }).primaryAction).toBe('Start work');
   });
 });
 
@@ -177,22 +182,34 @@ describe('simple-mode copy lint (C-SIMPLE §3.1.6)', () => {
     }
   });
 
+  it('the words of an issue contain no banned words (PAN-8028)', () => {
+    const states: IssueState[] = ['backlog', 'parked', 'planned', 'working', 'in-review', 'changes-requested', 'ready', 'merged', 'closed'];
+    const ticket = { tracker: 'jira', status: 'QA' } as unknown as DerivedIssueState['ticket'];
+    const words = [
+      ...states.map((state) => wordsOf({ state })), wordsOf({ state: 'merged', ticket }),
+      ...(['needs-you', 'stuck', 'api-error', 'work-not-started'] as const).map((attention) => wordsOf({ state: 'working', attention })),
+    ];
+    for (const s of [...Object.values(ISSUE_WORDS), ...words.flatMap(({ text, headline, sentence }) => [text, headline, sentence])]) {
+      expect(findBannedWords(s), `banned word in: "${s}"`).toEqual([]);
+    }
+  });
+
   it('user-facing display strings contain no banned words', () => {
     for (const ps of ALL_PIPELINE_STATES) {
-      const d = userFacingDisplay({ pipelineState: ps });
+      const d = userFacingDisplay({ words: WORDS, pipelineState: ps });
       for (const s of [d.title, d.sentence, d.primaryAction ?? '', ...d.secondaryActions]) {
         expect(findBannedWords(s), `banned word in "${s}" (${ps})`).toEqual([]);
       }
     }
     for (const d of [
-      userFacingDisplay({ pipelineState: 'generic', pendingInput: true }),
-      userFacingDisplay({ pipelineState: 'generic', stuck: true }),
-      userFacingDisplay({ pipelineState: 'generic', stuck: true, noAgent: true }),
-      userFacingDisplay({ pipelineState: 'in_review_changes_requested', noAgent: true }),
-      userFacingDisplay({ pipelineState: 'generic', start: { phase: 'preparing', step: 'plan' } }),
-      userFacingDisplay({ pipelineState: 'generic', start: { phase: 'preparing', step: 'work' } }),
-      userFacingDisplay({ pipelineState: 'generic', start: { phase: 'failed', step: 'work', problem: startProblem(null) } }),
-      ...(['parked', 'vetoed', 'epic', { blockers: ['PAN-2'] }] as const).map((hold) => userFacingDisplay({ pipelineState: 'generic', hold })),
+      userFacingDisplay({ words: WORDS, pipelineState: 'generic', pendingInput: true }),
+      userFacingDisplay({ words: WORDS, pipelineState: 'generic', stuck: true }),
+      userFacingDisplay({ words: WORDS, pipelineState: 'generic', stuck: true, noAgent: true }),
+      userFacingDisplay({ words: WORDS, pipelineState: 'in_review_changes_requested', noAgent: true }),
+      userFacingDisplay({ words: WORDS, pipelineState: 'generic', start: { phase: 'preparing', step: 'plan' } }),
+      userFacingDisplay({ words: WORDS, pipelineState: 'generic', start: { phase: 'preparing', step: 'work' } }),
+      userFacingDisplay({ words: WORDS, pipelineState: 'generic', start: { phase: 'failed', step: 'work', problem: startProblem(null) } }),
+      ...(['parked', 'vetoed', 'epic', { blockers: ['PAN-2'] }] as const).map((hold) => userFacingDisplay({ words: WORDS, pipelineState: 'generic', hold })),
     ]) {
       for (const s of [d.title, d.sentence, d.primaryAction ?? '']) {
         expect(findBannedWords(s), `banned word in "${s}"`).toEqual([]);

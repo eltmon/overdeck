@@ -33,6 +33,8 @@ function stubFetch(sequence: Answer, orders: Answer = { status: 200, body: { boo
   vi.stubGlobal('fetch', vi.fn((url: string) => respond(String(url).includes('/api/orders') ? orders : sequence)));
 }
 
+const wordsOf = () => ({ text: 'Not started', headline: 'Not started', sentence: '' });
+
 let client: QueryClient;
 beforeEach(() => {
   client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
@@ -50,7 +52,7 @@ function renderBacklog(
   laneIssueIds: ReadonlySet<string> = new Set(),
   projectKey: string | null = null,
 ) {
-  return renderHook(() => useProjectBacklog({ projectKey, prefixes, laneIssueIds }), { wrapper });
+  return renderHook(() => useProjectBacklog({ projectKey, prefixes, laneIssueIds, wordsOf }), { wrapper });
 }
 
 describe('useProjectBacklog', () => {
@@ -72,7 +74,7 @@ describe('useProjectBacklog', () => {
   it('choose-homes-ui.ac4: leaves out a ticket whose home is another project and keeps a homeless one (PAN-7807)', async () => {
     stubFetch({ status: 200, body: { nodes: NODES, edges: [] } });
     const isElsewhere = (issueId: string) => issueId === 'PAN-1';
-    const { result } = renderHook(() => useProjectBacklog({ projectKey: null, prefixes: ['PAN'], laneIssueIds: new Set(), isElsewhere }), { wrapper });
+    const { result } = renderHook(() => useProjectBacklog({ projectKey: null, prefixes: ['PAN'], laneIssueIds: new Set(), wordsOf, isElsewhere }), { wrapper });
     await waitFor(() => expect(result.current.state).toBe('ready'));
     expect(result.current.rows.map((row) => row.issueId)).toEqual(['PAN-2']);
   });

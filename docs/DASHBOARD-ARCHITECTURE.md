@@ -3276,7 +3276,7 @@ The first match wins. "Issue agent" means `kind: 'agent'`, an issue, and role `w
 gave-up, refused or stalled post-planning auto-start read from the workspace journal —
 see "Work agent not started" in `docs/PIPELINE-GATES.md`), never appears in
 this table: it is derived only when there is no live pane at all, so no row
-here can carry it. Command Deck's state badge (`featureStateBadge.ts`) and
+here can carry it. The note of a left-list row (`issueStateNote`) and
 the "Start work" card in the Needs-you strip's **Planned, not started** group
 (`NeedsYouStrip.tsx`) render it instead.
 
@@ -3775,33 +3775,33 @@ its browser core source (`apps/mobile/vite.config.ts`, `tsconfig.json`). There i
 no live mode: `pan.subscribeTimelapseLive` needs admin, so a phone token cannot
 open it.
 
-**Pipeline row verbs (PAN-5934, PAN-6067).** The desktop `PipelineView` row
-verb comes from `lib/pipeline-state.ts`: `reviewPhaseVerb` for the Review lane
-and `agentPhaseVerb` for the Work and Plan lanes, both reading
+**Pipeline row verbs (PAN-5934, PAN-6067, PAN-8028).** The state of a row is the
+word of `issueStateWords`. A badge stands beside it only for a fact about the agent:
+AGENT IDLE, WORK STARTING, WORK STOPPED, NO AGENT or PLAN
+RELEASED. All other verbs say the state again and are not shown. The desktop
+`PipelineView` row verb comes from `agentPhaseVerb` (`lib/pipeline-state.ts`), only in the
+Work and Plan lanes; Review and Ship rows have none. It reads
 `backendPanesById` through the contracts presence rule (`working`/`blocked` =
 running, `idle`/`done`/`unknown` = idle, `exited` = gone), plus the work agent
 records (`workAgentByIssue`, with a 5-minute launch grace for `starting`
 records), `Issue.planningComplete` and the `released` label. The lane still
 comes from the derived state alone; `src/lib/agents/liveness.ts` is
-server-only and the frontend never imports it. `reviewPhaseVerb` is null for a
-pull request that is approved at its head, and a second review (`isInReviewAgain`)
-is no `CHANGES REQUESTED` (PAN-7616). The Ship lane verb comes from
-`shipRowStatus` in `lib/pipeline-state.ts` instead (PAN-6349), for a row
+server-only and the frontend never imports it. What a Ship row is comes from
+`shipRowStatus` in `lib/pipeline-state.ts` (PAN-6349), for a row
 `getPipelineIssuePhase` actually places in `ship`: post-merge limbo
 membership → merged, derived `ready` → ready to merge, derived
 `closed` → closed, anything else → merged. The project tree's meta
 line (`featureRowMetaParts`) uses the same helper, so the two surfaces cannot
-disagree about a ship-lane row's status. A merged row has no verb. The words of every row, the hover card, the
+disagree about a ship-lane row's status. The words of every row, the hover card, the
 phone and the issue header come from `issueStateWords`
 (`lib/issueStateWords.ts`, PAN-7616), which takes those of a merged issue from
 `mergedWords` (`lib/mergedWords.ts`, PAN-7452, reads
 `DerivedIssueState.closeOut`), and `issueNextSteps` leaves its Close out button away while
 `closesByItself` is true. The Pipeline page's Blocked/No PR
 chips separately force an unmerged open-PR row into the ship group for
-display (`isBlockedFromMerge` / `isOpenMergeRequest` in `PipelineView.tsx`);
-`verbBadgeForPhase` detects that case before calling `shipRowStatus` and
-renders the review verb (or `CI BLOCKED` / `MERGE BLOCKED`) instead, so a
-still-open PR is never shown as merged.
+display (`isBlockedFromMerge` / `isOpenMergeRequest` in `PipelineView.tsx`).
+Its words still come from the state of the issue, so a still-open PR is never
+shown as merged.
 
 **Pipeline Spend tile (PAN-6098).** The tile reads `useRollingSpend`
 (`hooks/useRollingSpend.ts`), which fetches `GET /api/costs/rolling?window=day`
@@ -7359,9 +7359,9 @@ At 620 px and 480 px the page's side padding also shrinks; only `padding-inline`
 - `GET /api/projects/:key/release-status` (query key `['projectReleaseStatus', key]`, shared with `ProjectReleasePanel`) — the release word.
 - The project CI record, `selectProjectCi(key)` + `deriveProjectCi` — the CI word.
 
-**Lane rules** (`groupPipelineEntries`). Lane order is Building, In review, Ready to merge, Stalled, Parent tickets. A quiet parent — an issue carrying the `epic` field with no live agent of its own (`isQuietParent`, `hasLiveAgent`) — never lands in Stalled or Building: it goes to Parent tickets instead, however stale or however long its `work`/`plan` phase. Among the rest, Stalled claims first: an issue with `isStalledFeature` (14 days without activity) goes to Stalled and no other lane, and so does a phase `work` issue without a live agent, a live pane, a builder or an open pull request once its last activity is 24 hours old (`isUnattendedTooLong`, PAN-7280). An issue somebody works on (`isAttended`) is never stalled. A Building row nobody works on says `no agent working`, without the live dot, and `laneByIssue` gives it as `unattended`, so the backlog's texts do not call it "being built". Then Ready to merge takes `derived.state === 'ready'`, Building takes phase `work`, and phase `plan` only while somebody works on it (`isAttended`, PAN-7280: a planned issue nobody works on stays in the backlog list) and phase `todo` while a conversation builds it, and In review takes phase `review` — an epic with its own live agent or an open pull request keeps whichever of these it would otherwise get. Todo, planned without a live agent, queued-for-pickup, merged and closed issues are not listed. Building, In review and Ready to merge always render with their count; Stalled and Parent tickets render only when non-empty, Parent tickets last. Last activity (`lastActivityAt`) is the newest of the session times, the task time and, while the branch is ahead of main, its newest commit (`derived.branch.committedAt`, read with the ahead count in one `for-each-ref`; absent below git 2.41, PAN-7562). A Stalled row says it: `Stalled: no agent since Dec 25`. An unknown time counts as old, except with an open pull request. `issueStanding(entry)` gives these words, and the builder's, to every surface; it is null where another fact is the news. The age cell is the time the issue is open and the status cell ends with the time in the present state ([Issue times](#issue-times-pan-7616)); last activity is in the row's hover text.
+**Lane rules** (`groupPipelineEntries`). Lane order is Building, In review, Ready to merge, Stalled, Parent tickets. A quiet parent — an issue carrying the `epic` field with no live agent of its own (`isQuietParent`, `hasLiveAgent`) — never lands in Stalled or Building: it goes to Parent tickets instead, however stale or however long its `work`/`plan` phase. Among the rest, Stalled claims first: an issue with `isStalledFeature` (14 days without activity) goes to Stalled and no other lane, and so does a phase `work` issue without a live agent, a live pane, a builder or an open pull request once its last activity is 24 hours old (`isUnattendedTooLong`, PAN-7280). An issue somebody works on (`isAttended`) is never stalled. The status of a lane row is the word of the issue, then who is on it (`pipelineRowStatus`, PAN-8028). `homeStageTag` decides only the tone, and a word "Needs you" is always amber. A Building row nobody works on says `no agent working`, without the live dot. Then Ready to merge takes `derived.state === 'ready'`, Building takes phase `work`, and phase `plan` only while somebody works on it (`isAttended`, PAN-7280: a planned issue nobody works on stays in the backlog list) and phase `todo` while a conversation builds it, and In review takes phase `review` — an epic with its own live agent or an open pull request keeps whichever of these it would otherwise get. Todo, planned without a live agent, queued-for-pickup, merged and closed issues are not listed. Building, In review and Ready to merge always render with their count; Stalled and Parent tickets render only when non-empty, Parent tickets last. Last activity (`lastActivityAt`) is the newest of the session times, the task time and, while the branch is ahead of main, its newest commit (`derived.branch.committedAt`, read with the ahead count in one `for-each-ref`; absent below git 2.41, PAN-7562). A Stalled row says it: `Stalled: no agent since Dec 25`. An unknown time counts as old, except with an open pull request. `issueStanding(entry)` gives these words, and the builder's, to every surface; it is null where another fact is the news. The age cell is the time the issue is open and the status cell ends with the time in the present state ([Issue times](#issue-times-pan-7616)); last activity is in the row's hover text.
 
-**The builder** (`issueBuildersOf`, `lib/issueBuilders.ts`, PAN-7562) is the live conversation that a row names. It comes from the shared `['conversations']` list, so it needs no request of its own. It is `building` while its status is `live` and the issue is the first of its `workedIssues`. It is `waiting` while it is idle, limited or stuck, asks something, or has newer work on another issue. An ended, failed or offline conversation is nobody. Several candidates: who builds, then who waits on this issue, then who left it, then the newest evidence. The row says `Building: <conversation>` with the live dot or `Waiting: <conversation>` without it (`builderStanding`, `CommandDeck/issueStanding.ts`), the name links to `/conv/<row id>`, and the hover text gives the reason. A live agent of the issue's own wins, a quiet parent has no builder, and rows in review or ready keep their texts. A waiting conversation that is only linked to a backlog issue leaves it in the backlog. `laneByIssue` gives such rows as `conversation` and `waiting`. `agentsPending` also holds until the conversation list has answered or failed, so no row reads Stalled before that.
+**The builder** (`issueBuildersOf`, `lib/issueBuilders.ts`, PAN-7562) is the live conversation that a row names. It comes from the shared `['conversations']` list, so it needs no request of its own. It is `building` while its status is `live` and the issue is the first of its `workedIssues`. It is `waiting` while it is idle, limited or stuck, asks something, or has newer work on another issue. An ended, failed or offline conversation is nobody. Several candidates: who builds, then who waits on this issue, then who left it, then the newest evidence. The row says `Building: <conversation>` with the live dot or `Waiting: <conversation>` without it (`builderStanding`, `CommandDeck/issueStanding.ts`), the name links to `/conv/<row id>`, and the hover text gives the reason. A live agent of the issue's own wins, a quiet parent has no builder, and rows in review or ready keep their texts. A waiting conversation that is only linked to a backlog issue leaves it in the backlog. `agentsPending` also holds until the conversation list has answered or failed, so no row reads Stalled before that.
 
 **Which issues a conversation worked on** (`workedIssues`, `src/lib/overdeck/worked-issues.ts`, PAN-7562). One conversation builds many issues and keeps its first issue link, so each live row of `GET /api/conversations` names them: `{ issueId, at, by }`, newest evidence first. `by` is `commits` (it signed a commit on `feature/<id>`, `strike/<id>`, `<id>` or one of these with `-<anything>` after it, on a local branch too), `pull-request` (it opened the pull request or was given it; a `branch` link does not count), `workspace` (it ran `pan workspace create` for the issue in the last 30 days and the workspace is not archived, PAN-7582; this names it before its first commit) or `issue` (the issue link). A commit counts for every issue whose branch holds it; when two issues get the same time from one commit, the issue whose newest branch holds fewer commits comes first, which is the base of a stack. A message that names an issue is no evidence. The Flywheel and the sequencer have none, and a lane has its commits only. The read runs two gits per clone, and only after a branch moved; it opens no transcript and asks the forge nothing. A clone that git cannot read gives no commits, and the list never fails for it.
 

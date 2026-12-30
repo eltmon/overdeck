@@ -170,8 +170,8 @@ for (const theme of ['light', 'dark'] as const) {
 
     const section = page.getByTestId('sidebar-workspaces');
     await expect(section.getByTestId('sidebar-ticket-workspace-ws-acme')).toContainText('3 repos · 1 of 3 merged');
-    await expect(section.getByTestId('sidebar-ticket-signal-ws-acme')).toHaveText('Checks failing');
-    await expect(section.getByTestId('sidebar-ticket-signal-ws-refund')).toHaveText('Agent working');
+    await expect(section.getByTestId('sidebar-ticket-signal-ws-acme')).toHaveText('In review');
+    await expect(section.getByTestId('sidebar-ticket-signal-ws-refund')).toHaveText('Building');
     await expect(section.getByTestId('sidebar-all-workspaces')).toHaveText('All workspaces · 2 active');
 
     await page.screenshot({ path: shotPath(`page-1440-${theme}.png`) });
@@ -242,7 +242,7 @@ test('one-project mode, the current row, the list page, the gather panel and a s
   await section.getByTestId('sidebar-all-workspaces').click();
   await expect(page).toHaveURL(/\/workspaces$/);
   await expect(page.getByTestId('ticket-workspaces-tab-active')).toHaveText('Active · 2');
-  await expect(page.getByTestId('ticket-workspaces-row-ws-acme')).toContainText('Checks failing');
+  await expect(page.getByTestId('ticket-workspaces-row-ws-acme')).toContainText('In review');
   await page.screenshot({ path: shotPath('all-workspaces-1440-light.png') });
 
   // One-project mode: only the tickets that include ledger, under its caption.

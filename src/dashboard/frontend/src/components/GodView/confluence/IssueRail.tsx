@@ -1,4 +1,6 @@
 import type { Agent } from '../../../types';
+import { useIssueStanding } from '../../CommandDeck/useIssueStanding';
+import { useIssueTimes } from '../../issue-times/useIssueTimes';
 import { STAGES, STAGE_COLORS, ROLE_COLORS, failedReason, fmtAge, orbIdleMinutes, projectRingColor } from './model';
 import type { ConfluenceOrb, HookStreamEntry } from './useConfluenceData';
 
@@ -22,14 +24,6 @@ function trackerUrl(issueId: string): string | null {
   return null;
 }
 
-function stateLabel(orb: ConfluenceOrb): string {
-  if (orb.state === 'stale') return 'stale ❄';
-  if (orb.state === 'needs-you') return 'needs you ⚑';
-  if (orb.state === 'shelf') return 'yielded ⏸';
-  if (orb.state === 'failed') return `${failedReason(orb.attention)} ✗`;
-  return 'active';
-}
-
 function relativeAge(ts: number): string {
   const seconds = Math.max(0, Math.round((Date.now() - ts) / 1000));
   return seconds < 60 ? `${seconds}s` : `${Math.floor(seconds / 60)}m`;
@@ -44,6 +38,7 @@ function chip(text: string, color: string) {
 }
 
 export function IssueRail({ orb, agents, entries, onClose, onOpenIssue }: IssueRailProps) {
+  const { words } = useIssueTimes(orb.id, useIssueStanding(orb.id));
   const projectColor = projectRingColor(orb.id);
   const stageColor = STAGE_COLORS[orb.stage];
   const roleColor = ROLE_COLORS[orb.role as keyof typeof ROLE_COLORS] ?? STAGE_COLORS.WORK;
@@ -55,14 +50,13 @@ export function IssueRail({ orb, agents, entries, onClose, onOpenIssue }: IssueR
     <aside className="confluence-rail" aria-label={`Issue rail for ${orb.id}`}>
       <div className="confluence-rail-head">
         <span className="confluence-rail-id" style={{ color: projectColor }}>{orb.id}</span>
-        {chip(orb.stage, stageColor)}
+        {chip(words.text, stageColor)}
         <button type="button" className="confluence-rail-close" title="Close (Esc)" onClick={onClose}>✕</button>
       </div>
       {orb.title && orb.title !== orb.id && <div className="confluence-rail-title">{orb.title}</div>}
       <div className="confluence-rail-chips">
         {chip(orb.role, roleColor)}
         {chip(orb.project, projectColor)}
-        {chip(stateLabel(orb), 'var(--gv-text-secondary)')}
         {orb.labels.map((label) => chip(label, 'var(--gv-text-secondary)'))}
       </div>
 

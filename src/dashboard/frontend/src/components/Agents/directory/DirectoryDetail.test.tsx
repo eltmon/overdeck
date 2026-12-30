@@ -1,7 +1,7 @@
 import type { DirectoryEntry } from '@overdeck/contracts';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { fireEvent, render, screen } from '@testing-library/react';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 const conversationPanel = vi.fn();
 vi.mock('../../chat/ConversationPanel', () => ({
@@ -63,8 +63,11 @@ function renderDetail(selected: DirectoryEntry, all: DirectoryEntry[] = [selecte
 
 beforeEach(() => {
   conversationPanel.mockReset();
+  vi.stubGlobal('fetch', vi.fn(async () => Response.json([])));
   useDashboardStore.setState({ derivedIssueStateByIssueId: {} } as Parameters<typeof useDashboardStore.setState>[0]);
 });
+
+afterEach(() => vi.unstubAllGlobals());
 
 describe('DirectoryDetail', () => {
   it('embeds ConversationPanel with agentId for an agent entry', () => {
@@ -111,6 +114,8 @@ describe('DirectoryDetail', () => {
     } as Parameters<typeof useDashboardStore.setState>[0]);
     renderDetail(entry({ id: 'agent-pan-1', issueId: 'PAN-1' }));
     expect(screen.getByRole('link', { name: '#42' })).toHaveAttribute('href', 'https://github.com/o/r/pull/42');
+    expect(screen.getByText('In review, a test failed')).toBeInTheDocument();
+    expect(screen.queryByText('in-review')).toBeNull();
     expect(screen.getByText('red')).toHaveClass('text-destructive');
     expect(screen.getByText('feature/pan-1')).toBeInTheDocument();
     expect(screen.getByText('not computed')).toBeInTheDocument();

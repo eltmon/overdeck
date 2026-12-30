@@ -5,6 +5,8 @@ import { ActionButton, type ServiceAction, type StackAction } from './StackActio
 
 interface StackCardProps {
   stack: ResourceStack;
+  /** The word of the issue the stack belongs to. */
+  word: string;
   expanded?: boolean;
   onToggle?: (stackId: string) => void;
   busyKeys?: ReadonlySet<string>;
@@ -17,6 +19,7 @@ interface StackCardProps {
 
 export function StackCard({
   stack,
+  word,
   expanded = false,
   onToggle,
   busyKeys = new Set(),
@@ -64,7 +67,7 @@ export function StackCard({
               <h2 className="font-display text-lg font-semibold text-foreground">{stack.issueId ?? 'unassigned'}</h2>
               <span className={`inline-flex items-center gap-1 border px-2 py-0.5 text-[11px] uppercase ${chip.ringClass} ${chip.bgClass} ${chip.textClass}`}>
                 <span className={`h-1.5 w-1.5 rounded-full ${chip.dotClass} ${chip.animate ? 'animate-pulse' : ''}`} />
-                {chip.label}
+                {word}
               </span>
             </div>
             <p className="mt-1 text-sm text-muted-foreground">{stack.issueTitle}</p>

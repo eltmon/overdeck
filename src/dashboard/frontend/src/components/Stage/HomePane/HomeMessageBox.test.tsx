@@ -22,7 +22,7 @@ vi.mock('../../chat/useFileMentionItems', () => ({
       : [],
   }),
 }))
-vi.mock('../../frame/deck/useDeckProjects', () => ({ useDeckProjects: () => ({ projects: [] }) }))
+vi.mock('../../frame/deck/useDeckProjects', () => ({ useDeckProjects: () => ({ projects: [], projectsWithSessions: [] }) }))
 
 const DRAFT = 'project-home:overdeck'
 
