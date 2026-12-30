@@ -153,7 +153,6 @@ Seven groups, one commit each (PAN-7805). Every version was at least 7 days old 
 - `electron-updater` 6.8.12: it has only the npm tag `v26`, not `latest`. Its repair is about credentials, which our updater does not send.
 - `http_ece` 1.2.1: `web-push` 4 pins it, and a newer one would be there twice.
 - `effect`, `@effect/*`: a real jump (PAN-4551).
-- `@types/node`: the tickets of the major versions (PAN-7811 to PAN-7822).
 - Capacitor with its plugins, `vitest`, `@vitest/coverage-v8`, `js-yaml`, `posthog-node`, `@fontsource/*`: "later" in PAN-7806.
 - `node-forge` 1.4.5, which repaired three findings of 2026-12-29 (PAN-7816): 1.5.0 repairs two more and is 7 days old on 2027-01-03 (PAN-7857).
 - Every version that came out after 2026-12-21, such as Vite 8.4.6, `chart.js` 4.6.4, `react-resizable-panels` 4.28.2 or `sodium-native` 5.3.0: too young.
@@ -234,6 +233,14 @@ The linter of `src/` and the check of commit messages. The configuration of the 
 | `@commitlint/cli`, `@commitlint/config-conventional` | 20.5.3 → 21.3.0 | the hook accepts and refuses the same messages; it shows the message below `--- input ---`, and it reads `PAN-123:` as a type, so for such a header it names `type-enum`, `type-case` and, with a capital after it, `subject-case` where it named `type-empty` and `subject-empty`; it needs Node 22.12 or newer; same publisher as before |
 
 A workspace from before this change can stop its lint with `Invalid option '--ext'`: its `package.json` still passes the flag, and its ESLint 8 finds the `eslint.config.js` of the primary checkout in a folder above. `pan sync-main <ID>` repairs it, also before `bun install`.
+
+## TypeScript, December 2026 (PAN-7819)
+
+The compiler, the types of Node and the tools that read them. Every version was at least 7 days old on 2026-12-29.
+
+| Package | From → to | What changes for us |
+| --- | --- | --- |
+| `@types/node` | 20.19.43 and 22.20.4 → 22.20.8 | the types are those of the Node we run; all type checks report what they reported before; one copy of major 22 in the lock file and none of 20 (the copies of 18 and 24 belong to other packages) |
 
 ## Taken out, December 2026
 

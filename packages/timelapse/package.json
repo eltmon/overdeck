@@ -43,7 +43,7 @@
     "typecheck": "tsc --noEmit -p tsconfig.json && tsc --noEmit -p tsconfig.node.json"
   },
   "devDependencies": {
-    "@types/node": "^20.19.43",
+    "@types/node": "^22.20.8",
     "tsdown": "^0.21.10",
     "typescript": "catalog:"
   }

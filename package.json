@@ -263,7 +263,7 @@
     "@posthog/cli": "0.8.4",
     "@total-typescript/ts-reset": "^0.6.1",
     "@types/js-yaml": "^4.0.9",
-    "@types/node": "^20.19.43",
+    "@types/node": "^22.20.8",
     "@types/web-push": "3.6.4",
     "@typescript-eslint/eslint-plugin": "^8.77.0",
     "@typescript-eslint/parser": "^8.77.0",

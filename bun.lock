@@ -62,7 +62,7 @@
         "@posthog/cli": "0.8.4",
         "@total-typescript/ts-reset": "^0.6.1",
         "@types/js-yaml": "^4.0.9",
-        "@types/node": "^20.19.43",
+        "@types/node": "^22.20.8",
         "@types/web-push": "3.6.4",
         "@typescript-eslint/eslint-plugin": "^8.77.0",
         "@typescript-eslint/parser": "^8.77.0",
@@ -102,7 +102,7 @@
         "@electron/notarize": "^3.1.2",
         "@electron/rebuild": "^4.2.1",
         "@overdeck/contracts": "workspace:*",
-        "@types/node": "^22.20.4",
+        "@types/node": "^22.20.8",
         "electron": "43.8.13",
         "electron-builder": "^26.18.0",
         "tsdown": "^0.21.10",
@@ -185,7 +185,7 @@
       "devDependencies": {
         "@effect/platform-node": "catalog:",
         "@effect/vitest": "catalog:",
-        "@types/node": "^20.19.43",
+        "@types/node": "^22.20.8",
         "typescript": "catalog:",
       },
     },
@@ -212,7 +212,7 @@
         "overdeck-okf": "./bin/overdeck-okf.mjs",
       },
       "devDependencies": {
-        "@types/node": "^20.19.43",
+        "@types/node": "^22.20.8",
         "@vitejs/plugin-react": "6.3.1",
         "autoprefixer": "^10.7.1",
         "oxc-transform-react": "0.152.0",
@@ -242,7 +242,7 @@
         "overdeck-timelapse": "./bin/overdeck-timelapse.mjs",
       },
       "devDependencies": {
-        "@types/node": "^20.19.43",
+        "@types/node": "^22.20.8",
         "tsdown": "^0.21.10",
         "typescript": "catalog:",
       },
@@ -294,7 +294,7 @@
       },
       "devDependencies": {
         "@peculiar/x509": "1.14.3",
-        "@types/node": "^20.19.43",
+        "@types/node": "^22.20.8",
         "@types/ws": "^8.18.2",
       },
     },
@@ -414,7 +414,7 @@
       },
       "devDependencies": {
         "@types/bun": "catalog:",
-        "@types/node": "^20.19.43",
+        "@types/node": "^22.20.8",
         "tsdown": "^0.21.10",
         "tsx": "^4.23.16",
         "typescript": "catalog:",
@@ -1573,7 +1573,7 @@
 
     "@types/mustache": ["@types/mustache@4.2.6", "", {}, "sha512-t+8/QWTAhOFlrF1IVZqKnMRJi84EgkIK5Kh0p2JV4OLywUvCwJPFxbJAl7XAow7DVIHsF+xW9f1MVzg0L6Szjw=="],
 
-    "@types/node": ["@types/node@20.19.43", "", { "dependencies": { "undici-types": "~6.21.0" } }, "sha512-6oYBAi5ikg4Pl+kGsoYtawUMBT2zZMCvPNF7pVLnHZfd1zf38DRiWn/gT01RYCdUqkv7Fhr+C9ot4/tb+2sVvA=="],
+    "@types/node": ["@types/node@22.20.8", "", { "dependencies": { "undici-types": "~6.21.0" } }, "sha512-HIbu2jGjtyPQptTmB/D/rtGXwdz5ZRxQ9AkMJCT/t7jNNg/+91X+pOBGV9/PC1Qt78QXrnptUfkssoDQyWgsAA=="],
 
     "@types/node-fetch": ["@types/node-fetch@2.6.13", "", { "dependencies": { "@types/node": "*", "form-data": "^4.0.4" } }, "sha512-QGpRVpzSaUs30JBSGPjOg4Uveu384erbHBoT1zeONvyCfwQxIkUshLAOqN/k9EjGviPRmWTTe6aH2qySWKTVSw=="],
 
@@ -3948,8 +3948,6 @@
     "@octokit/plugin-rest-endpoint-methods/@octokit/types": ["@octokit/types@16.0.0", "", { "dependencies": { "@octokit/openapi-types": "^27.0.0" } }, "sha512-sKq+9r1Mm4efXW1FCk7hFSeJo4QKreL/tTbR0rz/qx/r1Oa2VV83LTA/H/MuCOX7uCIJmQVRKBcbmWoySjAnSg=="],
 
     "@octokit/request/content-type": ["content-type@3.1.1", "", {}, "sha512-GW4qUsfFo59d0HbUibDlWv5wPz+vAAcaTWbKIuKCf0JkC7wWkSyf8f13IpXn5JkeMlB2P8iTSSIjwXljorg2vA=="],
-
-    "@overdeck/desktop/@types/node": ["@types/node@22.20.4", "", { "dependencies": { "undici-types": "~6.21.0" } }, "sha512-zJRE40jpHtKqE/C4fgHrAKQLJuSpzEnP9ff9Y7YtoR3Wd2pwqzlekDeEuUQXjRd+QCYnVnNwuJYmhdk9XV8gvA=="],
 
     "@poppinss/dumper/supports-color": ["supports-color@10.2.2", "", {}, "sha512-SS+jx45GF1QjgEXQx4NJZV9ImqmO2NPz5FNsIHrsDjh2YsHnawpan7SNQ1o8NuhrbHZy9AZhIoCUiCeaW/C80g=="],
 
