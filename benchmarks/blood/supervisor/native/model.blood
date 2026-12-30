@@ -1,0 +1,569 @@
+/// Keyed delivery of src/lib/agents/delivery.ts and src/lib/channels/pty-supervisor.ts as a finite
+/// state machine: two callers, one key, one payload, up to two attempts each.
+///
+/// One action releases one hold point of the code, or changes the world between two of them. The
+/// keyed tmux delivery is one action. Time does not exist here; a deadline is an action that is only
+/// allowed where no other timer of the code would run first.
+namespace supervisor_model
+
+@derive(Copy, Eq, Hash)
+pub enum Who { A, B, S, Env }
+
+@derive(Copy, Eq, Hash)
+pub enum Op {
+    Start, Token, Connect, Reply, Timeout, Fallback, Echo, Presence,
+    SocketMissing, SocketBack, MenuOpen, MenuClose, DashboardRestart, NewSupervisor,
+}
+
+@derive(Copy, Eq, Hash)
+pub enum Out { Ok, Fail, Refused, Undelivered, Lost, Missing, Stale }
+
+@derive(Copy, Eq, Hash)
+pub struct Act { who: Who, op: Op, out: Out = .Ok }
+
+/// One bit of `Protocol.faults` each. A profile allows each of its faults once.
+@derive(Copy, Eq, Hash)
+pub enum Fault { LostReply, Timeout, UnreadableToken, Refused, MissingSocket, MissingEcho, StaleScreen, Menu, DashboardRestart, NewSupervisor }
+
+/// The order is the numbering of explore.mjs. `Any` watches all of them together.
+@derive(Copy, Eq, Hash)
+pub enum Rule {
+    Nothing, DuplicateInAttempt, DuplicateOnRetry, DuplicateAcrossCallers, CrossedAfterAmbiguous, FalseSuccess, ReservationLeak, NoProgress, Any,
+}
+
+/// One planted defect, for controls only.
+@derive(Copy, Eq, Hash)
+pub enum Mutant { None, ReservationBypassed, LostReplyAsRefused, ReservationKept }
+
+@derive(Copy)
+pub struct Protocol { rule: Rule = .Nothing, mutant: Mutant = .None, faults: u64 = 0 }
+
+/// Where the present attempt of a caller waits. `Stopped` may start again; `Succeeded` has no reason to.
+@derive(Copy, Eq, Hash)
+pub enum Pos {
+    Fresh, AtToken, AtConnect, Undelivered, Sent, ReplyInjected, ReplyDeduplicated, ReplyFailed, AtFallback, Succeeded, Stopped,
+}
+
+@derive(Copy, Eq, Hash)
+pub struct Caller {
+    pos: Pos = .Fresh,
+    attempt: u8 = 0,
+    /// No fault was active or happened since this attempt started. Kept only for `NoProgress`.
+    calm: bool = false,
+}
+
+@derive(Copy, Eq, Hash)
+pub enum Phase { Idle, Echo, First, Second }
+
+/// The supervisor: its record of the key, the injection in flight, and the requests that wait for it.
+@derive(Copy, Eq, Hash)
+pub struct Supervisor {
+    delivered: bool = false,
+    owner: u8 = 0,
+    phase: Phase = .Idle,
+    /// The text of the last write reached the composer.
+    typed: bool = false,
+    /// The screen before the first Enter showed the payload.
+    before: bool = false,
+    stale: bool = false,
+    wait1: u8 = 0,
+    wait2: u8 = 0,
+    wait3: u8 = 0,
+}
+
+@derive(Copy, Eq, Hash)
+pub enum Key { None, Pending, Terminal }
+
+/// The pane, its tmux key record and the socket path. A copy is the number of the attempt that wrote it.
+@derive(Copy, Eq, Hash)
+pub struct Pane {
+    copy1: u8 = 0,
+    copy2: u8 = 0,
+    copy3: u8 = 0,
+    /// Owners whose copies this incarnation accepted, one flag for each attempt.
+    a1: bool = false,
+    a2: bool = false,
+    b1: bool = false,
+    b2: bool = false,
+    /// Some incarnation accepted a copy.
+    ever: bool = false,
+    menu: bool = false,
+    socket: bool = true,
+    incarnation: u8 = 1,
+    key: Key = .None,
+}
+
+@derive(Copy, Eq, Hash)
+pub struct St {
+    a: Caller, b: Caller, v: Supervisor, p: Pane,
+    /// The faults that have happened, as bits.
+    used: u64 = 0,
+    /// The caller whose open request is older. Kept only while a deadline can still pass.
+    older: Who = .Env,
+    broken: bool = false,
+}
+
+@derive(Copy, Eq)
+pub enum Kind { SupervisorSubmit, FallbackAttempt, FallbackSubmit, ReplyInjected, ReplyDeduplicated, ReplyFailed, Delivered, Deduplicated, Ambiguous, MenuBlocked }
+
+/// One observer event. `tmux` is the path of a success.
+@derive(Copy)
+pub struct Ev { kind: Kind, by: u8, incarnation: u8 = 0, copy1: u8 = 0, copy2: u8 = 0, copy3: u8 = 0, menu: bool = false, tmux: bool = false }
+
+@derive(Copy, Eq)
+pub enum Probe { Deduplicated, Injected, Unanswered }
+
+pub fn start() -> St { St { a: Caller {}, b: Caller {}, v: Supervisor {}, p: Pane {} } }
+
+fn bit(f: Fault) -> u64 {
+    match f {
+        .LostReply => 1, .Timeout => 2, .UnreadableToken => 4, .Refused => 8, .MissingSocket => 16, .MissingEcho => 32,
+        .StaleScreen => 64, .Menu => 128, .DashboardRestart => 256, .NewSupervisor => 512,
+    }
+}
+
+fn has(set: u64, f: Fault) -> bool { set / bit(f) % 2 == 1 }
+
+fn left(m: Protocol, s: St, f: Fault) -> bool { has(m.faults, f) && !has(s.used, f) }
+
+fn mark(m: Protocol, mut s: St, rule: Rule) {
+    if m.rule == rule || m.rule == .Any { s.broken = true }
+}
+
+/// A fault happened or ended: no attempt in flight counts as started after it.
+fn disturb(mut s: St) {
+    s.a.calm = false
+    s.b.calm = false
+}
+
+fn spend(mut s: St, f: Fault) {
+    if !has(s.used, f) { s.used = s.used + bit(f) }
+    disturb(mut s)
+}
+
+fn caller(s: St, who: Who) -> Caller { if who == .A { s.a } else { s.b } }
+
+fn number(who: Who, attempt: u8) -> u8 { if who == .A { attempt } else { attempt + 2 } }
+
+fn owner_of(copy: u8) -> Who { if copy < 3 { .A } else { .B } }
+
+fn place(mut s: St, who: Who, pos: Pos) {
+    if who == .A { s.a.pos = pos } else { s.b.pos = pos }
+}
+
+fn is_open(pos: Pos) -> bool {
+    pos == .AtConnect || pos == .Undelivered || pos == .Sent || pos == .ReplyInjected || pos == .ReplyDeduplicated || pos == .ReplyFailed
+}
+
+/// After every action: the older open request, or nobody when the order has no meaning.
+fn reorder(m: Protocol, mut s: St) {
+    if !has(m.faults, .Timeout) {
+        s.older = .Env
+    } else if is_open(s.a.pos) && is_open(s.b.pos) {
+        if s.older == .Env { s.older = .A }
+    } else if is_open(s.a.pos) {
+        s.older = .A
+    } else if is_open(s.b.pos) {
+        s.older = .B
+    } else {
+        s.older = .Env
+    }
+}
+
+// --- What a caller is told. ---
+
+fn succeed(m: Protocol, mut s: St, mut log: Vec<Ev>, who: Who, kind: Kind, tmux: bool) {
+    log.push(Ev { kind, by: number(who, caller(s, who).attempt), tmux })
+    if !s.p.ever { mark(m, mut s, .FalseSuccess) }
+    place(mut s, who, .Succeeded)
+}
+
+fn end_failed(m: Protocol, mut s: St, mut log: Vec<Ev>, who: Who, kind: Kind) {
+    let c = caller(s, who)
+    log.push(Ev { kind, by: number(who, c.attempt) })
+    if c.calm && s.p.socket && !s.p.menu { mark(m, mut s, .NoProgress) }
+    place(mut s, who, .Stopped)
+}
+
+fn cross(mut s: St, mut log: Vec<Ev>, who: Who) {
+    log.push(Ev { kind: .FallbackAttempt, by: number(who, caller(s, who).attempt) })
+    place(mut s, who, .AtFallback)
+}
+
+// --- The pane. ---
+
+/// Text reaches the composer unless a menu swallows it.
+fn put(mut p: Pane, copy: u8) -> bool {
+    if p.menu { return false }
+    if p.copy1 == 0 { p.copy1 = copy } else if p.copy2 == 0 { p.copy2 = copy } else { p.copy3 = copy }
+    true
+}
+
+/// A purge removes the last copy.
+fn purge(mut p: Pane) {
+    if p.copy3 != 0 { p.copy3 = 0 } else if p.copy2 != 0 { p.copy2 = 0 } else { p.copy1 = 0 }
+}
+
+fn visible(p: Pane) -> bool { !p.menu && p.copy1 != 0 }
+
+fn accept(m: Protocol, mut s: St, copy: u8) {
+    if copy == 0 { return }
+    let p = s.p
+    let same = (copy == 1 && p.a1) || (copy == 2 && p.a2) || (copy == 3 && p.b1) || (copy == 4 && p.b2)
+    let retry = if copy < 3 { p.a1 || p.a2 } else { p.b1 || p.b2 }
+    if same {
+        mark(m, mut s, .DuplicateInAttempt)
+    } else if retry {
+        mark(m, mut s, .DuplicateOnRetry)
+    } else if p.a1 || p.a2 || p.b1 || p.b2 {
+        mark(m, mut s, .DuplicateAcrossCallers)
+    }
+    if copy == 1 { s.p.a1 = true } else if copy == 2 { s.p.a2 = true } else if copy == 3 { s.p.b1 = true } else { s.p.b2 = true }
+    s.p.ever = true
+}
+
+/// An Enter. A menu takes it and closes; otherwise the pane accepts every copy in the composer.
+fn enter(m: Protocol, mut s: St, mut log: Vec<Ev>, kind: Kind, by: u8) {
+    if s.p.menu {
+        log.push(Ev { kind, by, incarnation: s.p.incarnation, menu: true })
+        s.p.menu = false
+        disturb(mut s)
+        return
+    }
+    let p = s.p
+    log.push(Ev { kind, by, incarnation: p.incarnation, copy1: p.copy1, copy2: p.copy2, copy3: p.copy3 })
+    accept(m, mut s, p.copy1)
+    accept(m, mut s, p.copy2)
+    accept(m, mut s, p.copy3)
+    s.p.copy1 = 0
+    s.p.copy2 = 0
+    s.p.copy3 = 0
+}
+
+// --- The supervisor. ---
+
+fn begin(mut s: St, owner: u8) {
+    s.v.owner = owner
+    s.v.phase = .Echo
+    s.v.before = false
+    s.v.stale = false
+    s.v.typed = put(mut s.p, owner)
+}
+
+/// The supervisor writes a reply. It is held for the caller, if that attempt still waits.
+fn reply(mut s: St, mut log: Vec<Ev>, to: u8, kind: Kind, pos: Pos) {
+    log.push(Ev { kind, by: to })
+    let who = owner_of(to)
+    let c = caller(s, who)
+    if c.pos == .Sent && number(who, c.attempt) == to { place(mut s, who, pos) }
+}
+
+fn finish(mut s: St, mut log: Vec<Ev>) {
+    let v = s.v
+    s.v = Supervisor { delivered: true }
+    reply(mut s, mut log, v.owner, .ReplyInjected, .ReplyInjected)
+    for waiter in [v.wait1, v.wait2, v.wait3] {
+        if waiter != 0 { reply(mut s, mut log, waiter, .ReplyDeduplicated, .ReplyDeduplicated) }
+    }
+}
+
+/// The owner gets a 502, and the first waiter takes the reservation in the same step.
+fn give_up(mut s: St, mut log: Vec<Ev>) {
+    let v = s.v
+    s.v = Supervisor { delivered: v.delivered, wait1: v.wait2, wait2: v.wait3 }
+    reply(mut s, mut log, v.owner, .ReplyFailed, .ReplyFailed)
+    if v.wait1 != 0 { begin(mut s, v.wait1) }
+}
+
+fn arrive(m: Protocol, mut s: St, mut log: Vec<Ev>, who: Who) {
+    let id = number(who, caller(s, who).attempt)
+    place(mut s, who, .Sent)
+    if s.v.delivered && m.mutant != .ReservationBypassed {
+        reply(mut s, mut log, id, .ReplyDeduplicated, .ReplyDeduplicated)
+    } else if s.v.owner == 0 {
+        begin(mut s, id)
+    } else if s.v.wait1 == 0 {
+        s.v.wait1 = id
+    } else if s.v.wait2 == 0 {
+        s.v.wait2 = id
+    } else {
+        s.v.wait3 = id
+    }
+}
+
+fn first_enter(m: Protocol, mut s: St, mut log: Vec<Ev>) {
+    s.v.before = visible(s.p)
+    s.v.typed = false
+    s.v.phase = .First
+    enter(m, mut s, mut log, .SupervisorSubmit, s.v.owner)
+}
+
+/// The echo of the first write, or both windows: purge, write again, and give up after another miss.
+fn echo(m: Protocol, mut s: St, mut log: Vec<Ev>, shown: bool) {
+    if shown && s.v.typed { return first_enter(m, mut s, mut log) }
+    purge(mut s.p)
+    let typed = put(mut s.p, s.v.owner)
+    if shown && typed { return first_enter(m, mut s, mut log) }
+    purge(mut s.p)
+    give_up(mut s, mut log)
+}
+
+fn presence(m: Protocol, mut s: St, mut log: Vec<Ev>, stale: bool) {
+    let present = if stale { s.v.before } else { visible(s.p) }
+    if !present { return finish(mut s, mut log) }
+    if s.v.phase == .First {
+        s.v.phase = .Second
+        s.v.stale = stale
+        return enter(m, mut s, mut log, .SupervisorSubmit, s.v.owner)
+    }
+    purge(mut s.p)
+    give_up(mut s, mut log)
+}
+
+// --- The keyed tmux delivery, with a record of its own. ---
+
+fn fallback(m: Protocol, mut s: St, mut log: Vec<Ev>, who: Who) {
+    let id = number(who, caller(s, who).attempt)
+    if s.p.key == .Terminal { return succeed(m, mut s, mut log, who, .Deduplicated, true) }
+    // A claim whose text is on the screen is submitted as it is; every other one is pasted again.
+    if s.p.key == .None || !visible(s.p) { let _ = put(mut s.p, id) }
+    s.p.key = .Pending
+    if s.p.menu { return end_failed(m, mut s, mut log, who, .MenuBlocked) }
+    enter(m, mut s, mut log, .FallbackSubmit, id)
+    s.p.key = .Terminal
+    succeed(m, mut s, mut log, who, .Delivered, true)
+}
+
+// --- Actions. ---
+
+fn caller_step(m: Protocol, mut s: St, mut log: Vec<Ev>, a: Act) {
+    match a.op {
+        .Start => {
+            let calm = m.rule == .NoProgress || m.rule == .Any
+            let next = Caller { pos: .AtToken, attempt: caller(s, a.who).attempt + 1, calm }
+            if a.who == .A { s.a = next } else { s.b = next }
+        },
+        .Token => {
+            if a.out == .Fail { spend(mut s, .UnreadableToken) }
+            if a.out == .Fail || !s.p.socket { return cross(mut s, mut log, a.who) }
+            place(mut s, a.who, .AtConnect)
+        },
+        .Connect => {
+            if a.out == .Undelivered {
+                spend(mut s, .Timeout)
+                return place(mut s, a.who, .Undelivered)
+            }
+            if a.out == .Refused { spend(mut s, .Refused) }
+            if a.out == .Refused || !s.p.socket { return cross(mut s, mut log, a.who) }
+            arrive(m, mut s, mut log, a.who)
+        },
+        .Reply => {
+            if a.out == .Lost {
+                spend(mut s, .LostReply)
+                if m.mutant == .LostReplyAsRefused {
+                    mark(m, mut s, .CrossedAfterAmbiguous)
+                    return cross(mut s, mut log, a.who)
+                }
+                return end_failed(m, mut s, mut log, a.who, .Ambiguous)
+            }
+            match caller(s, a.who).pos {
+                .ReplyInjected => succeed(m, mut s, mut log, a.who, .Delivered, false),
+                .ReplyDeduplicated => succeed(m, mut s, mut log, a.who, .Deduplicated, false),
+                _ => cross(mut s, mut log, a.who),
+            }
+        },
+        .Timeout => {
+            spend(mut s, .Timeout)
+            end_failed(m, mut s, mut log, a.who, .Ambiguous)
+        },
+        _ => fallback(m, mut s, mut log, a.who),
+    }
+}
+
+/// Every attempt in flight ends without a result, and a success may not have been written down.
+fn cut(mut c: Caller) {
+    if c.pos != .Fresh { c.pos = .Stopped }
+}
+
+fn reset(m: Protocol, mut s: St, mut log: Vec<Ev>, who: Who) {
+    let pos = caller(s, who).pos
+    if is_open(pos) && pos != .AtConnect { end_failed(m, mut s, mut log, who, .Ambiguous) }
+}
+
+fn env_step(m: Protocol, mut s: St, mut log: Vec<Ev>, op: Op) {
+    match op {
+        .SocketMissing => {
+            spend(mut s, .MissingSocket)
+            s.p.socket = false
+        },
+        .SocketBack => {
+            disturb(mut s)
+            s.p.socket = true
+        },
+        .MenuOpen => {
+            spend(mut s, .Menu)
+            s.p.menu = true
+        },
+        .MenuClose => {
+            disturb(mut s)
+            s.p.menu = false
+        },
+        .DashboardRestart => {
+            spend(mut s, .DashboardRestart)
+            cut(mut s.a)
+            cut(mut s.b)
+        },
+        _ => {
+            spend(mut s, .NewSupervisor)
+            s.v = Supervisor {}
+            s.p = Pane { ever: s.p.ever, incarnation: s.p.incarnation + 1 }
+            reset(m, mut s, mut log, .A)
+            reset(m, mut s, mut log, .B)
+        },
+    }
+}
+
+/// One action. The observer events go to `log`.
+pub fn apply(m: Protocol, s: St, a: Act, mut log: Vec<Ev>) -> St {
+    let n = s
+    if a.who == .Env {
+        env_step(m, mut n, mut log, a.op)
+    } else if a.op == .Echo {
+        if a.out == .Missing { spend(mut n, .MissingEcho) }
+        echo(m, mut n, mut log, a.out == .Ok)
+    } else if a.op == .Presence {
+        if a.out == .Stale { spend(mut n, .StaleScreen) }
+        presence(m, mut n, mut log, a.out == .Stale)
+    } else {
+        caller_step(m, mut n, mut log, a)
+    }
+    reorder(m, mut n)
+    n
+}
+
+/// The step that lets a caller go on without a fault.
+fn waiting_op(pos: Pos) -> Option<Op> {
+    match pos {
+        .AtToken => .Some(.Token), .AtConnect => .Some(.Connect),
+        .ReplyInjected | .ReplyDeduplicated | .ReplyFailed => .Some(.Reply),
+        .AtFallback => .Some(.Fallback),
+        _ => .None,
+    }
+}
+
+/// The next step when everything held is released as `ok`: the supervisor first, then A, then B.
+fn next_release(m: Protocol, s: St) -> Option<Act> {
+    if s.v.phase == .Echo { return .Some(Act { who: .S, op: .Echo }) }
+    if s.v.phase != .Idle && m.mutant != .ReservationKept { return .Some(Act { who: .S, op: .Presence }) }
+    if waiting_op(s.a.pos) is .Some(op) { return .Some(Act { who: .A, op }) }
+    if waiting_op(s.b.pos) is .Some(op) { return .Some(Act { who: .B, op }) }
+    .None
+}
+
+/// What one more request with the key gets after a menu is closed and everything held is released.
+pub fn probe(m: Protocol, s: St) -> Probe {
+    let n = s
+    n.p.menu = false
+    if n.a.pos == .Undelivered { n.a.pos = .Stopped }
+    if n.b.pos == .Undelivered { n.b.pos = .Stopped }
+    let quiet = Protocol { rule: .Nothing, ..m }
+    let log: Vec<Ev> = []
+    for _ in 0..40 {
+        if next_release(m, n) is .Some(act) { n = apply(quiet, n, act, mut log) } else { break }
+    }
+    if n.v.owner != 0 {
+        .Unanswered
+    } else if n.v.delivered && m.mutant != .ReservationBypassed {
+        .Deduplicated
+    } else {
+        .Injected
+    }
+}
+
+fn may_time_out(s: St, who: Who) -> bool { s.older == who && s.v.phase != .Echo }
+
+fn caller_actions(m: Protocol, s: St, who: Who, mut out: Vec<Act>) {
+    let c = caller(s, who)
+    match c.pos {
+        .Fresh | .Stopped => {
+            // The two callers are alike, so A always starts first.
+            if c.attempt < 2 && !(who == .B && s.a.pos == .Fresh) { out.push(Act { who, op: .Start }) }
+            return
+        },
+        .AtToken => if left(m, s, .UnreadableToken) { out.push(Act { who, op: .Token, out: .Fail }) },
+        .AtConnect => {
+            if left(m, s, .Refused) { out.push(Act { who, op: .Connect, out: .Refused }) }
+            if left(m, s, .Timeout) { out.push(Act { who, op: .Connect, out: .Undelivered }) }
+            // This control has one echo step for all, so it runs one injection at a time.
+            if m.mutant == .ReservationBypassed && s.v.owner != 0 { return }
+        },
+        .Undelivered => if may_time_out(s, who) { out.push(Act { who, op: .Timeout }) },
+        .Sent => if left(m, s, .Timeout) && may_time_out(s, who) { out.push(Act { who, op: .Timeout }) },
+        .ReplyInjected | .ReplyDeduplicated | .ReplyFailed => {
+            if left(m, s, .LostReply) { out.push(Act { who, op: .Reply, out: .Lost }) }
+            if left(m, s, .Timeout) && may_time_out(s, who) { out.push(Act { who, op: .Timeout }) }
+        },
+        .AtFallback | .Succeeded => {},
+    }
+    if waiting_op(c.pos) is .Some(op) { out.push(Act { who, op }) }
+}
+
+fn supervisor_actions(m: Protocol, s: St, mut out: Vec<Act>) {
+    match s.v.phase {
+        .Idle => {},
+        .Echo => {
+            out.push(Act { who: .S, op: .Echo })
+            if left(m, s, .MissingEcho) { out.push(Act { who: .S, op: .Echo, out: .Missing }) }
+        },
+        .First => {
+            out.push(Act { who: .S, op: .Presence })
+            if left(m, s, .StaleScreen) { out.push(Act { who: .S, op: .Presence, out: .Stale }) }
+        },
+        // Both reads of one injection are stale, or none.
+        .Second => out.push(Act { who: .S, op: .Presence, out: if s.v.stale { Out.Stale } else { Out.Ok } }),
+    }
+}
+
+fn env_actions(m: Protocol, s: St, mut out: Vec<Act>) {
+    if !s.p.socket { out.push(Act { who: .Env, op: .SocketBack }) } else if left(m, s, .MissingSocket) { out.push(Act { who: .Env, op: .SocketMissing }) }
+    if s.p.menu { out.push(Act { who: .Env, op: .MenuClose }) } else if left(m, s, .Menu) { out.push(Act { who: .Env, op: .MenuOpen }) }
+    if s.a.pos == .Fresh { return }
+    if left(m, s, .DashboardRestart) { out.push(Act { who: .Env, op: .DashboardRestart }) }
+    if left(m, s, .NewSupervisor) { out.push(Act { who: .Env, op: .NewSupervisor }) }
+}
+
+/// What `verify` explores. `quiet` keeps broken states as dead ends without stopping the walk, so
+/// one run can list every kind of violation instead of the first.
+@derive(Copy)
+pub struct Watched { p: Protocol, quiet: bool = false }
+
+impl verify.Model<St, Act> for Watched {
+    fn init(m: Self, mut out: Vec<St>) { out.push(start()) }
+
+    fn actions(m: Self, s: St, mut out: Vec<Act>) {
+        if s.broken { return }
+        caller_actions(m.p, s, .A, mut out)
+        caller_actions(m.p, s, .B, mut out)
+        supervisor_actions(m.p, s, mut out)
+        env_actions(m.p, s, mut out)
+    }
+
+    fn step(m: Self, s: St, a: Act) -> Option<St> {
+        let log: Vec<Ev> = []
+        let n = apply(m.p, s, a, mut log)
+        if (m.p.rule == .ReservationLeak || m.p.rule == .Any) && probe(m.p, n) == .Unanswered { n.broken = true }
+        .Some(n)
+    }
+
+    fn check(m: Self, s: St, mut broken: Vec<verify.FailureId>) {
+        if s.broken && !m.quiet { broken.push(verify.FailureId.invariant("supervisor", .Custom(rule_name(m.p.rule)))) }
+    }
+}
+
+pub fn rule_name(rule: Rule) -> str {
+    match rule {
+        .Nothing => "none", .DuplicateInAttempt => "duplicate-in-attempt", .DuplicateOnRetry => "duplicate-on-retry",
+        .DuplicateAcrossCallers => "duplicate-across-callers", .CrossedAfterAmbiguous => "crossed-after-ambiguous",
+        .FalseSuccess => "false-success", .ReservationLeak => "reservation-leak", .NoProgress => "no-progress", .Any => "any",
+    }
+}
