@@ -5,8 +5,8 @@
  */
 import { WorkerEntrypoint } from 'cloudflare:workers';
 import { redeemConnectCode } from './connect-install.ts';
-import type { DeviceStatusResult, RedeemConnectCodeInput, RedeemConnectCodeResult, RedeemResult, RedeemWebCodeInput, SignOutResult, VerifyResult } from './contract.ts';
-import { deviceStatus, signOutDeviceToken, verifyDeviceToken } from './devices.ts';
+import type { DeviceStatusResult, RedeemConnectCodeInput, RedeemConnectCodeResult, RedeemResult, RedeemWebCodeInput, SignOutResult, VaultEntitlementResult, VerifyResult } from './contract.ts';
+import { deviceStatus, signOutDeviceToken, vaultEntitlement, verifyDeviceToken } from './devices.ts';
 import type { Env } from './env.ts';
 import { productionDeps, rpcContext } from './env.ts';
 import { redeemWebCode } from './pkce.ts';
@@ -33,6 +33,11 @@ export class AccountRpc extends WorkerEntrypoint<Env> {
   /** PAN-5701: the connect and share Workers re-check open sockets' devices with this. */
   async deviceStatus(deviceId: string): Promise<DeviceStatusResult> {
     return deviceStatus(rpcContext(this.env, this.ctx, productionDeps), deviceId);
+  }
+
+  /** PAN-4297: the vault Worker asks this before it deletes a lapsed vault. */
+  async vaultEntitlement(userId: string): Promise<VaultEntitlementResult> {
+    return vaultEntitlement(rpcContext(this.env, this.ctx, productionDeps), userId);
   }
 
   /** PAN-6957: the connect Worker's owner check for integration sign-in links. */
