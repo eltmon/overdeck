@@ -702,7 +702,7 @@ const allowlistRoute = HttpRouter.add(
 );
 
 /** After a binding changed: no warning from the old one, and no issues read with the old identity. */
-function jiraBindingChanged(workspaceId: string | null): void {
+export function jiraBindingChanged(workspaceId: string | null): void {
   if (workspaceId !== null) currentJiraOAuthClient()?.forget(workspaceId);
   void getSharedIssueService().invalidateTracker('jira', { drop: true }).catch(() => console.warn('[integrations] jira issue cache not cleared'));
 }
@@ -749,7 +749,7 @@ function activationOf(body: unknown): JiraActivation | null {
   return isExpectedGrant(expectedPreviousId) ? { workspaceId, expectedPreviousId } : null;
 }
 
-function isExpectedGrant(value: unknown): value is string | null {
+export function isExpectedGrant(value: unknown): value is string | null {
   return value === null || (typeof value === 'string' && JIRA_GRANT_RE.test(value));
 }
 
