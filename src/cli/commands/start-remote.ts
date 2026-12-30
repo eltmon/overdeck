@@ -17,6 +17,7 @@ import { promisify } from 'node:util';
 
 import chalk from 'chalk';
 
+import { splitWorkflowRefusal } from '../../lib/projects/plan-place.js';
 import { operatorPushWorkflowRefusal } from '../../lib/projects/push-policy.js';
 import { Effect } from 'effect';
 import type { Ora } from 'ora';
@@ -178,7 +179,7 @@ export async function startRemoteWorkAgent(
   };
 
   // PAN-7128: a remote start pushes the branch, and only the operator pushes an operator-push issue's.
-  const policyRefusal = operatorPushWorkflowRefusal(issue);
+  const policyRefusal = operatorPushWorkflowRefusal(issue) ?? splitWorkflowRefusal(issue);
   if (policyRefusal) return refuse(policyRefusal);
 
   const tier = options.tier ?? deps.loadConfig().remote?.resiliency_tier;

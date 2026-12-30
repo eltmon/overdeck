@@ -7,10 +7,11 @@
  * needed: the Deft state files are written directly.
  */
 import { execFileSync } from 'node:child_process';
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { PROJECTS_CONFIG_FILE, saveProjectsConfig } from '../../projects.js';
 import { isDeftArchiveCurrent, planDeftArchive, saveDeftState } from '../archive.js';
 
 let scratch: string;
@@ -159,5 +160,21 @@ describe('saveDeftState and isDeftArchiveCurrent', () => {
 
   it('reads an unknown head as not current', async () => {
     expect(await isDeftArchiveCurrent(repo, 'TST-1', 'f'.repeat(40))).toBe(false);
+  });
+});
+
+describe('a private ticket (PAN-8090)', () => {
+  it('keeps a copy of the state in the workspace, commits nothing and counts as current', async () => {
+    saveProjectsConfig({ projects: { app: { name: 'App', path: repo, issue_prefix: 'TST', github_repo: 'o/code', issues_repo: 'o/tickets' } } });
+    try {
+      const before = head();
+      expect(await saveDeftState(repo, 'TST-1')).toEqual({ committed: false, files: 5 });
+      expect(head()).toBe(before);
+      expect(git('diff', '--cached', '--name-only')).toBe('');
+      expect(existsSync(join(repo, '.pan/deft/TST-1/decisions/d1.decision.json'))).toBe(true);
+      expect(await isDeftArchiveCurrent(repo, 'TST-1', before)).toBe(true);
+    } finally {
+      rmSync(PROJECTS_CONFIG_FILE, { force: true });
+    }
   });
 });

@@ -17,7 +17,10 @@
  *
  * A native Directive project (one whose default branch tracks its own
  * deposit, AD-14) keeps its state in its own tracked `xbrief/`: nothing is
- * archived there.
+ * archived there. For a ticket kept in a repository of its own (PAN-8090) the
+ * archive is written but never committed: the state quotes the ticket, and `.pan/`
+ * is hidden from git there. The copy is needed: going back to Overdeck deletes the
+ * original state.
  */
 import { execFile } from 'node:child_process';
 import { copyFile, mkdir, readdir, rm } from 'node:fs/promises';
@@ -27,6 +30,7 @@ import { Effect } from 'effect';
 import { hostGitEnv } from '../git/folder-git.js';
 import { defaultBranchForRepo } from '../project-repos.js';
 import { loadProjectsConfig } from '../projects.js';
+import { splitProjectOf } from '../projects/issues-repo.js';
 import { findContainingProjectAsync } from '../projects/path-containment.js';
 import { isDirectiveProjectAtRef } from './detect.js';
 
@@ -118,7 +122,7 @@ async function gitExitCode(worktree: string, args: string[]): Promise<number> {
 
 /**
  * Replace `.pan/deft/<ISSUE>/` with the current state and commit it when it
- * changed. The commit names only the archive path, so other staged work is
+ * changed, except for a split project. The commit names only the archive path, so other staged work is
  * left alone.
  */
 export async function saveDeftState(worktree: string, issueId: string): Promise<{ committed: boolean; sha?: string; files: number }> {
@@ -132,6 +136,8 @@ export async function saveDeftState(worktree: string, issueId: string): Promise<
     await mkdir(dirname(target), { recursive: true });
     await copyFile(join(worktree, entry.sourcePath), target);
   }
+
+  if (splitProjectOf(issueId)) return { committed: false, files: plan.length };
 
   const tracked = (await git(worktree, ['ls-files', '--', root])).trim();
   if (plan.length === 0 && !tracked) return { committed: false, files: 0 };
@@ -148,7 +154,7 @@ export async function saveDeftState(worktree: string, issueId: string): Promise<
  * write now, with the same bytes. Git failures read as not current.
  */
 export async function isDeftArchiveCurrent(worktree: string, issueId: string, headSha: string): Promise<boolean> {
-  if (await isNativeDirectiveProject(worktree)) return true;
+  if (splitProjectOf(issueId) || await isNativeDirectiveProject(worktree)) return true;
   const issue = issueId.toUpperCase();
   const plan = await planDeftArchive(worktree, issue);
   try {

@@ -620,7 +620,7 @@ export async function issueCommand(id: string, options: IssueOptions): Promise<v
   // PAN-6983: an issue that tracks adopted PRs on their own branches gets no work agent.
   try {
     requireStartableIssue(id); // PAN-7807: before the current folder can be taken for the project
-    const adopted = adoptedBranchWorkRefusal(id);
+    const adopted = adoptedBranchWorkRefusal(id) ?? (options.remote ? (await import('../../lib/projects/plan-place.js')).splitWorkflowRefusal(id.toUpperCase()) : null);
     if (adopted) {
       process.stderr.write(`${adopted}\n`);
       return exitCli(1);
