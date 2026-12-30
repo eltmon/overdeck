@@ -3,12 +3,9 @@
  * table: a tool's own login, or the package manager's command for bubblewrap, where the user types the
  * password. No request text reaches a command.
  */
-import { join } from 'node:path';
-
 import { invalidateAntigravityServedModels } from '../../../lib/antigravity-served-models.js';
 import { resolveExecutable } from '../../../lib/harness-binary.js';
 import { bubblewrapInstallCommand, BUBBLEWRAP_GENERIC_STEP } from '../../../lib/isolation-prereqs/bubblewrap.js';
-import { panCliShimDir } from '../../../lib/pan-cli-shim.js';
 import { shellQuote } from '../../../lib/shell-quote.js';
 import { isHeadlessAuthHost, startAuthTerminal } from '../routes/codex-auth.js';
 import { signInCommand } from '../routes/plan-usage-accounts.js';
@@ -30,7 +27,10 @@ const defaultDeps: SetupTerminalDeps = {
   headless: isHeadlessAuthHost,
 };
 
-/** Command line after the binary. `pi` signs in through Overdeck's own command, because Pi has no login command. */
+/**
+ * Command line after the binary. `pi` signs in to OpenAI, the one provider whose sign-in Overdeck checks for Pi;
+ * Pi writes it to the file `pi-codex-auth.ts` reads.
+ */
 function loginArguments(id: Exclude<SetupTerminal, 'bubblewrap'>, headless: boolean): string {
   switch (id) {
     case 'claude':
@@ -41,7 +41,7 @@ function loginArguments(id: Exclude<SetupTerminal, 'bubblewrap'>, headless: bool
     case 'agy':
       return headless ? 'login --no-browser' : 'login';
     case 'pi':
-      return 'pi-auth login';
+      return headless ? 'auth login openai-codex --no-browser' : 'auth login openai-codex';
     case 'gh':
       return 'auth login --hostname github.com --git-protocol https --web';
   }
@@ -52,8 +52,7 @@ async function commandOf(id: SetupTerminal, deps: SetupTerminalDeps): Promise<{ 
     const command = await deps.bubblewrapCommand();
     return command === BUBBLEWRAP_GENERIC_STEP ? { error: `Overdeck does not know this system's package manager. Please ${command}.` } : { command };
   }
-  // The dashboard writes its own `pan` at every start, so this is the version that runs here.
-  const path = id === 'pi' ? join(panCliShimDir(), 'pan') : await deps.resolve(id);
+  const path = await deps.resolve(id);
   if (path === null) return { error: `${id} is not installed` };
   if (id === 'agy') invalidateAntigravityServedModels();
   return { command: `${shellQuote(path)} ${loginArguments(id, deps.headless())}` };

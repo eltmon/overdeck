@@ -184,6 +184,12 @@ describe('POST /api/prereqs/terminals/:id (PAN-8103)', () => {
     expect(words.trim().split('\n')).toEqual(["/home/o'p/.local/bin/claude", 'auth', 'login', '--claudeai']);
   });
 
+  it('Pi signs in with its own command, which the Install button brought', async () => {
+    terminal.binaries.pi = '/home/op/.local/bin/pi';
+    expect((await call('POST', '/api/prereqs/terminals/pi', AUTHED)).status).toBe(200);
+    expect(terminal.commands[0]).toMatch(/\/home\/op\/\.local\/bin\/pi\S* auth login openai-codex/);
+  });
+
   it('bubblewrap runs the command of the package manager', async () => {
     expect((await call('POST', '/api/prereqs/terminals/bubblewrap', AUTHED)).status).toBe(200);
     expect(terminal.commands[0]).toContain('{ sudo apt-get update && sudo apt-get install -y bubblewrap; }');

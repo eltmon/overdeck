@@ -21,8 +21,8 @@ import { isPeerDashboardProcess } from './boot-gates.js';
 import { CODING_AGENT_PACKAGES, installCodingAgent, type InstallableCodingAgent } from './coding-agent-install.js';
 import { ensureHerdr, isHerdrSetupSkipped } from './herdr-setup/ensure.js';
 import { installHerdrBinary } from './herdr-setup/binary.js';
-import { ensureSocatInstalled, formatSocatInstallOutcome } from './isolation-prereqs/socat.js';
-import { ensureManagedTool, managedToolUsable, planManagedTools, type InstallableTool, type ManagedToolDeps } from './managed-tools/install.js';
+import { ensureSocatInstalled } from './isolation-prereqs/socat.js';
+import { ensureManagedTool, managedToolUsable, planManagedTools, repairToolLinks, type InstallableTool, type ManagedToolDeps } from './managed-tools/install.js';
 import { MANAGED_TOOLS, managedToolAsset } from './managed-tools/pins.js';
 import { isConnectionFailure } from './network/failure.js';
 import { setupOutputTracker } from './piped-run.js';
@@ -204,12 +204,20 @@ async function installHerdr(): Promise<void> {
   if (isHerdrSetupSkipped(report)) throw new Error(report.skipped);
   for (const warning of report.warnings) console.warn(`[setup] ${warning}`);
   if (report.server.running) return;
-  const message = [report.server.reason, report.server.hint].filter(Boolean).join(' ');
-  throw new Error(message || 'The Herdr session server did not start.', { cause: downloadError });
+  const { pageMessage, reason } = report.server;
+  throw new Error(pageMessage ?? reason ?? 'The Herdr session server did not start.', { cause: downloadError });
 }
 
 /** The tools every conversation needs, whatever the coding agent. */
 const FIRST_START_TOOLS: readonly InstallableTool[] = ['node', 'git', 'jq', 'tmux'];
+/** Got with a button or a feature. A start only checks whether the user has their own by now. */
+const LATER_TOOLS: readonly InstallableTool[] = ['gh', 'glab', 'mkcert', 'ttyd'];
+
+/** The job of every start. */
+async function installFirstStartTools(deps: ManagedToolDeps): Promise<void> {
+  await repairToolLinks(LATER_TOOLS, deps).catch((error: unknown) => console.warn('[setup] Could not check the links in tools/bin:', error));
+  await installManaged(FIRST_START_TOOLS, deps);
+}
 
 /** Gets all of them, also when one fails; then names what failed. */
 async function installManaged(tools: readonly InstallableTool[], deps: ManagedToolDeps): Promise<void> {
@@ -223,13 +231,14 @@ async function installManaged(tools: readonly InstallableTool[], deps: ManagedTo
 async function installSocat(): Promise<void> {
   const outcome = await ensureSocatInstalled();
   if (outcome.status === 'installed' || outcome.status === 'replaced' || outcome.status === 'present') return;
-  throw new Error(formatSocatInstallOutcome(outcome)?.text ?? 'socat could not be installed.');
+  // Not `outcome.fix`: it names a `pan` command, and the page has a button.
+  throw new Error(outcome.message || 'socat could not be installed.');
 }
 
 /** The real installs. */
 export function defaultSetupInstallRunners(managed: ManagedToolDeps = {}): SetupInstallerDeps['run'] {
   return {
-    tools: () => installManaged(FIRST_START_TOOLS, managed),
+    tools: () => installFirstStartTools(managed),
     herdr: installHerdr,
     tmux: () => installManaged(['tmux'], managed),
     gh: () => installManaged(['gh'], managed),

@@ -315,7 +315,9 @@ describe('defaultSetupInstallRunners (PAN-6557)', () => {
 
   it('herdr fails with the reason the server does not run, or the skip text', async () => {
     mocks.ensureHerdr.mockResolvedValueOnce({ server: { running: false, reason: 'No socket.', hint: 'Run pan doctor.' }, warnings: [] });
-    await expect(run('herdr')).rejects.toThrow('No socket. Run pan doctor.');
+    await expect(run('herdr')).rejects.toThrow(/^No socket\.$/);
+    mocks.ensureHerdr.mockResolvedValueOnce({ server: { running: false, reason: 'No socket.', hint: 'Run pan doctor.', pageMessage: 'Change the file.' }, warnings: [] });
+    await expect(run('herdr')).rejects.toThrow(/^Change the file\.$/);
     mocks.ensureHerdr.mockResolvedValueOnce({ server: { running: false }, warnings: [] });
     await expect(run('herdr')).rejects.toThrow('The Herdr session server did not start.');
     mocks.ensureHerdr.mockResolvedValueOnce({ skipped: 'Herdr setup skipped: the terminal backend is tmux' });
@@ -328,7 +330,7 @@ describe('defaultSetupInstallRunners (PAN-6557)', () => {
       await expect(run('socat')).resolves.toBeUndefined();
     }
     mocks.ensureSocatInstalled.mockResolvedValueOnce({ status: 'failed', message: 'No download', fix: 'Check network' });
-    await expect(run('socat')).rejects.toThrow('No download — Check network');
+    await expect(run('socat')).rejects.toThrow(/^No download$/);
     mocks.ensureSocatInstalled.mockResolvedValueOnce({ status: 'not-needed', message: '' });
     await expect(run('socat')).rejects.toThrow('socat could not be installed.');
   });
