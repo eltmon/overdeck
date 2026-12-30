@@ -88,7 +88,7 @@ export async function setupVault(input: SetupVaultInput): Promise<SetupVaultResu
   const keys = deriveSubkeys(key);
   let opened: InitializedBackend;
   try {
-    opened = await openOrInitBackend(url);
+    opened = await openOrInitBackend(url, { sameAddress: true });
   } catch (error) {
     if (error instanceof VaultOfflineError) return setupError('unreachable', `Could not reach ${url}: ${error.message}`);
     return setupError('store-error', (error as Error).message);

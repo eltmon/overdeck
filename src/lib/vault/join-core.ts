@@ -123,7 +123,7 @@ export async function joinVault(input: JoinVaultInput): Promise<JoinVaultResult>
 
   let opened: InitializedBackend;
   try {
-    opened = await openOrInitBackend(url);
+    opened = await openOrInitBackend(url, { sameAddress: false });
   } catch (error) {
     if (error instanceof VaultOfflineError) return joinError('unreachable', `Could not reach ${url}: ${error.message}`);
     return joinError('store-error', (error as Error).message);

@@ -35,7 +35,7 @@ async function initHosted(): Promise<InitializedBackend> {
   }
 }
 
-async function initGit(url: string): Promise<InitializedBackend> {
+async function initGit(url: string, sameAddress: boolean): Promise<InitializedBackend> {
   const cloneDir = gitVaultCloneDir();
   let existing: GitVaultStore;
   try {
@@ -43,16 +43,22 @@ async function initGit(url: string): Promise<InitializedBackend> {
   } catch {
     return { store: await initGitVault(url, cloneDir), current: true, discard: () => rm(cloneDir, { recursive: true, force: true }) };
   }
-  const { stdout } = await execFileAsync('git', ['remote', 'get-url', 'origin'], { cwd: cloneDir, encoding: 'utf8' });
-  if (stdout.trim() !== url) {
-    throw new Error(`The vault clone at ${cloneDir} tracks ${stdout.trim()}, not ${url}. Remove it or run pan vault setup with that URL.`);
+  if (sameAddress) {
+    const { stdout } = await execFileAsync('git', ['remote', 'get-url', 'origin'], { cwd: cloneDir, encoding: 'utf8' });
+    if (stdout.trim() !== url) {
+      throw new Error(`The vault clone at ${cloneDir} tracks ${stdout.trim()}, not ${url}. Remove it or run pan vault setup with that URL.`);
+    }
   }
   return { store: existing, current: false, discard: nothingMade };
 }
 
-export async function openOrInitBackend(url: string): Promise<InitializedBackend> {
+/**
+ * `sameAddress` refuses a git clone that is here already when Git reports another address for it. A setup
+ * wants that. A join does not: Git can rewrite an address (url.*.insteadOf), and the key decides there.
+ */
+export async function openOrInitBackend(url: string, { sameAddress }: { sameAddress: boolean }): Promise<InitializedBackend> {
   if (url.startsWith(DIR_BACKEND_PREFIX)) {
     return { store: await DirVaultStore.open(url.slice(DIR_BACKEND_PREFIX.length)), current: true, discard: nothingMade };
   }
-  return isHostedBackend(url) ? initHosted() : initGit(url);
+  return isHostedBackend(url) ? initHosted() : initGit(url, sameAddress);
 }
