@@ -192,9 +192,10 @@ async function sendMessage(paneId, message) {
   return outcome;
 }
 
-async function firstFrame(stream, what, wanted) {
+/** Read `stream` until `wanted(frame, everything so far)` is true, for `ms` at most. */
+async function frameOf(stream, what, wanted, ms = 15_000) {
   let seen = '';
-  const timer = setTimeout(() => stream.close(), 15_000);
+  const timer = setTimeout(() => stream.close(), ms);
   try {
     for await (const frame of stream.frames) {
       if (frame.kind === 'exit') break;
@@ -206,6 +207,18 @@ async function firstFrame(stream, what, wanted) {
     clearTimeout(timer);
     stream.close();
   }
+}
+
+/** Attach with a new size, type `delay` ms after the first frame, and tell whether the output came back. */
+async function typeThroughControl(terminalId, round, delay) {
+  const control = controlTerminal(terminalId, { binary: herdr, session, cols: 100 + round, rows: 30 });
+  const sum = 4_200 + round;
+  let first = true;
+  return frameOf(control, 'control', (_frame, all) => {
+    if (first) setTimeout(() => control.write(`echo sum=$((${sum - 1}+1))\r`), delay);
+    first = false;
+    return all.includes(`sum=${sum}`);
+  }, delay + 4_000).then(() => true, () => false);
 }
 
 let starter = startServer('detached', ownConfig);
@@ -281,15 +294,17 @@ try {
   });
 
   await ask(6, 'terminal session observe and control give the frames that herdr-stream.ts reads', async () => {
-    const stream = { binary: herdr, session, cols: 100, rows: 30 };
-    const seen = await firstFrame(observeTerminal(shell.terminal_id, stream), 'observe', (frame) => frame.kind === 'snapshot');
-    const control = controlTerminal(shell.terminal_id, stream);
-    let typed = false;
-    await firstFrame(control, 'control', (frame, all) => {
-      if (!typed) { typed = true; control.write('echo sum=$((40+2))\r'); }
-      return all.includes('sum=42');
-    });
-    return `observe: ${seen.kind} ${seen.cols}x${seen.rows}; control: input is typed and its output comes back`;
+    const observe = observeTerminal(shell.terminal_id, { binary: herdr, session, cols: 100, rows: 30 });
+    const seen = await frameOf(observe, 'observe', (frame) => frame.kind === 'snapshot');
+    // Every attach resizes the pane, and input typed in that moment can get lost: measure both.
+    const came = { atOnce: 0, settled: 0 };
+    for (let round = 1; round <= 8; round += 1) {
+      const settled = round % 2 === 0;
+      if (await typeThroughControl(shell.terminal_id, round, settled ? 1_000 : 0)) came[settled ? 'settled' : 'atOnce'] += 1;
+    }
+    const detail = `observe: ${seen.kind} ${seen.cols}x${seen.rows}; control: input typed at once came back ${came.atOnce} of 4 times, input typed after 1 s ${came.settled} of 4 times`;
+    if (came.settled < 4) throw new Error(detail);
+    return detail;
   }, async () => 'none needed: the conversation view does not use them, #8132 owns the live terminal');
 
   await ask('stand-in', 'answers a message that Overdeck submits, and --resume continues its transcript', async () => {
