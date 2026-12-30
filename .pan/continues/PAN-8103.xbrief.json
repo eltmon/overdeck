@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-8103",
   "created": "2026-12-30T15:50:31.946Z",
-  "updated": "2026-12-30T16:31:36.294Z",
+  "updated": "2026-12-30T16:31:36.981Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -140,6 +140,11 @@
     "one-button.ac4": {
       "status": "completed",
       "doneAt": "2026-12-30T16:31:36.294Z"
+    },
+    "docs": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-8103",
+      "claimedAt": "2026-12-30T16:31:36.981Z"
     }
   }
 }
