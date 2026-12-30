@@ -703,23 +703,28 @@ describe('IssueActionMenu', () => {
         return screen.queryAllByTestId(`issue-action-${key}`).some((button) => !(button as HTMLButtonElement).disabled);
       };
 
-      it.each(modes)('%s offers Start work, not Plan', (_name, ui) => {
+      // PAN-8089: the top of the issue keeps the place of its button empty until the pickup state is read.
+      const settled = () => waitFor(() => expect(screen.queryByTestId('issue-band-button-place')).toBeNull());
+
+      it.each(modes)('%s offers Start work, not Plan', async (_name, ui) => {
         mockStore({ currentIssue: issue({ state: 'in_progress', hasPlan: false }), derived: planned });
         renderMenu(ui);
+        await settled();
         expect(has('startAgent')).toBe(true);
         expect(has('plan')).toBe(false);
       });
 
-      it.each(modes)('%s offers no Start work for an epic', (_name, ui) => {
+      it.each(modes)('%s offers no Start work for an epic', async (_name, ui) => {
         mockStore({ currentIssue: issue({ state: 'in_progress', hasPlan: false, labels: ['epic'] }), derived: planned });
         renderMenu(ui);
+        await settled();
         expect(has('startAgent')).toBe(false);
       });
 
       it('Start work posts to /api/agents and never to start-planning', async () => {
         mockStore({ currentIssue: issue({ state: 'in_progress', hasPlan: false }), derived: planned });
         renderMenu(band);
-        fireEvent.click(screen.getByTestId('issue-action-startAgent'));
+        fireEvent.click(await screen.findByTestId('issue-action-startAgent'));
         const posted = () => vi.mocked(fetch).mock.calls.filter(([, init]) => init?.method === 'POST').map(([url]) => String(url));
         await waitFor(() => expect(posted()).toContain('/api/agents'));
         expect(posted().some((url) => url.includes('start-planning'))).toBe(false);
