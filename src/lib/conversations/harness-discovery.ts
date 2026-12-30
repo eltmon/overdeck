@@ -17,6 +17,12 @@ import { kimiHomeDefault, listKimiWirePaths } from '../runtimes/storage/kimi-cod
 import { listPrimeAgentSessionFiles, PRIME_AGENT_SESSION_DIR } from '../runtimes/storage/prime-agent.js';
 
 const AGENT_DIR_CONCURRENCY = 8;
+const PERMISSION_DENIED = 'Permission denied while scanning ';
+
+/** The folder a discovery warning is about. */
+export function folderOfWarning(warning: string): string {
+  return warning.slice(PERMISSION_DENIED.length);
+}
 
 export type DiscoveredHarness = 'claude-code' | 'pi' | 'ohmypi' | 'codex' | 'acp' | 'kimi-code' | 'opencode' | 'muse' | 'prime-agent' | 'grok' | 'antigravity';
 
@@ -117,12 +123,18 @@ export async function listAgentTranscripts(agentsRoot: string, name: string): Pr
   return files.map((file) => file.jsonlPath);
 }
 
+/** Which harness wrote a file in an agent folder, by that agent's own state. */
+export async function harnessOfAgentTranscript(agentsRoot: string, name: string, jsonlPath: string): Promise<DiscoveredHarness | null> {
+  const files = await collectOneAgentDir(agentsRoot, name, [], { primeAgent: true });
+  return files.find((file) => file.jsonlPath === jsonlPath)?.harness ?? null;
+}
+
 async function collectKimiFiles(root: string, warnings: string[] = []): Promise<DiscoveredFile[]> {
   try {
     const files = await listKimiWirePaths(root);
     return files.map((jsonlPath) => ({ projectDir: root, jsonlPath, harness: 'kimi-code' }));
   } catch (err) {
-    if (isPermissionError(err)) warnings.push(`Permission denied while scanning ${root}`);
+    if (isPermissionError(err)) warnings.push(`${PERMISSION_DENIED}${root}`);
     return [];
   }
 }
@@ -143,7 +155,7 @@ async function collectClaudeProjectFiles(
   } catch (err) {
     if (isMissingRoot(err)) return result;
     if (isPermissionError(err)) {
-      warnings.push(`Permission denied while scanning ${claudeProjectsDir}`);
+      warnings.push(`${PERMISSION_DENIED}${claudeProjectsDir}`);
     }
     return result;
   }
@@ -168,7 +180,7 @@ async function collectPiFamilyRoot(
   } catch (err) {
     if (isMissingRoot(err)) return result;
     if (isPermissionError(err)) {
-      warnings.push(`Permission denied while scanning ${root}`);
+      warnings.push(`${PERMISSION_DENIED}${root}`);
     }
     return result;
   }
@@ -198,7 +210,7 @@ async function collectAgentDirFiles(root: string, warnings: string[] = [], optio
     entries = await fs.readdir(root, { withFileTypes: true });
   } catch (err) {
     if (isMissingRoot(err)) return [];
-    if (isPermissionError(err)) warnings.push(`Permission denied while scanning ${root}`);
+    if (isPermissionError(err)) warnings.push(`${PERMISSION_DENIED}${root}`);
     return [];
   }
   const dirs = entries.filter((entry) => entry.isDirectory()).map((entry) => String(entry.name));
@@ -242,7 +254,7 @@ async function collectOneAgentDir(root: string, name: string, warnings: string[]
     dirEntries = await fs.readdir(agentDir, { withFileTypes: true });
   } catch (err) {
     if (!isPermissionError(err)) return [];
-    warnings.push(`Permission denied while scanning ${agentDir}`);
+    warnings.push(`${PERMISSION_DENIED}${agentDir}`);
     // PAN-6484 CodeRabbit: the agent dir can be unlistable (search but not read
     // permission) while its known children still are — probe them directly
     // instead of silently losing every transcript under this agent. Root-level
@@ -319,7 +331,7 @@ async function collectJsonlFiles(
   } catch (err) {
     if (isMissingRoot(err)) return result;
     if (isPermissionError(err)) {
-      warnings.push(`Permission denied while scanning ${dir}`);
+      warnings.push(`${PERMISSION_DENIED}${dir}`);
     }
     return result;
   }

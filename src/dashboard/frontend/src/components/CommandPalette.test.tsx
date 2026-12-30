@@ -1370,12 +1370,12 @@ describe('CommandPalette search timeout (PAN-5447)', () => {
 });
 
 describe('CommandPalette semantic search notice (PAN-5850)', () => {
-  function answerSearch(conversationSemantic: unknown) {
+  function answerSearch(conversationSemantic: unknown, more: Record<string, unknown> = {}) {
     fetchControl = installPaletteFetchMock(({ method, url }) => {
       if (method === 'GET' && url === '/api/palette/commands') return Response.json({ commands: [] });
       if (method === 'GET' && url === '/api/workspace-registry') return Response.json({ workspaces: [] });
       if (method === 'GET' && url.startsWith('/api/palette/search')) {
-        return Response.json({ observations: [], conversations: [], memory: [], summaries: [], conversationSemantic });
+        return Response.json({ observations: [], conversations: [], memory: [], summaries: [], conversationSemantic, ...more });
       }
       return undefined;
     });
@@ -1405,11 +1405,25 @@ describe('CommandPalette semantic search notice (PAN-5850)', () => {
     expect(notice).toHaveAttribute('role', 'status');
   });
 
+  it('names the harnesses that are not fully searched, also beside hits (PAN-2649)', async () => {
+    const text = 'Not fully searched: Codex (412 of 1,150 conversations still being indexed).';
+    const hit = {
+      sessionId: 's', conversationId: 'c', projectId: '', projectKey: null, title: 'A needle', archived: false, matchTier: 'title',
+      hitCount: 0, role: '', ts: null, byteOffset: null, displayContent: '', excerpt: '', excerptSegments: [], rank: 1,
+    };
+    answerSearch({ state: 'ok' }, { conversations: [hit], conversationCoverage: { text, missing: [] } });
+    await search('needle');
+
+    expect(await screen.findByTestId('palette-coverage-notice')).toHaveTextContent(text);
+    expect(document.querySelector('[role="option"][data-value^="conv-"]')).not.toBeNull();
+  });
+
   it.each([[{ state: 'ok' }], [{ state: 'off' }]])('shows no notice for %j', async (status) => {
     answerSearch(status);
     await search('needle');
 
     expect(screen.queryByTestId('palette-semantic-notice')).not.toBeInTheDocument();
+    expect(screen.queryByTestId('palette-coverage-notice')).not.toBeInTheDocument();
   });
 });
 

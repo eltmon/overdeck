@@ -8,10 +8,10 @@
  */
 import { stat } from 'node:fs/promises';
 import { homedir } from 'node:os';
-import { basename, join } from 'node:path';
+import { basename, join, relative, sep } from 'node:path';
 import type { RuntimeName } from '@overdeck/contracts';
 
-import { discoverSearchTranscripts, listAgentTranscripts, searchTranscriptTrees } from '../conversations/harness-discovery.js';
+import { discoverSearchTranscripts, folderOfWarning, harnessOfAgentTranscript, listAgentTranscripts, searchTranscriptTrees } from '../conversations/harness-discovery.js';
 import { getOverdeckHome } from '../paths.js';
 import { acpTranscriptPath } from '../runtimes/storage/acp.js';
 import { claudeProjectsRoot, encodeClaudeProjectDir } from '../runtimes/storage/claude-code.js';
@@ -20,6 +20,7 @@ import { kimiHomeDefault } from '../runtimes/storage/kimi-code.js';
 import { museSessionsRoot } from '../runtimes/storage/muse.js';
 import { ohmypiUserAgentDir, piSessionsRoot, piUserAgentDir } from '../runtimes/storage/pi.js';
 import { primeAgentSessionDir } from '../runtimes/storage/prime-agent.js';
+import { harnessOfTranscriptPath } from './transcript-paths.js';
 
 const STAT_CONCURRENCY = 32;
 /** Stands for any agent in a displayed folder. */
@@ -75,11 +76,30 @@ export function isExcludedProjectDir(dirName: string): boolean {
   return dirName === encodeClaudeProjectDir(join(getOverdeckHome(), 'tmp', 'background-ai'));
 }
 
+/** The harnesses that keep transcripts in, below or above a folder. */
+function harnessesOfFolder(folder: string): RuntimeName[] {
+  const parts = folder.split(sep);
+  const related = (source: string) => source.split(sep).every((part, index) => index >= parts.length || part === ANY_AGENT || part === parts[index]);
+  return (Object.keys(TRANSCRIPT_SOURCES) as RuntimeName[]).filter((harness) => TRANSCRIPT_SOURCES[harness]().some(related));
+}
+
+/** The harness that wrote a transcript; where the path does not tell, the agent's own state does. */
+export async function harnessOfTranscript(filePath: string): Promise<RuntimeName | null> {
+  const [agent] = relative(searchAgentsRoot(), filePath).split(sep);
+  return harnessOfTranscriptPath(filePath) ?? await harnessOfAgentTranscript(searchAgentsRoot(), agent!, filePath);
+}
+
 /** Every transcript of every harness, newest first. A file that disappears meanwhile is left out. */
-export async function discoverTranscripts(options: { signal?: AbortSignal; warnings?: string[] } = {}): Promise<DiscoveredTranscript[]> {
-  const { signal, warnings } = options;
+export async function discoverTranscripts(options: {
+  signal?: AbortSignal;
+  /** Filled with the harnesses that have a folder which cannot be read. */
+  unreadable?: Set<RuntimeName>;
+} = {}): Promise<DiscoveredTranscript[]> {
+  const { signal, unreadable } = options;
+  const warnings: string[] = [];
   const files = (await discoverSearchTranscripts({ agentsRoot: searchAgentsRoot(), warnings }))
     .filter((file) => file.harness !== 'claude-code' || !isExcludedProjectDir(basename(file.projectDir)));
+  for (const warning of warnings) for (const harness of harnessesOfFolder(folderOfWarning(warning))) unreadable?.add(harness);
   const found: DiscoveredTranscript[] = [];
   for (let start = 0; start < files.length; start += STAT_CONCURRENCY) {
     signal?.throwIfAborted();

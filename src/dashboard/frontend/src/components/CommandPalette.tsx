@@ -151,6 +151,8 @@ interface PaletteSearchResponse {
   conversations: PaletteConversationHit[];
   /** PAN-5850: whether meaning-based conversation search ran for this query. */
   conversationSemantic?: { state: 'ok' } | { state: 'dropped'; reason: 'timed-out' | 'embed-failed' } | { state: 'building'; progressPercent: number } | { state: 'off' };
+  /** PAN-2649: names each harness that is not fully searched, with the reason. */
+  conversationCoverage?: { text: string };
 }
 
 const EMPTY_AGENTS: Agent[] = [];
@@ -285,6 +287,7 @@ async function fetchPaletteSearch(query: string, signal: AbortSignal, newestFirs
       summaries: data.summaries ?? [],
       conversations: data.conversations ?? [],
       conversationSemantic: data.conversationSemantic,
+      conversationCoverage: data.conversationCoverage,
     };
   } catch (err) {
     if (signal.aborted) return EMPTY_SEARCH;
@@ -944,6 +947,11 @@ export function CommandPalette({ isOpen, query, onQueryChange, onSearchingChange
           && semanticNoticeText(searchResults.conversationSemantic) && (
           <div role="status" data-testid="palette-semantic-notice" className="text-xs text-muted-foreground px-4 py-2">
             {semanticNoticeText(searchResults.conversationSemantic)}
+          </div>
+        )}
+        {!isSearchLoading && query.trim().length >= 2 && (scope === 'all' || scope === 'conversations') && searchResults.conversationCoverage && (
+          <div role="status" data-testid="palette-coverage-notice" className="text-xs text-muted-foreground px-4 py-2">
+            {searchResults.conversationCoverage.text}
           </div>
         )}
         {scope !== 'conversations' && query.trim().length >= 2 && <TicketsBeingRead className="block px-4 py-2" />}

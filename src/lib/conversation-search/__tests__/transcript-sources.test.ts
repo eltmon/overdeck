@@ -1,4 +1,4 @@
-import { mkdirSync, mkdtempSync, rmSync, utimesSync, writeFileSync } from 'node:fs';
+import { chmodSync, mkdirSync, mkdtempSync, rmSync, utimesSync, writeFileSync } from 'node:fs';
 import { homedir, tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { KNOWN_HARNESSES, type RuntimeName } from '@overdeck/contracts';
@@ -11,7 +11,7 @@ import { codexDefaultHome, codexSessionsRoot } from '../../runtimes/storage/code
 import type { ConversationEmbeddingProvider } from '../embedding-provider.js';
 import { indexConversationSearch } from '../indexer.js';
 import { sessionIdFromPath } from '../transcript-paths.js';
-import { discoverTranscripts, transcriptFoldersOf } from '../transcript-sources.js';
+import { discoverTranscripts, harnessOfTranscript, transcriptFoldersOf } from '../transcript-sources.js';
 import { TRANSCRIPT_FIXTURES, TRANSCRIPT_KINDS, writeTranscript } from './transcript-fixtures.js';
 
 let home: string;
@@ -67,6 +67,29 @@ it('indexes each of them in one sweep; a second sweep sends nothing to the embed
   embed.mockClear();
   expect((await indexConversationSearch({ config, provider })).errors).toEqual([]);
   expect(embed).not.toHaveBeenCalled();
+});
+
+it('names the harness of a folder that cannot be read', async () => {
+  const [path] = writeEverywhere().slice(-1);
+  const blocked = [join(codexSessionsRoot(codexDefaultHome()), '2026'), piSessionsRoot(piUserAgentDir())];
+  for (const folder of blocked) chmodSync(folder, 0o000);
+  try {
+    const unreadable = new Set<RuntimeName>();
+    const found = await discoverTranscripts({ unreadable });
+    expect([...unreadable].sort()).toEqual(['codex', 'pi']);
+    expect(found.map((transcript) => transcript.path)).not.toContain(path);
+  } finally {
+    for (const folder of blocked) chmodSync(folder, 0o755);
+  }
+});
+
+it('asks the state of an agent which harness wrote a transcript where the path does not tell', async () => {
+  const [codex, ...others] = writeEverywhere();
+  const pi = others.find((path) => path.includes('conv-ohmypi-jsonl'))!;
+  writeFileSync(join(home, '.overdeck', 'agents', 'conv-ohmypi-jsonl', 'state.json'), JSON.stringify({ harness: 'pi' }));
+  expect(await harnessOfTranscript(pi)).toBe('pi');
+  expect(await harnessOfTranscript(codex!)).not.toBeNull();
+  expect(await harnessOfTranscript(join(home, '.overdeck', 'agents', 'gone', 'sessions', 'x_1.jsonl'))).toBeNull();
 });
 
 it('names the folders of every harness for display', () => {

@@ -59,6 +59,8 @@ export interface ConversationIndexResult {
   errors: Array<{ filePath: string; message: string }>;
   disabled: boolean;
   unavailableReason?: string;
+  /** `modifiedSince` ruled the file out, so nothing is known about it (PAN-2649). */
+  notRead?: boolean;
 }
 
 const EMPTY_RESULT: ConversationIndexResult = {
@@ -264,7 +266,7 @@ export async function indexConversationFile(
     const stat = await fs.stat(options.filePath);
     if (options.modifiedSince != null && stat.mtimeMs < options.modifiedSince) {
       result.chunksSkipped += 1;
-      return result;
+      return { ...result, notRead: true };
     }
     const fromOffset = options.fullReindex ? 0 : owned.db.getCursor(options.filePath);
     if (fromOffset >= stat.size) {

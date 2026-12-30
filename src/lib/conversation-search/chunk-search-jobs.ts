@@ -216,13 +216,22 @@ export async function indexConversationFileJob(input: ConversationIndexFileJobIn
   });
 }
 
-/** Drop index rows whose transcript is gone; the value is the pruned session count. */
+/**
+ * Drop index rows whose transcript is gone. Also returns the given files that have
+ * no cursor, which no run has indexed yet (PAN-2649); an empty file has nothing to index.
+ */
 export async function pruneConversationSearchSessionsJob(
   input: ChunkSearchDbRef & { files: string[] },
-): Promise<ChunkSearchJobResult<number>> {
+): Promise<ChunkSearchJobResult<{ pruned: number; withoutCursor: string[] }>> {
   const db = openCached(input);
   if (unavailable(db)) return { available: false, reason: db.reason };
-  return { available: true, value: await pruneStaleIndexedSessions(db, input.files) };
+  const pruned = await pruneStaleIndexedSessions(db, input.files);
+  const cursors = new Set(db.listFileCursors());
+  const withoutCursor: string[] = [];
+  for (const file of input.files) {
+    if (!cursors.has(file) && await stat(file).then(({ size }) => size > 0, () => false)) withoutCursor.push(file);
+  }
+  return { available: true, value: { pruned, withoutCursor } };
 }
 
 /** Forget one deleted transcript: its cursor and its session's chunks, in one transaction. */

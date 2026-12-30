@@ -1,7 +1,14 @@
 
+import type { RuntimeName } from '@overdeck/contracts';
 import { getConversationSearchConfig, type NormalizedConversationSearchConfig } from '../../../lib/config-yaml.js';
-import type { ChunkSearchJobResult } from '../../../lib/conversation-search/chunk-search-jobs.js';
+import type { pruneConversationSearchSessionsJob } from '../../../lib/conversation-search/chunk-search-jobs.js';
 import { conversationEmbeddingKeyFingerprint, createConversationEmbeddingProvider } from '../../../lib/conversation-search/embedding-provider.js';
+import {
+  beginHarnessCoverage,
+  forgetTranscriptCoverage,
+  recordTranscriptCoverage,
+  resetHarnessCoverage,
+} from '../../../lib/conversation-search/harness-coverage.js';
 import {
   recordConversationSearchFailure,
   recordConversationSearchSuccess,
@@ -12,14 +19,14 @@ import {
   recordConversationSearchWatcherStopped,
 } from '../../../lib/conversation-search/health.js';
 import {
+  discoverConversationJsonlFiles,
   runConversationSweep,
-  transcriptsToIndex,
   type ConversationIndexProgress,
   type ConversationIndexResult,
 } from '../../../lib/conversation-search/indexer.js';
 import { runDashboardDbJob, waitForDashboardDbLaneIdle } from './dashboard-db-task.js';
 import { ConversationDirectoryWatcher, isInterruptedPollError } from './conversation-directory-watcher.js';
-import { transcriptWatchPlan } from '../../../lib/conversation-search/transcript-sources.js';
+import { discoverTranscripts, transcriptWatchPlan } from '../../../lib/conversation-search/transcript-sources.js';
 import { conversationSearchActivity, type ConversationSearchActivityTracker } from './conversation-search-activity.js';
 import { startConversationSearchUpgrade, stopConversationSearchUpgrade } from './conversation-search-upgrade.js';
 import { isLowData, onDataModeChange } from '../../../lib/network/data-mode.js';
@@ -121,27 +128,41 @@ const workerRemoveFile: RemoveFileFn = async ({ filePath, config }) => {
   await runDashboardDbJob<void>('removeConversationSearchFile', { filePath, config });
 };
 
+/** Tells the search what it can say about this transcript's harness (PAN-2649). */
+function noteCoverage(filePath: string, result: ConversationIndexResult): void {
+  if (result.disabled || result.notRead) return;
+  recordTranscriptCoverage(filePath, result.errors.length > 0 ? 'failed' : 'indexed');
+}
+
 /**
  * A full sweep: discovery and progress stay on the main thread, and each file
  * is its own worker job, so an abort stops the sweep at the next file.
  */
 const workerIndexAll: IndexAllFn = async ({ config, roots, signal, modifiedSince, providerGeneration, onProgress }) => {
-  const files = await transcriptsToIndex({ roots, signal });
+  const unreadable = new Set<RuntimeName>();
+  const transcripts = roots ? null : await discoverTranscripts({ signal, unreadable });
+  const files = transcripts?.map(({ path }) => path) ?? await discoverConversationJsonlFiles(roots!, signal);
   return runConversationSweep({
     files,
     signal,
     onProgress,
     runners: {
       prune: async (paths) => {
-        const pruned = await runDashboardDbJob<ChunkSearchJobResult<number>>(
+        const pruned = await runDashboardDbJob<Awaited<ReturnType<typeof pruneConversationSearchSessionsJob>>>(
           'pruneConversationSearchSessions',
           { dbPath: config.dbPath, model: config.model, files: paths },
           undefined,
           { signal },
         );
-        return pruned.available ? { pruned: pruned.value } : { unavailableReason: pruned.reason };
+        if (!pruned.available) return { unavailableReason: pruned.reason };
+        if (transcripts) beginHarnessCoverage({ transcripts, unreadable, withoutCursor: pruned.value.withoutCursor });
+        return { pruned: pruned.value.pruned };
       },
-      indexFile: (filePath) => workerIndexFile({ filePath, config, signal, modifiedSince, providerGeneration }),
+      indexFile: async (filePath) => {
+        const result = await workerIndexFile({ filePath, config, signal, modifiedSince, providerGeneration });
+        noteCoverage(filePath, result);
+        return result;
+      },
     },
   });
 };
@@ -447,6 +468,7 @@ export class ConversationSearchWatcher {
       ...this.activeTasks,
     ]);
     this.abortController = null;
+    resetHarnessCoverage();
   }
 
   private schedule(filePath: string): void {
@@ -494,6 +516,7 @@ export class ConversationSearchWatcher {
     this.queued.delete(filePath);
     this.rerun.delete(filePath);
     this.reportQueue();
+    forgetTranscriptCoverage(filePath);
     this.pendingRemovals.set(filePath, (this.pendingRemovals.get(filePath) ?? 0) + 1);
     const task: Promise<void> = this.removeChain = this.removeChain
       .then(() => this.removeFile({ filePath, config: this.config }))
@@ -536,6 +559,7 @@ export class ConversationSearchWatcher {
       const task = this.indexFile({ filePath, config: this.config, signal, providerGeneration: this.providerGeneration })
         .then((result) => {
           if (result.disabled) return;
+          noteCoverage(filePath, result);
           // PAN-5609: a stopped watcher's in-flight completions must not bleed
           // into a replacement watcher's burst (CodeRabbit).
           if (!this.stopped) this.activity.recordIncrementalFile(result.chunksIndexed);
@@ -553,6 +577,7 @@ export class ConversationSearchWatcher {
           }
           if (!isAbortError(error)) {
             recordConversationSearchFailure(error);
+            recordTranscriptCoverage(filePath, 'failed');
             if (!this.stopped) this.activity.recordIncrementalError(error);
             this.log.warn(`[conversation-search] failed to index ${filePath}:`, error);
           }

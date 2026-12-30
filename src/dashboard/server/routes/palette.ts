@@ -27,6 +27,7 @@ import { searchConversationTitles, type TitleSearchMatch } from '../../../lib/ov
 import type { ConversationStartedBy } from '../../../lib/overdeck/conversation-started-by.js';
 import type { ConversationSearchHit } from '../../../lib/conversation-search/ranker.js';
 import { groupConversationHits, type ConversationIdentity, type ConversationSearchSort, type GroupedConversationHit } from '../../../lib/conversation-search/group-hits.js';
+import { missingHarnesses } from '../../../lib/conversation-search/harness-coverage.js';
 import { searchConversationChunks } from '../services/conversation-search-service.js';
 import { getConversationSearchStatus } from '../services/conversation-search-status.js';
 import { harnessOfTranscriptPath } from '../../../lib/conversation-search/transcript-paths.js';
@@ -608,6 +609,7 @@ export async function runPaletteSearch(
     else if (hit.kind === 'summary') summaries.push(hit);
     else memory.push(hit);
   }
+  const conversationCoverage = missingHarnesses();
   const conversationIndex = conversations.length === 0 ? await readConversationIndexState() : null;
   signal?.throwIfAborted();
   return {
@@ -620,6 +622,7 @@ export async function runPaletteSearch(
     conversationsHasMore: conversationsTotal > conversations.length,
     conversationsTotalCapped,
     ...(conversationIndex ? { conversationIndex } : {}),
+    ...(conversationCoverage ? { conversationCoverage } : {}),
   };
 }
 

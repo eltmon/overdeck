@@ -361,17 +361,20 @@ describe('chunk-search jobs', () => {
       }
     });
 
-    it('pruneConversationSearchSessionsJob prunes a cursor whose file no longer exists', async () => {
+    it('pruneConversationSearchSessionsJob prunes a cursor whose file no longer exists and names the files without one', async () => {
       const dbPath = join(tmpDir, 'embeddings.db');
       const gone = transcript('session-deleted', 'Deleted indexed transcript.');
       const kept = transcript('session-live', 'Live indexed transcript.');
+      const unread = transcript('session-unread', 'Not indexed yet.');
+      const empty = transcript('session-empty', '');
+      writeFileSync(empty, '');
       await indexConversationFileJob({ filePath: gone, config: jobConfig(dbPath) });
       await indexConversationFileJob({ filePath: kept, config: jobConfig(dbPath) });
       rmSync(gone);
 
-      const pruned = await pruneConversationSearchSessionsJob({ dbPath, model: MODEL, files: [kept] });
+      const pruned = await pruneConversationSearchSessionsJob({ dbPath, model: MODEL, files: [kept, unread, empty] });
 
-      expect(pruned).toEqual({ available: true, value: 1 });
+      expect(pruned).toEqual({ available: true, value: { pruned: 1, withoutCursor: [unread] } });
       closeChunkSearchHandles();
       expect(rawChunkSessions(dbPath)).toEqual(['session-live']);
     });
