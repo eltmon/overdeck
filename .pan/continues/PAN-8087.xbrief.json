@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-8087",
   "created": "2026-12-30T13:34:34.248Z",
-  "updated": "2026-12-30T13:36:18.541Z",
+  "updated": "2026-12-30T13:36:19.070Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -40,6 +40,11 @@
     "freed-size.ac2": {
       "status": "completed",
       "doneAt": "2026-12-30T13:36:18.541Z"
+    },
+    "closed-issue-rule": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-8087",
+      "claimedAt": "2026-12-30T13:36:19.069Z"
     }
   }
 }
