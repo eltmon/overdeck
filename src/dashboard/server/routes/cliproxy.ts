@@ -46,6 +46,8 @@ export interface CliproxyStatus {
 let lastStatus: CliproxyStatus | null = null;
 /** The watchdog's last download of a missing CLIProxy failed. `startCliproxy` copies a Codex sign-in before it downloads, so an account alone does not say that. */
 let downloadFailed = false;
+/** The watchdog is getting a missing CLIProxy: its binary is there a moment before it runs. */
+let firstStartRuns = false;
 
 export function getCachedCliproxyStatus(): CliproxyStatus | null {
   return lastStatus;
@@ -55,7 +57,7 @@ export function getCachedCliproxyStatus(): CliproxyStatus | null {
 export async function refreshStatus(): Promise<CliproxyStatus> {
   const running = await isCliproxyRunning();
   const pid = readPidFile();
-  const needed = await hasCliproxyAccounts() && (isCliproxyInstalled() || downloadFailed);
+  const needed = await hasCliproxyAccounts() && (downloadFailed || (isCliproxyInstalled() && !firstStartRuns));
   lastStatus = { running, needed, pid, checkedAt: new Date().toISOString() };
   return lastStatus;
 }
@@ -88,12 +90,15 @@ export function startCliproxyWatchdog(): void {
         }
         if (!isCliproxyInstalled()) lastInstallAttemptAt = now;
         console.log('[cliproxy-watchdog] CLIProxy is down, attempting auto-restart...');
+        firstStartRuns = !isCliproxyInstalled();
         try {
           await restartCliproxy();
           downloadFailed = false;
         } catch (err) {
           downloadFailed = !isCliproxyInstalled();
           throw err;
+        } finally {
+          firstStartRuns = false;
         }
         await refreshStatus();
         if (lastStatus?.running) {

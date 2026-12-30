@@ -78,3 +78,17 @@ it('is needed with an account, once the first download is over (PAN-8159)', asyn
   expect(cliproxy.restartCliproxy).toHaveBeenCalledTimes(2);
   expect((await refreshStatus()).needed).toBe(false);
 });
+
+it('is not needed while the first start after the download runs (PAN-8159)', async () => {
+  setDataModeState({ setting: 'auto', low: false, reason: null });
+  cliproxy.hasCliproxyAccounts.mockResolvedValue(true);
+  let started!: () => void;
+  cliproxy.restartCliproxy.mockReturnValueOnce(new Promise((resolve) => { started = () => resolve(undefined); }));
+  startCliproxyWatchdog();
+  await vi.advanceTimersByTimeAsync(0);
+  cliproxy.isCliproxyInstalled.mockReturnValue(true);
+  expect((await refreshStatus()).needed).toBe(false);
+  started();
+  await vi.advanceTimersByTimeAsync(0);
+  expect((await refreshStatus()).needed).toBe(true);
+});
