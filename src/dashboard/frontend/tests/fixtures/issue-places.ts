@@ -158,6 +158,19 @@ const MESSAGES = {
   workLog: [], subagents: [], streaming: false, window: { cursor: null, hasOlder: false, transcript: '1:8027' },
 };
 
+/** The Backlog page: thirty issues in pickup order, of which the first twenty are in the forecast. */
+const RANKED = ISSUES.slice(7, 37).map(({ id, title }, index) => ({
+  issueId: id, title, rank: index + 1, place: index + 1, line: index + 1, wait: null, frees: [], blockers: [], heldZones: [], size: 'M', importance: 'medium', score: 90 - index, condition: 'ok',
+  dependsOn: [], effectiveZones: [], suggestedZones: [], why: 'Small and useful.', gate: 'auto', planning: 'planned', isEpic: false, inPipeline: false, hasPrd: false, ready: true,
+  state: { ready: true, planned: true, parked: false, vetoed: false, blocksMain: false, inPipeline: false, released: true, objection: false, epic: false, gate: 'auto' },
+}));
+const SEQUENCE = { nodes: RANKED, edges: [], zones: [], unranked: [], project: 'overdeck', autoPickupBacklog: false, slots: { inUse: 4, free: 1 } };
+const planned = RANKED.slice(0, 20).map(({ issueId, title }) => ({ issue: issueId, title, size: 'M' }));
+const FORECAST = {
+  n: 5, inFlight: [], waves: [0, 5, 10, 15].map((from) => planned.slice(from, from + 5)),
+  lanes: { makespan: 12, blocks: planned.map((node, index) => ({ ...node, lane: index % 5, start: Math.floor(index / 5) * 3, end: Math.floor(index / 5) * 3 + 3 })) },
+};
+
 /** The environment of a dashboard whose Usage page has costs, and the plan limits for the store. */
 export function usageHome(): { scratch: string; env: Record<string, string>; planUsage: unknown } {
   const scratch = mkdtempSync(path.join(tmpdir(), 'pan-8027-'));
@@ -176,7 +189,7 @@ export function usageHome(): { scratch: string; env: Record<string, string>; pla
 }
 
 /** Before the first `goto`. */
-export async function seedIssuePlaces(page: Page, { mode = 'advanced', leftColumn = false, liveTab = false, planUsage }: { mode?: 'simple' | 'advanced'; leftColumn?: boolean; liveTab?: boolean; planUsage?: unknown } = {}): Promise<void> {
+export async function seedIssuePlaces(page: Page, { mode = 'advanced', leftColumn = false, liveTab = false, backlog = false, planUsage }: { mode?: 'simple' | 'advanced'; leftColumn?: boolean; liveTab?: boolean; backlog?: boolean; planUsage?: unknown } = {}): Promise<void> {
   const entry = snapshotEntry(ISSUES);
   await page.addInitScript(({ entry, uiMode, collapsed, live }) => {
     localStorage.setItem('pan-snapshot-cache-v1', JSON.stringify(entry));
@@ -225,6 +238,10 @@ export async function seedIssuePlaces(page: Page, { mode = 'advanced', leftColum
     ['**/api/activity/feed*', { rows: FEED }],
     [/\/api\/orders(\?.*)?$/, { books: BOOKS, project: 'overdeck' }],
     ['**/api/flywheel/status', FLYWHEEL],
+    // Only for the Backlog page, because the project home has a list of it too.
+    ...(backlog ? [
+      ['**/api/backlog/sequence*', SEQUENCE], ['**/api/backlog/forecast*', FORECAST], ['**/api/backlog/sequencer-status*', { running: false, total: 0, processed: 0, startedAt: null }],
+    ] as const : []),
   ];
   for (const [url, json] of answers) await page.route(url, (route) => (route.request().method() === 'GET' ? route.fulfill({ json }) : route.fallback()));
 }

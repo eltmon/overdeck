@@ -56,6 +56,12 @@ interface Place {
 const filter = (label: string | RegExp, text: string) => async (page: Page) => { await page.getByPlaceholder(label).fill(text); };
 const main = (page: Page) => page.locator('main');
 
+const BACKLOG = '/backlog?project=overdeck';
+const backlogRow = (page: Page, issue: string) => page.locator(`[data-testid="backlog-row"][data-issue-id="${issue}"]`);
+const laneRow = (page: Page, issue: string) => page.getByTestId('pipeline-lanes').getByTestId('pipeline-row').filter({ hasText: issue });
+const forecastBlock = (page: Page, issue: string) => page.locator(`[data-testid="forecast-box"][data-issue-id="${issue}"]`);
+const openForecast = async (page: Page) => { await page.getByRole('button', { name: 'Forecast', exact: true }).click(); };
+
 const PLACES: Place[] = [
   { name: 'left-column-issues', path: '/command-deck/overdeck', issue: 'PAN-125', leftColumn: true, wide: true, target: (page) => page.getByTestId('left-issues').getByText('PAN-125', { exact: true }).first() },
   { name: 'left-column-workspaces', path: '/resources', issue: 'PAN-103', leftColumn: true, wide: true, short: true, target: (page) => page.getByTestId('sidebar-ticket-workspace-ws-pan-103') },
@@ -111,6 +117,9 @@ const PLACES: Place[] = [
   },
   { name: 'board', path: '/work/board', issue: 'PAN-106', target: (page) => page.getByTestId('issue-card-PAN-106').getByText(titleOf('PAN-106')).first() },
   { name: 'order-book', path: '/orders?project=overdeck', issue: 'PAN-120', target: (page) => page.locator('[data-issue="PAN-120"]').getByRole('link', { name: 'PAN-120', exact: true }) },
+  { name: 'backlog-row', path: BACKLOG, issue: 'PAN-128', noCard: true, target: (page) => backlogRow(page, 'PAN-128').getByText(titleOf('PAN-128')) },
+  { name: 'backlog-lane-row', path: BACKLOG, issue: 'PAN-102', short: true, noCard: true, target: (page) => laneRow(page, 'PAN-102').getByText(titleOf('PAN-102')) },
+  { name: 'backlog-forecast', path: BACKLOG, issue: 'PAN-128', short: true, noCard: true, before: openForecast, target: (page) => forecastBlock(page, 'PAN-128').getByText(titleOf('PAN-128')) },
   { name: 'conversation', path: `/conv/${CONVERSATION.id}`, issue: 'PAN-106', noCard: true, target: (page) => main(page).getByRole('link', { name: 'PAN-106', exact: true }) },
   { name: 'conversation-code', path: `/conv/${CONVERSATION.id}`, issue: 'PAN-111', noCard: true, target: (page) => main(page).getByRole('link', { name: 'PAN-111', exact: true }) },
 ];
@@ -147,7 +156,7 @@ async function settled(page: Page): Promise<void> {
 }
 
 async function open(page: Page, place: Pick<Place, 'path' | 'mode' | 'leftColumn'> & { liveTab?: boolean }, width: Width): Promise<void> {
-  await seedIssuePlaces(page, { ...place, ...(place.path.includes('limits') ? { planUsage: usage.planUsage } : {}) });
+  await seedIssuePlaces(page, { ...place, backlog: place.path.startsWith('/backlog'), ...(place.path.includes('limits') ? { planUsage: usage.planUsage } : {}) });
   await page.setViewportSize(WINDOWS[width]);
   await page.goto(`${dashboard.baseUrl}${place.path}`, { waitUntil: 'domcontentloaded' });
 }
@@ -250,6 +259,24 @@ for (const { name, path: address, mode, issue, row, oneButton } of ROWS) {
       await expect(drawer(page)).toHaveCount(0);
     }
     expect(pathOf(page)).toBe(address);
+  });
+}
+
+for (const [name, issue, row, before] of [
+  ['a row of the Backlog', 'PAN-112', backlogRow], ['a lane row of the Backlog', 'PAN-102', laneRow], ['a block of the Forecast', 'PAN-112', forecastBlock, openForecast],
+] as const) {
+  test(`${name}: the number and the title open the drawer`, async ({ page }) => {
+    await open(page, { path: BACKLOG }, 1440);
+    await expect(backlogRow(page, 'PAN-112')).toBeVisible({ timeout: 30_000 });
+    await before?.(page);
+    await settled(page);
+    for (const text of [issue, titleOf(issue)]) {
+      await row(page, issue).getByText(text, { exact: text === issue }).click();
+      await expect(drawer(page)).toHaveAccessibleName(`Issue ${issue}`);
+      await page.keyboard.press('Escape');
+      await expect(drawer(page)).toHaveCount(0);
+      expect(pathOf(page)).toBe(BACKLOG);
+    }
   });
 }
 
