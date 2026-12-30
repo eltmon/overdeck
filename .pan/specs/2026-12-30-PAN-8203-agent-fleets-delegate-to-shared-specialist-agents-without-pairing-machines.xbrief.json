@@ -1,0 +1,337 @@
+{
+  "xBRIEFInfo": {
+    "version": "0.8",
+    "created": "2026-12-30T21:46:28.000Z",
+    "updated": "2026-12-30T21:48:36.912Z",
+    "author": "overdeck",
+    "description": "Plan for PAN-8203: Agent fleets: delegate to shared specialist agents without pairing machines"
+  },
+  "plan": {
+    "id": "pan-8203",
+    "title": "Agent fleets: delegate to shared specialist agents without pairing machines",
+    "status": "proposed",
+    "author": "agent:codex",
+    "sequence": 2,
+    "created": "2026-12-30T21:46:28.000Z",
+    "updated": "2026-12-30T21:48:36.912Z",
+    "references": [
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/8203",
+        "label": "PAN-8203",
+        "type": "issue"
+      },
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/8206",
+        "label": "Prerequisite PAN-8206",
+        "type": "issue"
+      },
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/8214",
+        "label": "Prerequisite PAN-8214",
+        "type": "issue"
+      },
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/8198",
+        "label": "Prerequisite PAN-8198",
+        "type": "issue"
+      },
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/8199",
+        "label": "Prerequisite PAN-8199",
+        "type": "issue"
+      }
+    ],
+    "tags": [
+      "agent-fleets"
+    ],
+    "narratives": {
+      "Problem": "Prove the complete unpaired specialist workflow and its interoperability with paired bot rooms. One coordinator can delegate routine work without consuming an unrelated subscription or exposing other agents.",
+      "Proposal": "Prerequisites: PAN-8206 (serve), PAN-8214 (playbooks), PAN-8198 (rooms), PAN-8199 (library). Follow .pan/drafts/pan-8203.md. A requester may supply task input. Only a separately authenticated operator with the relevant grant may approve a sensitive effect. Never derive that grant from chat text, task ownership, schedule creation, relay identity or worker ancestry.",
+      "NonGoals": "Do not publish a release or broaden credentials. Respect the original issue scope."
+    },
+    "metadata": {
+      "expectedBehaviors": [
+        {
+          "id": "interop",
+          "expected": "The coordinator obtains an external report and PNG and a local answer without a machine link or a personal-model call for the external job. Its own caller grant does not reveal a neighboring agent.",
+          "basis": "inferred",
+          "source": {
+            "type": "request",
+            "quote": "Agent fleets: delegate to shared specialist agents without pairing machines"
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "interop",
+            "criterion": "interop.ac1"
+          }
+        },
+        {
+          "id": "resilience",
+          "expected": "The second queued request holds no reservation. A duplicate delivery does not charge twice and a policy change affects the next eligible selection.",
+          "basis": "inferred",
+          "source": {
+            "type": "request",
+            "quote": "Agent fleets: delegate to shared specialist agents without pairing machines"
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "resilience",
+            "criterion": "resilience.ac1"
+          }
+        },
+        {
+          "id": "evidence",
+          "expected": "Every fleet child has linked evidence for its original acceptance criteria. A missing result or open split item blocks a complete verdict.",
+          "basis": "inferred",
+          "source": {
+            "type": "request",
+            "quote": "Agent fleets: delegate to shared specialist agents without pairing machines"
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "evidence",
+            "criterion": "evidence.ac1"
+          }
+        }
+      ],
+      "sizeJustification": "The acceptance and workflow checks exercise the same CLI, policy, directory and worker contract. Test fixtures and their guide accompany that contract.",
+      "canonicalFilename": "2026-12-30-PAN-8203-agent-fleets-delegate-to-shared-specialist-agents-without-pairing-machines.xbrief.json",
+      "promotionIntent": "automatic"
+    },
+    "items": [
+      {
+        "id": "interop",
+        "title": "Verify paired and unpaired delegation together",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-30T21:46:28.000Z",
+        "metadata": {
+          "kind": "test",
+          "difficulty": "complex",
+          "issueLabel": "pan-8203",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "tests/integration/fleet/fleet-interop.ts",
+            "tests/integration/fleet/__tests__/fleet-interop.test.ts"
+          ],
+          "files_scope_confidence": "medium",
+          "verify_commands": [
+            "npx vitest run tests/integration/fleet/__tests__/fleet-interop.test.ts"
+          ],
+          "expected_outputs": [
+            "The interop test shows that the coordinator obtains an external report and PNG and a local answer without a machine link or a personal-model call for the external job. Its own caller grant does not reveal a neighboring agent.",
+            "The interop test shows that an unpaired caller never sees the room, machine, owner history or other grants. A denied sensitive action remains denied after relaying through a paired bot."
+          ],
+          "readiness": "sequential",
+          "traces": [
+            "FR-1",
+            "NFR-1",
+            "NFR-2"
+          ]
+        },
+        "narrative": {
+          "Action": "Use isolated fixtures for a coordinator, local role, two external specialists and one opt-in Overdeck agent. Exercise a direct agent card, a multi-agent gateway and the reverse read-only path without pairing. Separately enter a paired bot room, relay only authorized inputs and confirm that identity, context and access do not expand. Cross-reference PAN-8185 evidence. Keep acceptance fixtures separate from runtime logic. Follow FR-1. In `tests/integration/fleet/fleet-interop.ts` add `interopFleet`. Use the interfaces in `src/dashboard/server/services/agent-directory.ts`, `src/lib/agents/worker/start.ts`, `packages/contracts/src/agent-directory.ts`. Cover both outcomes in `tests/integration/fleet/__tests__/fleet-interop.test.ts`. See WI-1 of .pan/drafts/pan-8203.md."
+        },
+        "items": [
+          {
+            "id": "interop.ac1",
+            "title": "The interop test shows that the coordinator obtains an external report and PNG and a local answer without a machine link or a personal-model call for the external job. Its own caller grant does not reveal a neighboring agent.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "interop.ac2",
+            "title": "The interop test shows that an unpaired caller never sees the room, machine, owner history or other grants. A denied sensitive action remains denied after relaying through a paired bot.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "resilience",
+        "title": "Exercise queueing, routing and budget recovery",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-30T21:46:28.000Z",
+        "metadata": {
+          "kind": "test",
+          "difficulty": "complex",
+          "issueLabel": "pan-8203",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "tests/integration/fleet/fleet-resilience.ts",
+            "tests/integration/fleet/__tests__/fleet-resilience.test.ts"
+          ],
+          "files_scope_confidence": "medium",
+          "verify_commands": [
+            "npx vitest run tests/integration/fleet/__tests__/fleet-resilience.test.ts"
+          ],
+          "expected_outputs": [
+            "The resilience test shows that the second queued request holds no reservation. A duplicate delivery does not charge twice and a policy change affects the next eligible selection.",
+            "An unavailable vendor owner produces a private operator request. No substitute receives a write credential and no external report can authorize its own effects."
+          ],
+          "readiness": "sequential",
+          "traces": [
+            "FR-2",
+            "NFR-1",
+            "NFR-2"
+          ]
+        },
+        "narrative": {
+          "Action": "Run two concurrent three-step playbooks using one cheaper gateway, one queued target and a vendor owner. Interrupt after acceptance, resume the original job, change a tag between steps, revoke a key, simulate a lost response and verify the corresponding evidence chain. Use randomized synthetic secrets and fake clocks. Require a private operator decision for any vendor write independent of assignment. Follow FR-2. In `tests/integration/fleet/fleet-resilience.ts` add `resilienceFleet`. Use the interfaces in `src/lib/cloister/budget-reservations.ts`, `src/dashboard/server/routes/self-workers.ts`, `src/dashboard/server/routes/workers.ts`, `src/lib/cloister/review-route-records.ts`. Cover both outcomes in `tests/integration/fleet/__tests__/fleet-resilience.test.ts`. See WI-2 of .pan/drafts/pan-8203.md."
+        },
+        "items": [
+          {
+            "id": "resilience.ac1",
+            "title": "The resilience test shows that the second queued request holds no reservation. A duplicate delivery does not charge twice and a policy change affects the next eligible selection.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "resilience.ac2",
+            "title": "An unavailable vendor owner produces a private operator request. No substitute receives a write credential and no external report can authorize its own effects.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "evidence",
+        "title": "Reconcile the campaign against the tracker",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-30T21:46:28.000Z",
+        "metadata": {
+          "kind": "test",
+          "difficulty": "complex",
+          "issueLabel": "pan-8203",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "tests/integration/fleet/fleet-evidence.ts",
+            "tests/integration/fleet/__tests__/fleet-evidence.test.ts"
+          ],
+          "files_scope_confidence": "medium",
+          "verify_commands": [
+            "npx vitest run tests/integration/fleet/__tests__/fleet-evidence.test.ts"
+          ],
+          "expected_outputs": [
+            "Every fleet child has linked evidence for its original acceptance criteria. A missing result or open split item blocks a complete verdict.",
+            "A redacted export contains exactly the expected logical delegations. Unknown pricing stays distinct from zero and estimated savings are labeled."
+          ],
+          "readiness": "sequential",
+          "traces": [
+            "FR-3",
+            "NFR-1",
+            "NFR-2"
+          ]
+        },
+        "narrative": {
+          "Action": "Create a reproducible acceptance report for PAN-8204 through PAN-8209 and PAN-8211 through PAN-8214, listing branch, proof, test command, grant outcome, limitations and split issues. Reconcile CLI, MCP, dashboard log and JSONL for actual tokens, unknown cost and estimates. Check no raw credentials or private data are exported. Keep CLI fixes PAN-8202 and PAN-8210 independent of fleet acceptance. Follow FR-3. In `tests/integration/fleet/fleet-evidence.ts` add `evidenceFleet`. Use the interfaces in `src/lib/mcp/server.ts`, `src/cli/commands/worker.ts`. Cover both outcomes in `tests/integration/fleet/__tests__/fleet-evidence.test.ts`. See WI-3 of .pan/drafts/pan-8203.md."
+        },
+        "items": [
+          {
+            "id": "evidence.ac1",
+            "title": "Every fleet child has linked evidence for its original acceptance criteria. A missing result or open split item blocks a complete verdict.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "evidence.ac2",
+            "title": "A redacted export contains exactly the expected logical delegations. Unknown pricing stays distinct from zero and estimated savings are labeled.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "guide",
+        "title": "Document the workflow and its limits",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-30T21:46:28.000Z",
+        "metadata": {
+          "kind": "docs",
+          "difficulty": "simple",
+          "issueLabel": "pan-8203",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "configuration/fleet-policy.mdx",
+            "reference/agents-directory.mdx",
+            "docs/agent-fleets/fleet.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npm run lint:docs"
+          ],
+          "expected_outputs": [
+            "configuration/fleet-policy.mdx shows how to verify paired and unpaired delegation together with prerequisites, a refusal and a recovery path.",
+            "docs/agent-fleets/fleet.md names the owning modules and tests, distinguishes requester and approver, and npm run lint:docs exits 0."
+          ],
+          "readiness": "sequential",
+          "traces": [
+            "FR-4",
+            "NFR-1"
+          ]
+        },
+        "narrative": {
+          "Action": "Explain how to verify paired and unpaired delegation together in configuration/fleet-policy.mdx and reference/agents-directory.mdx. Include prerequisites, a worked example, who may approve, failure recovery and how to stop it. In docs/agent-fleets/fleet.md record state ownership, authorization checks and the test evidence for interop, resilience, evidence. Keep module headers in sync."
+        },
+        "items": [
+          {
+            "id": "guide.ac1",
+            "title": "configuration/fleet-policy.mdx shows how to verify paired and unpaired delegation together with prerequisites, a refusal and a recovery path.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "guide.ac2",
+            "title": "docs/agent-fleets/fleet.md names the owning modules and tests, distinguishes requester and approver, and npm run lint:docs exits 0.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      }
+    ],
+    "edges": [
+      {
+        "from": "interop",
+        "to": "resilience",
+        "type": "blocks"
+      },
+      {
+        "from": "resilience",
+        "to": "evidence",
+        "type": "blocks"
+      },
+      {
+        "from": "evidence",
+        "to": "guide",
+        "type": "blocks"
+      }
+    ]
+  },
+  "status": "proposed"
+}
