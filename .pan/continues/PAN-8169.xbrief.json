@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-8169",
   "created": "2026-12-30T19:30:18.637Z",
-  "updated": "2026-12-30T20:13:13.744Z",
+  "updated": "2026-12-30T20:55:53.156Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -95,6 +95,11 @@
       "status": "in_progress",
       "claimedBy": "agent-pan-8169",
       "claimedAt": "2026-12-30T20:13:13.744Z"
+    },
+    "clean-machine-and-docs": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-8169",
+      "claimedAt": "2026-12-30T20:55:53.156Z"
     }
   }
 }
