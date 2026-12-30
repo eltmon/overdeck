@@ -1,0 +1,460 @@
+{
+  "xBRIEFInfo": {
+    "version": "0.8",
+    "created": "2026-12-30T16:32:35Z",
+    "author": "overdeck/0.0.0",
+    "description": "Plan for PAN-8129: Windows: the app says at its first start what works, and offers Connect to a Machine",
+    "updated": "2026-12-30T16:38:33.135Z"
+  },
+  "plan": {
+    "id": "pan-8129",
+    "title": "Windows: the app says at its first start what works, and offers Connect to a Machine",
+    "status": "running",
+    "uid": "5ff7df55-eb8d-4ec5-9170-1fd45793908a",
+    "author": "agent:claude-opus-5-6",
+    "sequence": 5,
+    "created": "2026-12-30T16:32:35Z",
+    "updated": "2026-12-30T16:38:33.135Z",
+    "references": [
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/8129",
+        "label": "PAN-8129",
+        "type": "issue"
+      }
+    ],
+    "tags": [
+      "windows",
+      "desktop",
+      "onboarding"
+    ],
+    "narratives": {
+      "Problem": "The Windows app installs and opens, but agents cannot run there yet, and the app only reports missing tools instead of saying so.",
+      "Proposal": "Say it once in a native dialog that offers Connect to a Machine, keep one line in the dashboard of a Windows server, and say the same in README, docs and on overdeck.ai.",
+      "NonGoals": "- No agent, tool or hook starts to work on Windows (that is #531, #8130 to #8135).\n- The \"CLIProxy is down\" banner and the error of a new conversation on Windows stay as they are.\n- No channel from a dashboard page to the connect window, and no Connect or Dismiss button in the dashboard line.\n- No Windows line on the phone page /m.\n- No change for a dashboard on Linux or macOS, and none to the /api/prerequisites answer.\n- No other statement about WSL2 changes (computer use, session vault, troubleshooting, operatingSystem on the site).\n- No check on a real Windows computer: the tests set the platform, and the pull request says so. The windows-latest job is #531.\n- The work agent does not merge the site pull request.\n- SetupChecklistBanner.tsx and GetSetUpCard.tsx change by no more than one import and one line each (PAN-8103 edits the same files)."
+    },
+    "autoDecisions": [
+      {
+        "summary": "The dialog opens with the main window as its parent when that window shows, not at the ready event.",
+        "rationale": "PRD D-1"
+      },
+      {
+        "summary": "The mark is saved before the dialog opens.",
+        "rationale": "PRD D-2"
+      },
+      {
+        "summary": "The run that shows the Windows dialog skips the auto-start question.",
+        "rationale": "PRD D-3"
+      },
+      {
+        "summary": "Home on a Windows server hides the setup strip together with the card.",
+        "rationale": "PRD D-6"
+      },
+      {
+        "summary": "The dashboard line cannot be dismissed.",
+        "rationale": "PRD D-5"
+      },
+      {
+        "summary": "The site keeps WSL2 only for people who build for Linux, and operatingSystem stays unchanged.",
+        "rationale": "PRD D-7"
+      },
+      {
+        "summary": "The site pull request is opened ready for review and left unmerged.",
+        "rationale": "PRD D-8"
+      }
+    ],
+    "metadata": {
+      "expectedBehaviors": [
+        {
+          "id": "windows-first-start-dialog",
+          "expected": "Only the first start on Windows shows the dialog.",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "The first start on Windows shows the dialog once"
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "first-start-dialog",
+            "criterion": "first-start-dialog.ac1"
+          }
+        },
+        {
+          "id": "dialog-names-limits",
+          "expected": "The dialog names what works, what does not work yet and what stays out at first.",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "It names what works"
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "first-start-dialog",
+            "criterion": "first-start-dialog.ac2"
+          }
+        },
+        {
+          "id": "dialog-connects",
+          "expected": "The dialog's first button opens the connect window.",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "its button opens the connect window"
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "first-start-dialog",
+            "criterion": "first-start-dialog.ac3"
+          }
+        },
+        {
+          "id": "no-dialog-elsewhere",
+          "expected": "Linux, macOS and an app that opens another machine show no dialog.",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "Linux and macOS never show it"
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "first-start-dialog",
+            "criterion": "first-start-dialog.ac4"
+          }
+        },
+        {
+          "id": "windows-line",
+          "expected": "The dashboard of a Windows server shows the Windows line, not \"missing required tools\", on Home too.",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "report the dashboard shows the Windows line"
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "dashboard-windows-line",
+            "criterion": "dashboard-windows-line.ac1"
+          }
+        },
+        {
+          "id": "home-without-card",
+          "expected": "Home of a Windows server does not show the \"Get set up\" card.",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "Home does not show the \"Get set up\" card"
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "dashboard-windows-line",
+            "criterion": "dashboard-windows-line.ac2"
+          }
+        },
+        {
+          "id": "no-line-for-linux-server",
+          "expected": "A Windows app that shows a Linux machine's dashboard shows no line.",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "a Windows app that shows a Linux machine's dashboard shows no notice"
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "dashboard-windows-line",
+            "criterion": "dashboard-windows-line.ac3"
+          }
+        },
+        {
+          "id": "docs-say-the-same",
+          "expected": "README and docs say the same as the dialog.",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "README, docs and site say the same as the dialog"
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "dashboard-windows-line",
+            "criterion": "dashboard-windows-line.ac5"
+          }
+        },
+        {
+          "id": "site-says-the-same",
+          "expected": "overdeck.ai says the same as the dialog.",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "README, docs and site say the same as the dialog"
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "site-pull-request",
+            "criterion": "site-pull-request.ac1"
+          }
+        },
+        {
+          "id": "home-claims-no-setup",
+          "expected": "Home of a Windows server does not say that Overdeck is set up.",
+          "basis": "inferred",
+          "source": {
+            "type": "request",
+            "quote": "Home does not show the \"Get set up\" card"
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "dashboard-windows-line",
+            "criterion": "dashboard-windows-line.ac2",
+            "added": true
+          }
+        }
+      ],
+      "canonicalFilename": "2026-12-30-PAN-8129-windows-the-app-says-at-its-first-start-what-works-and-offers-connect-to-a-machine.xbrief.json",
+      "promotionIntent": "automatic"
+    },
+    "items": [
+      {
+        "id": "first-start-dialog",
+        "title": "Show the Windows dialog once at the first start of the desktop app",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-30T16:32:35Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "frontend",
+          "issueLabel": "pan-8129",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "apps/desktop/src/windows-notice.ts",
+            "apps/desktop/src/main.ts",
+            "apps/desktop/src/settings.ts",
+            "apps/desktop/tests/windows-notice.test.ts",
+            "apps/desktop/tests/main-windows-notice.test.ts",
+            "apps/desktop/tests/settings.test.ts",
+            "features/desktop-app.mdx",
+            "docs/DESKTOP-APP.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "cd apps/desktop && npx vitest run --configLoader runner tests/windows-notice.test.ts tests/main-windows-notice.test.ts tests/settings.test.ts tests/main-restart.test.ts tests/main-switch.test.ts",
+            "npm run lint:docs"
+          ],
+          "expected_outputs": [
+            "The five desktop test files pass",
+            "lint:docs exits 0"
+          ],
+          "readiness": "ready",
+          "owns": [
+            "the dialog of the desktop app",
+            "the text of the desktop app docs"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-1 of .pan/drafts/PAN-8129.md: add windows-notice.ts, the windowsNotice.seen setting, the wiring in main.ts, the tests and the two desktop app docs."
+        },
+        "items": [
+          {
+            "id": "first-start-dialog.ac1",
+            "title": "Given win32, a local boot and no mark, when the main window shows, then exactly one dialog opens with that window as its parent, windowsNotice.seen is saved as true before the dialog opens, and the start of the embedded server was requested before the dialog; a second start with the saved mark opens no dialog.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "first-start-dialog.ac2",
+            "title": "The dialog shows the message \"Overdeck can't start agents on Windows yet.\" and a detail that names the dashboard of another computer that runs Overdeck on Linux or macOS as what works, starting agents and conversations on this Windows computer as what does not work yet, and the sandbox for agents, Docker stacks and tmux as what stays out at first.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "first-start-dialog.ac3",
+            "title": "When the user chooses \"Connect to a Machine…\", the connect window opens; when the user chooses \"Continue\", presses Escape or closes the dialog, no connect window opens.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "first-start-dialog.ac4",
+            "title": "Given linux or darwin, or a boot that opens a chosen machine, then no Windows dialog opens; the auto-start question is skipped only in the run that shows the Windows dialog, and the next start asks it.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "first-start-dialog.ac5",
+            "title": "features/desktop-app.mdx contains under Windows the same three statements as the dialog and no longer recommends running @overdeck/core on Windows on ARM; docs/DESKTOP-APP.md contains the rules of the dialog, the key windowsNotice.seen and windows-notice.ts in its file tree.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "dashboard-windows-line",
+        "title": "Show the Windows line in the dashboard instead of the missing tools",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-30T16:32:35Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "frontend",
+          "issueLabel": "pan-8129",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/components/WindowsNotice.tsx",
+            "src/dashboard/frontend/src/components/WindowsNotice.test.tsx",
+            "src/dashboard/frontend/src/components/SetupChecklistBanner.tsx",
+            "src/dashboard/frontend/src/components/home/GetSetUpCard.tsx",
+            "src/dashboard/frontend/src/pages/HomePage.test.tsx",
+            "README.md",
+            "quickstart.mdx",
+            "changelog.d/pan-8129.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "cd src/dashboard/frontend && npx vitest run src/components/WindowsNotice.test.tsx src/pages/HomePage.test.tsx src/components/SetupChecklistBanner.test.tsx src/components/home/__tests__/GetSetUpCard.test.tsx src/components/home/__tests__/SetupStrip.test.tsx",
+            "npm run lint:docs"
+          ],
+          "expected_outputs": [
+            "The five frontend test files pass",
+            "lint:docs exits 0"
+          ],
+          "readiness": "ready",
+          "owns": [
+            "the Windows line in the dashboard",
+            "the text of README and quickstart"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-2 of .pan/drafts/PAN-8129.md: add WindowsNotice.tsx, one line each in SetupChecklistBanner.tsx and GetSetUpCard.tsx, the tests, README, quickstart and the changelog entry."
+        },
+        "items": [
+          {
+            "id": "dashboard-windows-line.ac1",
+            "title": "Given /api/prerequisites reports platform \"win32\" and missing required tools, then every page of the dashboard, Home included, shows the line that starts with \"Overdeck can't start agents on Windows yet.\" and names the menu entry \"Connect to a Machine…\", without a button, and no page shows \"missing required tools\"; an earlier dismissal of the setup banner does not hide the line.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "dashboard-windows-line.ac2",
+            "title": "Given a win32 report, then Home in Advanced and in Simple mode renders neither the \"Get set up\" card nor the setup strip with its check mark \"Set up\".",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "dashboard-windows-line.ac3",
+            "title": "Given a report with platform \"linux\" or \"darwin\", then no Windows line renders, and the setup banner, the card and the strip render as before.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "dashboard-windows-line.ac4",
+            "title": "Given an isolated browser profile and a stubbed win32 report, when Home and Pipeline are opened at 1280 px and 390 px, then the whole line renders and the page does not scroll sideways; the pull request text records the result for each of the four views.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "dashboard-windows-line.ac5",
+            "title": "README.md (install paragraph and \"Desktop app\" bullet), quickstart.mdx (Windows bullet) and changelog.d/pan-8129.md each contain the statement that agents can't start on Windows yet and that the app shows the dashboard of another computer.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "site-pull-request",
+        "title": "Open the pull request that says the same on overdeck.ai",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-30T16:32:35Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "research",
+          "issueLabel": "pan-8129",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "node /home/eltmon/Projects/overdeck-landing-pan-8129/src/home/data/build-index.mjs --check",
+            "node /home/eltmon/Projects/overdeck-landing-pan-8129/scripts/build.mjs",
+            "node /home/eltmon/Projects/overdeck-landing-pan-8129/scripts/harbor-check.mjs"
+          ],
+          "expected_outputs": [
+            "build-index.mjs --check exits 0",
+            "build.mjs exits 0",
+            "harbor-check.mjs exits 0"
+          ],
+          "readiness": "ready",
+          "owns": [
+            "the text of overdeck.ai"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-3 of .pan/drafts/PAN-8129.md: in a new worktree of eltmon/overdeck-landing change the four sources, rebuild the index and open a pull request; do not merge it. Close with --result \"<PR URL> at <sha>\"."
+        },
+        "items": [
+          {
+            "id": "site-pull-request.ac1",
+            "title": "An open pull request in eltmon/overdeck-landing contains the statement that agents can't start on Windows yet in the answer to \"Which platforms does it run on?\", in the \"Desktop app\" card of the homepage and on /features/, and the \"Desktop app\" row of the feature index says in at most 14 words that on Windows the app only shows another machine's dashboard.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "site-pull-request.ac2",
+            "title": "Given the changed sources, when build-index.mjs --check, build.mjs and harbor-check.mjs run, then each exits 0, and the pull request contains no generated file that was edited by hand and no unrelated page.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "site-pull-request.ac3",
+            "title": "The platforms answer contains WSL2 only as the way for people who build for Linux on a Windows computer, no longer as the way for all Windows users.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "site-pull-request.ac4",
+            "title": "The pull request stays unmerged when this item closes; its text says that a merge deploys overdeck.ai and that the statement is true today, and a comment on issue 8129 contains the link.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      }
+    ],
+    "edges": []
+  },
+  "status": "active"
+}

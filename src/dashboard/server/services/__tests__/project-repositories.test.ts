@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 const { projects, origins, failing } = vi.hoisted(() => ({
   projects: [] as Array<{ key: string; config: Record<string, unknown> }>, origins: new Map<string, string | null>(), failing: new Set<string>(),
@@ -22,8 +22,10 @@ vi.mock('../../../../lib/background-exec.js', () => ({
   },
 }));
 
+import { setGitHubLocalState, type LocalDefaultBranch } from '../../../../lib/github-state/local-state.js';
+import { asRestored, localStateFrom, type RepositoryView } from '../../../../lib/github-state/local-view.js';
 import type { ProjectConfig } from '../../../../lib/projects.js';
-import { lacksGitHubRepository, projectRepositories } from '../project-repositories.js';
+import { isProjectOfOthers, lacksGitHubRepository, projectRepositories } from '../project-repositories.js';
 
 const single = (key: string, repository?: string) => ({ key, config: { name: key, path: `/work/${key}`, ...(repository ? { github_repo: repository } : {}) } });
 
@@ -52,6 +54,45 @@ describe('projectRepositories (PAN-7680)', () => {
     projects.push(single('broken', 'o/broken'), single('fine', 'o/fine'));
     failing.add('/work/broken');
     expect([...(await projectRepositories()).values()]).toEqual([['o/broken'], ['o/fine']]);
+  });
+});
+
+describe('isProjectOfOthers (PAN-8099)', () => {
+  /** A default branch per repository, as saved before the last start: GitHub has not answered yet. */
+  const restoreState = (canPush: Record<string, boolean | undefined>) => setGitHubLocalState(localStateFrom((repository) => {
+    if (!(repository in canPush)) return null;
+    const value: LocalDefaultBranch = { sha: 'main-1', checks: 'failure', ...(canPush[repository] === undefined ? {} : { canPush: canPush[repository] }) };
+    const view: RepositoryView = { open: null, finished: null, issuesChangedAt: null, defaultBranch: { value, confirmedAt: 1, restored: false } };
+    return asRestored(view);
+  }, { current: () => false, refresh: async () => {}, hold: () => () => {}, onChange: () => () => {} }));
+  const twoRepositories = (key: string, first: string, second: string) => {
+    origins.set(`/work/${key}/api`, first).set(`/work/${key}/web`, second);
+    return { key, config: { name: key, path: `/work/${key}`, workspace: { type: 'polyrepo', repos: [{ name: 'api', path: 'api' }, { name: 'web', path: 'web' }] } } };
+  };
+
+  let withdraw = () => {};
+  afterEach(() => { withdraw(); });
+
+  it('is true from the restored state when the user cannot push to the only repository', async () => {
+    projects.push(single('theirs', 'Them/App'));
+    withdraw = restoreState({ 'them/app': false });
+    await projectRepositories();
+    expect(isProjectOfOthers('theirs')).toBe(true);
+  });
+
+  it('is true only when GitHub said no for every repository', async () => {
+    projects.push(single('own', 'me/app'), single('unknown', 'them/unsaid'), single('unread', 'them/unread'), single('local'),
+      twoRepositories('mixed', 'me/fork', 'them/upstream'), twoRepositories('theirs', 'them/api', 'them/web'));
+    withdraw = restoreState({ 'me/app': true, 'them/unsaid': undefined, 'me/fork': true, 'them/upstream': false, 'them/api': false, 'them/web': false });
+    await projectRepositories();
+    expect(['own', 'unknown', 'unread', 'local', 'mixed', 'unregistered'].filter((key) => isProjectOfOthers(key))).toEqual([]);
+    expect(isProjectOfOthers('theirs')).toBe(true);
+  });
+
+  it('is false where this process holds no GitHub state', async () => {
+    projects.push(single('theirs', 'them/app'));
+    await projectRepositories();
+    expect(isProjectOfOthers('theirs')).toBe(false);
   });
 });
 

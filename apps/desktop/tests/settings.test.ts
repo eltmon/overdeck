@@ -79,6 +79,19 @@ describe("loadDesktopSettings", () => {
     expect(s.autoStart.nagCount).toBe(0); // default
   });
 
+  it("keeps windowsNotice.seen over a save and a load", () => {
+    loadDesktopSettings();
+    expect(updateDesktopSetting("windowsNotice.seen", true)).toBe(true);
+    loadDesktopSettings();
+    expect(getDesktopSettings().windowsNotice.seen).toBe(true);
+  });
+
+  it("loads a file from an older version without windowsNotice as not seen", () => {
+    FS.writeFileSync(settingsFile(), JSON.stringify({ autoStart: { nagCount: 3 } }));
+    loadDesktopSettings();
+    expect(getDesktopSettings().windowsNotice.seen).toBe(false);
+  });
+
   it("loads fully-specified settings correctly", () => {
     const full = {
       tray: { showBadge: false, tooltipDetail: "minimal" },

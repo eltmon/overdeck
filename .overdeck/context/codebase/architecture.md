@@ -200,7 +200,8 @@ terminal backend (Herdr by default, tmux when `terminal.backend: tmux`).
   supervisor wrapping, env exports).
 - `agent-tmpdir.ts` — the `CLAUDE_CODE_TMPDIR` launcher line (PAN-4998), so
   Claude Code's session scratchpad lives under `~/.overdeck/tmp` instead of
-  `/tmp`; `cloister/agent-tmp-sweep.ts` removes idle session dirs hourly.
+  `/tmp`; `cloister/agent-tmp-sweep.ts` runs hourly and removes the
+  session dirs of an issue's agents one day after its close, and other idle ones.
 - `pan-cli-shim.ts` — the `pan`/`overdeck` exec shim in `<OVERDECK_HOME>/cli-bin`
   that every non-remote launcher writes and puts first on PATH (PAN-2630).
 - `tmux.ts` — tmux primitives on the `overdeck` socket. Async (Effect) variants
