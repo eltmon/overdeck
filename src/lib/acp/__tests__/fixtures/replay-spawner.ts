@@ -18,7 +18,8 @@ import * as Queue from "effect/Queue";
 import * as Scope from "effect/Scope";
 import * as Sink from "effect/Sink";
 import * as Stream from "effect/Stream";
-import { ChildProcessSpawner } from "effect/unstable/process";
+import * as SecureRandom from "effect/crypto/SecureRandom";
+import { ChildProcessSpawner } from "effect/process";
 
 import { loadProtocolFixture, type ProtocolFixture } from "../../../protocol-capture/fixture.js";
 import { createProtocolReplay, type ProtocolReplay } from "../../../protocol-capture/replay.js";
@@ -59,6 +60,7 @@ export function makeReplaySpawnerFromFixture(
       return ChildProcessSpawner.makeHandle({
         pid: ChildProcessSpawner.ProcessId(1),
         exitCode: Effect.never,
+        exitStatus: Effect.never,
         isRunning: Effect.succeed(true),
         kill: () => Effect.void,
         stdin: Sink.forEach(acceptChunk),
@@ -146,7 +148,7 @@ export async function startAcpReplay(
         : makeKimiAcpRuntime({ ...runtimeInput, kimiSettings: { binaryPath: "kimi" } })
     ).pipe(
       Effect.provideService(Scope.Scope, scope),
-      Effect.provide(NodeServices.layer),
+      Effect.provide([NodeServices.layer, SecureRandom.layerWebCrypto]),
     ),
   );
   const { stdout, lines } = captureLines();

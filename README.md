@@ -299,7 +299,7 @@ See the [CLI reference](https://docs.overdeck.ai/cli/overview).
 
 ### Installed by Overdeck
 The dashboard uses what your computer already has and gets the rest by itself, without sudo or Homebrew. Every download is checked against a pinned checksum ([the list](docs/MANAGED-TOOLS.md)).
-- At the first start: Git, jq, tmux, Herdr (the default terminal backend) and, for the desktop app, Node.js
+- At the first start: Git, tmux, Herdr (the default terminal backend) and, for the desktop app, Node.js
 - With a button on Home: Claude Code, Codex, Pi, OpenCode and the GitHub CLI
 - On Linux, for agent isolation: socat and, when agent isolation is on, bubblewrap (through your package manager, which asks for your password)
 

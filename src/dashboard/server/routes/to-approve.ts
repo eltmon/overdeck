@@ -13,7 +13,7 @@
  * connector and a team member.
  */
 import { Effect, Layer } from 'effect';
-import { HttpRouter, HttpServerRequest, HttpServerResponse } from 'effect/unstable/http';
+import { HttpRouter, HttpServerRequest, HttpServerResponse } from 'effect/http';
 
 import { contentDisposition } from '../../../lib/http/download-headers.js';
 import { toWellFormedText } from '../../../lib/well-formed-text.js';

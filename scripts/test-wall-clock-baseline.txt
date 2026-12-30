@@ -189,7 +189,6 @@
 3 tests/lib/memory/injection.test.ts
 1 tests/lib/memory/pending.test.ts
 5 tests/lib/memory/worker-pool.test.ts
-2 tests/scripts/pan-hook-lib-guards.test.ts
 1 tests/unit/cli/commands/swarm-wait.test.ts
 4 tests/unit/cli/mcp.test.ts
 1 tests/unit/cli/start-prep-progress.test.ts
@@ -205,7 +204,6 @@
 8 tests/unit/dashboard/routes/project-create-jobs.test.ts
 1 tests/unit/dashboard/routes/resources-disk-breakdown-service.test.ts
 1 tests/unit/dashboard/routes/resources-snapshot-cadence.test.ts
-1 tests/unit/dashboard/server-bind.test.ts
 1 tests/unit/dashboard/server-boot-telemetry.test.ts
 1 tests/unit/dashboard/server/routes/conversations-fork-pipeline.test.ts
 1 tests/unit/dashboard/server/services/conversation/background-tasks.test.ts

@@ -5,7 +5,7 @@
  * (no receipt yet; a tombstone refuses a late POST with that id).
  */
 import { Effect } from 'effect';
-import { HttpRouter, HttpServerRequest } from 'effect/unstable/http';
+import { HttpRouter, HttpServerRequest } from 'effect/http';
 import { getConversationByName } from '../../../lib/overdeck/conversations.js';
 import { jsonResponse } from '../http-helpers.js';
 import { handleConversationMessageCancel } from '../services/conversation-message-receipts.js';

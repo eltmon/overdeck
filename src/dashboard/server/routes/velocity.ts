@@ -18,7 +18,7 @@
  * read through EventStoreService (queryByType only — no new SQL).
  */
 import { Data, Effect, Layer } from 'effect';
-import { HttpRouter } from 'effect/unstable/http';
+import { HttpRouter } from 'effect/http';
 
 import { resolveParkedPopulation } from '../../../lib/parked/resolver.js';
 import { jsonResponse } from '../http-helpers.js';

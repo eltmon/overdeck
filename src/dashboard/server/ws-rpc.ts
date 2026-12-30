@@ -11,8 +11,8 @@ import { readPrimeAgentSessionFile } from '../../lib/runtimes/storage/prime-agen
 import { Effect, Layer, Queue, Schedule, Scope, Stream } from 'effect';
 import { existsSync, watch as fsWatch } from 'node:fs';
 import { dirname, join } from 'node:path';
-import { HttpRouter, HttpServerRequest } from 'effect/unstable/http';
-import { RpcSerialization, RpcServer } from 'effect/unstable/rpc';
+import { HttpRouter, HttpServerRequest } from 'effect/http';
+import { RpcSerialization, RpcServer } from 'effect/rpc';
 import { isAgentSessionName, PanRpcGroup, PanRpcError, WS_METHODS } from '@overdeck/contracts';
 import { PanOpen } from './services/open.js';
 import { uiCommandStream } from './services/ui-commands.js';

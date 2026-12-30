@@ -1,6 +1,6 @@
 /** PAN-5153 W7: GET /api/github/identities returns the identities snapshot. */
 import { Effect } from 'effect';
-import { HttpRouter, HttpServerRequest } from 'effect/unstable/http';
+import { HttpRouter, HttpServerRequest } from 'effect/http';
 import { describe, expect, it, vi } from 'vitest';
 
 import type { GitHubIdentitiesSnapshot } from '../../../../lib/github-repo-identity.js';

@@ -7,7 +7,7 @@ export interface StartProblem {
 }
 
 const NOT_ANSWERED: StartProblem = { text: 'Overdeck did not answer.', todo: 'Check that it is running, then start again.' };
-/** The issue's page is the simple page, the drawer or the issue tab: each of them shows the report. */
+/** The issue's page is the drawer or the issue tab: each of them shows the report. */
 const READ_REPORT = "Start again. If it fails again, read the report on the issue's page.";
 const UNKNOWN: StartProblem = { text: 'Something went wrong while starting.', todo: READ_REPORT };
 

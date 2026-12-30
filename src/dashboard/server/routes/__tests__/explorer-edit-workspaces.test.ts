@@ -1,6 +1,6 @@
 /** PAN-5191 WI-F5: GET /api/explorer/edit-workspaces/:workspaceId answers the edit-workspace banner. */
 import { Option } from 'effect';
-import { HttpServerResponse } from 'effect/unstable/http';
+import { HttpServerResponse } from 'effect/http';
 import { PanRpcError } from '@overdeck/contracts';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 

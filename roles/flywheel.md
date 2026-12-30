@@ -4,32 +4,6 @@ description: Overdeck Flywheel role — singleton self-improving orchestrator th
 effort: high
 # No `model:` pin — Cloister resolves it from config.yaml roles.flywheel.
 permissionMode: default
-hooks:
-  PreToolUse:
-    - matcher: ".*"
-      hooks:
-        - type: command
-          command: "$HOME/.overdeck/bin/pre-tool-hook"
-    - matcher: "Bash"
-      hooks:
-        - type: command
-          command: "$HOME/.overdeck/bin/gh-issue-trailer-hook"
-        - type: command
-          command: "$HOME/.overdeck/bin/rtk-bash-filter"
-  PostToolUse:
-    - matcher: ".*"
-      hooks:
-        - type: command
-          command: "$HOME/.overdeck/bin/heartbeat-hook"
-        - type: command
-          command: "$HOME/.overdeck/bin/permission-event-hook"
-  Stop:
-    - matcher: ".*"
-      hooks:
-        - type: command
-          command: "$HOME/.overdeck/bin/stop-hook"
-        - type: command
-          command: "$HOME/.overdeck/bin/permission-event-hook"
 ---
 
 

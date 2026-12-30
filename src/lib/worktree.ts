@@ -1,8 +1,8 @@
 import { mkdirSync } from 'fs';
 import { dirname } from 'path';
 import { Effect, Stream } from 'effect';
-import { ChildProcess } from 'effect/unstable/process';
-import { ChildProcessSpawner } from 'effect/unstable/process/ChildProcessSpawner';
+import { ChildProcess } from 'effect/process';
+import { ChildProcessSpawner } from 'effect/process/ChildProcessSpawner';
 import { FsError, GitError } from './errors.js';
 
 export interface WorktreeInfo {

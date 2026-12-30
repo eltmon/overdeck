@@ -335,7 +335,7 @@ again on each later turn:
 
 Which harnesses get this, and how:
 
-- **Claude Code** calls it from the global `user-prompt-submit-hook`, registered once in your
+- **Claude Code** calls it from the global `UserPromptSubmit` hook, registered once in your
   user-global `~/.claude/settings.json`. It fires for every Claude Code session on the machine, in any
   cwd, a workspace or a project root.
 - **Codex** calls it from the app-server host, before each turn the host mediates: dashboard messages,

@@ -29,7 +29,7 @@
  */
 import type { PlanUsageAccount, PlanUsageProvider, PlanUsageSnapshot } from '@overdeck/contracts';
 import { Effect, Layer } from 'effect';
-import { HttpRouter, HttpServerRequest, type HttpServerResponse } from 'effect/unstable/http';
+import { HttpRouter, HttpServerRequest, type HttpServerResponse } from 'effect/http';
 
 import { getCliproxyBinary, getCliproxyConfigPath } from '../../../lib/cliproxy.js';
 import { getPoolSnapshot } from '../../../lib/cliproxy-routing.js';

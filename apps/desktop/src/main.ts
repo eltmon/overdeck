@@ -252,9 +252,10 @@ async function readServedIndexHtml(): Promise<{ html: string; etag: string } | n
   const handle = await FS.promises.open(Path.join(dir, "index.html"), "r").catch(() => null);
   if (!handle) return null;
   try {
-    const stat = await handle.stat();
+    // bigint, as the server reads it: this cuts the mtime to the millisecond, a plain stat() rounds it.
+    const stat = await handle.stat({ bigint: true });
     const html = await handle.readFile("utf8");
-    return { html, etag: servedFileEtag(stat.size, stat.mtime.getTime()) };
+    return { html, etag: servedFileEtag(Number(stat.size), stat.mtime.getTime()) };
   } catch {
     return null;
   } finally {

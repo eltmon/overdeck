@@ -1,6 +1,6 @@
 /** PAN-6519: the delivery metrics routes (D-12 and the PRD's error answers). */
 import { Effect, Option } from 'effect';
-import { HttpServerResponse } from 'effect/unstable/http';
+import { HttpServerResponse } from 'effect/http';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { DeliveryMetricsResponse } from '@overdeck/contracts';
 

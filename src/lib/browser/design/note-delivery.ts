@@ -48,14 +48,14 @@ export interface NoteDeliveryDeps {
 }
 
 /** None of the requested notes exist on the tab any more (409 `notes_gone`). */
-export class NotesGoneError extends Schema.TaggedErrorClass<NotesGoneError>()('NotesGoneError', {}) {
+export class NotesGoneError extends Schema.TaggedError<NotesGoneError>()('NotesGoneError', {}) {
   override get message() {
     return 'These notes are gone from the tab.';
   }
 }
 
 /** The notes carry more files than one message can (409 `too_many_files`). */
-export class TooManyNoteFilesError extends Schema.TaggedErrorClass<TooManyNoteFilesError>()('TooManyNoteFilesError', {
+export class TooManyNoteFilesError extends Schema.TaggedError<TooManyNoteFilesError>()('TooManyNoteFilesError', {
   count: Schema.Number,
 }) {
   override get message() {
@@ -64,7 +64,7 @@ export class TooManyNoteFilesError extends Schema.TaggedErrorClass<TooManyNoteFi
 }
 
 /** The send target is unknown (404) or malformed (400 `bad_request`). */
-export class DeliveryTargetNotFoundError extends Schema.TaggedErrorClass<DeliveryTargetNotFoundError>()('DeliveryTargetNotFoundError', {
+export class DeliveryTargetNotFoundError extends Schema.TaggedError<DeliveryTargetNotFoundError>()('DeliveryTargetNotFoundError', {
   code: Schema.Literals(['conversation_not_found', 'agent_not_found', 'bad_request']),
   detail: Schema.String,
 }) {

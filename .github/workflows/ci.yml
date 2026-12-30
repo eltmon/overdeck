@@ -1062,6 +1062,16 @@ jobs:
           npm pack --ignore-scripts --pack-destination "$RUNNER_TEMP/package"
           node scripts/package-files.mjs "$RUNNER_TEMP"/package/*.tgz
 
+      # PAN-4551: what a person does who tries Overdeck without installing it.
+      - name: The packed package runs through npx in an empty folder
+        run: |
+          expected="$(node -p "require('./package.json').version")"
+          mkdir -p "$RUNNER_TEMP/npx-empty"
+          cd "$RUNNER_TEMP/npx-empty"
+          printed="$(npx --yes --package "$(ls "$RUNNER_TEMP"/package/*.tgz)" pan --version)"
+          echo "$printed"
+          printf '%s\n' "$printed" | grep -qxF "$expected"
+
       # PAN-7803: only when the packages changed, so that an advisory of today does not turn other pull requests or
       # main red. Without an answer of `integrations` it does not run, and then `test` is red.
       - name: The packed package installs without a warning or a serious finding

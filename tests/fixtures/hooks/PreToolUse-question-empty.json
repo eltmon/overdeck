@@ -1,0 +1,44 @@
+{
+  "event": "PreToolUse",
+  "env": {
+    "OVERDECK_AGENT_ID": "agent-pan-1"
+  },
+  "files": {
+    "internal-token": "internal-token-1\n"
+  },
+  "stdin": {
+    "session_id": "session-1",
+    "transcript_path": "/work/session-1.jsonl",
+    "cwd": "/work",
+    "hook_event_name": "PreToolUse",
+    "tool_name": "AskUserQuestion",
+    "tool_input": {
+      "questions": []
+    }
+  },
+  "expect": {
+    "exit": 0,
+    "stdout": {
+      "hookSpecificOutput": {
+        "hookEventName": "PreToolUse",
+        "permissionDecision": "deny",
+        "permissionDecisionReason": "AskUserQuestion is for decisions only (PAN-4514). Rejected: no questions. To wait for a background task or Monitor, end your turn; its notification wakes you. To report status, write it as text."
+      }
+    },
+    "requests": [
+      {
+        "path": "/api/agents/agent-pan-1/heartbeat",
+        "auth": "internal internal-token-1",
+        "body": {
+          "kind": "activity",
+          "activity": "working",
+          "tool": "AskUserQuestion",
+          "toolDescription": "",
+          "hookName": "PreToolUse",
+          "timestamp": "{{timestamp}}"
+        }
+      }
+    ],
+    "files": {}
+  }
+}

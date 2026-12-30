@@ -31,7 +31,7 @@
 import { randomUUID } from 'node:crypto';
 
 import { Effect, Layer } from 'effect';
-import { HttpRouter, HttpServerRequest, type HttpServerResponse } from 'effect/unstable/http';
+import { HttpRouter, HttpServerRequest, type HttpServerResponse } from 'effect/http';
 
 import { listAgentStatesSync, type AgentState } from '../../../lib/agents/agent-state-read.js';
 import { memberOfStartedBy, memberStartedBy } from '../../../lib/agents/provenance.js';

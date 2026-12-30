@@ -1,5 +1,5 @@
 import { Effect, Layer } from 'effect';
-import { HttpRouter, HttpServerRequest } from 'effect/unstable/http';
+import { HttpRouter, HttpServerRequest } from 'effect/http';
 import { autoPresoSession } from '../../../autopreso/session.js';
 import {
   MAX_AUTOPRESO_START_BODY_BYTES,

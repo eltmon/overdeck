@@ -7,6 +7,7 @@ vi.mock('../../../../lib/config-yaml.js', () => ({ getConversationSearchConfig: 
 vi.mock('../../../../lib/conversation-search/embedding-provider.js', () => ({ createConversationEmbeddingProvider: provider }));
 vi.mock('../dashboard-poll-snapshots.js', () => ({ getConversationSearchStatsSnapshot: stats }));
 import { getConversationSearchStatus } from '../conversation-search-status.js';
+import { harnessIndexStates } from '../../../../lib/conversation-search/harness-coverage.js';
 import {
   getConversationSearchHealth, recordConversationSearchFailure, recordConversationSearchSuccess,
   resetConversationSearchHealthForTests,
@@ -29,7 +30,7 @@ describe('conversation search status response no-loss audit', () => {
     recordConversationSearchFailure('quota exhausted');
     expect(await getConversationSearchStatus()).toEqual({
       enabled: true, dbPath: settings.dbPath, ...counters,
-      provider: 'openai', apiKeySource: { kind: 'settings' }, health: getConversationSearchHealth(),
+      provider: 'openai', apiKeySource: { kind: 'settings' }, health: getConversationSearchHealth(), harnesses: harnessIndexStates(),
     });
     recordConversationSearchSuccess();
     expect((await getConversationSearchStatus()).health).toEqual(getConversationSearchHealth());
@@ -48,7 +49,7 @@ describe('conversation search status response no-loss audit', () => {
     recordConversationSearchFailure('last runtime error');
     expect(await getConversationSearchStatus()).toEqual({ enabled: false, available: false,
       unavailableReason: 'conversationSearch is disabled', dbPath: settings.dbPath,
-      chunkCount: 0, indexedFileCount: 0, lastIndexedAt: null, health: getConversationSearchHealth() });
+      chunkCount: 0, indexedFileCount: 0, lastIndexedAt: null, health: getConversationSearchHealth(), harnesses: harnessIndexStates() });
     expect(provider).not.toHaveBeenCalled();
     expect(stats).not.toHaveBeenCalled();
   });
@@ -57,7 +58,7 @@ describe('conversation search status response no-loss audit', () => {
     provider.mockReturnValue({ enabled: false, unavailableReason: reason });
     expect(await getConversationSearchStatus()).toEqual({ enabled: true, available: false,
       unavailableReason: reason ?? 'embedding provider unavailable', dbPath: settings.dbPath,
-      chunkCount: 0, indexedFileCount: 0, lastIndexedAt: null, health: getConversationSearchHealth() });
+      chunkCount: 0, indexedFileCount: 0, lastIndexedAt: null, health: getConversationSearchHealth(), harnesses: harnessIndexStates() });
     expect(stats).not.toHaveBeenCalled();
     provider.mockReturnValue({ enabled: true });
     expect((await getConversationSearchStatus()).available).toBe(true);
@@ -71,7 +72,7 @@ describe('conversation search status response no-loss audit', () => {
     finish({ ...counters, available: false });
     expect(await pending).toEqual({ enabled: true, dbPath: settings.dbPath,
       ...counters, available: false, provider: 'openai', apiKeySource: { kind: 'settings' },
-      health: getConversationSearchHealth() });
+      health: getConversationSearchHealth(), harnesses: harnessIndexStates() });
   });
 
   it('propagates worker failure to the existing HTTP error handler', async () => {

@@ -1,7 +1,7 @@
 /**
  * Cost Reconciler — Periodic catch-up sweep for cost tracking
  *
- * The live recording hook (heartbeat-hook and subagent-stop-hook →
+ * The live recording hook (PostToolUse and SubagentStop →
  * record-cost-event.js) records main and subagent transcripts in real time
  * (subagents since PAN-6221). The reconciler is the catch-up path: it recovers
  * events the hook missed through hook failures, process crashes or system

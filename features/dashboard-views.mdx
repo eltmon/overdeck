@@ -119,26 +119,6 @@ that says where work will appear.
 A click on a task opens the [issue drawer](#issue-drawer-and-full-issue-view) over Home, in Simple mode as
 in Advanced mode.
 
-**The Simple issue page** opens in Simple mode when you load the address of a task, `/issues/<ID>`: from a
-bookmark, or from a link in a chat or a ticket. One card says what the task is doing or what it needs from you, with at most one main button. Its title is the state of the task, in
-the words of every other list.
-
-- **Start work** starts the agent when the plan is ready. A task without a plan has **Plan and start…**,
-  which asks [how to plan it](/features/planning#from-the-dashboard). The first choice plans it, and the
-  work starts by itself after that.
-- While Overdeck prepares the start, the card says **Getting ready**. You can leave the page or reload
-  it; the start goes on, and every open tab shows it.
-- When a start fails, the card says why in plain words and what to do. **Read the report** shows the
-  original message, and **Start again** tries once more.
-- A task that was set aside says **Parked** (the `parked` label) and has **Start anyway**, or
-  **Plan and start…** when it has no plan. It asks once, starts the task and keeps the label. A task that waits for others names them; click one to open it. A group of tasks, or
-  one that was decided against, says so and has no Start.
-- A question of the agent shows as the same card as everywhere else. If your answer does not reach the
-  agent, the card keeps your choice and says why.
-- The message box is there only when an agent can read it. A message to a stopped agent wakes it up.
-  Text that you typed stays with its task until you reload the page.
-- When the server cannot be reached, the buttons are off and the page says why.
-
 When something changed in your projects since you last looked at them, Simple Home shows **Since you
 were there** above these sections: the pull requests to review, a failing `main` and new merges of
 each project, the most urgent project first. Each part is a link to GitHub, and the project's name
@@ -949,13 +929,12 @@ close button, a click outside or your browser's Back button closes the drawer.
   It is not there for an issue that belongs to none of your projects.
 
 **The address of an issue** is `/issues/<ID>`. The case of the ID does not matter. What it opens when you
-load it, for example from a link in a chat, depends on where you are:
+load it, for example from a link in a chat, depends on where you are, and not on the mode of Home:
 
 | Where | What opens |
 | --- | --- |
 | A computer | The full page. For an issue of no registered project, the drawer |
 | A phone | The issue on the phone's pipeline screen, `/m/pipeline` |
-| Simple mode, on a computer | The Simple issue page |
 
 A narrow window on a computer counts as a computer.
 
@@ -966,6 +945,11 @@ sentence says where the issue stands and what happens next, with the one button 
 right, such as **Start work** or **Merge to main**. There is no button while an agent works. When the issue
 waits for another one, a line below names it, and **Why it waits** opens the reasons and your
 [corrections](/features/backlog-sequencing#correct-the-sequencer) in the Overview.
+
+**When you start an issue**, the start goes on if you leave the page or reload it, and every open tab shows
+it. If it fails, a line below the title says why in plain words and what to do. **Read the report** shows the
+original message, and **Start again** in the message on the screen, or the button of the issue, tries once more. An issue
+that was set aside says **Parked** (the `parked` label) and has **Unpark**, so that it can be started again.
 
 When an agent, the Flywheel or a conversation asks you something about the issue, a card with the
 question stands below the sentence. The button stays where it is, so it does not move under your pointer.
@@ -996,9 +980,11 @@ one.
 things that happened. **The whole story** opens Short.
 
 **Test stack**, in the Overview, is the running copy of the issue's app. It has the link to the app, or
-**Start and open the app** while it is stopped, the state of each service with the reason when one is
-broken, and the buttons for logs, start, restart, rebuild and stop. The part shows
-only when the issue has a stack. **Remove workspace** asks first and names the agents that run now. It then looks
+**Start and open the app** while it is stopped, a link to each other service of the workspace, the state
+of each service with the reason when one is broken, and the buttons for logs, start, restart, rebuild
+and stop. **Rebuild & start** also shows there when work can start on the issue: it rebuilds the
+containers and then starts the work agent. The part shows only when the issue has a stack.
+**Remove workspace** asks first and names the agents that run now. It then looks
 for unsaved work: if there is any, nothing stops and nothing is deleted, and a message names the files and stays
 until you close it. Otherwise the agents stop, Overdeck looks once more, and the folder and its containers are
 deleted. If an agent wrote something in that moment, the folder stays and Activity says why. The issue, its branch

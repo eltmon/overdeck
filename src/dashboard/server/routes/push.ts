@@ -18,7 +18,7 @@
  * cacheable.
  */
 import { Effect, Layer } from 'effect';
-import { HttpRouter, HttpServerRequest, HttpServerResponse } from 'effect/unstable/http';
+import { HttpRouter, HttpServerRequest, HttpServerResponse } from 'effect/http';
 
 import { addPushSubscription, removePushSubscription } from '../../../lib/push/subscription-store.js';
 import { ensureVapidKeys } from '../../../lib/push/vapid-keys.js';

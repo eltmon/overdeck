@@ -9,7 +9,7 @@ import { execFileSync } from 'node:child_process';
 import { resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-export const HOOK_BUNDLES = ['record-cost-event.js', 'gh-issue-trailer-hook.js', 'semgrep-edit-hook.js'].map((name) => `dist/hooks/${name}`);
+export const HOOK_BUNDLES = ['overdeck-hook.cjs', 'record-cost-event.js', 'semgrep-edit-hook.js', 'statusline.cjs'].map((name) => `dist/hooks/${name}`);
 
 export const REQUIRED = [
   ...HOOK_BUNDLES,
@@ -25,7 +25,7 @@ export const REQUIRED = [
   'dist/dashboard/public/index.html',
   'dist/okf-viewer/index.html',
   'dist/THIRD-PARTY-LICENSES.txt',
-  'sync-sources/hooks/heartbeat-hook',
+  'sync-sources/hooks/agent-isolation-guard',
 ];
 
 /** Which of the files `names` lacks; the names are relative to the package. */

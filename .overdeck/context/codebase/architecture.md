@@ -223,11 +223,11 @@ terminal backend (Herdr by default, tmux when `terminal.backend: tmux`).
   `cost_session_rollup` table read by `getConversationLedgerCosts`, PAN-6436),
   `overdeck/cost-agent-rollup.ts` (trigger-maintained `cost_agent_rollup` table read by
   `getAgentCostStats`, PAN-6484).
-  Live triggers: claude via the PostToolUse `heartbeat-hook` →
+  Live triggers: claude via the PostToolUse hook (`sync-sources/hooks/lib/cost.ts`) →
   `record-cost-event.js` (built from `sync-sources/hooks/record-cost-event.ts` into `dist/hooks/`,
   deployed to `~/.overdeck/bin/`; byte-offset tail of the session's
   main transcript plus `<session>/subagents/**` via
-  `costs/claude-subagent-tail.ts`, and `subagent-stop-hook` on SubagentStop), ohmypi via
+  `costs/claude-subagent-tail.ts`, and the SubagentStop hook), ohmypi via
   `cloister/pi-cost-reconciler.ts` (scoped to the running agents of each source plus the agents that stopped since the previous tick; the first tick in a process sweeps everything), plus
   `POST /api/costs/reconcile` (`dashboard/server/routes/costs.ts`).
 

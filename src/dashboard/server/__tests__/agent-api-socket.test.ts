@@ -9,7 +9,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
 import { Context, Effect, Exit, Layer, Scope } from 'effect';
-import { HttpRouter, HttpServer } from 'effect/unstable/http';
+import { HttpRouter, HttpServer } from 'effect/http';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 
 import type { MachineKeyPair } from '../../../lib/anywhere/machine-key.js';
@@ -72,7 +72,7 @@ beforeAll(async () => {
   const app = HttpRouter.serve(routes, { disableLogger: true }).pipe(Layer.provideMerge(serverLayer));
   const context = await Effect.runPromise(Layer.build(app).pipe(Effect.provideService(Scope.Scope, scope)));
   const address = Context.get(context, HttpServer.HttpServer).address;
-  if (address._tag !== 'TcpAddress') throw new Error('expected a TCP address');
+  if (!('port' in address)) throw new Error('expected a TCP address');
   port = address.port;
   closeSocket = await installAgentApiSocket(socketPath);
 });

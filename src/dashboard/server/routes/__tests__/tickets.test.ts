@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import { Effect } from 'effect';
-import { HttpRouter, HttpServerRequest } from 'effect/unstable/http';
+import { HttpRouter, HttpServerRequest } from 'effect/http';
 
 import { isolatedAgentFence, ISOLATED_FENCED, type IsolatedFenceDeps } from '../../isolated-agent-fence.js';
 import { requiredScopeFor } from '../../route-scopes.js';

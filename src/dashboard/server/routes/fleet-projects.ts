@@ -24,7 +24,7 @@
  */
 import type { FleetProjectRow, FleetProjectsResponse, MachineProject } from '@overdeck/contracts';
 import { Effect, Layer, Option } from 'effect';
-import { HttpRouter, HttpServerRequest } from 'effect/unstable/http';
+import { HttpRouter, HttpServerRequest } from 'effect/http';
 
 import { readAnywhereSettings } from '../../../lib/anywhere/anywhere-settings.js';
 import { linkFetch } from '../../../lib/anywhere/link-client.js';

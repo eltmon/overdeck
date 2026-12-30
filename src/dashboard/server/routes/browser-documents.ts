@@ -17,7 +17,7 @@ import { pathToFileURL } from 'node:url';
 
 import { BrowserDocumentRef, browserCaptureFailureMessage } from '@overdeck/contracts';
 import { Effect, Option, Schema } from 'effect';
-import { HttpRouter, HttpServerRequest } from 'effect/unstable/http';
+import { HttpRouter, HttpServerRequest } from 'effect/http';
 
 import { ArtifactValidationError, createArtifact, publishArtifact } from '../../../lib/artifacts/lifecycle.js';
 import { ArtifactIndexRepository } from '../../../lib/artifacts/index-store.js';
