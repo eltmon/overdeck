@@ -61,6 +61,18 @@ describe('findSetupBlocker', () => {
     expect(await find({ program }, { harness: 'grok', model: null })).toBeNull();
   });
 
+  it('waits for the end of an install, because npm puts a placeholder in place first', async () => {
+    const installs = () => {
+      const report = targets();
+      report.targets.claude.job = { state: 'running' } as typeof report.targets.claude.job;
+      return report;
+    };
+    const claudeStatus = vi.fn(async () => { throw new Error('spawn UNKNOWN'); });
+    expect(await find({ installs, claudeLogin: async () => ({ ok: false }), claudeStatus })).toEqual({ blocker: 'coding-agent', agent: 'claude' });
+    expect(claudeStatus).not.toHaveBeenCalled();
+    expect(await find({ installs }, { harness: 'codex', model: 'gpt-5.5' })).toBeNull();
+  });
+
   describe('sign-in', () => {
     const claudeLogin = async () => ({ ok: false });
 

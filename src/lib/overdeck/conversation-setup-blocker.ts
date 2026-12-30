@@ -103,6 +103,8 @@ export async function findSetupBlocker(
   }
 
   const agent = installableAgent(harness);
+  // npm first puts a text file at `claude.exe` and replaces it at the end, so a program found before that is none.
+  if (agent && targets[agent].job.state === 'running') return { blocker: 'coding-agent', agent };
   const program = await deps.program(harness);
   if (!program) return agent && !targets[agent].block ? { blocker: 'coding-agent', agent } : null;
 
