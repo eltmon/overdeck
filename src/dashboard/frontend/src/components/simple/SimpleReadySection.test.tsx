@@ -59,7 +59,9 @@ describe('SimpleReadySection', () => {
 
   it('a pending start blocks its own row only, and a refusal shows there (PAN-7978)', async () => {
     let refuse: (response: Response) => void = () => {};
-    fetchMock.mockReturnValueOnce(new Promise((resolve) => { refuse = resolve; }));
+    // Before the start, the row reads what the issue waits for (PAN-8032).
+    fetchMock.mockImplementation((url) => (
+      url === '/api/agents' ? new Promise((resolve) => { refuse = resolve; }) : Promise.resolve(Response.json({}))));
     render(<SimpleReadySection ready={[]} readyToStart={['PAN-2', 'PAN-3'].map((id) => d(id, { issue: { hasPlan: true } }))} filed={[]} onOpenIssue={vi.fn()} />);
     fireEvent.click(screen.getAllByRole('button', { name: 'Start work' })[0]!);
     expect(await screen.findByRole('button', { name: 'Starting…' })).toBeDisabled();
