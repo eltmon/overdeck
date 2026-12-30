@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-8132",
   "created": "2026-12-30T19:30:28.789Z",
-  "updated": "2026-12-30T19:40:54.979Z",
+  "updated": "2026-12-30T19:40:55.646Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -61,6 +61,11 @@
     "claude-launch.ac5": {
       "status": "completed",
       "doneAt": "2026-12-30T19:40:54.979Z"
+    },
+    "install-claude": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-8132",
+      "claimedAt": "2026-12-30T19:40:55.645Z"
     }
   }
 }
