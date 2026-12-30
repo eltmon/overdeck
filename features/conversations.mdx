@@ -833,6 +833,22 @@ picking a project first:
   a discuss-then-file prompt: the agent asks clarifying questions and files an
   issue only once you say it's ready.
 
+You don't have to finish the setup first. If the agent isn't installed or
+nobody is signed in to it, Overdeck keeps your message on your computer and
+opens the conversation, which says in one line what it waits for:
+
+- **Overdeck does it:** sending a message installs Claude Code, Codex, Pi or
+  OpenCode when it is missing, together with the tools Overdeck needs. On a
+  metered connection you get an **Install** button instead.
+- **You do it:** you get one button, for example **Sign in to Claude**, or a
+  link to the setting where an API key is missing.
+
+The conversation then starts by itself and answers. Until it does, you can add
+more messages, and change or remove each one with **Edit** and **Cancel** under it. They are
+sent in order. They are still there after you restart Overdeck or your
+computer. If the agent can't be started, your messages stay and you get
+**Try again**.
+
 The composer's project chip lists every registered project, grouped by owner,
 with the same status word as the project switcher, plus a **no project**
 choice and **Add a project…**. Choosing no project (or having none

@@ -41,6 +41,10 @@ Install jobs run in the dashboard server (`src/lib/setup-installer.ts`):
   (`automaticInstallAllowed`).
 - **With a button on Home:** GitHub CLI, socat ([MANAGED-SOCAT.md](MANAGED-SOCAT.md)), Claude Code, Codex, Pi and
   OpenCode, and a new try of everything above.
+- **By sending a message:** a message to an agent that is missing starts the install of that agent, when it is Claude
+  Code, Codex, Pi or OpenCode. The message is kept, and the conversation starts by itself afterwards. Where
+  `automaticInstallAllowed` is false, and on a metered connection, the conversation shows the Install button instead
+  ([DASHBOARD-ARCHITECTURE.md](DASHBOARD-ARCHITECTURE.md#messages-kept-until-a-conversation-can-start-pan-8169)).
 - **With the feature that needs it:** GitLab CLI, mkcert, ttyd and CLIProxyAPI.
 
 Without a network the job waits and tries again after 15 s, 30 s, 60 s and then every 5 minutes. On a
