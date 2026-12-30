@@ -8,6 +8,7 @@
  */
 import { DEFAULT_ACCOUNT_BASE_URL, describeError, resolveBaseUrl } from '../../account/client.js';
 import type { AccountRecord } from '../../account/store.js';
+import { withRequestLimit } from '../../time-limit.js';
 import {
   HOSTED_OBJECT_PATH,
   OBJECT_MAX_BYTES,
@@ -155,28 +156,31 @@ export class HostedVaultClient {
     if (this.account === null) throw refusal({ code: 'signed-out' });
     const baseUrl = vaultBaseUrl(this.account, this.env);
     const token = this.account.accessToken;
-    const abort = new AbortController();
-    const allow = (bytes: number) => setTimeout(() => abort.abort(new Error('the time limit was reached')), limitMs ?? BASE_TIMEOUT_MS + bytes / SLOWEST_BYTES_PER_MS);
-    let timer = allow(body?.length ?? 0);
+    const endsAt = limitMs === undefined ? null : Date.now() + limitMs;
+    const timeFor = (bytes: number): number => (endsAt === null ? BASE_TIMEOUT_MS + bytes / SLOWEST_BYTES_PER_MS : endsAt - Date.now());
+    // One signal for the request and its answer, whose time limits differ.
+    const request = new AbortController();
+    const cancelWith = (limit: AbortSignal): void => limit.addEventListener('abort', () => request.abort(limit.reason));
     let answer: Answer;
     try {
-      const res = await this.doFetch(baseUrl + path, {
-        method,
-        headers: { Authorization: `Bearer ${token}` },
-        ...(body === undefined ? {} : { body: body as BodyInit }),
-        redirect: 'error',
-        signal: abort.signal,
+      const res = await withRequestLimit(`${method} ${path}`, timeFor(body?.length ?? 0), (limit) => {
+        cancelWith(limit);
+        return this.doFetch(baseUrl + path, {
+          method,
+          headers: { Authorization: `Bearer ${token}` },
+          ...(body === undefined ? {} : { body: body as BodyInit }),
+          redirect: 'error',
+          signal: request.signal,
+        });
       });
-      if (limitMs === undefined) {
-        clearTimeout(timer);
-        timer = allow(Number(res.headers.get('Content-Length') ?? 0));
-      }
-      answer = { status: res.status, headers: res.headers, bytes: Buffer.from(await res.arrayBuffer()) };
+      const bytes = await withRequestLimit(`The answer to ${method} ${path}`, timeFor(Number(res.headers.get('Content-Length') ?? 0)), (limit) => {
+        cancelWith(limit);
+        return res.arrayBuffer();
+      });
+      answer = { status: res.status, headers: res.headers, bytes: Buffer.from(bytes) };
     } catch (error) {
       // Without the cause, which can hold the header.
       throw new VaultOfflineError(describeError(error, [token]));
-    } finally {
-      clearTimeout(timer);
     }
     if ((answer.status >= 200 && answer.status < 300) || expected.includes(answer.status)) return answer;
     throw failureOf(answer);

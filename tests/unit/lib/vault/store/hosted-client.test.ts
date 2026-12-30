@@ -129,6 +129,24 @@ describe('refusals and lost connections', () => {
     expect((await failure(client(answer(400, { error: 'invalid_request' }) as never).pull(0, null))).message).toBe('vault.overdeck.ai answered HTTP 400 (invalid_request)');
   });
 
+  it.each([
+    ['a request', 30_000, (client: HostedVaultClient) => client.pull(0, null)],
+    ['a question with its own limit', 5000, (client: HostedVaultClient) => client.info(5000)],
+  ])('gives up on a body that never ends, even when the abort does not reach it: %s', async (_name, limit, ask) => {
+    vi.useFakeTimers();
+    try {
+      const stuck = (async () => ({ status: 200, headers: new Headers(), arrayBuffer: () => new Promise(() => undefined) })) as never;
+      let outcome: unknown = 'pending';
+      void ask(new HostedVaultClient(ACCOUNT, {}, stuck)).catch((error: unknown) => { outcome = error; });
+      await vi.advanceTimersByTimeAsync(limit - 1);
+      expect(outcome).toBe('pending');
+      await vi.advanceTimersByTimeAsync(1);
+      expect(outcome).toBeInstanceOf(VaultOfflineError);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it('gives up on an answer that does not come, and gives a large upload more time', async () => {
     vi.useFakeTimers();
     const hang = ((_url: string, init: RequestInit) => new Promise((_, reject) => init.signal!.addEventListener('abort', () => reject(new Error('aborted'))))) as never;
