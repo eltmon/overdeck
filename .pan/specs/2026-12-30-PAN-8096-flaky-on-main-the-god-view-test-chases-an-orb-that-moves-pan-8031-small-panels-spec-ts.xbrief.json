@@ -1,0 +1,75 @@
+{
+  "xBRIEFInfo": {
+    "version": "0.8",
+    "created": "2026-12-30T14:40:00Z",
+    "updated": "2026-12-30T14:20:46.716Z",
+    "author": "agent:work",
+    "description": "Plan for PAN-8096"
+  },
+  "plan": {
+    "id": "pan-8096",
+    "title": "The God View tests read an orb's place from the canvas instead of hunting for it",
+    "status": "running",
+    "uid": "5b0f2c1e-8096-4d7a-9a3e-2f6c1b8d4e90",
+    "created": "2026-12-30T14:40:00Z",
+    "updated": "2026-12-30T14:20:46.716Z",
+    "narratives": {
+      "Problem": "tests/pan-8031-small-panels.spec.ts 'God View' failed on main (run 52762387185). findOrb in tests/fixtures/god-view.ts gave a bare toPass timeout with no inner error, so no attempt finished in 40 s: the grid search costs two animation frames per 40 px spot, and frames are slow on a runner without a graphics card. A 40 px grid also leaves points 28 px from any spot while an orb catches the pointer within 21 to 27 px, so a pass can miss the orb.",
+      "Proposal": "The fixture records where the river canvas writes each issue ID (a test-side wrap of CanvasRenderingContext2D.fillText) and points the real mouse there; the tooltip still confirms the orb. A click behind the drawer happens in the same task as the read. No product change. Decisions: prefers-reduced-motion is not honoured by the river, and a paused page.clock stops the frames that hover needs, so neither is used. Risk: only orbs in the river (active) have their label above them; all callers use such orbs.",
+      "NonGoals": "No change to God View, its animation or its aurora."
+    },
+    "metadata": {
+      "docsJustification": "Only a Playwright test fixture changes. No documented surface, user behavior or developer workflow changes; the fixture documents itself in its header comment.",
+      "canonicalFilename": "2026-12-30-PAN-8096-the-god-view-tests-read-an-orb-s-place-from-the-canvas-instead-of-hunting-for-it.xbrief.json",
+      "promotionIntent": "automatic"
+    },
+    "edges": [],
+    "items": [
+      {
+        "id": "orb-place",
+        "title": "Read an orb's place from the canvas paint in the God View test fixture",
+        "status": "pending",
+        "narrative": {
+          "Action": "In src/dashboard/frontend/tests/fixtures/god-view.ts replace the grid search of searchOrb with a read of where the river canvas wrote the issue ID. findOrb, pressOrb and pressOrbBehindDrawer keep their signatures, so pan-8031-small-panels.spec.ts and pan-8027-issue-drawer.spec.ts need no change. Test-only fix: no docs page or changelog entry changes."
+        },
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "test",
+          "issueLabel": "pan-8096",
+          "requiresInspection": false,
+          "files_scope": [
+            "src/dashboard/frontend/tests/fixtures/god-view.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "cd src/dashboard/frontend && npx playwright test tests/pan-8031-small-panels.spec.ts -g 'God View: the tooltip'"
+          ],
+          "expected_outputs": [
+            "1 passed"
+          ],
+          "readiness": "ready"
+        },
+        "subItems": [
+          {
+            "id": "orb-place.ac1",
+            "title": "With the CPU slowed down 6 times, the God View test passes 10 times in a row",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "orb-place.ac2",
+            "title": "Given no CPU slowdown, when Playwright runs pan-8031-small-panels.spec.ts and the god-view-orb place of pan-8027-issue-drawer.spec.ts, then it reports 0 failed tests",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      }
+    ],
+    "sequence": 1
+  },
+  "status": "active"
+}

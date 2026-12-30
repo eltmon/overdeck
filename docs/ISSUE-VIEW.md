@@ -15,7 +15,7 @@ The kit currently owns these reusable pieces:
 - Registered workers (`pan worker run`, role `worker`, PAN-3920) appear in the issue's agent list and in the Command Deck issue tree and the conversation header's agent menu as `work`-type rows labeled **Worker &lt;n&gt;**, one per `agent-<issue>-worker-<n>` state directory. Their transcript resolves from the worker's own working directory (`.swarm/worker-<n>` or the workspace).
 - `ActiveAgentPanel` renders selected-agent metadata plus resume and message actions; the rich transcript stays in the Session surface. The issue view no longer mounts it (PAN-6327 D-9).
 - `IssueMessageDock` is the message box at the bottom of every tab that has no input of its own, and `SessionBox` in it uses the transcript's `ComposerFooter`, so one conversation never has two mounted composers (see [The message box](#the-message-box-pan-8026)). `TellComposer` is the message form of `ActiveAgentPanel`.
-- `IssueTopBand` is the top of the drawer and of the full page: the sentence, then the question cards or the one button (see [The top band](#the-top-band-pan-8026)). `components/needsYou/QuestionCard.tsx` is the one card that answers a question, a plan, a permission, a sign-in or a Flywheel request; the band, the top bar, both Home modes and the Simple page render it, and its body, `DecisionAnswer`, is also in the Loop and on the Board.
+- `IssueTopBand` is the top of the drawer and of the full page: the sentence with the one button, and below them the question cards (see [The top band](#the-top-band-pan-8026)). `components/needsYou/QuestionCard.tsx` is the one card that answers a question, a plan, a permission, a sign-in or a Flywheel request; the band, the top bar, both Home modes and the Simple page render it, and its body, `DecisionAnswer`, is also in the Loop and on the Board.
 - `IssueText` shows the issue's own text, folded above 480 px on the Overview. `WorkStory` tells what a session did in sentences: with a limit it is **Latest** on the Overview, without one it is **Short** on the Conversation tab. Both read `useSessionMessages`, as the Simple page's feed does.
 - `ShipProgress` renders compact and full merge/verification progress.
 - `VerificationGates` renders the current verification cycle and gate results.
@@ -181,7 +181,7 @@ The drawer and the Stage issue tab render one issue view: `IssueTitleRow` and th
 
 All these rewrites replace the history entry, so Back does not return to the old address. Do not make new links to an old address.
 
-**Four parts, the same in both shells (PAN-8026).** 1. The header and the row of steps. 2. The top band: one plain sentence, then the question that waits or the one button that comes next. 3. The tabs and the body of the tab. 4. The message box. `IssueDetail` renders parts 2 to 4 for `drawer` and `page`, so the two sizes cannot differ. The one exception is the tab **Folder**, which only the full page has (see [Folder tab](#folder-tab)). `issue-view/sameTop.test.tsx` compares them for every state, and `tests/pan-8026-issue-top.spec.ts` does it in a browser at 1440 and 390 px.
+**Four parts, the same in both shells (PAN-8026).** 1. The header and the row of steps. 2. The top band: one plain sentence with the one button that comes next, and below them the cards of what waits. 3. The tabs and the body of the tab. 4. The message box. `IssueDetail` renders parts 2 to 4 for `drawer` and `page`, so the two sizes cannot differ. The one exception is the tab **Folder**, which only the full page has (see [Folder tab](#folder-tab)). `issue-view/sameTop.test.tsx` compares them for every state, and `tests/pan-8026-issue-top.spec.ts` does it in a browser at 1440 and 390 px.
 
 The header has no next step of its own: the band has it. The **Actions** menu lists every action, also those that were an outlined second button before.
 
@@ -196,7 +196,15 @@ Every click on an issue opens the drawer over the current page, in both modes. N
 | `navigateToIssue` (`AgentPillPopoverRow.tsx`) | a row that has its own click handler; wrap it in `IssuePeek` |
 | `openPath`, `navigateToDecisionSubject` | a path that can name an issue; both ask `openIssueAddress(path)` first |
 | `IssueNumberLink` (`chat/TranscriptIssueLink.tsx`) | an issue number in a conversation |
+| `TrackerIssueLink` (same folder) | a link whose address is the page of an issue on GitHub, Linear or Jira: every Markdown text, the Needs you cards, the Plan tab, bot reports and WebFetch rows (PAN-8088) |
 | `TrackerButton` (`components/issue-link/`) | the separate button for the tracker |
+
+**A link to the tracker page of an issue (PAN-8088).** `TrackerIssueLink` opens the drawer when the address is an issue of an own project: `issueOfTrackerUrl` (`lib/issueHomes.ts`) decides from the cached registry and the issue homes, so the click waits for no request. Command, Ctrl or middle click opens the address, and so does a link to a foreign repository, another Jira site or a pull request. These also open the tracker, on purpose:
+
+- **The address of a comment** (`#issuecomment-…` on GitHub, any `#…` on Linear and Jira, `?focusedCommentId=` on Jira), because the drawer cannot show the comment.
+- **A link in a dialog** (`Modal`) or in the plan that covers the window, because both cover the drawer. They provide `IssueDrawerAvailableContext` as `false`.
+- **A button or link that names the tracker** (`TrackerButton`, the arrow beside a comment, "Open github.com"): it is the one step to the tracker.
+- **A link to the issue the drawer already shows**, because opening it again would change the tab.
 
 **The host.** Only the main layout mounts `<IssueDrawer />`, and it says so with `registerDrawerHost()`. There the door calls the store's `openIssue` and sends no `popstate`, so the page behind does not mount again. A window without a host (the phone pages, a pop-out, a pane window) goes to `/issues/<ID>`; a pane window forwards that path to the main window. A unit test of a click registers a host first, or it sees the address.
 
@@ -215,20 +223,31 @@ Every click on an issue opens the drawer over the current page, in both modes. N
 `IssueTopBand` (`issue-view/IssueTopBand.tsx`) shows, from top to bottom:
 
 1. **The sentence**: headline and next line from `useIssueNarrative` (the words of `issueStateWords`). While the state is not known it says "Checking where this issue stands.", or, when `GET /api/issues/:id` answers 404, that no tracker knows the ticket: the server sends a state only for a ticket that a tracker row, an order book or a pull request brought in.
-2. **One button**, at its right end, or none. The pure table `bandSteps` (`issue-view/bandSteps.ts`) lists the candidates, and the band renders the first one that is enabled.
-3. **Why the issue, an agent or the merge does not go on**, in muted lines: a paused agent with its reason, a stopped agent, a stuck or blocked reason. A reason that the sentence already gives is left out. A second paused agent has its own **Let it continue**. For an open issue there are also (PAN-8032): what it waits for (`waitSentence`) or that the planner objected, with **Why it waits**, which opens the Overview; and "The sequencer thinks this issue is out of date." with **Close issue…**, which asks first. Before the merge, an issue that blocks main says that its pull request merges on its own.
+2. **One button**, at its right end, or none. The pure table `bandSteps` (`issue-view/bandSteps.ts`) lists the candidates, and the band renders the first one that is enabled. The button comes only from the state of the issue (PAN-8089): no card decides it.
+3. **Why the issue, an agent or the merge does not go on**, in muted lines: a paused agent with its reason, a stopped agent, a stuck or blocked reason. A reason that the sentence already gives is left out. A second paused agent has its own **Let it continue**, but not beside the question of an agent and not while the list of "Needs you" is read. For an open issue there are also (PAN-8032): what it waits for (`waitSentence`) or that the planner objected, with **Why it waits**, which opens the Overview; and "The sequencer thinks this issue is out of date." with **Close issue…**, which asks first. Before the merge, an issue that blocks main says that its pull request merges on its own.
 4. **The question cards**: every Needs-you item of the issue that a card can answer (`itemsOfIssue`, `isAnsweredOnCard`), also a question whose window was closed without an answer (`withPutAside`; the other lists leave it out), with **Accept N recommendations** above two or more agent questions.
 
-The button, first match wins:
+**Cards never decide the button (PAN-8089).** The cards stand below the sentence and the button, over the full width, so a card that arrives later moves neither. There are two kinds of cards:
+
+| Card | Which | Sentence | Button |
+| --- | --- | --- | --- |
+| an agent card: an agent of the issue waits for an answer | a subject of the card has the source `agent` | "The agent has a question" and "Work waits until you answer."; a state that already says what a person has to do, such as a refused merge, keeps its words | a step of the issue itself, outlined; nothing that acts on an agent |
+| every other card: it only names the issue | a request of the Flywheel, a question in passing, a question of a conversation, a sign-in | unchanged; above any card "Nothing needs you." keeps its space and does not show | unchanged |
+
+A card has no link to the tracker page of its own issue (`isSamePage` in `lib/issueLinks.ts`); a link to a pull request or to another issue stays.
+
+The steps of the issue itself are **Start work**, **Plan and start…**, **Merge to main**, **Open pull request**, **Close out**, **Reopen**, **Release for pickup** and **Unpark**. While an agent waits, the phase is the one the issue has without the question, because the phase `INPUT` would hide what the issue could do. An agent waits when there is an agent card, a need `awaiting_input` or the phase `INPUT`.
+
+The button, first match wins. While an agent waits for an answer and its card shows, or the answer was just given, only the steps of the issue itself are left of the result, outlined:
 
 | Condition | Button |
 | --- | --- |
-| a question card is open | none: the card has its own **Send** |
 | Overdeck does not know the state yet | none |
 | the issue is parked | **Unpark**. Start is in the Actions menu |
 | closed or cancelled | **Reopen**, outlined |
+| an agent waits, and the list of "Needs you" is still being read | none: a card for the question may arrive |
 | an agent is paused | **Let agent continue** |
-| an agent waits, and no card shows what it asks | **Open conversation** |
+| an agent waits, the list is read or could not be read, and no card shows what it asks | **Open conversation** |
 | an agent is stuck or stopped | **Recover agent**, else **Restart agent…**; outlined while a review runs |
 | something blocks the merge | **Open pull request**, outlined |
 | changes requested, and a work agent is live | **Tell the agent to fix them**; after the press, the text "Sent to the agent" until the state changes or another review finds problems (`fixFindingsPress.ts`), so one press sends one message |
@@ -243,7 +262,8 @@ The button, first match wins:
 | `PLANNED_IDLE`, not released | **Release for pickup** filled; **Start work** outlined |
 | `PLANNED_IDLE`, pickable | **Start work** outlined |
 | `PLANNED_IDLE`, parked, ruled out or objection | none |
-| `PLANNED_IDLE`, anything else, or not read yet | **Start work** filled |
+| `PLANNED_IDLE`, not read yet | none; the place of the button stays empty, so that **Start work** never turns into **Release for pickup** (PAN-8089) |
+| `PLANNED_IDLE`, anything else, also after a failed read | **Start work** filled |
 | `WORK_RUNNING`, `INPUT` | none |
 | `REVIEW_RUNNING` | **Open pull request** outlined |
 | `CHANGES_REQUESTED` | **Resume** filled; **Restart agent…** outlined |

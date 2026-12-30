@@ -89,6 +89,7 @@ describe('GET /api/registered-projects', () => {
           gitlabRepo: null,
           owner: null,
           tracker: 'github',
+          issueTracker: 'github',
           linearProject: 'linear-queryable',
         },
         {
@@ -103,6 +104,7 @@ describe('GET /api/registered-projects', () => {
           gitlabRepo: null,
           owner: null,
           tracker: null,
+          issueTracker: null,
           linearProject: null,
         },
         {
@@ -117,6 +119,7 @@ describe('GET /api/registered-projects', () => {
           gitlabRepo: null,
           owner: null,
           tracker: 'linear',
+          issueTracker: 'github',
           linearProject: null,
           trackerConflict: expect.stringContaining('linear-with-repo names Linear as its tracker'),
         },
@@ -132,6 +135,7 @@ describe('GET /api/registered-projects', () => {
           gitlabRepo: 'eltmon/glo',
           owner: 'mindyournow',
           tracker: 'gitlab',
+          issueTracker: null,
           linearProject: null,
         },
       ],

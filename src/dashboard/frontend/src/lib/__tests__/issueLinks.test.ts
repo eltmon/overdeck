@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it } from 'vitest';
 
-import { githubCompareUrl, issueCodeRepository, setIssueRepositories, trackerIssueUrl } from '../issueLinks';
+import { githubCompareUrl, isSamePage, issueCodeRepository, setIssueRepositories, trackerIssueUrl } from '../issueLinks';
 
 describe('githubCompareUrl (PAN-5246)', () => {
   it('githubCompareUrl builds the compare link for a GitHub issue URL', () => {
@@ -43,5 +43,26 @@ describe('a project whose tickets are in another repository than its code (PAN-8
     setIssueRepositories([split, { ...split, githubRepo: 'o/api' }]);
     expect(trackerIssueUrl('ABC-12')).toBe('https://github.com/o/tickets/issues/12');
     expect(compare('ABC-12')).toBeNull();
+  });
+});
+
+describe('isSamePage (PAN-8089)', () => {
+  const page = 'https://github.com/eltmon/overdeck/issues/1';
+
+  it.each([
+    page, `${page}/`, `${page}#issuecomment-5`, `${page}?tab=1`, 'https://GitHub.com/Eltmon/Overdeck/issues/1',
+  ])('takes %s for the page of the issue', (link) => {
+    expect(isSamePage(link, page)).toBe(true);
+  });
+
+  it.each([
+    'https://github.com/eltmon/overdeck/pull/1', 'https://github.com/eltmon/overdeck/issues/11',
+    'http://github.com/eltmon/overdeck/issues/1', 'https://example.test/eltmon/overdeck/issues/1', 'not a link',
+  ])('takes %s for another page', (link) => {
+    expect(isSamePage(link, page)).toBe(false);
+  });
+
+  it('is false without a page of the issue', () => {
+    expect(isSamePage(page, null)).toBe(false);
   });
 });
