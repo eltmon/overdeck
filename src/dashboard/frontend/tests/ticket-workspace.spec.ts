@@ -130,10 +130,10 @@ test.afterAll(async () => { await dashboard?.stop(); });
 
 type Theme = 'light' | 'dark';
 type Size = 'drawer' | 'page';
-interface OpenOptions { theme?: Theme; width?: number; mode?: 'simple' | 'advanced'; membersJson?: unknown; feed?: boolean }
+interface OpenOptions { theme?: Theme; width?: number; mode?: 'simple' | 'advanced'; membersJson?: unknown; membersFail?: 500 | 502 | 'refused'; feed?: boolean }
 
 /** A new browser context with the fixture behind it, on `address`. */
-async function open(browser: Browser, address: string, { theme = 'light', width = 1440, mode = 'advanced', membersJson = members, feed = false }: OpenOptions = {}): Promise<Page> {
+async function open(browser: Browser, address: string, { theme = 'light', width = 1440, mode = 'advanced', membersJson = members, membersFail, feed = false }: OpenOptions = {}): Promise<Page> {
   const context = await browser.newContext({ viewport: { width, height: width < 600 ? 844 : 1000 } });
   const page = await context.newPage();
   await page.addInitScript(({ theme: t, mode: m, feed: f, entry }) => {
@@ -170,6 +170,8 @@ async function open(browser: Browser, address: string, { theme = 'light', width 
   });
   await page.route(/\/api\/issues\/(ABC-404|ABC-999|XYZ-9)$/, (route) => route.fulfill({ status: 404, json: { error: 'not found' } }));
   await page.route(/\/api\/issues\/[A-Z]+-\d+\/members$/, (route) => {
+    if (membersFail === 'refused') return route.abort('connectionrefused');
+    if (membersFail) return route.fulfill({ status: membersFail, json: { error: 'no answer' } });
     const issueId = new URL(route.request().url()).pathname.split('/')[3];
     return route.fulfill({ json: issueId === 'ABC-123' ? membersJson : issueId === 'ABC-140' ? plannedMembers : { issueId, home: 'api', members: [] } });
   });
@@ -347,6 +349,43 @@ test('the palette opens the gather panel in the drawer, also for a ticket with n
   await expect(page.getByTestId('issue-drawer')).toHaveCount(0);
   await expect(page.getByTestId('ticket-workspaces-row-ws-acme')).toBeVisible();
   await page.context().close();
+});
+
+const MEMBERS_READ = /\/api\/issues\/[A-Z]+-\d+\/members$/;
+for (const membersFail of [500, 502, 'refused'] as const) {
+  test(`a page that cannot read the repositories says so and does not ask without a pause (${membersFail})`, async ({ browser }) => {
+    const addresses = [urlOf('drawer', 'ABC-123', 'repositories'), urlOf('page', 'ABC-123', 'gather'), '/workspace/ws-tax'];
+    await Promise.all(addresses.map(async (address, index) => {
+      const page = await open(browser, address, { membersFail });
+      const reads: string[] = [];
+      page.on('request', (request) => { if (MEMBERS_READ.test(request.url())) reads.push(request.url()); });
+      await expect(page.getByTestId('ticket-members-error')).toContainText("repositories, so its PRs and merge status are not shown.", LOAD);
+      await expect(tabs(page.locator('body')).getByRole('tab', { name: 'Repositories' })).toHaveAttribute('aria-selected', 'true');
+      const before = reads.length;
+      await page.waitForTimeout(5_000);
+      // The loop made about 100 a second. One more is the pause of 30 seconds that ends in this time.
+      expect(reads.length - before, address).toBeLessThanOrEqual(1);
+      expect(reads.length, address).toBeLessThanOrEqual(3);
+      if (membersFail === 500 && index === 0) await shot(page, 'failed-read-drawer-1440-light.png');
+      const pressed = reads.length;
+      await page.getByTestId('ticket-members-retry').click();
+      await expect.poll(() => reads.length).toBe(pressed + 1);
+      await page.context().close();
+    }));
+  });
+}
+
+test('a conversation of a linked machine says where it runs, and opens there', async ({ browser }) => {
+  for (const [width, theme] of [[1440, 'light'], [390, 'dark']] as const) {
+    const page = await open(browser, urlOf('drawer', 'ABC-123', 'conversation'), { width, theme });
+    await page.getByTestId('issue-session-@studio-env/20261220-0001').click(LOAD);
+    await expect(page.getByTestId('linked-machine-notice')).toContainText('This conversation runs on studio, a linked machine. You can read it here.');
+    await fits(page, frame(page, 'drawer'));
+    await shot(page, `linked-machine-drawer-${width}-${theme}.png`);
+    await page.getByRole('button', { name: 'Open on studio' }).click();
+    await expect.poll(() => addressOf(page)).toContain('/conv/@studio-env/20261220-0001');
+    await page.context().close();
+  }
 });
 
 for (const width of [1440, 390]) {

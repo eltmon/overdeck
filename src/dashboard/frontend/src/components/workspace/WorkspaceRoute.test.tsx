@@ -61,6 +61,8 @@ describe('WorkspaceRoute (PAN-8029)', () => {
     renderRoute('/workspace/ws-1', 'ws-1');
     window.history.replaceState(null, '', '/context');
     await act(async () => { answer(); await held; });
+    // React Query tells the component in a later task; without the guard the address changes there.
+    await act(() => new Promise((resolve) => setTimeout(resolve, 0)));
     expect(address()).toBe('/context');
     expect(onPop).not.toHaveBeenCalled();
   });

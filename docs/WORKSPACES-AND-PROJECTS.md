@@ -1567,7 +1567,7 @@ gathers them, one row each:
 2. the conversation's issue link equals the ticket key, in any letter case
    and from any origin;
 3. a conversation of this machine ran in a member's checkout or in a workspace
-   of the issue. A sibling path that only shares the prefix does not match;
+   of the issue, by the workspace's id or its folder. A sibling path that only shares the prefix does not match;
 4. a linked machine's conversation counts through rule 2 only: it is never
    matched by cwd, because its cwd is a path on another machine.
 
