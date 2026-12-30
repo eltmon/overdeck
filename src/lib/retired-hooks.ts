@@ -4,8 +4,8 @@
  * TLDR's Read hook (`tldr-read-enforcer`) and its PostToolUse partner
  * (`tldr-post-edit`) are gone from sync-sources/hooks/. An existing install
  * still has them registered in ~/.claude/settings.json and copied into
- * ~/.overdeck/bin/, and workspace-local `.claude/settings.json` copies (made by
- * copyOverdeckSettingsToWorkspace) carry the same entries. Deleting the script
+ * ~/.overdeck/bin/, and the workspace-local `.claude/settings.json` files that
+ * setup merged from it until PAN-8064 carry the same entries. Deleting the script
  * while its registration survives makes Claude Code report "not found" on every
  * Read, so the order is fixed: unregister first, then delete the bin files.
  *

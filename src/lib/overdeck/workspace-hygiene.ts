@@ -21,7 +21,7 @@ import {
   runDestructiveIssueLifecycle,
 } from './issue-transitions.js';
 import { requireIssueHome, requireIssueProjectPath } from '../issue-home.js';
-import { issueProjectPath } from '../issue-project-path.js';
+import { issueProjectConfig, issueProjectPath } from '../issue-project-path.js';
 import { getWorkspaceForIssue } from '../workspaces/resolver.js';
 import { archiveWorkspace } from '../workspaces/writer.js';
 import { confirmClosedForRemoval } from '../cloister/issue-closed.js';
@@ -280,12 +280,9 @@ export async function copySettingsToWorkspace(id: string): Promise<HttpServerRes
     return jsonResponse({ success: false, error: 'Workspace not found' }, { status: 404 });
   }
 
-  const { copyOverdeckSettingsToWorkspace } = await import('../workspace-manager.js');
+  const { refreshSettingsCopies } = await import('../workspace-manager/settings-copies.js');
 
-  const result = copyOverdeckSettingsToWorkspace(workspacePath);
-  return jsonResponse({
-    success: result.errors.length === 0 || result.copied.length > 0,
-    copied: result.copied.map(p => p.replace(workspacePath + '/', '')),
-    errors: result.errors,
-  });
+  const project = issueProjectConfig(id) ?? { path: requireIssueProjectPath(id) };
+  const { written, removed, kept, errors } = await refreshSettingsCopies(workspacePath, project);
+  return jsonResponse({ success: errors.length === 0, copied: written, removed, kept, errors });
 }

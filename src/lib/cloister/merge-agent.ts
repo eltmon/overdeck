@@ -54,11 +54,11 @@ export const AUTO_COMMIT_EXCLUDED_PATHS = [
   '.pan/spec.vbrief.json',
   '.claude/rules/',
   '.claude/skills/',
-  // PAN-1899: machine-local Overdeck config copied into every workspace by
-  // copyOverdeckSettingsToWorkspaceSync (config.yaml, projects.yaml,
-  // settings.json). It diverges from main constantly and must never enter a
-  // feature branch — that was the source of the recurring projects.yaml sync
-  // conflict.
+  // PAN-1899: machine-local Overdeck files. A workspace of Overdeck itself
+  // holds a config.yaml and a projects.yaml without keys (settings-copies.ts),
+  // and an older workspace can still hold copies with keys (PAN-8064). None of
+  // them may enter a feature branch: that was the source of the recurring
+  // projects.yaml sync conflict.
   '.overdeck/',
 ];
 
