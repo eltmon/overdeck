@@ -4,17 +4,17 @@
     "created": "2026-12-30T17:44:15Z",
     "author": "overdeck/0.0.0",
     "description": "Plan for PAN-8078: Start asks also when it could not check the wait, and before it starts a parked, ruled out or objected issue or an epic",
-    "updated": "2026-12-30T17:48:48.734Z"
+    "updated": "2026-12-30T18:05:52.148Z"
   },
   "plan": {
     "id": "pan-8078",
     "title": "Start asks also when it could not check the wait, and before it starts a parked, ruled out or objected issue or an epic",
-    "status": "proposed",
+    "status": "running",
     "uid": "f2ce76f2-961d-4317-a5e9-baa13dbc4b1c",
     "author": "agent:claude-opus-5-6",
-    "sequence": 2,
+    "sequence": 5,
     "created": "2026-12-30T17:44:15Z",
-    "updated": "2026-12-30T17:48:48.734Z",
+    "updated": "2026-12-30T18:05:52.148Z",
     "references": [
       {
         "uri": "https://github.com/eltmon/overdeck/issues/8078",
@@ -463,5 +463,5 @@
       }
     ]
   },
-  "status": "proposed"
+  "status": "active"
 }
