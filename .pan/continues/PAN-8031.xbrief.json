@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-8031",
   "created": "2026-12-30T11:57:23.964Z",
-  "updated": "2026-12-30T12:02:14.085Z",
+  "updated": "2026-12-30T12:02:21.005Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -34,6 +34,11 @@
     "test-stack.ac5": {
       "status": "completed",
       "doneAt": "2026-12-30T12:02:14.084Z"
+    },
+    "changes-facts": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-8031",
+      "claimedAt": "2026-12-30T12:02:21.005Z"
     }
   }
 }
