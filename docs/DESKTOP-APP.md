@@ -42,6 +42,21 @@ When you have chosen another machine (see [Open another machine](#open-another-m
 
 ---
 
+## First start on Windows
+
+Agents can't start on Windows yet, so the first local start there says so in a native dialog (PAN-8129, `apps/desktop/src/windows-notice.ts`). It names what works, what does not work yet and what stays out at first, and offers **Connect to a Machine…**, which opens the connect window, or **Continue**. Linux, macOS and a boot that opens a chosen machine show no dialog.
+
+- **It belongs to the main window** and opens when that window first shows, not at `ready`. A dialog without a parent would end up behind the main window, and closing an early connect window would quit the app, because `window-all-closed` quits on Windows. The embedded server is started before, so the dialog cannot delay it.
+- **The mark `windowsNotice.seen`** in `desktop-settings.json` is saved before the dialog opens, so quitting with the dialog open does not bring it back.
+- **One dialog per run:** the auto-start question is skipped in the run that shows this dialog and its counter is left alone, so the next start asks it.
+- **Local or remote is decided once, at boot.** **Use This Computer** after a remote boot shows nothing in that run; the next local start shows the dialog.
+
+The dialog is modal and blocks the window. An automated run on Windows writes `{"windowsNotice":{"seen":true}}` to `desktop-settings.json` before it starts the app.
+
+Tests: `apps/desktop/tests/windows-notice.test.ts`, `apps/desktop/tests/main-windows-notice.test.ts`.
+
+---
+
 ## Open another machine
 
 The desktop app can show one other machine's dashboard instead of running its own, for example your desktop's dashboard over Tailscale. The app stores at most one chosen machine.
@@ -128,6 +143,8 @@ If auto-start is not configured, Overdeck gently prompts you to enable it:
 - **First launch**: Native system dialog asking if you want to enable auto-start
 - **Launches 2–5**: In-app toast notification with an "Enable" action button
 - **After launch 5** (or if dismissed): No more prompts
+
+On Windows, the run that shows the [first-start dialog](#first-start-on-windows) does not ask, so the first launch in this list is the second start of the app.
 
 You can reset the nag counter in **Settings → Desktop App → Auto-start → Reset reminder**.
 
@@ -389,6 +406,7 @@ apps/desktop/
 │   ├── main.ts          # Electron main process entry
 │   ├── preload.ts       # contextBridge IPC definitions
 │   ├── boot.ts          # Boot decision: embedded server or chosen machine
+│   ├── windows-notice.ts # Dialog of the first start on Windows
 │   ├── machine-url.ts   # Pairing-link parser + transport policy
 │   ├── machine-store.ts # Chosen-machine record, safeStorage-encrypted token
 │   ├── machine-client.ts # Pairing exchange, launch preflight, self-revoke

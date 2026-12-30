@@ -1,0 +1,739 @@
+{
+  "xBRIEFInfo": {
+    "version": "0.8",
+    "created": "2026-12-30T15:50:00Z",
+    "author": "overdeck/0.0.0",
+    "description": "Plan for PAN-8104: Check keyed tmux delivery changes with Blood and replay the 11 minimal failure cases on every relevant PR",
+    "updated": "2026-12-30T15:55:50.239Z"
+  },
+  "plan": {
+    "id": "pan-8104",
+    "title": "Check keyed tmux delivery changes with Blood and replay the 11 minimal failure cases on every relevant PR",
+    "status": "running",
+    "uid": "98182289-e10d-4d84-9e56-cc3707710a24",
+    "author": "agent:claude-opus-5-6",
+    "sequence": 5,
+    "created": "2026-12-30T15:50:00Z",
+    "updated": "2026-12-30T15:55:50.239Z",
+    "references": [
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/8104",
+        "label": "PAN-8104",
+        "type": "issue"
+      }
+    ],
+    "tags": [
+      "testing",
+      "ci",
+      "delivery",
+      "blood"
+    ],
+    "narratives": {
+      "Problem": "Nobody sees when a change of keyed tmux delivery adds a failure or fixes one that the Blood pilot found.",
+      "Proposal": "An advisory check replays the 11 minimal cases and a fresh Blood exploration against the TypeScript under review and reports each difference from the archive.",
+      "NonGoals": "- No change under src/ and no fix of any of the four causes; the bugs may stay.\n- No runtime or dev dependency, default install, deployment, telemetry or live message.\n- No change of any existing file in benchmarks/blood/delivery/, of tests/bench/blood-delivery-replay.slow.test.ts or of docs/research/blood-delivery.md.\n- No required check, no branch protection change, no entry in ADVISORY_CHECK_NAMES, no comment or write on a pull request.\n- No claim of exactly-once delivery; Herdr and the unkeyed path are not covered.\n- The counts 271, 11 and 30/37/10 are no quota; no test demands that a bug remains.\n- No real tmux, agent state, credential or secret in a replay; no toolchain, trace or cache in a commit; no machine path in committed code.\n- No changelog entry."
+    },
+    "autoDecisions": [
+      {
+        "summary": "New files stand beside the frozen pilot.",
+        "rationale": "PRD D-1: the issue keeps the pilot byte for byte."
+      },
+      {
+        "summary": "Raw rows are judged before gatherEvidence.",
+        "rationale": "PRD D-2: evidence() drops unmetRequirements; the operator confirmed this checkpoint."
+      },
+      {
+        "summary": "A caller that is still waiting at the end of a schedule makes the case inconclusive.",
+        "rationale": "PRD D-3 step 5."
+      },
+      {
+        "summary": "The archived set includes violations on sampled paths.",
+        "rationale": "PRD D-6: else 78 old failures would show as added."
+      },
+      {
+        "summary": "Every step continues on error; no advisory name is added to product code.",
+        "rationale": "PRD D-7: the issue forbids product code, and advisory Semgrep works the same way."
+      },
+      {
+        "summary": "Only a run for a new head cancels another run.",
+        "rationale": "PRD D-7: a cancelled check on the current head can hold a merge; operator request of 2026-12-30."
+      },
+      {
+        "summary": "The job is pinned to ubuntu-24.04.",
+        "rationale": "PRD D-8: ubuntu-latest is 26.04 now."
+      },
+      {
+        "summary": "The per-case tests have their own Vitest config.",
+        "rationale": "PRD D-10: they are red on purpose and stay out of the required suite."
+      }
+    ],
+    "metadata": {
+      "expectedBehaviors": [
+        {
+          "id": "replay-minimal-cases",
+          "expected": "A relevant pull request shows for each of the 11 minimal cases whether today's TypeScript still breaks its rule.",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "Replay all 11 minimal cases against current TypeScript with no compiler or network."
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "minimal-cases",
+            "criterion": "minimal-cases.ac1"
+          }
+        },
+        {
+          "id": "new-failure-is-actionable",
+          "expected": "A new failure shows a short action sequence and what the TypeScript did.",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "A new failure needs a short action sequence and the actual TypeScript outcome."
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "report",
+            "criterion": "report.ac1"
+          }
+        },
+        {
+          "id": "separate-verdicts",
+          "expected": "The report tells added, still present, no longer reproduced, diverged and inconclusive results apart.",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "Distinguish added, still present, no longer reproduced, diverged and inconclusive results."
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "fresh-comparison",
+            "criterion": "fresh-comparison.ac2"
+          }
+        },
+        {
+          "id": "no-false-fix",
+          "expected": "A schedule that did not run in full is never shown as a fix.",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "Never count a diverged or missing schedule, unmet precondition or zero executed cases as a fix."
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "minimal-cases",
+            "criterion": "minimal-cases.ac2"
+          }
+        },
+        {
+          "id": "repair-retires-case",
+          "expected": "A real repair retires its case while the archive stays the same.",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "Demonstrate a real repair can retire a case without rewriting the archive."
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "minimal-cases",
+            "criterion": "minimal-cases.ac4"
+          }
+        },
+        {
+          "id": "never-holds-a-merge",
+          "expected": "A warning or a broken setup of this check never holds a merge.",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "Check Overdeck's all-checks handling so a warning cannot hold a merge."
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "workflow",
+            "criterion": "workflow.ac2"
+          }
+        },
+        {
+          "id": "green-is-no-verdict",
+          "expected": "The report, the README and the workflow say first that a finished job is no safety verdict and that Overdeck may wait for a running job.",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "Show prominently that job completion is not a safety verdict and that the platform may wait on a running job."
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "report",
+            "criterion": "report.ac3"
+          }
+        },
+        {
+          "id": "no-same-head-cancel",
+          "expected": "A run on the current head is not cancelled by another run on that head.",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "Avoid cancelling a live run on the same head if its cancelled check could hold that head."
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "workflow",
+            "criterion": "workflow.ac3"
+          }
+        },
+        {
+          "id": "cases-without-compiler",
+          "expected": "The 11 cases are reported also when the compiler cannot be had.",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "Run the compiler-free checks even if tool acquisition fails."
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "workflow",
+            "criterion": "workflow.ac4"
+          }
+        },
+        {
+          "id": "manual-dispatch",
+          "expected": "A person can start the same check by hand.",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "Run an advisory check on relevant pull requests and by manual dispatch."
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "workflow",
+            "criterion": "workflow.ac1"
+          }
+        },
+        {
+          "id": "archive-untouched",
+          "expected": "The pilot and its evidence stay byte for byte.",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "Preserve the original pilot and all its evidence byte for byte."
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "docs-proof",
+            "criterion": "docs-proof.ac4"
+          }
+        },
+        {
+          "id": "usable-instructions",
+          "expected": "The docs say how to run, triage and promote a case.",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "local commands, triage, residual assumptions and how to promote a corrected case into a normal test"
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "docs-proof",
+            "criterion": "docs-proof.ac2"
+          }
+        }
+      ],
+      "integrationChecks": [
+        {
+          "interface": "advisory result file",
+          "owner": "report",
+          "check": "The report mode reads the files that real cases and explore runs wrote and shows 11 cases, 77 walks and no problem on an unchanged tree"
+        },
+        {
+          "interface": "advisory commands",
+          "owner": "docs-proof",
+          "check": "The run scripts from blood-delivery.yml run in order against the real modes with and without the archive, and report.json shows 11 cases both times"
+        }
+      ],
+      "canonicalFilename": "2026-12-30-PAN-8104-check-keyed-tmux-delivery-changes-with-blood-and-replay-the-11-minimal-failure-cases-on-every-relevant-pr.xbrief.json",
+      "promotionIntent": "automatic"
+    },
+    "items": [
+      {
+        "id": "minimal-cases",
+        "title": "Replay and judge the 11 minimal cases without a compiler",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-30T15:50:00Z",
+        "metadata": {
+          "difficulty": "complex",
+          "kind": "test",
+          "issueLabel": "pan-8104",
+          "requiresInspection": true,
+          "inspectionDepth": "deep",
+          "files_scope": [
+            "benchmarks/blood/delivery/findings.mjs",
+            "benchmarks/blood/delivery/advisory.mjs",
+            "benchmarks/blood/delivery/advisory.test.ts",
+            "benchmarks/blood/delivery/vitest.config.mjs",
+            "benchmarks/blood/delivery/advisory.check.mjs"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "node scripts/gate-admitted.mjs chain:blood-delivery -- node --import tsx --test benchmarks/blood/delivery/advisory.check.mjs",
+            "node scripts/gate-admitted.mjs chain:blood-delivery -- node --import tsx benchmarks/blood/delivery/advisory.mjs cases",
+            "node scripts/gate-admitted.mjs chain:blood-delivery -- npx vitest run --config benchmarks/blood/delivery/vitest.config.mjs -t \"the repair demo\""
+          ],
+          "expected_outputs": [
+            "advisory.check.mjs reports 0 failed cases",
+            "The cases mode exits 0 and lists 11 still-present findings and 3 controls seen",
+            "The repair demo is green while the 11 per-case tests stay red outside the required suite"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "FR-4",
+            "NFR-1"
+          ],
+          "parallelSafeReason": "Only new files and named test files; predecessors that share a file are ordered by an edge.",
+          "foundationFor": [
+            "fresh-comparison",
+            "workflow"
+          ],
+          "interfaces": [
+            {
+              "name": "advisory result file",
+              "expects": "cases.json and explore.json in --out hold { schema 'overdeck.blood-delivery.advisory/1', mode, status 'complete'|'inconclusive', phase, problems [{ kind, detail }], findings [{ id, rule, key, verdict, reason, sameOutcome, coverage, trace, observed }] }"
+            }
+          ],
+          "owns": [
+            "judge a replay row",
+            "replay jobs with checked rows"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-1 of .pan/drafts/pan-8104.md: add the verdict rule, the checked replay wrapper, the `cases` mode, the per-case tests and the repair demo."
+        },
+        "items": [
+          {
+            "id": "minimal-cases.ac1",
+            "title": "Given the unchanged delivery code and no compiler or network, when `advisory.mjs cases` runs, then it exits 0 and cases.json records exactly the 11 archived ids as still-present, with all 18 scenarios as expected and the 3 planted controls seen on the faulty terminal and not on the healthy one.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "minimal-cases.ac2",
+            "title": "Given a raw replay row that is missing, swapped, stopped early, diverged, has a non-empty unmetRequirements (also when its rule broke) or lacks a caller result that the trace predicts, when it is judged, then the verdict is diverged or inconclusive with a reason and never no-longer-reproduced; advisory.check.mjs covers each of these.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "minimal-cases.ac3",
+            "title": "Given `npx vitest run --config benchmarks/blood/delivery/vitest.config.mjs -t <id>`, then exactly one test for that id runs through the real sendKeysDedup and completeKeyedSubmit and fails while its rule is broken; neither the root Vitest config nor `npm run test:related -- --list` contains that test file.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "minimal-cases.ac4",
+            "title": "Given the repair demo that uses the readMarker seam, when the 11 archived traces run against it, then provisional-success-11 returns no-longer-reproduced on its full schedule with a result for caller B, the other ten stay still-present, and the SHA-256 of traces.jsonl.gz, witnesses.json, results.json, baseline.json and inventory.json stays the same.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "minimal-cases.ac5",
+            "title": "Given an unknown tmux command in one job, when the batch is replayed, then only that job shows unhandled-command, the jobs after it are still judged, and at most 10 further attempts run before the jobs left show not-run.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "fresh-comparison",
+        "title": "Explore with Blood again and compare with the archive",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-30T15:50:00Z",
+        "metadata": {
+          "difficulty": "complex",
+          "kind": "test",
+          "issueLabel": "pan-8104",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "benchmarks/blood/delivery/findings.mjs",
+            "benchmarks/blood/delivery/advisory.mjs",
+            "benchmarks/blood/delivery/advisory.check.mjs"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "node scripts/gate-admitted.mjs chain:blood-delivery -- node --import tsx --test benchmarks/blood/delivery/advisory.check.mjs",
+            "node scripts/gate-admitted.mjs chain:blood-delivery -- timeout 10m node --import tsx benchmarks/blood/delivery/advisory.mjs explore --toolchain \"$BLOOD_ARCHIVE\""
+          ],
+          "expected_outputs": [
+            "advisory.check.mjs reports 0 failed cases",
+            "explore.json has status complete, 77 walks in 12 profiles, 0 added findings, 480 of 480 samples matching and 3 controls detected"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-2",
+            "NFR-1"
+          ],
+          "parallelSafeReason": "Only new files and named test files; predecessors that share a file are ordered by an edge.",
+          "interfaces": [
+            {
+              "name": "advisory result file",
+              "expects": "cases.json and explore.json in --out hold { schema 'overdeck.blood-delivery.advisory/1', mode, status 'complete'|'inconclusive', phase, problems [{ kind, detail }], findings [{ id, rule, key, verdict, reason, sameOutcome, coverage, trace, observed }] }"
+            }
+          ],
+          "owns": [
+            "compare fresh findings with the archive"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-2 of .pan/drafts/pan-8104.md: add the `explore` mode and `compareFindings` without writing any evidence."
+        },
+        "items": [
+          {
+            "id": "fresh-comparison.ac1",
+            "title": "Given the unchanged tree and the archive with the pinned SHA-256, when `advisory.mjs explore` runs, then explore.json records all 77 walks over 12 profiles, 3 of 3 controls, 480 of 480 samples, the 20-state probe as inconclusive, 0 added findings, and `git status --short` prints nothing new.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "fresh-comparison.ac2",
+            "title": "Given fresh findings with other ordinal ids, titles, profiles and timings, when they are compared, then they match the archive by rule, initial state and action/outcome sequence; a violation without an archived key, also one on a sampled path, shows as added.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "fresh-comparison.ac3",
+            "title": "Given an archived finding that fresh exploration did not produce, then the result shows coverage not-explored apart from the verdict of its own replay, and a model finding whose rule held in TypeScript shows as model-only.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "fresh-comparison.ac4",
+            "title": "Given a walk that times out, runs out of memory or is not deterministic, a control that is not seen, a sample that differs, a profile without 40 samples, an omitted row, a wrong archive hash or bad harness health, then the result records a problem of its own kind and status inconclusive; a walk that stops at 200,000 states is listed by name.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "fresh-comparison.ac5",
+            "title": "Given a process that is killed in any phase, then explore.json contains status inconclusive and the name of that phase.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "report",
+        "title": "Render the advisory report, artifact and warnings",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-30T15:50:00Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "test",
+          "issueLabel": "pan-8104",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "benchmarks/blood/delivery/advisory-report.mjs",
+            "benchmarks/blood/delivery/advisory.mjs",
+            "benchmarks/blood/delivery/advisory.check.mjs"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "node scripts/gate-admitted.mjs chain:blood-delivery -- node --import tsx --test benchmarks/blood/delivery/advisory.check.mjs",
+            "node --import tsx benchmarks/blood/delivery/advisory.mjs report"
+          ],
+          "expected_outputs": [
+            "advisory.check.mjs reports 0 failed cases",
+            "report.json is under 512 KiB on an unchanged tree"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-4",
+            "FR-2",
+            "NFR-1"
+          ],
+          "parallelSafeReason": "Only new files and named test files; predecessors that share a file are ordered by an edge.",
+          "interfaces": [
+            {
+              "name": "advisory result file",
+              "expects": "cases.json and explore.json in --out hold { schema 'overdeck.blood-delivery.advisory/1', mode, status 'complete'|'inconclusive', phase, problems [{ kind, detail }], findings [{ id, rule, key, verdict, reason, sameOutcome, coverage, trace, observed }] }"
+            },
+            {
+              "name": "advisory commands",
+              "expects": "node --import tsx benchmarks/blood/delivery/advisory.mjs cases|explore|report --out DIR exits 0 whenever it wrote its file, also with violations; report writes report.json in DIR"
+            }
+          ],
+          "owns": [
+            "render the report"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-3 of .pan/drafts/pan-8104.md: add the `report` and `replay` modes, the sanitizer and the GitHub annotations."
+        },
+        "items": [
+          {
+            "id": "report.ac1",
+            "title": "Given an added finding, when the report renders, then it shows the rule, the faults, the numbered actions, the events and end state of the real TypeScript and a replay command, and `replay --from report.json --id <id>` returns the same verdict.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "report.ac2",
+            "title": "Given the result files, then report.json contains the tested commit, the pull request head, source hashes, tool version, per-rule verdict counts, walks, durations, largest memory, replay commands and the 11 traces, and the summary shows stray-enter-143 as the first case and 30/37/10 only under a pilot-history label.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "report.ac3",
+            "title": "Given any report, then its first text is NOTICE: a green job is not a safety verdict, Overdeck may hold a merge while the job runs or when it was cancelled on the current head, and a finding never holds one; the same text is in report.json.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "report.ac4",
+            "title": "Given a missing or inconclusive cases.json or explore.json, or a failed workflow step, then the report shows Inconclusive with the reason, still renders the part that exists, and never says that a rule holds or that delivery happens exactly once.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "report.ac5",
+            "title": "Given an error text with a scratch, home, repository or runner path or with line breaks, when it reaches the summary, report.json or a `::warning`, then the path is replaced, the text is one escaped line of at most 300 characters, and the exit code stays 0.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "workflow",
+        "title": "Run the check on relevant pull requests and by hand, without holding a merge",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-30T15:50:00Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "infra",
+          "issueLabel": "pan-8104",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            ".github/workflows/blood-delivery.yml",
+            "tests/unit/scripts/blood-delivery-workflow.test.ts",
+            "tests/unit/ci-workflow.test.ts",
+            "tests/unit/scripts/workflow-downloads.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run tests/unit/scripts/blood-delivery-workflow.test.ts tests/unit/ci-workflow.test.ts tests/unit/scripts/workflow-downloads.test.ts tests/unit/scripts/workflow-installs.test.ts"
+          ],
+          "expected_outputs": [
+            "The four named workflow test files pass"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-3",
+            "NFR-1"
+          ],
+          "parallelSafeReason": "Only new files and named test files; predecessors that share a file are ordered by an edge.",
+          "owns": [
+            "run the check in CI"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-4 of .pan/drafts/pan-8104.md: add the workflow, its test and the rows in the two existing workflow tests."
+        },
+        "items": [
+          {
+            "id": "workflow.ac1",
+            "title": "Given a pull request to main, then the workflow runs only when one of the four SUBJECT_FILES, benchmarks/blood/delivery/**, the replay test, the workflow itself or .bun-version changed, and workflow_dispatch starts the same job.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "workflow.ac2",
+            "title": "Given any step that fails or reaches its time limit, then the job still concludes success, because every step has continue-on-error and timeout-minutes and the limits plus 5 stay within the job limit of 50 minutes; the workflow test fails when a step lacks either, and NOTICE stands in the header of the workflow and in the shell fallback.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "workflow.ac3",
+            "title": "Given the evaluated concurrency group, then a synchronize event shares the group of the earlier head and cancels it, while a reopened pull request, two manual runs and a re-run on the same head each get their own group, so none of them cancels a live run on that head; grouping by pull request number alone fails the test.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "workflow.ac4",
+            "title": "Given a download that fails or an archive with another SHA-256, also from the cache, when the job runs, then the archive is deleted and never unpacked, the 11 cases are already reported by an earlier step, and the report shows the exploration as inconclusive.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "workflow.ac5",
+            "title": "Given the workflow file, then it runs on ubuntu-24.04 with `contents: read` only and persist-credentials false, contains no secret and no pull_request_target, has the hash of BLOOD_ARCHIVE_SHA256, caches only the pinned archive and uploads only report.json; no file under src/ and no required check changes.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "docs-proof",
+        "title": "Document the check and prove both paths",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-30T15:50:00Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "docs",
+          "issueLabel": "pan-8104",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "benchmarks/blood/delivery/README.md",
+            "docs/TESTING.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npm run lint:docs",
+            "node scripts/gate-admitted.mjs chain:blood-delivery -- node --import tsx benchmarks/blood/delivery/advisory.mjs cases",
+            "git diff --exit-code origin/main -- benchmarks/blood/delivery/traces.jsonl.gz benchmarks/blood/delivery/witnesses.json benchmarks/blood/delivery/results.json benchmarks/blood/delivery/baseline.json benchmarks/blood/delivery/inventory.json benchmarks/blood/delivery/run.mjs benchmarks/blood/delivery/explore.mjs benchmarks/blood/delivery/mutations.mjs benchmarks/blood/delivery/report.mjs benchmarks/blood/delivery/scenarios.mjs benchmarks/blood/delivery/fake-tmux.ts benchmarks/blood/delivery/native docs/research/blood-delivery.md tests/bench/blood-delivery-replay.slow.test.ts"
+          ],
+          "expected_outputs": [
+            "lint:docs exits 0",
+            "git diff prints nothing for the pilot files"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-4",
+            "NFR-1"
+          ],
+          "parallelSafeReason": "Only new files and named test files; predecessors that share a file are ordered by an edge.",
+          "interfaces": [
+            {
+              "name": "advisory commands",
+              "expects": "node --import tsx benchmarks/blood/delivery/advisory.mjs cases|explore|report --out DIR exits 0 whenever it wrote its file, also with violations; report writes report.json in DIR"
+            }
+          ],
+          "owns": [
+            "prove the check end to end"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-5 of .pan/drafts/pan-8104.md: write the README and the TESTING.md section, run both paths and put the evidence in the pull request."
+        },
+        "items": [
+          {
+            "id": "docs-proof.ac1",
+            "title": "The README shows the NOTICE text before anything else and contains the section \"When this check holds a merge\", which lists three actions: wait for a running job, re-run a job that was cancelled on the current head, and never cancel a live run on that head.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs-proof.ac2",
+            "title": "The README contains commands for all 11 cases, one case, fresh exploration and a replay from a report, one triage row for each verdict and problem kind, the residual assumptions, and the steps that turn a fixed case into a normal test without a change of the archive.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs-proof.ac3",
+            "title": "The README contains the review rule: look at the cost after three relevant changes, and drop the exploration when upkeep takes more than one day twice. docs/TESTING.md shows when the check runs, that it is advisory and that its red tests are outside the required suite.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs-proof.ac4",
+            "title": "Given the run scripts of home, cases, selfcheck, explore and report taken from the YAML, when they run in order with CI=true and private RUNNER_TEMP, GITHUB_ENV and GITHUB_STEP_SUMMARY, then report.json and the summary contain 11 cases, 3 controls, 77 walks, time and memory; without the archive the 11 cases still show and the exploration is inconclusive; `git status --short` prints nothing new and every pilot file equals origin/main.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      }
+    ],
+    "edges": [
+      {
+        "from": "minimal-cases",
+        "to": "fresh-comparison",
+        "type": "blocks"
+      },
+      {
+        "from": "fresh-comparison",
+        "to": "report",
+        "type": "blocks"
+      },
+      {
+        "from": "minimal-cases",
+        "to": "workflow",
+        "type": "blocks"
+      },
+      {
+        "from": "report",
+        "to": "docs-proof",
+        "type": "blocks"
+      },
+      {
+        "from": "workflow",
+        "to": "docs-proof",
+        "type": "blocks"
+      }
+    ]
+  },
+  "status": "active"
+}

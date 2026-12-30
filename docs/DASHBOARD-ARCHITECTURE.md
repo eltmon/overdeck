@@ -1181,20 +1181,27 @@ door that does not exist; a real record read door would be a separate change.
   and `pullRequest` + `pullRequests` on `GET /api/conversations/:id`. A new table
   goes in the init migration AND a `runSchemaTopUp` in `ensureRuntimeIndexesSync`,
   and bumps `OVERDECK_TABLE_COUNT`.
-- Issue links in conversations (PAN-4714): `TranscriptLink` passes tracker issue
-  URLs inside a conversation to `TranscriptIssueLink`, which resolves them with
-  `parseTrackerIssueUrl` / `resolveTrackerIssueId` (`@overdeck/contracts`)
-  against `/api/registered-projects` (`linearTeam` prefix, `githubRepo`, and the
-  `tracker` field from `tryResolveProjectTrackerType`). A plain click calls
-  `openIssue(id, 'overview')`; links outside a conversation are unchanged. An issue number of a known
-  project in the text is a link too: `components/chat/remarkIssueReferences.ts` (PAN-8027).
-  `TranscriptIssueLink` only intercepts the click when
+- Links to the tracker page of an issue (PAN-4714, PAN-8088): `TranscriptLink`,
+  which renders every link of `ChatMarkdown`, passes them to `TrackerIssueLink`
+  (`components/issue-link/`), in a conversation and in every other text. The
+  address is read with `parseTrackerIssueUrl` / `resolveTrackerIssueId`
+  (`@overdeck/contracts`) against the rows of `/api/registered-projects`:
+  `issueTracker` (where the issues are read), the issue prefixes, `githubRepo`,
+  and for Jira `jiraSite`. For GitHub the matched project must be the home of
+  the ticket (`homeOfIssue`, `lib/issueHomes.ts`). A plain click reads the query
+  cache, sends no request and calls `openIssueFromClick(id, { trackerUrl })`;
+  [docs/ISSUE-VIEW.md](ISSUE-VIEW.md) lists what opens the tracker instead. A
+  chat message names its issue with `parseTrackerIssueMention`, which also
+  reads the address of a comment. An issue number of a known project in a
+  conversation is a link too: `components/chat/remarkIssueReferences.ts`
+  (PAN-8027). The link only intercepts the click when
   `IssueDrawerAvailableContext` (`components/drawer/issueDrawerAvailableContext.ts`,
   a leaf module with no component imports, to avoid a circular dependency
   back through `IssueDetail` → `DrawerAgentSession` → `ConversationPanel` →
   `ChatMarkdown`) is
-  `true` — provided only by the main `App.tsx` layout, which is the only host
-  that mounts `<IssueDrawer />`. The standalone pop-outs
+  `true` — provided by the main `App.tsx` layout, which is the only host
+  that mounts `<IssueDrawer />`, and withdrawn inside what covers the drawer.
+  The standalone pop-outs
   (`/popout/conversation/<id>`, `/popout/flywheel-conversation`) and the
   mobile app (`/m`) also render `ConversationPanel` but don't mount the
   drawer, so the context defaults to `false` there and issue links keep their
@@ -1205,7 +1212,7 @@ door that does not exist; a real record read door would be a separate change.
   `backfillIssue` (PAN-3659) loads aged-out closed issues, whose row arrives
   as `issues.delta` on the global stream. `backfillIssue` cannot load a
   current-cycle-filtered (backlog, canceled) or otherwise unresolvable issue,
-  so the link passes its own href as `openIssue(id, 'overview', href)`,
+  so the link passes its own href as `trackerUrl`,
   stored as `drawer.trackerUrl` (never written to the URL), and the header's
   tracker button falls back to it when the issue row carries no `url`.
 - Conversation schedules (PAN-4640): the `conversation_schedules` table holds one
@@ -5193,6 +5200,15 @@ page opening and does not wake the GitHub reader. It is for display only; no dec
 
 `src/dashboard/server/services/project-news.ts` answers both reads and reads each source once, also for 500
 projects. The shape is `ProjectNews` in `packages/contracts/src/project-news.ts`.
+
+**Projects of others (PAN-8099).** `ofOthers` is true when GitHub said for every repository of the project that
+the `gh` user cannot push ([GITHUB-STATE.md](GITHUB-STATE.md), "The pulse"). The server sends only that, and
+absent means own. The browser judges the star (`useQuietNews` in `frontend/src/lib/projectNews.ts`), from the
+stars it already has, so a click works at once; until they are loaded no project has one. Of others and without a
+star, a list says only the reviews, the project page starts with the owner and says a failing branch in the
+neutral colour, the CI word in the header is neutral, the facts line hides a failed CI, and the page Projects
+counts neither a failing main nor new merges. With a star everything is as for an own project. The entries of the
+red-main patrol are ignored for a project of others, because the patrol only shows it.
 
 **Two clocks.** `project_seen` in `overdeck.db` (`src/lib/overdeck/project-seen.ts`, the only door to the
 table) holds one row for each person and registry key. `looked_at` is the server time of the look and decides
