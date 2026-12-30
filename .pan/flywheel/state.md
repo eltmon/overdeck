@@ -1522,3 +1522,12 @@ main was red ~2 h (PAN-6600 divider spec, sub-pixel flake). PAN-6150, PAN-6507, 
 - **TestFlight builds 4 to 10 were never offered to anybody**: each waited for Apple's encryption answer. "Upload succeeded" is not "available". After an upload, look at the build's status in App Store Connect.
 - **The privacy text was checked against the code before publication, and two of my own sentences were untrue.** Give the words to the agent that knows the code before asking the operator.
 - **The operator loosened the start rule** (memory `flywheel-starts-what-it-recommends`): what I would recommend, I start, and say so.
+
+## 2026-12-29, evening
+
+- **Walk the path of a new user before a release, on a project made for it.** The run-through of PAN-8021 with a tiny project found four things that no test had: Overdeck's own install made a lock file that then blocked the start (PAN-8058), comments in `projects.yaml` were lost and missing tracker and gates showed up too late (PAN-8059), and every workspace held a copy of the settings with keys (PAN-8064). The second run then went through with one press on Start.
+- **Put a defect into the trial on purpose.** Only that shows that the merge refuses a moved branch and that the review sends work back.
+- **The same place in two reviews in a row means the rule is wrong, not the code** (PAN-8058). A simpler rule (never change where an install runs, act only when no lock file exists at all) passed at once.
+- **Two approved pull requests that touch the same files:** check with `git merge-tree` before both run their tests, send the older one first and hold the other as a draft. #8052 lost an hour to two conflicts before I did that.
+- **Subtract the plan files before you question the size of a pull request.** Of 1317 added lines in #8057, 625 were `.pan/`.
+- **Planners of dependency tickets leave 5 to 11 GB of trial installs each.** Tell them to delete the copies as soon as a result is in.
