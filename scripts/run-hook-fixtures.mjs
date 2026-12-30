@@ -173,7 +173,6 @@ export async function runHookFixture(fixture, buildDir = BUILT_DIR) {
     );
     for (const [name, content] of Object.entries(files)) writeFixtureFile(join(overdeckHome, name), content);
     const result = await start(process.execPath, fixture.event ? [program, fixture.event] : [program], {
-      // Not the temp home: the cost run after a tool call would keep Windows from deleting it.
       cwd: tmpdir(),
       stdin: typeof stdin === 'string' ? stdin : JSON.stringify(stdin),
       env: {
@@ -185,6 +184,8 @@ export async function runHookFixture(fixture, buildDir = BUILT_DIR) {
         TEMP: root,
         OVERDECK_HOME: overdeckHome,
         OVERDECK_DASHBOARD_URL: server.url,
+        // The cost run after a tool call works in the temp home, and Windows deletes no folder in use.
+        OVERDECK_COST_DELAY_SECONDS: '2',
         ...env,
       },
     });
@@ -206,7 +207,7 @@ export async function runHookFixture(fixture, buildDir = BUILT_DIR) {
     ].filter(Boolean);
   } finally {
     if (fixture.responses !== null) await server.close();
-    rmSync(root, { recursive: true, force: true, maxRetries: 5 });
+    rmSync(root, { recursive: true, force: true, maxRetries: 10 });
   }
 }
 
