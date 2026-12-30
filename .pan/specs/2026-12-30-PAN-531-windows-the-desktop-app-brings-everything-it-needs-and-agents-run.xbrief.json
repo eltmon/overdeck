@@ -4,17 +4,17 @@
     "created": "2026-12-30T16:20:00Z",
     "author": "overdeck/0.0.0",
     "description": "Plan for PAN-531: Windows: the desktop app brings everything it needs, and agents run",
-    "updated": "2026-12-30T16:05:12.434Z"
+    "updated": "2026-12-30T16:12:24.056Z"
   },
   "plan": {
     "id": "pan-531",
     "title": "Windows: the desktop app brings everything it needs, and agents run",
-    "status": "proposed",
+    "status": "running",
     "uid": "849ce48f-9df7-4405-8f1b-3fd5de3206da",
     "author": "agent:claude-opus-5-6",
-    "sequence": 2,
+    "sequence": 4,
     "created": "2026-12-30T16:20:00Z",
-    "updated": "2026-12-30T16:05:12.434Z",
+    "updated": "2026-12-30T16:12:24.056Z",
     "references": [
       {
         "uri": "https://github.com/eltmon/overdeck/issues/531",
@@ -619,5 +619,5 @@
       }
     ]
   },
-  "status": "proposed"
+  "status": "active"
 }
