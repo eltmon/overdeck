@@ -3,7 +3,7 @@
 // files changed since a base ref, instead of the whole repository.
 //
 // ESLint itself runs only on changed src/*.{js,ts,tsx} files, via the first
-// lint step's own flags, unless a changed .eslintrc.cjs,
+// lint step's own flags, unless a changed eslint.config.js,
 // eslint-any-allowlist.json or eslint-react-compiler-allowlist.json forces
 // the original whole-tree invocation (an allowlist or config edit can affect
 // files that did not themselves change).
@@ -32,7 +32,7 @@ const FULL_ONLY_STEPS = {
   'npm run lint:slash-commands': 'per-file grep spawns over every slash command; too slow for a per-item run',
 };
 
-const TRIGGER_FILES = ['.eslintrc.cjs', 'eslint-any-allowlist.json', 'eslint-react-compiler-allowlist.json'];
+const TRIGGER_FILES = ['eslint.config.js', 'eslint-any-allowlist.json', 'eslint-react-compiler-allowlist.json'];
 
 const repoRoot = fileURLToPath(new URL('..', import.meta.url));
 const packageScripts = JSON.parse(readFileSync(join(repoRoot, 'package.json'), 'utf8')).scripts;
