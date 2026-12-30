@@ -4,17 +4,17 @@
     "created": "2026-12-30T09:03:51.000Z",
     "author": "overdeck/0.0.0",
     "description": "Plan for PAN-8032: Backlog: the side panel becomes \"Why it waits\" in the drawer",
-    "updated": "2026-12-30T09:04:13.548Z"
+    "updated": "2026-12-30T09:04:36.218Z"
   },
   "plan": {
     "id": "pan-8032",
     "title": "Backlog: the side panel becomes \"Why it waits\" in the drawer",
-    "status": "proposed",
+    "status": "running",
     "uid": "db515079-c595-4e76-b7fe-aa4bce4a1f7f",
     "author": "agent:claude-opus-5-6",
-    "sequence": 2,
+    "sequence": 5,
     "created": "2026-12-30T09:03:51.000Z",
-    "updated": "2026-12-30T09:04:13.548Z",
+    "updated": "2026-12-30T09:04:36.218Z",
     "references": [
       {
         "uri": "https://github.com/eltmon/overdeck/issues/8032",
@@ -907,5 +907,5 @@
       }
     ]
   },
-  "status": "proposed"
+  "status": "active"
 }
