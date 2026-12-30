@@ -557,11 +557,13 @@ describe('CommandPalette conversation controls (PAN-3704)', () => {
       return Response.json({
         conversations: Array.from({ length: Math.min(limit, total) }, (_, i) => conversation('hit-' + i, i, null)),
         conversationsTotal: total, conversationsHasMore: total > limit,
+        conversationCoverage: { text: 'Some transcripts are still being indexed.' },
       });
     });
     const { onClose } = renderPalette();
     fireEvent.click(screen.getByRole('button', { name: 'Conversations' }));
     await search();
+    expect(screen.getByTestId('palette-coverage-notice')).toHaveTextContent('Some transcripts are still being indexed.');
     expect(optionLabels()).toHaveLength(15);
     fireEvent.click(screen.getByText(total === 40 ? 'Show 25 more conversations' : 'Show 35 more conversations'));
     await act(async () => { await vi.advanceTimersByTimeAsync(120); });

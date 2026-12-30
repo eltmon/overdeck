@@ -147,6 +147,7 @@ interface PaletteSearchResponse {
   observations: PaletteSearchHit[];
   summaries: PaletteSearchHit[];
   conversations: PaletteConversationHit[];
+  conversationCoverage?: { text: string };
   conversationsTotal?: number;
   conversationsHasMore?: boolean;
   conversationsTotalCapped?: boolean;
@@ -904,6 +905,9 @@ export function CommandPalette({ isOpen, query, onQueryChange, onSearchingChange
           {searchError === SEARCH_TIMED_OUT ? 'Search timed out after 10 s. Try again.' : `Search unavailable (${searchError}): sign in again / try again`}
         </p>}
         {scope !== 'memory' && notice && <p role="status" data-testid="palette-semantic-notice" className={styles.status}>{notice}</p>}
+        {scope !== 'memory' && ready && !isSearchLoading && searchResults.conversationCoverage?.text && (
+          <p role="status" data-testid="palette-coverage-notice" className={styles.status}>{searchResults.conversationCoverage.text}</p>
+        )}
         {!order.length && !busy && !issueSearch.loading && !issueSearch.failed && !(ready && searchError) && (
           <Command.Empty className={styles.status}>
             {empty ? (scope === 'conversations' ? 'Type to search conversations…' : 'Start typing…')
