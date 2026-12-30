@@ -177,7 +177,7 @@ export function NewWorkspacePage({ onCancel, onCreated }: NewWorkspacePageProps)
     () => registeredProjects.flatMap((project) => (project.linearTeam ? [project.linearTeam] : [])),
     [registeredProjects],
   );
-  const splitProjects = useMemo(() => registeredProjects.filter(({ issuesRepo }) => typeof issuesRepo === 'string'), [registeredProjects]);
+  const splitProjects = registeredProjects.filter(({ issuesRepo }) => typeof issuesRepo === 'string');
   const selectedProjectPrefix = registeredProjects.find((project) => project.key === intent.projectKey)?.linearTeam ?? null;
   const resolvedParentBranch = intent.parentBranch || intent.intent?.parentBranch;
   const resolvedParentBranchInferred = !intent.parentBranch && intent.intent?.parentBranchGuessed;
