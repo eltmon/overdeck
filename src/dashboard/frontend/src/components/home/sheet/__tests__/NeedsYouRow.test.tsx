@@ -29,7 +29,6 @@ function derivation(over: Partial<SimpleIssueDerivation> = {}): SimpleIssueDeriv
     issue: { identifier: 'PAN-1', title: 'Wire up analytics' },
     display: { state: 'needs-you', title: 'Needs you', sentence: 'It needs you.', primaryAction: null },
     primaryAgent: { id: 'agent-pan-1', issueId: 'PAN-1', status: 'running', role: 'work' },
-    pendingInputAgent: undefined,
     ...over,
   } as unknown as SimpleIssueDerivation;
 }

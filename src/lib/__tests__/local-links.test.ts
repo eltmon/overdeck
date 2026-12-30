@@ -1,13 +1,8 @@
-import { spawnSync } from 'node:child_process';
-import { join } from 'node:path';
-
 import { describe, expect, it } from 'vitest';
 
-import { hasLocalLink, localLinkRefusal, publicAddress } from '../local-links.js';
+import { hasLocalLink, publicAddress } from '../local-links.js';
 
-const HOOK = join(process.cwd(), 'sync-sources', 'hooks', 'ask-user-question-hook');
-
-/** Every text goes through hasLocalLink and through the real hook, which holds its own copy of the pattern. */
+/** The hook program bundles the same pattern; tests/scripts/hooks/ask-user-question.test.ts proves its refusal. */
 const TEXTS: ReadonlyArray<readonly [string, boolean]> = [
   ['http://localhost:3000', true],
   ['Open http://localhost now', true],
@@ -37,19 +32,9 @@ const TEXTS: ReadonlyArray<readonly [string, boolean]> = [
   ['Which strategy?', false],
 ];
 
-function hookReason(text: string): string {
-  const input = JSON.stringify({
-    tool_name: 'AskUserQuestion',
-    tool_input: { questions: [{ question: `Q: ${text}`, header: 'Pick', options: [{ label: 'One' }, { label: 'Two' }] }] },
-  });
-  const run = spawnSync('bash', [HOOK], { input, encoding: 'utf-8' });
-  return (JSON.parse(run.stdout) as { hookSpecificOutput: { permissionDecisionReason: string } }).hookSpecificOutput.permissionDecisionReason;
-}
-
 describe('local links', () => {
-  it.each(TEXTS)('%j is a local link: %s, in the module and in the hook', (text, local) => {
+  it.each(TEXTS)('%j is a local link: %s', (text, local) => {
     expect(hasLocalLink(text)).toBe(local);
-    expect(hookReason(text) === localLinkRefusal('AskUserQuestion')).toBe(local);
   });
 });
 

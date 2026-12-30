@@ -30,7 +30,7 @@ import { join } from 'node:path';
 import { promisify } from 'node:util';
 
 import { Effect, Layer, Option } from 'effect';
-import { HttpRouter, HttpServerRequest } from 'effect/unstable/http';
+import { HttpRouter, HttpServerRequest } from 'effect/http';
 import { EventStoreService } from '../services/domain-services.js';
 import { ReadModelService } from '../read-model.js';
 
@@ -55,6 +55,7 @@ import { requireIssueProjectPath } from '../../../lib/issue-home.js';
 import { issueProjectPath } from '../../../lib/issue-project-path.js';
 import { resolveStatusReviewModel } from '../../../lib/status-review-model.js';
 import { getAgentCommand } from '../../../lib/settings.js';
+import { codeRepositoryFor } from '../../../lib/lifecycle/code-repository.js';
 import { resolveGitHubIssue } from '../../../lib/tracker-utils.js';
 import { runGh } from '../../../lib/github-quota/run-gh.js';
 import { ownRepositoryRows } from '../../../lib/pr-head-repository.js';
@@ -1096,11 +1097,14 @@ const postMissionControlSyncDiscussionsRoute = HttpRouter.add(
           }
         } catch (err) { console.warn(`Failed to sync GitHub comments for ${issueId}:`, err); }
 
+        const code = codeRepositoryFor({ issueId, github: ghIssue });
+        if (!code) return;
+        const codeSlug = `${code.owner}/${code.repo}`;
         try {
           const { stdout: prList } = await runGh(
             [
               'pr', 'list',
-              '--repo', ghRepoSlug,
+              '--repo', codeSlug,
               '--head', `feature/${issueLower}`,
               '--json', 'number,isCrossRepository', '--limit', '100',
             ],
@@ -1112,7 +1116,7 @@ const postMissionControlSyncDiscussionsRoute = HttpRouter.add(
               const { stdout: prComments } = await runGh(
                 [
                   'pr', 'view', prNum,
-                  '--repo', ghRepoSlug,
+                  '--repo', codeSlug,
                   '--json', 'comments',
                   '--jq', '.comments[] | "## " + .author.login + " (" + .createdAt + ")\n\n" + .body + "\n\n---\n"',
                 ],

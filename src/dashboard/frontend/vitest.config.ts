@@ -94,6 +94,10 @@ export default defineConfig({
   cacheDir: '../../../.cache/vitest-frontend',
   server: { watch: null },
   test: {
+    // Vitest 5 clears mock history before each test by default; our tests rely on the old behavior.
+    clearMocks: false,
+    // On by default since Vitest 5; only the root config uses the cache.
+    fsModuleCache: false,
     globals: true,
     environment: 'happy-dom',
     pool: 'threads',

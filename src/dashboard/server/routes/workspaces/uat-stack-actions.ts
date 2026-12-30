@@ -4,9 +4,10 @@ import { dirname, join } from 'node:path';
 import { promisify } from 'node:util';
 
 import { Effect, Layer } from 'effect';
-import { HttpRouter, HttpServerRequest } from 'effect/unstable/http';
+import { HttpRouter, HttpServerRequest } from 'effect/http';
 
 import { emitActivityEntry } from '../../../../lib/activity-logger.js';
+import { removalRefusedText, whyRemovalIsRefused } from '../../../../lib/lifecycle/teardown-gate.js';
 import { teardownWorkspace } from '../../../../lib/lifecycle/teardown-workspace.js';
 import { requireIssueProjectPath } from '../../../../lib/issue-home.js';
 import { parseIssueId } from '../../../../lib/issue-id.js';
@@ -416,16 +417,25 @@ const postWorkspaceReapRoute = HttpRouter.add(
       return jsonResponse({ error: context.error }, { status: context.status });
     }
 
+    const lifecycle = {
+      issueId: context.issueId,
+      projectPath: context.projectPath,
+      projectName: context.projectName,
+    };
+
+    // PAN-8085: the teardown ends the agents first, so unsaved work is looked
+    // for here, before anything ends.
+    const refused = yield* Effect.promise(() => whyRemovalIsRefused(lifecycle));
+    if (refused) {
+      return jsonResponse({ error: removalRefusedText(context.issueId, refused) }, { status: 409 });
+    }
+
     const activityId = spawnEffectActivity(
       `Reap workspace for ${context.issueId}`,
       context.issueId,
       'reap-workspace',
       async (id) => {
-        const steps = await Effect.runPromise(teardownWorkspace({
-          issueId: context.issueId,
-          projectPath: context.projectPath,
-          projectName: context.projectName,
-        }, {
+        const steps = await Effect.runPromise(teardownWorkspace(lifecycle, {
           deleteBranches: false,
         }));
         for (const step of steps) {
@@ -435,6 +445,12 @@ const postWorkspaceReapRoute = HttpRouter.add(
         const failed = steps.find(step => !step.success && !step.skipped);
         if (failed) {
           throw new Error(failed.error ?? `${failed.step} failed`);
+        }
+        // The second look: an agent wrote something while it ended. The step
+        // is skipped, but the removal the person asked for did not happen.
+        const kept = steps.find(step => step.step === 'teardown:work-kept');
+        if (kept) {
+          throw new Error(kept.details?.join('; ') ?? 'The workspace was kept');
         }
       },
     );

@@ -433,6 +433,26 @@ steps, and the route audit that every dialog path posts only to the create core)
 of that repository on a specific branch. Register a project once, then create
 workspaces from it.
 
+## Tickets and code in two GitHub repositories (PAN-8020)
+
+`projects.<key>.issues_repo: owner/repo` names the repository of the tickets, and `github_repo` that of the code. Without it, or with the same value in both, there is one repository, as before. The setting for users is in [`configuration/issue-trackers.mdx`](../configuration/issue-trackers.mdx), "Issues and Code in Two GitHub Repositories".
+
+**Two resolvers, and never a third** (`src/lib/tracker-utils.ts`):
+
+| You have an issue ID and want | Ask |
+| --- | --- |
+| The ticket: state, labels, comments, close, its link | `resolveGitHubIssue(id)` |
+| The code: branches, pull requests, checks, runs, merges | `resolveGitHubPullRequestRepo(id)` |
+
+With a project and no ID, ask `src/lib/projects/issues-repo.ts`: `ticketsRepositoryOf`, `codeRepositoryOf`, `isSplitProject`. New code never reads `github_repo` for an issue.
+
+- **`LifecycleContext.github` is the ticket.** A lifecycle step that needs a pull request, a check or a merge asks `codeRepositoryFor(ctx)` (`src/lib/lifecycle/code-repository.ts`). The context has no second field, because one of the places that build it would forget it, and the fallback would be the wrong repository.
+- **A wrong value fails closed.** `issues_repo` that is not `owner/repo`, or projects that share a prefix without the same tickets repository, resolve to no issue. `requireIssueHome` refuses the ticket and `issueResponsibility` answers "not ours". Nothing falls back to `github_repo` or to Linear.
+- **An old workspace stops its ticket.** No workspace can be made for a ticket of a split project yet, so one that exists is older than the setting and its number meant another issue (`issuesRepoStop`).
+- **Agents do not start on these tickets yet.** `src/lib/projects/separate-tickets-hold.ts` refuses at each door that plans, starts, makes a workspace or opens a pull request. The reason: a plan is committed with the ticket's text, and a pull request takes its title. A new door of that kind asks the hold too. No setting turns it off.
+- **No text for the code repository names the ticket's number or repository.** `#12` there is issue 12 of the code, and the name of a private repository is private. The reference line is `**Issue:** <ID>` (`src/lib/issue-pr-reference.ts`).
+- **`gh issue` without `--repo` is refused** in checkouts of split projects, for agents and conversations (`src/lib/launcher-git-guard-issues-repo.ts`). The launcher reads the projects once, so a session that runs already keeps what it had.
+
 ## Renaming a project key (PAN-6230)
 
 A project's registration key is the YAML map key of its entry in
@@ -1734,7 +1754,7 @@ naming all three modes. The issue positionals still exist — they became
 
 `POST /api/memory/session/start` returns a rendered `briefing` — current status,
 a digest of recent observations, and pinned-doc titles — which
-`sync-sources/hooks/session-start-hook` emits as SessionStart
+`sync-sources/hooks/events/session-start.ts` emits as SessionStart
 `additionalContext`. Composition reads local files only: no LLM call and no FTS
 query, bounded by `SESSION_START_MEMORY_BUDGETS` in
 `src/lib/memory/session-briefing.ts` (a constant deliberately separate from the
@@ -1752,11 +1772,11 @@ A compaction keeps the system prompt, so the role and the rules survive by
 themselves. Two hooks add the rest, only in a session Overdeck launched
 (`OVERDECK_AGENT_ID` set) and never in a bare conversation:
 
-- `sync-sources/hooks/pre-compact-hook` prints instructions for the summary.
+- `sync-sources/hooks/events/pre-compact.ts` prints instructions for the summary.
   They ask for an "Open work" section: role, issue, task and next step, promises
   not yet kept, open questions and decisions, the background work still awaited,
   and in the Flywheel conversation the last `flywheel-tick:` line.
-- `sync-sources/hooks/session-start-hook`, on `source: compact`, adds these
+- `sync-sources/hooks/events/session-start.ts`, on `source: compact`, adds these
   lines after the post-compaction note and before the briefing: keep the
   promises the summary lists; the path of `planning-prompt.md` or
   `initial-prompt.md`; for a work agent, the `pan task next` and `pan task show`

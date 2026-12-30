@@ -23,7 +23,7 @@
  * It must not import `routes/orders.ts`, which imports it.
  */
 import type { OrderBook } from '@overdeck/contracts';
-import { HttpServerRequest } from 'effect/unstable/http';
+import { HttpServerRequest } from 'effect/http';
 import { stat } from 'node:fs/promises';
 import { dirname } from 'node:path';
 

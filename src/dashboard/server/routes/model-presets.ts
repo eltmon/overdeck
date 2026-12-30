@@ -12,7 +12,7 @@
  *   POST /api/model-presets/undo        — restore the values the last apply replaced
  */
 import { Effect, Layer } from 'effect';
-import { HttpRouter, HttpServerRequest } from 'effect/unstable/http';
+import { HttpRouter, HttpServerRequest } from 'effect/http';
 
 import {
   ConfigChangedError,

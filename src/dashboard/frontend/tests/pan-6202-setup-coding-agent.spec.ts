@@ -5,7 +5,7 @@
  *   - A: Codex signed in, no Claude Code, the seeded Claude default model →
  *     the strip, naming the default model's missing coding agent.
  *   - B: no coding agent installed → the card, with an info note (not a
- *     failure) that lists install commands.
+ *     failure) and one Install button for each of the four coding agents.
  *   - C: Claude Code installed but signed out → the card, with the Claude
  *     sign-in row.
  *
@@ -148,6 +148,8 @@ test.describe('PAN-6202 Home setup with any coding agent, or none', () => {
     const row = label.locator('xpath=..');
     await expect(row.locator('[aria-label="note"]')).toHaveCount(1);
     await expect(row.locator('[aria-label="to do"]')).toHaveCount(0);
+    await expect(card.getByRole('button', { name: 'Install' })).toHaveCount(4);
+    await expect(card.locator('code')).toHaveCount(0);
     await expect(page.getByTestId('home-setup-strip')).toHaveCount(0);
     await screenshot(page, 'case-b-no-agent');
     await context.close();
@@ -160,6 +162,7 @@ test.describe('PAN-6202 Home setup with any coding agent, or none', () => {
     const card = page.locator('[data-component="get-set-up-card"]');
     await expect(card).toBeVisible({ timeout: 10_000 });
     await expect(card).toContainText('Log in to Claude Code');
+    await expect(card.getByRole('button', { name: 'Sign in' })).toBeVisible();
     await screenshot(page, 'case-c-claude-signed-out');
     await context.close();
   });

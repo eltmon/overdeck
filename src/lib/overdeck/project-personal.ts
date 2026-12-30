@@ -107,13 +107,27 @@ function changer(db: SqliteDatabase, change: ProjectChange, nowMs: number): (key
   return (key) => set.run(key, nowMs).changes > 0;
 }
 
+const starListeners = new Set<(keys: readonly string[]) => void>();
+
+/** PAN-8099: `listener` hears of new stars in this process, after they are stored. Returns its end. */
+export function onProjectsStarred(listener: (keys: readonly string[]) => void): () => void {
+  starListeners.add(listener);
+  return () => { starListeners.delete(listener); };
+}
+
+function tellStarred(keys: readonly string[]): void {
+  if (keys.length > 0) for (const listener of starListeners) listener(keys);
+}
+
 /** Makes one change to several projects, all or none. Returns the keys that it changed, so that an Undo touches only those. */
 export function changeProjects(keys: readonly string[], change: ProjectChange, nowMs: number): string[] {
   const db = database();
-  return db.transaction(() => {
+  const changed = db.transaction(() => {
     const changeOne = changer(db, change, nowMs);
     return [...new Set(keys)].filter(changeOne);
   })();
+  if (change.kind === 'star') tellStarred(changed);
+  return changed;
 }
 
 interface FilterRow {
@@ -157,10 +171,11 @@ export function removeProjectFilter(id: string): void {
 /** Starring a starred project keeps the time of its first star. */
 export function setProjectStar(key: string, starred: boolean, nowMs: number): void {
   if (starred) {
-    database().prepare(`
+    const { changes } = database().prepare(`
       INSERT INTO project_personal (project_key, starred_at) VALUES (?, ?)
-      ON CONFLICT (project_key) DO UPDATE SET starred_at = COALESCE(starred_at, excluded.starred_at)
+      ON CONFLICT (project_key) DO UPDATE SET starred_at = excluded.starred_at WHERE starred_at IS NULL
     `).run(key, nowMs);
+    if (changes > 0) tellStarred([key]);
   } else {
     database().prepare('UPDATE project_personal SET starred_at = NULL WHERE project_key = ?').run(key);
   }

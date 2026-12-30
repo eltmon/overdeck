@@ -1,11 +1,13 @@
 /**
  * Socket generations for WsTransport (PAN-5767).
  *
- * Effect's socket protocol reconnects silently after a ping timeout or a failed
- * open (`retryTransientErrors`), so a stream request sent on the closed socket
- * never gets an Exit. This tracker decides which in-flight attempts were sent on
- * a socket that has since closed. A write while the socket is down waits for the
- * next open (Socket.js `latch.whenOpen`), so such an attempt belongs to the next
+ * Effect's socket protocol reconnects silently after a failed open
+ * (`retryTransientErrors`), and up to 4.0.0-beta.73 also after a ping timeout, so
+ * a stream request sent on the closed socket never got an Exit. Since 4.2.2 a
+ * ping timeout fails the open requests, as a server close does (PAN-4551).
+ * This tracker decides which in-flight attempts were sent on a socket that has
+ * since closed. A write while the socket is down waits for the next open
+ * (Socket.js `latch.whenOpen`), so such an attempt belongs to the next
  * generation and is never restarted.
  */
 export interface TrackedAttempt {

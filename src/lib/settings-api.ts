@@ -1396,14 +1396,14 @@ export function getOptimalDefaultsApi(): ApiSettingsConfig {
 }
 
 /**
- * MiniMax-optimized defaults: use MiniMax M2.7 for all work, Anthropic disabled
+ * MiniMax-optimized defaults: M4 for the expensive slot, M3.1 Flash for the others, Anthropic disabled
  */
 export function getMiniMaxDefaultsApi(): ApiSettingsConfig {
   return {
     workhorses: {
-      expensive: 'minimax-m2.7-highspeed',
-      mid: 'minimax-m2.7-highspeed',
-      cheap: 'minimax-m2.7-highspeed',
+      expensive: 'MiniMax-M4',
+      mid: 'MiniMax-M3.1-Flash',
+      cheap: 'MiniMax-M3.1-Flash',
     },
     roles: seededRoles({ roles: undefined }),
     models: {

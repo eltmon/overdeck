@@ -39,7 +39,7 @@ Traps:
 - `inquirer` throws `ExitPromptError` on Ctrl+C, Ctrl+D and closed input. `src/cli/prompt.ts` ends the command with 130.
 - `electron-builder-squirrel-windows` does not follow an override. For one lock run add it to the `devDependencies` of `apps/desktop`, then take it out and lock again.
 - The page packages need `@radix-ui/react-dialog` in the overrides (it comes through `cmdk`); otherwise there are two versions of the layer code, and Escape can close the wrong one.
-- Vitest keeps the resolved path of a package in its module cache. To compare two versions of a package, run it with `--experimental.fsModuleCache=false`.
+- Vitest keeps the resolved path of a package in its module cache. To compare two versions of a package, run it with `--fsModuleCache=false`.
 - Before you raise a package, search for every file of ours that imports it, and run the tests of all of them. `useVirtualList.ts` repeats a rule of `@tanstack/react-virtual` and must be compared with each new version.
 - An optional peer that is missing gives no error. `@pierre/theming` imports `shiki/core` but names `shiki` only as an optional peer, so our page names it. Without it Vite writes a chunk that throws `Could not resolve`, and the page reloads again and again. Look at the built page, not only at the build.
 - Monaco drops things without an error. With each new version, compare the features of the Context page (find, links, right-click menu, folding), because a language import brings none of them, and look for new size variables: search the `.css` and `.js` files of its `esm/vs` for `var(--vscode-` and add what is new to `src/dashboard/frontend/src/lib/monaco-sizes.css`.
@@ -96,7 +96,7 @@ Sorted by what matters: first what ships and gets foreign input, last what only 
 | `react-router`, `react-router-dom` | 7.18.4 → 7.18.8 | page, phone app | no: both flaws are in the server part | raised |
 | `es-toolkit` | 1.52.0 → 1.53.2 | page, through Mermaid | no: Mermaid does not call `template` | raised |
 | `form-data` | removed | server, through `dbus-next` | no | removed with `dbus-next` (PAN-7803) |
-| `toml` | 5.0.1, and the older one in `effect` | server | no: nothing that ships reads TOML through `effect` | ours raised (PAN-7803); `effect`'s is not in `dist` and is on the list as `lockOnly` (PAN-7824) |
+| `toml` | 5.0.1, and the older one in `effect` | server | no: nothing that ships reads TOML through `effect` | ours raised (PAN-7803); the one of `effect` is gone since `effect` 4.2.2, which has its own parser (PAN-4551) |
 | `vite`, `postcss`, `source-map-js` | 8.3.1 → 8.3.8, 8.5.28 → 8.5.35, 1.2.1 → 1.3.0 | tools (page and phone build) | no | raised |
 | `tar` | 7.5.22 → 7.5.24 | tools (desktop and phone build) | no: archives of Electron, Node.js and Capacitor | raised; the findings that are left need `tar` 8 and are on the list as `lockOnly` |
 | `http-cache-semantics` | 4.2.0 → 4.3.0 | tools (desktop build) | no | raised |
@@ -155,8 +155,7 @@ Seven groups, one commit each (PAN-7805). Every version was at least 7 days old 
 - `sharp` 0.35.5: Miniflare pins it. A newer one would be there twice.
 - `electron-updater` 6.8.12: it has only the npm tag `v26`, not `latest`. Its repair is about credentials, which our updater does not send.
 - `http_ece` 1.2.1: `web-push` 4 pins it, and a newer one would be there twice.
-- `effect`, `@effect/*`: a real jump (PAN-4551).
-- Capacitor with its plugins, `vitest`, `@vitest/coverage-v8`, `js-yaml`, `posthog-node`, `@fontsource/*`: "later" in PAN-7806.
+- Capacitor with its plugins, `js-yaml`, `posthog-node`, `@fontsource/*`: "later" in PAN-7806.
 - `node-forge` 1.4.5, which repaired three findings of 2026-12-29 (PAN-7816): 1.5.0 repairs two more and is 7 days old on 2027-01-03 (PAN-7857). Four more came out later (PAN-8067); 1.5.0 repairs them too, and all six are listed until then.
 - Every version that came out after 2026-12-21, such as Vite 8.4.6, `chart.js` 4.6.4, `react-resizable-panels` 4.28.2 or `sodium-native` 5.3.0: too young.
 - What is still in `bun outdated --filter "*"` after that is a jump. PAN-7806 decides those.
@@ -265,6 +264,28 @@ The bundler, the React Compiler and the test matchers. Every version was at leas
 - `oxc-transform-react` 0.164.0: its release notes change the code the compiler writes (captured closures, `use()` in callbacks), so it needs its own comparison of the pages.
 
 `@vitejs/plugin-react` limits the version of `oxc-transform-react` through its peer range (6.4.0: `>=0.152.0 <0.165.0`). Read that range before you raise the compiler, and raise the two together when the new version is outside it.
+
+## Effect 4.2.2 and Vitest 5, December 2026 (PAN-4551)
+
+One change, because `@effect/vitest` 4.2.2 needs Vitest 5 and the version before it refuses Vitest 5.
+
+| Package | From → to | What changes for us |
+| --- | --- | --- |
+| `effect`, `@effect/platform-node`, `@effect/platform-node-shared`, `@effect/platform-bun`, `@effect/sql-sqlite-bun`, `@effect/vitest` | 4.0.0-beta.73 → 4.2.2 | `effect/unstable/x` is `effect/x`; several names changed; sockets have a reader and a writer; RPC request ids may be numbers (see "RPC between versions" in [DASHBOARD-ARCHITECTURE.md](DASHBOARD-ARCHITECTURE.md)); `effect` has no dependencies any more; `schickling` is no longer a maintainer, and GitHub publishes with provenance |
+| `vitest`, `@vitest/coverage-v8` | 4.1.11 → 5.1.2 | two new defaults that we switch off ([TESTING.md](TESTING.md), "Vitest settings"); `bench` comes from the test context |
+| `vite` | new in the root, `apps/desktop`, `packages/pi-extension`, `packages/ohmypi-extension` | Vitest 5 has it as a required peer and does not bring it; the same version as before |
+| `redis` | new, 6.4.0, root only, development | the required peer of `@effect/platform-node`; never in `dist` ([BUILD.md](BUILD.md)) |
+
+All `effect` packages have one exact version, and `npm run lint:effect` checks it. Raise them together. Vitest and
+`@vitest/coverage-v8` also need exactly the same version.
+
+## PostHog's command line tool, December 2026 (PAN-7822)
+
+PostHog retired the tool that uploaded our source maps. `pan release sourcemaps` now uploads with `hog` ([reference/posthog-agents.mdx](../reference/posthog-agents.mdx)).
+
+| Package | What changed for us |
+| --- | --- |
+| `@posthog/cli` 0.8.4 to `hog` 1.3.4 | The release runs `hog error-tracking inject` and `upload` with `--release-mode symbol-set`, which is what the old tool did; the default, `event`, writes a release ID into each script. The key is `HOG_PERSONAL_API_KEY` (scope `error_tracking:write`), the project is `HOG_PROJECT_ID`, and nothing is uploaded without these two repository secrets. Same publisher, new package name: eight native packages `@posthog/hog-*`, no install script, about 240 MB in `node_modules` on Linux. |
 
 ## Taken out, December 2026
 

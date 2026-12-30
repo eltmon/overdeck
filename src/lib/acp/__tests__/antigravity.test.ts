@@ -7,7 +7,8 @@ import * as NodeServices from '@effect/platform-node/NodeServices';
 import * as Cause from 'effect/Cause';
 import * as Effect from 'effect/Effect';
 import * as Exit from 'effect/Exit';
-import { ChildProcessSpawner } from 'effect/unstable/process';
+import * as SecureRandom from 'effect/crypto/SecureRandom';
+import { ChildProcessSpawner } from 'effect/process';
 import { describe, expect, it, vi } from 'vitest';
 import type * as EffectAcpSchema from 'effect-acp/schema';
 
@@ -109,7 +110,7 @@ describe('makeAntigravityAcpRuntime (PAN-5587 D5, D6)', () => {
         cwd: '/workspace',
         clientInfo: { name: 'overdeck-test', version: '0.0.0' },
         ...(credential ? { credential } : {}),
-      }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
+      }).pipe(Effect.scoped, Effect.provide([NodeServices.layer, SecureRandom.layerWebCrypto])),
     );
 
   it('creates the isolated gemini dir before agy is spawned', async () => {

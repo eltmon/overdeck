@@ -307,7 +307,7 @@ pan down
 # https://traefik.overdeck.localhost:8080
 
 # List Traefik routes
-curl -s http://localhost:8080/api/http/routers | jq
+curl -s http://localhost:8080/api/http/routers
 
 # Check service health
 curl -k https://overdeck.localhost/health

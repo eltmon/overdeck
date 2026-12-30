@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest"
-import { OVERDECK_HOOK_REGISTRATIONS } from "../../../../src/lib/claude-hooks-registration"
+import { OVERDECK_HOOK_EVENTS } from "../../../../src/lib/claude-hooks-registration"
 import { HOOK_INVENTORY, WIRED_HOOK_NAMES } from "../index"
 
 const EXPECTED_HOOK_INVENTORY = [
@@ -32,10 +32,6 @@ describe("hook inventory", () => {
   })
 
   it("keeps the wired inventory in exact parity with registered hook types", () => {
-    const registeredHookTypes = [...new Set(
-      OVERDECK_HOOK_REGISTRATIONS.map((registration) => registration.hookType),
-    )].sort()
-
-    expect([...WIRED_HOOK_NAMES].sort()).toEqual(registeredHookTypes)
+    expect([...WIRED_HOOK_NAMES].sort()).toEqual([...OVERDECK_HOOK_EVENTS].sort())
   })
 })

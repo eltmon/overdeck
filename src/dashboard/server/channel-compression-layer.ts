@@ -20,7 +20,7 @@ import { promisify } from 'node:util';
 import { gzip } from 'node:zlib';
 
 import { Effect } from 'effect';
-import { HttpBody, HttpRouter, HttpServerRequest, HttpServerResponse } from 'effect/unstable/http';
+import { HttpBody, HttpRouter, HttpServerRequest, HttpServerResponse } from 'effect/http';
 
 import { channelOfRequest } from './channel-peer.js';
 import { acceptsGzip } from './static-file.js';

@@ -33,7 +33,7 @@ import { randomUUID } from 'node:crypto';
 import { homedir } from 'node:os';
 
 import { Effect, Layer } from 'effect';
-import { HttpRouter, HttpServerRequest } from 'effect/unstable/http';
+import { HttpRouter, HttpServerRequest } from 'effect/http';
 
 import { getProjectSync, listProjectsAsync } from '../../../lib/projects.js';
 import { getDefaultCwd } from '../../../lib/default-cwd.js';

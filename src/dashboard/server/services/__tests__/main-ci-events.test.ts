@@ -38,7 +38,7 @@ import { _resetRedMainForTests, redMainHold, runRedMainTick, type RedMainTickDep
 
 const MINUTE = 60_000;
 const [OLD, NEW] = ['a'.repeat(40), 'b'.repeat(40)];
-const project = { key: 'r', path: '/repos/r', repo: 'o/r', branch: 'main', role: 'act' as const, filesIssues: false };
+const project = { key: 'r', path: '/repos/r', repo: 'o/r', ticketsRepo: 'o/r', branch: 'main', role: 'act' as const, filesIssues: false };
 const iso = () => new Date(Date.now()).toISOString();
 
 let home: string;

@@ -4,7 +4,7 @@ import type { AddressInfo } from 'node:net';
 
 import * as NodeHttpServer from '@effect/platform-node/NodeHttpServer';
 import { Effect, Exit, Layer, Scope } from 'effect';
-import { HttpRouter, HttpServer, HttpServerResponse } from 'effect/unstable/http';
+import { HttpRouter, HttpServer, HttpServerResponse } from 'effect/http';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { eventually } from '../../../../tests/helpers/eventually.js';
@@ -26,12 +26,11 @@ function route(path: '*' | `/${string}`, ms: number) {
 }
 
 const testRoutes = Layer.mergeAll(
-  startRequestRouteLayer,
   route('/api/agents/:id/has-session', 100),
   route('/api/settings/codex-auth', 6_000),
   HttpRouter.add('GET', '/api/never/:id', Effect.never),
   route('*', 10),
-);
+).pipe(Layer.provide(startRequestRouteLayer));
 
 /** A bound server with the record and the hold in the order of HttpServerLive; the app attaches on `serve`. */
 async function bindServer() {

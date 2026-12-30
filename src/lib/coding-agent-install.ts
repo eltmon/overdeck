@@ -1,0 +1,81 @@
+/**
+ * Installs a coding agent the user picked, from the npm registry into `~/.local` (PAN-8103). That
+ * needs no admin rights and no `curl`, npm checks the integrity of what it downloads, and Overdeck
+ * already searches `~/.local/bin`. Two npm runs in one folder can break each other, so they queue.
+ */
+import { access, constants } from 'node:fs/promises';
+import { homedir } from 'node:os';
+import { delimiter, dirname, join } from 'node:path';
+
+import { ensureManagedTool, managedToolUsable } from './managed-tools/install.js';
+import { runPiped } from './piped-run.js';
+
+/** Catalog id (and command) → npm package. */
+export const CODING_AGENT_PACKAGES = {
+  claude: '@anthropic-ai/claude-code',
+  codex: '@openai/codex',
+  pi: '@earendil-works/pi-coding-agent',
+  opencode: 'opencode-ai',
+} as const;
+export type InstallableCodingAgent = keyof typeof CODING_AGENT_PACKAGES;
+
+const TIMEOUT_MS = 15 * 60_000;
+
+export interface CodingAgentInstallDeps {
+  home?: string;
+  ensureNode?: () => ReturnType<typeof ensureManagedTool>;
+  run?: typeof runPiped;
+}
+
+/** What npm says went wrong. Its last line only names a log file. */
+function npmFailure(lines: readonly string[], exitCode: number): Error {
+  const errors = lines.flatMap((line) => /^npm (?:error|ERR!) (.+)/.exec(line)?.[1] ?? []);
+  const code = errors.map((line) => /^code (\S+)/.exec(line)?.[1]).find(Boolean);
+  const reasons = errors.filter((line) => !/^(?:code|errno|syscall) |^A complete log/.test(line)).slice(0, 3);
+  const message = reasons.join(' ') || lines.at(-1) || `npm install exited ${exitCode}`;
+  // `isConnectionFailure` reads the code, so a lost network makes the job wait.
+  return Object.assign(new Error(message), code ? { code } : {});
+}
+
+async function install(agent: InstallableCodingAgent, onLine: (line: string) => void, deps: CodingAgentInstallDeps): Promise<void> {
+  const node = await (deps.ensureNode ?? (() => ensureManagedTool('node')))();
+  if (!managedToolUsable(node)) throw node.status === 'failed' ? node.error : new Error(node.message);
+  const nodeDir = dirname(node.path);
+  const prefix = join(deps.home ?? homedir(), '.local');
+  const lines: string[] = [];
+  const exitCode = await (deps.run ?? runPiped)(
+    join(nodeDir, 'npm'),
+    ['install', '-g', '--prefix', prefix, '--no-fund', '--no-audit', `${CODING_AGENT_PACKAGES[agent]}@latest`],
+    {
+      onLine: (line) => {
+        lines.push(line);
+        onLine(line);
+      },
+      timeoutMs: TIMEOUT_MS,
+      timeoutLine: 'The install took longer than 15 minutes, so Overdeck stopped it.',
+      env: { ...process.env, PATH: [nodeDir, process.env.PATH].filter(Boolean).join(delimiter) },
+    },
+  );
+  if (exitCode !== 0) throw npmFailure(lines, exitCode);
+  const binary = join(prefix, 'bin', agent);
+  await access(binary, constants.X_OK).catch(() => {
+    throw new Error(`npm finished, but ${binary} is not there.`);
+  });
+}
+
+let queue: Promise<unknown> = Promise.resolve();
+let queued = 0;
+
+export function installCodingAgent(
+  agent: InstallableCodingAgent,
+  onLine: (line: string) => void,
+  deps: CodingAgentInstallDeps = {},
+): Promise<void> {
+  if (queued > 0) onLine('Waiting for another install to finish');
+  queued += 1;
+  const job = queue.then(() => install(agent, onLine, deps)).finally(() => {
+    queued -= 1;
+  });
+  queue = job.catch(() => undefined);
+  return job;
+}

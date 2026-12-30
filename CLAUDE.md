@@ -14,7 +14,7 @@
 
 ## Critical Operational Facts
 
-- **Terminal backend:** Herdr is the default. Launches require its binary and session socket and never fall back to tmux. On macOS and Linux, the dashboard installs a missing Herdr at startup for the default home with Herdr selected (except root, peer dashboards, CI and Vitest). Home's **Set up** uses the `pan sync` update policy. Only a confirmed stop of the default home's server permits an update from Home. `pan install` and `pan sync` manage the binary, `~/.config/herdr/config.toml` (`resume_agents_on_restore = false`), the `<session>-herdr.service` unit and pilot integrations. `pan doctor` fails if selected Herdr is unavailable. Select tmux with `terminal.backend: tmux`. Legacy tmux agents live on `tmux -L overdeck`.
+- **Terminal backend:** Herdr is the default. Launches require its binary and session socket and never fall back to tmux. On macOS and Linux, the dashboard gets missing Node.js, Git and tmux, and a missing Herdr when it is selected, at startup for the default home (except root, peer dashboards, CI and Vitest); versions and hashes are pinned in `src/lib/managed-tools/pins.ts` ([docs/MANAGED-TOOLS.md](docs/MANAGED-TOOLS.md)). No setup text may ask the user for a command. Home's **Set up** uses the `pan sync` update policy. Only a confirmed stop of the default home's server permits an update from Home. `pan install` and `pan sync` manage the binary, `~/.config/herdr/config.toml` (`resume_agents_on_restore = false`), the `<session>-herdr.service` unit and pilot integrations. `pan doctor` fails if selected Herdr is unavailable. Select tmux with `terminal.backend: tmux`. Legacy tmux agents live on `tmux -L overdeck`.
 - **Dashboard runs Node 22 dist only — never Bun, never tsx** (`@lydell/node-pty` + circular ESM). `pan up`/`pan reload` handle it; after server changes run `npm run build` first.
 - **Releases:** always `pan release stable --version X.Y.Z`, then push main + tag. Never manual tags, `npm version`, or `--no-verify`; hooks enforce it.
 - **Deep-wipe** (`POST /api/issues/:id/deep-wipe`) destroys workspace, branches, and tracker state irreversibly. Never call it — or any destructive HTTP request — speculatively.
@@ -62,6 +62,8 @@
 | Roles, sub-roles, agent taxonomy, review architecture | [docs/ROLES.md](docs/ROLES.md), [docs/REVIEW-AGENT-ARCHITECTURE.md](docs/REVIEW-AGENT-ARCHITECTURE.md) |
 | Dashboard server architecture, WS endpoints, terminal protocol | [docs/DASHBOARD-ARCHITECTURE.md](docs/DASHBOARD-ARCHITECTURE.md) |
 | Terminal backends (Herdr default, tmux supported) | [docs/TERMINAL-BACKENDS.md](docs/TERMINAL-BACKENDS.md) |
+| Windows: what is proved on a real runner, and what is missing | [docs/WINDOWS.md](docs/WINDOWS.md) |
+| Managed tools (Node.js, Git, tmux, gh, …): folder, pins, publishing our Git for Linux | [docs/MANAGED-TOOLS.md](docs/MANAGED-TOOLS.md) |
 | The foreman protocol for parallel-wave issues | [docs/FOREMAN.md](docs/FOREMAN.md) |
 | Verification gate, verdict feedback routing, review convergence, resource governor | [docs/PIPELINE-GATES.md](docs/PIPELINE-GATES.md) |
 | Workspaces & projects domain, quick actions, memory homes | [docs/WORKSPACES-AND-PROJECTS.md](docs/WORKSPACES-AND-PROJECTS.md) |
@@ -93,7 +95,7 @@
 
 ## Small But Sharp
 
-- **RTK:** when `agents.rtk.enabled`, Bash output may be compressed; re-run with `OVERDECK_RTK_ENABLED=0` for raw output.
+- **Hooks:** one Node program, `overdeck-hook.cjs`, answers every Claude Code hook event (PAN-8130); `sync-sources/hooks/events/` has one file for each. Never add a shell hook. [docs/BUILD.md](docs/BUILD.md#one-program-for-all-claude-code-hooks)
 - **Issue creation from PRDs:** reference the PRD at the top of the issue body (`**PRD:** [link]`); summarize, don't duplicate — canonical PRD is `.pan/drafts/<issue>.md` in the project repo.
 - **Task enforcement:** work agents need a readable xBRIEF (start returns 422 otherwise); completion is gated on the checklist via `pan task`.
 - **OKF skill is vendored:** `sync-sources/skills/okf/` is a pinned copy of an `eltmon/okf` release tag (`.okf-skill-version`). Edit the skill in `eltmon/okf`, then re-vendor with `scripts/vendor-okf-skill.sh <tag>`; `okf-vendor-pin.yml` fails CI on in-place edits.

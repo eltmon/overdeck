@@ -10,13 +10,15 @@ vi.mock('../../../lib/wsTransport', () => ({
 }));
 
 const AT = '2026-12-15T10:00:00.000Z';
-const RUNNING: SetupInstallJob = { state: 'running', trigger: 'button', startedAt: AT, detail: null };
+const RUNNING: SetupInstallJob = { state: 'running', trigger: 'button', startedAt: AT, detail: null, missing: null };
+const BOOT: SetupInstallJob = { ...RUNNING, trigger: 'boot' };
 const SUCCEEDED: SetupInstallJob = { state: 'succeeded', trigger: 'button', startedAt: AT, finishedAt: AT };
 const FAILED: SetupInstallJob = { ...SUCCEEDED, state: 'failed', message: 'no network' };
 
 function targets(jobs: Partial<Record<keyof SetupInstallTargets, SetupInstallJob>> = {}): SetupInstallTargets {
   const status = (job: SetupInstallJob = { state: 'idle' }) => ({ block: null, job });
-  return { herdr: status(jobs.herdr), tmux: status(jobs.tmux), gh: status(jobs.gh), socat: status(jobs.socat) };
+  const names = ['tools', 'herdr', 'tmux', 'gh', 'socat', 'claude', 'codex', 'pi', 'opencode'] as const;
+  return Object.fromEntries(names.map((name) => [name, status(jobs[name])])) as unknown as SetupInstallTargets;
 }
 
 /** What each API answers; a test changes it between polls. */
@@ -81,6 +83,28 @@ describe('useSetupInstalls (PAN-6557)', () => {
     expect(statusReads()).toBe(1);
     expect(hook.current.ranThisVisit).toBe(false);
     expect(reportReads()).toBe(1);
+  });
+
+  it('polls until the dashboard has decided what it installs by itself (PAN-8103)', async () => {
+    installs = { starting: true, targets: targets() };
+    mount();
+    await advance(2000);
+    expect(statusReads()).toBe(2);
+    installs = { starting: false, targets: targets() };
+    await advance(60_000);
+    expect(statusReads()).toBe(3);
+  });
+
+  it('follows a waiting job, and counts a check of the start that found everything as nothing', async () => {
+    installs = { targets: targets({ tools: BOOT }) };
+    const hook = mount();
+    await advance(2000);
+    expect(statusReads()).toBe(2);
+    expect(hook.current.ranThisVisit).toBe(false);
+    installs = { targets: targets({ tools: { state: 'waiting', trigger: 'boot', startedAt: AT, reason: 'offline', retryAt: AT, missing: { names: ['tmux'], bytes: 1 } } }) };
+    await advance(4001);
+    expect(statusReads()).toBe(4);
+    expect(hook.current.ranThisVisit).toBe(true);
   });
 
   it.each([
@@ -159,7 +183,7 @@ describe('useSetupInstalls (PAN-6557)', () => {
   it('keeps a message for a refused and for a failed request, and clears it on the next try', async () => {
     const hook = mount();
     await advance(0);
-    post = async () => answer({ error: 'not_installable', block: 'needs-homebrew' }, 409);
+    post = async () => answer({ error: 'not_installable', block: 'unsupported-platform' }, 409);
     act(() => hook.current.install('tmux'));
     await advance(0);
     expect(hook.current.requestErrors.tmux).toBe('Overdeck could not start it (HTTP 409).');

@@ -59,7 +59,7 @@ const { shouldSkipDispatchAsMerged } = await import('../merge-verification.js');
 const { conflictDeferral } = await import('../review-conflict-check.js');
 const { __resetConflictGateProbeCacheForTests } = await import('../conflict-gate.js');
 const { resetPrFactsCache } = await import('../pr-facts.js');
-const { bumpIssuePrTabCacheGeneration } = await import('src/dashboard/server/services/pr-tab-cache.js');
+const { bumpIssuePrTabCacheGeneration } = await import('../../../dashboard/server/services/pr-tab-cache.js');
 const { buildReviewContext, repositoryOfCheckout } = await import('../review-context.js');
 const { appendPipelineEntry } = await import('../pipeline-journal.js');
 

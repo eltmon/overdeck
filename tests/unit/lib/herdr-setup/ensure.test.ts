@@ -351,3 +351,33 @@ describe('ensureHerdr — review of #3995 (PAN-3956)', () => {
     expect(plain.spies.ensureServer).toHaveBeenCalledWith(expect.not.objectContaining({ configPathEnv: expect.anything() }));
   });
 });
+
+describe('ensureHerdr on Windows (PAN-531)', () => {
+  const BASH = 'C:\\Program Files\\Git\\bin\\bash.exe';
+  const windows = (h: Harness, gitBash: string | null): Harness => ({
+    ...h, deps: { ...h.deps, platform: 'win32', findGitBash: async () => gitBash, env: { HERDR_CONFIG_PATH: 'C:\\Users\\op\\mine.toml' } },
+  });
+
+  it("starts the server with Overdeck's own config file, never the user's", async () => {
+    const h = windows(harness({ serverRunning: false }), BASH);
+    await run('up', h);
+    expect(h.spies.ensureServer).toHaveBeenCalledWith(
+      expect.objectContaining({ configPathEnv: expect.stringMatching(/\\herdr\\config\.toml$/) }),
+    );
+    expect(h.spies.ensureServer).not.toHaveBeenCalledWith(expect.objectContaining({ configPathEnv: expect.stringContaining('mine.toml') }));
+  });
+
+  it('starts no server without Git Bash, and says why', async () => {
+    const h = windows(harness({ serverRunning: false }), null);
+    const report = await run('up', h);
+    expect(h.spies.ensureServer).not.toHaveBeenCalled();
+    expect(report.server).toEqual({
+      running: false, reason: 'Git for Windows is not installed: Overdeck starts agents in its Git Bash',
+    });
+  });
+
+  it('leaves a running server as it is when Git Bash has gone', async () => {
+    const h = windows(harness({ serverRunning: true }), null);
+    expect((await run('up', h)).server.running).toBe(true);
+  });
+});

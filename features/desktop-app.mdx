@@ -19,6 +19,12 @@ Download the installer for your system from [GitHub Releases](https://github.com
 
 There is no build for Intel Macs, Linux on ARM or Windows on ARM. On an Intel Mac or Linux on ARM, install `@overdeck/core` and use the dashboard in a browser with `pan up`. On Windows on ARM, agents can't start either: open the dashboard of another computer that runs Overdeck, as described in [Remote access](/configuration/remote-access).
 
+### What you need first
+
+Nothing, on macOS and on a normal Linux (one with glibc, such as Ubuntu, Debian or Fedora). At the first start the app looks for Node.js, Git, tmux and Herdr, and downloads the ones your computer does not have, about 150 MB if it has none of them. It uses no sudo and no Homebrew, and opens no terminal. A line at the top of the page shows the progress. After that, install a coding agent and sign in with the buttons on Home.
+
+On Windows, install [Git](https://git-scm.com/downloads/win) yourself; the app does not install tools there.
+
 ### Linux
 
 Make the AppImage executable and move it to `~/Applications/` so `pan up` can find it later:
@@ -73,7 +79,7 @@ If you already installed the app, `pan up` finds and launches it instead of star
 - **macOS**: `/Applications/Overdeck.app` or `~/Applications/Overdeck.app`
 - **Windows**: `%LOCALAPPDATA%\Programs\Overdeck\Overdeck.exe`
 
-On Linux, `pan up` also treats `~/.local/bin/overdeck`, `~/.local/share/applications/overdeck` and `/usr/local/bin/overdeck` as the app, and checks them before `~/Applications/`. The install script puts the `overdeck` command in `~/.local/bin`, so `pan up` reports `Desktop app launched` and opens the dashboard in your browser instead ([#5557](https://github.com/eltmon/overdeck/issues/5557)).
+On Linux, `pan up` also accepts the AppImage, or a symlink to it, at `~/.local/bin/overdeck`, `~/.local/share/applications/overdeck` or `/usr/local/bin/overdeck`. It ignores the `overdeck` command at those paths.
 
 ### What runs where
 

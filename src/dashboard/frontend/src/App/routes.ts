@@ -82,18 +82,6 @@ export function getTabFromPath(): Tab {
 }
 
 /**
- * What a page load of /issues/:id opens (PAN-8027): the full page. A click inside the dashboard opens the drawer and
- * never comes here. Simple mode keeps the simple issue page until PAN-8033, except for what that page does not have:
- * the session of one agent (`?agent=`, PAN-6014), the repositories and their gather panel (PAN-8029), and the folder
- * (PAN-8030).
- */
-export function issueRouteSurface(mode: 'simple' | 'advanced', search = window.location.search): 'simple-page' | 'full-page' {
-  const params = new URLSearchParams(search);
-  const onlyOnFullPage = params.has('agent') || ['repositories', 'gather', 'folder'].includes(params.get('tab') ?? '');
-  return mode === 'simple' && !onlyOnFullPage ? 'simple-page' : 'full-page';
-}
-
-/**
  * Where a phone goes for /issues/:id, or null (PAN-8027). A phone is a coarse pointer and a short screen side under
  * 600 px, so a tablet and a narrow window on a desktop are none.
  */

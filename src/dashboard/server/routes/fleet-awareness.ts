@@ -23,7 +23,7 @@
  *   label, self, agents, conversations, error? }] }`, for `pan machines who`.
  */
 import { Effect, Layer, Option } from 'effect';
-import { HttpRouter, HttpServerRequest } from 'effect/unstable/http';
+import { HttpRouter, HttpServerRequest } from 'effect/http';
 
 import { linkFetch } from '../../../lib/anywhere/link-client.js';
 import { listLinks, type MachineLink } from '../../../lib/anywhere/link-store.js';
