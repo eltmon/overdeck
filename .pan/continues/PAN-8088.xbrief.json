@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-8088",
   "created": "2026-12-30T13:33:50.332Z",
-  "updated": "2026-12-30T13:38:27.302Z",
+  "updated": "2026-12-30T13:38:27.736Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -44,7 +44,7 @@
     "needs-you-links": {
       "status": "in_progress",
       "claimedBy": "agent-pan-8088",
-      "claimedAt": "2026-12-30T13:38:21.018Z"
+      "claimedAt": "2026-12-30T13:38:27.735Z"
     },
     "tracker-issue-link.ac1": {
       "status": "completed",
