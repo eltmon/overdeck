@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-8058",
   "created": "2026-12-30T01:12:56.572Z",
-  "updated": "2026-12-30T01:15:35.957Z",
+  "updated": "2026-12-30T01:15:36.930Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -34,6 +34,11 @@
     "install-without-lockfile.ac5": {
       "status": "completed",
       "doneAt": "2026-12-30T01:15:35.957Z"
+    },
+    "plain-install-gate": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-8058",
+      "claimedAt": "2026-12-30T01:15:36.929Z"
     }
   }
 }
