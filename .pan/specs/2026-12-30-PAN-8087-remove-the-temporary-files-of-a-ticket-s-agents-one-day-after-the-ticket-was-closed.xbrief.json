@@ -4,17 +4,17 @@
     "created": "2026-12-30T13:33:52Z",
     "author": "overdeck/0.0.0",
     "description": "Plan for PAN-8087: Remove the temporary files of a ticket's agents one day after the ticket was closed",
-    "updated": "2026-12-30T13:34:04.504Z"
+    "updated": "2026-12-30T13:34:27.150Z"
   },
   "plan": {
     "id": "pan-8087",
     "title": "Remove the temporary files of a ticket's agents one day after the ticket was closed",
-    "status": "proposed",
+    "status": "running",
     "uid": "9ae55b20-37fb-474e-a211-22cdc557741c",
     "author": "agent:claude-opus-5-6",
-    "sequence": 2,
+    "sequence": 5,
     "created": "2026-12-30T13:33:52Z",
-    "updated": "2026-12-30T13:34:04.504Z",
+    "updated": "2026-12-30T13:34:27.150Z",
     "references": [
       {
         "uri": "https://github.com/eltmon/overdeck/issues/8087",
@@ -417,5 +417,5 @@
       }
     ]
   },
-  "status": "proposed"
+  "status": "active"
 }
