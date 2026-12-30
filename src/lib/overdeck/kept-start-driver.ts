@@ -11,7 +11,7 @@
  * when the session is stopped and its transcript has no user row. A launch that fails although
  * nothing is missing is tried three times.
  */
-import type { ConversationStartWait } from '@overdeck/contracts';
+import type { ConversationStartWait, HarnessTranscriptKind } from '@overdeck/contracts';
 
 import { getHarnessBehavior } from '../runtimes/behavior.js';
 import { recordFirstMessageDelivery } from './conversation-first-message-delivery.js';
@@ -86,6 +86,17 @@ const RETRY_DELAYS_MS = [5_000, 30_000];
 const SIGN_IN_ANSWER_MS = 2_000;
 const LANDING_WAIT_MS = 10_000;
 const LANDING_POLL_MS = 500;
+
+/** Transcript kinds whose agent is launched with the session id of the conversation. Claude Code refuses the id of a session that exists. */
+const LAUNCHES_WITH_SESSION_ID: Record<HarnessTranscriptKind, boolean> = {
+  'claude-jsonl': true,
+  'ohmypi-jsonl': false,
+  'codex-rollout-jsonl': false,
+  'acp-jsonl': false,
+  'kimi-wire-jsonl': false,
+  'muse-jsonl': false,
+  'prime-agent-jsonl': false,
+};
 
 interface Watched {
   /** The attempt this driver holds, also after an error left it unsettled. */
@@ -266,8 +277,7 @@ export function createKeptStartDriver(deps: KeptStartDriverDeps): KeptStartDrive
 
       if (deps.launchedBefore(conv)) {
         await deps.stopRuntime(conv);
-        // Claude Code refuses the id of a session that exists.
-        const namesItsSession = getHarnessBehavior(conv.harness).transcriptKind === 'claude-jsonl';
+        const namesItsSession = LAUNCHES_WITH_SESSION_ID[getHarnessBehavior(conv.harness).transcriptKind];
         if (namesItsSession && ownsStartAttempt(name, token)) setConversationClaudeSessionId(name, deps.newSessionId());
         conv = getConversationByName(name) ?? conv;
       }

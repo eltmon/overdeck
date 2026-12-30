@@ -11,7 +11,7 @@
  */
 import { existsSync } from 'node:fs';
 
-import { isSyntheticUserRow, sentSkillForms, type ChatMessage } from '@overdeck/contracts';
+import { isSyntheticUserRow, sentSkillForms, type ChatMessage, type HarnessTranscriptKind } from '@overdeck/contracts';
 
 import { readRowsBefore } from '../../dashboard/server/services/conversation/codex-transcript-ranges.js';
 import { getHarnessBehavior } from '../runtimes/behavior.js';
@@ -20,6 +20,17 @@ import { getCachedMessages, isClaudeSessionFile, resolveSessionFile } from './co
 import type { LegacyConversation } from './conversations.js';
 
 export type KeptStartEvidence = 'delivered' | 'absent' | 'unknown';
+
+/** Transcript kinds that the Claude Code parser reads. */
+const READ_AS_CLAUDE: Record<HarnessTranscriptKind, boolean> = {
+  'claude-jsonl': true,
+  'ohmypi-jsonl': false,
+  'codex-rollout-jsonl': false,
+  'acp-jsonl': false,
+  'kimi-wire-jsonl': false,
+  'muse-jsonl': false,
+  'prime-agent-jsonl': false,
+};
 
 const collapse = (text: string): string => text.replace(/\s+/g, ' ').trim();
 
@@ -62,7 +73,7 @@ export async function readKeptStartEvidence(conv: LegacyConversation, sent: read
     const file = await resolveSessionFile(conv);
     if (!file || !existsSync(file)) return 'absent';
     // Another agent's file that only the Claude Code parser would take shows no rows, which proves nothing.
-    if (getHarnessBehavior(conv.harness).transcriptKind !== 'claude-jsonl' && isClaudeSessionFile(file)) return 'unknown';
+    if (!READ_AS_CLAUDE[getHarnessBehavior(conv.harness).transcriptKind] && isClaudeSessionFile(file)) return 'unknown';
     return evidenceInMessages(await allMessages(file), sent);
   } catch (error) {
     console.warn(`[kept-start] ${conv.name}: transcript not read: ${error instanceof Error ? error.message : String(error)}`);
