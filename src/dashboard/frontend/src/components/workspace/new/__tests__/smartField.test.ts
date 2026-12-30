@@ -31,6 +31,14 @@ describe('classifySmartInput', () => {
     });
   });
 
+  it('takes a ticket only from the tickets repository of a split project (PAN-8020)', () => {
+    const split = [{ linearTeam: 'ABC', githubRepo: 'o/code', issuesRepo: 'o/tickets', tracker: 'github' }];
+    const of = (path: string) => classifySmartInput(`https://github.com/${path}`, ['ABC'], split);
+    expect(of('o/tickets/issues/12')).toMatchObject({ kind: 'url', id: 'ABC-12' });
+    for (const path of ['o/code/issues/12', 'O/Code/pull/44']) expect(of(path)).toEqual({ kind: 'url', url: `https://github.com/${path}` });
+    expect(of('o/other/issues/7')).toMatchObject({ kind: 'url', id: '#7' });
+  });
+
   it('any other URL is a url without an id', () => {
     expect(classifySmartInput('https://example.com/x', [])).toEqual({ kind: 'url', url: 'https://example.com/x' });
   });

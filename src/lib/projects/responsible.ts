@@ -18,6 +18,7 @@ import { extractPrefix } from '../issue-id.js';
 import { getCanonicalOverdeckHome } from '../paths.js';
 import { getProjectSync, projectsForPrefix, resolveProjectFromIssueSync, type ProjectConfig } from '../projects.js';
 import { userAccess } from '../user-access.js';
+import { issuesRepoStop, ticketsRepositoryOf } from './issues-repo.js';
 import { canonicalPath, displayPath, expandHome } from './path-containment.js';
 import { findProjectKeyByPath } from './project-key.js';
 
@@ -89,10 +90,13 @@ const ranksBefore = (a: Home, b: Home): boolean => (a.since === b.since ? a.path
 /** What makes two registrations the same project. An equal ticket prefix does not: two Linear workspaces can share a team key. */
 function identities(project: ProjectConfig): string[] {
   const root = canonicalPath(project.path);
+  // PAN-8020: two homes that have only the tickets repository in common would both act on its tickets.
+  const tickets = ticketsRepositoryOf(project);
   return [
     `path:${root}`,
     ...(project.workspace?.repos ?? []).flatMap(({ path }) => (path ? [`path:${canonicalPath(resolve(root, expandHome(path)))}`] : [])),
     ...(project.github_repo ? [`github:${project.github_repo.toLowerCase()}`] : []),
+    ...(tickets ? [`github:${tickets.owner}/${tickets.repo}`.toLowerCase()] : []),
     ...(project.gitlab_repo ? [`gitlab:${project.gitlab_repo.toLowerCase()}`] : []),
   ];
 }
@@ -126,7 +130,7 @@ const onlyLooks = (self: string, what: string, why: string): Responsibility => (
   ours: false, reason: `This dashboard (${displayPath(self)}) only looks at ${what}: ${why}`,
 });
 
-/** Runs `judge` only in an other home with another home in use; the user's home reads nothing. */
+/** Runs `judge` only in an other home with another home in use; the user's home reads no other registry. */
 function judged(what: () => string, judge: (self: string) => Responsibility): Responsibility {
   const { home, isUsersHome } = userAccess();
   if (isUsersHome || homes(home).others.length === 0) return OURS;
@@ -159,6 +163,9 @@ export function projectResponsibility(key: string): Responsibility {
 
 export function issueResponsibility(issueId: string): Responsibility {
   const what = issueId.toUpperCase();
+  // PAN-8020: in the user's home too. Nobody acts on a ticket whose number may mean another issue.
+  const stop = issuesRepoStop(issueId);
+  if (stop) return { ours: false, reason: stop };
   return judged(() => what, (self) => {
     const project = resolveProjectFromIssueSync(issueId);
     if (project) return projectResponsibility(project.projectKey);

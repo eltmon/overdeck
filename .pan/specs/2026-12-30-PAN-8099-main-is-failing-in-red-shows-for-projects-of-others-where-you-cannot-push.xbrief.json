@@ -1,0 +1,517 @@
+{
+  "xBRIEFInfo": {
+    "version": "0.8",
+    "created": "2026-12-30T16:40:58Z",
+    "author": "overdeck/0.0.0",
+    "description": "Plan for PAN-8099: \"main is failing\" in red shows for projects of others, where you cannot push",
+    "updated": "2026-12-30T16:46:19.774Z"
+  },
+  "plan": {
+    "id": "pan-8099",
+    "title": "\"main is failing\" in red shows for projects of others, where you cannot push",
+    "status": "proposed",
+    "uid": "68102d42-ad63-4eed-a7d4-14492c7bde5e",
+    "author": "agent:claude-opus-5-6",
+    "sequence": 2,
+    "created": "2026-12-30T16:40:58Z",
+    "updated": "2026-12-30T16:46:19.774Z",
+    "references": [
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/8099",
+        "label": "PAN-8099",
+        "type": "issue"
+      }
+    ],
+    "tags": [
+      "dashboard",
+      "projects",
+      "github-state"
+    ],
+    "narratives": {
+      "Problem": "A failing main and the merges of a repository where the user cannot push show in red and first, as if they were a task, and Overdeck reads and may even write there as if it were its own.",
+      "Proposal": "Learn the push permission from the pulse, let projects of others say only their pull requests to review in lists unless starred, name the owner in neutral words on their page, and read their CI only while open or starred.",
+      "NonGoals": "- No new request for the permission, and no setting or feature flag.\n- The pulse keeps asking for the head of the default branch and keeps its pace; only the reads of CI runs stop.\n- No change to which pull requests count as waiting for a review.\n- No change to the holds of merges while main is red, to redMainRole or to sleeping projects.\n- The permission is used for no decision about merging, pushing or reviewing.\n- No permission of the GitHub App in this rule, and no change to pan doctor.\n- No change to Diagnostics or to the one quiet Activity entry that a watched project gets for a red main.\n- No change to the phone app and no reordering of projects."
+    },
+    "autoDecisions": [
+      {
+        "summary": "The permission comes from viewerPermission in the pulse, not from a daily REST read.",
+        "rationale": "PRD D-1: the issue allows what Overdeck already asks; this is the same fact without another request."
+      },
+      {
+        "summary": "A project is of others only when the user can push to none of its repositories.",
+        "rationale": "PRD D-3: the issue speaks of one repository; a fork or one own repository means that the person works there."
+      },
+      {
+        "summary": "A GitHub App that can push does not make a project own.",
+        "rationale": "PRD D-5: the issue asks whether the user can push, and the merge holds stay."
+      },
+      {
+        "summary": "The CI word in the header line, the switcher facts line and the page Projects follow the same rule.",
+        "rationale": "PRD D-8: they show the same red main beside the places that the issue names."
+      },
+      {
+        "summary": "\"Reads less\" stops the CI-run reads; the pulse still asks for the head of main.",
+        "rationale": "PRD D-9: the pulse is one shared question, and the reviews that must stay come from it."
+      },
+      {
+        "summary": "The red-main patrol only shows a project of others, also with a star.",
+        "rationale": "PRD D-10: it would re-run jobs and open issues in the repository of somebody else."
+      },
+      {
+        "summary": "Old \"Needs you\" entries about such a red main are cleared once.",
+        "rationale": "PRD D-11: only the acting patrol clears them, so they would stand for ever."
+      }
+    ],
+    "metadata": {
+      "sizeJustification": "32 files for about 600 changed lines: 11 are test files and 6 are docs or the changelog. The rule must hold in every place that shows a red main at the same time, and the reads can stop only together with the quiet lists, or a list would show an old red main.",
+      "integrationChecks": [
+        {
+          "interface": "isProjectOfOthers",
+          "owner": "quiet-news",
+          "check": "With a restored local state in which the only repository of a project has canPush false, the news of the project carries ofOthers true; with one own repository beside it the field is absent"
+        }
+      ],
+      "expectedBehaviors": [
+        {
+          "id": "quiet-in-lists",
+          "expected": "The switcher and Home show no \"main is failing\" and no merges for a project where the user cannot push.",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "A project where the user cannot push shows no red \"main is failing\" and no merges in the switcher and on Home."
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "quiet-news",
+            "criterion": "quiet-news.ac1"
+          }
+        },
+        {
+          "id": "neutral-on-its-page",
+          "expected": "Its project page says both in the neutral colour, with whose repository it is.",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "Its project page still says both, in the neutral colour, with whose repository it is."
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "quiet-news",
+            "criterion": "quiet-news.ac2"
+          }
+        },
+        {
+          "id": "reviews-stay",
+          "expected": "Pull requests to review still show in the lists.",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "\"2 pull requests to review\" stays, because there somebody asked for something."
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "quiet-news",
+            "criterion": "quiet-news.ac1"
+          }
+        },
+        {
+          "id": "unknown-is-own",
+          "expected": "A project whose push permission is not known shows its news as today.",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "Unknown counts as own."
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "quiet-news",
+            "criterion": "quiet-news.ac4"
+          }
+        },
+        {
+          "id": "no-extra-question",
+          "expected": "The permission costs no regular request of its own.",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "Whether the user can push comes from what Overdeck already knows or from one read that is kept for a day"
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "know-push-permission",
+            "criterion": "know-push-permission.ac5"
+          }
+        },
+        {
+          "id": "star-speaks-up",
+          "expected": "A starred project of others shows its news as today, in the lists and in red.",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "A starred project of others shows its news as today: the star says that the person wants to know."
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "quiet-news",
+            "criterion": "quiet-news.ac3"
+          }
+        },
+        {
+          "id": "reads-less",
+          "expected": "Overdeck reads the CI runs of its main only while its page is open or it has a star.",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "the branch state only when its project page is open or it is starred."
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "read-less",
+            "criterion": "read-less.ac1"
+          }
+        },
+        {
+          "id": "docs-say-it",
+          "expected": "The documentation of the news says all this.",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "`configuration/projects.mdx`, \"What changed since you were there\", says it."
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "quiet-news",
+            "criterion": "quiet-news.ac6"
+          }
+        }
+      ],
+      "canonicalFilename": "2026-12-30-PAN-8099-main-is-failing-in-red-shows-for-projects-of-others-where-you-cannot-push.xbrief.json",
+      "promotionIntent": "automatic"
+    },
+    "items": [
+      {
+        "id": "know-push-permission",
+        "title": "Know for each project whether the user can push",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-30T16:40:58Z",
+        "metadata": {
+          "issueLabel": "pan-8099",
+          "files_scope_confidence": "high",
+          "inspectionDepth": "fast",
+          "difficulty": "medium",
+          "kind": "backend",
+          "requiresInspection": true,
+          "foundationFor": [
+            "quiet-news",
+            "read-less"
+          ],
+          "files_scope": [
+            "src/lib/github-state/pulse.ts",
+            "src/lib/github-state/repo-state-parts.ts",
+            "src/lib/github-state/local-state.ts",
+            "src/lib/github-state/__tests__/pulse.test.ts",
+            "src/dashboard/server/services/project-repositories.ts",
+            "src/dashboard/server/services/__tests__/project-repositories.test.ts",
+            "docs/GITHUB-STATE.md"
+          ],
+          "verify_commands": [
+            "npx vitest run src/lib/github-state/__tests__/pulse.test.ts src/dashboard/server/services/__tests__/project-repositories.test.ts",
+            "npm run typecheck",
+            "npm run lint:docs"
+          ],
+          "expected_outputs": [
+            "pulse.test.ts and project-repositories.test.ts pass",
+            "typecheck and lint:docs complete without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-4",
+            "NFR-1"
+          ],
+          "owns": [
+            "decide whether a project is of others"
+          ],
+          "interfaces": [
+            {
+              "name": "isProjectOfOthers",
+              "expects": "isProjectOfOthers(projectKey) in project-repositories.ts returns synchronously; true only when GitHub said for every repository of the project that the gh user cannot push"
+            }
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-1 of .pan/drafts/PAN-8099.md: ask viewerPermission in the pulse, keep it with the default branch, and export isProjectOfOthers."
+        },
+        "items": [
+          {
+            "id": "know-push-permission.ac1",
+            "title": "Given a pulse answer with ADMIN, MAINTAIN or WRITE, when it is read, then the answer has canPush true; TRIAGE and READ give false; null, a missing or an unknown value leaves the field out.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "know-push-permission.ac2",
+            "title": "Given a repository with canPush false, when the pulse is settled into the local state, then defaultBranch(repository) returns canPush false, and a change of only the permission reports no change of the repository.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "know-push-permission.ac3",
+            "title": "Given the local state restored from disk after a restart, when isProjectOfOthers is called for a project whose only repository has canPush false, then it returns true before GitHub answered.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "know-push-permission.ac4",
+            "title": "Given a project with one own and one foreign repository, one unknown repository, no repository or an unregistered key, when isProjectOfOthers is called, then it returns false.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "know-push-permission.ac5",
+            "title": "Given the pulse query for several repositories, when it is built, then it asks viewerPermission inside the shared repository fragment and the pulse still sends one request.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "quiet-news",
+        "title": "Say less, and in the neutral colour, about projects of others",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-30T16:40:58Z",
+        "metadata": {
+          "issueLabel": "pan-8099",
+          "files_scope_confidence": "high",
+          "inspectionDepth": "fast",
+          "difficulty": "medium",
+          "kind": "frontend",
+          "requiresInspection": false,
+          "files_scope": [
+            "packages/contracts/src/project-news.ts",
+            "src/dashboard/server/services/project-news.ts",
+            "src/dashboard/server/services/__tests__/project-news.test.ts",
+            "src/dashboard/frontend/src/lib/projectNews.ts",
+            "src/dashboard/frontend/src/lib/__tests__/projectNews.test.tsx",
+            "src/dashboard/frontend/src/lib/projectPersonal.ts",
+            "src/dashboard/frontend/src/components/Stage/HomePane/ProjectNewsLine.tsx",
+            "src/dashboard/frontend/src/components/Stage/HomePane/ProjectNewsLine.test.tsx",
+            "src/dashboard/frontend/src/components/Stage/HomePane/HomeMetaLine.tsx",
+            "src/dashboard/frontend/src/components/Stage/HomePane/HomeMetaLine.test.tsx",
+            "src/dashboard/frontend/src/components/frame/ProjectFactsLine.tsx",
+            "src/dashboard/frontend/src/components/frame/__tests__/ProjectFactsLine.test.tsx",
+            "src/dashboard/frontend/src/components/projects/useProjectStates.ts",
+            "src/dashboard/frontend/src/pages/ProjectsPage.test.tsx",
+            "configuration/projects.mdx",
+            "docs/DASHBOARD-ARCHITECTURE.md",
+            "features/mission-control.mdx",
+            "changelog.d/pan-8099.md"
+          ],
+          "verify_commands": [
+            "npx vitest run src/dashboard/server/services/__tests__/project-news.test.ts",
+            "npx vitest run src/dashboard/frontend/src/lib/__tests__/projectNews.test.tsx src/dashboard/frontend/src/components/Stage/HomePane/ProjectNewsLine.test.tsx src/dashboard/frontend/src/components/Stage/HomePane/HomeMetaLine.test.tsx src/dashboard/frontend/src/components/frame/__tests__/ProjectFactsLine.test.tsx src/dashboard/frontend/src/pages/ProjectsPage.test.tsx",
+            "npm run lint:docs"
+          ],
+          "expected_outputs": [
+            "the six named test files pass",
+            "lint:docs completes without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "FR-2",
+            "FR-3",
+            "FR-4"
+          ],
+          "excludes": [
+            "decide whether a project is of others"
+          ],
+          "interfaces": [
+            {
+              "name": "isProjectOfOthers",
+              "expects": "isProjectOfOthers(projectKey) in project-repositories.ts returns synchronously; true only when GitHub said for every repository of the project that the gh user cannot push"
+            }
+          ],
+          "acJustification": "The sixth criterion is the documentation that the issue names under \"Done when\"; the other five each prove one place or one case."
+        },
+        "narrative": {
+          "Action": "Follow WI-2 of .pan/drafts/PAN-8099.md: send ofOthers with the news and apply one rule in the lists, on the project page and on the page Projects."
+        },
+        "items": [
+          {
+            "id": "quiet-news.ac1",
+            "title": "Given a project of others without a star, with a failing main, 101 merges and 2 pull requests to review, when the switcher or a Home lists it, then it renders only \"2 pull requests to review\"; without a review it renders nothing about it.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "quiet-news.ac2",
+            "title": "Given the same project, when its project page opens, then the news line renders \"Repository of <owner>\" with a link first, then the merges and \"main is failing\" without the red class, and the CI word in the header has no red tone.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "quiet-news.ac3",
+            "title": "Given a star on that project, when the news line, the lists and the page Projects render, then they show the texts, order and red colour of an own project, and the header shows \"CI failing\" in red; removing the star makes the lists quiet at once.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "quiet-news.ac4",
+            "title": "Given a project whose push permission is not known, or an answer of an older server without ofOthers, when any of these places render, then they show what an own project shows.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "quiet-news.ac5",
+            "title": "Given a project of others without a star and a failed CI, when the switcher facts line and the page Projects render, then the red CI chip is absent and the filters for a failing main branch and new merges leave the project out.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "quiet-news.ac6",
+            "title": "Given configuration/projects.mdx, when a reader opens \"What changed since you were there\", then it states that a project where they cannot push shows only pull requests to review in the lists, that its page names the owner in the neutral colour, that a star shows everything, and that an unknown permission counts as their own.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "read-less",
+        "title": "Read less from GitHub for projects of others, and change nothing there",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-30T16:40:58Z",
+        "metadata": {
+          "issueLabel": "pan-8099",
+          "files_scope_confidence": "high",
+          "inspectionDepth": "fast",
+          "difficulty": "medium",
+          "kind": "backend",
+          "requiresInspection": false,
+          "files_scope": [
+            "src/lib/overdeck/project-personal.ts",
+            "tests/unit/lib/overdeck/project-personal.test.ts",
+            "src/dashboard/server/services/project-ci-refill-startup.ts",
+            "src/dashboard/server/services/__tests__/project-ci-refill-startup.test.ts",
+            "src/dashboard/server/services/red-main.ts",
+            "src/dashboard/server/services/__tests__/red-main.test.ts",
+            "docs/MERGE-WORKFLOW.md",
+            "docs/GITHUB-STATE.md"
+          ],
+          "verify_commands": [
+            "npx vitest run tests/unit/lib/overdeck/project-personal.test.ts src/dashboard/server/services/__tests__/project-ci-refill-startup.test.ts src/dashboard/server/services/__tests__/red-main.test.ts",
+            "npm run lint:docs"
+          ],
+          "expected_outputs": [
+            "the three named test files pass",
+            "lint:docs completes without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-5",
+            "FR-6"
+          ],
+          "excludes": [
+            "decide whether a project is of others"
+          ],
+          "interfaces": [
+            {
+              "name": "isProjectOfOthers",
+              "expects": "isProjectOfOthers(projectKey) in project-repositories.ts returns synchronously; true only when GitHub said for every repository of the project that the gh user cannot push"
+            }
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-3 of .pan/drafts/PAN-8099.md: leave them out of the CI refill unless open or starred, and let the red-main patrol only show them."
+        },
+        "items": [
+          {
+            "id": "read-less.ac1",
+            "title": "Given a project of others without a star and on no page, when a refill pass or the start runs, then no request about the CI runs of its main is sent, also when its last known CI is red.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "read-less.ac2",
+            "title": "Given such a project, when a page opens it or a person stars it, then its CI is read at once, and each later pass includes it while it is open or starred; when the stars cannot be read, the pass includes it.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "read-less.ac3",
+            "title": "Given automatic merging is on and main of a project of others is red, when the patrol ticks, then it sends no read, no re-run and no issue to GitHub and creates no \"Needs you\" entry, with and without a star.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "read-less.ac4",
+            "title": "Given a \"Needs you\" entry about that red main from before the update, when the patrol first looks at the project, then it clears the entry once.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "read-less.ac5",
+            "title": "Given a project of others with a red main, when a merge asks redMainHold, then it returns the same hold as before this change.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      }
+    ],
+    "edges": [
+      {
+        "from": "know-push-permission",
+        "to": "quiet-news",
+        "type": "blocks"
+      },
+      {
+        "from": "know-push-permission",
+        "to": "read-less",
+        "type": "blocks"
+      }
+    ]
+  },
+  "status": "proposed"
+}

@@ -48,6 +48,7 @@ import {
   ensureHerdrConfig,
   herdrConfigDisablesResume,
   herdrConfigPath,
+  HerdrConfigEditError,
   type EnsureHerdrConfigResult,
 } from './config.js';
 import {
@@ -121,8 +122,10 @@ export interface EnsureHerdrRunReport {
     readonly restartNeeded?: boolean;
     /** `herdr status` did not answer: running or not is unknown. */
     readonly stateUnknown?: boolean;
-    /** The next step for the operator when the server is not running. */
+    /** The next step for the operator when the server is not running. Names `pan` commands, for the CLI and the log. */
     readonly hint?: string;
+    /** Set with `hint`: why it is not running and what to do, without a command, for a page (PAN-8103). */
+    readonly pageMessage?: string;
   };
   readonly integrations: {
     readonly installed: string[];
@@ -201,7 +204,7 @@ export async function ensureHerdr(options: EnsureHerdrOptions): Promise<EnsureHe
       };
     }
     try {
-      binaryPath = (await (deps.installBinary ?? (() => installHerdrBinary(exec, home)))()).binary;
+      binaryPath = (await (deps.installBinary ?? (() => installHerdrBinary(home)))()).binary;
       action = 'installed';
     } catch (error) {
       return {
@@ -271,6 +274,7 @@ export async function ensureHerdr(options: EnsureHerdrOptions): Promise<EnsureHe
   // Unreadable status: a live socket file means a reload is worth trying.
   const reloadTarget = status === null ? probe.socketExists : serverRunningBefore;
   let config: EnsureHerdrRunReport['config'];
+  let configProblem = '';
   try {
     const result = await (deps.ensureConfig ?? ((input) => ensureHerdrConfig({ ...input, exec, path: configPath })))({
       binary,
@@ -281,6 +285,7 @@ export async function ensureHerdr(options: EnsureHerdrOptions): Promise<EnsureHe
     if (result.reloadWarning) warnings.push(result.reloadWarning);
   } catch (error) {
     config = { changed: false, path: configPath, error: errorMessage(error) };
+    configProblem = (error instanceof HerdrConfigEditError ? error.problem : errorMessage(error)).replace(/\.$/, '');
     warnings.push(`Herdr config not updated: ${errorMessage(error)}`);
   }
 
@@ -309,6 +314,8 @@ export async function ensureHerdr(options: EnsureHerdrOptions): Promise<EnsureHe
   }
   const configHint = `Fix ${config.path} as the warning above says (it must set [session] resume_agents_on_restore = `
     + 'false), then re-run `pan up`; or set terminal.backend to tmux.';
+  const pageReason = `because ${config.path} must set resume_agents_on_restore = false under [session]. `
+    + `${configProblem}. Then press Try again.`;
   if (unsafeToStart && stateUnknown) {
     server = {
       running: false,
@@ -316,6 +323,7 @@ export async function ensureHerdr(options: EnsureHerdrOptions): Promise<EnsureHe
       reason: `\`herdr --session ${session} status\` did not answer, so whether the server runs is unknown; none was `
         + `started because ${config.path} does not set [session] resume_agents_on_restore = false (${config.error})`,
       hint: `Check with \`pan doctor\`. ${configHint}`,
+      pageMessage: `Herdr did not answer, so Overdeck does not know whether it runs. Overdeck did not start it, ${pageReason}`,
     };
   } else if (unsafeToStart) {
     server = {
@@ -323,6 +331,7 @@ export async function ensureHerdr(options: EnsureHerdrOptions): Promise<EnsureHe
       reason: `not started — ${config.path} does not set [session] resume_agents_on_restore = false, and a server `
         + `started now would relaunch paused and stopped agents (${config.error})`,
       hint: `Agent launches will fail until then. ${configHint}`,
+      pageMessage: `Overdeck did not start Herdr, ${pageReason}`,
     };
   } else {
     try {

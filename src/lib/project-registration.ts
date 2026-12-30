@@ -25,7 +25,7 @@ export class DuplicateProjectError extends Error {
 
 export type RegisterProjectExtras = Pick<
   ProjectConfig,
-  'issue_prefix' | 'github_repo' | 'gitlab_repo' | 'tracker' | 'workspace' | 'pan_records' | 'jira' | 'push_policy'
+  'issue_prefix' | 'github_repo' | 'issues_repo' | 'gitlab_repo' | 'tracker' | 'workspace' | 'pan_records' | 'jira' | 'push_policy'
 >;
 
 export interface RegisterProjectOptions {

@@ -9,6 +9,7 @@ import { runGh } from '../github-quota/run-gh.js';
 import { fetchPullRequestByNumber, type IssuePrEndpointResponse, type IssuePullRequestData } from '../overdeck/pull-requests.js';
 import { requiresMergeSet } from '../merge-set.js';
 import { resolveProjectReposForIssue, type ResolvedProjectRepo } from '../project-repos.js';
+import { codeRepositoryFor } from './code-repository.js';
 import { PullRequestReadError, readPullRequestWithRetry } from './dod-pr-read.js';
 import type { LifecycleContext } from './types.js';
 import { mergeCommitOidOf, mergedIntoTargetRefusal, resolveTargetComparison } from './verify-merged.js';
@@ -110,12 +111,13 @@ export async function readClosingPullRequest(
   deps: ClosingPullRequestDeps = defaultClosingPullRequestDeps,
 ): Promise<ClosingPullRequest> {
   const { github } = ctx;
-  if (!github) return { pr: null };
+  const code = codeRepositoryFor(ctx);
+  if (!github || !code) return { pr: null };
   const repos = (deps.resolveRepos(ctx.issueId) ?? []).filter(repo => repo.required);
   // One PR does not prove that a polyrepo or spanning issue landed in every member.
   if (repos.length > 1 || (deps.spansProjects ?? ((id: string) => requiresMergeSet(id, null)))(ctx.issueId)) return { pr: null };
   const root = { dir: repos[0]?.repoPath ?? ctx.projectPath, targetBranch: repos[0]?.targetBranch ?? 'main' };
-  const repoArg = `${github.owner}/${github.repo}`;
+  const repoArg = `${code.owner}/${code.repo}`;
   let refusals: string[] = [];
 
   const find = async (): Promise<IssuePullRequestData | null> => {

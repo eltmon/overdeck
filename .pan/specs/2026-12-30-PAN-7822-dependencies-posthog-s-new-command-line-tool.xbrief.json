@@ -1,0 +1,290 @@
+{
+  "xBRIEFInfo": {
+    "version": "0.8",
+    "created": "2026-12-30T16:40:37Z",
+    "author": "overdeck/0.0.0",
+    "description": "Plan for PAN-7822: Dependencies: PostHog's new command line tool",
+    "updated": "2026-12-30T16:41:19.509Z"
+  },
+  "plan": {
+    "id": "pan-7822",
+    "title": "Dependencies: PostHog's new command line tool",
+    "status": "running",
+    "uid": "ffcc7730-803c-48bf-886b-be4cb2364df9",
+    "author": "agent:claude-opus-5-6",
+    "sequence": 5,
+    "created": "2026-12-30T16:40:37Z",
+    "updated": "2026-12-30T16:41:19.509Z",
+    "references": [
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/7822",
+        "label": "PAN-7822",
+        "type": "issue"
+      }
+    ],
+    "tags": [
+      "dependencies",
+      "release",
+      "posthog"
+    ],
+    "narratives": {
+      "Problem": "The release uploads the source maps of the dashboard with `@posthog/cli`, which PostHog has retired.",
+      "Proposal": "Replace it with `hog` 1.3.4, with the same two steps and the same release mode as before.",
+      "NonGoals": "- No release, no `inject` without `--dry-run` and no real upload is run for this issue\n- No other package moves, and no `bun.lock` line is edited by hand\n- No secret is created, and no sign-in without a key (`hog ci setup`)\n- No new property in what the page sends to PostHog, and no change of `sanitizePostHogEvent`\n- The `.gz` copies that `vite build` writes before `inject` runs are not rewritten, although browsers get them without chunk IDs; that is so today\n- No fallback to the `POSTHOG_CLI_*` names\n- No source maps of the server, the desktop app or the phone app are uploaded\n- Dated records such as docs/DEPENDENCY-MAJORS-2026-12-28.md stay as they are\n- No changelog entry: nothing that a user has or sees changes"
+    },
+    "autoDecisions": [
+      {
+        "summary": "hog 1.3.4 as an exact development dependency",
+        "rationale": "PRD D-1, D-6"
+      },
+      {
+        "summary": "--release-mode symbol-set instead of the default of hog",
+        "rationale": "PRD D-2"
+      },
+      {
+        "summary": "inject and upload stay two commands, upload gets --kind js",
+        "rationale": "PRD D-3"
+      },
+      {
+        "summary": "The two repository secrets get the names of hog",
+        "rationale": "PRD D-4"
+      },
+      {
+        "summary": "The tool is replaced although the upload has no key today and would not make stack traces readable",
+        "rationale": "The issue decides the replacement. In release 0.102.2 the key was empty and the step skipped the upload. With a key it would still have no effect: browsers get .gz copies written before inject, and our filter replaces the stack frames. Repairing or removing the upload is another issue."
+      },
+      {
+        "summary": "The usage reports of hog are switched off in the release workflow",
+        "rationale": "PRD D-5"
+      }
+    ],
+    "metadata": {
+      "sizeJustification": "About 100 lines in nine files. They count as seven subsystems only because one tool is named in the package list, the lock file, the release command, its workflow step, their two tests and three docs. None of these can ship alone: without the others the upload would call a tool that is not installed, or read a key that is not passed.",
+      "expectedBehaviors": [
+        {
+          "id": "off-retired-tool",
+          "expected": "The release uploads the source maps with hog, and @posthog/cli is gone",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "We get off PostHog's retired command line tool before it stops working for our source map upload."
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "hog-source-maps",
+            "criterion": "hog-source-maps.ac2"
+          }
+        },
+        {
+          "id": "behavior-stays",
+          "expected": "Release name, version, the warning without a key, the removal of the maps and what the page sends to PostHog stay as they are",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "Few call sites and the behavior stays."
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "hog-source-maps",
+            "criterion": "hog-source-maps.ac2"
+          }
+        },
+        {
+          "id": "no-live-run",
+          "expected": "Nothing reaches PostHog from our tests",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "Do not run a release or an upload while you test."
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "hog-source-maps",
+            "criterion": "hog-source-maps.ac5"
+          }
+        },
+        {
+          "id": "old-enough",
+          "expected": "The new package is at least 7 days old and comes from PostHog",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "Only versions that are at least 7 days old, from the same publisher as before"
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "hog-source-maps",
+            "criterion": "hog-source-maps.ac1"
+          }
+        },
+        {
+          "id": "lock-minimal",
+          "expected": "No other package moves to another version",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "The lock file changes only where it must."
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "hog-source-maps",
+            "criterion": "hog-source-maps.ac1"
+          }
+        },
+        {
+          "id": "desktop-green",
+          "expected": "The desktop app still builds on macOS, Windows and Linux before the merge",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "the desktop build must pass on macOS, Windows and Linux before the merge"
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "hog-source-maps",
+            "criterion": "hog-source-maps.ac5"
+          }
+        },
+        {
+          "id": "named-in-pr",
+          "expected": "The pull request says what changes for us",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "What changes for us stands in the pull request, one line for each package."
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "hog-source-maps",
+            "criterion": "hog-source-maps.ac5"
+          }
+        },
+        {
+          "id": "stay-without-npm",
+          "expected": "Without an npm package of hog we stay on @posthog/cli 0.8.4",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "If `hog` has no npm package, stay on `@posthog/cli` 0.8.4"
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "excluded",
+            "reason": "The condition is not met: npm has hog 1.3.4 from PostHog since 2026-12-18."
+          }
+        },
+        {
+          "id": "pictures",
+          "expected": "Browser parts are looked at in light, dark and phone width",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "Browser parts are looked at in pictures (light, dark, phone), not only tested."
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "excluded",
+            "reason": "No browser part changes: hog is a command line tool that only the release job runs."
+          }
+        }
+      ],
+      "canonicalFilename": "2026-12-30-PAN-7822-dependencies-posthog-s-new-command-line-tool.xbrief.json",
+      "promotionIntent": "automatic"
+    },
+    "items": [
+      {
+        "id": "hog-source-maps",
+        "title": "Upload the source maps of a release with hog",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-30T16:40:37Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "infra",
+          "issueLabel": "pan-7822",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "package.json",
+            "bun.lock",
+            "src/cli/commands/release.ts",
+            ".github/workflows/release.yml",
+            "tests/unit/cli/release-sourcemaps.test.ts",
+            "tests/unit/scripts/release-workflow.test.ts",
+            "reference/posthog-agents.mdx",
+            "docs/TELEMETRY.md",
+            "docs/DEPENDENCIES.md"
+          ],
+          "files_scope_confidence": "high",
+          "readiness": "ready",
+          "verify_commands": [
+            "bun install --force --frozen-lockfile",
+            "npx --no-install hog --version",
+            "npx vitest run tests/unit/cli/release-sourcemaps.test.ts tests/unit/scripts/release-workflow.test.ts tests/unit/telemetry-docs.test.ts",
+            "npm run lint:docs"
+          ],
+          "expected_outputs": [
+            "bun install exits 0 and leaves bun.lock unchanged",
+            "hog prints the pinned version",
+            "all three test files are green",
+            "lint:docs exits 0"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-1 of .pan/drafts/PAN-7822.md: replace @posthog/cli with hog in the release command, its workflow step, tests and docs."
+        },
+        "items": [
+          {
+            "id": "hog-source-maps.ac1",
+            "title": "Given package.json and bun.lock, when they are compared with origin/main by name@version, then @posthog/cli is gone, hog stands in devDependencies with an exact 1.x version that was at least 7 days old when the work started, its eight @posthog/hog-* packages are the only other new ones, and no other package differs",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "hog-source-maps.ac2",
+            "title": "Given HOG_PERSONAL_API_KEY is set, when uploadReleaseSourcemaps runs, then it runs `npx --no-install hog error-tracking inject <directory>` and after it `upload <directory> --kind js --delete-after`, both with the release name overdeck-dashboard, the given version and `--release-mode symbol-set`; when a command fails it rejects with that error, and in both cases no .map file is left",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "hog-source-maps.ac3",
+            "title": "Given no HOG_PERSONAL_API_KEY, when the command runs, then it warns with that name, runs no hog command and removes the maps; and a test of release.yml fails when the env of the upload step is anything but HOG_PERSONAL_API_KEY and HOG_PROJECT_ID from the secrets of the same names, HOG_HOST, HOG_NO_TELEMETRY and OVERDECK_TELEMETRY",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "hog-source-maps.ac4",
+            "title": "Given reference/posthog-agents.mdx, docs/TELEMETRY.md and docs/DEPENDENCIES.md, when a reader looks for the source map upload, then they show the two hog commands, the HOG_* names, the scope error_tracking:write, that nothing is uploaded without the two repository secrets, why the release mode is symbol-set, and one row for the replacement; POSTHOG_CLI_ and posthog-cli appear in none of them except as the old name in that row",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "hog-source-maps.ac5",
+            "title": "Given the pull request, when a reviewer reads it before the merge, then the linux, mac and win jobs of desktop-build.yml are green on its last commit that changes bun.lock, and its text shows the line for the package, the publisher, the eight native packages, the 240 MB, the output of both dry runs, and that no release and no real upload was run",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      }
+    ],
+    "edges": []
+  },
+  "status": "active"
+}

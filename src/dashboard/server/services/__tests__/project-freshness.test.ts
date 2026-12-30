@@ -27,6 +27,8 @@ interface World {
   status?: Partial<GitHubReaderStatus> | null;
   config?: Partial<ProjectConfig>;
   repositories?: string[];
+  /** Those with the code; absent: all. */
+  code?: string[];
   linear?: boolean;
   readerOff?: boolean;
   sleeping?: ReturnType<ProjectFreshnessDeps['sleeping']>;
@@ -36,7 +38,7 @@ interface World {
   deferred?: string[];
 }
 
-async function project({ pulse = {}, own = {}, issues = {}, status = {}, config = { github_repo: 'O/A' }, repositories = ['O/A'], linear = false, readerOff = false, sleeping = new Map(), lacksRepository = true, everyMs = {}, deferred = [] }: World) {
+async function project({ pulse = {}, own = {}, issues = {}, status = {}, config = { github_repo: 'O/A' }, repositories = ['O/A'], code, linear = false, readerOff = false, sleeping = new Map(), lacksRepository = true, everyMs = {}, deferred = [] }: World) {
   const known = (name: string) => pulse[name.toLowerCase()];
   const local = {
     openPullRequests: (name: string) => (known(name) && own[name.toLowerCase()] === undefined ? { value: [], confirmedAt: known(name)!.at, restored: known(name)!.restored ?? false } : null),
@@ -49,7 +51,7 @@ async function project({ pulse = {}, own = {}, issues = {}, status = {}, config 
     },
   };
   const deps: Partial<ProjectFreshnessDeps> = {
-    decide: async () => ({ projects: new Map([['a', repositories]]), repositories: new Map(repositories.map((name) => [name.toLowerCase(), { facts: {} as never, plan: { ...plan, dueAtMs: 0 } }])) }),
+    decide: async () => ({ projects: new Map([['a', repositories]]), ...(code ? { code: new Map([['a', code]]) } : {}), repositories: new Map(repositories.map((name) => [name.toLowerCase(), { facts: {} as never, plan: { ...plan, dueAtMs: 0 } }])) }),
     listProjects: async () => [{ key: 'a', config: { name: 'A', path: '/a', ...config } as ProjectConfig }],
     localState: () => (readerOff ? null : local) as never,
     readerStatus: () => (readerOff || status === null ? null : { lastPulseAt: NOW - MINUTE, nextPulseAt: null, failure: null, repositories: {}, ...status }),
@@ -74,6 +76,20 @@ describe('how old the facts of a project are (PAN-7680)', () => {
         pullRequests: { at: NOW - MINUTE, failure: null },
         main: { at: NOW - MINUTE, failure: null, branch: 'main', changedAt: NOW - 35 * MINUTE },
       },
+    });
+  });
+
+  it('takes the issues from the tickets repository and the rest from the code repository (PAN-8020)', async () => {
+    const { repositories, facts } = await project({
+      config: { github_repo: 'O/A', issues_repo: 'o/b' }, repositories: ['O/A', 'o/b'], code: ['O/A'],
+      pulse: { 'o/a': { at: NOW - MINUTE, changedAt: NOW - 3 * HOUR }, 'o/b': { at: NOW - 9 * MINUTE, branch: 'dev', changedAt: NOW - HOUR } },
+      issues: { 'o/a': { at: NOW - 20 * MINUTE, failure: OK }, 'o/b': { at: NOW - 2 * MINUTE, failure: OK } },
+    });
+    expect(repositories).toEqual(['O/A', 'o/b']);
+    expect(facts).toEqual({
+      issues: { at: NOW - 2 * MINUTE, failure: null },
+      pullRequests: { at: NOW - MINUTE, failure: null },
+      main: { at: NOW - MINUTE, failure: null, branch: 'main', changedAt: NOW - 3 * HOUR },
     });
   });
 

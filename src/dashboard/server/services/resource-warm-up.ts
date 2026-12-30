@@ -19,6 +19,7 @@
 import type { GitHubLocalState } from '../../../lib/github-state/local-state.js';
 import { openOrOwn } from '../../../lib/github-state/own-part.js';
 import type { ProjectConfig } from '../../../lib/projects.js';
+import { repositoryNamesOf } from '../../../lib/projects/issues-repo.js';
 import { withoutResting } from '../../../lib/projects/resting.js';
 import { liveProjectsFirst } from './resource-first-list.js';
 import { bestFirst, type DetailsRank } from './room-for-rest.js';
@@ -69,8 +70,9 @@ export function startResourceWarmUp(deps: ResourceWarmUpDeps): { done: Promise<v
 
   const gather = (projects: ProjectConfig[]): Promise<void> => {
     for (const project of projects) {
-      const repository = project.github_repo?.toLowerCase();
-      if (repository && !isConfirmed(repository)) unconfirmed.set(repository, [...unconfirmed.get(repository) ?? [], project]);
+      for (const repository of repositoryNamesOf(project).map((name) => name.toLowerCase())) {
+        if (!isConfirmed(repository)) unconfirmed.set(repository, [...unconfirmed.get(repository) ?? [], project]);
+      }
     }
     deps.enqueue(projects, 'boot-warm');
     return deps.whenIdle();
