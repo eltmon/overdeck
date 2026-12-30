@@ -49,6 +49,9 @@ export function ticketsRepositoryOf(project: ProjectConfig): GitHubRepository | 
   return ticketTrackerOutsideGitHub(project) === null ? codeRepositoryOf(project) : null;
 }
 
+/** `owner/repo` of the tickets. Null as in `ticketsRepositoryOf`: a caller then reads nothing. */
+export const ticketsNameOf = (project: ProjectConfig): string | null => slugOf(ticketsRepositoryOf(project)) ?? null;
+
 /** `owner/repo` of the code and of the tickets, each once: what is read from GitHub for this project. */
 export function repositoryNamesOf(project: ProjectConfig): string[] {
   const names = [slugOf(codeRepositoryOf(project)), hasOwnTicketsRepository(project) ? slugOf(ticketsRepositoryOf(project)) : undefined];
