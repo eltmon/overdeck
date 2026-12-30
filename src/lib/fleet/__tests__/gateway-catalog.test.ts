@@ -28,6 +28,7 @@ import { handleSecretRequestCreate, handleSecretRequestWait } from '../../../das
 import { createAgentRequests } from '../../../dashboard/server/services/agent-requests.js';
 import { type GatewayConfig, NO_GATEWAYS, normalizeGateways, parseGateway, RESERVED_GATEWAY_NAMES } from '../../config-yaml/gateways.js';
 import { clearConfigCache, loadConfigSync, stripProjectSecurity } from '../../config-yaml/load.js';
+import { applyFallback, getModelProvider, isOpenRouterModel } from '../../model-fallback.js';
 import { apiLaunchModelId } from '../../model-context-windows.js';
 import { normalizeModelOverride } from '../../model-validation.js';
 import { getProviderForModel, PROVIDERS } from '../../providers.js';
@@ -292,5 +293,14 @@ describe('a gateway model id', () => {
   it('reserves the name of every built-in provider', () => {
     expect(Object.keys(PROVIDERS).filter((name) => !RESERVED_GATEWAY_NAMES.has(name))).toEqual([]);
     expect(parseGateway('custom', { baseUrl: 'https://gateway.example.com/v1' }).ok).toBe(false);
+  });
+});
+
+describe('a gateway model where only built-in providers are served', () => {
+  it('is no OpenRouter or Anthropic model, and is refused instead of replaced', () => {
+    const model = 'custom:acme/openai/gpt-5.5';
+    expect(getModelProvider(model)).toBe('custom');
+    expect(isOpenRouterModel(model)).toBe(false);
+    expect(() => applyFallback(model as never, new Set(['anthropic', 'openrouter']), 'claude-haiku-5-5')).toThrow('runs on a custom gateway, which background work cannot use');
   });
 });

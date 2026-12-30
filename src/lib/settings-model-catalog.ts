@@ -209,7 +209,8 @@ async function antigravityRows(result: AvailableModelsApi): Promise<{ google: Av
 async function availableGatewayModels(): Promise<AvailableModel[]> {
   try {
     const { config } = await loadConfigNoMigration();
-    return await gatewayPickerRows(config.customGateways ?? NO_GATEWAYS);
+    const rows = await gatewayPickerRows(config.customGateways ?? NO_GATEWAYS);
+    return rows.map((row) => ({ ...row, id: row.id as ModelId }));
   } catch (error) {
     console.warn('[settings] custom gateway models failed:', error instanceof Error ? error.message : String(error));
     return [];

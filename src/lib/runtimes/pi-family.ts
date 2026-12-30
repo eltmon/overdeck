@@ -67,7 +67,7 @@ const PROFILES: Record<PiFamilyHarness, PiFamilyProfile> = {
     launchArgs: ['--no-approve'],
     userAgentDir: () => process.env.PI_CODING_AGENT_DIR?.trim() || join(homedir(), '.pi', 'agent'),
     registryFiles: ['models.json'],
-    keyReference: (variable) => '$' + variable,
+    keyReference: (variable) => ['$', variable].join(''),
     extensionCandidates: () => piExtensionCandidates(),
     resolveExtensionPath: () => resolvePiExtensionPath(),
     checksOmpCodexAuth: false,
