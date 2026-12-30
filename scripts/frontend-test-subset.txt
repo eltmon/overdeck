@@ -124,7 +124,6 @@ src/components/GodView/__tests__/AgentCard.render-count.test.tsx
 src/components/IssueActionMenu/__tests__/EpicOrderBookDialog.test.tsx
 src/components/KanbanBoard/cards/__tests__/KanbanCards.lazy-actions.test.tsx
 src/components/KanbanBoard/columns/__tests__/ColumnContent.test.tsx
-src/components/KanbanBoard/views/__tests__/VirtualizedIssueList.test.tsx
 src/components/Pipeline/PipelineView.test.tsx
 src/components/PlanDialog.test.tsx
 src/components/PrdViewer.test.tsx

@@ -17,6 +17,8 @@ const push = (status: 'push' | 'pull-request' | 'nothing-to-push'): Partial<Deri
 const outside = { prNumber: 8, fix: 'Ask for a review.' };
 const restarted: Partial<DerivedIssueState> = { times: { spans: [{ step: 'restart', from: NOW - 90_000, to: NOW - 60_000 }, { step: 'closing', from: NOW - 60_000 }] } };
 
+const row = (over: Partial<Issue>) => ({ identifier: 'PAN-1', status: 'In Progress', labels: [], ...over }) as Issue;
+
 const ROWS: Array<[string, Partial<DerivedIssueState>]> = [
   ['Closed', { state: 'closed' }],
   ['Merged, waits for a restart', merged({ status: 'not-live' })],
@@ -86,7 +88,6 @@ describe('issueStateWords (PAN-7616)', () => {
   });
 
   it('believes the tracker that it is closed, and its membership that it is merged', () => {
-    const row = (over: Partial<Issue>) => ({ identifier: 'PAN-1', status: 'In Progress', labels: [], ...over }) as Issue;
     const derived = { issueId: 'PAN-1', state: 'working' } as const;
     expect(issueStateWords({ derived, issue: row({ stateType: 'completed' }), standing: null, now: NOW }).text).toBe('Closed');
     const limbo = row({ pipelineMembership: { available: true, inPipeline: true, bucket: 'post_merge_limbo', labelDrift: null } });
@@ -100,6 +101,40 @@ describe('issueStateWords (PAN-7616)', () => {
     expect(words(review({}, { prOutsidePipeline: outside })).title).toBe('Ask for a review.');
     expect(words({ state: 'ready', mergeRefusal: { text: 'Sign the commits.', url: 'u' } }).title).toBe('Sign the commits.');
     expect(words(merged({ status: 'held', reason: 'r', details: 'Full.', needsYou: true }))).toMatchObject({ title: 'Full. Overdeck looks again by itself.', needsYou: true });
+  });
+
+  describe('of an issue that the tracker calls in progress or in review (PAN-8035)', () => {
+    const says = (source: Issue['source'], status: string, state?: DerivedIssueState['state'], over: Partial<Issue> = {}) => issueStateWords({
+      derived: state && { issueId: 'PAN-1', state }, issue: row({ source, status, ...over }), standing: null, now: NOW,
+    });
+
+    it.each([
+      ['linear', 'In Progress', 'In progress in Linear'], ['linear', 'In Review', 'In review in Linear'],
+      ['github', 'In Progress', 'In progress in GitHub'], ['github', 'In Review', 'In review in GitHub'],
+      ['jira', 'QA', 'In review in Jira'], ['rally', 'Started', 'In progress in Rally'], ['gitlab', 'In Progress', 'In progress in GitLab'],
+      [undefined, 'In Progress', 'In progress in the tracker'],
+    ] as const)('%s, %s: %s, with and without a plan, also without a state', (source, status, word) => {
+      const words = { text: word, headline: word, sentence: 'No Overdeck agent works on it. Ask who does before you start one.' };
+      for (const state of ['backlog', undefined] as const) {
+        for (const hasPlan of [false, true]) expect(says(source, status, state, { hasPlan })).toEqual(words);
+      }
+    });
+
+    it('only adds it to the sentence of a planned issue', () => {
+      expect(says('linear', 'In Progress', 'planned')).toMatchObject({ text: 'Planned, not started', headline: 'Planned, not started', sentence: 'The plan is ready. No agent works on it. Linear says it is in progress.' });
+      expect(says('github', 'In Review', 'planned').sentence).toBe('The plan is ready. No agent works on it. GitHub says it is in review.');
+      expect(says(undefined, 'In Review', 'planned').sentence).toBe('The plan is ready. No agent works on it. The tracker says it is in review.');
+      expect(says('linear', 'Todo', 'planned').sentence).toBe('The plan is ready. No agent works on it.');
+    });
+
+    it('changes nothing in Todo, in another state, or while an agent of Overdeck is there', () => {
+      for (const over of [{ plan: 'planning' }, { agentLive: true }] as const) {
+        expect(issueStateWords({ derived: { issueId: 'PAN-1', state: 'backlog', ...over }, issue: row({ source: 'linear' }), standing: null, now: NOW }).text).toBe('Not started');
+      }
+      expect(says('linear', 'Todo', 'backlog').text).toBe('Not started');
+      expect(says('linear', 'In Progress', 'parked')).toMatchObject({ text: 'Parked', sentence: 'Nothing starts it until you unpark it.' });
+      expect(says('linear', 'In Progress', 'working').text).toBe('Building');
+    });
   });
 
   /** One issue per state, with the word that the state has without anything else. */

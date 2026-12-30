@@ -126,7 +126,7 @@ export function FlywheelPage({ onOpenSettings, onNavigateIssue, onOpenProject }:
           : null;
         const target = card
           ?? document.querySelector('[data-testid="flywheel-needs-you"]')
-          ?? document.querySelector('[data-attention="needs-you"]');
+          ?? document.querySelector('[data-testid="flywheel-work-link"]');
         target?.scrollIntoView({ block: 'center' });
         if (card) {
           // Mark the card the user came for until they move on (cleared after a few seconds).

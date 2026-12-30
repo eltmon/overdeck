@@ -4,5 +4,4 @@ export {
   DraggableCardWrapper,
   FeatureCard,
   IssueCard,
-  ListIssueRow,
 } from './KanbanCards';
