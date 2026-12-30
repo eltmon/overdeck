@@ -48,6 +48,7 @@ pan release check
 This verifies:
 - you are on `main`
 - the working tree is clean
+- `bun install --force --frozen-lockfile` passes, so the build uses the versions of `bun.lock` (PAN-8143)
 - `npm run build` passes
 - a clean install of the packed package has no unlisted "deprecated" line and no unlisted critical or high finding ([the list](#the-clean-install-is-refused))
 - CI on `main` is green for these files (PAN-7810)
@@ -325,6 +326,9 @@ Finish or revert the local changes first. Releases must start from a clean tree 
 ### The build fails during preflight
 
 Fix the underlying issue before releasing. Do not cut a tag around broken verification.
+
+A red `Dependencies` line means that the install failed, so nothing was built. Either `package.json` and `bun.lock` do
+not fit, or the registry did not answer.
 
 ### "Tests on CI" is red
 

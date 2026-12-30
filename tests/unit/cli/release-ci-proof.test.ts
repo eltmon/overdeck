@@ -2,10 +2,11 @@
 import { Command } from 'commander';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
-const state = vi.hoisted(() => ({ commands: [] as string[], ci: [] as Array<{ ok: boolean; isRunning: boolean; detail: string }>, desktop: { ok: true, isRunning: false, detail: 'built' } }));
+const state = vi.hoisted(() => ({ commands: [] as string[], ci: [] as Array<{ ok: boolean; isRunning: boolean; detail: string }>, desktop: { ok: true, isRunning: false, detail: 'built' }, failing: '' }));
 vi.mock('child_process', async (original) => {
   const start = (command: string): string => {
     state.commands.push(command);
+    if (command === state.failing) throw new Error(`${command} failed`);
     if (command.includes('--show-toplevel')) return process.cwd();
     if (command.includes('--abbrev-ref HEAD')) return 'main';
     // No tag has the name of the new version.
@@ -44,6 +45,7 @@ async function release(...args: string[]): Promise<string> {
 beforeEach(() => {
   state.commands = [];
   state.ci = [GREEN];
+  state.failing = '';
   printed = [];
   vi.spyOn(console, 'log').mockImplementation((line = '') => { printed.push(String(line)); });
 });
@@ -78,5 +80,34 @@ describe('pan release and the tests', () => {
 
   it.each(['stable', 'canary'])('%s does not know --skip-tests any more', async (channel) => {
     expect(await release(channel, '--skip-tests')).toContain("unknown option '--skip-tests'");
+  });
+});
+
+/** PAN-8143: the build judges the packages of bun.lock, and not what an older install left behind. */
+describe('pan release and the installed packages', () => {
+  const INSTALL = 'bun install --force --frozen-lockfile';
+
+  it.each([
+    [['check'], 'done'],
+    [['stable', '--version', '999.0.0'], 'preflight passed'],
+    [['canary', '--version', '999.0.0-canary.1'], 'preflight passed'],
+  ])('%j installs from bun.lock before it builds', async (args, end) => {
+    expect(await release(...args)).toBe(end);
+    expect(state.commands).toContain(INSTALL);
+    expect(state.commands.indexOf(INSTALL)).toBeLessThan(state.commands.indexOf('npm run build'));
+    expect(printed.join('\n')).toContain('Dependencies: installed again from bun.lock');
+  });
+
+  it.each([
+    [['check']],
+    [['stable', '--version', '999.0.0']],
+    [['canary', '--version', '999.0.0-canary.1']],
+  ])('%j builds nothing when the install fails', async (args) => {
+    state.failing = INSTALL;
+    expect(await release(...args)).toBe('exit 1');
+    expect(state.commands).not.toContain('npm run build');
+    expect(state.commands.filter((command) => command.includes('clean-install-check.mjs'))).toEqual([]);
+    expect(state.commands.filter((command) => /^git (tag -a|commit|add)/.test(command))).toEqual([]);
+    expect(printed.join('\n')).toMatch(/✗.* Dependencies: bun install --force --frozen-lockfile failed, nothing was built/);
   });
 });
