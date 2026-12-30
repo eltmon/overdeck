@@ -1,0 +1,18 @@
+{
+  "version": "1",
+  "issueId": "PAN-8064",
+  "created": "2026-12-30T03:21:44.808Z",
+  "updated": "2026-12-30T03:21:44.808Z",
+  "gitState": {},
+  "decisions": [],
+  "hazards": [],
+  "resumePoint": null,
+  "sessionHistory": [],
+  "items": {
+    "stop-copying": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-8064",
+      "claimedAt": "2026-12-30T03:21:44.808Z"
+    }
+  }
+}
