@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-8020",
   "created": "2026-12-30T13:27:24.750Z",
-  "updated": "2026-12-30T13:58:29.995Z",
+  "updated": "2026-12-30T13:58:30.647Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -164,6 +164,11 @@
     "dashboard-links.ac4": {
       "status": "completed",
       "doneAt": "2026-12-30T13:58:29.994Z"
+    },
+    "split-docs": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-8020",
+      "claimedAt": "2026-12-30T13:58:30.647Z"
     }
   }
 }
