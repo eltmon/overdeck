@@ -158,6 +158,7 @@ describe('issue session tab no-loss audit', () => {
       'discussion',
       'team',
       'skills',
+      'folder',
     ]);
   });
 });
