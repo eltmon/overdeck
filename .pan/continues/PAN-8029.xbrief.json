@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-8029",
   "created": "2026-12-30T07:27:12.165Z",
-  "updated": "2026-12-30T07:39:45.290Z",
+  "updated": "2026-12-30T07:39:45.834Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -100,6 +100,11 @@
     "old-addresses.ac4": {
       "status": "completed",
       "doneAt": "2026-12-30T07:39:45.290Z"
+    },
+    "browser-walk": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-8029",
+      "claimedAt": "2026-12-30T07:39:45.834Z"
     }
   }
 }
