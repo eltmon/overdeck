@@ -328,7 +328,8 @@ FAILED MCP host name: 401 invalid_token
 **Account card** (21:47:30 UTC): "Account Signed in as pan-8156-buyer-8 Plan Shows when overdeck.ai is reachable Relay Shows when this machine is connected to the directory overdeck.ai rejected this machine's sign-in. Manage account Sign in"
 
 The account and its devices were gone at once. Creem's own `subscription.canceled` came 0.3 seconds later and wrote one
-payment record again; the hourly cleanup drops such records.
+payment record again; the hourly cleanup drops such records. Checked at 22:02, after the
+22:00 run: the record was gone.
 
 ## Legal texts
 
