@@ -14,8 +14,8 @@
 import { cpus, freemem, tmpdir } from 'os';
 import { join } from 'path';
 import { Duration, Effect, FileSystem } from 'effect';
-import { ChildProcessSpawner } from 'effect/unstable/process/ChildProcessSpawner';
-import { ChildProcess } from 'effect/unstable/process';
+import { ChildProcessSpawner } from 'effect/process/ChildProcessSpawner';
+import { ChildProcess } from 'effect/process';
 import { layer as NodeServicesLayer } from '@effect/platform-node/NodeServices';
 
 // ─── Types ────────────────────────────────────────────────────────────────────

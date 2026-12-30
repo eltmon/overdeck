@@ -18,7 +18,7 @@
  * a header, query or body. Doors are injectable (`_setTeamQueueRouteDepsForTests`).
  */
 import { Effect, Layer } from 'effect';
-import { HttpRouter, HttpServerRequest, type HttpServerResponse } from 'effect/unstable/http';
+import { HttpRouter, HttpServerRequest, type HttpServerResponse } from 'effect/http';
 
 import type { WorkOwner } from '../../../lib/teams/work-ownership.js';
 import { jsonResponse } from '../http-helpers.js';

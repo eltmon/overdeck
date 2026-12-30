@@ -26,7 +26,7 @@ import {
 import { InvalidGrantError } from '@modelcontextprotocol/sdk/server/auth/errors.js';
 import type { OAuthClientInformationFull, OAuthClientProvider } from '@modelcontextprotocol/sdk/client/auth.js';
 import { Effect, Layer, Option } from 'effect';
-import { HttpRouter, HttpServerRequest } from 'effect/unstable/http';
+import { HttpRouter, HttpServerRequest } from 'effect/http';
 import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 const ORIGIN = 'http://localhost:3011';

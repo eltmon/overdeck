@@ -2,7 +2,7 @@ import { rmSync } from 'node:fs';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { Effect } from 'effect';
-import { HttpRouter, HttpServerRequest } from 'effect/unstable/http';
+import { HttpRouter, HttpServerRequest } from 'effect/http';
 
 const terminal = vi.hoisted(() => ({ commands: [] as string[], binaries: {} as Record<string, string | null> }));
 vi.mock('../../../../lib/tmux.js', async (original) => {

@@ -85,7 +85,7 @@ import {
 import type { NormalizedBrowserDesktop } from '../config-yaml/browser.js';
 import { readPreviewTunnelPolicy, type PreviewTunnelDecision } from './desktop/tunnel-policy.js';
 
-export class BrowserProfileNameError extends Schema.TaggedErrorClass<BrowserProfileNameError>()('BrowserProfileNameError', {
+export class BrowserProfileNameError extends Schema.TaggedError<BrowserProfileNameError>()('BrowserProfileNameError', {
   detail: Schema.String,
 }) {
   override get message() {
@@ -93,7 +93,7 @@ export class BrowserProfileNameError extends Schema.TaggedErrorClass<BrowserProf
   }
 }
 
-export class BrowserProfileLimitError extends Schema.TaggedErrorClass<BrowserProfileLimitError>()('BrowserProfileLimitError', {
+export class BrowserProfileLimitError extends Schema.TaggedError<BrowserProfileLimitError>()('BrowserProfileLimitError', {
   maxProfiles: Schema.Number,
 }) {
   override get message() {
@@ -101,7 +101,7 @@ export class BrowserProfileLimitError extends Schema.TaggedErrorClass<BrowserPro
   }
 }
 
-export class BrowserProfileReadOnlyError extends Schema.TaggedErrorClass<BrowserProfileReadOnlyError>()(
+export class BrowserProfileReadOnlyError extends Schema.TaggedError<BrowserProfileReadOnlyError>()(
   'BrowserProfileReadOnlyError',
   { profileId: Schema.String },
 ) {
@@ -110,7 +110,7 @@ export class BrowserProfileReadOnlyError extends Schema.TaggedErrorClass<Browser
   }
 }
 
-export class BrowserSameProfileError extends Schema.TaggedErrorClass<BrowserSameProfileError>()('BrowserSameProfileError', {
+export class BrowserSameProfileError extends Schema.TaggedError<BrowserSameProfileError>()('BrowserSameProfileError', {
   profileId: Schema.String,
 }) {
   override get message() {
@@ -119,7 +119,7 @@ export class BrowserSameProfileError extends Schema.TaggedErrorClass<BrowserSame
 }
 
 /** A site, origin, permission or display value the routes cannot use (route → 400). */
-export class BrowserSiteInputError extends Schema.TaggedErrorClass<BrowserSiteInputError>()('BrowserSiteInputError', {
+export class BrowserSiteInputError extends Schema.TaggedError<BrowserSiteInputError>()('BrowserSiteInputError', {
   detail: Schema.String,
 }) {
   override get message() {
@@ -128,7 +128,7 @@ export class BrowserSiteInputError extends Schema.TaggedErrorClass<BrowserSiteIn
 }
 
 /** No trusted certificate with that id exists (route → 404 `certificate_not_found`). */
-export class BrowserCertificateNotFoundError extends Schema.TaggedErrorClass<BrowserCertificateNotFoundError>()(
+export class BrowserCertificateNotFoundError extends Schema.TaggedError<BrowserCertificateNotFoundError>()(
   'BrowserCertificateNotFoundError',
   { id: Schema.String },
 ) {
@@ -138,7 +138,7 @@ export class BrowserCertificateNotFoundError extends Schema.TaggedErrorClass<Bro
 }
 
 /** The settings write was refused: bad values (400) or a config.yaml syntax error (422). */
-export class BrowserSettingsError extends Schema.TaggedErrorClass<BrowserSettingsError>()('BrowserSettingsError', {
+export class BrowserSettingsError extends Schema.TaggedError<BrowserSettingsError>()('BrowserSettingsError', {
   kind: Schema.Literals(['invalid', 'syntax']),
   detail: Schema.String,
 }) {

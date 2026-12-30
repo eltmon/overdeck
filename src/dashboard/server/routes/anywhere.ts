@@ -26,7 +26,7 @@
  * No response is cacheable.
  */
 import { Effect, Layer, Result } from 'effect';
-import { HttpRouter, HttpServerRequest, HttpServerResponse } from 'effect/unstable/http';
+import { HttpRouter, HttpServerRequest, HttpServerResponse } from 'effect/http';
 
 import { isPairedDeviceRecord, listAccessTokens } from '../../../lib/access-tokens.js';
 import { emitActivityEntry } from '../../../lib/activity-logger.js';

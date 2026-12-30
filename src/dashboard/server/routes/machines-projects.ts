@@ -12,7 +12,7 @@
  * (no absolute paths, `..`, symlinks or escapes from the project root).
  */
 import { Effect, Layer, Option } from 'effect';
-import { HttpRouter, HttpServerRequest, HttpServerResponse } from 'effect/unstable/http';
+import { HttpRouter, HttpServerRequest, HttpServerResponse } from 'effect/http';
 
 import { gitOriginOf } from '../../../lib/anywhere/project-origin.js';
 import { getIssuePrefix, getProjectSync, type ProjectConfig } from '../../../lib/projects.js';

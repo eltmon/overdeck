@@ -21,7 +21,7 @@
  * and neither does a linked machine's operator, whose own credential cannot be checked here. The
  * `x-overdeck-sender` header is never read: a caller can set it.
  */
-import type { HttpServerRequest } from 'effect/unstable/http';
+import type { HttpServerRequest } from 'effect/http';
 import { DASHBOARD_RESUME_NOTE } from '@overdeck/contracts';
 
 import { scopeSatisfies } from '../../lib/access-tokens.js';

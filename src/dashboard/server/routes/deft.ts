@@ -21,7 +21,7 @@ import { readdir } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
 import type { DeftIssueSummary } from '@overdeck/contracts';
 import { Effect, Layer } from 'effect';
-import { HttpRouter, HttpServerRequest } from 'effect/unstable/http';
+import { HttpRouter, HttpServerRequest } from 'effect/http';
 
 import { emitActivityEntry } from '../../../lib/activity-logger.js';
 import { buildChildEnvWithoutTmux } from '../../../lib/child-env.js';

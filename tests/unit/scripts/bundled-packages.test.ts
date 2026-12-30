@@ -50,7 +50,7 @@ describe('bundledPackages', () => {
   });
 
   it('takes in effect and PostHog with all their parts, and nothing that only starts like them', () => {
-    for (const id of ['effect', 'effect/unstable/http', '@effect/platform-node/NodeRuntime', 'posthog-node', '@posthog/core']) expect(BUILT_IN.test(id), id).toBe(true);
+    for (const id of ['effect', 'effect/http', '@effect/platform-node/NodeRuntime', 'posthog-node', '@posthog/core']) expect(BUILT_IN.test(id), id).toBe(true);
     for (const id of ['effect-acp', 'effect-acp/client', 'posthog-js', './effect', '@effectful/x']) expect(BUILT_IN.test(id), id).toBe(false);
   });
 });

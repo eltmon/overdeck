@@ -3,7 +3,7 @@
  * origin check are mocked; no test starts a real drain.
  */
 import { Effect } from 'effect';
-import { HttpRouter, HttpServerRequest } from 'effect/unstable/http';
+import { HttpRouter, HttpServerRequest } from 'effect/http';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { ShutdownSnapshot } from '@overdeck/contracts';
 

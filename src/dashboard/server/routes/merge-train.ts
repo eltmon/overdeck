@@ -16,7 +16,7 @@
  */
 
 import { Effect, Layer } from 'effect';
-import { HttpRouter, HttpServerRequest } from 'effect/unstable/http';
+import { HttpRouter, HttpServerRequest } from 'effect/http';
 import { layer as nodeServicesLayer } from '@effect/platform-node/NodeServices';
 import { resolve } from 'node:path';
 import { httpHandler } from './http-handler.js';

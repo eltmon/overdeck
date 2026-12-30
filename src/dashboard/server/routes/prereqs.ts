@@ -13,7 +13,7 @@ import { httpHandler } from "./http-handler.js";
  */
 
 import { Effect, Layer } from "effect";
-import { HttpRouter, HttpServerRequest, HttpServerResponse } from "effect/unstable/http";
+import { HttpRouter, HttpServerRequest, HttpServerResponse } from "effect/http";
 
 import {
   PREREQ_REGISTRY,

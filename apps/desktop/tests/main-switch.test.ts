@@ -252,8 +252,9 @@ describe("main process on a chosen machine", () => {
     electron.app.isPackaged = true;
     proc.resourcesPath = resources;
     try {
-      const st = FS.statSync(indexPath);
-      const etag = servedFileEtag(st.size, st.mtime.getTime());
+      // 0.7 ms past the full millisecond: the server cuts the fraction off, a plain stat() would round it up.
+      FS.utimesSync(indexPath, 1_798_000_000.0007, 1_798_000_000.0007);
+      const etag = servedFileEtag(Buffer.byteLength(indexHtml), 1_798_000_000_000);
       const headers = { "content-type": ["text/html; charset=utf-8"], etag: [etag] };
       expect(await headersResponse("http://127.0.0.1:7825/", "mainFrame", headers)).toEqual({
         responseHeaders: { ...headers, "Content-Security-Policy": [dashboardScriptPolicy(indexHtml)] },

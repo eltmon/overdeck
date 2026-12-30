@@ -7,7 +7,7 @@
  * only when the tracker says the issue does not exist.
  */
 import { Effect, Layer } from 'effect';
-import { HttpRouter, HttpServerRequest } from 'effect/unstable/http';
+import { HttpRouter, HttpServerRequest } from 'effect/http';
 
 import { ISSUE_STATES_PER_REQUEST } from '../../../lib/cloister/issue-state-index.js';
 import { parseIssueId } from '../../../lib/issue-id.js';

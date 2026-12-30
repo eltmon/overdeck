@@ -2,7 +2,7 @@
  * PAN-6352 WI-7: the account-switch banner's two routes.
  */
 import { Effect } from 'effect';
-import { HttpRouter, HttpServerRequest } from 'effect/unstable/http';
+import { HttpRouter, HttpServerRequest } from 'effect/http';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { MoveStrandedResult, StrandedSessionsStatus } from '../services/claude-account-sessions.js';
 import type { StrandedUseOutcome } from '../../../lib/claude-account-use.js';

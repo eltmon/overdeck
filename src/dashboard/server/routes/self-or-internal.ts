@@ -13,7 +13,7 @@
  * A token speaking for anyone else gets 403 `{ code: 'not-self' }`; every other credential,
  * including none, gets 401. The internal token still passes everywhere it did.
  */
-import type { HttpServerRequest, HttpServerResponse } from 'effect/unstable/http';
+import type { HttpServerRequest, HttpServerResponse } from 'effect/http';
 
 import { normalizeAgentId } from '../../../lib/agents/identity.js';
 import { assertMemorySafeSegment } from '../../../lib/memory/paths.js';

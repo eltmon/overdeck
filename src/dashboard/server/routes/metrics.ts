@@ -14,7 +14,7 @@ import { jsonResponse } from "../http-helpers.js";
  */
 
 import { Data, Effect, Layer, Option } from 'effect';
-import { HttpRouter, HttpServerRequest } from 'effect/unstable/http';
+import { HttpRouter, HttpServerRequest } from 'effect/http';
 import { audienceOf, type ActivityAudience } from '@overdeck/contracts';
 import type { StoredEvent } from '../event-store.js';
 import { ALL_ROWS, yieldToEventLoop } from '../services/activity-feed-projection.js';
