@@ -5,6 +5,7 @@ import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { eventually } from '../../../tests/helpers/eventually.js';
+import { resolveExecutable } from '../harness-binary.js';
 import { installCodingAgent, type CodingAgentInstallDeps } from '../coding-agent-install.js';
 import { isConnectionFailure } from '../network/failure.js';
 
@@ -54,6 +55,43 @@ describe('installCodingAgent', () => {
 
   it('fails when npm ends well but the command is not there', async () => {
     await expect(install(async () => 0)).rejects.toThrow(`npm finished, but ${join(home, '.local', 'bin', 'codex')} is not there.`);
+  });
+
+  describe('on Windows (PAN-8132)', () => {
+    const HOME = 'C:\\Users\\me';
+    const PREFIX = `${HOME}\\.local`;
+    const NODE = 'C:\\Users\\me\\.overdeck\\tools\\node\\node.exe';
+    const PROGRAM = `${PREFIX}\\node_modules\\@anthropic-ai\\claude-code\\bin\\claude.exe`;
+    const windows = (npmWrites: string[]) => {
+      const files = new Set<string>();
+      const accessExecutable = async (path: string) => { if (!files.has(path)) throw new Error('ENOENT'); };
+      const run = vi.fn<Run>(async () => { npmWrites.forEach((file) => files.add(file)); return 0; });
+      const deps: CodingAgentInstallDeps = {
+        home: HOME, platform: 'win32', run, accessExecutable,
+        ensureNode: async () => ({ status: 'linked', path: NODE, message: '' }),
+      };
+      return { run, accessExecutable, install: () => installCodingAgent('claude', () => undefined, deps) };
+    };
+
+    it('runs the script of npm with node.exe, and the search finds the installed program', async () => {
+      const npm = windows([`${PREFIX}\\claude`, `${PREFIX}\\claude.cmd`, `${PREFIX}\\claude.ps1`, PROGRAM]);
+      await npm.install();
+      const [file, args, options] = npm.run.mock.calls[0]!;
+      expect(file).toBe(NODE);
+      expect(args).toEqual([
+        'C:\\Users\\me\\.overdeck\\tools\\node\\node_modules\\npm\\bin\\npm-cli.js',
+        'install', '-g', '--prefix', PREFIX, '--no-fund', '--no-audit', '@anthropic-ai/claude-code@latest',
+      ]);
+      expect(options.env?.PATH?.startsWith('C:\\Users\\me\\.overdeck\\tools\\node;')).toBe(true);
+      await expect(resolveExecutable('claude', {
+        platform: 'win32', home: HOME, cwd: HOME, pathValue: '', allowLoginShell: false,
+        accessExecutable: npm.accessExecutable, resolveRealPath: async (path) => path,
+      })).resolves.toBe(PROGRAM);
+    });
+
+    it('names the missing program when npm ends well without it', async () => {
+      await expect(windows([`${PREFIX}\\claude.cmd`]).install()).rejects.toThrow(`npm finished, but ${PROGRAM} is not there.`);
+    });
   });
 
   it('runs one install at a time and goes on after a failure', async () => {

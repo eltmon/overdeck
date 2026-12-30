@@ -216,9 +216,10 @@ describe('createSetupInstaller blocks (PAN-6557)', () => {
     expect(harness().blocks()).toEqual({ ...none, socat: 'unsupported-platform' });
   });
 
-  it('Windows supports none of them, and starting a blocked target runs nothing', async () => {
+  it('Windows supports Claude Code (PAN-8132), and starting a blocked target runs nothing', async () => {
     const h = harness({ platform: 'win32' });
-    expect(new Set(Object.values(h.blocks()))).toEqual(new Set(['unsupported-platform']));
+    const blocked = 'unsupported-platform';
+    expect(h.blocks()).toMatchObject({ claude: null, codex: blocked, pi: blocked, opencode: blocked, tmux: blocked, socat: blocked });
     expect(h.installer.start('tmux', 'button')).toEqual({ block: 'unsupported-platform', job: { state: 'idle' } });
     await flush();
     expect(h.run.tmux).not.toHaveBeenCalled();
