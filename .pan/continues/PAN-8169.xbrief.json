@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-8169",
   "created": "2026-12-30T19:30:18.637Z",
-  "updated": "2026-12-30T20:55:59.522Z",
+  "updated": "2026-12-30T21:42:08.185Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -92,9 +92,10 @@
       "doneAt": "2026-12-30T20:13:06.952Z"
     },
     "waiting-conversation-ui": {
-      "status": "in_progress",
+      "status": "completed",
       "claimedBy": "agent-pan-8169",
-      "claimedAt": "2026-12-30T20:13:13.744Z"
+      "claimedAt": "2026-12-30T20:13:13.744Z",
+      "doneAt": "2026-12-30T21:42:08.185Z"
     },
     "clean-machine-and-docs": {
       "status": "completed",
@@ -113,6 +114,26 @@
     "clean-machine-and-docs.ac3": {
       "status": "completed",
       "doneAt": "2026-12-30T20:55:59.522Z"
+    },
+    "waiting-conversation-ui.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-30T21:42:08.185Z"
+    },
+    "waiting-conversation-ui.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-30T21:42:08.185Z"
+    },
+    "waiting-conversation-ui.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-30T21:42:08.185Z"
+    },
+    "waiting-conversation-ui.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-30T21:42:08.185Z"
+    },
+    "waiting-conversation-ui.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-30T21:42:08.185Z"
     }
   }
 }
