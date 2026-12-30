@@ -26,6 +26,7 @@ import { handleAutoStartNag } from "./autostart.js";
 import { registerDesktopProtocol } from "./protocol.js";
 import { initializeAutoUpdater, checkForUpdates, downloadUpdate, quitAndInstall, getUpdateStatus, onUpdateStatusChange } from "./updater.js";
 import { planBoot } from "./boot.js";
+import { showWindowsNotice, windowsNoticeDue } from "./windows-notice.js";
 import { guardNavigation, installDashboardCsp, installPermissionHandlers, isTrustedSender } from "./window-security.js";
 import { createChildWindowRegistry, repointWindow } from "./child-windows.js";
 import { createBrowserSessions, nativePartitionName, useChromeUserAgentForGuests } from "./browser/browser-sessions.js";
@@ -116,6 +117,8 @@ const terminalWindows = new Map<string, BrowserWindow>();
 const childWindows = createChildWindowRegistry();
 let localServerStarted = false;
 let autoStartNagHandled = false;
+/** PAN-8129: this boot is local and the Windows dialog is still to show. */
+let windowsNoticePending = false;
 /** Set by Use This Computer: close the connect window once the local window opens. */
 let closeConnectWhenLocalReady = false;
 
@@ -652,6 +655,19 @@ function handleAutoStartNagOnce(): void {
   handleAutoStartNag();
 }
 
+/** PAN-8129: the dialog belongs to the main window, so it opens when that window shows. */
+function showWindowsNoticeWhenShown(win: BrowserWindow): void {
+  win.once("show", () => {
+    showWindowsNotice({
+      markSeen: () => updateDesktopSetting("windowsNotice.seen", true),
+      showMessageBox: (options) => dialog.showMessageBox(win, options),
+      openConnect: () => openConnectWindow(),
+    }).catch((err: unknown) => {
+      console.error("[desktop] the Windows first-start dialog failed:", err);
+    });
+  });
+}
+
 function onLocalServerReady(port: number, wsUrl: string): void {
   serverPort = port;
   serverUrl = `http://127.0.0.1:${port}`;
@@ -669,7 +685,14 @@ function onLocalServerReady(port: number, wsUrl: string): void {
     return;
   }
   mainWindow = createWindow();
-  handleAutoStartNagOnce();
+  if (windowsNoticePending) {
+    windowsNoticePending = false;
+    // The auto-start question would open over this dialog; the next start asks it.
+    autoStartNagHandled = true;
+    showWindowsNoticeWhenShown(mainWindow);
+  } else {
+    handleAutoStartNagOnce();
+  }
   if (closeConnectWhenLocalReady) {
     closeConnectWhenLocalReady = false;
     closeConnectWindow();
@@ -921,7 +944,10 @@ app.on("ready", () => {
   // D-7: with an active chosen machine the embedded server never starts.
   const plan = planBoot(loadMachineRecord(), isDevelopment);
   if (plan.kind === "remote") void openRemoteDashboard(plan.record);
-  else startLocalServer();
+  else {
+    windowsNoticePending = windowsNoticeDue(process.platform, () => getDesktopSettings().windowsNotice.seen);
+    startLocalServer();
+  }
 });
 
 app.on("window-all-closed", () => {

@@ -196,7 +196,15 @@ Every click on an issue opens the drawer over the current page, in both modes. N
 | `navigateToIssue` (`AgentPillPopoverRow.tsx`) | a row that has its own click handler; wrap it in `IssuePeek` |
 | `openPath`, `navigateToDecisionSubject` | a path that can name an issue; both ask `openIssueAddress(path)` first |
 | `IssueNumberLink` (`chat/TranscriptIssueLink.tsx`) | an issue number in a conversation |
+| `TrackerIssueLink` (same folder) | a link whose address is the page of an issue on GitHub, Linear or Jira: every Markdown text, the Needs you cards, the Plan tab, bot reports and WebFetch rows (PAN-8088) |
 | `TrackerButton` (`components/issue-link/`) | the separate button for the tracker |
+
+**A link to the tracker page of an issue (PAN-8088).** `TrackerIssueLink` opens the drawer when the address is an issue of an own project: `issueOfTrackerUrl` (`lib/issueHomes.ts`) decides from the cached registry and the issue homes, so the click waits for no request. Command, Ctrl or middle click opens the address, and so does a link to a foreign repository, another Jira site or a pull request. These also open the tracker, on purpose:
+
+- **The address of a comment** (`#issuecomment-…` on GitHub, any `#…` on Linear and Jira, `?focusedCommentId=` on Jira), because the drawer cannot show the comment.
+- **A link in a dialog** (`Modal`) or in the plan that covers the window, because both cover the drawer. They provide `IssueDrawerAvailableContext` as `false`.
+- **A button or link that names the tracker** (`TrackerButton`, the arrow beside a comment, "Open github.com"): it is the one step to the tracker.
+- **A link to the issue the drawer already shows**, because opening it again would change the tab.
 
 **The host.** Only the main layout mounts `<IssueDrawer />`, and it says so with `registerDrawerHost()`. There the door calls the store's `openIssue` and sends no `popstate`, so the page behind does not mount again. A window without a host (the phone pages, a pop-out, a pane window) goes to `/issues/<ID>`; a pane window forwards that path to the main window. A unit test of a click registers a host first, or it sees the address.
 
@@ -297,7 +305,7 @@ The stage comes from the derived state, never from the server's `inPipeline` fie
 
 All writes go through `components/backlog/pickupWrites.ts` (`writePickupLabels`, `writePickupGate`): one request, one message, and then the readers of the issue ask again. A press closes the menu, so a write must not depend on a component of the menu.
 
-`POST /api/backlog/sequence/labels` answers 409 with the reason when the tracker did not take a label, and it patches the server's cached row with the labels that it wrote. So the next read is right without a tracker poll, and the state of the issue follows as an event. Until then the top offers **Unpark** from the settings alone.
+`POST /api/backlog/sequence/labels` answers 409 with the reason when the tracker did not take a label, and it patches the server's cached row with the labels that it wrote. So the next read is right without a tracker poll, and the state of the issue follows as an event. Until then the top offers **Unpark** from the settings alone. **Park** does not need a label: where Overdeck sets none (a tracker other than GitHub, or a ticket it never labels), it writes the issue's line into `.pan/parked.md`, and the toast shows the note of the answer. **Release** and the other switches answer 409 there ([Parked](BACKLOG-SEQUENCING.md#parked)).
 
 ### The message box (PAN-8026)
 
