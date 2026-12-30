@@ -79,6 +79,19 @@ The specialist pipeline (review → test → merge) has dedicated tests in `test
 - Use `describe` blocks to group related tests
 - Test names should describe behavior, not implementation
 
+### Vitest settings
+
+Vitest 5 changed two defaults, and every config of ours sets both (PAN-4551):
+
+- `clearMocks: false`. Vitest 5 clears the calls of all mocks before each test. Many files create mocks at module
+  level and read their calls later, so we keep the behavior of Vitest 4. A new config needs the line too.
+- `fsModuleCache`: `true` in the root config, `false` in the others. The cache is in `node_modules/.vitest-cache`.
+  Delete that folder when a change seems to have no effect.
+
+Vitest 5 looks for a config only in the folder where it starts, not in the folders above. A package with tests needs its
+own `vitest.config.ts`. A benchmark uses the `bench` of the test context, as `resource-discovery.bench.ts` does. Vitest
+runs `*.bench.ts` in a project of its own, which the root config adds with `VITEST_INCLUDE_BENCH=1`.
+
 ### Mocking
 
 Vitest provides `vi.mock()` for module mocking. Common patterns:

@@ -9,7 +9,7 @@ The dashboard server uses **Effect.js** for HTTP routes and structured RPC, plus
 **Server structure** (split from old 15K-line monolith in PAN-428):
 - `src/dashboard/server/main.ts` — entry point, dual-runtime (Bun dev, Node prod)
 - `src/dashboard/server/server.ts` — Effect HTTP server, route composition, layers
-- `src/dashboard/server/server-bind.ts` — bind retry on `EADDRINUSE`, and the startup request hold: Effect's server listens before `HttpRouter.serve` attaches its handler, so `holdRequestsUntilServed` queues requests that arrive in that gap and replays them to the first real handler. If none attaches within 120 s, held and new requests get `503` with `Retry-After: 5` until one does.
+- `src/dashboard/server/server-bind.ts` — bind retry on `EADDRINUSE`, and the startup request hold: Effect's server listens before `HttpRouter.serve` attaches its handler, so `holdRequestsUntilServed` queues requests that arrive in that gap and replays them to the handler of the app. That is the first `request` listener added after the server listens: Effect 4.2 adds one of its own before that, which stays silent while another listener is there (PAN-4551). If none attaches within 120 s, held and new requests get `503` with `Retry-After: 5` until one does.
 - `src/dashboard/server/ws-rpc.ts` — Effect RPC over WebSocket at `/ws/rpc`
 - `src/dashboard/server/ws-terminal.ts` — raw WebSocket terminal at `/ws/terminal`
 - `src/dashboard/server/routes/` — ~60 route modules plus domain subdirs (agents/, misc/, resources/, specialists/, workspaces/)
@@ -6456,13 +6456,31 @@ per agent. PRD: `.pan/drafts/pan-6440.md`.
   thread busy past the RPC client's 5 s ping interval used to make every client
   reconnect, and each reconnect scanned the whole transcript again. The browser
   now keeps its socket for 20 s after it last heard from the server
-  (`BUSY_SERVER_GRACE_MS` in `src/dashboard/frontend/src/lib/busyServerSocket.ts`),
+  (`BUSY_SERVER_GRACE_MS` in `src/dashboard/frontend/src/lib/wsTransport.ts`, the
+  `pingTimeout` of the RPC client),
   so a busy server drops nobody and a dead socket still closes within 30 s.
 - **Conversation stop**: `stopConversationRuntime()` finds the managed tmux
   server PID with `findManagedServerPidAsync()` (`src/lib/tmux-server-pid.ts`):
   an async `systemctl` MainPID on Linux, else the lowest PID in the process
   table whose args contain `tmux -L <socket>`. The sync
   `findManagedServerPid()` stays for CLI callers.
+
+## RPC between versions (PAN-4551)
+
+A page and its server can run different versions of Effect: a page stays open over an update, and a page
+or the phone app opens linked machines that were not updated. Versions up to 0.102 run Effect
+`4.0.0-beta.73`, newer ones `4.2.2`. On `/ws/rpc` they differ in two things.
+
+- **Request ids.** `4.2.2` sends numbers by default. A `beta.73` server takes only strings, answers a number
+  with `Defect: Invalid request id`, and that ends every call and stream of the socket. So `makePanRpcClient`
+  in `wsTransport.ts` counts in strings. A `4.2.2` server returns an id as it got it, so an old page works
+  without a change. Remove the string ids when no supported version runs `beta.73`.
+- **Unknown methods.** A `4.2.2` server fails only the request that names a method it does not know. A
+  `beta.73` server ends every stream of the socket (PAN-7208), so a page must still ask
+  `GET /api/environment` before it calls a method that an older server may lack.
+
+`ws-rpc-version-skew.test.ts` (old page, new server) and `wsTransport-old-server.test.ts` (new page, old
+server) hold both directions.
 
 ## Main-thread load, part 5 (PAN-6439)
 
