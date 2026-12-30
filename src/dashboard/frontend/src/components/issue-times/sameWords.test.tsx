@@ -6,6 +6,7 @@ import { ISSUE_WORDS, type DerivedIssueState } from '@overdeck/contracts';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { useConnectionState } from '../../lib/connectionState';
 import { useIssueBuilders } from '../../lib/issueBuilders';
+import type { NeedsYouItem } from '../../lib/selectors/needsYou';
 import { useHomeDerivations } from '../../lib/simple/useHomeDerivations';
 import { useDashboardStore } from '../../lib/store';
 import type { Issue } from '../../types';
@@ -293,8 +294,9 @@ describe('every surface says the word of the table', () => {
   });
 
   it('a row of the Needs you strip', () => {
+    const ASKS = { key: 'issue:PAN-1', kind: 'pending-input', title: 'Fix the login', ask: 'Which path?', issueId: 'PAN-1', open: () => undefined } as NeedsYouItem;
     function StripRow() {
-      return <NeedsYouRow item={useHomeDerivations().byIdentifier.get('pan-1')!} kind="question" question="Which path?" onOpen={() => undefined} />;
+      return <NeedsYouRow item={useHomeDerivations().byIdentifier.get('pan-1')!} kind="question" asks={ASKS} onOpen={() => undefined} />;
     }
     expect(shown(['', () => <StripRow />, '[data-needs-you="PAN-1"]'])).toEqual(expected());
   });
