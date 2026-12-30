@@ -1,4 +1,5 @@
 import type { Agent } from '../../../types';
+import { trackerIssueUrl } from '../../../lib/issueLinks';
 import { useIssueStanding } from '../../CommandDeck/useIssueStanding';
 import { useIssueTimes } from '../../issue-times/useIssueTimes';
 import { STAGES, STAGE_COLORS, ROLE_COLORS, failedReason, fmtAge, orbIdleMinutes, projectRingColor } from './model';
@@ -14,14 +15,6 @@ interface IssueRailProps {
   entries: readonly HookStreamEntry[];
   onClose: () => void;
   onOpenIssue: (issueId: string) => void;
-}
-
-function trackerUrl(issueId: string): string | null {
-  const pan = /^PAN-(\d+)$/.exec(issueId);
-  if (pan?.[1]) return `https://github.com/eltmon/overdeck/issues/${pan[1]}`;
-  const krux = /^KRUX-(\d+)$/.exec(issueId);
-  if (krux?.[1]) return `https://github.com/eltmon/krux/issues/${krux[1]}`;
-  return null;
 }
 
 function relativeAge(ts: number): string {
@@ -44,7 +37,7 @@ export function IssueRail({ orb, agents, entries, onClose, onOpenIssue }: IssueR
   const roleColor = ROLE_COLORS[orb.role as keyof typeof ROLE_COLORS] ?? STAGE_COLORS.WORK;
   const stageIndex = STAGES.indexOf(orb.stage);
   const recent = entries.slice(-8).reverse();
-  const tracker = trackerUrl(orb.id);
+  const tracker = trackerIssueUrl(orb.id);
 
   return (
     <aside className="confluence-rail" aria-label={`Issue rail for ${orb.id}`}>

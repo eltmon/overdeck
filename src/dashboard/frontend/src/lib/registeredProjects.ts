@@ -9,6 +9,8 @@ export interface RegisteredProject {
   issuePrefixes?: string[];
   /** `owner/repo` on GitHub. */
   githubRepo?: string | null;
+  /** `owner/repo` of the tickets when they are not in `githubRepo`, `''` when that setting is wrong, else null (PAN-8020). */
+  issuesRepo?: string | null;
   /** The tracker that its issues are read from, null when it cannot be told. */
   tracker?: string | null;
   /** The project never leaves this computer (`push_policy: never`, PAN-8021). Present only when true. */

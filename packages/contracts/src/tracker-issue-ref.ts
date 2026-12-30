@@ -14,6 +14,8 @@ export type TrackerIssueUrlRef =
 export interface TrackerIssueProject {
   readonly linearTeam?: string | null;
   readonly githubRepo?: string | null;
+  /** The tickets, when they are not in `githubRepo` (PAN-8020). `''` matches nothing: the setting is wrong. */
+  readonly issuesRepo?: string | null;
   readonly tracker?: string | null;
 }
 
@@ -38,7 +40,7 @@ export function resolveTrackerIssueId(ref: TrackerIssueUrlRef, projects: readonl
     const prefix = typeof project?.linearTeam === 'string' ? project.linearTeam.trim().toUpperCase() : '';
     if (!prefix || project.tracker !== ref.tracker) continue;
     if (ref.tracker === 'github') {
-      if (project.githubRepo?.toLowerCase() === ref.repository) return `${prefix}-${ref.number}`;
+      if ((project.issuesRepo ?? project.githubRepo)?.toLowerCase() === ref.repository) return `${prefix}-${ref.number}`;
     } else if (ref.identifier.slice(0, ref.identifier.lastIndexOf('-')) === prefix) {
       return ref.identifier;
     }
