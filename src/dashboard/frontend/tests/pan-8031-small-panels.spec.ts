@@ -179,7 +179,7 @@ for (const look of LOOKS) {
 
   test(`Test stack, running, at ${at}: each action sends its request once`, async ({ page, context }) => {
     await context.grantPermissions(['clipboard-read', 'clipboard-write'], { origin: dashboard.baseUrl });
-    const { sent } = await open(page, drawerAt('overview'), look);
+    const { sent, answer } = await open(page, drawerAt('overview'), look);
     const part = drawer(page).getByTestId('drawer-details-test-stack');
     await reach(part.getByRole('heading', { name: 'Test stack' }), 'scroll');
     await expect(part.getByRole('link', { name: APP.replace('https://', '') })).toHaveAttribute('href', APP);
@@ -212,9 +212,23 @@ for (const look of LOOKS) {
     expect(sent).toHaveLength(3);
     expect(question).toContain('/home/dev/overdeck/workspaces/feature-pan-101 and its containers are deleted');
     expect(question).toContain('Running now: Work agent.');
+    // Accepted, and the server finds unsaved work (PAN-8085): its whole text stays on the screen until it is closed.
+    const refusal = 'Kept the workspace: uncommitted changes in /home/dev/overdeck/workspaces/feature-pan-101: src/lib/projects/last-open.ts. '
+      + 'No agent was stopped and nothing was deleted. Commit and push the work, or ask the agent to do it. Move or delete the files you do not need. '
+      + 'Then choose Remove workspace again. To delete the folder with everything in it, stop the agents and run `pan workspace destroy PAN-101`; that also deletes the local branch.';
+    answer.now = (route) => route.fulfill({ status: 409, json: { error: refusal } });
     page.once('dialog', (dialog) => void dialog.accept());
     await press('reap');
     expect(sent.map((one) => one.url)).toEqual([...wanted, 'POST /api/workspaces/PAN-101/reap']);
+    const refused = page.locator('[data-sonner-toast]').filter({ hasText: 'The workspace of PAN-101 was not removed' });
+    await expect(refused).toContainText('src/lib/projects/last-open.ts');
+    await expect(refused).toBeInViewport({ ratio: 1 });
+    await fits(refused);
+    // A long path breaks into lines: no part of the text runs out of the toast.
+    expect(await refused.evaluate((toast) => [...toast.querySelectorAll('[data-title], [data-description]')].filter((node) => node.scrollWidth > node.clientWidth + 1).length)).toBe(0);
+    await picture(page, 'test-stack-not-removed', look);
+    await refused.getByRole('button', { name: 'Close toast' }).click();
+    await expect(refused).toHaveCount(0);
   });
 
   test(`Changes, Conversation and the header at ${at}`, async ({ page }) => {

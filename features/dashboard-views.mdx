@@ -996,11 +996,15 @@ one.
 things that happened. **The whole story** opens Short.
 
 **Test stack**, in the Overview, is the running copy of the issue's app. It has the link to the app, or
-**Start and open the app** while it is stopped, the state of each service with the reason when one is
-broken, and the buttons for logs, start, restart, rebuild and stop. The part shows
-only when the issue has a stack. **Remove workspace** asks first and names the agents that run now: they
-stop in any case. It deletes the folder and its containers, but a folder with unsaved work stays where it is.
-The issue, its branch and its pull request stay.
+**Start and open the app** while it is stopped, a link to each other service of the workspace, the state
+of each service with the reason when one is broken, and the buttons for logs, start, restart, rebuild
+and stop. **Rebuild & start** also shows there when work can start on the issue: it rebuilds the
+containers and then starts the work agent. The part shows only when the issue has a stack.
+**Remove workspace** asks first and names the agents that run now. It then looks
+for unsaved work: if there is any, nothing stops and nothing is deleted, and a message names the files and stays
+until you close it. Otherwise the agents stop, Overdeck looks once more, and the folder and its containers are
+deleted. If an agent wrote something in that moment, the folder stays and Activity says why. The issue, its branch
+and its pull request stay.
 
 **Changes** starts with one line: whether the pull request can merge, its link, the branch, whether it
 is pushed, how many commits it is ahead of and behind its target, and its

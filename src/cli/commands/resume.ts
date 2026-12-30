@@ -1,4 +1,5 @@
 import { exitCli } from '../exit.js';
+import { withHerdrCliHint } from '../herdr-hint.js';
 import chalk from 'chalk';
 import { createInterface } from 'node:readline/promises';
 import { resumeAgent } from '../../lib/agents.js';
@@ -58,7 +59,7 @@ export async function resumeCommand(id: string, options: ResumeOptions = {}): Pr
 
   const result = await resumeAgent(id, undefined, { allowHost: options.host === true, compact: options.compact === true });
   if (!result.success) {
-    console.error(chalk.red(result.error || `Failed to resume ${lifecycle.agentId}`));
+    console.error(chalk.red(withHerdrCliHint(result.error || `Failed to resume ${lifecycle.agentId}`)));
     if ((result.error || '').includes('No saved session ID')) {
       console.log(chalk.dim(`Use 'pan start ${id}' to start a fresh session in the existing workspace.`));
       console.log(chalk.dim(`If the saved metadata is stale, run 'pan review reset --session ${id}' first.`));

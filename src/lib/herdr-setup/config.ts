@@ -12,11 +12,15 @@
  * atomically through any symlink with the file's mode kept, checked with
  * `herdr config check`, and a running server is told to `server reload-config`
  * (never restarted). A failed reload is reported, not hidden.
+ *
+ * On Windows Overdeck's server reads a file of its own instead (PAN-531): its
+ * panes need Git Bash as `[terminal] default_shell`, and the user's file also
+ * decides the shell of the user's own Herdr sessions.
  */
 
 import { chmod, mkdir, readFile, realpath, rename, stat, unlink, writeFile } from 'node:fs/promises';
 import { homedir } from 'node:os';
-import { dirname, join, resolve } from 'node:path';
+import { dirname, join, resolve, win32 } from 'node:path';
 
 import {
   DESIRED_LINE,
@@ -25,6 +29,7 @@ import {
   parseHerdrConfigToml,
   planResumeAgentsOnRestore,
 } from './config-edit.js';
+import { getOverdeckHome } from '../paths.js';
 import { defaultHerdrExec, type HerdrExec } from './status.js';
 
 export {
@@ -37,12 +42,17 @@ export {
 
 /** The edit could not be made safely; nothing was written. */
 export class HerdrConfigEditError extends Error {
+  /** The message without the `pan` command, for a page (PAN-8103). */
+  readonly problem: string;
+
   constructor(
     readonly path: string,
     readonly reason: string,
     readonly hint: string,
   ) {
-    super(`Cannot safely edit ${path}: ${reason}. By hand: ${hint} in ${path}, then run \`pan sync\``);
+    const problem = `Cannot safely edit ${path}: ${reason}. By hand: ${hint} in ${path}`;
+    super(`${problem}, then run \`pan sync\``);
+    this.problem = problem;
     this.name = 'HerdrConfigEditError';
   }
 }
@@ -50,13 +60,20 @@ export class HerdrConfigEditError extends Error {
 /**
  * The Herdr config file, resolved the way Herdr resolves it:
  * `HERDR_CONFIG_PATH` first, then `$XDG_CONFIG_HOME/herdr/config.toml`, then
- * `~/.config/herdr/config.toml`.
+ * `~/.config/herdr/config.toml`. On Windows it is Overdeck's own file,
+ * `<OVERDECK_HOME>\herdr\config.toml`; the user's `HERDR_CONFIG_PATH` does not
+ * count there.
  */
 export function herdrConfigPath(deps: {
   homeDir?: string;
   configHome?: string;
   env?: Readonly<Record<string, string | undefined>>;
+  overdeckHome?: string;
+  platform?: NodeJS.Platform;
 } = {}): string {
+  if ((deps.platform ?? process.platform) === 'win32') {
+    return win32.join(deps.overdeckHome ?? getOverdeckHome(), 'herdr', 'config.toml');
+  }
   const env = deps.env ?? process.env;
   const explicit = env.HERDR_CONFIG_PATH?.trim();
   if (explicit) return resolve(explicit);
@@ -211,19 +228,43 @@ export async function ensureHerdrConfig(deps: EnsureHerdrConfigDeps): Promise<En
     );
   }
 
-  if (deps.serverRunning) {
-    const reload = await exec(deps.binary, ['--session', deps.session, 'server', 'reload-config']).catch(
-      (error: unknown) => ({ stdout: '', stderr: error instanceof Error ? error.message : String(error), exitCode: -1 }),
-    );
-    if (reload.exitCode !== 0) {
-      return {
-        changed: true,
-        path,
-        reloadWarning: `Wrote ${DESIRED_LINE} to ${path}, but \`herdr --session ${deps.session} server reload-config\` `
-          + `failed (${lastLine(reload)}); the running '${deps.session}' server keeps its old setting until its `
-          + 'next restart',
-      };
-    }
-  }
-  return { changed: true, path };
+  return reloadAfterWrite(deps, exec, path, DESIRED_LINE);
+}
+
+/** Tell a running server to read the file that was just written; a failed reload is a warning. */
+async function reloadAfterWrite(
+  deps: Pick<EnsureHerdrConfigDeps, 'binary' | 'session' | 'serverRunning'>,
+  exec: HerdrExec,
+  path: string,
+  written: string,
+): Promise<EnsureHerdrConfigResult> {
+  if (!deps.serverRunning) return { changed: true, path };
+  const reload = await exec(deps.binary, ['--session', deps.session, 'server', 'reload-config']).catch(
+    (error: unknown) => ({ stdout: '', stderr: error instanceof Error ? error.message : String(error), exitCode: -1 }),
+  );
+  if (reload.exitCode === 0) return { changed: true, path };
+  return {
+    changed: true,
+    path,
+    reloadWarning: `Wrote ${written} to ${path}, but \`herdr --session ${deps.session} server reload-config\` `
+      + `failed (${lastLine(reload)}); the running '${deps.session}' server keeps its old setting until its `
+      + 'next restart',
+  };
+}
+
+/**
+ * Write the config file of Overdeck's own server on Windows when it differs.
+ * The whole file is Overdeck's, so nothing in it is kept. A JSON string is also
+ * a valid TOML string, with the same escape for a backslash.
+ */
+export async function ensureOwnHerdrConfig(
+  deps: EnsureHerdrConfigDeps & { readonly path: string; readonly gitBash: string },
+): Promise<EnsureHerdrConfigResult> {
+  const { path } = deps;
+  const shell = `default_shell = ${JSON.stringify(deps.gitBash)}`;
+  const wanted = `[session]\n${DESIRED_LINE}\n\n[terminal]\n${shell}\n`;
+  const read = deps.readFile ?? ((p: string) => readFile(p, 'utf-8'));
+  if (await read(path).catch(() => null) === wanted) return { changed: false, path };
+  await writeAtomically(path, wanted, null, deps);
+  return reloadAfterWrite(deps, deps.exec ?? defaultHerdrExec, path, shell);
 }

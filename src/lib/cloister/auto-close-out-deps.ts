@@ -175,7 +175,10 @@ function resolveContext(issueId: string): LifecycleContext | null {
 async function laterClosingPullRequest(issueId: string, mergedAt: string | null, facts: CloseOutFacts | null): Promise<IssuePullRequestData | AutoCloseOutWait | null> {
   const github = resolveGitHubIssue(issueId);
   if (!github.isGitHub) return null;
-  const slug = `${github.owner}/${github.repo}`;
+  const { codeRepositoryFor } = await import('../lifecycle/code-repository.js');
+  const code = codeRepositoryFor({ issueId, github });
+  if (!code) return null;
+  const slug = `${code.owner}/${code.repo}`;
   const { listClosingPullRequests } = await import('../lifecycle/dod-closing-pr.js');
   const later = (facts && 'value' in facts.closing ? facts.closing.value : await listClosingPullRequests(github))
     .filter((ref) => ref.state === 'MERGED' && ref.repository.nameWithOwner.toLowerCase() === slug.toLowerCase())

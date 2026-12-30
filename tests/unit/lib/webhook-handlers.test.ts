@@ -58,7 +58,7 @@ vi.mock('../../../src/dashboard/server/services/tracker-config.js', () => ({
     token: 'test-token',
     repos: [{ owner: 'test-owner', repo: 'test-repo' }],
   }),
-  webhookRepositories: () => new Set(['test-owner/test-repo']),
+  webhookRepositoryRole: (name?: string) => ({ code: name?.toLowerCase() === 'test-owner/test-repo', tickets: name?.toLowerCase() === 'test-owner/test-repo' }),
 }));
 
 vi.mock('../../../src/lib/cloister/ci-failure-feedback.js', () => ({
@@ -78,7 +78,9 @@ vi.mock('../../../src/lib/cloister/merge-agent.js', () => ({
   postMergeLifecycle: (...args: Parameters<typeof mockPostMergeLifecycle>) => mockPostMergeLifecycle(...args),
 }));
 
+const splitProject = vi.hoisted(() => ({ issues_repo: undefined as string | undefined }));
 vi.mock('../../../src/lib/projects.js', () => ({
+  getProjectSync: () => (splitProject.issues_repo ? { name: 'Test Project', path: '/tmp/test-project', github_repo: 'test-owner/test-repo', ...splitProject } : null),
   listProjectsAsync: async () => [],
   resolveProjectFromIssueSync: (id: string) => (id.startsWith('ACME-') ? null : { projectKey: 'test-project', projectPath: '/tmp/test-project' }),
   listProjectsSync: () => [{
@@ -752,6 +754,14 @@ describe('handlePullRequest → review pipeline (PAN-3917 W12)', () => {
       await eventually(() => expect(mockHandleOutsidePr).toHaveBeenCalledWith(
         { repo: 'test-owner/test-repo', number: 7209, branch: 'feature/pan-7199-part-2', headSha: 'abc' }, { startReview },
       ));
+    });
+
+    it('is left alone while the tickets are kept apart from the code, where nothing is reviewed yet (PAN-8020)', async () => {
+      splitProject.issues_repo = 'test-owner/tickets';
+      await outside('opened');
+      await new Promise((resolve) => setTimeout(resolve, 20)); // wall-clock-ok: nothing is awaited by the handler
+      expect(mockHandleOutsidePr).not.toHaveBeenCalled();
+      splitProject.issues_repo = undefined;
     });
 
     it('is left alone as a draft, from a fork, after a push, and on the pipeline branch', async () => {

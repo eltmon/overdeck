@@ -9,8 +9,8 @@ Live landmines a change in this repo can step on. Verified 2026-09-26 (Fly, link
   for an explicit pick or a non-claude-code provider default (PAN-1871); only an
   Anthropic-native model collapses to `claude-code`. Never bypass, never reorder around it.
 - **Harness resolution is unified in `resolveHarness()`** (PAN-1787, landed
-  3da6c9bc1) — `src/lib/harness-resolve.ts`. Precedence: explicit → roles[role].harness
-  → providerHarnesses[provider] → built-in provider default → claude-code. Any value
+  3da6c9bc1) — `src/lib/harness-resolve.ts`. Precedence: explicit
+  → providerHarnesses[provider] → built-in provider default → claude-code; the role is ignored. Any value
   passed as `explicit` wins the whole chain, so spawn entry points must pass
   `undefined` (not a coalesced `'claude-code'`) when the user made no choice.
   PAN-1826 found `src/cli/commands/start.ts:709` doing `options.harness ?? 'claude-code'`
@@ -1035,7 +1035,9 @@ Live landmines a change in this repo can step on. Verified 2026-09-26 (Fly, link
   tracker, so `tracker: linear` + `github_repo` with GitHub issues (PAN-2449) still resolves to GitHub.
   The exceptions (`ticketTrackerOutsideGitHub`) are `tracker: jira` (PAN-5152) and Linear or Rally with
   `status_owner: tracker` (PAN-7293): their issues live in that tracker, their PRs in `github_repo`, so a
-  PR-repo lookup must call `resolveGitHubPullRequestRepo`, never `resolveGitHubIssue`. Jira writes go
+  PR-repo lookup must call `resolveGitHubPullRequestRepo`, never `resolveGitHubIssue`. With `issues_repo`
+  (PAN-8020) both answer GitHub, but two different repositories where the same number is two issues, so the
+  wrong one closes somebody else's issue; `LifecycleContext.github` is the ticket. Jira writes go
   through the non-failing seam `src/lib/tracker/jira-lifecycle.ts`; other unknown trackers on write paths
   (`issue-lifecycle.ts`, `close-issue.ts` `closeViaDirect`, `workflows.ts` reset steps,
   `planning-sessions.ts`) still fall through to Linear.
@@ -1073,10 +1075,10 @@ Live landmines a change in this repo can step on. Verified 2026-09-26 (Fly, link
 - **The desktop app's embedded dashboard is not the `pan up` dashboard** (verified 2026-11-18) —
   `apps/desktop/src/server.ts` serves on `127.0.0.1:7825` (`BASE_PORT + restartAttempt % 10`, so up
   to 7834 after crash restarts), never 3011, so `pan open` and other 3011 clients do not reach it.
-  When `pan up` finds an installed app (`src/cli/index.ts`, search `Check for installed Electron app`)
+  When `pan up` finds an installed app (`src/cli/desktop-app-path.ts`, `findInstalledDesktopApp`)
   it launches the app, starts sidecars and returns without starting its own server; `--no-open` skips
-  the app. Its Linux candidates include `~/.local/bin/overdeck`, where `scripts/install.sh` puts the
-  CLI itself (#5557). Several desktop controls do nothing (#5556): tray colours and badge
+  the app. On Linux a candidate counts only when it is an ELF file, so the `overdeck` CLI that
+  `scripts/install.sh` puts in `~/.local/bin` is skipped. Several desktop controls do nothing (#5556): tray colours and badge
   (`/api/health` has no `agentCount`), the six notification switches (no caller of
   `overdeckBridge.notify`; real notifications are the frontend's web `Notification` calls), the
   Open Workspace submenu, and Launch at login on Linux (`setLoginItemSettings` is darwin/win32 only).

@@ -177,7 +177,7 @@ Overdeck supports multiple AI model providers through direct Anthropic-compatibl
 - `gpt-6.2-sol` - Default OpenAI model
 - `gpt-6.1-terra` - Middle tier
 - `gpt-6-luna` - Fast and cost-effective
-- `gpt-6.3-astra` - Most capable OpenAI model (opt-in)
+- `gpt-6.3-astra` - Most capable OpenAI model; the expensive slot of the OpenAI preset
 - `gpt-5.6-sol`, `gpt-5.6-terra` - Previous generation; need an OpenAI API key
 
 **Google (Gemini)**
@@ -190,8 +190,8 @@ Overdeck supports multiple AI model providers through direct Anthropic-compatibl
 - `gemini-3.1-pro-preview` - Previous flagship
 
 **Z.AI**
-- `glm-5.4` - Newest flagship model
-- `glm-5.3` - Default for the big and middle tier
+- `glm-5.4` - Default for the big and middle tier
+- `glm-5.3` - Previous flagship
 - `glm-5.3-flash` - Fast tier
 - `glm-5.3-flashx` - Fast tier, higher speed
 - `glm-5.2` - Previous flagship
@@ -784,7 +784,7 @@ The Overdeck desktop app wraps the dashboard in a native Electron window with sy
 
 ### Installation
 
-- **Linux**: Download the `.AppImage` from the releases page. `pan up` detects it automatically if placed at `~/.local/bin/overdeck` or in `~/Applications/`.
+- **Linux**: Download the `.AppImage` from the releases page. `pan up` detects it automatically when the AppImage, or a symlink to it, is at `~/.local/bin/overdeck`, `~/.local/share/applications/overdeck`, `/usr/local/bin/overdeck` or `/opt/overdeck/overdeck`, or is named `Overdeck*.AppImage` in `~/Applications/` (checked in that order). A script such as the `overdeck` CLI at those paths is skipped.
 - **macOS**: Open the `.dmg` and drag `Overdeck.app` to `/Applications/`. `pan up` launches it automatically.
 
 ### Key Features
@@ -815,7 +815,7 @@ See [DESKTOP-APP.md#cmdk-command-palette](DESKTOP-APP.md#cmdk-command-palette).
 
 `pan up` checks for the desktop app before starting the server:
 
-1. Linux: `~/.local/bin/overdeck`, then `~/Applications/Overdeck*.AppImage`
+1. Linux, in this order: `~/.local/bin/overdeck`, `~/.local/share/applications/overdeck`, `/usr/local/bin/overdeck`, `/opt/overdeck/overdeck`, then `~/Applications/Overdeck*.AppImage`. Each must be the app itself or a symlink to it (an ELF file); a script such as the `overdeck` CLI is skipped.
 2. macOS: `/Applications/Overdeck.app`
 3. Windows: `%LOCALAPPDATA%\Programs\Overdeck`
 

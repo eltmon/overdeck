@@ -917,6 +917,70 @@ If a Linear-tracked, GitHub-hosted project reports a GitHub Issues request such 
 
 Pipeline membership is refreshed in the background and cached per project. If a GitHub GraphQL call fails without returning a response (a network error, a `gh` crash, or a 30-second timeout), Overdeck retries it once after one second. If the refresh still fails, the last successful membership snapshot keeps serving the dashboard and the server log records `[pipeline-membership] refresh failed for <project>; keeping last-good snapshot:` followed by `gh`'s own error output (exit code or timeout, attempt number, and stderr), so the cause is visible without re-running the query by hand. A GraphQL response that carries only `errors` is not retried.
 
+### Issues and Code in Two GitHub Repositories
+
+A project can keep its GitHub issues in one repository, for example a private one, and its code and pull requests in another one. Set `issues_repo` in `~/.overdeck/projects.yaml`:
+
+```yaml
+projects:
+  web:
+    name: "Web"
+    path: /home/user/projects/web
+    issue_prefix: WEB
+    issues_repo: acme/web-private   # the tickets: WEB-12 is issue 12 here
+    github_repo: acme/web           # the code, the pull requests and the checks
+```
+
+| Repository | What Overdeck reads and writes there |
+| --- | --- |
+| `issues_repo` | Issues with their state, labels, comments and epics. Links to a ticket go here, and Overdeck closes the ticket here. |
+| `github_repo` | Branches, pull requests, reviews, checks and merges. Overdeck never changes an issue here because its number is the number of a ticket. |
+
+Without `issues_repo`, or with the same repository in both, nothing changes: both are `github_repo`.
+
+<Warning>
+**Agents do not start on these tickets yet.** A plan would put the ticket's text into the code repository, and a pull request would take its title. So planning, starting work, creating a workspace and opening a pull request are refused with the reason. You can read, label, comment on and close the tickets in Overdeck.
+</Warning>
+
+<Warning>
+**Overdeck does not check yet whether the tickets repository is private.** Look at its visibility on GitHub yourself before you put anything into it that must not be public.
+</Warning>
+
+Rules for the setting:
+
+- It wins over an entry for the same prefix in `GITHUB_REPOS`.
+- It is ignored when the tickets are not on GitHub: with `tracker: jira`, and with `tracker: linear` or `tracker: rally` together with `status_owner: tracker`.
+- One tickets repository belongs to one project. With two projects, each ticket would appear once in each of them.
+- A value that is not `owner/repo` stops everything for these tickets: Overdeck reads and writes none of them. It does not fall back to `github_repo`, where the same number is another issue.
+- `pan doctor` reports a wrong, ignored or shared value, and workspaces that are older than the setting.
+- A GitHub App needs different rights in each of the two. See [Tickets and code in two repositories](/configuration/github-app#tickets-and-code-in-two-repositories).
+
+In a checkout of such a project, `gh issue` without `--repo` is refused for agents and conversations, because `gh` would take the code repository. Name the repository: `gh issue view 12 --repo acme/web-private`.
+
+**A pull request that you open by hand** finishes a ticket with this line in its text:
+
+```text
+**Issue:** WEB-12
+```
+
+Do not write `Closes #12`: in the code repository that is issue 12 of the code repository. Without the line, the close-out waits and says that no merged pull request closes the ticket.
+
+#### Move existing issues
+
+Overdeck does not move issues. GitHub can [transfer an issue](https://docs.github.com/en/issues/tracking-your-work-with-issues/administering-issues/transferring-an-issue-to-another-repository), with limits:
+
+- Only between two repositories of the same owner.
+- Not from a private repository to a public one.
+- The issue gets a new number, so its ID in Overdeck changes. Plans, workspaces and costs stay with the old ID.
+
+Do it in this order:
+
+1. Finish the work that is running and remove its workspaces.
+2. Transfer the open issues, or leave them in the code repository. Overdeck does not show those that stay.
+3. Set `issues_repo` and a new `issue_prefix` in the same edit. Old IDs then name nothing, instead of another issue with the same number.
+
+If you keep the prefix, Overdeck does not act on a ticket whose workspace is older than the setting, because its number means another issue now.
+
 ### Different Trackers Across Projects
 
 A separate pattern is using different trackers for different projects:
