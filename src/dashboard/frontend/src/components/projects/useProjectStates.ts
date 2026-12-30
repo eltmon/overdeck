@@ -31,11 +31,13 @@ export function useProjectStates(projects: readonly ProjectData[], { stars, last
   const freshness = new Map(checked.map((project) => [project.key, project]));
   const states = new Map(projects.map(({ key }) => {
     const known = news.get(key);
+    // PAN-8099: of a project of others without a star, only a review is news.
+    const isQuiet = known?.ofOthers === true && !stars.has(key);
     return [key, {
       needsMe: needsMe.get(key) ?? 0,
       working: working.get(key) ?? 0,
-      mainFailing: known !== undefined && failingMain(known) !== null,
-      isNew: (known?.merges?.count ?? 0) > 0,
+      mainFailing: !isQuiet && known !== undefined && failingMain(known) !== null,
+      isNew: !isQuiet && (known?.merges?.count ?? 0) > 0,
       starred: stars.has(key),
       asleep: asleep[key] !== undefined,
       tags: tags[key] ?? [],
