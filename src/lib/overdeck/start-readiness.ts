@@ -18,7 +18,7 @@ import {
   type StartWaitAction,
 } from '@overdeck/contracts';
 
-import { buildSpawnEnvForModel, getProviderEnvForModel, ProviderKeyMissingError } from '../agents/provider-env.js';
+import { buildSpawnEnvForModel, ChatGptSignInMissingError, getProviderEnvForModel, ProviderKeyMissingError } from '../agents/provider-env.js';
 import { CODING_AGENT_SETUP, readCodingAgentSignIn } from '../coding-agent-readiness.js';
 import { classifyNativeCodexAuth } from '../codex-auth.js';
 import { loadConfigSync } from '../config-yaml.js';
@@ -44,8 +44,8 @@ export interface StartReadinessSubject {
   readonly model: string | null;
 }
 
-/** A gap only the user can close. */
-export type CredentialGap = { kind: 'sign-in' } | { kind: 'key'; provider: string };
+/** A gap only the user can close. `harness`: whose sign-in it is, when it is not the conversation's own. */
+export type CredentialGap = { kind: 'sign-in'; harness?: RuntimeName } | { kind: 'key'; provider: string };
 
 export interface StartReadinessDeps {
   readonly installer: Pick<SetupInstaller, 'report' | 'start'>;
@@ -56,8 +56,8 @@ export interface StartReadinessDeps {
   /** The tools of the first start are all there. */
   readonly toolsInstalled: () => Promise<boolean>;
   readonly backendAvailable: () => Promise<boolean>;
-  /** The provider whose API key the launch needs and does not have. */
-  readonly missingKey: (harness: RuntimeName, model: string) => Promise<string | null>;
+  /** The API key or the sign-in without which the launch refuses the model's provider. */
+  readonly providerGap: (harness: RuntimeName, model: string) => Promise<CredentialGap | null>;
   /** Null: signed in, or nobody can tell. */
   readonly signInGap: (harness: RuntimeName, model: string | null) => Promise<CredentialGap | null>;
 }
@@ -72,8 +72,8 @@ const LONG_INSTALL_MS = 2 * 60_000;
 const REPAIR_AFTER_MS = 5 * 60_000;
 
 interface HarnessStart {
-  /** The launch puts the provider's API key into the agent's environment, and fails without one. */
-  readonly needsProviderKey: boolean;
+  /** The launch puts the provider's key or sign-in into the agent's environment, and fails without it. */
+  readonly needsProviderEnv: boolean;
   /** Absent: no way to ask this agent whether it is signed in. */
   readonly signInGap?: (model: string | null) => Promise<CredentialGap | null>;
 }
@@ -124,31 +124,32 @@ async function piSignInGap(model: string | null): Promise<CredentialGap | null> 
     // A token that Pi can renew is no gap.
     piCodexAuth: () => getPiCodexAuthStatus({ refreshIfExpired: true }),
   });
-  // Without a sign-in command the reader looked for an API key, which `missingKey` decides.
+  // Without a sign-in command the reader looked for an API key, which `providerGap` decides.
   return signIn && !signIn.ok && signIn.commands.length > 0 ? SIGN_IN : null;
 }
 
 const HARNESS_START: Readonly<Record<RuntimeName, HarnessStart>> = {
-  'claude-code': { needsProviderKey: true, signInGap: claudeSignInGap },
-  codex: { needsProviderKey: true, signInGap: codexSignInGap },
-  pi: { needsProviderKey: true, signInGap: piSignInGap },
-  ohmypi: { needsProviderKey: true },
-  'kimi-code': { needsProviderKey: true },
-  muse: { needsProviderKey: true },
-  grok: { needsProviderKey: false, signInGap: grokSignInGap },
-  antigravity: { needsProviderKey: false, signInGap: antigravitySignInGap },
-  opencode: { needsProviderKey: false },
-  acp: { needsProviderKey: false },
-  'prime-agent': { needsProviderKey: false },
+  'claude-code': { needsProviderEnv: true, signInGap: claudeSignInGap },
+  codex: { needsProviderEnv: true, signInGap: codexSignInGap },
+  pi: { needsProviderEnv: true, signInGap: piSignInGap },
+  ohmypi: { needsProviderEnv: true },
+  'kimi-code': { needsProviderEnv: true },
+  muse: { needsProviderEnv: true },
+  grok: { needsProviderEnv: false, signInGap: grokSignInGap },
+  antigravity: { needsProviderEnv: false, signInGap: antigravitySignInGap },
+  opencode: { needsProviderEnv: false },
+  acp: { needsProviderEnv: false },
+  'prime-agent': { needsProviderEnv: false },
 };
 
-async function missingProviderKey(harness: RuntimeName, model: string): Promise<string | null> {
-  if (!HARNESS_START[harness].needsProviderKey) return null;
+async function launchProviderGap(harness: RuntimeName, model: string): Promise<CredentialGap | null> {
+  if (!HARNESS_START[harness].needsProviderEnv) return null;
   try {
     await getProviderEnvForModel(model, harness);
     return null;
   } catch (error) {
-    if (error instanceof ProviderKeyMissingError) return error.provider;
+    if (error instanceof ProviderKeyMissingError) return { kind: 'key', provider: error.provider };
+    if (error instanceof ChatGptSignInMissingError) return { kind: 'sign-in', harness: 'codex' };
     throw error;
   }
 }
@@ -164,7 +165,7 @@ export function hostStartReadinessDeps(installer: StartReadinessDeps['installer'
     agentInstalled: async (harness) => (await resolveHarnessBinary(harness)) !== null,
     toolsInstalled: async () => (await setupInstallMissing('tools')) === null,
     backendAvailable: async () => (await checkHostBackend({ force: true })).available,
-    missingKey: missingProviderKey,
+    providerGap: launchProviderGap,
     signInGap: async (harness, model) => await HARNESS_START[harness].signInGap?.(model) ?? null,
   };
 }
@@ -325,9 +326,13 @@ export async function checkStartReadiness(
   const missing = agentGap ?? setupGap;
   if (missing) return { ready: false, wait: missing };
 
-  const provider = model ? await askWithin(() => deps.missingKey(harness, model), null) : null;
-  const gap: CredentialGap | null = provider
-    ? { kind: 'key', provider }
-    : await askWithin(() => deps.signInGap(harness, model), null);
-  return gap ? { ready: false, wait: credentialWait(harness, gap) } : { ready: true };
+  const gap = (model ? await askWithin(() => deps.providerGap(harness, model), null) : null)
+    ?? await askWithin(() => deps.signInGap(harness, model), null);
+  if (!gap) return { ready: true };
+  const signInWith = gap.kind === 'sign-in' ? gap.harness ?? harness : harness;
+  // The sign-in is a command of that agent, so the agent has to be there first.
+  if (signInWith !== harness && !(await askWithin(() => deps.agentInstalled(signInWith), true))) {
+    return { ready: false, wait: agentWait(signInWith, deps, retry) };
+  }
+  return { ready: false, wait: credentialWait(signInWith, gap) };
 }

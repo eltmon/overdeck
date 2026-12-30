@@ -2914,6 +2914,8 @@ can write and paste nothing.
 tools of the first start, the terminal backend, the provider's API key and the sign-in. Only a certain gap holds a
 start; an unclear or failed probe launches. A missing agent that Overdeck can install is installed. On a
 metered connection, and where automatic installs are off, the person gets the Install button instead.
+An OpenAI model needs the ChatGPT sign-in of Codex, also when Claude Code or another agent runs it. The person then
+gets the sign-in of Codex, and Overdeck installs Codex first when it is missing.
 
 **Driver.** `src/lib/overdeck/kept-start-driver.ts` runs in the dashboard process
 (`services/kept-start-service.ts`). It checks a waiting conversation every 5 s, and every 30 s once it has waited

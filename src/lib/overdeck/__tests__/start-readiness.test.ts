@@ -66,7 +66,7 @@ function makeDeps(overrides: Partial<StartReadinessDeps> = {}): StartReadinessDe
     agentInstalled: async () => true,
     toolsInstalled: async () => true,
     backendAvailable: async () => true,
-    missingKey: async () => null,
+    providerGap: async () => null,
     signInGap: async () => null,
     ...overrides,
   };
@@ -177,14 +177,14 @@ describe('credentials', () => {
     ['groq', 'Groq needs an API key', 'Settings → Providers'],
   ])('%s without a key: names the setting and asks for no sign-in', async (provider, line, path) => {
     const signInGap = vi.fn(async () => null);
-    const wait = waitOf(await checkStartReadiness(CLAUDE, makeDeps({ missingKey: async () => provider, signInGap })));
+    const wait = waitOf(await checkStartReadiness(CLAUDE, makeDeps({ providerGap: async () => ({ kind: 'key', provider }), signInGap })));
     expect(wait).toEqual({ state: 'needs-you', line, action: { kind: 'settings', path } });
     expect(signInGap).not.toHaveBeenCalled();
   });
 });
 
 describe('an unclear answer starts the conversation', () => {
-  const probes = ['agentInstalled', 'toolsInstalled', 'backendAvailable', 'missingKey', 'signInGap'] as const;
+  const probes = ['agentInstalled', 'toolsInstalled', 'backendAvailable', 'providerGap', 'signInGap'] as const;
 
   it.each(probes)('%s fails', async (probe) => {
     const deps = makeDeps({ [probe]: async () => { throw new Error('unreadable'); } });
@@ -241,6 +241,36 @@ describe('the sign-in of Claude Code', () => {
     claudeThat(script);
     expect(await check()).toEqual({ ready: true });
   });
+
+  describe('that runs an OpenAI model', () => {
+    const checkGpt = (harness: RuntimeName, overrides: Partial<StartReadinessDeps> = {}) => {
+      const { providerGap, signInGap } = hostStartReadinessDeps(fakeInstaller());
+      return checkStartReadiness({ harness, model: 'gpt-6.1-terra' }, makeDeps({ providerGap, signInGap, ...overrides }));
+    };
+
+    it.each(['claude-code', 'ohmypi', 'codex'] as const)('asks for the sign-in of Codex under %s', async (harness) => {
+      claudeThat(`echo '{"loggedIn": true}'`);
+      expect(waitOf(await checkGpt(harness))).toEqual({
+        state: 'needs-you',
+        line: 'Your message goes out as soon as you are signed in',
+        action: { kind: 'sign-in', terminal: 'codex', label: 'Sign in to Codex' },
+      });
+    });
+
+    it('installs Codex first, because the sign-in is its command', async () => {
+      claudeThat(`echo '{"loggedIn": true}'`);
+      const installer = fakeInstaller();
+      expect(waitOf(await checkGpt('claude-code', { installer, agentInstalled: async (harness) => harness !== 'codex' }))).toEqual({ state: 'working', line: 'Installing Codex, about 2 minutes', action: null });
+      expect(installer.start.mock.calls).toEqual([['codex', 'boot']]);
+    });
+
+    it('starts once somebody is signed in', async () => {
+      claudeThat(`echo '{"loggedIn": true}'`);
+      mkdirSync(join(home, '.codex'));
+      writeFileSync(join(home, '.codex', 'auth.json'), JSON.stringify({ tokens: { access_token: 'a', refresh_token: 'r' } }));
+      expect(await checkGpt('claude-code')).toEqual({ ready: true });
+    });
+  });
 });
 
 it('never shows a command or the name of a tool the user did not choose', async () => {
@@ -259,7 +289,7 @@ it('never shows a command or the name of a tool the user did not choose', async 
     }
   }
   for (const harness of Object.keys(HARNESSES) as RuntimeName[]) await collect({ signInGap: async () => ({ kind: 'sign-in' }) }, harness);
-  await collect({ missingKey: async () => 'openrouter' });
+  await collect({ providerGap: async () => ({ kind: 'key', provider: 'openrouter' }) });
   expect(startingWait('claude-code')).toEqual({ state: 'starting', line: 'Starting Claude Code', action: null });
   expect(startFailedWait('codex')).toEqual({ state: 'failed', line: 'Codex did not start', action: { kind: 'retry' } });
   for (const line of lines) {

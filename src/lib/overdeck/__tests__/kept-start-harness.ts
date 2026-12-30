@@ -69,7 +69,7 @@ function fakeReadiness(world: FakeWorld): StartReadinessDeps {
     agentInstalled: async () => world.ready.agent,
     toolsInstalled: async () => true,
     backendAvailable: async () => true,
-    missingKey: async () => null,
+    providerGap: async () => null,
     signInGap: vi.fn(async () => (world.ready.signedIn ? null : { kind: 'sign-in' as const })),
   };
 }
