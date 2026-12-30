@@ -174,7 +174,20 @@ describe('ResumableSessionDialog', () => {
       expect(screen.getByTestId('resumable-session-dialog')).toHaveAttribute('data-kind', 'resumable');
     });
     expect(screen.getByTestId('recovery-start-fresh')).toBeInTheDocument();
-    expect(useResumeRecovery.getState().request).toEqual({ kind: 'resumable', agentId: 'agent-pan-2876', issueId: 'PAN-2876' });
+    expect(useResumeRecovery.getState().request).toMatchObject({ kind: 'resumable', agentId: 'agent-pan-2876', issueId: 'PAN-2876' });
+  });
+
+  it.each([
+    ['Start fresh', 'resumable', 'recovery-start-fresh'],
+    ['Unpause & start', 'paused', 'recovery-primary'],
+    ['Stop & restart', 'live-session', 'recovery-primary'],
+  ] as const)('%s keeps the model and harness of the start that was blocked (PAN-8025)', async (_name, kind, button) => {
+    const body = { issueId: 'PAN-1', model: 'gemini-4-argon', harness: 'antigravity' };
+    useResumeRecovery.getState().openRecovery({ kind, agentId: 'agent-pan-1', issueId: 'PAN-1', retry: { url: '/api/agents', body } });
+    renderDialog();
+    fireEvent.click(screen.getByTestId(button));
+    await waitFor(() => expect(fetchCalls().filter((c) => c.url === '/api/agents').map((c) => JSON.parse(c.body!))).toEqual([body]));
+    expect(screen.queryByTestId('resumable-session-dialog')).not.toBeInTheDocument();
   });
 
   it('Stop & restart stops the live agent then re-runs the original request (PAN-2997)', async () => {

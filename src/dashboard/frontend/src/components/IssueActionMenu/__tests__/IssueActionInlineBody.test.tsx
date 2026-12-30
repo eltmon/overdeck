@@ -9,7 +9,7 @@ function action(overrides: Partial<IssueActionEntry> = {}): IssueActionEntry {
   return {
     scope: 'issue',
     key: 'plan',
-    label: 'Plan…',
+    label: 'Plan and start…',
     description: 'Open the plan dialog',
     kind: 'dialog',
     panVerb: 'plan',
@@ -39,7 +39,7 @@ function actions(views: IssueActionView[]): Pick<UseIssueActionsResult, 'all' | 
 
 describe('IssueActionInlineBody', () => {
   it('renders enabled menu-placed views as native buttons with no menuitem role', () => {
-    const planView = view({ action: action({ key: 'plan', label: 'Plan…' }) });
+    const planView = view({ action: action({ key: 'plan', label: 'Plan and start…' }) });
     render(<IssueActionInlineBody actions={actions([planView])} />);
 
     const button = screen.getByTestId('issue-action-plan');
@@ -50,7 +50,7 @@ describe('IssueActionInlineBody', () => {
 
   it('calls invoke exactly once when an enabled action is clicked', () => {
     const invoke = vi.fn();
-    const planView = view({ action: action({ key: 'plan', label: 'Plan…' }), invoke });
+    const planView = view({ action: action({ key: 'plan', label: 'Plan and start…' }), invoke });
     render(<IssueActionInlineBody actions={actions([planView])} />);
 
     fireEvent.click(screen.getByTestId('issue-action-plan'));
@@ -73,7 +73,7 @@ describe('IssueActionInlineBody', () => {
   });
 
   it('renders Explain actions with role switch and a toggling aria-checked', () => {
-    const planView = view({ action: action({ key: 'plan', label: 'Plan…' }) });
+    const planView = view({ action: action({ key: 'plan', label: 'Plan and start…' }) });
     render(<IssueActionInlineBody actions={actions([planView])} />);
 
     const toggle = screen.getByTestId('issue-action-explain-toggle');

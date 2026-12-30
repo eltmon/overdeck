@@ -509,6 +509,22 @@ describe('SimpleIssuePage (C-SIMPLE)', () => {
     expect(screen.queryByRole('button', { name: /Stop|Wipe|Reset/i })).not.toBeInTheDocument();
   });
 
+  it('Merge to main asks first and sends one request after the confirmation (PAN-8025)', async () => {
+    const fetchMock = vi.fn(async (_input: RequestInfo | URL, _init?: RequestInit) => Response.json({ success: true }));
+    vi.stubGlobal('fetch', fetchMock);
+    const merges = () => fetchMock.mock.calls.filter(([url]) => String(url) === '/api/issues/PAN-1/merge');
+    seed({ issues: [makeIssue({ state: 'in_review' })], derivedState: derived('ready', { pr: OPEN_PR }) });
+    renderWithProviders(<SimpleIssuePage issueId="PAN-1" />);
+    fireEvent.click(screen.getByRole('button', { name: 'Merge to main' }));
+    const question = await screen.findByRole('alertdialog', { name: 'Merge PAN-1 to main?' });
+    fireEvent.click(within(question).getByRole('button', { name: 'Cancel' }));
+    await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull());
+    expect(merges()).toHaveLength(0);
+    fireEvent.click(screen.getByRole('button', { name: 'Merge to main' }));
+    fireEvent.click(within(await screen.findByRole('alertdialog')).getByRole('button', { name: 'Merge to main' }));
+    await waitFor(() => expect(merges()).toHaveLength(1));
+  });
+
   /**
    * PAN-3917: there is no stuck flag to clear. A stuck attention signal or a
    * failed agent both route "Get it unstuck" to the one surviving door —
@@ -598,7 +614,7 @@ describe('SimpleIssuePage (C-SIMPLE)', () => {
         "needs-you / problems": "Tell the agent to fix them",
         "needs-you / question": "Send answer",
         "needs-you / stuck": "Get it unstuck",
-        "not-started": "Start work",
+        "not-started": "Plan and start…",
         "ready": "Merge to main",
         "working": null,
       }
@@ -619,7 +635,7 @@ describe('SimpleIssuePage (C-SIMPLE)', () => {
     type Row = [string, Parameters<typeof seed>[0] & { issue?: Partial<Issue> }, { title: string; button: string | null; step: string | null; box: boolean }];
 
     it.each<Row>([
-      ['not started', { issue: { state: 'todo' }, derivedState: derived('backlog') }, { title: 'Not started', button: 'Start work', step: null, box: false }],
+      ['not started', { issue: { state: 'todo' }, derivedState: derived('backlog') }, { title: 'Not started', button: 'Plan and start…', step: null, box: false }],
       ['preparing', { issue: { state: 'todo' }, derivedState: derived('backlog', { start: { phase: 'preparing', step: 'plan', at } }) }, { title: 'Getting ready', button: null, step: 'Started', box: false }],
       ['failed', { issue: { state: 'todo' }, derivedState: derived('planned', { start: { phase: 'failed', step: 'work', at, reason: 'boom' } }) }, { title: 'The start failed', button: 'Start again', step: null, box: false }],
       ['planning', { agents: planner, panes: [planPane], derivedState: derived('working', { plan: 'planning' }) }, { title: 'Planning', button: null, step: 'Started', box: true }],
@@ -638,7 +654,8 @@ describe('SimpleIssuePage (C-SIMPLE)', () => {
       ['merged', { agents: stopped, derivedState: derived('merged', { pr: OPEN_PR }) }, { title: 'Merged', button: 'See what changed', step: null, box: false }],
       ['closed without a PR', { agents: stopped, derivedState: derived('closed') }, { title: 'Done', button: null, step: null, box: false }],
       ['canceled', { issue: { state: 'canceled' as never }, agents: stopped, derivedState: derived('closed') }, { title: 'Canceled', button: null, step: null, box: false }],
-      ['parked', { issue: { state: 'todo' }, derivedState: derived('parked') }, { title: 'Set aside', button: 'Start anyway', step: null, box: false }],
+      ['parked', { issue: { state: 'todo' }, derivedState: derived('parked') }, { title: 'Set aside', button: 'Plan and start…', step: null, box: false }],
+      ['parked with a plan', { issue: { state: 'todo', hasPlan: true }, derivedState: derived('parked') }, { title: 'Set aside', button: 'Start anyway', step: null, box: false }],
       ['vetoed', { issue: { state: 'todo', labels: ['vetoed'] }, derivedState: derived('backlog') }, { title: 'Not started', button: null, step: null, box: false }],
       ['epic', { issue: { state: 'todo', labels: ['epic'] }, derivedState: derived('backlog') }, { title: 'Not started', button: null, step: null, box: false }],
     ])('%s', (_name, { issue, ...input }, expected) => {
@@ -658,7 +675,7 @@ describe('SimpleIssuePage (C-SIMPLE)', () => {
       act(() => useDashboardStore.setState({ derivedIssueStateByIssueId: { 'PAN-1': derived('backlog', { start: { phase: 'failed', step: 'work', at, reason: 'Workspace creation failed: git' } }) } } as never));
       expect(screen.getByText('The start failed')).toBeInTheDocument();
       expect(screen.getByText('Overdeck could not prepare the code.')).toBeInTheDocument();
-      expect(screen.getByText('Start again. If it fails again, read the report.')).toBeInTheDocument();
+      expect(screen.getByText("Start again. If it fails again, read the report on the issue's page.")).toBeInTheDocument();
       const report = screen.getByText('Workspace creation failed: git');
       expect(report.closest('details')).not.toHaveAttribute('open');
     });
@@ -688,7 +705,7 @@ describe('SimpleIssuePage (C-SIMPLE)', () => {
       seed({ issues: [makeIssue({ state: 'todo' })], derivedState: derived('backlog') });
       renderWithProviders(<SimpleIssuePage issueId="PAN-1" />);
       expect(await screen.findByText('It was decided not to build this. You can change that in Advanced.')).toBeInTheDocument();
-      expect(screen.queryByRole('button', { name: 'Start work' })).toBeNull();
+      expect(screen.queryByRole('button', { name: /start/i })).toBeNull();
     });
 
     it('names the tasks that block it, and opens them', async () => {
@@ -696,7 +713,7 @@ describe('SimpleIssuePage (C-SIMPLE)', () => {
       seed({ issues: [makeIssue({ state: 'todo' })], derivedState: derived('backlog') });
       renderWithProviders(<SimpleIssuePage issueId="PAN-1" />);
       fireEvent.click(await screen.findByRole('button', { name: 'PAN-7' }));
-      expect(screen.queryByRole('button', { name: 'Start work' })).toBeNull();
+      expect(screen.queryByRole('button', { name: /start/i })).toBeNull();
       expect(useUiMode.getState().simpleIssueId).toBe('PAN-7');
       expect(window.location.pathname).toBe('/issues/PAN-7');
     });

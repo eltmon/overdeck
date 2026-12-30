@@ -32,7 +32,7 @@ const send = () => fireEvent.click(screen.getByRole('button', { name: 'Send' }))
 function show(agents: AgentSnapshot[] = []) {
   useDashboardStore.setState({
     ...INITIAL_READ_MODEL_STATE,
-    issuesRaw: [issue('PAN-1'), issue('PAN-2')],
+    issuesRaw: [issue('PAN-1'), issue('PAN-2')].map((row) => ({ ...row, hasPlan: true })),
     agentsById: Object.fromEntries(agents.map((agent) => [agent.id, agent])),
     derivedIssueStateByIssueId: {},
     backendPanesById: {},

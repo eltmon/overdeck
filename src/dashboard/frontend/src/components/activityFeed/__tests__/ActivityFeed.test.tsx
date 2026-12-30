@@ -447,7 +447,7 @@ describe('Needs you', () => {
       renderFeed();
       const row = within(section('Needs you')).getByTestId('needs-you-row-PAN-7134');
       expect(within(row).getByRole('button', { name: 'Open Flywheel' })).toBeInTheDocument();
-      expect(within(row).getByRole('button', { name: 'Plan…' })).toBeInTheDocument();
+      expect(within(row).getByRole('button', { name: 'Plan and start…' })).toBeInTheDocument();
       expect(within(row).queryByRole('button', { name: 'Start agent' })).not.toBeInTheDocument();
     });
   });

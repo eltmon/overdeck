@@ -1,32 +1,36 @@
 /**
- * PAN-5294 G-D9 — the Start request sequence behind Home's Start an issue
- * dialog, kept out of the view. It mirrors IssueComposer's spawn handling
- * (guardrail acknowledgement, Codex re-auth, start-block recovery) but returns
- * a tagged result so the dialog can show the guardrail warnings itself
- * instead of a window.confirm.
+ * PAN-5294 G-D9, PAN-8025 — the one request that starts the work agent of an
+ * issue. It returns a tagged result (guardrail acknowledgement, Codex re-auth,
+ * start-block recovery, refusal) and says nothing to the person itself:
+ * `lib/issueStart.ts` asks the questions and shows the messages.
  */
-import type { Issue, StartAgentResponse } from '../../../types'
+import type { StartAgentResponse } from '../../../types'
 import { isCodexBlockedResponse, setPendingCodexSpawn } from '../../../lib/pending-codex-spawn'
 import { openRecoveryForStartBlock } from '../../../lib/resumeRecovery'
 import { toastStartWarnings } from '../../../lib/start-warnings'
-import { useDashboardStore } from '../../../lib/store'
 import { dashboardMutationJsonHeaders } from '../../../lib/wsTransport'
-import { useDeckDialogs } from '../../frame/deck/useIssueSessionActions'
+import type { Harness } from '@overdeck/contracts'
 
 export type StartIssueResult =
-  | { kind: 'started' }
+  /** `startingContainers`: the agent begins when the containers of its workspace are ready. */
+  | { kind: 'started'; startingContainers?: true }
   | { kind: 'needs-ack'; warnings: string[] }
-  | { kind: 'codex-blocked'; message: string }
+  | { kind: 'codex-blocked'; message: string; hint?: string }
   | { kind: 'recovery' }
   /** A start of this issue already runs. */
   | { kind: 'running'; message: string }
-  | { kind: 'error'; message: string; noAnswer?: true }
+  | { kind: 'error'; message: string; hint?: string; noAnswer?: true }
 
 export async function startIssueAgent(
   issueId: string,
-  { acknowledged }: { acknowledged: boolean },
+  { acknowledged, model, harness }: { acknowledged: boolean; model?: string; harness?: Harness },
 ): Promise<StartIssueResult> {
-  const body: Record<string, unknown> = acknowledged ? { issueId, guardrailAcknowledged: true } : { issueId }
+  const body: Record<string, unknown> = {
+    issueId,
+    ...(model ? { model } : {}),
+    ...(harness ? { harness } : {}),
+    ...(acknowledged ? { guardrailAcknowledged: true } : {}),
+  }
   let res: Response
   try {
     res = await fetch('/api/agents', {
@@ -46,25 +50,14 @@ export async function startIssueAgent(
   }
   if (res.ok) {
     toastStartWarnings(data, { issueId })
-    return { kind: 'started' }
+    return { kind: 'started', ...(data.startingContainers ? { startingContainers: true as const } : {}) }
   }
   if (isCodexBlockedResponse(res, data)) {
     setPendingCodexSpawn(body)
-    return { kind: 'codex-blocked', message: data.hint || data.error || 'Codex authentication expired — re-authenticate to continue' }
+    return { kind: 'codex-blocked', message: data.error || 'Codex authentication expired — re-authenticate to continue', hint: data.hint }
   }
   // Start-block 409s open the recovery dialog; the dialog closes and it takes over.
-  if (openRecoveryForStartBlock(res.status, data, issueId)) return { kind: 'recovery' }
+  if (openRecoveryForStartBlock(res.status, data, issueId, { url: '/api/agents', body })) return { kind: 'recovery' }
   if (res.status === 409 && data.code === 'AGENT_START_IN_FLIGHT') return { kind: 'running', message: data.error ?? `${issueId} is already starting` }
-  return { kind: 'error', message: data.error || data.hint || `Failed to start ${issueId}` }
-}
-
-/** Open the deck PlanDialog for `issueId` exactly as useIssueSessionActions' handleOpenPlanDialog does. */
-export function openIssuePlanDialog(issueId: string) {
-  const issues = useDashboardStore.getState().issuesRaw as Issue[]
-  const found = issues.find((i) => i.identifier.toLowerCase() === issueId.toLowerCase())
-  const issue = found ?? ({
-    id: issueId, identifier: issueId, title: issueId, status: 'Todo',
-    priority: 0, labels: [], url: '', createdAt: '', updatedAt: '',
-  } as unknown as Issue)
-  useDeckDialogs.getState().setPlanDialogIssue(issue)
+  return { kind: 'error', message: data.error || `Request failed (${res.status})`, hint: data.hint }
 }

@@ -1,7 +1,9 @@
 import { useEffect, useState } from 'react';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { ChevronDown, Settings2 } from 'lucide-react';
+import { useConfirm } from '../DialogProvider';
 import { useIssueActions } from '../IssueActionMenu/useIssueActions';
+import { requestIssueStart, useStartPending } from '../../lib/issueStart';
 import { recoveryFromBody, StartBlockHandoff, useResumeRecovery } from '../../lib/resumeRecovery';
 import { ModelHarnessPicker, useAvailableModels, type Harness } from '../shared/ModelPicker';
 import { dashboardMutationJsonHeaders } from '../../lib/wsTransport';
@@ -13,6 +15,8 @@ type StartAgentCtaSurface = 'issue-view' | 'chip' | 'inline';
 
 export function StartAgentCta({ issueId, density, surface = 'issue-view' }: { issueId: string; density: IssueViewDensity; surface?: StartAgentCtaSurface }) {
   const queryClient = useQueryClient();
+  const confirm = useConfirm();
+  const starting = useStartPending(issueId);
   const actions = useIssueActions(issueId);
   const openRecovery = useResumeRecovery((s) => s.openRecovery);
   const { groups, defaultModel } = useAvailableModels();
@@ -27,13 +31,10 @@ export function StartAgentCta({ issueId, density, surface = 'issue-view' }: { is
   const gate = actions.agent?.paused ? 'paused' as const : null;
   const clearAndStart = Boolean(gate && start?.enabled);
   const mode = clearAndStart ? 'start' : resume?.enabled ? 'resume' : start?.enabled ? 'start' : null;
-  const mutation = useMutation({
-    mutationFn: async (mode: 'start' | 'resume') => {
-      const agentId = actions.agent?.id;
-      const url = mode === 'resume' ? `/api/agents/${agentId}/resume` : '/api/agents';
-      const payload: Record<string, unknown> = mode === 'resume' ? {} : { issueId, projectId: actions.issue?.project?.id };
-      if (mode === 'start' && overrideEnabled) { payload.model = model; if (harness) payload.harness = harness; }
-      const response = await fetch(url, { method: 'POST', credentials: 'include', headers: await dashboardMutationJsonHeaders(), body: JSON.stringify(payload) });
+  const chosen = overrideEnabled ? { model, ...(harness ? { harness } : {}) } : {};
+  const resumeSession = useMutation({
+    mutationFn: async () => {
+      const response = await fetch(`/api/agents/${actions.agent?.id}/resume`, { method: 'POST', credentials: 'include', headers: await dashboardMutationJsonHeaders(), body: '{}' });
       if (!response.ok) {
         // A 409 start-block is a CHOICE, not an error — hand it to the
         // recovery dialog (Resume / Start fresh, Unpause & start, …) instead
@@ -47,11 +48,11 @@ export function StartAgentCta({ issueId, density, surface = 'issue-view' }: { is
           throw new StartBlockHandoff();
         }
         const body = parsed as { error?: string; message?: string } | null;
-        throw new Error(body?.error ?? body?.message ?? (mode === 'resume' ? 'Failed to resume session' : 'Failed to start work agent'));
+        throw new Error(body?.error ?? body?.message ?? 'Failed to resume session');
       }
     },
-    onSuccess: (_data, mode) => {
-      if (mode === 'resume' && actions.agent?.id) toastResumeOutcome(actions.agent.id);
+    onSuccess: () => {
+      if (actions.agent?.id) toastResumeOutcome(actions.agent.id);
       refreshDashboardState(queryClient);
     },
   });
@@ -78,28 +79,30 @@ export function StartAgentCta({ issueId, density, surface = 'issue-view' }: { is
   const fullButtonClass = mode === 'resume'
     ? 'inline-flex items-center gap-1.5 rounded-[var(--radius-sm)] border border-info/40 bg-info/10 px-2.5 py-1.5 text-[12px] font-semibold text-info-foreground transition-colors hover:bg-info/20 disabled:opacity-50'
     : 'rounded-[var(--radius-sm)] bg-primary px-2.5 py-1.5 text-[12px] font-medium text-primary-foreground disabled:opacity-50';
+  const pending = mode === 'resume' ? resumeSession.isPending : starting;
   const handleClick = () => {
     const agentId = actions.agent?.id;
     // A paused agent gets the recovery dialog — the same Unpause & start
     // surface every other entry point uses — instead of an inline confirm.
     if (gate && start?.enabled && agentId) {
-      openRecovery({ kind: gate, agentId, issueId });
+      openRecovery({ kind: gate, agentId, issueId, retry: { url: '/api/agents', body: { issueId, ...chosen } } });
       return;
     }
-    mutation.mutate(mode);
+    if (mode === 'resume') resumeSession.mutate();
+    else void requestIssueStart({ queryClient, confirm }, issueId, chosen);
   };
   return <div data-section="StartAgentCta" className={compact ? 'inline-flex items-center gap-2' : 'w-full space-y-2'} onClick={(event) => event.stopPropagation()}>
     <button
       type="button"
-      disabled={mutation.isPending}
+      disabled={pending}
       title={mode === 'resume' ? `Reopens the saved session for ${issueId} with its memory intact` : undefined}
       className={compact ? compactButtonClass : fullButtonClass}
       onClick={handleClick}
     >
-      {mutation.isPending ? pendingLabel : label}
+      {pending ? pendingLabel : label}
     </button>
     {!compact && mode === 'start' && <><button type="button" className="inline-flex items-center gap-1 rounded border border-border px-2 py-1 text-[11px]" aria-expanded={overrideOpen} onClick={() => setOverrideOpen((open) => !open)}><Settings2 className="h-3 w-3" />Overrides<ChevronDown className="h-3 w-3" /></button>{overrideOpen && <div className="rounded border border-border p-2"><label className="flex items-center gap-2 text-[12px]"><input type="checkbox" checked={overrideEnabled} onChange={(event) => setOverrideEnabled(event.target.checked)} />Override default harness and model</label>{overrideEnabled && <ModelHarnessPicker model={model} harness={harness} onModelChange={(next, row) => { setModel(next); setHarness(row?.harness); }} groups={groups} modelLabel="Agent model" />}</div>}</>}
-    {mutation.error && !(mutation.error instanceof StartBlockHandoff) && (
+    {resumeSession.error && !(resumeSession.error instanceof StartBlockHandoff) && (
       // Red error text must be copyable even inside a button row — selectable
       // + stopPropagation so selecting it doesn't fire the row.
       <p
@@ -107,7 +110,7 @@ export function StartAgentCta({ issueId, density, surface = 'issue-view' }: { is
         className="text-[12px] text-destructive select-text cursor-text"
         onClick={(event) => event.stopPropagation()}
       >
-        {mutation.error.message}
+        {resumeSession.error.message}
       </p>
     )}
   </div>;

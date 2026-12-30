@@ -6,7 +6,8 @@ import type { ProjectIssueTrackerView } from '@overdeck/contracts'
 import { DEFAULT_QUERY_CLIENT_OPTIONS } from '../../../lib/queryClientOptions'
 import { useDashboardStore } from '../../../lib/store'
 import { installStrictFetchMock } from '../../../test-utils/strictFetchMock'
-import { useDeckDialogs } from '../../frame/deck/useIssueSessionActions'
+import { usePlanDialog } from '../../../lib/planDialogStore'
+import { DialogProvider } from '../../DialogProvider'
 import { StartIssueDialog } from './StartIssueDialog'
 
 const mocks = vi.hoisted(() => ({ headers: vi.fn(), toastSuccess: vi.fn() }))
@@ -35,7 +36,7 @@ beforeEach(() => {
     return undefined
   })
   useDashboardStore.setState({ issuesRaw: [], agentsById: {}, derivedIssueStateByIssueId: {} })
-  useDeckDialogs.setState({ planDialogIssue: null })
+  usePlanDialog.setState({ planDialogIssue: null })
 })
 
 afterEach(async () => {
@@ -55,7 +56,7 @@ function open(onFinished?: () => void) {
   const onClose = vi.fn()
   // The app's own options: they retry network errors of a mutation three times.
   const client = new QueryClient({ defaultOptions: DEFAULT_QUERY_CLIENT_OPTIONS })
-  render(<QueryClientProvider client={client}><StartIssueDialog project={PROJECT} features={[]} onClose={onClose} onFinished={onFinished} /></QueryClientProvider>)
+  render(<QueryClientProvider client={client}><DialogProvider><StartIssueDialog project={PROJECT} features={[]} onClose={onClose} onFinished={onFinished} /></DialogProvider></QueryClientProvider>)
   return onClose
 }
 
@@ -98,7 +99,7 @@ describe('StartIssueDialog: create', () => {
     fireEvent.click(button('Create and plan'))
 
     await waitFor(() => expect(onClose).toHaveBeenCalledTimes(1))
-    expect(useDeckDialogs.getState().planDialogIssue).toMatchObject({ identifier: 'WFX-50', title: 'Fix the login', url: CREATED.url })
+    expect(usePlanDialog.getState().planDialogIssue).toMatchObject({ identifier: 'WFX-50', title: 'Fix the login', url: CREATED.url })
     expect(creates()).toHaveLength(1)
   })
 
@@ -125,7 +126,7 @@ describe('StartIssueDialog: create', () => {
     // Create again repeats the action that failed.
     answers.push(() => Response.json(CREATED))
     fireEvent.click(button('Create again'))
-    await waitFor(() => expect(useDeckDialogs.getState().planDialogIssue?.identifier).toBe('WFX-50'))
+    await waitFor(() => expect(usePlanDialog.getState().planDialogIssue?.identifier).toBe('WFX-50'))
     expect(creates()).toHaveLength(2)
   })
 
@@ -198,7 +199,7 @@ describe('StartIssueDialog: reports a create (PAN-6899)', () => {
     await openCreateStep()
     fireEvent.click(button('Create'))
     await waitFor(() => expect(field()).toHaveValue('WFX-50'))
-    fireEvent.click(button('Plan WFX-50…'))
+    fireEvent.click(button('Plan and start WFX-50…'))
     expect(onClose).toHaveBeenCalledTimes(1)
     expect(onFinished).toHaveBeenCalledTimes(1)
   })

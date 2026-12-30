@@ -1,0 +1,785 @@
+{
+  "xBRIEFInfo": {
+    "version": "0.8",
+    "created": "2026-12-29T22:05:01Z",
+    "author": "overdeck/0.0.0",
+    "description": "Plan for PAN-8025: One Start and one merge question in every place, and each says what happened",
+    "updated": "2026-12-29T22:10:03.658Z"
+  },
+  "plan": {
+    "id": "pan-8025",
+    "title": "One Start and one merge question in every place, and each says what happened",
+    "status": "running",
+    "uid": "fc1a96c8-9fa9-4bd2-b032-0e9f7c7f1c8b",
+    "author": "agent:claude-opus-5-6",
+    "sequence": 5,
+    "created": "2026-12-29T22:05:01Z",
+    "updated": "2026-12-29T22:10:03.658Z",
+    "references": [
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/8025",
+        "label": "PAN-8025",
+        "type": "issue"
+      }
+    ],
+    "tags": [
+      "dashboard",
+      "issue-view",
+      "start",
+      "merge"
+    ],
+    "narratives": {
+      "Problem": "The places that start, plan or merge an issue each do it their own way: some swallow the error, one does nothing, some cannot accept a warning, and some merge without asking.",
+      "Proposal": "One start runner with one message per issue, one plan window that asks how to plan, and one merge question, used by every place in the dashboard.",
+      "NonGoals": "- No phone screen changes: nothing below components/mobile (issue 7941 owns them).\n- No view is removed and no list is merged; Loop, Awaiting merge, the Simple page, both Home modes and the backlog side panel only get the new Start and merge calls (other issues of epic 8024 own the removal).\n- No change to merges that the Flywheel, auto-merge or the merge train does by itself, and no server route change.\n- No \"Start when that has landed\" button from the mockup: its warning about a blocking issue is not one that the start request returns.\n- No choice of commit, discard or keep for a workspace with unsaved changes; the refusal names the next step only.\n- No change to verbs that restart something that ran before: Restart agent, switch model, Restart all in the stopped agents list, Rebuild & start, and the automatic retry after a Codex sign-in.\n- No change to starts that are not of an issue: workspaces, containers, conversations, the Flywheel itself.\n- No feature flag or setting that brings back the old buttons.\n- Do not commit docs/design/pan-8024 (issue 8027 brings it to main).\n- No question for \"Schedule again\" or for the Auto and Hold switches: they set when auto-merge may run and merge nothing at the press."
+    },
+    "autoDecisions": [
+      {
+        "summary": "The plan question has the three choices of the mockup, not two",
+        "rationale": "PRD D-5: the issue names two kinds of planner; the mockup, which the ticket says to build, splits \"by itself\" by whether work follows."
+      },
+      {
+        "summary": "\"Plan it with me\" does not start work by itself unless a checkbox says so",
+        "rationale": "PRD D-5: the mockup promises only questions there, and today's default is off."
+      },
+      {
+        "summary": "The two automatic choices close the plan window",
+        "rationale": "PRD D-5: the toast reports the rest, and a new user should not land in a terminal. Watching stays as an option."
+      },
+      {
+        "summary": "The common message is a toast per issue; the inline lines stay",
+        "rationale": "PRD D-2: a toast works in every place without layout work, and the lines survive a reload."
+      },
+      {
+        "summary": "The plan question stays in the plan window and is not drawn inside the drawer",
+        "rationale": "PRD D-6: issue 8026 builds the plain top part of the drawer and can move it there."
+      },
+      {
+        "summary": "\"Start when that has landed\" is left out",
+        "rationale": "NonGoals: the start request returns warnings about the machine only; a blocking issue is shown by the pickup status, which stays."
+      },
+      {
+        "summary": "Restart verbs are not starts",
+        "rationale": "NonGoals: they act on an agent that ran before; Restart all already accepts warnings and lists each result."
+      },
+      {
+        "summary": "The Explorer's edit workspace asks too, although the function list does not name it",
+        "rationale": "PRD D-10: the acceptance criterion says any Merge button for a person."
+      },
+      {
+        "summary": "The Flywheel card keeps its second press \"Confirm start\"",
+        "rationale": "WI-2: it guards a press inside a card that itself reacts to clicks, and no function may get lost."
+      },
+      {
+        "summary": "After a reload a failed planning asks again how to plan",
+        "rationale": "PRD D-7: the server records that planning failed but not which kind it was, and no server change is planned."
+      }
+    ],
+    "metadata": {
+      "expectedBehaviors": [
+        {
+          "id": "one-start-message",
+          "expected": "Every place that starts an issue says the same way what happens: preparing, planning, working, or refused with the reason and the next step.",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "It says at once what happens: preparing, planning, working, or refused with the reason and the next step."
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "start-everywhere",
+            "criterion": "start-everywhere.ac1"
+          }
+        },
+        {
+          "id": "warning-can-be-accepted",
+          "expected": "A warning offers \"Start anyway\" in every place that starts an issue.",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "A warning can be accepted everywhere with \"Start anyway\"."
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "start-everywhere",
+            "criterion": "start-everywhere.ac2"
+          }
+        },
+        {
+          "id": "refusal-cannot-be-accepted",
+          "expected": "A refusal never offers \"Start anyway\".",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "A refusal cannot."
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "one-start",
+            "criterion": "one-start.ac2"
+          }
+        },
+        {
+          "id": "unplanned-asks-how",
+          "expected": "An issue without a plan has \"Plan and start…\", which asks how to plan.",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "It asks how to plan: with questions, or by itself."
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "one-start",
+            "criterion": "one-start.ac3"
+          }
+        },
+        {
+          "id": "needs-you-row-plans",
+          "expected": "\"Plan and start…\" in a Needs-you row starts planning after the choice.",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "planning starts after the choice how to plan"
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "start-everywhere",
+            "criterion": "start-everywhere.ac3"
+          }
+        },
+        {
+          "id": "no-standing-mode",
+          "expected": "No control outside that question holds a planning mode.",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "There is no standing Planning mode control."
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "start-everywhere",
+            "criterion": "start-everywhere.ac4"
+          }
+        },
+        {
+          "id": "retry-same-planner",
+          "expected": "A retry starts the same kind of planner as the first try.",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "A retry starts the same kind of planner as the first try."
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "one-start",
+            "criterion": "one-start.ac4"
+          }
+        },
+        {
+          "id": "merge-asks-first",
+          "expected": "Nothing merges before the person confirms, in any place with a Merge button.",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "Merging always asks first, in every place where a person presses Merge."
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "merge-question",
+            "criterion": "merge-question.ac1"
+          }
+        },
+        {
+          "id": "bulk-close-asks",
+          "expected": "Closing several issues asks first.",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "Closing several issues asks too."
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "merge-question",
+            "criterion": "merge-question.ac3"
+          }
+        },
+        {
+          "id": "automatic-merges-unchanged",
+          "expected": "Merges by the Flywheel and by auto-merge run as today, without a question.",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "Merges that the Flywheel or auto-merge does by itself stay as they are."
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "merge-question",
+            "criterion": "merge-question.ac5"
+          }
+        },
+        {
+          "id": "browser-checked",
+          "expected": "The result is checked in a real browser, wide and narrow, with pictures that were looked at.",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "Checked in a real browser, wide and narrow, with the pictures looked at."
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "browser-check",
+            "criterion": "browser-check.ac3"
+          }
+        },
+        {
+          "id": "docs-follow",
+          "expected": "docs/ISSUE-VIEW.md, the user pages and a changelog entry say the new behavior.",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "are updated in the same pull request"
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "docs",
+            "criterion": "docs.ac1"
+          }
+        }
+      ],
+      "sizeJustification": "The issue asks for the same behavior in every place that starts or merges, so the call sites belong to one change: most files are small call sites and their tests, and a split into sibling issues would leave two kinds of Start and Merge side by side on main while issues 8026, 8033 and 8036 wait for it.",
+      "canonicalFilename": "2026-12-29-PAN-8025-one-start-and-one-merge-question-in-every-place-and-each-says-what-happened.xbrief.json",
+      "promotionIntent": "automatic"
+    },
+    "items": [
+      {
+        "id": "one-start",
+        "title": "One Start, one plan window, used by Home and the Simple page",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-29T22:05:01Z",
+        "metadata": {
+          "difficulty": "complex",
+          "kind": "frontend",
+          "issueLabel": "pan-8025",
+          "requiresInspection": true,
+          "inspectionDepth": "deep",
+          "foundationFor": [
+            "start-everywhere",
+            "merge-question",
+            "browser-check"
+          ],
+          "files_scope": [
+            "src/dashboard/frontend/src/lib/issueStart.ts",
+            "src/dashboard/frontend/src/lib/issueStart.test.ts",
+            "src/dashboard/frontend/src/lib/planDialogStore.ts",
+            "src/dashboard/frontend/src/components/PlanDialogHost.tsx",
+            "src/dashboard/frontend/src/components/PlanDialogHost.test.tsx",
+            "src/dashboard/frontend/src/main.tsx",
+            "src/dashboard/frontend/src/components/PlanDialog.tsx",
+            "src/dashboard/frontend/src/components/PlanDialog.test.tsx",
+            "src/dashboard/frontend/src/components/PlanSetupScreen.tsx",
+            "src/dashboard/frontend/src/components/Stage/HomePane/startIssue.ts",
+            "src/dashboard/frontend/src/components/frame/deck/DeckDialogsHost.tsx",
+            "src/dashboard/frontend/src/components/frame/deck/useIssueSessionActions.ts",
+            "src/dashboard/frontend/src/components/Stage/paneWindows/PaneWindowDeckBody.tsx",
+            "src/dashboard/frontend/src/components/Stage/paneWindows/PaneWindowInbox.tsx",
+            "src/dashboard/frontend/src/components/Stage/paneWindows/messages.ts",
+            "src/dashboard/frontend/src/components/Stage/paneWindows/__tests__/*.test.*",
+            "src/dashboard/frontend/src/lib/simple/useStartIssue.ts",
+            "src/dashboard/frontend/src/lib/simple/useStartIssue.test.tsx",
+            "src/dashboard/frontend/src/lib/simple/startPlanning.ts",
+            "src/dashboard/frontend/src/lib/simple/startProblem.ts",
+            "src/dashboard/frontend/src/lib/simple/startProblem.test.ts",
+            "src/dashboard/frontend/src/lib/simple/userFacingState.ts",
+            "src/dashboard/frontend/src/lib/simple/derive.ts",
+            "src/dashboard/frontend/src/lib/__tests__/simple-derive.test.ts",
+            "src/dashboard/frontend/src/lib/__tests__/simple-foundations.test.ts",
+            "src/dashboard/frontend/src/components/simple/SimpleIssuePage.tsx",
+            "src/dashboard/frontend/src/components/simple/SimpleReadySection.tsx",
+            "src/dashboard/frontend/src/components/simple/SimpleReadySection.test.tsx",
+            "src/dashboard/frontend/src/components/simple/simple-pages.test.tsx",
+            "src/dashboard/frontend/src/components/simple/TalkItThrough.test.tsx",
+            "src/dashboard/frontend/src/components/simple/HomeSwitch.test.tsx",
+            "src/dashboard/frontend/src/components/home/advanced/AdvancedReadySection.tsx",
+            "src/dashboard/frontend/src/components/home/advanced/__tests__/AdvancedReadySection.test.tsx",
+            "src/dashboard/frontend/src/components/home/sheet/NeedsYouRow.tsx",
+            "src/dashboard/frontend/src/components/KanbanBoard/NeedsYouStrip.tsx",
+            "src/dashboard/frontend/src/components/KanbanBoard/NeedsYouStrip.test.tsx",
+            "src/dashboard/frontend/src/components/loop/LoopPage.tsx",
+            "src/dashboard/frontend/src/components/loop/LoopIssuesColumn.tsx",
+            "src/dashboard/frontend/src/lib/loop/useLoopStart.ts",
+            "src/dashboard/frontend/src/lib/loop/__tests__/useLoopStart.test.tsx",
+            "src/dashboard/frontend/src/components/loop/__tests__/LoopIssuesColumn.test.tsx",
+            "src/dashboard/frontend/src/components/Stage/HomePane/StartIssueDialog.tsx",
+            "src/dashboard/frontend/src/components/Stage/HomePane/StartIssueDialog*.test.tsx",
+            "src/dashboard/frontend/src/components/Stage/HomePane/HomeMessageBox.test.tsx"
+          ],
+          "files_scope_confidence": "medium",
+          "verify_commands": [
+            "cd src/dashboard/frontend && npx vitest run --configLoader runner src/lib/issueStart.test.ts src/lib/simple/useStartIssue.test.tsx src/lib/simple/startProblem.test.ts src/components/PlanDialog.test.tsx src/components/PlanDialogHost.test.tsx src/lib/loop/__tests__/useLoopStart.test.tsx",
+            "cd src/dashboard/frontend && npx vitest run --configLoader runner src/lib/__tests__/simple-derive.test.ts src/lib/__tests__/simple-foundations.test.ts src/components/simple/simple-pages.test.tsx src/components/simple/SimpleReadySection.test.tsx src/components/home/advanced/__tests__/AdvancedReadySection.test.tsx",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "The named test files pass",
+            "The type-check ends without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "FR-2",
+            "FR-3",
+            "FR-4",
+            "NFR-1",
+            "NFR-2",
+            "NFR-3"
+          ],
+          "owns": [
+            "send and report the start of one issue",
+            "show the plan window"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-1 of .pan/drafts/PAN-8025.md: build the start runner with its messages, the plan window with three choices and its one host, and move Home, the Needs-you strip and the Simple page to them."
+        },
+        "items": [
+          {
+            "id": "one-start.ac1",
+            "title": "Given Home, the Needs-you strip on the Board or the Simple page, when a start is accepted, already runs, is refused or gets no answer, then one toast for that issue shows the matching text of PRD D-2, and a refusal shows its reason and the next step until the person closes it.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "one-start.ac2",
+            "title": "Given a refusal by the server, when its message is shown, then it contains no \"Start anyway\" button; given a guardrail warning, then a question lists the warnings, and only its \"Start anyway\" sends the request again with guardrailAcknowledged: true.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "one-start.ac3",
+            "title": "Given an issue without a plan, when \"Plan and start…\" is pressed, then the plan window opens with three choices, and each choice sends the auto and autoStart values of PRD D-5; no planning request is sent before the choice.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "one-start.ac4",
+            "title": "Given a planning start with auto: true that failed, when Retry in the plan window or \"Start again\" is pressed, then the browser sends the same request body again.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "one-start.ac5",
+            "title": "Given the plan window, when \"More options\" is opened, then model, effort, location, Docker, shadow mode, watching and \"start work by itself\" show there and their values reach the request; an issue already in planning also shows \"Abort Planning\".",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "start-everywhere",
+        "title": "Every other place that starts or plans an issue uses the one Start",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-29T22:05:01Z",
+        "metadata": {
+          "difficulty": "complex",
+          "kind": "frontend",
+          "issueLabel": "pan-8025",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/components/IssueActionMenu/useIssueActions.ts",
+            "src/dashboard/frontend/src/components/IssueActionMenu/IssueActionMenu.tsx",
+            "src/dashboard/frontend/src/components/IssueActionMenu/*.test.tsx",
+            "src/dashboard/frontend/src/components/IssueActionMenu/__tests__/*.test.tsx",
+            "src/dashboard/frontend/src/lib/issueActions.ts",
+            "src/dashboard/frontend/src/components/activityFeed/StartAgentButton.tsx",
+            "src/dashboard/frontend/src/components/activityFeed/StartAgentButton.test.tsx",
+            "src/dashboard/frontend/src/components/activityFeed/RetryStartButton.tsx",
+            "src/dashboard/frontend/src/components/activityFeed/__tests__/ActivityFeed.test.tsx",
+            "src/dashboard/frontend/src/components/issue-view/StartAgentCta.tsx",
+            "src/dashboard/frontend/src/components/issue-view/StartAgentCta.test.tsx",
+            "src/dashboard/frontend/src/components/issue-view/IssueNextStep.tsx",
+            "src/dashboard/frontend/src/components/issue-view/IssueNextStep.test.tsx",
+            "src/dashboard/frontend/src/components/Stage/HomePane/StartIssueDialog.tsx",
+            "src/dashboard/frontend/src/components/Stage/HomePane/StartIssueDialog*.test.tsx",
+            "src/dashboard/frontend/src/components/Stage/HomePane/HomeMessageBox.tsx",
+            "src/dashboard/frontend/src/components/Stage/HomePane/HomeMessageBox.test.tsx",
+            "src/dashboard/frontend/src/components/backlog/PickupPanel.tsx",
+            "src/dashboard/frontend/src/components/backlog/usePickupState.ts",
+            "src/dashboard/frontend/src/components/backlog/__tests__/*.test.tsx",
+            "src/dashboard/frontend/src/components/backlog/list/IssueRow.tsx",
+            "src/dashboard/frontend/src/components/backlog/list/__tests__/*.test.*",
+            "src/dashboard/frontend/src/components/backlog/page/BacklogIssuePanel.tsx",
+            "src/dashboard/frontend/src/lib/simple/useSimpleActions.ts",
+            "src/dashboard/frontend/src/lib/simple/useSimpleActions.test.tsx",
+            "src/dashboard/frontend/src/components/flywheel/FlywheelNeedsYouCards.tsx",
+            "src/dashboard/frontend/src/components/flywheel/__tests__/FlywheelNeedsYouCards.test.tsx",
+            "src/dashboard/frontend/src/components/ResumableSessionDialog.tsx",
+            "src/dashboard/frontend/src/components/__tests__/ResumableSessionDialog.test.tsx",
+            "src/dashboard/frontend/src/components/KanbanBoard.tsx",
+            "src/dashboard/frontend/src/components/KanbanBoard/cards/KanbanCards.tsx",
+            "src/dashboard/frontend/src/App.tsx",
+            "src/dashboard/frontend/src/App/AppRoutes.tsx",
+            "src/dashboard/frontend/src/App/factory-work.tsx",
+            "src/dashboard/frontend/src/App/__tests__/factory-work.test.tsx",
+            "src/dashboard/frontend/src/components/Stage/cockpit/PickupGateCard.tsx",
+            "src/dashboard/frontend/src/components/issue-detail/IssueDrawerDetails.test.tsx"
+          ],
+          "files_scope_confidence": "medium",
+          "verify_commands": [
+            "cd src/dashboard/frontend && npx vitest run --configLoader runner src/components/activityFeed/StartAgentButton.test.tsx src/components/activityFeed/__tests__/ActivityFeed.test.tsx src/components/IssueActionMenu/IssueActionMenu.test.tsx src/components/issue-view/StartAgentCta.test.tsx src/components/issue-view/IssueNextStep.test.tsx src/components/Stage/HomePane/StartIssueDialog.test.tsx",
+            "cd src/dashboard/frontend && npx vitest run --configLoader runner src/components/backlog/__tests__/PickupGateControls.test.tsx src/components/flywheel/__tests__/FlywheelNeedsYouCards.test.tsx src/components/__tests__/ResumableSessionDialog.test.tsx src/App/__tests__/factory-work.test.tsx src/components/issue-detail/IssueDrawerDetails.test.tsx",
+            "npx vitest run tests/unit/dashboard/frontend/issue-view-no-loss.test.ts"
+          ],
+          "expected_outputs": [
+            "The named test files pass"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "FR-2",
+            "FR-3",
+            "FR-4",
+            "NFR-1"
+          ],
+          "excludes": [
+            "send and report the start of one issue",
+            "show the plan window"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-2 of .pan/drafts/PAN-8025.md: replace the own start requests of the action registry, the drawer, the start dialog, the pickup panel, the Flywheel card and the recovery dialog with the runner."
+        },
+        "items": [
+          {
+            "id": "start-everywhere.ac1",
+            "title": "Given the Actions menu, the drawer header, \"Start work agent\", a row of the left column, a Board card, the Start an issue dialog, the Loop, the Flywheel card and the recovery dialog, when a start is accepted or refused, then each shows the same toast text for the same answer of the server.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "start-everywhere.ac2",
+            "title": "Given a guardrail warning in any of these places, when the person presses \"Start anyway\", then the request is sent again with guardrailAcknowledged: true together with the chosen model and harness.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "start-everywhere.ac3",
+            "title": "Given an unplanned issue in a Needs-you row, when \"Plan and start…\" is pressed, then the plan window opens, and after a choice the browser sends one start-planning request.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "start-everywhere.ac4",
+            "title": "Given the pickup panel, when the issue has no plan, then one button \"Plan and start…\" shows instead of the two mode buttons, and a refused planning start shows its reason.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "start-everywhere.ac5",
+            "title": "Given a start that failed, when the page is loaded again, then the drawer and the issue tab still show the reason and the next step under the header.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "merge-question",
+        "title": "Merging and closing several issues always ask first",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-29T22:05:01Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "frontend",
+          "issueLabel": "pan-8025",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/lib/issueMerge.ts",
+            "src/dashboard/frontend/src/lib/issueMerge.test.ts",
+            "src/dashboard/frontend/src/components/MergeButton.tsx",
+            "src/dashboard/frontend/src/components/MergeButton.test.tsx",
+            "src/dashboard/frontend/src/components/AwaitingMergePage.tsx",
+            "src/dashboard/frontend/src/components/AwaitingMergePage.test.tsx",
+            "src/dashboard/frontend/src/components/awaitingMergeApi.ts",
+            "src/dashboard/frontend/src/components/simple/SimpleIssuePage.tsx",
+            "src/dashboard/frontend/src/components/simple/simple-pages.test.tsx",
+            "src/dashboard/frontend/src/components/simple/SimpleReadySection.tsx",
+            "src/dashboard/frontend/src/components/simple/SimpleReadySection.test.tsx",
+            "src/dashboard/frontend/src/components/home/advanced/AdvancedReadySection.tsx",
+            "src/dashboard/frontend/src/components/home/advanced/__tests__/AdvancedReadySection.test.tsx",
+            "src/dashboard/frontend/src/components/loop/LoopPrsColumn.tsx",
+            "src/dashboard/frontend/src/components/loop/__tests__/LoopPrsColumn.test.tsx",
+            "src/dashboard/frontend/src/components/IssueActionMenu/useIssueActions.ts",
+            "src/dashboard/frontend/src/components/IssueActionMenu/IssueActionMenu.test.tsx",
+            "src/dashboard/frontend/src/lib/simple/useSimpleActions.ts",
+            "src/dashboard/frontend/src/lib/simple/useSimpleActions.test.tsx",
+            "src/dashboard/frontend/src/components/merge-train/train/StrikeLane.tsx",
+            "src/dashboard/frontend/src/components/merge-train/train/__tests__/StrikeLane.test.tsx",
+            "src/dashboard/frontend/src/components/explorer/edit/EditorBar.tsx",
+            "src/dashboard/frontend/src/components/explorer/edit/MergeAnywayDialog.tsx",
+            "src/dashboard/frontend/src/components/explorer/edit/__tests__/EditorBar.test.tsx",
+            "src/dashboard/frontend/src/components/BulkAgentWarningDialog.tsx",
+            "src/dashboard/frontend/src/components/BulkCloseOutDialog.tsx",
+            "src/dashboard/frontend/src/components/BulkCloseOutDialog.test.tsx",
+            "src/dashboard/frontend/src/components/KanbanBoard.tsx",
+            "src/dashboard/frontend/src/components/KanbanBoard.test.tsx"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "cd src/dashboard/frontend && npx vitest run --configLoader runner src/lib/issueMerge.test.ts src/components/MergeButton.test.tsx src/components/AwaitingMergePage.test.tsx src/components/loop/__tests__/LoopPrsColumn.test.tsx src/components/merge-train/train/__tests__/StrikeLane.test.tsx src/components/explorer/edit/__tests__/EditorBar.test.tsx",
+            "cd src/dashboard/frontend && npx vitest run --configLoader runner src/components/BulkCloseOutDialog.test.tsx src/components/KanbanBoard.test.tsx src/components/simple/simple-pages.test.tsx src/components/simple/SimpleReadySection.test.tsx src/components/home/advanced/__tests__/AdvancedReadySection.test.tsx src/lib/simple/useSimpleActions.test.tsx"
+          ],
+          "expected_outputs": [
+            "The named test files pass"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-5",
+            "FR-6",
+            "NFR-1"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-3 of .pan/drafts/PAN-8025.md: build the one merge question with its messages, use it in every place with a Merge button, and make the bulk close always ask."
+        },
+        "items": [
+          {
+            "id": "merge-question.ac1",
+            "title": "Given Merge on the Simple page, both Home lists, Awaiting merge, the Loop, the left column, a Board card, the drawer or the Actions menu, when it is pressed, then the question \"Merge <ID> to main?\" shows, and the browser sends the merge request only after \"Merge to main\".",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "merge-question.ac2",
+            "title": "Given the Retry of a failed strike merge or the Merge of an edit workspace whose checks passed, when it is pressed, then a question shows and Cancel sends no request.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "merge-question.ac3",
+            "title": "Given selected issues on the Board, when \"Close Out\" is pressed, then a question names how many issues close and which are skipped because an agent runs, and nothing closes before the confirmation.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "merge-question.ac4",
+            "title": "Given a confirmed merge, when the server accepts or refuses it, then a toast shows \"The merge of <ID> has started.\" or \"<ID> was not merged\" with the reason of the server.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "merge-question.ac5",
+            "title": "Given a merge that auto-merge, the merge train or the Flywheel does by itself, when it runs, then no question applies: the branch changes no file below src/dashboard/server or src/lib.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "browser-check",
+        "title": "Start, planning and merge checked in a real browser",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-29T22:05:01Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "test",
+          "issueLabel": "pan-8025",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/tests/pan-8025-start-and-merge.spec.ts",
+            "src/dashboard/frontend/tests/fixtures/simple-issue.ts",
+            "src/dashboard/frontend/tests/pan-7978-simple-issue-flows.spec.ts",
+            "src/dashboard/frontend/tests/pan-7978-simple-issue-states.spec.ts",
+            "src/dashboard/frontend/tests/pan-6887-start-issue.spec.ts",
+            "src/dashboard/frontend/tests/pan-6899-home-message-box.spec.ts",
+            "src/dashboard/frontend/tests/pan-7607-home-width.spec.ts",
+            "src/dashboard/frontend/tests/usability-core-loop.spec.ts",
+            "docs/screenshots/pan-8025/*.png"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npm run build",
+            "cd src/dashboard/frontend && npx playwright test tests/pan-8025-start-and-merge.spec.ts tests/pan-7978-simple-issue-flows.spec.ts tests/pan-7978-simple-issue-states.spec.ts",
+            "cd src/dashboard/frontend && npx playwright test tests/pan-6887-start-issue.spec.ts tests/pan-6899-home-message-box.spec.ts tests/pan-7607-home-width.spec.ts tests/usability-core-loop.spec.ts"
+          ],
+          "expected_outputs": [
+            "The new spec and the six adapted specs pass",
+            "docs/screenshots/pan-8025 holds the pictures at both widths"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "FR-2",
+            "FR-3",
+            "FR-5"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-4 of .pan/drafts/PAN-8025.md: write the Playwright spec for the start and merge messages at two widths, adapt the specs that pin the old words, and look at every picture."
+        },
+        "items": [
+          {
+            "id": "browser-check.ac1",
+            "title": "Given an isolated dashboard and its own browser context, when the spec runs at 1440 and 736 px, then it covers success, refusal, warning and a missing plan on Home, the drawer, a Needs-you row, the Board and the Loop, and no start or merge request reaches the server.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "browser-check.ac2",
+            "title": "Given a Merge button on Home, the Simple page and Awaiting merge, when the spec presses it and cancels, then it records zero merge requests, and exactly one after the confirmation.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "browser-check.ac3",
+            "title": "Given the saved pictures, when a reviewer opens them, then each shows its toast, question or plan window without cut text or sideways scrolling, and the pull request text names the pictures that were looked at.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "docs",
+        "title": "The issue view reference, the user pages and the changelog say the new behavior",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-29T22:05:01Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "docs",
+          "issueLabel": "pan-8025",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "docs/ISSUE-VIEW.md",
+            "features/dashboard-views.mdx",
+            "features/planning.mdx",
+            "features/issue-pipeline.mdx",
+            "features/workspaces.mdx",
+            "features/flywheel.mdx",
+            "changelog.d/pan-8025.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npm run lint:docs"
+          ],
+          "expected_outputs": [
+            "lint:docs ends without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "FR-3",
+            "FR-5",
+            "FR-6"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-5 of .pan/drafts/PAN-8025.md: describe the one Start, the plan window, the merge question and the bulk close in the reference, the user pages and the changelog entry."
+        },
+        "items": [
+          {
+            "id": "docs.ac1",
+            "title": "When a reader opens docs/ISSUE-VIEW.md, then it contains the table of server answers, the order of PRD D-7, and \"Plan and start…\" in the next-step and State × control tables.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs.ac2",
+            "title": "When a reader opens features/planning.mdx and features/dashboard-views.mdx, then they show the three planning choices, the place of the other options, and that every Merge asks first; no page still names \"Plan with me\" or \"Plan automatically\" as a button.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs.ac3",
+            "title": "When the release collects the entries, then changelog.d/pan-8025.md contains an Improved and a Fixed part that link issue 8025.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      }
+    ],
+    "edges": [
+      {
+        "from": "one-start",
+        "to": "start-everywhere",
+        "type": "blocks"
+      },
+      {
+        "from": "start-everywhere",
+        "to": "merge-question",
+        "type": "blocks"
+      },
+      {
+        "from": "merge-question",
+        "to": "browser-check",
+        "type": "blocks"
+      },
+      {
+        "from": "start-everywhere",
+        "to": "docs",
+        "type": "informs"
+      }
+    ]
+  },
+  "status": "active"
+}

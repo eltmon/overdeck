@@ -10,12 +10,11 @@
  */
 
 import { useCallback, useMemo } from 'react';
-import { create } from 'zustand';
 import { toast } from 'sonner';
 import { toastStartWarnings } from '../../../lib/start-warnings';
 import { useQueryClient } from '@tanstack/react-query';
 import { DASHBOARD_RESUME_NOTE } from '@overdeck/contracts';
-import type { Agent, Issue, StartAgentResponse } from '../../../types';
+import type { Agent, StartAgentResponse } from '../../../types';
 import type { Harness } from '../../shared/ModelPicker';
 import { cleanupWorkspace } from '../../../lib/cleanupWorkspace';
 import { useDashboardStore } from '../../../lib/store';
@@ -23,21 +22,13 @@ import { usePanesStore } from '../../../lib/panesStore';
 import { useCommandDeckSelection } from '../../../lib/commandDeckSelection';
 import { refreshDashboardState } from '../../../lib/refresh-dashboard-state';
 import { isCodexBlockedResponse, setPendingCodexSpawn } from '../../../lib/pending-codex-spawn';
+import { openIssuePlanDialog } from '../../../lib/planDialogStore';
 import { openRecoveryForStartBlock } from '../../../lib/resumeRecovery';
 import { getDirectRestartRequest } from '../../../lib/restartRouting';
 import { useConfirm } from '../../DialogProvider';
 import { useDeckNavigation } from './deckNavigation';
 import { useDeckProjects } from './useDeckProjects';
 import { dashboardMutationJsonHeaders } from '../../../lib/wsTransport';
-
-/** The issue whose Plan dialog is open, shared by the handlers and DeckDialogsHost. */
-export const useDeckDialogs = create<{
-  planDialogIssue: Issue | null;
-  setPlanDialogIssue: (issue: Issue | null) => void;
-}>((set) => ({
-  planDialogIssue: null,
-  setPlanDialogIssue: (issue) => set({ planDialogIssue: issue }),
-}));
 
 const setSelectedFeature = (id: string | null) => useCommandDeckSelection.getState().setSelectedFeature(id);
 const setSelectedConversation = (name: string | null) => useCommandDeckSelection.getState().setSelectedConversation(name);
@@ -430,18 +421,6 @@ export function useIssueSessionActions(deckKey: string | null) {
     navigator.clipboard?.writeText(path).catch(() => { /* ignore */ });
   }, []);
 
-  const handleOpenPlanDialog = useCallback((issueId: string) => {
-    const issues = useDashboardStore.getState().issuesRaw as Issue[];
-    const found = issues.find(i => i.identifier.toLowerCase() === issueId.toLowerCase());
-    // Never silently no-op: if the issue isn't in the loaded `issues` list (filtered/
-    // paginated/out-of-sync), synthesize a minimal one so the dialog still opens.
-    const issue = found ?? ({
-      id: issueId, identifier: issueId, title: issueId, status: 'Todo',
-      priority: 0, labels: [], url: '', createdAt: '', updatedAt: '',
-    } as unknown as Issue);
-    useDeckDialogs.getState().setPlanDialogIssue(issue);
-  }, []);
-
   const handleViewJsonl = useCallback((sessionId: string) => {
     // Highlight the owning issue and open its tab so its transcript is reachable.
     for (const project of projectsWithSessions) {
@@ -472,9 +451,9 @@ export function useIssueSessionActions(deckKey: string | null) {
     handleRestartSession,
     handleDeepWipe,
     handleOpenStateDir,
-    handleOpenPlanDialog,
+    handleOpenPlanDialog: openIssuePlanDialog,
     handleViewJsonl,
-  }), [handleSelectFeature, handleSelectSession, handleStopSession, handleCleanupOrphanedResources, handleViewTerminal, handlePauseSession, handleResumeSession, handleUnpauseSession, handleRestartSession, handleDeepWipe, handleOpenStateDir, handleOpenPlanDialog, handleViewJsonl]);
+  }), [handleSelectFeature, handleSelectSession, handleStopSession, handleCleanupOrphanedResources, handleViewTerminal, handlePauseSession, handleResumeSession, handleUnpauseSession, handleRestartSession, handleDeepWipe, handleOpenStateDir, handleViewJsonl]);
 }
 
 export type IssueSessionActions = ReturnType<typeof useIssueSessionActions>;
