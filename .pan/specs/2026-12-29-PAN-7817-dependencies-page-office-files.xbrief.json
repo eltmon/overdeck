@@ -4,17 +4,17 @@
     "created": "2026-12-29T23:24:00Z",
     "author": "overdeck/0.0.0",
     "description": "Plan for PAN-7817: Dependencies: Page: office files",
-    "updated": "2026-12-29T23:29:41.472Z"
+    "updated": "2026-12-29T23:30:16.613Z"
   },
   "plan": {
     "id": "pan-7817",
     "title": "Dependencies: Page: office files",
-    "status": "proposed",
+    "status": "running",
     "uid": "fc117781-2a62-42f1-9ce6-ba933d004066",
     "author": "agent:claude-opus-5-6",
-    "sequence": 2,
+    "sequence": 5,
     "created": "2026-12-29T23:24:00Z",
-    "updated": "2026-12-29T23:29:41.472Z",
+    "updated": "2026-12-29T23:30:16.613Z",
     "references": [
       {
         "uri": "https://github.com/eltmon/overdeck/issues/7817",
@@ -511,5 +511,5 @@
       }
     ]
   },
-  "status": "proposed"
+  "status": "active"
 }
