@@ -30,7 +30,8 @@ export function inlineScriptHashes(html: string): string[] {
 
 /**
  * FR-3: the ETag the dashboard server (effect/http/Etag.ts) sends for a file,
- * "<size hex>-<mtime ms hex>" in double quotes. Pass stat.mtime.getTime(), not stat.mtimeMs.
+ * "<size hex>-<mtime ms hex>" in double quotes. Pass mtime.getTime() of stat({ bigint: true }),
+ * which cuts the fraction off as the server does; a plain stat() rounds it, so half of all files would not match.
  */
 export function servedFileEtag(size: number, mtimeMs: number): string {
   return `"${size.toString(16)}-${mtimeMs.toString(16)}"`;
