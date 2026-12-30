@@ -29,6 +29,8 @@ const FENCED_FOR_ISOLATED_TOOLS = [
   'set_skill_pack',
   // PAN-6363 D-4: a bot task is an outbound data channel; the fence refuses an isolated sender.
   'send_bot_task',
+  // PAN-8186: the bot directory is not on the isolated read allow-list.
+  'list_bots',
 ];
 
 const agentProbe: OverdeckTool = {
@@ -47,7 +49,7 @@ describe('MCP tool visibility (PAN-4927 W-MCP1)', () => {
   it('a read:state-only token sees list_machines, the order-book read tools and list_skill_packs', async () => {
     const client = await connectClient(fakeApi({}), ['read:state']);
     const { tools } = await client.listTools();
-    expect(tools.map((tool) => tool.name)).toEqual(['list_machines', 'get_plan_usage', 'list_order_books', 'get_order_book', 'list_order_book_candidates', 'preview_order_book_brief', 'list_skill_packs']);
+    expect(tools.map((tool) => tool.name)).toEqual(['list_machines', 'get_plan_usage', 'list_bots', 'list_order_books', 'get_order_book', 'list_order_book_candidates', 'preview_order_book_brief', 'list_skill_packs']);
   });
 
   it('read:state, read:conversations and operate see every tool but the approve tools', async () => {
