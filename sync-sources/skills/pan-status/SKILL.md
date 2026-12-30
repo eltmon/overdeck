@@ -191,13 +191,13 @@ pan show PAN-3
 # Is it alive? Asks the agent's terminal backend (Herdr or tmux).
 # `alive: false` carries a `livenessReason`; `runtime-indeterminate` means the
 # backend did not answer, which is unknown, not dead.
-pan status --json | jq '.[] | select(.issueId == "PAN-3") | {id, alive, livenessReason}'
+pan status --json | node -e 'JSON.parse(require("fs").readFileSync(0)).filter((a) => a.issueId === "PAN-3").forEach((a) => console.log(a.id, a.alive, a.livenessReason))'
 
 # The dashboard's view: hasLivePane is true for a live pane on either backend
-curl -s http://localhost:3011/api/agents | jq '.[] | select(.issueId == "PAN-3") | {id, status, hasLivePane}'
+curl -s http://localhost:3011/api/agents | node -e 'JSON.parse(require("fs").readFileSync(0)).filter((a) => a.issueId === "PAN-3").forEach((a) => console.log(a.id, a.status, a.hasLivePane))'
 
 # View agent's recent output (reads the Herdr or tmux pane)
-curl -s "http://localhost:3011/api/agents/agent-pan-3/output?lines=20" | jq -r .output
+curl -s "http://localhost:3011/api/agents/agent-pan-3/output?lines=20" | node -p 'JSON.parse(require("fs").readFileSync(0)).output'
 ```
 
 To open the agent's terminal, run the `Attach:` command that `pan start` and
@@ -287,7 +287,7 @@ pan status && pan doctor
 watch -n 2 pan status
 
 # Monitor specific agent output
-watch -n 2 "curl -s 'http://localhost:3011/api/agents/agent-pan-3/output?lines=10' | jq -r .output"
+watch -n 2 "curl -s 'http://localhost:3011/api/agents/agent-pan-3/output?lines=10' | node -p 'JSON.parse(require(\"fs\").readFileSync(0)).output'"
 
 # Monitor Docker containers
 watch -n 2 docker ps
@@ -310,10 +310,10 @@ Visit http://localhost:3001 for real-time visual monitoring:
 **Solutions:**
 ```bash
 # Ask the terminal backend directly, per agent
-pan status --json | jq '.[] | {id, status, alive, livenessReason}'
+pan status --json | node -e 'JSON.parse(require("fs").readFileSync(0)).forEach((a) => console.log(a.id, a.status, a.alive, a.livenessReason))'
 
 # Agents with a live pane, as the dashboard sees them
-curl -s http://localhost:3011/api/agents | jq '.[] | select(.hasLivePane) | .id'
+curl -s http://localhost:3011/api/agents | node -e 'JSON.parse(require("fs").readFileSync(0)).filter((a) => a.hasLivePane).forEach((a) => console.log(a.id))'
 
 # If sessions exist but not showing, check:
 cat ~/.overdeck/agents/*.json
@@ -339,7 +339,7 @@ cat ~/.overdeck/logs/agent-<id>.log
 pan recover <id>
 
 # Read the pane to see the error (or run the Attach: command pan recover prints)
-curl -s "http://localhost:3011/api/agents/agent-<id>/output?lines=50" | jq -r .output
+curl -s "http://localhost:3011/api/agents/agent-<id>/output?lines=50" | node -p 'JSON.parse(require("fs").readFileSync(0)).output'
 
 # If unrecoverable, kill and restart
 pan kill <id>

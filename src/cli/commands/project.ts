@@ -57,7 +57,7 @@ async function reportFindingsAndExit(intent: ResolvedProjectIntent): Promise<nev
 /**
  * Print the resolved intent as one JSON document on stdout and nothing else.
  *
- * `--dry-run` exists to be piped into `jq`, so decorated prose defeats it. The
+ * `--dry-run` exists to be read by a program, so decorated prose defeats it. The
  * public projection is used so a credential-bearing transport URL is redacted.
  */
 function printDryRun(intent: ResolvedProjectIntent): void {

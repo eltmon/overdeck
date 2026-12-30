@@ -51,7 +51,6 @@
 1 src/lib/plan-usage/headroom.ts
 1 src/lib/plan-usage/http-source.ts
 2 src/lib/platform-lifecycle.ts
-1 src/lib/prereqs/jq.ts
 2 src/lib/provider-health.ts
 1 src/lib/remote/sprites-api.ts
 2 src/lib/restart-gate-client.ts

@@ -69,7 +69,7 @@ pan kill ISSUE-123
 
 ```bash
 # alive comes from the host backend (Herdr or tmux); tmuxActive is tmux-only and deprecated
-pan status --json | jq -r '.[] | select(.issueId == "ISSUE-123") | "\(.id) alive=\(.alive)"'
+pan status --json | node -e 'JSON.parse(require("fs").readFileSync(0)).filter((a) => a.issueId === "ISSUE-123").forEach((a) => console.log(a.id, "alive=" + a.alive))'
 ```
 
 Every agent of the issue must read `alive=false`. If one does not, see Troubleshooting.
@@ -105,7 +105,7 @@ dashboard sees on the host's backend:
 
 ```bash
 curl -s http://localhost:3011/api/agents \
-  | jq -r '.[] | select(.issueId == "ISSUE-123" and .hasLiveTmuxSession == true) | "\(.id) pane=\(.paneState)"'
+  | node -e 'JSON.parse(require("fs").readFileSync(0)).filter((a) => a.issueId === "ISSUE-123" && a.hasLiveTmuxSession).forEach((a) => console.log(a.id, "pane=" + a.paneState))'
 ```
 
 `/api/agents` caches for about 5 seconds, so wait that long after a kill before trusting it.

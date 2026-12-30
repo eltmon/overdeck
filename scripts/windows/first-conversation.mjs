@@ -121,7 +121,7 @@ try {
       if (status !== 0) throw new Error(`git ${args[0]}: ${stderr}`);
     }
     mkdirSync(home, { recursive: true });
-    // In the default mode `auto` a launch needs the bash hooks and jq, which #8130 replaces.
+    // The stand-in starts no hooks, so it proves nothing about the default mode `auto`. #8132 switches to it.
     writeFileSync(join(home, 'config.yaml'), 'claude:\n  permissionMode: bypass\n');
     writeFileSync(join(home, 'projects.yaml'), `projects:\n  first:\n    name: first\n    path: ${JSON.stringify(project)}\n`);
   });

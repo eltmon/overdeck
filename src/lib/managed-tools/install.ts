@@ -18,7 +18,6 @@ import { promisify } from 'node:util';
 import { compareVersions } from '../codex/model-floors.js';
 import { resolveExecutableDetailed } from '../harness-binary.js';
 import { getOverdeckHome } from '../paths.js';
-import { managedJqPath } from '../prereqs/jq.js';
 import { fetchPinned } from './download.js';
 import { renderGitWrapper } from './git-wrapper.js';
 import { managedToolsBinDir, managedToolsDir, pathWithoutManagedTools } from './path.js';
@@ -103,7 +102,7 @@ async function isGoodEnough({ tool, spec, platform, run }: Context, path: string
 
 /** The user's good enough tool, and whether the dashboard's own PATH leads to it. */
 async function findUserTool(context: Context): Promise<{ path: string; onPath: boolean } | null> {
-  const { tool, path: pathValue, binDir, home, deps } = context;
+  const { tool, path: pathValue, binDir, deps } = context;
   const resolve = async (value: string) => (await resolveExecutableDetailed(tool, {
     pathValue: value,
     runCommand: context.run,
@@ -121,9 +120,6 @@ async function findUserTool(context: Context): Promise<{ path: string; onPath: b
   const other = onPath ? await resolve('') : null;
   const newer = other === first ? null : await usable(other);
   if (newer) return { path: newer, onPath: false };
-  // `pan install` and scripts/install.sh put their jq in cli-bin.
-  const shimJq = managedJqPath(join(home, 'cli-bin'));
-  if (tool === 'jq' && await executable(shimJq) && await isGoodEnough(context, shimJq)) return { path: shimJq, onPath: false };
   return null;
 }
 

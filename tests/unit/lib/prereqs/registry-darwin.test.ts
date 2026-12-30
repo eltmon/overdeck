@@ -27,23 +27,16 @@ vi.mock("../../../../src/lib/managed-tools/install.js", async (importOriginal) =
   ...(await importOriginal<typeof import("../../../../src/lib/managed-tools/install.js")>()),
   ensureManagedTool: ensureManagedToolMock,
 }));
-const ensureJqInstalledMock = vi.hoisted(() => vi.fn());
-vi.mock("../../../../src/lib/prereqs/jq.js", async (importOriginal) => ({
-  ...(await importOriginal<typeof import("../../../../src/lib/prereqs/jq.js")>()),
-  ensureJqInstalled: ensureJqInstalledMock,
-  probeJq: async () => ({ state: "missing" }),
-}));
 
 import { ensureHostTools, installTool, INSTALLABLE_TOOLS } from "../../../../src/lib/prereqs/registry.js";
 
-const PINNED = ["tmux", "gh", "glab", "mkcert", "ttyd", "jq"] as const;
+const PINNED = ["tmux", "gh", "glab", "mkcert", "ttyd"] as const;
 
 beforeEach(() => {
   spawned.length = 0;
   ensureManagedToolMock.mockReset().mockImplementation(async (tool: string) => ({
     status: "installed", path: `/home/test/.overdeck/tools/bin/${tool}`, message: `${tool} is installed.`,
   }));
-  ensureJqInstalledMock.mockReset().mockResolvedValue({ status: "installed", message: "Installed jq 1.8.1" });
   vi.spyOn(console, "log").mockImplementation(() => {});
 });
 
@@ -64,7 +57,6 @@ describe("installs from the pinned table (PAN-8103)", () => {
   it.each(["tmux", "herdr"] as const)("runs the host-tool step of pan up without sudo under %s", async (backend) => {
     await ensureHostTools({ backend });
     expect(ensureManagedToolMock.mock.calls.map(([tool]) => tool)).toEqual(backend === "tmux" ? ["tmux"] : []);
-    expect(ensureJqInstalledMock).toHaveBeenCalledTimes(1);
     expect(spawned.filter((command) => /sudo|brew|curl/.test(command))).toEqual([]);
   });
 });
