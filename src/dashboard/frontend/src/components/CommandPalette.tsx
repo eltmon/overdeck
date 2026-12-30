@@ -48,7 +48,7 @@ import { gatherPrsAction } from './palette/gatherPrsAction';
 import { anywherePaletteActions, ANYWHERE_PALETTE_GROUP } from './palette-anywhere-actions';
 import { useModulePaletteActions } from './palette-module-actions';
 import { useBrowserPaletteActions } from './palette-browser-actions';
-import { IssueAnchor } from './issue-link/IssueAnchor';
+import { IssueAnchor, keepFocus } from './issue-link/IssueAnchor';
 import { useOpenIssueFolder } from './issue-link/useOpenIssueFolder';
 import { rememberRunSession } from './workspace/WorkspaceActionBand';
 import { isAgentRunningStatus } from '../lib/pipeline-state';
@@ -388,7 +388,7 @@ function Highlighted({ text, terms }: HighlightedProps) {
 /** The label or the description of a row. The search field keeps the focus and Enter belongs to the list, so a link is no tab stop. */
 function RowText({ action, onSelect, ...text }: HighlightedProps & { action: PaletteAction; onSelect: (action: PaletteAction) => void }) {
   if (!action.issueId) return <Highlighted {...text} />;
-  return <IssueAnchor issueId={action.issueId} onOpen={() => onSelect(action)} tabIndex={-1}><Highlighted {...text} /></IssueAnchor>;
+  return <IssueAnchor issueId={action.issueId} onOpen={() => onSelect(action)} onMouseDown={keepFocus} tabIndex={-1}><Highlighted {...text} /></IssueAnchor>;
 }
 
 // ─── Hooks ────────────────────────────────────────────────────────────────────

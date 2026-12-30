@@ -10,7 +10,7 @@ export interface IssueAnchorProps extends IssueTarget, Omit<ComponentProps<'a'>,
 
 /**
  * The one link to an issue (PAN-8072). A plain click opens the drawer over the current page; every other click is the
- * browser's, which opens the address in a new tab. No click reaches a row around it. It sets no class, because `cn`
+ * browser's, for example Ctrl or middle click for a new tab. No click reaches a row around it. It sets no class, because `cn`
  * does not merge classes and a default would fight the caller's.
  */
 export function IssueAnchor({ issueId, tab, agentId, trackerUrl, onOpen, onKeyDown, children, ...rest }: IssueAnchorProps) {
@@ -45,6 +45,11 @@ export function IssueAnchor({ issueId, tab, agentId, trackerUrl, onOpen, onKeyDo
       {children ?? issueId}
     </a>
   );
+}
+
+/** For `onMouseDown` of a link in a search list: the search field keeps the focus, so typing, the arrows and Enter still belong to the list. */
+export function keepFocus(event: MouseEvent): void {
+  event.preventDefault();
 }
 
 /** For `onContextMenu` of a number: the row menu does not open, so the browser's does. */

@@ -1,7 +1,7 @@
 import { Command } from 'cmdk';
 import { ExternalLink, Circle } from 'lucide-react';
 import { SearchResult } from '../../hooks/useSearch';
-import { IssueAnchor } from '../issue-link/IssueAnchor';
+import { IssueAnchor, keepFocus } from '../issue-link/IssueAnchor';
 import { useWordsOf } from '../issue-times/useWordsOf';
 import { GitHubIcon } from '../shared/branding';
 
@@ -45,7 +45,7 @@ export function SearchResults({ groupedResults, onSelect, onExternalLink }: Sear
           {groupedResults[source].map((result) => {
             const { issue, matchType } = result;
             // The search field keeps the focus and Enter belongs to the list, so the links are no tab stops.
-            const link = { issueId: issue.identifier, onOpen: () => onSelect(issue.identifier), tabIndex: -1 };
+            const link = { issueId: issue.identifier, onOpen: () => onSelect(issue.identifier), onMouseDown: keepFocus, tabIndex: -1 };
 
             return (
               <Command.Item

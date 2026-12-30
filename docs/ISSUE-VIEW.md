@@ -199,7 +199,7 @@ Every click on an issue opens the drawer over the current page, in both modes. N
 | `TrackerIssueLink` (same folder) | a link whose address is the page of an issue on GitHub, Linear or Jira: every Markdown text, the Needs you cards, the Plan tab, bot reports and WebFetch rows (PAN-8088) |
 | `TrackerButton` (`components/issue-link/`) | the separate button for the tracker |
 
-**The number and the title are links (PAN-8072).** `IssueAnchor` renders `<a href="/issues/<ID>">`. A plain click opens the drawer or runs `onOpen`. Command, Ctrl, Shift, Alt and middle click belong to the browser, which opens the address in a new tab. No click reaches the row around the link, and Space works as it does on a button.
+**The number and the title are links (PAN-8072).** `IssueAnchor` renders `<a href="/issues/<ID>">`. A plain click opens the drawer or runs `onOpen`. Every other click belongs to the browser: Command, Ctrl or middle click opens the address in a new tab, Shift click in a new window. No click reaches the row around the link, and Space works as it does on a button.
 
 - **What is a link:** the number or the title of an issue whose plain click opens the issue, and the chip of a merge batch. Where a click goes to a conversation, a dialog or an epic page, the element is no link to the issue, because the address would say something else than the click does. Action buttons, the orbs of God View and options to choose from are no links either.
 - **Two shapes of row:** a row without other controls is one whole-row link. A row with buttons inside keeps its own click, and its number and its title are two links. Never put a link in a button, or a button or a second link in a link.
