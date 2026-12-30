@@ -15,7 +15,7 @@ import type { CellRange } from '@betteroffice/xlsx/headless';
 import type { WorkbookView } from '../officePreviewProtocol';
 import { anchorRange, attempt, lastCell, parseRange, parseSpans } from './sheet-cells';
 import { sheetFonts } from './sheet-fonts';
-import { chartFonts, drawFrame, paintFrame, withoutGridlines } from './sheet-frame';
+import { chartFonts, drawFrame, paintFrame } from './sheet-frame';
 import { frozenSize } from './sheet-paint';
 import type { SheetLayout, SheetMethods, SheetTab } from './sheet-protocol';
 import { maximumRowHeight, minimumTrackSize, widestColumn } from './sheet-sizing';
@@ -32,8 +32,6 @@ type Opened = {
   readonly ends: Map<string, { readonly x: number; readonly y: number } | undefined>;
   /** The one canvas every frame paints on and hands over as a bitmap. */
   readonly surface: OffscreenCanvas;
-  /** The sheets whose view hides gridlines, which the engine draws on every sheet. */
-  readonly hiddenGridlines: ReadonlySet<number>;
   readonly themeFonts: WorkbookView['themeFonts'];
 };
 
@@ -58,7 +56,6 @@ serveWorker<SheetMethods>({
       info,
       ends: new Map(),
       surface: new OffscreenCanvas(1, 1),
-      hiddenGridlines: new Set(input.view.hiddenGridlines),
       themeFonts: input.view.themeFonts,
     };
 
@@ -122,10 +119,7 @@ serveWorker<SheetMethods>({
 
     if (!frame) return undefined;
 
-    const drawn = chartFonts(
-      opened.hiddenGridlines.has(input.sheet) ? withoutGridlines(frame) : frame,
-      opened.themeFonts,
-    );
+    const drawn = chartFonts(frame, opened.themeFonts);
 
     await loadFonts(drawn.tiles.map((tile) => tile.list));
 
