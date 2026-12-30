@@ -74,8 +74,8 @@ and status grounded in dashboard state.
   role-count box. No decorative event bands are generated.
 - **The activity feed and orbs are linked.** Hovering an issue-linked feed row
   opens its full provenance tooltip and flashes the matching orb; clicking the
-  row or orb opens the in-canvas issue rail, and the rail's button opens
-  `/issues/<id>`.
+  row or orb opens the issue drawer over God View (PAN-8031). A ring marks the orb
+  of the issue that the drawer shows, whatever opened it.
 - **The enriched top bar** shows the clock, event rate and ECG, CPU, memory,
   memory pressure (PSI), load, merge queue, cost rate, merges, tokens, stale
   count, oldest idle age, active count, help, and fullscreen. Missing sources render `—` instead of a fabricated zero.
@@ -117,8 +117,9 @@ first letter of its name.
 
 - Hover an orb for its issue, stage, role, project, state, model, harness, hook
   rate, frost, event count, stale age, yield reason, warning, and convoy data.
-- Click an orb or an issue-linked activity row to open the in-canvas issue
-  rail. The rail's button opens `/issues/<id>`.
+- Click an orb or an issue-linked activity row to open the issue drawer. God
+  View leaves full screen first (`openIssueFromGodView`), because full screen
+  shows only the `.god-view` element and the drawer is outside it.
 - Hover an issue-linked activity row to show the source, full message, and
   timestamp while flashing the matching orb.
 - Press `h` or `?` to toggle the field guide, `Escape` to close it, and `f` to
