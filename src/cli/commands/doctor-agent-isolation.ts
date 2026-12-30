@@ -161,14 +161,6 @@ export async function checkAgentIsolation(deps: AgentIsolationDoctorDeps = {}): 
           message: `missing ${binaries.missing.join(' and ')}${binaries.notes.length > 0 ? ` (${binaries.notes.join('; ')})` : ''}: every isolated Claude Code agent is refused at launch`,
           fix: SANDBOX_PREREQUISITE_FIX,
         });
-    if ('refused' in binaries.guardNode) {
-      checks.push({
-        name: 'Write guard of isolated agents',
-        status: 'error',
-        message: `no usable Node.js (${binaries.guardNode.refused}): every isolated Claude Code agent is refused at launch`,
-        fix: `Install Node.js where agents cannot write it, ${ISOLATION_ESCAPE_HATCH}`,
-      });
-    }
     // An isolated agent pushes its own branch; warn where the only credential is one the sandbox denies.
     const paths = deps.pushCredentialPaths ?? defaultPushCredentialPaths();
     for (const entry of await (deps.pushCredentials ?? registeredProjectPushCredentials)()) {
