@@ -39,7 +39,7 @@ import { TrackerApiError } from '../../dashboard/server/services/typed-errors.js
 import type { GitHubClientError, GitHubClientShape, GitHubIssue } from '../../dashboard/server/services/github-client.js';
 import { buildChildStoriesFromRally } from './task-generation.js';
 import { readIssuePlan } from './issue-documents.js';
-import { requireIssueProjectPath } from '../issue-home.js';
+import { requireIssueHome, requireIssueProjectPath } from '../issue-home.js';
 import { issueProjectPath } from '../issue-project-path.js';
 
 const execAsync = promisify(exec);
@@ -554,6 +554,7 @@ export function abortPlanningForIssue(options: {
   return Effect.gen(function* () {
     const { id, body, lifecycle, linear, eventStore } = options;
     const { deleteWorkspace } = body as any;
+    requireIssueHome(id); // PAN-8020: a ticket of a wrong issues_repo would go on to Linear
     const githubCheck = isGitHubIssue(id);
 
     let revertedState = 'Todo';
