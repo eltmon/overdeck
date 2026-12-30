@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-8155",
   "created": "2026-12-30T17:44:12.363Z",
-  "updated": "2026-12-30T18:06:47.755Z",
+  "updated": "2026-12-30T18:06:48.644Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -86,6 +86,11 @@
     "free-account-notices.ac5": {
       "status": "completed",
       "doneAt": "2026-12-30T18:06:47.755Z"
+    },
+    "open-signup": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-8155",
+      "claimedAt": "2026-12-30T18:06:48.644Z"
     }
   }
 }
