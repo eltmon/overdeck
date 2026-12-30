@@ -81,7 +81,7 @@ export function FlywheelRequestAnswer({ row }: { row: AnswerableRow }) {
         />
         <RowButton disabled={sending || !text} onClick={send}>{sending ? 'Sending…' : 'Send'}</RowButton>
       </div>
-      {answer.error ? <p role="alert" className="mt-1 break-words text-destructive">{answer.error}</p> : null}
+      {answer.error ? <p role="alert" className="mt-1 break-words text-destructive-foreground">{answer.error}</p> : null}
     </div>
   );
 }

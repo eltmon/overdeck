@@ -8,6 +8,7 @@ import type { AskUserQuestionSubject } from '../../components/AskUserQuestionDia
 import type { PlanApprovalSubject } from '../../components/PlanApprovalDialog';
 import { usePermissionNotifications } from './usePermissionNotifications';
 import { useHeldMessageRelease } from './useHeldMessageRelease';
+import { useAgentPendingInputGate } from '../../lib/agentPendingInputGate';
 import { useLivePendingAgentInputs } from './useLivePendingAgentInputs';
 import { usePendingInputAnnouncements, type ConvAskUserQuestionRow } from './usePendingInputAnnouncements';
 import { useDashboardStore, hasDetectedToolPermission, selectChannelPermissionRequests } from '../../lib/store';
@@ -481,7 +482,10 @@ export function usePendingInputDialogs() {
     setFocusedPlanSubjectId((prev) => (prev === currentPlanApprovalSubject.id ? null : prev));
   }, [currentPlanApprovalSubject, markPlanDismissed]);
 
+  const listsHeld = useAgentPendingInputGate((s) => s.held !== null);
   useEffect(() => {
+    // PAN-8026: held lists do not say what is live, so an answer sent before the connection settles keeps its mark.
+    if (listsHeld) return;
     const liveAgentToolUseIds = agentsWithAskUserQuestion
       .map((a) => a.pendingAskUserQuestion?.toolUseId)
       .filter((id): id is string => typeof id === 'string');
@@ -516,7 +520,7 @@ export function usePendingInputDialogs() {
     ]);
     reconcilePlanDismissed(livePlanSubjectIds);
     setFocusedPlanSubjectId((prev) => (prev && livePlanSubjectIds.has(prev) ? prev : null));
-  }, [agentsWithAskUserQuestion, agentsWithProposedPlan, convAskUserQuestionRows, reconcileAnsweredAskUserQuestions, reconcileDismissedAskUserQuestions, reconcilePlanResolved, reconcilePlanDismissed]);
+  }, [listsHeld, agentsWithAskUserQuestion, agentsWithProposedPlan, convAskUserQuestionRows, reconcileAnsweredAskUserQuestions, reconcileDismissedAskUserQuestions, reconcilePlanResolved, reconcilePlanDismissed]);
 
   const channelPermissionResponseMutation = useMutation({
     mutationFn: ({

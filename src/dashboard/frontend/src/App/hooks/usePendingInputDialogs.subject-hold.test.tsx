@@ -1,13 +1,13 @@
 /** PAN-8026 (D-6) — a mounted QuestionCard holds the popups of exactly the subjects that it answers. */
 import type { ReactNode } from 'react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { act, renderHook } from '@testing-library/react';
+import { act, renderHook, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 vi.mock('sonner', () => ({ toast: Object.assign(vi.fn(), { info: vi.fn(), warning: vi.fn(), error: vi.fn(), success: vi.fn(), dismiss: vi.fn() }) }));
 
 import { usePendingInputDialogs } from './usePendingInputDialogs';
-import { useAgentPendingInputGate } from '../../lib/agentPendingInputGate';
+import { NOTHING_SETTLED, useAgentPendingInputGate } from '../../lib/agentPendingInputGate';
 import { useAskUserQuestionUiStore } from '../../lib/askUserQuestionUiStore';
 import { useLoopPopupHold } from '../../lib/loop/loopPopupHold';
 import { useDashboardStore } from '../../lib/store';
@@ -25,8 +25,9 @@ function seed(agents: Array<{ id: string }>, requests: ReturnType<typeof request
   } as unknown as Parameters<typeof useDashboardStore.setState>[0]);
 }
 
+let queryClient: QueryClient;
 function renderDialogs(rows: unknown[] = []) {
-  const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false, staleTime: Infinity } } });
+  queryClient = new QueryClient({ defaultOptions: { queries: { retry: false, staleTime: Infinity } } });
   queryClient.setQueryData(['conv-ask-user-question'], rows);
   const wrapper = ({ children }: { children: ReactNode }) => <QueryClientProvider client={queryClient}>{children}</QueryClientProvider>;
   return renderHook(() => usePendingInputDialogs(), { wrapper }).result;
@@ -85,5 +86,21 @@ describe('usePendingInputDialogs with a question on a card (PAN-8026)', () => {
     act(() => seed([asking('agent-p')], [request('req-1', 'agent-p')]));
     expect(result.current.currentAskUserQuestionSubject).toBeNull();
     expect(result.current.currentChannelPermissionRequest?.requestId).toBe('req-1');
+  });
+
+  it('keeps the mark of an answer sent before the connection settled, and drops it once the question is gone', async () => {
+    useAgentPendingInputGate.setState({ held: NOTHING_SETTLED });
+    seed([asking('agent-a')]);
+    renderDialogs();
+    const answered = () => useAskUserQuestionUiStore.getState().answeredToolUseIds.has('tu-agent-a');
+    act(() => useAskUserQuestionUiStore.getState().markAnswered('tu-agent-a'));
+    // The poll of the conversations brings a new list, so the marks are looked at again.
+    await act(async () => { queryClient.setQueryData(['conv-ask-user-question'], [{ name: 'conv-new', title: 'New' }]); await Promise.resolve(); });
+    await waitFor(() => expect(answered()).toBe(true));
+
+    act(() => useAgentPendingInputGate.setState({ held: null }));
+    expect(answered()).toBe(true);
+    act(() => seed([asking('agent-b')]));
+    expect(answered()).toBe(false);
   });
 });

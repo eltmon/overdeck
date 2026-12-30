@@ -200,7 +200,7 @@ export function PendingQuestionForm({
             {sending ? 'Sending…' : 'Send'}
           </RowButton>
         </div>
-        {error ? <p role="alert" className="text-xs text-destructive">{error}</p> : null}
+        {error ? <p role="alert" className="text-xs text-destructive-foreground">{error}</p> : null}
       </div>
     );
   }
@@ -263,7 +263,7 @@ export function PendingQuestionForm({
       >
         {sending ? 'Sending…' : 'Send'}
       </button>
-      {error ? <p role="alert" className="text-sm text-destructive">{error}</p> : null}
+      {error ? <p role="alert" className="text-sm text-destructive-foreground">{error}</p> : null}
     </div>
   );
 }

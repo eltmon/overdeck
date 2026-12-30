@@ -66,9 +66,9 @@ const ROWS: Row[] = [
   { name: 'working', seed: { ...inProgress, agents: [agent()], derived: { state: 'working' } }, title: 'Building', step: 'Writing code', controls: ['Tell the agent something', ...BOX], text: 'Nothing needs you.' },
   { name: 'paused', seed: { ...inProgress, agents: stopped, derived: { state: 'working' } }, title: 'Building', step: 'Writing code', controls: TALK, text: 'A message wakes it up.' },
   { name: 'paused, with its plan', seed: { issue: { state: 'in_progress', hasPlan: true }, agents: [planner('stopped'), ...stopped], derived: { state: 'working' } }, title: 'Building', step: 'Writing code', controls: ['Plan', 'Work', ...TALK] },
-  { name: 'question with options', seed: { ...inProgress, agents: [agent({ pendingInputCount: 1, pendingAskUserQuestion: QUESTION })], derived: { state: 'working' } }, title: 'It has a question for you', step: 'Writing code', controls: ['The last one', 'The first in the list', 'Your answer', 'Send answer (off)'] },
-  { name: 'question on the screen', seed: { ...inProgress, agents: [agent({ hasPendingQuestion: true, pendingInputCount: 1 })], derived: { state: 'working' } }, title: 'Building', step: 'Writing code', controls: ['Answer', 'Your answer', 'Send (off)'], text: "Here's what it's showing on its screen:" },
-  { name: 'permission prompt', seed: { ...inProgress, agents: [agent({ hasPendingQuestion: true, pendingQuestionReason: 'tool_permission', pendingInputCount: 1, pendingInputKinds: ['permissionRequest'] })], derived: { state: 'working' } }, title: 'It needs your permission to continue', step: 'Writing code', controls: ['Answer in the terminal', ...BOX] },
+  { name: 'question with options', seed: { ...inProgress, agents: [agent({ pendingInputCount: 1, pendingInputKinds: ['askUserQuestion'], pendingAskUserQuestion: QUESTION })], derived: { state: 'working' } }, title: 'Which project should open first?', step: 'Writing code', controls: ['1The last oneAs it was before.', '2The first in the list', 'Your answer', 'Send (off)'] },
+  { name: 'question on the screen', seed: { ...inProgress, agents: [agent({ hasPendingQuestion: true, pendingInputCount: 1, pendingInputKinds: ['paneChoice'] })], derived: { state: 'working' } }, title: 'Choice menu waiting — pick an option', step: 'Writing code', controls: ['Open the terminal'], text: "Here's what it's showing on its screen:" },
+  { name: 'permission prompt', seed: { ...inProgress, agents: [agent({ hasPendingQuestion: true, pendingQuestionReason: 'tool_permission', pendingInputCount: 1, pendingInputKinds: ['permissionRequest'] })], derived: { state: 'working' } }, title: 'Permission pending', step: 'Writing code', controls: ['Open the terminal'] },
   { name: 'stuck', seed: { ...inProgress, agents: [agent()], derived: { state: 'working', attention: 'stuck' } }, title: 'Building', step: 'Writing code', controls: ['Get it unstuck', ...BOX] },
   { name: 'stuck without an agent', seed: { ...inProgress, derived: { state: 'working', attention: 'stuck' } }, title: 'Building', step: 'Writing code', controls: [], text: 'no agent is there' },
   { name: 'checking, with two agents', seed: { ...inProgress, agents: [...stopped, agent({ id: 'agent-pan-1-review', role: 'review', status: 'stopped' })], derived: { state: 'in-review', pr: { ...PR, reviewState: 'none' } } }, title: 'In review', step: 'Checking', controls: ['Work', 'Review', ...TALK] },
@@ -189,8 +189,7 @@ for (const row of ROWS) {
     else await expect(lit).toHaveCount(0);
     const controls = [...TOP, ...row.controls, ...END];
     await check(page, row.name, controls);
-    // The options of a question are one stop: the arrow keys go through them.
-    await checkTabOrder(page, controls.filter((name) => name !== 'The first in the list'));
+    await checkTabOrder(page, controls);
   });
 }
 
@@ -242,7 +241,7 @@ test('a task that is not there', async ({ page }) => {
 });
 
 test('a question is answered with the keyboard only', async ({ page }) => {
-  await seedSimplePage(page, [{ id: 'PAN-1', ...inProgress, agents: [agent({ pendingInputCount: 1, pendingAskUserQuestion: QUESTION })], derived: { state: 'working' } } as SeededIssue]);
+  await seedSimplePage(page, [{ id: 'PAN-1', ...inProgress, agents: [agent({ pendingInputCount: 1, pendingInputKinds: ['askUserQuestion'], pendingAskUserQuestion: QUESTION })], derived: { state: 'working' } } as SeededIssue]);
   const answers: unknown[] = [];
   await page.route('**/api/agents/agent-pan-1/**', (route) => {
     if (route.request().method() !== 'POST') return route.fallback();
@@ -250,18 +249,19 @@ test('a question is answered with the keyboard only', async ({ page }) => {
     return route.fulfill({ json: { success: true } });
   });
   await page.goto(`${dashboard.baseUrl}/issues/PAN-1`, { waitUntil: 'domcontentloaded' });
-  const options = simplePage(page).getByRole('radiogroup', { name: 'Which project should open first?' });
-  await expect(options.getByRole('radio')).toHaveCount(2, { timeout: 30_000 });
-  await options.getByRole('radio').first().focus();
+  const card = simplePage(page).getByTestId('question-card-subject');
+  const second = card.getByRole('button', { name: /The first in the list/ });
+  await expect(second).toBeVisible({ timeout: 30_000 });
+  await card.getByRole('button', { name: /The last one/ }).focus();
+  await page.keyboard.press('Tab');
+  await expect(second).toBeFocused();
   await page.keyboard.press('Space');
-  await expect(options.getByRole('radio', { name: /The last one/ })).toBeChecked();
-  await page.keyboard.press('ArrowDown');
-  await expect(options.getByRole('radio', { name: /The first in the list/ })).toBeChecked();
-  await expect(options.getByRole('radio', { name: /The first in the list/ })).toBeFocused();
+  await expect(second).toHaveAttribute('aria-pressed', 'true');
   await page.keyboard.press('Tab');
-  await expect(simplePage(page).getByRole('textbox', { name: 'Your answer' })).toBeFocused();
+  await expect(card.getByRole('textbox', { name: 'Your answer' })).toBeFocused();
   await page.keyboard.press('Tab');
+  await expect(card.getByRole('button', { name: 'Send', exact: true })).toBeFocused();
   await page.keyboard.press('Enter');
-  await expect(simplePage(page).getByText('Answer sent')).toBeVisible();
+  await expect(card).toHaveCount(0);
   expect(JSON.stringify(answers)).toContain('The first in the list');
 });

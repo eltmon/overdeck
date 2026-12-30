@@ -20,6 +20,7 @@ import {
   settleAgentPendingInput,
   useAgentPendingInputGate,
 } from '../../lib/agentPendingInputGate';
+import { useLoopPopupHold } from '../../lib/loop/loopPopupHold';
 import { useDashboardStore } from '../../lib/store';
 
 const closeSpies = new Map<string, ReturnType<typeof vi.fn>>();
@@ -116,6 +117,23 @@ describe('usePendingInputAnnouncements unit cases', () => {
 
     expect(toastDismiss).toHaveBeenCalledWith('agent::agent-1::tool-1');
     expect(closeSpies.get('agent::agent-1::tool-1')).toHaveBeenCalledTimes(1);
+  });
+
+  it('takes only the toast away while a card shows the subject (PAN-8026)', () => {
+    render({
+      agentsWithAskUserQuestion: [agentWithQuestion('agent-1', 'tool-1'), agentWithQuestion('agent-2', 'tool-2')],
+      agentsWithProposedPlan: [],
+      convRows: [],
+    });
+    expect(toastDismiss).not.toHaveBeenCalled();
+
+    let release = () => {};
+    act(() => { release = useLoopPopupHold.getState().hold(['agent-1']); });
+    expect(toastDismiss.mock.calls).toEqual([['agent::agent-1::tool-1']]);
+    expect(closeSpies.get('agent::agent-1::tool-1')).not.toHaveBeenCalled();
+
+    act(() => release());
+    expect(toastInfo).toHaveBeenCalledTimes(2);
   });
 
   it('toasts and dismisses a conversation AskUserQuestion with the conv:: key', () => {

@@ -54,7 +54,7 @@ export function AgentQuestionAnswer({ question, inDialog }: { question: AgentQue
             : `The conversation ended before it read your answer: ${question.answer}`}
         </p>
         <RowButton onClick={() => void post('dismiss')} disabled={busy !== null}>Dismiss</RowButton>
-        {error ? <p role="alert" className="text-xs text-destructive">{error}</p> : null}
+        {error ? <p role="alert" className="text-xs text-destructive-foreground">{error}</p> : null}
       </div>
     );
   }
@@ -67,7 +67,7 @@ export function AgentQuestionAnswer({ question, inDialog }: { question: AgentQue
         </p>
         {/* The transcript may never show the answer, for example after /clear, so the card needs a way out. */}
         {question.status === 'sent' ? <RowButton variant="quiet" onClick={() => void post('dismiss')} disabled={busy !== null}>Dismiss</RowButton> : null}
-        {error ? <p role="alert" className="text-xs text-destructive">{error}</p> : null}
+        {error ? <p role="alert" className="text-xs text-destructive-foreground">{error}</p> : null}
       </div>
     );
   }
@@ -132,7 +132,7 @@ export function AgentQuestionAnswer({ question, inDialog }: { question: AgentQue
           )}
         </div>
       ) : null}
-      {problem ? <p role="alert" className="break-words text-xs text-destructive">{problem}</p> : null}
+      {problem ? <p role="alert" className="break-words text-xs text-destructive-foreground">{problem}</p> : null}
     </div>
   );
 }
@@ -226,7 +226,7 @@ function AcceptButton({ questions, className }: { questions: readonly AgentQuest
           <li key={question.id} className="break-words">
             <span className="block text-muted-foreground">{question.title}</span>
             <span className="block text-foreground">{question.choices[question.recommended ?? 0].label}</span>
-            {failures?.[question.id] ? <span className="block text-xs text-destructive">{failures[question.id]}</span> : null}
+            {failures?.[question.id] ? <span className="block text-xs text-destructive-foreground">{failures[question.id]}</span> : null}
           </li>
         ))}
       </ul>

@@ -153,7 +153,7 @@ export function PlanAnswer({
         />
         <RowButton onClick={() => void act('reject-feedback')} disabled={sending || feedback.trim().length === 0}>Send</RowButton>
       </div>
-      {error ? <p role="alert" className="text-xs text-destructive">{error}</p> : null}
+      {error ? <p role="alert" className="text-xs text-destructive-foreground">{error}</p> : null}
     </div>
   );
 }
@@ -202,7 +202,7 @@ export function PermissionAnswer({
         </RowButton>
         <RowButton onClick={() => void respond('deny')} disabled={sending}>Deny</RowButton>
       </div>
-      {error ? <p role="alert" className="mt-1 text-xs text-destructive">{error}</p> : null}
+      {error ? <p role="alert" className="mt-1 text-xs text-destructive-foreground">{error}</p> : null}
     </div>
   );
 }

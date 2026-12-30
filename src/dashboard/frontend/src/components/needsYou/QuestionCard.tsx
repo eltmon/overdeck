@@ -109,7 +109,7 @@ function ConversationReply({ name }: { name: string }) {
         </RowButton>
       </div>
       {state === 'sent' ? <p role="status" className="text-xs text-muted-foreground">Sent.</p> : null}
-      {error ? <p role="alert" className="break-words text-xs text-destructive">{error}</p> : null}
+      {error ? <p role="alert" className="break-words text-xs text-destructive-foreground">{error}</p> : null}
     </div>
   );
 }
@@ -216,7 +216,9 @@ export function QuestionCard({ item, heading, onLeave, className }: {
         event.preventDefault();
         event.target.blur();
       }}
-      className={cn('min-w-0 rounded-md border badge-border-state-needs-you badge-bg-state-needs-you px-3 py-2.5 text-left', className)}
+      // The muted ink is just too pale on the amber tint, so quiet text has the ink of body text here;
+      // a placeholder stays paler than typed text.
+      className={cn('min-w-0 rounded-md border badge-border-state-needs-you badge-bg-state-needs-you px-3 py-2.5 text-left [--muted-foreground:var(--body-foreground)] [&_input]:placeholder:opacity-75 [&_textarea]:placeholder:opacity-75', className)}
     >
       {heading ? <p className="mb-1.5 break-words text-[13px] font-medium text-foreground">{heading}</p> : null}
       <fieldset disabled={offline} className="min-w-0">
