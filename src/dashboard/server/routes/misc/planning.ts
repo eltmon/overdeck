@@ -3,7 +3,7 @@ import { mkdir, readFile, rename, stat, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 
 import { Effect, Layer } from 'effect';
-import { HttpRouter } from 'effect/unstable/http';
+import { HttpRouter } from 'effect/http';
 
 import { ensureAutoApproveHookReady } from '../../../../lib/agents/hook-readiness.js';
 import { ensureSessionContextBriefingFile } from '../../../../lib/briefing-freshness.js';

@@ -8,7 +8,7 @@ import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
-import { HttpServerResponse } from 'effect/unstable/http';
+import { HttpServerResponse } from 'effect/http';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { SharedConversationsResponse } from '@overdeck/contracts';
 

@@ -8,7 +8,7 @@
  *   PUT  /api/color-themes/:id               — body { theme }; overwrites a user theme in place
  */
 import { Effect, Layer } from 'effect';
-import { HttpRouter, HttpServerRequest } from 'effect/unstable/http';
+import { HttpRouter, HttpServerRequest } from 'effect/http';
 import { slugifyThemeId, type ColorThemeType } from '@overdeck/contracts';
 
 import { getColorTheme, listColorThemes, saveColorTheme, updateColorTheme } from '../../../lib/color-themes/store.js';

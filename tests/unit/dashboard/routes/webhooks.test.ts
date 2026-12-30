@@ -3,7 +3,7 @@
  */
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { Effect } from 'effect';
-import { HttpServerResponse } from 'effect/unstable/http';
+import { HttpServerResponse } from 'effect/http';
 import { existsSync } from 'node:fs';
 import { readFile } from 'node:fs/promises';
 import {
@@ -15,8 +15,8 @@ import {
   handlePullRequestReviewThread,
   handleStatus,
   isPolyrepoMemberRepository,
-  isTrackedRepository,
 } from '../../../../src/lib/webhook-handlers.js';
+import { webhookRepositoryRole } from '../../../../src/dashboard/server/services/tracker-config.js';
 import { runWebhookHandler, verifySignature, _resetWebhookSecretForTests, _setWebhookReplayGuardForTests } from '../../../../src/dashboard/server/routes/webhooks.ts';
 import { setActiveGitHubState } from '../../../../src/lib/github-state/active.js';
 import { REPLAY_SCOPES, SignedReplayGuard } from '../../../../src/lib/signed-delivery-replay.ts';
@@ -41,7 +41,9 @@ vi.mock('../../../../src/lib/webhook-handlers.js', () => ({
   handlePullRequestReviewThread: vi.fn(),
   handleStatus: vi.fn(),
   isPolyrepoMemberRepository: vi.fn(async () => false),
-  isTrackedRepository: vi.fn(() => true),
+}));
+vi.mock('../../../../src/dashboard/server/services/tracker-config.js', () => ({
+  webhookRepositoryRole: vi.fn(() => ({ code: true, tickets: true })),
 }));
 
 const { forgetAppInstallations, takeIssueEvent, dropGitHubIssue, resetPollCadence, handleDeploymentStatus, delegateGitHub } = vi.hoisted(() => ({
@@ -63,7 +65,9 @@ vi.mock('../../../../src/dashboard/server/services/issue-service-singleton.js', 
 
 const mockExistsSync = existsSync as unknown as ReturnType<typeof vi.fn>;
 const mockReadFile = readFile as unknown as ReturnType<typeof vi.fn>;
-const mockIsTrackedRepository = isTrackedRepository as unknown as ReturnType<typeof vi.fn>;
+const mockRole = vi.mocked(webhookRepositoryRole);
+const KNOWN = { code: true, tickets: true };
+const UNKNOWN = { code: false, tickets: false };
 
 describe('verifySignature', () => {
   it('returns true for a valid HMAC-SHA256 signature', () => {
@@ -96,7 +100,7 @@ describe('runWebhookHandler', () => {
     _setWebhookReplayGuardForTests(new SignedReplayGuard(REPLAY_SCOPES.githubWebhook, () => '/nonexistent/webhook-replays.json'));
     mockExistsSync.mockReturnValue(true);
     mockReadFile.mockResolvedValue('test-webhook-secret');
-    mockIsTrackedRepository.mockReturnValue(true);
+    mockRole.mockReturnValue(KNOWN);
   });
 
   afterEach(() => {
@@ -148,7 +152,7 @@ describe('runWebhookHandler', () => {
   });
 
   it('returns 403 for an untracked repository', async () => {
-    mockIsTrackedRepository.mockReturnValue(false);
+    mockRole.mockReturnValue(UNKNOWN);
     const body = JSON.stringify({ repository: { full_name: 'evil-owner/evil-repo' } });
     const { createHmac } = await import('node:crypto');
     const signature = `sha256=${createHmac('sha256', 'test-webhook-secret').update(body, 'utf-8').digest('hex')}`;
@@ -246,7 +250,7 @@ describe('runWebhookHandler', () => {
     const { createHmac } = await import('node:crypto');
     const signature = `sha256=${createHmac('sha256', 'test-webhook-secret').update(body, 'utf-8').digest('hex')}`;
 
-    mockIsTrackedRepository.mockReturnValueOnce(false);
+    mockRole.mockReturnValueOnce(UNKNOWN);
     expect((await Effect.runPromise(runWebhookHandler(body, { 'x-github-event': 'check_run', 'x-hub-signature-256': signature }))).status).toBe(403);
     expect((await Effect.runPromise(runWebhookHandler(body, { 'x-github-event': 'check_run', 'x-hub-signature-256': 'sha256=' + '0'.repeat(64) }))).status).toBe(401);
     await Effect.runPromise(runWebhookHandler(body, { 'x-github-event': 'check_run', 'x-hub-signature-256': signature }));
@@ -510,7 +514,7 @@ describe('runWebhookHandler', () => {
     });
 
     it('accepts only PR freshness events from a polyrepo member repo no config names (PAN-6816)', async () => {
-      mockIsTrackedRepository.mockReturnValue(false);
+      mockRole.mockReturnValue(UNKNOWN);
       vi.mocked(isPolyrepoMemberRepository).mockResolvedValue(true);
 
       expect((await send('pull_request')).status).toBe(200);
@@ -524,7 +528,7 @@ describe('runWebhookHandler', () => {
     });
 
     it('rejects an issues event from an untracked repo without a reset', async () => {
-      mockIsTrackedRepository.mockReturnValue(false);
+      mockRole.mockReturnValue(UNKNOWN);
 
       const response = await send('issues');
 
@@ -548,7 +552,7 @@ describe('the GitHub state store takes webhooks (PAN-6698 WI-13)', () => {
     _setWebhookReplayGuardForTests(new SignedReplayGuard(REPLAY_SCOPES.githubWebhook, () => '/nonexistent/webhook-replays.json'));
     mockExistsSync.mockReturnValue(true);
     mockReadFile.mockResolvedValue('test-webhook-secret');
-    mockIsTrackedRepository.mockReturnValue(true);
+    mockRole.mockReturnValue(KNOWN);
   });
 
   it.each(['workflow_run', 'push', 'pull_request'])('hands it a %s event', async (event) => {
@@ -572,6 +576,67 @@ describe('the GitHub state store takes webhooks (PAN-6698 WI-13)', () => {
     await deliver('workflow_run', { workflow_run: { updated_at: '2020-01-01T00:00:00Z' } });
     stop();
     expect(onWebhook).not.toHaveBeenCalled();
+  });
+});
+
+describe('tickets in one repository and code in another one (PAN-8020)', () => {
+  const onWebhook = vi.fn();
+  let stop: () => void;
+  const deliver = async (repository: string, event: string, payload: object = {}) => {
+    const body = JSON.stringify({ repository: { full_name: repository }, ...payload });
+    const { createHmac } = await import('node:crypto');
+    const signature = `sha256=${createHmac('sha256', 'test-webhook-secret').update(body, 'utf-8').digest('hex')}`;
+    const response = await Effect.runPromise(runWebhookHandler(body, { 'x-github-event': event, 'x-hub-signature-256': signature }));
+    await new Promise((r) => setImmediate(r));
+    return { status: response.status, body: JSON.parse(new TextDecoder().decode((response.body as unknown as { body: Uint8Array }).body)) as { ignored?: string } };
+  };
+  const issue = { number: 12, title: 'x' };
+
+  beforeEach(() => {
+    vi.clearAllMocks();
+    _resetWebhookSecretForTests();
+    _setWebhookReplayGuardForTests(new SignedReplayGuard(REPLAY_SCOPES.githubWebhook, () => '/nonexistent/webhook-replays.json'));
+    mockExistsSync.mockReturnValue(true);
+    mockReadFile.mockResolvedValue('test-webhook-secret');
+    mockRole.mockImplementation((name) => ({ code: name === 'o/code', tickets: name === 'o/tickets' }));
+    stop = setActiveGitHubState({ onWebhook, headBranchOf: () => null });
+  });
+  afterEach(() => { stop(); mockRole.mockReturnValue(KNOWN); });
+
+  it.each([
+    ['o/code', 'issues', { issue, action: 'closed' }],
+    ['o/code', 'issue_comment', { issue }],
+    ['o/tickets', 'pull_request', {}],
+    ['o/tickets', 'check_run', {}],
+    ['o/tickets', 'check_suite', {}],
+    ['o/tickets', 'push', {}],
+    ['o/tickets', 'issue_comment', { issue: { ...issue, pull_request: {} } }],
+  ])('%s: a %s event is answered 200 and changes nothing', async (repository, event, payload) => {
+    const { status, body } = await deliver(repository, event, payload);
+    expect(status).toBe(200);
+    expect(body.ignored).toMatch(/repository$/);
+    expect(body.ignored).not.toContain('o/');
+    for (const call of [onWebhook, takeIssueEvent, dropGitHubIssue, resetPollCadence, delegateGitHub, handlePullRequest, handleCheckRun, handleCheckSuite, handleIssueComment]) expect(call).not.toHaveBeenCalled();
+  });
+
+  it('takes the ticket and its comment over from the tickets repository', async () => {
+    takeIssueEvent.mockReturnValue(true);
+    expect((await deliver('o/tickets', 'issues', { issue, action: 'edited' })).body.ignored).toBeUndefined();
+    expect(takeIssueEvent).toHaveBeenCalledWith('o/tickets', issue);
+    await deliver('o/tickets', 'issue_comment', { issue });
+    expect(delegateGitHub).toHaveBeenLastCalledWith(expect.objectContaining({ event: 'issue_comment' }));
+    takeIssueEvent.mockReturnValue(false);
+  });
+
+  it('takes pull requests and the comments on them over from the code repository', async () => {
+    await deliver('o/code', 'pull_request');
+    await deliver('o/code', 'issue_comment', { issue: { ...issue, pull_request: {} } });
+    expect(handlePullRequest).toHaveBeenCalledTimes(1);
+    expect(handleIssueComment).toHaveBeenCalledTimes(1);
+  });
+
+  it('still refuses a repository that nothing names', async () => {
+    expect((await deliver('o/other', 'issues', { issue })).status).toBe(403);
   });
 });
 
@@ -599,7 +664,7 @@ describe('one log line a minute for accepted deliveries (PAN-6889)', () => {
     _setWebhookReplayGuardForTests(new SignedReplayGuard(REPLAY_SCOPES.githubWebhook, () => '/nonexistent/webhook-replays.json'));
     mockExistsSync.mockReturnValue(true);
     mockReadFile.mockResolvedValue('test-webhook-secret');
-    mockIsTrackedRepository.mockReturnValue(true);
+    mockRole.mockReturnValue(KNOWN);
     log = vi.spyOn(console, 'log').mockImplementation(() => undefined);
     warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
     error = vi.spyOn(console, 'error').mockImplementation(() => undefined);
@@ -678,7 +743,7 @@ describe('the test delivery of pan doctor (PAN-7792)', () => {
     _setWebhookReplayGuardForTests(guard);
     mockExistsSync.mockReturnValue(true);
     mockReadFile.mockResolvedValue('test-webhook-secret');
-    mockIsTrackedRepository.mockImplementation((name: string) => name === 'acme/web');
+    mockRole.mockImplementation((name) => (name === 'acme/web' ? KNOWN : UNKNOWN));
     onWebhook = vi.fn();
     stop = setActiveGitHubState({ onWebhook, headBranchOf: () => null });
     log = vi.spyOn(console, 'log').mockImplementation(() => {});

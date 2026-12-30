@@ -1,6 +1,6 @@
 /** PAN-5100: `GET /api/telemetry/client-config` serves the machine's telemetry setting for the phone app. */
 import { Effect } from 'effect';
-import { HttpRouter, HttpServerRequest } from 'effect/unstable/http';
+import { HttpRouter, HttpServerRequest } from 'effect/http';
 import { describe, expect, it, vi } from 'vitest';
 import type { TelemetryClientConfig } from '@overdeck/contracts';
 

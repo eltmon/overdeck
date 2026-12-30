@@ -3,6 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 vi.mock('../repository-facts.js', () => ({
   projectPlan: (decisions: RepositoryDecisions, key: string) => decisions.repositories.get((decisions.projects.get(key) ?? [])[0] ?? '')?.plan ?? null,
+  codeRepositoriesIn: ({ projects, code }: RepositoryDecisions, key: string) => code?.get(key) ?? projects.get(key) ?? [],
 }));
 
 import { setDeferred } from '../../../../lib/github-state/deferred.js';

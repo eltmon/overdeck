@@ -1,0 +1,327 @@
+{
+  "xBRIEFInfo": {
+    "version": "0.8",
+    "created": "2026-12-30T16:35:40Z",
+    "author": "overdeck/0.0.0",
+    "description": "Plan for PAN-8085: \"Remove workspace\" ends the agents before it looks for unsaved work",
+    "updated": "2026-12-30T16:41:01.735Z"
+  },
+  "plan": {
+    "id": "pan-8085",
+    "title": "\"Remove workspace\" ends the agents before it looks for unsaved work",
+    "status": "running",
+    "uid": "59967f1d-ef0e-4f9d-b1b4-35cdf627ce57",
+    "author": "agent:claude-opus-5-6",
+    "sequence": 5,
+    "created": "2026-12-30T16:35:40Z",
+    "updated": "2026-12-30T16:41:01.735Z",
+    "references": [
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/8085",
+        "label": "PAN-8085",
+        "type": "issue"
+      }
+    ],
+    "tags": [
+      "workspace",
+      "agents",
+      "dashboard"
+    ],
+    "narratives": {
+      "Problem": "Remove workspace ends the agents of an issue and only then finds unsaved work, so the agents are gone although the folder stays.",
+      "Proposal": "The reap route runs the checks of the teardown before anything ends and refuses with 409, and the teardown runs them once more after the agents ended.",
+      "NonGoals": "- No change to the order in teardownWorkspace for approve, close, close-out, reset, cancel or pan wipe: these still end the agents also when the folder stays.\n- No change to what counts as unsaved work (removal-guard.ts, uncommitted-work.ts) and no longer list of files than today.\n- No button that removes the workspace in spite of unsaved work, and no commit, push or stash on behalf of the person.\n- No change to Delete workspace (cleanup-workspace) or to pan workspace destroy.\n- No new route, setting or feature flag.\n- No wait for processes that are no agents, such as a dev server that runs in the folder; they end after the second look, as today."
+    },
+    "autoDecisions": [
+      {
+        "summary": "Only the reap route gets the first look; teardownWorkspace keeps its order.",
+        "rationale": "PRD D-1"
+      },
+      {
+        "summary": "The first look also covers folders kept on purpose, unmerged member projects and records that cannot be copied.",
+        "rationale": "PRD D-3"
+      },
+      {
+        "summary": "The refusal is a 409 of the same POST, without a preview route.",
+        "rationale": "PRD D-4"
+      },
+      {
+        "summary": "The answer names up to five files and then how many more there are.",
+        "rationale": "It is the text that workLostByRemoval already gives to every other place that keeps a folder."
+      },
+      {
+        "summary": "The next steps are text, not buttons.",
+        "rationale": "The clean-up of a closed issue answers the same way, and the issue asks only that the person is told what they can do."
+      }
+    ],
+    "metadata": {
+      "expectedBehaviors": [
+        {
+          "id": "unsaved-work-ends-nothing",
+          "expected": "Unsaved work stops the removal: no agent ends and nothing is deleted",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "nothing is ended and nothing is deleted"
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "server-looks-first",
+            "criterion": "server-looks-first.ac1"
+          }
+        },
+        {
+          "id": "answer-names-files",
+          "expected": "The answer names the files and the next steps",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "names the files and offers what a person can do next"
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "server-looks-first",
+            "criterion": "server-looks-first.ac2"
+          }
+        },
+        {
+          "id": "look-again-after-end",
+          "expected": "Work written while the agents end keeps the folder too",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "look once more after the agents ended, and keep the folder"
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "server-looks-first",
+            "criterion": "server-looks-first.ac4"
+          }
+        },
+        {
+          "id": "clean-folder-goes",
+          "expected": "With a clean folder the agents end and the folder goes",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "agents end, folder goes"
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "server-looks-first",
+            "criterion": "server-looks-first.ac3"
+          }
+        },
+        {
+          "id": "question-matches-order",
+          "expected": "The question describes the new order",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "The words of the question match the new order."
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "question-and-answer",
+            "criterion": "question-and-answer.ac1"
+          }
+        }
+      ],
+      "integrationChecks": [
+        {
+          "interface": "reap refusal answer",
+          "owner": "question-and-answer",
+          "check": "The Playwright spec answers the reap request with 409 and an error text of the server's form; the toast shows that text with the file name."
+        }
+      ],
+      "canonicalFilename": "2026-12-30-PAN-8085-remove-workspace-ends-the-agents-before-it-looks-for-unsaved-work.xbrief.json",
+      "promotionIntent": "automatic"
+    },
+    "items": [
+      {
+        "id": "server-looks-first",
+        "title": "Look for unsaved work before the agents end, and once more after",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-30T16:35:40Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "backend",
+          "issueLabel": "pan-8085",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/lifecycle/teardown-gate.ts",
+            "src/lib/lifecycle/teardown-workspace.ts",
+            "src/dashboard/server/routes/workspaces/uat-stack-actions.ts",
+            "src/dashboard/server/routes/workspaces/__tests__/remove-workspace-order.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "readiness": "ready",
+          "verify_commands": [
+            "npx vitest run src/dashboard/server/routes/workspaces/__tests__/remove-workspace-order.test.ts src/lib/lifecycle/__tests__/teardown-workspace-row.test.ts src/lib/lifecycle/__tests__/teardown-docker-volumes.test.ts src/dashboard/server/routes/__tests__/uat-stack-actions-auth.test.ts",
+            "npm run lint:circular"
+          ],
+          "expected_outputs": [
+            "remove-workspace-order.test.ts passes with its five named tests",
+            "the two existing teardown test files and uat-stack-actions-auth.test.ts pass without a change to them",
+            "lint:circular reports no new cycle"
+          ],
+          "owns": [
+            "refuse the removal before any agent ends",
+            "write the refusal text"
+          ],
+          "interfaces": [
+            {
+              "name": "reap refusal answer",
+              "expects": "A refused POST /api/workspaces/:issueId/reap answers 409, and its field error is the whole text for the person: why the folder stays with the file names, that no agent was stopped, and the next steps."
+            }
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-1 of .pan/drafts/PAN-8085.md: move the two checks of the teardown into one shared function and await it in the reap route before anything ends."
+        },
+        "items": [
+          {
+            "id": "server-looks-first.ac1",
+            "title": "Given a running agent and an uncommitted file in the workspace, when POST /api/workspaces/:issueId/reap is sent, then it returns 409, the agent still runs, no container is stopped, the file and the folder are there, and no pending operation is set.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "server-looks-first.ac2",
+            "title": "The 409 returns an error text that names the uncommitted file, says that no agent was stopped, and names the next steps for its reason; for a folder kept on purpose it names `pan workspace unkeep <ID>`.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "server-looks-first.ac3",
+            "title": "Given a running agent and a folder without unsaved work, when the same request is sent, then it returns 200, the agent ends and is saved as stopped, the folder is removed, and the feature branch exists afterwards.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "server-looks-first.ac4",
+            "title": "Given a clean folder and an agent that writes a file while it is ended, when the removal runs, then the folder and that file survive and the pending operation returns the status failed with a reason that names the file.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "server-looks-first.ac5",
+            "title": "Given a folder with an uncommitted file, when teardownWorkspace is called directly as approve, close and close-out do, then it still ends the agents and returns teardown:work-kept as a skipped step, so close-out finishes as before.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "question-and-answer",
+        "title": "The question describes the new order, and a refusal stays on the screen",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-30T16:35:40Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "frontend",
+          "issueLabel": "pan-8085",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/components/CommandDeck/ProjectTree/uat-action-handlers.ts",
+            "src/dashboard/frontend/src/components/CommandDeck/ProjectTree/uat-action-handlers.test.ts",
+            "src/dashboard/frontend/tests/pan-8031-small-panels.spec.ts",
+            "docs/MERGE-WORKFLOW.md",
+            "features/dashboard-views.mdx",
+            "changelog.d/pan-8085.md"
+          ],
+          "files_scope_confidence": "high",
+          "readiness": "ready",
+          "verify_commands": [
+            "npx vitest run src/dashboard/frontend/src/components/CommandDeck/ProjectTree/uat-action-handlers.test.ts src/dashboard/frontend/src/components/CommandDeck/UatEnvironmentPanel.test.tsx",
+            "npm run build && cd src/dashboard/frontend && npx playwright test tests/pan-8031-small-panels.spec.ts -g 'Test stack, running'",
+            "npm run lint:docs"
+          ],
+          "expected_outputs": [
+            "uat-action-handlers.test.ts and UatEnvironmentPanel.test.tsx pass",
+            "the four 'Test stack, running' tests pass (1440 px and 390 px, light and dark)",
+            "lint:docs reports no error"
+          ],
+          "owns": [
+            "show the refusal until the person closes it"
+          ],
+          "excludes": [
+            "write the refusal text"
+          ],
+          "interfaces": [
+            {
+              "name": "reap refusal answer",
+              "expects": "A refused POST /api/workspaces/:issueId/reap answers 409, and its field error is the whole text for the person: why the folder stays with the file names, that no agent was stopped, and the next steps."
+            }
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-2 of .pan/drafts/PAN-8085.md: change the question, show the server's refusal in a toast that stays, and correct the two docs pages."
+        },
+        "items": [
+          {
+            "id": "question-and-answer.ac1",
+            "title": "The question of Remove workspace renders that Overdeck looks for unsaved work first and that nothing stops and nothing is deleted if there is any; it names the running agents and no longer says that they stop in any case.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "question-and-answer.ac2",
+            "title": "The question renders that Overdeck looks once more after the agents stopped, and that the folder stays if one of them wrote something in that moment.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "question-and-answer.ac3",
+            "title": "Given the server refuses with 409, when the person confirmed the question, then the dashboard renders the title `The workspace of <ID> was not removed` with the server's text, and it stays until the person closes it.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "question-and-answer.ac4",
+            "title": "In a browser at 1440 px and at 390 px, the refusal renders the name of the file inside the window without sideways scrolling.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "question-and-answer.ac5",
+            "title": "docs/MERGE-WORKFLOW.md and features/dashboard-views.mdx show the same order as the question: look, end the agents, look once more, remove; changelog.d/pan-8085.md shows the change under Fixed.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      }
+    ],
+    "edges": []
+  },
+  "status": "active"
+}

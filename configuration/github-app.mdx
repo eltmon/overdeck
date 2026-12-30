@@ -72,6 +72,22 @@ The Permission column is the access [GitHub's webhook docs](https://docs.github.
 | Issue comment | `issue_comment` | `issues` | optional | You can delegate work in a comment, and the pull request tab shows a new comment at once. |
 | Deployment status | `deployment_status` | `deployments` | optional | A running pan rollout learns at once when a deployment succeeds or fails. |
 
+## Tickets and code in two repositories
+
+A project can keep its issues in [another repository than its code](/configuration/issue-trackers#issues-and-code-in-two-github-repositories). Install the App on both repositories. An App has one set of rights for all its repositories, so this table does not change what you grant. It says what Overdeck uses in which one:
+
+| Right or event | Tickets repository (`issues_repo`) | Code repository (`github_repo`) |
+|---|---|---|
+| Metadata, read | yes | yes |
+| Issues | read; write for comments by the App | not needed |
+| Pull requests, write | not needed | yes |
+| Contents, write | not needed | yes |
+| Commit statuses, write | not needed | yes |
+| Checks, read | not needed | yes |
+| Events | `issues`, `issue_comment` | `pull_request`, `pull_request_review`, `issue_comment`, `check_run`, `check_suite`, `status` |
+
+Overdeck ignores an event from the other repository, for example `issues` from the code repository. GitHub still shows that delivery as successful. `issue_comment` is in both rows because GitHub also sends it for a comment on a pull request.
+
 ## Who can use the App's token
 
 The App's installation token always carries every permission the installation has, not only the ones a given action needs: Overdeck asks GitHub for a token with no `permissions` field. Every process the user runs can read it: agents without isolation, conversations and the Flywheel can read `~/.overdeck/credentials/<owner>-<repo>` and the App's private key in `~/.overdeck/github-app/`. An isolated Claude Code agent cannot; both paths are in that policy's deny list.

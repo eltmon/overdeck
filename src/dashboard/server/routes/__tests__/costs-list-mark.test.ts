@@ -1,6 +1,6 @@
 /** PAN-7177: a page's read of every issue's cost gets the changed issues alone; everybody else gets the answer as before. */
 import { Effect } from 'effect';
-import { HttpRouter, HttpServerRequest } from 'effect/unstable/http';
+import { HttpRouter, HttpServerRequest } from 'effect/http';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 const state = vi.hoisted(() => ({ issues: [] as Array<Record<string, unknown>> }));

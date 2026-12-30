@@ -1,6 +1,6 @@
 /** PAN-4640 WI-3: the schedule door's HTTP surface — GET/POST /api/conversations/:name/schedules, PATCH/DELETE …/:id. */
 import { Effect, Layer } from 'effect';
-import { HttpRouter, HttpServerRequest } from 'effect/unstable/http';
+import { HttpRouter, HttpServerRequest } from 'effect/http';
 import { jsonResponse } from '../http-helpers.js';
 import {
   createConversationSchedule,

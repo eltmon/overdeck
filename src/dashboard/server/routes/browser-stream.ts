@@ -8,8 +8,8 @@
  * measured as fast, only the newest waiting. The socket buffer is bounded at 8 MiB.
  *
  * Adapted from t3code: the route is an Effect route because it needs the `ServerBrowser`
- * service. Effect beta.73 has no `socket.reader`, so the read loop is `socket.runRaw`, which
- * also performs the WebSocket handshake; writes wait for it (CP-A). Auth is the dashboard's
+ * service. `receiveLoop` performs the WebSocket handshake, so it comes before the first write
+ * (browser-socket-loop.ts). Auth is the dashboard's
  * upgrade gate with the `admin` scope, and a revoked credential closes the socket with 4401.
  * Every client message is decoded with the contract schema; anything else is dropped. Overdeck
  * adds the `unavailable` message (then 4503) and the `stats` latency message.
@@ -33,9 +33,9 @@ import {
   BrowserStreamInput,
 } from '@overdeck/contracts';
 import { Clock, Effect, Layer, Option, Queue, Schema, type Scope, Stream } from 'effect';
-import { HttpRouter, HttpServerRequest, HttpServerResponse } from 'effect/unstable/http';
-import * as Multipart from 'effect/unstable/http/Multipart';
-import * as Socket from 'effect/unstable/socket/Socket';
+import { HttpRouter, HttpServerRequest, HttpServerResponse } from 'effect/http';
+import * as Multipart from 'effect/http/Multipart';
+import * as Socket from 'effect/socket/Socket';
 
 import type { BrowserUploadFile } from '../../../lib/browser/file-chooser.js';
 import { makePreviewFrameWindow } from '../../../lib/browser/frame-window.js';
@@ -56,6 +56,7 @@ import { isPersonCredential } from '../person-credential.js';
 import { type DashboardCredential, rejectUnsafeDashboardMutationRequest } from './dashboard-auth.js';
 import { authorizeBrowserViewerUpgrade, channelOfRequest } from '../ws-auth.js';
 import { withRpcRevocation } from '../ws-rpc-auth.js';
+import { queueingWriter, receiveLoop } from './browser-socket-loop.js';
 import type { HeaderMap } from './origin-validation.js';
 
 const DEFAULT_QUALITY = 70;
@@ -144,7 +145,7 @@ const stream = (
       delete incoming.headers['sec-websocket-extensions'];
       const transport = incoming.socket;
       const socket = yield* request.upgrade;
-      const write = yield* socket.writer;
+      const write = yield* queueingWriter(socket);
       /** Sends the close frame, then waits for the read loop to end with the close handshake. */
       const closeWith = (code: number, reason: string) =>
         write(new Socket.CloseEvent(code, reason)).pipe(Effect.andThen(Effect.never));
@@ -152,7 +153,10 @@ const stream = (
         receive: (chunk: Uint8Array | string) => Effect.Effect<void, unknown, Scope.Scope> | void,
         send: Effect.Effect<void, unknown, Scope.Scope>,
       ) =>
-        Effect.raceFirst(socket.runRaw(receive), send).pipe(Effect.ignore);
+        receiveLoop(socket, receive).pipe(
+          Effect.flatMap((reading) => Effect.raceFirst(reading, send)),
+          Effect.ignore,
+        );
 
       if (attached._tag === 'gone') {
         yield* serve(() => undefined, closeWith(BROWSER_STREAM_CLOSE.tabGone, 'tab closed'));

@@ -12,7 +12,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
 import { Effect, Layer, Sink, Stream } from 'effect';
-import { ChildProcess, ChildProcessSpawner } from 'effect/unstable/process';
+import { ChildProcess, ChildProcessSpawner } from 'effect/process';
 import { systemError } from 'effect/PlatformError';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 

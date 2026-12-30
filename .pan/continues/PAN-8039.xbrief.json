@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-8039",
   "created": "2026-12-30T18:47:07.898Z",
-  "updated": "2026-12-30T20:27:29.531Z",
+  "updated": "2026-12-30T20:46:52.576Z",
   "gitState": {
     "branch": "feature/pan-8039",
     "sha": "34ea02e87be",
@@ -31,6 +31,13 @@
       "outcome": "failed",
       "timestamp": "2026-12-30T20:07:09Z",
       "markdownBody": "VERIFICATION FAILED for PAN-8039 (attempt 1/3):\n\nFailed check: vbrief-ac\n\nAcceptance criteria check FAILED — 11/11 AC incomplete:\n\n### Unify search entry points and issue results (2/2 incomplete)\n  - [ ] Both shortcuts open the same palette. A closed issue title opens its drawer on the current page and the tracker link opens separately.\n  - [ ] Search respects source, project, state, branch and optional full-description filters. A failed list read does not loop.\n\n### Make selection visible and put the three creation actions first (2/2 incomplete)\n  - [ ] The initial list leads with New conversation, New issue and New workspace when available. Other providers and workspace actions remain reachable.\n  - [ ] Arrow keys and Enter select results. Enter on a control never opens the selected row. Escape restores focus and early typing survives lazy loading.\n\n### Show recent conversations, scoped sorting and additional matches (3/3 incomplete)\n  - [ ] Recent conversations open without a query. Conversations shows best match, date, name and starter controls.\n  - [ ] Expansion shows 40 of 40 without closing, limit to 50 and reset on query change. Preserve offsets and older responses.\n  - [ ] A failed search shows its error beside available results and stale responses cannot overwrite a new search.\n\n### Verify the approved design on the isolated dashboard (2/2 incomplete)\n  - [ ] The browser test covers both widths, all theme modes, actual title clicks, external links and failure request counts.\n  - [ ] The selected row shows a cue in both modes without horizontal overflow at 390 px.\n\n### Document shortcuts, issue navigation and conversation limits (2/2 incomplete)\n  - [ ] The user and developer pages agree with the search behavior and the changelog passes docs lint.\n  - [ ] The issue guide covers the difference between opening a title and the tracker.\n\n## REQUIRED: Complete all acceptance criteria BEFORE resubmitting\n\n1. Review the incomplete AC above\n2. Implement the missing requirements and write tests\n3. Commit each finished item with the trailer `Item: <item-id>` and push the feature branch\n4. Record each finished item and its criteria with `pan task done PAN-8039 <item-id> <item-id>.ac1 …` — it checks the pushed `Item:` trailer; never hand-edit spec or continue files\n5. ONLY THEN resubmit: pan review request PAN-8039 -m \"Completed acceptance criteria\"\n\nDo NOT resubmit until all AC are completed."
+    },
+    {
+      "seq": 2,
+      "specialist": "verification-gate",
+      "outcome": "failed",
+      "timestamp": "2026-12-30T20:46:52Z",
+      "markdownBody": "VERIFICATION FAILED for PAN-8039 (attempt 1/3):\n\nFailed check: typecheck\n\nVerification FAILED at typecheck (980383ms).\n\nFull gate output: /home/eltmon/Projects/overdeck/workspaces/feature-pan-8039/.overdeck/verification/2026-12-30T20-30-13-892Z-eb274d5d.json\n\n## REQUIRED: Fix the failing check, push, and request a new review\n\n1. Read the complete gate output at `/home/eltmon/Projects/overdeck/workspaces/feature-pan-8039/.overdeck/verification/2026-12-30T20-30-13-892Z-eb274d5d.json` carefully\n2. Fix the code causing the failure\n3. Run the failing check locally to verify it passes\n4. Commit every change\n5. Invoke the /rebase-and-submit skill for PAN-8039 — this is an atomic task. Because verification already ran once (a PR exists), the skill will push your branch and run `pan review request PAN-8039 -m \"Fixed typecheck\"` for you. NEVER curl `/api/review/...` or any dashboard endpoint — `pan review request` is the only supported re-entry point.\n\n`pan review request` returns as soon as the request is accepted. When it exits 0 you are done: end your turn and wait. Do not poll `pan show`, files, or terminals — Overdeck will message you when verification passes or fails and when reviewers request changes. If it exits non-zero, reconcile the failure and try again."
     }
   ],
   "items": {

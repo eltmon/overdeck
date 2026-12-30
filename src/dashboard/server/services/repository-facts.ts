@@ -27,7 +27,7 @@ import { gitHubRepositoriesWaitedOn } from './github-state-service.js';
 import { listMergeRuns, mergeRunInFlight } from './merge-queue-service.js';
 import { listOpenProjects } from './open-projects.js';
 import { followedOpenPullRequests } from './pr-sync-local.js';
-import { projectRepositories } from './project-repositories.js';
+import { projectCodeRepositories, projectRepositories } from './project-repositories.js';
 
 /** Far above any real number: the default of `listActiveAutoMerges` would leave out the 101st. */
 const ALL_AUTO_MERGES = 10_000;
@@ -40,8 +40,15 @@ export interface RepositoryDecision {
 export interface RepositoryDecisions {
   /** Registry key to the project's repositories. */
   projects: ReadonlyMap<string, readonly string[]>;
+  /** PAN-8020: those of them that have the code. A project that is absent here has it in all of them. */
+  code?: ReadonlyMap<string, readonly string[]>;
   /** By lowercase `owner/name`. */
   repositories: ReadonlyMap<string, RepositoryDecision>;
+}
+
+/** The repositories of a project that have its pull requests, checks and main branch. */
+export function codeRepositoriesIn({ projects, code }: Pick<RepositoryDecisions, 'projects' | 'code'>, key: string): readonly string[] {
+  return code?.get(key) ?? projects.get(key) ?? [];
 }
 
 /** The plan of a project is the highest one of its repositories. Null without a GitHub repository. */
@@ -110,6 +117,7 @@ export interface WorkSources {
 
 export interface RepositoryFactsDeps extends WorkSources {
   projectRepositories: Read<ReadonlyMap<string, readonly string[]>>;
+  projectCodeRepositories: Read<ReadonlyMap<string, readonly string[]>>;
   followedRepositories: Read<readonly string[]>;
   eventsArrive: (repository: string) => Promise<boolean>;
   personal: Read<readonly ProjectPersonalRow[]>;
@@ -130,6 +138,7 @@ export const repositoryFactsSources: WorkSources & Pick<RepositoryFactsDeps, 'pr
 
 const defaultDeps: RepositoryFactsDeps = {
   ...repositoryFactsSources,
+  projectCodeRepositories,
   followedRepositories: () => followedOpenPullRequests().map((key) => key.repository),
   eventsArrive,
   personal: listProjectPersonal,
@@ -184,8 +193,9 @@ export async function readWork(nowMs: number, deps: WorkSources): Promise<Work> 
 export async function readRepositoryDecisions(nowMs: number, over: Partial<RepositoryFactsDeps> = {}): Promise<RepositoryDecisions> {
   const deps: RepositoryFactsDeps = { ...defaultDeps, ...over };
   const lower = (names: readonly string[] | null) => new Set(names?.map((name) => name.toLowerCase()));
-  const [projects, { agents, merges, batches, onScreen, ...atWork }, followedNames, personalRows] = await Promise.all([
+  const [projects, code, { agents, merges, batches, onScreen, ...atWork }, followedNames, personalRows] = await Promise.all([
     deps.projectRepositories(),
+    deps.projectCodeRepositories(),
     readWork(nowMs, deps),
     readSource('the followed pull requests', deps.followedRepositories),
     readSource('the stars', deps.personal),
@@ -212,12 +222,13 @@ export async function readRepositoryDecisions(nowMs: number, over: Partial<Repos
     if (watched.has(name)) work.add('watched');
     if (waitedOn.has(name)) work.add('waited-on');
     const open = local && openOrOwn(local, name);
+    const hasCode = keys.length === 0 || keys.some((key) => codeRepositoriesIn({ projects, code }, key).some((one) => one.toLowerCase() === name));
     const issues = local?.issuesChangedAt(name) ?? null;
     const uses = personalRows === null ? [nowMs] : keys.flatMap((key) => personal.get(key)?.lastUsedAtMs ?? []);
     const facts: RepositoryFacts = {
       work,
       workNotKnown,
-      hasOpenPullRequest: followed.has(name) || Boolean(open?.value.some((pr) => !pr.fromFork && isPipelineBranch(pr.headBranch))),
+      hasOpenPullRequest: followed.has(name) || Boolean(hasCode && open?.value.some((pr) => !pr.fromFork && isPipelineBranch(pr.headBranch))),
       eventsArrive: await deps.eventsArrive(name).catch(() => false),
       onScreen: onScreen === null || inOneOf(onScreen),
       starred: keys.some((key) => personal.get(key)?.starredAtMs != null),
@@ -227,5 +238,5 @@ export async function readRepositoryDecisions(nowMs: number, over: Partial<Repos
     };
     return [name, { facts, plan: decideRepository(facts, nowMs) }];
   }));
-  return { projects, repositories: new Map(repositories) };
+  return { projects, code, repositories: new Map(repositories) };
 }

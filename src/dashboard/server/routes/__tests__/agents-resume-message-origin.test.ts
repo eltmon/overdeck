@@ -3,7 +3,7 @@ import { tmpdir } from 'node:os';
 
 import { DASHBOARD_RESUME_NOTE } from '@overdeck/contracts';
 import { Effect, type Layer } from 'effect';
-import { HttpRouter, HttpServerRequest, HttpServerResponse } from 'effect/unstable/http';
+import { HttpRouter, HttpServerRequest, HttpServerResponse } from 'effect/http';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { eventually } from '../../../../../tests/helpers/eventually.js';

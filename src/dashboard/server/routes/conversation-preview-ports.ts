@@ -9,7 +9,7 @@
  * denylist. Scope `read:conversations`.
  */
 import { Effect, Layer } from 'effect';
-import { HttpRouter } from 'effect/unstable/http';
+import { HttpRouter } from 'effect/http';
 
 import { listPreviewPorts } from '../../../lib/browser/dev-servers/configured-ports.js';
 import { getConversationByName } from '../../../lib/overdeck/conversations.js';

@@ -242,7 +242,7 @@ export const BrowserAutomationEnvironmentPortTarget = Schema.Struct({
   }),
   protocol: Schema.optional(Schema.Literals(["http", "https"])).annotate({ description: "Default http." }),
   path: Schema.optional(
-    TrimmedNonEmptyString.check(Schema.isMaxLength(BROWSER_URL_MAX_LENGTH), Schema.isStartsWith("/")),
+    TrimmedNonEmptyString.check(Schema.isMaxLength(BROWSER_URL_MAX_LENGTH), Schema.isStartingWith("/")),
   ).annotate({ description: "Starts with /. Default /." }),
 })
 export type BrowserAutomationEnvironmentPortTarget = typeof BrowserAutomationEnvironmentPortTarget.Type

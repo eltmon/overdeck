@@ -1,6 +1,6 @@
 import { Schema } from "effect"
-import * as Rpc from "effect/unstable/rpc/Rpc"
-import * as RpcGroup from "effect/unstable/rpc/RpcGroup"
+import * as Rpc from "effect/rpc/Rpc"
+import * as RpcGroup from "effect/rpc/RpcGroup"
 import { DomainEvent } from "./events"
 import {
   AgentStatus,
@@ -148,7 +148,7 @@ export const WS_METHODS = {
 
 // ─── Error types ──────────────────────────────────────────────────────────────
 
-export class PanRpcError extends Schema.TaggedErrorClass<PanRpcError>()("PanRpcError", {
+export class PanRpcError extends Schema.TaggedError<PanRpcError>()("PanRpcError", {
   message: Schema.String,
   code: Schema.optional(Schema.String),
 }) {}

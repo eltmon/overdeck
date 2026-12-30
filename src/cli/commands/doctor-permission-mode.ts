@@ -47,7 +47,7 @@ export function checkClaudePermissionMode(deps: {
     name,
     status: 'error',
     message: "auto — Overdeck's auto-approve hook is not registered in ~/.claude/settings.json; every tool call will prompt",
-    fix: 'Run: pan sync (needs jq), or set claude.permissionMode: bypass',
+    fix: 'Run: pan sync',
   };
 }
 

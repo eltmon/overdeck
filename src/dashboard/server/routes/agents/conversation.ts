@@ -8,7 +8,7 @@ import type { TranscriptCandidateKind } from '../../../../lib/session-history.js
 import type { RecordLocation } from '../../services/conversation/types.js';
 import { resolveToolBodyEntry, selectHistoryPageBefore, toolBodyQuery } from '../../services/conversation/codex-transcript-ranges.js';
 import { Effect, Option } from 'effect';
-import { HttpRouter, HttpServerRequest } from 'effect/unstable/http';
+import { HttpRouter, HttpServerRequest } from 'effect/http';
 
 import {
   getActivity,

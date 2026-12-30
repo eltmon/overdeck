@@ -9,10 +9,11 @@ import { httpHandler } from "./http-handler.js";
  *   POST /api/prereqs/install     — install a specific tool by name
  *   GET  /api/prereqs/installs          — the Get set up card's install jobs (PAN-6557)
  *   POST /api/prereqs/installs/:target  — start one of them
+ *   POST /api/prereqs/terminals/:id     — open a sign-in or setup terminal of the fixed table (PAN-8103)
  */
 
 import { Effect, Layer } from "effect";
-import { HttpRouter, HttpServerRequest, HttpServerResponse } from "effect/unstable/http";
+import { HttpRouter, HttpServerRequest, HttpServerResponse } from "effect/http";
 
 import {
   PREREQ_REGISTRY,
@@ -24,6 +25,7 @@ import {
 } from "../../../lib/prereqs/registry.js";
 import { SETUP_INSTALL_TARGETS, type SetupInstaller } from "../../../lib/setup-installer.js";
 import { sharedSetupInstaller } from "../services/setup-installs.js";
+import { openSetupTerminal, SETUP_TERMINALS } from "../services/setup-terminals.js";
 import { rejectUnsafeDashboardMutationRequest } from "./dashboard-auth.js";
 
 const readJsonBody = Effect.gen(function* () {
@@ -162,12 +164,31 @@ const startSetupInstallRoute = HttpRouter.add(
   )
 );
 
+/** Admin only: deliberately absent from ROUTE_SCOPES, so no agent token can open a terminal. */
+const openSetupTerminalRoute = HttpRouter.add(
+  "POST",
+  "/api/prereqs/terminals/:id",
+  httpHandler(
+    Effect.gen(function* () {
+      const authError = rejectUnsafeDashboardMutationRequest(yield* HttpServerRequest.HttpServerRequest);
+      if (authError) return authError;
+      const params = yield* HttpRouter.params;
+      const id = SETUP_TERMINALS.find((name) => name === params["id"]);
+      if (!id) return jsonResponse({ error: `Unknown setup terminal: ${params["id"] ?? ""}` }, { status: 400 });
+      const result = yield* Effect.promise(() => openSetupTerminal(id));
+      if ("error" in result) return jsonResponse(result, { status: 409 });
+      return jsonResponse({ sessionName: result.sessionName }, { headers: { "Set-Cookie": result.cookie } });
+    })
+  )
+);
+
 export const prereqsRouteLayer = Layer.mergeAll(
   listPrereqsRoute,
   checkFeatureRoute,
   installToolRoute,
   setupInstallsRoute,
-  startSetupInstallRoute
+  startSetupInstallRoute,
+  openSetupTerminalRoute
 );
 
 export default prereqsRouteLayer;

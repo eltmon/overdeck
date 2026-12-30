@@ -1,5 +1,5 @@
 import { Effect, Layer } from 'effect';
-import { HttpRouter, HttpServerRequest } from 'effect/unstable/http';
+import { HttpRouter, HttpServerRequest } from 'effect/http';
 import { conversationSubagentInput } from '../../../lib/overdeck/conversation-subagent-input.js';
 import { resolveSessionFile } from '../../../lib/overdeck/conversation-reads.js';
 import { jsonResponse } from '../http-helpers.js';

@@ -2,7 +2,7 @@ import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
 
 import { Effect } from 'effect';
-import { HttpRouter } from 'effect/unstable/http';
+import { HttpRouter } from 'effect/http';
 
 import { keptVolumeRemoved } from '../../../../lib/workspace-manager/kept-volumes.js';
 import { jsonResponse } from '../../http-helpers.js';

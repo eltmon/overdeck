@@ -40,7 +40,7 @@ Four writers copy hook scripts into `~/.overdeck/bin/`, the directory every Clau
 
 ### Packages built into dist
 
-`effect`, `@effect/platform-*` and `posthog-node` are `devDependencies`, and the build takes them into `dist` (PAN-7824). As `dependencies` they made npm print an `EBADENGINE` warning on Node 22.16 to 22.22.1, which we support: `effect` brings `ini`, `@effect/platform-node` brings `undici` 8, and `posthog-node` itself asks for more. Built in, only the parts we use are there, and neither `ini` nor `undici` 8 is among them. `BUILT_IN` in `scripts/bundled-packages.mjs` is the list for both bundler configs. The type declarations still refer to these packages; `dist/index.d.ts` is no supported API.
+`effect`, `@effect/platform-*` and `posthog-node` are `devDependencies`, and the build takes them into `dist` (PAN-7824). As `dependencies` they made npm print an `EBADENGINE` warning on Node 22.16 to 22.22.1, which we support: `@effect/platform-node` asks for Node 22.19 and brings `undici` 8, and `posthog-node` itself asks for more. Built in, only the parts we use are there, and `undici` 8 is not among them. `redis` is the required peer of `@effect/platform-node`, and Bun does not install peers by itself here (`bunfig.toml`), so it is a `devDependency` too (PAN-4551). Only the main file of `@effect/platform-node` and `NodeRedis` import it. Import its other modules by their own path, never the main file, and `redis` stays out of `dist`. `BUILT_IN` in `scripts/bundled-packages.mjs` is the list for both bundler configs. The type declarations still refer to these packages; `dist/index.d.ts` is no supported API.
 
 The bundler writes a `// node_modules/.bun/<name>@<version>/…` comment where the code of a file that it takes in starts (in `dist/dashboard` with `../` before it, and with `/` on Windows too). `scripts/bundled-packages.mjs` reads these lines, so the packed files say what they hold. It writes none for some files, such as a CommonJS package that it merges into its only importer, so a package that is built in only that way is missing from the list ([#8070](https://github.com/eltmon/overdeck/issues/8070)). Three checks use it:
 
@@ -48,7 +48,7 @@ The bundler writes a `// node_modules/.bun/<name>@<version>/…` comment where t
 - **Licences.** The build writes `dist/THIRD-PARTY-LICENSES.txt` with the licence text of each package that is built in. For a package without a licence file it takes the text from `licenses/<licence>.txt`, and it fails when that is not there either. The minified page (`dist/dashboard/public`) has no such lines and is not covered.
 - **Known flaws.** `scripts/bundle-audit.mjs`, part of the clean-install check: see [docs/RELEASING.md](RELEASING.md), "The clean install is refused".
 
-`scripts/check-effect-versions.mjs` (`npm run lint:effect`) refuses `effect` or an `@effect/*` package in `dependencies`, and `lint:dist-externals` refuses an import of them that is left in `dist`.
+`scripts/check-effect-versions.mjs` (`npm run lint:effect`) refuses `effect`, an `@effect/*` package or `redis` in `dependencies`, and `lint:dist-externals` refuses an import of them that is left in `dist`.
 
 ### Hook bundles are build output
 
@@ -277,6 +277,7 @@ test's `EXCEPTIONS`. These are the exceptions:
 | The pinned okf release | `pin` in `okf-vendor-pin.yml` | runs only when the vendored skill changes; tried again, and the next step compares every file with the repository |
 | npm 11 | `npm` in `release.yml` | npm tries again itself and checks the integrity hash |
 | Claude Code (npm) | `windows` in `windows-smoke.yml` | npm tries again itself and checks the integrity hash |
+| Herdr for Windows | `terminal` and `packed-app` in `windows-conversation.yml` | runs only when the Windows path changes; tried again and checked by sha256 in the same step |
 | curl and xz (apt) | `wsl` in `computer-use-windows.yml` | apt tries again itself and checks signatures |
 | Node | `wsl` in `computer-use-windows.yml` | a fresh WSL home has no cache; tried again and checked against `SHASUMS256.txt` |
 | The packed `@overdeck/core` (npm) | `wsl` in `computer-use-windows.yml` | that install is what the job tests |

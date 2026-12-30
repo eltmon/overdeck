@@ -10,7 +10,7 @@
  * Overdeck connector is refused (PAN-4927 W-CONN1).
  */
 import { Effect, Layer, Option, Stream } from 'effect';
-import { HttpRouter, HttpServerRequest, HttpServerResponse } from 'effect/unstable/http';
+import { HttpRouter, HttpServerRequest, HttpServerResponse } from 'effect/http';
 import { type AdvertisedEndpoint, ROUTE_KINDS } from '@overdeck/contracts';
 
 import { MACHINE_ACCESS_LEVELS, type MachineAccess } from '../../../lib/access-tokens.js';

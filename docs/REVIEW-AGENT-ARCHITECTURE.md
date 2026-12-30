@@ -185,6 +185,18 @@ token and the database.
 `spawnReviewRoleForIssue()` resolves the review mode at the single review entry
 point, so manual requests, automatic dispatch, and recovery use the same mode:
 `roles.review.mode` from merged project and global config, defaulting to `quick`.
+
+The project config is the `.pan.yaml` (or older `.overdeck.yaml`) in the
+registered folder of the issue's project (`issueReviewConfig` in
+`src/lib/cloister/review-settings.ts`). It is never the file in the issue
+workspace, which holds the branch under review, and never the one in the
+server's working directory. The mode, `stallMinutes`, and the model and effort
+of the parent, the lanes and the budget reservation all come from this one
+config. When it is invalid, the review is refused with the reason before any
+reviewer is stopped, reserved or started: `spawnReviewRoleForIssue()` returns
+`success: false`, the restart route of one reviewer answers 409, and the
+recovery routines skip that issue. Other projects are not affected.
+
 A caller may pass `reviewMode` for one run. The dashboard's Request review menu
 (Full, Quick, None) sends it through `POST /api/review/:id/trigger`. It takes
 precedence over config for that run only and is never persisted, so the next
@@ -222,7 +234,7 @@ rule that matches explains it (`reviewRouteRule`):
 | `deft` | The issue runs on Deft, so Overdeck dispatches no reviewer. |
 | `strike` | A strike pull request always gets a quick review. |
 | `request` | The caller passed `reviewMode` for this run. |
-| `project-config` | `roles.review.mode` in the project config file. |
+| `project-config` | `roles.review.mode` in the config file of the registered project folder. |
 | `global-config` | `roles.review.mode` in `config.yaml`. |
 | `default` | No file sets it, and the mode is `quick`. |
 | `unknown` | No config file explains the mode that ran, for example because the file changed in between. |

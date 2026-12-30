@@ -53,12 +53,13 @@ approves only sessions carrying an Overdeck agent id. Neither mode is a sandbox:
 what actually stops specific mistakes.
 
 **Launch guard under Auto.** Before starting a Claude Code session under Auto, Overdeck checks that the auto-approve
-hook is registered in `~/.claude/settings.json` and tries to register it if not; if it still cannot register the
-hook (registering it needs `jq`), the launch is refused rather than starting a session that would stop at every tool
-call. The error names `pan sync` and the Bypass option. Under Bypass this check does nothing.
+hook is registered in `~/.claude/settings.json` and registers it if not. Registering needs `jq`, so Overdeck installs
+`jq` first when it is missing. If the hook still cannot be registered, the launch is refused rather than starting a
+session that would stop at every tool call, and the error says why. A missing tool is never a reason to switch to
+Bypass. Under Bypass this check does nothing.
 
 `pan doctor` reports a **Claude Permission Mode** row. Under Auto, it is an error when the hook is not registered,
-and the fix is to run `pan sync` (which needs `jq`) or switch to Bypass in Settings.
+and the fix is to run `pan sync`, which also installs `jq` when it is missing.
 
 **Remote Fly agents need Bypass.** A Fly VM has no Overdeck auto-approve hook installed, so starting a remote agent
 there under Auto is refused; the error points you to Bypass in Settings > **Permissions**, or to starting with

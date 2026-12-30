@@ -7,7 +7,7 @@
  * and a `process.cwd` spy so the route reads/writes a real sequence.md.
  */
 import { Effect } from 'effect';
-import { HttpRouter, HttpServerRequest } from 'effect/unstable/http';
+import { HttpRouter, HttpServerRequest } from 'effect/http';
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -18,6 +18,11 @@ const mocks = vi.hoisted(() => ({
   // PAN-1999: the fake registry. Issue prefixes map to these roots; an empty
   // map keeps every edit on process.cwd(), never the real registry.
   roots: {} as Record<string, string>,
+  // PAN-8053: the vetoed label of the turn and the cached row of the issue.
+  applyVetoed: vi.fn(),
+  removeVetoed: vi.fn(),
+  getTrackerIssue: vi.fn(),
+  patchIssue: vi.fn(),
 }));
 
 vi.mock('../../../../src/lib/projects.js', async (importOriginal) => {
@@ -40,7 +45,7 @@ vi.mock('../../../../src/dashboard/server/services/derived-issue-state.js', () =
   loadIssueStatesForProject: vi.fn(),
 }));
 vi.mock('../../../../src/dashboard/server/services/issue-service-singleton.js', () => ({
-  getSharedIssueService: () => ({ getIssues: () => [] }),
+  getSharedIssueService: () => ({ getIssues: () => [], getTrackerIssue: mocks.getTrackerIssue, patchIssue: mocks.patchIssue }),
 }));
 vi.mock('../../../../src/lib/backlog/sequencer-agent.js', () => ({
   LEGACY_SEQUENCER_AGENT_ID: 'sequencer-runner',
@@ -52,7 +57,8 @@ vi.mock('../../../../src/dashboard/server/routes/jsonl-resolver.js', () => ({
   resolvePiSessionPath: vi.fn(),
 }));
 vi.mock('../../../../src/lib/backlog/label-ops.js', () => ({
-  applyIssueVetoedLabel: vi.fn(), removeIssueVetoedLabel: vi.fn(),
+  applyIssueVetoedLabel: mocks.applyVetoed, removeIssueVetoedLabel: mocks.removeVetoed,
+  VETOED_LABEL: 'vetoed',
   applyIssueReadyLabel: vi.fn(), removeIssueReadyLabel: vi.fn(),
   applyIssueParkedLabel: vi.fn(),
   applyIssueBlocksMainLabel: vi.fn(), removeIssueBlocksMainLabel: vi.fn(),
@@ -557,5 +563,71 @@ describe('operator edits follow the issue\'s own project (PAN-1999)', () => {
     expect(readSequence(mynRoot).nodes.find((n) => n.issue === 'MIN-2')?.zones).toEqual([
       expect.objectContaining({ zone: 'myn-api', source: 'operator' }),
     ]);
+  });
+});
+
+describe('the turn and its vetoed label (PAN-8053)', () => {
+  let projectRoot: string;
+  let cwdSpy: ReturnType<typeof vi.spyOn>;
+  const sequenceBytes = () => readFileSync(join(projectRoot, '.pan', 'backlog', 'sequence.md'), 'utf8');
+  const gateOfPan1 = () => readSequence(projectRoot).nodes.find((n) => n.issue === 'PAN-1')?.gate;
+
+  beforeEach(() => {
+    projectRoot = mkdtempSync(join(tmpdir(), 'backlog-turn-'));
+    cwdSpy = vi.spyOn(process, 'cwd').mockReturnValue(projectRoot);
+    mocks.rejectUnsafeDashboardMutationRequest.mockReset().mockReturnValue(null);
+    mocks.applyVetoed.mockReset().mockResolvedValue(null);
+    mocks.removeVetoed.mockReset().mockResolvedValue(null);
+    mocks.getTrackerIssue.mockReset().mockReturnValue({ labels: ['Vetoed', 'bug'] });
+    mocks.patchIssue.mockReset();
+    writeSequence(projectRoot, [node('PAN-1', 1, { gate: 'blocked' })]);
+  });
+
+  afterEach(() => {
+    cwdSpy.mockRestore();
+    rmSync(projectRoot, { recursive: true, force: true });
+  });
+
+  it.each(['auto', 'promote'])('refuses %s while the label stays, and leaves sequence.md', async (gate) => {
+    mocks.removeVetoed.mockResolvedValue('GitHub did not answer');
+    const before = sequenceBytes();
+    expect(await postJson('/api/backlog/sequence/gate', { issueId: 'PAN-1', gate })).toEqual({
+      status: 409, body: { error: 'PAN-1 is still never picked up: GitHub did not answer' },
+    });
+    expect(sequenceBytes()).toBe(before);
+    expect(mocks.patchIssue).not.toHaveBeenCalled();
+  });
+
+  it('removes the label, then saves the turn, and keeps that for the next read', async () => {
+    mocks.removeVetoed.mockImplementation(async () => {
+      expect(gateOfPan1()).toBe('blocked');
+      return null;
+    });
+    expect((await postJson('/api/backlog/sequence/gate', { issueId: 'PAN-1', gate: 'auto' })).status).toBe(200);
+    expect(gateOfPan1()).toBe('auto');
+    expect(mocks.patchIssue).toHaveBeenCalledExactlyOnceWith('PAN-1', { labels: ['bug'] });
+  });
+
+  it('saves "Never" without its label, and says why in a note', async () => {
+    writeSequence(projectRoot, [node('PAN-1', 1)]);
+    mocks.applyVetoed.mockResolvedValue('Overdeck cannot change labels in its tracker.');
+    expect(await postJson('/api/backlog/sequence/gate', { issueId: 'PAN-1', gate: 'vetoed' })).toEqual({
+      status: 200,
+      body: {
+        status: 'ok', issueId: 'PAN-1', gate: 'vetoed',
+        note: '"Never" is saved in the backlog sequence, but the label "vetoed" is not on the ticket: Overdeck cannot change labels in its tracker.',
+      },
+    });
+    expect(gateOfPan1()).toBe('blocked');
+    expect(mocks.patchIssue).not.toHaveBeenCalled();
+  });
+
+  it.each([['auto', 'auto'], ['promote', 'ready']])('saves %s without a note where the issue has no such label', async (gate, saved) => {
+    mocks.getTrackerIssue.mockReturnValue({ labels: ['bug'] });
+    mocks.removeVetoed.mockResolvedValue('Overdeck cannot change labels in its tracker.');
+    expect(await postJson('/api/backlog/sequence/gate', { issueId: 'PAN-1', gate })).toEqual({
+      status: 200, body: { status: 'ok', issueId: 'PAN-1', gate },
+    });
+    expect(gateOfPan1()).toBe(saved);
   });
 });

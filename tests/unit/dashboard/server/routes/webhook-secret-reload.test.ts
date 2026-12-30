@@ -16,8 +16,8 @@ vi.mock('../../../../../src/lib/webhook-handlers.js', () => ({
   handlePullRequestReviewThread: vi.fn(),
   handleStatus: vi.fn(),
   isPolyrepoMemberRepository: vi.fn(async () => false),
-  isTrackedRepository: vi.fn(() => true),
 }));
+vi.mock('../../../../../src/dashboard/server/services/tracker-config.js', () => ({ webhookRepositoryRole: () => ({ code: true, tickets: true }) }));
 vi.mock('../../../../../src/dashboard/server/services/issue-service-singleton.js', () => ({
   getSharedIssueService: () => ({ resetPollCadence: vi.fn() }),
 }));

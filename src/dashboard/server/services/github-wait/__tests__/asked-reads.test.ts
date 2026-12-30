@@ -3,7 +3,7 @@
  * reader. The route, the source, the reader, the door and the budget are real; only GitHub is not.
  */
 import { Effect } from 'effect';
-import { HttpRouter, HttpServerRequest } from 'effect/unstable/http';
+import { HttpRouter, HttpServerRequest } from 'effect/http';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 vi.mock('../../../../../lib/github-quota/github-rest.js', () => ({ commitEtags: () => undefined, forgetEtags: () => undefined }));

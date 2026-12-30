@@ -1,13 +1,14 @@
 /** PAN-7962, PAN-8032: `POST /api/backlog/sequence/labels` says what it did, and the next read knows it. */
 import { Effect } from 'effect';
-import { HttpRouter, HttpServerRequest } from 'effect/unstable/http';
+import { HttpRouter, HttpServerRequest } from 'effect/http';
 import { beforeEach, expect, it, vi } from 'vitest';
 
-const mocks = vi.hoisted(() => ({ unparkIssue: vi.fn(), park: vi.fn(), ready: vi.fn(), release: vi.fn(), patchIssue: vi.fn() }));
+const mocks = vi.hoisted(() => ({ unparkIssue: vi.fn(), park: vi.fn(), ready: vi.fn(), release: vi.fn(), objection: vi.fn(), patchIssue: vi.fn(), refresh: vi.fn() }));
 vi.mock('../../../../src/lib/backlog/parked-list-remove.js', () => ({ unparkIssue: mocks.unparkIssue }));
+vi.mock('../../../../src/lib/backlog/parked-list-add.js', () => ({ parkIssue: mocks.park }));
 vi.mock('../../../../src/lib/backlog/label-ops.js', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../../../../src/lib/backlog/label-ops.js')>()),
-  applyIssueParkedLabel: mocks.park, applyIssueReadyLabel: mocks.ready, applyIssueReleasedLabel: mocks.release,
+  applyIssueReadyLabel: mocks.ready, applyIssueReleasedLabel: mocks.release, removeIssueObjectionLabel: mocks.objection,
 }));
 vi.mock('../../../../src/dashboard/server/routes/dashboard-auth.js', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../../../../src/dashboard/server/routes/dashboard-auth.js')>()),
@@ -18,6 +19,7 @@ vi.mock('../../../../src/dashboard/server/services/issue-service-singleton.js', 
     getIssues: () => [{ identifier: 'PAN-1', labels: ['parked', { name: 'bug' }] }],
     getTrackerIssue: (id: string) => (id.toUpperCase() === 'PAN-1' ? { open: true, labels: ['parked', 'bug'] } : null),
     patchIssue: mocks.patchIssue,
+    scheduleDerivedStateRefreshForIssues: mocks.refresh,
   }),
 }));
 
@@ -34,7 +36,8 @@ async function post(body: unknown): Promise<{ status: number; body: unknown }> {
 
 beforeEach(() => {
   vi.clearAllMocks();
-  for (const write of [mocks.park, mocks.ready, mocks.release]) write.mockResolvedValue(null);
+  for (const write of [mocks.ready, mocks.release, mocks.objection]) write.mockResolvedValue(null);
+  mocks.park.mockResolvedValue({ parked: true, label: true, note: null });
 });
 
 it('passes the labels of the issue on, and answers ok', async () => {
@@ -56,10 +59,44 @@ it('answers 409 with the reason, and changes no other label', async () => {
   expect(mocks.patchIssue).not.toHaveBeenCalled();
 });
 
-it('Park sets the label, as before', async () => {
-  expect((await post({ issueId: 'PAN-1', parked: true })).status).toBe(200);
+it('Park sets the label, and keeps it for the next read', async () => {
+  expect(await post({ issueId: 'PAN-1', parked: true })).toEqual({ status: 200, body: { status: 'ok', issueId: 'PAN-1' } });
   expect(mocks.park).toHaveBeenCalledWith('PAN-1');
   expect(mocks.unparkIssue).not.toHaveBeenCalled();
+  expect(mocks.patchIssue).toHaveBeenCalledExactlyOnceWith('PAN-1', { labels: ['bug', 'parked'] });
+});
+
+it('Park by a line answers its note, claims no label, and reads the state again', async () => {
+  mocks.park.mockResolvedValue({ parked: true, label: false, note: 'A line parks it.' });
+  expect(await post({ issueId: 'PAN-1', parked: true })).toEqual({
+    status: 200, body: { status: 'ok', issueId: 'PAN-1', note: 'A line parks it.' },
+  });
+  expect(mocks.patchIssue).not.toHaveBeenCalled();
+  expect(mocks.refresh).toHaveBeenCalledExactlyOnceWith([{ identifier: 'PAN-1' }]);
+});
+
+it('a refused Park answers 409 with the reason, and writes no other label', async () => {
+  mocks.park.mockResolvedValue({ parked: false, reason: 'PAN-1 is not parked: why' });
+  expect(await post({ issueId: 'PAN-1', objection: false, parked: true })).toEqual({
+    status: 409, body: { error: 'PAN-1 is not parked: why' },
+  });
+  expect(mocks.objection).not.toHaveBeenCalled();
+  expect(mocks.patchIssue).not.toHaveBeenCalled();
+});
+
+it('says that the issue is parked when another label of the request was refused', async () => {
+  mocks.park.mockResolvedValue({ parked: true, label: false, note: 'A line parks it.' });
+  mocks.objection.mockResolvedValue('Overdeck cannot change labels in its tracker.');
+  expect(await post({ issueId: 'MIN-9', objection: false, parked: true })).toEqual({
+    status: 409, body: { error: 'MIN-9 is parked, but not everything was changed as asked: Overdeck cannot change labels in its tracker.' },
+  });
+});
+
+it('answers Release in another tracker with the reason', async () => {
+  mocks.release.mockResolvedValue('Overdeck cannot change labels in its tracker.');
+  expect(await post({ issueId: 'MIN-9', released: true })).toEqual({
+    status: 409, body: { error: 'MIN-9 was not changed as asked: Overdeck cannot change labels in its tracker.' },
+  });
 });
 
 it('keeps the labels it wrote, so the next read does not wait for the tracker', async () => {

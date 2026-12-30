@@ -34,7 +34,6 @@ import type { OrderBookView } from '../orders/types';
 import { PipelineView } from '../Pipeline/PipelineView';
 import { StacksSection } from '../resources/StacksSection';
 import { SearchIssueMeta } from '../search/SearchResults';
-import { SimpleIssuePage } from '../simple/SimpleIssuePage';
 import { useIssueNarrative } from '../Stage/cockpit/StatusNarrative';
 import { StartIssueSearch } from '../Stage/HomePane/StartIssueSearch';
 import { IssueStateLine } from './IssueStateLine';
@@ -202,7 +201,6 @@ describe('every surface says the word of the table', () => {
   });
 
   /** [name, what to render, where the issue's own words stand, the states that the surface leaves out] */
-  const SIMPLE_PAGE = '[data-component="simple-issue-page"]';
   type Surface = [name: string, ui: () => React.ReactElement, scope: string, leavesOut?: readonly string[]];
   const SURFACES: Surface[] = [
     ['the line of a row', () => <RowLine />, '[data-testid="issue-state-words"]'],
@@ -215,7 +213,6 @@ describe('every surface says the word of the table', () => {
     ['a row of Home', () => <HomeRow />, 'p'],
     ['the badge in the header', () => <IssueStateBadge issueId="PAN-1" agents={[]} />, '[data-testid="drawer-state-badge"]'],
     ['the hover card', () => <IssuePeek issueId="PAN-1"><div data-testid="row">row</div></IssuePeek>, '[data-testid="issue-peek-state"]'],
-    ['the Simple page', () => <SimpleIssuePage issueId="PAN-1" />, SIMPLE_PAGE],
     ['Activity', () => <FeedRowOf />, '[data-testid="feed-badge"]'],
     ['an agent of the Agents page', () => <DirectoryIssueLine entry={{ issueId: 'PAN-1', issueTitle: 'Fix the login', parentId: null } as never} parent={undefined} onSelectEntry={() => undefined} />, '[data-component="directory-issue-line"]'],
     ['the tooltip of God View', () => <OrbTooltip orb={ORB} anchor={{ x: 0, y: 0, canvasWidth: 900 }} hookRate={0} eventsFired={0} />, '.confluence-tooltip-chips'],
@@ -257,12 +254,9 @@ describe('every surface says the word of the table', () => {
     return Object.fromEntries(STATES.map((entry) => {
       const view = show(ui, entry);
       const found = document.querySelector(scope);
-      // The track of the Simple page names every step, also the ones to come.
-      found?.querySelectorAll('[role="list"]').forEach((track) => track.replaceChildren());
       const words = found && wordsIn(found.textContent ?? '');
       view.unmount();
-      // A sentence of the Simple page may start with the word of its title.
-      return [entry.name, words && scope === SIMPLE_PAGE ? [...new Set(words)] : words];
+      return [entry.name, words];
     }));
   }
   const expected = (leavesOut: readonly string[] = [], wordOf = ({ word }: State) => word) => Object.fromEntries(

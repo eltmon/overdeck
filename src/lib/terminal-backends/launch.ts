@@ -82,7 +82,7 @@ export function detectionPolicyFor(harness: string): AgentDetectionPolicy {
  *
  * PAN-3956 FR-3: when the policy is Herdr and Herdr cannot serve (no binary, or
  * no session socket for this home), this throws
- * `TerminalBackendUnavailableError` naming `pan install` — it never resolves
+ * `TerminalBackendUnavailableError` — it never resolves
  * the tmux adapter from a `herdr` policy. The probe runs on every call (never
  * memoized), so a session server started after boot is picked up at once.
  */

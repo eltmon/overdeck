@@ -21,7 +21,7 @@ import { getRepoForge } from '../../../lib/project-repos.js';
 import type { ProjectConfig } from '../../../lib/projects.js';
 import { isProjectResting } from '../../../lib/projects/resting.js';
 import type { DetailsGroup, PlanAnswers } from './current-details-plan.js';
-import { projectPlan, type RepositoryDecisions } from './repository-facts.js';
+import { codeRepositoriesIn, projectPlan, type RepositoryDecisions } from './repository-facts.js';
 import { bestFirst, FEW_COLD, mayBegin, type DetailsRank } from './room-for-rest.js';
 
 const MINUTE = 60_000;
@@ -62,6 +62,8 @@ interface Planned {
   path: string;
   plan: CheckPlan;
   repositories: readonly string[];
+  /** Those with its pull requests (PAN-8020). */
+  code: readonly string[];
 }
 
 function hasGitLab(project: ProjectConfig): boolean {
@@ -105,9 +107,9 @@ export function createDetailsPlan(deps: DetailsPlanDeps): DetailsPlan {
   };
 
   /** A pull request of the pipeline changed since: its event may have been lost, also while Overdeck was down. */
-  const hasNews = ({ repositories }: Planned, sinceMs: number): boolean => {
+  const hasNews = ({ code }: Planned, sinceMs: number): boolean => {
     const local = deps.localState();
-    return repositories.some((repository) =>
+    return code.some((repository) =>
       [local && openOrOwn(local, repository), local?.finishedPullRequests(repository)].some((answer) =>
         answer?.value.some((pr) => isPipelinePullRequest(pr) && Date.parse(pr.updatedAt ?? '') > sinceMs - CLOCKS_DIFFER_MS)));
   };
@@ -159,7 +161,7 @@ export function createDetailsPlan(deps: DetailsPlanDeps): DetailsPlan {
       for (const { key, config } of projects) {
         const repositories = decisions!.projects.get(key) ?? [];
         const plan = projectPlan(decisions!, key);
-        const project = plan === null || hasGitLab(config) ? undefined : { key, path: config.path, plan, repositories };
+        const project = plan === null || hasGitLab(config) ? undefined : { key, path: config.path, plan, repositories, code: codeRepositoriesIn(decisions!, key) };
         if (project) planned.set(project.path, project);
         ranked.set(config.path, { key, hasWork: plan?.kind === 'work' });
         for (const repository of repositories) {
@@ -189,7 +191,7 @@ export function createDetailsPlan(deps: DetailsPlanDeps): DetailsPlan {
       const good = lastGoodMs(path);
       const local = deps.localState();
       return good === null || hasNews(project, good)
-        || project.repositories.some((repository) => local && openOrOwn(local, repository)?.value.some(isPipelinePullRequest));
+        || project.code.some((repository) => local && openOrOwn(local, repository)?.value.some(isPipelinePullRequest));
     },
     // Whatever the room: it changes every few seconds, and the page would change its words with it.
     isDeferred: ({ path }) => groupOf(planned.get(path)) === 'pace' && deps.scanTriedAtMs(path) === null && !deps.isQueued(path)
