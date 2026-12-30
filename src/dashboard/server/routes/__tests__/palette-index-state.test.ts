@@ -124,7 +124,7 @@ describe('palette search conversationCoverage (PAN-2649)', () => {
     expect('conversationCoverage' in await search()).toBe(false);
     beginHarnessCoverage({ transcripts: [transcript('codex', '/codex/a')], unreadable: new Set(), withoutCursor: [] });
     expect('conversationCoverage' in await search()).toBe(false);
-    beginHarnessCoverage({ transcripts: [transcript('codex', '/codex/a')], unreadable: new Set(), withoutCursor: ['/codex/a'] });
+    beginHarnessCoverage({ transcripts: [transcript('codex', '/codex/a'), transcript('codex', '/codex/b')], unreadable: new Set(), withoutCursor: ['/codex/b'] });
     expect('conversationCoverage' in await search()).toBe(true);
     resetHarnessCoverage();
     expect('conversationCoverage' in await search()).toBe(false);

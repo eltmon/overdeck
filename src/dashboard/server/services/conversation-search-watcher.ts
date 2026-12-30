@@ -6,8 +6,8 @@ import { conversationEmbeddingKeyFingerprint, createConversationEmbeddingProvide
 import {
   beginHarnessCoverage,
   forgetTranscriptCoverage,
-  recordTranscriptCoverage,
   resetHarnessCoverage,
+  trackTranscriptCoverage,
 } from '../../../lib/conversation-search/harness-coverage.js';
 import {
   recordConversationSearchFailure,
@@ -26,7 +26,7 @@ import {
 } from '../../../lib/conversation-search/indexer.js';
 import { runDashboardDbJob, waitForDashboardDbLaneIdle } from './dashboard-db-task.js';
 import { ConversationDirectoryWatcher, isInterruptedPollError } from './conversation-directory-watcher.js';
-import { discoverTranscripts, transcriptWatchPlan } from '../../../lib/conversation-search/transcript-sources.js';
+import { discoverTranscripts, transcriptWatchPlan, type DiscoveredTranscript } from '../../../lib/conversation-search/transcript-sources.js';
 import { conversationSearchActivity, type ConversationSearchActivityTracker } from './conversation-search-activity.js';
 import { startConversationSearchUpgrade, stopConversationSearchUpgrade } from './conversation-search-upgrade.js';
 import { isLowData, onDataModeChange } from '../../../lib/network/data-mode.js';
@@ -128,10 +128,35 @@ const workerRemoveFile: RemoveFileFn = async ({ filePath, config }) => {
   await runDashboardDbJob<void>('removeConversationSearchFile', { filePath, config });
 };
 
-/** Tells the search what it can say about this transcript's harness (PAN-2649). */
-function noteCoverage(filePath: string, result: ConversationIndexResult): void {
-  if (result.disabled || result.notRead) return;
-  recordTranscriptCoverage(filePath, result.errors.length > 0 ? 'failed' : 'indexed');
+/** Runs one index job, and tells the search what it can say about the transcript's harness (PAN-2649). */
+async function withCoverage(filePath: string, index: () => Promise<ConversationIndexResult>): Promise<ConversationIndexResult> {
+  const done = trackTranscriptCoverage(filePath);
+  try {
+    const result = await index();
+    done(result.disabled || result.notRead ? null : result.errors.length > 0 ? 'failed' : 'indexed');
+    return result;
+  } catch (error) {
+    done(isMissingFileError(error) || isAbortError(error) ? null : 'failed');
+    throw error;
+  }
+}
+
+/** Drops deleted transcripts from the index. With `found`, tells the search which transcripts exist and which are not indexed yet. */
+async function pruneIndex(
+  config: NormalizedConversationSearchConfig,
+  files: string[],
+  signal: AbortSignal | undefined,
+  found?: { transcripts: readonly DiscoveredTranscript[]; unreadable: ReadonlySet<RuntimeName> },
+): Promise<{ pruned: number } | { unavailableReason: string }> {
+  const pruned = await runDashboardDbJob<Awaited<ReturnType<typeof pruneConversationSearchSessionsJob>>>(
+    'pruneConversationSearchSessions',
+    { dbPath: config.dbPath, model: config.model, files },
+    undefined,
+    { signal },
+  );
+  if (!pruned.available) return { unavailableReason: pruned.reason };
+  if (found) beginHarnessCoverage({ ...found, withoutCursor: pruned.value.withoutCursor });
+  return { pruned: pruned.value.pruned };
 }
 
 /**
@@ -147,22 +172,8 @@ const workerIndexAll: IndexAllFn = async ({ config, roots, signal, modifiedSince
     signal,
     onProgress,
     runners: {
-      prune: async (paths) => {
-        const pruned = await runDashboardDbJob<Awaited<ReturnType<typeof pruneConversationSearchSessionsJob>>>(
-          'pruneConversationSearchSessions',
-          { dbPath: config.dbPath, model: config.model, files: paths },
-          undefined,
-          { signal },
-        );
-        if (!pruned.available) return { unavailableReason: pruned.reason };
-        if (transcripts) beginHarnessCoverage({ transcripts, unreadable, withoutCursor: pruned.value.withoutCursor });
-        return { pruned: pruned.value.pruned };
-      },
-      indexFile: async (filePath) => {
-        const result = await workerIndexFile({ filePath, config, signal, modifiedSince, providerGeneration });
-        noteCoverage(filePath, result);
-        return result;
-      },
+      prune: (paths) => pruneIndex(config, paths, signal, transcripts ? { transcripts, unreadable } : undefined),
+      indexFile: (filePath) => withCoverage(filePath, () => workerIndexFile({ filePath, config, signal, modifiedSince, providerGeneration })),
     },
   });
 };
@@ -260,9 +271,25 @@ export class ConversationSearchWatcher {
     // PAN-7396: indexing sends the text to the embedding provider, so it waits while low-data mode is on.
     this.stopDataModeListener = onDataModeChange(({ low }) => { if (!low) this.resumeAfterLowData(); });
     // A reindex the operator started runs.
-    if (isLowData() && currentNetworkLane() !== 'foreground') this.startupHeld = true;
-    else this.runFullIndex('startup');
+    if (isLowData() && currentNetworkLane() !== 'foreground') {
+      this.startupHeld = true;
+      this.checkCoverage();
+    } else this.runFullIndex('startup');
     this.armWatcher();
+  }
+
+  /** The held sweep would say what is not indexed yet. This says it now, and sends nothing over the network (PAN-2649). */
+  private checkCoverage(): void {
+    if (this.roots) return;
+    const signal = this.abortController?.signal;
+    const unreadable = new Set<RuntimeName>();
+    const task: Promise<void> = discoverTranscripts({ signal, unreadable })
+      .then(async (transcripts) => { await pruneIndex(this.config, transcripts.map(({ path }) => path), signal, { transcripts, unreadable }); })
+      .catch((error: unknown) => {
+        if (!isAbortError(error)) this.log.warn('[conversation-search] could not check what is indexed:', error);
+      })
+      .finally(() => { this.activeTasks.delete(task); });
+    this.activeTasks.add(task);
   }
 
   private resumeAfterLowData(): void {
@@ -556,10 +583,9 @@ export class ConversationSearchWatcher {
       this.inFlight.add(filePath);
       this.activeIndexers += 1;
       this.reportQueue(filePath);
-      const task = this.indexFile({ filePath, config: this.config, signal, providerGeneration: this.providerGeneration })
+      const task = withCoverage(filePath, () => this.indexFile({ filePath, config: this.config, signal, providerGeneration: this.providerGeneration }))
         .then((result) => {
           if (result.disabled) return;
-          noteCoverage(filePath, result);
           // PAN-5609: a stopped watcher's in-flight completions must not bleed
           // into a replacement watcher's burst (CodeRabbit).
           if (!this.stopped) this.activity.recordIncrementalFile(result.chunksIndexed);
@@ -577,7 +603,6 @@ export class ConversationSearchWatcher {
           }
           if (!isAbortError(error)) {
             recordConversationSearchFailure(error);
-            recordTranscriptCoverage(filePath, 'failed');
             if (!this.stopped) this.activity.recordIncrementalError(error);
             this.log.warn(`[conversation-search] failed to index ${filePath}:`, error);
           }

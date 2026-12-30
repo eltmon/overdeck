@@ -45,8 +45,13 @@ let files: Map<string, { harness: RuntimeName; state: FileState }> | null = null
 let unreadable: ReadonlySet<RuntimeName> = new Set();
 /** Files whose harness is being looked up, with their newest state. */
 const resolving = new Map<string, FileState>();
+/** Index runs that have not ended. `stale`: the file was deleted meanwhile. */
+const running = new Set<{ filePath: string; stale: boolean }>();
 
-/** A sweep found these transcripts. A file that failed before stays failed until it is indexed. */
+/**
+ * A sweep found these transcripts. A file that was indexed or failed before stays so: a file without
+ * a complete line never gets a cursor, and a full reindex starts with an empty coverage.
+ */
 export function beginHarnessCoverage(sweep: {
   transcripts: readonly DiscoveredTranscript[];
   unreadable: ReadonlySet<RuntimeName>;
@@ -55,10 +60,24 @@ export function beginHarnessCoverage(sweep: {
   const pending = new Set(sweep.withoutCursor);
   const before = files;
   files = new Map(sweep.transcripts.map(({ path, harness }) => {
-    const state: FileState = before?.get(path)?.state === 'failed' ? 'failed' : pending.has(path) ? 'pending' : 'indexed';
+    const known = before?.get(path)?.state;
+    const state: FileState = known && known !== 'pending' ? known : pending.has(path) ? 'pending' : 'indexed';
     return [path, { harness, state }];
   }));
   unreadable = sweep.unreadable;
+}
+
+/**
+ * Call it when the indexing of a file starts, and its answer with how that went (null: not read).
+ * The result of a file that was deleted meanwhile is dropped.
+ */
+export function trackTranscriptCoverage(filePath: string): (state: 'indexed' | 'failed' | null) => void {
+  const run = { filePath, stale: false };
+  running.add(run);
+  return (state) => {
+    running.delete(run);
+    if (state && !run.stale) recordTranscriptCoverage(filePath, state);
+  };
 }
 
 /**
@@ -70,6 +89,7 @@ export function recordTranscriptCoverage(filePath: string, state: 'indexed' | 'f
   const known = files.get(filePath);
   if (known) {
     known.state = state;
+    resolving.delete(filePath); // An older result must not overwrite this one.
     return;
   }
   const started = resolving.has(filePath);
@@ -84,6 +104,7 @@ export function recordTranscriptCoverage(filePath: string, state: 'indexed' | 'f
 }
 
 export function forgetTranscriptCoverage(filePath: string): void {
+  for (const run of running) if (run.filePath === filePath) run.stale = true;
   files?.delete(filePath);
   resolving.delete(filePath);
 }

@@ -180,8 +180,7 @@ describe('conversation search watcher', () => {
     expect(indexFile).toHaveBeenCalledTimes(1);
 
     resolveFirst({ filesScanned: 1, filesIndexed: 1, chunksIndexed: 1, chunksSkipped: 0, sessionsPruned: 0, errors: [], disabled: false });
-    await Promise.resolve();
-    await Promise.resolve();
+    await vi.advanceTimersByTimeAsync(0);
 
     expect(indexFile).toHaveBeenCalledTimes(2);
   });

@@ -314,4 +314,22 @@ describe('conversation search watcher: worker dispatch (PAN-6437)', () => {
       vi.unstubAllEnvs();
     }
   });
+
+  it('names what is not indexed yet while low-data mode holds the sweep (PAN-2649)', async () => {
+    const home = emptyRoot();
+    vi.stubEnv('HOME', home);
+    vi.stubEnv('OVERDECK_HOME', join(home, '.overdeck'));
+    setDataModeState({ setting: 'auto', low: true, reason: 'iPhone hotspot' });
+    try {
+      const codex = writeTranscript('codex-rollout-jsonl', home, 'conv-codex', TRANSCRIPT_FIXTURES['codex-rollout-jsonl'].user('words'));
+      mocks.runDashboardDbJob.mockImplementation(async () => ({ available: true, value: { pruned: 0, withoutCursor: [codex] } }));
+      watcher = new ConversationSearchWatcher({ config: config(), debounceMs: 25, watchFactory: () => new FakeWatcher(), log: { log: vi.fn(), warn: vi.fn() } });
+      watcher.start();
+      await eventually(() => expect(missingHarnesses()?.text).toBe('Not fully searched: Codex (1 of 1 conversations still being indexed).'));
+      expect(jobs('indexConversationFile')).toEqual([]);
+    } finally {
+      resetDataModeForTests();
+      vi.unstubAllEnvs();
+    }
+  });
 });
