@@ -15,7 +15,7 @@ export function FailedMessages({ messages, cwd, issueId, onRetry, onDiscard }: {
   const connectionPhase = useConnectionPhase();
   if (messages.length === 0) return null;
   return (
-    <div className={styles.failedOutbox}>
+    <div className={styles.failedOutbox} data-failed-messages="">
       {messages.map((fm) => (
         <div key={fm.id} className={styles.failedMessage}>
           <div className={styles.failedMessageBubble}>

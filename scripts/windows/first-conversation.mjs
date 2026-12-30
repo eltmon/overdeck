@@ -1,12 +1,14 @@
 #!/usr/bin/env node
 /**
  * PAN-531: a conversation in the packed Windows app, with a stand-in for Claude Code.
+ * PAN-8131: the app gets Git, Node.js and Herdr by itself, and changes nothing else.
  *
- * Usage: node --import tsx scripts/windows/first-conversation.mjs <Overdeck.exe> <output folder>
+ * Usage: node first-conversation.mjs <Overdeck.exe> <output folder>
  *
- * The stand-in must be `%USERPROFILE%\.local\bin\claude.exe`, and `herdr.exe` must
- * be on PATH. The script writes the settings of a new user into `~/.overdeck`, so
- * it refuses to run where Overdeck is already set up. It starts the app as a user
+ * The workflow bundles this file with `bun build`; `visible-windows.ps1` must lie beside
+ * it. The stand-in must be `%USERPROFILE%\.local\bin\claude.exe`, and PATH must hold no
+ * Git, Node.js or Herdr. The script writes a project into `~/.overdeck`, so it
+ * refuses to run where Overdeck is already set up. It starts the app as a user
  * does and then talks to it only through the routes that the window uses. A step
  * that fails ends the script with exit code 1. The output folder then holds the
  * app's own output, the logs, the launcher and the text of every pane.
@@ -14,11 +16,11 @@
 import { spawn, spawnSync } from 'node:child_process';
 import { copyFileSync, existsSync, globSync, mkdirSync, openSync, readFileSync, writeFileSync } from 'node:fs';
 import { homedir } from 'node:os';
-import { basename, join, resolve } from 'node:path';
+import { basename, dirname, join, resolve } from 'node:path';
 
 const [app, out] = process.argv.slice(2).map((path) => resolve(path));
 if (!app || !out || !existsSync(app)) {
-  console.error('Usage: node --import tsx scripts/windows/first-conversation.mjs <Overdeck.exe> <output folder>');
+  console.error('Usage: node first-conversation.mjs <Overdeck.exe> <output folder>');
   process.exit(1);
 }
 const home = join(homedir(), '.overdeck');
@@ -35,6 +37,9 @@ const { herdrSessionName } = await import('../../src/lib/terminal-backends/selec
 const ORIGIN = 'http://127.0.0.1:7825';
 const appLog = join(out, 'app.log');
 const herdrLog = join(home, 'logs', `herdr-${herdrSessionName()}.log`);
+const tools = join(home, 'tools');
+const tool = (...inner) => join(tools, 'bin', ...inner);
+const windowsLog = join(out, 'windows.jsonl');
 const herdr = new HerdrApiClient();
 const started = Date.now();
 const sleep = (ms) => new Promise((done) => setTimeout(done, ms));
@@ -68,6 +73,18 @@ function pidsOf(image) {
   return [...stdout.matchAll(/^"[^"]+","(\d+)"/gm)].map((match) => Number(match[1]));
 }
 
+/** Without the first command, PowerShell prints the `ö` of the user's folder in an old character set. */
+const powershell = (command) => spawnSync('powershell.exe', ['-NoProfile', '-Command', `[Console]::OutputEncoding = [Text.UTF8Encoding]::new(); ${command}`], { encoding: 'utf8', windowsHide: true }).stdout.trim();
+
+/** What an installer could change for the whole computer: the variables of new programs, and Git's own key. */
+const registry = () => Object.fromEntries([
+  'HKCU\\Environment', 'HKLM\\SYSTEM\\CurrentControlSet\\Control\\Session Manager\\Environment',
+  'HKCU\\Software\\GitForWindows', 'HKLM\\SOFTWARE\\GitForWindows',
+].map((key) => [key, spawnSync('reg.exe', ['query', key, '/s'], { encoding: 'utf8' }).stdout.trim()]));
+
+const visibleWindows = () => (existsSync(windowsLog) ? readFileSync(windowsLog, 'utf8') : '')
+  .split(/\r?\n/).slice(0, -1).map((line) => JSON.parse(line.replace(/^\uFEFF/, '')));
+
 async function request(method, path, body, ms = 120_000) {
   const response = await fetch(`${ORIGIN}${path}`, {
     method,
@@ -92,7 +109,7 @@ const transcripts = () => globSync('*/*.jsonl', { cwd: join(homedir(), '.claude'
 
 /** Print what explains a failure, and keep it in the output folder. */
 async function keepEvidence() {
-  for (const path of [herdrLog, ...globSync('conversations/*/launcher.sh', { cwd: home }).map((file) => join(home, file))]) {
+  for (const path of [herdrLog, join(home, 'herdr', 'config.toml'), join(homedir(), '.claude', 'settings.json'), ...globSync('conversations/*/launcher.sh', { cwd: home }).map((file) => join(home, file))]) {
     if (existsSync(path)) copyFileSync(path, join(out, basename(path)));
   }
   let panes = '';
@@ -111,19 +128,27 @@ async function keepEvidence() {
   }
 }
 
+const before = registry();
+let windowWatch;
 try {
   const project = join(homedir(), 'first project');
-  await step('a new user with one project', async () => {
+  await step('a new user with one project, and without Git, Node.js and Herdr', async () => {
+    for (const command of ['git', 'node', 'herdr']) {
+      const { status, stdout } = spawnSync('where.exe', [command], { encoding: 'utf8' });
+      if (status === 0) throw new Error(`${command} is already on this computer: ${stdout}`);
+    }
+    if (existsSync(join(process.env.ProgramFiles, 'Git'))) throw new Error('Git for Windows is already on this computer');
     mkdirSync(project);
     writeFileSync(join(project, 'README.md'), 'first project\n');
-    for (const args of [['init', '-q'], ['add', '.'], ['-c', 'user.name=probe', '-c', 'user.email=probe@overdeck.invalid', 'commit', '-q', '-m', 'init']]) {
-      const { status, stderr } = spawnSync('git', args, { cwd: project, encoding: 'utf8' });
-      if (status !== 0) throw new Error(`git ${args[0]}: ${stderr}`);
-    }
     mkdirSync(home, { recursive: true });
-    // The stand-in starts no hooks, so it proves nothing about the default mode `auto`. #8132 switches to it.
-    writeFileSync(join(home, 'config.yaml'), 'claude:\n  permissionMode: bypass\n');
     writeFileSync(join(home, 'projects.yaml'), `projects:\n  first:\n    name: first\n    path: ${JSON.stringify(project)}\n`);
+  });
+
+  await step('every visible window is recorded', async () => {
+    windowWatch = spawn('powershell.exe', ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', join(dirname(process.argv[1]), 'visible-windows.ps1'), windowsLog],
+      { windowsHide: true, stdio: ['ignore', 'ignore', 'inherit'] });
+    await until('the first look at the windows', 60_000, () => visibleWindows().some(({ ready }) => ready));
+    return `${visibleWindows().length - 1} before the start`;
   });
 
   await step('the app starts, and its dashboard is healthy', async () => {
@@ -131,7 +156,21 @@ try {
     const { CI, MSYSTEM, SHELL, ...env } = process.env;
     const log = openSync(appLog, 'a');
     spawn(app, [], { env, stdio: ['ignore', log, log] }).on('error', (error) => console.log(`the app: ${text(error)}`));
-    await until('the health route', 120_000, async () => (await fetch(`${ORIGIN}/api/health`, { signal: AbortSignal.timeout(5_000) })).ok);
+    await until('the health route', 240_000, async () => (await fetch(`${ORIGIN}/api/health`, { signal: AbortSignal.timeout(5_000) })).ok);
+  });
+
+  await step('the app gets Node.js, Git and Herdr by itself, and names them with their size', async () => {
+    const named = {};
+    const jobs = await until('the end of both installs', 8 * 60_000, async () => {
+      const { targets } = JSON.parse(await request('GET', '/api/prereqs/installs'));
+      const both = [targets.tools.job, targets.herdr.job];
+      for (const { missing } of both) for (const name of missing?.names ?? []) named[name] = missing.bytes;
+      return (both.some(({ state }) => state === 'failed') || both.every(({ state }) => state === 'succeeded')) && both;
+    });
+    for (const job of jobs) if (job.state !== 'succeeded') throw new Error(JSON.stringify(jobs));
+    const megabytes = Object.entries(named).map(([label, bytes]) => `${label} ${(bytes / 1e6).toFixed(0)} MB`).join(', ');
+    if (['Node.js', 'Git', 'Herdr'].some((label) => !(named[label] > 0))) throw new Error(`the page could name only: ${megabytes}`);
+    return `${megabytes}; the first two are one download job`;
   });
 
   await step('the app has started Herdr', () => until('an answer of Herdr', 60_000, async () => {
@@ -139,12 +178,52 @@ try {
     return `Herdr ${version}`;
   }));
 
+  await step('no tool opened a window', async () => {
+    windowWatch.kill();
+    const opened = visibleWindows().filter((window) => window.before === false);
+    const isTool = ({ path, name }) => path?.toLowerCase().startsWith(tools.toLowerCase()) || /^(conhost|OpenConsole|WindowsTerminal)$/i.test(name ?? '');
+    if (opened.some(isTool)) throw new Error(JSON.stringify(opened.filter(isTool)));
+    if (!opened.some(({ name }) => name === basename(app, '.exe'))) throw new Error(`the window of the app itself was not seen, so this proves nothing: ${JSON.stringify(opened)}`);
+    return `opened: ${opened.map(({ name, title }) => `${name} '${title}'`).join(', ')}`;
+  });
+
+  await step('the tools are complete, and Windows does not call Herdr a file from the internet', async () => {
+    for (const file of [['git', 'cmd', 'git.exe'], ['git', 'bin', 'bash.exe'], ['git', 'LICENSE.txt'], ['git', 'SOURCE.txt'], ['node', 'node.exe'], ['node', 'npm.cmd'], ['herdr', 'herdr.exe']]) {
+      if (!existsSync(tool(...file))) throw new Error(`${tool(...file)} is missing`);
+    }
+    const mark = powershell(`(Get-Item -LiteralPath '${tool('herdr', 'herdr.exe').replaceAll("'", "''")}' -Stream *).Stream -join ' '`);
+    if (mark !== ':$DATA') throw new Error(`herdr.exe has the streams "${mark}"`);
+    return [['git', 'cmd', 'git.exe'], ['node', 'node.exe'], ['herdr', 'herdr.exe']]
+      .map((file) => spawnSync(tool(...file), ['--version'], { encoding: 'utf8', windowsHide: true }).stdout.trim().split('\n')[0]).join(', ');
+  });
+
+  await step('the hooks of Claude Code are registered with a Node.js that exists', () => until('the hooks', 60_000, () => {
+    const { hooks = {} } = JSON.parse(readFileSync(join(homedir(), '.claude', 'settings.json'), 'utf8'));
+    const ours = Object.values(hooks).flat().flatMap((entry) => entry.hooks).filter((hook) => JSON.stringify(hook).includes('overdeck-hook.cjs'));
+    const node = ours[0]?.command;
+    if (node && !existsSync(node)) throw new Error(`${node} does not exist`);
+    return node && `${ours.length} hooks with ${node}`;
+  }));
+
+  await step('the Git that the app got makes the project a repository', async () => {
+    for (const args of [['init', '-q'], ['add', '.'], ['-c', 'user.name=probe', '-c', 'user.email=probe@overdeck.invalid', 'commit', '-q', '-m', 'init']]) {
+      const { status, stderr, error } = spawnSync(tool('git', 'cmd', 'git.exe'), args, { cwd: project, encoding: 'utf8' });
+      if (status !== 0) throw new Error(`git ${args[0]}: ${stderr ?? text(error)}`);
+    }
+  });
+
   await step('a new conversation answers its first message', async () => {
     const created = JSON.parse(await request('POST', '/api/conversations', { message: 'first message', cwd: project, projectKey: 'first' }));
     name = created.name;
     if (!name) throw new Error(`no name in ${JSON.stringify(created).slice(0, 500)}`);
     await answerTo('first message');
     return name;
+  });
+
+  await step('its pane runs the Git Bash that the app got', async () => {
+    const running = powershell('(Get-Process bash).Path | Sort-Object -Unique').split(/\r?\n/).filter(Boolean);
+    if (running.length === 0 || running.some((path) => !path.toLowerCase().startsWith(tools.toLowerCase()))) throw new Error(`bash runs from: ${running.join(', ') || 'nowhere'}`);
+    return running.join(', ');
   });
 
   await step('it answers a second message', async () => {
@@ -174,6 +253,14 @@ try {
     return `one transcript, ${transcripts()[0]}`;
   });
 
+  await step('CLIProxy, which no model needed, is not on the disk, and the settings of Windows are as before', async () => {
+    const cliproxy = globSync('bin/cliproxy*', { cwd: home });
+    if (cliproxy.length > 0) throw new Error(`found ${cliproxy.join(', ')}`);
+    const after = registry();
+    for (const [key, value] of Object.entries(before)) if (after[key] !== value) throw new Error(`${key} was:\n${value}\nand is:\n${after[key]}`);
+    if (after['HKCU\\Software\\GitForWindows']) throw new Error('there is a key of Git for Windows');
+  });
+
   await step('Herdr and the agent live on after the app ends', async () => {
     // CloseMainWindow asks the window to close, as a click on X does.
     const { stdout } = spawnSync('powershell.exe', ['-NoProfile', '-Command',
@@ -192,6 +279,7 @@ try {
   process.exitCode = 1;
   await keepEvidence();
 } finally {
+  windowWatch?.kill();
   // Without /T: the tree of the app includes the Herdr server.
   spawnSync('taskkill', ['/F', '/IM', basename(app)]);
   await herdr.call('server.stop', {}).catch(() => {});

@@ -8,7 +8,7 @@
 import { access, constants as fsConstants, realpath, stat } from 'node:fs/promises';
 import { homedir } from 'node:os';
 import { delimiter, join } from 'node:path';
-import { extractSemver } from '../herdr-setup/binary.js';
+import { extractSemver } from '../semver-text.js';
 import { execFileRead } from '../spawn-helper/client.js';
 
 /** A launch pays at most one `claude --version` per binary per this window (NFR-2). */

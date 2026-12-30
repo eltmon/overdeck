@@ -3,6 +3,7 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 const cliproxy = vi.hoisted(() => ({
   isCliproxyRunning: vi.fn(async () => false), isCliproxyInstalled: vi.fn(() => false), isCliproxyUpToDate: vi.fn(async () => false),
   hasCliproxyAccounts: vi.fn(async () => false), restartCliproxy: vi.fn(async () => undefined), readPidFile: vi.fn(() => null),
+  cliproxyWaitsForModel: vi.fn(() => false),
 }));
 vi.mock('../../../../lib/cliproxy.js', async (importOriginal) => ({ ...(await importOriginal<typeof import('../../../../lib/cliproxy.js')>()), ...cliproxy }));
 
@@ -48,6 +49,31 @@ it('restarts an installed, current CLIProxy in low-data mode: that needs no netw
   await vi.advanceTimersByTimeAsync(0);
   expect(cliproxy.restartCliproxy).toHaveBeenCalledTimes(1);
   expect(heldStart()!.items).toEqual([]);
+});
+
+it('leaves a CLIProxy alone that no model on Windows has needed yet, and then supervises it (PAN-8131)', async () => {
+  setDataModeState({ setting: 'auto', low: false, reason: null });
+  cliproxy.isCliproxyInstalled.mockReturnValue(false);
+  cliproxy.cliproxyWaitsForModel.mockReturnValue(true);
+  startCliproxyWatchdog();
+  await vi.advanceTimersByTimeAsync(10 * 60_000);
+  expect(cliproxy.restartCliproxy).not.toHaveBeenCalled();
+  expect(console.log).not.toHaveBeenCalled();
+  expect(console.error).not.toHaveBeenCalled();
+
+  cliproxy.isCliproxyInstalled.mockReturnValue(true);
+  cliproxy.cliproxyWaitsForModel.mockReturnValue(false);
+  await vi.advanceTimersByTimeAsync(30_000);
+  expect(cliproxy.restartCliproxy).toHaveBeenCalledTimes(1);
+});
+
+it('still downloads and starts a missing CLIProxy on Linux and macOS', async () => {
+  setDataModeState({ setting: 'auto', low: false, reason: null });
+  cliproxy.isCliproxyInstalled.mockReturnValue(false);
+  cliproxy.isCliproxyUpToDate.mockResolvedValue(false);
+  startCliproxyWatchdog();
+  await vi.advanceTimersByTimeAsync(0);
+  expect(cliproxy.restartCliproxy).toHaveBeenCalledTimes(1);
 });
 
 it('is needed with an account, once the first download is over (PAN-8159)', async () => {

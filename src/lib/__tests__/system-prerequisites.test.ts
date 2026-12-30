@@ -113,14 +113,24 @@ describe('checkSystemPrerequisites', () => {
     for (const definition of PREREQUISITES) {
       expect(definition.install.linux.length).toBeGreaterThan(0);
       expect(definition.install.mac.length).toBeGreaterThan(0);
-      expect(definition.install.win.length).toBeGreaterThan(0);
       expect(definition.purpose.length).toBeGreaterThan(0);
     }
   });
 
-  it('the herdr catalog entry points every platform at `pan install` (PAN-4282 D3)', () => {
+  it('has no tmux or jq row on Windows, and no hint there names a tool Overdeck gets by itself (PAN-8131)', async () => {
+    const probe = async () => 'x 1.2.3';
+    const report = await checkSystemPrerequisites(probe, resolveAll, { backend: 'herdr', platform: 'win32' });
+    expect(report.platform).toBe('win32');
+    const ids = report.checks.map((check) => check.id);
+    expect(ids).toEqual(expect.arrayContaining(['herdr', 'git', 'node', 'gh']));
+    expect(ids).not.toContain('tmux');
+    expect(ids).not.toContain('jq');
+    for (const { install } of report.checks) expect(install.win).toMatch(/^(?!.*(?:winget|WSL|tmux|jq)).+/i);
+  });
+
+  it('the herdr catalog entry points Linux and macOS at `pan install` (PAN-4282 D3)', () => {
     const herdr = PREREQUISITES.find((definition) => definition.id === 'herdr');
-    expect(herdr?.install).toEqual({ linux: 'pan install', mac: 'pan install', win: 'pan install' });
+    expect(herdr?.install).toMatchObject({ linux: 'pan install', mac: 'pan install' });
   });
 
   it('lists the Kimi Code CLI prerequisite exactly once, covering both native and ACP harnesses (PAN-1837 wi10.ac1)', () => {

@@ -14,7 +14,7 @@ import { loadConfigSync } from '../config-yaml.js';
 import { isHarnessAutoUpdateEnabled, launchUpdateNote, runLaunchUpdate } from '../fleet/harness-auto-update.js';
 import { findInstallMeeting, pickUpdateTarget, updateCommandOf } from '../fleet/harness-installs.js';
 import { type HarnessUpdatePlan, readCliVersion } from '../fleet/harness-update-plan.js';
-import { compareSemver } from '../herdr-setup/binary.js';
+import { compareSemver } from '../semver-text.js';
 import { getOpenAIAuthStatus } from '../openai-auth.js';
 import { codexModelMinimumVersion, formatCodexTooOldMessage } from './model-floors.js';
 
