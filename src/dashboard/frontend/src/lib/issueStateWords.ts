@@ -75,6 +75,13 @@ export function attentionWords(attention: keyof typeof ATTENTION_WORDS): { headl
   return ATTENTION_WORDS[attention];
 }
 
+/** Why the agent does not go on, for a list to say after the word. Null when neither is the case. */
+export function agentStoppedReason(attention: DerivedIssueState['attention']): string | null {
+  if (attention !== 'stuck' && attention !== 'api-error') return null;
+  const { headline } = attentionWords(attention);
+  return headline.charAt(0).toLowerCase() + headline.slice(1);
+}
+
 function reviewWords(derived: DerivedIssueState): IssueStateWords {
   const { pr, prOutsidePipeline } = derived;
   const step = presentSpan(derived.times)?.step;

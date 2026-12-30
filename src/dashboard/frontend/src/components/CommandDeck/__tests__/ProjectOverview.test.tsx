@@ -601,6 +601,7 @@ describe('ProjectOverview', () => {
           pr: { url: 'https://example.com/pr/1', number: 1, reviewState: 'approved', checks: 'red', mergeable: true },
         }),
         'PAN-2': derived({ issueId: 'PAN-2', state: 'working', attention: 'api-error' }),
+        'PAN-3': derived({ issueId: 'PAN-3', state: 'working', attention: 'stuck' }),
       },
     });
 
@@ -610,15 +611,18 @@ describe('ProjectOverview', () => {
         features={[
           makeFeature({ issueId: 'PAN-1', title: 'Blocked review' }),
           makeFeature({ issueId: 'PAN-2', title: 'Dispatch failed' }),
+          makeFeature({ issueId: 'PAN-3', title: 'No progress' }),
         ]}
         issueCosts={{}}
         onOpenIssue={() => {}} issuePrefixes={['PAN']}
       />,
     );
 
-    for (const id of ['PAN-1', 'PAN-2']) expect(rowFor(id).querySelector('[data-cell="status"]')).toHaveAttribute('data-tone', 'stuck');
+    for (const id of ['PAN-1', 'PAN-2', 'PAN-3']) expect(rowFor(id).querySelector('[data-cell="status"]')).toHaveAttribute('data-tone', 'stuck');
     expect(rowFor('PAN-1').getAttribute('title')).toBe('Checks failing on the pull request\nNo recorded activity');
-    expect(within(rowFor('PAN-2')).getByText('Building')).toBeInTheDocument();
+    // PAN-8028: the reason follows the word, without a hover.
+    expect(rowFor('PAN-2').querySelector('[data-cell="status"]')).toHaveTextContent('Building: the agent cannot go on');
+    expect(rowFor('PAN-3').querySelector('[data-cell="status"]')).toHaveTextContent('Building: the agent got stuck');
     expect(rowFor('PAN-2').getAttribute('title')).toBe('Provider errors — the agent cannot make a call\nNo recorded activity');
   });
 

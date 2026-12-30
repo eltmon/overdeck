@@ -18,7 +18,7 @@ const PROJECT = 'overdeck';
 const minutesAgo = (minutes: number) => new Date(Date.now() - minutes * 60_000).toISOString();
 const PR = { url: 'https://github.test/pull/8', number: 8, reviewState: 'none', checks: 'pending', mergeable: true } as const;
 
-interface Seed { id: string; title: string; word: string; tracker: 'todo' | 'in_progress' | 'in_review'; derived: Omit<DerivedIssueState, 'issueId'>; agent?: 'working' | 'blocked' }
+interface Seed { id: string; title: string; word: string; tracker: 'todo' | 'in_progress' | 'in_review'; derived: Omit<DerivedIssueState, 'issueId'>; agent?: 'working' | 'blocked' | 'idle'; reason?: string }
 const SEEDS: readonly Seed[] = [
   { id: 'PAN-9801', title: 'Sort the notes by date', word: ISSUE_WORDS.notStarted, tracker: 'todo', derived: { state: 'backlog' } },
   { id: 'PAN-9802', title: 'Keep the draft of a message', word: ISSUE_WORDS.plannedNotStarted, tracker: 'todo', derived: { state: 'planned' } },
@@ -27,9 +27,12 @@ const SEEDS: readonly Seed[] = [
   { id: 'PAN-9805', title: 'Count the words of a note', word: ISSUE_WORDS.inReview, tracker: 'in_review', derived: { state: 'in-review', pr: PR } },
   { id: 'PAN-9806', title: 'Read the settings only once', word: ISSUE_WORDS.changesRequested, tracker: 'in_review', derived: { state: 'changes-requested', pr: { ...PR, reviewState: 'changes-requested' } } },
   { id: 'PAN-9807', title: 'Show the newest release first', word: ISSUE_WORDS.ready, tracker: 'in_review', derived: { state: 'ready', pr: { ...PR, reviewState: 'approved', approvedAtHead: true, checks: 'green' } } },
+  { id: 'PAN-9808', title: 'Fold the long lists', word: ISSUE_WORDS.building, tracker: 'in_progress', derived: { state: 'working', agentLive: true, attention: 'stuck' }, agent: 'idle', reason: 'the agent got stuck' },
+  { id: 'PAN-9809', title: 'Mark the open tab', word: ISSUE_WORDS.building, tracker: 'in_progress', derived: { state: 'working', agentLive: true, attention: 'api-error' }, agent: 'idle', reason: 'the agent cannot go on' },
 ];
 const TO_START = SEEDS.slice(0, 2);
 const STARTED = SEEDS.slice(2);
+const STOPPED = SEEDS.filter(({ reason }) => reason);
 /** The words of the table and the ones that it replaced, also as the old badges wrote them. */
 const KNOWN = [...new Set<string>([
   ...Object.values(ISSUE_WORDS), 'Writing code', 'Paused mid-work', 'Being checked', 'Problems found', 'Almost there', 'Set aside', 'Unmerged commits', 'Agent working',
@@ -127,12 +130,21 @@ for (const width of [390, 1440]) {
     test('Home', async ({ page }) => {
       await open(page, `/command-deck/${PROJECT}`);
       await check(page, (id) => page.locator(`[data-testid="pipeline-row"][data-issue-id="${id}"] [data-cell="status"]`), STARTED, `home-${width}`);
+      for (const { id, reason } of STOPPED) await expect(page.locator(`[data-testid="pipeline-row"][data-issue-id="${id}"] [data-cell="status"]`)).toContainText(`Building: ${reason}`);
       await check(page, (id) => page.locator(`[data-testid="backlog-row"][data-issue-id="${id}"] [data-cell="status"]`), TO_START, `home-${width}`);
     });
 
     test('Work', async ({ page }) => {
       await open(page, '/work/list');
       await check(page, (id) => page.locator(`[data-component="issue-row"][data-issue-id="${id}"]`), STARTED, `work-${width}`);
+    });
+
+    test('Loop', async ({ page }) => {
+      await open(page, '/work/loop');
+      const row = (id: string) => page.locator(`[data-testid="loop-issue-row"][data-issue="${id}"]`);
+      if (width === 390) await page.getByRole('tab', { name: /^Issues/ }).click();
+      for (const { id, reason } of STOPPED) await expect(row(id)).toContainText(reason!);
+      await check(page, row, STOPPED, `loop-${width}`);
     });
 
     test('Board, and a hover card', async ({ page }) => {

@@ -187,6 +187,14 @@ describe('Backlog page: what is running, while the server warms up', () => {
   const lanes = () => screen.queryAllByTestId('pipeline-row').map((entry) => entry.dataset.issueId);
   const setStore = (derived: unknown, bootstrapComplete: boolean) => useDashboardStore.setState({ derivedIssueStateByIssueId: derived, bootstrapComplete } as unknown as Parameters<typeof useDashboardStore.setState>[0]);
 
+  it.each([['stuck', 'the agent got stuck'], ['api-error', 'the agent cannot go on']])('a running issue says after its word that %s (PAN-8028)', async (attention, reason) => {
+    setStore({ ...LIVE_DERIVED, 'A-1': { ...LIVE_DERIVED['A-1'], attention } }, true);
+    mount();
+    await waitFor(() => expect(lanes()).toContain('A-1'));
+    const row = screen.getAllByTestId('pipeline-row').find((entry) => entry.dataset.issueId === 'A-1')!;
+    expect(row.querySelector('[data-cell="status"]')).toHaveTextContent(`Building: ${reason}`);
+  });
+
   it.each([
     ['answers an empty list', () => Response.json([])],
     ['fails', () => new Response('{}', { status: 503 })],

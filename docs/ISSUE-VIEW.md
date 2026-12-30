@@ -97,7 +97,7 @@ An expanded row adds the facts below (PAN-4201):
 | Parked | the word | Nothing starts it until you unpark it. |
 | Not started | the word | It has no plan yet. An agent plans it first. |
 
-- An agent that is stuck, cannot reach its model or did not start changes the headline and the sentence. The word stays the state.
+- An agent that is stuck, cannot reach its model or did not start changes the headline and the sentence. The word stays the state. A list has no headline, so Home, Backlog and Loop say the reason after the word (`agentStoppedReason`): "Building: the agent got stuck", "Building: the agent cannot go on".
 - An open epic with a merged part has the headline "One part is merged (#N)".
 - "Needs you" comes from `derived.attention`, and no surface sets it. A merged or closed issue keeps its own words. The hover text of "Needs you" is the state.
 - A group name (a lane, a column, a tab, a chip) is no state of an issue and has its own name. A reason ("not released", "waits for PAN-12") stands after the word.

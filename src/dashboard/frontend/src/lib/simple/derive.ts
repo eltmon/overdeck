@@ -8,7 +8,7 @@
  */
 import type { AgentSnapshot } from '@overdeck/contracts';
 import type { BackendPane, DerivedIssueState, Issue } from '../../types';
-import { agentBuildsWords, type IssueStateWords } from '../issueStateWords';
+import { agentBuildsWords, agentStoppedReason, type IssueStateWords } from '../issueStateWords';
 import { derivePipelineState, hasLivePane, type PipelineState } from '../issuePipelineState';
 import { isAgentProblemStatus } from '../pipeline-state';
 import { phaseRailState, type PhaseRailState } from './phases';
@@ -28,6 +28,8 @@ export interface SimpleIssueDerivation {
   agentStuck: boolean;
   /** The derived issue state raised an attention signal (stuck / api-error). */
   reviewStuck: boolean;
+  /** Why the agent does not go on, for a list to say after the word; null when nothing is stuck. */
+  stuckReason: string | null;
   agents: AgentSnapshot[];
   taskProgress: { completed: number; total: number } | null;
   costSoFar: number | null;
@@ -278,6 +280,7 @@ export function deriveSimpleIssue(
     pendingInputAgent,
     agentStuck,
     reviewStuck,
+    stuckReason: stuck ? agentStoppedReason(stuck === 'api-error' ? 'api-error' : 'stuck') : null,
     agents,
     taskProgress: issue.taskCounts ?? null,
     costSoFar: costs.length > 0 ? costs.reduce((a, b) => a + b, 0) : null,

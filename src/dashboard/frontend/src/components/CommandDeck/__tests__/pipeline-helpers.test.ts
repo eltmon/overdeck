@@ -1020,6 +1020,20 @@ describe('pipelineRowStatus (PAN-6397 FR-3)', () => {
     expect(pipelineRowStatus(asks, false)).toMatchObject({ tone: 'need', headline: 'Needs you' });
   });
 
+  it.each([['stuck', 'the agent got stuck'], ['api-error', 'the agent cannot go on']] as const)('%s: the reason follows the word (PAN-8028)', (attention, reason) => {
+    const running = makeFeature({ agentStatus: 'running' });
+    expect(pipelineRowStatus(makeBucket(running, derivedState('working', { attention })), false)).toMatchObject({ tone: 'stuck', headline: 'Building', rest: `: ${reason}` });
+    // The agent of a review that found problems can stop too. The pull request stays.
+    const pr = { url: 'u', number: 7, reviewState: 'changes-requested', checks: 'green', mergeable: true } as const;
+    const review = { feature: running, derived: derivedState('changes-requested', { attention, pr }), phase: 'review' as const };
+    expect(pipelineRowStatus(review, false)).toMatchObject({ tone: 'stuck', headline: 'Changes requested', rest: `: ${reason} · PR #7 · checks green` });
+    // A conversation's link would take the place of the reason.
+    const builder = { conversationId: 1, conversationName: 'c', title: 'Fix login', kind: 'building' } as unknown as IssueBuilder;
+    const built = pipelineRowStatus({ ...makeBucket(makeFeature(), derivedState('working', { attention })), builder }, false);
+    expect(built.rest).toBe(`: ${reason}`);
+    expect(built.link).toBeUndefined();
+  });
+
   it('takes the state of the project list while the dashboard has none (PAN-8028)', () => {
     expect(pipelineRowStatus(makeBucket(makeFeature({ agentStatus: 'running', state: 'working' })), false).headline).toBe('Building');
   });

@@ -1,6 +1,6 @@
 import type { SessionNode } from '@overdeck/contracts';
 import type { CanonicalState, DerivedIssueState, Issue } from '../../types';
-import { issueStateWords, type IssueStateWordsInput } from '../../lib/issueStateWords';
+import { agentStoppedReason, issueStateWords, type IssueStateWordsInput } from '../../lib/issueStateWords';
 import { getPipelineIssuePhase, PHASE_BY_DERIVED_STATE, shipRowStatus, type PipelineIssuePhase } from '../../lib/pipeline-state';
 import { compactModelName } from '../../lib/model-names';
 import type { IssueBuilder } from '../../lib/issueBuilders';
@@ -562,16 +562,20 @@ const CHECKS_WORD: Partial<Record<string, string>> = { green: 'green', pending: 
 /**
  * PAN-5294 G-D7 — the Home row "who" cell: the pull request and its checks for
  * In review / Ready to merge rows, the progress of a parent ticket, else the
- * agent's model and item progress.
+ * agent's model and item progress. An agent that is stuck or cannot go on
+ * comes first (PAN-8028).
  */
 export function homeWhoFor(entry: BucketedFeature, options: LaneOptions = {}): string {
   const { feature, derived } = entry;
   const noAgent = options.agentsPending ? 'reading agent state' : 'no agent';
   const lane = homeLaneFor(entry);
+  const stopped = agentStoppedReason(derived?.attention);
   if ((lane === 'review' || lane === 'ready') && derived?.pr) {
     const word = CHECKS_WORD[derived.pr.checks ?? ''];
-    return word ? `PR #${derived.pr.number} · checks ${word}` : `PR #${derived.pr.number}`;
+    const pr = word ? `PR #${derived.pr.number} · checks ${word}` : `PR #${derived.pr.number}`;
+    return stopped ? `${stopped} · ${pr}` : pr;
   }
+  if (stopped) return stopped;
   if (lane === 'parents') {
     if (isParentReadyToClose(feature)) return 'all child tickets are closed';
     return `parent ticket · ${feature.kept ? 'not checked yet' : parentProgress(feature) ?? noAgent}`;
@@ -622,7 +626,8 @@ export function pipelineRowStatus(
     // The words of a standing name the conversation after a colon, and the who cell says it too.
     headline: words.text.split(': ')[0]!,
     rest: `: ${homeWhoFor(entry, options)}`,
-    ...(standing?.link ? { link: standing.link } : {}),
+    // The link takes the place of `rest`, so it would hide why the agent stopped.
+    ...(standing?.link && !agentStoppedReason(derived?.attention) ? { link: standing.link } : {}),
     ...(since === undefined ? {} : { since }),
   };
 }
