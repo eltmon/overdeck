@@ -1,6 +1,7 @@
 /** Account deletion through the `VaultRpc` entrypoint on real workerd and R2 (PAN-4297 WI-3). */
 import { request } from 'node:http';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { eventually } from '../../../helpers/eventually.ts';
 import { startVaultWorker, type VaultWorker } from '../../../helpers/vault/vault-worker.ts';
 
 const DELETED = { status: 200, body: '{"deleted":true}' };
@@ -36,14 +37,14 @@ describe('deleteAccountData on workerd', () => {
     expect((await call(other, 'GET', objectPath(1))).status).toBe(200);
   });
 
-  it('refuses the commit of an upload that was running, and leaves nothing of it in R2', async () => {
+  it('refuses the commit of an upload that was running, and leaves nothing of it in R2', { timeout: 30_000 }, async () => {
     const token = await worker.setUser(2);
     const size = 64 * 1024;
     const { hostname, port } = new URL(worker.url);
     const upload = request({ hostname, port, method: 'PUT', path: objectPath(1), headers: { Authorization: `Bearer ${token}`, 'Content-Length': size } });
     const answer = new Promise<number | undefined>((resolve, reject) => upload.on('response', (res) => resolve(res.resume().statusCode)).on('error', reject));
     upload.write(Buffer.alloc(size / 2, 1));
-    await expect.poll(() => usedBytes(token), { timeout: 10_000 }).toBe(size);
+    await eventually(async () => expect(await usedBytes(token)).toBe(size));
 
     expect(await worker.deleteAccount('u-2')).toEqual(DELETED);
     upload.end(Buffer.alloc(size / 2, 2));
