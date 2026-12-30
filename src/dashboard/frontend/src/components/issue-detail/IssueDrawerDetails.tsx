@@ -4,8 +4,8 @@
  * Left column: the assignee and the epics, the issue's text, why it waits (PAN-8032), the latest of its work
  * story (PAN-8026), its time, the pipeline as a table (one row per phase, with its agent and
  * outcome), the reviewers, and live activity. Right column:
- * verification gates, the workspace with its containers, the UAT environment
- * and the issue's repositories, and a link to the Skills tab.
+ * verification gates, the workspace, the test stack with the app and every stack
+ * action (PAN-8031), and a link to the Skills tab.
  *
  * It must not import `drawer/DrawerAgentSession` or `IssueDetailShell`.
  */
@@ -35,7 +35,7 @@ import { LinkedConversations } from '../Stage/cockpit/LinkedConversations';
 import { DeftSubagentRows } from '../deft/DeftSubagentRows';
 import { DeftGatesPanel } from '../deft/DeftGatesPanel';
 import { DeftReviewCyclePanel } from '../deft/DeftReviewCyclePanel';
-import { DeftDeliveryChip } from '../deft/DeftBadges';
+import { DeftDeliveryChip, DeftDriftBadges } from '../deft/DeftBadges';
 import { deriveShip } from '../issue-view/derivations';
 import { IssueTimes } from '../issue-times/IssueTimes';
 import { useIssueTimes } from '../issue-times/useIssueTimes';
@@ -422,7 +422,7 @@ export function IssueDrawerDetails({
           ) : createPrHref && !issueClosed && !prQuery.isError && !derived?.staysLocal ? (
             <a data-testid="drawer-details-create-pr" href={createPrHref} target="_blank" rel="noreferrer" className="mt-[6px] inline-block text-[12px] text-primary-ink hover:underline">Create PR</a>
           ) : null}
-          <DeftDeliveryChip issueId={issueId} />
+          <div className="flex flex-wrap gap-x-1.5"><DeftDeliveryChip issueId={issueId} /><DeftDriftBadges issueId={issueId} /></div>
         </section>
 
         {derived?.pr?.url ? (
@@ -460,7 +460,6 @@ export function IssueDrawerDetails({
         <section data-section="DrawerWorkspaceSection" data-testid="drawer-details-workspace">
           <h3 className={HEADING_CLASS}>Workspace</h3>
           <WorkspaceSection issueId={issueId} bare />
-          <div data-section="UatEnvironmentPanel"><UatEnvironmentPanel issueId={issueId} bare /></div>
           {workspace?.exists !== true ? (
             <p data-testid="drawer-details-no-workspace" className="text-[12px] text-muted-foreground">
               {workspace?.removed ? <RemovedFolderNote removed={workspace.removed} /> : 'No workspace yet. Overdeck creates it when the first agent starts.'}
@@ -476,6 +475,7 @@ export function IssueDrawerDetails({
           </div>
           <StackDrawer issueId={issueId} branch={derived?.branch?.name ?? `feature/${issueId.toLowerCase()}`} />
         </section>
+        <div data-section="UatEnvironmentPanel" className="empty:hidden"><UatEnvironmentPanel issueId={issueId} /></div>
         {skillsAvailable ? (
           <button
             type="button"

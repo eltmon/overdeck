@@ -58,7 +58,7 @@ vi.mock('../CommandDeck/ZoneCOverviewTabs/CostsTab', () => ({ CostsTab: () => <d
 vi.mock('../deft/DeftSubagentRows', () => ({ DeftSubagentRows: () => null }));
 vi.mock('../deft/DeftGatesPanel', () => ({ DeftGatesPanel: () => null }));
 vi.mock('../deft/DeftReviewCyclePanel', () => ({ DeftReviewCyclePanel: () => null }));
-vi.mock('../deft/DeftBadges', () => ({ DeftDeliveryChip: () => null }));
+vi.mock('../deft/DeftBadges', () => ({ DeftDeliveryChip: () => <i>Deft chip</i>, DeftDriftBadges: () => <i data-testid="mock-drift" /> }));
 vi.mock('../Stage/cockpit/LinkedConversations', () => ({
   LinkedConversations: ({ prUrl }: { prUrl: string }) => <div data-testid="mock-linked-conversations">{prUrl}</div>,
 }));
@@ -575,11 +575,14 @@ describe('IssueDrawerDetails', () => {
     expect(onOpenTab).toHaveBeenCalledWith('checks');
   });
 
-  it('renders the workspace, preview and stack inside one Workspace section', async () => {
+  it('renders the workspace and its stack in one Workspace section, and the test stack as the part after it (PAN-8031)', async () => {
     renderDetails();
     const workspace = screen.getByTestId('drawer-details-workspace');
     expect(await within(workspace).findByTestId('drawer-workspace-section')).toBeInTheDocument();
-    expect(within(workspace).getByTestId('mock-uat')).toBeInTheDocument();
+    const testStack = document.querySelector('[data-section="UatEnvironmentPanel"]') as HTMLElement;
+    expect(within(testStack).getByTestId('mock-uat')).toBeInTheDocument();
+    expect(workspace.nextElementSibling).toBe(testStack);
+    expect(within(screen.getByTestId('drawer-details-ship')).getByTestId('mock-drift')).toBeInTheDocument();
     expect(within(workspace).getByTestId('drawer-workspace-section')).not.toHaveClass('bg-card');
     expect(within(workspace).queryByText('Workspace', { selector: 'div' })).toBeNull();
     expect(workspace.querySelector('[data-section="DrawerResourcesFacet"]')).toBeNull();

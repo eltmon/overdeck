@@ -48,3 +48,19 @@ describe('UAT action prerequisite gate', () => {
     expect(toastError).toHaveBeenCalledWith(expect.stringContaining('install/start Docker first'));
   });
 });
+
+describe('Remove workspace', () => {
+  beforeEach(() => vi.clearAllMocks());
+
+  it('names what it removes in its question, and sends nothing when the person refuses', async () => {
+    const fetchMock = vi.fn();
+    const confirmMock = vi.fn(() => false);
+    vi.stubGlobal('fetch', fetchMock);
+    vi.stubGlobal('confirm', confirmMock);
+
+    await createUatActionHandler({ issueId: 'PAN-1', queryClient: { invalidateQueries: vi.fn() } as any })({ id: 'reap', label: 'Remove workspace' } as any);
+
+    expect(confirmMock).toHaveBeenCalledExactlyOnceWith(expect.stringContaining('Remove workspace for PAN-1?'));
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+});

@@ -110,14 +110,14 @@ export function createUatActionHandler({
           break;
         case 'reap': {
           const confirmed = window.confirm(
-            `Reap workspace for ${issueId}?\n\nThis tears down the workspace through the standard workspace teardown path. It does not use deep-wipe.`,
+            `Remove workspace for ${issueId}?\n\nThis tears down the workspace through the standard workspace teardown path. It does not use deep-wipe.`,
           );
           if (!confirmed) {
-            toast.info('Reap canceled');
+            toast.info('Workspace not removed');
             return;
           }
           await fetchUatAction(`/api/workspaces/${encodeURIComponent(issueId)}/reap`, { method: 'POST' });
-          toast.success(`Reaping workspace for ${issueId}`);
+          toast.success(`Removing workspace for ${issueId}`);
           break;
         }
       }

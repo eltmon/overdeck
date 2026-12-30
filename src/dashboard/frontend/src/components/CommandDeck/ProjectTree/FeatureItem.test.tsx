@@ -1413,7 +1413,7 @@ describe('FeatureItem', () => {
     const expected = resolveUatActions('unhealthy').menu.map(action => action.label);
 
     expect(labels).toEqual(expected);
-    expect(labels.at(-1)).toBe('Reap');
+    expect(labels.at(-1)).toBe('Remove workspace');
     expect(items.at(-1)?.className).toContain('text-destructive');
   });
 
@@ -1440,7 +1440,7 @@ describe('FeatureItem', () => {
     const expected = resolveUatActions('stopped').menu.map(action => action.label);
 
     expect(labels).toEqual(expected);
-    expect(labels.at(-1)).toBe('Reap');
+    expect(labels.at(-1)).toBe('Remove workspace');
     expect(items.at(-1)?.className).toContain('text-destructive');
   });
 

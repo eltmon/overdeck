@@ -42,13 +42,14 @@ describe('DeftDeliveryChip', () => {
 });
 
 describe('DeftDriftBadges', () => {
-  const renderBadges = () => render(<DeftDriftBadges issueId="PAN-1" groupClassName="group" badgeClassName="badge stopped" />);
+  const renderBadges = () => render(<DeftDriftBadges issueId="PAN-1" />);
 
   it('renders spec drift and install drift as separate neutral badges', () => {
     summary.value = { ...BASE, specDriftUnresolved: 1, installDrift: 2 };
-    const badges = Array.from(renderBadges().container.querySelectorAll('.badge'));
+    const badges = Array.from(renderBadges().container.querySelectorAll('[data-section="Deft drift badges"] > span'));
     expect(badges.map((badge) => badge.textContent)).toEqual(['spec drift 1', 'install drift 2']);
-    expect(badges.every((badge) => badge.className === 'badge stopped')).toBe(true);
+    const muted = render(<DeftDeliveryChip issueId="PAN-1" />).container.firstElementChild;
+    expect(badges.every((badge) => badge.className === muted?.className)).toBe(true);
   });
 
   it('renders nothing when both counts are zero', () => {

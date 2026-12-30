@@ -63,7 +63,7 @@ vi.mock('../../deft/DeftScopeView', () => ({ DeftScopeView: () => null }))
 vi.mock('../../deft/DeftScopeDag', () => ({ DeftScopeDag: () => null }))
 vi.mock('../../deft/DeftGatesPanel', () => ({ DeftGatesPanel: () => null }))
 vi.mock('../../deft/DeftReviewCyclePanel', () => ({ DeftReviewCyclePanel: () => null }))
-vi.mock('../../deft/DeftBadges', () => ({ DeftDeliveryChip: () => null }))
+vi.mock('../../deft/DeftBadges', () => ({ DeftDeliveryChip: () => null, DeftDriftBadges: () => null }))
 vi.mock('../../deft/DeftSubagentRows', () => ({ DeftSubagentRows: () => null }))
 
 import { useDashboardStore } from '../../../lib/store'

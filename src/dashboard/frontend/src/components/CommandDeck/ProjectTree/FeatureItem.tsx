@@ -12,6 +12,7 @@ import { getUatStackSummary } from '../UatStackStatus';
 import { FeatureAppLink, FeatureUatChip } from './FeatureAppLink';
 import { UatStackTreeGroup } from './UatStackTreeGroup';
 import { RESTING_ROW_REFETCH_MS, useWorkspaceQuery } from '../ZoneCOverviewTabs/queries';
+import { isStackPending } from '../uat-actions';
 import { createUatActionHandler } from './uat-action-handlers';
 import { ContextMenuRoot, ContextMenuTrigger } from '../../shared/ContextMenu';
 import {
@@ -678,15 +679,7 @@ export function FeatureItem({ feature, isSelected, onSelect, onOpenFullPage, sel
     refetchInterval: (query) => ((hasContainers && !stacksPushed) || query.state.data?.pendingOperation ? 30_000 : RESTING_ROW_REFETCH_MS),
   });
   const workspace = workspaceQuery.data;
-  const stackPending = workspace?.pendingOperation?.status === 'running' && (
-    workspace.pendingOperation.type === 'containerize' ||
-    workspace.pendingOperation.type === 'start' ||
-    workspace.pendingOperation.type === 'rebuild-stack' ||
-    workspace.pendingOperation.type === 'start-stack' ||
-    workspace.pendingOperation.type === 'stop-stack' ||
-    workspace.pendingOperation.type === 'restart-stack' ||
-    workspace.pendingOperation.type === 'reap-workspace'
-  );
+  const stackPending = isStackPending(workspace);
   const uatStackSummary = getUatStackSummary({
     containers: workspace?.containers,
     stackHealth: workspace?.stackHealth,
@@ -789,7 +782,7 @@ export function FeatureItem({ feature, isSelected, onSelect, onOpenFullPage, sel
             </span>
           )}
           {!feature.isRally && (
-            <DeftDriftBadges issueId={feature.issueId} groupClassName={styles.featureBadgeGroup} badgeClassName={`${styles.featureBadge} ${styles.featureBadge_stopped}`} />
+            <DeftDriftBadges issueId={feature.issueId} />
           )}
           {feature.isRally && feature.childCount != null && feature.childCount > 0 ? (
             <span className={`${styles.featureStateBadge} ${styles.featureStateBadge_rest}`} title={`${feature.completedCount || 0}/${feature.childCount} stories done${feature.inProgressCount ? `, ${feature.inProgressCount} active` : ''}${progressPct !== null ? ` (${progressPct}% complete)` : ''}`}>
@@ -933,7 +926,7 @@ export function FeatureItem({ feature, isSelected, onSelect, onOpenFullPage, sel
         <div data-section="StackDrawer / UatStackTreeGroup"><UatStackTreeGroup
           summary={uatStackSummary}
           workspace={workspace}
-          pending={Boolean(stackPending)}
+          pending={stackPending}
           storageKey={`${getExpandedKey(feature.issueId)}:uat`}
           onActionSelect={createUatActionHandler({ issueId: feature.issueId, workspace, queryClient })}
         /></div>
