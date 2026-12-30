@@ -67,11 +67,8 @@ describe('StartAgentCta', () => {
     const fetchMock = vi.spyOn(globalThis, 'fetch').mockResolvedValue(new Response('{}'));
     renderCta();
     fireEvent.click(screen.getByRole('button', { name: 'Start work agent' }));
-    await waitFor(() => expect(fetchMock).toHaveBeenCalledOnce());
-    expect(fetchMock).toHaveBeenCalledWith('/api/agents', expect.objectContaining({
-      method: 'POST',
-      body: JSON.stringify({ issueId: 'PAN-2499' }),
-    }));
+    await waitFor(() => expect(starts(fetchMock)).toEqual([{ issueId: 'PAN-2499' }]));
+    expect(fetchMock).toHaveBeenCalledWith('/api/agents', expect.objectContaining({ method: 'POST' }));
     expect(screen.queryByRole('alert')).not.toBeInTheDocument();
   });
 
