@@ -8,6 +8,7 @@ import {
   isAddressInUseError,
   retryDashboardBind,
 } from '../../../src/dashboard/server/server-bind.js';
+import { eventually } from '../../helpers/eventually.js';
 
 describe('dashboard server bind', () => {
   beforeEach(() => {
@@ -70,7 +71,7 @@ describe('dashboard requests before serve attaches', () => {
   it('answers a request that arrived before the handler attached', async () => {
     const base = await listen();
     const response = fetch(`${base}/conv/3335`);
-    await vi.waitFor(() => expect(heldCount()).toBe(1));
+    await eventually(() => expect(heldCount()).toBe(1));
 
     server.on('request', (req, res) => {
       res.end(`served ${req.url}`);
@@ -88,7 +89,7 @@ describe('dashboard requests before serve attaches', () => {
     server.on('request', () => {}); // Effect's own: silent while another listener is there
     await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
     const response = fetch(`http://127.0.0.1:${(server.address() as AddressInfo).port}/conv/3335`);
-    await vi.waitFor(() => expect(heldCount()).toBe(1));
+    await eventually(() => expect(heldCount()).toBe(1));
 
     server.on('request', (req, res) => {
       res.end(`served ${req.url}`);

@@ -12,7 +12,7 @@ import { WS_METHODS } from '@overdeck/contracts';
 import { Context, Effect, Exit, Layer, Scope } from 'effect';
 import { HttpRouter, HttpServer } from 'effect/http';
 import { WebSocket as WsClient } from 'ws';
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
 import { _resetAccessTokensForTests, _settleAccessTokenWritesForTests, createAccessToken } from '../../../lib/access-tokens.js';
 import { _resetInternalTokenCacheForTests } from '../../../lib/internal-token.js';
@@ -24,6 +24,7 @@ import { PanOpen } from '../services/open.js';
 import { TerminalService } from '../services/terminal-service.js';
 import { publishUiCommand, uiCommandSubscriberCount } from '../services/ui-commands.js';
 import { websocketRpcRouteLayer } from '../ws-rpc.js';
+import { eventually } from '../../../../tests/helpers/eventually.js';
 
 type Frame = Record<string, unknown> & { readonly _tag: string };
 
@@ -88,7 +89,7 @@ async function openPage(): Promise<Page> {
 
 const request = (id: string | number, tag: string, payload: unknown = {}): Frame => ({ _tag: 'Request', id, tag, payload, headers: [] });
 const openPlan = (path: string) => publishUiCommand({ id: path, type: 'open-xbrief', path });
-const subscribers = (count: number) => vi.waitFor(() => expect(uiCommandSubscriberCount()).toBe(count));
+const subscribers = (count: number) => eventually(() => expect(uiCommandSubscriberCount()).toBe(count));
 
 beforeEach(async () => {
   home = await mkdtemp(join(tmpdir(), 'pan-4551-rpc-skew-'));

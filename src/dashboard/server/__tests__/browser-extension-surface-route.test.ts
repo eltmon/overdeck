@@ -23,6 +23,7 @@ import { _resetInternalTokenCacheForTests } from '../../../lib/internal-token.js
 import { browserExtensionSurfaceRouteLayer } from '../routes/browser-extension-surface.js';
 import { _resetDashboardSessionTokenForTests } from '../routes/dashboard-auth.js';
 import { _resetTrustedOriginsForTests } from '../routes/origin-validation.js';
+import { eventually } from '../../../../tests/helpers/eventually.js';
 
 function fakeSurface(kind: ExtensionSurface['kind']) {
   const subscribers = new Set<SurfaceSubscriber>();
@@ -133,7 +134,7 @@ describe('GET /ws/browser-extension', () => {
 
     client.ws.send(JSON.stringify({ type: 'ack' }));
     client.ws.send(JSON.stringify({ type: 'ack' }));
-    await vi.waitFor(() => expect(surface.calls).toEqual(['ack', 'ack']));
+    await eventually(() => expect(surface.calls).toEqual(['ack', 'ack']));
   });
 
   it('applies the messages of the pane in order and drops what it does not know', async () => {
@@ -143,7 +144,7 @@ describe('GET /ws/browser-extension', () => {
     client.ws.send(JSON.stringify({ type: 'text', text: 'hi' }));
     client.ws.send(JSON.stringify({ type: 'resize', width: 400, height: 600 }));
     client.ws.send(JSON.stringify({ type: 'close' }));
-    await vi.waitFor(() => expect(surface.calls).toEqual(['input text', 'resize 400x600', 'close dismissed']));
+    await eventually(() => expect(surface.calls).toEqual(['input text', 'resize 400x600', 'close dismissed']));
   });
 
   it('says why the surface closed and then closes with 4404', async () => {
@@ -171,7 +172,7 @@ describe('GET /ws/browser-extension', () => {
     await client.next();
     expect(surface.subscribers.size).toBe(1);
     client.ws.close();
-    await vi.waitFor(() => expect(surface.subscribers.size).toBe(0));
+    await eventually(() => expect(surface.subscribers.size).toBe(0));
     expect(surface.calls).toEqual(calls);
   });
 });
