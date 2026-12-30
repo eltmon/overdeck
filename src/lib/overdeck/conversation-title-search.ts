@@ -1,6 +1,6 @@
 import { normalizeHarnessName, type RuntimeName } from '@overdeck/contracts';
 import { queryTerms } from '../conversation-search/match-context.js';
-import type { TitleMatchedConversation } from '../conversation-search/group-hits.js';
+import { isExactTitle, type TitleMatchedConversation } from '../conversation-search/group-hits.js';
 import { getOverdeckDatabase } from './infra.js';
 import { isConversationStartedBy, type ConversationStartedBy } from './conversation-started-by.js';
 
@@ -55,6 +55,9 @@ export function searchConversationTitles(query: string, limit = DEFAULT_LIMIT): 
 
   const likeClauses = terms.map(() => `lower(c.title) LIKE ? ESCAPE '\\'`).join(' AND ');
   const params = terms.map((term) => `%${escapeLikeTerm(term)}%`);
+  // Longer words first, so that no word is taken out of the middle of another.
+  const byLength = [...terms].sort((a, b) => b.length - a.length);
+  const withoutTerms = byLength.reduce((title) => `replace(${title}, ?, '')`, 'lower(c.title)');
 
   const rows = getOverdeckDatabase()
     .prepare(
@@ -68,11 +71,11 @@ export function searchConversationTitles(query: string, limit = DEFAULT_LIMIT): 
        WHERE c.title IS NOT NULL AND c.title <> ''
          AND c.name NOT LIKE 'agent-%' AND c.name NOT LIKE 'planning-%' AND c.name NOT LIKE 'specialist-%'
          AND ${likeClauses}
-       ORDER BY lower(c.title) = ? DESC, COALESCE(c.last_attached_at, c.created_at) DESC
+       ORDER BY ${withoutTerms} GLOB '*[a-z0-9]*' ASC, COALESCE(c.last_attached_at, c.created_at) DESC
        LIMIT ${SQL_CANDIDATE_LIMIT}`,
     )
-    // A title that is the whole query stays in, however old it is (PAN-2649).
-    .all(...params, query.trim().toLowerCase()) as TitleSearchRow[];
+    // Titles with no other word than those of the query come first, however old they are (PAN-2649).
+    .all(...params, ...byLength) as TitleSearchRow[];
 
   const matches: TitleSearchMatch[] = [];
   for (const row of rows) {
@@ -91,7 +94,7 @@ export function searchConversationTitles(query: string, limit = DEFAULT_LIMIT): 
       startedBy,
       startedFrom: startedBy === 'agent' ? row.started_from : null,
     });
-    if (matches.length >= limit) break;
   }
-  return matches;
+  // The sort keeps the order of equal rows, so this only takes exact titles to the front.
+  return matches.sort((a, b) => Number(isExactTitle(b.title, query)) - Number(isExactTitle(a.title, query))).slice(0, limit);
 }

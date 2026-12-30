@@ -102,6 +102,17 @@ describe('searchConversationTitles', () => {
     expect(results[0]).toMatchObject({ conversationId: 'walrus-exact', archived: true });
   });
 
+  it('takes a title for the whole query whatever its spaces, punctuation and word lengths (PAN-2649)', () => {
+    const query = 'quail quailhouse case';
+    createConversation({ name: 'quail-exact', tmuxSession: 'conv-quail-exact', cwd: TEST_HOME, title: 'Quail  quailhouse: Case!' });
+    getOverdeckDatabase().prepare('UPDATE conversations SET created_at = 1000 WHERE name = ?').run('quail-exact');
+    getOverdeckDatabase().transaction(() => {
+      for (let index = 0; index < 210; index += 1) createConversation({ name: `quail-${index}`, tmuxSession: `conv-quail-${index}`, cwd: TEST_HOME, title: `Quail quailhouse case notes ${index}` });
+    })();
+    expect(searchConversationTitles(query)).toHaveLength(50);
+    expect(searchConversationTitles(query)[0]!.conversationId).toBe('quail-exact');
+  });
+
   it('finds a conversation by a topic word not present in its transcript', () => {
     const results = searchConversationTitles('portfolio');
     expect(results.map((row) => row.conversationId)).toEqual(['portfolio-convo']);

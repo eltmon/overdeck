@@ -83,7 +83,8 @@ const TITLE_BONUS = 2 / 61;
 const HALF_LIFE_DAYS = 30;
 const DAY_MS = 86_400_000;
 
-function isExactTitle(title: string | null, query: string): boolean {
+/** Whether a title is the whole query: the same words in the same order. */
+export function isExactTitle(title: string | null, query: string): boolean {
   const wanted = queryTerms(query);
   const words = queryTerms(title ?? '');
   return wanted.length > 0 && wanted.length === words.length && wanted.every((term, index) => term === words[index]);
@@ -175,7 +176,7 @@ export function groupConversationHits(input: {
       titleMatch,
       score: bestHit?.rrfScore ?? 0,
       lastActivityAt: bestHit?.ts ?? titleMatch?.lastActivityAt ?? null,
-      latestMatchAt: latestTs ?? group.latestInjectedTs,
+      latestMatchAt: latestTs ?? (!titleMatch && foundIn === INJECTED ? group.latestInjectedTs : null),
     };
     return {
       row,

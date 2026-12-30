@@ -402,6 +402,7 @@ describe('the order of rows (PAN-2649 D-6)', () => {
     const injected = hit({ rowid: 2, sessionId: 'a', text: 'a needle', ts: daysAgo(1), origin: 'injected' });
     expect(latest([injected, written])).toMatchObject({ latestMatchAt: daysAgo(90), bestHit: { rowid: 1 }, hitCount: 2 });
     expect(latest([injected])).toMatchObject({ latestMatchAt: daysAgo(1), bestHit: { rowid: 2 }, tier: 'text' });
+    expect(latest([injected, { ...written, ts: null }])?.latestMatchAt).toBeNull();
     expect(latest([injected], [titleMatch({ conversationId: 'a', title: 'needle work', lastActivityAt: daysAgo(80) })])?.latestMatchAt).toBe(daysAgo(80));
   });
 });
