@@ -73,6 +73,18 @@ describe('IssuePeek (C-CONVO)', () => {
     vi.useRealTimers();
   });
 
+  it.each([
+    ['below the pointer', 100, { top: '112px', bottom: '' }],
+    ['above it near the bottom of the window', window.innerHeight - 40, { top: '', bottom: '52px' }],
+  ])('opens %s, so that a click still reaches the row (PAN-8027)', (_where, clientY, place) => {
+    render(<IssuePeek issueId="PAN-1"><div data-testid="row">row</div></IssuePeek>);
+    fireEvent.mouseEnter(screen.getByTestId('row'), { clientX: window.innerWidth - 10, clientY });
+    act(() => { vi.advanceTimersByTime(400); });
+    const { top, bottom, left } = document.querySelector<HTMLElement>('[data-component="issue-peek"]')!.style;
+    expect({ top, bottom }).toEqual(place);
+    expect(left).toBe(`${window.innerWidth - 400}px`);
+  });
+
   it('shows the glance card after hover intent with phase dots and the last-said line', () => {
     render(<IssuePeek issueId="PAN-1"><div data-testid="row">row</div></IssuePeek>);
     expect(document.querySelector('[data-component="issue-peek"]')).toBeNull();
@@ -128,6 +140,30 @@ describe('IssuePeek (C-CONVO)', () => {
     fireEvent.mouseLeave(screen.getByTestId('row'));
     act(() => { vi.advanceTimersByTime(400); });
     expect(document.querySelector('[data-component="issue-peek"]')).toBeNull();
+  });
+
+  it('a click cancels the waiting card and closes an open one, also when the control stops the click (PAN-8027)', () => {
+    render(<IssuePeek issueId="PAN-1"><button data-testid="row" onClick={(event) => event.stopPropagation()}>row</button></IssuePeek>);
+    const card = () => document.querySelector('[data-component="issue-peek"]');
+    fireEvent.mouseEnter(screen.getByTestId('row'));
+    fireEvent.click(screen.getByTestId('row'));
+    act(() => { vi.advanceTimersByTime(1000); });
+    expect(card()).toBeNull();
+
+    fireEvent.mouseEnter(screen.getByTestId('row'));
+    act(() => { vi.advanceTimersByTime(400); });
+    expect(card()).not.toBeNull();
+    fireEvent.click(screen.getByTestId('row'));
+    expect(card()).toBeNull();
+  });
+
+  it('shows nothing on a screen without hover, where a tap sends mouseenter too', () => {
+    const spy = vi.spyOn(window, 'matchMedia').mockReturnValue({ matches: false } as MediaQueryList);
+    render(<IssuePeek issueId="PAN-1"><div data-testid="row">row</div></IssuePeek>);
+    fireEvent.mouseEnter(screen.getByTestId('row'));
+    act(() => { vi.advanceTimersByTime(1000); });
+    expect(document.querySelector('[data-component="issue-peek"]')).toBeNull();
+    spy.mockRestore();
   });
 
   it('pop into dock adds the issue to the conversation dock', () => {

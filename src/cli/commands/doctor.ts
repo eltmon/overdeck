@@ -817,6 +817,7 @@ export async function collectDoctorChecks(options: DoctorOptions = {}): Promise<
   checks.push(await checkSupervisorBuild()); // PAN-5729
 
   checks.push(...(await import('./doctor-home.js')).checkHome()); // PAN-7850
+  checks.push(await (await import('./doctor-settings-copies.js')).checkSettingsCopies()); // PAN-8064
 
   // Check tmux sessions
   try {

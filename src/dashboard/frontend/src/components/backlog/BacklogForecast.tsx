@@ -29,7 +29,6 @@ export interface BacklogForecastProps {
   project?: string | null;
   /** How many agents the model assumes. */
   agents?: number;
-  selectedIssueId?: string | null;
   onSelectIssue: (issueId: string) => void;
   /** The page's status of an issue: the same words as its row. */
   statusOf: (issueId: string) => RowStatus;
@@ -59,7 +58,7 @@ function turnWords(block: LaneBlock, status: RowStatus): string {
 /** Pixels per effort unit: a one-unit block still fits an issue id. */
 const UNIT = 74;
 
-export function BacklogForecast({ project = null, agents = 5, selectedIssueId = null, onSelectIssue, statusOf, notReleased, onShowNotReleased }: BacklogForecastProps) {
+export function BacklogForecast({ project = null, agents = 5, onSelectIssue, statusOf, notReleased, onShowNotReleased }: BacklogForecastProps) {
   const [shape, setShape] = useState<'waves' | 'lanes'>('waves');
   const { data, isLoading, error } = useQuery<ForecastResponse>({
     queryKey: ['backlog-forecast', agents, project],
@@ -81,7 +80,6 @@ export function BacklogForecast({ project = null, agents = 5, selectedIssueId = 
       className={styles.box}
       data-testid="forecast-box"
       data-issue-id={node.issue}
-      aria-current={node.issue === selectedIssueId ? 'true' : undefined}
       title={`${node.issue} ${node.title}: ${status.headline}${status.rest}`}
       onClick={() => onSelectIssue(node.issue)}
     >
@@ -135,7 +133,6 @@ export function BacklogForecast({ project = null, agents = 5, selectedIssueId = 
                       key={block.issue}
                       type="button"
                       className={styles.block}
-                      aria-current={block.issue === selectedIssueId ? 'true' : undefined}
                       style={{ left: block.start * UNIT, width: (block.end - block.start) * UNIT - 4 }}
                       title={`${block.issue} ${block.title}. ${reason}`}
                       onClick={() => onSelectIssue(block.issue)}

@@ -7,6 +7,7 @@
  */
 import type { Page } from '@playwright/test';
 import type { AgentSnapshot, DashboardSnapshot, DerivedIssueState } from '@overdeck/contracts';
+import { pollNeedsYouRoutes } from './needs-you-feeds.js';
 import { pollStatusRoutes } from './page-status.js';
 
 const NEXT = 'pan-7978-next';
@@ -22,7 +23,7 @@ export interface SeededIssue {
 
 export const minutesAgo = (minutes: number) => new Date(Date.now() - minutes * 60_000).toISOString();
 
-function snapshotEntry(issues: readonly SeededIssue[]) {
+export function snapshotEntry(issues: readonly SeededIssue[]) {
   const timestamp = new Date().toISOString();
   const agents = issues.flatMap(({ id, agents: own = [] }) => own.map((agent) => ({
     issueId: id, role: 'work', status: 'running', model: 'claude-opus-5-5', startedAt: minutesAgo(40), lastActivity: minutesAgo(1), ...agent,
@@ -54,6 +55,8 @@ export async function seedSimplePage(page: Page, issues: readonly SeededIssue[])
   }, { entry: snapshotEntry(issues), next: NEXT });
   await page.routeWebSocket(/\/ws\/rpc/, (ws) => ws.close());
   await pollStatusRoutes(page);
+  // The real server knows no question of a seeded agent.
+  await pollNeedsYouRoutes(page);
   await page.route('**/api/agents/*/conversation?*', (route) => route.fulfill({ json: TRANSCRIPT }));
   await page.route('**/api/agents/*/output?*', (route) => route.fulfill({ json: { output: 'Which project should open first?\n> ' } }));
 }

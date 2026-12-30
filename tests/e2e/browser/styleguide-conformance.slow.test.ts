@@ -543,7 +543,7 @@ describe('styleguide rendered surface conformance', () => {
     const row = page.locator('[data-component="issue-row"][data-issue-id="PAN-1148"]');
     await expect.poll(() => row.count(), renderPoll).toBe(1);
     const grid = await row.evaluate((node) => window.getComputedStyle(node).gridTemplateColumns);
-    expect(grid).toBe('14px 78px 14px 1fr 220px 84px 26px');
+    expect(grid).toBe('14px 92px 14px 1fr 220px 84px 26px');
 
     const badges = page.locator('[data-component="verb-badge"]');
     await expect.poll(() => badges.count(), renderPoll).toBeGreaterThan(0);

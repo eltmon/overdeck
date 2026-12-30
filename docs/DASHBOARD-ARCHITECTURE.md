@@ -1185,7 +1185,8 @@ door that does not exist; a real record read door would be a separate change.
   `parseTrackerIssueUrl` / `resolveTrackerIssueId` (`@overdeck/contracts`)
   against `/api/registered-projects` (`linearTeam` prefix, `githubRepo`, and the
   `tracker` field from `tryResolveProjectTrackerType`). A plain click calls
-  `openIssue(id, 'overview')`; links outside a conversation are unchanged.
+  `openIssue(id, 'overview')`; links outside a conversation are unchanged. An issue number of a known
+  project in the text is a link too: `components/chat/remarkIssueReferences.ts` (PAN-8027).
   `TranscriptIssueLink` only intercepts the click when
   `IssueDrawerAvailableContext` (`components/drawer/issueDrawerAvailableContext.ts`,
   a leaf module with no component imports, to avoid a circular dependency
@@ -1705,6 +1706,10 @@ door that does not exist; a real record read door would be a separate change.
   `/forecast` and `/sequencer-status`, body `project` on `POST /api/backlog/sequence/regenerate`,
   `/clear` and `/zones`. An unknown key answers 404; no key is the dashboard project, at the
   dashboard's directory. `GET /api/backlog/sequence` and `/sequencer-status` return `project`.
+  `GET /api/backlog/sequence?issue=<ID>` takes the project of that issue and answers only the
+  issue and its neighbours; `?project=<key>&choices=1` answers only the numbers and titles of
+  the ranked issues (PAN-8032). `GET /api/backlog/issue-state` also returns the sequencer's
+  `condition` of the issue, or null.
   Gate, planning, dependency and zone-membership edits and `GET /api/backlog/issue-state`
   resolve the issue's own project; a dependency across two projects answers 400. Regenerate
   answers 409 `sequencer_already_running` while that project's pass runs, 409 `tickets_not_read`
@@ -1918,7 +1923,7 @@ The spec installs a bippy-based probe (`tests/profiling/render-probe.ts`) before
 
 ## React Compiler (PAN-4561)
 
-The dashboard frontend and the phone app (`apps/mobile`) run on React 19. The oxc React Compiler memoizes components and hooks at build time through `@vitejs/plugin-react`'s `react({ compiler })`; there is no Babel step. The options live in `src/dashboard/frontend/reactCompiler.ts` (`{ target: '19', panicThreshold: 'none' }`) and are shared by `vite.config.ts`, `vitest.config.ts`, `apps/mobile/vite.config.ts` and the coverage scan, so tests run the same compiled code the build ships. `src/__tests__/reactCompilerEnabled.test.tsx` proves the Vitest suite runs compiled code. `@vitejs/plugin-react` (6.1.2) and `oxc-transform-react` (0.152.0) are pinned exactly so a baseline made on one machine reproduces on CI.
+The dashboard frontend and the phone app (`apps/mobile`) run on React 19. The oxc React Compiler memoizes components and hooks at build time through `@vitejs/plugin-react`'s `react({ compiler })`; there is no Babel step. The options live in `src/dashboard/frontend/reactCompiler.ts` (`{ target: '19', panicThreshold: 'none' }`) and are shared by `vite.config.ts`, `vitest.config.ts`, `apps/mobile/vite.config.ts` and the coverage scan, so tests run the same compiled code the build ships. `src/__tests__/reactCompilerEnabled.test.tsx` proves the Vitest suite runs compiled code. `@vitejs/plugin-react` (6.4.0) and `oxc-transform-react` (0.163.0) are pinned exactly so a baseline made on one machine reproduces on CI. The plugin's peer range limits the compiler version, so raise the two together.
 
 **Builds never fail on a skip.** With `panicThreshold: 'none'` the compiler leaves a component it cannot compile as it is and the build continues. A skipped component gets no memoization at all, so the coverage test below is the gate, not the build.
 
@@ -1927,8 +1932,9 @@ The dashboard frontend and the phone app (`apps/mobile`) run on React 19. The ox
 - **A ref read during render** (`ref.current` in the component body or in a value passed to JSX). Read refs only in effects and event handlers. A value the render needs belongs in state.
 - **A hook called conditionally or in a loop.** Call hooks unconditionally at the top of the component; split the component when a branch needs its own hooks.
 - **`try/finally`, or `throw` inside `try/catch`, in a component body or a closure the compiler analyzes.** Use `promise.finally()` instead (`post(path).finally(() => setBusy(false))`), or move the work into a module-level function that the component calls.
-- **An `eslint-disable` of a `react-hooks` rule** ("React rule suppression prevents optimization"). Fix the code the rule flagged instead.
+- **A wrong dependency list of a `useMemo` or `useCallback`** ("Found extra memoization dependencies", "Found missing memoization dependencies"). The list must name what the body reads, no more and no less. An entry must be a simple expression such as `x` or `x.y`, so put a value like `workspace !== undefined` in a variable first. An `eslint-disable` comment of a `react-hooks` rule does not skip a component with this compiler version.
 - **A `"use no memo"` (or `"use no forget"`) directive.** It opts the function out by hand; remove it and fix the underlying rule break.
+- **Not a skip, but a stale value: a render call that reads something outside its arguments.** The compiler caches a call by its arguments, so a function with `nowMs = Date.now()` or one that reads a module-level `Map` keeps its first answer. Pass the time from `useRenderClock()` (no timer, as fresh as the last render), or make the changing input an argument. Nothing checks this; look for it when you raise the compiler.
 - **Impure reads during render** (`Date.now()`, `new Date()`, `Math.random()`). Take time from a clock hook such as `useNowTick` and pass it in. A `useMemo` that lists a dependency it never reads does not work under the compiler: the compiler infers dependencies from what the body reads, so read the value you depend on.
 
 When a fix needs more than one of these, move the logic into a module-level function, use `promise.finally()`, or split the component.
@@ -2003,6 +2009,15 @@ first open as before. A failed idle import raises `vite:preloadError`, which
 owns that sync instead: an effect calling `syncDrawerFromUrl()` runs on
 mount, declared before the effect that calls `applyIssueRoute()`, so a direct
 deep link still opens the drawer once `IssueDrawer`'s chunk mounts.
+
+**The address of an issue (PAN-8027).** Only a page load, Back and Forward use `/issues/<ID>`; a click inside the
+dashboard opens the drawer without it (see "A click on an issue" in
+[ISSUE-VIEW.md](ISSUE-VIEW.md#a-click-on-an-issue-pan-8027)). On a phone, `main.tsx` replaces the address with
+`phoneIssueSheetPath(id)` before it renders anything (`phoneIssueAddress` in `App/routes.ts`: a coarse pointer and a
+short screen side under 600 px). Else `applyIssueRoute` opens the Simple page in Simple mode, or the full page with
+`openInDeck` and `withDeckHistoryMode('replace', …)` once the project list has settled. Without a project it opens
+the drawer over the last surface. An address that also has `?issue=` is a page with an open drawer, so
+`applyIssueRoute` sets only the page behind it.
 
 **The CSS-in-lazy-factory rule.** A library's own stylesheet imported at
 module scope (`import '@excalidraw/excalidraw/index.css'`) ships in the
@@ -4038,7 +4053,9 @@ requests with `respondToChannelPermission`. `lib/loop/loopPopupHold.ts` is an
 in-memory flag that keeps the AskUserQuestion, plan approval and channel
 permission popups closed while the Loop page is in view: `LoopPage` sets it
 while mounted with no issue drawer open (`drawer.issueId` null), so an issue
-opened over the page releases it and closing the drawer re-arms it. A reopen
+opened over the page releases it and closing the drawer re-arms it. The card in
+that drawer then holds the popups of what it answers itself (see "Board
+decisions"). A reopen
 request from a toast or notification while the hold is active first opens
 its subject (`usePendingInputDialogs`).
 
@@ -5108,7 +5125,7 @@ projects, while the document is visible. It does not need focus: a page on a sec
 | Surface | Claim |
 | --- | --- |
 | The deck (`CommandDeck/index.tsx`) and a tab in its own window (`StandalonePaneRoute.tsx`) | The deck's project |
-| A workspace page (`WorkspaceView.tsx`, `TicketWorkspacePage.tsx`) | Its project, else its issue's project |
+| The workspace view (`WorkspaceView.tsx`), only for a folder without an issue (PAN-8030) | Its project |
 | An issue (`IssueDrawer.tsx`, `SimpleIssuePage.tsx`, `MobileIssueSheet.tsx`) | The issue's project |
 | A conversation panel on screen (`conversationReadReports.ts`), in the deck, a pop-out or on the phone | The conversation's project |
 
@@ -6689,7 +6706,9 @@ the Board instead of opening the app-wide modal.
 | `components/needsYou/DecisionAnswer.tsx` | The per-kind answer body (`queueItemKind`, `PlanAnswer`, `PermissionAnswer`, the `DecisionAnswer` component) moved out of `components/loop/LoopQueueColumn.tsx` so both the Loop's Queue and the Board can render the same controls; `keyHints` (default `true`) drops the Loop's keyboard hints for a caller with no shortcuts. |
 | `components/KanbanBoard/factory-answers.tsx` | `BoardDecision`: a standalone 340 px card wrapping `DecisionAnswer` with `keyHints={false}`, the kind word, the issue id as a button to `onOpenIssue`, and the title without its `<ID> — ` prefix. Returns `null` for an 'open' item — nothing to answer there. |
 | `lib/needsYou/answerDrafts.ts` | `useAnswerDrafts`: an in-memory, never-persisted store of a question's chosen options and typed text, and a plan's feedback text, keyed by `toolUseId`. A refused send un-marks the subject, which remounts its answer form; without this store the remount would lose what the operator had typed. Cleared only once the send resolves. |
-| `lib/loop/loopPopupHold.ts` | `useLoopPopupHold`: `active` (the Loop page) and `board` (the Board strip) — both booleans, both UI state only. |
+| `components/needsYou/QuestionCard.tsx` | The one card that answers a Needs-you item in place (PAN-8026). The issue view, the top bar, both Home modes and the Simple page render it. Its body is `DecisionAnswer`, once for each agent or conversation that asks. |
+| `lib/needsYou/answerErrors.ts` | `useAnswerErrors`: why an answer did not arrive, keyed by `toolUseId`. A send takes the question out of the list at once, so its form is gone when the error comes; the form that comes back reads the reason here. |
+| `lib/loop/loopPopupHold.ts` | `useLoopPopupHold`: `active` (the Loop page), `board` (the Board strip) and `held` (how many mounted cards answer a subject). UI state only. |
 | `components/KanbanBoard/NeedsYouStrip.tsx` | Routes a card to `BoardDecision` when `queueItemKind(item) !== 'open'`; otherwise the existing `NeedsYouRow`/`NeedsYouItemRow` path. Owns the board hold (see below) and the Work project/search filter. |
 | `components/loop/LoopQueueColumn.tsx` | Re-exports `queueItemKind` and `LoopQueueItemKind` from `DecisionAnswer.tsx`, so `LoopPage.tsx` and existing tests need no import change. |
 
@@ -6704,6 +6723,17 @@ every AskUserQuestion drops. The Loop's own hold, `.active`, is not read in thes
 `isOpen` at the dialog render site instead (`App/AppLiveStoreHost.tsx`). A reopen request (a toast or
 notification click) still routes to the subject first when either hold is on — the issue drawer for an
 agent, the conversation for a conversation — which closes the hold so the dialog can open there instead.
+
+**The subject hold (PAN-8026).** A mounted `QuestionCard` calls `useHoldPopups(ids)` with the agents and
+conversations that it answers itself. Their question, plan and permission popups stay closed, and
+`usePendingInputAnnouncements` takes their toast away (the desktop notification stays). Every other subject
+still opens its popup. A reopen request for a held question scrolls its card into view and focuses the first
+choice; a plan opens its window, because a card cannot hold a whole plan.
+
+**An answer that did not arrive is an error.** `POST /api/agents/:id/answer-question` answers 200 with
+`deliveryOk: false` and `failure` when the answer did not reach the agent. `postPendingAnswer`
+(`lib/pendingInputAnswer.ts`), the one door for answers, turns that into an error, so every card and the
+popup keep the choice and the text and show the reason.
 
 **Review changes, and why it needs no client head pin.** A ready-to-merge card's `IssueActionMenu` pins a
 `review-changes` button next to the registry's existing `merge` and `viewPr` actions

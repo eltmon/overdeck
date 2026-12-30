@@ -492,6 +492,10 @@ if (!isPeerDashboard) {
       await getSharedIssueService().invalidateTracker('github');
     })
     .catch((err) => console.warn('[overdeck] Tracker auto-detection failed (non-fatal):', err));
+  // PAN-8064: workspaces from before it hold copies of the user's keys and tokens.
+  void whenDashboardListening()
+    .then(async () => (await import('../../lib/workspace-manager/settings-copies.js')).sweepSettingsCopiesAtBoot())
+    .catch((err) => console.warn('[overdeck] Cleanup of the settings copies failed (non-fatal):', err));
 }
 
 void (async () => {

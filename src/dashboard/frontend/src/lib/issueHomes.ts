@@ -69,12 +69,19 @@ async function readHomes<T>(path: string): Promise<T> {
 
 /** The homes of every shared prefix; undefined while they are not read, and when no prefix is shared. */
 export function useIssueHomes(projects: readonly PrefixedProject[] | undefined): IssueHomes | undefined {
-  return useQuery({
+  return useIssueHomesRead(projects).homes;
+}
+
+/** The same homes; `settled` says that they are read or failed, or that no prefix is shared. */
+export function useIssueHomesRead(projects: readonly PrefixedProject[] | undefined): { homes: IssueHomes | undefined; settled: boolean } {
+  const shared = Array.isArray(projects) && listsOnePrefixTwice(projects);
+  const { data, isPending } = useQuery({
     queryKey: ISSUE_HOMES_QUERY_KEY,
     queryFn: () => readHomes<IssueHomes>('/api/issue-homes'),
-    enabled: Array.isArray(projects) && listsOnePrefixTwice(projects),
+    enabled: shared,
     refetchInterval: HOMES_INTERVAL_MS,
-  }).data;
+  });
+  return { homes: data, settled: !shared || !isPending };
 }
 
 /** The status and suggestion of these tickets, for a dialog that chooses their homes. */

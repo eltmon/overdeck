@@ -332,15 +332,16 @@ describe('applyPaneWindowMessage dashboard actions (PAN-6404)', () => {
     unmount()
   })
 
-  it('select-feature opens the issue tab and navigates to the cockpit', () => {
+  it('select-feature opens the drawer over what the dashboard shows (PAN-8027)', () => {
     seedLoadedDeck()
     useCommandDeckSelection.setState({ selectedConversation: 'old' })
+    const before = deckPanes()
     const d = deps()
     applyPaneWindowMessage({ kind: 'select-feature', ...addr, issueId: 'PAN-9' }, vi.fn(), d.value)
-    expect(deckPanes().some((p) => p.paneType === 'issue' && p.issueId === 'PAN-9')).toBe(true)
-    expect(d.openInDeck).toHaveBeenCalledWith({ projectKey: 'proj', issueId: 'PAN-9' })
-    expect(useCommandDeckSelection.getState().selectedFeature).toBe('PAN-9')
-    expect(useCommandDeckSelection.getState().selectedConversation).toBeNull()
+    expect(useDashboardStore.getState().drawer.issueId).toBe('PAN-9')
+    expect(deckPanes()).toEqual(before)
+    expect(d.openInDeck).not.toHaveBeenCalled()
+    expect(useCommandDeckSelection.getState().selectedConversation).toBe('old')
   })
 
   it('open-path pushes the path', () => {
@@ -494,13 +495,6 @@ describe('applyPaneWindowMessage review fixes, round 2 (PAN-6404)', () => {
     splitDeck()
     applyPaneWindowMessage({ kind: 'created-conversation', ...addr, name: 'conv-s', routeKey: '5', label: 'Chat' }, vi.fn())
     const added = deckPanes().find((p) => p.conversationId === 'conv-s')!
-    expect(leaves()).toEqual(['p1', added.paneId])
-  })
-
-  it('select-feature puts the issue tab into a split deck in place of the focused leaf', () => {
-    splitDeck()
-    applyPaneWindowMessage({ kind: 'select-feature', ...addr, issueId: 'PAN-8' }, vi.fn())
-    const added = deckPanes().find((p) => p.paneType === 'issue' && p.issueId === 'PAN-8')!
     expect(leaves()).toEqual(['p1', added.paneId])
   })
 

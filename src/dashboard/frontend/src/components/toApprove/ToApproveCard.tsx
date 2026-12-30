@@ -5,7 +5,7 @@
  *
  * Every text here was written by another person or a model: it renders as React text only.
  */
-import { useId, useRef, type ReactNode } from 'react';
+import { useContext, useId, useRef, type ReactNode } from 'react';
 import { ExternalLink } from 'lucide-react';
 import { TO_APPROVE_REASON_MAX, TO_APPROVE_TEXT_MAX } from '@overdeck/contracts';
 
@@ -13,6 +13,9 @@ import { useNow } from '../../hooks/useNow';
 import { formatRelativeTime } from '../../lib/formatRelativeTime';
 import { SERVICE_LABELS, useToApproveDrafts, writerOf, type ToApproveDraft, type ToApproveEntry } from '../../lib/toApprove';
 import { cn } from '../../lib/utils';
+import { IssueDrawerAvailableContext } from '../drawer/issueDrawerAvailableContext';
+import { IssueOpener } from '../issue-link/IssueOpener';
+import { TrackerButton } from '../issue-link/TrackerButton';
 import { RowButton } from '../home/sheet/RowButton';
 import { ToApproveFiles } from './ToApproveFiles';
 
@@ -54,14 +57,29 @@ function Quote({ entry: { quoted, quotedWriter, quoteMissing } }: { entry: ToApp
 
 const characters = (text: string): string => `${text.length} ${text.length === 1 ? 'character' : 'characters'}`;
 
+/** The phone page has no drawer: there the issue still opens on its tracker (PAN-8027). */
+function TargetIssue({ issueId, title, url }: { issueId: string; title: string | null | undefined; url: string | null | undefined }) {
+  const drawer = useContext(IssueDrawerAvailableContext);
+  const text = title ? `${issueId} ${title}` : issueId;
+  if (drawer) {
+    return (
+      <>
+        <IssueOpener issueId={issueId} trackerUrl={url ?? undefined} className="break-words text-foreground">{text}</IssueOpener>
+        <TrackerButton issueId={issueId} url={url} className="mx-1 align-middle" />
+      </>
+    );
+  }
+  return url
+    ? <a href={url} target="_blank" rel="noopener noreferrer" className="text-foreground underline underline-offset-2">{text}<ExternalLink size={11} aria-hidden="true" className="ml-1 inline" /></a>
+    : <span className="text-foreground">{text}</span>;
+}
+
 function Target({ entry }: { entry: ToApproveEntry }) {
   const { target } = entry;
   const where = target.issueId !== null
     ? <>
         For the issue{' '}
-        {target.issueUrl
-          ? <a href={target.issueUrl} target="_blank" rel="noopener noreferrer" className="text-foreground underline underline-offset-2">{target.issueId}{target.issueTitle ? ` ${target.issueTitle}` : ''}<ExternalLink size={11} aria-hidden="true" className="ml-1 inline" /></a>
-          : <span className="text-foreground">{target.issueId}{target.issueTitle ? ` ${target.issueTitle}` : ''}</span>}
+        <TargetIssue issueId={target.issueId} title={target.issueTitle} url={target.issueUrl} />
         . The agent also reads the text of this issue.
       </>
     : target.conversation !== null
@@ -71,7 +89,7 @@ function Target({ entry }: { entry: ToApproveEntry }) {
         : null;
   return (
     <div className="space-y-0.5 text-xs text-muted-foreground">
-      {where && <p className="break-words">{where}</p>}
+      {where && <div className="break-words">{where}</div>}
       {target.model && (
         <p className="break-words">Read by <span className="font-mono-ui text-foreground">{target.model}</span>{target.plan ? ` (${target.plan})` : ''}.</p>
       )}

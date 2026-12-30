@@ -1,0 +1,85 @@
+{
+  "xBRIEFInfo": {
+    "version": "0.8",
+    "created": "2026-12-30T03:50:00Z",
+    "updated": "2026-12-30T03:49:18.984Z",
+    "author": "agent:work",
+    "description": "Plan for PAN-8067"
+  },
+  "plan": {
+    "id": "pan-8067",
+    "title": "Red main: four new advisories for node-forge 1.4.5 stop the clean install check",
+    "status": "running",
+    "uid": "3f7a1c52-9d4e-4b8a-a1f6-2c5e8b0d7a94",
+    "created": "2026-12-30T03:50:00Z",
+    "updated": "2026-12-30T03:49:18.984Z",
+    "narratives": {
+      "Problem": "Four high advisories for node-forge 1.4.5 (GHSA-6jp5-wpxx-g65c, GHSA-wh4r-fjr5-fj52, GHSA-7v6x-962f-pq9p, GHSA-54mv-5qqw-jjmg) make scripts/clean-install-check.mjs refuse the build, so main is red in two CI jobs.",
+      "Proposal": "Add four rows with bundled true and until 2027-01-03 to scripts/clean-install-exceptions.json, as the issue decides, after proving from src, services, acme-client 5.4.0 and the built dist that no call reaches forge.tls, verifyCertificateChain or the name constraint checks. Each row carries the proof for its own advisory. If any part is reachable, stop and ask the operator. Add PAN-8067's four to the node-forge line of docs/DEPENDENCIES.md, and name all six advisories in PAN-7857. Risk: npm now also has node-forge 1.6.0; PAN-7857 decides the version.",
+      "NonGoals": "No package is raised. The guard scripts do not change."
+    },
+    "edges": [],
+    "items": [
+      {
+        "id": "forge-rows",
+        "title": "List the four node-forge advisories until 2027-01-03",
+        "status": "pending",
+        "narrative": {
+          "Action": "Prove that nothing of ours reaches forge.tls, pki.verifyCertificateChain or the name constraint checks (source and built dist). Add four rows to scripts/clean-install-exceptions.json with package node-forge, bundled true, date 2026-12-30, until 2027-01-03 and a reason that holds the proof for that advisory. Update the node-forge line in docs/DEPENDENCIES.md. Make PAN-7857 name all six advisories."
+        },
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "infrastructure",
+          "issueLabel": "pan-8067",
+          "requiresInspection": false,
+          "files_scope": [
+            "scripts/clean-install-exceptions.json",
+            "docs/DEPENDENCIES.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run tests/unit/clean-install-check.test.ts",
+            "node scripts/clean-install-check.mjs --pack"
+          ],
+          "expected_outputs": [
+            "clean-install-check.test.ts reports no failed test",
+            "clean-install-check.mjs --pack exits 0"
+          ],
+          "readiness": "ready"
+        },
+        "subItems": [
+          {
+            "id": "forge-rows.ac1",
+            "title": "Given scripts/clean-install-exceptions.json, readExceptions returns a bundled node-forge row for each of the four advisories on 2027-01-03 and returns none of them on 2027-01-04",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "forge-rows.ac2",
+            "title": "Given the built checkout, node scripts/clean-install-check.mjs --pack exits 0",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "forge-rows.ac3",
+            "title": "Given the issue PAN-7857, gh issue view 7857 returns a body that contains all six node-forge GHSA ids",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      }
+    ],
+    "metadata": {
+      "canonicalFilename": "2026-12-30-PAN-8067-red-main-four-new-advisories-for-node-forge-1-4-5-stop-the-clean-install-check.xbrief.json",
+      "promotionIntent": "automatic"
+    },
+    "sequence": 1
+  },
+  "status": "active"
+}

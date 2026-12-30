@@ -1,6 +1,9 @@
+import { ChevronDown, ChevronRight } from 'lucide-react';
+
 import type { ResourceStack } from '../../types';
 import { PHASE_BY_DERIVED_STATE } from '../../lib/pipeline-state';
 import { pipelineChipFor, type BucketedFeature } from '../CommandDeck/pipeline-helpers';
+import { IssueOpener } from '../issue-link/IssueOpener';
 import { ActionButton, type ServiceAction, type StackAction } from './StackActions';
 
 interface StackCardProps {
@@ -51,34 +54,41 @@ export function StackCard({
   const chip = pipelineChipFor({ phase: stackPhase, feature, derived });
   const idleHint = shouldShowIdleHint(stack);
   const atLimit = stack.services.some((service) => (service.memPercentOfLimit ?? 0) >= 95);
+  const Arrow = expanded ? ChevronDown : ChevronRight;
   const dimmed = stack.state === 'merged' && stack.services.every((service) => service.status === 'stopped');
 
   return (
     <article className={`border border-border bg-background ${dimmed ? 'opacity-70' : ''}`} data-testid="stack-card">
-      <div className="grid w-full grid-cols-[1fr_auto] gap-4 px-4 py-3">
-        <button
-          type="button"
-          className="text-left hover:bg-muted/40"
-          onClick={() => onToggle?.(stack.id)}
-          aria-expanded={expanded}
-        >
-          <div>
+      <div className="grid w-full gap-4 px-4 py-3 sm:grid-cols-[1fr_auto]">
+        <div className="flex min-w-0 items-start gap-2">
+          <button
+            type="button"
+            className="mt-1 shrink-0 p-1 text-muted-foreground hover:bg-muted/40 hover:text-foreground"
+            onClick={() => onToggle?.(stack.id)}
+            aria-expanded={expanded}
+            aria-label={`Show the services of ${stack.issueId ?? stack.composeProject}`}
+          >
+            <Arrow aria-hidden className="h-4 w-4" />
+          </button>
+          <div className="min-w-0">
             <div className="flex flex-wrap items-center gap-2">
-              <h2 className="font-display text-lg font-semibold text-foreground">{stack.issueId ?? 'unassigned'}</h2>
+              <h2 className="font-display text-lg font-semibold text-foreground">{stack.issueId ? <IssueOpener issueId={stack.issueId} /> : 'unassigned'}</h2>
               <span className={`inline-flex items-center gap-1 border px-2 py-0.5 text-[11px] uppercase ${chip.ringClass} ${chip.bgClass} ${chip.textClass}`}>
                 <span className={`h-1.5 w-1.5 rounded-full ${chip.dotClass} ${chip.animate ? 'animate-pulse' : ''}`} />
                 {word}
               </span>
             </div>
-            <p className="mt-1 text-sm text-muted-foreground">{stack.issueTitle}</p>
+            <div className="mt-1 text-sm text-muted-foreground">
+              {stack.issueId && stack.issueTitle ? <IssueOpener issueId={stack.issueId}>{stack.issueTitle}</IssueOpener> : stack.issueTitle}
+            </div>
           </div>
-        </button>
-        <div className="flex flex-col items-end gap-2">
-          <div className="text-right font-mono-ui text-xs text-muted-foreground">
+        </div>
+        <div className="flex flex-col gap-2 sm:items-end">
+          <div className="font-mono-ui sm:text-right text-xs text-muted-foreground">
             <div>{stack.serviceCount} services</div>
             <div>{formatBytes(stack.aggregates.diskBytes)} disk</div>
           </div>
-          <div className="flex flex-wrap justify-end gap-2">
+          <div className="flex flex-wrap gap-2 sm:justify-end">
             <ActionButton label="Start" busy={busyKeys.has(stackBusyKey(stack, 'start'))} onClick={() => onStackAction?.(stack, 'start')} />
             <ActionButton label="Stop" busy={busyKeys.has(stackBusyKey(stack, 'stop'))} onClick={() => onStackAction?.(stack, 'stop')} tone="danger" />
             <ActionButton label="Pause" busy={busyKeys.has(stackBusyKey(stack, 'pause'))} onClick={() => onStackAction?.(stack, 'pause')} />

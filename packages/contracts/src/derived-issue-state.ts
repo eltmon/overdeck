@@ -299,6 +299,8 @@ export const DerivedIssueState = Schema.Struct({
    * when a plan exists, nothing has started, or it cannot be known.
    */
   plan: Schema.optional(Schema.Literals(["missing", "unrecorded", "planning"])),
+  /** PAN-8026: present only while `state` is `parked` and a plan is written, because `parked` comes before `planned`. */
+  planWritten: Schema.optional(Schema.Literal(true)),
   /** PAN-7978: absent when no start is open or failed. */
   start: Schema.optional(DerivedIssueStart),
 })

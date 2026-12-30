@@ -1,6 +1,8 @@
 /** PAN-6033 WI-10d — Finished this week. */
 import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { registerDrawerHost } from '../../lib/openIssue';
+import { useDashboardStore } from '../../lib/store';
 import { d } from './__tests__/sheetFixtures';
 import { SimpleFinishedSection } from './SimpleFinishedSection';
 
@@ -20,6 +22,15 @@ describe('SimpleFinishedSection', () => {
     render(<SimpleFinishedSection finished={[d('PAN-1')]} onOpenIssue={onOpenIssue} />);
     fireEvent.click(screen.getByRole('button', { name: 'Title PAN-1' }));
     expect(onOpenIssue).toHaveBeenCalledWith('PAN-1');
+  });
+
+  it('opens the drawer when its number is clicked (PAN-8027)', () => {
+    const unregister = registerDrawerHost();
+    render(<SimpleFinishedSection finished={[d('PAN-1')]} onOpenIssue={vi.fn()} />);
+    fireEvent.click(screen.getByRole('button', { name: 'PAN-1' }));
+    expect(useDashboardStore.getState().drawer.issueId).toBe('PAN-1');
+    useDashboardStore.setState({ drawer: { issueId: null, tab: 'overview' } });
+    unregister();
   });
 
   it('renders nothing with no finished issues', () => {

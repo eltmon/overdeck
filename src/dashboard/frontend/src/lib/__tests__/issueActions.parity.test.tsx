@@ -81,6 +81,7 @@ const AUDITED_REGISTRY_KEYS = [
   'resetIssue',
   'viewPr',
   'openEpicPage',
+  'getHelp',
   'cancel',
   'tasks',
   'inference',
@@ -568,6 +569,7 @@ describe('issue action CLI ↔ dashboard parity', () => {
       'restartAgent',
       'addToOrderBook',
       'cancel',
+      'getHelp',
     ]));
   });
 

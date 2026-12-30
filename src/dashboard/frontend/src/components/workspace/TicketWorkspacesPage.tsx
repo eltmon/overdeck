@@ -6,7 +6,8 @@
  * ticket whose PRs were gathered; an ordinary one-project issue is in Issues
  * (PAN-7144). The page lists them in two tabs, Active and Finished, with a filter over the key, title and project keys. From 720px of
  * page width it is a table (Ticket, Title, Projects, PRs merged, Needs, Updated); narrower
- * it is a list of cards. Selecting a row opens the workspace page. Rows and
+ * it is a list of cards. A click on a row opens the drawer of the ticket; the small
+ * button in it opens its folder, the tab Folder (PAN-8027, PAN-8030). Rows and
  * their rules are the left column's (`frame/ticketWorkspaces.ts`).
  *
  * Above the tickets stand all the epics that the operator keeps (PAN-7139),
@@ -21,6 +22,7 @@ import { Plus } from 'lucide-react';
 import { formatRelativeTime } from '../../lib/formatRelativeTime';
 import { usePageStatusPolling } from '../../lib/pageStatusPush';
 import { cn } from '../../lib/utils';
+import { navigateToIssue } from '../AgentPillPopoverRow';
 import { epicSignalView } from '../epics/epicText';
 import { navigateToEpic } from '../epics/openEpic';
 import { useEpicAsking } from '../epics/useEpicAsking';
@@ -29,7 +31,9 @@ import { epicCountsText, useTicketTitle } from '../frame/TicketWorkspacesList';
 import { fetchWorkspaceRegistry } from '../frame/useWorkspacesSectionRows';
 import { groupTicketWorkspaces, SIGNAL_DOT_CLASSES, ticketProjects, ticketWorkspaceSummary } from '../frame/ticketWorkspaces';
 import { useTicketWordOf } from '../frame/useTicketWordOf';
+import { WorkspacePageButton } from '../frame/WorkspacePageButton';
 import type { WorkspaceRegistryRow } from '../frame/workspaceRows';
+import { IssuePeek } from '../issue-detail/IssuePeek';
 
 type ListTab = 'active' | 'finished';
 
@@ -64,20 +68,28 @@ function Signal({ row, word }: { row: WorkspaceRegistryRow; word: string }) {
 function TableRow({ row, word, filter, onSelect }: { row: WorkspaceRegistryRow; word: string; filter: string; onSelect: (id: string) => void }) {
   const { title, summary, projects, updated } = useRowFacts(row);
   if (!ticketMatchesFilter(row, title, filter)) return null;
+  const { issueId } = row;
+  const open = () => (issueId ? navigateToIssue(issueId) : onSelect(row.id));
   return (
     <tr
       data-testid={`ticket-workspaces-row-${row.id}`}
       tabIndex={0}
-      onClick={() => onSelect(row.id)}
-      onKeyDown={(event) => { if (event.key === 'Enter') onSelect(row.id); }}
+      onClick={open}
+      // Not the Enter of the button in the row.
+      onKeyDown={(event) => { if (event.key === 'Enter' && event.target === event.currentTarget) open(); }}
       className="list-row cursor-pointer border-t border-border"
     >
-      <td className="px-3 py-2 font-mono-ui text-[12px] text-foreground">{row.issueId}</td>
-      <td className="max-w-[320px] truncate px-3 py-2 font-medium text-foreground">{title ?? ''}</td>
+      <td className="px-3 py-2 font-mono-ui text-[12px] text-foreground">
+        <IssuePeek issueId={issueId ?? ''} className="block">{issueId}</IssuePeek>
+      </td>
+      <td className="max-w-[320px] px-3 py-2 font-medium text-foreground">
+        <IssuePeek issueId={issueId ?? ''} className="block truncate">{title ?? ''}</IssuePeek>
+      </td>
       <td className="max-w-[260px] truncate px-3 py-2 font-mono-ui text-[11px] text-muted-foreground" title={projects.join(', ')}>{projects.join(', ')}</td>
       <td className="px-3 py-2 font-mono-ui text-[12px] text-muted-foreground">{summary.mergedCount} of {summary.repoCount}</td>
       <td className="px-3 py-2 text-[12px] text-foreground"><Signal row={row} word={word} /></td>
       <td className="px-3 py-2 font-mono-ui text-[11px] text-muted-foreground">{updated}</td>
+      <td className="py-1 pr-2 text-right"><WorkspacePageButton workspaceId={row.id} issueId={issueId} /></td>
     </tr>
   );
 }
@@ -85,13 +97,15 @@ function TableRow({ row, word, filter, onSelect }: { row: WorkspaceRegistryRow; 
 function CardRow({ row, word, filter, onSelect }: { row: WorkspaceRegistryRow; word: string; filter: string; onSelect: (id: string) => void }) {
   const { title, summary } = useRowFacts(row);
   if (!ticketMatchesFilter(row, title, filter)) return null;
+  const { issueId } = row;
   return (
-    <li>
+    <li className="border-t border-border first:border-t-0">
+      <IssuePeek issueId={issueId ?? ''} className="list-row flex items-center pr-2">
       <button
         type="button"
         data-testid={`ticket-workspaces-card-${row.id}`}
-        onClick={() => onSelect(row.id)}
-        className="list-row flex w-full flex-col gap-[4px] border-t border-border px-3 py-2.5 text-left first:border-t-0"
+        onClick={() => (issueId ? navigateToIssue(issueId) : onSelect(row.id))}
+        className="flex min-w-0 flex-1 flex-col gap-[4px] px-3 py-2.5 text-left"
       >
         <span className="flex w-full items-baseline">
           <span className="font-mono-ui text-[12px] text-foreground">{row.issueId}</span>
@@ -100,6 +114,8 @@ function CardRow({ row, word, filter, onSelect }: { row: WorkspaceRegistryRow; w
         <span className="text-[12px] text-foreground"><Signal row={row} word={word} /></span>
         {title ? <span className="text-[13px] font-medium text-foreground">{title}</span> : null}
       </button>
+      <WorkspacePageButton workspaceId={row.id} issueId={issueId} />
+      </IssuePeek>
     </li>
   );
 }
@@ -234,6 +250,7 @@ export function TicketWorkspacesPage({ onSelectWorkspace, onNewWorkspace }: Tick
                     <th scope="col" className="w-[100px] px-3 py-2 font-normal">PRs merged</th>
                     <th scope="col" className="w-[170px] px-3 py-2 font-normal">State</th>
                     <th scope="col" className="w-[90px] px-3 py-2 font-normal">Updated</th>
+                    <th scope="col" className="w-[40px]"><span className="sr-only">Folder</span></th>
                   </tr>
                 </thead>
                 <tbody>

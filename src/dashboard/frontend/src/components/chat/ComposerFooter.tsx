@@ -521,7 +521,7 @@ function ComposerFooterInput({
       // Refocus editor
       editor.focus();
     }
-  }, [addCommandResult, agentId, conversation, consumeAttachmentsForConversation, deliverAs, harness, heldKickoff, holdSend, isDisabled, model, onSend, onSendAcknowledged, onSendFailed, scheduleMessage, sending, setSendingFor, showDeliverySelector, steerKind, showUsageLimitsBanner, compactBeforeSend, compactAndSend, compactTokensLabel]);
+  }, [addCommandResult, agentId, conversation, consumeAttachmentsForConversation, deliverAs, heldKickoff, holdSend, isDisabled, onSend, onSendAcknowledged, onSendFailed, scheduleMessage, sending, setSendingFor, showDeliverySelector, steerKind, showUsageLimitsBanner, compactBeforeSend, compactAndSend, compactTokensLabel]);
   // PAN-6034 FR-2: a /pan command typed on Home waits in the draft until the session is alive.
   usePendingComposerCommand(conversation.name, conversation.sessionAlive, () => void handleSubmit());
 

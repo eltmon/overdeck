@@ -34,13 +34,16 @@ export function isShipped(derived: DerivedIssueState | undefined): boolean {
   return derived?.state === 'merged' || (derived?.state === 'closed' && derived.pr?.merged === true);
 }
 
+/** What `stuckReason` says when it knows no reason. */
+export const NO_SPECIFIC_REASON = 'Needs attention';
+
 /** Human-readable reason the issue is not moving. */
 export function stuckReason(derived: DerivedIssueState | undefined): string {
   if (derived?.attention === 'api-error') return 'Provider API errors';
   if (derived?.state === 'changes-requested') return 'Review requested changes';
   if (derived?.pr?.checks === 'red') return 'Checks are red';
   if (derived?.pr && derived.pr.mergeable === false) return 'Branch conflicts with main';
-  return 'Needs attention';
+  return NO_SPECIFIC_REASON;
 }
 
 const OPERATOR_NEED_PRIORITY: Record<OperatorNeedsYou['kind'], number> = {

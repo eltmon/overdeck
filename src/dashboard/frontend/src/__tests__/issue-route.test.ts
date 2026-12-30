@@ -1,7 +1,8 @@
 import { beforeEach, describe, expect, it } from 'vitest';
-import { getIssueIdFromPath, issueRouteSurface } from '../App/routes';
+import { getIssueIdFromPath } from '../App/routes';
 import { useDashboardStore } from '../lib/store';
 
+// PAN-8027: the drawer over the last surface is what the address of an issue without a project opens.
 describe('direct issue route drawer lifecycle', () => {
   beforeEach(() => {
     window.history.replaceState(null, '', '/issues/PAN-1234');
@@ -52,22 +53,5 @@ describe('direct issue route drawer lifecycle', () => {
   it('opens on Conversation when no ?tab= is present and the store is not bootstrapped', () => {
     useDashboardStore.getState().openIssueFromRoute('PAN-1234', '/board', window.location.pathname);
     expect(useDashboardStore.getState().drawer.tab).toBe('conversation');
-  });
-});
-
-// PAN-6014: a Needs-you permission row links an agent's session; Simple mode must open the drawer for it.
-describe('issueRouteSurface', () => {
-  it('opens the simple issue page for a plain issue link in Simple mode', () => {
-    expect(issueRouteSurface('simple', '')).toBe('simple-page');
-    expect(issueRouteSurface('simple', '?tab=files')).toBe('simple-page');
-  });
-
-  it("opens the drawer for an agent's session link in Simple mode", () => {
-    expect(issueRouteSurface('simple', '?tab=terminal&agent=planning-pan-6010')).toBe('drawer');
-  });
-
-  it('always opens the drawer in Advanced mode', () => {
-    expect(issueRouteSurface('advanced', '')).toBe('drawer');
-    expect(issueRouteSurface('advanced', '?agent=a1')).toBe('drawer');
   });
 });

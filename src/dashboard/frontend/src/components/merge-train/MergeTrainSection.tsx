@@ -1,3 +1,4 @@
+import { navigateToIssue } from '../AgentPillPopoverRow';
 import { MergeTrain } from './train/MergeTrain';
 import { useMergeTrainConfig, useMergeTrainConfigMutation } from './config';
 
@@ -49,7 +50,7 @@ export function MergeTrainSection({ onOpenProject }: { onOpenProject?: (deckKey:
           {enabled ? 'On' : 'Off'}
         </button>
       </div>
-      <MergeTrain placement="all-projects" active onOpenProject={onOpenProject} />
+      <MergeTrain placement="all-projects" active onNavigateIssue={navigateToIssue} onOpenProject={onOpenProject} />
     </section>
   );
 }

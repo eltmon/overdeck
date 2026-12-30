@@ -1,12 +1,14 @@
 import { describe, expect, it } from 'vitest';
-import { ISSUE_DETAIL_TABS, entryClickValue, openingIssueTab, resolveIssueTab } from './issueTabs';
+import { ISSUE_DETAIL_TABS, entryClickValue, openingIssueTab, resolveIssueTab, shownIssueTab } from './issueTabs';
 
 describe('resolveIssueTab', () => {
   it.each([
     ['conversation', 'session', 'conversation', 'conversation'],
     ['session', 'session', 'conversation', 'conversation'],
+    ['short', 'session', 'short', 'short'],
     ['terminal', 'session', 'terminal', 'terminal'],
     ['tasks', 'tasks', null, 'tasks'],
+    ['folder', 'folder', null, 'folder'],
     ['plan', 'plan', 'map', 'plan'],
     ['prd', 'plan', 'prd', 'prd'],
     ['files', 'changes', 'files', 'files'],
@@ -15,6 +17,8 @@ describe('resolveIssueTab', () => {
     ['checks', 'changes', 'checks', 'checks'],
     ['artifacts', 'changes', 'artifacts', 'artifacts'],
     ['acceptance', 'changes', 'acceptance', 'acceptance'],
+    ['repositories', 'repositories', null, 'repositories'],
+    ['gather', 'repositories', null, 'gather'],
     ['activity', 'activity', 'feed', 'activity'],
     ['timeline', 'activity', 'feed', 'activity'],
     ['history', 'activity', 'history', 'history'],
@@ -42,6 +46,7 @@ describe('resolveIssueTab', () => {
 describe('entryClickValue', () => {
   it('keeps the current view inside the entry', () => {
     expect(entryClickValue('session', 'terminal')).toBe('terminal');
+    expect(entryClickValue('session', 'short')).toBe('short');
     expect(entryClickValue('changes', 'checks')).toBe('checks');
   });
 
@@ -52,11 +57,29 @@ describe('entryClickValue', () => {
   });
 });
 
+describe('shownIssueTab', () => {
+  it.each(['repositories', 'gather'])('%s shows Overview for one repository and Repositories otherwise', (tab) => {
+    expect(shownIssueTab(tab, 'one', 'none')).toBe('overview');
+    expect(shownIssueTab(tab, 'several', 'none')).toBe('repositories');
+    expect(shownIssueTab(tab, 'loading', 'none')).toBe('repositories');
+    expect(shownIssueTab(tab, 'unreadable', 'none')).toBe('repositories');
+  });
+
+  it('folder shows Overview without a folder, and Folder while the list is not known', () => {
+    expect(shownIssueTab('folder', 'one', 'none')).toBe('overview');
+    for (const state of ['here', 'loading', 'failed'] as const) expect(shownIssueTab('folder', 'one', state)).toBe('folder');
+  });
+
+  it.each(['several', 'one', 'loading', 'unreadable'] as const)('leaves every other value as it is (%s)', (state) => {
+    for (const tab of ['overview', 'files', 'terminal', 'bogus', '']) expect(shownIssueTab(tab, state, 'here')).toBe(tab);
+  });
+});
+
 describe('ISSUE_DETAIL_TABS', () => {
   it('lists Overview first and labels it Overview', () => {
     expect(ISSUE_DETAIL_TABS[0]).toEqual({ id: 'overview', label: 'Overview' });
     expect(ISSUE_DETAIL_TABS.map((tab) => tab.id)).toEqual([
-      'overview', 'session', 'tasks', 'plan', 'changes', 'activity', 'decisions', 'discussion', 'team', 'skills',
+      'overview', 'session', 'tasks', 'plan', 'changes', 'repositories', 'activity', 'decisions', 'discussion', 'team', 'skills', 'folder',
     ]);
     expect(ISSUE_DETAIL_TABS.some((tab) => (tab.label as string) === 'Details')).toBe(false);
   });

@@ -327,7 +327,7 @@ function paidFixture(): PaidResourcesSnapshot {
 
 function expandStack(issueId: string) {
   const card = screen.getByTestId('stack-card');
-  const toggle = within(card).getByRole('button', { name: new RegExp(issueId) });
+  const toggle = within(card).getByRole('button', { name: `Show the services of ${issueId}` });
   fireEvent.click(toggle);
 }
 

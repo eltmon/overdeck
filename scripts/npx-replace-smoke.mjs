@@ -33,10 +33,12 @@
  */
 
 import { execFile, spawn } from 'node:child_process';
-import { existsSync, mkdirSync, openSync, readdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, openSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { connect } from 'node:net';
 import { join, resolve } from 'node:path';
 import { promisify } from 'node:util';
+
+import { renameChunks } from './lib/npx-replace-chunks.mjs';
 
 const execFileAsync = promisify(execFile);
 const HOST_PORTS = [3010, 3011, 3012];
@@ -46,7 +48,6 @@ const HEALTH_TIMEOUT_MS = 180_000;
 const COMMAND_TIMEOUT_MS = 300_000;
 const NPM_TIMEOUT_MS = 600_000;
 const FILES_CHANGED_CODE = 'dashboard-files-changed';
-const CHUNK_NAME = /^(.+-)([A-Za-z0-9_-]{8})\.js$/;
 
 class SetupError extends Error {}
 class CheckFailed extends Error {
@@ -213,28 +214,8 @@ async function makeVersionB(tarballA, workDir) {
   pkg.version = `${versionA}-smoke.2`;
   writeFileSync(pkgPath, `${JSON.stringify(pkg, null, 2)}\n`);
 
-  const dashboardDir = join(pkgDir, 'dist', 'dashboard');
-  const renames = new Map();
-  for (const name of readdirSync(dashboardDir)) {
-    const match = CHUNK_NAME.exec(name);
-    if (match) renames.set(name, `${match[1]}${match[2]}b.js`);
-  }
-  if (renames.size === 0) throw new SetupError(`no hashed chunks found in ${dashboardDir}`);
-  for (const [from, to] of renames) renameSync(join(dashboardDir, from), join(dashboardDir, to));
-  const pattern = new RegExp([...renames.keys()].map((name) => name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('|'), 'g');
-  const walk = (current) => {
-    for (const entry of readdirSync(current, { withFileTypes: true })) {
-      const path = join(current, entry.name);
-      if (entry.isDirectory()) {
-        if (entry.name !== 'public') walk(path);
-      } else if (/\.(m?js)$/.test(entry.name)) {
-        const text = readFileSync(path, 'utf8');
-        const replaced = text.replace(pattern, (name) => renames.get(name));
-        if (replaced !== text) writeFileSync(path, replaced);
-      }
-    }
-  };
-  walk(join(pkgDir, 'dist'));
+  const chunks = renameChunks(join(pkgDir, 'dist'));
+  if (chunks === 0) throw new SetupError(`no hashed chunks found in ${join(pkgDir, 'dist', 'dashboard')}`);
 
   // A package tarball is a gzipped `package/` folder. tar packs it without
   // npm pack, which runs the package's prepare script (husky) even with
@@ -242,7 +223,7 @@ async function makeVersionB(tarballA, workDir) {
   const tarballB = join(workDir, `overdeck-core-${pkg.version}.tgz`);
   const packed = await run('tar', ['-czf', tarballB, '-C', dir, 'package'], {});
   if (packed.code !== 0) throw new SetupError(`packing version B failed: ${packed.stderr}`);
-  return { tarballB, versionA, versionB: pkg.version, chunks: renames.size };
+  return { tarballB, versionA, versionB: pkg.version, chunks };
 }
 
 function tail(path, lines = 40) {

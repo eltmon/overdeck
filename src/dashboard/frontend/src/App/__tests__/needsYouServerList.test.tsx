@@ -107,7 +107,7 @@ describe('the server\'s Needs you list on the page (PAN-7283)', () => {
     expect(within(section).getAllByRole('button', { name: 'Answer' }).length).toBeGreaterThanOrEqual(2);
   });
 
-  it('offers the buttons of an Activity row, and both questions, in the menu and on the board strip', async () => {
+  it('offers the buttons of an Activity row, and both questions, in the panel and on the board strip', async () => {
     show(<><NeedsYouIndicator /><NeedsYouStrip onOpenIssue={() => {}} /></>);
     await waitFor(() => expect(topBar()).toHaveTextContent('Needs you · 5'));
     const strip = screen.getAllByTestId('needs-you-strip-row');
@@ -118,12 +118,15 @@ describe('the server\'s Needs you list on the page (PAN-7283)', () => {
     expect(within(stripRow('issue:PAN-1')).getByRole('button', { name: 'Question 2' })).toBeInTheDocument();
 
     fireEvent.click(topBar());
-    const menu = screen.getByTestId('needs-you-menu');
-    expect(menu).toHaveTextContent('2 questions. First: a asks what?');
-    expect(within(menu).getByRole('menuitem', { name: 'Start agent' })).toBeInTheDocument();
-    fireEvent.click(within(menu).getByRole('menuitem', { name: 'Question 2' }));
+    const panel = screen.getByTestId('needs-you-panel');
+    expect(panel).toHaveTextContent('2 questions. First: a asks what?');
+    expect(within(panel).getByRole('button', { name: 'Start agent' })).toBeInTheDocument();
+    // The card of the first entry is open, with both questions; closed, the row has a button for each.
+    expect(within(within(panel).getByTestId('question-card')).getByText('b asks what?')).toBeInTheDocument();
+    fireEvent.click(within(panel).getByRole('button', { name: 'Answer PAN-1' }));
+    fireEvent.click(within(panel).getByRole('button', { name: 'Question 2' }));
     expect(window.location.pathname).toBe('/conv/b');
-    expect(screen.queryByTestId('needs-you-menu')).toBeNull();
+    expect(screen.queryByTestId('needs-you-panel')).toBeNull();
   });
 
   it('offers Retry start for a start that failed, on every surface with rows', async () => {
@@ -140,7 +143,7 @@ describe('the server\'s Needs you list on the page (PAN-7283)', () => {
     expect(within(screen.getByTestId('simple-needs-you-card')).getByRole('button', { name: 'Retry start' })).toBeInTheDocument();
     expect(within(screen.getByTestId('feed-section-needs-you')).getByRole('button', { name: 'Retry start' })).toBeInTheDocument();
     fireEvent.click(topBar());
-    expect(within(screen.getByTestId('needs-you-menu')).getByRole('menuitem', { name: 'Retry start' })).toBeInTheDocument();
+    expect(within(screen.getByTestId('needs-you-panel')).getByRole('button', { name: 'Retry start' })).toBeInTheDocument();
   });
 
   it('takes an answered question away at once, and shows the second one', async () => {
@@ -251,7 +254,7 @@ describe('the server\'s Needs you list on the page (PAN-7283)', () => {
       // The first answer would come at 1.5 s, the next one not before 2.1 s.
       await wait(1_100);
       fireEvent.click(topBar());
-      expect(screen.getByTestId('needs-you-menu')).toHaveTextContent('PAN-9');
+      expect(screen.getByTestId('needs-you-panel')).toHaveTextContent('PAN-9');
       await wait(1_500);
       expect(requested.filter((url) => url.startsWith('/api/needs-you/feeds?')).length).toBeGreaterThanOrEqual(2);
       expect(topBar()).toHaveTextContent('Needs you · 5');
@@ -268,7 +271,7 @@ describe('the server\'s Needs you list on the page (PAN-7283)', () => {
       act(() => setTabHidden(false));
       await wait(200);
       fireEvent.click(topBar());
-      expect(screen.getByTestId('needs-you-menu')).toHaveTextContent('PAN-9');
+      expect(screen.getByTestId('needs-you-panel')).toHaveTextContent('PAN-9');
     });
 
     it('is not called answered on the phone while its own feed still has it', async () => {

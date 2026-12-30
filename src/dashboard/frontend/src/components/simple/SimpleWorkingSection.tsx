@@ -7,7 +7,7 @@
 import type { AgentSnapshot } from '@overdeck/contracts';
 import type { SimpleIssueDerivation } from '../../lib/simple/derive';
 import type { SimpleSecondarySections } from '../../lib/simple/needsYouCards';
-import { SIMPLE_STRINGS } from '../../lib/simple/strings';
+import { FIX_FINDINGS_MESSAGE, SIMPLE_STRINGS } from '../../lib/simple/strings';
 import { useSimpleActions } from '../../lib/simple/useSimpleActions';
 import { HomeSection } from '../home/sheet/HomeSection';
 import { HomeRow, RowMeta } from '../home/sheet/HomeRow';
@@ -15,7 +15,6 @@ import { RowButton } from '../home/sheet/RowButton';
 import { ProgressBar } from './parts';
 
 const S = SIMPLE_STRINGS.home;
-const FIX_MESSAGE = 'Please address the review findings and get this back to green.';
 
 export interface SimplePausedRow {
   agent: AgentSnapshot;
@@ -47,6 +46,7 @@ export function SimpleWorkingSection({
           tone="live"
           title={d.issue.title}
           onOpen={() => onOpenIssue(d.issue.identifier)}
+          peekIssueId={d.issue.identifier}
           actions={<RowButton variant="quiet" onClick={() => onOpenIssue(d.issue.identifier)}>Watch</RowButton>}
         >
           <RowMeta>
@@ -67,12 +67,13 @@ export function SimpleWorkingSection({
             tone="stuck"
             title={d.issue.title}
             onOpen={() => onOpenIssue(d.issue.identifier)}
+            peekIssueId={d.issue.identifier}
             actions={kind === 'stuck' ? (
               <RowButton disabled={busy || !agent} onClick={() => { if (agent) actions.recover.mutate({ agentId: agent.id }); }}>
                 Get it unstuck
               </RowButton>
             ) : (
-              <RowButton disabled={busy || !agent} onClick={() => { if (agent) actions.tell.mutate({ agentId: agent.id, message: FIX_MESSAGE }); }}>
+              <RowButton disabled={busy || !agent} onClick={() => { if (agent) actions.tell.mutate({ agentId: agent.id, message: FIX_FINDINGS_MESSAGE }); }}>
                 {S.fixThem}
               </RowButton>
             )}
@@ -95,6 +96,7 @@ export function SimpleWorkingSection({
             tone="waiting"
             title={d?.issue.title ?? issueId ?? agent.id}
             onOpen={issueId ? () => onOpenIssue(issueId) : undefined}
+            peekIssueId={issueId}
             actions={(
               <RowButton disabled={actions.unpause.isPending} onClick={() => actions.unpause.mutate({ agentId: agent.id })}>
                 {S.resume}

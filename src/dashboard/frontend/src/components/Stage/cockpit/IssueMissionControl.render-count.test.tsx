@@ -69,7 +69,6 @@ vi.mock('./TasksRail', async () => {
   const actual = await vi.importActual<typeof import('./TasksRail')>('./TasksRail')
   return { ...actual, TasksRail: () => <div /> }
 })
-vi.mock('./PickupGateCard', () => ({ PickupGateCard: () => <div /> }))
 vi.mock('./ChangedFilesView', () => ({ ChangedFilesView: () => <div /> }))
 vi.mock('../../issue-detail/IssueDetail', () => ({
   IssueDetail: ({ agents }: { agents?: Array<{ id: string; status: string }> }) => (

@@ -3,7 +3,7 @@
  */
 import { describe, expect, it } from 'vitest';
 import type { AgentSnapshot } from '@overdeck/contracts';
-import { bucketSimpleHome, deriveExpectation, deriveSimpleIssue, type PageStart, hasWorkAgent, isBareTurnEnd, isPlanReadyToStart, simplePipelineState } from '../simple/derive';
+import { bucketSimpleHome, deriveExpectation, deriveSimpleIssue, type PageStart, hasWorkAgent, isBareTurnEnd, isPlanned, isPlanReadyToStart, simplePipelineState } from '../simple/derive';
 import { issueStateWords } from '../issueStateWords';
 import { simpleStepIndex } from '../simple/phases';
 import { startProblem } from '../simple/startProblem';
@@ -424,6 +424,7 @@ describe('the state table of the simple page', () => {
     ['canceled', [makeIssue({ state: 'canceled' as never }), [], derived('closed')], 'Closed', 'See what changed', null],
     ['parked', [makeIssue({ hasPlan: true }), [], derived('parked')], 'Parked', 'Start anyway', null],
     ['parked without a plan', [makeIssue({ hasPlan: false }), [], derived('parked')], 'Parked', 'Plan and start…', null],
+    ['parked, with the plan on its branch only', [makeIssue({ hasPlan: false }), [], derived('parked', { planWritten: true })], 'Parked', 'Start anyway', null],
     ['parked by its label', [makeIssue({ hasPlan: true, labels: ['parked'] }), [], derived('planned')], 'Planned, not started', 'Start anyway', null],
     ['vetoed', [makeIssue({ hasPlan: true, labels: ['vetoed', 'parked'] }), [], derived('parked')], 'Parked', null, null],
     ['epic', [makeIssue({ labels: ['epic'] }), [], derived('backlog')], 'Not started', null, null],
@@ -490,6 +491,14 @@ describe('simplePipelineState', () => {
 
   it('no live work pane leaves the base state alone', () => {
     expect(simplePipelineState('generic', [pane('work', 'exited')])).toBe('generic');
+  });
+});
+
+describe('isPlanned', () => {
+  it('knows the plan of a parked issue that is on its branch only (PAN-8026)', () => {
+    const row = makeIssue({ hasPlan: false });
+    expect(isPlanned(row, derived('parked', { planWritten: true }))).toBe(true);
+    expect(isPlanned(row, derived('parked'))).toBe(false);
   });
 });
 

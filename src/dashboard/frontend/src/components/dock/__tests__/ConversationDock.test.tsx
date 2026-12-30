@@ -3,7 +3,7 @@
  * request's issue id, alongside the existing pending-input subjects.
  */
 import { describe, expect, it, vi } from 'vitest';
-import { renderHook } from '@testing-library/react';
+import { act, fireEvent, render, renderHook, screen } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import type { ReactNode } from 'react';
 
@@ -15,7 +15,10 @@ vi.mock('../../../lib/useDecisions', async (importOriginal) => ({
   usePendingAgentRequestDecisions: () => usePendingAgentRequestDecisionsMock(),
 }));
 
-import { useLiveDockItems } from '../ConversationDock';
+vi.mock('../../drawer/DrawerAgentSession', () => ({ DrawerAgentSession: () => null, pickDefaultDrawerAgent: () => null }));
+
+import { ConversationDock, useLiveDockItems } from '../ConversationDock';
+import { registerDrawerHost } from '../../../lib/openIssue';
 import { useConvoDock } from '../../../lib/convoDock';
 import { useDashboardStore } from '../../../lib/store';
 
@@ -65,5 +68,28 @@ describe('useLiveDockItems needsYouIds (PAN-5541)', () => {
     reset();
     const { result } = renderDockItems([{ id: 'q-1', issueId: null, title: 'Close PAN-9?', status: 'open' }]);
     expect(result.current.needsYouIds).toEqual(new Set(['pan-9']));
+  });
+});
+
+describe('the issue line of a panel (PAN-8027)', () => {
+  it('opens the drawer, for a docked issue and for a pending conversation', () => {
+    reset();
+    const unregister = registerDrawerHost();
+    useDashboardStore.setState({
+      issuesRaw: [{ id: 'PAN-1', identifier: 'PAN-1', title: 'Docked' }, { id: 'PAN-2', identifier: 'PAN-2', title: 'Asked' }],
+    } as Parameters<typeof useDashboardStore.setState>[0]);
+    useConvoDock.setState({ items: [{ issueId: 'PAN-1' }] } as Parameters<typeof useConvoDock.setState>[0]);
+    usePendingInputSubjectsMock.mockReturnValue([{ agentId: 'conv-2', issueId: 'PAN-2', pendingAskUserQuestion: {} }]);
+    const client = new QueryClient();
+    client.setQueryData(['agent-questions'], { questions: [], endedIds: [] });
+    render(<QueryClientProvider client={client}><ConversationDock /></QueryClientProvider>);
+
+    for (const [issueId, name] of [['PAN-1', 'PAN-1 · Docked'], ['PAN-2', 'PAN-2 · Asked']] as const) {
+      fireEvent.click(screen.getByRole('button', { name }));
+      expect(useDashboardStore.getState().drawer.issueId).toBe(issueId);
+    }
+    act(() => useDashboardStore.getState().closeIssue());
+    unregister();
+    reset();
   });
 });

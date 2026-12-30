@@ -1,10 +1,11 @@
 import { useEffect } from 'react';
 
-import { ExternalLink, X } from 'lucide-react';
+import { Maximize2, X } from 'lucide-react';
 import { selectIsBootstrapped, useDashboardStore } from '../../lib/store';
 import { useOpenClaim } from '../../lib/openProjects';
-import { trackerIssueUrl } from '../../lib/issueLinks';
 import DrawerActionBar from './DrawerActionBar';
+import { TrackerButton } from '../issue-link/TrackerButton';
+import { useOpenFullPage } from '../issue-link/useOpenFullPage';
 import { IssueDetail, type IssueDetailTabId } from '../issue-detail/IssueDetail';
 import { useDrawerData } from './useDrawerData';
 import { IssueView } from '../issue-view/IssueView';
@@ -29,6 +30,7 @@ export function IssueDrawer() {
   const closeIssue = useDashboardStore((state) => state.closeIssue);
   const setDrawerTab = useDashboardStore((state) => state.setDrawerTab);
   const { issue, issueStatus, agents, derived, tasks } = useDrawerData();
+  const openFullPage = useOpenFullPage(drawer.issueId);
 
   const bootstrapped = useDashboardStore(selectIsBootstrapped);
   const resolvePendingDrawerTab = useDashboardStore((state) => state.resolvePendingDrawerTab);
@@ -42,7 +44,10 @@ export function IssueDrawer() {
     const onKeyDown = (event: KeyboardEvent) => {
       // PAN-5244: a popover inside the drawer that handles Escape calls
       // preventDefault(); that Escape closes the popover, not the drawer.
-      if (event.key === 'Escape' && !event.defaultPrevented) closeIssue();
+      if (event.key !== 'Escape' || event.defaultPrevented) return;
+      // So does the drawer: a panel under it stays open on the same key.
+      event.preventDefault();
+      closeIssue();
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
@@ -95,13 +100,14 @@ export function IssueDrawer() {
       onClick={closeIssue}
     >
       {/* No transform utility at rest: a transformed ancestor, even identity scale-100,
-          becomes the containing block of every position:fixed descendant (PAN-6321). */}
+          becomes the containing block of every position:fixed descendant (PAN-6321).
+          The drawer scrolls as a whole when an open question leaves no room for the message box, as the page does (PAN-8026). */}
       <aside
         role="dialog"
         aria-modal="true"
         aria-label={issue ? `Issue ${issue.identifier}` : `Issue ${drawer.issueId}`}
         data-testid="issue-drawer"
-        className="flex h-screen w-[min(980px,calc(100vw-48px))] max-w-[calc(100vw-48px)] origin-right relative isolate flex-col overflow-hidden border-l border-border bg-background opacity-100 shadow-[-24px_0_64px_rgb(0_0_0_/_40%)] animate-[issue-drawer-slide-in_200ms_ease-in-out]"
+        className="flex h-screen w-[min(980px,calc(100vw-48px))] max-w-[calc(100vw-48px)] origin-right relative isolate flex-col overflow-y-auto overflow-x-hidden border-l border-border bg-background opacity-100 shadow-[-24px_0_64px_rgb(0_0_0_/_40%)] animate-[issue-drawer-slide-in_200ms_ease-in-out]"
         onClick={(event) => event.stopPropagation()}
       >
         {/* PAN-7978: the key drops pending and failed actions of the issue before. */}
@@ -119,34 +125,38 @@ export function IssueDrawer() {
             actions={<div data-section="DrawerActionBar"><DrawerActionBar /></div>}
             notice={issue ? <IssueStartProblem issueId={issue.identifier} /> : null}
             trailing={
-              <>
-                {(() => {
-                  // PAN-1610: one-click jump to the full issue on its tracker.
-                  const href = trackerIssueUrl(drawer.issueId ?? '', issue?.url ?? drawer.trackerUrl);
-                  return href ? (
-                    <a
-                      href={href}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      data-testid="header-tracker-link"
-                      title={`Open ${drawer.issueId} on its tracker`}
-                      aria-label={`Open ${drawer.issueId} on its tracker`}
-                      className="inline-flex h-[26px] w-[26px] shrink-0 items-center justify-center rounded-[var(--radius)] border border-border text-body-foreground transition-colors hover:bg-accent hover:text-foreground"
-                    >
-                      <ExternalLink aria-hidden className="h-[14px] w-[14px]" />
-                    </a>
-                  ) : null;
-                })()}
-                <button
-                  type="button"
-                  aria-label="Close issue drawer"
-                  className="inline-flex h-[26px] w-[26px] shrink-0 items-center justify-center rounded-[var(--radius)] text-muted-foreground transition-colors hover:bg-accent hover:text-foreground"
-                  onClick={closeIssue}
-                >
-                  <X aria-hidden className="h-[14px] w-[14px]" />
-                </button>
-              </>
+              <span className="flex shrink-0 items-center gap-[10px]">
+                <TrackerButton issueId={drawer.issueId} url={issue?.url ?? drawer.trackerUrl} data-testid="header-tracker-link" />
+                {openFullPage && (
+                  <button
+                    type="button"
+                    data-testid="drawer-full-page"
+                    title="Full page"
+                    aria-label="Full page"
+                    className="inline-flex h-[26px] w-[26px] shrink-0 items-center justify-center whitespace-nowrap rounded-[var(--radius)] border border-border text-[12px] font-medium text-body-foreground transition-colors hover:bg-accent hover:text-foreground @[640px]:w-auto @[640px]:px-[9px]"
+                    onClick={() => {
+                      const { tab, tabSource, agentId } = drawer;
+                      // Close first: the deck notes the address that it leaves, which must be the page's own.
+                      closeIssue();
+                      openFullPage({ ...(tabSource === 'pending' ? {} : { tab }), ...(agentId ? { agentId } : {}) });
+                    }}
+                  >
+                    <Maximize2 aria-hidden className="h-[14px] w-[14px] @[640px]:hidden" />
+                    <span aria-hidden className="hidden @[640px]:inline">Full page</span>
+                  </button>
+                )}
+              </span>
             }
+            close={(
+              <button
+                type="button"
+                aria-label="Close issue drawer"
+                className="inline-flex h-[26px] w-[26px] shrink-0 items-center justify-center rounded-[var(--radius)] text-muted-foreground transition-colors hover:bg-accent hover:text-foreground"
+                onClick={closeIssue}
+              >
+                <X aria-hidden className="h-[14px] w-[14px]" />
+              </button>
+            )}
           />
         </header>
         <IssueDetail

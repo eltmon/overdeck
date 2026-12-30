@@ -258,7 +258,7 @@ for (const dark of [true, false]) {
 
       const row = page.getByTestId('feed-row-PAN-6697');
       const history = nextResponse(page, isGet('/api/issues/PAN-6697/activity'));
-      await row.getByRole('button').first().click();
+      await row.getByRole('button', { name: 'Show details of PAN-6697' }).click();
       await history;
       await expect(row.getByTestId('stage-trail')).toContainText('Fixing checks');
       await expectNoHorizontalScroll(page, '[data-testid="activity-feed-tab"]');
@@ -286,7 +286,7 @@ for (const dark of [true, false]) {
       await shot(wide, `desktop-${theme}`);
       const row = wide.getByTestId('feed-row-PAN-6697');
       const history = nextResponse(wide, isGet('/api/issues/PAN-6697/activity'));
-      await row.getByRole('button').first().click();
+      await row.getByRole('button', { name: 'Show details of PAN-6697' }).click();
       await history;
       await expect(row.getByTestId('stage-trail')).toBeVisible();
       const group = wide.getByTestId('feed-group-row');

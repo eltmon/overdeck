@@ -7,7 +7,7 @@
  *   1. Open the workspace's frontendUrl in a new tab so the user can UAT.
  *   2. Merge it once UAT passes, through the one merge question (`lib/issueMerge.ts`).
  */
-import { useMemo, useState } from 'react';
+import { useMemo, useState, type ReactNode } from 'react';
 import { useQueries, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { GitMerge, ExternalLink, Loader2, CheckCircle, ShieldAlert, XCircle, GitPullRequest, ChevronDown, ChevronUp, ThumbsUp, TriangleAlert, Circle, RotateCw } from 'lucide-react';
 import { toast } from 'sonner';
@@ -17,6 +17,9 @@ import { useBusyText } from '../lib/useBusyText';
 import { useDashboardStore, selectAwaitingMerge, selectBlockedFromMerge, selectOpenMergeRequests, selectIssues } from '../lib/store';
 import { useConfirm } from './DialogProvider';
 import { AutoMergeToggle } from './AutoMergeToggle';
+import { navigateToIssue } from './AgentPillPopoverRow';
+import { IssueOpener } from './issue-link/IssueOpener';
+import { TrackerButton } from './issue-link/TrackerButton';
 import { MergePolicySection } from './merge-train/MergePolicySection';
 import { MergeTrainSection } from './merge-train/MergeTrainSection';
 import { UatStackStatus } from './CommandDeck/UatStackStatus';
@@ -91,7 +94,7 @@ export function AwaitingMergePage({ onOpenProject }: { onOpenProject?: (deckKey:
 
         <MergeTrainSection onOpenProject={onOpenProject} />
 
-        <MergePolicySection />
+        <MergePolicySection onNavigateIssue={navigateToIssue} />
 
         {sortedAwaiting.length === 0 ? (
           <EmptyState />
@@ -182,6 +185,20 @@ function EmptyState() {
   );
 }
 
+/** The ID and the title of a row open the drawer; the tracker has a button of its own (PAN-8027). */
+function RowIssue({ identifier, title, trackerUrl, children }: { identifier: string; title: string; trackerUrl?: string; children?: ReactNode }) {
+  return (
+    <>
+      <div className="flex items-center gap-2 mb-1">
+        <IssueOpener issueId={identifier} trackerUrl={trackerUrl} className="text-xs font-mono px-1.5 py-0.5 rounded bg-accent text-foreground" />
+        <TrackerButton issueId={identifier} url={trackerUrl} />
+        {children}
+      </div>
+      <IssueOpener issueId={identifier} trackerUrl={trackerUrl} title={title} className="block max-w-full truncate text-sm text-foreground">{title}</IssueOpener>
+    </>
+  );
+}
+
 interface RowProps {
   issueId: string;
   identifier: string;
@@ -254,33 +271,16 @@ export function AwaitingMergeRow({
 
   return (
     <li className="border border-border rounded-lg bg-card p-4" data-testid={`merge-row-${identifier}`}>
-      <div className="flex items-start gap-4">
-        <div className="flex-1 min-w-0">
-          <div className="flex items-center gap-2 mb-1">
-            {trackerUrl ? (
-              <a
-                href={trackerUrl}
-                target="_blank"
-                rel="noreferrer"
-                className="text-xs font-mono px-1.5 py-0.5 rounded bg-accent text-foreground hover:underline"
-              >
-                {identifier}
-              </a>
-            ) : (
-              <span className="text-xs font-mono px-1.5 py-0.5 rounded bg-accent text-foreground">
-                {identifier}
-              </span>
-            )}
+      <div className="flex flex-wrap items-start gap-4">
+        <div className="min-w-[10rem] flex-1">
+          <RowIssue identifier={identifier} title={title} trackerUrl={trackerUrl}>
             {isMerging && (
               <span className="text-[10px] uppercase tracking-wider px-1.5 py-0.5 rounded bg-primary/15 text-primary flex items-center gap-1">
                 <Loader2 className="w-3 h-3 animate-spin" />
                 Merge in progress
               </span>
             )}
-          </div>
-          <p className="text-sm text-foreground truncate" title={title}>
-            {title}
-          </p>
+          </RowIssue>
           {prUrl && (
             <a
               href={prUrl}
@@ -482,25 +482,7 @@ function BlockedMergeRow({
     <li className="border border-destructive/30 rounded-lg bg-card p-4 opacity-80">
       <div className="flex items-start gap-4">
         <div className="flex-1 min-w-0">
-          <div className="flex items-center gap-2 mb-1">
-            {trackerUrl ? (
-              <a
-                href={trackerUrl}
-                target="_blank"
-                rel="noreferrer"
-                className="text-xs font-mono px-1.5 py-0.5 rounded bg-accent text-foreground hover:underline"
-              >
-                {identifier}
-              </a>
-            ) : (
-              <span className="text-xs font-mono px-1.5 py-0.5 rounded bg-accent text-foreground">
-                {identifier}
-              </span>
-            )}
-          </div>
-          <p className="text-sm text-foreground truncate" title={title}>
-            {title}
-          </p>
+          <RowIssue identifier={identifier} title={title} trackerUrl={trackerUrl} />
           <div className="flex flex-wrap gap-2 mt-2">
             {blockers.map((blocker) => (
               <span
@@ -696,28 +678,11 @@ function OpenMergeRequestRow({
   return (
     <li className="border border-warning/[0.32] rounded-lg bg-card p-4 flex items-start gap-4">
       <div className="flex-1 min-w-0">
-        <div className="flex items-center gap-2 mb-1">
-          {trackerUrl ? (
-            <a
-              href={trackerUrl}
-              target="_blank"
-              rel="noreferrer"
-              className="text-xs font-mono px-1.5 py-0.5 rounded bg-accent text-foreground hover:underline"
-            >
-              {identifier}
-            </a>
-          ) : (
-            <span className="text-xs font-mono px-1.5 py-0.5 rounded bg-accent text-foreground">
-              {identifier}
-            </span>
-          )}
+        <RowIssue identifier={identifier} title={title} trackerUrl={trackerUrl}>
           {pr && (
             <span className="text-[11px] text-muted-foreground font-mono">#{pr.number}</span>
           )}
-        </div>
-        <p className="text-sm text-foreground truncate" title={title}>
-          {title}
-        </p>
+        </RowIssue>
         <div className="flex flex-wrap gap-1.5 mt-2">
           {prBadges(pr).map(prBadge)}
         </div>

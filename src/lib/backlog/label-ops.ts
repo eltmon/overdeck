@@ -6,18 +6,24 @@ import { PARKED_LABEL, VETOED_LABEL, BLOCKS_MAIN_LABEL, READY_LABEL, RELEASED_LA
 export { PARKED_LABEL, VETOED_LABEL, BLOCKS_MAIN_LABEL, READY_LABEL, RELEASED_LABEL, OBJECTION_LABEL };
 
 /**
- * Add or remove a GitHub label on an issue. Non-GitHub issues are silently
- * skipped; the ignored failure keeps a missing-label / already-applied no-op non-fatal.
+ * Adds or removes a GitHub label on an issue. Returns null when the issue has it so now, else why nothing
+ * changed (PAN-8032). It never rejects.
  */
-async function editIssueLabel(issueId: string, op: 'add' | 'remove', label: string): Promise<void> {
+async function editIssueLabel(issueId: string, op: 'add' | 'remove', label: string): Promise<string | null> {
   const resolution = resolveGitHubIssue(issueId);
-  if (!resolution.isGitHub || await githubIssueWriteRefusal(issueId)) return;
+  if (!resolution.isGitHub) return 'Overdeck cannot change labels in its tracker.';
+  const refusal = await githubIssueWriteRefusal(issueId);
+  if (refusal) return refusal;
   const { owner, repo, number } = resolution;
   const flag = op === 'add' ? '--add-label' : '--remove-label';
   try {
     await runGh(['issue', 'edit', String(number), '--repo', `${owner}/${repo}`, flag, label], { caller: 'lifecycle', timeout: 0 });
-  } catch {
-    // Ignored: the shell form this replaced ended in `|| true`.
+    return null;
+  } catch (error) {
+    const message = error instanceof Error ? error.message : String(error);
+    // The repository has no such label, so the issue has none either.
+    if (op === 'remove' && message.includes(`'${label}' not found`)) return null;
+    return `the label "${label}" could not be ${op === 'add' ? 'added' : 'removed'}: ${message.split('\n')[0]}`;
   }
 }
 
@@ -42,20 +48,20 @@ export async function removeParkedLabelOrSay(issueId: string, labels: readonly s
   }
 }
 
-const addIssueLabel = (issueId: string, label: string): Promise<void> => editIssueLabel(issueId, 'add', label);
-const removeIssueLabel = (issueId: string, label: string): Promise<void> => editIssueLabel(issueId, 'remove', label);
+const addIssueLabel = (issueId: string, label: string): Promise<string | null> => editIssueLabel(issueId, 'add', label);
+const removeIssueLabel = (issueId: string, label: string): Promise<string | null> => editIssueLabel(issueId, 'remove', label);
 
 // PAN-2006 pipeline-state labels.
-export const applyIssueParkedLabel = (id: string): Promise<void> => addIssueLabel(id, PARKED_LABEL);
-export const applyIssueVetoedLabel = (id: string): Promise<void> => addIssueLabel(id, VETOED_LABEL);
-export const removeIssueVetoedLabel = (id: string): Promise<void> => removeIssueLabel(id, VETOED_LABEL);
-export const applyIssueBlocksMainLabel = (id: string): Promise<void> => addIssueLabel(id, BLOCKS_MAIN_LABEL);
-export const removeIssueBlocksMainLabel = (id: string): Promise<void> => removeIssueLabel(id, BLOCKS_MAIN_LABEL);
-export const applyIssueReadyLabel = (id: string): Promise<void> => addIssueLabel(id, READY_LABEL);
-export const removeIssueReadyLabel = (id: string): Promise<void> => removeIssueLabel(id, READY_LABEL);
+export const applyIssueParkedLabel = (id: string): Promise<string | null> => addIssueLabel(id, PARKED_LABEL);
+export const applyIssueVetoedLabel = (id: string): Promise<string | null> => addIssueLabel(id, VETOED_LABEL);
+export const removeIssueVetoedLabel = (id: string): Promise<string | null> => removeIssueLabel(id, VETOED_LABEL);
+export const applyIssueBlocksMainLabel = (id: string): Promise<string | null> => addIssueLabel(id, BLOCKS_MAIN_LABEL);
+export const removeIssueBlocksMainLabel = (id: string): Promise<string | null> => removeIssueLabel(id, BLOCKS_MAIN_LABEL);
+export const applyIssueReadyLabel = (id: string): Promise<string | null> => addIssueLabel(id, READY_LABEL);
+export const removeIssueReadyLabel = (id: string): Promise<string | null> => removeIssueLabel(id, READY_LABEL);
 
 // PAN-2059 pickup-gate labels.
-export const applyIssueReleasedLabel = (id: string): Promise<void> => addIssueLabel(id, RELEASED_LABEL);
-export const removeIssueReleasedLabel = (id: string): Promise<void> => removeIssueLabel(id, RELEASED_LABEL);
-export const applyIssueObjectionLabel = (id: string): Promise<void> => addIssueLabel(id, OBJECTION_LABEL);
-export const removeIssueObjectionLabel = (id: string): Promise<void> => removeIssueLabel(id, OBJECTION_LABEL);
+export const applyIssueReleasedLabel = (id: string): Promise<string | null> => addIssueLabel(id, RELEASED_LABEL);
+export const removeIssueReleasedLabel = (id: string): Promise<string | null> => removeIssueLabel(id, RELEASED_LABEL);
+export const applyIssueObjectionLabel = (id: string): Promise<string | null> => addIssueLabel(id, OBJECTION_LABEL);
+export const removeIssueObjectionLabel = (id: string): Promise<string | null> => removeIssueLabel(id, OBJECTION_LABEL);

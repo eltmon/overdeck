@@ -294,7 +294,7 @@ describe('ProjectHome', () => {
     const onOpenNeedsYou = vi.fn()
     render(<ProjectHome projectName="Overdeck" projectKey="overdeck" onOpenNeedsYou={onOpenNeedsYou} api={api({ deckKey: 'overdeck' })} />)
 
-    fireEvent.click(within(screen.getByTestId('needs-you-row')).getByRole('button'))
+    fireEvent.click(within(screen.getByTestId('needs-you-row')).getByRole('button', { name: 'Open' }))
 
     expect(onOpenNeedsYou).toHaveBeenCalledWith(item)
     expect(item.open).not.toHaveBeenCalled()

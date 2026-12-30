@@ -2,19 +2,21 @@
  * PAN-5246: the Stage frame of the issue view. It owns the Stage route's tab
  * state — choosing the opening tab with openingIssueTab when the URL names
  * none, and writing every tab click to the URL with history.replaceState
- * (PAN-6326) — and the Stage-only title-row extras (breadcrumb, Open
+ * (PAN-6326), and following an address that an opener or Back gives the open
+ * page (PAN-8030) — and the Stage-only title-row extras (breadcrumb, Open
  * tracker); the view itself is IssueTitleRow + IssueDetail, the same
  * components the drawer renders.
  */
-import { useState, type ReactNode } from 'react'
+import { useEffect, useState, type ReactNode } from 'react'
 import { ExternalLink } from 'lucide-react'
 import { useShallow } from 'zustand/react/shallow'
 import { selectAgents, selectIsBootstrapped, useDerivedIssueState, useDashboardStore, openingTabInputFrom } from '../../../lib/store'
 import { IssueDetail } from '../../issue-detail/IssueDetail'
 import { openingIssueTab, resolveIssueTab, type OpeningTab } from '../../issue-detail/issueTabs'
+import { ISSUE_ADDRESS_EVENT } from '../../issue-link/useOpenFullPage'
 import { IssueView } from '../../issue-view/IssueView'
 import { IssueTitleRow } from '../../issue-view/IssueTitleRow'
-import { IssueNextStep } from '../../issue-view/IssueNextStep'
+import { IssueActionMenu } from '../../IssueActionMenu/IssueActionMenu'
 import { IssueStartProblem } from '../../issue-view/IssueStartProblem'
 import { useIssueRecord } from '../../issue-view/useIssueRecord'
 import { MissionConversationTab } from './MissionConversationTab'
@@ -36,8 +38,12 @@ export interface IssueMissionControlProps {
   onOpenPane: (paneType: PaneType) => void
 }
 
-/** False when the path is another issue's cockpit route, so its `?tab=` is not ours (PAN-6326 D-10). */
+/**
+ * False when the path is another issue's cockpit route, so its `?tab=` is not ours (PAN-6326 D-10), and when the
+ * address names the issue of the open drawer, whose tab it is (PAN-8027).
+ */
 function urlBelongsTo(issueId: string): boolean {
+  if (new URLSearchParams(window.location.search).has('issue')) return false
   const cockpit = getCockpitRouteFromPath()
   return !cockpit || cockpit.issue.toLowerCase() === issueId.toLowerCase()
 }
@@ -48,11 +54,21 @@ function stageTabFromUrl(issueId: string): string | null {
   return resolveIssueTab(new URLSearchParams(window.location.search).get('tab'))?.value ?? null
 }
 
+/** The agent whose session the explicit tab shows; the drawer's "Full page" button names it (PAN-8027). */
+function stageAgentFromUrl(issueId: string): string | undefined {
+  if (typeof window === 'undefined' || !urlBelongsTo(issueId)) return undefined
+  return new URLSearchParams(window.location.search).get('agent') ?? undefined
+}
+
 /**
  * PAN-6326: the frame's tab state for one issue. `explicit` is a tab the URL or a click
  * named. `opening` is the rule's choice, made once, after the store is bootstrapped.
  */
-type StageTabState = { issueId: string; explicit: string | null; opening: OpeningTab | null }
+type StageTabState = { issueId: string; explicit: string | null; agentId: string | undefined; opening: OpeningTab | null }
+
+function tabStateFromUrl(issueId: string): StageTabState {
+  return { issueId, explicit: stageTabFromUrl(issueId), agentId: stageAgentFromUrl(issueId), opening: null }
+}
 
 export function IssueMissionControl({ issueId, title, projectName, launcher, agentDock, actionDock, timeline }: IssueMissionControlProps) {
   // PAN-4560: the filter returns existing entries, so useShallow keeps the
@@ -62,19 +78,33 @@ export function IssueMissionControl({ issueId, title, projectName, launcher, age
     (selectAgents(s) as Agent[]).filter((a) => a.issueId?.toLowerCase() === issueId.toLowerCase())))
   const derived = useDerivedIssueState(issueId)
   const record = useIssueRecord(issueId)
-  const [tabState, setTabState] = useState<StageTabState>(() => ({ issueId, explicit: stageTabFromUrl(issueId), opening: null }))
+  const [tabState, setTabState] = useState<StageTabState>(() => tabStateFromUrl(issueId))
   const bootstrapped = useDashboardStore(selectIsBootstrapped)
   if (tabState.issueId !== issueId) {
     // FR-10: another issue in the same frame chooses again.
-    setTabState({ issueId, explicit: stageTabFromUrl(issueId), opening: null })
+    setTabState(tabStateFromUrl(issueId))
   } else if (tabState.explicit === null && tabState.opening === null && bootstrapped) {
     // D-4, D-7: choose the opening tab once, on the first render after bootstrap.
     setTabState({ ...tabState, opening: openingIssueTab(openingTabInputFrom(derived, issueAgents)) })
   }
+  useEffect(() => {
+    const follow = () => {
+      // `urlBelongsTo` alone is also true on `/issues/<other>`, where a page in the background would change its tab.
+      if (getCockpitRouteFromPath()?.issue.toLowerCase() !== issueId.toLowerCase()) return
+      const next = tabStateFromUrl(issueId)
+      if (next.explicit !== null) setTabState((state) => ({ ...next, opening: state.opening }))
+    }
+    window.addEventListener(ISSUE_ADDRESS_EVENT, follow)
+    window.addEventListener('popstate', follow)
+    return () => {
+      window.removeEventListener(ISSUE_ADDRESS_EVENT, follow)
+      window.removeEventListener('popstate', follow)
+    }
+  }, [issueId])
   const current = tabState.issueId === issueId ? tabState : null
   const tab = current?.explicit ?? current?.opening?.value ?? 'conversation'
   const selectTab = (next: string) => {
-    setTabState({ issueId, explicit: next, opening: current?.opening ?? null })
+    setTabState({ issueId, explicit: next, agentId: current?.agentId, opening: current?.opening ?? null })
     if (typeof window === 'undefined' || !urlBelongsTo(issueId)) return
     const url = new URL(window.location.href)
     url.searchParams.set('tab', next)
@@ -100,7 +130,7 @@ export function IssueMissionControl({ issueId, title, projectName, launcher, age
               {projectName ? <>{projectName} / </> : null}Issues /
             </span>
           )}
-          actions={<IssueNextStep issueId={issueId} />}
+          actions={<IssueActionMenu issueId={issueId} mode="next-step" planAhead />}
           notice={<IssueStartProblem issueId={issueId} />}
           trailing={trackerHref ? (
             <a
@@ -124,7 +154,7 @@ export function IssueMissionControl({ issueId, title, projectName, launcher, age
         derived={derived}
         tab={tab}
         onSelectTab={selectTab}
-        focusAgentId={current?.explicit ? undefined : current?.opening?.agentId}
+        focusAgentId={current?.agentId ?? (current?.explicit ? undefined : current?.opening?.agentId)}
         detailsFooter={<MissionConversationTab launcher={launcher} agentDock={agentDock} actionDock={actionDock} timeline={timeline} />}
       />
     </IssueView>

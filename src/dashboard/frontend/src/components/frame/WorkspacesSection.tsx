@@ -29,6 +29,10 @@ import { issueByIdentifier } from '../../lib/selectors/issueIndex';
 import { PullRequestBadge } from '../primitives/PullRequestBadge';
 import { issuePullRequestBadgeLink } from '../primitives/issuePullRequest';
 import type { WorkspaceRegistryRow } from './workspaceRows';
+import { cn } from '../../lib/utils';
+import { navigateToIssue } from '../AgentPillPopoverRow';
+import { IssuePeek } from '../issue-detail/IssuePeek';
+import { WorkspacePageButton } from './WorkspacePageButton';
 
 const WORKSPACE_KIND_ICONS: Record<WorkspaceRegistryRow['kind'], LucideIcon> = {
   main: Home,
@@ -66,13 +70,13 @@ function WorkspaceRow({ ws, projectName, onSelect }: { ws: WorkspaceRegistryRow;
   // Every project's primary checkout is named "main"; name the project instead.
   const label = ws.kind === 'main' && ws.name === 'main' ? ws.projectName ?? projectName : ws.name;
 
-  return (
+  const row = (
     <button
       type="button"
-      onClick={() => onSelect(ws.id)}
+      onClick={() => (issueId ? navigateToIssue(issueId) : onSelect(ws.id))}
       title={ws.title ?? ws.name}
       data-testid={`sidebar-workspace-${ws.id}`}
-      className="list-row flex w-full items-center gap-2.5 rounded-md px-2 py-1.5 text-left text-sm font-medium text-body-foreground"
+      className={cn('flex w-full items-center gap-2.5 rounded-md px-2 py-1.5 text-left text-sm font-medium text-body-foreground', issueId ? 'min-w-0 flex-1' : 'list-row')}
     >
       <Icon className="h-3.5 w-3.5 shrink-0 text-muted-foreground" aria-hidden="true" />
       <span className="truncate">{label}</span>
@@ -90,6 +94,13 @@ function WorkspaceRow({ ws, projectName, onSelect }: { ws: WorkspaceRegistryRow;
       )}
     </button>
   );
+  if (!issueId) return row;
+  return (
+    <IssuePeek issueId={issueId} className="list-row flex items-center rounded-md pr-1">
+      {row}
+      <WorkspacePageButton workspaceId={ws.id} issueId={issueId} />
+    </IssuePeek>
+  );
 }
 
 export interface WorkspacesSectionProps {
@@ -98,19 +109,25 @@ export interface WorkspacesSectionProps {
   onNewWorkspace: (projectKey?: string) => void;
   /** PAN-6979: opens the All workspaces page. */
   onOpenAllWorkspaces?: () => void;
-  /** PAN-6979: the workspace page on screen; its ticket row reads as current. */
+  /** PAN-6979: the workspace on screen; its ticket row reads as current. */
   selectedWorkspaceId?: string | null;
+  /** PAN-8030: the issue whose full page is on screen; its ticket row reads as current. */
+  selectedIssueId?: string | null;
   /** PAN-7139: the epic whose page is on screen. */
   selectedEpicKey?: string | null;
 }
 
-export function WorkspacesSection({ selectedProject, selectedWorkspaceId = null, selectedEpicKey = null, onSelectWorkspace, onNewWorkspace, onOpenAllWorkspaces = () => {} }: WorkspacesSectionProps) {
+export function WorkspacesSection({ selectedProject, selectedWorkspaceId: workspaceOnScreen = null, selectedIssueId = null, selectedEpicKey = null, onSelectWorkspace, onNewWorkspace, onOpenAllWorkspaces = () => {} }: WorkspacesSectionProps) {
   const [archivedExpanded, setArchivedExpanded] = useState(false);
   const unfolded = useLeftLists((state) => state.workspacesOpen);
   const { projectKey, projectName, tickets, sections, active, archived, empty } = useWorkspacesSectionRows(selectedProject);
   if (empty) return null;
   const hasTickets = sections.active.length + sections.finished.length > 0;
   const ticketRows = [...tickets.active, ...tickets.finished];
+  const issueKey = selectedIssueId?.toLowerCase();
+  const selectedWorkspaceId = workspaceOnScreen
+    ?? (issueKey ? ticketRows.find((row) => row.issueId?.toLowerCase() === issueKey)?.id : undefined)
+    ?? null;
   const onScreen = (selectedWorkspaceId !== null && [...ticketRows, ...active, ...archived].some((row) => isTicketOnScreen(row, selectedWorkspaceId)))
     || (selectedEpicKey !== null && [...sections.active, ...sections.finished].some((row) => row.type === 'epic' && row.epic.key === selectedEpicKey));
   const always = selectedProject === null || selectedProject === ALL_PROJECTS_KEY || onScreen;

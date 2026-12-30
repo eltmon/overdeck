@@ -16,7 +16,7 @@ The top bar spans the full window width. It starts with the Overdeck brand, whic
 
 ## Left column
 
-The left column is the same on every page. On the Flywheel page, in Settings or anywhere else, it still lists the selected project's conversations and issues. Clicking a row opens it in the Command Deck. It has two parts: a menu at the far left, and the lists.
+The left column is the same on every page. On the Flywheel page, in Settings or anywhere else, it still lists the selected project's conversations and issues. Clicking a conversation opens it in the Command Deck. Clicking an issue opens the [issue drawer](/features/dashboard-views#issue-drawer-and-full-issue-view) over the page you are on. It has two parts: a menu at the far left, and the lists.
 
 ### The menu
 
@@ -44,7 +44,7 @@ The dashboard remembers the tab, the filters and the scroll position of each pro
 
 A dot on the button means that a choice is not the default, and its tooltip names it. Each row has one status mark, its title, and a meta line in words: Latest, Continued or Side branch where they apply, its state, the pull request, its cost, its changes (`+12 −3`), then the model at the right end; an item that does not fit is left out whole and stays in the details card. A conversation and its successors are drawn as one thread on one left edge, with its lanes on a thin bar one step in and its archived children behind one closed line (see [Organizing successors](/features/conversations#organizing-successors)). A thread with a successor starts open. A conversation with only lanes starts closed unless a lane needs you. A member you close stays closed, and still shows the selected conversation's row.
 
-**Issues.** The list starts with the open issues. Then come one closed line for the issues that are **merged, with nothing to do**, and one for **Workspaces**; click a line to open it. A merged issue that a person has to act on stays with the open ones.
+**Issues.** The list starts with the open issues. Then come one closed line for the issues that are **merged, with nothing to do**, and one for **Workspaces**; click a line to open it. A merged issue that a person has to act on stays with the open ones. Click an issue to open its drawer, and click its arrow to unfold it. **Full page** in the unfolded row opens the issue as a tab of the project.
 
 - **Open**, **Needs you** and **Working** choose which issues show. The selected issue always stays in the list.
 - `+` starts or creates an issue. The filter button beside it narrows the list to issues with an agent that is **Alive** or **Failed**, and has a **Planned** switch.
@@ -209,8 +209,10 @@ system decision. The Home page's "Needs you" card shows the same number. While
 the page still reads, the button shows the last number of this browser in grey,
 and the other places show "–"; only the All projects page counts what it already knows. If something cannot be read, the number has a
 plus, such as "3+", and the text beside it names what is missing. Open
-the button to see the items grouped by project, and use **Open Activity** for
-system events. Each row in the menu shows how long the item has waited. The Activity page's
+the button to see the items grouped by project. **Answer** beside a question, plan,
+permission or Flywheel request opens it right there, so you answer it without leaving the
+page; the first one is open already. An answer that does not arrive stays there with the
+reason. Use **Open Activity** for system events. Each row in the menu shows how long the item has waited. The Activity page's
 **Needs you** list shows every item this number counts, Flywheel requests included. It also holds
 agent starts that gave up and critical machine conditions, which this number does not count.
 
@@ -238,7 +240,7 @@ Use the top bar's History icon (**Activity Feed**) or press `]` outside a text f
 The **Activity** page (`/activity`) shows the same feed at full width:
 
 - **Needs you**: everything waiting on you, pinned at the top with its action.
-- **Issues**: one row per issue that moved in the last 24 hours, with its stage and one sentence. Click a row to read the issue's timeline.
+- **Issues**: one row per issue that moved in the last 24 hours, with its stage and one sentence. Click a row to open the issue, or its arrow to read the issue's timeline.
 - **System**: restarts, tool updates, machine conditions and access changes. These show under **All projects**.
 
 The feed follows the selected project. **Diagnostics**, the other half of the page, keeps every activity row for 7 days. See [Activity](/features/dashboard-views#activity).

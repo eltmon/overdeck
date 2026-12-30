@@ -111,12 +111,11 @@ describe('the simple issue page belongs to one issue', () => {
     } as AgentSnapshot);
     show([asking('tu-1', 'Which color?')]);
     fireEvent.click(screen.getByText('Red'));
-    fireEvent.click(screen.getByRole('button', { name: /Send answer/ }));
+    fireEvent.click(screen.getByRole('button', { name: 'Send' }));
     await waitFor(() => expect(posts).toHaveLength(1));
     await act(async () => { posts[0]!.answer(Response.json({})); });
-    expect(await screen.findByText('Answer sent')).toBeInTheDocument();
+    expect(screen.queryByText('Which color?')).toBeNull();
     act(() => useDashboardStore.setState({ agentsById: { 'agent-pan-1': asking('tu-2', 'Which size?') } } as never));
-    expect(screen.queryByText('Answer sent')).toBeNull();
     expect(screen.getByText('Which size?')).toBeInTheDocument();
   });
 });

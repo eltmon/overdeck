@@ -2,6 +2,7 @@ import { fireEvent, render, screen, waitFor, within } from '@testing-library/rea
 import userEvent from '@testing-library/user-event';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
+import { Modal } from '../Modal';
 import {
   HARNESS_OPTIONS,
   HarnessSelect,
@@ -133,6 +134,27 @@ describe('shared HarnessSelect blocked harness (PAN-2528)', () => {
     await user.click(screen.getByRole('button', { name: /^Codex/i }));
 
     expect(onChange).toHaveBeenCalledWith('codex');
+  });
+});
+
+describe('Escape in an open list (PAN-8026)', () => {
+  it.each([
+    ['ModelSelect', <ModelSelect value="gpt-5.5" onChange={vi.fn()} groups={groups} label="Model" />, /GPT-5\.5/, /Claude Sonnet 4\.6/],
+    ['HarnessSelect', <HarnessSelect value="claude-code" onChange={vi.fn()} modelId="claude-sonnet-4-6" />, /^Claude Code/, /Codex/],
+  ])('%s: the first Escape closes the list, the second one closes the window', async (_name, picker, trigger, option) => {
+    const user = userEvent.setup();
+    const onClose = vi.fn();
+    render(<Modal title="Start work" onClose={onClose}>{picker}</Modal>);
+
+    await user.click(screen.getByRole('button', { name: trigger }));
+    screen.getByRole('button', { name: option }).focus();
+    await user.keyboard('{Escape}');
+    expect(screen.queryByRole('button', { name: option })).not.toBeInTheDocument();
+    expect(onClose).not.toHaveBeenCalled();
+    expect(screen.getByRole('button', { name: trigger })).toHaveFocus();
+
+    await user.keyboard('{Escape}');
+    expect(onClose).toHaveBeenCalledTimes(1);
   });
 });
 

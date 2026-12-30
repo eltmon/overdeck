@@ -6,7 +6,9 @@
  * count, "L of N merged" and one status signal (a dot beside its text). The
  * section lists the first {@link SECTION_ACTIVE_LIMIT} active rows and the
  * most recent finished one under a "Finished" caption; the "All workspaces ·
- * N active" link at the foot opens the All workspaces page. Rows come from
+ * N active" link at the foot opens the All workspaces page. A click on a ticket
+ * opens its drawer; the small button beside it opens its folder, the tab Folder
+ * (PAN-8027, PAN-8030). Rows come from
  * `GET /api/workspace-registry` (see `ticketWorkspaces.ts` for the rules).
  *
  * A kept epic (PAN-7139) is one row with its active tickets under it. It is open
@@ -20,9 +22,11 @@ import { ChevronDown, ChevronRight } from 'lucide-react';
 import { issueByIdentifier } from '../../lib/selectors/issueIndex';
 import { useDashboardStore } from '../../lib/store';
 import { cn } from '../../lib/utils';
+import { navigateToIssue } from '../AgentPillPopoverRow';
 import { epicSignalView } from '../epics/epicText';
 import { navigateToEpic } from '../epics/openEpic';
 import { useEpicAsking } from '../epics/useEpicAsking';
+import { IssuePeek } from '../issue-detail/IssuePeek';
 import css from './epicRows.module.css';
 import {
   SECTION_ACTIVE_LIMIT,
@@ -38,6 +42,7 @@ import {
 } from './ticketWorkspaces';
 import { useTicketWordOf, type TicketWordOf } from './useTicketWordOf';
 import type { WorkspaceRegistryRow } from './workspaceRows';
+import { WorkspacePageButton } from './WorkspacePageButton';
 
 /** The ticket title: the registry row's title, else the tracker issue's title, else none. */
 export function useTicketTitle(row: Pick<WorkspaceRegistryRow, 'title' | 'issueId'>): string | null {
@@ -64,22 +69,26 @@ function RowLines({ issueKey, title, text, tone, word, signalTestId }: { issueKe
   );
 }
 
-const ROW = 'list-row flex w-full flex-col gap-[2px] rounded-md px-2 py-1.5 text-left';
+const ROW_BOX = 'flex w-full flex-col gap-[2px] rounded-md px-2 py-1.5 text-left';
+const ROW = `list-row ${ROW_BOX}`;
 
 function TicketRow({ row, word, selected, nested = false, onSelect }: { row: WorkspaceRegistryRow; word: string; selected: boolean; nested?: boolean; onSelect: (id: string) => void }) {
   const title = useTicketTitle(row);
   const summary = ticketWorkspaceSummary(row);
   return (
-    <button
-      type="button"
-      onClick={() => onSelect(row.id)}
-      aria-current={selected ? 'page' : undefined}
-      title={title ? `${row.issueId} ${title}` : row.issueId ?? undefined}
-      data-testid={`sidebar-ticket-workspace-${row.id}`}
-      className={cn(ROW, nested && 'pl-[32px]', selected && 'bg-accent')}
-    >
-      <RowLines issueKey={row.issueId} title={title} text={ticketCountsText(summary)} tone={summary.signal.tone} word={word} signalTestId={`sidebar-ticket-signal-${row.id}`} />
-    </button>
+    <IssuePeek issueId={row.issueId ?? ''} className={cn('list-row flex items-center rounded-md pr-1', selected && 'bg-accent')}>
+      <button
+        type="button"
+        onClick={() => (row.issueId ? navigateToIssue(row.issueId) : onSelect(row.id))}
+        aria-current={selected ? 'page' : undefined}
+        title={title ? `${row.issueId} ${title}` : row.issueId ?? undefined}
+        data-testid={`sidebar-ticket-workspace-${row.id}`}
+        className={cn(ROW_BOX, 'min-w-0 flex-1 pr-1', nested && 'pl-[32px]')}
+      >
+        <RowLines issueKey={row.issueId} title={title} text={ticketCountsText(summary)} tone={summary.signal.tone} word={word} signalTestId={`sidebar-ticket-signal-${row.id}`} />
+      </button>
+      <WorkspacePageButton workspaceId={row.id} issueId={row.issueId} />
+    </IssuePeek>
   );
 }
 

@@ -1,11 +1,11 @@
 /**
- * PAN-6979 · the workspace page's "Link a conversation" inline panel
- * (approved design). It lists this machine's conversations that are not yet
+ * PAN-6979 · the "Link a conversation" inline panel of an issue's Conversation
+ * tab (approved design). It lists this machine's conversations that are not yet
  * linked to the ticket, filtered by a search box, and links one through
  * PAN-6985's `PATCH /api/conversations/:name/issue` (`linkConversationToIssue`).
  * Linked-machine, vault, lane and pipeline-agent rows are never offered
  * (`canLinkConversationToIssue`). The conversation then shows in the
- * Conversations panel, matched by its issue link.
+ * list of that tab, by its issue link.
  *
  * With `epic` (PAN-7139) it attaches loose work to an epic: it offers only
  * conversations without a ticket, because a conversation has one link and would

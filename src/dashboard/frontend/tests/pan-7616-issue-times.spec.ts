@@ -152,6 +152,8 @@ test('the row, the hover card and the page say the same of every state', async (
     await expect(page).toHaveURL(new RegExp(id));
     await expect(page.getByTestId('status-narrative').first()).toHaveText(headlineOf(words));
     await expect(page.getByTestId('drawer-state-badge').first()).toHaveText(time === NO_TIME ? words : `${words} ${time}`);
+    await page.keyboard.press('Escape'); // A click opens the drawer over the list (PAN-8027).
+    await expect(page.getByTestId('issue-drawer')).toHaveCount(0);
   }
 });
 

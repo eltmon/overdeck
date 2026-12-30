@@ -1,7 +1,8 @@
 /**
  * The Backlog page (PAN-6396): the shared issue table of Project Home at full
- * size, with the pipeline first, and a side panel that says why the selected
- * issue is not running, draws the map around it and corrects the sequencer.
+ * size, with the pipeline first, the forecast, and the full map around one
+ * issue (`?map=<ID>`). A click on an issue opens the drawer, where "Why it
+ * waits" explains it and corrects the sequencer (PAN-8032).
  * Approved mockup: docs/design/mockups/backlog-page, page A with Lines.
  */
 import { useEffect, useRef, useState } from 'react';
@@ -9,9 +10,10 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { ArrowLeft, MoreHorizontal } from 'lucide-react';
 
 import { BacklogForecast } from '../components/backlog/BacklogForecast';
+import { readBacklogMapParam, writeBacklogMapParam } from '../components/backlog/backlogMapAddress';
 import { BacklogProjectPicker, readBacklogProjectParam } from '../components/backlog/BacklogProjectPicker';
 import { BacklogPanel } from '../components/backlog/list/BacklogPanel';
-import { writePickupLabels } from '../components/backlog/list/BacklogPickupMenuItems';
+import { writePickupLabels } from '../components/backlog/pickupWrites';
 import { PICKUP_ORDER, nextIssueSort, type BacklogRow, type BacklogSectionKey } from '../components/backlog/list/backlogRows';
 import { IssueTableHead } from '../components/backlog/list/IssueTableHead';
 import { type BacklogGroupKey, type RowAction, type RowStatus } from '../components/backlog/list/rowStatus';
@@ -19,14 +21,12 @@ import { issuePrefixOf, useBacklogRows, useBacklogSequence } from '../components
 import tableStyles from '../components/backlog/list/issueTable.module.css';
 import { BacklogFacts, type FactTarget } from '../components/backlog/page/BacklogFacts';
 import { BacklogFocusMap, MapKey } from '../components/backlog/page/BacklogFocusMap';
-import { BacklogIssuePanel, type OpenIssue } from '../components/backlog/page/BacklogIssuePanel';
 import { CodeAreasDialog } from '../components/backlog/page/CodeAreasDialog';
 import { buildBacklogIndex } from '../components/backlog/page/backlogIndex';
 import { withRunningIssues } from '../components/backlog/page/runningIssues';
 import { useSequenceEdits } from '../components/backlog/page/useSequenceEdits';
 import { useSequencerPass } from '../components/backlog/page/useSequencerPass';
 import { useStoredIssueSort } from '../components/backlog/page/useStoredIssueSort';
-import { whyNotRunning } from '../components/backlog/page/whyNotRunning';
 import styles from '../components/backlog/page/backlogPage.module.css';
 import { mergeUnrankedNodes } from '../components/backlog/unrankedNodes';
 import { bucketFeaturePhase, groupPipelineEntries, laneIssueIds, pipelineRowStatus, type BucketedFeature } from '../components/CommandDeck/pipeline-helpers';
@@ -35,8 +35,8 @@ import { fetchRegisteredProjects } from '../components/CommandDeck/UnknownProjec
 import { useConfirm } from '../components/DialogProvider';
 import { useDeckProjects } from '../components/frame/deck/useDeckProjects';
 import { useWordsOf } from '../components/issue-times/useWordsOf';
-import { useHostWidth } from '../components/frame/sidePanelFit';
 import { MenuItemButton, MenuSeparator, MenuSurface } from '../components/shared/ContextMenu';
+import { openIssueFromClick } from '../lib/openIssue';
 import { openIssuePlanDialog } from '../lib/planDialogStore';
 import { openStartIssueDialog } from '../components/Stage/HomePane/startIssueDialogStore';
 import { isHomedElsewhere, useIssueHomes } from '../lib/issueHomes';
@@ -46,10 +46,6 @@ import { selectIsBootstrapped, useDashboardStore } from '../lib/store';
 import { useSharedTick } from '../lib/useSharedTick';
 import { TicketsBeingRead } from '../components/tickets-being-read/TicketsBeingRead';
 
-export interface BacklogSequencerPageProps {
-  onIssueAction?: OpenIssue;
-}
-
 type View = 'list' | 'forecast';
 type Condition = '' | 'needs-refinement' | 'stale' | 'unranked';
 const CONDITIONS: ReadonlyArray<{ value: Exclude<Condition, ''>; label: string }> = [
@@ -58,8 +54,6 @@ const CONDITIONS: ReadonlyArray<{ value: Exclude<Condition, ''>; label: string }
   { value: 'unranked', label: 'Not ranked yet' },
 ];
 
-/** Under this page width the issue panel covers the page (backlogPage.module.css). */
-const NARROW = 760;
 const NO_COSTS: Record<string, number> = {};
 const UNKNOWN_STATUS: RowStatus = { tone: 'wait', headline: 'Open', rest: '' };
 
@@ -72,32 +66,28 @@ function sectionNotes(slots: { inUse: number; free: number } | null): Partial<Re
   };
 }
 
-export function BacklogSequencerPage({ onIssueAction }: BacklogSequencerPageProps = {}) {
+export function BacklogSequencerPage() {
   const queryClient = useQueryClient();
   const confirm = useConfirm();
-  const { hostRef, hostWidth } = useHostWidth();
-  const narrow = hostWidth > 0 && hostWidth < NARROW;
 
   // PAN-1999 FR-17: one project at a time, kept in ?project=. No key is the dashboard project.
   const [projectParam, setProjectParam] = useState<string | null>(() => readBacklogProjectParam());
-  const [selected, setSelected] = useState<string | null>(null);
-  const [panelOpen, setPanelOpen] = useState(false);
-  const [trail, setTrail] = useState<string[]>([]);
-  const [fullMap, setFullMap] = useState(false);
+  const [mapIssue, setMapIssue] = useState<string | null>(() => readBacklogMapParam());
+  const [view, setView] = useState<View>('list');
+  const leaveMap = () => {
+    setMapIssue(null);
+    writeBacklogMapParam(null);
+  };
   useEffect(() => {
-    // The open issue belongs to the project the page leaves.
     const onPopState = () => {
-      const next = readBacklogProjectParam();
-      if (next === projectParam) return;
-      setProjectParam(next);
-      setSelected(null);
-      setPanelOpen(false);
-      setTrail([]);
-      setFullMap(false);
+      const issueId = readBacklogMapParam();
+      setProjectParam(readBacklogProjectParam());
+      setMapIssue(issueId);
+      if (issueId) setView('list');
     };
     window.addEventListener('popstate', onPopState);
     return () => window.removeEventListener('popstate', onPopState);
-  }, [projectParam]);
+  }, []);
   const sequence = useBacklogSequence(projectParam);
   const data = sequence.data;
   const project = projectParam ?? data?.project ?? null;
@@ -144,12 +134,12 @@ export function BacklogSequencerPage({ onIssueAction }: BacklogSequencerPageProp
     projectKey: projectParam, prefixes, isElsewhere, laneIssueIds: inLane, wordsOf, includeUnranked: true, booksOf: project,
   });
 
-  const [view, setView] = useState<View>('list');
   const [filter, setFilter] = useState('');
   const [condition, setCondition] = useState<Condition>('');
   const [chip, setChip] = useState<BacklogGroupKey | 'all'>('all');
   const [sort, setSort, showSort] = useStoredIssueSort(data ? project : undefined);
-  const [wholeEpic, setWholeEpic] = useState(true);
+  // The issue that is shown without the rest of its epic.
+  const [aloneIssue, setAloneIssue] = useState<string | null>(null);
   const [menuOpen, setMenuOpen] = useState(false);
   const [areasOpen, setAreasOpen] = useState(false);
   const menuButton = useRef<HTMLButtonElement>(null);
@@ -180,14 +170,9 @@ export function BacklogSequencerPage({ onIssueAction }: BacklogSequencerPageProp
   };
   const rows = condition ? backlog.rows.filter((row) => conditionOf(row.issueId) === condition) : backlog.rows;
 
-  const open = (issueId: string, from: 'list' | 'link') => {
-    setTrail(from === 'link' && selected && panelOpen && selected !== issueId ? [...trail, selected] : []);
-    setSelected(issueId);
-    setPanelOpen(true);
-  };
   const showList = (group: BacklogGroupKey | 'all', target: FactTarget) => {
     setView('list');
-    setFullMap(false);
+    leaveMap();
     setFilter('');
     setCondition('');
     showSort(PICKUP_ORDER);
@@ -198,8 +183,8 @@ export function BacklogSequencerPage({ onIssueAction }: BacklogSequencerPageProp
     if (action === 'start') openStartIssueDialog({ projectKey: project ?? undefined, query: row.issueId });
     else if (action === 'plan') openIssuePlanDialog(row.issueId);
     else if (action === 'unpark') void writePickupLabels(queryClient, row.issueId, { parked: false });
-    else if (onIssueAction) onIssueAction(row.issueId, 'modal');
-    else open(row.issueId, 'list');
+    // The objection stands in the Overview; a planned issue would open on its plan.
+    else openIssueFromClick(row.issueId, { tab: 'overview' });
   };
   const deleteRanking = async () => {
     const sure = await confirm({
@@ -212,20 +197,12 @@ export function BacklogSequencerPage({ onIssueAction }: BacklogSequencerPageProp
   };
 
   const count = (key: string) => lanes.find((lane) => lane.key === key)?.entries.length ?? 0;
-  const map = (focus: string, deep: boolean) => (
-    <BacklogFocusMap
-      index={index}
-      focus={focus}
-      selected={selected ?? focus}
-      deep={deep}
-      titleOf={titleOf}
-      statusOf={statusOf}
-      onSelect={(issueId) => open(issueId, 'link')}
-      onGuess={(issueId) => open(issueId, 'link')}
-    />
-  );
-  const epic = selected ? (index.isEpic(selected) ? selected : index.epicOf(selected)) : null;
-  const focus = selected && epic && (epic === selected || wholeEpic) ? epic : selected;
+  // Only a ranked issue has a place on the map; for any other the list shows.
+  const mapNode = mapIssue === null ? undefined : index.node(mapIssue);
+  const mapped = mapNode && !mapNode.unranked ? mapNode.issueId : null;
+  const epic = mapped && (index.isEpic(mapped) ? mapped : index.epicOf(mapped));
+  const wholeEpic = aloneIssue !== mapped;
+  const focus = epic && (epic === mapped || wholeEpic) ? epic : mapped;
 
   const list = (
     <div className={tableStyles.card} data-testid="backlog-table">
@@ -258,9 +235,8 @@ export function BacklogSequencerPage({ onIssueAction }: BacklogSequencerPageProp
           filter={filter}
           sort={sort}
           nodeById={backlog.nodeById}
-          onOpenIssue={(issueId) => open(issueId, 'list')}
+          onOpenIssue={openIssueFromClick}
           onStartIssue={() => openStartIssueDialog({ projectKey: project ?? undefined })}
-          selectedIssueId={panelOpen ? selected : null}
         />
       )}
       {!sequence.isError && (sequence.isPending || backlog.state === 'loading') ? (
@@ -288,8 +264,7 @@ export function BacklogSequencerPage({ onIssueAction }: BacklogSequencerPageProp
           chip={chip}
           onChip={setChip}
           sectionNotes={sectionNotes(slots)}
-          selectedIssueId={panelOpen ? selected : null}
-          onOpenIssue={(issueId) => open(issueId, 'list')}
+          onOpenIssue={openIssueFromClick}
           onRowAction={onRowAction}
         />
       )}
@@ -298,17 +273,17 @@ export function BacklogSequencerPage({ onIssueAction }: BacklogSequencerPageProp
 
   return (
     <div className="h-full">
-      <div ref={hostRef} className={styles.page} data-testid="backlog-page">
+      <div className={styles.page} data-testid="backlog-page">
         <header className={styles.head}>
           <h1>Backlog</h1>
           <div className={styles.segments} role="group" aria-label="View">
             {(['list', 'forecast'] as const).map((value) => (
-              <button key={value} type="button" aria-pressed={view === value} onClick={() => { setView(value); setFullMap(false); }}>{value === 'list' ? 'List' : 'Forecast'}</button>
+              <button key={value} type="button" aria-pressed={view === value} onClick={() => { setView(value); leaveMap(); }}>{value === 'list' ? 'List' : 'Forecast'}</button>
             ))}
           </div>
           <BacklogProjectPicker
             value={project}
-            onChange={(key) => { setProjectParam(key); setSelected(null); setPanelOpen(false); setTrail([]); setFullMap(false); setChip('all'); setCondition(''); }}
+            onChange={(key) => { setProjectParam(key); leaveMap(); setChip('all'); setCondition(''); }}
           />
           {data && <span className={styles.meta}>{nodes.length} open {nodes.length === 1 ? 'issue' : 'issues'}</span>}
           <div className={styles.headActions}>
@@ -373,60 +348,28 @@ export function BacklogSequencerPage({ onIssueAction }: BacklogSequencerPageProp
             {view === 'forecast' ? (
               <BacklogForecast
                 project={projectParam}
-                selectedIssueId={panelOpen ? selected : null}
-                onSelectIssue={(issueId) => open(issueId, 'list')}
+                onSelectIssue={openIssueFromClick}
                 statusOf={statusOf}
                 notReleased={backlog.rows.filter((row) => row.group === 'notReleased').length}
                 onShowNotReleased={() => showList('notReleased', 'notReleased')}
               />
-            ) : fullMap && focus && selected ? (
+            ) : mapped && focus ? (
               <section aria-label="Full map" data-testid="backlog-full-map">
                 <div className={styles.mapHead}>
-                  <button type="button" className={styles.button} onClick={() => setFullMap(false)}><ArrowLeft aria-hidden size={13} />Back to the list</button>
+                  <button type="button" className={styles.button} onClick={leaveMap}><ArrowLeft aria-hidden size={13} />Back to the list</button>
                   <h2>{focus === epic ? 'The whole epic' : `Around ${focus}`}</h2>
-                  {epic && epic !== selected && (
+                  {epic && epic !== mapped && (
                     <div className={styles.segments} role="group" aria-label="Map shows">
-                      <button type="button" aria-pressed={wholeEpic} onClick={() => setWholeEpic(true)}>Whole epic</button>
-                      <button type="button" aria-pressed={!wholeEpic} onClick={() => setWholeEpic(false)}>Only {selected}</button>
+                      <button type="button" aria-pressed={wholeEpic} onClick={() => setAloneIssue(null)}>Whole epic</button>
+                      <button type="button" aria-pressed={!wholeEpic} onClick={() => setAloneIssue(mapped)}>Only {mapped}</button>
                     </div>
                   )}
                 </div>
-                {map(focus, true)}
+                <BacklogFocusMap index={index} focus={focus} selected={mapped} titleOf={titleOf} statusOf={statusOf} onSelect={openIssueFromClick} />
                 <MapKey bands={focus !== epic} />
               </section>
             ) : list}
           </div>
-          {selected && panelOpen && (
-            <BacklogIssuePanel
-              issueId={selected}
-              title={titleOf(selected)}
-              status={statusOf(selected)}
-              row={inLane.has(selected.toUpperCase()) ? null : rowById.get(selected) ?? null}
-              index={index}
-              why={whyNotRunning({
-                issueId: selected,
-                index,
-                group: inLane.has(selected.toUpperCase()) ? null : rowById.get(selected)?.group ?? null,
-                words: wordsOf(selected),
-                bookName: backlog.activeBookName,
-                slots,
-                position: backlog.rows.filter((row) => row.group === 'next').findIndex((row) => row.issueId === selected) + 1 || null,
-                wordsFor: backlog.wordsFor,
-              })}
-              issues={nodes.filter((node) => !node.unranked).map((node) => ({ issueId: node.issueId, title: titleOf(node.issueId) }))}
-              zones={data?.zones ?? []}
-              projectKey={project}
-              books={backlog.books}
-              edits={edits}
-              map={fullMap && view === 'list' ? null : index.node(selected) && !index.node(selected)!.unranked ? map(selected, false) : null}
-              previous={trail.at(-1) ?? null}
-              onBack={() => { setSelected(trail.at(-1) ?? selected); setTrail(trail.slice(0, -1)); }}
-              onFullMap={() => { setView('list'); setFullMap(true); if (narrow) setPanelOpen(false); }}
-              onSelect={(issueId) => open(issueId, 'link')}
-              onClose={() => { setPanelOpen(false); setTrail([]); }}
-              onOpenIssue={onIssueAction}
-            />
-          )}
         </div>
         {areasOpen && <CodeAreasDialog zones={data?.zones ?? []} edits={edits} onClose={() => setAreasOpen(false)} />}
       </div>

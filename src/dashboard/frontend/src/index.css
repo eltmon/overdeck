@@ -732,8 +732,8 @@
      and dark blocks intentionally carry the same four values.
 
      card/floating/overlay have no pre-existing rendered value under either
-     theme (shadow-card has exactly one call site today — SimpleQuestionCard.
-     tsx — and was inert, since Tailwind had no such utility to resolve it
+     theme (shadow-card had exactly one call site at the time — the Simple
+     page's question card — and was inert, since Tailwind had no such utility to resolve it
      to before this change). Both themes get the same card/floating/overlay
      numbers, and — like sm/md/lg/xl — the dark variant uses the boosted
      alpha rather than the flat light alpha, so that one live call site

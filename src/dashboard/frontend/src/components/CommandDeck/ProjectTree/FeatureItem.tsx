@@ -2,7 +2,7 @@ import { useState, useCallback, useMemo, useEffect } from 'react';
 import { useLiveFlash } from '../../../lib/useLiveFlash';
 import {
   Loader2, AlertTriangle, CheckCircle2, Circle, Eye, Layers, GitMerge,
-  ChevronRight, ChevronDown, MessageSquare,
+  ChevronRight, ChevronDown, Maximize2, MessageSquare,
 } from 'lucide-react';
 import type { SessionNode as SessionNodeType } from '@overdeck/contracts';
 import type { ProjectFeature, ProjectFeatureResourceIdentifiers } from './ProjectNode';
@@ -35,7 +35,7 @@ import { PROJECT_TREE_CONTEXT_ACTIONS, type NonIssueActionContext } from '../../
 import { parseContainerServiceName } from '../../../lib/resource-utils';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { MergeButton } from '../../MergeButton'; import { OrderBookIssueChip } from '../../orders/OrderBookIssueChip';
-import { IssueView, IssueViewFullscreenButton, RailShipProgress } from '../../issue-view/IssueView';
+import { IssueView, RailShipProgress } from '../../issue-view/IssueView';
 import { StartAgentCta } from '../../issue-view/StartAgentCta';
 import { ExpandableSessionNode } from './ExpandableSessionNode';
 import { SessionNode } from './SessionNode';
@@ -54,7 +54,10 @@ export type TreeSessionFilter = 'all' | 'alive' | 'failed';
 interface FeatureItemProps {
   feature: ProjectFeature;
   isSelected: boolean;
+  /** A click on the row; only the arrow unfolds it (PAN-8027). */
   onSelect: () => void;
+  /** "Full page" in the unfolded row. */
+  onOpenFullPage?: () => void;
   selectedSessionId?: string | null;
   onSelectSession?: (issueId: string, sessionId: string) => void;
   title?: string;
@@ -554,9 +557,8 @@ function useUatTrainMembership(): Map<string, UatTrainBadgeInfo> {
   }, [data]);
 }
 
-export function FeatureItem({ feature, isSelected, onSelect, selectedSessionId, onSelectSession, title, cost, filter = 'all', onStopSession, onViewTerminal, onPauseSession, onResumeSession, onUnpauseSession, onRestartSession, onDeepWipe, onOpenStateDir, onViewJsonl, onCleanupOrphanedResources, onOpenPlanDialog, containerStats, agentsPending = false }: FeatureItemProps) {
+export function FeatureItem({ feature, isSelected, onSelect, onOpenFullPage, selectedSessionId, onSelectSession, title, cost, filter = 'all', onStopSession, onViewTerminal, onPauseSession, onResumeSession, onUnpauseSession, onRestartSession, onDeepWipe, onOpenStateDir, onViewJsonl, onCleanupOrphanedResources, onOpenPlanDialog, containerStats, agentsPending = false }: FeatureItemProps) {
   const queryClient = useQueryClient();
-  const openIssue = useDashboardStore((state) => state.openIssue);
   const addToDock = useConvoDock((s) => s.add);
   const trimmedTitle = title?.trim() ?? '';
   const displayTitle = trimmedTitle || '(untitled)';
@@ -700,14 +702,6 @@ export function FeatureItem({ feature, isSelected, onSelect, selectedSessionId, 
     writeExpanded(feature.issueId, next);
   }, [expanded, feature.issueId]);
 
-  const handleRowClick = useCallback(() => {
-    onSelect();
-    if (!expanded) {
-      setExpanded(true);
-      writeExpanded(feature.issueId, true);
-    }
-  }, [onSelect, expanded, feature.issueId]);
-
   const progressPct = feature.isRally && feature.childCount && feature.childCount > 0
     ? Math.round((feature.completedCount || 0) / feature.childCount * 100)
     : null;
@@ -727,24 +721,25 @@ export function FeatureItem({ feature, isSelected, onSelect, selectedSessionId, 
             depth as pipeline rows and board cards. */}
         <IssuePeek issueId={feature.issueId} onDock={addToDock}>
         <div data-section="Feature (issue) row" className={styles.featureItemRow}>
-          {hasExpandableChildren ? (
-            <button
-              className={styles.featureItemCaret}
-              onClick={handleToggleExpanded}
-              aria-label={expanded ? 'Collapse sessions' : 'Expand sessions'}
-              title={expanded ? 'Collapse sessions' : 'Expand sessions'}
-            >
-              {expanded ? <ChevronDown size={12} /> : <ChevronRight size={12} />}
+          {/* Also without sessions: the unfolded row has the badges and "Full page" (PAN-8027). */}
+          <button
+            className={styles.featureItemCaret}
+            onClick={handleToggleExpanded}
+            aria-label={`${expanded ? 'Collapse' : 'Expand'} ${hasExpandableChildren ? 'sessions' : 'details'}`}
+            title={`${expanded ? 'Collapse' : 'Expand'} ${hasExpandableChildren ? 'sessions' : 'details'}`}
+          >
+            {expanded ? <ChevronDown size={12} /> : <ChevronRight size={12} />}
+          </button>
+          {expanded && onOpenFullPage && (
+            <button type="button" className={styles.featureItemCaret} aria-label="Full page" title="Full page" onClick={onOpenFullPage}>
+              <Maximize2 size={11} aria-hidden />
             </button>
-          ) : (
-            <span className={styles.featureItemCaretPlaceholder} />
           )}
-          {expanded && <IssueViewFullscreenButton className={styles.featureItemCaret} onClick={() => openIssue(feature.issueId)} />}
           <OrderBookIssueChip issueId={feature.issueId} compact />
           <ContextMenuTrigger asChild>
             <button
               className={`${styles.featureItem} ${isSelected ? styles.featureItemSelected : ''}`}
-              onClick={handleRowClick}
+              onClick={onSelect}
             >
           <span className={styles.featureTitleLine}>
             <IssueRowDot feature={feature} />

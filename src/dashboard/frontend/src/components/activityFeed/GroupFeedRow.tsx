@@ -1,17 +1,19 @@
 import type { FeedGroupRow, FeedIssueRow } from '@overdeck/contracts';
-import { useDashboardStore } from '../../lib/store';
+import { openIssueFromClick } from '../../lib/openIssue';
+import { IssuePeek } from '../issue-detail/IssuePeek';
 import { FeedRow, StageBadge, TimelineLine, TimelineList } from './FeedRow';
 import { groupTitle } from './feedText';
 import { useIssueTitle } from './useIssueTitle';
 
 function GroupMember({ row, now }: { row: FeedIssueRow; now: Date }) {
-  const openIssue = useDashboardStore((state) => state.openIssue);
   const title = useIssueTitle(row.issueId, row.title);
   return (
-    <TimelineLine at={row.at} now={now} onClick={() => openIssue(row.issueId)}>
-      <span className="mr-2 font-mono-ui text-[11.5px] text-muted-foreground">{row.issueId}</span>
-      {title}
-    </TimelineLine>
+    <IssuePeek issueId={row.issueId}>
+      <TimelineLine at={row.at} now={now} onClick={() => openIssueFromClick(row.issueId)}>
+        <span className="mr-2 font-mono-ui text-[11.5px] text-muted-foreground">{row.issueId}</span>
+        {title}
+      </TimelineLine>
+    </IssuePeek>
   );
 }
 

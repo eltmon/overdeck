@@ -1,12 +1,14 @@
-import { render, screen } from '@testing-library/react';
+import { act, fireEvent, render, screen } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
 import type { FlywheelShippedEvent } from '@overdeck/contracts';
 
+import { registerDrawerHost } from '../../../lib/openIssue';
+import { useDashboardStore } from '../../../lib/store';
 import { FlywheelShippedToday } from '../FlywheelShippedToday';
 
 const at = (h: number, m = 0) => new Date(2026, 10, 14, h, m).toISOString();
 
-const merge: FlywheelShippedEvent = {
+const merge: Extract<FlywheelShippedEvent, { kind: 'merge' }> = {
   kind: 'merge',
   at: at(9, 30),
   merge: {
@@ -14,7 +16,7 @@ const merge: FlywheelShippedEvent = {
     prUrl: 'https://github.com/eltmon/overdeck/pull/5273', issueId: 'PAN-5246', title: 'Flywheel stats panel shows waste', deployed: true,
   },
 };
-const deploy: FlywheelShippedEvent = { kind: 'deploy', at: at(11, 20), trigger: 'pan reload', issueId: null, initiator: null };
+const deploy: Extract<FlywheelShippedEvent, { kind: 'deploy' }> = { kind: 'deploy', at: at(11, 20), trigger: 'pan reload', issueId: null, initiator: null };
 const release: FlywheelShippedEvent = { kind: 'release', at: at(12, 2), tag: 'v0.85.0', url: 'https://github.com/eltmon/overdeck/releases/tag/v0.85.0' };
 
 describe('FlywheelShippedToday (PAN-5283 FR-10)', () => {
@@ -26,12 +28,25 @@ describe('FlywheelShippedToday (PAN-5283 FR-10)', () => {
     expect(items[1]).toHaveTextContent('11:20deployed (pan reload)');
   });
 
-  it('merge rows link to their PR and name the issue', () => {
-    render(<FlywheelShippedToday events={[merge]} />);
+  it('opens the issue of a merge in the drawer, and links the pull request (PAN-8027)', () => {
+    const unregister = registerDrawerHost();
+    render(<FlywheelShippedToday events={[merge, { ...deploy, issueId: 'PAN-7' }]} />);
     const link = screen.getByTestId('flywheel-shipped-merge-link');
-    expect(link).toHaveTextContent('PAN-5246');
+    expect(link).toHaveTextContent(/^PR #5273$/);
     expect(link).toHaveAttribute('href', 'https://github.com/eltmon/overdeck/pull/5273');
-    expect(screen.getByTestId('flywheel-shipped-merge')).toHaveTextContent('merged PAN-5246 Flywheel stats panel shows waste');
+    expect(screen.getByTestId('flywheel-shipped-merge')).toHaveTextContent('merged PAN-5246 Flywheel stats panel shows waste PR #5273');
+    for (const name of ['PAN-5246', 'PAN-7']) {
+      fireEvent.click(screen.getByRole('button', { name }));
+      expect(useDashboardStore.getState().drawer.issueId).toBe(name);
+    }
+    act(() => useDashboardStore.getState().closeIssue());
+    unregister();
+  });
+
+  it('links the pull request of a merge without an issue', () => {
+    render(<FlywheelShippedToday events={[{ ...merge, merge: { ...merge.merge, issueId: null } }]} />);
+    expect(screen.queryByRole('button')).toBeNull();
+    expect(screen.getByTestId('flywheel-shipped-merge')).toHaveTextContent('merged PR #5273 Flywheel stats panel shows waste');
   });
 
   it('shows the empty message when nothing shipped', () => {

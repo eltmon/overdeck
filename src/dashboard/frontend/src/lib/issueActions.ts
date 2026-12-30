@@ -44,6 +44,7 @@ export type IssueActionKey =
   | 'open'
   | 'viewPr'
   | 'openEpicPage'
+  | 'getHelp'
   | 'addToOrderBook'
   | 'tasks'
   | 'createWorkspace';
@@ -53,12 +54,14 @@ export type IssueActionKind = 'safe' | 'dialog' | 'destructive';
 export type IssueActionGroup =
   | 'communicate'
   | 'lifecycle'
+  | 'planAhead'
   | 'inspect'
   | 'danger';
 
 export const GROUP_LABELS: Record<IssueActionGroup, string> = {
   communicate: 'Communicate',
   lifecycle: 'Actions',
+  planAhead: 'Plan ahead',
   inspect: 'Inspect',
   danger: 'Danger',
 };
@@ -66,6 +69,7 @@ export const GROUP_LABELS: Record<IssueActionGroup, string> = {
 export const GROUP_ORDER: IssueActionGroup[] = [
   'communicate',
   'lifecycle',
+  'planAhead',
   'inspect',
   'danger',
 ];
@@ -75,7 +79,7 @@ export const GROUP_ORDER: IssueActionGroup[] = [
  *
  * `menu` entries are the ones every grouped menu surface lists. `contextual`
  * entries stay in the registry because a card or button invokes them by key
- * (NeedsYouSlot, StackDrawer, WorkspaceCard, the agent-scope strip), but no menu
+ * (IssueTopBand, StackDrawer, WorkspaceCard, the agent-scope strip), but no menu
  * lists them.
  */
 export type IssueActionPlacement = 'menu' | 'contextual';
@@ -105,6 +109,8 @@ export interface IssueActionState {
   isDeftPipeline?: boolean;
   /** PAN-7139 — the issue is an epic, so it has an epic page. */
   isEpic?: boolean;
+  /** PAN-8026 — where a person can be asked about this issue (`getHelpUrl`); absent when its tracker has no such page. */
+  helpUrl?: string | null;
 }
 
 interface ActionEntryBase<Key extends string> {
@@ -665,7 +671,8 @@ const ISSUE_ACTION_DEFINITIONS: Omit<IssueActionEntry, 'scope'>[] = [
   { key: 'open', label: 'Open in editor', description: 'Open this issue’s workspace in your editor.', panVerb: 'open', endpoint: null, enabledWhen: hasWorkspace, phasePrimary: phasePrimary('open'), kind: 'safe', group: 'inspect', placement: 'menu' },
   { key: 'viewPr', label: 'Open pull request', description: 'Open the pull request in your browser.', panVerb: null, endpoint: null, enabledWhen: hasPrTarget, phasePrimary: phasePrimary('viewPr'), kind: 'safe', group: 'inspect', placement: 'menu' },
   { key: 'openEpicPage', label: 'Open epic page', description: 'Open one page with this epic’s tickets, pull requests and conversations.', panVerb: null, endpoint: null, enabledWhen: (state) => state.isEpic === true, phasePrimary: phasePrimary('openEpicPage'), kind: 'safe', group: 'inspect', placement: 'menu' },
-  { key: 'addToOrderBook', label: 'Add to order book', description: 'Queue this issue in an order book so the Flywheel can pick it up.', panVerb: null, endpoint: null, enabledWhen: canAddToOrderBook, phasePrimary: phasePrimary('addToOrderBook'), kind: 'dialog', group: 'lifecycle', placement: 'menu' },
+  { key: 'getHelp', label: 'Get help', description: 'Ask a person: open a new request about this issue in its tracker.', panVerb: null, endpoint: null, enabledWhen: (state) => !!state.helpUrl, phasePrimary: phasePrimary('getHelp'), kind: 'safe', group: 'communicate', placement: 'menu' },
+  { key: 'addToOrderBook', label: 'Add to order book', description: 'Queue this issue in an order book so the Flywheel can pick it up.', panVerb: null, endpoint: null, enabledWhen: canAddToOrderBook, phasePrimary: phasePrimary('addToOrderBook'), kind: 'dialog', group: 'planAhead', placement: 'menu' },
   { key: 'tasks', label: 'Show plan and tasks', description: 'Open the plan’s task checklist.', panVerb: null, endpoint: '/api/issues/:id/tasks', enabledWhen: (state) => state.hasTasks || state.hasPlan, phasePrimary: phasePrimary('tasks'), kind: 'safe', group: 'inspect', placement: 'menu' },
   { key: 'createWorkspace', label: 'Create workspace', description: 'Create the isolated working copy (branch, folder, containers) for this issue.', panVerb: null, endpoint: '/api/workspaces', enabledWhen: (state) => !hasWorkspace(state), phasePrimary: phasePrimary('createWorkspace'), kind: 'dialog', group: 'lifecycle', placement: 'contextual' },
 ];

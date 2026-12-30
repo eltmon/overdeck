@@ -44,6 +44,11 @@ beforeEach(() => {
   setState();
 });
 
+/** The bodies of the starts; before one, the button reads what the issue waits for (PAN-8032). */
+const starts = (fetchMock: { mock: { calls: unknown[][] } }) => fetchMock.mock.calls
+  .filter(([url]) => url === '/api/agents')
+  .map(([, init]) => JSON.parse(String((init as RequestInit | undefined)?.body)) as Record<string, unknown>);
+
 describe('StartAgentCta', () => {
   it.each(['rail', 'cockpit', 'console'] as const)('renders the shared start action at %s density', (density) => {
     setState({ start: true });
@@ -62,11 +67,8 @@ describe('StartAgentCta', () => {
     const fetchMock = vi.spyOn(globalThis, 'fetch').mockResolvedValue(new Response('{}'));
     renderCta();
     fireEvent.click(screen.getByRole('button', { name: 'Start work agent' }));
-    await waitFor(() => expect(fetchMock).toHaveBeenCalledOnce());
-    expect(fetchMock).toHaveBeenCalledWith('/api/agents', expect.objectContaining({
-      method: 'POST',
-      body: JSON.stringify({ issueId: 'PAN-2499' }),
-    }));
+    await waitFor(() => expect(starts(fetchMock)).toEqual([{ issueId: 'PAN-2499' }]));
+    expect(fetchMock).toHaveBeenCalledWith('/api/agents', expect.objectContaining({ method: 'POST' }));
     expect(screen.queryByRole('alert')).not.toBeInTheDocument();
   });
 
@@ -146,34 +148,34 @@ describe('StartAgentCta', () => {
   it('sends the harness of the picked row, and none without a pick (PAN-7431)', async () => {
     setState({ start: true });
     const fetchMock = vi.spyOn(globalThis, 'fetch').mockImplementation(async () => new Response('{}'));
-    const body = (call: number) => JSON.parse(String(fetchMock.mock.calls[call]?.[1]?.body)) as Record<string, unknown>;
     renderCta();
     fireEvent.click(screen.getByRole('button', { name: 'Overrides' }));
     fireEvent.click(screen.getByRole('checkbox', { name: 'Override default harness and model' }));
     fireEvent.click(screen.getByRole('button', { name: 'Start work agent' }));
-    await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(1));
-    expect(body(0)).toEqual({ issueId: 'PAN-2499', model: 'claude-sonnet-5' });
+    await waitFor(() => expect(starts(fetchMock)).toHaveLength(1));
+    expect(starts(fetchMock)[0]).toEqual({ issueId: 'PAN-2499', model: 'claude-sonnet-5' });
 
     fireEvent.click(screen.getByRole('button', { name: 'pick Gemini' }));
     fireEvent.click(await screen.findByRole('button', { name: 'Start work agent' }));
-    await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(2));
-    expect(body(1)).toMatchObject({ model: 'gemini-4-argon', harness: 'antigravity' });
+    await waitFor(() => expect(starts(fetchMock)).toHaveLength(2));
+    expect(starts(fetchMock)[1]).toMatchObject({ model: 'gemini-4-argon', harness: 'antigravity' });
   });
 
   it('"Start anyway" sends the chosen model and harness again with the acknowledgement (PAN-8025)', async () => {
     setState({ start: true });
-    const fetchMock = vi.spyOn(globalThis, 'fetch')
-      .mockResolvedValueOnce(Response.json({ requiresAcknowledgement: true, guardrails: { warnings: [{ message: 'Little memory is free' }] } }, { status: 409 }))
-      .mockResolvedValue(Response.json({ success: true }));
+    const fetchMock = vi.spyOn(globalThis, 'fetch').mockImplementation(async (_url, init) => (
+      starts(fetchMock).length === 1 && init?.method === 'POST'
+        ? Response.json({ requiresAcknowledgement: true, guardrails: { warnings: [{ message: 'Little memory is free' }] } }, { status: 409 })
+        : Response.json({ success: true })));
     renderCta();
     fireEvent.click(screen.getByRole('button', { name: 'Overrides' }));
     fireEvent.click(screen.getByRole('checkbox', { name: 'Override default harness and model' }));
     fireEvent.click(screen.getByRole('button', { name: 'pick Gemini' }));
     fireEvent.click(screen.getByRole('button', { name: 'Start work agent' }));
     fireEvent.click(await screen.findByRole('button', { name: 'Start anyway' }));
-    await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(2));
+    await waitFor(() => expect(starts(fetchMock)).toHaveLength(2));
     const chosen = { issueId: 'PAN-2499', model: 'gemini-4-argon', harness: 'antigravity' };
-    expect(fetchMock.mock.calls.map(([, init]) => JSON.parse(String(init?.body)))).toEqual([chosen, { ...chosen, guardrailAcknowledged: true }]);
+    expect(starts(fetchMock)).toEqual([chosen, { ...chosen, guardrailAcknowledged: true }]);
   });
 
   it('preserves the cockpit model and harness override panel', () => {

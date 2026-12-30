@@ -22,6 +22,7 @@ import { usePanesStore } from '../../../lib/panesStore';
 import { useCommandDeckSelection } from '../../../lib/commandDeckSelection';
 import { refreshDashboardState } from '../../../lib/refresh-dashboard-state';
 import { isCodexBlockedResponse, setPendingCodexSpawn } from '../../../lib/pending-codex-spawn';
+import { openIssueFromClick } from '../../../lib/openIssue';
 import { openIssuePlanDialog } from '../../../lib/planDialogStore';
 import { openRecoveryForStartBlock } from '../../../lib/resumeRecovery';
 import { getDirectRestartRequest } from '../../../lib/restartRouting';
@@ -75,9 +76,12 @@ export function useIssueSessionActions(deckKey: string | null) {
   const { projectsWithSessions, sessionTreeMap } = useDeckProjects();
   const selectSession = useCommandDeckSelection((s) => s.selectSession);
 
-  // PAN-1561: selecting an issue from the tree opens (or focuses) an issue tab
-  // in the current project's deck rather than replacing the whole content area.
-  const handleSelectFeature = useCallback((issueId: string) => {
+  // PAN-8027: a click on an issue opens the drawer over what is on screen, so the selection stays.
+  const handleSelectFeature = useCallback((issueId: string) => openIssueFromClick(issueId), []);
+
+  // PAN-1561: "Full page" opens (or focuses) an issue tab in the current
+  // project's deck rather than replacing the whole content area.
+  const handleOpenIssueTab = useCallback((issueId: string) => {
     setSelectedFeature(issueId);
     setSelectedConversation(null);
     if (deckKey) {
@@ -441,6 +445,7 @@ export function useIssueSessionActions(deckKey: string | null) {
 
   return useMemo(() => ({
     handleSelectFeature,
+    handleOpenIssueTab,
     handleSelectSession,
     handleStopSession,
     handleCleanupOrphanedResources,
@@ -453,7 +458,7 @@ export function useIssueSessionActions(deckKey: string | null) {
     handleOpenStateDir,
     handleOpenPlanDialog: openIssuePlanDialog,
     handleViewJsonl,
-  }), [handleSelectFeature, handleSelectSession, handleStopSession, handleCleanupOrphanedResources, handleViewTerminal, handlePauseSession, handleResumeSession, handleUnpauseSession, handleRestartSession, handleDeepWipe, handleOpenStateDir, handleViewJsonl]);
+  }), [handleSelectFeature, handleOpenIssueTab, handleSelectSession, handleStopSession, handleCleanupOrphanedResources, handleViewTerminal, handlePauseSession, handleResumeSession, handleUnpauseSession, handleRestartSession, handleDeepWipe, handleOpenStateDir, handleViewJsonl]);
 }
 
 export type IssueSessionActions = ReturnType<typeof useIssueSessionActions>;

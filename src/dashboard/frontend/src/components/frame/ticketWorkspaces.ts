@@ -22,7 +22,6 @@
  */
 import type { EpicSummary } from '@overdeck/contracts';
 
-import { TICKET_ROUTE_PREFIX } from '../workspace/openMainWorkspace';
 import type { WorkspaceRegistryRow } from './workspaceRows';
 
 export type TicketSignalTone = 'destructive' | 'warning' | 'info' | 'success' | 'muted';
@@ -187,10 +186,9 @@ export function nestEpics({ groups, epics, openedAt, rows, project }: NestEpicsI
   };
 }
 
-/** Whether the page on screen is this ticket's: its workspace, or its page by key. */
+/** Whether the workspace on screen is this ticket's: its full page is open (PAN-8030). */
 export function isTicketOnScreen(row: WorkspaceRegistryRow, onScreen: string | null): boolean {
-  if (onScreen === null) return false;
-  return row.id === onScreen || onScreen.toUpperCase() === `${TICKET_ROUTE_PREFIX}${row.issueId}`.toUpperCase();
+  return row.id === onScreen;
 }
 
 /** The tickets an epic shows in the section. The one on screen always has a place. */

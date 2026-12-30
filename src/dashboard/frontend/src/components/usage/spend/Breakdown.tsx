@@ -10,7 +10,7 @@ import { useEffect, useRef } from 'react';
 
 import { useMoneyFormat } from '../../../lib/displayCurrency';
 import { selectIssues, useDashboardStore } from '../../../lib/store';
-import { navigateToIssue } from '../../AgentPillPopoverRow';
+import { IssueOpener } from '../../issue-link/IssueOpener';
 import { ViewToggle } from '../../shared/ViewToggle';
 import { bucketLabel, formatShare, formatTokenCount, providerColor, providerName, unknownCacheWriteText } from '../format';
 import type { UsageBreakdown, UsageSpendAnswer } from '../usageTypes';
@@ -141,10 +141,10 @@ export function Breakdown({ data, metric, hourly, breakdown, focus, onBreakdown,
                 data-testid={`breakdown-issue-${row.key}`} className={`${rowClass(row.key)} flex-wrap @[640px]/usage:flex-nowrap`}>
                 <span className="w-28">
                   {row.kind === 'issue'
-                    ? <button type="button" className="font-mono-ui hover:underline" onClick={() => navigateToIssue(row.key)}>{row.key}</button>
+                    ? <IssueOpener issueId={row.key} className="font-mono-ui" />
                     : <span className="text-muted-foreground">{row.label}</span>}
                 </span>
-                <span className={`${title ? '' : WIDE} ${OWN_LINE} truncate`}>{title}</span>
+                <span className={`${title ? '' : WIDE} ${OWN_LINE} truncate`}>{title && <IssueOpener issueId={row.key} title={title} className="max-w-full truncate align-bottom">{title}</IssueOpener>}</span>
                 <span className={`${WIDE} w-28 font-mono-ui text-muted-foreground`}>{row.project ?? ''}</span>
                 <span className="ml-auto w-32 text-right font-mono-ui">
                   {isCost ? <PlanCost planShare={row.planShare}>{formatCost(row.cost)}</PlanCost> : formatTokenCount(row.tokens)}

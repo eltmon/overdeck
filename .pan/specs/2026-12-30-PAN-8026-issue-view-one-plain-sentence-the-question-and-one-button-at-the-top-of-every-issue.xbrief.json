@@ -1,0 +1,1014 @@
+{
+  "xBRIEFInfo": {
+    "version": "0.8",
+    "created": "2026-12-30T01:30:06Z",
+    "author": "overdeck/0.0.0",
+    "description": "Plan for PAN-8026: Issue view: one plain sentence, the question and one button at the top of every issue",
+    "updated": "2026-12-30T01:30:48.506Z"
+  },
+  "plan": {
+    "id": "pan-8026",
+    "title": "Issue view: one plain sentence, the question and one button at the top of every issue",
+    "status": "running",
+    "uid": "b09db03f-0cb4-433e-9e42-66fa090ad9fb",
+    "author": "agent:claude-opus-5-6",
+    "sequence": 5,
+    "created": "2026-12-30T01:30:06Z",
+    "updated": "2026-12-30T01:30:48.506Z",
+    "references": [
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/8026",
+        "label": "PAN-8026",
+        "type": "issue"
+      }
+    ],
+    "tags": [
+      "dashboard",
+      "issue-view",
+      "needs-you",
+      "composer"
+    ],
+    "narratives": {
+      "Problem": "Only the Simple page says in one sentence what is going on and what to do next; the drawer and the full page do not, their question banner cannot take an answer, and an answer that did not arrive looks sent.",
+      "Proposal": "One band with the sentence, the question card and one button, and one full message box, in the part that the drawer and the full page share, with one answer door that reports a failed delivery.",
+      "NonGoals": "- No phone screen changes: nothing below components/mobile (issue 7941). The phone list only gets the truthful error of the shared answer door.\n- No change to what a click on an issue or a Needs-you row opens, and no new \"Full page\" button (issue 8027).\n- No Repositories tab, no Folder tab, no \"Why it waits\", no \"Plan ahead\" (issues 8029, 8030, 8032).\n- The Simple page, the side panels, Loop and Board are not removed (issues 8031, 8033 and later); they only get the one card.\n- No change to the words for the state of an issue; they come from PAN-8028.\n- No flag, setting or variable that brings the old top back.\n- No automatic start, and no button at the top for a parked issue.\n- The answer route keeps its status codes; no new route.\n- The app-wide question window and plan window are not removed or redesigned.\n- A message does not wake an ended agent; it starts a new conversation.\n- The docs/design/pan-8024 folder is not committed here."
+    },
+    "autoDecisions": [
+      {
+        "summary": "The band shows no button while a question is open",
+        "rationale": "PRD D-3"
+      },
+      {
+        "summary": "A parked issue has no button at the top, also without a plan",
+        "rationale": "PRD D-4"
+      },
+      {
+        "summary": "The answer route keeps status 200 for a failed delivery",
+        "rationale": "PRD D-5"
+      },
+      {
+        "summary": "Popups are held per subject by the card that answers it, not per page",
+        "rationale": "PRD D-6"
+      },
+      {
+        "summary": "The Launch card of the page stays",
+        "rationale": "PRD D-12"
+      },
+      {
+        "summary": "A new issue conversation runs in the workspace of the issue when it has one",
+        "rationale": "PRD D-9"
+      },
+      {
+        "summary": "The app-wide question window stays where no card is on the screen, and \"every place\" means every inline card on the desktop",
+        "rationale": "PRD D-7"
+      },
+      {
+        "summary": "The message box writes to the session that the Conversation tab shows",
+        "rationale": "PRD D-8"
+      },
+      {
+        "summary": "A message to an ended session starts a new conversation",
+        "rationale": "PRD D-9: the mockup's box says so; issue 8033 can still decide otherwise before it removes the Simple page"
+      },
+      {
+        "summary": "On the Conversation and Terminal views the existing input is the message box",
+        "rationale": "PRD NFR-2 and the table in WI-4"
+      },
+      {
+        "summary": "Get help comes into the Actions menu here",
+        "rationale": "PRD WI-6: issue 8033 needs it there before the Simple page goes"
+      },
+      {
+        "summary": "In the top bar one card is open at a time",
+        "rationale": "PRD WI-2: a list can hold hundreds of items"
+      }
+    ],
+    "metadata": {
+      "expectedBehaviors": [
+        {
+          "id": "same-top",
+          "expected": "For every state, the drawer and the full page show the same sentence and the same button.",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "the drawer and the full page show the same sentence and the same button"
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "top-band",
+            "criterion": "top-band.ac1"
+          }
+        },
+        {
+          "id": "one-next-step",
+          "expected": "The top shows one plain sentence, the open question if there is one, and one button.",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "shows one plain sentence, the open question if there is one, and one button for the next step"
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "top-band",
+            "criterion": "top-band.ac2"
+          }
+        },
+        {
+          "id": "one-question-card",
+          "expected": "Every place shows the same question card with the choices.",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "One question card in every place, with the choices."
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "question-card",
+            "criterion": "question-card.ac3"
+          }
+        },
+        {
+          "id": "answer-arrives-or-says-so",
+          "expected": "The answer reaches the agent, or the card says that it did not.",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "then the agent gets the answer, and a failed delivery is shown on the card"
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "question-card",
+            "criterion": "question-card.ac1"
+          }
+        },
+        {
+          "id": "answer-in-top-bar",
+          "expected": "A question can be answered inside \"Needs you\" of the top bar.",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "It also works right in \"Needs you\" of the top bar."
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "top-bar-answer",
+            "criterion": "top-bar-answer.ac1"
+          }
+        },
+        {
+          "id": "full-message-box",
+          "expected": "The drawer and the full page have the full message box at the bottom.",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "The message box at the bottom is the full one in both sizes."
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "message-dock",
+            "criterion": "message-dock.ac5"
+          }
+        },
+        {
+          "id": "issue-text-stays",
+          "expected": "The Overview shows the text of the issue, also when a plan exists.",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "The text of the issue is always there, also after the plan is written."
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "overview-and-short",
+            "criterion": "overview-and-short.ac1"
+          }
+        },
+        {
+          "id": "tabs-stay",
+          "expected": "The eight tabs stay; the header has no Answer button and no Active agent card.",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "The header has no Answer button and no Active agent card."
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "top-band",
+            "criterion": "top-band.ac5"
+          }
+        },
+        {
+          "id": "latest-and-short",
+          "expected": "The Overview tells the work in sentences; Conversation has the choice \"Short\".",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "The Overview has a \"Latest\" part that tells the work in sentences."
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "overview-and-short",
+            "criterion": "overview-and-short.ac2"
+          }
+        },
+        {
+          "id": "parked-start",
+          "expected": "The Actions menu of a parked issue with a plan offers Start.",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "offer Start in the Actions menu"
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "parked-start",
+            "criterion": "parked-start.ac1"
+          }
+        },
+        {
+          "id": "escape-closes-list",
+          "expected": "Escape closes an open model list and leaves the window around it open.",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "should close its list and call `preventDefault()`"
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "parked-start",
+            "criterion": "parked-start.ac4"
+          }
+        }
+      ],
+      "sizeJustification": "The parts meet in one file, IssueDetail.tsx, and in one card: a band without the card would lose the answer path, a card without the popup hold would be covered by the window, and the message box needs the same choice of session. Sibling issues 8027 and 8029 to 8033 already hold every part that can ship on its own, and most of the files are tests and the callers of the removed banner and card.",
+      "integrationChecks": [
+        {
+          "interface": "held popup subjects",
+          "owner": "browser-and-docs",
+          "check": "With the same question open, the drawer and then the top bar show its card and no popup covers it; after both close, the popup opens; a question of another issue opens its popup while the drawer shows the first one"
+        }
+      ],
+      "canonicalFilename": "2026-12-30-PAN-8026-issue-view-one-plain-sentence-the-question-and-one-button-at-the-top-of-every-issue.xbrief.json",
+      "promotionIntent": "automatic"
+    },
+    "items": [
+      {
+        "id": "question-card",
+        "title": "One question card that says when an answer did not arrive",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-30T01:30:06Z",
+        "metadata": {
+          "difficulty": "complex",
+          "kind": "frontend",
+          "issueLabel": "pan-8026",
+          "requiresInspection": true,
+          "inspectionDepth": "deep",
+          "foundationFor": [
+            "top-bar-answer",
+            "top-band",
+            "browser-and-docs"
+          ],
+          "files_scope": [
+            "src/dashboard/server/routes/agents/permissions.ts",
+            "src/dashboard/server/routes/__tests__/agent-answer-question-delivery.test.ts",
+            "src/dashboard/server/routes/__tests__/agent-answer-team-gate.test.ts",
+            "src/dashboard/frontend/src/lib/pendingInputAnswer.ts",
+            "src/dashboard/frontend/src/lib/__tests__/pendingInputAnswer.test.ts",
+            "src/dashboard/frontend/src/lib/simple/useSimpleActions.ts",
+            "src/dashboard/frontend/src/lib/needsYou/answerErrors.ts",
+            "src/dashboard/frontend/src/lib/needsYou/answerDrafts.ts",
+            "src/dashboard/frontend/src/lib/loop/loopPopupHold.ts",
+            "src/dashboard/frontend/src/lib/loop/__tests__/loopPopupHold.test.ts",
+            "src/dashboard/frontend/src/App/hooks/usePendingInputDialogs.ts",
+            "src/dashboard/frontend/src/App/hooks/usePendingInputDialogs.subject-hold.test.tsx",
+            "src/dashboard/frontend/src/components/needsYou/QuestionCard.tsx",
+            "src/dashboard/frontend/src/components/needsYou/DecisionAnswer.tsx",
+            "src/dashboard/frontend/src/components/needsYou/PendingQuestionForm.tsx",
+            "src/dashboard/frontend/src/components/needsYou/__tests__/QuestionCard.test.tsx",
+            "src/dashboard/frontend/src/components/needsYou/__tests__/PendingQuestionForm.test.tsx",
+            "src/dashboard/frontend/src/components/needsYou/__tests__/answerDrafts.test.tsx",
+            "src/dashboard/frontend/src/components/loop/LoopQueueColumn.tsx",
+            "src/dashboard/frontend/src/components/loop/__tests__/LoopQueueColumn.test.tsx",
+            "src/dashboard/frontend/src/components/KanbanBoard/NeedsYouStrip.tsx",
+            "src/dashboard/frontend/src/components/KanbanBoard/NeedsYouStrip.test.tsx",
+            "src/dashboard/frontend/src/components/KanbanBoard/factory-answers.tsx",
+            "src/dashboard/frontend/src/components/KanbanBoard/__tests__/factory-answers.test.tsx",
+            "src/dashboard/frontend/src/components/home/sheet/NeedsYouRow.tsx",
+            "src/dashboard/frontend/src/components/home/sheet/__tests__/NeedsYouRow.test.tsx",
+            "src/dashboard/frontend/src/components/simple/SimpleIssuePage.tsx",
+            "src/dashboard/frontend/src/components/simple/SimpleQuestionCard.tsx",
+            "src/dashboard/frontend/src/components/simple/SimpleQuestionCard.test.tsx",
+            "src/dashboard/frontend/src/components/simple/simple-pages.test.tsx"
+          ],
+          "files_scope_confidence": "medium",
+          "verify_commands": [
+            "npx vitest run src/dashboard/server/routes/__tests__/agent-answer-question-delivery.test.ts src/dashboard/server/routes/__tests__/agent-answer-team-gate.test.ts",
+            "cd src/dashboard/frontend && npx vitest run --configLoader runner src/lib/__tests__/pendingInputAnswer.test.ts src/App/hooks/usePendingInputDialogs.subject-hold.test.tsx src/components/needsYou/__tests__/QuestionCard.test.tsx src/components/needsYou/__tests__/PendingQuestionForm.test.tsx src/components/loop/__tests__/LoopQueueColumn.test.tsx src/components/KanbanBoard/__tests__/factory-answers.test.tsx src/components/home/sheet/__tests__/NeedsYouRow.test.tsx src/components/simple/simple-pages.test.tsx"
+          ],
+          "expected_outputs": [
+            "Both server test files pass",
+            "The eight frontend test files pass"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "FR-2",
+            "FR-3",
+            "FR-4",
+            "FR-5",
+            "FR-12",
+            "NFR-3"
+          ],
+          "owns": [
+            "report a failed answer delivery",
+            "hold popups by subject"
+          ],
+          "interfaces": [
+            {
+              "name": "held popup subjects",
+              "expects": "a mounted QuestionCard holds the popups of the subjects it answers itself, by agent id or conversation name; no other component calls the hold; an explicit reopen opens a plan window and focuses the card of a question"
+            }
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-1 of .pan/drafts/PAN-8026.md: make the one answer door report a failed delivery, build the shared card, and use it in Home, the Simple page, Loop and Board."
+        },
+        "items": [
+          {
+            "id": "question-card.ac1",
+            "title": "Given an agent question, when the answer route returns 200 with deliveryOk false, then the card shows \"Your answer did not arrive\" with the server's reason and keeps the choice and the typed text",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "question-card.ac2",
+            "title": "Given a question that allows several choices, when two options are chosen and sent, then the request body contains both labels in the order of the options",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "question-card.ac3",
+            "title": "Given a question on Home, the Simple page, Loop or Board, then each place renders the same card with the choices, and Send posts the answer with the id of that question",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "question-card.ac4",
+            "title": "Given a visible card for one subject, then no popup opens for that subject, a popup still opens for another subject, \"Read the plan\" opens the plan window, and an explicit request for a held question scrolls its card into view and focuses it",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "question-card.ac5",
+            "title": "Given an agent that waits without a question that can be quoted, then the card renders the end of its terminal and \"Open the terminal\" and no text box; for a conversation it renders a text box that sends a message",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "top-bar-answer",
+        "title": "Answer a question inside Needs you of the top bar",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-30T01:30:06Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "frontend",
+          "issueLabel": "pan-8026",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/components/flywheel/NeedsYouIndicator.tsx",
+            "src/dashboard/frontend/src/components/flywheel/NeedsYouPanel.tsx",
+            "src/dashboard/frontend/src/components/flywheel/__tests__/NeedsYouIndicator.test.tsx",
+            "src/dashboard/frontend/src/components/needsYou/GapLine.tsx",
+            "src/dashboard/frontend/src/components/needsYou/GapLine.test.tsx",
+            "src/dashboard/frontend/src/components/needsYou/NeedsYouRowActions.tsx"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "cd src/dashboard/frontend && npx vitest run --configLoader runner src/components/flywheel/__tests__/NeedsYouIndicator.test.tsx src/components/needsYou/GapLine.test.tsx"
+          ],
+          "expected_outputs": [
+            "Both test files pass"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-2",
+            "FR-4",
+            "FR-5",
+            "FR-12"
+          ],
+          "excludes": [
+            "report a failed answer delivery",
+            "hold popups by subject"
+          ],
+          "interfaces": [
+            {
+              "name": "held popup subjects",
+              "expects": "a mounted QuestionCard holds the popups of the subjects it answers itself, by agent id or conversation name; no other component calls the hold; an explicit reopen opens a plan window and focuses the card of a question"
+            }
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-2 of .pan/drafts/PAN-8026.md: replace the menu of the top bar with a panel that holds the question card."
+        },
+        "items": [
+          {
+            "id": "top-bar-answer.ac1",
+            "title": "Given an open question, when the top bar's Needs you is opened, then the panel renders the choices of the first question, and Send posts the answer without leaving the page",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "top-bar-answer.ac2",
+            "title": "Given a failed delivery, then the panel stays open and shows the reason on the card",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "top-bar-answer.ac3",
+            "title": "Given several questions, when Answer is pressed on another row, then that card opens and the first one closes",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "top-bar-answer.ac4",
+            "title": "Given the text box of the card has the focus, when Escape is pressed, then the panel stays open; a second Escape closes it and returns the focus to the button",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "top-bar-answer.ac5",
+            "title": "Given a click on the title of a row, then the subject opens as before and the panel closes",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "top-band",
+        "title": "The sentence, the question and one button at the top of the drawer and the page",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-30T01:30:06Z",
+        "metadata": {
+          "difficulty": "complex",
+          "kind": "frontend",
+          "issueLabel": "pan-8026",
+          "requiresInspection": true,
+          "inspectionDepth": "deep",
+          "foundationFor": [
+            "message-dock",
+            "overview-and-short",
+            "browser-and-docs"
+          ],
+          "files_scope": [
+            "src/dashboard/frontend/src/components/issue-view/IssueTopBand.tsx",
+            "src/dashboard/frontend/src/components/issue-view/IssueTopBand.test.tsx",
+            "src/dashboard/frontend/src/components/issue-view/bandSteps.ts",
+            "src/dashboard/frontend/src/components/issue-view/bandSteps.test.ts",
+            "src/dashboard/frontend/src/components/issue-view/sameTop.test.tsx",
+            "src/dashboard/frontend/src/lib/needsYou/itemsOfIssue.ts",
+            "src/dashboard/frontend/src/lib/simple/strings.ts",
+            "src/dashboard/frontend/src/components/IssueActionMenu/IssueActionMenu.tsx",
+            "src/dashboard/frontend/src/components/simple/SimpleIssuePage.tsx",
+            "src/dashboard/frontend/src/components/home/sheet/NeedsYouRow.tsx",
+            "src/dashboard/frontend/src/components/issue-times/sameWords.test.tsx",
+            "src/dashboard/frontend/src/components/issue-detail/issue-session-tabs.no-loss.test.tsx",
+            "src/dashboard/frontend/src/components/TasksPanel.sharedPlan.test.tsx",
+            "scripts/state-words-baseline.txt",
+            "src/dashboard/frontend/src/components/issue-view/IssueNextStep.tsx",
+            "src/dashboard/frontend/src/components/issue-view/IssueNextStep.test.tsx",
+            "src/dashboard/frontend/src/components/issue-view/IssueBannerSlot.tsx",
+            "src/dashboard/frontend/src/components/issue-view/IssueBannerSlot.test.tsx",
+            "src/dashboard/frontend/src/components/issue-view/NeedsYouSlot.tsx",
+            "src/dashboard/frontend/src/components/issue-view/NeedsYouSlot.test.tsx",
+            "src/dashboard/frontend/src/components/issue-view/useNeedsYouActions.ts",
+            "src/dashboard/frontend/src/components/issue-view/index.ts",
+            "src/dashboard/frontend/src/components/issue-view/IssuePipelineStrip.tsx",
+            "src/dashboard/frontend/src/components/issue-view/IssuePipelineStrip.test.tsx",
+            "src/dashboard/frontend/src/components/issue-view/inventory.ts",
+            "src/dashboard/frontend/src/components/issue-view/densitySections.ts",
+            "src/dashboard/frontend/src/components/issue-detail/IssueDetail.tsx",
+            "src/dashboard/frontend/src/components/issue-detail/IssueDetail.test.tsx",
+            "src/dashboard/frontend/src/components/issue-detail/IssueDetailSections.tsx",
+            "src/dashboard/frontend/src/components/issue-detail/IssueDetailSections.test.tsx",
+            "src/dashboard/frontend/src/components/issue-detail/IssueDrawerDetails.tsx",
+            "src/dashboard/frontend/src/components/issue-detail/IssueDrawerDetails.test.tsx",
+            "src/dashboard/frontend/src/components/drawer/DrawerActionBar.tsx",
+            "src/dashboard/frontend/src/components/drawer/IssueDrawer.test.tsx",
+            "src/dashboard/frontend/src/components/Stage/cockpit/IssueMissionControl.tsx",
+            "src/dashboard/frontend/src/components/Stage/cockpit/IssueMissionControl.sections.test.tsx",
+            "src/dashboard/frontend/src/components/Stage/cockpit/StatusNarrative.tsx",
+            "src/dashboard/frontend/src/components/Stage/cockpit/StatusNarrative.render.test.tsx",
+            "src/dashboard/frontend/src/components/Stage/cockpit/MissionConversationTab.tsx",
+            "src/dashboard/frontend/src/components/Stage/cockpit/MissionConversationTab.test.tsx",
+            "tests/unit/dashboard/frontend/issue-view-no-loss.test.ts"
+          ],
+          "files_scope_confidence": "medium",
+          "verify_commands": [
+            "cd src/dashboard/frontend && npx vitest run --configLoader runner src/components/issue-view/bandSteps.test.ts src/components/issue-view/IssueTopBand.test.tsx src/components/issue-view/sameTop.test.tsx src/components/issue-detail/IssueDetail.test.tsx src/components/issue-detail/IssueDrawerDetails.test.tsx src/components/drawer/IssueDrawer.test.tsx src/components/Stage/cockpit/IssueMissionControl.sections.test.tsx src/components/Stage/cockpit/StatusNarrative.render.test.tsx",
+            "npx vitest run tests/unit/dashboard/frontend/issue-view-no-loss.test.ts",
+            "cd src/dashboard/frontend && npx vitest run --configLoader runner src/components/issue-times/sameWords.test.tsx src/components/issue-detail/issue-session-tabs.no-loss.test.tsx src/components/TasksPanel.sharedPlan.test.tsx",
+            "npm run lint:state-words"
+          ],
+          "expected_outputs": [
+            "The eight frontend test files pass",
+            "issue-view-no-loss.test.ts passes",
+            "The three tests that read the old top pass",
+            "lint:state-words completes without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-2",
+            "FR-5",
+            "FR-6",
+            "FR-7",
+            "NFR-4"
+          ],
+          "excludes": [
+            "report a failed answer delivery",
+            "hold popups by subject"
+          ],
+          "interfaces": [
+            {
+              "name": "held popup subjects",
+              "expects": "a mounted QuestionCard holds the popups of the subjects it answers itself, by agent id or conversation name; no other component calls the hold; an explicit reopen opens a plan window and focuses the card of a question"
+            }
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-3 of .pan/drafts/PAN-8026.md: build the band, mount it in IssueDetail for both sizes, and move every function of the old banners into it."
+        },
+        "items": [
+          {
+            "id": "top-band.ac1",
+            "title": "Given each issue state, a question, a paused agent and a refused merge, then the drawer and the full page render the same headline, the same sentence and the same button",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "top-band.ac2",
+            "title": "Given an open question, then the band renders its card and no button; given none, then it renders at most one button, the first enabled one of the table in WI-3",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "top-band.ac3",
+            "title": "Given a paused, stopped or stuck agent, or a merge blocker, then the band shows the reason and its button sends the same request as the banner did",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "top-band.ac4",
+            "title": "Given an issue that is ready to merge, then the button opens the merge question and nothing merges before the answer; given a stopped agent whose restart needs a choice, then the restart dialog opens from the band",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "top-band.ac5",
+            "title": "Given any state, then neither header shows an Answer button or an Active agent card, the Actions menu is there, and the eight tabs of the issue are there",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "message-dock",
+        "title": "The full message box at the bottom of every tab",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-30T01:30:06Z",
+        "metadata": {
+          "difficulty": "complex",
+          "kind": "frontend",
+          "issueLabel": "pan-8026",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/components/issue-view/IssueMessageDock.tsx",
+            "src/dashboard/frontend/src/components/issue-view/IssueMessageDock.test.tsx",
+            "src/dashboard/frontend/src/components/issue-view/dockMode.ts",
+            "src/dashboard/frontend/src/components/issue-view/dockMode.test.ts",
+            "src/dashboard/frontend/src/components/issue-detail/IssueDetail.tsx",
+            "src/dashboard/frontend/src/components/issue-detail/IssueDetail.test.tsx",
+            "src/dashboard/frontend/src/components/chat/useSessionMessages.ts",
+            "src/dashboard/frontend/src/components/frame/deck/postNewConversation.ts",
+            "src/dashboard/frontend/src/components/drawer/DrawerAgentSession.tsx",
+            "src/dashboard/frontend/src/components/chat/FailedMessages.tsx",
+            "src/dashboard/frontend/src/components/chat/messagesTimeline/MessagesTimeline.tsx",
+            "src/dashboard/frontend/src/components/simple/SimpleActivityFeed.tsx",
+            "src/dashboard/frontend/src/components/simple/SimpleActivityFeed.test.tsx"
+          ],
+          "files_scope_confidence": "medium",
+          "verify_commands": [
+            "cd src/dashboard/frontend && npx vitest run --configLoader runner src/components/issue-view/dockMode.test.ts src/components/issue-view/IssueMessageDock.test.tsx src/components/issue-detail/IssueDetail.test.tsx src/components/simple/SimpleActivityFeed.test.tsx"
+          ],
+          "expected_outputs": [
+            "The four test files pass"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-8",
+            "NFR-1",
+            "NFR-2"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-4 of .pan/drafts/PAN-8026.md: add the dock with the composer of the shown session, or the first-message box when no session lives."
+        },
+        "items": [
+          {
+            "id": "message-dock.ac1",
+            "title": "Given a live session and the Overview tab, when a message is sent from the box, then the session that the Conversation tab shows receives it",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "message-dock.ac2",
+            "title": "Given a draft typed on one tab, when another tab is opened, then the draft is still in the box",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "message-dock.ac3",
+            "title": "Given an issue without a live session, when a message is sent, then a conversation with this issue id is created in the workspace of the issue, or in the project folder when there is none, and the Conversation tab opens on it",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "message-dock.ac4",
+            "title": "Given a send that fails, then the box shows the reason with Resend and Discard",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "message-dock.ac5",
+            "title": "Given any tab in the drawer or on the page, then at most one composer is on the screen, and it has files, commands, model and effort; the Launch card of the page stays a launcher",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "overview-and-short",
+        "title": "The text of the issue, Latest and Short",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-30T01:30:06Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "frontend",
+          "issueLabel": "pan-8026",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/components/issue-view/IssueText.tsx",
+            "src/dashboard/frontend/src/components/issue-view/WorkStory.tsx",
+            "src/dashboard/frontend/src/components/xbrief/IssueNoPlan.tsx",
+            "src/dashboard/frontend/src/components/xbrief/IssueNoPlan.test.tsx",
+            "src/dashboard/frontend/src/components/issue-detail/IssueDrawerDetails.tsx",
+            "src/dashboard/frontend/src/components/issue-detail/IssueDrawerDetails.test.tsx",
+            "src/dashboard/frontend/src/components/issue-detail/IssueDetail.tsx",
+            "src/dashboard/frontend/src/components/issue-detail/issueTabs.ts",
+            "src/dashboard/frontend/src/components/issue-detail/issueTabs.test.ts",
+            "src/dashboard/frontend/src/components/drawer/DrawerAgentSession.tsx",
+            "src/dashboard/frontend/src/components/drawer/DrawerAgentSession.test.tsx",
+            "src/dashboard/frontend/src/components/simple/SimpleActivityFeed.tsx",
+            "src/dashboard/frontend/src/components/simple/SimpleBrowserTabs.tsx",
+            "src/dashboard/frontend/src/components/simple/SimpleBrowserTabs.test.tsx"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "cd src/dashboard/frontend && npx vitest run --configLoader runner src/components/issue-detail/IssueDrawerDetails.test.tsx src/components/issue-detail/issueTabs.test.ts src/components/drawer/DrawerAgentSession.test.tsx src/components/xbrief/IssueNoPlan.test.tsx src/components/simple/SimpleActivityFeed.test.tsx src/components/simple/SimpleBrowserTabs.test.tsx"
+          ],
+          "expected_outputs": [
+            "The six test files pass"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-9",
+            "FR-10"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-5 of .pan/drafts/PAN-8026.md: show the issue's text and the newest sentences in the Overview, and add the Short view to the Conversation tab."
+        },
+        "items": [
+          {
+            "id": "overview-and-short.ac1",
+            "title": "Given a planned issue with a written plan, then the Overview renders the text of the issue under \"The issue\"",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "overview-and-short.ac2",
+            "title": "Given a session with messages, then \"Latest\" shows its five newest entries as sentences, newest first, and \"The whole story\" opens Conversation with Short",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "overview-and-short.ac3",
+            "title": "Given the address ends with ?tab=short, then the drawer and the page open Conversation with Short selected, and every older tab name still opens its tab",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "overview-and-short.ac4",
+            "title": "Given an issue without a session, then \"Latest\" renders \"Nothing has happened yet. What the agents do shows up here.\"",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "parked-start",
+        "title": "Start for a parked issue, Get help, and Escape in the model list",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-30T01:30:06Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "backend",
+          "issueLabel": "pan-8026",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "packages/contracts/src/derived-issue-state.ts",
+            "src/lib/overdeck/derived-plan-fact.ts",
+            "src/lib/overdeck/derived-issue-state.ts",
+            "tests/unit/lib/overdeck/derived-issue-state.test.ts",
+            "src/dashboard/frontend/src/lib/simple/derive.ts",
+            "src/dashboard/frontend/src/lib/__tests__/simple-derive.test.ts",
+            "src/dashboard/frontend/src/lib/issueActions.ts",
+            "src/dashboard/frontend/src/lib/__tests__/issueActions.parity.test.tsx",
+            "src/dashboard/frontend/src/lib/__tests__/issueActions.menu-by-state.test.ts",
+            "src/dashboard/frontend/src/components/IssueActionMenu/useIssueActions.ts",
+            "src/dashboard/frontend/src/components/IssueActionMenu/IssueActionMenu.test.tsx",
+            "src/dashboard/frontend/src/components/shared/ModelPicker/ModelPicker.tsx",
+            "src/dashboard/frontend/src/components/shared/ModelPicker/ModelPicker.render.test.tsx"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npm run build:contracts",
+            "npx vitest run tests/unit/lib/overdeck/derived-issue-state.test.ts",
+            "cd src/dashboard/frontend && npx vitest run --configLoader runner src/lib/__tests__/simple-derive.test.ts src/lib/__tests__/issueActions.parity.test.tsx src/lib/__tests__/issueActions.menu-by-state.test.ts src/components/IssueActionMenu/IssueActionMenu.test.tsx src/components/shared/ModelPicker/ModelPicker.render.test.tsx",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "The contracts package builds",
+            "derived-issue-state.test.ts passes",
+            "The five frontend test files pass",
+            "The type-check completes without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-11",
+            "FR-12",
+            "NFR-1"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-6 of .pan/drafts/PAN-8026.md: tell the browser that a parked issue has a plan, add Get help to the Actions menu, and let Escape close only the model list."
+        },
+        "items": [
+          {
+            "id": "parked-start.ac1",
+            "title": "Given a parked issue with a written plan, then its Actions menu shows Start, and pressing it asks once before anything starts",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "parked-start.ac2",
+            "title": "Given a parked issue without a plan, then the menu still shows \"Plan and start…\" and no Start",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "parked-start.ac3",
+            "title": "Given an issue with a GitHub or Linear address, when Get help is pressed, then the prefilled page for a new issue opens in a new tab; without such an address the entry is not in the menu",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "parked-start.ac4",
+            "title": "Given the model list under \"More options\" of the plan window is open, when Escape is pressed, then only the list closes; a second Escape closes the window",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "browser-and-docs",
+        "title": "Browser check in both sizes, and the documentation",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-30T01:30:06Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "docs",
+          "issueLabel": "pan-8026",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/tests/pan-8026-issue-top.spec.ts",
+            "src/dashboard/frontend/tests/pan-7978-simple-issue-flows.spec.ts",
+            "src/dashboard/frontend/tests/pan-7978-simple-issue-states.spec.ts",
+            "src/dashboard/frontend/tests/pan-4198-issue-menu.spec.ts",
+            "src/dashboard/frontend/tests/pan-6887-start-issue.spec.ts",
+            "src/dashboard/frontend/tests/pan-7710-needs-you-answer.spec.ts",
+            "src/dashboard/frontend/tests/pan-7616-issue-times.spec.ts",
+            "src/dashboard/frontend/tests/pan-7060-issue-tab-width.spec.ts",
+            "src/dashboard/frontend/tests/drawer-active-agent-stream.spec.ts",
+            "src/dashboard/frontend/tests/pan-8028-same-words.spec.ts",
+            "concepts.mdx",
+            "features/issue-pipeline.mdx",
+            "images/command-deck/issue-cockpit-dark.png",
+            "images/command-deck/issue-cockpit-light.png",
+            "docs/screenshots/pan-8026/*.png",
+            "docs/ISSUE-VIEW.md",
+            "docs/DASHBOARD-ARCHITECTURE.md",
+            "features/dashboard-views.mdx",
+            "features/mission-control.mdx",
+            "changelog.d/pan-8026.md"
+          ],
+          "files_scope_confidence": "medium",
+          "verify_commands": [
+            "cd src/dashboard/frontend && npx playwright test tests/pan-8026-issue-top.spec.ts",
+            "cd src/dashboard/frontend && npx playwright test tests/pan-7978-simple-issue-flows.spec.ts tests/pan-7978-simple-issue-states.spec.ts tests/pan-4198-issue-menu.spec.ts tests/pan-6887-start-issue.spec.ts tests/pan-7710-needs-you-answer.spec.ts tests/pan-7616-issue-times.spec.ts tests/pan-7060-issue-tab-width.spec.ts tests/drawer-active-agent-stream.spec.ts tests/pan-8028-same-words.spec.ts",
+            "npm run lint:docs"
+          ],
+          "expected_outputs": [
+            "The new Playwright spec passes and writes its pictures",
+            "The nine existing Playwright specs pass",
+            "lint:docs completes without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-5",
+            "FR-6",
+            "FR-8",
+            "NFR-4"
+          ],
+          "reviews": [
+            "report a failed answer delivery",
+            "hold popups by subject"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-7 of .pan/drafts/PAN-8026.md: prove the new top and the message box in an isolated browser and describe them."
+        },
+        "items": [
+          {
+            "id": "browser-and-docs.ac1",
+            "title": "Given an isolated Playwright browser with its own profile, when the spec opens the drawer and the page at 1440 px and 390 px, then for each listed state both show the same sentence and button, and nothing is wider than its frame",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "browser-and-docs.ac2",
+            "title": "Given an open question and an answer route that reports a failed delivery, when it is answered in the drawer and in the top bar, then each card shows the failure, and no popup opens over it",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "browser-and-docs.ac3",
+            "title": "Given the pictures in docs/screenshots/pan-8026 in light and dark, then the pull request shows them and names each difference from proposal A of the mockup",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "browser-and-docs.ac4",
+            "title": "Given docs/ISSUE-VIEW.md, then it lists the four parts of the view, the order of the band's button and where the message box shows; features/dashboard-views.mdx and features/mission-control.mdx say where a question can be answered; concepts.mdx describes the new top",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "browser-and-docs.ac5",
+            "title": "Given changelog.d/pan-8026.md, then lint:docs accepts it and it names the one sentence, the question card, the message box and the parked Start",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      }
+    ],
+    "edges": [
+      {
+        "from": "question-card",
+        "to": "top-bar-answer",
+        "type": "blocks"
+      },
+      {
+        "from": "question-card",
+        "to": "top-band",
+        "type": "blocks"
+      },
+      {
+        "from": "top-band",
+        "to": "message-dock",
+        "type": "blocks"
+      },
+      {
+        "from": "message-dock",
+        "to": "overview-and-short",
+        "type": "blocks"
+      },
+      {
+        "from": "top-bar-answer",
+        "to": "browser-and-docs",
+        "type": "blocks"
+      },
+      {
+        "from": "overview-and-short",
+        "to": "browser-and-docs",
+        "type": "blocks"
+      },
+      {
+        "from": "parked-start",
+        "to": "browser-and-docs",
+        "type": "blocks"
+      }
+    ]
+  },
+  "status": "active"
+}

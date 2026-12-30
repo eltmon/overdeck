@@ -149,6 +149,7 @@ export function IssuesSection(workspaces: WorkspacesSectionProps) {
                   nextTryAt={selectedProjectData.nextTryAt}
                   selectedFeature={selectedFeature}
                   onSelectFeature={actions.handleSelectFeature}
+                  onOpenIssueTab={actions.handleOpenIssueTab}
                   selectedSessionId={selectedSessionId}
                   onSelectSession={actions.handleSelectSession}
                   issueTitles={issueTitles}

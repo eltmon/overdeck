@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { fireEvent, render, screen } from '@testing-library/react';
+import { act, fireEvent, render, screen } from '@testing-library/react';
 import type { ReactNode } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { useDashboardStore } from '../../../../lib/store';
@@ -88,16 +88,29 @@ describe('Confluence issue drawer link', () => {
     expect(window.location.pathname).toBe('/god-view');
   });
 
-  it('navigates to the real issue page only via the rail action button', () => {
+  it('opens the issue only via the rail action button', () => {
     const pushState = vi.spyOn(window.history, 'pushState');
     const dispatchEvent = vi.spyOn(window, 'dispatchEvent');
     renderConfluence();
 
     fireEvent.click(screen.getByRole('button', { name: 'Orb hit' }));
-    fireEvent.click(screen.getByRole('button', { name: 'Open issue page →' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Open issue →' }));
 
     expect(pushState).toHaveBeenCalledWith({}, '', '/issues/PAN-3447');
     expect(dispatchEvent).toHaveBeenCalledWith(expect.any(PopStateEvent));
+  });
+
+  it('keeps the rail while the drawer over it takes the keys (PAN-8027)', () => {
+    renderConfluence();
+    fireEvent.click(screen.getByRole('button', { name: 'Orb hit' }));
+    act(() => useDashboardStore.getState().openIssue('PAN-3447'));
+    const escape = new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true });
+    fireEvent(window, escape);
+    expect(escape.defaultPrevented).toBe(false); // the drawer closes on it
+    expect(screen.getByLabelText('Issue rail for PAN-3447')).toBeInTheDocument();
+    act(() => useDashboardStore.getState().closeIssue());
+    fireEvent.keyDown(window, { key: 'Escape' });
+    expect(screen.queryByLabelText('Issue rail for PAN-3447')).toBeNull();
   });
 
   it('closes the rail on canvas miss and on Escape', () => {

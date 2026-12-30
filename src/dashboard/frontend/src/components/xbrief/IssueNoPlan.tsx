@@ -10,7 +10,7 @@ import type { DerivedIssueState } from '../../types';
 import { ChatMarkdown } from '../chat/ChatMarkdown';
 import { openConversationRoute } from '../chat/ConversationMachineBanner';
 import { useWorkedConversations, wroteIssue } from '../issue-detail/useIssueConversations';
-import { useIssueRecord } from '../issue-view/useIssueRecord';
+import { IssueText } from '../issue-view/IssueText';
 
 /** The answer of `GET /api/issues/:id/brief` (`src/lib/overdeck/issue-brief.ts`). */
 interface IssueBrief {
@@ -71,18 +71,6 @@ function Source({ heading, note, children }: { heading: string; note?: string | 
   );
 }
 
-function Description({ issueId, heading }: { issueId: string; heading: string }) {
-  const { issue, status } = useIssueRecord(issueId);
-  const text = issue?.description?.trim();
-  return (
-    <Source heading={heading}>
-      {text ? <ChatMarkdown text={text} issueId={issueId} variant="document" />
-        : <p className={NOTE}>{status === 'loading' ? 'Loading the description…' : status === 'ready' ? 'The issue has no description.' : 'The description could not be loaded.'}</p>}
-      {text && issue?.descriptionTruncated ? <p className={NOTE}>The description is longer than what is shown here.</p> : null}
-    </Source>
-  );
-}
-
 export function IssueNoPlan({ issueId }: { issueId: string }) {
   const plan = useDerivedIssueState(issueId)?.plan;
   const wentOn = plan === 'missing' || plan === 'unrecorded';
@@ -104,10 +92,9 @@ export function IssueNoPlan({ issueId }: { issueId: string }) {
         </Source>
       ) : null}
       {isLoading ? null : (
-        <Description
-          issueId={issueId}
-          heading={plan === 'missing' && !author && !brief ? 'What the agent worked from: the issue’s description' : 'The issue’s description'}
-        />
+        <Source heading={plan === 'missing' && !author && !brief ? 'What the agent worked from: the issue’s description' : 'The issue’s description'}>
+          <IssueText issueId={issueId} />
+        </Source>
       )}
     </div>
   );

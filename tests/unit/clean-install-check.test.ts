@@ -16,7 +16,7 @@ import { REQUIRED } from '../../scripts/package-files.mjs';
 
 const ROOT = resolve(__dirname, '../..');
 const SCRIPT = join(ROOT, 'scripts/clean-install-check.mjs');
-const EFFECT = '//#region node_modules/.bun/effect@4.0.0/node_modules/effect/dist/Effect.js\n';
+const EFFECT = '// node_modules/.bun/effect@4.0.0/node_modules/effect/dist/Effect.js\n';
 const DIST: Record<string, string> = {
   ...Object.fromEntries([...Object.keys(CLI_ENTRIES), ...Object.keys(SERVER_ENTRIES).map((name) => `dashboard/${name}`)].map((name) => [`${name}.js`, 'export {};'])),
   'index.js': EFFECT,

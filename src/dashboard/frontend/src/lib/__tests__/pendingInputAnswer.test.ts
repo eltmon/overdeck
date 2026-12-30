@@ -107,4 +107,12 @@ describe('postPendingAnswer', () => {
     vi.stubGlobal('fetch', vi.fn(async () => new Response('not json', { status: 502 })));
     await expect(postPendingAnswer({ url: '/api/x', body: {} }, 'Failed to send approval')).rejects.toThrow(new Error('Failed to send approval (502)'));
   });
+
+  it.each([
+    [{ deliveryOk: false, failure: 'pane gone' }, 'Your answer did not arrive: pane gone'],
+    [{ deliveryOk: false }, 'Your answer did not arrive. Send it again.'],
+  ])('rejects a 200 whose answer did not reach the agent: %j (PAN-8026)', async (body, message) => {
+    vi.stubGlobal('fetch', vi.fn(async () => Response.json({ success: true, ...body })));
+    await expect(postPendingAnswer({ url: '/api/x', body: {} }, 'Failed to deliver answer')).rejects.toThrow(new Error(message));
+  });
 });

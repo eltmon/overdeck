@@ -103,7 +103,6 @@ vi.mock('../styles/command-deck.module.css', () => ({
     unpauseBtn: 'unpauseBtn',
     featureItemRow: 'featureItemRow',
     featureItemCaret: 'featureItemCaret',
-    featureItemCaretPlaceholder: 'featureItemCaretPlaceholder',
     featureItem: 'featureItem',
     featureItemSelected: 'featureItemSelected',
     featureStatus: 'featureStatus',
@@ -384,17 +383,18 @@ describe('FeatureItem', () => {
     expect(screen.queryByTestId('feature-paused')).toBeNull();
   });
 
-  it('renders feature info without caret when no sessions', () => {
-    const view = renderFeature(
+  it('unfolds with the arrow also without sessions (PAN-8027)', () => {
+    renderFeature(
       <FeatureItem
-        feature={makeFeature()}
+        feature={makeFeature({ stateLabel: 'Done' })}
         isSelected={false}
         onSelect={() => {}}
       />,
     );
     expect(screen.getAllByText('PAN-821')[0]).toBeInTheDocument();
-    expect(screen.queryByTestId('chevron-right')).not.toBeInTheDocument();
-    expect(screen.queryByTestId('chevron-down')).not.toBeInTheDocument();
+    expect(screen.queryByTestId('feature-badges')).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Expand details' }));
+    expect(screen.getByTestId('feature-badges')).toBeInTheDocument();
   });
 
   it('carries the full title in the title attribute for a 120-character title', () => {
@@ -773,17 +773,19 @@ describe('FeatureItem', () => {
     expect(screen.queryByTestId('session-agent-pan-821')).not.toBeInTheDocument();
   });
 
-  it('calls onSelect when row is clicked', () => {
+  it('calls onSelect when row is clicked, and does not unfold it (PAN-8027)', () => {
     const onSelect = vi.fn();
-    renderFeature(
+    const { container } = renderFeature(
       <FeatureItem
-        feature={makeFeature()}
+        feature={makeFeature({ sessions: [makeSession()], stateLabel: 'Done' })}
         isSelected={false}
         onSelect={onSelect}
       />,
     );
     fireEvent.click(screen.getAllByText('PAN-821')[0]!);
     expect(onSelect).toHaveBeenCalledTimes(1);
+    expect(container.querySelector('[data-component="feature-item"]')).toHaveAttribute('data-density', 'rail');
+    expect(localStorage.getItem('mc-feature-expanded:PAN-821')).toBeNull();
   });
 
   it('does not auto-select a session when the issue row is clicked', () => {
@@ -855,13 +857,15 @@ describe('FeatureItem', () => {
     expect(localStorage.getItem('mc-feature-expanded:PAN-821')).toBeNull();
   });
 
-  it('grows the rail to cockpit and opens the console drawer without selecting a tab', () => {
+  it('grows the rail to cockpit, and its "Full page" opens the project tab (PAN-8027)', () => {
     const onSelect = vi.fn();
+    const onOpenFullPage = vi.fn();
     const { container } = renderFeature(
       <FeatureItem
         feature={makeFeature({ sessions: [makeSession()], stateLabel: 'Done' })}
         isSelected={false}
         onSelect={onSelect}
+        onOpenFullPage={onOpenFullPage}
       />,
     );
     const issueView = () => container.querySelector('[data-component="feature-item"]');
@@ -871,9 +875,9 @@ describe('FeatureItem', () => {
     expect(issueView()).toHaveAttribute('data-density', 'cockpit');
     expect(onSelect).not.toHaveBeenCalled();
 
-    fireEvent.click(screen.getByRole('button', { name: 'Expand issue full screen' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Full page' }));
+    expect(onOpenFullPage).toHaveBeenCalledTimes(1);
     expect(issueView()).toHaveAttribute('data-density', 'cockpit');
-    expect(useDashboardStore.getState().drawer).toEqual({ issueId: 'PAN-821', tab: 'conversation', tabSource: 'pending' });
     expect(onSelect).not.toHaveBeenCalled();
 
     fireEvent.click(screen.getByTestId('chevron-down'));

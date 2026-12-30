@@ -1,14 +1,12 @@
 import { fireEvent, render, screen } from '@testing-library/react';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { PaidMachine, PaidResourcesSnapshot } from '../../types';
+import { registerDrawerHost } from '../../lib/openIssue';
+import { useDashboardStore } from '../../lib/store';
+import { PaidResourcesSection } from './PaidResourcesSection';
 
-const navigateToIssue = vi.hoisted(() => vi.fn());
-vi.mock('../AgentPillPopoverRow', async (importOriginal) => ({
-  ...await importOriginal<typeof import('../AgentPillPopoverRow')>(),
-  navigateToIssue,
-}));
+const openIssue = vi.fn();
 
-const { PaidResourcesSection } = await import('./PaidResourcesSection');
 
 const NOW = Date.parse('2026-12-03T12:00:00.000Z');
 
@@ -36,7 +34,12 @@ function snapshot(overrides: Partial<PaidResourcesSnapshot>): PaidResourcesSnaps
 }
 
 describe('PaidResourcesSection (PAN-5840)', () => {
-  afterEach(() => navigateToIssue.mockClear());
+  let unregister = () => {};
+  beforeEach(() => {
+    unregister = registerDrawerHost();
+    useDashboardStore.setState({ openIssue });
+  });
+  afterEach(() => { unregister(); openIssue.mockClear(); });
 
   it('renders nothing for null paid, or for no machines and no error', () => {
     const { container: empty } = render(<PaidResourcesSection paid={null} now={NOW} />);
@@ -82,6 +85,6 @@ describe('PaidResourcesSection (PAN-5840)', () => {
     expect(screen.queryByRole('button', { name: /destroy/i })).toBeNull();
     expect(screen.getByText('Linked machine fly-m2')).toBeTruthy();
     fireEvent.click(screen.getByRole('button', { name: 'PAN-9' }));
-    expect(navigateToIssue).toHaveBeenCalledWith('PAN-9');
+    expect(openIssue).toHaveBeenCalledWith('PAN-9', undefined, undefined, undefined);
   });
 });

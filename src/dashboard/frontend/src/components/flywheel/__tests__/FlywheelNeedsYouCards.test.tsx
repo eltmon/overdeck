@@ -117,9 +117,10 @@ describe('FlywheelNeedsYouCards (PAN-5283 FR-8)', () => {
     expect(fetchMock).not.toHaveBeenCalled();
     expect(start).toHaveTextContent('Confirm start');
     fireEvent.click(start);
-    await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(1));
-    const [url, init] = fetchMock.mock.calls[0]!;
-    expect(url).toBe('/api/agents');
+    // Before the start it reads what the issue waits for (PAN-8032).
+    const starts = () => fetchMock.mock.calls.filter(([url]) => String(url) === '/api/agents');
+    await waitFor(() => expect(starts()).toHaveLength(1));
+    const [, init] = starts()[0]!;
     expect(init?.method).toBe('POST');
     expect(JSON.parse(String(init?.body))).toEqual({ issueId: 'PAN-5300' });
     expect(await screen.findByText('Start requested')).toBeInTheDocument();
@@ -134,7 +135,7 @@ describe('FlywheelNeedsYouCards (PAN-5283 FR-8)', () => {
     fireEvent.click(screen.getByTestId('flywheel-needs-you-start'));
     fireEvent.click(screen.getByTestId('flywheel-needs-you-start'));
     await waitFor(() => expect(toastError).toHaveBeenCalledWith(expect.stringContaining('PAN-5300 did not start: '), expect.objectContaining({ id: 'start-PAN-5300' })));
-    expect(fetchMock).toHaveBeenCalledTimes(1);
+    expect(fetchMock.mock.calls.filter(([url]) => String(url) === '/api/agents')).toHaveLength(1);
     await waitFor(() => expect(screen.getByTestId('flywheel-needs-you-start')).toHaveTextContent('Start PAN-5300'));
     expect(screen.queryByText('Start requested')).toBeNull();
   });

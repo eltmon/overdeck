@@ -1,6 +1,8 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { registerDrawerHost } from '../lib/openIssue';
+import { useDashboardStore } from '../lib/store';
 import { installStrictFetchMock } from '../test-utils/strictFetchMock';
 import { AwaitingMergePage, AwaitingMergeRow } from './AwaitingMergePage';
 
@@ -97,6 +99,22 @@ describe('AwaitingMergeRow Merge (PAN-8025)', () => {
     fireEvent.click(screen.getByTestId('merge-btn-PAN-1686'));
     await waitFor(() => expect(onMerged).toHaveBeenCalledTimes(1));
     expect(merges).toEqual(['POST']);
+  });
+});
+
+describe('AwaitingMergeRow issue (PAN-8027)', () => {
+  it('opens the drawer from the ID and the title, and the tracker from a button of its own', () => {
+    const unregister = registerDrawerHost();
+    renderRow({ trackerUrl: 'https://tracker.test/PAN-1686' });
+    for (const name of ['PAN-1686', 'Show UAT context']) {
+      fireEvent.click(screen.getByRole('button', { name }));
+      expect(useDashboardStore.getState().drawer.issueId).toBe('PAN-1686');
+      act(() => useDashboardStore.getState().closeIssue());
+    }
+    const tracker = screen.getByRole('link', { name: 'Open PAN-1686 on its tracker' });
+    expect(tracker.getAttribute('href')).toBe('https://tracker.test/PAN-1686');
+    expect(tracker.getAttribute('target')).toBe('_blank');
+    unregister();
   });
 });
 

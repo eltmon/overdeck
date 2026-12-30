@@ -275,7 +275,7 @@ export async function issueMembersView(issueId: string, deps: IssueMembersRouteD
   if (resolved === null) {
     let home: string | null = null;
     // PAN-7108: the project's own status_owner: tracker setting still applies
-    // here, so the workspace page never promises a close the setting forbids.
+    // here, so the issue view never promises a close the setting forbids.
     let trackerOwnsStatus = false;
     try {
       // PAN-7807: a fact of the prefix, so it also holds for a ticket without a home.

@@ -16,6 +16,7 @@ import { HomeSubgroup } from '../home/sheet/HomeSubgroup';
 import { HomeRow, RowMeta } from '../home/sheet/HomeRow';
 import { RowButton } from '../home/sheet/RowButton';
 import { StartProblemLine } from '../home/sheet/StartProblemLine';
+import { IssueOpener } from '../issue-link/IssueOpener';
 import { SimpleShowMore } from './SimpleShowMore';
 
 const S = SIMPLE_STRINGS.home;
@@ -30,7 +31,7 @@ function formatAge(iso?: string, now = Date.now()): string {
 }
 
 function IssueId({ id }: { id: string }) {
-  return <span className="font-mono-ui text-[11px]">{id}</span>;
+  return <IssueOpener issueId={id} className="font-mono-ui text-[11px]" />;
 }
 
 interface RowProps {
@@ -47,6 +48,7 @@ function MergeRow({ d, onOpenIssue }: RowProps) {
       lead={<GitMerge className="h-3 w-3 text-muted-foreground" aria-hidden />}
       title={d.issue.title}
       onOpen={() => onOpenIssue(d.issue.identifier)}
+      peekIssueId={d.issue.identifier}
       actions={(
         <>
           {d.prUrl && (
@@ -70,6 +72,7 @@ function PlanRow({ d, onOpenIssue }: RowProps) {
       tone={problem ? 'stuck' : 'waiting'}
       title={d.issue.title}
       onOpen={() => onOpenIssue(d.issue.identifier)}
+      peekIssueId={d.issue.identifier}
       actions={(
         <RowButton disabled={pending} onClick={start}>
           {pending ? S.starting : problem ? S.startAgain : 'Start work'}
@@ -94,6 +97,7 @@ function FiledRow({ d, onOpenIssue }: RowProps) {
       tone={problem ? 'stuck' : 'waiting'}
       title={d.issue.title}
       onOpen={() => onOpenIssue(d.issue.identifier)}
+      peekIssueId={d.issue.identifier}
       actions={<RowButton disabled={pending} onClick={start}>{pending ? S.starting : problem ? S.startAgain : needsPlan ? PLAN_AND_START : 'Start work'}</RowButton>}
     >
       <RowMeta>
