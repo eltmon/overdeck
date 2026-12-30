@@ -2,15 +2,15 @@ import { useState, type ReactNode } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { toast } from 'sonner'
 import { isHomedElsewhere, useIssueHomes } from '../../../lib/issueHomes'
-import { refreshDashboardState } from '../../../lib/refresh-dashboard-state'
+import { openIssuePlanDialog, usePlanDialog } from '../../../lib/planDialogStore'
+import { requestIssueStart } from '../../../lib/issueStart'
+import { useConfirm } from '../../DialogProvider'
 import { useDeckProjects } from '../../frame/deck/useDeckProjects'
-import { useDeckDialogs } from '../../frame/deck/useIssueSessionActions'
 import { navigateToIssue } from '../../AgentPillPopoverRow'
 import { fetchRegisteredProjects, findRegisteredProject, type RegisteredProject } from '../../CommandDeck/UnknownProjectState'
 import type { ProjectFeature } from '../../CommandDeck/ProjectTree/ProjectNode'
 import { Modal } from '../../shared/Modal'
 import form from '../../shared/ModalForm.module.css'
-import { openIssuePlanDialog, startIssueAgent } from './startIssue'
 import { ConnectTrackerNotice } from './ConnectTrackerNotice'
 import { CreateIssueActions, CreateIssueForm, CreateIssueProblem } from './CreateIssueForm'
 import { fetchIssueTracker, issueTrackerQueryKey } from './projectIssuesApi'
@@ -37,16 +37,9 @@ export interface StartIssueDialogProps {
   onFinished?: () => void
 }
 
-/** What the last start of `issueId` answered, shown while that issue is in the field. */
-interface StartNotice {
-  issueId: string
-  warnings?: string[]
-  error?: string
-}
-
 function submitLabel(target: IssueOption | undefined): string {
   if (!target) return 'Start'
-  if (target.outcome === 'plan') return `Plan ${target.issueId}…`
+  if (target.outcome === 'plan') return `Plan and start ${target.issueId}…`
   return target.outcome === 'open' ? `Open ${target.issueId}` : `Start ${target.issueId}`
 }
 
@@ -105,7 +98,8 @@ function StartIssueDialogForProject({ projectKey, chooseProject, query, create, 
  * Start an issue (PAN-5294 G-D9, PAN-6887): search the project's issues and
  * choose one. An issue somebody works on opens at once. A planned or unplanned
  * one goes into the field first, and a second Enter or the button starts its
- * agent or opens the plan dialog, so one key press never spends money. The last
+ * agent or opens the plan window, so one key press never spends money. The
+ * dialog closes then; `requestIssueStart` says what happens (PAN-8025). The last
  * row opens the create step, which makes an issue in the project's own tracker.
  */
 export function StartIssueDialog({
@@ -113,8 +107,7 @@ export function StartIssueDialog({
 }: StartIssueDialogProps) {
   const queryClient = useQueryClient()
   const [query, setQuery] = useState(initialQuery)
-  const [pending, setPending] = useState(false)
-  const [notice, setNotice] = useState<StartNotice | null>(null)
+  const confirm = useConfirm()
   const [creating, setCreating] = useState(initialCreate)
   const [reported, setReported] = useState(false)
   const { data: tracker } = useQuery({
@@ -129,7 +122,6 @@ export function StartIssueDialog({
   const { options, hidden } = useProjectIssueOptions({ query, prefixes, features, isElsewhere })
   // The issue whose ID is in the field: buildIssueOptions always lists it first.
   const target = parseProjectIssueId(query, prefixes) === null ? undefined : options[0]
-  const shown = notice && notice.issueId === target?.issueId ? notice : null
 
   // An issue created here can also be started here: that is still one finish.
   const finish = () => {
@@ -138,33 +130,11 @@ export function StartIssueDialog({
     onFinished?.()
   }
 
-  const changeQuery = (next: string) => {
-    setQuery(next)
-    setNotice(null)
-  }
-
-  const start = async (issueId: string, acknowledged: boolean) => {
-    setPending(true)
-    setNotice((current) => (current?.error === undefined ? current : null))
-    const result = await startIssueAgent(issueId, { acknowledged })
-    setPending(false)
-    switch (result.kind) {
-      case 'started':
-        toast.success(`Started ${issueId}`)
-        void refreshDashboardState(queryClient)
-        finish()
-        onClose()
-        return
-      case 'needs-ack':
-        setNotice({ issueId, warnings: result.warnings })
-        return
-      case 'recovery':
-        onClose()
-        return
-      case 'codex-blocked':
-      case 'error':
-        setNotice({ issueId, error: result.message })
-    }
+  const start = (issueId: string) => {
+    onClose()
+    void requestIssueStart({ queryClient, confirm }, issueId).then((outcome) => {
+      if (['started', 'running', 'planning', 'asks-how-to-plan'].includes(outcome)) finish()
+    })
   }
 
   const open = (issueId: string) => {
@@ -174,9 +144,9 @@ export function StartIssueDialog({
   }
 
   const submit = () => {
-    if (!target || pending) return
+    if (!target) return
     if (target.outcome === 'start') {
-      void start(target.issueId, false)
+      start(target.issueId)
     } else if (target.outcome === 'open') {
       open(target.issueId)
     } else {
@@ -188,7 +158,7 @@ export function StartIssueDialog({
 
   const choose = (option: IssueOption, by: 'key' | 'mouse') => {
     if (option.outcome === 'open') open(option.issueId)
-    else if (option.issueId !== target?.issueId) changeQuery(option.issueId)
+    else if (option.issueId !== target?.issueId) setQuery(option.issueId)
     // The second click of a double click lands here too, so only the key submits.
     else if (by === 'key') submit()
   }
@@ -199,7 +169,7 @@ export function StartIssueDialog({
     finish()
     if (plan) {
       const now = new Date().toISOString()
-      useDeckDialogs.getState().setPlanDialogIssue({
+      usePlanDialog.getState().setPlanDialogIssue({
         id: created.issueId, identifier: created.issueId, title: created.title, description: created.description, status: 'Todo',
         priority: 0, labels: [], url: created.url, createdAt: now, updatedAt: now,
       })
@@ -208,25 +178,14 @@ export function StartIssueDialog({
     }
     toast.success(`Created ${created.issueId}`)
     setCreating(false)
-    changeQuery(created.issueId)
+    setQuery(created.issueId)
   }, initialTitle)
   const projectName = project?.name ?? project?.key ?? ''
-
-  const startProblem = shown?.warnings ? (
-    <div role="alert" className="flex flex-col gap-2 text-[13px]">
-      <p className="text-state-needs-you">Starting {shown.issueId} needs your acknowledgement:</p>
-      <ul className="list-disc pl-5 text-body-foreground">
-        {shown.warnings.map((warning) => <li key={warning}>{warning}</li>)}
-      </ul>
-    </div>
-  ) : shown?.error !== undefined ? (
-    <p role="alert" className={form.error}>{shown.error}</p>
-  ) : null
 
   const createProblem = draft.phase.kind === 'failed' || draft.phase.kind === 'uncertain'
     ? <CreateIssueProblem draft={draft} view={tracker} />
     : null
-  const problem = creating ? createProblem : startProblem
+  const problem = creating ? createProblem : null
 
   return (
     <Modal
@@ -248,13 +207,7 @@ export function StartIssueDialog({
       pinned={problem && <div className="pb-3">{problem}</div>}
       footer={creating ? <CreateIssueActions draft={draft} onBack={() => setCreating(false)} /> : <>
         <button type="button" className={form.button} onClick={onClose}>Cancel</button>
-        {shown?.warnings ? (
-          <button type="button" className={form.primaryButton} disabled={pending} onClick={() => void start(shown.issueId, true)}>
-            Start anyway
-          </button>
-        ) : (
-          <button type="submit" className={form.primaryButton} disabled={!target || pending}>{submitLabel(target)}</button>
-        )}
+        <button type="submit" className={form.primaryButton} disabled={!target}>{submitLabel(target)}</button>
       </>}
     >
       <div className={form.form}>
@@ -266,7 +219,7 @@ export function StartIssueDialog({
         {!creating && project && (
           <StartIssueSearch
             query={query}
-            onQueryChange={changeQuery}
+            onQueryChange={setQuery}
             placeholder={`Search by title or ID, for example ${prefixes[0] ?? 'ISSUE'}-123`}
             options={options}
             hidden={hidden}

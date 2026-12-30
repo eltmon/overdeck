@@ -1,6 +1,6 @@
 import type { DirectoryWebClient, DirectoryWebState } from '@overdeck/anywhere-channel/web';
 import type { DirectoryMachine } from '@overdeck/contracts';
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { OverdeckKeysWeb } from '../../native/keys-web';
@@ -94,7 +94,7 @@ describe('MachinesScreen', () => {
     render(<MachinesScreen client={client} paired={[paired('e-dev', 'dev')]} onPair={noop} onSettings={noop} onSignInAgain={noop} navigate={navigate} />);
     expect(screen.queryByText(/Update Overdeck/)).toBeNull();
     fireEvent.click(screen.getByText('dev'));
-    expect(navigate).toHaveBeenCalledWith('/m');
+    expect(navigate).toHaveBeenCalledWith('/m?tab=home');
   });
 
   it('shows the connecting line and the refusal text', () => {
@@ -128,7 +128,18 @@ describe('MachinesScreen', () => {
       />,
     );
     fireEvent.click(screen.getByText('Sign in again'));
+    // PAN-7942: it forgets every pairing, so it asks first.
+    expect(onSignInAgain).not.toHaveBeenCalled();
+    fireEvent.click(within(screen.getByRole('dialog', { name: 'Sign in again?' })).getByRole('button', { name: 'Sign in again' }));
     await waitFor(() => expect(onSignInAgain).toHaveBeenCalledTimes(1));
+  });
+
+  it('PAN-7942: any other refusal offers to connect again, which restarts the stopped client', () => {
+    const client = Object.assign(fakeClient('refused', [], 'Another copy of this app connected to the directory'), { stop: vi.fn(), start: vi.fn(async () => {}) });
+    render(<MachinesScreen client={client} paired={[]} onPair={noop} onSettings={noop} onSignInAgain={noop} />);
+    fireEvent.click(screen.getByRole('button', { name: 'Connect again' }));
+    expect(client.stop).toHaveBeenCalledBefore(client.start);
+    expect(client.start).toHaveBeenCalledTimes(1);
   });
 
   it('opens a paired online machine by storing it as current and navigating to /m', () => {
@@ -137,7 +148,7 @@ describe('MachinesScreen', () => {
     render(<MachinesScreen client={client} paired={[paired('e-1', 'desk')]} onPair={noop} onSettings={noop} onSignInAgain={noop} navigate={navigate} />);
     fireEvent.click(screen.getByText('desk'));
     expect(localStorage.getItem(CURRENT_MACHINE_KEY)).toBe('e-1');
-    expect(navigate).toHaveBeenCalledWith('/m');
+    expect(navigate).toHaveBeenCalledWith('/m?tab=home');
   });
 
   it('opens the pair screen for an unpaired machine', () => {

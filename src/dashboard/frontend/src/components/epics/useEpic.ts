@@ -5,7 +5,7 @@ import { toast } from 'sonner';
 
 import { useWorkspaceRegistry } from '../frame/useWorkspacesSectionRows';
 import { epicConversations, type EpicConversation } from '../issue-detail/useIssueConversations';
-import { navigateToWorkspace, TICKET_ROUTE_PREFIX } from '../workspace/openMainWorkspace';
+import { openIssueFromClick } from '../../lib/openIssue';
 import { fetchEpic } from './epicApi';
 import { epicTickets } from './epicModel';
 import { useAskingConversations } from './useEpicList';
@@ -64,13 +64,8 @@ export function useEpicConversations(epic: EpicReadResponse): EpicConversation[]
   return epicConversations(rows, epic.key, epicTickets(epic).map((ticket) => ticket.key), registry);
 }
 
-/** Opens a ticket: its workspace, else its page in Overdeck, else the tracker when no project here owns it. */
-export function useOpenEpicTicket(): (ticket: EpicTicket) => void {
-  const registry = useWorkspaceRegistry();
-  return ({ key, projectKey, url }) => {
-    const row = registry.find((candidate) => candidate.kind === 'issue' && !candidate.isArchived && candidate.issueId?.toUpperCase() === key.toUpperCase());
-    if (row) navigateToWorkspace(row.id);
-    else if (projectKey && key.includes('-')) navigateToWorkspace(`${TICKET_ROUTE_PREFIX}${key}`);
-    else window.open(url, '_blank', 'noopener,noreferrer');
-  };
+/** Opens a ticket in the drawer, or on its tracker when no project here owns it. */
+export function openEpicTicket({ key, projectKey, url }: EpicTicket): void {
+  if (projectKey) openIssueFromClick(key, { trackerUrl: url });
+  else window.open(url, '_blank', 'noopener,noreferrer');
 }

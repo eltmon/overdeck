@@ -74,7 +74,12 @@ function permissionCard(view: Extract<ChatAskView, { kind: 'permission' }>): Int
   };
 }
 
-/** The card that shows `view`. A closed ask keeps no button, question or command. */
+/** Without the details, the one line of `text`. */
+function closedCard({ who, text, details }: Extract<ChatAskView, { kind: 'closed' }>): IntegrationChatCard {
+  return { title: who, text: details === null ? upperFirst(text) : shown(linesOf(details).replace(CONTROL_RE, '')), buttons: [], input: null };
+}
+
+/** The card that shows `view`. A closed ask keeps no button and no field. */
 export function askCard(askId: string, view: ChatAskView): IntegrationChatCard {
   switch (view.kind) {
     case 'question':
@@ -82,7 +87,7 @@ export function askCard(askId: string, view: ChatAskView): IntegrationChatCard {
     case 'permission':
       return permissionCard(view);
     case 'closed':
-      return { title: view.who, text: upperFirst(view.text), buttons: [], input: null };
+      return closedCard(view);
   }
 }
 

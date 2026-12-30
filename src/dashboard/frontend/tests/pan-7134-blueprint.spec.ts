@@ -1,5 +1,5 @@
 /**
- * PAN-7134: Blueprint in a real browser, on the nine pages of `fixtures/theme-pages.ts` and Simple mode.
+ * PAN-7134: Blueprint in a real browser, on the ten pages of `fixtures/theme-pages.ts` and Simple mode.
  *
  * Text contrast against what is really painted behind it, menus that keep the page colors under the
  * navy top bar, focus rings, the choice in Settings, the meaning of the colors, and the terminal.
@@ -59,7 +59,7 @@ for (const { id, skip } of PAGES) {
   });
 }
 
-test('buttons on a solid color are readable in Blueprint and keep their text color elsewhere', async ({ browser }) => {
+test('action buttons are readable in Blueprint, and those on a solid color keep their text color elsewhere', async ({ browser }) => {
   const ratioOf = (locator: Locator) => locator.evaluate((el) => {
     const { over, layers, ratio } = window.__paint;
     return ratio(over(layers(el)), over([...layers(el), getComputedStyle(el).color]));
@@ -70,7 +70,9 @@ test('buttons on a solid color are readable in Blueprint and keep their text col
       expect(await ratioOf(button), `${label}, ${mode}`).toBeGreaterThanOrEqual(4.5);
       for (const theme of ['ledger', 'broadsheet']) {
         await setLook(page, theme, mode === 'dark');
-        expect(await painted(button, 'color'), `${label}, ${theme} ${mode}`).toEqual([255, 255, 255]);
+        // PAN-7978: Merge has the success tint, because white on the solid green of these themes is 2.5 to 1.
+        if (label === 'Merge to main') expect(await ratioOf(button), `${label}, ${theme} ${mode}`).toBeGreaterThanOrEqual(4.5);
+        else expect(await painted(button, 'color'), `${label}, ${theme} ${mode}`).toEqual([255, 255, 255]);
       }
     });
   }
@@ -98,7 +100,7 @@ test('menus under the top bar keep the page colors', async ({ browser }) => {
     await page.setViewportSize({ width: 1920, height: 1000 });
     const menus = {
       'agents-menu-trigger': '[data-testid="agents-menu"]',
-      'flywheel-needs-you-indicator': '[data-testid="needs-you-menu"]',
+      'flywheel-needs-you-indicator': '[data-testid="needs-you-panel"]',
       'stopped-agents-pill': '[data-testid="stopped-agents-popover"]',
       'claude-account-chip': '[data-testid="claude-account-popover"]',
       'conversation-search-indexing-indicator': '[data-testid="conversation-search-indexing-popover"]',
@@ -189,7 +191,7 @@ test('colors keep their meaning', async ({ browser }) => {
     expect(await painted(done, 'color'), 'a done badge is green').toEqual(await token(page, '--success-foreground'));
     expect(await painted(page.getByTestId('left-column'), 'background-color'), 'the left column').toEqual(await token(page, '--nav'));
   });
-  await inBlueprint(browser, 'phone', async (page) => {
+  await inBlueprint(browser, 'phone-home', async (page) => {
     expect(await painted(page.locator('[data-component="mobile-app"] header'), 'background-color'), 'the phone header is navy').toEqual(await token(page, '--chrome-phone'));
     expect(await painted(page.locator('header [data-component="overdeck-lockup"] > span'), 'color'), 'with a white wordmark').toEqual([255, 255, 255]);
   });

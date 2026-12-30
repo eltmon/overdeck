@@ -30,7 +30,7 @@ describe('PAN-2979 conversation model-pattern drift guard', () => {
 
   it.each(CONVERSATION_MODEL_VALIDATION_FILES)('%s imports the canonical pattern instead of defining its own', (file) => {
     const content = readFileSync(join(ROOT, file), 'utf8');
-    expect(content).toContain("import { MODEL_ID_PATTERN } from '../model-validation.js'");
+    expect(content).toMatch(/import \{[^}]*\bMODEL_ID_PATTERN\b[^}]*\} from '\.\.\/model-validation\.js'/);
     // A fresh regex literal assigned to the model pattern is the drift that
     // caused PAN-2979 — the alias must point at the canonical constant.
     expect(content).toMatch(/const SAFE_MODEL_PATTERN = MODEL_ID_PATTERN;/);

@@ -19,6 +19,7 @@ The dashboard server uses **Effect.js** for HTTP routes and structured RPC, plus
 **Deacon child process** (PAN-3922):
 - The dashboard forks `dist/dashboard/deacon.js` (`src/dashboard/server/deacon-main.ts`) through `services/deacon-supervisor.ts`. Cloister and deacon-lite run only in that child, never in the dashboard process.
 - IPC, parent to child: `{type:'patrol'}` (run one patrol now) and `{type:'reload-config'}`. Child to parent: `{type:'patrol-done', at, error}` after every completed deacon-lite tick, scheduled or manual.
+- Activity rows (PAN-7974): the child sends its rows and spoken messages to the dashboard through its HTTP client (`src/lib/cloister/deacon-event-client.ts`), which `deacon-main.ts` installs as the activity provider. `initEventStore()` never replaces an installed provider, so the child can open the database for a read and its rows still go through the client. A row that is written to the database directly reaches no page before the dashboard restarts.
 - Dead-agent events (PAN-4300): each deacon-lite tick checks agents whose `state.json` says `running`. When one is absent from the backend inventory and the liveness oracle confirms it dead, the child emits `agent.heartbeat_dead` and then `agent.status_changed` with `status: stopped`, `previousStatus` set to the recorded status, and `hasLivePane: false`. It emits this pair once per death: it remembers the agent id and launch generation (`startedAt` + `lastResumeAt`) in memory and emits again only after the agent is seen alive, is resumed, or leaves the `running` list. `state.json` is not changed. Before it reports, the tick reads `readRecordedAgentStopAt` (`src/lib/overdeck/event-reads.ts`, PAN-5074) and skips an agent whose end is already recorded for its launch generation. Planning finalize and an operator stop or pause record a stop only as `agent.status_changed` with `status: stopped` and leave `state.json` at `running`; that stop counts when it is the agent's latest lifecycle event after deacon-lite's own reports are read past. A report deacon-lite already made for the launch also counts, unless this process has seen the agent alive since, so a deacon child restart does not report the same death again. `agent.stopped` (the supervisor's exit observation, which a crash also writes) never counts.
 - The supervisor keeps the latest `patrol-done` report in memory, across child restarts. Nothing is written to disk.
 - `GET /api/deacon/status` and `GET /api/cloister/status` compose `deaconLite` from that report: `running` is whether the child process is running, `intervalMs` is 60000, and `lastRunAt`/`lastRunError` are the relayed report.
@@ -396,15 +397,17 @@ draft key `home-composer` (so the draft survives a reload) and
 `excludeConversationOnlyCommands` (the `/` menu without `/handoff`,
 `/usage-limits`, `/pan handoff …` and `/pan fork …`), over a toolbar with
 `+`, the project chip, the model and Thinking pickers, Send mode, a mic and
-`HomeSendButton`. The toolbar is one row at `sm` and up (PAN-6168): `+`, the
-mic and `HomeSendButton` never shrink, and `HomeSendButton` stays at the
-right end. The card carries `.homeComposerCard` (`container: home-composer /
-inline-size`); below 740 px of card content the Send-mode and Thinking chips
+`HomeSendButton`. The card carries `.homeComposerCard` (`container:
+home-composer / inline-size`), and the toolbar lays out for that card's width,
+not the window's (PAN-7607). From 570 px of card content it is one row
+(PAN-6168): `+`, the mic and `HomeSendButton` never shrink, `HomeSendButton`
+stays at the right end, the pickers keep at least 300 px and a long project
+name is cut short. Below 740 px of card content the Send-mode and Thinking chips
 show their compact labels (`EffortPicker`/`SendModeMenu` `collapsible` prop:
 both labels render, CSS picks one, `aria-label` keeps the full name), and
 after that the model label truncates with its name in the trigger's `title`.
-Below 640 px of viewport the toolbar takes three rows: the project chip, then
-the model icon with the Thinking and Send-mode chips, then `+` with the mic
+Below 570 px of card content the toolbar takes three rows: the project chip,
+then the model icon with the Thinking and Send-mode chips, then `+` with the mic
 and Send at the right end (PAN-6032 NFR-3, PAN-5976).
 `src/dashboard/frontend/tests/pan-5976-home-phone-width.spec.ts` checks it at
 320, 360 and 390 px. The `@` file menu works only with a project (`fileRootId` is
@@ -1182,7 +1185,8 @@ door that does not exist; a real record read door would be a separate change.
   `parseTrackerIssueUrl` / `resolveTrackerIssueId` (`@overdeck/contracts`)
   against `/api/registered-projects` (`linearTeam` prefix, `githubRepo`, and the
   `tracker` field from `tryResolveProjectTrackerType`). A plain click calls
-  `openIssue(id, 'overview')`; links outside a conversation are unchanged.
+  `openIssue(id, 'overview')`; links outside a conversation are unchanged. An issue number of a known
+  project in the text is a link too: `components/chat/remarkIssueReferences.ts` (PAN-8027).
   `TranscriptIssueLink` only intercepts the click when
   `IssueDrawerAvailableContext` (`components/drawer/issueDrawerAvailableContext.ts`,
   a leaf module with no component imports, to avoid a circular dependency
@@ -1209,7 +1213,12 @@ door that does not exist; a real record read door would be a separate change.
   its conversation. The door is `src/lib/overdeck/conversation-schedules.ts`;
   recurrence rules (5 fields only, a valid zone, at least one future run, runs at
   least 15 minutes apart, DST-correct next run via croner, always `paused: true`)
-  live in `conversation-schedule-recurrence.ts`. The routes
+  live in `conversation-schedule-recurrence.ts`. croner gets
+  `fixedTimeRule: 'no-wildcard'`, so a pattern that names its hours and minutes
+  keeps its runs at a clock change (PAN-7813). A stored cron that croner cannot
+  read is claimed with a null next run, which switches the schedule off, and is
+  recorded `failed` with the reason; the sweep goes on with the other rows.
+  Switching such a schedule on again answers 400. The routes
   (`GET/POST /api/conversations/:name/schedules`,
   `PATCH/DELETE /api/conversations/:name/schedules/:id`, in
   `routes/conversation-schedules.ts`) and `pan conv schedule` both call the door.
@@ -1583,7 +1592,9 @@ door that does not exist; a real record read door would be a separate change.
   - `components/chat/uploadsBeforeSend.ts` lets Send wait. The wait belongs to the
     `composerStore` slice (`waitingForUploads`), so it survives a conversation switch.
     The text stays in the editor, locked by `ComposerPromptEditor`'s `locked` prop
-    (`disabled` only dims it), and so in the saved draft. A failed upload blocks the send
+    (`disabled` only dims it), and so in the saved draft. While locked, the box keeps
+    `role="textbox"`, its hint and a tab stop, which Lexical takes from a locked box
+    without a label (PAN-7816). A failed upload blocks the send
     and `ComposerUploadNotice` offers **Send without it**.
 - Composer citations (PAN-4642): `lib/citationFormat.ts` is the exact serializer
   (`formatCitationBlock`/`composePromptWithCitations`) — client-side only, identical
@@ -1733,7 +1744,9 @@ marker so the no-loss gate proves that no existing surface disappeared.
 
 **God View:** `/god-view` centers the Confluence production canvas from [PAN-3447](https://github.com/eltmon/overdeck/issues/3447); its deliberate style-guide exemption and live-data contract are documented in `docs/GOD-VIEW.md`.
 
-**Derived issue state on board routes (PAN-3925):** routes that derive many issues go through the server adapter's batch doors in `services/derived-issue-state.ts`: `loadIssueStatesForProject` for one project, and `loadIssueStatesForIssues` for ids from many projects (one batch per project, the projects in parallel). A batch costs the open plus the closed PR listing per repo (PAN-5042: measured open 0.75s, closed 2.1s on a busy repo — a combined `--state all` read with `statusCheckRollup` measured an HTTP 504 at ~11s instead), one `git for-each-ref` call (two on git older than 2.41), shared through a 5 s per-project branch map (`src/lib/overdeck/feature-branch-cache.ts`, PAN-6151), and no per-issue spawn. The server's single-issue door reads branch facts from the same map, so `getDerivedIssueState` costs no per-issue `git` on the server; only the CLI (`pan show`) still runs `readBranchWithGit`. The server batch doors read the PR listing stale-while-revalidate (`listRepoPullRequestsStaleOk`): once the 30s TTL passes, reads get the last combined listing immediately while a single refresh runs. A read waits for the forge only when no listing is younger than two minutes. Gates that act on readiness (merge scheduling, the ready set) keep the strict `listRepoPullRequests`, or `readOpenRepoPullRequests` when only open PRs matter. Route code must not call `getDerivedIssueState` in a loop. GitLab projects resolve a batch from one MR listing per member repo (`loadGitLabPrsForIssues`, PAN-6480), and the server batch doors read that listing stale-while-revalidate (`readRepoMergeRequestsStaleOk`, the same two-minute rule as GitHub). A batch reads panes, `.pan/parked.md`, `.pan/specs/` and `workspaces/` once, and skips the work-start and Deft pipeline reads where the derivation ignores them.
+**Derived issue state on board routes (PAN-3925):** routes that derive many issues go through the server adapter's batch doors in `services/derived-issue-state.ts`: `loadIssueStatesForProject` for one project, and `loadIssueStatesForIssues` for ids from many projects (one batch per project, the projects in parallel). A batch costs the open plus the closed PR listing per repo (PAN-5042: measured open 0.75s, closed 2.1s on a busy repo — a combined `--state all` read with `statusCheckRollup` measured an HTTP 504 at ~11s instead), one `git for-each-ref` call (two on git older than 2.41), shared through a 5 s per-project branch map (`src/lib/overdeck/feature-branch-cache.ts`, PAN-6151), and no per-issue spawn but the one named under PAN-8011 below. The server's single-issue door reads branch facts from the same map; only the CLI (`pan show`) still runs `readBranchWithGit` (`src/lib/overdeck/branch-work.ts`). The server batch doors read the PR listing stale-while-revalidate (`listRepoPullRequestsStaleOk`): once the 30s TTL passes, reads get the last combined listing immediately while a single refresh runs. A read waits for the forge only when no listing is younger than two minutes. Gates that act on readiness (merge scheduling, the ready set) keep the strict `listRepoPullRequests`, or `readOpenRepoPullRequests` when only open PRs matter. Route code must not call `getDerivedIssueState` in a loop. GitLab projects resolve a batch from one MR listing per member repo (`loadGitLabPrsForIssues`, PAN-6480), and the server batch doors read that listing stale-while-revalidate (`readRepoMergeRequestsStaleOk`, the same two-minute rule as GitHub). A batch reads panes, `.pan/parked.md`, `.pan/specs/` and `workspaces/` once, and skips the work-start and Deft pipeline reads where the derivation ignores them.
+
+PAN-8011: `pan plan finalize` commits the plan to the feature branch, so a branch ahead of main is no proof of work by itself. For an open issue without a PR or a live pane, `readStartFacts()` (`src/lib/overdeck/branch-work.ts`) asks two things. The plan's own `plan.status`, from the workspace, else from the feature branch, and never from the main checkout: `running`, `blocked` and `completed` mean that the work was started, unless an accepted start produced no agent (`workStart`). And the commits ahead of main: the finalize commit, and commits that touch only `.pan/` and `.overdeck/`, are planning, merges do not count, and any other commit is work. Neither proof means `planned` when there is a plan, also when that plan is only on the local or the fetched `origin/feature/<issue>` branch (`readBranchPlan`, `src/lib/xbrief/branch-plan.ts`; it never fetches). What git cannot answer (a failed log, a git older than 2.41, a plan that cannot be read) leaves a branch ahead of main `working`. When the local branch proves no start and `origin/feature/<issue>` holds commits that it lacks, those commits and the fetched plan's status are asked too, because another machine can have started the work. A plan home that is a repository of its own is asked for the plan's branch also when the project folder has no branch for the issue. The commits are read with one `git log` per branch that is ahead, and again only when that branch gets a new tip.
 
 PAN-7130: with the tracker unknown (`trackerUnknown: true`, no cached row answered), a branch ahead of main alone no longer derives `working` — a squash merge leaves that forever, so leftover commits prove nothing once the tracker cannot confirm the issue is still open. `DerivedIssueState.agentLive` is present only when a live pane carries the issue's token, so a caller can tell "a live agent" from "unmerged commits, no agent" in the `working` case. When the live PR listing has no row for an issue and the tracker does not say it is open, `readStoredMergedPrs()` (`src/lib/overdeck/stored-merged-prs.ts`) is an opt-in fallback: a `conversation_pull_requests` row the pull-request sync sweep already wrote can still answer `merged`, no extra forge read. It has no default — only `workspace-registry.ts`'s `pipelineBadges`/`pipelineBadgeFor` pass it, so the reclaim and disk-action routes, which delete on `merged`/`closed`, never see a state derived from it.
 
@@ -1769,20 +1782,20 @@ An upload needs an HTTP connection. When it sends no bytes for 1 s, `pollPause.t
 
 ## Render discipline (PAN-4560)
 
-The dashboard store is a Zustand 4 store, so a `useDashboardStore(selector)` call re-renders its component whenever the selector's result is not `Object.is`-equal to the last one, after any store `set()`. Domain events arrive in 16 ms batches and a Claude Code agent produces at least two runtime events per tool call, so a selector that returns a new value on every call re-renders its component many times a second. The Command Deck route follows these rules.
+The dashboard store is a Zustand 5 store, so a `useDashboardStore(selector)` call re-renders its component whenever the selector's result is not `Object.is`-equal to the last one, after any store `set()`. A selector that returns a new object or array on every call, also for the same state, stops the screen with "Maximum update depth exceeded" (Zustand 4 only rendered too often, PAN-7815). Domain events arrive in 16 ms batches and a Claude Code agent produces at least two runtime events per tool call, so a selector that returns a new value on every call re-renders its component many times a second. The Command Deck route follows these rules.
 
 - **Select the field, not the slice.** A row, the `App` shell and `CommandDeck` never subscribe to `selectAgents` or `selectIssues`. They select one entry (`useIssueActions` selects its issue row and its active agent), a primitive (`UpdateDialogHost` selects `countRunningAgents(agentsById)`, a number, and only while the update dialog is open; `useAgentSetInvalidation` selects the agent-id signature, a string), or a derived map kept stable by `useShallow` (`CommandDeck/agentIdsByIssueKey.ts`, the issue-title map in `usePendingInputDialogs`).
-- **A selector that builds an array or object keeps identity.** Use `memoizeArraySelector`, `deriveMemo`, a per-key cache like the one in `selectBackendPanes` (the last result per issue, returned while that issue's panes are the same objects in the same order), or `useShallow`. Never write `?? []` inline in a selector; use a module-level empty constant.
+- **A selector that builds an array or object keeps identity.** Use `memoizeArraySelector`, `deriveMemo`, a per-key cache like the one in `selectBackendPanes` (the last result per issue, returned while that issue's panes are the same objects in the same order), or `useShallow`. `useShallow` compares only the entries, so it does not help when the array holds objects that the selector makes itself; keep the last result while its sources are the same, as `selectGodViewActivityFeed` does. Never write `?? []` inline in a selector; use a module-level empty constant.
 - **Reducers change only the slice and entry an event is about.** Runtime events (`agent.activity_changed`, `agent.thinking_*`, `agent.message_received` and the rest) write `agentRuntimeById` only and leave `agentsById` untouched.
 - **Click handlers read the store at call time.** A component that needs a slice only to look something up when the operator clicks reads `useDashboardStore.getState()` inside the handler instead of subscribing.
 - **Streamed deltas reach only the open conversation.** A delta is a `setQueryData` on `['conversation-messages', name]`; it re-renders `ConversationPanel` and its timeline. `ComposerFooter` and `ConversationListItem` are memoized, so their props must stay identity-stable: `useStableComposerProps` gives the composer a send callback that reads the latest messages from a ref, and `useConversationMutations` returns one memoized object built from the mutations' stable `.mutate` functions. Archive- and stop-pending state are not per instance: the archive and stop mutations carry `mutationKey: ['conversation-archive']` and `mutationKey: ['conversation-stop']`, every hook instance reads the pending names from the MutationCache with `useMutationState`, and the returned object changes identity only when one of those lists changes (PAN-4584). Both mutations' `onSuccess` await the `['conversations']` invalidate promise before their side effects, so pending lasts until the refetch lands, not just until the POST resolves (PAN-4626).
 - **Live-store consumers of the shell live in `AppLiveStoreHost`.** The pending-input dialogs, desktop activity notifications and the "Rebuild stack for" workspace invalidation follow agent, issue and activity changes. They render in `App/AppLiveStoreHost.tsx`, a sibling of the routed tree, so those changes do not re-render `App` and everything below it.
 - **Aggregate chrome is the exception.** `AgentsMenu`, `StoppedAgentsBanner`, `SystemHealthPill`, `NeedsYouIndicator`, `LeftColumn` and `ConversationDock` show cross-issue totals, so they may re-render when any agent or issue entry changes.
 - **The page's files are kept and compressed (PAN-7177).** `server/static-file.ts` sends everything under `/assets/` with `Cache-Control: immutable`, because those names change with the content, and `index.html` with `no-store`. `vite build` writes a gzip copy beside each script and stylesheet of 1 KB or more (`frontend/compressAssets.ts`), and the server sends that copy to a client that accepts it. No file is compressed per request. API answers are compressed only inside a link-mode secure channel, for a linked machine or a paired phone that asks for gzip (`server/channel-compression-layer.ts`, PAN-7186); every other caller gets them plain, because Node's `fetch` can lose a gzip answer when a time limit fires (PAN-7164). The scripts and stylesheets that `index.html` names are read into memory before the server binds (`keepFirstPageFiles`, about 1.4 MB) and answered from there in one step, because every step of an answer waits while the main thread is busy after a start (PAN-7369). Another compressed file is one read, not a stream of 64 KB pieces. `index.html` itself is read for every request, so a rebuilt page is served at once. All of this happens inside the route `GET *`, behind the same checks as every request.
-- **"Needs you" is pushed, not polled (PAN-7177).** Nine feeds stand behind it: `conversations/pending-input`, `agent-requests`, `mcp-oauth/approvals`, `connectors/access-requests`, `connectors/notices`, `budgets/holds`, `usage-limit-hold`, `backend-restart-recovery` and `fleet/needs-you`.
+- **"Needs you" is pushed, not polled (PAN-7177).** Twelve feeds stand behind it: `conversations/pending-input`, `agent-requests`, `questions`, `mcp-oauth/approvals`, `connectors/access-requests`, `connectors/notices`, `anywhere/chat-places`, `budgets/holds`, `usage-limit-hold`, `connection-breaks`, `backend-restart-recovery` and `fleet/needs-you`. The same read carries `to-approve`, which is a list of its own.
   - **Server.** `services/needs-you-state.ts` (on `services/watched-reads.ts`, which it shares with the status answers below) checks the sources every 5 s while at least one page holds `subscribeDomainEvents` with `needsYou: true`, once for all pages, and 0.5 s after a hook that reports a question or a permission prompt. When an answer differs, it raises the revision and emits `needs_you.changed` (in memory only). A source that fails, or gives no answer for 20 s, never delays another. The answer names it in `unanswered` and leaves its rows out; the page then polls the feeds' own routes until it is back. Free memory in the restart offer does not count as a change; its pressure band does.
   - **Older pages.** Only a page that subscribes with `needsYou: true` gets the event. A page cannot decode an event type that it does not know, so for a tab left open across an update, or an older phone app, each change would end its event stream.
-  - **Route.** `GET /api/needs-you/feeds?revision=N` serves the answers that the check already computed. Without `revision`, or with one from before this server run (revisions start at the run's start time), it reads the sources again and waits 3 s for them at most. It leaves out what the caller may not read on the feed's own route: four feeds need the operator's session or the internal token, and `fleet` is refused to linked machines.
+  - **Route.** `GET /api/needs-you/feeds?revision=N` serves the answers that the check already computed. Without `revision`, or with one from before this server run (revisions start at the run's start time), it reads the sources again and waits 3 s for them at most. It leaves out what the caller may not read on the feed's own route: five feeds need the operator's session or the internal token, and `fleet` is refused to linked machines.
   - **Page.** `NeedsYouSync` (`components/NeedsYouSync.tsx`, mounted in `main.tsx` and, for the phone app, in `apps/mobile/src/shell/MachineView.tsx`) reads the route when the stream goes live, on each event, when the tab is shown, and every 60 s in a visible tab, in case an event was lost. It writes each answer into the feed's own query key.
   - **Readers.** A query on one of these keys takes its polling options from `useNeedsYouPolling()` (`lib/needsYouPush.ts`), never a fixed `refetchInterval`: one fixed interval brings the poll back for everyone. While the stream is down, after a failed read, and against an older server without the route, a page reads `conversations/pending-input` every 4 s and the other feed routes every 5 s, as before. Two readers still poll while they need more than changes: the open restart dialog (live free memory) and `useHeldMessageRelease` while a message is held.
   - **A new feed** needs a source in `needs-you-state.ts`, a row in `NEEDS_YOU_FEEDS` (`lib/watchedFeedKeys.ts`), its decisions in `feedDecisions()` (`packages/contracts/src/needs-you-decisions.ts`), a line in `build()` of `services/needs-you-list.ts`, and an entry in `ROOT_FEEDS` (`services/needs-you-access.ts`) when only the operator may read it. The 5 s check then finds its changes; `wakeNeedsYouWatch('<feed>')` after a write announces one within about half a second.
@@ -1796,8 +1809,8 @@ The dashboard store is a Zustand 4 store, so a `useDashboardStore(selector)` cal
   - **Comments in prompts (PAN-7937).** A comment that the gate took is in no prompt that Overdeck builds. `GateDoor.comments` names the comments of a message, and `admit` keeps their keys in `foreign_message_comments`, also for a repeated message and for one that had no room; `sweep` adds those of older entries. The table has no text and no name, and its rows outlive the entry: `was_approved` then says whether the comment is left out or still held. The key comes from `trackerCommentRef` (`src/lib/tracker/foreign-comments.ts`) on both sides, and it must be the tracker's own number: `gh … --json comments` gives a node id, so read it with `gitHubCommentId(url)`.
   - **Readers of comments** call `commentsForPrompt`, or `holdBack` after a filter of their own. Those are the prompts for work, planning, the plan critic and the reviewer, and the files of `sync-discussions` (`services/synced-comments.ts`). The state of the entry decides, never the comment: `sent` and `sending` show `editedText ?? text`, everything else shows `HELD_COMMENT_LINE`. When the table cannot be read they throw, so no comment gets in. `COMMENT_READERS` in the same test names every line that reads comments of a tracker, as `held-back`, `adapter`, `pull-request`, `person` or `no-text`; a new line, or a listed one that is gone, fails it.
   - **Who decides.** `/api/to-approve` answers only a person's credential (`isPersonCredential`), also for reading. The internal token gets 403, because every unisolated agent can read it. There is no CLI verb and no MCP tool. Never add one.
-  - **What is sent** is what the owner saw: the entry keeps the text, the quote and the thread, every decision carries the revision of the text, and `chat-delegation.ts` uses `written` for the card and `approved` for the work, which both decide with `plan`.
-  - **Files (PAN-7891).** A `GateDoor` with `files` can load the files of its messages. The gate loads them into `services/chat-files.ts` as soon as the entry is stored, and again after a restart, and the intake never waits for them. The entry's `attachments` is `loading` or `ready` with `kept` and `left`; until it is ready an approval gets 409 `files-loading`. `GET /api/to-approve/:id/files/:n` serves one kept file to a person's credential: a picture with its kind, everything else as a download, both with `nosniff` and a `sandbox` policy. `components/toApprove/ToApproveFiles.tsx` reads it with `fetch`, because an `<img>` does not go through the phone's secure channel, and never shows text as HTML. An approval sends files only with `withFiles: true`, which the card sends when it shows them. Every end of an entry deletes its files. See [CONNECT-SERVICE.md](CONNECT-SERVICE.md#files-of-a-message-pan-7891).
+  - **What is sent** is what the owner saw: the entry keeps the text, the quote and the thread, every decision carries the revision of the text, and `chat-delegation.ts` uses `written` for the card and `approved` for the work, which both decide with `plan`. A quote in a chat message (PAN-8023) has `quotedWriter`, null when it is not known, and `quoteMissing` when it cannot be passed on; the approved message carries only the quote of the entry. The same words are a repeat only with the same quote of the same writer, because "please answer" with another quote is another question. A message whose quote cannot be passed on is never a repeat.
+  - **Files (PAN-7891).** A `GateDoor` with `files` can load the files of its messages. The gate loads them into `services/chat-files.ts` as soon as the entry is stored, and again after a restart, and the intake never waits for them. The entry's `attachments` is `loading` or `ready` with `kept` and `left`; until it is ready an approval gets 409 `files-loading`. `GET /api/to-approve/:id/files/:n` serves one kept file to a person's credential: a picture with its kind, everything else as a download, both with `nosniff` and a `sandbox` policy. `components/toApprove/ToApproveFiles.tsx` reads it with `fetch`, because an `<img>` does not go through the phone's secure channel, and never shows text as HTML. An approval sends files only with `withFiles: true`, which the card sends when it shows them. A yes without it, for an entry with loaded files, gets 409 `files-not-shown`, whose text an old page shows on the card (PAN-7966); a second one for the same revision from the same credential within 10 minutes (`TEXT_ONLY_YES_MS`) sends the text alone, and a message without words is refused every time. A notification for a message with files offers only "Read and approve" (`lib/push/classify.ts`); [PAN-7887](https://github.com/eltmon/overdeck/issues/7887) must keep this, because a notification cannot show files. Every end of an entry deletes its files, so `foreign_messages.passed_on` records their names for "Decided": `ToApproveDecided.files`, given only for a `sent` entry without a `reason`. The gate writes it at the yes, before the delivery. The delivery writes it again when it knows more, such as a model that cannot read pictures (`noteFiles` in `chat-file-delivery.ts`, called by `tellLeftOut` in `chat-delegation.ts` and by `chat-tie-runner.ts`); the last write wins, and a write that fails is logged as `files_not_noted`. See [CONNECT-SERVICE.md](CONNECT-SERVICE.md#files-of-a-message-pan-7891).
   - **Answers.** With "Show me the answer first", `chat-thread-relay.ts` offers the answer to `holdAnswer`, and it becomes an entry of kind `answer`. A turn lists every approved message that its answer may answer. `chat-tie-runner.ts` does the same for a channel or space that is tied to a conversation (PAN-7880).
   - **Notifications** come from `approval-gate-boot.ts` through `pushToApprove`; `lib/push/classify.ts` decides when a browser may offer Approve.
 - **One list, one set of rules (PAN-7283).** `buildNeedsYouList()` in `packages/contracts/src/needs-you-list.ts` is the only code that decides what needs the operator and what stands for what. Never merge or add items anywhere else.
@@ -1810,6 +1823,7 @@ The dashboard store is a Zustand 4 store, so a `useDashboardStore(selector)` cal
     | Question, permission, plan, menu, secret, machine link, sign-in, bot, push, held handoff, budget | answers it | yes |
     | An agent's turn ended (`agentTurnEnded`) | answers the agent | yes, but not while its own subagents run. Only a real turn end counts, recorded as `turnEndedAt` in the runtime snapshot; a session start and a compaction report `idle` too and do not count (PAN-7710) |
     | Bot connected; plan near its limit | removes an unknown bot; switches the account or pauses work | yes |
+    | The owner's first mention in a Slack channel or Google Chat space (`chatPlace`, PAN-7895) | opens **Add people** with the people of that place, or chooses Not now | yes, once for each place, and only for the root session. The title does not name the place, because agents can read it; the card does |
     | Coding agent update failed | runs the update command | yes; a failure that passes by itself is left out |
     | Planning files that no longer reach their upstream (`planHomeDrift`) | presses Repair | yes |
     | Disk, memory; a machine out of reach; GitHub App incomplete | frees it; checks the machine; adds the permissions | yes |
@@ -1905,7 +1919,7 @@ The spec installs a bippy-based probe (`tests/profiling/render-probe.ts`) before
 
 ## React Compiler (PAN-4561)
 
-The dashboard frontend and the phone app (`apps/mobile`) run on React 19. The oxc React Compiler memoizes components and hooks at build time through `@vitejs/plugin-react`'s `react({ compiler })`; there is no Babel step. The options live in `src/dashboard/frontend/reactCompiler.ts` (`{ target: '19', panicThreshold: 'none' }`) and are shared by `vite.config.ts`, `vitest.config.ts`, `apps/mobile/vite.config.ts` and the coverage scan, so tests run the same compiled code the build ships. `src/__tests__/reactCompilerEnabled.test.tsx` proves the Vitest suite runs compiled code. `@vitejs/plugin-react` (6.1.2) and `oxc-transform-react` (0.152.0) are pinned exactly so a baseline made on one machine reproduces on CI.
+The dashboard frontend and the phone app (`apps/mobile`) run on React 19. The oxc React Compiler memoizes components and hooks at build time through `@vitejs/plugin-react`'s `react({ compiler })`; there is no Babel step. The options live in `src/dashboard/frontend/reactCompiler.ts` (`{ target: '19', panicThreshold: 'none' }`) and are shared by `vite.config.ts`, `vitest.config.ts`, `apps/mobile/vite.config.ts` and the coverage scan, so tests run the same compiled code the build ships. `src/__tests__/reactCompilerEnabled.test.tsx` proves the Vitest suite runs compiled code. `@vitejs/plugin-react` (6.4.0) and `oxc-transform-react` (0.163.0) are pinned exactly so a baseline made on one machine reproduces on CI. The plugin's peer range limits the compiler version, so raise the two together.
 
 **Builds never fail on a skip.** With `panicThreshold: 'none'` the compiler leaves a component it cannot compile as it is and the build continues. A skipped component gets no memoization at all, so the coverage test below is the gate, not the build.
 
@@ -1914,8 +1928,9 @@ The dashboard frontend and the phone app (`apps/mobile`) run on React 19. The ox
 - **A ref read during render** (`ref.current` in the component body or in a value passed to JSX). Read refs only in effects and event handlers. A value the render needs belongs in state.
 - **A hook called conditionally or in a loop.** Call hooks unconditionally at the top of the component; split the component when a branch needs its own hooks.
 - **`try/finally`, or `throw` inside `try/catch`, in a component body or a closure the compiler analyzes.** Use `promise.finally()` instead (`post(path).finally(() => setBusy(false))`), or move the work into a module-level function that the component calls.
-- **An `eslint-disable` of a `react-hooks` rule** ("React rule suppression prevents optimization"). Fix the code the rule flagged instead.
+- **A wrong dependency list of a `useMemo` or `useCallback`** ("Found extra memoization dependencies", "Found missing memoization dependencies"). The list must name what the body reads, no more and no less. An entry must be a simple expression such as `x` or `x.y`, so put a value like `workspace !== undefined` in a variable first. An `eslint-disable` comment of a `react-hooks` rule does not skip a component with this compiler version.
 - **A `"use no memo"` (or `"use no forget"`) directive.** It opts the function out by hand; remove it and fix the underlying rule break.
+- **Not a skip, but a stale value: a render call that reads something outside its arguments.** The compiler caches a call by its arguments, so a function with `nowMs = Date.now()` or one that reads a module-level `Map` keeps its first answer. Pass the time from `useRenderClock()` (no timer, as fresh as the last render), or make the changing input an argument. Nothing checks this; look for it when you raise the compiler.
 - **Impure reads during render** (`Date.now()`, `new Date()`, `Math.random()`). Take time from a clock hook such as `useNowTick` and pass it in. A `useMemo` that lists a dependency it never reads does not work under the compiler: the compiler infers dependencies from what the body reads, so read the value you depend on.
 
 When a fix needs more than one of these, move the logic into a module-level function, use `promise.finally()`, or split the component.
@@ -1926,7 +1941,7 @@ When a fix needs more than one of these, move the logic into a module-level func
 | --- | --- | --- | --- | --- |
 | Compiler skips | `scripts/react-compiler-skip-baseline.txt` (`<count> <path>`; count = compiler diagnostics + opt-out directives) | a frontend source file has more skips than its row, or skips with no row; or a row is higher than the file's count | `src/__tests__/reactCompilerCoverage.test.ts` (frontend CI subset), or `npx tsx src/dashboard/frontend/scripts/reactCompilerCoverage.ts --check` | `npx tsx src/dashboard/frontend/scripts/reactCompilerCoverage.ts --update` |
 | Manual memo | `scripts/manual-memo-baseline.txt` (`<count> <path>`; `useMemo(`, `useCallback(`, `memo(` call sites) | a file has more call sites than its row, or any with no row | `npm run lint:manual-memo` (part of `npm run lint`) | `bash scripts/lint-manual-memo.sh --update` |
-| Compiler lint | `eslint-react-compiler-allowlist.json` (paths) | a file not on the list breaks an `eslint-plugin-react-hooks` compiler rule (`react-hooks/refs`, `purity`, `set-state-in-effect` and the rest, set in `.eslintrc.cjs`) | `npm run lint` (ESLint step) | remove the path once the file is clean |
+| Compiler lint | `eslint-react-compiler-allowlist.json` (paths) | a file not on the list breaks an `eslint-plugin-react-hooks` compiler rule (`react-hooks/refs`, `purity`, `set-state-in-effect` and the rest, set in `eslint.config.js`) | `npm run lint` (ESLint step) | remove the path once the file is clean |
 
 The ESLint rules use the plugin's Babel build of the compiler, which disagrees with oxc on some files, so the skip baseline (oxc, same version as the build) is the authority for "skipped" and the lint allowlist is kept separately. `react-hooks/exhaustive-deps` stays off: the compiler validates memo dependencies itself.
 
@@ -1991,6 +2006,15 @@ owns that sync instead: an effect calling `syncDrawerFromUrl()` runs on
 mount, declared before the effect that calls `applyIssueRoute()`, so a direct
 deep link still opens the drawer once `IssueDrawer`'s chunk mounts.
 
+**The address of an issue (PAN-8027).** Only a page load, Back and Forward use `/issues/<ID>`; a click inside the
+dashboard opens the drawer without it (see "A click on an issue" in
+[ISSUE-VIEW.md](ISSUE-VIEW.md#a-click-on-an-issue-pan-8027)). On a phone, `main.tsx` replaces the address with
+`phoneIssueSheetPath(id)` before it renders anything (`phoneIssueAddress` in `App/routes.ts`: a coarse pointer and a
+short screen side under 600 px). Else `applyIssueRoute` opens the Simple page in Simple mode, or the full page with
+`openInDeck` and `withDeckHistoryMode('replace', …)` once the project list has settled. Without a project it opens
+the drawer over the last surface. An address that also has `?issue=` is a page with an open drawer, so
+`applyIssueRoute` sets only the page behind it.
+
 **The CSS-in-lazy-factory rule.** A library's own stylesheet imported at
 module scope (`import '@excalidraw/excalidraw/index.css'`) ships in the
 *entry* CSS even when the component using it is `lazy()` — Vite has no way to
@@ -2007,18 +2031,20 @@ library's binding statically at module scope — `CodexAuthBanner.tsx` and
 inside an already-`async` handler. The fix is a dynamic `await import(...)`
 at the call site instead of a static import at the top of the file
 (`components/plan-usage/planUsageActions.ts` is the existing precedent).
-`IssueActionMenu.tsx` and `DeckDialogsHost.tsx` each declare their own lazy
-`PlanDialog`, and `AnywhereDialogHost.tsx` declares a lazy
-`TailscaleSetupDialog`, for the same reason.
+`PlanDialogHost.tsx` declares a lazy `PlanDialog`, and `AnywhereDialogHost.tsx`
+a lazy `TailscaleSetupDialog`, for the same reason.
 
 **Vendor code-splitting groups.** `vite.config.ts` exports
 `VENDOR_CODE_SPLITTING_GROUPS`, wired into
 `build.rolldownOptions.output.codeSplitting.groups`: `vendor-react`
 (`react`, `react-dom`, `scheduler`), `vendor-query`
-(`@tanstack/react-query`, `@tanstack/query-core`, `zustand`) and
-`vendor-motion` (`framer-motion`, `motion-dom`, `motion-utils`) — the
+(`@tanstack/react-query`, `@tanstack/query-core`, `zustand`) — the
 libraries every eager entry already needs, pulled into their own named
-chunks instead of one undifferentiated vendor blob. A group's `test` regex
+chunks instead of one undifferentiated vendor blob — and `vendor-motion`
+(`framer-motion`, `motion-dom`, `motion-utils`), which only God View imports,
+so it loads with God View and not at the start. God View's feed uses `m` inside
+`LazyMotion` with `domAnimation`, which keeps that file small; importing
+`motion` would add the layout and drag code (PAN-7815). A group's `test` regex
 matches a module id, which Rolldown resolves the same way for a dynamically
 imported module — so a library that is only ever loaded lazily (Monaco,
 Excalidraw, xterm, `@pierre/diffs`, Shiki, Mermaid, pdf.js, Chart.js,
@@ -2029,7 +2055,7 @@ where it's imported from.
 **Few files (PAN-7369).** After a start the main thread is busy, and a browser asks
 for 6 files at a time, so many small files wait one after the other. The groups in
 `vite.config.ts` (`output.codeSplitting`) put what `index.html` needs into a few files:
-`vendor-react`, `vendor-query` and `vendor-motion`, then `boot-vendor` (every other
+`vendor-react` and `vendor-query`, then `boot-vendor` (every other
 library that the entry imports statically) and `boot-app` (the app's own code, which
 Rolldown writes into the entry file `index-*.js`). Rolldown's tag `$initial` marks those
 modules, so a library that only a lazy page uses cannot get in. `makeCommandDeckGroups()`
@@ -2601,6 +2627,16 @@ decision rendered by `UsageLimitHoldCard`, and `heldSubjectKinds` drops a held s
 pane- or runtime-derived kinds so the menu is not listed twice. `OVERDECK_DISABLE_USAGE_LIMIT_AUTO_RESUME=1`
 turns off automatic resumes only; detection, the row and **Resume all now** keep working.
 
+**Broken connections to Claude (PAN-7651).** `services/connection-break.ts` runs in the primary
+dashboard only and lets a session go on whose turn ended because the connection broke; the rules
+are in [PIPELINE-GATES.md](PIPELINE-GATES.md#a-broken-connection-to-claude-pan-7651). Its
+in-memory snapshot (`ConnectionBreakSnapshot`) is the feed `connectionBreaks`, with the route
+`GET /api/connection-breaks` for a page without an event stream, such as the phone page `/m`.
+`useConnectionBreakFeed` reads it once for the page and publishes it to a store
+(`lib/useConnectionBreak.ts`), from which each row reads its own session without a request. All
+texts come from `connectionBreakText` and `connectionBreakSentence` in the contracts package.
+**Continue** in a row sends one message through the conversation's own message route.
+
 **Usage limits on every harness (PAN-6057).** `services/usage-limit-hold-sources.ts` lists the
 live agents and conversations of every harness with a detection kind
 (`usageLimitDetectionFor`, `lib/overdeck/conversation-usage-limit.ts`) and finds each one's
@@ -2805,9 +2841,10 @@ dismisses it.
   check works on Herdr and tmux. A throw inside the claimed section never leaves the row in
   `sending`: before the paste it returns to `pending`, after it the row becomes `unknown`.
 - The delivery door `handleConversationMessage` is called directly (not through the HTTP
-  receipt cache). 2xx → `sent`; 409 → back to `pending`; other 4xx → `failed`. A 5xx whose body
-  says `deliveryUnknown: false` (the terminal refused the paste, e.g. 502 `not-delivered`)
-  returns to `pending` and counts an attempt; any other 5xx or a thrown error → `unknown`. An
+  receipt cache). 2xx → `sent`; 409 → back to `pending`; other 4xx → `failed`. A 5xx that certainly
+  typed nothing (`knownNotTyped` in `src/lib/overdeck/door-answer.ts`: `deliveryUnknown: false` without
+  `mayHaveTyped: true`, e.g. a dialog refused the paste) returns to `pending` and counts an attempt; any
+  other 5xx, a text that was pasted and not submitted, or a thrown error → `unknown`. An
   `unknown` row is never pasted again automatically.
 - A `sent` row's outcome is read from the transcript: a newer assistant reply → `delivered`; a
   newer usage-limit error → re-armed to the new reset with `attempts + 1`; no newer assistant
@@ -3232,6 +3269,7 @@ The first match wins. "Issue agent" means `kind: 'agent'`, an issue, and role `w
 | --- | --- | --- | --- | --- |
 | 1 | `blocked` | question waiting / permission prompt / plan approval (a conversation's terminal permission prompt, main agent or subagent, is answered from its conversation view: see "Terminal permission prompts and held messages") | Needs you | needs-you |
 | 2 | operator pause | paused by you | Needs you | needs-you |
+| 3a | the connection to Claude broke (PAN-7651) | what the row says, for example "Connection to Claude broke, goes on by itself" | Waiting; Needs you when Overdeck gave up or it is the operator's conversation | waiting; stuck |
 | 3 | issue agent, attention `api-error`, or any entry with `providerError` | API error or usage limit | Needs you | stuck |
 | 4 | issue agent, attention `stuck`, `idle` | stuck · idle `<age>` | Needs you | stuck |
 | 5 | issue agent, issue `ready` | ready to merge | Needs you | needs-you |
@@ -3249,8 +3287,8 @@ The first match wins. "Issue agent" means `kind: 'agent'`, an issue, and role `w
 gave-up, refused or stalled post-planning auto-start read from the workspace journal —
 see "Work agent not started" in `docs/PIPELINE-GATES.md`), never appears in
 this table: it is derived only when there is no live pane at all, so no row
-here can carry it. Command Deck's state badge (`featureStateBadge.ts`) and
-the "Start work" card in the Needs-you strip's **Ready to start** group
+here can carry it. The note of a left-list row (`issueStateNote`) and
+the "Start work" card in the Needs-you strip's **Planned, not started** group
 (`NeedsYouStrip.tsx`) render it instead.
 
 Needs you sorts oldest wait first. Live sorts by start time so rows never reshuffle under the
@@ -3713,16 +3751,24 @@ same-origin path: `/m?subject=<encodeURIComponent(id)>` for questions and
 approvals, `/m` for everything else. A click focuses an open window and
 navigates it to `url`, else opens one; a cross-origin `url` becomes `/m`.
 
-**The phone pipeline tab (PAN-4661).** The shell adds the routes
+**The phone's tabs (PAN-7945).** `/m` has the tabs Home, Chats, Projects and Tools
+(`components/mobile/mobileNavigation.ts` says which address belongs to which). `/m` without
+parameters stays **Needs you**, because notifications and old links use it; Home is `/m?tab=home`,
+and an unknown `tab` opens Home. `phoneHistory.ts` marks each history entry with machine, tab and
+depth, so the Back button of the page stays in the tab, while the phone's own Back walks the entries
+in time order. `phonePlace.ts` puts back scroll and focus from ids only, never from screen text.
+`phoneActions.tsx` is the one list of what a project and a chat can open: add a tool there.
+
+**The phone pipeline screen (PAN-4661).** The shell adds the routes
 `/m/pipeline` and `/m/pipeline?issue=<id>`; `App.tsx` matches those two paths
-exactly, never a `/m/` prefix. The tab reads `selectIssues`,
+exactly, never a `/m/` prefix. The screen reads `selectIssues`,
 `derivedIssueStateByIssueId` and `selectAgents` from the store `EventRouter`
 fills, and groups with `groupPipelineIssues` in `lib/pipeline-state.ts`,
 which the desktop `PipelineView` shares — one definition of "active issue",
 one phase order, one sort. It adds no API route and no HTTP request.
 
 **The phone timelapse screen (PAN-6709).** The shell adds `/m/timelapse` (the
-project list, reached from the Pipeline tab's **Codebase timelapse** row),
+project list, reached from **Codebase timelapse** in Projects and Tools),
 `/m/timelapse?project=<key>` and `/m/timelapse?workspace=<id>`, each with an
 optional `&issue=<ID>` that Back returns to; `workspace` wins over `project`.
 `App.tsx` matches `/m/timelapse` and `/m/timelapse/` exactly, like the other
@@ -3740,33 +3786,33 @@ its browser core source (`apps/mobile/vite.config.ts`, `tsconfig.json`). There i
 no live mode: `pan.subscribeTimelapseLive` needs admin, so a phone token cannot
 open it.
 
-**Pipeline row verbs (PAN-5934, PAN-6067).** The desktop `PipelineView` row
-verb comes from `lib/pipeline-state.ts`: `reviewPhaseVerb` for the Review lane
-and `agentPhaseVerb` for the Work and Plan lanes, both reading
+**Pipeline row verbs (PAN-5934, PAN-6067, PAN-8028).** The state of a row is the
+word of `issueStateWords`. A badge stands beside it only for a fact about the agent:
+AGENT IDLE, WORK STARTING, WORK STOPPED, NO AGENT or PLAN
+RELEASED. All other verbs say the state again and are not shown. The desktop
+`PipelineView` row verb comes from `agentPhaseVerb` (`lib/pipeline-state.ts`), only in the
+Work and Plan lanes; Review and Ship rows have none. It reads
 `backendPanesById` through the contracts presence rule (`working`/`blocked` =
 running, `idle`/`done`/`unknown` = idle, `exited` = gone), plus the work agent
 records (`workAgentByIssue`, with a 5-minute launch grace for `starting`
 records), `Issue.planningComplete` and the `released` label. The lane still
 comes from the derived state alone; `src/lib/agents/liveness.ts` is
-server-only and the frontend never imports it. `reviewPhaseVerb` is null for a
-pull request that is approved at its head, and a second review (`isInReviewAgain`)
-is no `CHANGES REQUESTED` (PAN-7616). The Ship lane verb comes from
-`shipRowStatus` in `lib/pipeline-state.ts` instead (PAN-6349), for a row
+server-only and the frontend never imports it. What a Ship row is comes from
+`shipRowStatus` in `lib/pipeline-state.ts` (PAN-6349), for a row
 `getPipelineIssuePhase` actually places in `ship`: post-merge limbo
 membership → merged, derived `ready` → ready to merge, derived
 `closed` → closed, anything else → merged. The project tree's meta
 line (`featureRowMetaParts`) uses the same helper, so the two surfaces cannot
-disagree about a ship-lane row's status. A merged row has no verb. The words of every row, the hover card, the
+disagree about a ship-lane row's status. The words of every row, the hover card, the
 phone and the issue header come from `issueStateWords`
 (`lib/issueStateWords.ts`, PAN-7616), which takes those of a merged issue from
 `mergedWords` (`lib/mergedWords.ts`, PAN-7452, reads
 `DerivedIssueState.closeOut`), and `issueNextSteps` leaves its Close out button away while
 `closesByItself` is true. The Pipeline page's Blocked/No PR
 chips separately force an unmerged open-PR row into the ship group for
-display (`isBlockedFromMerge` / `isOpenMergeRequest` in `PipelineView.tsx`);
-`verbBadgeForPhase` detects that case before calling `shipRowStatus` and
-renders the review verb (or `CI BLOCKED` / `MERGE BLOCKED`) instead, so a
-still-open PR is never shown as merged.
+display (`isBlockedFromMerge` / `isOpenMergeRequest` in `PipelineView.tsx`).
+Its words still come from the state of the issue, so a still-open PR is never
+shown as merged.
 
 **Pipeline Spend tile (PAN-6098).** The tile reads `useRollingSpend`
 (`hooks/useRollingSpend.ts`), which fetches `GET /api/costs/rolling?window=day`
@@ -3922,7 +3968,7 @@ its tab. So the body hands its tab a `remoteStageApi` whose calls post
 `openIssue`, `toggleTerminal`, `openTerminalDrawer`, `openDock`;
 `openOrFocusAgentPane` posts the existing `open-agent`), and posts
 `created-conversation` (after it creates the conversation itself),
-`select-feature`, `issue-drawer`, `plan-dialog`, `xbrief` and `needs-you`. Its path forwarder
+`select-feature`, `issue-drawer`, `xbrief` and `needs-you`. Its path forwarder
 (`paneWindows/pathForwarder.ts`) turns a same-origin `pushState` or
 `replaceState` to another path, and a click on a same-origin link, into an
 `open-path` message. It skips a file link (`data-file-link`), whose address is
@@ -3994,8 +4040,8 @@ state and adds no server route (NFR-1): `LoopPage` reads `useHomeDerivations()`,
 `derivedIssueStateByIssueId`, `useNeedsYouItems()` (through the Home
 derivations) and `useDecisions()`, and groups them with the pure functions in
 `lib/loop/groups.ts` (`groupLoopIssues`, `groupLoopPrs`). Start goes through
-`lib/loop/useLoopStart.ts`: a planned issue uses `useSimpleActions().startWork`,
-any other issue posts `start-planning` with `auto` and `autoStart`. The Queue
+`lib/loop/useLoopStart.ts`, which calls the one Start of `lib/issueStart.ts` (see
+"Start" in `docs/ISSUE-VIEW.md`). The Queue
 answers questions with `components/needsYou/PendingQuestionForm.tsx`, the same
 form the phone's Needs-you list uses, plans with `lib/planAction.ts`
 (`postPlanAction`, shared with the plan approval dialog), and single permission
@@ -4003,7 +4049,9 @@ requests with `respondToChannelPermission`. `lib/loop/loopPopupHold.ts` is an
 in-memory flag that keeps the AskUserQuestion, plan approval and channel
 permission popups closed while the Loop page is in view: `LoopPage` sets it
 while mounted with no issue drawer open (`drawer.issueId` null), so an issue
-opened over the page releases it and closing the drawer re-arms it. A reopen
+opened over the page releases it and closing the drawer re-arms it. The card in
+that drawer then holds the popups of what it answers itself (see "Board
+decisions"). A reopen
 request from a toast or notification while the hold is active first opens
 its subject (`usePendingInputDialogs`).
 
@@ -4368,11 +4416,11 @@ After the version, left to right, the bar holds:
    to `/activity`. Simple Home (`components/simple/SimpleHomePage.tsx`) uses the
    same selector for its headline and its Needs-you cards (`lib/simple/needsYouCards.ts`
    picks each card); the Simple reasons the selector does not count (`start-work`,
-   `stuck`, `problems`) render in its **Ready to start** and **Having trouble**
+   `stuck`, `problems`) render in its **Planned, not started** and **Having trouble**
    sections, outside the count (PAN-5371). The Kanban board's Needs-you strip
    (`components/KanbanBoard/NeedsYouStrip.tsx`) uses the same selector and the
    same `needsYouCards.ts` helpers: its number is `useNeedsYouItems().length`,
-   and the displaced reasons render in its **Ready to start** and **Having
+   and the displaced reasons render in its **Planned, not started** and **Having
    trouble** groups, outside the number (PAN-5413).
 5. **Resume N** (`App/topbar/ResumeOfferButton.tsx`, PAN-6011), rendered only while the
    restart-recovery offer holds interrupted work or a run is in progress
@@ -4987,6 +5035,8 @@ for this alone.
 
 | Container | Breakpoints |
 | --- | --- |
+| `home` (Simple and Advanced Home) | 640, 760 px |
+| `home-composer` (the Home composer card; `command-deck.module.css` and `@[570px]/home-composer:`) | 570, 740 px of card width |
 | `orders` (Order books page) | 600, 900, 1280 px |
 | `book-issues` (an order book's issue list, also in the Flywheel rail) | 640, 760 px |
 | `flywheel` (Flywheel page) | 840 px |
@@ -4994,6 +5044,25 @@ for this alone.
 | `health` (Health page) | 400, 600, 720, 1000, 1360 px |
 | `sessions` (Conversations page) | 640, 960 px |
 | `usage` (Usage page) | 640, 768, 900, 1024 px |
+| unnamed (Settings column) | 448, 512, 576, 672, 896 px |
+
+**Settings** (PAN-7606) is one column of many sections, so its container is the
+column itself, unnamed, and `primitives/settingsColumn.module.css` styles it.
+The stylesheet selects Tailwind class names on purpose, so that a row added
+later is right too:
+
+- A settings row (`flex justify-between`: a text beside a control) wraps when
+  its text would get less than 9rem. That needs no breakpoint.
+- Below 896 px of column width a table is a list: each row is a wrapping line,
+  and a `<td>` with `data-label` shows that label. Give a new column whose value
+  does not explain itself a `data-label` with the text of its header. Hide a
+  header's text with `<span className="sr-only">` inside the `<th>`, not with
+  `sr-only` on the `<th>`.
+- The size cap `max-width: 100%` stands in `:where()`, so it has no specificity
+  and `max-w-[200px]` on a control still wins. Without that, selects grow from
+  200 to 367 px on a wide page.
+- A name that shares a line with controls keeps its longest word: do not give
+  it `min-w-0`, or the column's `overflow-wrap: break-word` splits the word.
 
 Two places measure in JavaScript instead, with `useHostWidth()` from
 `components/frame/sidePanelFit.ts`, because CSS cannot decide there (PAN-7112).
@@ -5015,8 +5084,10 @@ headless Chromium hides scrollbars otherwise, which would shift every
 breakpoint. See `tests/pan-7060-orders-width.spec.ts`,
 `tests/pan-7060-flywheel-width.spec.ts`, `tests/pan-7060-issue-tab-width.spec.ts`,
 `tests/pan-7060-health-width.spec.ts`, `tests/pan-7112-loop-width.spec.ts`,
-`tests/pan-7112-conversations-width.spec.ts`, `tests/pan-7112-usage-width.spec.ts`
-and `tests/pan-7112-backlog-width.spec.ts`. An empty or loading page sweeps clean,
+`tests/pan-7112-conversations-width.spec.ts`, `tests/pan-7112-usage-width.spec.ts`,
+`tests/pan-7112-backlog-width.spec.ts`,
+`tests/pan-7606-settings-width.spec.ts` and
+`tests/pan-7607-home-width.spec.ts`. An empty or loading page sweeps clean,
 so assert the seeded rows before the sweep. The sweep also cannot see rows that
 overlap or a name cut to a few letters: check those in the spec itself.
 
@@ -5050,7 +5121,7 @@ projects, while the document is visible. It does not need focus: a page on a sec
 | Surface | Claim |
 | --- | --- |
 | The deck (`CommandDeck/index.tsx`) and a tab in its own window (`StandalonePaneRoute.tsx`) | The deck's project |
-| A workspace page (`WorkspaceView.tsx`, `TicketWorkspacePage.tsx`) | Its project, else its issue's project |
+| The workspace view (`WorkspaceView.tsx`), only for a folder without an issue (PAN-8030) | Its project |
 | An issue (`IssueDrawer.tsx`, `SimpleIssuePage.tsx`, `MobileIssueSheet.tsx`) | The issue's project |
 | A conversation panel on screen (`conversationReadReports.ts`), in the deck, a pop-out or on the phone | The conversation's project |
 
@@ -5885,7 +5956,10 @@ restart. PRD: `.pan/drafts/PAN-6151.md`.
   git, or a read whose exact listing fails, uses the two-call membership
   listing for that read only). The map is cached per project for 5 s,
   single-flight. Both the batch door and the server's single-issue door read
-  it, so no route spawns `git` per issue.
+  it, so no route spawns `git` per issue on each read. A fetched branch that has
+  no local copy, or differs from it, is also listed as `origin/feature/<issue>`,
+  so its plan and its commits are found (PAN-8011; git 2.41+). Whether the commits ahead of main are
+  work costs one `git log` per new branch tip (`branch-work.ts`).
 - **Health specialist lifecycles in the background.** `specialistLifecycles`
   (`services/system-health-specialists.ts`) answers synchronously from the last
   completed read and starts at most one background refresh through the batch
@@ -6628,7 +6702,9 @@ the Board instead of opening the app-wide modal.
 | `components/needsYou/DecisionAnswer.tsx` | The per-kind answer body (`queueItemKind`, `PlanAnswer`, `PermissionAnswer`, the `DecisionAnswer` component) moved out of `components/loop/LoopQueueColumn.tsx` so both the Loop's Queue and the Board can render the same controls; `keyHints` (default `true`) drops the Loop's keyboard hints for a caller with no shortcuts. |
 | `components/KanbanBoard/factory-answers.tsx` | `BoardDecision`: a standalone 340 px card wrapping `DecisionAnswer` with `keyHints={false}`, the kind word, the issue id as a button to `onOpenIssue`, and the title without its `<ID> — ` prefix. Returns `null` for an 'open' item — nothing to answer there. |
 | `lib/needsYou/answerDrafts.ts` | `useAnswerDrafts`: an in-memory, never-persisted store of a question's chosen options and typed text, and a plan's feedback text, keyed by `toolUseId`. A refused send un-marks the subject, which remounts its answer form; without this store the remount would lose what the operator had typed. Cleared only once the send resolves. |
-| `lib/loop/loopPopupHold.ts` | `useLoopPopupHold`: `active` (the Loop page) and `board` (the Board strip) — both booleans, both UI state only. |
+| `components/needsYou/QuestionCard.tsx` | The one card that answers a Needs-you item in place (PAN-8026). The issue view, the top bar, both Home modes and the Simple page render it. Its body is `DecisionAnswer`, once for each agent or conversation that asks. |
+| `lib/needsYou/answerErrors.ts` | `useAnswerErrors`: why an answer did not arrive, keyed by `toolUseId`. A send takes the question out of the list at once, so its form is gone when the error comes; the form that comes back reads the reason here. |
+| `lib/loop/loopPopupHold.ts` | `useLoopPopupHold`: `active` (the Loop page), `board` (the Board strip) and `held` (how many mounted cards answer a subject). UI state only. |
 | `components/KanbanBoard/NeedsYouStrip.tsx` | Routes a card to `BoardDecision` when `queueItemKind(item) !== 'open'`; otherwise the existing `NeedsYouRow`/`NeedsYouItemRow` path. Owns the board hold (see below) and the Work project/search filter. |
 | `components/loop/LoopQueueColumn.tsx` | Re-exports `queueItemKind` and `LoopQueueItemKind` from `DecisionAnswer.tsx`, so `LoopPage.tsx` and existing tests need no import change. |
 
@@ -6643,6 +6719,17 @@ every AskUserQuestion drops. The Loop's own hold, `.active`, is not read in thes
 `isOpen` at the dialog render site instead (`App/AppLiveStoreHost.tsx`). A reopen request (a toast or
 notification click) still routes to the subject first when either hold is on — the issue drawer for an
 agent, the conversation for a conversation — which closes the hold so the dialog can open there instead.
+
+**The subject hold (PAN-8026).** A mounted `QuestionCard` calls `useHoldPopups(ids)` with the agents and
+conversations that it answers itself. Their question, plan and permission popups stay closed, and
+`usePendingInputAnnouncements` takes their toast away (the desktop notification stays). Every other subject
+still opens its popup. A reopen request for a held question scrolls its card into view and focuses the first
+choice; a plan opens its window, because a card cannot hold a whole plan.
+
+**An answer that did not arrive is an error.** `POST /api/agents/:id/answer-question` answers 200 with
+`deliveryOk: false` and `failure` when the answer did not reach the agent. `postPendingAnswer`
+(`lib/pendingInputAnswer.ts`), the one door for answers, turns that into an error, so every card and the
+popup keep the choice and the text and show the reason.
 
 **Review changes, and why it needs no client head pin.** A ready-to-merge card's `IssueActionMenu` pins a
 `review-changes` button next to the registry's existing `merge` and `viewPr` actions
@@ -7298,9 +7385,9 @@ At 620 px and 480 px the page's side padding also shrinks; only `padding-inline`
 - `GET /api/projects/:key/release-status` (query key `['projectReleaseStatus', key]`, shared with `ProjectReleasePanel`) — the release word.
 - The project CI record, `selectProjectCi(key)` + `deriveProjectCi` — the CI word.
 
-**Lane rules** (`groupPipelineEntries`). Lane order is Building, In review, Ready to merge, Stalled, Parent tickets. A quiet parent — an issue carrying the `epic` field with no live agent of its own (`isQuietParent`, `hasLiveAgent`) — never lands in Stalled or Building: it goes to Parent tickets instead, however stale or however long its `work`/`plan` phase. Among the rest, Stalled claims first: an issue with `isStalledFeature` (14 days without activity) goes to Stalled and no other lane, and so does a phase `work` issue without a live agent, a live pane, a builder or an open pull request once its last activity is 24 hours old (`isUnattendedTooLong`, PAN-7280). An issue somebody works on (`isAttended`) is never stalled. A Building row nobody works on says `no agent working`, without the live dot, and `laneByIssue` gives it as `unattended`, so the backlog's texts do not call it "being built". Then Ready to merge takes `derived.state === 'ready'`, Building takes phase `work`, and phase `plan` only while somebody works on it (`isAttended`, PAN-7280: a planned issue nobody works on stays in the backlog list) and phase `todo` while a conversation builds it, and In review takes phase `review` — an epic with its own live agent or an open pull request keeps whichever of these it would otherwise get. Todo, planned without a live agent, queued-for-pickup, merged and closed issues are not listed. Building, In review and Ready to merge always render with their count; Stalled and Parent tickets render only when non-empty, Parent tickets last. Last activity (`lastActivityAt`) is the newest of the session times, the task time and, while the branch is ahead of main, its newest commit (`derived.branch.committedAt`, read with the ahead count in one `for-each-ref`; absent below git 2.41, PAN-7562). A Stalled row says it: `Stalled: no agent since Dec 25`. An unknown time counts as old, except with an open pull request. `issueStanding(entry)` gives these words, and the builder's, to every surface; it is null where another fact is the news. The age cell is the time the issue is open and the status cell ends with the time in the present state ([Issue times](#issue-times-pan-7616)); last activity is in the row's hover text.
+**Lane rules** (`groupPipelineEntries`). Lane order is Building, In review, Ready to merge, Stalled, Parent tickets. A quiet parent — an issue carrying the `epic` field with no live agent of its own (`isQuietParent`, `hasLiveAgent`) — never lands in Stalled or Building: it goes to Parent tickets instead, however stale or however long its `work`/`plan` phase. Among the rest, Stalled claims first: an issue with `isStalledFeature` (14 days without activity) goes to Stalled and no other lane, and so does a phase `work` issue without a live agent, a live pane, a builder or an open pull request once its last activity is 24 hours old (`isUnattendedTooLong`, PAN-7280). An issue somebody works on (`isAttended`) is never stalled. The status of a lane row is the word of the issue, then who is on it (`pipelineRowStatus`, PAN-8028). `homeStageTag` decides only the tone, and a word "Needs you" is always amber. A Building row nobody works on says `no agent working`, without the live dot. Then Ready to merge takes `derived.state === 'ready'`, Building takes phase `work`, and phase `plan` only while somebody works on it (`isAttended`, PAN-7280: a planned issue nobody works on stays in the backlog list) and phase `todo` while a conversation builds it, and In review takes phase `review` — an epic with its own live agent or an open pull request keeps whichever of these it would otherwise get. Todo, planned without a live agent, queued-for-pickup, merged and closed issues are not listed. Building, In review and Ready to merge always render with their count; Stalled and Parent tickets render only when non-empty, Parent tickets last. Last activity (`lastActivityAt`) is the newest of the session times, the task time and, while the branch is ahead of main, its newest commit (`derived.branch.committedAt`, read with the ahead count in one `for-each-ref`; absent below git 2.41, PAN-7562). A Stalled row says it: `Stalled: no agent since Dec 25`. An unknown time counts as old, except with an open pull request. `issueStanding(entry)` gives these words, and the builder's, to every surface; it is null where another fact is the news. The age cell is the time the issue is open and the status cell ends with the time in the present state ([Issue times](#issue-times-pan-7616)); last activity is in the row's hover text.
 
-**The builder** (`issueBuildersOf`, `lib/issueBuilders.ts`, PAN-7562) is the live conversation that a row names. It comes from the shared `['conversations']` list, so it needs no request of its own. It is `building` while its status is `live` and the issue is the first of its `workedIssues`. It is `waiting` while it is idle, limited or stuck, asks something, or has newer work on another issue. An ended, failed or offline conversation is nobody. Several candidates: who builds, then who waits on this issue, then who left it, then the newest evidence. The row says `Building: <conversation>` with the live dot or `Waiting: <conversation>` without it (`builderStanding`, `CommandDeck/issueStanding.ts`), the name links to `/conv/<row id>`, and the hover text gives the reason. A live agent of the issue's own wins, a quiet parent has no builder, and rows in review or ready keep their texts. A waiting conversation that is only linked to a backlog issue leaves it in the backlog. `laneByIssue` gives such rows as `conversation` and `waiting`. `agentsPending` also holds until the conversation list has answered or failed, so no row reads Stalled before that.
+**The builder** (`issueBuildersOf`, `lib/issueBuilders.ts`, PAN-7562) is the live conversation that a row names. It comes from the shared `['conversations']` list, so it needs no request of its own. It is `building` while its status is `live` and the issue is the first of its `workedIssues`. It is `waiting` while it is idle, limited or stuck, asks something, or has newer work on another issue. An ended, failed or offline conversation is nobody. Several candidates: who builds, then who waits on this issue, then who left it, then the newest evidence. The row says `Building: <conversation>` with the live dot or `Waiting: <conversation>` without it (`builderStanding`, `CommandDeck/issueStanding.ts`), the name links to `/conv/<row id>`, and the hover text gives the reason. A live agent of the issue's own wins, a quiet parent has no builder, and rows in review or ready keep their texts. A waiting conversation that is only linked to a backlog issue leaves it in the backlog. `agentsPending` also holds until the conversation list has answered or failed, so no row reads Stalled before that.
 
 **Which issues a conversation worked on** (`workedIssues`, `src/lib/overdeck/worked-issues.ts`, PAN-7562). One conversation builds many issues and keeps its first issue link, so each live row of `GET /api/conversations` names them: `{ issueId, at, by }`, newest evidence first. `by` is `commits` (it signed a commit on `feature/<id>`, `strike/<id>`, `<id>` or one of these with `-<anything>` after it, on a local branch too), `pull-request` (it opened the pull request or was given it; a `branch` link does not count), `workspace` (it ran `pan workspace create` for the issue in the last 30 days and the workspace is not archived, PAN-7582; this names it before its first commit) or `issue` (the issue link). A commit counts for every issue whose branch holds it; when two issues get the same time from one commit, the issue whose newest branch holds fewer commits comes first, which is the base of a stack. A message that names an issue is no evidence. The Flywheel and the sequencer have none, and a lane has its commits only. The read runs two gits per clone, and only after a branch moved; it opens no transcript and asks the forge nothing. A clone that git cannot read gives no commits, and the list never fails for it.
 
@@ -7793,9 +7880,14 @@ folder** opens content search scoped to that folder.
 
 A `'code'` pane shows one file of an explorer root in Monaco. The Stage renders
 it through `components/explorer/code/CodePaneSlot.tsx`, which lazy-loads
-`CodePane` and with it Monaco's all-language bundle (`editor.main.js`), so no
-other page pays for it; `lib/monaco-setup.ts` gives every Monaco editor its
-local web workers and never loads from a CDN. The slot keys the pane by root
+`CodePane` and with it Monaco's all-language bundle (the `monaco-editor` package
+entry), so no other page pays for it; `lib/monaco-setup.ts` gives every Monaco
+editor its local web workers and never loads from a CDN. The Context page
+(`components/context/ContextEditor.tsx`) registers Markdown alone, which brings no
+editor features, so it imports `monaco-editor/features/register.all` for find,
+links, the right-click menu and folding (PAN-7816). `lib/monaco-sizes.css` defines
+the sizes and shadows that Monaco's styles read from variables only VS Code sets;
+without them its boxes lose shadow, corners and edge. The slot keys the pane by root
 and path, so a retargeted preview tab mounts a fresh pane. The language comes
 from the path against Monaco's own language list (`monaco-language.ts`), not
 from the server's Shiki id. A `project` root opens editable under the editor
@@ -8284,10 +8376,14 @@ choose `'mermaid'`.
   open timeout, an engine error or a Mermaid parse error — falls back to the
   shared `BinaryCard`, which shows the file's size and a Download link.
 - **Assets.** The betteroffice engines' WASM (`docx_edit_bg`, `docx_parse_bg`,
-  `docx_layout_bg`, `ooxml_opc_bg`, `xlsx_wasm_bg`, `pptx_wasm_bg`) and bundled
-  fonts (Latin faces plus the CJK set) are emitted build assets, fetched by
-  the browser only when an Office file actually opens; dashboard load time is
-  unaffected.
+  `docx_query_bg`, `ooxml_opc_bg`, `metafile_svg_wasm_bg`, and for xlsx and
+  pptx each `*_wasm_bg`, `*_wasm_lean_bg` and `*_preflight_bg`), the font
+  decoder `fontpack` and the bundled fonts (Latin faces plus the CJK set,
+  packed as `.zst`) are emitted build assets, fetched by the browser only when
+  an Office file actually opens; dashboard load time is unaffected. Nothing
+  comes from a font server: the font package can load a missing face from
+  jsDelivr, and `engine/fonts.ts` switches that off, because opening a file
+  must not tell another server about it.
 
 ### File actions, undo and drag (PAN-5190)
 

@@ -209,6 +209,27 @@ describe('review run record (PAN-5786)', () => {
     });
   });
 
+  // PAN-8021: the snapshot of an issue with one repository is a bare commit, and its run id ends in the first 8 characters.
+  describe('an issue with one repository', () => {
+    const HEAD = `${'d'.repeat(39)}1`;
+    const LOOKALIKE = `${'d'.repeat(39)}2`;
+    const BARE_RUN = `agent-min-1-review-${HEAD.slice(0, 8)}`;
+
+    it('proves the approval with the full reviewed commit', async () => {
+      mocks.snapshotWorkspaceHeads.mockResolvedValue(HEAD);
+      await recordReviewDispatch({ issueId: ISSUE, workspace: '/w', runId: BARE_RUN, mode: 'quick' });
+      await expect(recordReviewVerdict({ issueId: ISSUE, runId: BARE_RUN, verdict: 'APPROVED' }, at(HEAD))).resolves.toEqual({ recorded: true, verdict: 'APPROVED', anchor: HEAD });
+      await expect(reviewedHeadsForMerge(ISSUE)).resolves.toEqual({ heads: { '': HEAD }, runId: BARE_RUN, anchor: HEAD });
+    });
+
+    it('does not prove it for another commit with the same first characters', async () => {
+      mocks.snapshotWorkspaceHeads.mockResolvedValue(HEAD);
+      await recordReviewDispatch({ issueId: ISSUE, workspace: '/w', runId: BARE_RUN, mode: 'quick' });
+      await expect(recordReviewVerdict({ issueId: ISSUE, runId: BARE_RUN, verdict: 'APPROVED' }, at(LOOKALIKE))).resolves.toMatchObject({ unproven: expect.any(String) });
+      await expect(reviewedHeadsForMerge(ISSUE)).resolves.toEqual({ refusal: expect.any(String) });
+    });
+  });
+
   describe('approvals made before PAN-5786 (one-time import)', () => {
     it('imports a waiting approval that still backfills, once', async () => {
       const legacy = [journalEntry('review.verdict', { verdict: 'APPROVED', runId: RUN }, 'pan-specialists-done')];

@@ -31,7 +31,7 @@ describe('isReadyToMerge', () => {
 describe('epicTicketState', () => {
   const rows: Array<[string, Partial<EpicTicketStateInput>, string, string]> = [
     ['1 tracker not read', { tracker: null, pullRequests: [open()], agentLive: true }, 'unknown', 'Status unknown: Jira did not answer'],
-    ['2 done', { tracker: tracker({ done: true, status: 'Done' }), agentLive: true }, 'finished', 'Finished'],
+    ['2 done', { tracker: tracker({ done: true, status: 'Done' }), agentLive: true }, 'finished', 'Closed'],
     ['2 cancelled', { tracker: tracker({ done: true, cancelled: true }) }, 'finished', 'Closed'],
     ['0 replaced', { replacedBy: 'ABC-7', pullRequests: [open({ waiting: true })] }, 'finished', 'Replaced by ABC-7'],
     ['0 replaced, tracker not read', { replacedBy: 'ABC-7', tracker: null }, 'finished', 'Replaced by ABC-7'],
@@ -39,15 +39,15 @@ describe('epicTicketState', () => {
     ['2a done with one that waits', { tracker: tracker({ done: true }), pullRequests: [open({ waiting: true })] }, 'blocked', 'Blocked'],
     ['2a only a merged one waits', { pullRequests: [{ ...settled('merged'), waiting: true }] }, 'merged-not-finished', 'Merged, To Do'],
     ['3 an agent asks', { attention: 'needs-you', pullRequests: [open({ checks: 'failing' })] }, 'needs-you', 'Needs you'],
-    ['4 checks failing', { pullRequests: [open({ checks: 'failing', review: 'changes-requested' })], agentLive: true }, 'needs-you', 'Checks failing'],
+    ['4 checks failing', { pullRequests: [open({ checks: 'failing', review: 'changes-requested' })], agentLive: true }, 'needs-you', 'In review, a test failed'],
     ['5 changes requested', { pullRequests: [open({ review: 'changes-requested' })] }, 'needs-you', 'Changes requested'],
-    ['6 approved on the forge', { pullRequests: [open({ review: 'approved' })] }, 'needs-you', 'Ready to merge'],
-    ['6 approved by the merge gate', { pullRequests: [open()], overdeckReady: true }, 'needs-you', 'Ready to merge'],
-    ['7 awaiting push', { attention: 'awaiting-push', agentLive: true }, 'needs-you', 'Waiting for your push'],
-    ['7 work not started', { attention: 'work-not-started' }, 'needs-you', 'Work not started'],
-    ['8 live agent', { agentLive: true, pullRequests: [open({ checks: 'running' })] }, 'in-progress', 'Agent working'],
-    ['9 open, checks running', { pullRequests: [open(), open({ checks: 'running' })] }, 'in-progress', 'Checks running'],
-    ['9 open', { pullRequests: [open()] }, 'in-progress', 'Pull request open'],
+    ['6 approved on the forge', { pullRequests: [open({ review: 'approved' })] }, 'needs-you', 'Approved, waits for the merge'],
+    ['6 approved by the merge gate', { pullRequests: [open()], overdeckReady: true }, 'needs-you', 'Approved, waits for the merge'],
+    ['7 awaiting push', { attention: 'awaiting-push', agentLive: true }, 'needs-you', 'Ready, waiting for your push'],
+    ['7 work not started', { attention: 'work-not-started' }, 'needs-you', 'Planned, not started'],
+    ['8 live agent', { agentLive: true, pullRequests: [open({ checks: 'running' })] }, 'in-progress', 'Building'],
+    ['9 open, checks running', { pullRequests: [open(), open({ checks: 'running' })] }, 'in-progress', 'In review'],
+    ['9 open', { pullRequests: [open()] }, 'in-progress', 'In review'],
     ['10 merged with a status', { pullRequests: [settled('merged')], tracker: tracker({ started: true, status: 'In QA' }) }, 'merged-not-finished', 'Merged, In QA'],
     ['10 merged without a status', { pullRequests: [settled('merged')], tracker: tracker({ status: null }) }, 'merged-not-finished', 'Merged, not finished'],
     ['11 started without a status', { tracker: tracker({ started: true, status: null }) }, 'in-progress', 'In progress in Jira'],
@@ -67,7 +67,7 @@ describe('epicTicketState', () => {
   });
 
   it('a done ticket with an open pull request is not finished', () => {
-    expect(stateOf({ tracker: tracker({ done: true }), pullRequests: [open()] })).toEqual({ state: 'in-progress', text: 'Pull request open' });
+    expect(stateOf({ tracker: tracker({ done: true }), pullRequests: [open()] })).toEqual({ state: 'in-progress', text: 'In review' });
   });
 
   it.each([
@@ -79,7 +79,7 @@ describe('epicTicketState', () => {
   ] as Array<[string, Partial<Pr>]>)('an approved pull request with %s is never ready to merge', (_name, over) => {
     const result = stateOf({ pullRequests: [open({ review: 'approved', ...over })], overdeckReady: true });
     expect(result.state).toBe('in-progress');
-    expect(result.text).not.toBe('Ready to merge');
+    expect(result.text).not.toBe('Approved, waits for the merge');
   });
 
   it.each(['closed', 'unknown'] as const)('only a pull request that is %s leaves an open ticket not started', (state) => {
@@ -87,7 +87,7 @@ describe('epicTicketState', () => {
   });
 
   it.each(['stuck', 'api-error', 'pr-outside-pipeline'] as const)('attention %s does not ask for the operator', (attention) => {
-    expect(stateOf({ attention, agentLive: true })).toEqual({ state: 'in-progress', text: 'Agent working' });
+    expect(stateOf({ attention, agentLive: true })).toEqual({ state: 'in-progress', text: 'Building' });
   });
 });
 
@@ -97,11 +97,11 @@ describe('loosePullRequestState', () => {
     ['merged', { ...settled('merged'), waiting: true }, 'finished', 'Merged'],
     ['closed', settled('closed'), 'finished', 'Closed without merging'],
     ['waiting', open({ waiting: true, checks: 'failing' }), 'blocked', 'Blocked'],
-    ['failing', open({ checks: 'failing' }), 'needs-you', 'Checks failing'],
+    ['failing', open({ checks: 'failing' }), 'needs-you', 'In review, a test failed'],
     ['sent back', open({ review: 'changes-requested' }), 'needs-you', 'Changes requested'],
-    ['approved', open({ review: 'approved' }), 'needs-you', 'Ready to merge'],
-    ['running', open({ checks: 'running' }), 'in-progress', 'Checks running'],
-    ['approved, checks unknown', open({ review: 'approved', checks: 'unknown' }), 'in-progress', 'Pull request open'],
+    ['approved', open({ review: 'approved' }), 'needs-you', 'Approved, waits for the merge'],
+    ['running', open({ checks: 'running' }), 'in-progress', 'In review'],
+    ['approved, checks unknown', open({ review: 'approved', checks: 'unknown' }), 'in-progress', 'In review'],
   ])('%s', (_name, pr, state, text) => {
     expect(loosePullRequestState(pr)).toEqual({ state, text });
   });

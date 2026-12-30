@@ -232,7 +232,7 @@ const postProjectFinishSetupRoute = HttpRouter.add(
     const key = params['projectKey'] ?? '';
     if (!key) return jsonResponse({ error: 'projectKey is required' }, { status: 400 });
 
-    const body = (yield* readProjectJsonBody) as { expectedPath?: unknown };
+    const body = (yield* readProjectJsonBody) as { expectedPath?: unknown; scriptGates?: unknown };
     const project = getProjectSync(key);
     if (!project) return jsonResponse({ error: `Unknown project '${key}'` }, { status: 404 });
 
@@ -242,7 +242,7 @@ const postProjectFinishSetupRoute = HttpRouter.add(
       typeof body.expectedPath === 'string' && body.expectedPath ? body.expectedPath : project.path;
 
     const outcome = yield* Effect.promise(() =>
-      finishProjectSetup({ key, expectedPath })
+      finishProjectSetup({ key, expectedPath, scriptGates: body.scriptGates === true })
         .then((result) => ({ ok: true as const, result }))
         .catch((err: unknown) => ({
           ok: false as const,
@@ -282,6 +282,7 @@ const postProjectsRoute = HttpRouter.add(
       repos?: unknown;
       tracker?: unknown;
       jiraSite?: unknown;
+      staysLocal?: unknown;
       operationId?: unknown;
     };
 
@@ -307,6 +308,7 @@ const postProjectsRoute = HttpRouter.add(
       // PAN-5152: the Add-project dialog's issue-tracker choice.
       tracker: body.tracker === 'jira' ? 'jira' : undefined,
       jiraSite: typeof body.jiraSite === 'string' ? body.jiraSite : undefined,
+      staysLocal: body.staysLocal === true,
       repos:
         Array.isArray(body.repos) && body.repos.every((repo) => typeof repo === 'string')
           ? (body.repos as string[])
@@ -338,7 +340,7 @@ const postProjectsRoute = HttpRouter.add(
       const existing = reservation.operation;
       if (existing.settled?.result) {
         const done = existing.settled.result;
-        return jsonResponse({ key: done.key, name: done.name, path: done.path, operationId });
+        return jsonResponse({ key: done.key, name: done.name, path: done.path, setupGaps: done.setupGaps, operationId });
       }
       if (existing.settled?.failure) {
         return jsonResponse(
@@ -394,6 +396,7 @@ const postProjectsRoute = HttpRouter.add(
       key: created.result.key,
       name: created.result.name,
       path: created.result.path,
+      setupGaps: created.result.setupGaps,
       operationId,
     });
   })),

@@ -1,39 +1,21 @@
 /**
- * Account-page actions (PRD PAN-4959 WI-7, WI-8; FR-7, FR-9, FR-12; D-3; NFR-1).
+ * Account-page actions (PRD PAN-4959 WI-7, WI-8; FR-7, FR-9, FR-12; NFR-1). Removing a machine is in
+ * remove-machine.ts.
  *
  * Every handler requires the web session's csrf field and a same-site Origin (requireUserSession).
- * Remove revokes the machine's device token first, then forgets it in the Directory DO, so a machine that
- * is offline right now cannot register again on its next hello (D-3).
  */
 import { requestDeletion, runDeletionJob } from '../deletion.ts';
 import { revokeDevice } from '../devices.ts';
-import { readDirectoryView, removeDirectoryMachine } from '../directory-view.ts';
 import type { Handler } from '../env.ts';
 import { clearCookie, html, redirect } from '../http.ts';
 import { escapeHtml, layout, messagePage } from '../pages.ts';
-import { DELETE_STATEMENT, DIRECTORY_UNAVAILABLE_MESSAGE, renderAccountPage } from './page.ts';
+import { DELETE_STATEMENT, renderAccountPage } from './page.ts';
 import { ACCOUNT_COOKIE, requireUserSession, type UserSession } from './session.ts';
 
-export const MACHINE_GONE_MESSAGE = 'That machine is no longer in the directory.';
 export const DEVICE_GONE_MESSAGE = 'That device is already signed out.';
 export const CONFIRM_MISMATCH_MESSAGE = 'Type your GitHub login to confirm.';
 export const DELETION_STARTED_MESSAGE = 'Your account is being deleted.';
 const DELETE_TITLE = 'Delete your account';
-
-/** POST /account/machines/:environmentId/remove */
-export const removeMachine: Handler = async (req, rc) => {
-  const user = await requireUserSession(req, rc);
-  if (!user.ok) return user.response;
-  const { session } = user;
-  const view = await readDirectoryView(rc.env, session.userId);
-  if (view === null) return renderAccountPage(rc, session, { error: DIRECTORY_UNAVAILABLE_MESSAGE, status: 503 });
-  const machine = view.machines.find((m) => m.environmentId === rc.params.environmentId);
-  if (!machine) return renderAccountPage(rc, session, { error: MACHINE_GONE_MESSAGE, status: 404 });
-  await revokeDevice(rc, session.userId, machine.deviceId, 'user');
-  const outcome = await removeDirectoryMachine(rc.env, session.userId, machine.environmentId);
-  if (outcome === 'unavailable') return renderAccountPage(rc, session, { error: DIRECTORY_UNAVAILABLE_MESSAGE, status: 503 });
-  return redirect('/account', 303);
-};
 
 /** POST /account/devices/:deviceId/revoke (PAN-5888): signs one of the user's devices out. */
 export const revokeAccountDevice: Handler = async (req, rc) => {

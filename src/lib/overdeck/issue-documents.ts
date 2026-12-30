@@ -5,9 +5,11 @@
  * they are found in the same places: the issue's workspace, then the project's
  * local folder, then the remote default branch as the last fetch left it. A
  * finished issue has no workspace, and the local folder can lag behind origin.
+ * A plan is looked for on the issue's own branch last (PAN-8011): before the work
+ * starts it can be there and nowhere else.
  *
  * Gates and writers keep their own on-disk reads: a document that is only on
- * origin cannot be written, and must not satisfy a check of the local files.
+ * origin or on a branch cannot be written, and must not satisfy a check of the local files.
  */
 import { readFile } from 'node:fs/promises';
 import { join, sep } from 'node:path';
@@ -16,13 +18,14 @@ import { Effect } from 'effect';
 
 import { findPrdAnywhere, readPrdContent, type PrdFormat, type PrdStatus } from '../prd-locations.js';
 import { continueStatePath, itemStatusesOf, type ContinueItemsMap, type ContinueState } from '../xbrief/continue-state.js';
+import { readBranchPlan } from '../xbrief/branch-plan.js';
 import { applyItemStatuses, continuePlanHomeForWorkspace, findPlan, readPlan } from '../xbrief/io.js';
-import { readOriginPlan, readOriginPrd } from '../xbrief/origin-plans.js';
+import { readOriginPlan, readOriginPrd, type OriginPlan } from '../xbrief/origin-plans.js';
 import type { XBriefDocument } from '../xbrief/types.js';
 import { findXBriefByIssue } from '../xbrief/xbrief-index.js';
 
-/** Where a document was read from. `origin` is the remote default branch: it cannot be written. */
-export type DocumentPlace = 'workspace' | 'local' | 'origin';
+/** Where a document was read from. `origin` is the remote default branch and `branch` the issue's own: neither can be written. */
+export type DocumentPlace = 'workspace' | 'local' | 'origin' | 'branch';
 
 export interface IssuePlan {
   /** The plan with the recorded item statuses applied. */
@@ -31,7 +34,7 @@ export interface IssuePlan {
   items: ContinueItemsMap;
   /** The file's own text, without the recorded statuses. */
   readText: () => Promise<string>;
-  /** The file, or `<ref>:<path>` for `origin`. */
+  /** The file, or `<ref>:<path>` for `origin` and `branch`. */
   path: string;
   readFrom: DocumentPlace;
 }
@@ -51,6 +54,16 @@ function workspaceOf(projectPath: string, issueId: string): string {
 
 function placeOf(path: string, workspacePath: string): DocumentPlace {
   return path.startsWith(workspacePath + sep) ? 'workspace' : 'local';
+}
+
+function fromGit(plan: OriginPlan, readFrom: DocumentPlace): IssuePlan {
+  return {
+    doc: applyItemStatuses(plan.doc, plan.statuses),
+    items: plan.items,
+    readText: () => Promise.resolve(plan.text),
+    path: plan.path,
+    readFrom,
+  };
 }
 
 /** The issue's plan, or null when it has none. Rejects when the file on disk is not a readable plan. */
@@ -74,13 +87,9 @@ export async function readIssuePlan(projectPath: string, issueId: string): Promi
     };
   }
   const origin = await readOriginPlan(projectPath, issueId);
-  return origin && {
-    doc: applyItemStatuses(origin.doc, origin.statuses),
-    items: origin.items,
-    readText: () => Promise.resolve(origin.text),
-    path: origin.path,
-    readFrom: 'origin',
-  };
+  if (origin) return fromGit(origin, 'origin');
+  const branch = await readBranchPlan(projectPath, issueId);
+  return branch.kind === 'found' ? fromGit(branch.plan, 'branch') : null;
 }
 
 /** The issue's PRD, or null when no readable one exists. */

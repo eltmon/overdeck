@@ -29,8 +29,9 @@ import {
   memo,
 } from 'react';
 import { useVirtualizer } from '@tanstack/react-virtual';
-import { ChevronDown, Copy, RotateCcw, XCircle, Search, X } from 'lucide-react';
-import { ChatMarkdown, ChatMarkdownSettingsProvider } from '../ChatMarkdown';
+import { ChevronDown, Search, X } from 'lucide-react';
+import { ChatMarkdownSettingsProvider } from '../ChatMarkdown';
+import { FailedMessages } from '../FailedMessages';
 import {
   deriveTimelineEntries,
   deriveMessagesTimelineRows,
@@ -52,8 +53,6 @@ import { useQuestionsJump } from '../questions/ConversationQuestions';
 import { QuestionsLayer } from '../questions/QuestionsLayer';
 import { CiteSelectionLayer } from '../citations/CiteSelectionToolbar';
 import { CitationTargetContext } from '../../../lib/composerCitations';
-import { useConnectionPhase } from '../../../lib/connectionState';
-import { useComposerStore } from '../../../lib/composerStore';
 import { useConversationBookmarks } from '../bookmarks/ConversationBookmarks';
 import { consumeNeedsYouPassage, reportNeedsYouMessageMissing, revealNeedsYouPassage } from '../../../lib/needsYouPassage';
 import { WorkEntryRevealContext } from './backgroundTaskOutput';
@@ -116,7 +115,6 @@ export const MessagesTimeline = memo(function MessagesTimeline({
   onLoadOlder,
   onLoadOlderUntil,
 }: MessagesTimelineProps) {
-  const connectionPhase = useConnectionPhase();
   // PAN-5852 D-23: finished turns' last assistant rows offer Fork from this response.
   const { anchorIds: forkAnchorIds, lastRowId: forkLastRowId } = forkAnchorsFor(messages, streaming, forkFromHereEnabled && !!conversationName);
   const scrollContainerRef = useRef<HTMLDivElement>(null);
@@ -858,72 +856,7 @@ export const MessagesTimeline = memo(function MessagesTimeline({
       </div>
     )}
 
-    {/* Failed message outbox — shows messages that failed to send with Retry/Discard */}
-    {failedMessages && failedMessages.length > 0 && (
-      <div className={styles.failedOutbox}>
-        {failedMessages.map((fm) => (
-          <div key={fm.id} className={styles.failedMessage}>
-            <div className={styles.failedMessageBubble}>
-              <ChatMarkdown text={fm.text} cwd={cwd} issueId={issueId} />
-            </div>
-            <div className={styles.failedMessageActions}>
-              <span className={styles.failedMessageLabel}>
-                {fm.heldOffline ? 'Waiting to send — will send when the server reconnects'
-                  : fm.code === 'cancelled' ? 'Cancelled'
-                  : fm.code === 'not-delivered' ? 'Not delivered — resend'
-                  : fm.notFoundInTranscript ? 'Not found in transcript'
-                  : fm.deliveryUnknown ? 'Delivery not confirmed'
-                  : fm.kind === 'command' ? 'Command request failed' : 'Failed to send'}
-              </span>
-              {fm.error && (
-                <span className={styles.failedMessageReason} title={fm.error}>
-                  {fm.error}
-                </span>
-              )}
-              {fm.retryable !== false && !(fm.heldOffline && connectionPhase !== 'live') && (
-                <button
-                  className={styles.failedMessageBtn}
-                  onClick={() => onRetryFailed?.(fm.id, fm.text)}
-                  title={fm.code === 'cancelled' ? 'Send this message again'
-                    : fm.notFoundInTranscript || fm.code === 'not-delivered' ? 'Resend as a new message' : 'Retry sending'}
-                >
-                  <RotateCcw size={12} />
-                  {fm.notFoundInTranscript || fm.code === 'not-delivered' || fm.code === 'cancelled' ? 'Resend' : 'Retry'}
-                </button>
-              )}
-              {fm.heldOffline && (
-                <button
-                  className={styles.failedMessageBtn}
-                  onClick={() => useComposerStore.getState().cancelHeldOffline(fm.id)}
-                  title="Don't send this when the server reconnects"
-                >
-                  <X size={12} />
-                  Cancel
-                </button>
-              )}
-              {fm.kind === 'prompt' && (
-                <button
-                  className={styles.failedMessageBtn}
-                  onClick={() => { void navigator.clipboard.writeText(fm.text); }}
-                  title="Copy message text"
-                >
-                  <Copy size={12} />
-                  Copy
-                </button>
-              )}
-              <button
-                className={styles.failedMessageBtn}
-                onClick={() => onDiscardFailed?.(fm.id)}
-                title="Discard message"
-              >
-                <XCircle size={12} />
-                Discard
-              </button>
-            </div>
-          </div>
-        ))}
-      </div>
-    )}
+    <FailedMessages messages={failedMessages ?? []} cwd={cwd} issueId={issueId} onRetry={onRetryFailed} onDiscard={onDiscardFailed} />
 
     {/* Scroll-to-bottom button — appears when user has scrolled up */}
     {showScrollToBottom && (

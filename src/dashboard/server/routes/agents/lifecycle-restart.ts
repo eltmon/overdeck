@@ -1,6 +1,6 @@
 import { dirname, join } from 'node:path';
 
-import { Cause, Effect, Exit } from 'effect';
+import { Cause, Data, Effect, Exit } from 'effect';
 import { HttpRouter, HttpServerRequest } from 'effect/unstable/http';
 import type { RuntimeName } from '../../../../lib/runtimes/types.js';
 import { resolveStaffing } from '../../../../lib/agents/staffing.js';
@@ -491,7 +491,7 @@ export const postAgentRestartFreshRoute = HttpRouter.add(
     // role/tier routing, never a literal; routing failure 400s before the wipe.
     let spawnModel: string | undefined;
     try {
-      spawnModel = wantsSpawn ? newModel ?? agentState.model ?? resolveRoutedSpawnModel({ role: 'work', issueId, workspace: workspacePath }) : undefined;
+      spawnModel = wantsSpawn ? newModel ?? normalizeModelOverride(agentState.model) ?? resolveRoutedSpawnModel({ role: 'work', issueId, workspace: workspacePath }) : undefined;
     } catch (err) {
       return jsonResponse({ error: err instanceof Error ? err.message : String(err) }, { status: 400 });
     }
@@ -921,6 +921,67 @@ async function resolveCurrentStaffing(agentId: string, agentState: any, issueId:
   }
 }
 
+class RestartItemFailure extends Data.TaggedError('RestartItemFailure')<{ readonly cause: unknown }> {}
+
+interface RestartItemResult { id: string; status: string; newModel?: string; newHarness?: string; error?: string }
+
+const asRestartItemFailure = (cause: unknown) => new RestartItemFailure({ cause });
+
+/** One agent's restart. A rejection or throw becomes that agent's `error` result, so the batch goes on (PAN-7972). */
+function restartWithCurrentConfig(agentId: string, eligible: boolean, force: boolean): Effect.Effect<RestartItemResult> {
+  return Effect.gen(function* () {
+    // Check if agent is in the eligible set
+    if (!eligible) {
+      return { id: agentId, status: 'ineligible', error: 'Agent is not eligible for restart (paused, troubled, stopped, or not a work agent)' };
+    }
+
+    const agentState = yield* Effect.try({ try: () => getAgentState(agentId), catch: asRestartItemFailure });
+    if (!agentState) {
+      return { id: agentId, status: 'not_found', error: `Agent state not found` };
+    }
+
+    const issueId = agentState.issueId ?? agentId.replace(/^agent-/, '').toUpperCase();
+
+    // Resolve new staffing using the real work item
+    const staffingResult = yield* Effect.tryPromise({
+      try: () => resolveCurrentStaffing(agentId, agentState, issueId),
+      catch: asRestartItemFailure,
+    });
+    if (staffingResult.error) {
+      return { id: agentId, status: 'staffing_error', error: staffingResult.error };
+    }
+
+    const newModel = staffingResult.newModel;
+    const newHarness = staffingResult.newHarness;
+
+    // Restart with new config
+    const restartResult = yield* Effect.tryPromise({
+      try: () => restartAgent(agentId, {
+        model: newModel,
+        harness: newHarness as any,
+        graceful: false,
+        force,
+      }),
+      catch: asRestartItemFailure,
+    });
+
+    if (restartResult.success) {
+      return { id: agentId, status: 'restarted', newModel, newHarness };
+    }
+    return {
+      id: agentId,
+      status: restartResult.code === 'pending-operator-decision' ? 'skipped' : 'failed',
+      error: restartResult.error,
+    };
+  }).pipe(
+    Effect.catch(({ cause }) => Effect.sync((): RestartItemResult => {
+      const msg = cause instanceof Error ? cause.message : String(cause);
+      console.error(`[restart-config] ${agentId} restart failed: ${msg}`);
+      return { id: agentId, status: 'error', error: msg };
+    })),
+  );
+}
+
 export const postAgentsRestartWithConfigRoute = HttpRouter.add(
   'POST',
   '/api/agents/restart-with-current-config',
@@ -936,69 +997,9 @@ export const postAgentsRestartWithConfigRoute = HttpRouter.add(
     const eligibleAgents = yield* Effect.promise(() => buildRestartConfigChangeList());
     const eligibleIds = new Set(eligibleAgents.map(a => a.agentId));
 
-    const results: { id: string; status: string; newModel?: string; newHarness?: string; error?: string }[] = [];
-
+    const results: RestartItemResult[] = [];
     for (const agentId of agentIds) {
-      try {
-        // Check if agent is in the eligible set
-        if (!eligibleIds.has(agentId)) {
-          results.push({ id: agentId, status: 'ineligible', error: 'Agent is not eligible for restart (paused, troubled, stopped, or not a work agent)' });
-          continue;
-        }
-
-        const agentState = getAgentState(agentId);
-        if (!agentState) {
-          results.push({ id: agentId, status: 'not_found', error: `Agent state not found` });
-          continue;
-        }
-
-        const issueId = agentState.issueId ?? agentId.replace(/^agent-/, '').toUpperCase();
-
-        // Resolve new staffing using the real work item
-        const staffingResult = yield* Effect.promise(() => resolveCurrentStaffing(agentId, agentState, issueId));
-
-        if (staffingResult.error) {
-          results.push({
-            id: agentId,
-            status: 'staffing_error',
-            error: staffingResult.error,
-          });
-          continue;
-        }
-
-        const newModel = staffingResult.newModel;
-        const newHarness = staffingResult.newHarness;
-
-        // Restart with new config
-        const restartResult = yield* Effect.promise(() => restartAgent(agentId, {
-          model: newModel,
-          harness: newHarness as any,
-          graceful: false,
-          force,
-        }));
-
-        if (restartResult.success) {
-          results.push({
-            id: agentId,
-            status: 'restarted',
-            newModel,
-            newHarness,
-          });
-        } else {
-          results.push({
-            id: agentId,
-            status: restartResult.code === 'pending-operator-decision' ? 'skipped' : 'failed',
-            error: restartResult.error,
-          });
-        }
-      } catch (err: unknown) {
-        const msg = err instanceof Error ? err.message : String(err);
-        results.push({
-          id: agentId,
-          status: 'error',
-          error: msg,
-        });
-      }
+      results.push(yield* restartWithCurrentConfig(agentId, eligibleIds.has(agentId), force));
     }
 
     const succeeded = results.filter(r => r.status === 'restarted').length;

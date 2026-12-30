@@ -18,6 +18,7 @@ import type { EffortLevel, EffortSource } from '@overdeck/contracts';
 
 import type { LegacyConversation } from '../overdeck/conversations.js';
 import type { NormalizedConfig } from '../config-yaml.js';
+import { launchModelId } from '../model-validation.js';
 import type { RuntimeName } from '../runtimes/types.js';
 import { FLYWHEEL_CONVERSATION_SESSION, FLYWHEEL_SKILL_COMMAND } from './constants.js';
 import {
@@ -120,7 +121,7 @@ export async function resolveFlywheelLaunch(
     import('../agents/resolve-effort.js'),
   ]);
   const cfg = config ?? loadConfigSync().config;
-  const model = opts.model ?? resolveModel('flywheel', undefined, cfg);
+  const model = opts.model ? launchModelId(opts.model) : resolveModel('flywheel', undefined, cfg);
   const harness = await resolveHarness({ explicit: opts.harness as RuntimeName | undefined, role: 'flywheel', model });
   const resolved = resolveEffort({ role: 'flywheel', model, harness, config: cfg });
   return { model, harness, effort: resolved.effort, effortSource: resolved.source };

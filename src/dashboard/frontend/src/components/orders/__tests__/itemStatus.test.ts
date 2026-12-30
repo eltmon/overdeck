@@ -1,7 +1,9 @@
 import type { OrderBookItem } from '@overdeck/contracts';
 import { describe, expect, it } from 'vitest';
 
+import { issueStateWords } from '../../../lib/issueStateWords';
 import type { DerivedIssueState } from '../../../types';
+import type { WordsOf } from '../../issue-times/useWordsOf';
 import { bookWorkOf, isLanded, itemStatus, orderBookContext } from '../itemStatus';
 import type { OrderBookProgressItemView, OrderBookView } from '../types';
 
@@ -33,17 +35,21 @@ function derived(entries: Array<[string, DerivedIssueState['state']]>): Record<s
 }
 
 function statusOf(value: OrderBookView, issue: string, states: Array<[string, DerivedIssueState['state']]> = [], flywheelRunning = true) {
-  const context = orderBookContext(value, derived(states), flywheelRunning);
+  const context = orderBookContext(value, derived(states), flywheelRunning, wordsOf(derived(states)));
   return itemStatus(context, value.items.find((candidate) => candidate.issue === issue)!);
 }
+
+/** The word of a book row is the word of the issue; these tests check what follows it. */
+const wordsOf = (states: Record<string, DerivedIssueState>): WordsOf => (issueId, listed) =>
+  issueStateWords({ derived: states[issueId] ?? (listed && { issueId, state: listed }), standing: null, now: 0 });
 
 const open = (issue: string): OrderBookProgressItemView => ({ issue, closed: false, parked: false, terminal: false });
 
 describe('itemStatus', () => {
   it('Landed', () => {
     const value = book([item('PAN-1')], {}, [{ issue: 'PAN-1', closed: true, parked: false, terminal: true }]);
-    expect(statusOf(value, 'PAN-1')).toEqual({ kind: 'landed', label: 'Landed', tone: 'success' });
-    expect(statusOf(book([item('PAN-2')]), 'PAN-2', [['PAN-2', 'merged']])).toMatchObject({ label: 'Landed', tone: 'success' });
+    expect(statusOf(value, 'PAN-1')).toEqual({ kind: 'landed', label: 'Closed', tone: 'success' });
+    expect(statusOf(book([item('PAN-2')]), 'PAN-2', [['PAN-2', 'merged']])).toMatchObject({ kind: 'landed', label: 'Merged', tone: 'success' });
   });
 
   it('Closed, not done (PAN-7627)', () => {
@@ -52,8 +58,8 @@ describe('itemStatus', () => {
       { issue: 'PAN-2', closed: true, parked: false, terminal: true },
     ]);
     const states: Array<[string, DerivedIssueState['state']]> = [['PAN-1', 'closed'], ['PAN-2', 'closed']];
-    expect(statusOf(value, 'PAN-1', states)).toEqual({ kind: 'abandoned', label: 'Closed, not done', tone: 'warning' });
-    expect(isLanded(orderBookContext(value, derived(states), true), value.items[0]!)).toBe(false);
+    expect(statusOf(value, 'PAN-1', states)).toEqual({ kind: 'abandoned', label: 'Closed', reason: 'not done', tone: 'warning' });
+    expect(isLanded(orderBookContext(value, derived(states), true, wordsOf(derived(states))), value.items[0]!)).toBe(false);
     expect(bookWorkOf(value, derived(states))).toEqual({ total: 2, landed: 1, parked: 0, abandoned: 1, remaining: 0 });
   });
 
@@ -64,38 +70,39 @@ describe('itemStatus', () => {
   it('Parked', () => {
     const value = book([item('PAN-1')], {}, [{ issue: 'PAN-1', closed: false, parked: true, terminal: true }]);
     expect(statusOf(value, 'PAN-1')).toEqual({ kind: 'parked', label: 'Parked', tone: 'neutral' });
+    expect(statusOf(value, 'PAN-1', [['PAN-1', 'planned']])).toEqual({ kind: 'parked', label: 'Planned, not started', reason: 'parked', tone: 'neutral' });
   });
 
   it('In review', () => {
-    for (const state of ['in-review', 'changes-requested', 'ready'] as const) {
-      expect(statusOf(book([item('PAN-1')]), 'PAN-1', [['PAN-1', state]])).toEqual({ kind: 'review', label: 'In review', tone: 'warning' });
+    for (const [state, label] of [['in-review', 'In review'], ['changes-requested', 'Changes requested'], ['ready', 'Approved, waits for the merge']] as const) {
+      expect(statusOf(book([item('PAN-1')]), 'PAN-1', [['PAN-1', state]])).toEqual({ kind: 'review', label, tone: 'warning' });
     }
   });
 
-  it('Working', () => {
-    expect(statusOf(book([item('PAN-1')]), 'PAN-1', [['PAN-1', 'working']])).toEqual({ kind: 'working', label: 'Working', tone: 'info' });
+  it('Building', () => {
+    expect(statusOf(book([item('PAN-1')]), 'PAN-1', [['PAN-1', 'working']])).toEqual({ kind: 'working', label: 'Building', tone: 'info' });
   });
 
   it('Not queued yet', () => {
-    expect(statusOf(book([item('PAN-1')], { status: 'draft', phase: 'draft', queuePosition: null }), 'PAN-1').label).toBe('Not queued yet');
+    expect(statusOf(book([item('PAN-1')], { status: 'draft', phase: 'draft', queuePosition: null }), 'PAN-1').reason).toBe('Not queued yet');
   });
 
   it('Book is not active yet', () => {
-    expect(statusOf(book([item('PAN-1')], { phase: 'queued', queuePosition: 2 }), 'PAN-1').label).toBe('Book is not active yet');
+    expect(statusOf(book([item('PAN-1')], { phase: 'queued', queuePosition: 2 }), 'PAN-1').reason).toBe('Book is not active yet');
   });
 
   it('Not started', () => {
-    expect(statusOf(book([item('PAN-1')], { status: 'complete', phase: 'archived', queuePosition: null }), 'PAN-1').label).toBe('Not started');
+    expect(statusOf(book([item('PAN-1')], { status: 'complete', phase: 'archived', queuePosition: null }), 'PAN-1')).toEqual({ kind: 'waiting', label: 'Not started', tone: 'neutral' });
   });
 
   it('Pickup paused', () => {
     const value = book([item('PAN-1')], { settings: { laneAConcurrency: 2, posture: 'drain' } });
-    expect(statusOf(value, 'PAN-1').label).toBe('Pickup paused');
+    expect(statusOf(value, 'PAN-1').reason).toBe('Pickup paused');
   });
 
   it('Waiting for <ids>', () => {
     const value = book([item('PAN-1', { prereqs: ['pan-9', 'PAN-8'] })], { prerequisiteTerminal: { 'PAN-9': false, 'PAN-8': true } });
-    expect(statusOf(value, 'PAN-1')).toEqual({ kind: 'waiting', label: 'Waiting for PAN-9', tone: 'neutral' });
+    expect(statusOf(value, 'PAN-1')).toEqual({ kind: 'waiting', label: 'Not started', reason: 'Waiting for PAN-9', tone: 'neutral' });
   });
 
   describe('release prerequisites (PAN-6944)', () => {
@@ -103,51 +110,51 @@ describe('itemStatus', () => {
     const waitsOnRelease = (overrides: Partial<OrderBookView> = {}) => book([item('PAN-1', { releasePrereqs: [release] })], overrides);
 
     it('an unmet triple renders "Waiting for library tag v2.4.0"', () => {
-      expect(statusOf(waitsOnRelease(), 'PAN-1')).toEqual({ kind: 'waiting', label: 'Waiting for library tag v2.4.0', tone: 'neutral' });
+      expect(statusOf(waitsOnRelease(), 'PAN-1')).toEqual({ kind: 'waiting', label: 'Not started', reason: 'Waiting for library tag v2.4.0', tone: 'neutral' });
       const waiting = waitsOnRelease({ releaseStates: { 'library:LIB-7:v2.4.0': { state: 'waiting', reason: 'tag absent' } } });
-      expect(statusOf(waiting, 'PAN-1').label).toBe('Waiting for library tag v2.4.0');
+      expect(statusOf(waiting, 'PAN-1').reason).toBe('Waiting for library tag v2.4.0');
     });
 
     it('a remote read error renders "Cannot read library tags" instead of the waiting text', () => {
       const value = waitsOnRelease({ releaseStates: { 'library:LIB-7:v2.4.0': { state: 'error', reason: 'cannot reach origin' } } });
       const status = statusOf(value, 'PAN-1');
-      expect(status).toEqual({ kind: 'waiting', label: 'Cannot read library tags: cannot reach origin', tone: 'neutral' });
-      expect(status.label).not.toContain('Waiting for');
+      expect(status).toEqual({ kind: 'waiting', label: 'Not started', reason: 'Cannot read library tags: cannot reach origin', tone: 'neutral' });
+      expect(status.reason).not.toContain('Waiting for');
     });
 
     it('a satisfied triple lets the item start', () => {
       const value = waitsOnRelease({ releaseStates: { 'library:LIB-7:v2.4.0': { state: 'satisfied' } } });
-      expect(statusOf(value, 'PAN-1').label).toBe('Starts next');
+      expect(statusOf(value, 'PAN-1').reason).toBe('Starts next');
     });
   });
 
   it('PRD needs a re-check first', () => {
-    expect(statusOf(book([item('PAN-1', { reVerify: true })]), 'PAN-1').label).toBe('PRD needs a re-check first');
+    expect(statusOf(book([item('PAN-1', { reVerify: true })]), 'PAN-1').reason).toBe('PRD needs a re-check first');
   });
 
   it('Waiting its turn', () => {
     const value = book([item('PAN-1', { lane: 'B', order: 1 }), item('PAN-2', { lane: 'B', order: 2 })], {}, [open('PAN-1'), open('PAN-2')]);
-    expect(statusOf(value, 'PAN-2', [['PAN-1', 'working']]).label).toBe('Waiting its turn');
+    expect(statusOf(value, 'PAN-2', [['PAN-1', 'working']]).reason).toBe('Waiting its turn');
   });
 
   it('Waiting for a free slot (2 of 2 running)', () => {
     const value = book([item('PAN-1'), item('PAN-2', { order: 2 }), item('PAN-3', { order: 3 })], {}, [open('PAN-1'), open('PAN-2'), open('PAN-3')]);
-    expect(statusOf(value, 'PAN-3', [['PAN-1', 'working'], ['PAN-2', 'in-review']]).label)
+    expect(statusOf(value, 'PAN-3', [['PAN-1', 'working'], ['PAN-2', 'in-review']]).reason)
       .toBe('Waiting for a free slot (2 of 2 running)');
   });
 
   it('Starts next for the dependent of a merged prerequisite row (PAN-7353)', () => {
     const items = [item('PAN-1', { order: 1 }), item('PAN-2', { order: 2, prereqs: ['PAN-1'] })];
-    expect(statusOf(book(items, {}, [open('PAN-1'), open('PAN-2')]), 'PAN-2').label).toBe('Waiting for PAN-1');
+    expect(statusOf(book(items, {}, [open('PAN-1'), open('PAN-2')]), 'PAN-2').reason).toBe('Waiting for PAN-1');
     const value = book(items, {}, [{ ...open('PAN-1'), merged: true }, open('PAN-2')]);
-    expect(statusOf(value, 'PAN-2').label).toBe('Starts next');
+    expect(statusOf(value, 'PAN-2').reason).toBe('Starts next');
   });
 
   it('Starts next', () => {
-    expect(statusOf(book([item('PAN-1')]), 'PAN-1', [], true)).toEqual({ kind: 'ready', label: 'Starts next', tone: 'neutral' });
+    expect(statusOf(book([item('PAN-1')]), 'PAN-1', [], true)).toEqual({ kind: 'ready', label: 'Not started', reason: 'Starts next', tone: 'neutral' });
   });
 
   it('Ready, Flywheel is stopped', () => {
-    expect(statusOf(book([item('PAN-1')]), 'PAN-1', [], false).label).toBe('Ready, Flywheel is stopped');
+    expect(statusOf(book([item('PAN-1')]), 'PAN-1', [], false).reason).toBe('Ready, Flywheel is stopped');
   });
 });

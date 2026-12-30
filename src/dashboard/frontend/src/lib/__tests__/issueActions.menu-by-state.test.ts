@@ -75,6 +75,11 @@ const cases: ReadonlyArray<readonly [string, IssueActionState, readonly IssueAct
     ['plan', 'addToOrderBook', 'cancel', 'runOnDeft'],
   ],
   [
+    'parked with a written plan: start work, never plan again (PAN-8026)',
+    baseState({ derived: { issueId: 'PAN-1', state: 'parked', planWritten: true }, hasPlan: true, hasTasks: true }),
+    ['startAgent', 'resetIssue', 'cancel', 'addToOrderBook', 'tasks', 'runOnDeft'],
+  ],
+  [
     'planning: watch it or talk to it, never queue it',
     baseState({
       derived: { issueId: 'PAN-1', state: 'planned' },
@@ -97,6 +102,11 @@ const cases: ReadonlyArray<readonly [string, IssueActionState, readonly IssueAct
       issueCanonicalState: 'in_progress',
     }),
     ['donePlanning', 'startAgent', 'syncMain', 'resetIssue', 'cancel', 'open', 'addToOrderBook', 'tasks', 'runOnDeft'],
+  ],
+  [
+    'planned, with the plan on its branch only and no workspace: start work, never plan again (PAN-8011)',
+    baseState({ derived: { issueId: 'PAN-1', state: 'planned' }, hasPlan: true, hasTasks: true, issueCanonicalState: 'in_progress' }),
+    ['startAgent', 'resetIssue', 'cancel', 'addToOrderBook', 'tasks', 'runOnDeft'],
   ],
   [
     'working: steer the agent, no start and no sync',
@@ -169,6 +179,12 @@ describe('getMenuActions per derived state', () => {
     expect(new Set(actual)).toEqual(new Set(expected));
     expect(actual).toHaveLength(expected.length);
     expect(actual.length).toBeLessThanOrEqual(MENU_CEILING);
+  });
+
+  // PAN-8026: Get help is in every state and says nothing about the state, so the rows and the ceiling leave it out.
+  it.each(cases)('%s: and Get help, when the tracker has a page for it', (_name, state, expected) => {
+    const actual = getMenuActions({ ...state, helpUrl: 'https://example.test/new' }).map((action) => action.key);
+    expect(new Set(actual)).toEqual(new Set([...expected, 'getHelp']));
   });
 
   it('never lists a contextual entry', () => {

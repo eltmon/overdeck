@@ -75,7 +75,15 @@ export const selectGodViewAgentStatuses = (s: { agentsById: Record<string, { sta
   return statuses;
 };
 
+// The result is a new array of new objects, so it is kept while its two sources are the same:
+// under zustand 5 a selector that returns a new value on each call renders for ever (PAN-7815).
+let _lastRecentActivity: ActivityFeedState['recentActivity'] | undefined;
+let _lastObservations: ActivityFeedState['observationsByIssueId'];
+let _lastFeed: GodViewActivityEvent[] | undefined;
 export const selectGodViewActivityFeed = (s: ActivityFeedState): GodViewActivityEvent[] => {
+  if (_lastFeed && s.recentActivity === _lastRecentActivity && s.observationsByIssueId === _lastObservations) {
+    return _lastFeed;
+  }
   const activity = s.recentActivity as GodViewActivityEvent[];
   const observations: GodViewActivityEvent[] = Object.values(s.observationsByIssueId ?? {})
     .flat()
@@ -90,8 +98,12 @@ export const selectGodViewActivityFeed = (s: ActivityFeedState): GodViewActivity
       message: observation.summary,
     }));
 
-  return [...observations, ...activity]
+  const feed = [...observations, ...activity]
     .sort((a, b) => b.timestamp.localeCompare(a.timestamp));
+  _lastRecentActivity = s.recentActivity;
+  _lastObservations = s.observationsByIssueId;
+  _lastFeed = feed;
+  return feed;
 };
 
 export function useGodViewSocket(): void {

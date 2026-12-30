@@ -1,4 +1,4 @@
-import { IssueNextStep } from '../issue-view/IssueNextStep';
+import { IssueActionMenu } from '../IssueActionMenu/IssueActionMenu';
 import { useDrawerData } from './useDrawerData';
 
 export default function DrawerActionBar() {
@@ -6,11 +6,9 @@ export default function DrawerActionBar() {
   const issueId = issue?.identifier;
 
   return (
-    // PAN-6327: the drawer header shows the next step and the Actions menu
-    // (IssueNextStep). Merge is a registry entry (PAN-2908), so it appears here
-    // as the filled next step once the issue is ready to merge.
+    // PAN-8026: the header has only the Actions menu; the one next step is on the band under the pipeline strip.
     <div data-component="drawer-action-bar" data-testid="drawer-action-bar" className="flex shrink-0 items-center">
-      {issueId ? <IssueNextStep issueId={issueId} /> : null}
+      {issueId ? <IssueActionMenu issueId={issueId} mode="next-step" menuScope="drawer" /> : null}
     </div>
   );
 }

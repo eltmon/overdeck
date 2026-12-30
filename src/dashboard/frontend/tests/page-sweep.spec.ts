@@ -32,6 +32,16 @@ test('reports a squeezed-text problem for a 10 px ellipsis span', async ({ page 
   expect(problems).toContainEqual(expect.stringContaining('text squeezed to'));
 });
 
+test('reports no problem for a short, whole word in an ellipsis element narrower than 24 px', async ({ page }) => {
+  await page.setContent(`${RESET}
+    <main style="width: 480px;">
+      <span data-testid="short-word" style="display: inline-block; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; font: 10px sans-serif;">Diff</span>
+    </main>
+  `);
+  expect(await page.getByTestId('short-word').evaluate((el) => el.clientWidth)).toBeLessThan(24);
+  expect(await page.evaluate(pageProblems)).toEqual([]);
+});
+
 test('reports a problem that contains the button\'s name for a button 20 px past the right edge of main', async ({ page }) => {
   await page.setContent(`${RESET}
     <main style="width: 300px; position: relative; height: 40px;">

@@ -103,6 +103,14 @@ describe('operator memory sync conflicts (PAN-4578 D10)', () => {
     expect(copy.review).toEqual(['sync-conflict']);
   });
 
+  it('the conflict copy keeps citations', async () => {
+    await divergeShared('---\ntype: feedback\ndescription: Edited on B.\ncitations:\n  - https://example.com/spec\n  - ticket:42\n---\n\nBody.\n');
+
+    expect(await syncB()).toMatchObject({ status: 'synced', conflicts: ['shared-conflict-beta'] });
+    expect(readFileSync(join(dirB, 'shared-conflict-beta.md'), 'utf8'))
+      .toContain('source: sync-conflict:shared\ncitations:\n  - https://example.com/spec\n  - ticket:42\n');
+  });
+
   it('the conflict copy is pushed and B sees it after sync', async () => {
     await divergeShared(factText('Edited on B.'));
     await syncB();

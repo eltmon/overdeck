@@ -1,0 +1,605 @@
+{
+  "xBRIEFInfo": {
+    "version": "0.8",
+    "created": "2026-12-29T18:20:00Z",
+    "author": "overdeck/0.0.0",
+    "description": "Plan for PAN-7815: Dependencies: Page: small parts",
+    "updated": "2026-12-29T18:01:39.792Z"
+  },
+  "plan": {
+    "id": "pan-7815",
+    "title": "Dependencies: Page: small parts",
+    "status": "running",
+    "uid": "5cec2a99-0452-493e-8272-d65590056e16",
+    "author": "agent:claude-opus-5-6",
+    "sequence": 5,
+    "created": "2026-12-29T18:20:00Z",
+    "updated": "2026-12-29T18:01:39.792Z",
+    "references": [
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/7815",
+        "label": "PAN-7815",
+        "type": "issue"
+      }
+    ],
+    "tags": [
+      "dependencies",
+      "dashboard",
+      "frontend"
+    ],
+    "narratives": {
+      "Problem": "Six small libraries of the dashboard page are one or more majors behind, so the page misses their repairs, and with zustand 5 the God View feed would stop with an endless render.",
+      "Proposal": "Raise them in six commits, repair the feed selector, the GitHub mark and the page script of Design Mode, keep God View small, and show every changed screen in pictures.",
+      "NonGoals": "- No version that is less than 7 days old, and no major other than the ones the issue names\n- No other package moves; no bun.lock line is edited by hand, and no entry of overrides or trustedDependencies differs from origin/main in the end\n- reactflow, @reactflow/* and @excalidraw/excalidraw do not move, and zustand is not forced to one version; vite.config.ts stays as it is\n- The frontend's own bippy 0.7.3 stays\n- No theme, position, richColors or other new setting for toasts; they stay light in dark mode\n- No other icon is renamed or replaced, and no icon is drawn by us to keep the old look\n- AgentCard.tsx stays as it is, although only its tests import it\n- react-grab is used only through react-grab/primitives; its core, its global script, its CLI and agent-install are not used or run\n- No other store, selector or persist setting changes, and no new version or migration of saved state\n- No field of a Design Mode note changes: element-capture.ts and the text format stay, and the file and line that react-grab 0.2 finds are not shown\n- No flag or setting that brings back an old look or an old version\n- docs/DEPENDENCY-MAJORS-2026-12-28.md is a dated record and stays as it is"
+    },
+    "autoDecisions": [
+      {
+        "summary": "Six commits in four items, in order.",
+        "rationale": "PRD D-9"
+      },
+      {
+        "summary": "\"Smaller start bundle\" is excluded, because it measured 0.3 % larger; the pull request states the sizes.",
+        "rationale": "PRD D-1"
+      },
+      {
+        "summary": "God View uses LazyMotion, so its file gets smaller instead of 34 % larger.",
+        "rationale": "PRD D-3"
+      },
+      {
+        "summary": "The local type stub of framer-motion is removed.",
+        "rationale": "PRD D-4"
+      },
+      {
+        "summary": "The page script limits react-grab to 3 seconds.",
+        "rationale": "PRD D-5"
+      },
+      {
+        "summary": "We accept that react-grab 0.2 loads a page's scripts and source maps again at the first capture; the other way would be to stay on 0.1.32.",
+        "rationale": "PRD D-6"
+      },
+      {
+        "summary": "Only the God View feed selectors are repaired; zustand 4.5.7 stays for reactflow and Excalidraw.",
+        "rationale": "PRD D-7 and D-8"
+      },
+      {
+        "summary": "The changed look of toasts and icons is accepted as it comes.",
+        "rationale": "PRD D-2"
+      },
+      {
+        "summary": "Versions follow the 7-day rule on the day the work starts, not the list in the PRD.",
+        "rationale": "PRD D-10"
+      }
+    ],
+    "metadata": {
+      "expectedBehaviors": [
+        {
+          "id": "majors-raised",
+          "expected": "The six packages are on the majors that the issue names",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "The target is the major named below"
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "zustand-and-pictures",
+            "criterion": "zustand-and-pictures.ac3"
+          }
+        },
+        {
+          "id": "toasts-repaired",
+          "expected": "Toasts get the repairs of sonner 2 and still show, also the custom one",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "We get repairs in toasts"
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "toasts-icons-entities",
+            "criterion": "toasts-icons-entities.ac1"
+          }
+        },
+        {
+          "id": "github-mark",
+          "expected": "Search shows a GitHub mark",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "`Github` is gone: use our own brand SVG"
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "toasts-icons-entities",
+            "criterion": "toasts-icons-entities.ac2"
+          }
+        },
+        {
+          "id": "start-bundle-smaller",
+          "expected": "The page loads a smaller start bundle",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "a smaller start bundle"
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "excluded",
+            "reason": "Measured: the start files grow by 0.3 % (4,949,252 to about 4,964,900 bytes), because lucide-react 1, entities 9 and sonner 2 are larger; framer-motion is not in them. No version inside the named majors changes that. The God View file gets smaller instead, and the pull request states all sizes."
+          }
+        },
+        {
+          "id": "text-decoding-same",
+          "expected": "Notebooks and Office previews show the same text",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "The two functions we call do not change"
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "toasts-icons-entities",
+            "criterion": "toasts-icons-entities.ac3"
+          }
+        },
+        {
+          "id": "no-endless-render",
+          "expected": "No screen stops because a store selector returns a new object each time",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "A selector that returns a new object each time now loops forever."
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "zustand-and-pictures",
+            "criterion": "zustand-and-pictures.ac1"
+          }
+        },
+        {
+          "id": "saved-state-kept",
+          "expected": "Saved terminal state and handoff notices survive the change",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "`persist` is used in"
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "zustand-and-pictures",
+            "criterion": "zustand-and-pictures.ac2"
+          }
+        },
+        {
+          "id": "element-picker-same",
+          "expected": "Design Mode still names the React component of an element",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "`react-grab/primitives` still exists."
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "react-grab",
+            "criterion": "react-grab.ac2"
+          }
+        },
+        {
+          "id": "pictures-shown",
+          "expected": "The changed screens stand in pictures in light, dark and phone width, before and after",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "show the changed screens in pictures in light, dark and phone width, before and after"
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "zustand-and-pictures",
+            "criterion": "zustand-and-pictures.ac4"
+          }
+        },
+        {
+          "id": "origins-named",
+          "expected": "New maintainers, publishers and package names stand in the pull request",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "is named in the pull request and looked at first"
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "zustand-and-pictures",
+            "criterion": "zustand-and-pictures.ac5"
+          }
+        },
+        {
+          "id": "lock-minimal",
+          "expected": "No other package moves",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "The lock file changes only where it must."
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "zustand-and-pictures",
+            "criterion": "zustand-and-pictures.ac3"
+          }
+        },
+        {
+          "id": "desktop-green",
+          "expected": "The desktop build is green on three systems before the merge",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "the desktop build must pass on macOS, Windows and Linux before the merge"
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "zustand-and-pictures",
+            "criterion": "zustand-and-pictures.ac5"
+          }
+        }
+      ],
+      "sizeJustification": "Most of the files are small edits: tests, docs and package files are more than half, and most source files change one to ten lines. All six packages share one bun.lock, so separate issues would each rewrite it and each need their own three-platform desktop build.",
+      "canonicalFilename": "2026-12-29-PAN-7815-dependencies-page-small-parts.xbrief.json",
+      "promotionIntent": "automatic"
+    },
+    "items": [
+      {
+        "id": "toasts-icons-entities",
+        "title": "sonner 2, lucide-react 1 with our own GitHub mark, and entities 9, one commit each",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-29T18:20:00Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "frontend",
+          "issueLabel": "pan-7815",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "bun.lock",
+            "src/dashboard/frontend/package.json",
+            "src/dashboard/frontend/src/components/shared/branding/index.tsx",
+            "src/dashboard/frontend/src/components/shared/branding/__tests__/branding.test.tsx",
+            "src/dashboard/frontend/src/components/search/SearchModal.tsx",
+            "src/dashboard/frontend/src/components/search/SearchResults.tsx",
+            "docs/DEPENDENCIES.md",
+            "docs/screenshots/pan-7815/*.png"
+          ],
+          "files_scope_confidence": "high",
+          "readiness": "ready",
+          "verify_commands": [
+            "bun install --force --frozen-lockfile",
+            "cd src/dashboard/frontend && npx vitest run src/components/shared/branding/__tests__/branding.test.tsx src/components/explorer/viewers/notebook/__tests__/notebookParse.test.ts src/components/explorer/viewers/office/__tests__/extendedDocumentPreview.test.ts",
+            "npm run typecheck:frontend"
+          ],
+          "expected_outputs": [
+            "bun install exits 0 and leaves bun.lock unchanged",
+            "branding, notebookParse and extendedDocumentPreview tests are green",
+            "the frontend type-check reports 0 errors"
+          ],
+          "traces": [
+            "FR-1",
+            "FR-2",
+            "NFR-2"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-1 of .pan/drafts/PAN-7815.md: take the \"before\" pictures and sizes first, then raise the three packages in three commits and add GitHubIcon."
+        },
+        "items": [
+          {
+            "id": "toasts-icons-entities.ac1",
+            "title": "Given sonner 2 and the one <Toaster> of main.tsx, when a plain toast, one with an action, one with a description and the browser capture toast are raised as WI-4 describes, then each renders, its button runs its action, and it differs from before only as PRD D-2 names",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "toasts-icons-entities.ac2",
+            "title": "Given the global search with GitHub results, when the source filter and a result row render, then each shows GitHubIcon from components/shared/branding with aria-hidden=\"true\" and the same size classes as before, and no file imports `Github` from lucide-react",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "toasts-icons-entities.ac3",
+            "title": "Given entities 9, when notebookParse and extendedDocumentPreview decode the inputs of their existing unchanged tests, then they return the same text as before",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "toasts-icons-entities.ac4",
+            "title": "Given the branch before its first dependency commit, when the pictures that WI-4 lists are taken and the built page is measured, then docs/screenshots/pan-7815 contains each \"before\" picture in light, dark and phone width, and the pull request names the old size of the start files and of vendor-motion",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "framer-motion",
+        "title": "framer-motion 15 with its small entry in God View",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-29T18:20:00Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "frontend",
+          "issueLabel": "pan-7815",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "bun.lock",
+            "src/dashboard/frontend/package.json",
+            "src/dashboard/frontend/src/components/GodView/ActivityFeed.tsx",
+            "src/dashboard/frontend/src/components/GodView/__tests__/ActivityFeed.test.tsx",
+            "src/dashboard/frontend/src/types/ambient.d.ts",
+            "docs/DEPENDENCIES.md",
+            "docs/DASHBOARD-ARCHITECTURE.md"
+          ],
+          "files_scope_confidence": "high",
+          "readiness": "ready",
+          "verify_commands": [
+            "bun install --force --frozen-lockfile",
+            "cd src/dashboard/frontend && npx vitest run src/components/GodView/__tests__/ActivityFeed.test.tsx src/components/GodView/confluence/__tests__/feed-link.test.tsx src/components/GodView/__tests__/AgentCard.render-count.test.tsx src/components/GodView/AgentCard.output-interest.test.tsx src/vite-code-splitting.test.ts",
+            "npm run typecheck:frontend",
+            "npm run build && ls -l dist/dashboard/public/assets | grep vendor-motion"
+          ],
+          "expected_outputs": [
+            "bun install exits 0 and leaves bun.lock unchanged",
+            "all five test files are green",
+            "the frontend type-check reports 0 errors",
+            "the vendor-motion .js file has at most 111,790 bytes"
+          ],
+          "traces": [
+            "FR-1",
+            "FR-2",
+            "NFR-2"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-2 of .pan/drafts/PAN-7815.md: raise the package, use LazyMotion with domAnimation and m in ActivityFeed.tsx, and remove the type stub that hides the real types."
+        },
+        "items": [
+          {
+            "id": "framer-motion.ac1",
+            "title": "Given the God View feed with rows, when a new event reaches the store, then the feed renders it as a new row and keeps the rows it had",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "framer-motion.ac2",
+            "title": "Given ambient.d.ts without `declare module 'framer-motion'`, when the frontend type-check runs, then it exits 0 against the real types of framer-motion 15",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "framer-motion.ac3",
+            "title": "Given the built page, when the vendor-motion file is measured, then it is not larger than before the change (111,790 bytes on 2026-12-29), and the pull request states both numbers; docs/DASHBOARD-ARCHITECTURE.md says that vendor-motion loads with God View and not at the start",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "react-grab",
+        "title": "react-grab 0.2 with a time limit",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-29T18:20:00Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "frontend",
+          "issueLabel": "pan-7815",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "package.json",
+            "bun.lock",
+            "src/dashboard/frontend/src/browser-page/page-world/index.ts",
+            "src/dashboard/frontend/src/browser-page/page-world/__tests__/page-world.test.ts",
+            "src/lib/browser/design/page-world.generated.ts",
+            "docs/BROWSER-ARCHITECTURE.md",
+            "features/browser.mdx",
+            "docs/DEPENDENCIES.md"
+          ],
+          "files_scope_confidence": "high",
+          "readiness": "ready",
+          "verify_commands": [
+            "bun install --force --frozen-lockfile",
+            "cd src/dashboard/frontend && npx vitest run src/browser-page/page-world/__tests__/page-world.test.ts",
+            "npx vitest run src/lib/browser/__tests__/element-capture.test.ts",
+            "VITEST_INCLUDE_SLOW=1 npx vitest run src/lib/browser/__tests__/page-world.slow.test.ts",
+            "npm run lint:browser-page-scripts",
+            "npm run lint:docs"
+          ],
+          "expected_outputs": [
+            "bun install exits 0 and leaves bun.lock unchanged",
+            "page-world.test.ts is green",
+            "element-capture.test.ts is green without a change",
+            "page-world.slow.test.ts passes in real Chromium",
+            "the page script guard finds no stale file",
+            "lint:docs exits 0"
+          ],
+          "traces": [
+            "FR-1",
+            "FR-3"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-3 of .pan/drafts/PAN-7815.md: raise the package, limit it to 3 seconds in the page script, and generate the page script again."
+        },
+        "items": [
+          {
+            "id": "react-grab.ac1",
+            "title": "Given a page where getElementContext never answers, when elementContext runs and 3 seconds pass on fake timers, then it returns the component name and reactComponents from the fiber chain, with an empty stack",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "react-grab.ac2",
+            "title": "Given react-grab 0.2 in the committed page script, when page-world.slow.test.ts runs in real Chromium, then the selected element returns the component name CheckoutButton, and only page-world.generated.ts differs among the generated files",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "react-grab.ac3",
+            "title": "Given the Limits of features/browser.mdx and \"CP-3 result\" of docs/BROWSER-ARCHITECTURE.md, when they are read, then both name the requests for the page's scripts and source maps that the first element capture on a page sends, and the second also names the 3-second limit",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "zustand-and-pictures",
+        "title": "zustand 5 with a stable God View feed selector, then the pictures and the pull request text",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-29T18:20:00Z",
+        "metadata": {
+          "difficulty": "complex",
+          "kind": "frontend",
+          "issueLabel": "pan-7815",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "bun.lock",
+            "src/dashboard/frontend/package.json",
+            "apps/mobile/package.json",
+            "src/dashboard/frontend/src/hooks/useGodViewSocket.ts",
+            "src/dashboard/frontend/src/components/GodView/ActivityFeed.tsx",
+            "src/dashboard/frontend/src/components/GodView/__tests__/ActivityFeed.test.tsx",
+            "src/dashboard/frontend/src/components/GodView/__tests__/GodView.test.tsx",
+            "src/dashboard/frontend/src/components/terminal/terminalStateStore.test.ts",
+            "src/dashboard/frontend/src/components/chat/continueOnDevice/__tests__/handoffNoticeStore.test.ts",
+            "docs/DASHBOARD-ARCHITECTURE.md",
+            "docs/DEPENDENCIES.md",
+            "changelog.d/pan-7815.md",
+            "docs/screenshots/pan-7815/*.png"
+          ],
+          "files_scope_confidence": "high",
+          "readiness": "ready",
+          "verify_commands": [
+            "bun install --force --frozen-lockfile",
+            "cd src/dashboard/frontend && npx vitest run src/components/GodView/__tests__/ActivityFeed.test.tsx src/components/GodView/__tests__/GodView.test.tsx src/components/terminal/terminalStateStore.test.ts src/components/chat/continueOnDevice/__tests__/handoffNoticeStore.test.ts src/components/chat/__tests__/HandoffNotice.test.tsx src/components/terminal/TerminalDrawer.pending.test.tsx",
+            "cd apps/mobile && npx vitest run src/shell/__tests__/ShellApp.test.tsx src/shell/__tests__/MachineView.test.tsx src/shell/__tests__/lifecycle.test.tsx",
+            "npm run typecheck",
+            "npm run lint:docs",
+            "npm run build",
+            "node scripts/clean-install-check.mjs --pack"
+          ],
+          "expected_outputs": [
+            "bun install exits 0 and leaves bun.lock unchanged",
+            "all six page test files are green",
+            "all three phone app test files are green",
+            "typecheck exits 0 with no new error",
+            "lint:docs exits 0",
+            "build exits 0",
+            "clean-install-check exits 0"
+          ],
+          "traces": [
+            "FR-1",
+            "FR-2",
+            "FR-4",
+            "NFR-1",
+            "NFR-2"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-4 of .pan/drafts/PAN-7815.md: raise zustand for the page and the phone app in its own commit, repair the feed selector, prove that saved state is read, then take the \"after\" pictures."
+        },
+        "items": [
+          {
+            "id": "zustand-and-pictures.ac1",
+            "title": "Given zustand 5, when ActivityFeed renders with and without issueId and a new event arrives, then it shows only the rows of that issue (also when only agentId tells the issue) or all rows, without \"Maximum update depth exceeded\"; selectGodViewActivityFeed returns the same array for two calls on the same state and a new one after a new event",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "zustand-and-pictures.ac2",
+            "title": "Given localStorage entries in the form that zustand 4.5.7 wrote under overdeck:terminal-state:v1 and overdeck:handoff-notices, when each store loads under zustand 5, then it contains the saved values",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "zustand-and-pictures.ac3",
+            "title": "Given the name@version values of bun.lock on the branch and on origin/main, when both sets are compared, then sonner is on major 2, lucide-react 1, framer-motion 15, entities 9, zustand 5 (4.5.7 stays for reactflow and Excalidraw) and react-grab 0.2, each at least 7 days old when the work started, only packages that these six need are new, `overrides` equals that of origin/main, and `bun install --frozen-lockfile` exits 0",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "zustand-and-pictures.ac4",
+            "title": "Given the built page in an isolated Playwright profile, when the pictures that WI-4 lists are taken in light, dark and phone width, then docs/screenshots/pan-7815 contains a before and after pair of each, which differ only as PRD D-2 names, and the architecture map and the AutoPreso whiteboard render without an error in the console",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "zustand-and-pictures.ac5",
+            "title": "Given the pull request, when desktop-build.yml runs on its last commit that changes bun.lock, then the linux, mac and win jobs each produce an installer before the merge; its text contains one line per package on what changes for us, the publishers, the maintainers of framer-motion, the new name agent-install, the second zustand, the new requests of Design Mode (PRD D-6), the pictures, and the sizes before and after without a claim that the start bundle is smaller",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      }
+    ],
+    "edges": [
+      {
+        "from": "toasts-icons-entities",
+        "to": "framer-motion",
+        "type": "blocks"
+      },
+      {
+        "from": "framer-motion",
+        "to": "react-grab",
+        "type": "blocks"
+      },
+      {
+        "from": "react-grab",
+        "to": "zustand-and-pictures",
+        "type": "blocks"
+      }
+    ]
+  },
+  "status": "active"
+}

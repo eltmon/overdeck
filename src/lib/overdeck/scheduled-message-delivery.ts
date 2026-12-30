@@ -13,8 +13,10 @@
  *   it ended, a blocking choice menu defers it, and the delivery door pastes it.
  *
  * The delivery door's answer decides the row: 2xx → `sent`, 409 → back to
- * `pending`, other 4xx → `failed`, 5xx or a throw → `unknown`. An `unknown`
- * row is never re-pasted automatically (at-most-once, NFR-5).
+ * `pending`, other 4xx → `failed`, a 5xx that certainly typed nothing
+ * (`knownNotTyped`) → tried again and counted, any other 5xx or a throw →
+ * `unknown`. An `unknown` row is never re-pasted automatically (at-most-once,
+ * NFR-5).
  */
 import { emitActivityEntry } from '../activity-logger.js';
 import { paneHasBlockingChoiceMenu } from '../pane-choice-menu.js';
@@ -39,6 +41,7 @@ import {
 } from './conversation-scheduled-messages.js';
 import { readConversationUsageLimit, readDeliveryOutcome } from './conversation-usage-limit.js';
 import { getConversationByName, type LegacyConversation as Conversation } from './conversations.js';
+import { knownNotTyped } from './door-answer.js';
 
 export const SCHEDULED_MESSAGES_INTERVAL_MS = 60_000;
 export const OUTCOME_WINDOW_MS = 10 * 60_000;
@@ -91,11 +94,6 @@ async function defaultPaneBlocked(tmuxSession: string): Promise<boolean> {
     .then((io) => io.read(90))
     .catch(() => '');
   return Boolean(pane) && paneHasBlockingChoiceMenu(pane);
-}
-
-/** The door said the text never reached the terminal (`deliveryUnknown: false`), so a retry cannot duplicate it. */
-function knownNotDelivered(body: unknown): boolean {
-  return (body as { deliveryUnknown?: unknown } | null)?.deliveryUnknown === false;
 }
 
 function errorOf(body: unknown): string | null {
@@ -233,7 +231,7 @@ async function deliverClaimedHead(conv: Conversation, head: ScheduledMessage, ct
     failScheduledMessage(head.id, now, 'failed', reason);
     emit({ source: 'dashboard', level: 'warn', audience: 'feed', message: `Queued message for "${titleOf(conv)}" could not be sent: ${reason}`, link });
     actions.push(`${conv.name}: #${head.id} failed (${reason})`);
-  } else if (knownNotDelivered(delivered.body)) {
+  } else if (knownNotTyped(delivered.body)) {
     retryCounted(conv, head, ctx, errorOf(delivered.body) ?? `status ${delivered.status}`);
   } else {
     const reason = errorOf(delivered.body) ?? 'delivery not confirmed';

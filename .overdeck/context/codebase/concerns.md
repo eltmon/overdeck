@@ -1133,8 +1133,7 @@ Live landmines a change in this repo can step on. Verified 2026-09-26 (Fly, link
   dialog ("This folder pre-approves N tool permissions … ❯ No, continue without these permissions / Yes, I trust
   this folder") unless the git repository root (the main checkout, parent of `--git-common-dir`) is trusted in
   `~/.claude.json`; trusting only the worktree (`preTrustDirectory`) is not enough. Hooks alone do not trigger it.
-  `copyOverdeckSettingsToWorkspace` (`workspace-manager/migration.ts`) copies the operator's whole
-  `~/.claude/settings.json`, `permissions.allow` included, into every workspace. The dialog's options are
+  Overdeck no longer copies any of the operator's settings into a workspace (PAN-8064). The dialog's options are
   unnumbered, so `parsePaneChoiceMenu` never matches it (PAN-4242 later added an exact-label match). Pane-choice
   capture now reads either backend (PAN-5681).
 - **Codex failed turns live in the rollout** (PAN-5633) — a failed Codex turn is recorded as
@@ -1197,10 +1196,10 @@ Live landmines a change in this repo can step on. Verified 2026-09-26 (Fly, link
   IK message 1 does not decrypt. A closed or replaced WebRTC connection looks the same as a wrong key.
   A real mismatch shows on the machine as `channel refused (handshake-failed, link)`.
 - **Every dashboard spawn forks the ~2 GB server process** (found planning PAN-6151): on 2026-12-05
-  half of main-thread CPU was `child_process.spawn`, mostly `readBranchWithGit`
-  (`src/lib/overdeck/derived-issue-state.ts`, three `git` per issue) called through
-  `getDerivedIssueState` from timers (system-health `specialistLifecycles`, metrics stuck) and ~18
-  request routes. Never call the single-issue door in a loop; use the batch door
+  half of main-thread CPU was `child_process.spawn`, mostly `readBranchWithGit` (three `git` per
+  issue) called through `getDerivedIssueState` from timers and ~18 request routes. The server's
+  single-issue door now reads the shared 5 s branch map (`src/lib/overdeck/feature-branch-cache.ts`);
+  only the CLI still runs `readBranchWithGit`. Still never call that door in a loop; use the batch door
   (`loadIssueStatesForIssues`). A slow health collection holds every agent start behind
   "System health is still measuring" (`evaluateSpawnGuardrails`), so the sampler must not await
   git or forge reads.
@@ -1233,6 +1232,8 @@ Live landmines a change in this repo can step on. Verified 2026-09-26 (Fly, link
   `src/lib/activity-logger.ts`). In a CLI process (`pan admin specialists done`, the verification
   worker) `emitActivityEntry` drops the entry silently. Code that may run there emits with
   `emitActivityEntryOncePortable` (HTTP append-once fallback) or journals for a patrol to announce.
+  `initEventStore()` installs its own store as that provider only where none is installed (PAN-7974): in the Deacon it
+  used to replace the HTTP client at every start, so its rows reached the database but no page before a restart.
 - **A CSS-module class beats a Tailwind colour utility on the same element** (found planning PAN-6898) —
   both have one-class specificity and the module stylesheet comes later, so `color: inherit` in a module
   class silently greys `text-destructive`. Vitest applies no module CSS, so `toHaveClass('text-destructive')`
@@ -1310,5 +1311,9 @@ Live landmines a change in this repo can step on. Verified 2026-09-26 (Fly, link
   `self-cli-verbs/` whose `positionals` is higher than the command takes makes that verb fail for every isolated agent.
 - **inquirer 14 types accept any prompt `type`** (probed planning PAN-7812) — `type: 'list'` compiles and throws at
   runtime, and Ctrl+C throws `ExitPromptError`. Ask only through `src/cli/prompt.ts`, once PAN-7812 has landed.
+- **No config import under Vitest's `globalSetup`** (PAN-7471) — with `experimental.fsModuleCache`, loading
+  `effect` there throws, so a `catch` around `await import('../config-yaml/load.js')` silently returns defaults
+  (the gate queue counted 2 slots instead of the configured number). Gate code reads `config.yaml` through
+  `src/lib/cloister/quality-gate-settings.ts`, which loads no config module graph.
 
 <!-- last-verified: 2026-11-04 -->

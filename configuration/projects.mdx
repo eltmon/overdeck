@@ -138,8 +138,32 @@ git rm -r --cached <path>
 git commit -m "Remove Overdeck sync files"
 ```
 
-Tests and quality gates are **not** detected. Configure those yourself; see
-[Project Configuration](#project-configuration).
+Registration also says what the project still needs before work on an issue can
+start:
+
+- **An issue tracker.** Without a GitHub or GitLab remote, and without Jira, Linear
+  or Rally, it prints "This project names no issue tracker, so Overdeck looks for
+  its APP issues in Linear." If your issues are elsewhere, set `tracker` in
+  `projects.yaml`.
+- **Quality gates that can pass.** A project without `quality_gates` is checked with
+  `npm run typecheck` and `npm run lint`, and with a test gate made for Overdeck
+  itself. Registration names the scripts that your `package.json` does not have. It
+  then offers one gate for each of the scripts `typecheck`, `lint` and `test` that it
+  does have.
+
+Nothing is written until you accept the offer:
+
+```bash
+pan project finish-setup <key> --script-gates
+```
+
+This also works for a project that you registered earlier. It never changes
+`quality_gates` that are already set. When no script fits, set `quality_gates`
+yourself; see [Project Configuration](#project-configuration). The test
+configuration (`tests:`) is not detected.
+
+Overdeck keeps the comments in `projects.yaml` when it adds, changes or removes a
+project. The comments inside a removed project go with it.
 
 ### Finish an interrupted setup
 
@@ -148,13 +172,13 @@ could not be created), the repository is on disk and the project exists. Repair
 it instead of cloning again:
 
 ```bash
-pan project finish-setup <key> [--path <expected-path>]
+pan project finish-setup <key> [--path <expected-path>] [--script-gates]
 ```
 
 It is idempotent: it never clones and never registers a second project, so
 running it on an already-complete project simply reports the result. `--path` is
 a consistency check, not a relocation: a mismatch refuses rather than repairing
-the wrong project.
+the wrong project. `--script-gates` writes the gates that fit, as described above.
 
 **No-CI warning (PAN-6689).** Registering a GitHub repository with no CI workflow and no check or status on its default branch prints a warning: "PRs in this project report no checks, so the merge gate will not merge them automatically until a CI workflow runs on pull requests." Adding a workflow that runs on `pull_request` clears it; re-run `pan project finish-setup <key>` to re-check a project registered earlier.
 
@@ -192,6 +216,12 @@ choices and Enter picks one.
 
 Below the choices, **Repositories in ~/Projects** lists repositories already in
 that folder that are not projects yet; **Add** registers one in a single click.
+
+When an added project has no tracker, or the default gates cannot pass in it, the
+dialog shows one last step with the same text as the command line. When scripts of
+the project fit, the box **Use the checks this project has** is ticked, and **Done**
+writes those gates. Untick the box to leave `projects.yaml` as it is. This step also
+comes after a clone, a suggestion's **Add** and **Add N projects**.
 
 After a project is added, Overdeck opens it and puts the cursor in its
 Launcher. If you started from the New Workspace page, you go back there with the
@@ -343,7 +373,7 @@ projects:
 | `mcp_strict` | No | `true` adds `--strict-mcp-config` to the project's Claude Code launches, so only Overdeck's, the project's and the role's MCP servers load. Default: `false`. |
 | `commit_trailers` | No | `false` stops Overdeck adding its `Overdeck-Conversation` and `Overdeck-Agent` commit trailers in this project's repositories: the primary checkout, every worktree and every polyrepo repo. Must be the unquoted YAML boolean. Applies to sessions started or resumed after the change. Default: `true`. |
 | `commit_project_artifacts` | No | `true` makes `pan` commit project-level planning files (order books, the backlog sequence, issue skill overrides, and a `pan scope` change made on the primary checkout) on the plan home's current branch, and push them when that branch has an upstream; without one the commit stays local. `false` writes them and leaves them uncommitted. Unset: Overdeck commits only when the branch's upstream already holds one of `.pan/orders/`, `.pan/notes/`, `.pan/backlog/`, `.pan/flywheel/`, `.pan/skill-overrides/` or `.pan/parked.md`; any other repo keeps them uncommitted. An upstream that received these files by mistake counts too, so set `false` for such a repo. A repo with no upstream yet (for example one `pan project new` just created) keeps them uncommitted until you set `true`, and pushes them only once the branch also has an upstream (`git push -u origin <branch>`). When the plan home is a sub-repo that is also registered as its own project, the setting of the project the command runs for applies. The Flywheel's own commits of `.pan/flywheel/` do not read this key. Must be the unquoted YAML boolean. Per-issue files on feature branches are not affected. Default: unset. |
-| `push_policy` | No | Who pushes an issue's branch and opens its pull request. `agent` (the default) is the normal pipeline: the work agent pushes each item and `pan done` opens the pull request. `operator` means only you do: nothing Overdeck or its agents run pushes the branch, opens its pull request, rebases it or deletes it on origin. Work agents commit locally, `pan task done` closes items on the local commit, and `pan done` stops at "ready, waiting for your push". Any value other than `agent` or `operator`, and a `projects.yaml` that cannot be read, counts as `operator`. One member project with `operator` makes a spanning issue operator-push. Agents pick it up at their next start or resume; the server reads it on every action. See [When you do the pushing](#when-you-do-the-pushing). Default: `agent`. |
+| `push_policy` | No | Who pushes an issue's branch and opens its pull request. `agent` (the default) is the normal pipeline: the work agent pushes each item and `pan done` opens the pull request. `operator` means only you do: nothing Overdeck or its agents run pushes the branch, opens its pull request, rebases it or deletes it on origin. Work agents commit locally, `pan task done` closes items on the local commit, and `pan done` stops at "ready, waiting for your push". `never` means the project stays on this computer: Overdeck reviews, merges and closes out here, against the local target branch, and nothing is pushed at all; see [When the project stays on this computer](#when-the-project-stays-on-this-computer). Any other value, and a `projects.yaml` that cannot be read, counts as `operator`. One member project with `operator` makes a spanning issue operator-push. Agents pick it up at their next start or resume; the server reads it on every action. See [When you do the pushing](#when-you-do-the-pushing). Default: `agent`. |
 | `workspace.env.secrets_file` | No | Absolute or `~/` path to a dotenv file whose values reach this project's agents and host-run gates; see [Project credentials](#project-credentials). |
 
 *Not required if `issue_prefixes` is specified.
@@ -815,6 +845,46 @@ git -C <workspace> push --force-with-lease=feature/<issue>:<tip> origin HEAD:fea
 ```
 
 Curated project memory under `.overdeck/memory/` is the issue's work, not an Overdeck file: commit it with the change.
+
+## When the project stays on this computer
+
+Set `push_policy: never` on a project whose code must not leave this computer, or whose repository has no remote:
+
+```yaml
+projects:
+  myapp:
+    path: ~/Projects/myapp
+    push_policy: never
+```
+
+When you add a repository that has no remote, the Add-project dialog shows a ticked box, **Keep this project on this computer**. On the command line, `pan project add` tells you about the setting, and `--stays-local` sets it.
+
+Overdeck never pushes this project, so **there is no other copy of it**. If this disk fails, the code is gone. Back the folder up yourself.
+
+**What happens to an issue.** The work agent commits locally and closes each item with `pan task done`. `pan done` then starts verification and review here; there is no pull request, and you do not have to push anything. Every comparison is with your local target branch, usually `main`. When the review approves a commit and the checks passed for that same commit, the issue is ready to merge. No test or UAT agent runs, because their results live on a pull request: the review and the project's quality gates decide. A project whose review is turned off never gets an approval, so its issues are never ready to merge.
+
+Git itself refuses the remote of such a project in the dashboard, in `pan` and in every terminal they start, so a fetch or a push fails before it contacts anything. Overdeck also asks GitHub or GitLab nothing about its pull requests and CI. The issue tracker is separate: Overdeck still reads and writes the project's tickets, and the comment it leaves at the end names no path, branch or commit. If the tickets are in Jira, Linear or Rally and Overdeck must not change their status either, set `status_owner: tracker`.
+
+**The merge.** Press **Merge** or run `pan merge <issue>`. With `auto_merge_default: auto` the issue merges by itself after the usual cooldown, unless a label or a UAT hold stops it. Overdeck makes a real merge commit of exactly the commit that was reviewed. If your main folder has the target branch checked out, its files move to the new commit too. The merge refuses, changes nothing and says why when:
+
+- no review approved the branch, or the checks did not pass for the approved commit
+- the branch moved after the review; run `pan done` again to have the new commit reviewed
+- the branch conflicts with the target; the agent runs `pan sync-main`, resolves it and runs `pan done`
+- a folder that has the target checked out has changed or staged tracked files, or an unfinished merge, rebase or cherry-pick; commit or undo them there. Untracked files do not matter unless the merge would overwrite one
+- the target is checked out in more than one folder, because git can move only one of them
+
+The quality gates ran on the reviewed commit. If the target branch changed since then, the merge only checks for conflicts, and no CI runs afterwards, so run your tests on the target yourself when that matters.
+
+After the merge, close-out and the removal of the issue's folder work as in every other project, from Overdeck's own records of the review, the checks and the merge.
+
+**Limits.**
+
+- A `release` block of the project still runs its own commands after a merge. Git's block stops a push in them, but not a program such as `gh` that they call directly, so leave the block out if nothing may leave this computer.
+- One repository only. A polyrepo project, and an issue that spans several projects, cannot use `never`; Overdeck says so when you create the workspace.
+- An issue still needs a ticket in a tracker. Overdeck has no tickets of its own.
+- `pan start --remote`, `pan swarm` and `pan strike` are refused, as with `operator`.
+
+**The way out.** Add a remote (`git remote add origin <url>`), set `push_policy` to `agent` or `operator`, push the target branch once from a new terminal, then stop and start the project's running agents. A terminal or agent that is already running keeps the old setting until then. Issues that were merged here stay merged.
 
 ## Customer feedback
 

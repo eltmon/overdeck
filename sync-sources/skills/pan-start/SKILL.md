@@ -30,7 +30,7 @@ pan start PAN-123 --host   # Break-glass: bypass workspace Docker stack-health g
 pan reset-session PAN-123  # Clear mutable saved-session pointers before a fresh start
 pan start PAN-123 --fresh  # Start fresh only when no resumable session remains
 pan start PAN-123 --harness codex  # Explicitly use the Codex harness
-pan start PAN-123 --model gpt-5.6-sol --effort high  # Pin the work model and Claude Code effort
+pan start PAN-123 --model gpt-6.2-sol --effort high  # Pin the work model and Claude Code effort
 pan start PAN-123 --plan-model k3 --model k3  # Auto-plan AND work on Kimi k3
 pan start PAN-123 --remote --tier durable  # Remote Fly.io workspace with persistent volume
 pan start PAN-123 --remote --tier ephemeral  # Remote Fly.io workspace that winds down on stale heartbeat
@@ -69,7 +69,8 @@ Without `--plan`, `auto` becomes `inline` when the issue's backlog size is `XS` 
 planning is `auto`; `pan start` prints which way it took and why. Pass `--plan auto` to force a
 planner. `inline` is refused for critic labels (`architecture`, `substrate-improvement`,
 `security`), remote starts, active swarms, Deft issues, issues that span projects, and
-`push_policy: operator`. `planning.default_mode` does not accept `inline`.
+`push_policy: operator`. A project with `push_policy: never` can use it.
+`planning.default_mode` does not accept `inline`.
 
 `--plan skip` writes the synthesized spec into the issue workspace's `.pan/specs/`, on
 the feature branch, never into the primary checkout.

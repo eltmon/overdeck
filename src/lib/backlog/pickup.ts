@@ -15,7 +15,7 @@
  *  - Planned    — has a finalized xBRIEF with implementation tasks. Derived. Distinct from Ready.
  *  - released   — operator reviewed the plan and released it for pickup (`released` label, PAN-2059). Required for auto-pickup.
  *  - objection  — AI raised a written "held for review" objection in place of planning (`objection` label, PAN-2059). Halts pickup until override/park.
- *  - parked     — deferred pending human design/discussion (`parked` label; legacy `needs-design`/`needs-discussion`).
+ *  - parked     — deferred pending human design/discussion (`parked` label; legacy `needs-design`/`needs-discussion`; a line in `.pan/parked.md`).
  *  - vetoed     — absolute NO; overrides even a pipeline-unblock (`vetoed` label OR pickup-gate `vetoed`).
  *  - blocks-main — must land to green main (`blocks-main` label).
  *  - pickup gate — operator override stored in sequence.md: `auto` | `promote` | `vetoed`.
@@ -46,6 +46,12 @@ export const OBJECTION_LABEL = 'objection';
 /** Pre-PAN-2006 labels that still mean "parked" until migrated (FR-2). */
 export const LEGACY_PARKED_LABELS = ['needs-design', 'needs-discussion'] as const;
 
+/** The label half of "is this issue parked?"; the file half is `parked-list.ts` (PAN-7962). */
+export function hasParkedLabel(labels: readonly string[]): boolean {
+  const parking: readonly string[] = [PARKED_LABEL, ...LEGACY_PARKED_LABELS];
+  return labels.some((label) => parking.includes(label.toLowerCase()));
+}
+
 export type PickupGate = 'auto' | 'promote' | 'vetoed';
 
 export interface PipelineState {
@@ -74,6 +80,8 @@ export interface PipelineState {
 export interface ClassifyLookups {
   /** GitHub/Linear labels for an issue (case-insensitive match). */
   labels: (issueId: string) => readonly string[];
+  /** PAN-7962: the project's `.pan/parked.md` parks the issue. Default: false. */
+  isParkedListed?: (issueId: string) => boolean;
   /** True when the issue has a finalized xBRIEF with implementation tasks. */
   isPlanned: (issueId: string) => boolean;
   /** True when the issue has active work/review/test. */
@@ -103,7 +111,7 @@ export function classifyIssue(node: SequenceNode, lk: ClassifyLookups): Pipeline
   return {
     ready: has(READY_LABEL),
     planned: lk.isPlanned(node.issue),
-    parked: has(PARKED_LABEL) || LEGACY_PARKED_LABELS.some((l) => has(l)),
+    parked: hasParkedLabel(labels) || lk.isParkedListed?.(node.issue) === true,
     vetoed: has(VETOED_LABEL) || gate === 'vetoed',
     blocksMain: has(BLOCKS_MAIN_LABEL),
     inPipeline: lk.isInPipeline(node.issue),

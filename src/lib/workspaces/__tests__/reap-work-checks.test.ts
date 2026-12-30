@@ -19,6 +19,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 const mocks = vi.hoisted(() => ({
   members: [] as string[],
   project: null as null | { path: string; workspace: Record<string, unknown> },
+  entries: new Map<string, string>(),
 }));
 
 vi.mock('../../project-repos.js', () => ({
@@ -36,7 +37,13 @@ vi.mock('../../projects.js', () => ({
   getProjectSync: vi.fn(() => (mocks.project ? { name: 'zzq', path: mocks.project.path, workspace: mocks.project.workspace } : null)),
 }));
 
+vi.mock('../../activity-logger.js', () => ({
+  emitActivityEntryOncePortable: async ({ id, message }: { id: string; message: string }) => { if (!mocks.entries.has(id)) mocks.entries.set(id, message); },
+}));
+
+import { removeFolderKeep, writeFolderKeep } from '../keep-folder.js';
 import { recordWorkspaceSetupFiles } from '../overdeck-written-paths.js';
+import { reportKeptWorkspace, workLostByRemoval } from '../removal-guard.js';
 import { checkWorkspaceUncommittedWork } from '../uncommitted-work.js';
 import { refreshRecordedFiles } from '../written-files-record.js';
 import { ensurePolyrepoWorkspaceGitignore } from '../../workspace-manager/polyrepo-gitignore.js';
@@ -106,6 +113,24 @@ describe('checkWorkspaceUncommittedWork beyond git status (PAN-5990)', () => {
 
   it('is clean when every commit is on the target or the verified branch', async () => {
     expect(await verdict(ws)).toEqual({ clean: true });
+  });
+
+  it('keeps a clean folder that is kept on purpose, until the mark is gone (PAN-7991)', async () => {
+    writeFolderKeep(ws, new Date());
+    expect(await workLostByRemoval(ws, 'pan-1', 'merged')).toBe('you keep it on purpose (pan workspace unkeep PAN-1 ends that)');
+    // The mark itself is Overdeck's own file, not work.
+    expect(await verdict(ws)).toEqual({ clean: true });
+    removeFolderKeep(ws);
+    expect(await workLostByRemoval(ws, 'pan-1', 'merged')).toBeNull();
+
+    write(join(ws, '.overdeck', 'keep-folder.json'), 'half a fi');
+    expect(await workLostByRemoval(ws, 'pan-1', 'merged')).toContain('on purpose');
+  });
+
+  it('reports a kept folder once per reason (PAN-7991)', async () => {
+    mocks.entries.clear();
+    for (const reason of ['a change', 'a change', 'a terminal uses it']) await reportKeptWorkspace('pan-1', ws, reason);
+    expect([...mocks.entries.values()].map((message) => message.split('): ')[1])).toEqual(['a change', 'a terminal uses it']);
   });
 
   describe('1. committed work the merged branch does not hold', () => {

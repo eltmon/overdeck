@@ -59,7 +59,7 @@ vi.mock('../deft/queries', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../deft/queries')>()),
   useDeftIssueSummary: () => ({ isDeft: true, summary: null, isLoading: false }),
 }));
-vi.mock('../issue-view/IssueBannerSlot', () => ({ IssueBannerSlot: () => null }));
+vi.mock('../issue-view/IssueTopBand', () => ({ IssueTopBand: () => null }));
 
 const OLD_ISSUE_DETAIL_TABS = [
   'overview',
@@ -152,11 +152,13 @@ describe('issue session tab no-loss audit', () => {
       'tasks',
       'plan',
       'changes',
+      'repositories',
       'activity',
       'decisions',
       'discussion',
       'team',
       'skills',
+      'folder',
     ]);
   });
 });

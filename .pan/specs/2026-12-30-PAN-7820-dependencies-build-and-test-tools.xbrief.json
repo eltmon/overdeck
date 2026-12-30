@@ -1,0 +1,466 @@
+{
+  "xBRIEFInfo": {
+    "version": "0.8",
+    "created": "2026-12-30T05:30:00Z",
+    "author": "overdeck/0.0.0",
+    "description": "Plan for PAN-7820: Dependencies: Build and test tools",
+    "updated": "2026-12-30T05:35:15.123Z"
+  },
+  "plan": {
+    "id": "pan-7820",
+    "title": "Dependencies: Build and test tools",
+    "status": "running",
+    "uid": "5ddf32d4-cf9d-4eaa-a0d8-d84f428a434f",
+    "author": "agent:claude-opus-5-6",
+    "sequence": 5,
+    "created": "2026-12-30T05:30:00Z",
+    "updated": "2026-12-30T05:35:15.123Z",
+    "references": [
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/7820",
+        "label": "PAN-7820",
+        "type": "issue"
+      }
+    ],
+    "tags": [
+      "dependencies",
+      "build"
+    ],
+    "narratives": {
+      "Problem": "We build with a bundler and a React Compiler from spring and autumn 2026 and test with a jest-dom release that was withdrawn as wrong.",
+      "Proposal": "Raise jest-dom to 7, tsdown to 0.23 and the React Compiler to 0.163 with plugin-react 6.4, one commit each, and repair the build scripts and the six components that the new versions refuse.",
+      "NonGoals": "- No tsdown 0.23.12 or newer, no oxc-transform-react 0.164, no jest-dom 8 and no Vitest 5\n- No version that is less than 7 days old\n- No other package moves: Vite, Rolldown of Vite, Vitest and TypeScript stay\n- `engines` in package.json and the Node check of the command line stay at 22.16\n- No row of a baseline or allowlist is raised or added, and no \"use no memo\" or new eslint-disable\n- The components that the compiler already skipped are not repaired here\n- No change of behavior, look or text on the page\n- No new entry points, output formats or targets in any tsdown.config.ts\n- The old files in apps/desktop/dist-electron are neither updated nor removed here\n- Dated records stay as they are, such as docs/DEPENDENCY-MAJORS-2026-12-28.md and the CP-G result in docs/BROWSER-ARCHITECTURE.md\n- No changelog entry: nothing that a user has or sees changes\n- No trial clone or second checkout stays on the disk"
+    },
+    "autoDecisions": [
+      {
+        "summary": "tsdown 0.23.11, also when the work starts after 0.23.12 has become 7 days old.",
+        "rationale": "PRD D-1"
+      },
+      {
+        "summary": "oxc-transform-react stays at 0.163.0, because the notes of 0.164.0 change the compiled code.",
+        "rationale": "PRD D-2"
+      },
+      {
+        "summary": "@vitejs/plugin-react 6.4.0 is raised too, though the issue does not name it.",
+        "rationale": "PRD D-3"
+      },
+      {
+        "summary": "Chunk names of the CLI and the server keep following the content.",
+        "rationale": "PRD D-4"
+      },
+      {
+        "summary": "The unrun override is removed.",
+        "rationale": "PRD D-5"
+      },
+      {
+        "summary": "Building needs Node 22.18, running Overdeck still 22.16.",
+        "rationale": "PRD D-6"
+      },
+      {
+        "summary": "The six components beyond the compiler baseline are repaired; no row goes up.",
+        "rationale": "PRD D-7"
+      }
+    ],
+    "metadata": {
+      "expectedBehaviors": [
+        {
+          "id": "newer-bundler",
+          "expected": "Everything we ship is built by tsdown 0.23",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "We get a newer bundler and React Compiler"
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "tsdown-023",
+            "criterion": "tsdown-023.ac1"
+          }
+        },
+        {
+          "id": "newer-compiler",
+          "expected": "The page is compiled by the newer compiler, which skips no component more than before",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "Check the compiler baseline"
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "react-compiler-0163",
+            "criterion": "react-compiler-0163.ac2"
+          }
+        },
+        {
+          "id": "off-withdrawn-release",
+          "expected": "Our tests use jest-dom 7",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "we leave a `jest-dom` release that was withdrawn as wrong"
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "jest-dom-7",
+            "criterion": "jest-dom-7.ac1"
+          }
+        },
+        {
+          "id": "same-package",
+          "expected": "The packed files hold the same as before",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "compare the packed files before and after"
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "tsdown-023",
+            "criterion": "tsdown-023.ac4"
+          }
+        },
+        {
+          "id": "looked-at",
+          "expected": "The page looks and works as before in light, dark and phone width",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "Browser parts are looked at in pictures (light, dark, phone), not only tested."
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "react-compiler-0163",
+            "criterion": "react-compiler-0163.ac3"
+          }
+        },
+        {
+          "id": "lock-minimal",
+          "expected": "No other package moves to another version",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "The lock file changes only where it must."
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "tsdown-023",
+            "criterion": "tsdown-023.ac1"
+          }
+        },
+        {
+          "id": "desktop-green",
+          "expected": "The desktop app still builds on macOS, Windows and Linux before the merge",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "the desktop build must pass on macOS, Windows and Linux before the merge"
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "react-compiler-0163",
+            "criterion": "react-compiler-0163.ac4"
+          }
+        },
+        {
+          "id": "named-in-pr",
+          "expected": "The pull request says for each package what changes for us",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "What changes for us stands in the pull request, one line for each package."
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "react-compiler-0163",
+            "criterion": "react-compiler-0163.ac5"
+          }
+        }
+      ],
+      "sizeJustification": "The 33 files are about 450 lines, 270 of them written by Bun in bun.lock: eleven version lines, three one-line settings, one pattern with its test fixtures, four generated files, six small repairs and four docs. All three items rewrite one bun.lock, so separate issues would each need their own three-platform desktop build of 30 minutes.",
+      "canonicalFilename": "2026-12-30-PAN-7820-dependencies-build-and-test-tools.xbrief.json",
+      "promotionIntent": "automatic"
+    },
+    "items": [
+      {
+        "id": "jest-dom-7",
+        "title": "@testing-library/jest-dom 7",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-30T05:30:00Z",
+        "metadata": {
+          "difficulty": "trivial",
+          "kind": "infra",
+          "issueLabel": "pan-7820",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/package.json",
+            "bun.lock",
+            "docs/DEPENDENCIES.md"
+          ],
+          "files_scope_confidence": "high",
+          "readiness": "ready",
+          "verify_commands": [
+            "bun install --force --frozen-lockfile",
+            "cd src/dashboard/frontend && npx vitest run src/components/drawer/IssueDrawer.test.tsx src/components/resources/MachineRoom.test.tsx",
+            "npm run typecheck:frontend",
+            "npm run lint:docs"
+          ],
+          "expected_outputs": [
+            "bun install exits 0 and leaves bun.lock unchanged",
+            "both test files are green",
+            "typecheck:frontend exits 0, its baseline is unchanged",
+            "lint:docs exits 0"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-1 of .pan/drafts/PAN-7820.md: raise jest-dom to 7 and start the section for this update in docs/DEPENDENCIES.md."
+        },
+        "items": [
+          {
+            "id": "jest-dom-7.ac1",
+            "title": "Given bun.lock on this commit, when it is compared with origin/main by name@version, then @testing-library/jest-dom 6.10.0 is gone, the newest 7.x that is at least 7 days old is there, and no other package differs",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "jest-dom-7.ac2",
+            "title": "Given the new matchers, when the frontend tests run in CI on the pull request, then all three test-frontend jobs exit green and no test file was changed for this package",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "jest-dom-7.ac3",
+            "title": "Given docs/DEPENDENCIES.md, when a reader looks for this update, then the section \"Build and test tools, December 2026 (PAN-7820)\" shows a row for jest-dom that says 6.10.0 was withdrawn and that 8 needs Vitest 5",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "tsdown-023",
+        "title": "tsdown 0.23 with one Rolldown for all builds",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-30T05:30:00Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "infra",
+          "issueLabel": "pan-7820",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "package.json",
+            "bun.lock",
+            "apps/desktop/package.json",
+            "packages/contracts/package.json",
+            "packages/ohmypi-extension/package.json",
+            "packages/okf/package.json",
+            "packages/pi-extension/package.json",
+            "packages/timelapse/package.json",
+            "src/dashboard/server/package.json",
+            "tsdown.config.ts",
+            "src/dashboard/server/tsdown.config.ts",
+            "sync-sources/hooks/tsdown.config.ts",
+            "scripts/bundled-packages.mjs",
+            "tests/unit/scripts/bundled-packages.test.ts",
+            "tests/unit/scripts/bundled-packages-windows.test.ts",
+            "tests/unit/clean-install-check.test.ts",
+            "src/lib/browser/design/*.generated.ts",
+            "docs/BUILD.md",
+            "docs/DEPENDENCIES.md",
+            "CONTRIBUTING.md"
+          ],
+          "files_scope_confidence": "high",
+          "readiness": "ready",
+          "verify_commands": [
+            "bun install --force --frozen-lockfile",
+            "npm run build",
+            "npm run lint:hook-bundles",
+            "npm run lint:browser-page-scripts",
+            "npx vitest run tests/unit/scripts/bundled-packages.test.ts tests/unit/scripts/bundled-packages-windows.test.ts tests/unit/clean-install-check.test.ts tests/unit/scripts/check-hook-bundles.test.ts tests/unit/hooks/record-cost-event-bundle.test.ts tests/unit/scripts/check-browser-page-scripts.test.ts tests/unit/scripts/old-server-output.test.ts",
+            "cd apps/desktop && node scripts/prepare-server-resources.mjs",
+            "npm run typecheck",
+            "npm run lint:docs"
+          ],
+          "expected_outputs": [
+            "bun install exits 0 and leaves bun.lock unchanged",
+            "the build exits 0 and prints no deprecation warning of tsdown",
+            "lint:hook-bundles exits 0",
+            "lint:browser-page-scripts exits 0",
+            "all seven test files are green",
+            "prepare-server-resources exits 0 after its own smoke starts",
+            "typecheck exits 0",
+            "lint:docs exits 0"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-2 of .pan/drafts/PAN-7820.md: record the old build, raise tsdown in all nine package.json files, make the repairs, compare the packed files, and write the docs. Work in this workspace, without trial copies."
+        },
+        "items": [
+          {
+            "id": "tsdown-023.ac1",
+            "title": "Given bun.lock on this commit, when it is compared with the commit before by name@version, then tsdown 0.23.11 is the only tsdown, rolldown has exactly one version and it is the one that Vite uses, unrun is gone from bun.lock and from `overrides`, and only packages that tsdown or rolldown-plugin-dts need are new",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "tsdown-023.ac2",
+            "title": "Given two builds of the CLI and of the server between which one line of a lazily loaded source file changed, when the chunk names are compared, then the chunk that holds this line has another name, and no chunk keeps its name with other content (entry files, which never have a hash, excepted)",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "tsdown-023.ac3",
+            "title": "Given a finished `npm run build`, when scripts/bundled-packages.mjs reads dist, then it returns exactly one copy of effect for each of the two bundles and the same package names and versions as the old build (tsdown's own helper excepted), and dist/THIRD-PARTY-LICENSES.txt lists them; it rejects a dist without path comments with an error",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "tsdown-023.ac4",
+            "title": "Given the list of `npm pack` and the module lists of the old and the new build, when both are compared without hashes in names, then the pull request shows the file counts and sizes and names each module that is gone and held more than re-exports, types or unused code, with its cause",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "tsdown-023.ac5",
+            "title": "Given docs/BUILD.md, CONTRIBUTING.md and docs/DEPENDENCIES.md, when a reader wants to build Overdeck or raise tsdown, then they state Node 22.18 for building, the reason for `hash: 'content'`, the new form of the path comment, and that tsdown and Vite should share one Rolldown; `engines` in package.json keeps `>=22.16.0`",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "react-compiler-0163",
+        "title": "React Compiler 0.163 with plugin-react 6.4",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-30T05:30:00Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "infra",
+          "issueLabel": "pan-7820",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/package.json",
+            "apps/mobile/package.json",
+            "packages/okf/package.json",
+            "bun.lock",
+            "src/dashboard/frontend/src/components/CommandDeck/ActivityFeedSidebar.tsx",
+            "src/dashboard/frontend/src/components/chat/ComposerFooter.tsx",
+            "src/dashboard/frontend/src/components/frame/deck/useDeckProjects.ts",
+            "src/dashboard/frontend/src/components/workspace/WorkspaceView.tsx",
+            "src/dashboard/frontend/src/components/explorer/actions/useTreeDragMove.ts",
+            "src/dashboard/frontend/src/components/chat/sharing/useSharedJoin.ts",
+            "scripts/react-compiler-skip-baseline.txt",
+            "docs/DASHBOARD-ARCHITECTURE.md",
+            "docs/DEPENDENCIES.md"
+          ],
+          "files_scope_confidence": "high",
+          "readiness": "ready",
+          "verify_commands": [
+            "bun install --force --frozen-lockfile",
+            "npx tsx src/dashboard/frontend/scripts/reactCompilerCoverage.ts --check",
+            "cd src/dashboard/frontend && npx vitest run src/__tests__/reactCompilerCoverage.test.ts src/__tests__/reactCompilerEnabled.test.tsx src/components/CommandDeck/ActivityFeedSidebar.test.tsx src/components/chat/__tests__/ComposerFooter.test.tsx src/components/chat/__tests__/ComposerFooter.send-queue.test.tsx src/components/chat/sharing/__tests__/useSharedJoin.test.tsx src/components/chat/sharing/__tests__/SharedConversationView.test.tsx src/components/explorer/actions/__tests__/useTreeDragMove.test.tsx src/components/frame/deck/__tests__/useDeckProjects.test.tsx src/components/workspace/__tests__/WorkspaceView.test.tsx",
+            "cd src/dashboard/frontend && npx vitest run src/components/EventRouter.test.tsx src/components/Stage/HomePane/HomeHeader.test.tsx src/components/XTerminal.test.tsx src/components/chat/citations/__tests__/citationHighlight.test.ts src/components/drawer/IssueDrawer.test.tsx src/components/mobile/__tests__/MobileApp.test.tsx src/components/project/new/__tests__/AddProjectFolderStep.initialPath.test.tsx src/components/resources/MachineRoom.test.tsx src/components/chat/__tests__/ConversationPanel.firstMessage.test.tsx src/components/CommandDeck/CommandDeck.test.tsx",
+            "cd apps/mobile && npx vitest run --config vitest.config.ts",
+            "npm run typecheck",
+            "npm run lint:docs"
+          ],
+          "expected_outputs": [
+            "bun install exits 0 and leaves bun.lock unchanged",
+            "the coverage check exits 0",
+            "ten test files are green",
+            "ten test files are green",
+            "the phone suite is green",
+            "typecheck exits 0",
+            "lint:docs exits 0"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-3 of .pan/drafts/PAN-7820.md: take the old pictures, raise both packages, make the six repairs, lower the baseline, compare the page in pictures, and write the docs and the text of the pull request."
+        },
+        "items": [
+          {
+            "id": "react-compiler-0163.ac1",
+            "title": "Given bun.lock and the package.json files of the frontend, the phone app and OKF, when a reader compares them with the commit before, then all three pin oxc-transform-react 0.163.0 and @vitejs/plugin-react 6.4.0, whose peer range accepts it, and no other package differs",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "react-compiler-0163.ac2",
+            "title": "Given the new compiler, when reactCompilerCoverage.ts --check runs, then it exits 0, no row of scripts/react-compiler-skip-baseline.txt is higher than on origin/main or new, and the branch adds no \"use no memo\" and no eslint-disable",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "react-compiler-0163.ac3",
+            "title": "Given an isolated browser profile and the pages built before and after this commit, when a conversation, the project home, the issue drawer and a shared conversation are opened in light, dark and phone width, then the pull request shows the pictures side by side and names each difference; switching between two conversations, changing the model and sending a message each update the page as before, without a new error in the console",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "react-compiler-0163.ac4",
+            "title": "Given the pull request, when desktop-build.yml runs on its last commit that changes bun.lock, then the linux, mac and win jobs each produce an installer before the merge",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "react-compiler-0163.ac5",
+            "title": "Given the text of the pull request and docs/DEPENDENCIES.md, when a reviewer reads them, then both show one line for each of the four packages with what changes for us; the pull request also names the publishers, the new maintainers, the new packages and the native parts of yuku; the React Compiler section of docs/DASHBOARD-ARCHITECTURE.md states the installed versions and lists a wrong dependency list, not an eslint-disable, as a reason for a skip",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      }
+    ],
+    "edges": [
+      {
+        "from": "jest-dom-7",
+        "to": "tsdown-023",
+        "type": "blocks"
+      },
+      {
+        "from": "tsdown-023",
+        "to": "react-compiler-0163",
+        "type": "blocks"
+      }
+    ]
+  },
+  "status": "active"
+}

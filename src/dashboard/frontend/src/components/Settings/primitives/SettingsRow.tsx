@@ -27,7 +27,7 @@ export function SettingsRow({
       )}
     >
       <div className="flex-1 min-w-0">
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2">
           <span className="text-foreground text-sm font-medium">{label}</span>
           {status}
         </div>

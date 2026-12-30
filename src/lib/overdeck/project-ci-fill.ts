@@ -21,6 +21,7 @@ import type { KeptAnswers } from '../kept-answers.js';
 import { asOwnWork, asWaitedFor, isDeliberate, NetworkPausedError } from '../network/network-call.js';
 import { listProjectsSync, type ProjectConfig } from '../projects.js';
 import { withoutResting } from '../projects/resting.js';
+import { projectStaysLocal } from '../projects/stays-local.js';
 
 type Project = { key: string; config: ProjectConfig };
 type HeadObservation = ProjectCiHeadObservedEvent['payload'];
@@ -275,7 +276,8 @@ export async function fillAllProjectCi(
   } = {},
 ): Promise<number> {
   const append = deps.append ?? appendDomainEventAsync;
-  const projects = deps.projects ?? listProjectsSync();
+  // PAN-8021: a project that stays on this computer has no CI to read.
+  const projects = (deps.projects ?? listProjectsSync()).filter(({ config }) => !projectStaysLocal(config));
   const state = deps.state ?? createProjectCiFillState();
   let appended = 0;
   /** What one question said about several red ones, and what was known of each when it was asked. */

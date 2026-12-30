@@ -9,6 +9,7 @@
 import { Effect, Layer } from 'effect';
 import { HttpRouter, HttpServerRequest } from 'effect/unstable/http';
 
+import { DEFAULT_ACCOUNT_BASE_URL, resolveBaseUrl } from '../../../lib/account/client.js';
 import { readAccount } from '../../../lib/account/store.js';
 import { ensureEnvironmentIdentity } from '../../../lib/environment-identity.js';
 import { channelOfRequest } from '../channel-peer.js';
@@ -153,6 +154,29 @@ const approvalRejectRoute = HttpRouter.add(
     })),
 );
 
+/**
+ * `forget` needs the machine's own open directory socket. Without one the answer names the account page,
+ * the only place that removes a machine which is signed out (PAN-7909).
+ */
+async function forgetUnavailable() {
+  // null: no account record. undefined: a record that cannot be read, which is not the same as signed out.
+  const account = await readAccount().catch(() => undefined);
+  let baseUrl = account?.baseUrl;
+  if (baseUrl === undefined) {
+    try {
+      baseUrl = resolveBaseUrl(undefined, process.env);
+    } catch {
+      baseUrl = DEFAULT_ACCOUNT_BASE_URL;
+    }
+  }
+  const url = `${baseUrl}/account`;
+  const body =
+    account === null
+      ? { error: 'signed-out', message: `This machine is signed out of overdeck.ai, so it cannot remove itself. Remove it on ${url}.` }
+      : { error: 'offline', message: `Not connected to the overdeck.ai directory. Try again when this machine is connected, or remove it on ${url}.` };
+  return jsonResponse(body, { status: 503 });
+}
+
 const forgetRoute = HttpRouter.add(
   'POST',
   '/api/directory/forget',
@@ -165,7 +189,7 @@ const forgetRoute = HttpRouter.add(
         return jsonResponse({ error: 'body must be { environmentId } or { machine }' }, { status: 400 });
       }
       const client = currentDirectoryClient();
-      if (!client?.isOnline()) return jsonResponse({ error: 'offline', message: 'Not connected to the overdeck.ai directory' }, { status: 503 });
+      if (!client?.isOnline()) return yield* Effect.promise(forgetUnavailable);
       const machines = client.status().machines;
       const matches = UUID_RE.test(target)
         ? machines.filter((m) => m.environmentId === target)
@@ -183,9 +207,7 @@ const forgetRoute = HttpRouter.add(
           { status: 403 },
         );
       }
-      if (!client.send({ type: 'forget', environmentId: machine.environmentId })) {
-        return jsonResponse({ error: 'offline', message: 'Not connected to the overdeck.ai directory' }, { status: 503 });
-      }
+      if (!client.send({ type: 'forget', environmentId: machine.environmentId })) return yield* Effect.promise(forgetUnavailable);
       return jsonResponse({ ok: true, environmentId: machine.environmentId, label: machine.label });
     })),
 );

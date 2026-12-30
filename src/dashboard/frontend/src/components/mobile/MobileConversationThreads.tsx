@@ -6,6 +6,7 @@
  * phone keeps no row menu, so a row has no ⋮ and no long press.
  */
 import type { CSSProperties } from 'react';
+import { connectionBreakText } from '@overdeck/contracts';
 import { Archive, ChevronDown, ChevronRight } from 'lucide-react';
 import type { Conversation } from '../CommandDeck/conversation-types';
 import { buildConversationTree } from '../CommandDeck/conversation-tree';
@@ -16,6 +17,7 @@ import { resolveConversationStatus } from '../CommandDeck/conversationStatus';
 import { isOfflineLinked } from '../CommandDeck/LinkedConversationRow';
 import type { ThreadOpenState } from '../CommandDeck/useThreadOpenState';
 import { conversationRouteKey } from '../../lib/linkedConversation';
+import { localSession, useConnectionBreaks } from '../../lib/useConnectionBreak';
 import css from '../CommandDeck/styles/conversation-thread.module.css';
 
 export interface MobileConversationThreadsProps {
@@ -45,6 +47,7 @@ function rowClass(row: ThreadRow<Conversation>): string {
 }
 
 export function MobileConversationThreads({ rows, openState, archivedChildren, onRetryArchived, onOpen, now, label, listId }: MobileConversationThreadsProps) {
+  const breaks = useConnectionBreaks();
   const threadRows = buildConversationTree([...rows]).flatMap((node) => layoutThread(node, {
     isOpen: openState.isOpen,
     selectedName: null,
@@ -90,7 +93,7 @@ export function MobileConversationThreads({ rows, openState, archivedChildren, o
                   {failed ? (
                     <span>
                       Couldn’t load archived conversations.{' '}
-                      <button type="button" className={`${css.summary} min-h-11 min-w-11`} onClick={() => onRetryArchived(row.conv.name)}>Retry</button>
+                      <button type="button" className={`${css.summary} min-h-touch min-w-touch`} onClick={() => onRetryArchived(row.conv.name)}>Retry</button>
                     </span>
                   ) : <span>Loading archived conversations…</span>}
                 </span>
@@ -99,8 +102,10 @@ export function MobileConversationThreads({ rows, openState, archivedChildren, o
           );
         }
         const conv = row.conv;
+        const broken = breaks.get(localSession(conv) ?? '');
         const status = resolveConversationStatus({
           ...conv, isAwaitingPermission: false, isCompacting: false, usageLimited: false,
+          connectionBreak: broken ? connectionBreakText(broken) : null,
           offlineLinked: isOfflineLinked(conv), nowMs: now.getTime(),
         });
         const toggle = row.expanded !== null ? () => openState.toggle(conv.name, row.expanded === true) : undefined;

@@ -1,5 +1,6 @@
 /** PAN-7198: the plan route answers with the file's text and live statuses, also for a plan that is only on origin. */
-import { mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
+import { execFileSync } from 'node:child_process';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 
@@ -97,6 +98,23 @@ describe('GET /api/workspaces/:issueId/plan', () => {
     expect(full.body).toMatchObject({ readFrom: 'origin', plan: { title: 'Plan', items: [{ id: 'x', status: 'completed' }, { id: 'y' }] } });
 
     expect(await setPolicy('never')).toEqual({ status: 404, body: { error: 'No xBRIEF plan found for this workspace' } });
+  });
+
+  it('shows a plan that is only on the issue\'s branch, and refuses to change its policy (PAN-8011)', async () => {
+    const git = (...args: string[]) => execFileSync('git', ['-c', 'user.name=Test', '-c', 'user.email=test@overdeck.local', '-c', 'commit.gpgsign=false', ...args], { cwd: project.path, encoding: 'utf8' });
+    const spec = '.pan/specs/2026-12-23-PAN-1-plan.xbrief.json';
+    git('init', '-q', '-b', 'main');
+    git('commit', '-q', '--allow-empty', '-m', 'init');
+    git('switch', '-q', '-c', 'feature/pan-1');
+    write(spec, TEXT);
+    git('add', '.pan');
+    git('commit', '-q', '-m', 'plan');
+    git('switch', '-q', 'main');
+
+    expect((await call('PAN-1/plan?source=file')).body).toMatchObject({ source: TEXT, readFrom: 'branch' });
+    expect(await setPolicy('never')).toEqual({ status: 404, body: { error: 'No xBRIEF plan found for this workspace' } });
+    expect(git('status', '--porcelain')).toBe('');
+    expect(existsSync(join(project.path, spec))).toBe(false);
   });
 
   it('reads the workspace before the local folder, and saves the policy to the plan it shows (PAN-7324)', async () => {

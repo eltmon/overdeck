@@ -147,10 +147,10 @@ function GitHubStart({ start }: { start: GitHubStartReport }) {
                   <tr key={`${row.from} ${row.caller}`}>
                     <td className="pr-6 font-mono-ui text-foreground">{row.caller}</td>
                     <td className="pr-6">{row.from === 'deacon' ? 'Deacon' : 'Server'}</td>
-                    <td className="pr-6 text-right">{row.automatic}</td>
-                    {work !== undefined && <td className="pr-6 text-right">{(row.work ?? 0) + row.writes}</td>}
-                    <td className="pr-6 text-right">{row.deliberate}</td>
-                    <td className="text-right">{row.connections}</td>
+                    <td data-label={work === undefined ? 'Automatic' : 'Looks'} className="pr-6 text-right">{row.automatic}</td>
+                    {work !== undefined && <td data-label="Work" className="pr-6 text-right">{(row.work ?? 0) + row.writes}</td>}
+                    <td data-label="You or an agent" className="pr-6 text-right">{row.deliberate}</td>
+                    <td data-label="Connections" className="text-right">{row.connections}</td>
                   </tr>
                 ))}
               </tbody>

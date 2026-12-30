@@ -619,6 +619,13 @@ the first capture that reads default styles appends react-grab's off-screen styl
 iframe breaks the next capture. A real-Chromium comparison showed no other DOM or stylesheet change.
 `features/browser.mdx` Limits states this for users.
 
+Since react-grab 0.2 (PAN-7815) the first element capture on a page also loads the page's scripts and
+their source maps again, to find the source files of the components. The requests go to the addresses
+that the page loaded its scripts from, and a second capture sends none; react-grab has no option
+against them. A source map that hangs would hold react-grab for 8 seconds, past the 5-second limit of
+`element-capture.ts` for the whole answer. So `elementContext` waits 3 seconds for react-grab, then
+answers with the component name and path of the fiber chain and an empty stack.
+
 ## CP-D result
 
 Passed (`design-session.slow.test.ts`, 2026-12-05): `Runtime.addBinding` with

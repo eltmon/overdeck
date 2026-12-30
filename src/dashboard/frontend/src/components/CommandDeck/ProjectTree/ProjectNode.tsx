@@ -40,6 +40,8 @@ interface ProjectNodeProps {
   features: ProjectFeature[];
   selectedFeature: string | null;
   onSelectFeature: (issueId: string) => void;
+  /** "Full page" in an unfolded row (PAN-8027). */
+  onOpenIssueTab: (issueId: string) => void;
   selectedSessionId?: string | null;
   onSelectSession?: (issueId: string, sessionId: string) => void;
   issueTitles?: Record<string, string>;
@@ -98,7 +100,7 @@ function useIssueOrder(features: readonly ProjectFeature[], sort: IssueListOrder
 const NONE_FOUND = { 'needs-you': 'No issue needs you', working: 'No agent works on an issue' } as const;
 
 export function ProjectNode({
-  name, projectKey, features, selectedFeature, onSelectFeature, issueTitles, issueCosts, show = 'open', sort = 'default', filter = 'all', scan, keptAt, nextTryAt, children, ...row
+  name, projectKey, features, selectedFeature, onSelectFeature, onOpenIssueTab, issueTitles, issueCosts, show = 'open', sort = 'default', filter = 'all', scan, keptAt, nextTryAt, children, ...row
 }: ProjectNodeProps) {
   const facts = useIssueListFacts(features);
   const mergedOpen = useLeftLists((state) => state.mergedOpen);
@@ -128,6 +130,7 @@ export function ProjectNode({
       feature={feature}
       isSelected={selectedFeature === feature.issueId}
       onSelect={() => onSelectFeature(feature.issueId)}
+      onOpenFullPage={() => onOpenIssueTab(feature.issueId)}
       title={issueTitles?.[feature.issueId.toLowerCase()] || issueTitles?.[feature.issueId] || feature.title}
       cost={issueCosts?.[feature.issueId.toLowerCase()] || issueCosts?.[feature.issueId]}
       filter={filter}

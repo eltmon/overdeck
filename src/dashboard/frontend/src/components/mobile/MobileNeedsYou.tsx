@@ -23,15 +23,15 @@ import { useAskUserQuestionUiStore } from '../../lib/askUserQuestionUiStore';
 import { selectIssues, useDashboardStore } from '../../lib/store';
 import { useDecisionsFreshness, usePendingInputSubjects, type Decision } from '../../lib/useDecisions';
 import { MobileNotificationsPaused } from './MobileNotificationsPaused';
+import { navigateMobilePath } from './mobileNavigation';
 import { AgentRequestAnswer } from '../AgentRequestCard';
 import { AcceptRecommendations, AgentQuestionCard } from '../needsYou/AgentQuestionCard';
 import { FlywheelRequest } from '../needsYou/FlywheelRequest';
 import { PendingQuestionForm, type PendingQuestion } from '../needsYou/PendingQuestionForm';
 import { describePendingInput } from '../../lib/pendingInput';
 import { formatRelativeTime } from '../../lib/formatRelativeTime';
-import { cn } from '../../lib/utils';
 import { SettingsPath } from '../settings-path/SettingsPath';
-import { MOBILE_ROW_AGE_CLASS, MOBILE_ROW_CLASS, MOBILE_ROW_META_CLASS, MOBILE_ROW_TITLE_CLASS, MobileEmptyState } from './brand';
+import { MOBILE_ROW_AGE_CLASS, MOBILE_ROW_CLASS, MOBILE_ROW_MAIN_CLASS, MOBILE_ROW_META_CLASS, MOBILE_ROW_TITLE_CLASS, MobileEmptyState } from './brand';
 
 const GIB = 1024 ** 3;
 
@@ -54,8 +54,7 @@ function answerableQuestion(decision: Decision): PendingQuestion | null {
 }
 
 function openConversation(id: string): void {
-  window.history.pushState({}, '', `/m?conversation=${encodeURIComponent(id)}`);
-  window.dispatchEvent(new PopStateEvent('popstate'));
+  navigateMobilePath(`/m?conversation=${encodeURIComponent(id)}`);
 }
 
 function ReadOnlyAction({ decision }: { decision: Decision }) {
@@ -79,6 +78,8 @@ function ReadOnlyAction({ decision }: { decision: Decision }) {
   if (decision.planUsageAlert) return <p className="px-4 pb-3 text-xs text-muted-foreground">Plan usage details are on the desktop dashboard.</p>;
   // PAN-5070 — a connector notice is revoked or dismissed only under Settings → Anywhere → Bots.
   if (decision.connectorNotice) return <p className="px-4 pb-3 text-xs text-muted-foreground">Connected. Revoke it under <SettingsPath to="anywhere-bots" />.</p>;
+  // PAN-7895 — the list of people opens in Settings, on the owner's own machine only.
+  if (decision.chatPlace) return <p className="px-4 pb-3 text-xs text-muted-foreground">Allow people in the dashboard on your computer.</p>;
   // PAN-4946 — an MCP sign-in is approved or denied only on this machine's own desktop dashboard.
   if (decision.mcpSignIn) return <p className="px-4 pb-3 text-xs text-muted-foreground">Approve on the desktop</p>;
   // PAN-7128 — an operator-push wait: the phone shows what pan done printed.
@@ -91,20 +92,23 @@ function ReadOnlyAction({ decision }: { decision: Decision }) {
   // (this machine's own desktop browser) gets the input; any other viewer
   // gets the D10 text naming where to answer.
   if (decision.agentRequest) return <div className="px-4 pb-3"><AgentRequestAnswer decision={decision} /></div>;
+  // PAN-7651 — a message in the session lets it go on; a conversation takes one here, an agent on the desktop.
+  const broke = decision.kinds.includes('connectionBroke');
   if (decision.source === 'conversation') {
     return (
       <div className="px-4 pb-3">
+        {broke && <p className="pb-2 text-xs text-muted-foreground">{decision.pendingQuestionPrompt}</p>}
         <button
           type="button"
           onClick={() => openConversation(decision.id)}
-          className="min-h-11 min-w-11 rounded-sm border border-border px-4 text-sm font-medium text-foreground"
+          className="min-h-touch min-w-touch rounded-sm border border-border px-4 text-sm font-medium text-foreground"
         >
           Open
         </button>
       </div>
     );
   }
-  return <p className="px-4 pb-3 text-xs text-muted-foreground">Answer on the desktop</p>;
+  return <p className="px-4 pb-3 text-xs text-muted-foreground">{broke ? decision.pendingQuestionPrompt : 'Answer on the desktop'}</p>;
 }
 
 /** Everyone who waits at an item, or its decision; empty for a Flywheel request, an issue or a system row. */
@@ -117,8 +121,7 @@ function TextRow({ item, now }: { item: NeedsYouItem; now: Date }) {
   return (
     <div className="px-4 py-3">
       <div className="flex items-baseline justify-between gap-3">
-        {/* What is answered here must be readable in full. */}
-        <span className={cn(MOBILE_ROW_TITLE_CLASS, item.flywheel && 'whitespace-normal break-words')}>{item.title}</span>
+        <span className={MOBILE_ROW_TITLE_CLASS}>{item.title}</span>
         {item.since && <span className={MOBILE_ROW_AGE_CLASS}>{formatRelativeTime(item.since, now)}</span>}
       </div>
       {item.ask !== item.title && <p className="mt-1 text-sm text-foreground">{item.ask}</p>}
@@ -134,7 +137,7 @@ function MobileNeedsYouSubjectSkeleton() {
   return (
     <div aria-busy="true" data-component="mobile-needs-you-subject-skeleton" className="border-b border-border px-4 py-3">
       <span className="sr-only">Loading this question…</span>
-      <div className="h-14 animate-pulse rounded-sm bg-muted" />
+      <div className="h-14 motion-safe:animate-pulse rounded-sm bg-muted" />
     </div>
   );
 }
@@ -145,7 +148,7 @@ function MobileNeedsYouSkeleton() {
     <div aria-label="Needs you" aria-busy="true" data-component="mobile-needs-you-skeleton" className="space-y-2 px-4 py-3">
       <span className="sr-only">Loading…</span>
       {[0, 1, 2].map((row) => (
-        <div key={row} className="h-14 animate-pulse rounded-sm bg-muted" />
+        <div key={row} className="h-14 motion-safe:animate-pulse rounded-sm bg-muted" />
       ))}
     </div>
   );
@@ -231,12 +234,12 @@ export function MobileNeedsYou({ subjectId }: { subjectId: string | null }) {
           onClick={() => pending && setExpandedId(open ? null : decision.id)}
           className={MOBILE_ROW_CLASS}
         >
-          <span className="min-w-0">
+          <span className={MOBILE_ROW_MAIN_CLASS}>
             <span className="flex min-w-0 items-center gap-2">
               {decision.blocking ? (
                 <>
                   {/* PAN-5208 D-16: the row's one colored signal. */}
-                  <span aria-hidden="true" className="h-1.5 w-1.5 shrink-0 rounded-full bg-state-needs-you" />
+                  <span aria-hidden="true" className="phone-dot bg-state-needs-you" />
                   <span className="sr-only">Blocking</span>
                 </>
               ) : null}

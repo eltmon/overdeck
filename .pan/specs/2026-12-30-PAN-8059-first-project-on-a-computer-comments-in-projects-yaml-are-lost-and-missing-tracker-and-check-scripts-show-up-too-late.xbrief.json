@@ -1,0 +1,725 @@
+{
+  "xBRIEFInfo": {
+    "version": "0.8",
+    "created": "2026-12-30T01:15:00Z",
+    "author": "overdeck/0.0.0",
+    "description": "Plan for PAN-8059: First project on a computer: comments in projects.yaml are lost, and missing tracker and check scripts show up too late",
+    "updated": "2026-12-30T01:25:19.048Z"
+  },
+  "plan": {
+    "id": "pan-8059",
+    "title": "First project on a computer: comments in projects.yaml are lost, and missing tracker and check scripts show up too late",
+    "status": "running",
+    "uid": "9a1b30ae-ac73-4f4b-af09-522c4cd866cf",
+    "author": "agent:claude-opus-5-6",
+    "sequence": 5,
+    "created": "2026-12-30T01:15:00Z",
+    "updated": "2026-12-30T01:25:19.048Z",
+    "references": [
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/8059",
+        "label": "PAN-8059",
+        "type": "issue"
+      }
+    ],
+    "tags": [
+      "projects",
+      "registration",
+      "planning",
+      "quality-gates"
+    ],
+    "narratives": {
+      "Problem": "Every write to projects.yaml drops its comments, and a new project learns only from a failed first issue that it has no tracker or that the default gates cannot pass.",
+      "Proposal": "Edit only the changed lines of projects.yaml, run the small path for push_policy never, and let the CLI and the Add-project dialog name what is missing and offer the gates that fit.",
+      "NonGoals": "- Changing DEFAULT_GATES or which gates run for projects that are already registered\n- Writing quality_gates without the person accepting them, or changing a project's existing quality_gates\n- Allowing the small path for push_policy: operator\n- Finding gates in projects that are not npm projects, or per repository of a multi-repo project\n- Choosing GitHub, GitLab, Linear or Rally as the tracker in the Add-project dialog\n- Changing how pan project rename-key and version_sync write projects.yaml\n- Keeping comments inside a list or value that is itself rewritten, or inside a removed project"
+    },
+    "autoDecisions": [
+      {
+        "summary": "A comment directly above a removed project stays in the file",
+        "rationale": "PRD D-2"
+      },
+      {
+        "summary": "The small path is allowed for push_policy: never and stays refused for operator",
+        "rationale": "PRD D-4 and D-5; tested on real git during planning"
+      },
+      {
+        "summary": "The CLI offers the gates through pan project finish-setup --script-gates, and the dialog through a ticked box that sends the same request",
+        "rationale": "PRD D-8; the issue asks to offer them, and the verb exists"
+      },
+      {
+        "summary": "pan project add must work on the file that pan project init writes",
+        "rationale": "PRD D-3; found during planning, and it is the first project on a computer"
+      },
+      {
+        "summary": "The dialog shows the gaps in one last step after the project is added, for every way to add one",
+        "rationale": "PRD D-7 and D-9; a clone has no files before that"
+      }
+    ],
+    "metadata": {
+      "sizeJustification": "One done-when covers all four findings, and one configuration page has to describe them together. The setup-gaps, cli-setup and dialog-setup items share the setupGaps contract, so the command line and the dialog cannot ship with different sentences. About half of the files are tests and docs.",
+      "integrationChecks": [
+        {
+          "interface": "setupGaps",
+          "owner": "dialog-setup",
+          "check": "POST /api/projects for a repository without a remote and with only a test script returns the sentences that the dialog's last step shows, and finish-setup with scriptGates: true writes the same gate to projects.yaml"
+        }
+      ],
+      "expectedBehaviors": [
+        {
+          "id": "comments-survive",
+          "expected": "A change to one project leaves every comment outside the changed or removed value in place",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "A comment survives adding, changing and removing a project; a test proves it."
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "registry-comments",
+            "criterion": "registry-comments.ac1"
+          }
+        },
+        {
+          "id": "small-path-names-value",
+          "expected": "A refusal of the small path because of push_policy names the value that is set",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "The message names the value that is set."
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "small-path-policy",
+            "criterion": "small-path-policy.ac2"
+          }
+        },
+        {
+          "id": "small-path-never",
+          "expected": "push_policy: never refuses the small path only if something there needs that",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "Check also whether the small path has to be refused at all for `never`, since nothing is pushed there."
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "small-path-policy",
+            "criterion": "small-path-policy.ac1"
+          }
+        },
+        {
+          "id": "missing-tracker",
+          "expected": "pan project add says so when no issue tracker is set",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "`pan project add` and the Add-project dialog say what is still missing: the tracker and fitting gates."
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "cli-setup",
+            "criterion": "cli-setup.ac1"
+          }
+        },
+        {
+          "id": "missing-setup-in-dialog",
+          "expected": "The Add-project dialog names the missing tracker and the fitting gates, also after a clone",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "`pan project add` and the Add-project dialog say what is still missing: the tracker and fitting gates."
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "dialog-setup",
+            "criterion": "dialog-setup.ac1"
+          }
+        },
+        {
+          "id": "missing-scripts",
+          "expected": "Registration names the default check scripts that the project does not have",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "say at registration which of the default scripts are missing"
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "setup-gaps",
+            "criterion": "setup-gaps.ac1"
+          }
+        },
+        {
+          "id": "fitting-gates",
+          "expected": "Registration offers the gates that fit the project",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "and offer the gates that fit"
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "dialog-setup",
+            "criterion": "dialog-setup.ac1"
+          }
+        },
+        {
+          "id": "docs-say-same",
+          "expected": "The documentation describes the same behavior",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "The documentation says the same."
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "cli-setup",
+            "criterion": "cli-setup.ac5"
+          }
+        },
+        {
+          "id": "preserve-project-comments",
+          "expected": "Comments in projects.yaml survive adding, changing, and removing a project, with a test proving those operations.",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "A comment survives adding, changing and removing a project; a test proves it."
+          },
+          "foundBy": "critic",
+          "decision": {
+            "type": "covered",
+            "item": "registry-comments",
+            "criterion": "registry-comments.ac1"
+          }
+        },
+        {
+          "id": "name-actual-push-policy",
+          "expected": "The small path message names the project's actual push_policy value.",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "The message names the value that is set."
+          },
+          "foundBy": "critic",
+          "decision": {
+            "type": "covered",
+            "item": "small-path-policy",
+            "criterion": "small-path-policy.ac2"
+          }
+        },
+        {
+          "id": "cli-project-setup-guidance",
+          "expected": "pan project add tells the user which tracker setup and fitting quality gates are still needed for the new project.",
+          "basis": "inferred",
+          "source": {
+            "type": "request",
+            "quote": "pan project add and the Add-project dialog say what is still missing: the tracker and fitting gates."
+          },
+          "foundBy": "critic",
+          "decision": {
+            "type": "covered",
+            "item": "cli-setup",
+            "criterion": "cli-setup.ac1"
+          }
+        },
+        {
+          "id": "dialog-project-setup-guidance",
+          "expected": "The Add-project dialog tells the user which tracker setup and fitting quality gates are still needed for the new project.",
+          "basis": "inferred",
+          "source": {
+            "type": "request",
+            "quote": "pan project add and the Add-project dialog say what is still missing: the tracker and fitting gates."
+          },
+          "foundBy": "critic",
+          "decision": {
+            "type": "excluded",
+            "reason": "NonGoal: Showing the gaps as text in the clone, suggestion and nested steps of the dialog; the activity feed has them"
+          }
+        },
+        {
+          "id": "document-project-setup",
+          "expected": "Project registration documentation explains the tracker and fitting quality gate setup.",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "The documentation says the same."
+          },
+          "foundBy": "critic",
+          "decision": {
+            "type": "covered",
+            "item": "cli-setup",
+            "criterion": "cli-setup.ac5"
+          }
+        }
+      ],
+      "canonicalFilename": "2026-12-30-PAN-8059-first-project-on-a-computer-comments-in-projects-yaml-are-lost-and-missing-tracker-and-check-scripts-show-up-too-late.xbrief.json",
+      "promotionIntent": "automatic"
+    },
+    "items": [
+      {
+        "id": "registry-comments",
+        "title": "Keep the comments of projects.yaml when a project is added, changed or removed",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-30T01:15:00Z",
+        "metadata": {
+          "difficulty": "complex",
+          "kind": "backend",
+          "issueLabel": "pan-8059",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/projects/registry-text.ts",
+            "src/lib/projects.ts",
+            "tests/unit/lib/projects/registry-text.test.ts",
+            "tests/unit/lib/projects-comments.test.ts",
+            "docs/WORKSPACES-AND-PROJECTS.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run tests/unit/lib/projects/registry-text.test.ts tests/unit/lib/projects-comments.test.ts tests/unit/lib/projects-rename.test.ts tests/unit/lib/projects-owner-config.test.ts tests/unit/lib/project-registration.test.ts",
+            "npm run lint:docs"
+          ],
+          "expected_outputs": [
+            "registry-text.test.ts and projects-comments.test.ts report no failed test",
+            "the existing registry tests report no failed test"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "FR-2",
+            "FR-3"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-1 of .pan/drafts/PAN-8059.md: edit only the lines of projects.yaml that change, and accept an empty projects key. Trap for ac3: the example comments of pan project init are indented below the empty projects key, so they must not be replaced together with that key. It is parallel-safe because no other item touches its files."
+        },
+        "items": [
+          {
+            "id": "registry-comments.ac1",
+            "title": "Given a projects.yaml with comments at the top, above, inside and after the projects, when a project is registered, changed or renamed, then every comment outside the changed value survives and every other line is byte-identical",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "registry-comments.ac2",
+            "title": "Given project a ends with a deeper-indented comment and project b has a comment above its key, when a is unregistered, then the file still contains b's comment and entry unchanged",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "registry-comments.ac3",
+            "title": "Given the file that pan project init writes, when a project is registered, then registration succeeds and the example comments survive",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "registry-comments.ac4",
+            "title": "Given an edit that removes an anchor another project uses, when the file is written, then it parses to the intended values and the write prints one warning that comments were lost",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "registry-comments.ac5",
+            "title": "docs/WORKSPACES-AND-PROJECTS.md contains a 'Comments in projects.yaml' part that states which comments stay, which go with a removed project, and when the fallback applies",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "small-path-policy",
+        "title": "Run the small path for push_policy never, and name the real value in every other refusal",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-30T01:15:00Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "backend",
+          "issueLabel": "pan-8059",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/planning/inline-plan.ts",
+            "src/lib/planning/__tests__/inline-plan.test.ts",
+            "src/cli/commands/__tests__/start-inline.test.ts",
+            "src/lib/overdeck/__tests__/planning-inline-stays-local.test.ts",
+            "features/issue-pipeline.mdx",
+            "docs/XBRIEF.md",
+            "sync-sources/skills/pan-start/SKILL.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/lib/planning/__tests__/inline-plan.test.ts src/cli/commands/__tests__/start-inline.test.ts src/lib/overdeck/__tests__/planning-inline-stays-local.test.ts",
+            "npm run lint:docs"
+          ],
+          "expected_outputs": [
+            "the three named test files report no failed test"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-4"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-2 of .pan/drafts/PAN-8059.md: replace the operatorPush boolean with the reason for a refusal and allow a project that stays on this computer. Finalize through planFinalizeCommand in the new test, as the agent does, and load the new sources in gatherInlineFacts with the same dynamic imports as the others, each mocked in inline-plan.test.ts."
+        },
+        "items": [
+          {
+            "id": "small-path-policy.ac1",
+            "title": "Given a project with push_policy: never and no other reason to refuse, when the small path is decided for --plan inline or an XS issue, then it returns use: true",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "small-path-policy.ac2",
+            "title": "Given push_policy: operator, or a typo such as opertor, when --plan inline is refused, then the reason shows 'its project sets push_policy: ' followed by the value in the file",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "small-path-policy.ac3",
+            "title": "Given a projects.yaml that cannot be read, when the small path is decided, then it is refused with 'its push policy could not be read'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "small-path-policy.ac4",
+            "title": "Given an issue of a push_policy: never project with a provisional spec, when the agent finalizes, claims and closes its item on real git, then the local plan store contains the real plan and git status shows no change",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "small-path-policy.ac5",
+            "title": "features/issue-pipeline.mdx, docs/XBRIEF.md and the pan-start skill list push_policy: operator as refused, and issue-pipeline.mdx covers never as allowed",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "setup-gaps",
+        "title": "Find the missing tracker and the gates that fit when a project is registered",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-30T01:15:00Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "backend",
+          "issueLabel": "pan-8059",
+          "requiresInspection": true,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/projects/setup-gaps.ts",
+            "src/lib/projects/create.ts",
+            "src/lib/projects/create-perform.ts",
+            "tests/unit/lib/projects/setup-gaps.test.ts",
+            "tests/unit/lib/projects/create-perform.test.ts",
+            "docs/PIPELINE-GATES.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run tests/unit/lib/projects/setup-gaps.test.ts tests/unit/lib/projects/create-perform.test.ts",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "the two named test files report no failed test",
+            "typecheck completes without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-5",
+            "FR-6",
+            "NFR-1"
+          ],
+          "foundationFor": [
+            "cli-setup",
+            "dialog-setup"
+          ],
+          "owns": [
+            "the sentences and the rules for a missing tracker and fitting gates"
+          ],
+          "interfaces": [
+            {
+              "name": "setupGaps",
+              "expects": "ProjectCreateResult.setupGaps: { tracker: string | null, gates: { message, fitting: [{ name, command }] } | null } with finished sentences, absent when nothing is missing"
+            }
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-3 of .pan/drafts/PAN-8059.md: add the helper with the sentences, return its result from finishProjectSetup, and write accepted gates."
+        },
+        "items": [
+          {
+            "id": "setup-gaps.ac1",
+            "title": "Given a repository without a remote whose package.json has only a test script, when it is registered, then setupGaps contains the tracker sentence with its issue prefix, a message that names typecheck and lint as missing, and test with npm run test as fitting",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "setup-gaps.ac2",
+            "title": "Given typecheck and lint scripts and a .github/workflows folder, when no workflow runs a test job on pull requests or push_policy is never, then setupGaps.gates returns the test-gate message; when a workflow runs one, then it returns null",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "setup-gaps.ac3",
+            "title": "Given no package.json, or only the test script that npm init writes, when a repository is registered, then fitting is empty and the message shows that quality_gates must be set in projects.yaml",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "setup-gaps.ac4",
+            "title": "Given a project without quality_gates, when finishProjectSetup runs with scriptGates: true, then projects.yaml contains exactly the fitting gates; given existing quality_gates or a path of another project, then the file stays unchanged",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "setup-gaps.ac5",
+            "title": "docs/PIPELINE-GATES.md shows, under 'Choosing a project's local gates', when the default gates cannot pass and what registration offers",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "cli-setup",
+        "title": "Print what is missing on the command line, and write the fitting gates on request",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-30T01:15:00Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "backend",
+          "issueLabel": "pan-8059",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/cli/commands/project-setup-gaps.ts",
+            "src/cli/commands/project.ts",
+            "packages/contracts/src/composer-commands.generated.ts",
+            "tests/unit/cli/project-setup-gaps.test.ts",
+            "configuration/projects.mdx",
+            "sync-sources/skills/pan-projects/SKILL.md",
+            "sync-sources/skills/pan-new-project/SKILL.md",
+            "changelog.d/pan-8059.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run tests/unit/cli/project-setup-gaps.test.ts tests/unit/cli/project-add-stays-local.test.ts tests/unit/cli/project-commands.test.ts",
+            "bash scripts/lint-slash-commands.sh --from-source",
+            "npm run lint:docs"
+          ],
+          "expected_outputs": [
+            "the three named test files report no failed test",
+            "lint-slash-commands.sh exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-5",
+            "FR-6"
+          ],
+          "excludes": [
+            "the sentences and the rules for a missing tracker and fitting gates"
+          ],
+          "interfaces": [
+            {
+              "name": "setupGaps",
+              "expects": "ProjectCreateResult.setupGaps: { tracker: string | null, gates: { message, fitting: [{ name, command }] } | null } with finished sentences, absent when nothing is missing"
+            }
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-4 of .pan/drafts/PAN-8059.md: print the gaps first in the next steps and add --script-gates to pan project finish-setup."
+        },
+        "items": [
+          {
+            "id": "cli-setup.ac1",
+            "title": "Given a repository without a remote and with only a test script, when pan project add runs, then Next Steps prints the tracker sentence, the missing scripts, the fitting gate as YAML and the finish-setup command before the Docker steps",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "cli-setup.ac2",
+            "title": "Given --linear-team or --rally-project, when pan project add runs, then it prints no missing-tracker sentence",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "cli-setup.ac3",
+            "title": "Given a registered project without quality_gates, when pan project finish-setup <key> --script-gates runs, then projects.yaml contains the fitting gates",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "cli-setup.ac4",
+            "title": "Given a project that has quality_gates, when finish-setup --script-gates runs, then projects.yaml stays unchanged and the command prints that nothing was changed",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "cli-setup.ac5",
+            "title": "configuration/projects.mdx shows the tracker message, the fitting gates, --script-gates, the dialog's last step and that comments stay; the pan-projects and pan-new-project skills contain the same offer; and changelog.d/pan-8059.md contains the entry",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "dialog-setup",
+        "title": "Show what is missing in the Add-project dialog and offer the fitting gates",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-30T01:15:00Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "frontend",
+          "issueLabel": "pan-8059",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/components/project/new/AddProjectSetupStep.tsx",
+            "src/dashboard/frontend/src/components/project/new/AddProjectDialog.tsx",
+            "src/dashboard/frontend/src/components/project/new/AddProjectNestedStep.tsx",
+            "src/dashboard/frontend/src/components/project/new/resolveThenCreate.ts",
+            "src/dashboard/frontend/src/components/project/new/useProjectCreateIntent.ts",
+            "src/dashboard/frontend/src/components/project/new/projectCreateTypes.ts",
+            "src/dashboard/frontend/src/components/project/new/__tests__/AddProjectSetupStep.test.tsx",
+            "src/dashboard/server/routes/project-create-routes.ts",
+            "tests/unit/dashboard/routes/project-create-routes.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npm --prefix src/dashboard/frontend run test -- src/components/project/new/__tests__/AddProjectSetupStep.test.tsx src/components/project/new/__tests__/AddProjectDialog.test.tsx src/components/project/new/__tests__/AddProjectNestedStep.test.tsx src/components/project/new/__tests__/AddProjectSuggestions.test.tsx src/components/project/new/__tests__/AddProjectCloneCreate.test.tsx",
+            "npx vitest run tests/unit/dashboard/routes/project-create-routes.test.ts",
+            "npx tsx src/dashboard/frontend/scripts/reactCompilerCoverage.ts --check"
+          ],
+          "expected_outputs": [
+            "the named frontend and route test files report no failed test",
+            "the React Compiler check exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-5",
+            "FR-6"
+          ],
+          "excludes": [
+            "the sentences and the rules for a missing tracker and fitting gates"
+          ],
+          "interfaces": [
+            {
+              "name": "setupGaps",
+              "expects": "ProjectCreateResult.setupGaps: { tracker: string | null, gates: { message, fitting: [{ name, command }] } | null } with finished sentences, absent when nothing is missing"
+            }
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-5 of .pan/drafts/PAN-8059.md: show the gaps in a last step of the dialog for every way to add a project, and write the accepted gates."
+        },
+        "items": [
+          {
+            "id": "dialog-setup.ac1",
+            "title": "Given a finished clone whose result has setupGaps, when the dialog receives it, then it shows the tracker sentence or gates message, each fitting command and the ticked box 'Use the checks this project has', and calls onCreated only after Done or closing",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "dialog-setup.ac2",
+            "title": "Given an existing folder, a new project, a suggestion's Add or a nested batch with gaps, when the add succeeds, then the same step renders one entry for each project with gaps; given no gaps, then the dialog closes as today",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "dialog-setup.ac3",
+            "title": "Given the ticked box, when Done is pressed, then the dialog sends scriptGates: true to the project's finish-setup route; given the box is unticked, then it sends nothing",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "dialog-setup.ac4",
+            "title": "Given the finish-setup request fails, when Done was pressed, then the step shows the message and stays open",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "dialog-setup.ac5",
+            "title": "Given POST /api/projects/<key>/finish-setup with scriptGates: true for a project with only a test script, when it succeeds, then projects.yaml contains the gate that the server read from package.json",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      }
+    ],
+    "edges": [
+      {
+        "from": "setup-gaps",
+        "to": "cli-setup",
+        "type": "blocks"
+      },
+      {
+        "from": "setup-gaps",
+        "to": "dialog-setup",
+        "type": "blocks"
+      }
+    ]
+  },
+  "status": "active"
+}

@@ -1,0 +1,95 @@
+{
+  "version": "1",
+  "issueId": "PAN-7962",
+  "created": "2026-12-29T23:43:09Z",
+  "updated": "2026-12-30T00:12:52.101Z",
+  "gitState": {
+    "branch": "feature/pan-7962",
+    "sha": "b84d035f3c9",
+    "dirty": true
+  },
+  "decisions": [
+    {
+      "id": "D1",
+      "summary": "Either record parks an issue; a wrong hold costs less than a missed one",
+      "recordedAt": "2026-12-29T23:43:09Z"
+    },
+    {
+      "id": "D2",
+      "summary": "Only the issues that a list item starts with are parked by it",
+      "recordedAt": "2026-12-29T23:43:09Z"
+    },
+    {
+      "id": "D3",
+      "summary": "Unpark removes both records, commits by the setting of the project, and forces nothing",
+      "recordedAt": "2026-12-29T23:43:09Z"
+    }
+  ],
+  "hazards": [
+    {
+      "id": "H1",
+      "summary": "A parked item is terminal in an order book, so a listed prerequisite lets its dependents start",
+      "mitigation": "As with the label today; the docs name it, and a reason no longer parks the issues that it names"
+    }
+  ],
+  "tasksMapping": {},
+  "agentModel": "agent:claude-opus-5-6",
+  "items": {
+    "one-parked-answer": {
+      "status": "completed",
+      "doneAt": "2026-12-30T00:12:52.100Z"
+    },
+    "one-parked-answer.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-30T00:12:52.100Z"
+    },
+    "one-parked-answer.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-30T00:12:52.100Z"
+    },
+    "one-parked-answer.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-30T00:12:52.100Z"
+    },
+    "one-parked-answer.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-30T00:12:52.100Z"
+    },
+    "unpark-both": {
+      "status": "completed",
+      "doneAt": "2026-12-30T00:12:52.100Z"
+    },
+    "unpark-both.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-30T00:12:52.100Z"
+    },
+    "unpark-both.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-30T00:12:52.100Z"
+    },
+    "unpark-both.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-30T00:12:52.100Z"
+    },
+    "unpark-both.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-30T00:12:52.100Z"
+    },
+    "unpark-both.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-30T00:12:52.100Z"
+    },
+    "same-words": {
+      "status": "completed",
+      "doneAt": "2026-12-30T00:12:52.100Z"
+    },
+    "same-words.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-30T00:12:52.100Z"
+    },
+    "same-words.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-30T00:12:52.100Z"
+    }
+  }
+}

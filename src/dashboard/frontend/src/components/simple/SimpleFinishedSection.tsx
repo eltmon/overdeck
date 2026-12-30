@@ -4,6 +4,7 @@ import type { SimpleIssueDerivation } from '../../lib/simple/derive';
 import { SIMPLE_STRINGS } from '../../lib/simple/strings';
 import { HomeSection } from '../home/sheet/HomeSection';
 import { HomeRow } from '../home/sheet/HomeRow';
+import { IssueOpener } from '../issue-link/IssueOpener';
 import { SimpleShowMore } from './SimpleShowMore';
 
 export function SimpleFinishedSection({ finished, onOpenIssue }: { finished: SimpleIssueDerivation[]; onOpenIssue: (issueId: string) => void }) {
@@ -15,7 +16,8 @@ export function SimpleFinishedSection({ finished, onOpenIssue }: { finished: Sim
       lead={<Check className="h-3.5 w-3.5 text-state-done" aria-hidden />}
       title={d.issue.title}
       onOpen={() => onOpenIssue(d.issue.identifier)}
-      actions={<span className="font-mono-ui text-[11px] text-muted-foreground">{d.issue.identifier}</span>}
+      peekIssueId={d.issue.identifier}
+      actions={<IssueOpener issueId={d.issue.identifier} className="font-mono-ui text-[11px] text-muted-foreground" />}
     />
   ));
   return (

@@ -64,7 +64,7 @@ import {
   parsePorcelainStatusEntries,
   type PorcelainStatusEntry,
 } from '../state-plane.js';
-import { findIgnoredNestedCheckouts, findPreciousIgnoredFiles, findUnwrittenSyncFolderFiles } from './ignored-work.js';
+import { findCheckoutsInTmp, findIgnoredNestedCheckouts, findPreciousIgnoredFiles, findUnwrittenSyncFolderFiles, isInTmpFolder } from './ignored-work.js';
 import { isOverdeckRuntimeFile } from './overdeck-runtime-files.js';
 import { loadOverdeckWrittenPaths } from './overdeck-written-paths.js';
 import { findUnheldCommitWork, type CheckoutGitEnvOf, type CheckoutRole, type CommitHolders } from './unheld-commits.js';
@@ -151,16 +151,24 @@ async function readStatus(dir: string, env: NodeJS.ProcessEnv | undefined): Prom
 /** PAN-6772: the trusted git environment of a checkout; throws when it is no registered worktree. */
 export type ResolveCheckoutGitEnv = (issueId: string, dir: string) => Promise<NodeJS.ProcessEnv>;
 
-/** Whether the issue's workspace folder holds uncommitted work; see the module header. */
-export async function checkWorkspaceUncommittedWork(
+/** The checkouts of a workspace folder, each with the git environment that host git needs in it. */
+export interface SettledCheckouts {
+  checkouts: string[];
+  roots: WorkspaceRepoRoot[];
+  /** No entry for a polyrepo wrapper: it runs plain git, see the module header. */
+  envs: Map<string, NodeJS.ProcessEnv>;
+  /** The worktrees of member projects (PAN-6944), which lie beside the folder. */
+  members: ReadonlyMap<string, WorkspaceRepoRoot>;
+  /** How a message names the checkout. */
+  where: (dir: string) => string;
+}
+
+/** Every checkout of the folder has its git dir settled before any git runs. Throws with the reason when one cannot be. */
+export async function settleWorkspaceCheckouts(
   workspacePath: string,
   issueId: string,
   resolveGitEnv: ResolveCheckoutGitEnv = (id, dir) => registeredWorktreeGitEnv(id, dir),
-  /** PAN-7304, PAN-7311: which refs keep a commit, when the caller has no proof that the merge covers the feature branch. */
-  options: { heldBy?: CommitHolders; /** PAN-7770: a left-over file of an index build is no loss, in the folder of a closed ticket. */ oldIndexTempsAreCache?: boolean } = {},
-): Promise<UncommittedWorkVerdict> {
-  if (!existsSync(workspacePath)) return { clean: true, checked: [] };
-
+): Promise<SettledCheckouts> {
   let checkouts: string[];
   let roots: WorkspaceRepoRoot[];
   try {
@@ -172,10 +180,9 @@ export async function checkWorkspaceUncommittedWork(
       if (!root.degradedPolyrepo && hasGit(root.dir) && !checkouts.includes(root.dir)) checkouts.push(root.dir);
     }
   } catch (err) {
-    return { clean: false, reason: `cannot list the checkouts in ${workspacePath}: ${errorLine(err)}` };
+    throw new Error(`cannot list the checkouts in ${workspacePath}: ${errorLine(err)}`);
   }
 
-  // Every checkout the scan found has its git dir settled before any git runs.
   const polyrepo = isWrapperLayout(roots);
   const members = new Map(roots.filter((root, index) => index > 0 && root.layout === 'members').map((root) => [root.dir, root]));
   const where = (dir: string): string => {
@@ -189,10 +196,38 @@ export async function checkWorkspaceUncommittedWork(
     try {
       envs.set(dir, member ? await workspaceRootGitEnv(issueId, member) : await resolveGitEnv(issueId, dir));
     } catch (err) {
-      return { clean: false, reason: `cannot check ${where(dir)} safely: ${errorLine(err)}` };
+      throw new Error(`cannot check ${where(dir)} safely: ${errorLine(err)}`);
     }
   }
+  return { checkouts, roots, envs, members, where };
+}
+
+/** Whether the issue's workspace folder holds uncommitted work; see the module header. */
+export async function checkWorkspaceUncommittedWork(
+  workspacePath: string,
+  issueId: string,
+  resolveGitEnv: ResolveCheckoutGitEnv = (id, dir) => registeredWorktreeGitEnv(id, dir),
+  /** PAN-7304, PAN-7311: which refs keep a commit, when the caller has no proof that the merge covers the feature branch. */
+  options: {
+    heldBy?: CommitHolders;
+    /** PAN-7770: a left-over file of an index build is no loss, in the folder of a closed ticket. */
+    oldIndexTempsAreCache?: boolean;
+    /** PAN-7991: the caller copies the ignored files under `.tmp/` first (`keepFolderRecords`), so only a git repository there is lost. */
+    tmpIsKept?: boolean;
+  } = {},
+): Promise<UncommittedWorkVerdict> {
+  if (!existsSync(workspacePath)) return { clean: true, checked: [] };
+
+  let settled: SettledCheckouts;
+  try {
+    settled = await settleWorkspaceCheckouts(workspacePath, issueId, resolveGitEnv);
+  } catch (err) {
+    return { clean: false, reason: errorLine(err) };
+  }
+  const { checkouts, roots, where, envs } = settled;
   const envOf: CheckoutGitEnvOf = (dir) => envs.get(dir);
+  // The copy knows these checkouts only, not one that is found in an ignored folder below.
+  const copied = new Set(options.tmpIsKept ? checkouts : []);
 
   let written: Set<string>;
   try {
@@ -222,11 +257,17 @@ export async function checkWorkspaceUncommittedWork(
 
     try {
       const precious: string[] = [];
+      const inTmp: string[] = [];
       for (const path of await findPreciousIgnoredFiles(dir, isRoot ? written : undefined, envOf(dir))) {
-        if (!options.oldIndexTempsAreCache || !await isOldIndexTemp(dir, path)) precious.push(path);
+        if (copied.has(dir) && isInTmpFolder(path)) inTmp.push(path);
+        else if (!options.oldIndexTempsAreCache || !await isOldIndexTemp(dir, path)) precious.push(path);
       }
       if (precious.length > 0) {
         return { clean: false, reason: `gitignored files the reap would delete in ${where(dir)}: ${describePaths(precious)}` };
+      }
+      const repositories = await findCheckoutsInTmp(dir, inTmp);
+      if (repositories.length > 0) {
+        return { clean: false, reason: `a git repository in the .tmp/ folder of ${where(dir)}: ${describePaths(repositories)}` };
       }
       const unsynced = isRoot ? await findUnwrittenSyncFolderFiles(dir, written, envOf(dir)) : [];
       if (unsynced.length > 0) {

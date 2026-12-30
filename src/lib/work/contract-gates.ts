@@ -13,6 +13,7 @@ import { promisify } from 'node:util';
 
 import { killAllGateProcessGroups, runQualityGates, type QualityGateResult } from '../cloister/validation.js';
 import type { WorkspaceLayout } from '../project-repos.js';
+import { targetRefOf } from '../projects/stays-local.js';
 import { isKeyedRoot } from '../workspace-root-layout.js';
 import type { QualityGateConfig } from '../workspace-config.js';
 import { compileGlob } from '../xbrief/dag.js';
@@ -218,7 +219,7 @@ export async function runContractGateCheck(
         continue;
       }
 
-      const base = `origin/${root.targetBranch}`;
+      const base = targetRefOf(issueId, root.targetBranch);
       const files = await changedFiles(root.dir, base, root.gitEnv);
       if (files === null) {
         warn(`  ⚠ Contract gates skipped for ${root.repoKey}: could not diff against ${base}`);

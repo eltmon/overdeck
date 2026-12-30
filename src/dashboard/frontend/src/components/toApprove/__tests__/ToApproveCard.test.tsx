@@ -1,7 +1,10 @@
 /** PAN-7881 WI-4: what the owner reads on an entry, and what each decision sends. */
-import { cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react';
+import { act, cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
+import { registerDrawerHost } from '../../../lib/openIssue';
+import { useDashboardStore } from '../../../lib/store';
+import { IssueDrawerAvailableContext } from '../../drawer/issueDrawerAvailableContext';
 import { PhoneCapabilitiesContext } from '../../mobile/phoneCapabilities';
 import { useToApprove, useToApproveDrafts, type ToApproveFeed } from '../../../lib/toApprove';
 import { ToApproveList } from '../ToApproveList';
@@ -29,6 +32,18 @@ afterEach(() => {
 });
 
 describe('a card of To approve', () => {
+  it('opens the issue in the drawer where there is one, beside a button for the tracker (PAN-8027)', async () => {
+    const unregister = registerDrawerHost();
+    machine(feedOf(entry({ target: { ...target, projectKey: null, issueId: 'OPS-7', issueTitle: 'Login fails', issueUrl: 'https://tracker.test/OPS-7' } })));
+    renderWithClient(<IssueDrawerAvailableContext.Provider value><List /></IssueDrawerAvailableContext.Provider>);
+    const card = await screen.findByTestId('to-approve-card');
+    fireEvent.click(within(card).getByRole('button', { name: 'OPS-7 Login fails' }));
+    expect(useDashboardStore.getState().drawer).toMatchObject({ issueId: 'OPS-7', trackerUrl: 'https://tracker.test/OPS-7' });
+    expect(within(card).getByRole('link', { name: 'Open OPS-7 on its tracker' })).toHaveAttribute('href', 'https://tracker.test/OPS-7');
+    act(() => useDashboardStore.getState().closeIssue());
+    unregister();
+  });
+
   it('shows who wrote where, the whole text, the quote, the thread, the target, the model and the plan', async () => {
     const long = 'a long line\n'.repeat(400);
     await show(feedOf(entry({
@@ -48,6 +63,27 @@ describe('a card of To approve', () => {
     expect(card).toHaveTextContent('The work this belongs to has ended.');
     expect(card).toHaveTextContent('2 files, which Overdeck does not get.');
     expect(card).toHaveTextContent('Sent 3 times.');
+  });
+
+  it('shows the quote of a chat message open, with its writer, and says when one is missing (PAN-8023)', async () => {
+    await show(feedOf(
+      entry({ id: 'a', quoted: 'When does the export run', quotedWriter: 'Mia' }),
+      entry({ id: 'b', quoted: 'When does the export run', quotedWriter: null }),
+      entry({ id: 'c', quotedWriter: null, quoteMissing: true }),
+      entry({ id: 'd', quoted: 'from Linear' }),
+      entry({ id: 'e' }),
+    ));
+    const [known, unknown, missing, linear, none] = screen.getAllByTestId('to-approve-card');
+    for (const [card, label] of [[known!, 'Quoted message of Mia (24 characters)'], [unknown!, 'Quoted message, writer not known (24 characters)']] as const) {
+      const quote = within(card).getByText(label).closest('details');
+      expect(quote).toHaveAttribute('open');
+      expect(quote).toHaveTextContent('When does the export run');
+      expect(card).toHaveTextContent('Files of the quoted message are not passed on.');
+    }
+    expect(missing).toHaveTextContent('This message quotes another one that Overdeck cannot read. It is not passed on.');
+    expect(within(linear!).getByText('Quoted message (11 characters)').closest('details')).not.toHaveAttribute('open');
+    for (const card of [missing!, linear!, none!]) expect(card).not.toHaveTextContent('Files of the quoted message');
+    expect(none).not.toHaveTextContent(/quote/i);
   });
 
   it('approves the revision that is shown', async () => {
@@ -129,6 +165,18 @@ describe('a card of To approve', () => {
     fireEvent.change(screen.getByRole('textbox'), { target: { value: 'Done' } });
     click('Send the edited answer');
     await waitFor(() => expect(sent).toEqual([{ path: '/api/to-approve/x/approve', body: { revision: 1, text: 'Done' } }]));
+  });
+
+  it('warns above an answer that may be about something else, and names where it goes (PAN-8023)', async () => {
+    const mixed = { kind: 'answer', answerFirst: null, mixed: true } as const;
+    const { sent } = await show(feedOf(entry({ id: 'x', ...mixed }), entry({ id: 'y', ...mixed, service: 'slack' }), entry({ id: 'z', kind: 'answer', answerFirst: null })));
+    const cards = screen.getAllByTestId('to-approve-card');
+    const warning = 'Something else was written in the conversation during this turn. Read the whole text before you send it: it may be about something private.';
+    expect(cards.map((card) => card.textContent?.includes(warning))).toEqual([true, true, false]);
+    expect(within(cards[1]!).getByRole('button', { name: 'Send it to the channel' })).toBeInTheDocument();
+    expect(within(cards[2]!).getByRole('button', { name: 'Send' })).toBeInTheDocument();
+    fireEvent.click(within(cards[0]!).getByRole('button', { name: 'Send it to the space' }));
+    await waitFor(() => expect(sent).toEqual([{ path: '/api/to-approve/x/approve', body: { revision: 1 } }]));
   });
 
   it('does not send an answer that the owner keeps', async () => {
@@ -217,5 +265,19 @@ describe('a card of To approve', () => {
     expect(first).toHaveTextContent(/^Approved · Mia · Slack · #dev/);
     expect(first).toHaveTextContent(/Mia wrotethe first textYour editthe edited text/);
     expect(second).toHaveTextContent('You answered: Not now');
+  });
+
+  it('names under Decided the files that were passed on and those that were not', async () => {
+    await show({ ...feedOf(), decided: [
+      decided({ files: { passedOn: ['shot.png', 'notes.txt'], left: [{ name: 'budget', why: 'it is in Google Drive' }] } }),
+      decided({ id: 'm-8', files: { passedOn: ['a.txt'], left: [] } }),
+      decided({ id: 'm-9' }),
+    ] });
+    const [both, onlyPassed, none] = screen.getAllByTestId('to-approve-decided-row');
+    expect(within(both!).getByText('Passed on: shot.png, notes.txt')).toBeInTheDocument();
+    expect(within(both!).getByText('Not passed on: budget (it is in Google Drive)')).toBeInTheDocument();
+    expect(onlyPassed).toHaveTextContent('Passed on: a.txt');
+    expect(onlyPassed).not.toHaveTextContent('Not passed on');
+    expect(none).not.toHaveTextContent(/passed on/i);
   });
 });

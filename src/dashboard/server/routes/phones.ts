@@ -12,11 +12,14 @@
  * `PUT /api/phones/self/notification-preferences` are the phone's own
  * self-service routes: the scope table admits them with `tell`, and the
  * handler then requires a `phone` credential (D-9).
+ *
+ * `GET /api/phones/self/appearance` (PAN-7975) tells a paired phone the id of
+ * this computer's Overdeck theme and nothing else. It is read only.
  */
 import { Effect, Layer } from 'effect';
 import { HttpRouter, HttpServerRequest, type HttpServerResponse } from 'effect/unstable/http';
 
-import { parsePhoneNotificationPreferences, type PhoneNotificationPreferences } from '@overdeck/contracts';
+import { type PhoneAppearanceResponse, parsePhoneNotificationPreferences, type PhoneNotificationPreferences } from '@overdeck/contracts';
 import {
   createAccessToken,
   findActiveChannelTokenByKey,
@@ -26,6 +29,7 @@ import {
   setPhonePushKey,
 } from '../../../lib/access-tokens.js';
 import { emitActivityEntry } from '../../../lib/activity-logger.js';
+import { loadConfigNoMigration } from '../../../lib/config-yaml.js';
 import { setPhoneNotificationPreferences } from '../../../lib/push/phone-preferences-store.js';
 import { capturePhonePaired, capturePhoneRemoved } from '../../../lib/telemetry/anywhere.js';
 import { closeChannelsForPeer } from '../channel-listener.js';
@@ -246,4 +250,25 @@ const notificationPreferencesRoute = HttpRouter.add(
   }),
 );
 
-export const phonesRouteLayer = Layer.mergeAll(exchangeRoute, selfRevokeRoute, pushKeyRoute, notificationPreferencesRoute);
+/** This computer's Overdeck theme for the phone's Match computer (PAN-7975). Exactly a phone credential may call this. */
+export async function handlePhonesAppearance(credential: DashboardCredential | null): Promise<HttpServerResponse.HttpServerResponse> {
+  const headers = { 'Cache-Control': 'no-store' };
+  if (credential?.kind !== 'phone') {
+    return jsonResponse({ error: 'only a paired phone may read the appearance' }, { status: 403, headers });
+  }
+  // config.yaml, not config.toml: loading it already checks ui.theme against the shared catalog.
+  const { config } = await loadConfigNoMigration();
+  const body: PhoneAppearanceResponse = { theme: config.ui.theme };
+  return jsonResponse(body, { headers });
+}
+
+const appearanceRoute = HttpRouter.add(
+  'GET',
+  '/api/phones/self/appearance',
+  Effect.gen(function* () {
+    const request = yield* HttpServerRequest.HttpServerRequest;
+    return yield* Effect.promise(() => handlePhonesAppearance(resolveRequestCredential(request)));
+  }),
+);
+
+export const phonesRouteLayer = Layer.mergeAll(exchangeRoute, selfRevokeRoute, pushKeyRoute, notificationPreferencesRoute, appearanceRoute);

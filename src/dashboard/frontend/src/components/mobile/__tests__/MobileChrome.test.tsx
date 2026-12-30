@@ -71,7 +71,7 @@ describe('MobileSettingsSheet (PAN-5208)', () => {
     expect(link).toHaveTextContent('Changelog');
     expect(link).toHaveAttribute('href', 'https://docs.overdeck.ai/changelog#v0-102-0');
     expect(link).toHaveAttribute('target', '_blank');
-    expect(link).toHaveClass('min-h-11');
+    expect(link).toHaveClass('min-h-touch');
     const dialog = screen.getByRole('dialog', { name: 'Settings' });
     expect(dialog.lastElementChild).toContainElement(link);
     expect(dialog.lastElementChild).toHaveTextContent('Overdeck v0.102.0');

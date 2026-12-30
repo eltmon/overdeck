@@ -165,7 +165,7 @@ keeps running until the workspace is torn down, unless the project lists
 
 ### Dashboard Integration
 
-The planning dialog includes a "Start Docker containers" checkbox:
+The plan window has a "Start Docker containers" checkbox under **More options**:
 - **Default:** Off (planning agents don't need Docker)
 - **Preference saved:** Your choice is remembered in browser localStorage
 
@@ -214,7 +214,7 @@ pan workspace destroy MIN-123
 3. Deletes the local feature branch
 4. Removes the workspace's record; `--purge-memory` also deletes its memory
 
-After an issue's pull request merges, close it out with `pan close <id>` or the **Close Out** button; [Cleaning up after close-out](#cleaning-up-after-close-out) explains what that removes.
+After an issue's pull request merges, close it out with `pan close <id>` or the **Close Out** button. When you select several issues on the Board, **Close Out** first asks: the question lists the issues, and one with a running agent is marked and skipped. [Cleaning up after close-out](#cleaning-up-after-close-out) explains what that removes.
 
 ## Finding a workspace
 
@@ -222,27 +222,32 @@ After an issue's pull request merges, close it out with `pan close <id>` or the 
 - **A project's Home, More menu, Main checkout**: opens the project's main workspace and creates it the first time.
 - **Cmd-K or Ctrl-K, Workspaces group**: the same workspaces for every project, plus every main checkout, shown under its project's name. Type to filter by name or project. Selecting one opens its view.
 
-Rows in the Workspaces section show a short status. A main or scratch row shows the phase that Overdeck's memory gave it, such as `exploring`, `building` or `shipping`. A ticket row shows its repo count, how many of its PRs merged and one status, such as **Checks failing**, **Agent working** or **Ready to merge**. An epic that you keep is one row with its active tickets under it (see [Follow an epic](#follow-an-epic)).
+Rows in the Workspaces section show a short status. A main or scratch row shows the phase that Overdeck's memory gave it, such as `exploring`, `building` or `shipping`. A ticket row shows its repo count, how many of its PRs merged and the state of its issue in the words of every other list, such as **Building**, **In review** or **Approved, waits for the merge**. A click on a ticket row opens the [issue drawer](/features/dashboard-views#issue-drawer-and-full-issue-view); the small folder button on the row opens the issue's **Folder** tab. An epic that you keep is one row with its active tickets under it (see [Follow an epic](#follow-an-epic)). A click on it opens the epic's page.
 
-The workspace view (`/workspace/<id>`) shows one workspace: its conversations and its memory (status headline, phase and recent observations). A ticket workspace opens the ticket page instead; its **Terminal and plan** button shows the agent terminal while an agent runs, the xBRIEF plan and the verification gates.
+The workspace view (`/workspace/<id>`) shows one workspace without a ticket: its conversations and its memory (status headline, phase and recent observations). For a ticket, that address opens the issue.
+
+A ticket's workspace is the **Folder** tab on the issue's [full page](/features/dashboard-views#issue-drawer-and-full-issue-view). It shows how far the branch is behind the branch that it merges into, with **Update from main** and **Refresh**; the command that runs the app, with **Run**; **Files** and **Editor**; the agent's terminal; the notes that Overdeck's memory keeps; and **Timelapse**. **Folder** on the issue's **Overview** tab opens it too. The plan is in the **Plan** tab, and the verification gates are in **Overview**.
 
 ## Gather a ticket's work across repositories
 
-One ticket can need changes in several repositories, and the PRs may already exist. A ticket workspace brings them together on one page.
+One ticket can need changes in several repositories, and the PRs may already exist. The issue brings them together in its **Repositories** tab.
 
 - **Find your tickets.** **Workspaces**, at the end of the left column's **Issues** tab, lists the tickets that span several projects or whose pull requests you gathered, each with its repo count, how many PRs merged and one status. **All workspaces** opens the full list of those tickets, with Active and Finished tabs and a filter.
-- **Open a ticket's page.** Select a ticket under **Workspaces**. An ordinary issue is not listed there: open the issue and press **Gather PRs from other projects** on its **Overview** tab, or type `gather ABC-123` in Cmd-K or Ctrl-K. Both open the ticket's page ready to search, also for a Jira or Linear ticket that has no workspace yet.
-- **Gather PRs by key.** On the ticket's page, **Gather PRs by key** searches every registered project for PRs and branches that name the ticket key. Pick at most one PR per project and press **Attach**. Overdeck shows what it will attach; nothing changes until you press **Confirm** in this second step. Gathered PRs keep their own branch, and Overdeck never rebases or force-pushes them.
+- **See the repositories.** Click a ticket under **Workspaces**: the issue opens, and its **Repositories** tab lists every repository. The tab shows when the issue spans several repositories. Old links to a ticket's page open the same place.
+- **Start from an ordinary issue.** It is not listed under **Workspaces**. Open the issue and press **Gather PRs from other projects** on its **Overview** tab, or type `gather ABC-123` in Cmd-K or Ctrl-K. Both open the issue ready to search, also for a Jira or Linear ticket that has no workspace yet.
+- **Gather PRs by key.** In the **Repositories** tab, **Gather PRs by key** searches every registered project for PRs and branches that name the ticket key. Pick at most one PR per project and press **Attach**. Overdeck shows what it will attach; nothing changes until you press **Confirm** in this second step. Gathered PRs keep their own branch, and Overdeck never rebases or force-pushes them.
 - **Follow the merge.** Each repository row shows its PR, checks, review, whether it can merge and its merge state. Merge each PR on its forge. The merge-status panel counts the merged PRs. When the last one merges, Overdeck marks the ticket *merged, verifying on main*. A gathered GitHub ticket then closes by itself, once the close-out delay in **Settings → Close-out** has passed since the last merge. Close a GitLab ticket with `pan close <ticket>`. Overdeck ran no review or tests on those PRs, and both the panel and the closing comment say so. If a PR is still open, was closed without merging or cannot be read, the ticket stays open. A Jira, Linear or Rally ticket keeps the status its own workflow gives it: Overdeck never moves or closes a gathered ticket there on its own, and the panel shows the tracker's status beside the merged count. Only the commands and dashboard actions that set tracker state by hand still write it: **Reset**, **Cancel** and **Stop planning** in the dashboard, `pan reopen` and `pan admin tracker`.
 - **Projects on the merge train.** A ticket cannot span a project that merges through the merge train. Overdeck refuses the gather and names the fix: set `merge_train: disabled` under that project in `~/.overdeck/projects.yaml`.
-- **See the conversations.** The Conversations panel lists every conversation that worked on the ticket: those linked to it, those that ran in one of its checkouts, and those a linked machine reports for the key. A conversation on another machine is read-only here. **Link a conversation** adds an earlier conversation from this machine.
+- **See the conversations.** The issue's **Conversation** tab lists every conversation that worked on the ticket: those linked to it, those that ran in one of its checkouts, and those a linked machine reports for the key. A conversation on another machine is read-only here. **Link a conversation** adds an earlier conversation from this machine.
 
 
 ## Follow an epic
 
 One effort often needs several tickets, in several repositories. The page of an epic shows them together: every ticket under it, their pull requests and conversations, and the one thing to open next.
 
-**Open one.** Choose **Open epic page** in the menu of an issue that is an epic. Or open **All workspaces** under **Workspaces** in the left column's **Issues** tab, and type a key under **Open a ticket as an epic**: any ticket key works. The page of a ticket shows **Part of ABC-1** for each epic that you keep.
+**Open one.** Choose **Open epic page** in the menu of an issue that is an epic. Or open **All workspaces** under **Workspaces** in the left column's **Issues** tab, and type a key under **Open a ticket as an epic**: any ticket key works. The issue shows **Part of ABC-1** for each epic that you keep, on its **Overview** and **Repositories** tabs.
+
+**Open a ticket.** A click on a ticket opens the issue drawer over the epic, and the button beside it opens the tracker. A ticket that belongs to none of your projects opens on its tracker.
 
 **Open next.** The page has one main button. It offers, in this order: a pull request that is ready to merge, the one that most work waits for first; a conversation that asks you something; failing checks or requested changes; another ticket that needs you. When nothing needs you, it says what moves next.
 
@@ -371,8 +376,22 @@ Relocating never moves memory. A workspace's memory is stored by its id, not by 
 Below the first control, a line reports how many closed issues still have a workspace on disk and their total size. **Clean up now** runs `pan workspace destroy` (which also deletes the local branch) for each closed issue whose branch is merged and whose workspace has no uncommitted changes. Untracked files count as uncommitted. It lists each issue it removed, and each issue it skipped with the reason: a polyrepo project (destroy those by hand), uncommitted changes, a branch that is not merged, or a merge state it cannot read.
 
 <Note>
-  These settings apply to close-out only. Overdeck's closed-issue reaper also runs when an issue closes and on the Deacon's background patrol. For a closed issue whose branch is merged, or no longer exists, it removes the workspace and deletes the local and remote feature branch, whatever these two settings say. The patrol stops while the Deacon is paused (the dashboard then shows **Resume Deacon**), so closed-issue workspaces can pile up. The disk line and **Clean up now** cover that case. While GitHub reads are paused, the line says the count may be incomplete, and issues it cannot confirm as closed are not counted or removed.
+  Overdeck's closed-issue reaper also runs when an issue closes and on the Deacon's background patrol. For a closed issue whose branch is merged, or no longer exists, it removes the workspace, also when the first control is off. It deletes the feature branch only when the second control is on. The patrol stops while the Deacon is paused (the dashboard then shows **Resume Deacon**), so closed-issue workspaces can pile up. The disk line and **Clean up now** cover that case. While GitHub reads are paused, the line says the count may be incomplete, and issues it cannot confirm as closed are not counted or removed.
 </Note>
+
+### Folders that go 3 days later
+
+Some folders stay after the close, for example because they hold pictures in `.tmp/`. Every hour, Overdeck looks at the folders of tickets that were closed at least 3 days ago, and removes a folder when:
+
+- a merged pull request covers its commits, and it holds no other work: no changed or new file, no secret, no database, no git repository in `.tmp/`;
+- nobody uses it: no conversation, agent, container or program works in it;
+- you did not keep it.
+
+Otherwise the folder stays, and the activity feed says why. This stops while the Deacon is paused or while **Remove the workspace when an issue is closed out** is off.
+
+Overdeck first copies the ticket's records and the files in `.tmp/` to `~/.overdeck/removed-folders/<issue>/`. A folder with more than 200 MB or 5000 files in `.tmp/` stays. The branch stays too, and a new folder is made from it when work starts again. The page of the issue says when the folder was removed.
+
+To keep a folder, run `pan workspace keep <id>`; `pan workspace unkeep <id>` ends that. `pan workspace pin` is something else: it keeps the containers running.
 
 ## Main Project Branch Convention
 

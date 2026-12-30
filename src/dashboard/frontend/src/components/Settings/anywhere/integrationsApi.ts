@@ -2,13 +2,15 @@
  * Client for the integration management routes (PAN-6528 WI-7a, FR-1): `/api/anywhere/integrations`
  * and its install, members, allowlist and uninstall routes, plus the Jira choices of this machine
  * (PAN-6924): which sign-in a site uses, and going back to an API token, and the channel defaults of a
- * Slack install (PAN-6603) and the space defaults of a Google Chat connection (PAN-7720). The wire types mirror
+ * Slack install (PAN-6603) and the space defaults of a Google Chat connection (PAN-7720), and the notices of
+ * new channels and spaces (`/api/anywhere/chat-places`, PAN-7895). The wire types mirror
  * `src/dashboard/server/routes/anywhere-integrations.ts` (D-4). Every fetcher returns
  * `{ status, body }` (see anywhereApi.ts) so the panel can show the server's error text.
  */
-import type { IntegrationInstallView, IntegrationProvider, IntegrationUser } from '@overdeck/contracts';
+import type { ChatPlaceNoticeRow, IntegrationInstallView, IntegrationProvider, IntegrationUser } from '@overdeck/contracts';
 
 import { dashboardMutationJsonHeaders } from '../../../lib/wsTransport';
+import type { AddPeopleTarget } from './addPeopleLink';
 import { apiError, type ApiResult, isOk } from './anywhereApi';
 
 export interface IntegrationInstallRow extends IntegrationInstallView {
@@ -73,6 +75,8 @@ export interface IntegrationMember {
 export interface IntegrationMembersResponse {
   readonly members: readonly IntegrationMember[];
   readonly truncated: boolean;
+  /** PAN-7895: the Slack channel or Google Chat space whose people these are; absent for the whole list. */
+  readonly place?: { readonly id: string; readonly name: string | null };
 }
 
 export interface SlackChannelsResponse {
@@ -104,6 +108,7 @@ export interface GoogleChatSpaceProjectsResponse {
 export const PROVIDER_NAMES: Readonly<Record<IntegrationProvider, string>> = { linear: 'Linear', slack: 'Slack', github: 'GitHub', jira: 'Jira', rally: 'Rally', 'google-chat': 'Google Chat' };
 
 export const INTEGRATIONS_QUERY_KEY = ['anywhere-integrations'] as const;
+export const CHAT_PLACES_QUERY_KEY = ['anywhere-chat-places'] as const;
 
 /** Thrown by `loadIntegrations`; `status` lets the panel tell a 403 from other failures. */
 export class IntegrationsLoadError extends Error {
@@ -176,8 +181,10 @@ export function setAllowlist(
   return send('POST', `${installPath(provider, workspaceId)}/allowlist`, edit);
 }
 
-export async function fetchMembers(provider: string, workspaceId: string): Promise<ApiResult<IntegrationMembersResponse>> {
-  return readResult(await fetch(`${installPath(provider, workspaceId)}/members`));
+/** With `place`, only the people of that Slack channel or Google Chat space. */
+export async function fetchMembers(provider: string, workspaceId: string, place: string | null): Promise<ApiResult<IntegrationMembersResponse>> {
+  const query = place === null ? '' : `?place=${enc(place)}`;
+  return readResult(await fetch(`${installPath(provider, workspaceId)}/members${query}`));
 }
 
 export async function fetchSlackChannels(workspaceId: string): Promise<ApiResult<SlackChannelsResponse>> {
@@ -196,4 +203,17 @@ export async function fetchGoogleChatSpaces(workspaceId: string): Promise<ApiRes
 /** Sets a space's default project; null clears it. */
 export function setGoogleChatSpaceProject(workspaceId: string, spaceId: string, projectKey: string | null): Promise<ApiResult<GoogleChatSpaceProjectsResponse>> {
   return send('POST', `${installPath('google-chat', workspaceId)}/spaces`, { spaceId, projectKey });
+}
+
+/** Query function for `CHAT_PLACES_QUERY_KEY`. It throws on a failure, so the rows of the last answer stay; an older server has none. */
+export async function fetchChatPlaces(signal?: AbortSignal): Promise<readonly ChatPlaceNoticeRow[]> {
+  const result = await readResult<{ places: ChatPlaceNoticeRow[] }>(await fetch('/api/anywhere/chat-places', { signal }));
+  if (result.status === 404) return [];
+  if (!isOk(result)) throw new Error(apiError(result));
+  return Array.isArray(result.body.places) ? result.body.places : [];
+}
+
+/** Ends the notice of a place; no error when there is none. */
+export function endChatPlace({ provider, workspaceId, place }: AddPeopleTarget): Promise<ApiResult<{ ok: true }>> {
+  return send('POST', '/api/anywhere/chat-places/done', { provider, workspaceId, place });
 }

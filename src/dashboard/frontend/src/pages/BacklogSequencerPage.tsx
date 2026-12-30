@@ -29,18 +29,21 @@ import { useStoredIssueSort } from '../components/backlog/page/useStoredIssueSor
 import { whyNotRunning } from '../components/backlog/page/whyNotRunning';
 import styles from '../components/backlog/page/backlogPage.module.css';
 import { mergeUnrankedNodes } from '../components/backlog/unrankedNodes';
-import { bucketFeaturePhase, groupPipelineEntries, laneByIssue, pipelineRowStatus, type BucketedFeature } from '../components/CommandDeck/pipeline-helpers';
+import { bucketFeaturePhase, groupPipelineEntries, laneIssueIds, pipelineRowStatus, type BucketedFeature } from '../components/CommandDeck/pipeline-helpers';
 import { PipelineSection } from '../components/CommandDeck/PipelineSection';
 import { fetchRegisteredProjects } from '../components/CommandDeck/UnknownProjectState';
 import { useConfirm } from '../components/DialogProvider';
 import { useDeckProjects } from '../components/frame/deck/useDeckProjects';
+import { useWordsOf } from '../components/issue-times/useWordsOf';
 import { useHostWidth } from '../components/frame/sidePanelFit';
 import { MenuItemButton, MenuSeparator, MenuSurface } from '../components/shared/ContextMenu';
-import { openIssuePlanDialog } from '../components/Stage/HomePane/startIssue';
+import { openIssuePlanDialog } from '../lib/planDialogStore';
 import { openStartIssueDialog } from '../components/Stage/HomePane/startIssueDialogStore';
 import { isHomedElsewhere, useIssueHomes } from '../lib/issueHomes';
 import { useIssueBuilders } from '../lib/issueBuilders';
+import { issueByIdentifier } from '../lib/selectors/issueIndex';
 import { selectIsBootstrapped, useDashboardStore } from '../lib/store';
+import { useSharedTick } from '../lib/useSharedTick';
 import { TicketsBeingRead } from '../components/tickets-being-read/TicketsBeingRead';
 
 export interface BacklogSequencerPageProps {
@@ -104,7 +107,10 @@ export function BacklogSequencerPage({ onIssueAction }: BacklogSequencerPageProp
   const { projectsWithSessions, sessionTreesLoaded } = useDeckProjects({ poll: false });
   const { builders, loaded: buildersLoaded } = useIssueBuilders();
   const derivedById = useDashboardStore((state) => state.derivedIssueStateByIssueId);
+  const issuesRaw = useDashboardStore((state) => state.issuesRaw);
   const statesLoaded = useDashboardStore(selectIsBootstrapped);
+  const wordsOf = useWordsOf();
+  const now = useSharedTick().getTime();
   const registration = registered.find((entry) => entry.key === project);
   const deckProject = projectsWithSessions.find((entry) => project !== null && entry.key === project);
   const features = deckProject?.features ?? [];
@@ -133,9 +139,9 @@ export function BacklogSequencerPage({ onIssueAction }: BacklogSequencerPageProp
   const runningUnknown = entries.length === 0 && (!statesLoaded || (scan !== undefined && scan !== 'failed' && !keptAt));
   const laneOptions = { agentsPending };
   const lanes = groupPipelineEntries(entries, laneOptions);
-  const laneOf = laneByIssue(lanes, laneOptions);
+  const inLane = laneIssueIds(lanes);
   const backlog = useBacklogRows(sequence, {
-    projectKey: projectParam, prefixes, isElsewhere, laneIssueIds: new Set(laneOf.keys()), laneOf, includeUnranked: true, booksOf: project,
+    projectKey: projectParam, prefixes, isElsewhere, laneIssueIds: inLane, wordsOf, includeUnranked: true, booksOf: project,
   });
 
   const [view, setView] = useState<View>('list');
@@ -161,8 +167,8 @@ export function BacklogSequencerPage({ onIssueAction }: BacklogSequencerPageProp
 
   const index = buildBacklogIndex({ nodes, edges: data?.edges ?? [], zones: data?.zones });
   const rowById = new Map(backlog.rows.map((row) => [row.issueId, row] as const));
-  const laneStatus = new Map(entries.filter((entry) => laneOf.has(entry.feature.issueId.toUpperCase()))
-    .map((entry) => [entry.feature.issueId, pipelineRowStatus(entry, false, laneOptions)] as const));
+  const laneStatus = new Map(entries.filter((entry) => inLane.has(entry.feature.issueId.toUpperCase()))
+    .map((entry) => [entry.feature.issueId, pipelineRowStatus(entry, false, laneOptions, { issue: issueByIdentifier(issuesRaw, entry.feature.issueId), now })] as const));
   const featureTitle = new Map(entries.map(({ feature }) => [feature.issueId, feature.title] as const));
   const titleOf = (issueId: string) => rowById.get(issueId)?.title ?? index.node(issueId)?.title ?? featureTitle.get(issueId) ?? issueId;
   const statusOf = (issueId: string): RowStatus => laneStatus.get(issueId) ?? rowById.get(issueId)?.status ?? UNKNOWN_STATUS;
@@ -395,13 +401,13 @@ export function BacklogSequencerPage({ onIssueAction }: BacklogSequencerPageProp
               issueId={selected}
               title={titleOf(selected)}
               status={statusOf(selected)}
-              row={laneOf.has(selected.toUpperCase()) ? null : rowById.get(selected) ?? null}
+              row={inLane.has(selected.toUpperCase()) ? null : rowById.get(selected) ?? null}
               index={index}
               why={whyNotRunning({
                 issueId: selected,
                 index,
-                group: laneOf.has(selected.toUpperCase()) ? null : rowById.get(selected)?.group ?? null,
-                lane: laneOf.get(selected.toUpperCase()) ?? null,
+                group: inLane.has(selected.toUpperCase()) ? null : rowById.get(selected)?.group ?? null,
+                words: wordsOf(selected),
                 bookName: backlog.activeBookName,
                 slots,
                 position: backlog.rows.filter((row) => row.group === 'next').findIndex((row) => row.issueId === selected) + 1 || null,

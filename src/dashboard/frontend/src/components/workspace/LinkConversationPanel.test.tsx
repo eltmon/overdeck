@@ -1,4 +1,4 @@
-/** PAN-6979: the workspace page's Link a conversation picker on PAN-6985's route. */
+/** PAN-6979: the Link a conversation picker on PAN-6985's route. */
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';

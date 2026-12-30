@@ -18,6 +18,7 @@ import { familyForRestPath, opForRestPath } from './family.js';
 import type { CallLimit } from './burst-pause.js';
 import { gitHubFetch, gitHubNetworkCall, isWriteMethod, withOnceMore, type GitHubNetworkCallOptions } from './github-door.js';
 import { queueLedgerEntry, type LedgerEntry, type LedgerEntryInput } from './ledger.js';
+import { assertRestPathMayLeave } from './stays-local-guard.js';
 import {
   assertGitHubCallAllowed,
   activeGitHubPause,
@@ -150,6 +151,7 @@ export async function recordRestResponse(input: {
  * `GitHubQuotaPausedError` while that of `app:rest` is used up.
  */
 export function beginAppRestCall(path: string, method?: string): AppRestCall {
+  assertRestPathMayLeave(path);
   const caller = currentGitHubCaller() ?? unlabelledGitHubCaller('beginAppRestCall', 'app-rest');
   assertGitHubCallAllowed(caller, 'app', 'rest');
   // GitHub does not count `/rate_limit` against the limit it reports.

@@ -9,6 +9,7 @@ import { useNewConversationDefaults } from '../frame/deck/newConversationDefault
 import { ConversationsSection } from '../frame/ConversationsSection';
 import { IssuesSection } from '../frame/IssuesSection';
 import { useCommandDeckSelection } from '../../lib/commandDeckSelection';
+import { registerDrawerHost } from '../../lib/openIssue';
 import { usePanesStore } from '../../lib/panesStore';
 import { usePlannedBacklogVisibility } from '../../hooks/usePlannedBacklogVisibility';
 
@@ -162,6 +163,7 @@ vi.mock('./ProjectTree/ProjectNode', () => ({
             >
               {f.issueId}
             </button>
+            <button data-testid={`full-page-${f.issueId}`} onClick={() => props.onOpenIssueTab?.(f.issueId)}>Full page</button>
             {f.sessions?.map((s: any) => (
               <button
                 key={s.sessionId}
@@ -231,9 +233,10 @@ vi.mock('../chat/ModelPicker', () => ({
   MODEL_EFFORT_SUPPORT: {},
 }));
 
+const { mockOpenIssue } = vi.hoisted(() => ({ mockOpenIssue: vi.fn() }));
 vi.mock('../../lib/store', () => ({
   // PAN-6057: quick create reads the plan-usage snapshot through getState for the fallback model.
-  useDashboardStore: Object.assign(vi.fn(() => []), { getState: () => ({ planUsage: null }) }),
+  useDashboardStore: Object.assign(vi.fn(() => []), { getState: () => ({ planUsage: null, openIssue: mockOpenIssue }) }),
   selectPlanUsage: vi.fn(() => null),
   selectAgents: vi.fn(() => []),
   selectIssues: vi.fn(() => []),
@@ -865,20 +868,37 @@ describe('CommandDeck — project-scoped deck (PAN-1561)', () => {
     consoleError.mockRestore();
   });
 
-  it('opens an issue tab in the deck when a tree issue is selected', async () => {
+  it('opens the drawer over the deck when a tree issue is clicked (PAN-8027)', async () => {
+    const unregister = registerDrawerHost();
+    try {
+      renderCommandDeck({ selectedProject: 'test-project' });
+      await screen.findAllByTestId('project-node');
+      fireEvent.click(screen.getByTestId('conv-test'));
+      const before = panes('test-project');
+
+      fireEvent.click(screen.getByTestId('feature-PAN-821'));
+      expect(mockOpenIssue).toHaveBeenCalledWith('PAN-821', undefined, undefined, undefined);
+      expect(panes('test-project')).toEqual(before);
+      expect(useCommandDeckSelection.getState().selectedConversation).toBe('test-conv');
+    } finally {
+      unregister();
+    }
+  });
+
+  it('opens an issue tab in the deck with "Full page"', async () => {
     renderCommandDeck({ selectedProject: 'test-project' });
     await screen.findAllByTestId('project-node');
 
-    fireEvent.click(screen.getByTestId('feature-PAN-821'));
+    fireEvent.click(screen.getByTestId('full-page-PAN-821'));
     expect(panes('test-project').some(p => p.paneType === 'issue' && p.issueId === 'PAN-821')).toBe(true);
   });
 
-  it('opens an issue tab when a session is selected', async () => {
+  it('opens the pane of a session when it is selected', async () => {
     renderCommandDeck({ selectedProject: 'test-project' });
     await screen.findAllByTestId('project-node');
 
     fireEvent.click(await screen.findByTestId('session-agent-pan-821'));
-    expect(panes('test-project').some(p => p.paneType === 'issue' && p.issueId === 'PAN-821')).toBe(true);
+    expect(panes('test-project').some(p => p.paneType === 'agent' && p.agentId === 'agent-pan-821')).toBe(true);
   });
 
   it('opens an agent tab in the deck when a conversation is selected', async () => {
@@ -921,7 +941,7 @@ describe('CommandDeck — project-scoped deck (PAN-1561)', () => {
     fireEvent.click(screen.getByTestId('conv-test'));
     expect(useCommandDeckSelection.getState().selectedConversation).toBe('test-conv');
 
-    fireEvent.click(screen.getByTestId('feature-PAN-821'));
+    fireEvent.click(screen.getByTestId('full-page-PAN-821'));
     expect(useCommandDeckSelection.getState().selectedFeature).toBe('PAN-821');
     expect(useCommandDeckSelection.getState().selectedConversation).toBeNull();
   });

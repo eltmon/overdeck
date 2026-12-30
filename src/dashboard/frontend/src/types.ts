@@ -595,7 +595,10 @@ export interface StartAgentResponse {
   skipped?: boolean;
   requiresAcknowledgement?: boolean;
   error?: string;
+  code?: string;
   hint?: string;
+  /** The start was accepted; the agent begins when the containers of its workspace are ready. */
+  startingContainers?: boolean;
   guardrails?: {
     warnings?: StartAgentGuardrailWarning[];
   };

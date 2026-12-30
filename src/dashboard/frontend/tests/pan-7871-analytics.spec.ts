@@ -182,7 +182,7 @@ test.describe('PAN-7871 Analytics', () => {
     await row.focus();
     await page.keyboard.press('Enter');
     await expect(page.getByTestId('issue-drawer')).toBeVisible({ timeout: 15_000 });
-    expect(new URL(page.url()).searchParams.get('issue')).toBe('PAN-6001');
+    await expect.poll(() => new URL(page.url()).searchParams.get('issue')).toBe('PAN-6001');
     await page.keyboard.press('Escape');
     await expect(page.getByTestId('issue-drawer')).toHaveCount(0);
     await expect(row).toBeFocused();
@@ -231,7 +231,7 @@ test.describe('PAN-7871 Analytics', () => {
     await page.getByTestId('analytics-top-agents').getByText('PAN-7682 · planning-pan-7682').click({ timeout: 30_000 });
     const drawer = page.getByTestId('issue-drawer');
     await expect(drawer.getByText('Plan the change that restores the last tab')).toBeVisible({ timeout: 30_000 });
-    expect(Object.fromEntries(new URL(page.url()).searchParams)).toMatchObject({ issue: 'PAN-7682', agent: 'planning-pan-7682', project: 'overdeck' });
+    await expect.poll(() => Object.fromEntries(new URL(page.url()).searchParams)).toMatchObject({ issue: 'PAN-7682', agent: 'planning-pan-7682', project: 'overdeck' });
     await test.info().attach('ended-agent', { body: await page.screenshot(), contentType: 'image/png' });
     await closeContextQuietly(context);
   });

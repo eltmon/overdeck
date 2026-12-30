@@ -1,6 +1,7 @@
 import { useNow } from '../../hooks/useNow';
 import type { PaidMachine, PaidResourcesSnapshot } from '../../types';
-import { navigateToIssue, relativeTime } from '../AgentPillPopoverRow';
+import { relativeTime } from '../AgentPillPopoverRow';
+import { IssueOpener } from '../issue-link/IssueOpener';
 import { Money } from '../shared/Money';
 
 /**
@@ -105,11 +106,6 @@ function OwnerCell({ machine }: { machine: PaidMachine }) {
   if (machine.owner.kind === 'linked-machine') {
     return <span className="text-foreground">Linked machine {machine.owner.id}</span>;
   }
-  const issueId = machine.owner.id;
-  return (
-    <button type="button" className="font-mono-ui text-xs text-foreground underline-offset-2 hover:underline" onClick={() => navigateToIssue(issueId)}>
-      {issueId}
-    </button>
-  );
+  return <IssueOpener issueId={machine.owner.id} className="font-mono-ui text-xs text-foreground underline-offset-2" />;
 }
 

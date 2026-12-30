@@ -381,7 +381,7 @@ export async function writeChannelsBridgeMcpConfig(
  * binary takes a non-interactive code path), and the launch must not block
  * forever.
  *
- * Uses sendRawKeystrokeAsync intentionally: sendKeysAsync's load-buffer +
+ * Uses sendRawKeystroke intentionally: sendKeys' load-buffer +
  * paste-buffer machinery is for typing message bodies, not for a single
  * Enter on a TUI prompt where mistimed paste can fire before the dialog
  * accepts input.

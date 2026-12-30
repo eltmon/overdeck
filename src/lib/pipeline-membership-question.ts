@@ -12,6 +12,7 @@
 import { EPIC_LABEL } from './backlog/pickup.js';
 import { STALE_PIPELINE_LABELS } from './cloister/label-reconciler.js';
 import { limitRefusedUntil } from './github-quota/second-try.js';
+import { staysLocalRepository } from './projects/stays-local.js';
 
 /** Every label a gather reads. */
 export const PIPELINE_LABELS: readonly string[] = [...STALE_PIPELINE_LABELS, 'ready', EPIC_LABEL];
@@ -71,7 +72,8 @@ function firstPages(question: RepositoryQuestion): string {
     'count:issues(states:OPEN){totalCount}',
     issueList('issues', question),
     ...(question.labelled ? [issueList('labelled', question)] : []),
-    `merged:pullRequests(states:MERGED,first:${PAGE},orderBy:{field:UPDATED_AT,direction:DESC}){pageInfo{hasNextPage} nodes{headRefName updatedAt isCrossRepository}}`,
+    // PAN-8021: the pull requests of a project that stays on this computer are never asked for.
+    ...(staysLocalRepository(question.repository) ? [] : [`merged:pullRequests(states:MERGED,first:${PAGE},orderBy:{field:UPDATED_AT,direction:DESC}){pageInfo{hasNextPage} nodes{headRefName updatedAt isCrossRepository}}`]),
   ].join(' ');
 }
 
@@ -147,7 +149,8 @@ class IssuePages {
   }
 }
 
-function mergedOf({ merged }: RawRepository): RepositoryAnswer['merged'] {
+function mergedOf({ merged }: RawRepository, repository: string): RepositoryAnswer['merged'] {
+  if (merged === undefined && staysLocalRepository(repository)) return { heads: [], since: null };
   const rows = rowsOf(merged, 'merged pull requests');
   const oldest = rows.at(-1);
   return {
@@ -212,7 +215,7 @@ function answerOf({ as, readAt, first, lists }: Reading): RepositoryAnswer {
     readAt, since: as.since, issues: lists![0]!.issues, openCount: totalOf(first!.count, 'the open count'),
     newestChange: rowsOf(first!.newest, 'the newest issue')[0]?.updatedAt ?? null,
     ...(lists![1] ? { labelled: lists![1].issues } : {}),
-    merged: mergedOf(first!),
+    merged: mergedOf(first!, as.repository),
   };
 }
 

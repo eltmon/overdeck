@@ -1,6 +1,7 @@
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { Loader2, Zap } from 'lucide-react';
 import { toast } from 'sonner';
+import { RetiredModelNotice, RetiredModelOption } from '../shared/RetiredModelNotice';
 
 const WORKHORSE_SLOTS = [
   {
@@ -195,7 +196,8 @@ export function WorkhorsePanel() {
             );
 
             return (
-            <label key={slot.id} className="space-y-1.5">
+            <div key={slot.id} className="space-y-1.5">
+            <label className="block space-y-1.5">
               <span className="text-xs font-medium text-foreground">{slot.label}</span>
               <select
                 aria-label={slot.label}
@@ -205,6 +207,7 @@ export function WorkhorsePanel() {
                 className="w-full px-3 py-2 bg-popover border border-border rounded-lg text-sm text-foreground focus:outline-none focus:ring-1 focus:ring-primary disabled:opacity-50"
               >
                 {!value && <option value="">Select a model…</option>}
+                <RetiredModelOption value={value} />
                 {providerGroups.map((group) => (
                   <optgroup key={group.provider} label={group.label}>
                     {group.models.map((model) => (
@@ -222,6 +225,8 @@ export function WorkhorsePanel() {
                 </p>
               )}
             </label>
+            <RetiredModelNotice modelId={value} onUse={(modelId) => saveMutation.mutate({ slot: slot.id, modelId })} />
+            </div>
             );
           })}
         </div>

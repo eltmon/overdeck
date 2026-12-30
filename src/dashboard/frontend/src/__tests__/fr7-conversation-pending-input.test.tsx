@@ -35,6 +35,8 @@ vi.mock('../lib/useDecisions', () => ({
 // QueryClientProvider these NeedsYouStrip renders don't wrap with.
 vi.mock('../lib/selectors/projectOf', () => ({ useProjectResolver: () => ({ issue: () => undefined, conversation: () => undefined }) }));
 
+vi.mock('../lib/simple/useStartIssue', () => ({ useStartIssue: () => ({ start: vi.fn(), pending: false, needsPlan: false, problem: null }) }));
+
 vi.mock('../lib/simple/useSimpleActions', () => ({
   useSimpleActions: vi.fn(),
 }));
@@ -48,6 +50,9 @@ vi.mock('../lib/convoDock', () => ({
     setExpanded: vi.fn(),
   })),
 }));
+
+// PAN-8028: the words come from the project list and the conversations, whose reads are out of scope here.
+vi.mock('../components/issue-times/useWordsOf', () => ({ useWordsOf: () => () => ({ text: 'Building', headline: 'An agent writes the code', sentence: 'Nothing needs you.' }) }));
 
 vi.mock('../lib/simple/derive', () => ({
   bucketSimpleHome: vi.fn(),
@@ -143,9 +148,6 @@ describe('FR-7: Conversation-only pending input surfaces', () => {
       recover: { mutate: vi.fn(), isPending: false },
       unstick: { mutate: vi.fn(), isPending: false },
       answer: { mutate: vi.fn(), isPending: false },
-      startWork: { mutate: vi.fn(), isPending: false },
-      startPlanning: { mutate: vi.fn(), isPending: false },
-      merge: { mutate: vi.fn(), isPending: false },
       unpause: { mutate: vi.fn(), isPending: false },
       allowOnce: { mutate: vi.fn(), isPending: false },
     } as any);
@@ -536,7 +538,9 @@ describe('FR-7: Conversation-only pending input surfaces', () => {
         permissionRequestIds: [],
         since: new Date().toISOString(),
         pendingAskUserQuestion: {
-          questions: [{ question: 'SimpleHomePage conversation question' }],
+          toolUseId: 'tool-simple-1',
+          askedAt: '2026-12-29T00:00:00.000Z',
+          questions: [{ question: 'SimpleHomePage conversation question', options: [] }],
         },
       } as any;
 

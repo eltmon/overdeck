@@ -9,7 +9,8 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { Effect } from 'effect';
+import { Effect, Fiber } from 'effect';
+import { eventually } from '../../../../../tests/helpers/eventually.js';
 
 const mockSpawn = vi.hoisted(() => vi.fn());
 vi.mock('node:child_process', async (importOriginal) => {
@@ -167,6 +168,58 @@ describe('container orchestration under the no-placeholder claim flow', () => {
     await vi.waitFor(() => expect(updateIssueStatus).toHaveBeenCalledTimes(1));
     releaseAgentStart(AGENT);
   });
+
+  describe('records the end of the start in the background (PAN-7978)', () => {
+    const starts: unknown[] = [];
+    let recorded: Promise<void>;
+    let onRecord: () => void;
+    const append = (event: Record<string, unknown>) => Effect.sync(() => {
+      if (event['type'] !== 'issue.start') return;
+      starts.push(event['payload']);
+      onRecord();
+    });
+    const run = () => {
+      claimAgentStart(AGENT);
+      return Effect.runPromise(handleContainerOrchestration({
+        issueId: ISSUE, workspacePath, devScript, agentSessionName: AGENT, role: 'work', effectiveHarness: 'claude-code', startedBy: 'test',
+        allowHost: false, explicitModel: null, spawnGuardrails: {} as never, projectPath: workspacePath, eventStore: { append },
+        spawnPanCommand, markWorkStartAccepted, updateIssueStatus,
+      }) as Effect.Effect<unknown>);
+    };
+    beforeEach(() => {
+      starts.length = 0;
+      recorded = new Promise((resolve) => { onRecord = resolve; });
+    });
+
+    it('as ended when the agent was started', async () => {
+      await run();
+      await recorded;
+      expect(starts).toEqual([{ issueId: ISSUE, step: 'work', phase: 'ended' }]);
+      expect(updateIssueStatus).toHaveBeenCalledOnce();
+    });
+
+    it('as failed when the agent could not be started', async () => {
+      vi.spyOn(console, 'error').mockImplementation(() => {});
+      spawnPanCommand.mockRejectedValue(new Error('not signed in'));
+      await run();
+      await recorded;
+      expect(starts).toEqual([{ issueId: ISSUE, step: 'work', phase: 'failed', reason: 'not signed in' }]);
+      vi.restoreAllMocks();
+    });
+
+    it('as failed when the containers do not become healthy in time', async () => {
+      vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date'] });
+      try {
+        shared.execFileAsync.mockResolvedValue({ stdout: '' });
+        await run();
+        await vi.advanceTimersByTimeAsync(3 * 60_000 + 3_000);
+        expect(starts).toEqual([{ issueId: ISSUE, step: 'work', phase: 'failed', reason: `containers for ${ISSUE} did not become healthy in time` }]);
+        expect(claimAgentStart(AGENT)).toBe(true);
+      } finally {
+        vi.useRealTimers();
+      }
+    });
+  });
 });
 
 // PAN-5600: the start route resolves the compose project through the canonical
@@ -260,5 +313,92 @@ describe('container orchestration compose project name (PAN-5600)', () => {
 
     expect(response).toBeNull();
     expect(containerCheckFeatureName()).toBe('overdeck-feature-pan-700');
+  });
+});
+
+// PAN-7968: a rejected Docker command reaches its fallback instead of becoming a
+// defect that answers 500.
+describe('container orchestration when a Docker command fails (PAN-7968)', () => {
+  let workspacePath: string;
+  let devScript: string;
+  const onClaimRetained = vi.fn();
+  const updateIssueStatus = vi.fn();
+
+  beforeEach(() => {
+    vi.clearAllMocks();
+    resetAgentStartsInFlight();
+    workspacePath = mkdtempSync(join(tmpdir(), 'pan-container-docker-'));
+    devScript = join(workspacePath, 'dev');
+    writeFileSync(devScript, '#!/bin/sh\nexit 0\n');
+    mockSpawn.mockReturnValue({ unref: vi.fn() });
+    shared.execAsync.mockResolvedValue({ stdout: '' });
+    shared.execFileAsync.mockResolvedValue({ stdout: 'overdeck-feature-pan-700|Up 5 seconds (healthy)\n' });
+    shared.appendAgentLifecycleLog.mockResolvedValue(undefined);
+    shared.buildPanStartArgs.mockReturnValue(['start', ISSUE]);
+    shared.getIssueDataService.mockReturnValue({ patchIssue: vi.fn() });
+    updateIssueStatus.mockResolvedValue(undefined);
+  });
+
+  afterEach(() => {
+    resetAgentStartsInFlight();
+    rmSync(workspacePath, { recursive: true, force: true });
+  });
+
+  function orchestrate() {
+    return handleContainerOrchestration({
+      issueId: ISSUE,
+      workspacePath,
+      devScript,
+      agentSessionName: AGENT,
+      role: 'work',
+      effectiveHarness: 'claude-code',
+      startedBy: 'test',
+      allowHost: false,
+      explicitModel: null,
+      spawnGuardrails: {} as never,
+      projectPath: workspacePath,
+      eventStore: { append: () => Effect.succeed(1) },
+      spawnPanCommand: vi.fn().mockResolvedValue('activity-9'),
+      markWorkStartAccepted: vi.fn().mockResolvedValue(undefined),
+      updateIssueStatus,
+      onClaimRetained,
+    }) as Effect.Effect<{ status?: number; body?: unknown } | null>;
+  }
+
+  it('returns null when docker info fails', async () => {
+    shared.execAsync.mockRejectedValue(new Error('Command failed: docker info'));
+
+    await expect(Effect.runPromise(orchestrate())).resolves.toBeNull();
+
+    expect(shared.execFileAsync).not.toHaveBeenCalled();
+    expect(mockSpawn).not.toHaveBeenCalled();
+    expect(onClaimRetained).not.toHaveBeenCalled();
+  });
+
+  it('starts the containers when docker ps fails', async () => {
+    // Only the first check fails, so the background job's first poll is healthy.
+    shared.execFileAsync.mockRejectedValueOnce(new Error('Command failed: docker ps'));
+
+    const response = await Effect.runPromise(orchestrate());
+
+    expect(readJson(response!)).toMatchObject({ startingContainers: true, agentId: AGENT });
+    expect(onClaimRetained).toHaveBeenCalledTimes(1);
+    // Wait for the background job's last effect before the workspace is removed.
+    await eventually(() => expect(updateIssueStatus).toHaveBeenCalledTimes(1));
+    expect(mockSpawn).toHaveBeenCalledWith('./dev', ['all'], expect.objectContaining({ cwd: workspacePath }));
+  });
+
+  it('an interrupted start runs no further command', async () => {
+    let reject!: (error: Error) => void;
+    shared.execAsync.mockReturnValue(new Promise((_resolve, rejectPromise) => { reject = rejectPromise; }));
+
+    const fiber = Effect.runFork(orchestrate());
+    await eventually(() => expect(shared.execAsync).toHaveBeenCalledTimes(1));
+    await Effect.runPromise(Fiber.interrupt(fiber));
+    reject(new Error('docker info failed after the interrupt'));
+    await new Promise((resolve) => setImmediate(resolve));
+
+    expect(shared.execFileAsync).not.toHaveBeenCalled();
+    expect(mockSpawn).not.toHaveBeenCalled();
   });
 });

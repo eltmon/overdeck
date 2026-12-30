@@ -80,7 +80,6 @@ interface AppRoutesProps {
   onSearchOpen: () => void;
   onTabChange: (tab: Tab) => void;
   onOpenIssue: (issueId: string) => void;
-  onPlanDialogChange: (issueId: string | null) => void;
   onSelectAgent: (agentId: string | null) => void;
   onBacklogIssueAction: (issueId: string, mode: 'browser' | 'modal' | 'panel') => void;
   /** PAN-1234: suppress j/k/Enter shortcuts in Pipeline/Board while search/command palette is open. */
@@ -125,7 +124,6 @@ export function AppRoutes({
   onSearchOpen,
   onTabChange,
   onOpenIssue,
-  onPlanDialogChange,
   onSelectAgent,
   onBacklogIssueAction,
   keyboardShortcutsDisabled = false,
@@ -193,7 +191,7 @@ export function AppRoutes({
       )}
       {activeTab === 'workspace' && workspaceRouteId && (
         <div className="w-full h-full overflow-hidden">
-          <WorkspaceRoute key={`${workspaceRouteId}:${workspaceVisit}`} workspaceId={workspaceRouteId} onBack={onWorkspaceViewBack} onOpenAllWorkspaces={() => onTabChange('workspaces')} />
+          <WorkspaceRoute key={`${workspaceRouteId}:${workspaceVisit}`} workspaceId={workspaceRouteId} onBack={onWorkspaceViewBack} />
         </div>
       )}
       {activeTab === 'epic' && (
@@ -211,7 +209,6 @@ export function AppRoutes({
             onTabChange={onTabChange}
             onSearchOpen={onSearchOpen}
             onOpenIssue={onOpenIssue}
-            onPlanDialogChange={onPlanDialogChange}
             onOpenSettings={onOpenSettings}
             keyboardShortcutsDisabled={keyboardShortcutsDisabled}
           />

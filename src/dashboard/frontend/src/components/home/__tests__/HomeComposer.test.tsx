@@ -705,12 +705,10 @@ describe('HomeComposer', () => {
   });
 
   describe('toolbar row (PAN-6168)', () => {
-    it('keeps the toolbar on one row at sm and up', () => {
+    it('keeps the toolbar on one row from 570 px of card width', () => {
       renderWithProviders(<HomeComposer mode="advanced" />);
       const toolbar = screen.getByTestId('home-composer-toolbar');
-      expect(toolbar.className).toMatch(/\bflex-nowrap\b/);
-      expect(toolbar.className).toMatch(/max-sm:flex-wrap/);
-      expect(toolbar.className).not.toMatch(/(?:^|\s)flex-wrap(?:\s|$)/);
+      expect(toolbar).toHaveClass('flex-wrap', '@[570px]/home-composer:flex-nowrap');
     });
 
     it('puts the mic and Send last, inside the actions group', () => {
@@ -726,10 +724,10 @@ describe('HomeComposer', () => {
     it('renders Thinking and Send mode as collapsible chips', () => {
       renderWithProviders(<HomeComposer mode="advanced" />);
       const effortButton = within(screen.getByTestId('home-composer-effort')).getByRole('button', { name: 'Thinking: high' });
-      expect(effortButton.querySelector('[aria-hidden="true"]')).toBeInTheDocument();
+      expect(effortButton.querySelector('span[aria-hidden="true"]')).toBeInTheDocument();
 
       const sendModeButton = within(screen.getByTestId('home-composer-send-mode')).getByRole('button', { name: /^Send: normally$/ });
-      expect(sendModeButton.querySelector('[aria-hidden="true"]')).toBeInTheDocument();
+      expect(sendModeButton.querySelector('span[aria-hidden="true"]')).toBeInTheDocument();
     });
 
     it('marks the card as the home-composer container', () => {
@@ -738,5 +736,21 @@ describe('HomeComposer', () => {
       expect(styles.homeComposerCard).toBeTruthy();
       expect(card.classList.contains(styles.homeComposerCard)).toBe(true);
     });
+  });
+});
+
+describe('HomeComposer on a default model that is no longer offered (PAN-8044)', () => {
+  it('sends the successor of gpt-5.5 and says why', async () => {
+    applyDefaultConversationModel('gpt-5.5');
+    const answer = vi.mocked(fetch).getMockImplementation()!;
+    vi.mocked(fetch).mockImplementation(async (input, init) =>
+      String(input) === '/api/settings' ? Response.json({ models: { default_conversation_model: 'gpt-5.5' } }) : answer(input, init));
+    renderWithProviders(<HomeComposer mode="advanced" />);
+    expect(await screen.findByTestId('retired-model-notice')).toHaveTextContent(/is no longer offered in Overdeck/);
+    fireEvent.change(screen.getByTestId('home-composer-input'), { target: { value: 'hello' } });
+    act(() => editorState.props!.onCommandKeyDown('Enter'));
+    await waitFor(() => expect(vi.mocked(fetch).mock.calls.some(([, init]) => init?.method === 'POST')).toBe(true));
+    const post = vi.mocked(fetch).mock.calls.find(([url, init]) => String(url) === '/api/conversations' && init?.method === 'POST');
+    expect(JSON.parse(String(post![1]!.body)).model).toBe('gpt-6.2-sol');
   });
 });

@@ -40,6 +40,7 @@ import {
   applyEvents as applyEventsShared,
 } from '@overdeck/contracts'
 import { scheduleSnapshotCacheSave } from './snapshotCache'
+import { writeDrawerAddress } from './drawerHistory'
 import { openingIssueTab, resolveIssueTab, type OpeningTabInput } from '../components/issue-detail/issueTabs'
 
 // ─── State shape ──────────────────────────────────────────────────────────────
@@ -90,7 +91,7 @@ export interface DashboardStore extends DashboardState {
    * since then is newer than the response.
    */
   seedActivityFeed(rows: readonly FeedRow[], before: Readonly<Record<string, FeedRow>>): void
-  openIssue(issueId: string, tab?: string, trackerUrl?: string): void
+  openIssue(issueId: string, tab?: string, trackerUrl?: string, agentId?: string): void
   openIssueFromRoute(issueId: string, parentPath: string, routePath: string): void
   closeIssue(): void
   openTasksViewer(issueId: string): void
@@ -176,7 +177,7 @@ function applyEvents(state: DashboardState, events: DomainEvent[]): DashboardSta
 
 // ─── Zustand store ────────────────────────────────────────────────────────────
 
-function replaceDrawerUrl(drawer: DrawerState) {
+function writeDrawerUrl(drawer: DrawerState, visit: 'open' | 'change' | 'close') {
   if (typeof window === 'undefined') return
 
   const url = new URL(window.location.href)
@@ -192,7 +193,7 @@ function replaceDrawerUrl(drawer: DrawerState) {
     url.searchParams.delete('tab')
     url.searchParams.delete('agent')
   }
-  window.history.replaceState(null, '', `${url.pathname}${url.search}${url.hash}`)
+  writeDrawerAddress(`${url.pathname}${url.search}${url.hash}`, visit)
 }
 
 /** Choose the drawer's tab for an open with no usable named tab (PAN-6326). */
@@ -268,15 +269,16 @@ export const useDashboardStore = create<DashboardStore>((set, get) => ({
       return { activityFeedByKey: next }
     }),
 
-  openIssue: (issueId, tab, trackerUrl) => {
+  openIssue: (issueId, tab, trackerUrl, agentId) => {
     directIssueRoute = null
     const named = resolveIssueTab(tab)?.value
     const drawer: DrawerState = {
       issueId,
       ...(named ? { tab: named } : openingDrawerFields(get(), issueId)),
       ...(trackerUrl ? { trackerUrl } : {}),
+      ...(agentId ? { agentId } : {}),
     }
-    replaceDrawerUrl(drawer)
+    writeDrawerUrl(drawer, get().drawer.issueId ? 'change' : 'open')
     set({ drawer })
   },
 
@@ -298,7 +300,7 @@ export const useDashboardStore = create<DashboardStore>((set, get) => ({
       directIssueRoute = null
     } else {
       directIssueRoute = null
-      replaceDrawerUrl(drawer)
+      writeDrawerUrl(drawer, 'close')
     }
     set({ drawer })
   },
@@ -316,7 +318,7 @@ export const useDashboardStore = create<DashboardStore>((set, get) => ({
         ? { issueId: state.drawer.issueId, tab, trackerUrl: state.drawer.trackerUrl }
         : { issueId: state.drawer.issueId, tab }
       if (state.drawer.agentId) drawer.agentId = state.drawer.agentId
-      replaceDrawerUrl(drawer)
+      writeDrawerUrl(drawer, 'change')
       return { drawer }
     }),
 

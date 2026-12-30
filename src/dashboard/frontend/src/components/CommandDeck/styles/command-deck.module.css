@@ -621,12 +621,6 @@
   color: var(--foreground);
 }
 
-.featureItemCaretPlaceholder {
-  display: block;
-  width: 16px;
-  flex-shrink: 0;
-}
-
 .sessionList {
   display: flex;
   flex-direction: column;
@@ -1050,7 +1044,7 @@
   flex: 0 1 auto;
   min-width: 0;
   overflow: hidden;
-  text-overflow: ellipsis;
+  white-space: normal;
   font-size: 10.5px;
   color: var(--muted-foreground);
 }
@@ -4490,7 +4484,9 @@
 /* PAN-6168: the Home composer card is a size container. Below 740 px of card
    content the Send-mode and Thinking chips switch to compact labels, so the
    toolbar stays on one row with Send at its right end; past that the model
-   label truncates. See docs/DASHBOARD-ARCHITECTURE.md "Home composer". */
+   label truncates. Below 570 px of card content the toolbar takes three rows
+   and the model picker keeps only its icon and cost warning (PAN-7607).
+   See docs/DASHBOARD-ARCHITECTURE.md "Home composer". */
 .homeComposerCard {
   container: home-composer / inline-size;
 }
@@ -4502,6 +4498,10 @@
 @container home-composer (max-width: 739px) {
   .homeCollapsibleSlot .pickerLabelFull { display: none; }
   .homeCollapsibleSlot .pickerLabelCompact { display: inline-flex; }
+}
+
+@container home-composer (max-width: 569.98px) {
+  .homeModelSlot .pickerLabel { display: none; }
 }
 
 /* PAN-6714: the conversation composer toolbar sits in a size container (on a

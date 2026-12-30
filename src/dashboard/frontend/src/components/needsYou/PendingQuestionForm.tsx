@@ -6,7 +6,8 @@
  * The answer goes through `pendingInputAnswer.ts`, the same transports the
  * desktop dialog uses, so an agent, a pi conversation, any other conversation
  * and a Codex approval each reach their own endpoint. Typed text replaces the
- * selected options; a Codex approval has no typed answer.
+ * selected options; a Codex approval has no typed answer. In `desk` density a
+ * `multiSelect` question takes several choices (PAN-8026).
  */
 import { useEffect, useRef, useState } from 'react';
 import type { Decision } from '../../lib/useDecisions';
@@ -49,15 +50,16 @@ export function PendingQuestionForm({
 }: PendingQuestionFormProps) {
   const markAnswered = useAskUserQuestionUiStore((s) => s.markAnswered);
   const unmarkAnswered = useAskUserQuestionUiStore((s) => s.unmarkAnswered);
+  const answerArrived = useAskUserQuestionUiStore((s) => s.answerArrived);
   const { questions, toolUseId } = pending;
   const isCodexApproval = toolUseId.startsWith('codex-approval:');
   const draft = useAnswerDrafts((s) => s.questions[toolUseId]);
   const setQuestionDraft = useAnswerDrafts((s) => s.setQuestion);
   const clearDraft = useAnswerDrafts((s) => s.clear);
-  const [chosen, setChosen] = useState<string[]>(() => draft?.chosen ?? questions.map(() => ''));
-  // The pick nonce a click on question 0 has overridden. A pick that was
-  // already there at mount was meant for another row, so it starts overridden.
-  const [overriddenPick, setOverriddenPick] = useState<number | null>(() => pick?.nonce ?? null);
+  const [chosen, setChosen] = useState<string[][]>(() => draft?.chosen ?? questions.map(() => []));
+  // The last pick applied to question 0. A pick that was already there at
+  // mount was meant for another row, so it counts as applied.
+  const [appliedPick, setAppliedPick] = useState<number | null>(() => pick?.nonce ?? null);
   // PAN-6511 (CodeRabbit): a restored draft with typed text must show it —
   // on the phone, `typing` controls whether that text or the picker shows.
   const [typing, setTyping] = useState(() => (draft?.customText ?? '').length > 0);
@@ -67,24 +69,30 @@ export function PendingQuestionForm({
   const handledFocus = useRef(focusReplyNonce);
   const handledSend = useRef(sendNonce);
 
-  const pickedLabel = pick && pick.nonce !== overriddenPick ? questions[0]?.options[pick.optionIndex]?.label : undefined;
-  const selections = pickedLabel === undefined ? chosen : chosen.map((s, i) => (i === 0 ? pickedLabel : s));
+  const several = (qIdx: number): boolean => density === 'desk' && questions[qIdx]?.multiSelect === true;
+  const withChoice = (qIdx: number, label: string): string[][] => chosen.map((labels, i) => {
+    if (i !== qIdx) return labels;
+    if (!several(qIdx)) return [label];
+    return labels.includes(label) ? labels.filter((l) => l !== label) : [...labels, label];
+  });
+  if (pick && pick.nonce !== appliedPick) {
+    setAppliedPick(pick.nonce);
+    const label = questions[0]?.options[pick.optionIndex]?.label;
+    if (label !== undefined) setChosen(withChoice(0, label));
+  }
+  // Several labels go in the order of the options, as in the question window.
+  const answers = questions.map((q, i) => q.options.map((o) => o.label).filter((label) => chosen[i]?.includes(label)).join(', '));
 
   const custom = customText.trim();
-  const allSelected = selections.every((s) => s.length > 0);
+  const allSelected = answers.every((s) => s.length > 0);
   const canSend = !sending && (custom.length > 0 || allSelected);
 
   useEffect(() => {
-    // PAN-6511 (CodeRabbit): persist `selections`, not the raw `chosen` —
-    // a Loop digit key changes `selections` (via `pick`) without touching
-    // `chosen` until the option is clicked, so saving `chosen` alone drops
-    // a keyboard pick if the send is refused and the form remounts.
-    setQuestionDraft(toolUseId, { chosen: selections, customText });
-  }, [selections, customText, toolUseId, setQuestionDraft]);
+    setQuestionDraft(toolUseId, { chosen, customText });
+  }, [chosen, customText, toolUseId, setQuestionDraft]);
 
   const choose = (qIdx: number, label: string) => {
-    setChosen(selections.map((s, i) => (i === qIdx ? label : s)));
-    if (qIdx === 0) setOverriddenPick(pick?.nonce ?? null);
+    setChosen(withChoice(qIdx, label));
     setCustomText('');
   };
 
@@ -94,7 +102,7 @@ export function PendingQuestionForm({
       kind: target.kind,
       id: target.id,
       // Typed text replaces the selection, as in the desktop dialog.
-      answers: custom.length > 0 ? [custom] : selections,
+      answers: custom.length > 0 ? [custom] : answers,
       questions,
       harness: target.harness,
       toolUseId,
@@ -110,6 +118,7 @@ export function PendingQuestionForm({
     try {
       await postPendingAnswer(request, 'Failed to deliver answer');
       clearDraft(toolUseId);
+      answerArrived(toolUseId);
     } catch (err) {
       onError(toolUseId, err instanceof Error ? err.message : String(err));
       setSending(false);
@@ -141,8 +150,9 @@ export function PendingQuestionForm({
             {q.header ? <legend className="text-xs text-muted-foreground">{q.header}</legend> : null}
             {qIdx > 0 ? <p className="font-medium text-foreground">{q.question}</p> : null}
             {q.context ? <p className="whitespace-pre-line text-muted-foreground">{q.context}</p> : null}
+            {several(qIdx) ? <p className="text-xs text-muted-foreground">You can choose more than one.</p> : null}
             {q.options.map((opt, oIdx) => {
-              const selected = custom.length === 0 && selections[qIdx] === opt.label;
+              const selected = custom.length === 0 && chosen[qIdx]?.includes(opt.label) === true;
               return (
                 <button
                   key={`q-${qIdx}-opt-${oIdx}`}
@@ -174,22 +184,25 @@ export function PendingQuestionForm({
               value={customText}
               onChange={(e) => setCustomText(e.target.value)}
               onKeyDown={(e) => {
-                if (e.key === 'Escape') e.currentTarget.blur();
-                else if (e.key === 'Enter') {
+                if (e.key === 'Escape') {
+                  // Leaves the text box only: the drawer or panel around it skips a prevented Escape.
+                  e.preventDefault();
+                  e.currentTarget.blur();
+                } else if (e.key === 'Enter') {
                   e.preventDefault();
                   void send();
                 }
               }}
               disabled={sending}
               placeholder={keyHints ? 'Or type your own answer (R)' : 'Or type your own answer'}
-              className="h-7 min-w-0 flex-1 rounded-md border border-border bg-background px-2 text-[12.5px] text-foreground placeholder:text-muted-foreground"
+              className="h-8 min-w-0 flex-1 rounded-md border border-border bg-background px-2 text-[12.5px] text-foreground placeholder:text-muted-foreground"
             />
           )}
           <RowButton variant="primary" onClick={() => void send()} disabled={!canSend}>
             {sending ? 'Sending…' : 'Send'}
           </RowButton>
         </div>
-        {error ? <p role="alert" className="text-xs text-destructive">{error}</p> : null}
+        {error ? <p role="alert" className="text-xs text-destructive-foreground">{error}</p> : null}
       </div>
     );
   }
@@ -204,7 +217,7 @@ export function PendingQuestionForm({
             <p className="whitespace-pre-line text-sm text-muted-foreground">{q.context}</p>
           ) : null}
           {q.options.map((opt, oIdx) => {
-            const selected = custom.length === 0 && selections[qIdx] === opt.label;
+            const selected = custom.length === 0 && chosen[qIdx]?.includes(opt.label) === true;
             return (
               <button
                 key={`q-${qIdx}-opt-${oIdx}`}
@@ -212,7 +225,7 @@ export function PendingQuestionForm({
                 aria-pressed={selected}
                 disabled={sending}
                 onClick={() => choose(qIdx, opt.label)}
-                className={`block min-h-11 w-full rounded-sm border px-3 py-2 text-left text-sm disabled:opacity-60 ${
+                className={`block min-h-touch w-full rounded-sm border px-3 py-2 text-left text-sm disabled:opacity-60 ${
                   selected ? 'border-primary bg-primary/10 text-foreground' : 'border-border text-foreground'
                 }`}
               >
@@ -238,7 +251,7 @@ export function PendingQuestionForm({
           <button
             type="button"
             onClick={() => setTyping(true)}
-            className="min-h-11 min-w-11 text-sm text-muted-foreground underline"
+            className="min-h-touch min-w-touch text-sm text-muted-foreground underline"
           >
             Type an answer
           </button>
@@ -248,11 +261,11 @@ export function PendingQuestionForm({
         type="button"
         onClick={() => void send()}
         disabled={!canSend}
-        className="min-h-11 w-full rounded-sm bg-primary px-3 text-sm font-medium text-primary-foreground disabled:opacity-50"
+        className="min-h-touch w-full rounded-sm bg-phone-action px-3 text-sm font-medium text-phone-action-ink active:bg-phone-action-pressed disabled:opacity-50"
       >
         {sending ? 'Sending…' : 'Send'}
       </button>
-      {error ? <p role="alert" className="text-sm text-destructive">{error}</p> : null}
+      {error ? <p role="alert" className="text-sm text-destructive-foreground">{error}</p> : null}
     </div>
   );
 }

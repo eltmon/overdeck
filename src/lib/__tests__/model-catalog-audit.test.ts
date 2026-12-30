@@ -50,7 +50,6 @@ describe('September model catalog no-loss audit', () => {
     ['claude-sonnet-5-6', 'anthropic', 1000000],
     ['claude-sonnet-5-5', 'anthropic', 1000000],
     ['claude-haiku-5-5', 'anthropic', 1000000],
-    ['gemini-4-argon', 'google', 1048576],
     ['gemini-4-neon', 'google', 1048576],
     ['gemini-4-carbon', 'google', 1048576],
     ['gemini-4-hydrogen', 'google', 1048576],
@@ -65,6 +64,20 @@ describe('September model catalog no-loss audit', () => {
     ['qwen3.8-max', 'dashscope', 1000000],
     ['glm-5.3-flash', 'zai', 1000000],
     ['glm-5.3-flashx', 'zai', 1000000],
+    ['gemini-helium', 'google', 1048576],
+    ['k3.2-flash', 'kimi', 1048576],
+    ['glm-5.4', 'zai', 1000000],
+    ['MiniMax-M4', 'minimax', 1000000],
+    ['MiniMax-M4-Highspeed', 'minimax', 1000000],
+    ['qwen4-max', 'dashscope', 1000000],
+    ['mistral-5-flash', 'mistral', 1048576],
+    ['mistral-5-nano', 'mistral', 1048576],
+    ['muse-ember-1.1', 'meta', 1048576],
+    ['grok-4.6', 'xai', 500000],
+    ['grok-4.5', 'xai', 500000],
+    ['qwen/qwen3.8-27b', 'groq', 131072],
+    ['qwen-3.8-27b', 'cerebras', 131072],
+    ['inkling-2-small', 'cerebras', 262144],
   ] as const)('registers %s with the intended context and provider', (id, provider, contextWindow) => {
     expect(MODEL_CAPABILITIES[id].contextWindow).toBe(contextWindow);
     expect(getProviderForModel(id).name).toBe(provider);

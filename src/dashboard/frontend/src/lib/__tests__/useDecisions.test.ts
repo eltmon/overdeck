@@ -8,6 +8,7 @@ import type {
   DiskAlertSnapshot,
   HarnessAutoUpdateSnapshot,
   UsageLimitHoldEntry,
+  ConnectionBreakSnapshot,
   UsageLimitHoldSnapshot,
 } from '@overdeck/contracts';
 import { useDashboardStore } from '../store';
@@ -17,6 +18,7 @@ import { DISK_ALERT_QUERY_KEY } from '../diskAlert';
 import { HARNESS_AUTO_UPDATE_QUERY_KEY } from '../harnessAutoUpdate';
 import { BACKEND_RESTART_RECOVERY_QUERY_KEY } from '../backendRestartRecovery';
 import { resumeOfferSummary } from '../resumeOfferSummary';
+import { CONNECTION_BREAKS_QUERY_KEY, useConnectionBreaks } from '../useConnectionBreak';
 import { formatResetTime, heldSubjectKinds, USAGE_LIMIT_HOLD_QUERY_KEY } from '../usageLimitHold';
 import { BUDGET_HOLDS_QUERY_KEY, type BudgetHoldRow } from '../budgetHolds';
 import {
@@ -58,6 +60,10 @@ interface RenderDecisionsOptions {
   backendRestart?: BackendRestartRecoverySnapshot | null;
   /** PAN-5856: the cached `/api/usage-limit-hold` snapshot. */
   usageLimitHold?: UsageLimitHoldSnapshot | null;
+  /** PAN-7895: the cached `/api/anywhere/chat-places` rows. */
+  chatPlaces?: unknown[];
+  /** PAN-7651: the cached `/api/connection-breaks` snapshot. */
+  connectionBreaks?: ConnectionBreakSnapshot | null;
 }
 
 function renderDecisions(
@@ -75,12 +81,14 @@ function renderDecisions(
   queryClient.setQueryData(['anywhere-status'], options.anywhereStatus ?? { viewer: { kind: options.viewerKind ?? 'root-session' } }); // PAN-4946
   queryClient.setQueryData(['mcp-oauth-approvals'], options.mcpApprovals ?? []); // PAN-4946
   queryClient.setQueryData(['anywhere-connector-notices'], options.connectorNotices ?? []); // PAN-5070
+  queryClient.setQueryData(['anywhere-chat-places'], options.chatPlaces ?? []); // PAN-7895
   queryClient.setQueryData(['anywhere-connector-access-requests'], options.connectorAccessRequests ?? []); // PAN-5686
   queryClient.setQueryData(DISK_ALERT_QUERY_KEY, options.diskAlert ?? null); // PAN-5093
   queryClient.setQueryData(HARNESS_AUTO_UPDATE_QUERY_KEY, options.harnessAutoUpdate ?? null); // PAN-5108
   queryClient.setQueryData(['github-app'], null); // PAN-6896
   queryClient.setQueryData(BACKEND_RESTART_RECOVERY_QUERY_KEY, options.backendRestart ?? null); // PAN-5091
   queryClient.setQueryData(USAGE_LIMIT_HOLD_QUERY_KEY, options.usageLimitHold ?? null); // PAN-5856
+  queryClient.setQueryData(CONNECTION_BREAKS_QUERY_KEY, options.connectionBreaks ?? null); // PAN-7651
   queryClient.setQueryData(BUDGET_HOLDS_QUERY_KEY, options.budgetHolds ?? []); // PAN-6517
 
   return renderHook(() => useDecisions(), {
@@ -723,6 +731,7 @@ describe('usePendingAgentRequestDecisions (PAN-5541 NFR-2)', () => {
     queryClient.setQueryData(['anywhere-status'], { viewer: { kind: 'root-session' } });
     queryClient.setQueryData(['mcp-oauth-approvals'], []);
     queryClient.setQueryData(['anywhere-connector-notices'], []);
+    queryClient.setQueryData(['anywhere-chat-places'], []);
     queryClient.setQueryData(DISK_ALERT_QUERY_KEY, null);
     queryClient.setQueryData(HARNESS_AUTO_UPDATE_QUERY_KEY, null);
     queryClient.setQueryData(BACKEND_RESTART_RECOVERY_QUERY_KEY, null);
@@ -1004,6 +1013,15 @@ describe('usage-limit hold in Needs-you (PAN-5856)', () => {
     expect(result.current.find((d) => d.id === 'usage-limit-hold')?.usageLimitHold?.entries).toHaveLength(2);
   });
 
+  it('shows a session whose connection to Claude keeps breaking, and publishes every break for the rows (PAN-7651)', () => {
+    const entry = { session: 'agent-pan-1', id: 'agent-pan-1', kind: 'agent', label: 'PAN-1 work', issueId: 'PAN-1', role: 'work', since: '2026-12-29T12:00:00.000Z', tries: 5, state: 'gave-up', reason: 'tries' } as const;
+    const waiting = { ...entry, session: 'agent-pan-2', id: 'agent-pan-2', tries: 0, state: 'continuing', reason: null } as const;
+    const { result } = renderDecisions([], [], { connectionBreaks: { entries: [entry, waiting] } });
+    expect(result.current.map((d) => d.id)).toEqual(['agent-pan-1']);
+    expect(result.current[0]!.pendingQuestionPrompt).toContain('keeps breaking');
+    expect(renderHook(() => useConnectionBreaks()).result.current.size).toBe(2);
+  });
+
   it('keeps a held session’s own question as a separate row without its pane menu', () => {
     const { result } = renderDecisions(
       [{
@@ -1018,5 +1036,16 @@ describe('usage-limit hold in Needs-you (PAN-5856)', () => {
     const row = result.current.find((d) => d.id === 'conv-x');
     expect(row?.kinds).toEqual(['askUserQuestion']);
     expect(row?.pendingPaneChoice).toBeUndefined();
+  });
+});
+
+describe('people to allow (PAN-7895)', () => {
+  const chatPlaces = [{ provider: 'slack', workspaceId: 'T1', place: 'C0WEB', label: '#web', offeredAt: '2026-12-29T12:00:00.000Z' }];
+  const shownTo = (viewerKind: 'root-session' | 'device') =>
+    renderDecisions([], [], { viewerKind, chatPlaces }).result.current.filter((d) => d.kinds.includes('chatPlace'));
+
+  it('shows a new channel to the root session, and to no paired device', () => {
+    expect(shownTo('root-session')).toMatchObject([{ id: 'chat-place:slack:T1:C0WEB', label: 'People to allow', blocking: false }]);
+    expect(shownTo('device')).toEqual([]);
   });
 });

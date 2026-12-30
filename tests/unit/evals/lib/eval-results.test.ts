@@ -19,7 +19,6 @@ function run(overrides: Partial<PromptScenarioRun> = {}): PromptScenarioRun {
     provider: 'anthropic',
     effort: 'high',
     thinking: 'adaptive',
-    temperature: null,
     maxTokens: 32000,
     openaiVia: null,
     anthropicVia: 'api',

@@ -14,9 +14,11 @@
  * stay owned by ../workspaces.js and are imported here.
  */
 
+import { execFile } from 'node:child_process';
 import { existsSync } from 'node:fs';
 import { readFile, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
+import { promisify } from 'node:util';
 
 import { Effect, Layer } from 'effect';
 import { HttpRouter, HttpServerRequest } from 'effect/unstable/http';
@@ -29,6 +31,7 @@ import {
   resolveProjectFromIssueSync,
   getProjectSync,
 } from '../../../../lib/projects.js';
+import { readRemovedFolder } from '../../../../lib/workspaces/kept-records.js';
 import { loadWorkspaceMetadata } from '../../../../lib/remote/workspace-metadata.js';
 import {
   collectDockerContainerLifecycleSnapshot,
@@ -428,6 +431,25 @@ const getWorkspaceStackHealthBatchRoute = HttpRouter.add(
 );
 // ─── Route: GET /api/workspaces/:issueId ─────────────────────────────────────
 
+const execFileAsync = promisify(execFile);
+
+/** PAN-7991: when Overdeck removed the folder of the issue, and whether a repository of the project still has its branch. */
+async function readRemoval(issueId: string, projectPath: string): Promise<{ at: string; branch: string | null; branchKept: boolean } | undefined> {
+  const record = readRemovedFolder(issueId);
+  if (!record) return undefined;
+  const { removedAt: at, branch } = record;
+  const repositories = [projectPath, ...(issueProjectConfig(issueId)?.workspace?.repos ?? []).map((repo) => join(projectPath, repo.path))];
+  const found = branch === null ? [] : await Promise.all(repositories.flatMap((cwd) => [`refs/heads/${branch}`, `refs/remotes/origin/${branch}`].map(async (ref) => {
+    try {
+      await execFileAsync('git', ['show-ref', '--verify', '--quiet', ref], { cwd, env: await hostGitEnv(cwd), timeout: 10_000 });
+      return true;
+    } catch {
+      return false;
+    }
+  })));
+  return { at, branch, branchKept: found.includes(true) };
+}
+
 const getWorkspaceRoute = HttpRouter.add(
   'GET',
   '/api/workspaces/:issueId',
@@ -460,7 +482,8 @@ const getWorkspaceRoute = HttpRouter.add(
         const workspacePath = projectPath ? join(projectPath, 'workspaces', workspaceName) : null;
 
         if (!projectPath || !workspacePath || !existsSync(workspacePath)) {
-          return jsonResponse({ exists: false, issueId });
+          const removed = projectPath ? yield* Effect.promise(() => readRemoval(issueId, projectPath)) : undefined;
+          return jsonResponse({ exists: false, issueId, ...(removed ? { removed } : {}) });
         }
 
         const gitFile = join(workspacePath, '.git');
@@ -826,8 +849,8 @@ const patchWorkspacePlanInspectionPolicyRoute = HttpRouter.add(
 
     const projectPath = requireIssueProjectPath(issueId);
     const plan = yield* Effect.tryPromise(() => readIssuePlan(projectPath, issueId));
-    // A plan that is only on the remote default branch cannot be written.
-    if (!plan || plan.readFrom === 'origin') {
+    // A plan that is only on the remote default branch, or on the issue's own, cannot be written.
+    if (!plan || plan.readFrom === 'origin' || plan.readFrom === 'branch') {
       return jsonResponse(
         { error: 'No xBRIEF plan found for this workspace' },
         { status: 404 }

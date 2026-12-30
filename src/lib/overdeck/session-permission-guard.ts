@@ -11,6 +11,7 @@
 import { latePermissionAnswerRefusal } from '@overdeck/contracts';
 
 import { getAgentJsonlPath } from '../agent-enrichment.js';
+import { noteGivenAnswer } from '../given-answers.js';
 import { parsePermissionPrompt, type PermissionChoice, type PermissionPrompt } from '../agents/permission-prompt.js';
 import { waitingToolCall } from '../agents/permission-prompt-start.js';
 import { recordPermissionAnswer, type EmitPermissionAnswer } from '../permission-answer-record.js';
@@ -52,10 +53,14 @@ export async function guardSessionPermissionAnswer(
   if (refusal) return { refusal: { body: { ...refusal }, status: 409 }, answered: nothing, failed: nothing };
   return {
     refusal: null,
-    answered: () => recordPermissionAnswer({
-      subject: sessionName, kind: 'agent', issueId: options.issueId, toolName: call?.toolName ?? prompt.header, since, answeredAt,
-      answer: choice === 'deny' ? 'denied' : choice === 'allow-always' ? 'allowed always' : 'allowed once', via: options.via,
-    }, options.record),
+    answered: () => {
+      // PAN-7905: a chat ask of this prompt names the verdict once it is closed.
+      noteGivenAnswer(sessionName, prompt.signature, { behavior: choice === 'deny' ? 'deny' : 'allow' });
+      recordPermissionAnswer({
+        subject: sessionName, kind: 'agent', issueId: options.issueId, toolName: call?.toolName ?? prompt.header, since, answeredAt,
+        answer: choice === 'deny' ? 'denied' : choice === 'allow-always' ? 'allowed always' : 'allowed once', via: options.via,
+      }, options.record);
+    },
     failed: nothing,
   };
 }

@@ -14,19 +14,18 @@ import { StartAgentButton } from '../activityFeed/StartAgentButton';
 import { openPath } from '../home/advanced/homeLinks';
 
 interface ActionProps {
-  role?: 'menuitem';
-  /** Called by a button that goes elsewhere or opens a dialog, so that a menu around it closes. */
+  /** Called by a button that goes elsewhere or opens a dialog, so that a panel around it closes. */
   onLeave?: () => void;
 }
 
-export function IssueRowActions({ row, role, onLeave }: { row: FeedIssueRow } & ActionProps) {
+export function IssueRowActions({ row, onLeave }: { row: FeedIssueRow } & ActionProps) {
   const needsAgent = rowNeedsAgentFor(row) !== null;
   const link = needsAgent ? row.link : null;
   return (
     <>
-      {row.retry === 'agent-start' && <RetryStartButton issueId={row.issueId} role={role} />}
-      {link && <FeedButton primary role={role} onClick={() => { onLeave?.(); openPath(link); }}>{linkLabel(link)}</FeedButton>}
-      {needsAgent && <StartAgentButton row={row} role={role} onLeave={onLeave} />}
+      {row.retry === 'agent-start' && <RetryStartButton issueId={row.issueId} />}
+      {link && <FeedButton primary onClick={() => { onLeave?.(); openPath(link); }}>{linkLabel(link)}</FeedButton>}
+      {needsAgent && <StartAgentButton row={row} onLeave={onLeave} />}
     </>
   );
 }
@@ -42,16 +41,16 @@ export function hasRowActions(item: Pick<NeedsYouItem, 'row' | 'subjects'>): boo
   return severalWaiting(item.subjects) !== null || (item.row !== undefined && (item.row.retry === 'agent-start' || rowNeedsAgentFor(item.row) !== null));
 }
 
-export function NeedsYouRowActions({ item, role, onLeave }: { item: Pick<NeedsYouItem, 'row' | 'subjects'> } & ActionProps) {
+export function NeedsYouRowActions({ item, onLeave }: { item: Pick<NeedsYouItem, 'row' | 'subjects'> } & ActionProps) {
   const subjects = item.subjects ?? [];
   return (
     <>
       {subjects.length > 1 && subjects.map((subject, index) => (
-        <FeedButton key={`${subject.source}:${subject.agentId}`} role={role} title={askerName(subject)} onClick={() => { onLeave?.(); openPendingInputSubject(subject); }}>
+        <FeedButton key={`${subject.source}:${subject.agentId}`} title={askerName(subject)} onClick={() => { onLeave?.(); openPendingInputSubject(subject); }}>
           {`${subject.pendingAskUserQuestion ? 'Question' : 'Request'} ${index + 1}`}
         </FeedButton>
       ))}
-      {item.row && <IssueRowActions row={item.row} role={role} onLeave={onLeave} />}
+      {item.row && <IssueRowActions row={item.row} onLeave={onLeave} />}
     </>
   );
 }

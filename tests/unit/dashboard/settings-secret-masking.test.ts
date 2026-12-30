@@ -404,3 +404,24 @@ describe('xAI API key in Settings (PAN-6367)', () => {
     expect(res.json.error).toBe('Model not found: grok-9');
   });
 });
+
+describe('Kimi key check (PAN-8044)', () => {
+  it.each([
+    ['sk-kimi-CANARY0123456789abcdef', 'https://api.kimi.com/coding/v1/messages', 'k3.1-pro'],
+    ['sk-CANARY0123456789abcdef', 'https://api.moonshot.ai/anthropic/v1/messages', 'kimi-k3.1-pro'],
+  ])('asks K3.1 Pro at the endpoint of the key', async (apiKey, url, model) => {
+    const fetchSpy = vi.spyOn(globalThis, 'fetch').mockImplementation(async () => new Response('{}', { status: 401 }));
+    const res = await call('POST', '/api/settings/test-api-key', { provider: 'kimi', apiKey });
+    expect(fetchSpy.mock.calls.map(([input]) => input)).toEqual([url]);
+    expect(JSON.parse(String(fetchSpy.mock.calls[0]?.[1]?.body)).model).toBe(model);
+    expect(res.json.error).toBe('Invalid API key');
+  });
+
+  it('lists models below the coding endpoint', async () => {
+    const fetchSpy = vi.spyOn(globalThis, 'fetch').mockImplementation(async () =>
+      new Response(JSON.stringify({ data: [{ id: 'k3.1-pro' }] }), { status: 200 }));
+    const res = await call('POST', '/api/settings/validate-api-key', { provider: 'kimi', apiKey: 'sk-kimi-CANARY0123456789abcdef' });
+    expect(fetchSpy.mock.calls.map(([input]) => input)).toEqual(['https://api.kimi.com/coding/v1/models']);
+    expect(res.json.models).toEqual(['k3.1-pro']);
+  });
+});

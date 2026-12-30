@@ -12,7 +12,7 @@ import { navigateToDecisionSubject } from '../../lib/navigateToDecision';
 import { targetHostLabel } from '../../lib/needsYouTarget';
 import { describePendingInput } from '../../lib/pendingInput';
 import type { NeedsYouItem } from '../../lib/selectors/needsYou';
-import { useDashboardStore } from '../../lib/store';
+import { openIssueFromClick } from '../../lib/openIssue';
 import type { Decision } from '../../lib/useDecisions';
 import { DecisionCard, DeftExternalNotes } from '../DecisionCard';
 import { describeDecision } from '../describeDecision';
@@ -28,8 +28,7 @@ import { EntryDetail } from './SystemFeedRow';
 import { useIssueTitle } from './useIssueTitle';
 
 function OpenIssueButton({ issueId }: { issueId: string }) {
-  const openIssue = useDashboardStore((state) => state.openIssue);
-  return <FeedButton onClick={() => openIssue(issueId)}>Open issue</FeedButton>;
+  return <FeedButton onClick={() => openIssueFromClick(issueId)}>Open issue</FeedButton>;
 }
 
 /** Who asks, from the agent id: `agent-<issue>` is the issue's own work agent. */
@@ -57,6 +56,8 @@ function DecisionFeedRow({ decision, issueRow, asked, now }: { decision: Decisio
   ];
   // The decision is what can be answered; a failure of the same issue still has to be told.
   const failure = issueRow && otherReason({ row: issueRow, subjects: asked });
+  // The issue of another machine is not in this dashboard.
+  const issueId = decision.remote ? null : decision.issueId;
 
   return (
     <FeedRow
@@ -66,6 +67,7 @@ function DecisionFeedRow({ decision, issueRow, asked, now }: { decision: Decisio
       badge={<StageBadge stage="needs-you" />}
       at={decision.since}
       now={now}
+      onOpen={issueId ? () => openIssueFromClick(issueId) : undefined}
       summary={question ? `${asker(decision)} asks: ${prompt}` : prompt}
       note={
         <>
@@ -82,12 +84,12 @@ function DecisionFeedRow({ decision, issueRow, asked, now }: { decision: Decisio
           )}
           {issueRow && failure && <IssueRowActions row={issueRow} />}
           {conversation && <FeedButton onClick={() => navigateToDecisionSubject(decision)}>Open conversation</FeedButton>}
-          {decision.issueId && !decision.remote && <OpenIssueButton issueId={decision.issueId} />}
+          {issueId && <OpenIssueButton issueId={issueId} />}
         </>
       }
     >
-      {decision.issueId && !decision.remote
-        ? <IssueTimeline issueId={decision.issueId} now={now} link={issueRow?.link} />
+      {issueId
+        ? <IssueTimeline issueId={issueId} now={now} link={issueRow?.link} />
         : (
           <p className="border-t border-dashed border-border pt-2 text-muted-foreground">
             <span className="font-mono-ui text-[11px]">{decision.id}</span>
@@ -109,6 +111,7 @@ function NeedsYouIssueRow({ row, now }: { row: FeedIssueRow; now: Date }) {
       at={row.at}
       now={now}
       summary={title ? row.summary : undefined}
+      onOpen={() => openIssueFromClick(row.issueId)}
       actions={
         <>
           <IssueRowActions row={row} />

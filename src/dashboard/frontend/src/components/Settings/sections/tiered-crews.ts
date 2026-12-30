@@ -4,6 +4,7 @@ import { checkTierFitness, type TierFitnessWarning } from '../../../../../../lib
 import { capabilityClassOf } from '../../../../../../lib/model-capability-class.js';
 import { CONFIGURABLE_PROVIDER_SET } from '../../../../../../lib/configurable-providers.js';
 import { MODEL_CAPABILITY_CLASSES } from '../../../../../../lib/model-capability-class.js';
+import { launchModelId } from '../../../../../../lib/model-retirements.js';
 import type {
   Harness,
   ModelId,
@@ -24,9 +25,10 @@ export function isWorkhorseModelRef(model: string): boolean {
   return model.startsWith('workhorse:');
 }
 
+/** The model a saved ref runs: the workhorse slot's model, and for a retired model its successor (PAN-8044). */
 export function resolveWorkhorseModel(model: ModelId, workhorses: WorkhorsesConfig | undefined): ModelId {
-  if (!isWorkhorseModelRef(model)) return model;
-  return workhorses?.[model.slice('workhorse:'.length) as WorkhorseSlot] ?? model;
+  if (!isWorkhorseModelRef(model)) return launchModelId(model);
+  return launchModelId(workhorses?.[model.slice('workhorse:'.length) as WorkhorseSlot] ?? model);
 }
 
 /** roles.work's effective model: the ref (default workhorse:mid) resolved, the max-weight entry of a mix. */

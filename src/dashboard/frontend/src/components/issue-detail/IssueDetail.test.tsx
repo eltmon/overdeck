@@ -56,10 +56,9 @@ vi.mock('./IssueDetailShell', () => ({
   ),
 }));
 vi.mock('../issue-view/IssuePipelineStrip', () => ({
-  IssuePipelineStrip: (props: { agents: readonly { id: string }[]; activeAgentId?: string | null; onOpenAgentConversation: (agentId: string) => void; narrative?: React.ReactNode; children?: React.ReactNode }) => (
+  IssuePipelineStrip: (props: { agents: readonly { id: string }[]; activeAgentId?: string | null; onOpenAgentConversation: (agentId: string) => void; children?: React.ReactNode }) => (
     <div data-testid="mock-pipeline-strip" data-agents={props.agents.map((a) => a.id).join(' ')} data-active-agent={props.activeAgentId ?? ''}>
       <button data-testid="open-review-conversation" onClick={() => props.onOpenAgentConversation('agent-review-1')} />
-      <div data-testid="pipeline-narrative">{props.narrative}</div>
       {props.children}
     </div>
   ),
@@ -73,13 +72,15 @@ vi.mock('../backlog/PickupGateControls', async (importOriginal) => ({
     </div>
   ),
 }));
-vi.mock('../Stage/cockpit/StatusNarrative', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('../Stage/cockpit/StatusNarrative')>()),
-  StatusNarrative: (props: { part?: string }) => <span data-testid="status-narrative" data-part={props.part ?? 'headline'}>The crew is writing code</span>,
-}));
-vi.mock('./IssueDrawerDetails', () => ({
-  IssueDrawerDetails: (props: { footer?: React.ReactNode }) => <div data-testid="drawer-tab-panel-overview">{props.footer}</div>,
-}));
+// The Overview's own reader of the repositories stays real: it mounts and unmounts with the tab (PAN-8029).
+vi.mock('./IssueDrawerDetails', async () => {
+  const { AddMemberRepository } = await import('./AddMemberRepository');
+  return {
+    IssueDrawerDetails: (props: { issueId: string; footer?: React.ReactNode }) => (
+      <div data-testid="drawer-tab-panel-overview"><AddMemberRepository issueId={props.issueId} />{props.footer}</div>
+    ),
+  };
+});
 vi.mock('../skills/SkillOverridesSections', () => ({
   IssueSkillsSection: () => <div data-testid="mock-issue-skills-section" />,
   IssueSkillsTabPanel: (props: { onUnavailable: () => void }) => (
@@ -98,8 +99,7 @@ vi.mock('../deft/queries', async (importOriginal) => ({
   useDeftIssueSummary: (...args: unknown[]) => useDeftIssueSummaryMock(...args),
 }));
 vi.mock('../deft/DeftDecisionsTab', () => ({ DeftDecisionsTab: () => <div data-testid="deft-decisions" /> }));
-vi.mock('../issue-view/IssueBannerSlot', () => ({ IssueBannerSlot: () => <div data-testid="mock-banner-slot" /> }));
-vi.mock('../issue-view/IssueFlywheelAsks', () => ({ IssueFlywheelAsks: () => <div data-testid="mock-flywheel-asks" /> }));
+vi.mock('../issue-view/IssueTopBand', () => ({ IssueTopBand: () => <div data-testid="mock-top-band" /> }));
 
 beforeEach(() => {
   useDeftIssueSummaryMock.mockReturnValue({ isDeft: false, summary: null, isLoading: false });
@@ -191,18 +191,9 @@ describe('IssueDetail (C-DETAIL one component)', () => {
     expect(container.querySelector('.grid-cols-\\[minmax\\(0\\,1fr\\)_320px\\]')).toBeNull();
   });
 
-  it('drawer density renders the Flywheel asks before the pipeline strip, in document order (PAN-5684)', () => {
-    renderDetail(
-      <IssueDetail issueId="PAN-1" density="drawer" agents={AGENTS} tab="conversation" onSelectTab={() => {}} />,
-    );
-    const asks = screen.getByTestId('mock-flywheel-asks');
-    const pipelineStrip = screen.getByTestId('mock-pipeline-strip');
-    expect(asks.compareDocumentPosition(pipelineStrip) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
-  });
-
-  it('rail density renders no Flywheel asks element (PAN-5684)', () => {
+  it('rail density renders no band (PAN-8026)', () => {
     renderDetail(<IssueDetail issueId="PAN-1" density="rail" agents={AGENTS} tab="conversation" onSelectTab={() => {}} />);
-    expect(screen.queryByTestId('mock-flywheel-asks')).not.toBeInTheDocument();
+    expect(screen.queryByTestId('mock-top-band')).not.toBeInTheDocument();
   });
 
   it('the Session tab is host-controlled and preserves terminal mode', () => {
@@ -329,7 +320,7 @@ describe('IssueDetail (C-DETAIL one component)', () => {
     );
     expect(container.querySelector('[data-component="issue-detail"]')).toHaveAttribute('data-density', 'page');
     expect(screen.getByTestId('mock-pipeline-strip')).toBeInTheDocument();
-    expect(screen.getByTestId('mock-banner-slot')).toBeInTheDocument();
+    expect(screen.getByTestId('mock-top-band')).toBeInTheDocument();
     expect(screen.queryByTestId('mock-detail-shell')).not.toBeInTheDocument();
     expect(screen.queryByTestId('mock-activity-rail')).not.toBeInTheDocument();
     expect(screen.getByTestId('drawer-tabs')).toBeInTheDocument();
@@ -337,15 +328,6 @@ describe('IssueDetail (C-DETAIL one component)', () => {
     expect(screen.getByTestId('drawer-tab-discussion')).toBeInTheDocument();
     expect(screen.getByTestId('mock-agent-session-conversation')).toHaveAttribute('data-layout', 'conversation-header');
     expect(container.querySelector('.grid-cols-\\[minmax\\(0\\,1fr\\)_360px\\]')).toBeNull();
-  });
-
-  it('page density renders the banner slot, not the legacy paused banner', () => {
-    renderDetail(
-      <IssueDetail issueId="PAN-1" density="page" agents={AGENTS} tab="conversation" onSelectTab={() => {}} />,
-    );
-    expect(screen.getByTestId('mock-banner-slot')).toBeInTheDocument();
-    // The banner slot is mocked, so the only such element would be the deleted legacy wrapper.
-    expect(document.querySelector('[data-section="DrawerPausedBanner"]')).toBeNull();
   });
 
   it('page density renders the Details body', () => {
@@ -541,13 +523,13 @@ describe('IssueDetail (C-DETAIL one component)', () => {
     expect(ids.indexOf('drawer-tab-decisions')).toBe(ids.indexOf('drawer-tab-discussion') - 1);
   });
 
-  it.each(['conversation', 'overview', 'plan', 'tasks'])('shows the status headline beside the pipeline on the %s tab', (tab) => {
+  it.each((['drawer', 'page'] as const).flatMap((density) => ['conversation', 'overview', 'plan', 'tasks'].map((tab) => [density, tab] as const)))('%s: shows the band between the pipeline strip and the tabs on the %s tab', (density, tab) => {
     renderDetail(
-      <IssueDetail issueId="PAN-1" density="drawer" agents={AGENTS} tab={tab} onSelectTab={() => {}} />,
+      <IssueDetail issueId="PAN-1" density={density} agents={AGENTS} tab={tab} onSelectTab={() => {}} />,
     );
-    const narrative = within(screen.getByTestId('pipeline-narrative')).getByTestId('status-narrative');
-    expect(narrative).toHaveAttribute('data-part', 'headline');
-    expect(narrative).toHaveTextContent('The crew is writing code');
+    const band = screen.getByTestId('mock-top-band');
+    expect(screen.getByTestId('mock-pipeline-strip').compareDocumentPosition(band) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(band.compareDocumentPosition(screen.getByTestId('drawer-tabs')) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   });
 
   it('opens the Plan tab from the header pickup chip', () => {
@@ -587,17 +569,6 @@ describe('IssueDetail (C-DETAIL one component)', () => {
       <IssueDetail issueId="PAN-1" density="drawer" agents={AGENTS} tab="decisions" onSelectTab={() => {}} />,
     );
     expect(screen.getByTestId('deft-decisions')).toBeInTheDocument();
-  });
-
-  it('renders the banner slot between the strip and the tabs', () => {
-    renderDetail(
-      <IssueDetail issueId="PAN-1" density="drawer" agents={AGENTS} tab="conversation" onSelectTab={() => {}} />,
-    );
-    const strip = screen.getByTestId('mock-pipeline-strip');
-    const banner = screen.getByTestId('mock-banner-slot');
-    const tabs = screen.getByTestId('drawer-tabs');
-    expect(strip.compareDocumentPosition(banner) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
-    expect(banner.compareDocumentPosition(tabs) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   });
 
   it('an unknown tab value renders the placeholder', () => {
@@ -682,5 +653,252 @@ describe('linked conversations (PAN-6824)', () => {
     ]);
     renderDetail(<IssueDetail issueId="PAN-12" density="drawer" agents={[]} tab="conversation" onSelectTab={vi.fn()} />, qc);
     expect(screen.getByTestId('mock-agent-session-conversation')).toHaveAttribute('data-agent-id', '20261219-6193');
+  });
+});
+
+describe('the tab Repositories (PAN-8029)', () => {
+  const member = (key: string, isHome = false) => ({ key, isHome, branch: `feature/${key}`, defaultBranch: 'main', targetBranch: 'main', state: 'ready' });
+  const ONE = [member('api', true)];
+  const TWO = [member('api', true), member('web')];
+  let members: () => Response;
+  const answerMembers = (list: unknown[]) => () => Response.json({ issueId: 'PAN-1', home: 'api', members: list });
+
+  beforeEach(() => {
+    members = answerMembers(TWO);
+    vi.stubGlobal('fetch', vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+      const url = String(input);
+      if (url === '/api/issues/PAN-1/members' && !init?.method) return members();
+      if (url === '/api/issues/PAN-1/members') return Response.json({ error: 'web has uncommitted changes' }, { status: 409 });
+      if (url === '/api/registered-projects') return Response.json([{ key: 'api', path: '/p/api', issuePrefixes: ['PAN'] }, { key: 'web', path: '/p/web' }]);
+      if (url === '/api/tickets/PAN-1/work') {
+        const pr = { number: 7, url: 'https://github.com/acme/web/pull/7', title: 'Pay', state: 'open', headRef: 'pan-1', baseRef: 'main', matchedBy: ['branch'] };
+        return Response.json({ key: 'PAN-1', home: { projectKey: 'api' }, projects: [{ projectKey: 'web', repoKey: 'web', forge: 'github', repository: 'acme/web', prs: [pr], branchesWithoutPr: [], truncated: false }] });
+      }
+      return Response.json({});
+    }));
+  });
+
+  const open = (tab: string, density: 'drawer' | 'page' = 'drawer') => {
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    const onSelectTab = vi.fn();
+    renderDetail(<IssueDetail issueId="PAN-1" density={density} agents={AGENTS} tab={tab} onSelectTab={onSelectTab} />, client);
+    return { client, onSelectTab };
+  };
+  const membersRead = (client: QueryClient) => waitFor(() => expect(client.getQueryState(['issue-members', 'PAN-1'])?.fetchStatus).toBe('idle'));
+
+  it.each(['drawer', 'page'] as const)('stands after Changes, under the top band, for an issue in two repositories (%s)', async (density) => {
+    const { onSelectTab } = open('overview', density);
+    const tab = await screen.findByTestId('drawer-tab-repositories');
+    expect(tab.previousElementSibling).toBe(screen.getByTestId('drawer-tab-changes'));
+    expect(screen.getByTestId('mock-top-band').compareDocumentPosition(tab) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    fireEvent.click(tab);
+    expect(onSelectTab).toHaveBeenCalledExactlyOnceWith('repositories');
+  });
+
+  it('shows the repositories under tab=repositories', async () => {
+    open('repositories');
+    expect(await screen.findByTestId('ticket-repo-row-web')).toBeInTheDocument();
+    expect(screen.getByTestId('drawer-tab-repositories')).toHaveAttribute('aria-selected', 'true');
+    expect(screen.queryByTestId('gather-ticket-work')).not.toBeInTheDocument();
+  });
+
+  it.each([['no record', []], ['a gathered record', ONE]])('an issue in one repository (%s) has no such tab, and its address shows Overview', async (_name, list) => {
+    members = answerMembers(list);
+    open('repositories');
+    expect(await screen.findByTestId('drawer-tab-panel-overview')).toBeInTheDocument();
+    expect(screen.queryByTestId('drawer-tab-repositories')).not.toBeInTheDocument();
+    expect(screen.getByTestId('drawer-tab-overview')).toHaveAttribute('aria-selected', 'true');
+  });
+
+  it('tab=gather with one repository opens the panel over Overview, and closing it writes tab=repositories', async () => {
+    members = answerMembers(ONE);
+    const { onSelectTab } = open('gather');
+    const overview = await screen.findByTestId('drawer-tab-panel-overview');
+    const panel = screen.getByTestId('gather-ticket-work');
+    expect(panel.compareDocumentPosition(overview) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    fireEvent.click(within(panel).getByRole('button', { name: 'Close' }));
+    expect(onSelectTab).toHaveBeenCalledExactlyOnceWith('repositories');
+  });
+
+  it('keeps the open panel and its error when one repository becomes two', async () => {
+    members = answerMembers(ONE);
+    const { client } = open('gather');
+    await screen.findByTestId('drawer-tab-panel-overview');
+    fireEvent.click(await screen.findByTestId('gather-pick-web-7'));
+    fireEvent.click(screen.getByTestId('gather-attach'));
+    expect(await screen.findByTestId('gather-error')).toHaveTextContent('web has uncommitted changes');
+    const panel = screen.getByTestId('gather-ticket-work');
+
+    members = answerMembers(TWO);
+    await act(() => client.invalidateQueries({ queryKey: ['issue-members', 'PAN-1'] }));
+
+    expect(await screen.findByTestId('ticket-repo-row-web')).toBeInTheDocument();
+    expect(screen.getByTestId('gather-ticket-work')).toBe(panel);
+    expect(screen.getByTestId('gather-error')).toHaveTextContent('web has uncommitted changes');
+  });
+
+  it('a record that cannot be read (409) keeps the tab, which says so after one request', async () => {
+    let reads = 0;
+    members = () => { reads += 1; return Response.json({ error: 'corrupt' }, { status: 409 }); };
+    open('repositories');
+    expect(await screen.findByTestId('ticket-members-error')).toHaveTextContent("could not read PAN-1's repositories");
+    expect(screen.queryByTestId('ticket-members-retry')).not.toBeInTheDocument();
+    expect(reads).toBe(1);
+    expect(screen.getByTestId('drawer-tab-repositories')).toHaveAttribute('aria-selected', 'true');
+  });
+
+  it('another failure after a good read keeps the repositories read before', async () => {
+    const { client } = open('repositories');
+    await screen.findByTestId('ticket-repo-row-web');
+    members = () => Response.json({ error: 'restarting' }, { status: 500 });
+    await act(() => client.invalidateQueries({ queryKey: ['issue-members', 'PAN-1'] }));
+    await waitFor(() => expect(client.getQueryState(['issue-members', 'PAN-1'])?.status).toBe('error'));
+    expect(screen.getByTestId('ticket-repo-row-web')).toBeInTheDocument();
+    expect(screen.queryByTestId('ticket-members-error')).not.toBeInTheDocument();
+  });
+
+  it.each(['repositories', 'gather', 'overview'])('a first read that fails is asked once under tab=%s', async (tab) => {
+    let reads = 0;
+    // A page that asks without a pause never lets the test go on, so the server stops answering after 20 reads.
+    members = () => { reads += 1; return reads > 20 ? new Promise<Response>(() => {}) as never : Response.json({}, { status: 500 }); };
+    vi.useFakeTimers();
+    try {
+      open(tab);
+      await act(() => vi.advanceTimersByTimeAsync(5_000));
+      expect(reads).toBe(1);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it.each(['repositories', 'gather'])('says that the read failed, and asks again only after a pause or a press (tab=%s)', async (tab) => {
+    let reads = 0;
+    let answers = false;
+    members = () => { reads += 1; return answers ? answerMembers(TWO)() : Response.json({}, { status: 502 }); };
+    vi.useFakeTimers();
+    try {
+      open(tab);
+      await act(() => vi.advanceTimersByTimeAsync(1_000));
+      expect(screen.getByTestId('ticket-members-error')).toHaveTextContent("Overdeck could not read PAN-1's repositories, so its PRs and merge status are not shown.");
+      expect(screen.getByTestId('drawer-tab-repositories')).toHaveAttribute('aria-selected', 'true');
+      await act(() => vi.advanceTimersByTimeAsync(28_000));
+      expect(reads).toBe(1);
+      await act(() => vi.advanceTimersByTimeAsync(2_000));
+      expect(reads).toBe(2);
+      expect(screen.getByTestId('ticket-members-error')).toBeInTheDocument();
+      answers = true;
+      fireEvent.click(screen.getByTestId('ticket-members-retry'));
+      await act(() => vi.advanceTimersByTimeAsync(1_000));
+      expect(reads).toBe(3);
+      expect(screen.getByTestId('ticket-repo-row-web')).toBeInTheDocument();
+      expect(screen.queryByTestId('ticket-members-error')).not.toBeInTheDocument();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('a first read that fails does not show the tab on an ordinary issue', async () => {
+    members = () => Response.json({}, { status: 500 });
+    const { client } = open('overview');
+    await membersRead(client);
+    expect(screen.queryByTestId('drawer-tab-repositories')).not.toBeInTheDocument();
+  });
+});
+
+describe('the tab Folder (PAN-8030)', () => {
+  const ROW = { id: 'ws-1', projectId: 'api', kind: 'issue', origin: 'pipeline', name: 'feature-pan-1', issueId: 'PAN-1', isFavorite: false, isArchived: false, title: null, lastAccessedAt: 1 };
+  let list: () => Response;
+  let prefix: string;
+
+  beforeEach(() => {
+    prefix = 'PAN';
+    list = () => Response.json({ workspaces: [ROW] });
+    vi.stubGlobal('fetch', vi.fn(async (input: RequestInfo | URL) => {
+      const url = String(input);
+      if (url === '/api/workspace-registry') return list();
+      if (url === '/api/workspace-registry/ws-1') return Response.json({ ...ROW, path: '/w', layoutConfig: null });
+      if (url === '/api/registered-projects') return Response.json([{ key: 'api', path: '/p/api', issuePrefixes: [prefix] }]);
+      if (url.endsWith('/conversations')) return Response.json(url === '/api/conversations' ? [] : { conversations: [] });
+      return Response.json({});
+    }));
+  });
+
+  const open = (tab: string, density: 'drawer' | 'page', agents: Agent[] = AGENTS) => {
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    const onSelectTab = vi.fn();
+    const view = renderDetail(<IssueDetail issueId="PAN-1" density={density} agents={agents} tab={tab} onSelectTab={onSelectTab} />, client);
+    return { client, onSelectTab, ...view };
+  };
+  const projectsRead = (client: QueryClient) => waitFor(() => {
+    for (const key of ['registered-projects', 'workspace-registry']) expect(client.getQueryState([key])?.status).toBe('success');
+  });
+
+  it('stands last on the full page of an issue with a folder', async () => {
+    const { onSelectTab } = open('overview', 'page');
+    const tab = await screen.findByTestId('drawer-tab-folder');
+    expect(tab).toHaveTextContent('Folder');
+    expect(tab.nextElementSibling).toBeNull();
+    fireEvent.click(tab);
+    expect(onSelectTab).toHaveBeenCalledExactlyOnceWith('folder');
+  });
+
+  it('shows the folder with the terminal of the shown session', async () => {
+    const { container } = open('folder', 'page');
+    expect(await screen.findByTestId('folder-tab')).toBeInTheDocument();
+    expect(screen.getByTestId('drawer-tab-folder')).toHaveAttribute('aria-selected', 'true');
+    expect(screen.getByTestId('mock-agent-session-terminal')).toHaveAttribute('data-agent-id', 'agent-work-1');
+    expect(container.querySelector('[data-section="Folder tab"]')).not.toBeNull();
+    // The live terminal is the input of the session.
+    expect(screen.queryByTestId('issue-message-dock')).not.toBeInTheDocument();
+  });
+
+  it('without a session it says so, and a message starts a conversation', async () => {
+    useConnectionState.setState({ liveSnapshot: true });
+    try {
+      open('folder', 'page', []);
+      expect(await screen.findByTestId('folder-no-agent')).toBeInTheDocument();
+      expect(await screen.findByTestId('issue-message-dock')).toBeInTheDocument();
+    } finally {
+      useConnectionState.setState({ liveSnapshot: false });
+    }
+  });
+
+  it('is absent in the drawer of an issue with a project, where its value shows Overview', async () => {
+    const { client } = open('folder', 'drawer');
+    await projectsRead(client);
+    expect(screen.getByTestId('drawer-tab-panel-overview')).toBeInTheDocument();
+    expect(screen.queryByTestId('drawer-tab-folder')).not.toBeInTheDocument();
+  });
+
+  it('is in the drawer of an issue without a registered project, which has no full page', async () => {
+    prefix = 'OTHER';
+    open('folder', 'drawer');
+    expect(await screen.findByTestId('folder-tab')).toBeInTheDocument();
+    expect(screen.getByTestId('drawer-tab-folder')).toHaveAttribute('aria-selected', 'true');
+  });
+
+  it('is absent for an issue without a folder, where its value shows Overview', async () => {
+    list = () => Response.json({ workspaces: [{ ...ROW, issueId: 'PAN-2' }] });
+    open('folder', 'page');
+    expect(await screen.findByTestId('drawer-tab-panel-overview')).toBeInTheDocument();
+    expect(screen.queryByTestId('drawer-tab-folder')).not.toBeInTheDocument();
+  });
+
+  it.each([['folder', 1], ['overview', 0]])('a list that fails is asked once in each interval, and only tab=folder says so (%s)', async (tab, messages) => {
+    let reads = 0;
+    // A page that asks without a pause never lets the test go on, so the server stops answering after 20 reads.
+    list = () => { reads += 1; return reads > 20 ? new Promise<Response>(() => {}) as never : Response.json({}, { status: 500 }); };
+    vi.useFakeTimers();
+    try {
+      open(tab, 'page');
+      await act(() => vi.advanceTimersByTimeAsync(9_000));
+      expect(reads).toBe(1);
+      expect(screen.queryAllByTestId('folder-list-failed')).toHaveLength(messages);
+      expect(screen.queryAllByTestId('drawer-tab-folder')).toHaveLength(messages);
+      await act(() => vi.advanceTimersByTimeAsync(2_000));
+      expect(reads).toBe(2);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });

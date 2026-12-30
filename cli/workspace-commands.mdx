@@ -141,10 +141,11 @@ list --stale`.
 - `pan workspace reap` - clean up orphaned Docker stacks, see [Troubleshooting](/reference/troubleshooting)
 - `pan workspace rebuild`, `render-devcontainer` - rebuild a workspace's Docker stack. A rebuild keeps the stack's named volumes, such as its database data; add `--wipe-volumes` to delete them too
 - `pan workspace deep-clean` - interactive `git clean -fd` for a workspace
-- `pan workspace use-config` - apply a workspace config template
+- `pan workspace use-config` - remove old copies of your settings from a workspace, and in a workspace of Overdeck itself write its config without keys, see [What a workspace contains](/configuration/agent-isolation#what-a-workspace-contains)
 - `pan workspace migrate`, `ssh`, `sync-auth`, `start`, `stop` - manage a remote Fly.io workspace
 - `pan workspace up` - start a workspace's stopped Docker containers (idle-stopped or memory-reclaimed)
 - `pan workspace pin`, `unpin` - keep a workspace's containers running, or allow idle stops again
+- `pan workspace keep`, `pan workspace unkeep` - keep the work folder of a finished issue, or allow Overdeck to remove it again
 
 ## Idle workspace containers
 

@@ -2,7 +2,7 @@
  * PAN-5246 FR-9: the runtime proof that every cockpit inventory section
  * renders on a visible element in the Stage tab. The frame renders the real
  * shared view (IssueDetail, IssueDrawerDetails, IssueDetailTabBodies,
- * IssueBannerSlot, NeedsYouSlot, StatusNarrative, HappenedFeed, StackDrawer,
+ * IssueTopBand, HappenedFeed, StackDrawer,
  * DrawerAgentSession); only heavy leaves are mocked.
  */
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'

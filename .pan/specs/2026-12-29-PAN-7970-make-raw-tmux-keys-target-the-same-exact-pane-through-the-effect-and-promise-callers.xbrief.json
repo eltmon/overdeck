@@ -1,0 +1,343 @@
+{
+  "xBRIEFInfo": {
+    "version": "0.8",
+    "created": "2026-12-29T20:39:43Z",
+    "author": "overdeck/0.0.0",
+    "description": "Plan for PAN-7970: Make raw tmux keys target the same exact pane through the Effect and Promise callers",
+    "updated": "2026-12-29T20:41:50.482Z"
+  },
+  "plan": {
+    "id": "pan-7970",
+    "title": "Make raw tmux keys target the same exact pane through the Effect and Promise callers",
+    "status": "running",
+    "uid": "62f96fcb-a3ad-4261-83a4-7464407d0b03",
+    "author": "agent:claude-opus-5-6",
+    "sequence": 5,
+    "created": "2026-12-29T20:39:43Z",
+    "updated": "2026-12-29T20:41:50.482Z",
+    "references": [
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/7970",
+        "label": "PAN-7970",
+        "type": "issue"
+      }
+    ],
+    "tags": [
+      "tmux",
+      "delivery",
+      "permissions"
+    ],
+    "narratives": {
+      "Problem": "Plan decisions, approval keys and pasted messages use a bare tmux target, so when the named session is gone they can reach another session whose name starts the same.",
+      "Proposal": "Keep one raw-key function with the exact pane target, delete its Promise copy, and use the same exact target for the pastes and submit keys of sendKeys.",
+      "NonGoals": "- No change to the keyed delivery in src/lib/tmux-dedup.ts, which also uses bare targets inside its if-shell commands.\n- No change to remote delivery in src/lib/remote/*.\n- No change to the kill ladders in src/lib/runtimes/codex.ts, kimi-code.ts and ohmypi.ts. They send Ctrl-C and look up the process to stop with a bare target; both parts need one fix of their own.\n- No change to reads and settings that use a bare target (getWindowDimensions, setOption, resizeWindow, attach-session).\n- No change to how sessionExists reports a probe error (PAN-3355), and no Effect upgrade (PAN-4551).\n- No change to which backend a plan action uses on a Herdr host, and no change to the 500 answer of the agent plan-action route when a key press fails.\n- No change to permission checks, role checks, or the bans in roles/work.md and src/lib/cloister/prompts/work.md.\n- No change to paste verification, timings, the resend, or the menu and permission guards of sendKeys.\n- No new flag, setting or lint rule.\n- No test sends input to a real tmux session."
+    },
+    "autoDecisions": [
+      {
+        "summary": "Keep the Effect function sendRawKeystroke and delete the Promise function sendKeysAsync.",
+        "rationale": "PRD D-1 and D-2"
+      },
+      {
+        "summary": "Route sendEscapeKeyAsync through the same function.",
+        "rationale": "PRD D-3"
+      },
+      {
+        "summary": "Use the exact target for the pastes in sendKeys as well, although the issue names only the submit keys.",
+        "rationale": "PRD D-4"
+      },
+      {
+        "summary": "Leave the runtime kill ladders, keyed delivery and remote delivery out.",
+        "rationale": "They are not callers of the two functions or of sendKeys. The kill ladders also pick the process to stop with a bare target, so a change of only their Ctrl-C would leave the worse half."
+      }
+    ],
+    "metadata": {
+      "sizeJustification": "About 280 changed lines. The file count comes from deleting one exported function: its three callers, four comments and eleven test stubs change by one or a few lines each and cannot land separately.",
+      "expectedBehaviors": [
+        {
+          "id": "no-key-to-sibling",
+          "expected": "A raw key for a session that is gone reaches no other session whose name starts the same",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "If a named session disappears, a bare target can match another session by prefix."
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "one-raw-key-function",
+            "criterion": "one-raw-key-function.ac1"
+          }
+        },
+        {
+          "id": "one-raw-key-function",
+          "expected": "Every caller presses a raw key through the same function",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "Use a single implementation for raw keys."
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "one-raw-key-function",
+            "criterion": "one-raw-key-function.ac2"
+          }
+        },
+        {
+          "id": "typed-tmux-error",
+          "expected": "A failed key press reaches Effect callers as TmuxError and Promise callers as a rejection",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "Preserve typed TmuxError for Effect callers and adapt at real Promise interfaces such as terminal-backends/agent-pane-io.ts."
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "one-raw-key-function",
+            "criterion": "one-raw-key-function.ac3"
+          }
+        },
+        {
+          "id": "send-keys-exact-target",
+          "expected": "A message for a session that is gone is not typed or submitted in another session",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "Check the same target invariant for the submit keys within sendKeys."
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "exact-send-keys-target",
+            "criterion": "exact-send-keys-target.ac1"
+          }
+        },
+        {
+          "id": "paste-flow-unchanged",
+          "expected": "Message paste, its verification and its resend work as before",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "Keep text paste and verification separate."
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "exact-send-keys-target",
+            "criterion": "exact-send-keys-target.ac2"
+          }
+        },
+        {
+          "id": "checks-unchanged",
+          "expected": "Permission and role checks refuse the same requests as before",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "Preserve the existing permission and role checks."
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "one-raw-key-function",
+            "criterion": "one-raw-key-function.ac4"
+          }
+        },
+        {
+          "id": "mocked-tmux-tests",
+          "expected": "Tests prove the targets and errors with mocked tmux only",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "Unit-test argv with mocked tmux, including missing exact targets, another session sharing a prefix, and error propagation."
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "one-raw-key-function",
+            "criterion": "one-raw-key-function.ac1"
+          }
+        }
+      ],
+      "canonicalFilename": "2026-12-29-PAN-7970-make-raw-tmux-keys-target-the-same-exact-pane-through-the-effect-and-promise-callers.xbrief.json",
+      "promotionIntent": "automatic"
+    },
+    "items": [
+      {
+        "id": "one-raw-key-function",
+        "title": "One raw-key function that targets the exact pane",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-29T20:39:43Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "backend",
+          "issueLabel": "pan-7970",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/tmux.ts",
+            "src/lib/overdeck/conversation-delivery.ts",
+            "src/lib/overdeck/conversation-forks.ts",
+            "src/lib/terminal-backends/agent-pane-io.ts",
+            "src/lib/agents/supervisor-channels.ts",
+            "src/lib/agents/agent-state-read.ts",
+            "src/lib/cloister/review-agent.ts",
+            "src/dashboard/server/routes/conversations.ts",
+            "tests/lib/tmux-exact-key-target.test.ts",
+            "src/lib/overdeck/__tests__/conversation-delivery.test.ts",
+            "src/lib/overdeck/__tests__/conversation-forks-enter-nudge.test.ts",
+            "src/lib/terminal-backends/__tests__/agent-pane-io-keys.test.ts",
+            "src/lib/terminal-backends/__tests__/agent-pane-io-strict.test.ts",
+            "src/dashboard/server/routes/__tests__/conversations.test.ts",
+            "tests/unit/lib/overdeck/conversation-release.test.ts",
+            "tests/cloister/sync-main.test.ts",
+            "tests/unit/lib/pan-330-dead-session.test.ts",
+            "tests/unit/lib/cloister/postmerge-auto-retro.test.ts",
+            "tests/unit/lib/cloister/postmerge-cleanup-async.test.ts",
+            "tests/unit/lib/cloister/postmerge-merge-train.test.ts",
+            "sync-sources/rules/async-tmux.md",
+            "sync-sources/rules/prefer-async.md",
+            "CONTRIBUTING.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run tests/lib/tmux-exact-key-target.test.ts tests/lib/tmux-send-escape.test.ts src/lib/overdeck/__tests__/conversation-delivery.test.ts src/lib/overdeck/__tests__/conversation-forks-enter-nudge.test.ts src/lib/terminal-backends/__tests__/agent-pane-io-keys.test.ts src/lib/terminal-backends/__tests__/agent-pane-io-strict.test.ts src/dashboard/server/routes/__tests__/conversations.test.ts tests/unit/lib/overdeck/conversation-release.test.ts",
+            "npx vitest run tests/cloister/sync-main.test.ts tests/unit/lib/pan-330-dead-session.test.ts tests/unit/lib/cloister/postmerge-auto-retro.test.ts tests/unit/lib/cloister/postmerge-cleanup-async.test.ts tests/unit/lib/cloister/postmerge-merge-train.test.ts",
+            "bash scripts/lint-effect-facades.sh",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "All named test files pass, tmux-exact-key-target.test.ts among them",
+            "The Effect façade ratchet reports none new",
+            "Type-check completes without errors"
+          ],
+          "readiness": "ready"
+        },
+        "narrative": {
+          "Action": "Follow WI-1 of .pan/drafts/PAN-7970.md: make sendRawKeystroke use the exact pane target, delete sendKeysAsync, and move its callers, test stubs and docs."
+        },
+        "items": [
+          {
+            "id": "one-raw-key-function.ac1",
+            "title": "Given a mocked tmux that holds only `<name>-review`, when `sendRawKeystroke('<name>', '2')` runs, then it emits one `send-keys -t =<name>: 2` call, fails, and the `-review` session receives no key; with `<name>` present, only `<name>` receives it.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "one-raw-key-function.ac2",
+            "title": "`git grep sendKeysAsync -- src tests sync-sources CONTRIBUTING.md` returns only `src/lib/cloister/prompts/work.md`; conversation abort, the fork Enter nudge, the tmux `AgentPaneIo.sendKey` and `sendEscapeKeyAsync` each emit their key through `sendRawKeystroke` with the same session, key and caller label as before.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "one-raw-key-function.ac3",
+            "title": "Given tmux fails, `sendRawKeystroke` returns a `TmuxError` with `command` `send-raw-key` and the tmux message to an Effect caller, and `Effect.runPromise` of it and the tmux `AgentPaneIo.sendKey` reject with that same `TmuxError`.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "one-raw-key-function.ac4",
+            "title": "Given a permission prompt on screen, `deliverPlanActionToSession` returns its refusal text and emits no key; without a prompt `approve-manual` emits `2`, and an unknown action returns `Invalid action` and emits no key.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "one-raw-key-function.ac5",
+            "title": "`async-tmux.md` and `prefer-async.md` name `sendRawKeystroke` as the function that sends one raw key, and the delivery example in `CONTRIBUTING.md` names `sendKeys()` for text.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "exact-send-keys-target",
+        "title": "sendKeys pastes and submits only in the exact pane",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-29T20:39:43Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "backend",
+          "issueLabel": "pan-7970",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/tmux.ts",
+            "tests/lib/tmux-exact-key-target.test.ts",
+            "tests/lib/tmux-send-keys-blocking-menu.test.ts",
+            "src/lib/__tests__/tmux-sendkeys-steer.test.ts",
+            "src/lib/__tests__/tmux-sendkeys-paste-text.test.ts",
+            "docs/TERMINAL-BACKENDS.md",
+            "changelog.d/pan-7970.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run tests/lib/tmux-exact-key-target.test.ts tests/lib/tmux-send-keys-blocking-menu.test.ts src/lib/__tests__/tmux-sendkeys-steer.test.ts src/lib/__tests__/tmux-sendkeys-paste-text.test.ts",
+            "npm run lint:docs"
+          ],
+          "expected_outputs": [
+            "The four named test files pass",
+            "lint:docs reports no errors"
+          ],
+          "readiness": "ready"
+        },
+        "narrative": {
+          "Action": "Follow WI-2 of .pan/drafts/PAN-7970.md: use one exact pane target for both pastes and both submits in sendKeys."
+        },
+        "items": [
+          {
+            "id": "exact-send-keys-target.ac1",
+            "title": "Given a mocked tmux that holds only `<name>-review`, when `sendKeys('<name>', text)` runs, then it fails with a `TmuxError` whose `command` is `send-keys`, emits no `send-keys` call, and the `-review` session receives neither text nor a submit key.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "exact-send-keys-target.ac2",
+            "title": "Given the session exists, the paste, the second paste after a failed verification, the submit and the resend each emit `-t =<name>:`, for Enter and for the steer chord, with the same order, count and timing as before.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "exact-send-keys-target.ac3",
+            "title": "The `enterCalls()` filter in `tmux-send-keys-blocking-menu.test.ts` matches `=conv-test:`; its delivered-message case still returns one Enter, and its menu and permission cases still reject with `MessageDeliveryFailed` and return none.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "exact-send-keys-target.ac4",
+            "title": "The Steer submit section of `docs/TERMINAL-BACKENDS.md` states that tmux pastes and keys go to `=<session>:` and that a missing session returns `TmuxError`; `changelog.d/pan-7970.md` has one `#### Fixed` bullet that says the same for users.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      }
+    ],
+    "edges": [
+      {
+        "from": "one-raw-key-function",
+        "to": "exact-send-keys-target",
+        "type": "blocks"
+      }
+    ]
+  },
+  "status": "active"
+}

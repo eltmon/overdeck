@@ -380,6 +380,16 @@ describe('buildReviewContext', () => {
   });
 });
 
+describe('getDiffBase', () => {
+  it('compares with what origin has, or with the ref it is given (PAN-8021)', async () => {
+    const { getDiffBase } = await import('../review-context.js');
+    mockExecAsync.mockReset().mockResolvedValue({ stdout: 'abc\n', stderr: '' });
+    await getDiffBase('/w', 'main');
+    await getDiffBase('/w', 'main', undefined, 'refs/heads/main');
+    expect(mockExecAsync.mock.calls.map(([command]) => command)).toEqual(['git merge-base origin/main HEAD', 'git merge-base refs/heads/main HEAD']);
+  });
+});
+
 describe('riskScore (via buildReviewContext file ranking)', () => {
   const workspace = '/tmp/fake-workspace';
   const runId = 'test-run';

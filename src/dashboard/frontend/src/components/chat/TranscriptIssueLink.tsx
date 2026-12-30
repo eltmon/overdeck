@@ -1,6 +1,7 @@
 import { useContext, type MouseEvent, type ReactNode } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { resolveTrackerIssueId, type TrackerIssueProject, type TrackerIssueUrlRef } from '@overdeck/contracts';
+import { isPlainClick, openIssueFromClick } from '../../lib/openIssue';
 import { useDashboardStore } from '../../lib/store';
 import { IssueDrawerAvailableContext } from '../drawer/issueDrawerAvailableContext';
 
@@ -47,14 +48,35 @@ export function TranscriptIssueLink({ href, issueRef, className, children }: {
   const projects = Array.isArray(data) ? (data as TrackerIssueProject[]) : [];
   const issueId = resolveTrackerIssueId(issueRef, projects);
   const onClick = (event: MouseEvent<HTMLAnchorElement>) => {
-    if (!issueId || event.defaultPrevented || event.button !== 0
-      || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+    if (!issueId || !isPlainClick(event)) return;
     event.preventDefault();
     openIssue(issueId, 'overview', href);
   };
   return (
     <a href={href} target="_blank" rel="noopener noreferrer" className={className}
       data-issue-id={issueId ?? undefined} onClick={onClick}>
+      {children}
+    </a>
+  );
+}
+
+/** PAN-8027: a link to `/issues/<ID>`. A plain click opens the drawer; any other click, and a window without one, a new tab. */
+export function IssueNumberLink({ href, issueId, tab, agentId, className, children }: {
+  href: string;
+  issueId: string;
+  tab?: string;
+  agentId?: string;
+  className?: string;
+  children: ReactNode;
+}) {
+  const drawerAvailable = useContext(IssueDrawerAvailableContext);
+  const onClick = (event: MouseEvent<HTMLAnchorElement>) => {
+    if (!drawerAvailable || !isPlainClick(event)) return;
+    event.preventDefault();
+    openIssueFromClick(issueId, { tab, agentId });
+  };
+  return (
+    <a href={href} target="_blank" rel="noopener noreferrer" className={className} data-issue-id={issueId} onClick={onClick}>
       {children}
     </a>
   );

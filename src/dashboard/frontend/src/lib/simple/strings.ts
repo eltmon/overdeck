@@ -6,6 +6,11 @@
  * (src/lib/__tests__/simple-foundations.test.ts) scans both this catalog and
  * the simple components' source. Internal terms belong to Advanced mode only.
  */
+import { PLANNED_NOT_STARTED } from '../issueStateWords';
+
+/** The button of an issue whose review found problems, and the message that it sends to the agent. */
+export const FIX_FINDINGS_LABEL = 'Tell the agent to fix them';
+export const FIX_FINDINGS_MESSAGE = 'Please address the review findings and get this back to green.';
 
 /** Internal jargon that must never appear in simple-mode user-facing strings. */
 export const BANNED_WORDS: RegExp[] = [
@@ -52,11 +57,14 @@ export const SIMPLE_STRINGS = {
     quietEmpty: 'Nothing here yet.',
     everythingElseMoving: 'Everything else is moving on its own.',
     othersWaitingSub: 'Some work below is waiting to start or has hit a problem.',
-    readyToStartTitle: 'Ready to start',
+    readyToStartTitle: PLANNED_NOT_STARTED,
     readyToStartSub: 'The plan is written. Nothing starts until you press Start work.',
     troubleTitle: 'Having trouble',
     troubleSub: 'These hit a problem. You can nudge them from here; none is waiting on an answer.',
     waitingDecisionTitle: 'A decision is waiting',
+    startFailed: 'The start failed',
+    startAgain: 'Start again',
+    starting: 'Starting…',
     // PAN-6033 — the one-sheet Home layout.
     sheetTitle: 'How can I help you?',
     statusNeedYou: 'need you',
@@ -97,14 +105,22 @@ export const SIMPLE_STRINGS = {
   issue: {
     backToMyWork: '← My work',
     composerPlaceholder: 'Say something to the agent… (steer it, correct it, ask why)',
+    composerWakes: 'It is not running right now. A message wakes it up.',
+    messageLabel: 'Message to the agent',
+    readReport: 'Read the report',
+    notFoundTitle: "Can't find that task",
+    notFoundSub: 'It may have moved, or it was removed.',
+    loadingTitle: 'Loading…',
+    loadingSub: 'Overdeck is getting this task.',
+    noAnswerTitle: 'Overdeck does not answer',
+    noAnswerSub: 'This page fills in by itself when it answers again.',
+    backButton: 'Back to My work',
     composerHint: 'Talking to it never interrupts the work — it reads you between tasks.',
-    answerPlaceholder: 'Type your answer…',
-    answerHint: 'One sentence is enough. It continues immediately after you answer.',
     whatHappened: 'What happened',
     advancedDisclosure: 'Advanced — the machinery behind this task',
     getHelp: 'Get help',
     steps: ['Started', 'Writing code', 'Checking', 'Ready'] as const,
-    // PAN-3090 — narrative feed + rich question card.
+    // PAN-3090 — narrative feed.
     feedTitle: "What it's doing",
     waitingOnYou: 'waiting on you',
     taskStartedPrefix: 'Task started · told to ',
@@ -114,22 +130,10 @@ export const SIMPLE_STRINGS = {
     pausedWaiting: 'Paused — waiting for your answer',
     pausedToStart: 'Paused — waiting for you to start the work',
     sentToAgent: 'Sent to the agent',
-    questionTitle: 'It has a question for you',
     // PAN-3090 follow-up — a question with no written-out choices (detected
     // from the agent's screen rather than asked through a form) shows the
     // terminal tail so the operator can see what the decision actually is.
     screenExcerptLabel: "Here's what it's showing on its screen:",
-    // PAN-6014 — a permission prompt is answered in the agent's terminal.
-    permissionTitle: 'It needs your permission to continue',
-    permissionSub: 'It is waiting on a permission prompt. Read it and answer it in its terminal.',
-    permissionOpen: 'Answer in the terminal',
-    questionAskedPrefix: 'Asked ',
-    questionPauseSuffix: 'work pauses until you answer — everything else keeps going',
-    questionAnswerPlaceholder: 'Or type your own answer…',
-    answerSend: 'Send answer',
-    questionOptionsHint: 'Pick an option or write one sentence — it continues as soon as you answer.',
-    answerSentTitle: 'Answer sent',
-    answerSentSub: "It's reading your answer and getting back to work.",
     liveLabel: 'live',
     readyLiveRow: 'All checks passed — ready when you are',
     // PAN-7797 — the issue's tabs in Overdeck's browser.

@@ -57,7 +57,7 @@ function PermissionsTable({ profileId, rows }: { profileId: string; rows: readon
           <tr key={origin} className="border-b border-border">
             <td className={`${TD} font-mono text-foreground`}>{hostOf(origin)}</td>
             {BROWSER_SITE_PERMISSIONS.map((permission) => (
-              <td key={permission} className={TD}>
+              <td key={permission} data-label={PERMISSION_LABELS[permission]} className={TD}>
                 <select
                   aria-label={`${PERMISSION_LABELS[permission]} for ${hostOf(origin)}`}
                   value={decisionOf(origin, permission)}
@@ -128,15 +128,17 @@ export function SiteSettingsPanel() {
                     <th className={TH}>Site</th>
                     <th className={TH}>Zoom</th>
                     <th className={TH}>Appearance</th>
-                    <th className={`${TH} sr-only`}>Reset</th>
+                    <th className={TH}>
+                      <span className="sr-only">Reset</span>
+                    </th>
                   </tr>
                 </thead>
                 <tbody>
                   {data.display.map((row) => (
                     <tr key={row.site} className="border-b border-border">
                       <td className={`${TD} font-mono text-foreground`}>{row.site}</td>
-                      <td className={`${TD} font-mono tabular-nums text-foreground`}>{row.zoomPercent === null ? 'Default' : `${row.zoomPercent}%`}</td>
-                      <td className={`${TD} text-muted-foreground`}>{row.appearance === null ? 'Default' : row.appearance}</td>
+                      <td data-label="Zoom" className={`${TD} font-mono tabular-nums text-foreground`}>{row.zoomPercent === null ? 'Default' : `${row.zoomPercent}%`}</td>
+                      <td data-label="Appearance" className={`${TD} text-muted-foreground`}>{row.appearance === null ? 'Default' : row.appearance}</td>
                       <td className={TD}>
                         <button
                           type="button"
@@ -163,15 +165,17 @@ export function SiteSettingsPanel() {
                     <th className={TH}>Site</th>
                     <th className={TH}>Issuer</th>
                     <th className={TH}>Profile</th>
-                    <th className={`${TH} sr-only`}>Forget</th>
+                    <th className={TH}>
+                      <span className="sr-only">Forget</span>
+                    </th>
                   </tr>
                 </thead>
                 <tbody>
                   {data.certificates.map((row) => (
                     <tr key={row.id} className="border-b border-border">
                       <td className={`${TD} font-mono text-foreground`}>{hostOf(row.origin)}</td>
-                      <td className={`${TD} text-muted-foreground`}>{row.issuer}</td>
-                      <td className={`${TD} text-muted-foreground`}>{profileName}</td>
+                      <td data-label="Issuer" className={`${TD} text-muted-foreground`}>{row.issuer}</td>
+                      <td data-label="Profile" className={`${TD} text-muted-foreground`}>{profileName}</td>
                       <td className={TD}>
                         <button type="button" className={BUTTON} disabled={forget.isPending} onClick={() => forgetCertificate(row.id, row.origin)}>
                           Forget

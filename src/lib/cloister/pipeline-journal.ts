@@ -23,7 +23,8 @@
  *   - **Event-based, never polled.** Appending fires `pipeline.entry` on the
  *     existing pipeline-notifier; consumers subscribe.
  *   - **Disposable.** It lives in the workspace runtime dir beside
- *     `verification-latest.json` and dies with the workspace.
+ *     `verification-latest.json` and dies with the workspace. An automatic
+ *     removal copies it first, for display only (`workspaces/kept-records.ts`).
  *
  * An unwritable journal must never break the action that produced it, so every
  * write failure is logged and swallowed.

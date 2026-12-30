@@ -1096,8 +1096,9 @@ terminal" in [SHARED-SESSIONS.md](SHARED-SESSIONS.md).
 
 A prompt whose `wait` stalls or times out is reported **delivered**, not failed: Herdr writes the
 text and Enter before it starts watching for activity, so a stalled wait is no proof the prompt never
-landed, and its own guide says never to re-send on one. `agent_blocked` stays an error — Herdr
-refuses a blocked agent before writing any input. The kickoff retry's "is the terminal still there"
+landed, and its own guide says never to re-send on one. `agent_blocked` is a refusal, `{ refused: true,
+reason: 'agent_blocked' }`: Herdr refuses a blocked agent before writing any input, so the same text
+may be sent again. Every other Herdr error stays an error, because the text may have been typed. The kickoff retry's "is the terminal still there"
 check is backend-aware for the same reason: without it a Herdr spawn would look like a session that
 exited before kickoff.
 
@@ -1214,6 +1215,9 @@ and sends the message at once. Every spelling of the chord lives in
 | tmux (`sendKeys`) | paste, then `send-keys C-x C-s` (also for the resend chaser) |
 | Herdr | Goes through the same paste-verify-submit routine as a plain Claude Code submit (`pasteAndSubmitHerdrPane`, PAN-4492): `pane.send_text` with the text in bracketed-paste markers, a 600 ms–3 s settle (not a fixed 300 ms), then `pane.send_keys ctrl+x ctrl+s`. `agent.prompt` always ends with Enter, so a steer bypasses it; a `blocked` agent is refused before anything is typed. If the chord doesn't clear the composer within 2 s, it resubmits once with `ctrl+x ctrl+s` — never Enter. |
 | PTY supervisor | writes `\x18\x13` instead of `\r` and answers `{"ok":true,"submit":"steer"}` |
+
+On tmux, the paste and every submit or raw key go to `=<session>:`, so a session that is gone fails
+with `TmuxError` instead of matching another name by prefix.
 
 `AgentPaneIo.pressSendNow()` / `pressSendNowChord(agentId)` (`agent-pane-io.ts`, PAN-5353) presses
 the chord with no text — tmux one `send-keys C-x C-s`, Herdr one `pane.send_keys ctrl+x ctrl+s` —

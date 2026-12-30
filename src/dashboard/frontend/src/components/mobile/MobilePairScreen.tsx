@@ -53,7 +53,7 @@ export function MobilePairScreen() {
   const scanner = useQrScanner(accept);
 
   return (
-    <section className="flex flex-1 flex-col gap-4 overflow-y-auto px-4 pb-[env(safe-area-inset-bottom)] pt-[calc(env(safe-area-inset-top)+1rem)]">
+    <section className="phone-scroll-column flex flex-1 flex-col gap-4 overflow-y-auto px-4 pb-[env(safe-area-inset-bottom)] pt-[calc(env(safe-area-inset-top)+1rem)]">
       <h2 className="text-base font-medium text-foreground">Pair this phone</h2>
       <p className="text-sm text-muted-foreground">
         On your computer, open {settingsPathText('anywhere-set-up-phone')}, then scan the pairing code shown there.
@@ -63,14 +63,14 @@ export function MobilePairScreen() {
         playsInline
         muted
         aria-label="Camera preview"
-        className={scanner.scanning ? 'w-full rounded-sm bg-black' : 'hidden'}
+        className={scanner.scanning ? 'w-full rounded-sm bg-muted' : 'hidden'}
       />
       <canvas ref={scanner.canvasRef} className="hidden" />
       {scanner.scanning ? (
         <button
           type="button"
           onClick={scanner.stop}
-          className="min-h-11 w-full rounded-sm border border-border px-3 text-sm font-medium text-foreground"
+          className="min-h-touch w-full rounded-sm border border-border px-3 text-sm font-medium text-foreground"
         >
           Stop scanning
         </button>
@@ -78,7 +78,7 @@ export function MobilePairScreen() {
         <button
           type="button"
           onClick={() => void scanner.start()}
-          className="min-h-11 w-full rounded-sm bg-primary px-3 text-sm font-medium text-primary-foreground"
+          className="min-h-touch w-full rounded-sm bg-phone-action px-3 text-sm font-medium text-phone-action-ink active:bg-phone-action-pressed"
         >
           Scan pairing code
         </button>
@@ -95,18 +95,18 @@ export function MobilePairScreen() {
           value={pasted}
           onChange={(e) => setPasted(e.target.value)}
           placeholder="Paste the pairing link"
-          className="min-h-11 rounded-sm border border-border bg-background px-3 text-sm text-foreground placeholder:text-muted-foreground"
+          className="min-h-touch rounded-sm border border-border bg-background px-3 text-sm text-foreground placeholder:text-muted-foreground"
         />
       </label>
       <button
         type="button"
         disabled={pasted.trim().length === 0}
         onClick={() => accept(pasted)}
-        className="min-h-11 w-full rounded-sm border border-border px-3 text-sm font-medium text-foreground disabled:opacity-50"
+        className="min-h-touch w-full rounded-sm border border-border px-3 text-sm font-medium text-foreground disabled:opacity-50"
       >
         Pair
       </button>
-      {error ? <p role="alert" className="text-sm text-destructive">{error}</p> : null}
+      {error ? <p role="alert" className="text-sm text-phone-danger">{error}</p> : null}
     </section>
   );
 }

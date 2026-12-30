@@ -1,4 +1,5 @@
 /** Shared Definition-of-Done row definitions and gate result types. */
+import { userInfo } from 'node:os';
 
 export type DodRowId =
   | 'review'
@@ -125,6 +126,40 @@ export function acceptFlagFor(row: DodRowDef): string {
 
 export function canAcceptDodMisses(actor: string): boolean {
   return !actor.startsWith('flywheel-');
+}
+
+export interface DodAcceptance {
+  acceptedRows: ReadonlySet<DodRowId>;
+  by: string;
+}
+
+/** Which rows a person accepts although they miss. Throws for a row that cannot be accepted, and for the Flywheel. */
+export function dodAcceptance(opts: { acceptedRows?: DodRowId[]; acceptedBy?: string }): DodAcceptance {
+  const acceptedRows = new Set(opts.acceptedRows ?? []);
+  const overridable = new Set(DOD_ROWS.filter(row => row.overridable).map(row => row.id));
+  for (const id of acceptedRows) {
+    if (!overridable.has(id)) throw new TypeError(`DoD row "${id}" cannot be accepted; valid rows: ${[...overridable].join(', ')}`);
+  }
+  const by = opts.acceptedBy ?? process.env.OVERDECK_AGENT_ID ?? userInfo().username;
+  if (acceptedRows.size > 0 && !canAcceptDodMisses(by)) {
+    throw new TypeError('The flywheel orchestrator cannot accept missed Definition-of-Done rows; an operator must apply --accept-<row> overrides.');
+  }
+  return { acceptedRows, by };
+}
+
+/** Marks the accepted misses, and says whether the gate passes. */
+export function judgeDodRows(rows: DodRowResult[], { acceptedRows, by }: DodAcceptance, now: () => string): DodGateResult {
+  for (const row of rows) {
+    if (row.status === 'miss' && acceptedRows.has(row.id)) {
+      row.acceptedBy = { flag: acceptFlagFor(dodRowDefinition(row.id)), by, at: now() };
+    }
+  }
+  return {
+    rows,
+    misses: rows.filter(row => row.status === 'miss').map(row => row.id),
+    accepted: rows.filter(row => row.acceptedBy).map(row => row.id),
+    passed: rows.every(row => row.status !== 'miss' || Boolean(row.acceptedBy)),
+  };
 }
 
 export const BRANCH_ABSENT_MERGE_ERROR = 'Feature branch is absent; positive merge evidence is required';

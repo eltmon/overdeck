@@ -25,6 +25,7 @@ import { DEFT_ESCALATION_TOOL_ID_PREFIX, DEFT_MENU_TOOL_ID_PREFIX } from '../../
 import { answerDeftEscalation, answerDeftMenu } from '../../../../lib/deft/pending-answer.js';
 import { guardSessionPermissionAnswer } from '../../../../lib/overdeck/session-permission-guard.js';
 import { noteOperatorAnswer } from '../../../../lib/push/operator-answers.js';
+import { noteGivenAnswer } from '../../../../lib/given-answers.js';
 import { answerChannelPermission, permissionActivityId } from '../../services/channel-permission-answer.js';
 import { liveFactoryQueueDeps, submitDecisionAnswer, teamDecisionRef, type FactoryQueueDeps } from '../../services/factory-queue.js';
 import { ReadModelService } from '../../read-model.js';
@@ -221,10 +222,15 @@ export async function handlePostAgentAnswerQuestion(
 
   const delivery = await deliverAgentMessage(id, message, 'ask-user-question-answer');
   // PAN-5111: note the question the handler answered, never a stale caller id.
-  if (delivery.ok) noteOperatorAnswer(`auq:${questionSet.toolId}`);
-  else if (opts.exactToolUseId) return { body: { error: delivery.failure ?? 'delivery failed', code: 'delivery-failed' }, status: 502 };
+  if (delivery.ok) {
+    noteOperatorAnswer(`auq:${questionSet.toolId}`);
+    // PAN-7905: a chat ask of this question names the answer once it is closed.
+    noteGivenAnswer(id, questionSet.toolId, { answers });
+  } else if (opts.exactToolUseId) return { body: { error: delivery.failure ?? 'delivery failed', code: 'delivery-failed' }, status: 502 };
   // PAN-6149 D-20: additive; the Linear reply module reports a failed delivery instead of "Sent".
-  return { body: { success: true, agentId: id, delivered: answers.length, deliveryOk: delivery.ok } };
+  // PAN-8026 D-5: the dashboard shows the reason on the question's card.
+  const failure = !delivery.ok && delivery.failure ? { failure: delivery.failure } : {};
+  return { body: { success: true, agentId: id, delivered: answers.length, deliveryOk: delivery.ok, ...failure } };
 }
 
 export const postAgentAnswerQuestionRoute = HttpRouter.add(

@@ -8,7 +8,7 @@ const mocks = vi.hoisted(() => ({
   capturePaneText: vi.fn(),
   capturePaneViewport: vi.fn(),
   deliverAgentMessage: vi.fn(),
-  sendKeysAsync: vi.fn(),
+  sendRawKeystroke: vi.fn(),
   tmuxSessionExists: vi.fn(),
 }));
 
@@ -16,7 +16,7 @@ vi.mock('../../tmux.js', async (importOriginal) => ({
   ...await importOriginal<typeof import('../../tmux.js')>(),
   capturePane: mocks.capturePaneText,
   capturePaneViewport: mocks.capturePaneViewport,
-  sendKeysAsync: mocks.sendKeysAsync,
+  sendRawKeystroke: mocks.sendRawKeystroke,
   sessionExists: () => Effect.succeed(mocks.tmuxSessionExists()),
 }));
 
@@ -48,7 +48,7 @@ describe('injectForkSummary standalone Enter recovery', () => {
     mocks.capturePaneText.mockReset();
     mocks.capturePaneViewport.mockReset().mockResolvedValue(null);
     mocks.deliverAgentMessage.mockReset().mockResolvedValue({ ok: true, path: 'tmux' });
-    mocks.sendKeysAsync.mockReset().mockResolvedValue(undefined);
+    mocks.sendRawKeystroke.mockReset().mockReturnValue(Effect.void);
     mocks.tmuxSessionExists.mockReset().mockReturnValue(true);
   });
 
@@ -57,7 +57,7 @@ describe('injectForkSummary standalone Enter recovery', () => {
 
     await expect(forks.injectForkSummary(conversation, 'summary verify line', 'summary-fork'))
       .rejects.toThrow('fork summary not delivered to fork-conv: refused: agent_blocked');
-    expect(mocks.sendKeysAsync).not.toHaveBeenCalled();
+    expect(mocks.sendRawKeystroke).not.toHaveBeenCalled();
   });
 
   it('treats a Herdr agent.prompt delivery as submitted without the tmux composer check (PAN-3921)', async () => {
@@ -67,7 +67,7 @@ describe('injectForkSummary standalone Enter recovery', () => {
     await expect(forks.injectForkSummary(conversation, 'summary verify line', 'summary-fork'))
       .resolves.toBe('submitted');
     expect(mocks.capturePaneText).not.toHaveBeenCalled();
-    expect(mocks.sendKeysAsync).not.toHaveBeenCalled();
+    expect(mocks.sendRawKeystroke).not.toHaveBeenCalled();
   });
 
   it('does not strand a fork whose pane has no tmux session to read (Herdr, PAN-3921)', async () => {
@@ -77,7 +77,7 @@ describe('injectForkSummary standalone Enter recovery', () => {
 
     await expect(forks.injectForkSummary(conversation, 'summary verify line', 'summary-fork'))
       .resolves.toBe('submitted');
-    expect(mocks.sendKeysAsync).not.toHaveBeenCalled();
+    expect(mocks.sendRawKeystroke).not.toHaveBeenCalled();
   });
 
   afterEach(() => {
@@ -94,8 +94,8 @@ describe('injectForkSummary standalone Enter recovery', () => {
     await expect(forks.injectForkSummary(conversation, 'summary verify line', 'summary-fork'))
       .resolves.toBe('submitted');
 
-    expect(mocks.sendKeysAsync).toHaveBeenCalledOnce();
-    expect(mocks.sendKeysAsync).toHaveBeenCalledWith(
+    expect(mocks.sendRawKeystroke).toHaveBeenCalledOnce();
+    expect(mocks.sendRawKeystroke).toHaveBeenCalledWith(
       'fork-session',
       'C-m',
       'summary-fork:enter-nudge',
@@ -111,7 +111,7 @@ describe('injectForkSummary standalone Enter recovery', () => {
     await expect(forks.injectForkSummary(conversation, 'summary verify line', 'summary-fork'))
       .resolves.toBe('submitted');
 
-    expect(mocks.sendKeysAsync).toHaveBeenCalledOnce();
+    expect(mocks.sendRawKeystroke).toHaveBeenCalledOnce();
   });
 
   it('keeps nudging when the verification prefix remains wrapped after Enter', async () => {
@@ -121,7 +121,7 @@ describe('injectForkSummary standalone Enter recovery', () => {
     await expect(forks.injectForkSummary(conversation, 'summary verify line', 'summary-fork'))
       .resolves.toBe('stranded');
 
-    expect(mocks.sendKeysAsync).toHaveBeenCalledTimes(2);
+    expect(mocks.sendRawKeystroke).toHaveBeenCalledTimes(2);
     expect(mocks.deliverAgentMessage).toHaveBeenCalledOnce();
   });
 
@@ -134,7 +134,7 @@ describe('injectForkSummary standalone Enter recovery', () => {
     await expect(forks.injectForkSummary(conversation, 'summary verify line', 'summary-fork'))
       .resolves.toBe('submitted');
 
-    expect(mocks.sendKeysAsync).toHaveBeenCalledOnce();
+    expect(mocks.sendRawKeystroke).toHaveBeenCalledOnce();
   });
 
   it('does not re-deliver when unknown confirmation finds an empty prompt', async () => {
@@ -145,7 +145,7 @@ describe('injectForkSummary standalone Enter recovery', () => {
       .resolves.toBe('submitted');
 
     expect(mocks.deliverAgentMessage).toHaveBeenCalledOnce();
-    expect(mocks.sendKeysAsync).not.toHaveBeenCalled();
+    expect(mocks.sendRawKeystroke).not.toHaveBeenCalled();
   });
 
   it('reports stranded when still-idle confirmation finds an empty prompt', async () => {
@@ -156,7 +156,7 @@ describe('injectForkSummary standalone Enter recovery', () => {
       .resolves.toBe('stranded');
 
     expect(mocks.deliverAgentMessage).toHaveBeenCalledOnce();
-    expect(mocks.sendKeysAsync).not.toHaveBeenCalled();
+    expect(mocks.sendRawKeystroke).not.toHaveBeenCalled();
   });
 
   it('returns stranded after two nudges without re-delivering onto a full composer', async () => {
@@ -166,7 +166,7 @@ describe('injectForkSummary standalone Enter recovery', () => {
     await expect(forks.injectForkSummary(conversation, 'summary verify line', 'summary-fork'))
       .resolves.toBe('stranded');
 
-    expect(mocks.sendKeysAsync).toHaveBeenCalledTimes(2);
+    expect(mocks.sendRawKeystroke).toHaveBeenCalledTimes(2);
     expect(mocks.deliverAgentMessage).toHaveBeenCalledOnce();
   });
 
@@ -192,7 +192,7 @@ describe('injectForkSummary standalone Enter recovery', () => {
       .resolves.toBe('submitted');
 
     expect(mocks.deliverAgentMessage).toHaveBeenCalledOnce();
-    expect(mocks.sendKeysAsync).not.toHaveBeenCalled();
+    expect(mocks.sendRawKeystroke).not.toHaveBeenCalled();
     expect(mocks.capturePaneText).not.toHaveBeenCalled();
   });
 
@@ -206,7 +206,7 @@ describe('injectForkSummary standalone Enter recovery', () => {
     await expect(forks.injectForkSummary(conversation, 'summary verify line', 'summary-fork'))
       .resolves.toBe('stranded');
 
-    expect(mocks.sendKeysAsync).toHaveBeenCalledTimes(2);
+    expect(mocks.sendRawKeystroke).toHaveBeenCalledTimes(2);
     expect(mocks.deliverAgentMessage).toHaveBeenCalledOnce();
     expect(mocks.capturePaneText).not.toHaveBeenCalled();
   });
@@ -224,9 +224,11 @@ describe('runForkPipeline stranded status', () => {
     mkdirSync(testHome, { recursive: true });
     const { closeOverdeckDatabase } = await import('../infra.js');
     closeOverdeckDatabase();
+    forks.__setForkPipelineRuntimeOverridesForTest({ isHarnessProcessAlive: async () => true });
   });
 
   afterEach(async () => {
+    forks.__resetForkPipelineRuntimeOverridesForTest();
     const { closeOverdeckDatabase } = await import('../infra.js');
     closeOverdeckDatabase();
     if (originalHome === undefined) delete process.env.HOME;

@@ -14,7 +14,6 @@ import {
   isPipelineReady,
   issueIdsWithLiveReviewer,
   issueNeedsYou,
-  reviewPhaseVerb,
   shipRowStatus,
   workAgentByIssue,
 } from './pipeline-state';
@@ -223,34 +222,6 @@ function pane(over: Partial<BackendPane> = {}): BackendPane {
     ...over,
   };
 }
-
-describe('reviewPhaseVerb (PAN-5934 FR-3)', () => {
-  it('REVIEW RUNNING beats changes-requested and a draft PR when a reviewer is live', () => {
-    expect(reviewPhaseVerb(derived('changes-requested', { pr: { url: 'https://x', number: 1, reviewState: 'none', checks: 'green', mergeable: true, isDraft: true } }), true)).toBe('REVIEW RUNNING');
-  });
-
-  it('CHANGES REQUESTED beats a draft PR when no reviewer is running', () => {
-    expect(reviewPhaseVerb(derived('changes-requested', { pr: { url: 'https://x', number: 1, reviewState: 'none', checks: 'green', mergeable: true, isDraft: true } }), false)).toBe('CHANGES REQUESTED');
-  });
-
-  it('says nothing of changes requested while the next review is on its way (PAN-7616)', () => {
-    expect(reviewPhaseVerb(derived('changes-requested', { times: { spans: [{ step: 'build', from: 1, to: 2 }, { step: 'review', from: 2 }] } }), false)).toBe('AWAITING REVIEW');
-    expect(reviewPhaseVerb(derived('changes-requested', { times: { spans: [{ step: 'review', from: 1, to: 2 }, { step: 'build', from: 2 }] } }), false)).toBe('CHANGES REQUESTED');
-  });
-
-  it('DRAFT PR for a draft PR with no reviewer and not changes-requested', () => {
-    expect(reviewPhaseVerb(derived('in-review', { pr: { url: 'https://x', number: 1, reviewState: 'none', checks: 'green', mergeable: true, isDraft: true } }), false)).toBe('DRAFT PR');
-  });
-
-  it('PR OUTSIDE PIPELINE when prOutsidePipeline is present', () => {
-    expect(reviewPhaseVerb(derived('in-review', { prOutsidePipeline: { prNumber: 5, fix: 'Run `pan review request PAN-1`.' } }), false)).toBe('PR OUTSIDE PIPELINE');
-  });
-
-  it('AWAITING REVIEW for a plain open PR or an undefined derived state', () => {
-    expect(reviewPhaseVerb(derived('in-review', { pr: { url: 'https://x', number: 1, reviewState: 'none', checks: 'green', mergeable: true } }), false)).toBe('AWAITING REVIEW');
-    expect(reviewPhaseVerb(undefined, false)).toBe('AWAITING REVIEW');
-  });
-});
 
 describe('issueIdsWithLiveReviewer (PAN-5934)', () => {
   it('upper-cases a working review pane\'s issue id', () => {

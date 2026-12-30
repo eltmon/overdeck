@@ -1,4 +1,4 @@
-/** PAN-7803: EFFECT_FLAW_SELECTORS in .eslintrc.cjs closes the two parts of effect that have a published flaw. */
+/** PAN-7803: EFFECT_FLAW_SELECTORS in eslint.config.js closes the two parts of effect that have a published flaw. */
 import { resolve } from 'node:path';
 import { ESLint } from 'eslint';
 import { beforeAll, describe, expect, it } from 'vitest';

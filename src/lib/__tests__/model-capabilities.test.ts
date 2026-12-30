@@ -31,8 +31,8 @@ describe('model capabilities', () => {
 
   // 2026-11-02 official OpenAI pricing: blend = (input + output) / 2.
   it.each([
-    ['gpt-5.6-sol', 12],
-    ['gpt-5.6-sol[372k]', 12],
+    ['gpt-5.6-sol', 17.5],
+    ['gpt-5.6-sol[372k]', 17.5],
     ['gpt-5.6-terra', 7],
     ['gpt-5.6-luna', 0.7],
     ['gpt-5.5', 17.5],
@@ -329,7 +329,7 @@ describe('model capabilities', () => {
     expect(MODEL_CAPABILITIES['gemini-4-argon']).toMatchObject({
       model: 'gemini-4-argon',
       provider: 'google',
-      displayName: 'Gemini 4 Argon',
+      displayName: 'Gemini 4 Argon (deprecated)',
       contextWindow: 1048576,
       maxOutputTokens: 65536,
       effortLevels: ['low', 'medium', 'high'],
@@ -365,6 +365,6 @@ describe('model capabilities', () => {
     const { getModelProvider, getFallbackModel, getModelsByProvider } = await import('../model-fallback.js');
     expect(getModelProvider(id)).toBe('google');
     expect(getFallbackModel(id, 'claude-sonnet-5-5')).toBe(fallback);
-    expect(getModelsByProvider('google')).toHaveLength(14);
+    expect(getModelsByProvider('google')).toHaveLength(15);
   });
 });

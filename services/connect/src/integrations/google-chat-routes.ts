@@ -13,9 +13,10 @@
  * at most two connections and the first that allows the person takes the message (D-7): the person's
  * own, then the one a route names. A click on a card asks only the connection the card belongs to.
  *
- * The answer to Google's request is the status line (D-10), so no call to Google is needed. Google
- * repeats a request that fails, so only a failure worth repeating answers 5xx; everything a person
- * should read answers 200 with a text.
+ * The answer to Google's request is the status line (D-10), so no call to Google is needed. A delivered
+ * message has none: the answer is `{}`, which acknowledges it, and the machine posts what the thread reads
+ * (PAN-8000). Google repeats a request that fails, so only a failure worth repeating answers 5xx;
+ * everything a person should read answers 200 with a text.
  *
  * No page or log line carries a code, a token, a state or a name.
  */
@@ -127,14 +128,14 @@ async function finish(rc: RequestContext, config: GoogleChatConfig, state: Insta
 
 /** What the person reads in Google Chat. Every name and label is passed through `plain` first. */
 export const GOOGLE_CHAT_TEXT = {
-  delivered: (machine: string) => `Sent to ${machine}.`,
   offline: (machine: string) => `Queued: ${machine} is offline. Overdeck delivers this when it reconnects, within 24 hours.`,
   refused: (installer: string) => `Only people ${installer} has allowed can use Overdeck here. They can add you in Overdeck Settings.`,
   notConnected: 'Overdeck is not connected here yet. Connect Google Chat in Overdeck Settings, then try again.',
   full: (machine: string) => `Overdeck's queue for ${machine} is full, so this was not delivered. Try again later.`,
   machineGone: "This connection's machine is signed out. Connect Google Chat again in Overdeck Settings.",
   tooMany: 'Too many requests. Try again in a minute.',
-  welcome: 'Hello, this is Overdeck. Mention me with a task to start work on your own machine.',
+  welcome: 'Hello, this is Overdeck. Mention me with a task to start work on your own machine.\nTo mention me, type @ and choose Overdeck from the list. A real mention has a light background around the name. A name that is only typed does not reach me.',
+  welcomeDirect: 'Hello, this is Overdeck. Write me a task to start work on your own machine. You need no mention here.',
 } as const;
 
 /** Google's synchronous answer that posts one message. */
@@ -202,7 +203,7 @@ export const googleChatEvents: Handler = async (req, rc) => {
 /** Added: say hello, unless a mention added the app, because that message follows as its own event. Removed: forget whose space it was. */
 async function spaceChanged(rc: RequestContext, change: GoogleChatLifecycle): Promise<Response> {
   logFrame('google-chat-events', null, change.kind);
-  if (change.kind === 'added') return change.byMention ? silent() : say(GOOGLE_CHAT_TEXT.welcome);
+  if (change.kind === 'added') return change.byMention ? silent() : say(change.direct ? GOOGLE_CHAT_TEXT.welcomeDirect : GOOGLE_CHAT_TEXT.welcome);
   const route: GoogleChatRouteName = `space-${change.space}`;
   const person = await routed(rc, route);
   if (person !== null) await ask(callConnection(rc.env, person, GOOGLE_CHAT_OBJECT_PATHS.routeGone, { name: route }));
@@ -243,12 +244,12 @@ function answerOf(event: GoogleChatInbound, connection: string, answer: Record<s
   const label = plain(answer['label'], 'the target machine');
   const machine = connection === event.actorId ? label : `${label} (${installer}'s machine)`;
   switch (answer['outcome']) {
-    case 'forwarded': return event.source === 'action' ? silent() : say(GOOGLE_CHAT_TEXT.delivered(machine));
+    case 'forwarded':
+    case 'duplicate': return silent();
     case 'held': return say(GOOGLE_CHAT_TEXT.offline(machine));
     case 'full': return say(GOOGLE_CHAT_TEXT.full(machine));
     case 'no_machine': return say(GOOGLE_CHAT_TEXT.machineGone);
     case 'refused': return say(GOOGLE_CHAT_TEXT.refused(installer));
-    case 'duplicate': return silent();
     default: return say(GOOGLE_CHAT_TEXT.notConnected);
   }
 }

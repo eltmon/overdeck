@@ -14,6 +14,7 @@ import { clearAgentPaused, getAgentState, messageAgent, setAgentPaused, stopAgen
 import { resolveIssueFeedbackTarget, surfaceIssueFeedbackNeedsYou } from './feedback-target.js';
 import { getPrFacts } from './pr-facts.js';
 import { markRunningVerificationArtifactSkipped } from './verification-artifact.js';
+import { staysLocalNote } from './verification-feedback.js';
 import type { VerificationRunnerOutcome } from './verification-types.js';
 import { VERIFICATION_MAX_CYCLES } from './verification-cycles.js';
 
@@ -177,7 +178,7 @@ export async function deliverVerificationFeedback(
     // logging success, the same contract as review-verdict-feedback.
     let outcome: Awaited<ReturnType<typeof messageAgent>>;
     try {
-      outcome = await messageAgent(target.agentId, message, 'internal', { owesRework: true, feedbackRedelivery: true });
+      outcome = await messageAgent(target.agentId, message + staysLocalNote(issueId), 'internal', { owesRework: true, feedbackRedelivery: true });
     } catch (err) {
       outcome = { delivered: false, queuedToMail: false, reason: err instanceof Error ? err.message : String(err) };
     }

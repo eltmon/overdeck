@@ -50,7 +50,7 @@ vi.mock('../../../../src/dashboard/server/routes/jsonl-resolver.js', () => ({
 vi.mock('../../../../src/lib/backlog/label-ops.js', () => ({
   applyIssueVetoedLabel: vi.fn(), removeIssueVetoedLabel: vi.fn(),
   applyIssueReadyLabel: vi.fn(), removeIssueReadyLabel: vi.fn(),
-  applyIssueParkedLabel: vi.fn(), removeIssueParkedLabel: vi.fn(),
+  applyIssueParkedLabel: vi.fn(),
   applyIssueBlocksMainLabel: vi.fn(), removeIssueBlocksMainLabel: vi.fn(),
   applyIssueReleasedLabel: vi.fn(), removeIssueReleasedLabel: vi.fn(),
   applyIssueObjectionLabel: vi.fn(), removeIssueObjectionLabel: vi.fn(),

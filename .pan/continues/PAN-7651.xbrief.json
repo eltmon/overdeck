@@ -1,0 +1,179 @@
+{
+  "version": "1",
+  "issueId": "PAN-7651",
+  "created": "2026-12-29T19:43:23Z",
+  "updated": "2026-12-29T21:54:25.124Z",
+  "gitState": {
+    "branch": "feature/pan-7651",
+    "sha": "98613b1af81",
+    "dirty": true
+  },
+  "decisions": [
+    {
+      "id": "D1",
+      "summary": "The transcript error record is the signal; no screen text, no StopFailure hook",
+      "recordedAt": "2026-12-29T19:43:23Z"
+    },
+    {
+      "id": "D2",
+      "summary": "One writer: a service in the primary dashboard; the Deacon gives the duty up",
+      "recordedAt": "2026-12-29T19:43:23Z"
+    },
+    {
+      "id": "D3",
+      "summary": "Tries are counted from the transcript, nothing is stored",
+      "recordedAt": "2026-12-29T19:43:23Z"
+    },
+    {
+      "id": "D4",
+      "summary": "One small network check per due message, never on a timer",
+      "recordedAt": "2026-12-29T19:43:23Z"
+    },
+    {
+      "id": "D5",
+      "summary": "An agent-started conversation goes on by itself until the operator writes in it; a message without a stored sender counts as the operator's",
+      "recordedAt": "2026-12-29T19:43:23Z"
+    },
+    {
+      "id": "D6",
+      "summary": "One break gets at most one typed message; only a certain non-delivery is repeated",
+      "recordedAt": "2026-12-29T19:48:29Z"
+    },
+    {
+      "id": "D7",
+      "summary": "Claude Code against another address stays as today: no broken-connection record of such an agent exists to prove the shape",
+      "recordedAt": "2026-12-29T19:57:43Z"
+    }
+  ],
+  "hazards": [
+    {
+      "id": "H1",
+      "summary": "messageAgent starts a stopped agent",
+      "mitigation": "Check that the session is live directly before the call"
+    },
+    {
+      "id": "H2",
+      "summary": "The partial answer before a break looks like a finished turn (stop_reason end_turn)",
+      "mitigation": "Only a user record that is not our text ends the try count"
+    }
+  ],
+  "tasksMapping": {},
+  "agentModel": "agent:claude-opus-5-6",
+  "items": {
+    "break-reader": {
+      "status": "completed",
+      "doneAt": "2026-12-29T21:14:37.148Z"
+    },
+    "break-reader.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-29T21:14:37.148Z"
+    },
+    "break-reader.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-29T21:14:37.148Z"
+    },
+    "break-reader.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-29T21:14:37.148Z"
+    },
+    "break-reader.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-29T21:14:37.148Z"
+    },
+    "deacon-yields": {
+      "status": "completed",
+      "doneAt": "2026-12-29T21:14:37.148Z"
+    },
+    "deacon-yields.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-29T21:14:37.148Z"
+    },
+    "deacon-yields.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-29T21:14:37.148Z"
+    },
+    "deacon-yields.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-29T21:14:37.148Z"
+    },
+    "continue-service": {
+      "status": "completed",
+      "doneAt": "2026-12-29T21:14:37.148Z"
+    },
+    "continue-service.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-29T21:14:37.148Z"
+    },
+    "continue-service.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-29T21:14:37.148Z"
+    },
+    "continue-service.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-29T21:14:37.148Z"
+    },
+    "continue-service.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-29T21:14:37.148Z"
+    },
+    "continue-service.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-29T21:14:37.148Z"
+    },
+    "rows-and-continue": {
+      "status": "completed",
+      "doneAt": "2026-12-29T21:14:37.148Z"
+    },
+    "rows-and-continue.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-29T21:14:37.148Z"
+    },
+    "rows-and-continue.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-29T21:14:37.148Z"
+    },
+    "rows-and-continue.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-29T21:14:37.148Z"
+    },
+    "rows-and-continue.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-29T21:14:37.148Z"
+    },
+    "docs": {
+      "status": "completed",
+      "doneAt": "2026-12-29T21:14:37.148Z"
+    },
+    "docs.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-29T21:14:37.148Z"
+    },
+    "docs.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-29T21:14:37.148Z"
+    }
+  },
+  "feedback": [
+    {
+      "seq": 1,
+      "specialist": "verification-gate",
+      "outcome": "failed",
+      "timestamp": "2026-12-29T21:28:44Z",
+      "markdownBody": "VERIFICATION FAILED for PAN-7651 (attempt 1/3):\n\nFailed check: sync-target-branch\n\nSync with main FAILED — merge conflicts detected:\n\nMerge conflicts with main:\n  - src/dashboard/frontend/src/components/mobile/MobileConversations.tsx\n\n## REQUIRED: Resolve merge conflicts BEFORE resubmitting\n\n1. Run: `git fetch origin main && git merge origin/main`\n2. Resolve all conflicts in the listed files\n3. Run the project's build and tests to verify nothing broke\n4. Commit and push ALL changes\n\nAfter fixing:\n1. Run the project's build and tests\n2. Commit and push ALL changes\n3. ONLY THEN resubmit: pan review request PAN-7651 -m \"Fixed sync-target-branch\"\n\nDo NOT resubmit until all repos sync cleanly and tests pass."
+    },
+    {
+      "seq": 2,
+      "specialist": "review-agent",
+      "outcome": "changes-requested",
+      "timestamp": "2026-12-29T21:48:46Z",
+      "markdownBody": "# Review CHANGES REQUESTED for PAN-7651\n\n# Review — PAN-7651\n## Verdict: CHANGES REQUESTED — an unclear delivery to a lane, the Flywheel or an agent-started conversation is typed up to five times\n## Context\n- Run ID: agent-pan-7651-review-97821ed3\n- Manifest: /home/eltmon/Projects/overdeck/workspaces/feature-pan-7651/.pan/review/agent-pan-7651-review-97821ed3/context.json\n- Branch / workspace: feature/pan-7651, /home/eltmon/Projects/overdeck/workspaces/feature-pan-7651 (PR #8040)\n- HEAD reviewed: 97821ed362c3d7f8f1b35b2c6b125c9d6e970495\n- Base / prior cycle SHA: abb8fa714c901fa724fee03989ae9736bd854ae7 / none\n- Author replies: none. CodeRabbit findings: none in the manifest (its check was pending).\n\n## Blocking Findings\n\n### [correctness] Every failed delivery to a conversation counts as \"certainly not delivered\", so the continue text is pasted up to five times — `src/dashboard/server/services/usage-limit-hold.ts:209`\n- Severity: ⊗\n- Classification / requirement scope: implementation defect; in_pr_scope (FR-3, D-14, and the third criterion of `continue-service`)\n- Trigger and changed-code connection:\n  1. `send()` in `src/dashboard/server/services/connection-break.ts` calls `deliverToConversation` for every subject of kind `conversation`: gauntlet lanes, `conv-flywheel`, and agent-started conversations.\n  2. `deliverToConversation` sets `knownNotDelivered` when the status is 409 or the body has `deliveryUnknown === false`.\n  3. The door, `deliverConversationMessage` in `src/lib/overdeck/conversation-message.ts` (about line 745), answers every `delivery.ok === false` with 502 and a fixed `deliveryUnknown: false`, whatever the failure was.\n  4. Two kinds of failure reach that branch although text may have been typed:\n     - `refused: message_unsubmitted` and `refused: agent_blocked_after_paste`: the text is in the composer. `herdr-submit.ts` says \"pasting it again would stack a duplicate, so the caller must not redeliver\".\n     - A thrown Herdr error, such as a timeout (`delivery.ts:404`): the outcome is unknown.\n  5. `send()` then counts a refusal instead of `unanswered`, and the same break is due again after the shared pause.\n- Expected / observed / impact:\n  - Expected (D-14): \"Unclear ...: the state is `gave-up` at once; no second message.\" Criterion: \"whose earlier delivery for the same break was unclear ... then the test observes no further message\".\n  - Observed: five deliveries for one break, then `gave-up / unanswered`.\n  - Impact: on Herdr, the default backend, an unsubmitted text stays in the composer and up to four more copies are pasted behind it. The re-read of the transcript does not help, because an unsent text leaves the break as the newest record.\n  - The agent path is correct: `deliverToAgent` classifies with `refusedBeforeTyping`.\n- Evidence: runtime probe outside the repository. It uses the real door, the real `deliverToConversation` and the real pass loop; only `deliverAgentMessage` and the gates are stubbed.\n  ```\n  refused: message_unsubmitted -> {\"ok\":false,\"knownNotDelivered\":true}; passes: typed 5, [[\"gave-up\",\"unanswered\"]]\n  herdr call timed out         -> {\"ok\":false,\"knownNotDelivered\":true}; passes: typed 5, [[\"gave-up\",\"unanswered\"]]\n  ```\n  The service tests do not see this, because they inject both delivery functions and test the unclear cases with an agent only.\n  Limit: the failure strings were injected; no live pane was used.\n- Origin: the mapping existed before this PR for the usage-limit hold. This PR exports it, reuses it, and promises \"one break, one message\" on top of it.\n- Fix: set `knownNotDelivered` for a conversation only when nothing was typed. For a `not-delivered` answer of the door, decide with `refusedBeforeTyping(failure)`, as the agent path does; for example, let the door return that fact instead of the fixed value. Keep 409 and the refusals before the paste (failed account move, input target, pending permission) as certain. Add a test through the real `deliverToConversation` for `message_unsubmitted`, a Herdr throw, and `agent_blocked` (which must stay repeatable).\n\n## Non-blocking Findings\n\n### [correctness] A restart forgets `unanswered`, so a given-up break gets one more message — `src/dashboard/server/services/connection-break.ts`\n- Severity: ~ ; implementation defect with a documentation gap, in_pr_scope\n- `state.unanswered` and `state.refusals` live in memory. After `pan reload`, a break that was given up as `unanswered` is `continuing` again and is typed once more. The key `connection-break:<uuid>` does not stop it on Herdr: `deliverToAgent` in `src/lib/agents/delivery.ts` returns from its Herdr branch before the `dedupKey` branch and passes only a random `messageId`.\n- D-14 and `docs/PIPELINE-GATES.md` accept only \"a restart in the seconds between typing and the transcript record\". The real window lasts until somebody writes, or 24 hours. It is one message per restart, so it is bounded.\n- Fix: correct the sentence in the docs, or treat the stored origin record of our own text after the break as \"already sent\".\n- Evidence: static trace.\n\n### [requirements] The plan contradicts itself about the new route — `.pan/specs/2026-12-29-PAN-7651-*.xbrief.json`\n- Severity: ? ; specification defect\n- NonGoals say \"No new HTTP route\", but WI-3 of the PRD requires `GET /api/connection-breaks`, and the plan item lists `routes/connection-breaks.ts` among its files. The code follows WI-3, with a good reason: `/m` has no event stream. The NonGoal is stale. This is not an implementation failure.\n\n### [performance] \"One `stat` per unchanged file\" is true only for the transcript itself\n- Severity: ?\n- For an agent, each pass also runs `listAgentTranscriptCandidates`, which reads its state and session index. With about ten live agents every 15 s this is small. No change needed.\n\n## Coverage\n\n### Changed files (76)\n| Files | Result |\n| --- | --- |\n| `src/lib/agents/connection-break.ts` and its test | reviewed; signal, count, window growth, cache and coverage rule are correct |\n| `src/dashboard/server/services/connection-break.ts` and its test | reviewed; the restart note above |\n| `src/dashboard/server/services/usage-limit-hold.ts` | reviewed; blocking finding. The two functions moved without a change for the usage-limit caller |\n| `src/lib/cloister/deacon-api-recovery.ts`, `stuck-work-nudge.ts`, `reviewer-reminder.ts`, `flywheel-watchdog.ts` and their tests | reviewed; all four skip a broken session, and agents that are not covered keep the old pattern |\n| `src/lib/overdeck/conversation-wrote.ts` and its test | reviewed; every doubt answers \"operator\" |\n| `routes/connection-breaks.ts`, `route-scopes.ts`, `isolated-agent-fence.ts` and its test, `server.ts`, `main.ts` | reviewed; read-only, scoped, fenced, primary dashboard only |\n| `needs-you-state.ts`, `needs-you-list.ts`, their tests, `needs-you-feeds.test.ts` | reviewed |\n| `packages/contracts/src/*` (connection-break, index, needs-you-decisions, needs-you-input, telemetry) and the list test | reviewed |\n| Frontend rows: `ConnectionBreakNote`, `ConversationRow`, `ConversationRowContent`, `ConversationDetailsCard`, `conversationStatus`, two CSS modules and tests | reviewed |\n| Frontend Live view: `live-model`, `useLiveAgentSections` and tests | reviewed |\n| Frontend phone: `MobileConversationThreads`, `MobileConversations`, `MobileNeedsYou`, `PhoneThreads` and tests | reviewed |\n| Frontend lib: `useConnectionBreak`, `useDecisions`, `needsYouSources`, `watchedFeedKeys`, `sessionActivityWords`, `useSessionActivityWords`, `describeDecision` and tests; `ActivityFeed`, `NeedsYouSync` and `pan-7440` test edits | reviewed; the Playwright spec was not run |\n| `tests/unit/lib/agents/delivery-no-loss-audit.test.ts`, `tests/unit/lib/overdeck/no-loss-matrix.ts` | reviewed |\n| `docs/*`, `features/conversations.mdx`, `changelog.d/pan-7651.md` | reviewed; the restart sentence is inaccurate (above) |\n| `.pan/*` (4 files) | read as requirements; no code |\n\n### Dimensions\n- Correctness: one blocker, one advisory.\n- Security: no finding. The route is `read:conversations` and closed to isolated agents; the check sends no credentials; the message says that it approves nothing.\n- Performance: no finding of weight. Passes do not overlap, reads are cached, and no request goes out on a timer.\n- Requirements and UX: one criterion fails for conversations.\n\n### Acceptance criteria\n| # | Result | Evidence |\n| --- | --- | --- |\n| 1 to 4, reader | met | `src/lib/agents/__tests__/connection-break.test.ts`. A structural scan of 96 real break records on this machine shows that hook output is stored as `attachment`, not `user`, so it does not end the count |\n| 5 to 7, Deacon yields | met | `deacon-lite`, `reviewer-reminder` and `flywheel-watchdog` tests, plus code trace |\n| 8, one after the other | met | service tests |\n| 9, network away | met | service tests; breaker and door traced |\n| 10, no further message after an unclear delivery | **unmet for conversations**, met for agents | blocking finding |\n| 11, pauses, five tries, one entry | met | service, contracts and feed tests |\n| 12, operator, held, old | met | service and `conversation-wrote` tests |\n| 13 to 16, rows, Continue, Needs you, usage limit unchanged | met in component tests | frontend tests; no screenshot was taken in this review |\n| 17 and 18, docs and changelog | met | read; one inaccurate sentence noted |\n\n## Verification\n- Server and lib, 9 named files: 271 passed.\n- Server and contracts, 3 named files: 61 passed.\n- Frontend, 13 named files in two runs: 325 and 34 passed.\n- `npm run lint:effect-diagnostics`: passed at this HEAD, 213 known findings, none new.\n- Verification gate on this PR (`overdeck/test`): passed (install and typecheck). Reused, not run again.\n- Delivery probe: reproduces the blocking finding. Its first run missed the mock and called the real delivery door for the session `conv-lane`, which does not exist; the door refused it before typing.\n- CI test shards, build, lint groups and browser tests were pending when I looked: unverified, not a blocker.\n- Not checked: live rendering in a browser, and a live delivery into a pane.\n\nSource: /home/eltmon/Projects/overdeck/workspaces/feature-pan-7651/.pan/review/agent-pan-7651-review-97821ed3/review.md\n\n## Required action\n\nFix every blocking review finding, commit the fixes, then re-request review with:\n\n`pan review request PAN-7651 -m \"Fixed review issues\"`"
+    },
+    {
+      "seq": 3,
+      "specialist": "coderabbit",
+      "outcome": "findings",
+      "timestamp": "2026-12-29T21:54:25Z",
+      "markdownBody": "# CodeRabbit findings for PAN-7651 (PR #8040)\n\nCodeRabbit posted 12 inline finding(s). CodeRabbit is advisory.\n\n- Thread 5091579674 · packages/contracts/src/needs-you-decisions.ts:674 [Minor]: Preserve project assignment for conversation break decisions.\n  https://github.com/eltmon/overdeck/pull/8040#discussion_r5091579674\n- Thread 5091579685 · src/dashboard/frontend/src/components/Agents/live/live-model.ts:113 [Minor]: Preserve the break description when a lane becomes a child line.\n  https://github.com/eltmon/overdeck/pull/8040#discussion_r5091579685\n- Thread 5091579693 · src/dashboard/frontend/src/components/Agents/live/useLiveAgentSections.ts:25 [Minor]: Match connection breaks by terminal session.\n  https://github.com/eltmon/overdeck/pull/8040#discussion_r5091579693\n- Thread 5091579704 · src/dashboard/frontend/src/components/CommandDeck/ConnectionBreakNote.tsx:24 [Minor]: Preserve the message identity after uncertain delivery.\n  https://github.com/eltmon/overdeck/pull/8040#discussion_r5091579704\n- Thread 5091579713 · src/dashboard/server/services/connection-break.ts:269 [Major]: Retain and escalate an unanswered continuation after its prompt is recorded.\n  https://github.com/eltmon/overdeck/pull/8040#discussion_r5091579713\n- Thread 5091579723 · src/dashboard/server/services/connection-break.ts:300 [Minor]: Recheck the hold and operator ownership after the network check, before delivery.\n  https://github.com/eltmon/overdeck/pull/8040#discussion_r5091579723\n- Thread 5091579736 · src/dashboard/server/services/connection-break.ts:327 [Minor]: Keep terminal delivery decisions when a transcript cannot be read.\n  https://github.com/eltmon/overdeck/pull/8040#discussion_r5091579736\n- Thread 5091579747 · src/dashboard/server/services/connection-break.ts:341 [Major]: Try another due session when the first session cannot accept input.\n  https://github.com/eltmon/overdeck/pull/8040#discussion_r5091579747\n- Thread 5091579755 · src/dashboard/server/services/connection-break.ts:353 [Minor]: Record the announcement only after a confirmed append.\n  https://github.com/eltmon/overdeck/pull/8040#discussion_r5091579755\n- Thread 5091579765 · src/dashboard/server/services/usage-limit-hold.ts:218 [Minor]: Preserve an unknown outcome after a post-paste Herdr failure.\n  https://github.com/eltmon/overdeck/pull/8040#discussion_r5091579765\n- Thread 5091579772 · src/lib/cloister/stuck-work-nudge.ts:99 [Minor]: Skip the nudge while a continuation message is unanswered.\n  https://github.com/eltmon/overdeck/pull/8040#discussion_r5091579772\n- Thread 5091579786 · src/lib/overdeck/conversation-wrote.ts:114 [Minor]: Do not use message text as proof that the operator never wrote.\n  https://github.com/eltmon/overdeck/pull/8040#discussion_r5091579786\n\n## What to do\n\n1. Read each thread (open its link, or the code at the path and line).\n2. If you agree with a finding, fix it.\n3. If you reject a finding, reply on its thread with your reason:\n   `gh api repos/eltmon/overdeck/pulls/8040/comments/<thread id>/replies -f body=\"<reason>\"`\n4. If you changed code: run the quality gates on what you touched, commit, push, then run `pan review request PAN-7651 -m \"CodeRabbit <thread ids>: <what you changed>\"`.\n   If you only replied, you are done.\n   Do this before your next `pan review request`. Once verification or review is running on your head, do not push: a push discards that run.\n5. If PR #8040 has already merged when you read this, stop: after the merge Overdeck files a follow-up issue\n   for every thread with no reply, no later commit to its file, and no re-review request naming its thread id."
+    }
+  ]
+}

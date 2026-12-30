@@ -331,10 +331,10 @@ export function ProviderManagementSection({
 
             return (
               <div key={provider.id} {...settingsPlaceProps(`provider-${provider.id}`)} className="scroll-mt-4 border border-transparent rounded-lg hover:border-border transition-colors">
-                <div className="flex items-center gap-3 px-3 py-2.5">
+                <div className="flex flex-wrap items-center gap-3 px-3 py-2.5">
                   <ProviderLogo provider={provider.id} label={provider.name} className="w-4 h-4 text-muted-foreground shrink-0" />
-                  <span className="text-sm font-medium text-foreground flex-1 min-w-0">{provider.name}</span>
-                  <div className="flex items-center gap-2">
+                  <span className="text-sm font-medium text-foreground flex-1">{provider.name}</span>
+                  <div className="ml-auto flex items-center gap-2">
                     <span className={`text-[10px] font-medium px-1.5 py-0.5 rounded ${
                       authSummary.variant === 'success' ? 'text-success bg-success/10' :
                       authSummary.variant === 'warning' ? 'text-warning bg-warning/10' :
@@ -582,10 +582,10 @@ export function ProviderManagementSection({
           })}
 
           <div {...settingsPlaceProps('provider-openrouter')} className="scroll-mt-4 border border-transparent rounded-lg hover:border-border transition-colors">
-            <div className="flex items-center gap-3 px-3 py-2.5">
+            <div className="flex flex-wrap items-center gap-3 px-3 py-2.5">
               <ProviderLogo provider="openrouter" label={settingsPlaceLabel('provider-openrouter')} className="w-4 h-4 text-muted-foreground shrink-0" />
               <span className="text-sm font-medium text-foreground flex-1">{settingsPlaceLabel('provider-openrouter')}</span>
-              <div className="flex items-center gap-2">
+              <div className="ml-auto flex items-center gap-2">
                 <span className={`text-[10px] font-medium px-1.5 py-0.5 rounded ${
                   formData.api_keys.openrouter ? 'text-success bg-success/10' : 'text-muted-foreground bg-muted/50'
                 }`}>

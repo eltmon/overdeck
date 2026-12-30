@@ -42,6 +42,7 @@ function renderColumn(count: number, focusedIssueId?: string) {
         <DndContext>
           <ColumnContent
             issues={Array.from({ length: count }, (_, n) => issue(n))}
+            standingOf={() => null}
             issueWorkAgentsById={new Map()}
             agents={[]}
             specialists={[]}

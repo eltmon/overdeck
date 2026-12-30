@@ -37,7 +37,8 @@ interface AddProjectFolderStepProps {
   showGuide: boolean;
   /** Resolve this folder on mount instead of waiting for a pick (PAN-5349). */
   initialPath?: string;
-  onCreated: (project: CreatedProject) => void;
+  /** The projects that were added: one, or each repository of a batch. */
+  onCreated: (projects: CreatedProject[]) => void;
   /** "Change": back to the start step. */
   onChange: () => void;
   onCancel: () => void;
@@ -56,7 +57,7 @@ export function AddProjectFolderStep({
   onCancel,
   onBusyChange,
 }: AddProjectFolderStepProps) {
-  const create = useProjectCreateIntent({ initialMode: 'existing', onCreated });
+  const create = useProjectCreateIntent({ initialMode: 'existing', onCreated: (project) => onCreated([project]) });
   const { path, setPath, intent, checking, resolveError, canCreate, submit, submission, frozen } = create;
   const [nestedRunning, setNestedRunning] = useState(false);
   useEffect(() => {

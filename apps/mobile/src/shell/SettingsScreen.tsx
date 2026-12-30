@@ -1,4 +1,4 @@
-/** Settings (PAN-4837 C-8): the account, notifications (PAN-4838 FR-4, PAN-4840 FR-9, PAN-5019 WI-9), paired machines, the Live Activity switch (PAN-4839), the app version, delete account (PAN-5107; opens the account page, PAN-5892) and sign out. */
+/** Settings (PAN-4837 C-8): light or dark and the interface theme (PAN-5041, PAN-7975), the account, notifications (PAN-4838 FR-4, PAN-4840 FR-9, PAN-5019 WI-9), paired machines, the Live Activity switch (PAN-4839), the app version, delete account (PAN-5107; opens the account page, PAN-5892) and sign out. */
 import {
   PHONE_NOTIFICATION_CATEGORIES,
   type PhoneNotificationCategory,
@@ -12,10 +12,14 @@ import type { PushPermission } from '../native/push';
 import { DELETE_ON_WEB_HINT, DELETE_STATEMENT } from './accountDeletionCopy';
 import { AppearanceChoice } from '../../../../src/dashboard/frontend/src/components/mobile/AppearanceChoice';
 import { MobileScreenHeader } from '../../../../src/dashboard/frontend/src/components/mobile/brand';
+import { PhoneConfirmSheet } from '../../../../src/dashboard/frontend/src/components/mobile/PhonePrimitives';
 import { CHANGELOG_URL } from '../../../../src/dashboard/frontend/src/lib/overdeckVersion';
 import type { Appearance } from './appearance';
 import { APP_VERSION } from './config';
 import { isPaused, type PauseChoice } from './notificationPrefs';
+import { choosePhoneTheme, machineKey, setMatchComputer, usePhoneTheme } from './phoneTheme';
+import { MatchComputer, PhoneThemePicker } from './PhoneThemePicker';
+import { ForgetSheet } from './RemovedScreen';
 import type { AccountRecord, PairedMachine } from './types';
 
 /** The Live Activity row (PAN-4839); null on Android. */
@@ -82,24 +86,33 @@ export function SettingsScreen({
   onAppearanceChange,
   onDeleteAccount,
 }: SettingsScreenProps) {
+  /** What the open confirmation is about. */
+  const [asking, setAsking] = useState<PairedMachine | 'sign-out' | null>(null);
   const [signingOut, setSigningOut] = useState(false);
+  const theme = usePhoneTheme();
 
   return (
     <section data-component="settings-screen" className="flex min-h-0 flex-1 flex-col">
       <MobileScreenHeader
         leading={
-          <button type="button" onClick={onBack} className="-ml-1 min-h-11 pr-1 text-sm text-foreground">
+          <button type="button" onClick={onBack} className="-ml-1 min-h-touch pr-1 text-sm text-foreground">
             ‹ Machines
           </button>
         }
         title="Settings"
       />
-      <div className="flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto px-4 pb-[env(safe-area-inset-bottom)] pt-4">
+      <div className="phone-scroll-column flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto px-4 pb-[env(safe-area-inset-bottom)] pt-4">
         <AppearanceChoice
           value={appearance}
           onChange={onAppearanceChange}
           note="System follows this phone's light or dark setting. Stored on this phone only."
         />
+        <MatchComputer
+          theme={theme}
+          computer={machines.find((m) => machineKey(account.deviceId, m.environmentId) === theme.machine)?.label ?? null}
+          onChange={setMatchComputer}
+        />
+        <PhoneThemePicker value={theme.matchComputer ? null : theme.manual} onChange={choosePhoneTheme} />
         <div className="flex flex-col gap-1 text-sm">
           <span className="text-muted-foreground">Signed in to overdeck.ai</span>
           <span className="text-foreground">{account.label || 'This phone'}</span>
@@ -113,7 +126,7 @@ export function SettingsScreen({
               role="switch"
               aria-checked={notifications.enabled}
               onClick={() => notifications.onChange(!notifications.enabled)}
-              className="flex min-h-11 items-center justify-between gap-3 border-b border-border text-sm text-foreground"
+              className="flex min-h-touch items-center justify-between gap-3 border-b border-border text-sm text-foreground"
             >
               <span>Notifications</span>
               <span className="text-muted-foreground">{notifications.enabled ? 'On' : 'Off'}</span>
@@ -129,9 +142,9 @@ export function SettingsScreen({
           {machines.length === 0 ? <p className="text-sm text-muted-foreground">No paired machines.</p> : null}
           <ul className="flex flex-col">
             {machines.map((machine) => (
-              <li key={machine.environmentId} className="flex min-h-11 items-center justify-between gap-3 border-b border-border">
-                <span className="truncate text-sm text-foreground">{machine.label}</span>
-                <button type="button" onClick={() => onForget(machine.environmentId)} className="min-h-11 px-2 text-sm text-foreground">
+              <li key={machine.environmentId} className="flex min-h-touch items-center justify-between gap-3 border-b border-border">
+                <span className="min-w-0 break-words text-sm text-foreground">{machine.label}</span>
+                <button type="button" aria-label={`Forget ${machine.label}`} onClick={() => setAsking(machine)} className="min-h-touch px-2 text-sm text-foreground">
                   Forget
                 </button>
               </li>
@@ -149,7 +162,7 @@ export function SettingsScreen({
             type="button"
             aria-label="Open the changelog"
             onClick={() => void Browser.open({ url: CHANGELOG_URL })}
-            className="min-h-11 px-2 text-sm text-foreground"
+            className="min-h-touch px-2 text-sm text-foreground"
           >
             Changelog
           </button>
@@ -157,11 +170,8 @@ export function SettingsScreen({
         <button
           type="button"
           disabled={signingOut}
-          onClick={() => {
-            setSigningOut(true);
-            void onSignOut().finally(() => setSigningOut(false));
-          }}
-          className="min-h-11 w-full rounded-sm border border-border px-3 text-sm font-medium text-destructive disabled:opacity-50"
+          onClick={() => setAsking('sign-out')}
+          className="min-h-touch w-full rounded-sm border border-border px-3 text-sm font-medium text-phone-danger disabled:opacity-50"
         >
           {signingOut ? 'Signing out…' : 'Sign out'}
         </button>
@@ -170,7 +180,7 @@ export function SettingsScreen({
             <button
               type="button"
               onClick={() => onDeleteAccount()}
-              className="min-h-11 w-full rounded-sm border border-border px-3 text-sm font-medium text-destructive"
+              className="min-h-touch w-full rounded-sm border border-border px-3 text-sm font-medium text-phone-danger"
             >
               Delete account
             </button>
@@ -179,6 +189,20 @@ export function SettingsScreen({
           </div>
         ) : null}
       </div>
+      {asking === 'sign-out' ? (
+        <PhoneConfirmSheet
+          title="Sign out?"
+          consequence="This phone deletes its keys and forgets all paired machines. After you sign in again, you pair each machine again."
+          action="Sign out of this phone"
+          onConfirm={() => {
+            setSigningOut(true);
+            void onSignOut().finally(() => setSigningOut(false));
+          }}
+          onClose={() => setAsking(null)}
+        />
+      ) : asking ? (
+        <ForgetSheet label={asking.label} onForget={() => onForget(asking.environmentId)} onClose={() => setAsking(null)} />
+      ) : null}
     </section>
   );
 }
@@ -204,7 +228,7 @@ function NotificationPrefsSection({ notifications }: { notifications: Notificati
         aria-checked={paused}
         aria-label="Pause notifications"
         onClick={() => (paused ? notifications.onResume() : notifications.onPause('indefinite'))}
-        className="flex min-h-11 items-center justify-between gap-3 border-b border-border text-sm text-foreground"
+        className="flex min-h-touch items-center justify-between gap-3 border-b border-border text-sm text-foreground"
       >
         <span>Pause notifications</span>
         <span className="text-muted-foreground">{paused ? 'On' : 'Off'}</span>
@@ -220,14 +244,14 @@ function NotificationPrefsSection({ notifications }: { notifications: Notificati
           <button
             type="button"
             onClick={() => notifications.onPause('hour')}
-            className="min-h-11 flex-1 rounded-sm border border-border text-sm text-foreground"
+            className="min-h-touch flex-1 rounded-sm border border-border text-sm text-foreground"
           >
             Pause for 1 hour
           </button>
           <button
             type="button"
             onClick={() => notifications.onPause('morning')}
-            className="min-h-11 flex-1 rounded-sm border border-border text-sm text-foreground"
+            className="min-h-touch flex-1 rounded-sm border border-border text-sm text-foreground"
           >
             Pause until tomorrow 8:00
           </button>
@@ -245,7 +269,7 @@ function NotificationPrefsSection({ notifications }: { notifications: Notificati
                 aria-checked={on}
                 aria-label={CATEGORY_LABEL[category]}
                 onClick={() => notifications.onToggleCategory(category, !on)}
-                className="flex min-h-11 w-full items-center justify-between gap-3 text-sm text-foreground"
+                className="flex min-h-touch w-full items-center justify-between gap-3 text-sm text-foreground"
               >
                 <span>{CATEGORY_LABEL[category]}</span>
                 <span className="text-muted-foreground">{on ? 'On' : 'Off'}</span>
@@ -277,7 +301,7 @@ function NotificationPrefsSection({ notifications }: { notifications: Notificati
 function LiveActivityRow({ setting }: { setting: LiveActivitySetting }) {
   return (
     <div data-component="live-activity-setting" className="flex flex-col gap-2">
-      <div className="flex min-h-11 items-center justify-between gap-3">
+      <div className="flex min-h-touch items-center justify-between gap-3">
         <h3 id="live-activity-label" className="text-sm font-medium text-foreground">
           Live Activity
         </h3>
@@ -288,7 +312,7 @@ function LiveActivityRow({ setting }: { setting: LiveActivitySetting }) {
             aria-checked={setting.enabled}
             aria-labelledby="live-activity-label"
             onClick={() => setting.onChange(!setting.enabled)}
-            className="min-h-11 min-w-14 rounded-sm border border-border px-2 text-sm text-foreground"
+            className="min-h-touch min-w-14 rounded-sm border border-border px-2 text-sm text-foreground"
           >
             {setting.enabled ? 'On' : 'Off'}
           </button>

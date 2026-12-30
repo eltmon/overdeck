@@ -64,6 +64,7 @@ const preservedActionKeys: readonly IssueActionKey[] = [
   'restartAgent',
   'addToOrderBook',
   'openEpicPage',
+  'getHelp',
 ];
 
 const baseState: IssueActionState = {

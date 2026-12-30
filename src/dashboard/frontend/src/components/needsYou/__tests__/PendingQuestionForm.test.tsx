@@ -166,7 +166,7 @@ describe('PendingQuestionForm', () => {
   });
 
   it('CodeRabbit: phone density shows a restored typed draft immediately, not behind "Type an answer"', () => {
-    useAnswerDrafts.getState().setQuestion('tool-1', { chosen: ['', '', ''], customText: 'Use Postgres' });
+    useAnswerDrafts.getState().setQuestion('tool-1', { chosen: [[]], customText: 'Use Postgres' });
     render(<PendingQuestionForm target={agentTarget} pending={question()} error={undefined} onError={vi.fn()} density="phone" />);
 
     expect(screen.getByLabelText('Your answer')).toHaveValue('Use Postgres');
@@ -177,6 +177,49 @@ describe('PendingQuestionForm', () => {
     const { rerender } = render(<PendingQuestionForm target={agentTarget} pending={question()} error={undefined} onError={vi.fn()} density="desk" pick={null} />);
     rerender(<PendingQuestionForm target={agentTarget} pending={question()} error={undefined} onError={vi.fn()} density="desk" pick={{ optionIndex: 1, nonce: 1 }} />);
 
-    expect(useAnswerDrafts.getState().questions['tool-1']?.chosen[0]).toBe('SQLite');
+    expect(useAnswerDrafts.getState().questions['tool-1']?.chosen[0]).toEqual(['SQLite']);
+  });
+
+  describe('a question that takes several choices (PAN-8026)', () => {
+    const several = (): PendingQuestion => {
+      const pending = question();
+      return { ...pending, questions: [{ ...pending.questions[0]!, multiSelect: true }] };
+    };
+
+    it('sends every chosen label in the order of the options, and a second click takes one out', async () => {
+      const fetchMock = okFetch();
+      render(<PendingQuestionForm target={agentTarget} pending={several()} error={undefined} onError={vi.fn()} density="desk" />);
+
+      for (const name of [/MySQL/, /SQLite/, /Postgres/, /SQLite/]) fireEvent.click(screen.getByRole('button', { name }));
+      expect(screen.getByRole('button', { name: /MySQL/ })).toHaveAttribute('aria-pressed', 'true');
+      expect(screen.getByRole('button', { name: /SQLite/ })).toHaveAttribute('aria-pressed', 'false');
+      fireEvent.click(screen.getByRole('button', { name: 'Send' }));
+
+      await waitFor(() => expect(fetchMock).toHaveBeenCalled());
+      expect(lastCall(fetchMock).body).toEqual({ answers: ['Postgres, MySQL'], toolUseId: 'tool-1' });
+    });
+
+    it('adds each digit pick to the choices', () => {
+      const props = { target: agentTarget, pending: several(), error: undefined, onError: vi.fn(), density: 'desk' as const };
+      const { rerender } = render(<PendingQuestionForm {...props} pick={null} />);
+      rerender(<PendingQuestionForm {...props} pick={{ optionIndex: 0, nonce: 1 }} />);
+      rerender(<PendingQuestionForm {...props} pick={{ optionIndex: 2, nonce: 2 }} />);
+      expect(useAnswerDrafts.getState().questions['tool-1']?.chosen).toEqual([['Postgres', 'MySQL']]);
+    });
+
+    it('keeps one choice on the phone', () => {
+      render(<PendingQuestionForm target={agentTarget} pending={several()} error={undefined} onError={vi.fn()} density="phone" />);
+      fireEvent.click(screen.getByRole('button', { name: /Postgres/ }));
+      fireEvent.click(screen.getByRole('button', { name: /SQLite/ }));
+      expect(screen.getAllByRole('button', { pressed: true }).map((button) => button.textContent)).toEqual(['SQLite']);
+    });
+  });
+
+  it('Escape leaves the text box and is prevented, so that the panel around it stays (PAN-8026)', () => {
+    render(<PendingQuestionForm target={agentTarget} pending={question()} error={undefined} onError={vi.fn()} density="desk" />);
+    const input = screen.getByLabelText('Your answer');
+    input.focus();
+    expect(fireEvent.keyDown(input, { key: 'Escape' })).toBe(false);
+    expect(document.activeElement).not.toBe(input);
   });
 });

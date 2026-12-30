@@ -1,0 +1,93 @@
+{
+  "version": "1",
+  "issueId": "PAN-7942",
+  "created": "2026-12-29T14:47:43.683Z",
+  "updated": "2026-12-29T17:11:38.728Z",
+  "gitState": {},
+  "decisions": [
+    {
+      "id": "D1",
+      "summary": "Settings → Appearance and every shared row. Build reusable phone typography, touch rows, headers, sheets, status and feedback components. Preserve the control ring and existing appearance choices.",
+      "recordedAt": "2026-12-29T14:47:43.683Z"
+    },
+    {
+      "id": "D2",
+      "summary": "Make every phone component, including native-shell React screens and shared /m views, take colors, fonts and radii from the shared theme tokens. No fixed palette, font family or corner radius in components. Keep 48 px targets, safe areas, status words and existing System, Light and Dark behavior. In all eight themes in Light and Dark, computed button text contrast against its actual fill must be at least 4.5:1 in every enabled state. Test 16 combinations today and every later catalog entry.",
+      "recordedAt": "2026-12-29T15:13:42.807Z"
+    }
+  ],
+  "hazards": [
+    {
+      "id": "H1",
+      "summary": "The current shared brand exports one row style. Extend it so touch size, focus and semantic color survive themes and large text.",
+      "mitigation": "Check prerequisites against the epic and keep an unmet checkpoint open with evidence."
+    }
+  ],
+  "tasksMapping": {},
+  "items": {
+    "system-1": {
+      "status": "completed",
+      "claimedBy": "agent-pan-7942",
+      "claimedAt": "2026-12-29T15:20:20.768Z",
+      "doneAt": "2026-12-29T16:22:33.646Z"
+    },
+    "system-1.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-29T16:22:33.646Z"
+    },
+    "system-1.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-29T16:22:33.646Z"
+    },
+    "system-1.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-29T16:22:33.646Z"
+    },
+    "system-1.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-29T16:22:33.646Z"
+    },
+    "system-2": {
+      "status": "completed",
+      "claimedBy": "agent-pan-7942",
+      "claimedAt": "2026-12-29T16:22:34.631Z",
+      "doneAt": "2026-12-29T16:40:47.610Z"
+    },
+    "system-2.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-29T16:40:47.610Z"
+    },
+    "system-2.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-29T16:40:47.610Z"
+    },
+    "system-2.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-29T16:40:47.610Z"
+    },
+    "docs": {
+      "status": "completed",
+      "claimedBy": "agent-pan-7942",
+      "claimedAt": "2026-12-29T16:40:48.704Z",
+      "doneAt": "2026-12-29T16:41:19.944Z"
+    },
+    "docs.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-29T16:41:19.944Z"
+    },
+    "docs.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-29T16:41:19.944Z"
+    }
+  },
+  "agentModel": "agent:gpt-6",
+  "feedback": [
+    {
+      "seq": 1,
+      "specialist": "review-agent",
+      "outcome": "changes-requested",
+      "timestamp": "2026-12-29T17:11:38Z",
+      "markdownBody": "# Review CHANGES REQUESTED for PAN-7942\n\n# Review — PAN-7942\n## Verdict: CHANGES REQUESTED — on a conversation page at 320 px and 200% text, the header's Browser button is pushed off the screen and Send is behind the keyboard\n## Context\n- Run ID: agent-pan-7942-review-ee0a3acc\n- Manifest: /home/eltmon/Projects/overdeck/workspaces/feature-pan-7942/.pan/review/agent-pan-7942-review-ee0a3acc/context.json\n- Branch / workspace: feature/pan-7942, /home/eltmon/Projects/overdeck/workspaces/feature-pan-7942, PR #7997\n- HEAD reviewed: ee0a3acc5076c37df0191a66c9d961f3a5d5866f\n- Base / prior cycle SHA: c9ceb22abe5c057fdb698025d2ec135f827829cb / none (first cycle)\n- CodeRabbit and Semgrep: no findings in the manifest. Author replies: none.\n\n## Blocking Findings\n### [correctness] The new `min-w-0` pushes the Browser button off a conversation's header — `src/dashboard/frontend/src/components/mobile/brand.tsx:87`\n- Severity: !\n- Classification / requirement scope: implementation defect (regression); in_pr_scope (system-1.ac2, system-2.ac2, NFR-1)\n- Trigger and changed-code connection: open a conversation with a long title. Large text makes it worse. `MobileConversations.tsx:220` now passes the Browser button as `trailing` of `PhoneBackHeader`, which uses `MobileScreenHeader`. This branch added `min-w-0` to the trailing wrapper. The wrapper now shrinks together with the long title, but the button inside is `shrink-0`, so it overflows to the right.\n- Expected / observed / impact: \"At 320 px with large text, no action is clipped.\" Measured button position, with the title \"A conversation with a title that is much longer than one line of a phone\":\n\n  | Screen | Text | Button |\n  | --- | --- | --- |\n  | 390 px | 100% | 347 to 395 px |\n  | 320 px | 100% | 284 to 332 px |\n  | 320 px | 150% | 290 to 344 px |\n  | 320 px | 200% | 291 to 363 px; its center is off the screen |\n  | 360 px | 200% | 328 to 400 px |\n  | 390 px | 200% | 356 to 428 px |\n\n  The base header had a plain `ml-auto` wrapper, which cannot shrink below the button. `main` also becomes wider than the screen (363 px at 320 px), so the page pans sideways. At normal text size the icon still fits and only the edge of the button is cut, but the page already pans (395 px at 390 px).\n- Evidence: runtime, in Chromium with the PR's own fixture page and phone build. With only `min-width: auto` restored on the wrapper, the button is at 232 to 304 px and `main` is 320 px wide again.\n- Fix: do not let the trailing wrapper of `PhoneBackHeader` shrink. The machine-name button of the phone app does need to shrink, so keep `min-w-0` for that case only.\n\n### [requirements] Send is behind the keyboard on a conversation page, and the evidence does not say that this page was left out — `src/dashboard/frontend/src/components/mobile/MobileConversations.tsx:220`\n- Severity: !\n- Classification / requirement scope: unmet acceptance criterion plus validation gap; in_pr_scope (system-1.ac2, system-2.ac2). FR-1 names \"shared /m views\".\n- Trigger and changed-code connection: `/m?conversation=…` at 320 × 568 px, 200% text and a visible height of 300 px, which are the conditions of the PR's own large-text spec. The new header takes two lines (81 px) where a one-line header takes 49 px.\n- Expected / observed / impact: \"no action is clipped or hidden by the keyboard.\" After typing in the composer, the text field is at 282 to 318 px and Send, Attach and More are at 330 to 362 px. Only 300 px are visible. The surrounding containers are `overflow: hidden`, and a scroll gesture did not move them. A reader must close the keyboard to send, and cannot see all of the text while typing.\n- Evidence: runtime, same setup. With a one-line header simulated in CSS, the field is at 253 to 289 px (visible) and Send at 301 to 333 px (still hidden). So Send was already hidden before this branch, and the branch newly hides part of the text field. At 100% text everything fits (Send ends at 271 px).\n- Validation gap: `WEB_SCREENS` (`tests/pan-7942-phone-themes.spec.ts:30`) has no conversation page. `apps/mobile/acceptance/PAN-7942.md` reports the check as passed on 15 screens and does not name the page as untested.\n- Fix: keep the composer above the keyboard in this case, for example with a one-line header while the visible height is small, or by letting the page scroll. Add a conversation page with a long title to the large-text and contrast specs, and update the acceptance file.\n\n## Non-blocking Findings\n- ~ [requirements] `apps/mobile/acceptance/PAN-7942.md:3` says \"every target is 48 px\". On a conversation page the embedded dashboard panel has smaller ones: Rename 16 × 16, More conversation actions 24 × 24, Conversation and Terminal 25 px high, Attach and More options 32 × 32. These are older than this branch. Enlarge them from the host, as the timelapse screen does, or name the exception.\n- ~ [correctness] `phoneBack.ts:49`: when a sheet's own action navigates at once (Float or Close tab in the browser's More menu), the new page's entry is on top, so the sheet's entry stays in the history. One later Back then appears to do nothing. Static trace only, not reproduced.\n- ? [requirements] The specs prove that each status has a word and readable text, but no test checks the hues. I checked the tokens in all three theme sheets: live is blue, needs-you amber, stuck red, done green.\n- Outstanding device evidence (iPhone, physical Android, a paired phone) is named in the acceptance file, as docs.ac2 asks.\n\n## Coverage\nAll changed files were reviewed from the diff:\n- Phone shell, `apps/mobile/src`: main, MachineView, MachinesScreen, PairScreen, RemovedScreen, SettingsScreen, ShellApp, SignInScreen, four test files and the spec's fixture page. Forget, Sign out and Sign in again now confirm first. \"Connect again\" stops and restarts the directory client. No defect found.\n- New shared parts: PhoneAppearance, PhonePrimitives, phoneBack, phoneTokens.css and their tests. One advisory above.\n- `/m` components: brand (blocking), MobileConversations (blocking), AppearanceChoice, IssueSheetSections, MobileApp, MobileChrome, MobileConversationThreads, MobileIssueSheet, MobileNeedsYou, MobileNotificationsPaused, MobilePairScreen, MobilePipeline, MobileToApprove, NetworkLine, all nine changed browser files and both timelapse files.\n- Components shared with the desktop: conversation-thread.module.css, NewBuildBanner, needsYou (3), push, shared/DialogChoice, signIn (3), toApprove (2), lib/toApprove.ts, tailwind.config.js. They fall back to the desktop's 44 px and colors. No desktop file outside the phone components imports the phone token sheet.\n- Docs and data: phone-app.mdx, mobile README, acceptance file, changelog entry, look-baseline.json, plan artifacts. Of the five Android pictures I opened two (forget confirmation, sheet with keyboard); they match their descriptions.\n\nDimensions: correctness and requirements have the findings above. Security: no new route, permission or stored secret; the new parts make no requests of their own. Performance: no material concern; one history listener exists while a sheet is open.\n\n| Criterion | Result | Evidence |\n| --- | --- | --- |\n| system-1.ac1 | met | unit tests; status tokens read in the theme sheets |\n| system-1.ac2 | **unmet** | both blocking findings |\n| system-1.ac3 | met | search of phone and shell components found no fixed color, font family or corner |\n| system-1.ac4 | met | 16 combinations, lowest 4.51; a probe of a conversation page found no control text below 4.5, only separator dots |\n| system-2.ac1 | met | unit tests and the long-title and Back specs |\n| system-2.ac2 | **unmet** | both blocking findings |\n| system-2.ac3 | met | the theme-change spec |\n| docs.ac1 | met | \"Appearance\" and \"When a screen cannot load\" in phone-app.mdx |\n| docs.ac2 | met, with a gap | the conversation page is not named as untested |\n\n## Verification\n- `npx playwright test tests/pan-7942-phone-themes.spec.ts`: 9 passed.\n- Frontend Vitest, six named files: 109 passed. Mobile Vitest, four named files: 80 passed.\n- Overdeck verification of this commit: passed. CI, looked at once near the end: no failed job; several test, lint and build jobs were still pending, so unverified.\n- Not run by me: full suites, `lint:effect-diagnostics` (CI's `lint-group (effect)` job was pending) and `lint:docs`. Unverified.\n- The probes were copies of the PR's spec in a scratch folder. No tracked file was changed. The comparison with the old header is a CSS simulation, not a build of the base commit.\n\nSource: /home/eltmon/Projects/overdeck/workspaces/feature-pan-7942/.pan/review/agent-pan-7942-review-ee0a3acc/review.md\n\n## Required action\n\nFix every blocking review finding, commit the fixes, then re-request review with:\n\n`pan review request PAN-7942 -m \"Fixed review issues\"`"
+    }
+  ]
+}

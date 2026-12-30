@@ -191,9 +191,10 @@ distribution on (step A4), the build then reaches the "Operator" group's iPhones
 
 ### Icons and splash
 
-The launcher icons and splash images are generated from the Overdeck mark
-(`src/dashboard/frontend/public/favicon.svg`) on `#202020`. After the mark changes, run
-`node apps/mobile/scripts/generate-brand-assets.mjs` and commit the PNGs it rewrites.
+The launcher icons are generated from the Overdeck mark
+(`src/dashboard/frontend/public/favicon.svg`) on `#202020`, and the launch-screen resources from
+`apps/mobile/src/shell/launchArt.ts`. After either changes, run
+`node apps/mobile/scripts/generate-brand-assets.mjs` and commit the files it rewrites.
 
 ## Store facts
 

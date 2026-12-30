@@ -1,7 +1,8 @@
 import { Command } from 'cmdk';
-import { ExternalLink, Github, Circle } from 'lucide-react';
+import { ExternalLink, Circle } from 'lucide-react';
 import { SearchResult } from '../../hooks/useSearch';
-import { STATUS_LABELS } from '../../types';
+import { useWordsOf } from '../issue-times/useWordsOf';
+import { GitHubIcon } from '../shared/branding';
 
 interface SearchResultsProps {
   groupedResults: Record<string, SearchResult[]>;
@@ -26,18 +27,8 @@ const PRIORITY_COLORS: Record<number, string> = {
   4: 'text-primary',
 };
 
-const STATUS_COLORS: Record<string, string> = {
-  // v1.2 signal law: queued = neutral, machine working = blue,
-  // In Review = amber human gate, done = emerald outcome.
-  backlog: 'bg-card text-card-foreground',
-  todo: 'bg-muted text-muted-foreground',
-  in_progress: 'bg-info text-primary-foreground',
-  in_review: 'bg-warning text-warning-foreground',
-  done: 'bg-success text-success-foreground',
-  canceled: 'bg-muted-foreground text-primary-foreground',
-};
-
 export function SearchResults({ groupedResults, onSelect, onExternalLink }: SearchResultsProps) {
+  const wordsOf = useWordsOf();
   // Preserve tracker headings without letting alphabetical source order bury
   // an exact identifier match below a weaker title/description match.
   const sources = Object.keys(groupedResults).sort((a, b) => {
@@ -52,7 +43,6 @@ export function SearchResults({ groupedResults, onSelect, onExternalLink }: Sear
         <Command.Group key={source} heading={SOURCE_LABELS[source] || source}>
           {groupedResults[source].map((result) => {
             const { issue, matchType } = result;
-            const canonicalStatus = STATUS_LABELS[issue.status] || 'backlog';
 
             return (
               <Command.Item
@@ -77,19 +67,12 @@ export function SearchResults({ groupedResults, onSelect, onExternalLink }: Sear
                       {/* Identifier */}
                       <span className="text-sm font-medium text-foreground flex items-center gap-1">
                         {issue.source === 'github' && (
-                          <Github className="w-3 h-3 text-muted-foreground" />
+                          <GitHubIcon className="w-3 h-3 text-muted-foreground" aria-hidden="true" />
                         )}
                         <span className="text-muted-foreground">{issue.identifier}</span>
                       </span>
 
-                      {/* Status badge */}
-                      <span
-                        className={`px-2 py-0.5 rounded text-xs ${
-                          STATUS_COLORS[canonicalStatus] || 'bg-card text-card-foreground'
-                        }`}
-                      >
-                        {issue.status}
-                      </span>
+                      <span data-testid="search-issue-state" className="text-xs text-muted-foreground">{wordsOf(issue.identifier).text}</span>
 
                       {/* Priority indicator */}
                       <span title={`Priority ${issue.priority}`}>

@@ -1,0 +1,134 @@
+{
+  "version": "1",
+  "issueId": "PAN-7820",
+  "created": "2026-12-30T05:35:31.337Z",
+  "updated": "2026-12-30T06:34:46.001Z",
+  "gitState": {},
+  "decisions": [],
+  "hazards": [],
+  "resumePoint": null,
+  "sessionHistory": [
+    {
+      "reason": "feedback",
+      "note": "[2026-12-30T06:28Z] ci-monitor → FAILED — seq 1",
+      "timestamp": "2026-12-30T06:28:05.884Z"
+    },
+    {
+      "reason": "feedback",
+      "note": "[2026-12-30T06:31Z] ci-monitor → FAILED — seq 2",
+      "timestamp": "2026-12-30T06:31:37.404Z"
+    },
+    {
+      "reason": "feedback",
+      "note": "[2026-12-30T06:34Z] review-agent → CHANGES-REQUESTED — seq 3",
+      "timestamp": "2026-12-30T06:34:36.959Z"
+    },
+    {
+      "reason": "feedback",
+      "note": "[2026-12-30T06:34Z] coderabbit → FINDINGS — seq 4",
+      "timestamp": "2026-12-30T06:34:46.001Z"
+    }
+  ],
+  "items": {
+    "jest-dom-7": {
+      "status": "completed",
+      "claimedBy": "agent-pan-7820",
+      "claimedAt": "2026-12-30T05:35:31.337Z",
+      "doneAt": "2026-12-30T05:35:59.214Z"
+    },
+    "jest-dom-7.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-30T05:35:59.214Z"
+    },
+    "jest-dom-7.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-30T05:35:59.214Z"
+    },
+    "jest-dom-7.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-30T05:35:59.214Z"
+    },
+    "tsdown-023": {
+      "status": "completed",
+      "claimedBy": "agent-pan-7820",
+      "claimedAt": "2026-12-30T05:36:04.777Z",
+      "doneAt": "2026-12-30T05:51:49.857Z"
+    },
+    "tsdown-023.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-30T05:51:49.857Z"
+    },
+    "tsdown-023.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-30T05:51:49.857Z"
+    },
+    "tsdown-023.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-30T05:51:49.857Z"
+    },
+    "tsdown-023.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-30T05:51:49.857Z"
+    },
+    "tsdown-023.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-30T05:51:49.857Z"
+    },
+    "react-compiler-0163": {
+      "status": "completed",
+      "claimedBy": "agent-pan-7820",
+      "claimedAt": "2026-12-30T05:51:50.615Z",
+      "doneAt": "2026-12-30T06:10:25.227Z"
+    },
+    "react-compiler-0163.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-30T06:10:25.227Z"
+    },
+    "react-compiler-0163.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-30T06:10:25.227Z"
+    },
+    "react-compiler-0163.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-30T06:10:25.227Z"
+    },
+    "react-compiler-0163.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-30T06:10:25.227Z"
+    },
+    "react-compiler-0163.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-30T06:10:25.227Z"
+    }
+  },
+  "feedback": [
+    {
+      "seq": 1,
+      "specialist": "ci-monitor",
+      "outcome": "failed",
+      "timestamp": "2026-12-30T06:28:05Z",
+      "markdownBody": "# CI Failure Feedback for PAN-7820\n\nPull request: https://github.com/eltmon/overdeck/pull/8073 (head `4c20f77e`)\n\nSource: check_run:npx-replace-linux\n\n## Failing checks (1)\n\n### npx-replace-linux\n\nJob log: `gh api repos/eltmon/overdeck/actions/jobs/163078913308/logs`  \nCheck: https://github.com/eltmon/overdeck/actions/runs/52694216276/job/163078913308  \n```\nFAIL B's serve exited 1 with stderr: node:internal/modules/esm/resolve:275\n    throw new ERR_MODULE_NOT_FOUND(\n          ^\n\nError [ERR_MODULE_NOT_FOUND]: Cannot find module '/home/runner/work/_temp/npx-replace/npx/_npx/smoke/node_modules/@overdeck/core/dist/rolldown-runtime-7dbdef4cb.js' imported from /home/runner/work/_temp/npx-replace/npx/_npx/smoke/node_modules/@overdeck/core/dist/cli/index.js\n    at finalizeResolution (node:inter\n--- last 40 lines of /home/runner/work/_temp/npx-replace/serve-b.log ---\n\nnode:internal/modules/esm/resolve:275\n    throw new ERR_MODULE_NOT_FOUND(\n          ^\n\nError [ERR_MODULE_NOT_FOUND]: Cannot find module '/home/runner/work/_temp/npx-replace/npx/_npx/smoke/node_modules/@overdeck/core/dist/rolldown-runtime-7dbdef4cb.js' imported from /home/runner/work/_temp/npx-replace/npx/_npx/smoke/node_modules/@overdeck/core/dist/cli/index.js\n    at finalizeResolution (node:internal/modules/esm/resolve:275:11)\n    at moduleResolve (node:internal/modules/esm/resolve:865:10)\n    at defaultResolve (node:internal/modules/esm/resolve:989:11)\n    at #cachedDefaultResolve (node:internal/modules/esm/loader:747:20)\n    at ModuleLoader.resolve (node:internal/modules/esm/loader:724:38)\n    at ModuleLoader.getModuleJobForImport (node:internal/modules/esm/loader:320:38)\n    at ModuleJob._link (node:internal/modules/esm/module_job:182:49) {\n  code: 'ERR_MODULE_NOT_FOUND',\n  url: 'file:///home/runner/work/_temp/npx-replace/npx/_npx/smoke/node_modules/@overdeck/core/dist/rolldown-runtime-7dbdef4cb.js'\n}\n\nNode.js v22.24.0\n\n\n##[error]Process completed with exit code 1.\n##[group]Run actions/upload-artifact@v4\nwith:\n  name: npx-replace-linux-logs\n  path: /home/runner/work/_temp/npx-replace/*.log\n/home/runner/work/_temp/npx-replace/home/.overdeck/logs/*.log\n/home/runner/work/_temp/npx-replace/control-home/.overdeck/logs/*.log\n\n  if-no-files-found: warn\n  compression-level: 6\n  overwrite: false\n  include-hidden-files: false\nenv:\n  SKIP_DOCS_INDEX: 1\n  OVERDECK_T\n```\n\n## Required action\n\nFix the failing checks, commit the fixes, and push an update. If a failure is marked [INHERITED FROM MAIN], it is not caused by your PR and does not need to be fixed in this branch.\n"
+    },
+    {
+      "seq": 2,
+      "specialist": "ci-monitor",
+      "outcome": "failed",
+      "timestamp": "2026-12-30T06:31:37Z",
+      "markdownBody": "# CI Failure Feedback for PAN-7820\n\nPull request: https://github.com/eltmon/overdeck/pull/8073 (head `4c20f77e`)\n\nSource: check_run:test-frontend (1/3)\n\nFailed check: test — this project runs its tests on CI (`verification.tests: ci`), so the CI test job is the verification test gate. Reproduce with the project's test runner scoped to the failing test files; do not run the full suite locally.\n\n## Failing checks (2)\n\n### test-frontend (1/3)\n\nJob log: `gh api repos/eltmon/overdeck/actions/jobs/163078913409/logs`  \nCheck: https://github.com/eltmon/overdeck/actions/runs/52694216276/job/163078913409  \n```\n\u001b[41m\u001b[1m FAIL \u001b[22m\u001b[49m src/components/Stage/panes/BrowserPane.test.tsx\u001b[2m > \u001b[22mBrowserPane\u001b[2m > \u001b[22mlists the open tabs at the tab limit, and opens its own tab when one is closed there (PAN-7711)\n\u001b[31m\u001b[1mTestingLibraryElementError\u001b[22m: Unable to find an element with the text: 32 browser tabs are open, the most this browser allows.. This could be because the text is broken up by multiple elements. In this case, you can provide a function for your text matcher to make your matcher more flexible.\n\nIgnored nodes: comments, script, style\n\u001b[36m<body>\u001b[31m\n  \u001b[36m<div />\u001b[31m\n\u001b[36m</body>\u001b[31m\n\nIgnored nodes: comments, script, style\n\u001b[36m<body>\u001b[31m\n  \u001b[36m<div />\u001b[31m\n\u001b[36m</body>\u001b[31m\u001b[39m\n\u001b[90m \u001b[2m❯\u001b[22m waitForWrapper ../../../node_modules/.bun/@testing-library+dom@10.4.2/node_modules/@testing-library/dom/dist/wait-for.js:\u001b[2m163:27\u001b[22m\u001b[39m\n\u001b[90m \u001b[2m❯\u001b[22m ../../../node_modules/.bun/@testing-library+dom@10.4.2/node_modules/@testing-library/dom/dist/query-helpers.js:\u001b[2m86:33\u001b[22m\u001b[39m\n\u001b[36m \u001b[2m❯\u001b[22m src/components/Stage/panes/BrowserPane.test.tsx:\u001b[2m217:18\u001b[22m\u001b[39m\n    \u001b[90m215|\u001b[39m     \u001b[35mconst\u001b[39m pane \u001b[33m=\u001b[39m \u001b[34maddPane\u001b[39m({})\n    \u001b[90m216|\u001b[39m     const { findByText, findByRole } = render(<BrowserPane pane={pane}…\n    \u001b[90m217|\u001b[39m     expect(await findByText('32 browser tabs are open, the most this b…\n    \u001b[90m   |\u001b[39m                  \u001b[31m^\u001b[39m\n    \u001b[90m218|\u001b[39m     fireEvent.click(await findByRole('button', { name: 'Close Old repo…\n    \u001b[90m219|\u001b[39m     await waitFor(() => expect(storedPane(pane.paneId)?.browserTabId).…\n\n\u001b[31m\u001b[2m⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/2]⎯\u001b[22m\u001b[39m\n\n\u001b[41m\u001b[1m FAIL \u001b[22m\u001b[49m src/components/chat/questions/__tests__/AwayLine.test.tsx\u001b[2m > \u001b[22mwhat the operator does with it\u001b[2m > \u001b[22mDismiss hides it and leaves the marks, and the same answers bring no second line\n\u001b[31m\u001b[1mAssertionError\u001b[22m: e\n…\n\u001b[2m Test Files \u001b[22m \u001b[1m\u001b[31m2 failed\u001b[39m\u001b[22m\u001b[2m | \u001b[22m\u001b[1m\u001b[32m523 passed\u001b[39m\u001b[22m\u001b[90m (525)\u001b[39m\n```\n\n### npx-replace-linux\n\nJob log: `gh api repos/eltmon/overdeck/actions/jobs/163078913308/logs`  \nCheck: https://github.com/eltmon/overdeck/actions/runs/52694216276/job/163078913308  \n```\nFAIL B's serve exited 1 with stderr: node:internal/modules/esm/resolve:275\n    throw new ERR_MODULE_NOT_FOUND(\n          ^\n\nError [ERR_MODULE_NOT_FOUND]: Cannot find module '/home/runner/work/_temp/npx-replace/npx/_npx/smoke/node_modules/@overdeck/core/dist/rolldown-runtime-7dbdef4cb.js' imported from /home/runner/work/_temp/npx-replace/npx/_npx/smoke/node_modules/@overdeck/core/dist/cli/index.js\n    at finalizeResolution (node:inter\n--- last 40 lines of /home/runner/work/_temp/npx-replace/serve-b.log ---\n\nnode:internal/modules/esm/resolve:275\n    throw new ERR_MODULE_NOT_FOUND(\n          ^\n\nError [ERR_MODULE_NOT_FOUND]: Cannot find module '/home/runner/work/_temp/npx-replace/npx/_npx/smoke/node_modules/@overdeck/core/dist/rolldown-runtime-7dbdef4cb.js' imported from /home/runner/work/_temp/npx-replace/npx/_npx/smoke/node_modules/@overdeck/core/dist/cli/index.js\n    at finalizeResolution (node:internal/modules/esm/resolve:275:11)\n    at moduleResolve (node:internal/modules/esm/resolve:865:10)\n    at defaultResolve (node:internal/modules/esm/resolve:989:11)\n    at #cachedDefaultResolve (node:internal/modules/esm/loader:747:20)\n    at ModuleLoader.resolve (node:internal/modules/esm/loader:724:38)\n    at ModuleLoader.getModuleJobForImport (node:internal/modules/esm/loader:320:38)\n    at ModuleJob._link (node:internal/modules/esm/module_job:182:49) {\n  code: 'ERR_MODULE_NOT_FOUND',\n  url: 'file:///home/runner/work/_temp/npx-replace/npx/_npx/smoke/node_modules/@overdeck/core/dist/rolldown-runtime-7dbdef4cb.js'\n}\n\nNode.js v22.24.0\n\n\n##[error]Process completed with exit code 1.\n##[group]Run actions/upload-artifact@v4\nwith:\n  name: npx-replace-linux-logs\n  path: /home/runner/work/_temp/npx-replace/*.log\n/home/runner/work/_temp/npx-replace/home/.overdeck/logs/*.log\n/home/runner/work/_temp/npx-replace/control-home/.overdeck/logs/*.log\n\n  if-no-files-found: warn\n  compression-level: 6\n  overwrite: false\n  include-hidden-files: false\nenv:\n  SKIP_DOCS_INDEX: 1\n  OVERDECK_T\n```\n\n## Required action\n\nFix the failing checks, commit the fixes, and push an update. If a failure is marked [INHERITED FROM MAIN], it is not caused by your PR and does not need to be fixed in this branch.\n"
+    },
+    {
+      "seq": 3,
+      "specialist": "review-agent",
+      "outcome": "changes-requested",
+      "timestamp": "2026-12-30T06:34:36Z",
+      "markdownBody": "# Review CHANGES REQUESTED for PAN-7820\n\n# Review — PAN-7820\n## Verdict: CHANGES REQUESTED — two CI jobs are red on this commit because of this change: `test-frontend (1/3)` (React Compiler 0.163) and `npx-replace-linux` (content-hash chunk names)\n\n## Context\n- Run ID: agent-pan-7820-review-4c20f77e\n- Manifest: `.pan/review/agent-pan-7820-review-4c20f77e/context.json`\n- Branch / workspace: `feature/pan-7820`, `/home/eltmon/Projects/overdeck/workspaces/feature-pan-7820`, PR #8073\n- HEAD reviewed: 4c20f77e1d22ab59817b0fb613a52dc24244e856\n- Base / prior cycle SHA: 3a4ac050bf7213800fb4dbff874fb06b9ffdd6cf / none\n\nThe worktree changed during this review. Uncommitted edits appeared in `scripts/npx-replace-smoke.mjs`, `scripts/lib/npx-replace-chunks.mjs`, `tests/unit/scripts/npx-replace-chunks.test.ts`, `AwayLine.tsx` and `BrowserPane.test.tsx`. They look like fixes for the blockers below. They are not part of the reviewed commit, so this verdict does not count them.\n\n## Blocking Findings\n\n### [correctness] The new compiler makes two frontend tests fail — `src/dashboard/frontend/src/components/chat/questions/AwayLine.tsx:61`, `src/dashboard/frontend/src/components/Stage/panes/BrowserPane.test.tsx:198`\n- Severity: !\n- Classification / requirement scope: implementation defect (`AwayLine.tsx`) and test-fixture gap (`BrowserPane.test.tsx`); in_pr_scope\n- Requirement: \"when the frontend tests run in CI on the pull request, then all three test-frontend jobs exit green\". Shard 1/3 is red, 2/3 and 3/3 are green.\n- Trigger and changed-code connection: `oxc-transform-react` 0.152.0 → 0.163.0. Neither file is in the diff; the compiler changes the code they run.\n  - **AwayLine.** `if (enteredAt !== null && isReady) setLine(lineAt(enteredAt, questions))`. The new compiler caches `lineAt(...)` by `enteredAt` and `questions`; 0.152.0 called it each time. `lineAt` also reads the module-level map `told`, which the compiler cannot see change. Two visits with the same time and the same `questions` get the old answer, so a dismissed line comes back.\n  - **BrowserPane.** `BrowserToolbar.tsx:35` has `profiles.data?.profiles.find(...)`. The new compiler reads `.find` on every render as a dependency. The test answers `/api/browser/profiles` with a tab list that has no `profiles`, so the render throws `Cannot read properties of undefined (reading 'find')`.\n- Expected / observed / impact: 29 of 29 tests pass; 2 of 29 fail. Real users are very unlikely to see either one. `enteredAt` is `Date.now()`, so the AwayLine case needs two visits in the same millisecond (the test uses fake time). The real profiles route returns `BrowserProfileList`, which has `profiles`. The impact is a red required test job and an unmet acceptance criterion.\n- Evidence: CI job 163078913409. Three local runs before the worktree edits failed the same way each time. A comparison on the sources of 4c20f77e, changing only the compiler version: 0.152.0 gives 29 passed, 0.163.0 gives 2 failed and 27 passed. The emitted code of both versions was compared and shows both mechanisms.\n- Fix: make each visit a distinct input to `lineAt` (for example an object per visit), or move the read of `told` out of render. Give the BrowserPane test the real shape of the profiles answer.\n\n### [correctness] Content hashing gives both bundles one chunk name, which breaks the npx replace smoke — `scripts/npx-replace-smoke.mjs:216`\n- Severity: !\n- Classification / requirement scope: implementation defect in CI tooling, caused by `hash: 'content'` with the new bundler; in_pr_scope\n- Trigger and changed-code connection: `dist/` and `dist/dashboard/` now both hold `rolldown-runtime-7dbdef4c.js`. The old build had no hashed name in both folders. `makeVersionB` renames the files in `dist/dashboard` only, but rewrites references by name in all of `dist`. So `dist/cli/index.js` then imports `../rolldown-runtime-7dbdef4cb.js`, which does not exist in `dist/`.\n- Expected / observed / impact: version B's `serve` exits 0; it exits 1 with `ERR_MODULE_NOT_FOUND`. `ci.yml:216` calls this job blocking. The shipped package is not affected: each folder has its own file and imports are relative.\n- Evidence: CI job 163078913308; the shared name is present in the local build of this branch and absent from the older build in the primary checkout.\n- Fix: rename every file that has a renamed name, in both folders, together with its references. Add a test with one name in both folders.\n\n## Non-blocking Findings\n\n### [requirements] The PR text does not say what changes for us for two packages\n- Severity: ~ ; in_pr_scope\n- The criterion asks that both the PR text and `docs/DEPENDENCIES.md` have one line for each of the four packages with what changes for us. The docs have all four. The PR table has only version numbers, and its other sections cover `tsdown` and the compiler. It does not say that `jest-dom` 6.10.0 was withdrawn, or why `@vitejs/plugin-react` comes along. Copy the two lines from the docs; no commit is needed.\n\n### [requirements] The PR text says nothing unusual turned up beyond one test's fetch mock\n- Severity: ~ ; in_pr_scope\n- \"One test's fetch mock had that gap\" is not complete: BrowserPane has it too, and AwayLine shows a second effect, the caching of a function that reads module-level state. Update the text and the `oxc-transform-react` row in `docs/DEPENDENCIES.md`.\n\n### [ux] The phone picture of the project home does not show the page\n- Severity: ~ ; validation gap\n- In `docs/screenshots/pan-7820/project-home.png` the open Activity Feed covers the phone view in both pictures. `HomeHeader` is compiled for the first time here, so its phone layout has no visual proof. Take that pair again with the panel closed.\n\n### [correctness] More places have the same optional-chain pattern\n- Severity: ? ; unconfirmed hypothesis\n- A scan of 2,182 frontend files found 107 with different compiler output, and 16 where a method behind an optional chain is now read on every render (for example `MergeTrainLine.tsx`, `FleetVersionsPanel.tsx`, `useCostStream.ts`). Each would throw if its answer lacked the list. The types say the lists are always there, and I found no route that leaves one out, but I did not check all 16 routes. A linked machine with an older version that omits a field would establish impact.\n- I looked at two other changed files with module-level state, `PdfViewer.tsx` and `useConversationMutations.ts`, and found no new caching of it.\n\n### [requirements] License list misses three packages\n- Severity: ~ ; pre_existing, filed as #8070\n- `content-type`, `multicast-dns` and `tldts` are in the bundles but not in the list, before and after this change. I confirmed both sides from the source maps. The PR states it correctly.\n\n## Coverage\n\n### Changed files\n| Files | Result |\n| --- | --- |\n| `password-detector`, `element-context`, `overlay`, `page-world` `.generated.ts` | reviewed; `check-browser-page-scripts.mjs` says they match a fresh build |\n| `tsdown.config.ts`, `src/dashboard/server/tsdown.config.ts` | reviewed; `hash: 'content'` is a valid option of 0.23.11; its side effect is blocker 2 |\n| `sync-sources/hooks/tsdown.config.ts` | reviewed; `lint:hook-bundles` passes |\n| `scripts/bundled-packages.mjs` and its three test files | reviewed; 32 tests pass; 156 packages before and after |\n| `bun.lock`, root and nine package manifests | reviewed; compared by resolved version for each consumer |\n| `ActivityFeedSidebar`, `ComposerFooter`, `useSharedJoin`, `useTreeDragMove`, `useDeckProjects`, `WorkspaceView` | reviewed; behaviour is the same |\n| `StandaloneDiffPopoutRoute.test.tsx` | reviewed; the mock now matches the shape other tests of this route use |\n| `react-compiler-skip-baseline.txt` | reviewed; ten rows down, none up or new |\n| `CONTRIBUTING.md`, `docs/BUILD.md`, `docs/DASHBOARD-ARCHITECTURE.md`, `docs/DEPENDENCIES.md` | reviewed; accurate except as noted above |\n| Four screenshots | opened; see the phone note above |\n| `.pan/` draft, spec, continue file | draft read; spec read through the manifest criteria; continue file is runtime state |\n\n### Dimensions\n- **Correctness:** two blockers. `useSharedJoin` now writes its refs in a layout effect declared before all other effects; the refs start with the right values, and their readers are effects and handlers.\n- **Security:** no new input path. The new packages are build-time only. Provenance and maintainer statements in the PR were not checked independently.\n- **Performance:** no regression found; package size is unchanged by the PR's figures.\n- **Requirements and UX:** see the table.\n\n### Acceptance criteria\n| # | Result | Evidence |\n| --- | --- | --- |\n| 1 jest-dom lock | met | only jest-dom differs; 7.0.1 is the newest 7.x, from 2026-08-09 |\n| 2 three frontend jobs green | **unmet** | shard 1/3 red (blocker 1); no test file changed for jest-dom itself |\n| 3 docs row for jest-dom | met | `docs/DEPENDENCIES.md` |\n| 4 tsdown lock | met | one tsdown, one rolldown 1.5.1, `unrun` gone. `semver` only moved its hoisted place; each existing consumer resolves the same version |\n| 5 new name for new content | met, on a small scale | scratch build with the installed tsdown: `'content'` renames the changed chunk and its importer, the default does not. The full two-build comparison is the PR's own claim |\n| 6 bundled packages | met | one effect in each bundle, 156 names and versions equal apart from tsdown's helper; the error case is tested |\n| 7 packed files compared | met | module lists compared from source maps: three modules left a bundle (`effort-live.ts` in the CLI held only init calls, `git-activity.ts` only re-exports, `hash-to-curve.js` unused code) |\n| 8 build docs, `engines` | met | `engines` is still `>=22.16.0` |\n| 9 compiler pins | met | 0.163.0 and 6.4.0 in all three manifests; nothing else differs |\n| 10 coverage check | met | exit 0, 133 files; no new opt-out or `eslint-disable` |\n| 11 pictures and use | partly met | pictures match; phone project home is covered; the interactive checks are the PR's own claim |\n| 12 desktop installers | unverified | all three jobs pending |\n| 13 PR text and docs | partly met | docs complete; PR text lacks two lines |\n\n## Verification\n- `npx vitest run` on the three changed root test files: 32 passed.\n- Ten frontend files for the repaired hooks: 166 passed. Ten files for newly compiled components: 131 passed.\n- `BrowserPane.test.tsx` and `AwayLine.test.tsx`: 2 failed, 27 passed, three times. Old against new compiler on the reviewed sources: 29 passed against 2 failed.\n- `reactCompilerCoverage.ts --check`, `lint:hook-bundles`, `check-browser-page-scripts.mjs`: pass.\n- `npm run lint:effect-diagnostics`: pass, 213 known findings, none new.\n- `node dist/cli/index.js --version`: 0.102.2.\n- The older build used for comparison is the one in the primary checkout, which is near but not at the base commit.\n- One attempt to run the two tests in the primary checkout stopped at a symlink error before any test ran. The link it named still has its date of 2026-12-27.\n- CI at the last look: `npx-replace-linux` and `test-frontend (1/3)` failed; the root test shards, end-to-end shards and three desktop jobs were pending; \"Clean install + server smoke test\" and `mobile-android` passed.\n- Not run: the full suite, a full build, `prepare-server-resources.mjs`, Playwright.\n\nSource: /home/eltmon/Projects/overdeck/workspaces/feature-pan-7820/.pan/review/agent-pan-7820-review-4c20f77e/review.md\n\n## Required action\n\nFix every blocking review finding, commit the fixes, then re-request review with:\n\n`pan review request PAN-7820 -m \"Fixed review issues\"`"
+    },
+    {
+      "seq": 4,
+      "specialist": "coderabbit",
+      "outcome": "findings",
+      "timestamp": "2026-12-30T06:34:45Z",
+      "markdownBody": "# CodeRabbit findings for PAN-7820 (PR #8073)\n\nCodeRabbit posted 2 inline finding(s). CodeRabbit is advisory.\n\n- Thread 5095075389 · package.json:285 [Minor]: `pan reload` and source builds can fail on Node 22.16 and 22.17.\n  https://github.com/eltmon/overdeck/pull/8073#discussion_r5095075389\n- Thread 5095075396 · scripts/bundled-packages.mjs:48 [Minor]: Accept the previous `//#region` bundle comments too.\n  https://github.com/eltmon/overdeck/pull/8073#discussion_r5095075396\n\n## What to do\n\n1. Read each thread (open its link, or the code at the path and line).\n2. If you agree with a finding, fix it.\n3. If you reject a finding, reply on its thread with your reason:\n   `gh api repos/eltmon/overdeck/pulls/8073/comments/<thread id>/replies -f body=\"<reason>\"`\n4. If you changed code: run the quality gates on what you touched, commit, push, then run `pan review request PAN-7820 -m \"CodeRabbit <thread ids>: <what you changed>\"`.\n   If you only replied, you are done.\n   Do this before your next `pan review request`. Once verification or review is running on your head, do not push: a push discards that run.\n5. If PR #8073 has already merged when you read this, stop: after the merge Overdeck files a follow-up issue\n   for every thread with no reply, no later commit to its file, and no re-review request naming its thread id."
+    }
+  ]
+}

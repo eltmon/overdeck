@@ -94,6 +94,19 @@ The slots default to `roles.flywheel.maxAgents` minus the workspaces whose work 
 
 The pickup facts (closed, landed, work started, plan scope) come from `buildClassifyLookups()` in `lookups.ts`; `src/lib/backlog/pickup-input.ts` gathers the sequence, the lookups, the book and the slots. The routes read them fresh on every request; the per-issue constraint caches them for 5 s and drops the cache when `sequence.md` changes.
 
+### Parked
+
+An issue is parked when either record says so (PAN-7962):
+
+- **A label:** `parked`, or the older `needs-design` and `needs-discussion` (`hasParkedLabel` in `pickup.ts`).
+- **The file:** a list item in `<planHome>/.pan/parked.md` of the issue's own project that starts with the issue, such as `- PAN-123: why` (`src/lib/backlog/parked-list.ts`). An issue that only the reason names is not parked. Several issues can share an item: `- PAN-1, PAN-2: why`.
+
+A wrong hold costs a wait that the page shows; a missed one starts work that somebody set aside. So no reader may ask only one of the two. The automatic close-out is the exception: it acts on merged work and compares the labels on GitHub.
+
+**In an order book a parked item is terminal.** The book can finish, and an item that waits for it as an ordinary prerequisite may start, although the work is not done. A blocker in the backlog sequence is different: a parked blocker still holds its dependents.
+
+**Unpark** (`unparkIssue` in `parked-list-remove.ts`, through `POST /api/backlog/sequence/labels`) removes the `parked` label and then the line, and commits by the project's `commit_project_artifacts`. It answers 409 with the reason, and the issue stays parked, when an older label is there, the file has uncommitted changes or changed meanwhile, or the label cannot be removed. A `note` in the answer says that the change is not committed or not pushed.
+
 ## Enforcement points
 
 - **`GET /api/backlog/next`** (query `slots`, `project`, `book`) returns `root`, `sequence` (`ok`, `absent` or `invalid`), `sequenceError`, `book`, `slots`, `inFlight`, `start` (each with `issue`, `rank`, `size`, `source`, `title`) and `waiting` (each with `issue`, `reason`, `sentence`, `title`). An unknown project or book answers 404.
@@ -130,7 +143,7 @@ Live (PAN-6398, brief: [`.pan/drafts/pan-6398.md`](../.pan/drafts/pan-6398.md)).
 
 **Callers.** `pan orders add-epic <epic> [--book <id>] [--name <name>] [--dry-run] [--project <key>] [--json]` prints the preview and, after a real write, commits the orders directory that the route wrote (under the project's registered `path`, not an `issue_routing` path). The MCP tool `add_order_book_epic` calls the same route; its `dryRun` defaults to false. In the dashboard, "Add to order book" on an issue with the `epic` label or an `[EPIC]` title prefix opens a preview dialog for each book and for `+ New book…`, and writes only on confirm. A parent without the label or prefix keeps the single-issue menu; the CLI and the MCP tool still work for it. When the dry run finds no children, the dialog offers the old single-issue add.
 
-**Orders page.** A row waiting on an unmet prereq says why: `after PAN-P (dependency)`, `after PAN-P (same area: <zone title>)` or `after PAN-P`. The page derives the reasons in the browser from `GET /api/backlog/sequence` through the same `buildPrereqReasoner`; while that request is pending or fails, the note keeps the plain text. The status label (`Waiting for PAN-P`) is unchanged.
+**Orders page.** A row waiting on an unmet prereq says why: `after PAN-P (dependency)`, `after PAN-P (same area: <zone title>)` or `after PAN-P`. The page derives the reasons in the browser from `GET /api/backlog/sequence` through the same `buildPrereqReasoner`; while that request is pending or fails, the note keeps the plain text. The status label is the word of the issue; the reason `Waiting for PAN-P` stands under it and names why PAN-P is one (PAN-8028).
 
 **Parallel limit.** A new book keeps `createBook`'s parallel limit of 1. Every item has its prereqs, so the order is safe at any limit, but raising it is the operator's cost decision: `pan orders set <id> --parallel <n>` or the stepper on the Orders page.
 

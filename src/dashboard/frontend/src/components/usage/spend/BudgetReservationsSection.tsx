@@ -9,7 +9,7 @@ import type { BudgetReservationRow } from '@overdeck/contracts';
 import { useQuery } from '@tanstack/react-query';
 
 import { BUDGET_RESERVATIONS_QUERY_KEY, fetchBudgetReservations } from '../../../lib/budgetHolds';
-import { navigateToIssue } from '../../AgentPillPopoverRow';
+import { IssueOpener } from '../../issue-link/IssueOpener';
 import { Money } from '../../shared/Money';
 
 const REFRESH_MS = 60_000;
@@ -64,7 +64,7 @@ export function BudgetReservationsSection() {
         return (
           <div key={row.id} className={ROW} data-testid={`budget-reservation-${row.id}`}>
             <span className={`${AGENT} font-mono-ui`} title={row.agentId}>{row.agentId}</span>
-            <button type="button" className="w-24 truncate text-left font-mono-ui hover:underline" onClick={() => navigateToIssue(row.issueId)} title={`Open ${row.issueId}`}>{row.issueId}</button>
+            <IssueOpener issueId={row.issueId} className="w-24 truncate font-mono-ui" title={`Open ${row.issueId}`} />
             <span className={`${WIDE} w-20 text-muted-foreground`}>{row.role}</span>
             <span className={`w-24 ${row.agentState === 'running' ? 'text-state-live' : 'text-muted-foreground'}`}>{AGENT_STATE[row.agentState]}</span>
             <span className={`order-last basis-full @[768px]/usage:order-none @[768px]/usage:w-64 @[768px]/usage:basis-auto ${note.signal ? 'text-foreground' : 'text-muted-foreground'}`}>{note.text}</span>

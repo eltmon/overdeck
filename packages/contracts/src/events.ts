@@ -849,6 +849,21 @@ export const PipelineJournalEvent = Schema.Struct({
 })
 export type PipelineJournalEvent = typeof PipelineJournalEvent.Type
 
+/** PAN-7978: how a start of an issue went (server-only, never broadcast). Clients read `DerivedIssueState.start`. */
+export const IssueStartEvent = Schema.Struct({
+  type: Schema.Literal("issue.start"),
+  sequence: SequenceNumber,
+  timestamp: Schema.String,
+  payload: Schema.Struct({
+    issueId: IssueId,
+    step: Schema.Literals(["plan", "work"]),
+    phase: Schema.Literals(["accepted", "ended", "failed"]),
+    /** Only with `failed`: the raw error text. */
+    reason: Schema.optional(Schema.String),
+  }),
+})
+export type IssueStartEvent = typeof IssueStartEvent.Type
+
 /** New — issue lifecycle transition (single source: IssueLifecycle.transitionTo).
  * `state` stays an open string so new server-side lifecycle states can never
  * poison the domain-event stream (the failure mode behind this event's addition). */
@@ -1783,6 +1798,7 @@ export const DomainEvent = Schema.Union([
   PipelineVerificationStartedEvent,
   PipelineVerificationFailedEvent,
   PipelineJournalEvent,
+  IssueStartEvent,
   IssueTransitionedEvent,
   OperatorInterventionEvent,
   LinearMcpAuthRequiredEvent,

@@ -10,8 +10,10 @@
     "rootDir": "../../..",
     "lib": [
       "ES2022",
-      "ES2023.Array"
+      "ES2023.Array",
+      "DOM"
     ],
+    "types": ["node"],
     "typeRoots": [
       "../../../node_modules/@types",
       "./node_modules/@types"

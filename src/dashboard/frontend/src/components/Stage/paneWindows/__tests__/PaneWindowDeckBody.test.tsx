@@ -9,9 +9,8 @@ import { useDashboardStore } from '../../../../lib/store'
 import { writeInEditor } from '../../../../test-utils/promptEditor'
 import { saveStoredModel } from '../../../chat/ModelPicker'
 import { useNewConversationDefaults } from '../../../frame/deck/newConversationDefaults'
-import type { Issue } from '../../../../types'
 import type { ProjectFeature } from '../../../CommandDeck/ProjectTree/ProjectNode'
-import { useDeckDialogs } from '../../../frame/deck/useIssueSessionActions'
+import { usePlanDialog } from '../../../../lib/planDialogStore'
 import type { IssueOverviewProps } from '../../IssueOverview'
 import type { ProjectHomeProps } from '../../ProjectHome'
 import type { PaneWrapperProps, StageContext } from '../../types'
@@ -157,7 +156,7 @@ beforeEach(() => {
   mocks.realIssue = false
   mocks.issueProps = null
   mocks.agentProps = null
-  useDeckDialogs.setState({ planDialogIssue: null })
+  usePlanDialog.setState({ planDialogIssue: null })
   useDashboardStore.setState({ xbriefViewerIssueId: null })
   installFetch()
 })
@@ -274,14 +273,6 @@ describe('PaneWindowDeckBody: Home (PAN-6404)', () => {
     expect(post).not.toHaveBeenCalled()
   })
 
-  it('the plan dialog request is forwarded and cleared locally', () => {
-    const { post } = mount()
-    const issue = { id: 'PAN-3', identifier: 'PAN-3' } as unknown as Issue
-    act(() => useDeckDialogs.getState().setPlanDialogIssue(issue))
-    expect(post).toHaveBeenCalledWith({ kind: 'plan-dialog', deckKey: DECK, paneId: 'p1', issue })
-    expect(useDeckDialogs.getState().planDialogIssue).toBeNull()
-  })
-
   it('the plan viewer request is forwarded and closed locally', () => {
     const { post } = mount()
     act(() => useDashboardStore.getState().openXbriefViewer('PAN-4'))
@@ -344,7 +335,7 @@ describe('PaneWindowDeckBody: the real Home (PAN-6404)', () => {
     expect(localStorage.getItem(`pan-panes:${DECK}`)).toBe(STORED)
   })
 
-  it('an unplanned issue chosen in the message box of a detached Home opens its plan dialog in the dashboard (PAN-6899)', async () => {
+  it('an unplanned issue chosen in the message box of a detached Home opens its plan window here (PAN-6899, PAN-8025)', async () => {
     useDashboardStore.setState({
       issuesRaw: [{ id: 'PRJ-7', identifier: 'PRJ-7', title: 'Slack bot', status: 'Todo', priority: 0, labels: [], createdAt: '', updatedAt: '' }],
     } as unknown as Parameters<typeof useDashboardStore.setState>[0])
@@ -356,9 +347,7 @@ describe('PaneWindowDeckBody: the real Home (PAN-6404)', () => {
       fireEvent.keyDown(field, { key: 'ArrowDown' })
       fireEvent.keyDown(field, { key: 'Enter' })
 
-      expect(posted(post).filter((m) => m.kind === 'plan-dialog')).toEqual([
-        expect.objectContaining({ deckKey: DECK, paneId: 'p1', issue: expect.objectContaining({ identifier: 'PRJ-7' }) }),
-      ])
+      expect(usePlanDialog.getState().planDialogIssue?.identifier).toBe('PRJ-7')
       expect(posted(post).some((m) => m.kind === 'created-conversation')).toBe(false)
     } finally {
       act(() => useDashboardStore.setState({ issuesRaw: [] }))

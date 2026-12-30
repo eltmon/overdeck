@@ -1511,3 +1511,23 @@ main was red ~2 h (PAN-6600 divider spec, sub-pixel flake). PAN-6150, PAN-6507, 
 - **Each plan has a documentation item, and still the pages drift** (PAN-7929): 41 gaps in four days, because several tickets change the same page one after another. One of them made a sentence of the privacy policy untrue. A change of who sees what needs a look at the policy in the same ticket.
 - **Google Chat is switched on for the operator's dashboard** (overdeck-connect from 7f356a81c34, way back: delete `GOOGLE_CHAT_CLIENT_ID`; before it version 0a882431-311c-464c-94ef-b8caf7dd84d3). overdeck-account from 7f356a81c34, version 1638c4db-9e63-4d95-b8e9-e1616732a22c, way back 412c28f1-323c-40e8-8934-89a80591bdf7.
 - **A red main by a flaky test holds back a restart for half an hour.** Set the restart script on the newest commit again instead of running the old one once more, and have the test's cause repaired at once (PAN-7920).
+
+## 2026-12-29, day
+
+- **Every Vitest run judged the gate queue with 2 slots instead of the 6 that are set** (PAN-7471). Inside Vitest's `globalSetup` the import of the config always throws, and a `catch` turned that into the default. Seen when finished agents waited at a CPU pressure of 1. Lesson: a queue with idle hardware is a fault; read `queue-board.json` (`taken`, `slots`) before calling it load, and repeat the failing read in the same runtime, not in a similar one: `tsx` gave 6, the test runner 2.
+- **Needs-you rows of the Deacon appeared and went only after a restart** (PAN-7974). A cleared row that stays is worth a replay of the stored events: the fold was right, so the live way was wrong.
+- **Two records of "parked"** (PAN-7962, open): the loop writes `.pan/parked.md`, the pickup gate reads only the label `parked`. Until it is repaired, set the label too.
+- **An approval from an older page left the files out without a word** (PAN-7966). A live check has to go to the last step, here the answer that names the words in the picture; "waits", "loaded" and "sent" were all green while the picture was lost.
+- **An answer nobody sees is not delivered** (PAN-7990, PAN-8000). The live check of the day before counted a reply in a folded thread as passed. Look at the page as the person does who asked.
+- **TestFlight builds 4 to 10 were never offered to anybody**: each waited for Apple's encryption answer. "Upload succeeded" is not "available". After an upload, look at the build's status in App Store Connect.
+- **The privacy text was checked against the code before publication, and two of my own sentences were untrue.** Give the words to the agent that knows the code before asking the operator.
+- **The operator loosened the start rule** (memory `flywheel-starts-what-it-recommends`): what I would recommend, I start, and say so.
+
+## 2026-12-29, evening
+
+- **Walk the path of a new user before a release, on a project made for it.** The run-through of PAN-8021 with a tiny project found four things that no test had: Overdeck's own install made a lock file that then blocked the start (PAN-8058), comments in `projects.yaml` were lost and missing tracker and gates showed up too late (PAN-8059), and every workspace held a copy of the settings with keys (PAN-8064). The second run then went through with one press on Start.
+- **Put a defect into the trial on purpose.** Only that shows that the merge refuses a moved branch and that the review sends work back.
+- **The same place in two reviews in a row means the rule is wrong, not the code** (PAN-8058). A simpler rule (never change where an install runs, act only when no lock file exists at all) passed at once.
+- **Two approved pull requests that touch the same files:** check with `git merge-tree` before both run their tests, send the older one first and hold the other as a draft. #8052 lost an hour to two conflicts before I did that.
+- **Subtract the plan files before you question the size of a pull request.** Of 1317 added lines in #8057, 625 were `.pan/`.
+- **Planners of dependency tickets leave 5 to 11 GB of trial installs each.** Tell them to delete the copies as soon as a result is in.

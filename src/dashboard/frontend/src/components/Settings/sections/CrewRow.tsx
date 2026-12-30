@@ -1,6 +1,7 @@
 import { EFFORT_LEVELS, type EffortLevel } from '@overdeck/contracts';
 import { useMoneyFormat } from '../../../lib/displayCurrency';
-import { findModelDef, MODELS_BY_PROVIDER } from '../modelCatalog';
+import { RetiredModelNotice, storedModelName } from '../../shared/RetiredModelNotice';
+import { MODELS_BY_PROVIDER } from '../modelCatalog';
 import { sessionModels } from '../sessionModels';
 import type { TierFitnessWarning } from '../../../../../../lib/agents/tier-fitness.js';
 import type { Harness, SettingsConfig, WorkhorsesConfig } from '../types';
@@ -28,7 +29,7 @@ export function WorkhorseOptions({ workhorses }: { workhorses: WorkhorsesConfig 
 export function SessionModelOptions({ value }: { value: string }) {
   const offered = Object.keys(MODELS_BY_PROVIDER).some((id) => sessionModels(id).some((model) => model.id === value));
   return <>
-    {!offered && !isWorkhorseModelRef(value) && <option value={value}>{findModelDef(value)?.name ?? value}</option>}
+    {!offered && !isWorkhorseModelRef(value) && <option value={value}>{storedModelName(value)}</option>}
     {Object.entries(MODELS_BY_PROVIDER).map(([id, provider]) => <optgroup key={id} label={provider.name}>{sessionModels(id).map((model) => <option key={model.id} value={model.id}>{model.name}</option>)}</optgroup>)}
   </>;
 }
@@ -43,10 +44,12 @@ export function HarnessOptions({ model, value, workhorses }: { model: string; va
 }
 
 export function ModelSelect({ value, onChange, workhorses, label = 'Model' }: { value: string; onChange: (value: string) => void; workhorses: WorkhorsesConfig | undefined; label?: string }) {
-  return <label className="space-y-1.5"><span className="text-xs font-medium text-foreground">{label}</span><select aria-label={label} value={value} title={isWorkhorseModelRef(value) ? `${value} = ${resolveWorkhorseModel(value, workhorses)}` : undefined} onChange={(event) => onChange(event.target.value)} className="w-full rounded-md border border-border bg-background px-2 py-1.5 text-xs text-foreground">
+  return <div className="space-y-1.5"><label className="block space-y-1.5"><span className="text-xs font-medium text-foreground">{label}</span><select aria-label={label} value={value} title={isWorkhorseModelRef(value) ? `${value} = ${resolveWorkhorseModel(value, workhorses)}` : undefined} onChange={(event) => onChange(event.target.value)} className="w-full rounded-md border border-border bg-background px-2 py-1.5 text-xs text-foreground">
     <WorkhorseOptions workhorses={workhorses} />
     <SessionModelOptions value={value} />
-  </select></label>;
+  </select></label>
+    <RetiredModelNotice modelId={value} onUse={onChange} />
+  </div>;
 }
 
 function HarnessSelect({ model, value, settings, onChange, label = 'Harness' }: { model: string; value: Harness; settings: SettingsConfig; onChange: (value: Harness) => void; label?: string }) {
@@ -93,27 +96,29 @@ export function CrewRow({ crew, owned, ownedKinds, settings, open, onToggle, onC
   };
 
   return <details open={open} className="rounded-lg border border-border/70">
-    <summary onClick={(event) => { event.preventDefault(); onToggle(); }} className="group flex cursor-pointer list-none items-center gap-2 px-4 py-3 transition-colors hover:bg-muted/40 focus-visible:bg-muted/40 focus-visible:ring-2 focus-visible:ring-primary focus-within:bg-muted/40">
+    <summary onClick={(event) => { event.preventDefault(); onToggle(); }} className="group flex flex-wrap cursor-pointer list-none items-center gap-2 px-4 py-3 transition-colors hover:bg-muted/40 focus-visible:bg-muted/40 focus-visible:ring-2 focus-visible:ring-primary focus-within:bg-muted/40">
       <span aria-hidden>{open ? '▾' : '▸'}</span>
       <span className="text-[10px] text-muted-foreground opacity-0 transition-opacity group-hover:opacity-100 group-focus-visible:opacity-100 group-focus-within:opacity-100">edit</span>
       <span className="font-medium text-foreground">{crewLabel(crew, undefined, settings.workhorses)}</span>
       {overridesWork && <span data-testid="crew-overrides-work" title={`While tiered execution is on, planned issues this crew handles run on it instead of roles.work (${workModel}).`} className="rounded bg-muted px-2 py-0.5 text-[10px] text-muted-foreground">overrides roles.work ({workModel})</span>}
       {warning && <span className="rounded bg-amber-500/10 px-2 py-0.5 text-[10px] text-amber-700 dark:text-amber-300">⚠ harness overrides provider default — PAN-1865</span>}
       {warnings.map((fitnessWarning, fitnessIndex) => <span key={`${fitnessWarning.code}:${fitnessWarning.model}:${fitnessIndex}`} data-testid="tier-fitness-warning" title={fitnessWarning.message} className="rounded bg-amber-500/10 px-2 py-0.5 text-[10px] text-amber-700 dark:text-amber-300">⚠ {fitnessWarning.message.replace(/^tiered_execution\.tiers\.[^:]+: /, '')}</span>)}
-      <span className="ml-auto text-[11px] text-muted-foreground">{owned.length || ownedKinds.length ? `handles ${[...owned, ...ownedKinds.map((kind) => `${kind} override`)].join(' · ')}` : 'handles nothing — assign it on the board or remove it'}</span>
-      <span className="text-[11px] font-medium text-cyan-600 dark:text-cyan-400">{cost == null ? '—' : `≈ ${formatPrice(cost)}/1M`}</span>
-      {!open && <button
-        type="button"
-        aria-label={`Remove crew ${crewLabel(crew)}`}
-        onClick={(event) => {
-          event.preventDefault();
-          event.stopPropagation();
-          onRequestRemove();
-        }}
-        className="rounded px-1.5 py-0.5 text-[11px] text-muted-foreground hover:bg-destructive/10 hover:text-destructive focus-visible:ring-2 focus-visible:ring-primary"
-      >
-        × remove
-      </button>}
+      <span className="ml-auto flex items-center gap-2">
+        <span className="text-[11px] text-muted-foreground">{owned.length || ownedKinds.length ? `handles ${[...owned, ...ownedKinds.map((kind) => `${kind} override`)].join(' · ')}` : 'handles nothing — assign it on the board or remove it'}</span>
+        <span className="shrink-0 text-[11px] font-medium text-cyan-600 dark:text-cyan-400">{cost == null ? '—' : `≈ ${formatPrice(cost)}/1M`}</span>
+        {!open && <button
+          type="button"
+          aria-label={`Remove crew ${crewLabel(crew)}`}
+          onClick={(event) => {
+            event.preventDefault();
+            event.stopPropagation();
+            onRequestRemove();
+          }}
+          className="shrink-0 rounded px-1.5 py-0.5 text-[11px] text-muted-foreground hover:bg-destructive/10 hover:text-destructive focus-visible:ring-2 focus-visible:ring-primary"
+        >
+          × remove
+        </button>}
+      </span>
     </summary>
     <div className="space-y-3 border-t border-border/70 px-4 py-3">
       {!entries ? <div className="grid gap-3 @xl:grid-cols-2">

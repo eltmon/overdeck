@@ -50,6 +50,12 @@ describe('planNewConversation', () => {
     expect(fetchMock).not.toHaveBeenCalled();
   });
 
+  it('carries the issue and its folder, and no folder when there is none (PAN-8026)', () => {
+    expect(planNewConversation(client, { projectKey: 'proj', extras: { issueId: 'PAN-1', cwd: '/repo/workspaces/feature-pan-1' } }).payload)
+      .toMatchObject({ projectKey: 'proj', issueId: 'PAN-1', cwd: '/repo/workspaces/feature-pan-1' });
+    expect(planNewConversation(client, { projectKey: 'proj', extras: { issueId: 'PAN-1' } }).payload).not.toHaveProperty('cwd');
+  });
+
   it('omits the harness and reports fallbackFrom when the default plan is used up', () => {
     useDashboardStore.setState({ planUsage: exhaustedClaude() } as Parameters<typeof useDashboardStore.setState>[0]);
     client.setQueryData(['settings'], { usage: { fallback_model: 'gpt-5.6' } });

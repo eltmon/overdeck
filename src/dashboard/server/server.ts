@@ -141,6 +141,7 @@ import { settingsResolvedRouteLayer } from './routes/settings-resolved.js'
 import { fleetSettingsRouteLayer } from './routes/fleet-settings.js'
 import { directoryRouteLayer } from './routes/directory.js'
 import { anywhereIntegrationsRouteLayer } from './routes/anywhere-integrations.js'
+import { chatPlacesRouteLayer } from './routes/chat-places.js'
 import { chatTiesRouteLayer } from './routes/chat-ties.js'
 import { accountRouteLayer } from './routes/account.js'
 import { projectTeamRouteLayer } from './routes/project-team.js'
@@ -252,6 +253,7 @@ import { diskAlertRouteLayer } from './routes/disk-alert.js';
 import { planHomesRouteLayer } from './routes/plan-homes.js';
 import { networkRouteLayer } from './routes/network.js';
 import { backendRestartRecoveryRouteLayer } from './routes/backend-restart-recovery.js';
+import { connectionBreaksRouteLayer } from './routes/connection-breaks.js';
 import { usageLimitHoldRouteLayer } from './routes/usage-limit-hold.js';
 import { budgetsRouteLayer } from './routes/budgets.js';
 import { notificationsRouteLayer } from './routes/notifications.js';
@@ -278,6 +280,7 @@ import { ordersFromEpicRouteLayer } from './routes/orders-from-epic.js';
 import { artifactsRouteLayer } from './routes/artifacts.js';
 import { backlogRouteLayer } from './routes/backlog.js';
 import { featureRegistryRouteLayer } from './routes/feature-registry.js';
+import { memoryFactsRouteLayer } from './routes/memory-facts.js';
 import { fsRouteLayer } from './routes/fs.js';
 import { explorerRouteLayer } from './routes/explorer.js';
 import { explorerOutsideRouteLayer } from './routes/explorer-outside.js';
@@ -658,6 +661,7 @@ export const makeRoutesLayer = Layer.mergeAll(
   backendRestartRecoveryRouteLayer,
   networkRouteLayer,
   usageLimitHoldRouteLayer,
+  connectionBreaksRouteLayer,
   budgetsRouteLayer, // PAN-6517: budget holds, root credential only
   notificationsRouteLayer,
   shutdownRouteLayer,
@@ -682,6 +686,7 @@ export const makeRoutesLayer = Layer.mergeAll(
   ordersFromEpicRouteLayer,
   artifactsRouteLayer,
   featureRegistryRouteLayer,
+  memoryFactsRouteLayer,
   fsRouteLayer,
   explorerRouteLayer,
   explorerOutsideRouteLayer,
@@ -733,6 +738,7 @@ export const makeRoutesLayer = Layer.mergeAll(
   fleetSettingsRouteLayer,
   directoryRouteLayer,
   anywhereIntegrationsRouteLayer,
+  chatPlacesRouteLayer,
   chatTiesRouteLayer,
   accountRouteLayer,
   projectTeamRouteLayer,

@@ -5,7 +5,7 @@
  * list and on its own page. `issueStanding` in `pipeline-helpers.ts` decides
  * which of them an issue gets; it imports this module, so never import it here.
  */
-import type { SessionNode } from '@overdeck/contracts';
+import { ISSUE_WORDS, type SessionNode } from '@overdeck/contracts';
 import type { IssueBuilder } from '../../lib/issueBuilders';
 
 export interface IssueStanding {
@@ -28,12 +28,12 @@ export function hasActivePlanningSession(sessions?: readonly SessionNode[]): boo
 }
 
 /** A planner is at work, and the state of the issue does not say so yet (PAN-7616). */
-export const PLANNING_STANDING: IssueStanding = { kind: 'planning', text: 'Planning', title: 'A planning agent is writing the plan for this issue.' };
+export const PLANNING_STANDING: IssueStanding = { kind: 'planning', text: ISSUE_WORDS.planning, title: 'A planning agent is writing the plan for this issue.' };
 
 export function builderStanding(builder: IssueBuilder): IssueStanding {
   return {
     kind: builder.kind,
-    text: builder.kind === 'building' ? `Building: ${builder.name}` : `Waiting: ${builder.name}`,
+    text: builder.kind === 'building' ? `${ISSUE_WORDS.building}: ${builder.name}` : `Waiting: ${builder.name}`,
     title: builder.hint,
     sinceMs: builder.sinceMs ?? null,
     link: { text: builder.name, href: builder.href },

@@ -68,6 +68,38 @@ const offline = {
   readWorkStart: () => null,
 };
 
+describe('planned or working (PAN-8011)', () => {
+  const branch = { name: 'feature/pan-3917', aheadOfMain: 2, pushed: true };
+  it.each([
+    ['commits nobody looked at', { branch }, 'working'],
+    ['planning commits', { branch, onlyPlanning: true }, 'planned'],
+    ['a work commit', { branch, onlyPlanning: false }, 'working'],
+    ['a work commit on a branch that was only fetched', { onlyPlanning: false }, 'working'],
+    ['planning commits and a started plan', { branch, onlyPlanning: true, planStarted: true }, 'working'],
+    ['a started plan without commits', { planStarted: true }, 'working'],
+    ['a started plan and no tracker answer', { planStarted: true, issueOpen: null }, 'planned'],
+    ['planning commits without a plan', { branch, onlyPlanning: true, specExists: false }, 'backlog'],
+    ['a started plan of an epic with a merged slice', { labels: ['epic'], prMerged: true, planStarted: true }, 'planned'],
+  ] as const)('%s', (_, over, state) => {
+    expect(deriveIssueState(facts({ specExists: true, ...over })).state).toBe(state);
+  });
+});
+
+describe('a parked issue says whether its plan is written (PAN-8026)', () => {
+  const branch = { name: 'feature/pan-3917', aheadOfMain: 2, pushed: true };
+  it.each([
+    ['parked by its label, with a spec', { labels: ['parked'], specExists: true }, 'parked', true],
+    ['parked in the list, with a spec on its branch only', { parkedListed: true, specExists: true, branch, onlyPlanning: true }, 'parked', true],
+    ['parked without a spec', { labels: ['parked'] }, 'parked', undefined],
+    ['planned: the state says it', { specExists: true }, 'planned', undefined],
+    ['parked label on work that goes on', { labels: ['parked'], specExists: true, branch, onlyPlanning: false }, 'working', undefined],
+  ] as const)('%s', (_, over, state, planWritten) => {
+    const derived = deriveIssueState(facts(over));
+    expect(derived.state).toBe(state);
+    expect(derived.planWritten).toBe(planWritten);
+  });
+});
+
 describe('the tracker owns closed', () => {
   it('a closed issue is closed even with an open pull request', async () => {
     const derived = await getDerivedIssueState('PAN-3917', {

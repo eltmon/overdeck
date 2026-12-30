@@ -1,8 +1,9 @@
 /** PAN-6979 W3: the All workspaces page — Active/Finished tabs, the filter and row selection. */
-import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
+import { registerDrawerHost } from '../../lib/openIssue';
 import { useDashboardStore } from '../../lib/store';
 import { summary } from '../epics/__tests__/epicFixtures';
 import type { WorkspaceRegistryRow } from '../frame/workspaceRows';
@@ -24,6 +25,7 @@ let onSelectWorkspace: ReturnType<typeof vi.fn>;
 
 beforeEach(() => {
   onSelectWorkspace = vi.fn();
+  vi.stubGlobal('fetch', vi.fn(async () => Response.json([])));
   useDashboardStore.setState({ issuesRaw: [] } as unknown as Parameters<typeof useDashboardStore.setState>[0]);
   const client = new QueryClient({ defaultOptions: { queries: { retry: false, staleTime: Infinity } } });
   client.setQueryData(['workspace-registry'], ROWS);
@@ -35,14 +37,14 @@ beforeEach(() => {
   );
 });
 
-afterEach(() => cleanup());
+afterEach(() => { cleanup(); vi.unstubAllGlobals(); });
 
 describe('TicketWorkspacesPage (PAN-6979)', () => {
   it('counts Active and Finished in the tabs and lists the active rows with their needs', () => {
     expect(screen.getByTestId('ticket-workspaces-tab-active')).toHaveTextContent('Active · 2');
     expect(screen.getByTestId('ticket-workspaces-tab-finished')).toHaveTextContent('Finished · 1');
     const row = screen.getByTestId('ticket-workspaces-row-acme-1482');
-    expect(within(row).getByText('Checks failing')).toBeInTheDocument();
+    expect(within(row).getByText('In review')).toBeInTheDocument();
     expect(row).toHaveTextContent('1 of 2');
     expect(screen.queryByTestId('ticket-workspaces-row-acme-1500')).toBeNull();
     expect(row).toHaveTextContent('checkout-service, storefront-web');
@@ -51,12 +53,28 @@ describe('TicketWorkspacesPage (PAN-6979)', () => {
     expect(screen.queryByTestId('ticket-workspaces-row-acme-1482')).toBeNull();
   });
 
-  it('filters by project key and opens a row on Enter', () => {
+  it('filters by project key, opens the drawer of a row, and its folder from the button', () => {
+    const unregister = registerDrawerHost();
+    const drawer = () => useDashboardStore.getState().drawer.issueId;
+    const close = () => act(() => useDashboardStore.getState().closeIssue());
     fireEvent.change(screen.getByTestId('ticket-workspaces-filter'), { target: { value: 'storefront' } });
     expect(screen.getByTestId('ticket-workspaces-row-acme-1482')).toBeInTheDocument();
     expect(screen.queryByTestId('ticket-workspaces-row-acme-1490')).toBeNull();
-    fireEvent.keyDown(screen.getByTestId('ticket-workspaces-row-acme-1482'), { key: 'Enter' });
-    expect(onSelectWorkspace).toHaveBeenCalledWith('acme-1482');
+    const row = screen.getByTestId('ticket-workspaces-row-acme-1482');
+    for (const open of [() => fireEvent.keyDown(row, { key: 'Enter' }), () => fireEvent.click(row), () => fireEvent.click(screen.getByTestId('ticket-workspaces-card-acme-1482'))]) {
+      open();
+      expect(drawer()).toBe('ACME-1482');
+      close();
+    }
+    expect(onSelectWorkspace).not.toHaveBeenCalled();
+    const page = within(row).getByRole('button', { name: 'Open the folder of ACME-1482' });
+    fireEvent.keyDown(page, { key: 'Enter' });
+    fireEvent.click(page);
+    // No registered project owns ACME here, so the folder is a tab of the drawer (PAN-8030).
+    expect(useDashboardStore.getState().drawer).toMatchObject({ issueId: 'ACME-1482', tab: 'folder' });
+    expect(onSelectWorkspace).not.toHaveBeenCalled();
+    close();
+    unregister();
   });
 
   describe('epics (PAN-7139)', () => {

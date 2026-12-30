@@ -23,6 +23,7 @@ import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 
 import { listProjectsSync, type ProjectConfig } from '../projects.js';
+import { projectStaysLocal } from '../projects/stays-local.js';
 import { projectCiGhApi } from '../ci/project-ci-github.js';
 import { withRequestLimit } from '../time-limit.js';
 import { networkFetch } from '../network/outbound.js';
@@ -149,7 +150,7 @@ export async function fetchProjectReleaseStatus(
     return { projectKey, available: false, reason: `Unknown project: ${projectKey}`, ...empty };
   }
 
-  const repo = project.config.github_repo ?? null;
+  const repo = projectStaysLocal(project.config) ? null : project.config.github_repo ?? null;
   const npmNames = inferNpmPackages(project.config);
   const releaseWorkflow = repo ? inferReleaseWorkflow(project.config) : null;
 

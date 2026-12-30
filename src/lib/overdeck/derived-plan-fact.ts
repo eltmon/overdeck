@@ -36,6 +36,11 @@ export function derivePlanFact(
   return facts.planEvidence === 'none-in-workspace' ? 'missing' : 'unrecorded';
 }
 
+/** PAN-8026: a parked issue would be `planned` if it were not parked. Every other state says by itself what its plan is. */
+export function planWrittenFact(facts: { readonly specExists: boolean }, state: IssueState): DerivedIssueState['planWritten'] {
+  return state === 'parked' && facts.specExists ? true : undefined;
+}
+
 /** Upper-case ids with a plan in the legacy `<project>/vbrief/<lifecycle>/` folders. */
 async function listLegacyPlanIssues(projectPath: string): Promise<Set<string>> {
   const listings = await Promise.all(LEGACY_VBRIEF_LIFECYCLE_DIRS.map((dir) => (

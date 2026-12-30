@@ -163,7 +163,7 @@ describe('canUseHarness', () => {
     }
   })
 
-  it.each(['gpt-5.6-sol', 'gpt-5.6-terra', 'gpt-5.6-luna'] as const)(
+  it.each(['gpt-5.6-luna', 'gpt-5.6-luna[372k]'] as const)(
     'blocks %s + api-key on every harness (subscription-only model)',
     (model) => {
       for (const harness of HARNESSES) {
@@ -185,7 +185,22 @@ describe('canUseHarness', () => {
     },
   )
 
-  it.each(['gpt-5.6-sol', 'gpt-5.6-terra', 'gpt-5.6-luna'] as const)(
+  it.each([
+    ['gpt-5.6-sol', 'GPT-5.6 Sol', 'GPT-6.2 Sol'],
+    ['gpt-5.6-sol[372k]', 'GPT-5.6 Sol', 'GPT-6.2 Sol'],
+    ['gpt-5.6-terra', 'GPT-5.6 Terra', 'GPT-6.1 Terra'],
+    ['gpt-5.6-terra[372k]', 'GPT-5.6 Terra', 'GPT-6.1 Terra'],
+  ] as const)('runs %s with an API key only (PAN-8044)', (model, name, successor) => {
+    for (const harness of HARNESSES_WITHOUT_ACP) {
+      expect(canUseHarness(harness, model, 'api-key')).toEqual({ allowed: true })
+      expect(canUseHarness(harness, model, 'subscription')).toEqual({
+        allowed: false,
+        reason: `OpenAI no longer serves ${name} with a ChatGPT sign-in (since 2026-12-02). Use ${successor}, or an OpenAI API key.`,
+      })
+    }
+  })
+
+  it.each(['gpt-5.6-luna', 'gpt-5.6-luna[372k]'] as const)(
     'allows %s + subscription on every supported non-ACP harness',
     (model) => {
       for (const harness of HARNESSES_WITHOUT_ACP) {
@@ -347,23 +362,25 @@ describe('Antigravity harness pin (PAN-5587 D9, PAN-6468 D5)', () => {
   it('denies every other model on the antigravity harness with the block reason', () => {
     expect(canUseHarness('antigravity', 'gpt-5.4', 'api-key')).toEqual({ allowed: false, reason: ANTIGRAVITY_MODEL_BLOCK_REASON })
     expect(canUseHarness('antigravity', 'claude-haiku-5-5', 'subscription')).toEqual({ allowed: false, reason: ANTIGRAVITY_MODEL_BLOCK_REASON })
-    expect(ANTIGRAVITY_MODEL_BLOCK_REASON).toContain('gemini-4-argon')
+    expect(ANTIGRAVITY_MODEL_BLOCK_REASON).toContain('gemini-4-carbon')
     expect(ANTIGRAVITY_MODEL_BLOCK_REASON).toContain('the models its CLI can serve')
   })
 })
 
 describe('Google models run only on Antigravity (PAN-7431)', () => {
-  const SERVED = ['gemini-4-argon', 'gemini-4-neon', 'gemini-4-carbon', 'gemini-4-hydrogen', 'gemini-3.8-flash', 'gemini-3.6-flash', 'gemini-3.1-pro-preview']
+  const LISTED = ['gemini-4-neon', 'gemini-4-carbon', 'gemini-4-hydrogen', 'gemini-helium', 'gemini-3.8-flash', 'gemini-3.6-flash', 'gemini-3.1-pro-preview']
+  // A retired id answers for the successor it runs on (PAN-8044); the reasons never offer it.
+  const SERVED = ['gemini-4-argon', ...LISTED]
   const NOT_SERVED = ['gemini-3.5-flash-lite', 'gemini-3.1-flash-lite', 'gemini-3.1-flash-lite-preview', 'gemini-3-pro-preview', 'gemini-3-flash-preview', 'gemini-2.5-pro', 'gemini-2.5-flash']
   const WRONG_HARNESS = 'Gemini models run only through Antigravity. Select the Antigravity harness.'
   const notServed = (model: string) =>
-    `Antigravity does not serve ${model}, and Gemini models run on no other harness. Select one of: ${SERVED.join(', ')}.`
+    `Antigravity does not serve ${model}, and Gemini models run on no other harness. Select one of: ${LISTED.join(', ')}.`
 
   it('covers ids that all belong to the Google provider', () => {
     for (const model of [...SERVED, ...NOT_SERVED]) expect(getProviderForModel(model).name).toBe('google')
   })
 
-  it.each(POLICY_RUNTIME_NAMES)('decides all 14 Google ids on %s under every auth mode', (harness) => {
+  it.each(POLICY_RUNTIME_NAMES)('decides all 15 Google ids on %s under every auth mode', (harness) => {
     for (const authMode of AUTH_MODES) {
       for (const model of SERVED) {
         expect(canUseHarness(harness, model, authMode)).toEqual(

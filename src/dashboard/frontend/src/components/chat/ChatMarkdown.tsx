@@ -54,7 +54,11 @@ import { TranscriptLink } from './TranscriptPullRequestLink';
 import { useTranscriptConversation } from './transcriptConversation';
 import { ConversationReferenceLink } from './ConversationReferenceLink';
 import { remarkConversationReferences } from './remarkConversationReferences';
+import { issueNumberPattern, MAY_NAME_ISSUE, remarkIssueReferences } from './remarkIssueReferences';
 import { remarkSettingsPaths } from './remarkSettingsPaths';
+import { IssueNumberLink } from './TranscriptIssueLink';
+import { issueOfAddress } from '../../lib/openIssue';
+import { fetchRegisteredProjects } from '../../lib/registeredProjects';
 import { SettingsPathLink } from '../settings-path/SettingsPathLink';
 import { settingsPlaceFromHref } from '../settings-path/settingsLinkMode';
 import { useConversationReferences } from './useConversationReferences';
@@ -496,6 +500,10 @@ function makeComponents(
       const settings = settingsPlaceFromHref(href);
       if (settings) return <SettingsPathLink place={settings.id} className={styles.mdLink}>{children}</SettingsPathLink>;
 
+      // PAN-8027: a number remarkIssueReferences found, or a link the agent wrote itself.
+      const issue = href?.startsWith('/issues/') && !docLocation ? issueOfAddress(href) : null;
+      if (href && issue) return <IssueNumberLink href={href} {...issue} className={styles.mdLink}>{children}</IssueNumberLink>;
+
       const classified = classifyDocHref(href);
 
       if (docLocation) {
@@ -577,6 +585,8 @@ interface ChatMarkdownProps {
 
 interface ChatMarkdownBodyProps extends ChatMarkdownProps {
   conversationRefs: ConversationRefMap;
+  /** The numbers to link, from `issueNumberPattern`; none without it. */
+  issuePattern?: string;
 }
 
 // Messages above this size are rendered as plain text behind a collapse instead
@@ -628,6 +638,7 @@ const ChatMarkdownBody = memo(function ChatMarkdownBody({
   issueId,
   useStreamdown,
   conversationRefs,
+  issuePattern = '',
   docLocation,
   ownerConversation,
   variant = 'chat',
@@ -657,10 +668,11 @@ const ChatMarkdownBody = memo(function ChatMarkdownBody({
       // PAN-7826: directly after GFM, so the plugins below skip its links. A previewed file may document another product.
       ...(docLocation ? [remarkHeadingSlugs] : [remarkSettingsPaths]),
       [remarkConversationReferences, { refs: conversationRefs, _cacheBust: conversationRefsCacheBust }],
+      ...(issuePattern ? [[remarkIssueReferences, { pattern: issuePattern }]] : []),
       [remarkBareFileTextLinks, { cwd }],
       ...(softBreaks ? [remarkSoftBreaks] : []),
     ] as ReactMarkdownRemarkPlugins,
-    [cwd, conversationRefs, conversationRefsCacheBust, docLocation, softBreaks],
+    [cwd, conversationRefs, conversationRefsCacheBust, issuePattern, docLocation, softBreaks],
   );
   const rehypePlugins = docLocation ? DOC_PREVIEW_REHYPE_PLUGINS : undefined;
   const contextUseStreamdown = useContext(StreamdownRendererContext);
@@ -695,8 +707,9 @@ const ChatMarkdownBody = memo(function ChatMarkdownBody({
               // it only compares `children` (the text) and a handful of other
               // props — so when conversationRefs resolves without the text
               // changing, React treats props as equal and never re-renders it.
-              // Keying on the refs signature forces a fresh mount instead.
-              key={conversationRefsCacheBust}
+              // Keying on the refs signature forces a fresh mount instead. The
+              // issue pattern also arrives after the text (PAN-8027).
+              key={`${conversationRefsCacheBust} ${issuePattern}`}
               mode={isStreaming ? 'streaming' : 'static'}
               remarkPlugins={remarkPlugins as StreamdownProps['remarkPlugins']}
               components={components as StreamdownProps['components']}
@@ -722,8 +735,13 @@ const ChatMarkdownBody = memo(function ChatMarkdownBody({
  * in `ChatMarkdownBody`), so there's nothing to link.
  */
 function ChatMarkdownWithConversationRefs({ text, currentConversationName, ...rest }: ChatMarkdownProps & { currentConversationName: string }) {
-  const conversationRefs = useConversationReferences(text.length > largeTextLimit(rest.variant) ? '' : text, currentConversationName);
-  return <ChatMarkdownBody text={text} conversationRefs={conversationRefs} {...rest} />;
+  const linkable = text.length > largeTextLimit(rest.variant) ? '' : text;
+  const conversationRefs = useConversationReferences(linkable, currentConversationName);
+  // PAN-8027: a previewed file may be about another product.
+  const mayNameIssue = !rest.docLocation && MAY_NAME_ISSUE.test(linkable);
+  const { data: projects } = useQuery({ queryKey: ['registered-projects'], queryFn: fetchRegisteredProjects, staleTime: 60_000, enabled: mayNameIssue });
+  const issuePattern = mayNameIssue && Array.isArray(projects) ? issueNumberPattern(projects) : '';
+  return <ChatMarkdownBody text={text} conversationRefs={conversationRefs} issuePattern={issuePattern} {...rest} />;
 }
 
 export const ChatMarkdown = memo(function ChatMarkdown(props: ChatMarkdownProps) {

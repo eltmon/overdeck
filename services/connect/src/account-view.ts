@@ -5,7 +5,7 @@
  * never through the public routes, so the DO trusts every request on them. The account Worker
  * declares the response shape structurally and never imports this module (PAN-4959 D-11).
  */
-import type { RelayStatus } from '../../../packages/contracts/src/connect.ts';
+import type { IntegrationProvider, RelayStatus } from '../../../packages/contracts/src/connect.ts';
 import type { DirectoryState } from './directory-state.ts';
 import { relayStatusOf } from './relay-meter.ts';
 
@@ -42,7 +42,16 @@ export interface AccountViewMachine {
   serverVersion: string;
   /** The device token that last said `hello`; the account page revokes it on Remove (D-3). */
   deviceId: string;
+  /** ISO-8601, when the machine first registered. */
+  addedAt: string;
+  /** The integration installs that target this machine, oldest first; [] for none. */
+  connections: { provider: IntegrationProvider; name: string }[];
+  /** Webhook addresses that Remove deletes. */
+  webhooks: number;
 }
+
+/** What Remove takes with a machine (PAN-7909). */
+export type AttachedToMachine = Pick<AccountViewMachine, 'connections' | 'webhooks'>;
 
 export interface AccountView {
   /** In registration order, oldest first. */
@@ -51,7 +60,13 @@ export interface AccountView {
 }
 
 /** `online` holds the environment ids with an open, registered socket. */
-export function accountView(state: DirectoryState, online: ReadonlySet<string>, now: number, capBytes: number): AccountView {
+export function accountView(
+  state: DirectoryState,
+  online: ReadonlySet<string>,
+  now: number,
+  capBytes: number,
+  attached: (environmentId: string) => AttachedToMachine,
+): AccountView {
   return {
     machines: state.machines.map((m) => ({
       environmentId: m.environmentId,
@@ -60,6 +75,8 @@ export function accountView(state: DirectoryState, online: ReadonlySet<string>, 
       lastSeenAt: new Date(m.lastSeenAt).toISOString(),
       serverVersion: m.serverVersion,
       deviceId: m.deviceId,
+      addedAt: new Date(m.registeredAt).toISOString(),
+      ...attached(m.environmentId),
     })),
     relay: relayStatusOf(state.relay, now, capBytes),
   };

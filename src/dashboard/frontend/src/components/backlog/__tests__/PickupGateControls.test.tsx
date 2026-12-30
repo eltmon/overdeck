@@ -6,6 +6,10 @@ vi.mock('../../../lib/wsTransport', () => ({
   dashboardMutationJsonHeaders: vi.fn(async () => ({ 'Content-Type': 'application/json' })),
 }));
 
+const toastMock = vi.hoisted(() => ({ success: vi.fn(), error: vi.fn(), info: vi.fn() }));
+vi.mock('sonner', () => ({ toast: toastMock }));
+
+import { usePlanDialog } from '../../../lib/planDialogStore';
 import { PickupGateControls, pickupStageFor, type PickupStage } from '../PickupGateControls';
 
 interface StateOverrides {
@@ -105,16 +109,26 @@ describe('PickupGateControls', () => {
     expect(screen.queryByTestId('drawer-pickup-strip')).toBeNull();
   });
 
-  it('offers Plan automatically and Plan with me when there is no plan', async () => {
-    const fetchMock = stubFetch(state({ ready: true }));
+  it('shows why Unpark did not work, and the Park switch is on again (PAN-7962)', async () => {
+    const parked = state({ ready: true, parked: true });
+    vi.stubGlobal('fetch', vi.fn(async (_input: RequestInfo | URL, init?: RequestInit) =>
+      init?.method === 'POST' ? jsonResponse({ error: 'PAN-1 stays parked: why' }, 409) : jsonResponse(parked)));
     renderControls();
-    fireEvent.click(await screen.findByRole('button', { name: 'Plan automatically' }));
-    await waitFor(() => expect(postsTo(fetchMock, '/api/issues/PAN-1/start-planning')).toHaveLength(1));
-    fireEvent.click(screen.getByRole('button', { name: 'Plan with me' }));
-    await waitFor(() => expect(postsTo(fetchMock, '/api/issues/PAN-1/start-planning')).toEqual([
-      JSON.stringify({ auto: true, autoStart: false }),
-      JSON.stringify({ auto: false, autoStart: false }),
-    ]));
+    const park = await screen.findByRole('switch', { name: 'Park' });
+    expect(park).toBeChecked();
+    fireEvent.click(park);
+    await waitFor(() => expect(toastMock.error).toHaveBeenCalledWith('PAN-1 stays parked: why'));
+    await waitFor(() => expect(park).toBeChecked());
+  });
+
+  it('offers one "Plan and start…" button when there is no plan, which opens the plan window (PAN-8025)', async () => {
+    const fetchMock = stubFetch(state({ ready: true }));
+    usePlanDialog.setState({ planDialogIssue: null });
+    renderControls();
+    fireEvent.click(await screen.findByRole('button', { name: 'Plan and start…' }));
+    expect(usePlanDialog.getState().planDialogIssue?.identifier).toBe('PAN-1');
+    expect(screen.queryByRole('button', { name: /Plan automatically|Plan with me/ })).toBeNull();
+    expect(postsTo(fetchMock, '/api/issues/PAN-1/start-planning')).toEqual([]);
   });
 
   it('offers Release when planned and not released, and Recall when released', async () => {

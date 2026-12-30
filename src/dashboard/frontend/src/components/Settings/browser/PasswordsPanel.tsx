@@ -273,7 +273,7 @@ export function PasswordsPanel() {
                 <td className={`${TD} font-mono-ui text-foreground`} aria-label={revealed[entry.id] === undefined ? 'Password hidden' : 'Password'}>
                   {revealed[entry.id] ?? MASK}
                 </td>
-                <td className={`${TD} text-muted-foreground`}>{lastUsed(entry)}</td>
+                <td data-label="Last used" className={`${TD} text-muted-foreground`}>{lastUsed(entry)}</td>
                 <td className={TD}>
                   <span className="flex justify-end gap-1">
                     <button

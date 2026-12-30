@@ -155,7 +155,9 @@ export function useDeckHistory(showTab: (tab: Tab) => void) {
         usePanesStore.getState().ensureHome(target.projectKey);
         usePanesStore.getState().addPane(target.projectKey, { paneType: 'issue', issueId: issue, label: issue });
       });
-      const path = issue ? `${projectPath(target.projectKey)}/${encodeURIComponent(issue)}` : projectPath(target.projectKey);
+      const view = new URLSearchParams('issueId' in target
+        ? { ...(target.tab ? { tab: target.tab } : {}), ...(target.agentId ? { agent: target.agentId } : {}) } : {}).toString();
+      const path = issue ? `${projectPath(target.projectKey)}/${encodeURIComponent(issue)}${view ? `?${view}` : ''}` : projectPath(target.projectKey);
       commandDeckPathRef.current = path;
       setCockpitRouteState(issue ? { project: target.projectKey, issue } : null);
       setConversationRoute(null, 'conversation', false);
@@ -269,7 +271,8 @@ export function useDeckHistory(showTab: (tab: Tab) => void) {
     const stopQueries = queryClient.getQueryCache().subscribe(event => {
       if (event.type !== 'updated' || !['conversation', 'conversations'].includes(String(event.query.queryKey[0]))) return;
       const saved = readDeckHistoryEntry();
-      if (!saved) return;
+      // PAN-8027: under the open drawer the address also names its issue, which the pane's own path would drop.
+      if (!saved || new URLSearchParams(window.location.search).has('issue')) return;
       const pane = usePanesStore.getState().panesByWorkspace[saved.deckKey]?.find(p => p.paneId === saved.paneId);
       if (pane?.paneType !== 'agent') return;
       const destination = paneDestination(saved.deckKey, pane);

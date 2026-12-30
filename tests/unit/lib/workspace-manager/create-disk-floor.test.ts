@@ -41,7 +41,7 @@ const isWorktreeAddCall = (command: unknown, args?: unknown): boolean =>
   (typeof command === 'string' && command.includes('git worktree add'))
   || (command === 'git' && Array.isArray(args) && args[0] === 'worktree' && args[1] === 'add');
 
-const isInstallCall = (command: unknown): boolean => typeof command === 'string' && command.trim().endsWith(' install');
+const isInstallCall = (command: unknown): boolean => typeof command === 'string' && /^(npm|pnpm|bun) install\b/.test(command);
 
 import { DISK_LOW_HELD_PREFIX } from '../../../../src/lib/disk-floor.js';
 import { createWorkspace } from '../../../../src/lib/workspace-manager/create.js';
@@ -158,7 +158,7 @@ describe('createWorkspace disk admission (PAN-4961)', () => {
     expect(result.success).toBe(false);
     expect(result.errors).toContain(HELD);
     const commands = installCalls().map(([command, options]) => [command, (options as { cwd?: string }).cwd]);
-    expect(commands).toContainEqual(['pnpm install', join(workspacePath, 'fe')]);
+    expect(commands).toContainEqual(['pnpm install --no-lockfile', join(workspacePath, 'fe')]);
     expect(commands.some(([, cwd]) => cwd === join(workspacePath, 'api'))).toBe(false);
   });
 

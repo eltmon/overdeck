@@ -47,12 +47,18 @@ describe('classifyEntry — one case per precedence row', () => {
       { kind: 'plan-approval', section: 'needs-you', tone: 'needs-you', label: 'plan approval' }],
     ['2 operator pause', entry({ id: 'a', pause: { by: 'operator', reason: 'lunch', since: null } }), {},
       { kind: 'paused', section: 'needs-you', tone: 'needs-you', label: 'paused by you', detail: 'lunch' }],
+    ['3 connection, goes on by itself', entry({ id: 'a' }), { connectionBreak: { state: 'continuing', since: '2026-09-25T11:59:00.000Z' } },
+      { kind: 'connection', section: 'waiting', tone: 'waiting', label: 'Connection to Claude broke, goes on by itself' }],
+    ['3 connection of the operator', entry({ id: 'a', providerError: { message: 'API Error', at: '2026-09-25T11:59:00.000Z' } as never }), { connectionBreak: { state: 'operator', since: '2026-09-25T11:59:00.000Z' } },
+      { kind: 'connection', section: 'needs-you', tone: 'stuck', label: 'Connection to Claude broke' }],
+    ['3 connection, gave up', entry({ id: 'a' }), { connectionBreak: { state: 'gave-up', since: '2026-09-25T11:59:00.000Z' } },
+      { kind: 'connection', section: 'needs-you', tone: 'stuck', label: 'Connection to Claude keeps breaking, send a message to try again' }],
     ['3 api error', entry({ id: 'a', state: 'working' }), { derived: derived({ attention: 'api-error' }) },
       { kind: 'api-error', section: 'needs-you', tone: 'stuck', label: 'API error or usage limit' }],
     ['4 stuck', entry({ id: 'a', state: 'idle' }), { derived: derived({ attention: 'stuck' }) },
       { kind: 'stuck', section: 'needs-you', tone: 'stuck', label: 'stuck · idle 3h' }],
     ['5 ready to merge', entry({ id: 'a', state: 'stopped' }), { derived: derived({ state: 'ready' }) },
-      { kind: 'ready-to-merge', section: 'needs-you', tone: 'needs-you', label: 'ready to merge' }],
+      { kind: 'ready-to-merge', section: 'needs-you', tone: 'needs-you', label: 'Approved, waits for the merge' }],
     ['6 working', entry({ id: 'a', state: 'working' }), { runtime: { currentTool: 'Bash', currentToolDescription: 'Commit WI-7' } },
       { kind: 'working', section: 'live', tone: 'live', label: 'Bash', detail: 'Commit WI-7' }],
     ['7 remote', entry({ id: 'a', state: 'unknown', location: 'remote' }), {},
@@ -60,13 +66,13 @@ describe('classifyEntry — one case per precedence row', () => {
     ['8 held', entry({ id: 'a', state: 'stopped', pause: { by: 'scheduler', reason: 'yielded', since: null } }), {},
       { kind: 'held', section: 'waiting', tone: 'waiting', label: 'held by Overdeck', detail: 'yielded' }],
     ['9 ci failed', entry({ id: 'a', state: 'stopped' }), { derived: derived({ state: 'in-review', pr: pr('red') }) },
-      { kind: 'ci-failed', section: 'waiting', tone: 'stuck', label: 'CI failed' }],
+      { kind: 'ci-failed', section: 'waiting', tone: 'stuck', label: 'In review, a test failed', detail: null }],
     ['10 changes requested', entry({ id: 'a', state: 'stopped' }), { derived: derived({ state: 'changes-requested' }) },
-      { kind: 'changes-requested', section: 'waiting', tone: 'waiting', label: 'changes requested' }],
+      { kind: 'changes-requested', section: 'waiting', tone: 'waiting', label: 'Changes requested' }],
     ['11 in review', entry({ id: 'a', state: 'stopped' }), { derived: derived({ state: 'in-review' }) },
-      { kind: 'in-review', section: 'waiting', tone: 'waiting', label: 'in review' }],
-    ['12 ci running', entry({ id: 'a', state: 'stopped' }), { derived: derived({ state: 'working', pr: pr('pending') }) },
-      { kind: 'ci-running', section: 'waiting', tone: 'waiting', label: 'CI running' }],
+      { kind: 'in-review', section: 'waiting', tone: 'waiting', label: 'In review' }],
+    ['12 ci running', entry({ id: 'a', state: 'stopped' }), { derived: derived({ state: 'working', pr: pr('pending') }), words: 'Building' },
+      { kind: 'ci-running', section: 'waiting', tone: 'waiting', label: 'Building', detail: 'CI running' }],
     ['13 idle', entry({ id: 'a', state: 'idle' }), {},
       { kind: 'idle', section: 'idle', tone: 'waiting', label: 'idle — no known blocker' }],
     ['14 stopped', entry({ id: 'a', state: 'stopped' }), {},
@@ -75,6 +81,13 @@ describe('classifyEntry — one case per precedence row', () => {
 
   it.each(cases)('row %s', (_name, subject, facts, expected) => {
     expect(classifyEntry(subject, facts, NOW)).toMatchObject(expected);
+  });
+
+  it('a reason that is the state of the issue has the word of the table, and the red CI stands after it (PAN-8028)', () => {
+    const stopped = entry({ id: 'a', state: 'stopped' });
+    expect(classifyEntry(stopped, { derived: derived({ state: 'in-review' }), words: 'In review again' }, NOW)).toMatchObject({ kind: 'in-review', label: 'In review again' });
+    expect(classifyEntry(stopped, { derived: derived({ state: 'changes-requested', pr: pr('red') }), words: 'Changes requested' }, NOW))
+      .toMatchObject({ kind: 'ci-failed', label: 'Changes requested', detail: 'CI failed' });
   });
 
   it('states a stuck idle age in minutes under an hour and days past two days', () => {
@@ -242,6 +255,14 @@ describe('buildLiveSections — gauntlet lanes and successors (PAN-4223 FR-19, F
     ], factsFor('conv:lane'), NOW);
     expect(sections.needsYou.map((row) => row.entry.id)).toEqual(['conv:lane']);
     expect(sections.live[0]?.children.map((child) => child.id)).toEqual(['conv:lane']);
+  });
+
+  it('keeps the row of a lane whose connection to Claude broke, because the child line cannot say it (PAN-7651)', () => {
+    const sections = buildLiveSections([
+      conversation('conv:root'),
+      conversation('conv:lane', { parentId: 'conv:root', lane: laneFacts, state: 'idle' }),
+    ], (row) => (row.id === 'conv:lane' ? { connectionBreak: { state: 'continuing', since: '2026-09-25T11:59:00.000Z' } as never } : {}), NOW);
+    expect(sections.waiting.map((row) => [row.entry.id, row.reason.kind])).toEqual([['conv:lane', 'connection']]);
   });
 
   it('keeps a lane whose parent is absent as a top-level row', () => {

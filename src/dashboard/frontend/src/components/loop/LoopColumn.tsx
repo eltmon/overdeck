@@ -7,6 +7,7 @@
 import type { ReactNode } from 'react';
 import { cn } from '../../lib/utils';
 import { RowDot, type RowTone } from '../home/sheet/HomeRow';
+import { IssuePeek } from '../issue-detail/IssuePeek';
 
 export function LoopColumn({
   index,
@@ -42,7 +43,7 @@ export function LoopColumn({
         </h2>
         <p className="mt-0.5 text-xs text-muted-foreground">{sub}</p>
       </header>
-      <div className="min-h-0 flex-1 overflow-y-auto">{children}</div>
+      <div className="@container/loop-col min-h-0 flex-1 overflow-y-auto">{children}</div>
     </section>
   );
 }
@@ -78,6 +79,8 @@ export interface LoopRowProps {
   kind: ReactNode;
   title: ReactNode;
   onOpen?: () => void;
+  /** The hover card of this issue shows on the row's text, not on its answers and buttons (PAN-8027). */
+  peekIssueId?: string;
   body?: ReactNode;
   /** Shown on hover or when the row is selected. */
   actions?: ReactNode;
@@ -86,7 +89,23 @@ export interface LoopRowProps {
   data?: Record<`data-${string}`, string | undefined>;
 }
 
-export function LoopRow({ testId, rowKey, selected, onSelect, tone, lead, kind, title, onOpen, body, actions, pinnedActions, data }: LoopRowProps) {
+export function LoopRow({ testId, rowKey, selected, onSelect, tone, lead, kind, title, onOpen, peekIssueId, body, actions, pinnedActions, data }: LoopRowProps) {
+  const text = (
+    <>
+      <div className="flex flex-wrap items-center gap-1.5 text-[11.5px] text-muted-foreground">{kind}</div>
+      {onOpen ? (
+        <button
+          type="button"
+          onClick={onOpen}
+          className="mt-px block max-w-full break-words text-left text-[13px] font-medium leading-snug text-foreground hover:underline hover:underline-offset-[3px]"
+        >
+          {title}
+        </button>
+      ) : (
+        <div className="mt-px break-words text-[13px] font-medium leading-snug text-foreground">{title}</div>
+      )}
+    </>
+  );
   return (
     <div
       data-testid={testId}
@@ -101,18 +120,7 @@ export function LoopRow({ testId, rowKey, selected, onSelect, tone, lead, kind, 
     >
       <span className="flex justify-center pt-1.5">{lead ?? <RowDot tone={tone} />}</span>
       <div className="min-w-0">
-        <div className="flex flex-wrap items-center gap-1.5 text-[11.5px] text-muted-foreground">{kind}</div>
-        {onOpen ? (
-          <button
-            type="button"
-            onClick={onOpen}
-            className="mt-px block max-w-full break-words text-left text-[13px] font-medium leading-snug text-foreground hover:underline hover:underline-offset-[3px]"
-          >
-            {title}
-          </button>
-        ) : (
-          <div className="mt-px break-words text-[13px] font-medium leading-snug text-foreground">{title}</div>
-        )}
+        {peekIssueId ? <IssuePeek issueId={peekIssueId} className="block">{text}</IssuePeek> : text}
         {body}
       </div>
       <div className="flex items-start gap-1.5 pt-0.5">

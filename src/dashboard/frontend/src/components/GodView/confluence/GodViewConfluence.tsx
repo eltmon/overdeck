@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
+import { openIssueFromClick } from '../../../lib/openIssue';
 import { useDashboardStore, selectAgents } from '../../../lib/store';
 import type { Agent } from '../../../types';
 import { GodViewSidebar } from '../Sidebar';
@@ -29,12 +30,6 @@ export function selectedConfluenceIssueId(pathname = window.location.pathname): 
   } catch {
     return null;
   }
-}
-
-export function navigateToConfluenceIssue(issueId: string): void {
-  const path = `/issues/${encodeURIComponent(issueId)}`;
-  if (window.location.pathname !== path) window.history.pushState({}, '', path);
-  window.dispatchEvent(new PopStateEvent('popstate'));
 }
 
 interface GodViewConfluenceProps {
@@ -97,6 +92,7 @@ export function GodViewConfluence({
 
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
+      if (useDashboardStore.getState().drawer.issueId) return; // the keys belong to the drawer over this page
       if (event.defaultPrevented || event.metaKey || event.ctrlKey || event.altKey || hasModalOrTextFocus()) return;
       if (event.key === 'h' || event.key === '?') {
         event.preventDefault();
@@ -155,7 +151,7 @@ export function GodViewConfluence({
               agents={agents.filter((agent) => agent.issueId === railOrb.id)}
               entries={hookStream.entries.filter((entry) => entry.issueId === railOrb.id)}
               onClose={() => setRailId(null)}
-              onOpenIssue={navigateToConfluenceIssue}
+              onOpenIssue={openIssueFromClick}
             />
           )}
 

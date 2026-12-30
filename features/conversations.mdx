@@ -533,6 +533,16 @@ If Overdeck restarts after it has your message and before the agent has it, the 
 
 A message that has already been accepted shows **Sent · connection lost, delivery unknown** instead of **Sent · waiting for transcript** while your connection to the machine is down, and its **Send now** button disappears too, since there is nothing it could do offline. The message is never marked failed while the connection is down: Overdeck cannot tell a delivery failure apart from a display delay with no connection to check against, so it waits instead of guessing. The label clears by itself once the connection comes back — the dashboard re-reads the transcript right away rather than waiting for the usual check — and if the message was there all along it disappears from the outbox with nothing further for you to do.
 
+### When the connection to Claude breaks
+
+Sometimes the connection between Claude Code and Claude breaks in the middle of an answer. Claude Code then stops and waits. Overdeck sees this and acts:
+
+- **An agent goes on by itself.** This holds for the agents of an issue, for lanes, for the Flywheel, and for a conversation that an agent started and that you never wrote in. About 30 seconds later, Overdeck sends it a short message to go on where it stopped. The message says that it comes from Overdeck and approves nothing. Overdeck sends it only while the network answers, one session after the other, and waits longer after each failed try. Until then the row says **Connection to Claude broke, goes on by itself**.
+- **Your own conversation waits for you.** Overdeck never writes in it by itself. Its row says **Connection to Claude broke** and has a **Continue** button, which sends one message to go on. On the phone, open the conversation and send a message.
+- **After five failed tries Overdeck stops.** The session then appears once in **Needs you**. Send it a message to try again.
+
+This works for Claude Code with a Claude model. An agent on another coding tool, or Claude Code with a model of another provider, is handled as before.
+
 ## Edit from here
 
 Every message you sent from the dashboard has a pencil button, **Edit from here**, next to its time. Use it to try a message again with different wording, or to undo a direction you no longer want. The conversation is rewound to just before that message: the agent's own memory, the transcript Overdeck follows, and the timeline all end there. Your message's text goes back to the composer, after anything you had already typed, and its attachments are added again as new uploads.
@@ -1247,6 +1257,19 @@ How a schedule fires:
 - A schedule on an archived conversation is skipped and moves to its next run. Unarchiving does not trigger a catch-up run.
 - A failed run (for example, the agent is waiting on a permission answer) is recorded and is not retried. `pan conv schedule list` shows the last outcome and error.
 
+When the clocks change in the schedule's time zone:
+
+- A pattern that names its hours and minutes, such as `0 2,14 * * *`, runs once for each named time. A time that the spring change skips runs at the first moment after the gap (a daily 02:30 run in New York is at 03:00). A time that comes twice in autumn runs once.
+- A pattern with `*` in the minute or hour field has no run in the skipped hour, and also runs in the hour that comes twice. `0 */2 * * *` in New York goes from 00:00 to 04:00 on the spring change day.
+- In the days before the spring change, a pattern whose runs come closer than 15 minutes across the gap is refused. `10 1-3 * * *` is one: 03:00 and 03:10 are 10 minutes apart on that day.
+
+`?`, `*,1` and `SUN-SUN` mean what they say: `0 9 ? * MON` runs on Mondays,
+`*,1` is every day, and `SUN-SUN` is Sunday. A pattern that cannot be read
+exactly, such as `1-60/10`, `1-24/2`, `3*`, `5L` or `SUN6`, is refused. A stored
+schedule with such an expression is switched off, and
+`pan conv schedule list` shows the reason. Switching it on again is refused until
+you give it a valid expression.
+
 Agent conversations and Session Vault browse copies cannot be scheduled, and
 a conversation can hold at most 20 schedules.
 
@@ -1427,7 +1450,7 @@ pan handoff source-conv --author external --author-model claude-haiku-4-5 cheap 
 | `--model <model>` | Model for the new (forked) conversation. Defaults to the parent's model. |
 | `--effort <level>` | Reasoning effort for the new conversation (`low`, `medium`, `high`, `xhigh`, `max`). Defaults to the source conversation's effort, clamped to the new model. |
 | `--harness <harness>` | Accepted and ignored with a printed notice: the new conversation's harness follows its model's provider. |
-| `--cwd <path>` | An absolute path to an existing directory under your home directory or inside a registered project and, except with `--fresh`, inside a git working tree. A project's primary checkout is refused: use a worktree, or pass `--allow-primary`. |
+| `--cwd <path>` | An absolute path to an existing directory under your home directory or inside a registered project. It needs no Git. A project's primary checkout is refused: use a worktree, or pass `--allow-primary`. |
 | `--project <key-or-name>` | Registered project for the successor. Defaults to inheriting the source conversation's project, even when `--cwd` points outside that project's directory. |
 | `--allow-primary` | Operator only: allow `--cwd` to be a project's primary checkout. Refused for agent sessions. |
 | `--issue <id>` | Issue ID to associate with the new conversation. Without `--cwd`, the new conversation starts in the issue's workspace when one exists. |
@@ -1513,7 +1536,9 @@ A handoff whose session cannot start is removed if it has no session and no
 messages. `pan handoff` prints the reason and `No conversation was kept.`, and the
 dashboard shows the same reason in a notice. A handoff document already written
 stays on disk, and its path is printed. Other failed conversations stay in the
-list, marked failed.
+list, marked failed. A kept conversation also names the handoff document in its
+error. If the new session ends at its start, the error says
+`The new session in <folder> ended at its start.`
 
 ## Branch to explore
 
@@ -1648,26 +1673,34 @@ by hand, linked by an agent, or on the same branch). Click one to open it.
 
 ### Issue links
 
-Clicking an issue link in a conversation transcript (a GitHub issue of a
-registered project, or a Linear issue whose prefix belongs to a registered
-project) opens that issue's drawer in the dashboard instead of leaving the
-page. The drawer still opens old closed issues the dashboard no longer lists,
+An issue number of a registered project in a conversation, such as `PAN-123`,
+is a link, also when it stands alone in inline code. A click opens that issue's
+drawer over the conversation. `#123`, a number with an unknown prefix, and
+anything in a code block stay plain text.
+
+A link to an issue on its tracker (a GitHub issue of a registered project, or a
+Linear issue whose prefix belongs to a registered project) opens the drawer
+too, instead of leaving the page. The line with the issue at the top of the
+side panel's **Live** tab does the same. The drawer still opens old closed issues the dashboard no longer lists,
 loading them on open. If the dashboard cannot load an issue, the drawer still
 shows the Issue button that opens the link's tracker page. Ctrl/Cmd-click,
 middle-click or the browser's right-click menu still open
-the tracker in a new tab. Links to issues Overdeck doesn't track stay plain
+the tracker, or for a number the issue's address, in a new tab. Links to issues Overdeck doesn't track stay plain
 links. This only applies to the main dashboard layout, which is the only place
 that mounts the issue drawer; in a pop-out window (`/popout/conversation/<id>`,
 `/popout/flywheel-conversation`) or the mobile app (`/m`), an issue link always
-opens the tracker in a new tab.
+opens the tracker in a new tab, and an issue number opens the issue's address
+in a new tab.
 
 ### Linking a conversation to a ticket
 
-A conversation shows on an issue page only if it was linked when it started.
-To gather a conversation that worked on a ticket from elsewhere onto that
-ticket's page, open the conversation row's ⋮ menu or the conversation
+An issue lists the conversations that are linked to it, that worked on it or that
+ran in one of its checkouts.
+To add a conversation that worked on a ticket from elsewhere to the
+**Conversation** tab of that issue, open the conversation row's ⋮ menu or the conversation
 header's ⋯ menu, choose **Link to ticket…**, type a key such as `PAN-123`,
-and choose **Link**. **Unlink** removes the link again.
+and choose **Link**. **Unlink** removes the link again. Or open the issue's
+**Conversation** tab and choose **Link a conversation** under the list.
 
 The item is missing on another machine's conversations, Session Vault
 copies, conversations continued on another device, lanes, and pipeline

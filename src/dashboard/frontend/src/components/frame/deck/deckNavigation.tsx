@@ -16,8 +16,8 @@ import { createContext, useContext, useMemo, type ReactNode } from 'react';
 export type DeckTarget =
   /** A conversation: the URL becomes `/conv/<routeKey>`. */
   | { projectKey: string; conversationRouteKey: string }
-  /** An issue cockpit: the URL becomes `/command-deck/<project>/<issue>`. */
-  | { projectKey: string; issueId: string }
+  /** An issue cockpit: the URL becomes `/command-deck/<project>/<issue>?tab=&agent=`. */
+  | { projectKey: string; issueId: string; tab?: string; agentId?: string }
   /** A project deck whose pane the caller already chose: `/command-deck/<project>`. */
   | { projectKey: string };
 

@@ -10,7 +10,7 @@ vi.mock('../agent-output-service.js', () => ({
   retainAgentOutputInterest: interestMocks.retainAgentOutputInterest,
 }))
 
-import { streamAgentOutput } from '../agent-output-stream.js'
+import { shouldBroadcastDashboardEvent, streamAgentOutput } from '../agent-output-stream.js'
 import type { EventStoreServiceShape } from '../domain-services.js'
 
 function eventStoreWith(events: Array<Record<string, unknown>>): EventStoreServiceShape {
@@ -44,5 +44,15 @@ describe('streamAgentOutput', () => {
     ])
     expect(interestMocks.retainAgentOutputInterest).toHaveBeenCalledWith('agent-one')
     expect(interestMocks.release).toHaveBeenCalledOnce()
+  })
+})
+
+describe('shouldBroadcastDashboardEvent', () => {
+  it.each(['agent.output_received', 'pipeline.journal', 'issue.start'])('keeps %s on the server', (type) => {
+    expect(shouldBroadcastDashboardEvent({ type })).toBe(false)
+  })
+
+  it('sends the derived state, which carries the start', () => {
+    expect(shouldBroadcastDashboardEvent({ type: 'issue_state.changed' })).toBe(true)
   })
 })

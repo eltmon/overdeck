@@ -126,7 +126,7 @@ async function inspectRoot(issueId: string, root: TrustedWorkspaceRepoRoot): Pro
 }
 
 /** True when the approved plan's every active item is research or decision; false when it cannot be read. */
-async function everyActiveItemCommitless(issueId: string, workspacePath: string, targetBranch: string): Promise<boolean> {
+export async function everyActiveItemCommitless(issueId: string, workspacePath: string, targetBranch: string): Promise<boolean> {
   try {
     const plan = (await readApprovedPlan({ issueId, planHome: resolvePlanHome(workspacePath), targetBranch })).plan;
     const active = plan.items.filter((item) => item.status !== 'cancelled');
@@ -134,6 +134,13 @@ async function everyActiveItemCommitless(issueId: string, workspacePath: string,
   } catch {
     return false;
   }
+}
+
+/** Every item closed with evidence and no commit: the operator reads the results. Returns the exit code. */
+export function finishWithNothingToPush(issueId: string, workspacePath: string, comment: string | undefined): number {
+  appendPipelineEntry(workspacePath, { type: 'operator.push-requested', issueId, source: 'pan-done', data: { repos: [], ...(comment ? { comment } : {}) } });
+  console.log(operatorPushFix(issueId, { status: 'nothing-to-push', at: new Date().toISOString(), repos: [] }));
+  return 0;
 }
 
 /** Runs the operator-push close of `pan done`; returns the exit code. */
@@ -164,9 +171,7 @@ export async function finishForOperatorPush(
   }
 
   if (await everyActiveItemCommitless(issueId, workspacePath, gitRoots[0]?.targetBranch ?? 'main')) {
-    appendPipelineEntry(workspacePath, { type: 'operator.push-requested', issueId, source: 'pan-done', data: { repos: [], ...(comment ? { comment } : {}) } });
-    console.log(operatorPushFix(issueId, { status: 'nothing-to-push', at: new Date().toISOString(), repos: [] }));
-    return 0;
+    return finishWithNothingToPush(issueId, workspacePath, comment);
   }
 
   if (states.length > 0 && states.every((state) => state.repo.remoteTip !== null && state.repo.head === state.repo.remoteTip)) {

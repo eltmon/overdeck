@@ -1,7 +1,6 @@
 /** Mechanical Definition-of-Done row checks. */
 
 import { execFile } from 'node:child_process';
-import { userInfo } from 'node:os';
 import { resolve } from 'node:path';
 import { promisify } from 'node:util';
 import { getDashboardApiUrl } from '../config.js';
@@ -55,10 +54,9 @@ import {
   type IssueBranchContainment,
 } from '../pipeline-membership-gather.js';
 import {
-  acceptFlagFor,
+  dodAcceptance,
+  judgeDodRows,
   BRANCH_ABSENT_MERGE_ERROR,
-  canAcceptDodMisses,
-  DOD_ROWS,
   dodRowDefinition as rowDefinition,
   dodRowResult as result,
   type DodGateResult,
@@ -892,15 +890,7 @@ export async function evaluateDodGate(
   } = {},
   deps: EvaluateDodGateDeps = defaultEvaluateDodGateDeps,
 ): Promise<DodGateResult> {
-  const acceptedRows = new Set(opts.acceptedRows ?? []);
-  const overridable = new Set(DOD_ROWS.filter(row => row.overridable).map(row => row.id));
-  for (const id of acceptedRows) {
-    if (!overridable.has(id)) throw new TypeError(`DoD row "${id}" cannot be accepted; valid rows: ${[...overridable].join(', ')}`);
-  }
-  const by = opts.acceptedBy ?? process.env.OVERDECK_AGENT_ID ?? userInfo().username;
-  if (acceptedRows.size > 0 && !canAcceptDodMisses(by)) {
-    throw new TypeError('The flywheel orchestrator cannot accept missed Definition-of-Done rows; an operator must apply --accept-<row> overrides.');
-  }
+  const acceptance = dodAcceptance(opts);
 
   const merged = opts.verifyMerged
     ? await checkMergedRow(ctx, { ...defaultMergedRowDeps, verifyMerged: opts.verifyMerged })
@@ -950,19 +940,7 @@ export async function evaluateDodGate(
     merged.observed = openEpicMergedObserved(ctx.issueId, merged.observed);
   }
   const rows = [review, tests, verification, merged, postMerge, mainVerify, ship, deploy];
-  for (const row of rows) {
-    if (row.status === 'miss' && acceptedRows.has(row.id)) {
-      row.acceptedBy = { flag: acceptFlagFor(rowDefinition(row.id)), by, at: deps.now() };
-    }
-  }
-  const misses = rows.filter(row => row.status === 'miss').map(row => row.id);
-  const accepted = rows.filter(row => row.acceptedBy).map(row => row.id);
-  return {
-    rows,
-    misses,
-    accepted,
-    passed: rows.every(row => row.status !== 'miss' || Boolean(row.acceptedBy)),
-  };
+  return judgeDodRows(rows, acceptance, deps.now);
 }
 
 /**

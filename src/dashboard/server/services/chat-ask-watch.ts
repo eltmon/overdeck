@@ -58,7 +58,7 @@ export interface ChatAskSendPort<R extends ChatAskRecord, T extends ChatThreadRe
 
 export interface ChatAskWatchDeps<R extends ChatAskRecord, T extends ChatThreadRecord> {
   readonly store: Pick<ChatAskStore<R>, 'all' | 'update'>;
-  readonly asks: Pick<ChatAsks<ChatAskEvent, R>, 'isWorking' | 'close' | 'finishEdit' | 'shown'>;
+  readonly asks: Pick<ChatAsks<ChatAskEvent, R>, 'isWorking' | 'close' | 'finishEdit' | 'shown' | 'remember' | 'forget'>;
   readonly port: ChatAskSendPort<R, T>;
   readonly installs: Pick<IntegrationInstalls, 'get'>;
   readonly sources: Pick<ChatAskSources, 'read'>;
@@ -167,7 +167,11 @@ export class ChatAskWatch<R extends ChatAskRecord, T extends ChatThreadRecord> i
         await deps.store.update(ask.id, (current) => (current?.state === 'answering' && !deps.asks.isWorking(ask.id) ? { ...current, state: 'open' } : null), deps.now());
       }
       const owner = await this.ownerOf(ask.installationId);
-      if (owner && owner.id !== ask.person && !deps.asks.isWorking(ask.id)) await deps.asks.close(ask.id, ask.state === 'sending' ? 'sending' : 'open', 'elsewhere');
+      if (owner && owner.id !== ask.person && !deps.asks.isWorking(ask.id)) {
+        // The message is with somebody else now, so it keeps none of the text.
+        deps.asks.forget(ask.id);
+        await deps.asks.close(ask.id, ask.state === 'sending' ? 'sending' : 'open', 'elsewhere');
+      }
       subjects.set(keyOf(ask.subject), ask.subject);
     }
     for (const [key, { subject }] of starts) subjects.set(key, subject);
@@ -187,12 +191,22 @@ export class ChatAskWatch<R extends ChatAskRecord, T extends ChatThreadRecord> i
       }
       waiting.set(key, pending);
       refs.set(key, new Set(pending.map(({ ref }) => ref)));
+      this.remember(asks, pending);
       await this.closeMissing(asks, pending);
       const start = starts.get(key);
       if (start) await this.create(start, pending, readAt);
     }
     this.lastRefs = refs;
     return waiting;
+  }
+
+  /** The text of each open ask that the read found, for the message that replaces it once it is closed. */
+  private remember(asks: readonly R[], pending: readonly PendingAsk[]): void {
+    for (const { id, kind, ref, state } of asks) {
+      if (state === 'closed') continue;
+      const found = pending.find((ask) => ask.kind === kind && ask.ref === ref);
+      if (found !== undefined) this.deps.asks.remember(id, found);
+    }
   }
 
   /** D-8. */
@@ -248,6 +262,7 @@ export class ChatAskWatch<R extends ChatAskRecord, T extends ChatThreadRecord> i
     if (owner === undefined) return this.log(id, 'owner_unread');
     if (owner?.id !== person) return this.giveUp(ask, 'not_the_owner');
     let dm: R['dm'];
+    deps.asks.remember(id, pending);
     try {
       dm = await deps.port.send(ask, askView({ id, issueId: subject.issueId }, pending, { question: 0, waitedMs: null }));
     } catch (error) {
@@ -264,6 +279,7 @@ export class ChatAskWatch<R extends ChatAskRecord, T extends ChatThreadRecord> i
   /** The person cannot be asked in the provider. */
   private async giveUp(ask: R, outcome: string): Promise<void> {
     this.attempts.delete(ask.id);
+    this.deps.asks.forget(ask.id);
     const line = await this.lineOf(ask, 'unreachable');
     await this.change(ask.id, { state: 'closed', closedAt: this.deps.now(), line });
     this.log(ask.id, outcome);
@@ -300,6 +316,7 @@ export class ChatAskWatch<R extends ChatAskRecord, T extends ChatThreadRecord> i
       if (this.deps.port.notReached(error)) throw new ChatNotReached();
       const attempts = edit.attempts + 1;
       this.log(ask.id, attempts < CHAT_ASK_MAX_ATTEMPTS ? 'edit_waits' : 'edit_given_up');
+      if (attempts >= CHAT_ASK_MAX_ATTEMPTS) this.deps.asks.forget(ask.id);
       await this.change(ask.id, { edit: attempts < CHAT_ASK_MAX_ATTEMPTS ? { ...edit, attempts } : null });
     }
   }
