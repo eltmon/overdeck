@@ -12,6 +12,7 @@ import { fetchWithTimeout } from './apiFetch';
 import { formatRelativeTime } from './formatRelativeTime';
 import { hadRecentInput } from './openProjects';
 import { projectCiTitle } from './projectCiTitle';
+import { useProjectStars } from './projectPersonal';
 import { useDashboardStore } from './store';
 import { isTabVisible } from './tabVisible';
 
@@ -21,6 +22,8 @@ export interface NewsPart {
   text: string;
   href: string | null;
   title?: string;
+  /** PAN-8099: said without the colour of a failure, because nobody here can repair it. */
+  isNeutral?: boolean;
 }
 
 export const PROJECT_NEWS_QUERY_KEY = ['project-news'] as const;
@@ -83,7 +86,9 @@ function failingMain(news: ProjectNews, record: ProjectCiSnapshot | undefined, r
   if (news.quietMain) return null;
   const ci = record && Object.keys(record.suites).length > 0 ? deriveProjectCi(record) : null;
   const text = record?.lastKnown ? `${record.branch} was failing before the restart` : `${record?.branch ?? 'main'} is failing`;
-  for (const repository of record ? [record.repo] : news.repositories) {
+  // The patrol leaves a project of others alone (PAN-8099), so an entry of it is from before.
+  const repositories = news.ofOthers ? [] : record ? [record.repo] : news.repositories;
+  for (const repository of repositories) {
     const row = redMainRow(redRows, repository);
     if (row && redMainWord([row], repository)) return { kind: 'main', text, href: row.link ?? `https://github.com/${repository}/actions`, title: row.message };
   }
@@ -95,6 +100,27 @@ export function useFailingMains(): (news: ProjectNews) => NewsPart | null {
   const records = useDashboardStore((state) => state.ciByProjectKey);
   const redRows = useDashboardStore(useShallow((state) => Object.values(state.activityFeedByKey).filter((row) => row.key.startsWith('entry:red-main:'))));
   return (news) => failingMain(news, records[news.key], redRows);
+}
+
+/**
+ * PAN-8099: whether to say less about a project: the user cannot push to it, and it has no star. The stars are asked
+ * for only when `anyOfOthers`; until they are here, none has one.
+ */
+export function useQuietNews(anyOfOthers: boolean): (news: ProjectNews | undefined) => boolean {
+  const stars = useProjectStars(anyOfOthers);
+  return (news) => news?.ofOthers === true && !stars.has(news.key);
+}
+
+/** Whose repositories they are, for the page of a project that the lists say little about. */
+function ownerPart({ repositories }: ProjectNews): NewsPart {
+  const owners = [...new Set(repositories.map((repository) => repository.split('/')[0]!))];
+  const only = repositories.length === 1 ? repositories[0]! : null;
+  return {
+    kind: 'gap',
+    text: `${only ? 'Repository' : 'Repositories'} of ${owners.join(', ')}`,
+    href: only && `https://github.com/${only}`,
+    title: 'You cannot push here, so the lists show only pull requests to review. Star the project to see all its news there.',
+  };
 }
 
 const counted = (count: number, one: string): string => `${count} ${one}${count === 1 ? '' : 's'}`;
@@ -133,8 +159,9 @@ function mergesPart({ repositories, since, merges, unread }: ProjectNews, nowMs:
 /**
  * The parts of a project's news, in the order in which they are shown. A list starts with the most urgent, because its
  * end is cut off, and leaves out what is quiet; the project page starts with the merges and says that too.
+ * `isQuiet` (`useQuietNews`): a list says only who asks for a review, and the page says first whose the project is.
  */
-export function newsParts(news: ProjectNews, main: NewsPart | null, nowMs: number, place: 'list' | 'page'): NewsPart[] {
+export function newsParts(news: ProjectNews, main: NewsPart | null, nowMs: number, place: 'list' | 'page', isQuiet = false): NewsPart[] {
   const { repositories, since, reviews, unread } = news;
   const onPage = place === 'page';
   const merges = mergesPart(news, nowMs, onPage);
@@ -144,6 +171,7 @@ export function newsParts(news: ProjectNews, main: NewsPart | null, nowMs: numbe
     href: reviews.href,
     title: 'GitHub waits for a review. Overdeck does not know from whom.',
   };
+  if (isQuiet && !onPage) return waiting ? [waiting] : [];
   const gaps: NewsPart[] = [];
   // A list says nothing about the gaps of a project that the person never looked at.
   if (onPage || since) {
@@ -154,7 +182,9 @@ export function newsParts(news: ProjectNews, main: NewsPart | null, nowMs: numbe
       gaps.push({ kind: 'gap', text: 'Merges and pull requests are not known', href: null, title: names });
     }
   }
-  const parts = onPage ? [merges, main, waiting] : [waiting, main, merges];
+  const parts = !onPage ? [waiting, main, merges]
+    : isQuiet ? [ownerPart(news), merges, main && { ...main, isNeutral: true }, waiting]
+    : [merges, main, waiting];
   return [...parts, ...gaps].filter((part): part is NewsPart => part !== null);
 }
 
@@ -162,9 +192,10 @@ export function newsParts(news: ProjectNews, main: NewsPart | null, nowMs: numbe
 export function useListNews(enabled: boolean): (key: string) => NewsPart[] {
   const { byKey, nowMs } = useProjectNews(enabled);
   const failingMain = useFailingMains();
+  const isQuiet = useQuietNews([...byKey.values()].some((news) => news.ofOthers));
   return (key) => {
     const news = byKey.get(key);
-    return news ? newsParts(news, failingMain(news), nowMs, 'list') : [];
+    return news ? newsParts(news, failingMain(news), nowMs, 'list', isQuiet(news)) : [];
   };
 }
 
