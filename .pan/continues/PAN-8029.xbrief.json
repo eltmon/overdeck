@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-8029",
   "created": "2026-12-30T07:27:12.165Z",
-  "updated": "2026-12-30T07:34:22.730Z",
+  "updated": "2026-12-30T07:34:23.168Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -56,6 +56,11 @@
     "overview-facts.ac4": {
       "status": "completed",
       "doneAt": "2026-12-30T07:34:22.730Z"
+    },
+    "conversation-tab": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-8029",
+      "claimedAt": "2026-12-30T07:34:23.168Z"
     }
   }
 }
