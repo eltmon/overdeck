@@ -57,10 +57,10 @@ const stack = (running: boolean, over: object = {}) => ({
   containers: { 'feature-pan-101-api-1': { running, uptime: running ? '2m' : null, health: running ? 'healthy' : null }, 'feature-pan-101-web-1': { running, uptime: running ? '2m' : null, health: running ? 'healthy' : null } },
   stackHealth: { healthy: running, reasons: [], lastObserved: minutesAgo(1) }, ...over,
 });
-const git = {
+const git = () => ({
   branch: 'feature/pan-101', detached: false, dirtyFiles: 0, ahead: 0, behind: 0, hasUpstream: true, upstreamRef: 'origin/feature/pan-101', recentRemoteCommits: [], fetchedAt: Date.now() - 120_000,
   fetchFailed: false, target: { branch: 'main', behind: 3 },
-};
+});
 const batches = [{ generations: [{ name: 'batch-7', status: 'testing', members: [{ issueId: 'PAN-103', mergeOrder: 1 }, { issueId: 'PAN-101', mergeOrder: 2 }] }] }];
 
 interface Sent { url: string; body: unknown }
@@ -68,6 +68,9 @@ interface Scene { issues?: SeededIssue[]; workspace?: { now: object }; leftColum
 
 /** Opens `address`. `sent` has each write; a write is answered here and never reaches the server. */
 async function open(page: Page, address: string, { width, theme }: Look, { issues = [asking()], workspace = { now: stack(true) }, leftColumn = false }: Scene = {}): Promise<{ sent: Sent[]; answer: { now: (route: Route) => unknown } }> {
+  // The ages on the page stand still, so a slow run cannot turn "4m ago" into "5m ago" (PAN-8096). The half minute keeps an
+  // age that is made a moment after this line at its whole number. Timers and frames run on.
+  await page.clock.setFixedTime(Date.now() + 30_000);
   await seedIssuePlaces(page, { theme, issues, leftColumn });
   const files = [{ path: 'src/lib/projects/last-open.ts', additions: 24, deletions: 3 }, { path: 'src/lib/projects/last-open.test.ts', additions: 31, deletions: 0 }];
   const pr = { number: 901, title: titleOf('PAN-101'), url: 'https://github.com/acme/overdeck/pull/901', state: 'OPEN', isDraft: false, baseRefName: 'main', headRefName: 'feature/pan-101', author: null, createdAt: new Date().toISOString(), updatedAt: new Date().toISOString(), reviewDecision: null, reviewRequests: [], statusCheckRollup: [], additions: 55, deletions: 3, files };
@@ -84,7 +87,7 @@ async function open(page: Page, address: string, { width, theme }: Look, { issue
     [/\/api\/workspaces\/PAN-101$/, () => workspace.now],
     ['**/api/workspaces/PAN-101/stack-logs', () => ({ logs: 'api is ready' })],
     ['**/api/workspaces/PAN-101/state-dir', () => ({ path: '/home/dev/state' })],
-    ['**/api/workspace-registry/ws-pan-101/git*', () => ({ git })],
+    ['**/api/workspace-registry/ws-pan-101/git*', () => ({ git: git() })],
     ['**/api/merge-train/generations*', () => batches],
     [/\/api\/workspace-registry\/ws-pan-101$/, () => ({
       id: 'ws-pan-101', projectId: 'overdeck', kind: 'issue', name: 'feature-pan-101', path: '/home/dev/overdeck/workspaces/feature-pan-101', issueId: 'PAN-101', layoutConfig: null, title: LONG, isFavorite: false,

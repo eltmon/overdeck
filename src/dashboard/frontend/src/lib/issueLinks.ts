@@ -17,6 +17,20 @@ export function trackerIssueUrl(issueId: string, explicitUrl?: string | null): s
   return repo ? `https://github.com/${repo}/issues/${match[2]}` : null;
 }
 
+/** Whether both addresses name one page: origin and path, in any case, without a slash at the end, query or fragment. */
+export function isSamePage(a: string, b: string | null): boolean {
+  if (!b) return false;
+  const pageOf = (address: string) => {
+    const { origin, pathname } = new URL(address);
+    return `${origin}${pathname.replace(/\/+$/, '')}`.toLowerCase();
+  };
+  try {
+    return pageOf(a) === pageOf(b);
+  } catch {
+    return false;
+  }
+}
+
 /** The GitHub "open a pull request" URL for a branch, or null when the tracker is not GitHub. */
 export function githubCompareUrl(issueUrl: string | null, branch: string): string | null {
   if (!issueUrl) return null;
