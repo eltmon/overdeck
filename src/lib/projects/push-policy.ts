@@ -4,7 +4,9 @@
  * `projects.<key>.push_policy: operator` says only the operator pushes an
  * issue's branch or opens its pull request; nothing Overdeck or its agents run
  * may. The value is read only from `projects.yaml` (no verb, route or setting
- * writes it). Absent, `null` and `agent` mean today's behavior; every other
+ * writes it). `never` (PAN-8021) is `operator` at every push door here; what such
+ * an issue does instead of waiting for a push is asked in `stays-local.ts`.
+ * Absent, `null` and `agent` mean today's behavior; every other
  * value, and a `projects.yaml` that cannot be read, means `operator`, so a typo
  * fails towards "do not push". One operator project (home or member) makes the
  * whole issue operator-push. `operatorPushRefusal` is the one sentence every
@@ -16,6 +18,7 @@ import type { ProjectConfig, ProjectsConfig } from '../projects.js';
 import { getProjectSync, loadProjectsConfigSync, resolveProjectFromIssueSync } from '../projects.js';
 import { readIssueMembersSync } from '../workspace-manager/issue-members.js';
 import { canonicalPath } from './path-containment.js';
+import { issueStaysLocal, projectStaysLocal } from './stays-local.js';
 
 export type PushPolicy = 'agent' | 'operator';
 
@@ -24,16 +27,16 @@ export type OperatorPushRepos = readonly string[] | 'all';
 
 const warned = new Set<string>();
 
-/** undefined, null and 'agent' → 'agent'; anything else → 'operator' (warns once when it is not 'operator'). */
+/** undefined, null and 'agent' → 'agent'; anything else → 'operator' (warns once when it is neither 'operator' nor 'never'). */
 export function parsePushPolicy(value: unknown, projectKey?: string): PushPolicy {
   if (value === undefined || value === null || value === 'agent') return 'agent';
-  if (value !== 'operator') {
+  if (value !== 'operator' && value !== 'never') {
     const shown = typeof value === 'string' ? `'${value}'` : JSON.stringify(value) ?? String(value);
     const key = `${projectKey ?? ''}\u0000${shown}`;
     if (!warned.has(key)) {
       warned.add(key);
       console.warn(
-        `PAN-7128: projects.yaml${projectKey ? ` project ${projectKey}` : ''} has push_policy ${shown}; only 'agent' and 'operator' are valid, so Overdeck treats it as 'operator' and will not push.`,
+        `PAN-7128: projects.yaml${projectKey ? ` project ${projectKey}` : ''} has push_policy ${shown}; only 'agent', 'operator' and 'never' are valid, so Overdeck treats it as 'operator' and will not push.`,
       );
     }
   }
@@ -87,9 +90,23 @@ export function issuePushPolicy(issueId: string, deps: PushPolicyDeps = {}): Pus
   }
 }
 
+/** `issueStaysLocal`, with the fixed config of a test. */
+function homeStaysLocal(issueId: string, deps: PushPolicyDeps): boolean {
+  if (!deps.load) return issueStaysLocal(issueId);
+  try {
+    const config = deps.load();
+    return projectStaysLocal(config.projects?.[resolveProjectFromIssueSync(issueId, [], config)?.projectKey ?? '']);
+  } catch {
+    return false;
+  }
+}
+
 /** The one refusal sentence every push door uses, or null when Overdeck may push. */
 export function operatorPushRefusal(issueId: string, deps: PushPolicyDeps = {}): string | null {
   if (issuePushPolicy(issueId, deps) !== 'operator') return null;
+  if (homeStaysLocal(issueId, deps)) {
+    return `push_policy is never for ${issueId}: this project stays on this computer, so nothing pushes its branch or opens a pull request. Commit locally, close items with \`pan task done\`, and finish with \`pan done ${issueId}\`.`;
+  }
   return `push_policy is operator for ${issueId}: only the operator pushes its branch or opens its pull request. Commit locally, close items with \`pan task done\`, and finish with \`pan done ${issueId}\`.`;
 }
 

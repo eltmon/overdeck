@@ -2,6 +2,8 @@ import { exec } from 'node:child_process';
 import { promisify } from 'node:util';
 
 import { resolveProjectFromIssueSync } from '../projects.js';
+import { localMergeVerdict } from '../overdeck/derived-local-review.js';
+import { issueStaysLocal } from '../projects/stays-local.js';
 import { listPullRequestsForHead } from '../github-app.js';
 import { appCoversRepo } from '../github-app-installations.js';
 import type { ListBranchPullRequests } from '../github-pr-lookup.js';
@@ -171,6 +173,11 @@ export async function verifyMergedBeforeLifecycle(
   // supplied merged ref is only accepted when git proves it is reachable from main.
   const branchName = sourceBranch?.trim() || `feature/${issueId.toLowerCase()}`;
 
+  // PAN-8021: an issue merged on this computer has a record of it, and git says whether the commit is still in the target.
+  // The record also stands when the project's policy changed since, until its branch goes on.
+  const local = await localMergeVerdict(issueId);
+  if (local.merged || issueStaysLocal(issueId)) return local;
+
   // Batch promotion across several repos proves itself directly: each repo's
   // merge commit must be an ancestor of the branch it was published to, checked
   // inside that repo. This runs before the GitHub PR oracle because the
@@ -319,6 +326,8 @@ export async function shouldSkipDispatchAsMerged(
   issueId: string,
   deps: SkipDispatchAsMergedDeps = {},
 ): Promise<{ skip: boolean; reason: string; followUpPr?: number; unreadable?: true }> {
+  // PAN-8021: no pull request can say it, and a review is asked for only while the local branch has something new.
+  if (issueStaysLocal(issueId)) return { skip: false, reason: `${issueId} stays on this computer` };
   try {
     const resolveProject = deps.resolveProject ?? resolveProjectFromIssueSync;
     const project = resolveProject(issueId);

@@ -10,6 +10,7 @@ import { readOverdeckEnvText } from './env-loader.js';
 import { loadProjectsConfigSync, getIssuePrefix, resolveProjectFromIssueSync } from './projects.js';
 import { extractPrefix, extractNumber } from './issue-id.js';
 import { namedWorkflowTracker, prefixFacts, prefixFactsForIssue, projectIssuePrefixes, ticketTrackerOutsideGitHub } from './project-tracker-type.js';
+import { issueStaysLocal } from './projects/stays-local.js';
 import { userAccess } from './user-access.js';
 
 export interface GitHubRepoConfig {
@@ -125,9 +126,11 @@ export function resolveGitHubIssue(issueId: string): IssueResolution {
  * repo: its pull requests live on GitHub.
  *
  * PAN-7807: for a prefix that several projects share it is the repo of the
- * ticket's home, and null when the ticket has none.
+ * ticket's home, and null when the ticket has none. PAN-8021: null too when the
+ * issue stays on this computer.
  */
 export function resolveGitHubPullRequestRepo(issueId: string): { owner: string; repo: string } | null {
+  if (issueStaysLocal(issueId)) return null;
   const facts = prefixFactsForIssue(issueId);
   let repository: string | undefined;
   if (facts && facts.claimants.length > 1) {

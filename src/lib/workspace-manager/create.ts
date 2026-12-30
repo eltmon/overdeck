@@ -48,6 +48,7 @@ import {
 } from './setup-marker.js';
 import { recordWorkspaceSetupFiles } from '../workspaces/overdeck-written-paths.js';
 import { getProjectByPath, getWorkspaceForIssue } from '../workspaces/resolver.js';
+import { staysLocalUnsupported } from '../projects/stays-local.js';
 import { createWorkspace as createWorkspaceRow, deleteWorkspace, upsertProjectFromConfig } from '../workspaces/writer.js';
 import { storeWorkspaceHome } from '../issue-home.js';
 import { listProjectsSync } from '../projects.js';
@@ -73,6 +74,8 @@ export async function createWorkspace(options: WorkspaceCreateOptions): Promise<
   let members: { members: string[]; steps: string[] };
   try {
     members = await createMemberPlan(options.featureName.toUpperCase(), options.memberProjects);
+    const unsupported = staysLocalUnsupported(options.featureName.toUpperCase(), members.members); // PAN-8021
+    if (unsupported) throw new Error(unsupported);
   } catch (error) {
     return { success: false, workspacePath: '', errors: [error instanceof Error ? error.message : String(error)], steps: [] };
   }

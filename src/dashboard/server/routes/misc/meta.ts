@@ -12,6 +12,7 @@ import { HttpRouter, HttpServerRequest } from 'effect/unstable/http';
 import type { IssueDataService } from '../../services/issue-data-service.js';
 import { extractPrefix } from '../../../../lib/issue-id.js';
 import { getIssuePrefix, listProjectsSync, type ProjectConfig } from '../../../../lib/projects.js';
+import { projectStaysLocal } from '../../../../lib/projects/stays-local.js';
 import { membershipIssuePrefixes, projectIssuePrefixes, trackerConflict, trackerConflictSentence, tryResolveProjectTrackerType } from '../../../../lib/project-tracker-type.js';
 import { restartDashboardDetached } from '../../services/dashboard-restart.js';
 import { getUpdateManager, peekNewerVersion } from './updates.js';
@@ -129,6 +130,7 @@ export const registeredProjectRows = () => listProjectsSync().map(p => ({
   tracker: tryResolveProjectTrackerType(p.config),
   linearProject: (p.config as { linear_project?: string }).linear_project || null,
   ...trackerConflictOf(p.key, p.config), // PAN-7293
+  ...(projectStaysLocal(p.config) ? { staysLocal: true } : {}), // PAN-8021
 }));
 
 const getRegisteredProjectsRoute = HttpRouter.add(

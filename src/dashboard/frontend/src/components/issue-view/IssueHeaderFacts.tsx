@@ -44,7 +44,12 @@ export function IssueStateBadge({ issueId, agents, trackerStatus }: { issueId: s
     operatorPush: derived?.operatorPush,
     standing,
   });
-  if (!badge) return null;
+  const local = derived?.staysLocal && (
+    <span data-testid="stays-local" className="text-[11.5px] text-muted-foreground">
+      Stays on this computer{derived.localReview?.blockedBy && ` · ${derived.localReview.blockedBy}`}
+    </span>
+  );
+  if (!badge) return local || null;
   // PAN-7130: a running work agent counts, the same as the Status section's workRunning check.
   const agentLive = derived?.agentLive === true || agents.some((agent) => agent.role === 'work' && !isEndedAgent(agent));
   const note = standing || closed ? null : issueStateNote({ derived, agentLive });
@@ -76,6 +81,7 @@ export function IssueStateBadge({ issueId, agents, trackerStatus }: { issueId: s
           {ticketStatusText(derived.ticket)}
         </span>
       )}
+      {local}
     </>
   );
 }

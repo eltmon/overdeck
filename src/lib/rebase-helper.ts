@@ -92,7 +92,8 @@ export interface TargetConflict {
 }
 
 /**
- * The repositories whose branch conflicts with its freshly fetched target. Changes no workspace. A
+ * The repositories whose branch conflicts with its target: freshly fetched, or the local one of an issue
+ * that stays on this computer (PAN-8021). Changes no workspace. A
  * repository it cannot tell for is left out: `updateBranches` stops on a conflict itself.
  */
 export async function probeTargetConflicts(issueId: string, roots: readonly TrustedWorkspaceRepoRoot[]): Promise<TargetConflict[]> {

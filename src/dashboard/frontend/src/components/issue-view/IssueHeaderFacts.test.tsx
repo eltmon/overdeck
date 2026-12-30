@@ -66,6 +66,21 @@ describe('IssueStateBadge', () => {
     expect(screen.getByTestId('drawer-state-badge')).toHaveTextContent('Planning');
   });
 
+  it('says that the issue stays on this computer, and why it cannot be merged yet (PAN-8021)', () => {
+    const review = { head: 'a'.repeat(40), reviewState: 'approved', checks: 'green', mergeable: false, merged: false } as const;
+    seedDerived('in-review', { staysLocal: true, localReview: { ...review, blockedBy: 'The branch conflicts with main.' } });
+    const { unmount } = renderBadge();
+    expect(screen.getByTestId('stays-local')).toHaveTextContent('Stays on this computer · The branch conflicts with main.');
+    unmount();
+    seedDerived('ready', { staysLocal: true, localReview: { ...review, mergeable: true } });
+    const ready = renderBadge();
+    expect(screen.getByTestId('stays-local').textContent).toBe('Stays on this computer');
+    ready.unmount();
+    seedDerived('ready');
+    renderBadge();
+    expect(screen.queryByTestId('stays-local')).toBeNull();
+  });
+
   it('IssueStateBadge renders nothing without a state or a tracker status', () => {
     const { container } = renderBadge();
     expect(container.innerHTML).toBe('');

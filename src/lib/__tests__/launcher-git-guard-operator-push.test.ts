@@ -90,12 +90,12 @@ describe('agent shims for push_policy: operator (PAN-7128)', () => {
 
     const push = run(shims.git, ['push', 'origin', 'feature/op-1'], op.workspace);
     expect(push.status).toBe(1);
-    expect(push.stderr).toContain('Overdeck refused git push: push_policy is operator for this repository');
+    expect(push.stderr).toContain('Overdeck refused git push: push_policy does not let agents push this repository');
     expect(branches(op.origin)).not.toContain('feature/op-1');
 
     const pr = run(shims.gh, ['pr', 'create', '--fill'], op.workspace);
     expect(pr.status).toBe(1);
-    expect(pr.stderr).toContain('Overdeck refused gh pr create: push_policy is operator');
+    expect(pr.stderr).toContain('Overdeck refused gh pr create: push_policy does not let agents push');
     expect(pr.stdout).not.toContain('real-gh');
   });
 
@@ -122,7 +122,7 @@ describe('agent shims for push_policy: operator (PAN-7128)', () => {
     expect(run(shims.git, ['push', 'origin', 'feature/po-1'], member.workspace).status).toBe(1);
     const viaC = run(shims.git, ['-C', member.workspace, 'push', 'origin', 'feature/po-1'], home);
     expect(viaC.status).toBe(1);
-    expect(viaC.stderr).toContain('push_policy is operator');
+    expect(viaC.stderr).toContain('push_policy does not let agents push');
     expect(branches(member.origin)).not.toContain('feature/po-1');
   });
 

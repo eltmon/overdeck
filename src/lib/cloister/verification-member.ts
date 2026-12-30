@@ -29,6 +29,7 @@ import { loadWorkspaceEnvForProject } from '../workspace-env.js';
 import { requireMemberConfig } from '../workspace-manager/issue-members.js';
 import { isKeyedRoot, layoutOfRoot } from '../workspace-root-layout.js';
 import { issuePushPolicy } from '../projects/push-policy.js';
+import { issueStaysLocal } from '../projects/stays-local.js';
 
 const execAsync = promisify(exec);
 
@@ -49,6 +50,11 @@ export async function syncRootsToTargetBranch(
   let unmergedBase: string | undefined;
   const unmergedBases = new Map<string, string>();
   const syncResults: SyncResult[] = [...prHeadFailures];
+  // PAN-8021: the commit under review must stay as it is. `pan done` looked for a conflict with the local target, and the merge looks again.
+  if (issueStaysLocal(issueId)) {
+    const unchanged = repoRoots.map((root) => ({ repoDir: root.dir, repoName: basename(workspacePath), targetBranch: root.targetBranch, success: true, alreadyUpToDate: true }));
+    return { syncResults: [...syncResults, ...unchanged], unmergedBase, unmergedBases };
+  }
   // PAN-7128: an operator-push workspace is never merged locally: a merge commit would make the reviewed head differ from the PR head.
   const operatorPush = issuePushPolicy(issueId) === 'operator';
   for (const root of repoRoots) {
