@@ -200,3 +200,61 @@ export async function replayJobs(scratch, jobs, run = runReplay) {
   }
   return { scenarios: scenarios ?? [], outcomes };
 }
+
+/** One entry of `findings` in a result file, from the checked outcome of its replay. */
+export function finding({ id, rule, trace, outcome, health, coverage }) {
+  return { id, rule, key: traceKey(rule, trace), ...judge(rule, trace, outcome, health), coverage, trace, observed: outcome?.row ?? null };
+}
+
+/** Every rule that a row breaks, also the ones that its trace was not made for. */
+const brokenRules = (row) => [...row.violations, ...(row.recovers === false ? ['no-recovery'] : [])];
+
+/**
+ * What the pilot has seen: one entry per rule that an archived witness or sampled path breaks, by key.
+ * Only a witness of that very rule gives its id to the entry.
+ */
+export function archivedFindings(lines) {
+  const archive = new Map();
+  for (const { kind, rule: target, trace, observed } of lines) {
+    if (kind !== 'witness' && kind !== 'sample') continue;
+    for (const rule of brokenRules(observed)) {
+      const key = traceKey(rule, trace);
+      if (rule === target || !archive.has(key)) archive.set(key, { id: rule === target ? trace.id : findingId(rule, key), rule, key, trace });
+    }
+  }
+  return archive;
+}
+
+const findingId = (rule, key) => `${rule}-${key.slice(0, 8)}`;
+
+/**
+ * Compare replayed fresh traces with the archive. `fresh` holds `{ rule, trace, outcome }`; a sampled path has
+ * no rule of its own. `missing` are the archived findings whose schedule nobody explored again: they
+ * are not repaired, they only have no fresh evidence.
+ */
+export function compareFindings(fresh, archive, health) {
+  const schedule = (trace) => traceKey('', trace);
+  const archivedRules = new Map();
+  for (const { rule, trace } of archive.values()) archivedRules.set(schedule(trace), [...(archivedRules.get(schedule(trace)) ?? []), rule]);
+  const found = new Map();
+  for (const { rule: target, trace, outcome } of fresh) {
+    const rules = [...(target ? [target] : []), ...(outcome?.row ? brokenRules(outcome.row) : []), ...(archivedRules.get(schedule(trace)) ?? [])];
+    for (const rule of new Set(rules)) {
+      const key = traceKey(rule, trace);
+      if (found.has(key)) continue;
+      const known = archive.get(key);
+      const entry = finding({ id: known?.id ?? findingId(rule, key), rule, trace, outcome, health, coverage: 'explored' });
+      if (!known && entry.verdict === 'still-present') entry.verdict = 'added';
+      if (!known && entry.verdict === 'no-longer-reproduced') Object.assign(entry, { verdict: 'model-only', reason: 'the model breaks the rule, but it held in the real code over the whole schedule' });
+      found.set(key, entry);
+    }
+  }
+  const findings = [...found.values()];
+  const added = findings.filter((entry) => entry.verdict === 'added').sort((a, b) => a.trace.actions.length - b.trace.actions.length);
+  return { findings: [...added, ...findings.filter((entry) => entry.verdict !== 'added')], missing: [...archive.values()].filter((entry) => !found.has(entry.key)) };
+}
+
+/** The steps that a finding does not need, from the outcomes of `shorterTraces`, in order. */
+export function removableSteps(rule, outcomes) {
+  return outcomes.flatMap(({ row }, index) => (row && row.unmetRequirements.length === 0 && showsRule(rule, row) ? [index + 1] : []));
+}
