@@ -2,7 +2,10 @@
  * PAN-8105: entry point of the keyed supervisor exercise.
  *
  *   node scripts/gate-admitted.mjs chain:blood-delivery -- \
- *     node --import tsx benchmarks/blood/supervisor/run.mjs MODE [--scratch DIR]
+ *     node --import tsx benchmarks/blood/supervisor/run.mjs MODE [--scratch DIR] [--toolchain ARCHIVE]
+ *
+ * `explore --toolchain ARCHIVE` builds the Blood model and walks its profiles.
+ * It writes only to its scratch folder.
  *
  * `replay` runs every saved trace through the real caller and the real
  * supervisor. It needs no Blood, writes no tracked file, and touches no agent,
@@ -25,7 +28,7 @@ export const REPO_ROOT = resolve(DIR, '../../..');
 const TEST_FILE = 'tests/bench/blood-supervisor-replay.slow.test.ts';
 
 const MODES = {};
-const OPTIONS = ['scratch'];
+const OPTIONS = ['scratch', 'toolchain'];
 
 export const readJson = async (name) => JSON.parse(await readFile(join(DIR, name), 'utf8'));
 
@@ -79,6 +82,19 @@ MODES.replay = async ({ scratch }) => {
   process.stdout.write(`${lines.join('\n')}\n`);
   if (differing.length > 0) throw new Error(`${differing.length} of ${jobs.length} traces differ from the saved ones:\n${differing.join('\n')}`);
   return { traces: jobs.length, violationsReproduced: jobs.filter((job) => job.saved.rules.length > 0).length, durationMs };
+};
+
+MODES.explore = async ({ scratch: parent, toolchain: archive }) => {
+  const { buildModel, exploreAll, walkLine } = await import('./explore.mjs');
+  const scratch = await scratchFolder(parent);
+  const { binary, toolchain } = await buildModel(archive, scratch);
+  const explored = await exploreAll(binary, scratch);
+  await writeFile(join(scratch, 'explore.json'), JSON.stringify({ toolchain, ...explored }, null, 1));
+  process.stdout.write(`${explored.walks.map(walkLine).join('\n')}\n`);
+  return {
+    tests: toolchain.tests, budgetProbe: explored.budgetProbe, skipped: explored.skipped, walks: explored.walks.length,
+    violations: explored.violations.length, samples: explored.samples.length,
+  };
 };
 
 export function parseArgs(argv) {
