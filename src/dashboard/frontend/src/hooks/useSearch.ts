@@ -1,5 +1,5 @@
-import { useState, useMemo, useEffect } from 'react';
-import { useQueryClient } from '@tanstack/react-query';
+import { useState, useMemo, useEffect, useSyncExternalStore } from 'react';
+import { useQueryClient, type QueryClient } from '@tanstack/react-query';
 import { compareIssueIds } from '@overdeck/contracts';
 import { Issue, IssueSource } from '../types';
 
@@ -25,6 +25,26 @@ export interface UseSearchOptions {
   debounceMs?: number;
 }
 
+const ISSUE_LISTS = ['issues'];
+
+/**
+ * The issues of every cached list, so completed issues are findable even if the kanban isn't showing them.
+ * PAN-6485: a full-description row (Deep search fetch) replaces the truncated list row for the same identifier.
+ */
+function readCachedIssues(queryClient: QueryClient, _updates: number): Issue[] {
+  const byId = new Map<string, Issue>();
+  for (const [, issues] of queryClient.getQueriesData<Issue[]>({ queryKey: ISSUE_LISTS })) {
+    if (!issues) continue;
+    for (const issue of issues) {
+      const existing = byId.get(issue.identifier);
+      if (!existing || (existing.descriptionTruncated && !issue.descriptionTruncated)) {
+        byId.set(issue.identifier, issue);
+      }
+    }
+  }
+  return [...byId.values()];
+}
+
 export function useSearch(query: string, filters: SearchFilters, options: UseSearchOptions = {}) {
   const {
     minQueryLength = 2,
@@ -44,27 +64,13 @@ export function useSearch(query: string, filters: SearchFilters, options: UseSea
     return () => clearTimeout(timer);
   }, [query, debounceMs]);
 
-  // Get issues from React Query cache — search across all cached issue sets
-  // so completed issues are findable even if the kanban isn't showing them
-  // Read on every render. SearchModal subscribes to the matching query's
-  // fetch count, so a completed prefetch causes a render; memoizing only by
-  // query text left this snapshot permanently empty after cold-open search.
-  // PAN-6485: a full-description row (Deep search fetch) replaces the
-  // truncated list row for the same identifier.
-  const cachedIssues = (() => {
-    const byId = new Map<string, Issue>();
-    const cache = queryClient.getQueriesData<Issue[]>({ queryKey: ['issues'] });
-    for (const [, issues] of cache) {
-      if (!issues) continue;
-      for (const issue of issues) {
-        const existing = byId.get(issue.identifier);
-        if (!existing || (existing.descriptionTruncated && !issue.descriptionTruncated)) {
-          byId.set(issue.identifier, issue);
-        }
-      }
-    }
-    return [...byId.values()];
-  })();
+  // The compiler keeps what a render reads until an argument changes, so the count of updates is one: without it the
+  // first search after a page load kept the empty cache from before the list came (PAN-8072).
+  const updates = useSyncExternalStore(
+    (onChange) => queryClient.getQueryCache().subscribe(onChange),
+    () => queryClient.getQueryCache().findAll({ queryKey: ISSUE_LISTS }).reduce((sum, { state }) => sum + state.dataUpdateCount, 0),
+  );
+  const cachedIssues = readCachedIssues(queryClient, updates);
 
   // Search and score results
   const results = useMemo(() => {
