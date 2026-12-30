@@ -16,6 +16,7 @@ import { formatRelativeTime } from '../../../lib/formatRelativeTime';
 import { BG_FEATURE_COST_SOURCE } from '../settingsPageConstants';
 import { JevSettingsPanel } from './JevSettingsPanel';
 import { Money } from '../../shared/Money';
+import { RetiredModelOption } from '../../shared/RetiredModelNotice';
 import { nextSecretInput, settingsPlaceLabel } from '@overdeck/contracts';
 import { settingsPlaceProps } from '../settingsPlace';
 
@@ -101,6 +102,7 @@ export function BackgroundAiSection({
         return (
           <select value={formData.conversations?.title_model || 'claude-haiku-5-5'}
             onChange={(e) => setConv({ title_model: e.target.value as ModelId })} className={`${bgSelectClass} max-w-[180px]`}>
+            <RetiredModelOption value={formData.conversations?.title_model} />
             {chatModelOptionEls}
           </select>
         );
@@ -108,6 +110,7 @@ export function BackgroundAiSection({
         return (
           <select value={formData.conversations?.compaction_model || 'claude-haiku-5-5'}
             onChange={(e) => setConv({ compaction_model: e.target.value as ModelId })} className={`${bgSelectClass} max-w-[180px]`}>
+            <RetiredModelOption value={formData.conversations?.compaction_model} />
             {chatModelOptionEls}
           </select>
         );
@@ -117,6 +120,7 @@ export function BackgroundAiSection({
             onChange={(e) => setConv({ enrichment: { ...formData.conversations?.enrichment, quick_model: e.target.value || null } })}
             className={`${bgSelectClass} max-w-[180px]`}>
             <option value="">Auto (tier default)</option>
+            <RetiredModelOption value={formData.conversations?.enrichment?.quick_model} />
             {chatModelOptionEls}
           </select>
         );
@@ -126,7 +130,7 @@ export function BackgroundAiSection({
         const setMem = (patch: NonNullable<SettingsConfig['memory']>, opts: { debounce?: boolean } = {}) =>
           applyBackgroundModelPatch({ ...formData, memory: { ...formData.memory, ...patch } }, opts);
         return (
-          <div className="flex items-center gap-1">
+          <div className="flex flex-wrap items-center gap-1">
             <select value={provider} onChange={(e) => setMem({ provider: e.target.value as 'anthropic' | 'cliproxy' | 'claude-cli' })} className={`${bgSelectClass} max-w-[110px]`}>
               <option value="anthropic">Anthropic</option>
               <option value="cliproxy">cliproxy</option>
@@ -144,7 +148,7 @@ export function BackgroundAiSection({
         const models = EMBEDDING_MODELS_BY_PROVIDER[provider] ?? [];
         const model = formData.conversations?.embedding_model || models[0]?.id || '';
         return (
-          <div className="flex items-center gap-1">
+          <div className="flex flex-wrap items-center gap-1">
             <select value={provider}
               onChange={(e) => { const p = e.target.value as 'openai' | 'voyage' | 'ollama'; setConv({ embedding_provider: p, embedding_model: EMBEDDING_MODELS_BY_PROVIDER[p]?.[0]?.id }); }}
               className={`${bgSelectClass} max-w-[100px]`}>
@@ -163,6 +167,7 @@ export function BackgroundAiSection({
           <select value={formData.tts_summarizer?.model || 'gpt-5.4-mini'}
             onChange={(e) => applyBackgroundModelPatch({ ...formData, tts_summarizer: { ...formData.tts_summarizer, model: e.target.value as ModelId } })}
             className={`${bgSelectClass} max-w-[180px]`}>
+            <RetiredModelOption value={formData.tts_summarizer?.model} />
             {chatModelOptionEls}
           </select>
         );
@@ -234,7 +239,7 @@ export function BackgroundAiSection({
                     {jevUsageText(jev.usage.features[feature.key], now)}
                   </p>
                 )}
-                <div className="mt-1.5 flex items-center gap-2">
+                <div className="mt-1.5 flex flex-wrap items-center gap-2">
                   {backgroundModelControl(feature.key)}
                 </div>
                 {jevToggleError?.key === feature.key && (

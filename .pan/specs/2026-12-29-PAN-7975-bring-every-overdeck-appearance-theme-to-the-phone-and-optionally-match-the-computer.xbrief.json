@@ -1,0 +1,368 @@
+{
+  "xBRIEFInfo": {
+    "version": "0.8",
+    "created": "2026-12-29T15:15:11.130Z",
+    "author": "overdeck/0.0.0",
+    "description": "Plan for PAN-7975: Bring every Overdeck appearance theme to the phone and optionally match the computer",
+    "updated": "2026-12-29T18:11:08.542Z"
+  },
+  "plan": {
+    "id": "pan-7975",
+    "title": "Bring every Overdeck appearance theme to the phone and optionally match the computer",
+    "status": "running",
+    "uid": "82732569-cbd8-444b-87f3-58027fbd3f88",
+    "author": "agent:gpt-6",
+    "sequence": 4,
+    "created": "2026-12-29T15:15:11.130Z",
+    "updated": "2026-12-29T18:11:08.542Z",
+    "references": [
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/7975",
+        "label": "PAN-7975",
+        "type": "issue"
+      },
+      {
+        "uri": "https://github.com/eltmon/overdeck/tree/feature/pan-7941/docs/design/pan-7941",
+        "label": "Mobile design",
+        "type": "document"
+      }
+    ],
+    "tags": [
+      "mobile",
+      "ios",
+      "android"
+    ],
+    "narratives": {
+      "Problem": "The installed phone needs an offline choice of interface theme, independent brightness mode and optional read-only matching without access to desktop settings.",
+      "Proposal": "Use the shared catalog and foundation from PAN-7942. Pick a theme on the phone or match the current computer. Derive native bar contrast from the actual surface.",
+      "NonGoals": "- No duplicate palettes, token redesign, terminal or syntax editor, general settings access, feature toggle, desktop write or polling.\n- No change to pairing, native splash assets, builds, uploads or releases."
+    },
+    "autoDecisions": [
+      {
+        "summary": "Default to Broadsheet, System and matching off. Keep a manual theme and a last valid value per paired machine. Changing the theme never changes brightness mode.",
+        "rationale": "The installed phone needs an offline choice of interface theme, independent brightness mode and optional read-only matching without access to desktop settings."
+      }
+    ],
+    "metadata": {
+      "expectedBehaviors": [
+        {
+          "id": "outcome-1",
+          "expected": "The picker renders each shared theme exactly once in both modes. A new catalog entry appears without another phone list.",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "PAN-7975 only adds the choice, \"Match computer\", the native bars and the offline part."
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "picker",
+            "criterion": "picker.ac1"
+          }
+        },
+        {
+          "id": "outcome-2",
+          "expected": "An authorized paired phone receives one field containing the resolved theme ID. Invalid or revoked credentials and non-phone callers receive no theme data.",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "PAN-7975 only adds the choice, \"Match computer\", the native bars and the offline part."
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "read",
+            "criterion": "read.ac1"
+          }
+        },
+        {
+          "id": "outcome-3",
+          "expected": "Given a dark header in light mode, status icons remain legible. Switching modes and resuming after rotation preserves legibility and the selected theme.",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "PAN-7975 only adds the choice, \"Match computer\", the native bars and the offline part."
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "restore",
+            "criterion": "restore.ac1"
+          }
+        },
+        {
+          "id": "outcome-4",
+          "expected": "The appearance guide contains Settings → Appearance → Overdeck theme, the default and the fallback rules, and distinguishes terminal colors.",
+          "basis": "inferred",
+          "source": {
+            "type": "scenario",
+            "id": "docs"
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "docs",
+            "criterion": "docs.ac1"
+          }
+        }
+      ],
+      "canonicalFilename": "2026-12-29-PAN-7975-bring-every-overdeck-appearance-theme-to-the-phone-and-optionally-match-the-computer.xbrief.json",
+      "promotionIntent": "automatic"
+    },
+    "items": [
+      {
+        "id": "picker",
+        "title": "Choose a theme on this phone",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-29T15:15:11.130Z",
+        "metadata": {
+          "difficulty": "complex",
+          "kind": "frontend",
+          "issueLabel": "pan-7975",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "apps/mobile/src/shell/SettingsScreen.tsx",
+            "apps/mobile/src/shell/PhoneThemePicker.tsx",
+            "apps/mobile/src/shell/phoneTheme.ts",
+            "apps/mobile/src/shell/__tests__/PhoneThemePicker.test.tsx"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "cd apps/mobile && npx vitest run src/shell/__tests__/PhoneThemePicker.test.tsx"
+          ],
+          "expected_outputs": [
+            "Choose a theme on this phone verification exits 0. The picker renders each shared theme exactly once in both modes. A new catalog entry appears without another phone list."
+          ],
+          "readiness": "ready",
+          "parallelSafeReason": "The issue-level prerequisites supply the entry points. Within this plan, blocking edges serialize shared files and test fixtures.",
+          "traces": [
+            "FR-1",
+            "NFR-1"
+          ]
+        },
+        "narrative": {
+          "Action": "Add Settings → Appearance → Overdeck theme to SettingsScreen using PhoneThemePicker. Keep AppearanceChoice for System, Light and Dark. Map DESIGN_LANGUAGE_IDS to labeled, scoped previews with header, selection and primary action. Mark selection by name, check and accessible state. Choosing a tile exits Match computer and keeps the brightness mode. Keep the existing /m preference path independent."
+        },
+        "items": [
+          {
+            "id": "picker.ac1",
+            "title": "The picker renders each shared theme exactly once in both modes. A new catalog entry appears without another phone list.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "picker.ac2",
+            "title": "Selecting a preview updates the entire installed shell and open sheets immediately, preserves a typed draft and keyboard focus, and leaves the computer unchanged.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "picker.ac3",
+            "title": "Changing System, Light or Dark preserves the theme. A manual choice while matching switches back to This phone.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "read",
+        "title": "Read only the active computer’s theme ID",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-29T15:15:11.130Z",
+        "metadata": {
+          "difficulty": "complex",
+          "kind": "backend",
+          "issueLabel": "pan-7975",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/server/routes/phones.ts",
+            "src/dashboard/server/route-scopes.ts",
+            "src/dashboard/server/routes/__tests__/phone-appearance.test.ts",
+            "packages/contracts/src/design-language.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/dashboard/server/routes/__tests__/phone-appearance.test.ts"
+          ],
+          "expected_outputs": [
+            "Read only the active computer’s theme ID verification exits 0. An authorized paired phone receives one field containing the resolved theme ID. Invalid or revoked credentials and non-phone callers receive no theme data."
+          ],
+          "readiness": "ready",
+          "parallelSafeReason": "The issue-level prerequisites supply the entry points. Within this plan, blocking edges serialize shared files and test fixtures.",
+          "traces": [
+            "FR-2"
+          ]
+        },
+        "narrative": {
+          "Action": "Add GET /api/phones/self/appearance to phonesRouteLayer under read:state. Require a valid paired phone credential in the handler. Resolve the host configuration with async loadConfig and return only {theme: config.ui.theme} with no-store. Use a narrow response type and the existing validator. Expose no settings payload, font file, network address or write route."
+        },
+        "items": [
+          {
+            "id": "read.ac1",
+            "title": "An authorized paired phone receives one field containing the resolved theme ID. Invalid or revoked credentials and non-phone callers receive no theme data.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "read.ac2",
+            "title": "The route rejects writes and never grants access to admin settings. An older app that never requests the endpoint keeps its existing behavior.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "restore",
+        "title": "Match safely, restore offline and style native bars",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-29T15:15:11.130Z",
+        "metadata": {
+          "difficulty": "complex",
+          "kind": "frontend",
+          "issueLabel": "pan-7975",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "apps/mobile/index.html",
+            "apps/mobile/src/shell/phoneTheme.ts",
+            "apps/mobile/src/shell/appearance.ts",
+            "apps/mobile/src/shell/session.ts",
+            "apps/mobile/src/shell/signOut.ts",
+            "apps/mobile/src/shell/SettingsScreen.tsx",
+            "apps/mobile/src/shell/__tests__/phoneTheme.test.ts",
+            "apps/mobile/src/shell/__tests__/appearance.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "cd apps/mobile && npx vitest run src/shell/__tests__/phoneTheme.test.ts src/shell/__tests__/appearance.test.ts"
+          ],
+          "expected_outputs": [
+            "Match safely, restore offline and style native bars verification exits 0. Given a dark header in light mode, status icons remain legible. Switching modes and resuming after rotation preserves legibility and the selected theme."
+          ],
+          "readiness": "ready",
+          "parallelSafeReason": "The issue-level prerequisites supply the entry points. Within this plan, blocking edges serialize shared files and test fixtures.",
+          "traces": [
+            "FR-2",
+            "FR-3",
+            "NFR-1"
+          ]
+        },
+        "narrative": {
+          "Action": "Install the appearance controller before React paints. Use phoneTheme.ts for local state. Save the manual ID and match preference separately from overdeck.appearance. Use the validated local ID on launch and never delay the shell for the network. Refresh the matched ID once on authenticated connection, switch or foreground. Derive status and navigation icon contrast from the actual visible background. Keep native controls in the chosen brightness mode."
+        },
+        "items": [
+          {
+            "id": "restore.ac1",
+            "title": "Given a dark header in light mode, status icons remain legible. Switching modes and resuming after rotation preserves legibility and the selected theme.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "restore.ac2",
+            "title": "An offline launch shows the saved theme before first content. A missing or unknown host theme uses the manual choice and visibly explains why. No desktop theme write or retry loop occurs.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "restore.ac3",
+            "title": "A late reply for machine A never updates B. Settings keeps the confirmed value after disconnect. Removal or sign-out clears matched state without leaking the prior machine’s theme.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "docs",
+        "title": "Document theme selection and verify both platforms",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-29T15:15:11.130Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "docs",
+          "issueLabel": "pan-7975",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "configuration/appearance.mdx",
+            "apps/mobile/THEMES.md",
+            "apps/mobile/acceptance/PAN-7975.md",
+            "changelog.d/pan-7975.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npm run lint:docs"
+          ],
+          "expected_outputs": [
+            "Document theme selection and verify both platforms verification exits 0. The appearance guide contains Settings → Appearance → Overdeck theme, the default and the fallback rules, and distinguishes terminal colors."
+          ],
+          "readiness": "ready",
+          "parallelSafeReason": "The issue-level prerequisites supply the entry points. Within this plan, blocking edges serialize shared files and test fixtures.",
+          "traces": [
+            "NFR-2"
+          ]
+        },
+        "narrative": {
+          "Action": "Update configuration/appearance.mdx to replace the old native exclusion. Document the picker, mode independence, when matching refreshes and older hosts. Explain the state transitions in apps/mobile/THEMES.md and the controller header. File phone evidence and changelog in the named files."
+        },
+        "items": [
+          {
+            "id": "docs.ac1",
+            "title": "The appearance guide contains Settings → Appearance → Overdeck theme, the default and the fallback rules, and distinguishes terminal colors.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs.ac2",
+            "title": "The phone evidence records a light and dark capture for every theme on iOS and Android, or marks unavailable device checks blocked. It covers cold launch, OS change, host switch and a disconnected host.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      }
+    ],
+    "edges": [
+      {
+        "type": "blocks",
+        "from": "picker",
+        "to": "restore"
+      },
+      {
+        "type": "blocks",
+        "from": "read",
+        "to": "restore"
+      },
+      {
+        "type": "blocks",
+        "from": "restore",
+        "to": "docs"
+      }
+    ]
+  },
+  "status": "active"
+}

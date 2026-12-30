@@ -6,13 +6,17 @@
  */
 import { GitMerge } from 'lucide-react';
 import type { SimpleIssueDerivation } from '../../lib/simple/derive';
+import { useMergeIssue } from '../../lib/issueMerge';
+import { PLAN_AND_START } from '../../lib/issueStateWords';
 import { SIMPLE_STRINGS } from '../../lib/simple/strings';
-import { useSimpleActions } from '../../lib/simple/useSimpleActions';
+import { useStartIssue } from '../../lib/simple/useStartIssue';
 import { useBusyText } from '../../lib/useBusyText';
 import { HomeSection } from '../home/sheet/HomeSection';
 import { HomeSubgroup } from '../home/sheet/HomeSubgroup';
 import { HomeRow, RowMeta } from '../home/sheet/HomeRow';
 import { RowButton } from '../home/sheet/RowButton';
+import { StartProblemLine } from '../home/sheet/StartProblemLine';
+import { IssueOpener } from '../issue-link/IssueOpener';
 import { SimpleShowMore } from './SimpleShowMore';
 
 const S = SIMPLE_STRINGS.home;
@@ -27,7 +31,82 @@ function formatAge(iso?: string, now = Date.now()): string {
 }
 
 function IssueId({ id }: { id: string }) {
-  return <span className="font-mono-ui text-[11px]">{id}</span>;
+  return <IssueOpener issueId={id} className="font-mono-ui text-[11px]" />;
+}
+
+interface RowProps {
+  d: SimpleIssueDerivation;
+  onOpenIssue: (issueId: string) => void;
+}
+
+function MergeRow({ d, onOpenIssue }: RowProps) {
+  const { merge, pending } = useMergeIssue(d.issue.identifier);
+  const mergeLabel = useBusyText(pending, 'Merge to main');
+  return (
+    <HomeRow
+      compact
+      lead={<GitMerge className="h-3 w-3 text-muted-foreground" aria-hidden />}
+      title={d.issue.title}
+      onOpen={() => onOpenIssue(d.issue.identifier)}
+      peekIssueId={d.issue.identifier}
+      actions={(
+        <>
+          {d.prUrl && (
+            <RowButton onClick={() => window.open(d.prUrl ?? undefined, '_blank', 'noopener')}>See the changes</RowButton>
+          )}
+          <RowButton disabled={pending} onClick={() => void merge()}>{mergeLabel}</RowButton>
+        </>
+      )}
+    >
+      <RowMeta><IssueId id={d.issue.identifier} /> · {S.subReadyToMergeSub}</RowMeta>
+    </HomeRow>
+  );
+}
+
+// One component per row: a pending or failed start belongs to its own row (PAN-7978).
+function PlanRow({ d, onOpenIssue }: RowProps) {
+  const { start, pending, problem } = useStartIssue(d.issue.identifier);
+  return (
+    <HomeRow
+      compact
+      tone={problem ? 'stuck' : 'waiting'}
+      title={d.issue.title}
+      onOpen={() => onOpenIssue(d.issue.identifier)}
+      peekIssueId={d.issue.identifier}
+      actions={(
+        <RowButton disabled={pending} onClick={start}>
+          {pending ? S.starting : problem ? S.startAgain : 'Start work'}
+        </RowButton>
+      )}
+    >
+      <RowMeta>
+        <IssueId id={d.issue.identifier} />
+        {d.taskProgress ? ` · ${d.taskProgress.total} tasks` : ''}
+      </RowMeta>
+      <StartProblemLine problem={problem} />
+    </HomeRow>
+  );
+}
+
+function FiledRow({ d, onOpenIssue }: RowProps) {
+  const { start, pending, needsPlan, problem } = useStartIssue(d.issue.identifier);
+  const age = formatAge(d.issue.createdAt);
+  return (
+    <HomeRow
+      compact
+      tone={problem ? 'stuck' : 'waiting'}
+      title={d.issue.title}
+      onOpen={() => onOpenIssue(d.issue.identifier)}
+      peekIssueId={d.issue.identifier}
+      actions={<RowButton disabled={pending} onClick={start}>{pending ? S.starting : problem ? S.startAgain : needsPlan ? PLAN_AND_START : 'Start work'}</RowButton>}
+    >
+      <RowMeta>
+        <IssueId id={d.issue.identifier} />
+        {age ? ` · filed ${age}` : ''}
+      </RowMeta>
+      <StartProblemLine problem={problem} />
+    </HomeRow>
+  );
 }
 
 export function SimpleReadySection({
@@ -41,75 +120,12 @@ export function SimpleReadySection({
   filed: SimpleIssueDerivation[];
   onOpenIssue: (issueId: string) => void;
 }) {
-  const actions = useSimpleActions();
-  const mergeLabel = useBusyText(actions.merge.isPending, 'Merge to main');
   const total = ready.length + readyToStart.length + filed.length;
   if (total === 0) return null;
 
-  const mergeRows = ready.map((d) => (
-    <HomeRow
-      key={d.issue.identifier}
-      compact
-      lead={<GitMerge className="h-3 w-3 text-muted-foreground" aria-hidden />}
-      title={d.issue.title}
-      onOpen={() => onOpenIssue(d.issue.identifier)}
-      actions={(
-        <>
-          {d.prUrl && (
-            <RowButton onClick={() => window.open(d.prUrl ?? undefined, '_blank', 'noopener')}>See the changes</RowButton>
-          )}
-          <RowButton disabled={actions.merge.isPending} onClick={() => actions.merge.mutate({ issueId: d.issue.identifier })}>
-            {mergeLabel}
-          </RowButton>
-        </>
-      )}
-    >
-      <RowMeta><IssueId id={d.issue.identifier} /> · {S.subReadyToMergeSub}</RowMeta>
-    </HomeRow>
-  ));
-
-  const planRows = readyToStart.map((d) => (
-    <HomeRow
-      key={d.issue.identifier}
-      compact
-      tone="waiting"
-      title={d.issue.title}
-      onOpen={() => onOpenIssue(d.issue.identifier)}
-      actions={(
-        <RowButton disabled={actions.startWork.isPending} onClick={() => actions.startWork.mutate({ issueId: d.issue.identifier })}>
-          Start work
-        </RowButton>
-      )}
-    >
-      <RowMeta>
-        <IssueId id={d.issue.identifier} />
-        {d.taskProgress ? ` · ${d.taskProgress.total} tasks` : ''}
-      </RowMeta>
-    </HomeRow>
-  ));
-
-  const filedRows = filed.map((d) => {
-    const age = formatAge(d.issue.createdAt);
-    return (
-      <HomeRow
-        key={d.issue.identifier}
-        compact
-        tone="waiting"
-        title={d.issue.title}
-        onOpen={() => onOpenIssue(d.issue.identifier)}
-        actions={(
-          <RowButton disabled={actions.startPlanning.isPending} onClick={() => actions.startPlanning.mutate({ issueId: d.issue.identifier })}>
-            Start planning
-          </RowButton>
-        )}
-      >
-        <RowMeta>
-          <IssueId id={d.issue.identifier} />
-          {age ? ` · filed ${age}` : ''}
-        </RowMeta>
-      </HomeRow>
-    );
-  });
+  const mergeRows = ready.map((d) => <MergeRow key={d.issue.identifier} d={d} onOpenIssue={onOpenIssue} />);
+  const planRows = readyToStart.map((d) => <PlanRow key={d.issue.identifier} d={d} onOpenIssue={onOpenIssue} />);
+  const filedRows = filed.map((d) => <FiledRow key={d.issue.identifier} d={d} onOpenIssue={onOpenIssue} />);
 
   return (
     <HomeSection id="home-ready" title={S.readyWhenYouAreTitle} count={total} subtitle={S.readyWhenYouAreSub}>

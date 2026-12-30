@@ -142,7 +142,26 @@ describe('handleConversationMessage answer notes (PAN-5111)', () => {
 
   beforeEach(async () => {
     const { resetOperatorAnswers } = await import('../../push/operator-answers.js');
+    const { resetGivenAnswers } = await import('../../given-answers.js');
     resetOperatorAnswers();
+    resetGivenAnswers();
+  });
+
+  async function givenFor(ref: string): Promise<unknown> {
+    const { givenAnswerSince } = await import('../../given-answers.js');
+    return givenAnswerSince('answer-conv', ref, 0);
+  }
+
+  it('PAN-7905: keeps the answering message for the closed message of a chat ask', async () => {
+    getPendingQuestions.mockResolvedValue([{ toolId: 'toolu_live' }]);
+    await answer({ answersToolUseId: 'toolu_live' });
+    expect(await givenFor('toolu_live')).toEqual({ message: 'Use main' });
+    await answer({ answersToolUseId: 'toolu_stale' });
+    expect(await givenFor('toolu_stale')).toBeNull();
+    deliverAgentMessage.mockResolvedValueOnce({ ok: false, path: 'tmux' });
+    getPendingQuestions.mockResolvedValue([{ toolId: 'toolu_next' }]);
+    await answer({ answersToolUseId: 'toolu_next' });
+    expect(await givenFor('toolu_next')).toBeNull();
   });
 
   it('notes a pending question after a successful delivery', async () => {

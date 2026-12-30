@@ -1,11 +1,17 @@
+import type { ReactElement } from 'react';
 import { fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { FlywheelInFlightRow, FlywheelLastTick } from '@overdeck/contracts';
 
 import { EMPTY_QUESTION_FEED, type AgentQuestion } from '../../../lib/agentQuestions';
+import { useDashboardStore } from '../../../lib/store';
 import { FlywheelNeedsYouCards } from '../FlywheelNeedsYouCards';
 import { LONG_TICK_ITEM, LONG_TICK_OLD_CONTEXT } from '../../../../tests/fixtures/flywheel-long-tick';
-import { renderWithQuery, stubFetch } from './fixtures';
+import { DialogProvider } from '../../DialogProvider';
+import { renderWithQuery as renderBare, stubFetch } from './fixtures';
+import { OWN_ISSUE_URL, renderWithDrawer } from '../../issue-link/__tests__/drawerWindow';
+
+const renderWithQuery = (ui: ReactElement) => renderBare(<DialogProvider>{ui}</DialogProvider>);
 
 vi.mock('../../../lib/wsTransport', () => ({
   dashboardMutationJsonHeaders: async () => ({ 'Content-Type': 'application/json', 'X-CSRF-Token': 'test' }),
@@ -28,6 +34,14 @@ function row(issueId: string, action?: NonNullable<FlywheelInFlightRow['blocker'
   };
 }
 
+const toastError = vi.hoisted(() => vi.fn());
+vi.mock('sonner', () => ({ toast: { error: toastError, success: vi.fn(), loading: vi.fn(), info: vi.fn(), dismiss: vi.fn() } }));
+vi.mock('../../../lib/refresh-dashboard-state', () => ({ refreshDashboardState: vi.fn(async () => {}) }));
+
+const seedPlanned = () => useDashboardStore.setState({
+  issuesRaw: [{ id: '1', identifier: 'PAN-5300', title: 'Do it', labels: [], hasPlan: true }], derivedIssueStateByIssueId: {},
+} as unknown as Parameters<typeof useDashboardStore.setState>[0]);
+
 afterEach(() => vi.unstubAllGlobals());
 
 describe('FlywheelNeedsYouCards (PAN-5283 FR-8)', () => {
@@ -48,6 +62,43 @@ describe('FlywheelNeedsYouCards (PAN-5283 FR-8)', () => {
     expect(screen.queryByTestId('flywheel-needs-you-start')).toBeNull();
     expect(screen.queryByTestId('flywheel-needs-you-open')).toBeNull();
     expect(screen.queryByTestId('flywheel-needs-you-waiver')).toBeNull();
+  });
+
+  it('PAN-8088: the title of a card about an own issue opens the drawer, and the card does not jump', () => {
+    stubFetch(() => undefined);
+    const onNeedsYouClick = vi.fn();
+    const openIssue = renderWithDrawer(
+      <DialogProvider>
+        <FlywheelNeedsYouCards
+          tick={tick([{ text: `Approve the plan <${OWN_ISSUE_URL}>`, firstRaisedTick: 35, firstRaisedAt: raisedAt, firstRaisedMessageId: 'm35' }])}
+          inFlight={[]}
+          nowMs={NOW}
+          onNeedsYouClick={onNeedsYouClick}
+        />
+      </DialogProvider>,
+    );
+    const link = screen.getByTestId('flywheel-needs-you-link');
+    expect(fireEvent.click(link)).toBe(false);
+    expect(openIssue).toHaveBeenCalledExactlyOnceWith('PAN-8020', undefined, OWN_ISSUE_URL, undefined);
+    expect(onNeedsYouClick).not.toHaveBeenCalled();
+  });
+
+  it('PAN-8088: a pull request target stays a link, and the card does not jump', () => {
+    stubFetch(() => undefined);
+    const onNeedsYouClick = vi.fn();
+    const openIssue = renderWithDrawer(
+      <DialogProvider>
+        <FlywheelNeedsYouCards
+          tick={tick([{ text: 'Look at the PR <https://github.com/eltmon/overdeck/pull/1>', firstRaisedTick: 35, firstRaisedAt: raisedAt, firstRaisedMessageId: 'm35' }])}
+          inFlight={[]}
+          nowMs={NOW}
+          onNeedsYouClick={onNeedsYouClick}
+        />
+      </DialogProvider>,
+    );
+    expect(fireEvent.click(screen.getByTestId('flywheel-needs-you-link'))).toBe(true);
+    expect(openIssue).not.toHaveBeenCalled();
+    expect(onNeedsYouClick).not.toHaveBeenCalled();
   });
 
   it('card shows why and since', () => {
@@ -94,6 +145,7 @@ describe('FlywheelNeedsYouCards (PAN-5283 FR-8)', () => {
 
   it('start button asks for confirmation before posting /api/agents', async () => {
     const fetchMock = stubFetch((url) => (url === '/api/agents' ? Response.json({ success: true }) : undefined));
+    seedPlanned();
     renderWithQuery(
       <FlywheelNeedsYouCards tick={tick([{ text: 'Start PAN-5300', firstRaisedTick: 40, firstRaisedAt: raisedAt }])} inFlight={[row('PAN-5300', 'start-issue')]} nowMs={NOW} />,
     );
@@ -103,12 +155,27 @@ describe('FlywheelNeedsYouCards (PAN-5283 FR-8)', () => {
     expect(fetchMock).not.toHaveBeenCalled();
     expect(start).toHaveTextContent('Confirm start');
     fireEvent.click(start);
-    await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(1));
-    const [url, init] = fetchMock.mock.calls[0]!;
-    expect(url).toBe('/api/agents');
+    // Before the start it reads what the issue waits for (PAN-8032).
+    const starts = () => fetchMock.mock.calls.filter(([url]) => String(url) === '/api/agents');
+    await waitFor(() => expect(starts()).toHaveLength(1));
+    const [, init] = starts()[0]!;
     expect(init?.method).toBe('POST');
     expect(JSON.parse(String(init?.body))).toEqual({ issueId: 'PAN-5300' });
     expect(await screen.findByText('Start requested')).toBeInTheDocument();
+  });
+
+  it('a refused start says why in the shared toast and offers the button again (PAN-8025)', async () => {
+    const fetchMock = stubFetch((url) => (url === '/api/agents' ? Response.json({ error: 'Spawn failed' }, { status: 500 }) : undefined));
+    seedPlanned();
+    renderWithQuery(
+      <FlywheelNeedsYouCards tick={tick([{ text: 'Start PAN-5300', firstRaisedTick: 40, firstRaisedAt: raisedAt }])} inFlight={[row('PAN-5300', 'start-issue')]} nowMs={NOW} />,
+    );
+    fireEvent.click(screen.getByTestId('flywheel-needs-you-start'));
+    fireEvent.click(screen.getByTestId('flywheel-needs-you-start'));
+    await waitFor(() => expect(toastError).toHaveBeenCalledWith(expect.stringContaining('PAN-5300 did not start: '), expect.objectContaining({ id: 'start-PAN-5300' })));
+    expect(fetchMock.mock.calls.filter(([url]) => String(url) === '/api/agents')).toHaveLength(1);
+    await waitFor(() => expect(screen.getByTestId('flywheel-needs-you-start')).toHaveTextContent('Start PAN-5300'));
+    expect(screen.queryByText('Start requested')).toBeNull();
   });
 
   it('waiver action renders the test-removal waiver control', async () => {

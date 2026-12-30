@@ -29,6 +29,7 @@ import { promisify } from 'util';
 
 import { GitRefusedError, hostGitEnv } from '../git/folder-git.js';
 import { resolvePlanHome } from '../pan-dir/paths.js';
+import { targetRefOf } from '../projects/stays-local.js';
 import { parseXBriefFilename } from '../xbrief/lifecycle.js';
 import { PLAN_FINALIZED_TRAILER, isLegacyFinalizeSubject, planFinalizedHash } from '../xbrief/plan-finalized.js';
 import { diffPlanDocuments, type PlanIntegrityViolation } from './plan-integrity-gate.js';
@@ -241,7 +242,7 @@ export async function evaluatePlanIntegrityGate(
     ?? 'main';
 
   try {
-    const reference = await resolvePlanReference(planHome, issueId, `origin/${targetBranch}`);
+    const reference = await resolvePlanReference(planHome, issueId, targetRefOf(issueId, targetBranch));
     const headPaths = await issueSpecPathsAt(planHome, 'HEAD', issueId);
     if (!reference) {
       return {

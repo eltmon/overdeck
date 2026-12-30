@@ -42,6 +42,7 @@ import { claudeSystemPromptFiles, getAcpLauncherFields, getCodexLauncherFields, 
 import { loadConfigSync, resolveModel } from '../config-yaml.js';
 import { resolveHarness } from '../harness-resolve.js';
 import { prepareHarnessLaunch } from '../harness-binary.js';
+import { launchModelId } from '../model-validation.js';
 import { getHarnessBehavior } from '../runtimes/behavior.js';
 import { launchAndCaptureManagedKimiSession } from '../runtimes/kimi-code.js';
 import type { RuntimeName } from '../runtimes/types.js';
@@ -621,7 +622,7 @@ async function spawnClaimedPlanningSession(opts: SpawnPlanningOptions): Promise<
       modelSource = 'roles.plan.model';
       console.log(`[start-planning] Model resolution for role=plan: model=${settingsModel} source=${modelSource}`);
     }
-    const planningModel = modelOverride || settingsModel;
+    const planningModel = launchModelId(settingsModel); // PAN-8044: settingsModel already holds the override
     const effectiveHarness = await resolvePlanningSessionHarness(planningModel, opts.harness);
     const harnessLaunch = await prepareHarnessLaunch(effectiveHarness, { model: planningModel });
     console.log(`[start-planning] Final planning model: ${planningModel} (override=${modelOverride || '(none)'} settings=${settingsModel} source=${modelSource}) harness=${effectiveHarness}`);

@@ -1,0 +1,595 @@
+{
+  "xBRIEFInfo": {
+    "version": "0.8",
+    "created": "2026-12-29T16:44:32Z",
+    "author": "overdeck/0.0.0",
+    "description": "Plan for PAN-7990: the answer of a connected Google Chat space stands at the bottom of the space, and an answer can be sent again.",
+    "updated": "2026-12-29T16:45:40.504Z"
+  },
+  "plan": {
+    "id": "pan-7990",
+    "title": "Google Chat: the answer of a connected space stands at the bottom of the space, and can be sent again",
+    "status": "running",
+    "uid": "5e8df4ca-6f05-4b89-b54f-eb90ae537603",
+    "author": "agent:claude-opus-5-6",
+    "sequence": 5,
+    "created": "2026-12-29T16:44:32Z",
+    "updated": "2026-12-29T16:45:40.504Z",
+    "references": [
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/7990",
+        "label": "PAN-7990",
+        "type": "issue"
+      }
+    ],
+    "tags": [
+      "google-chat",
+      "chat-ties",
+      "approval-gate"
+    ],
+    "narratives": {
+      "Problem": "In a Google Chat space that is connected to a conversation the answer is posted into the thread of the question, where Google folds it away, so the operator and their partner do not see that an answer came.",
+      "Proposal": "The machine posts the final message of an opening question as a new message of the space, with a line that names the question. Questions inside a thread keep their thread. A route, a command and a button post a chosen answer again. overdeck.ai needs no deploy.",
+      "NonGoals": "- Any change of the overdeck.ai Worker, including the line \"Sent to <computer>\" and its other status lines\n- Any change of what Slack posts or where\n- Moving answers, pull requests or status lines of Google Chat work without a connection out of their thread\n- Merging the status lines of a thread into one line that changes\n- A change of docs/legal/privacy.md or docs/legal/EVIDENCE.md\n- Google's own quote of the question\n- Posting again for Slack, in direct messages, or by an agent\n- A flag or setting for any of this"
+    },
+    "autoDecisions": [
+      {
+        "summary": "The final post of an opening question moves to the space; all lines before it stay in the thread.",
+        "rationale": "PRD D-5: the operator wants at most one short line in the space, and \"Sent to\" is there until overdeck.ai changes."
+      },
+      {
+        "summary": "Closing lines without an answer go to the bottom as well.",
+        "rationale": "They end the question; folded away in the thread they would repeat the complaint."
+      },
+      {
+        "summary": "Our own line names the question; Google's quote is not used.",
+        "rationale": "PRD D-4: a quote needs a Worker deploy, and Google does not document it for apps."
+      },
+      {
+        "summary": "The question line shows the writer's own words, not the owner's edit.",
+        "rationale": "PRD D-3: the edit in \"To approve\" is private."
+      },
+      {
+        "summary": "Sending again works from the terminal and from the conversation, for one answer chosen from the last 20.",
+        "rationale": "The comment names both. The first use is an answer of 11:25 that may not be the last one any more, so a choice by id is needed."
+      },
+      {
+        "summary": "Sending again posts the answer without a question line.",
+        "rationale": "PRD D-7: the question before it may be the operator's private one."
+      },
+      {
+        "summary": "An answer longer than one Google message becomes several messages of the space, in order.",
+        "rationale": "The parts exist today; only the first could open a thread, and the rest would fold away again."
+      },
+      {
+        "summary": "The picture is a drawing with invented names, not a screenshot.",
+        "rationale": "A real space shows real people and texts."
+      },
+      {
+        "summary": "The Slack part, the Worker part, the one changing status line and the privacy words are left out.",
+        "rationale": "Direction of the Flywheel on 2026-12-29; the PRD names them for their own tickets."
+      }
+    ],
+    "metadata": {
+      "expectedBehaviors": [
+        {
+          "id": "answer-at-bottom",
+          "expected": "In a connected Google Chat space the answer is a new message at the bottom.",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "The answer is a normal message at the bottom of the space"
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "answer-in-space",
+            "criterion": "answer-in-space.ac1"
+          }
+        },
+        {
+          "id": "says-question",
+          "expected": "That message begins with who asked and the first words of the question.",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "It says which question it answers"
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "answer-in-space",
+            "criterion": "answer-in-space.ac1"
+          }
+        },
+        {
+          "id": "asked-in-thread",
+          "expected": "A question that was asked inside a thread is answered in that thread.",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "gets the answer in that thread."
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "answer-in-space",
+            "criterion": "answer-in-space.ac2"
+          }
+        },
+        {
+          "id": "follow-up",
+          "expected": "A mention below the answer, or in its thread, reaches the same conversation.",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "a mention below the answer, or a reply to the answer, goes to the same conversation"
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "answer-in-space",
+            "criterion": "answer-in-space.ac2"
+          }
+        },
+        {
+          "id": "answer-first",
+          "expected": "An answer that the owner read first goes to the bottom of the space too.",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "The same for an answer that the owner saw first"
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "answer-in-space",
+            "criterion": "answer-in-space.ac3"
+          }
+        },
+        {
+          "id": "unconnected-stays",
+          "expected": "Work in a space without a connection stays in its thread.",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "stays in its thread, because there the thread is the work"
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "answer-in-space",
+            "criterion": "answer-in-space.ac4"
+          }
+        },
+        {
+          "id": "send-again",
+          "expected": "The operator posts a chosen answer of the conversation again, in a terminal or on the page.",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "a way to post a chosen answer of the conversation into its connected place again, as a normal message"
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "send-again",
+            "criterion": "send-again.ac2"
+          }
+        },
+        {
+          "id": "no-sent-to",
+          "expected": "Google Chat shows no \"Sent to <computer>\" message.",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "No \"Sent to <computer>\" message."
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "excluded",
+            "reason": "That line is the direct answer of the overdeck.ai Worker, which does not know the connected spaces; the machine cannot change or remove it. It needs a deploy that the operator has to agree to, and the Flywheel limited this ticket to what needs no Worker deploy. The PRD names the part apart for its own ticket."
+          }
+        },
+        {
+          "id": "slack",
+          "expected": "A connected Slack channel gets its answers in the channel too.",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "Slack: decide by how people read there; a connected channel likely wants the same."
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "excluded",
+            "reason": "The Flywheel took Slack out of this ticket on 2026-12-29, because nobody has the Slack app installed, and files it apart."
+          }
+        },
+        {
+          "id": "one-line",
+          "expected": "The short status lines of a thread become one line that changes.",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "gets one line that is changed, so that the answer is not the fourth or fifth reply"
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "excluded",
+            "reason": "In a connected space the answer no longer stands behind those lines, which was the reason for the wish. The rest waits, because the answers of connected spaces are urgent."
+          }
+        },
+        {
+          "id": "privacy",
+          "expected": "New words for the privacy policy, if status lines no longer show person and computer.",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "If that is no longer so, propose the words"
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "excluded",
+            "reason": "The condition does not hold yet: the status lines of overdeck.ai still name the person and the computer, so block P161 stays true. The words belong to the ticket that changes those lines."
+          }
+        },
+        {
+          "id": "docs-picture",
+          "expected": "The Google Chat page shows in one picture where the answer stands.",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "with one picture of where the answer stands."
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "docs",
+            "criterion": "docs.ac1"
+          }
+        }
+      ],
+      "integrationChecks": [
+        {
+          "interface": "chat-tie answers route",
+          "owner": "send-again-page",
+          "check": "With the running test dashboard and a fake Google Chat port, open the dialog, send one listed answer, and see one post with thread null and the text of that answer."
+        }
+      ],
+      "sizeJustification": "31 files, of which 12 are tests and 3 are generated or list files that the contract gates demand for a new route and command; the four items are one feature on the connected Google Chat space.",
+      "canonicalFilename": "2026-12-29-PAN-7990-google-chat-the-answer-of-a-connected-space-stands-at-the-bottom-of-the-space-and-can-be-sent-again.xbrief.json",
+      "promotionIntent": "automatic"
+    },
+    "items": [
+      {
+        "id": "answer-in-space",
+        "title": "The answer to a question in a connected Google Chat space goes to the bottom of the space",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-29T16:44:32Z",
+        "metadata": {
+          "difficulty": "complex",
+          "kind": "backend",
+          "issueLabel": "pan-7990",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "packages/contracts/src/factory-bridge.ts",
+            "packages/contracts/src/__tests__/factory-bridge.test.ts",
+            "src/dashboard/server/services/chat-delegation.ts",
+            "src/dashboard/server/services/factory-google-chat.ts",
+            "src/dashboard/server/services/chat-ties.ts",
+            "src/dashboard/server/services/chat-tie-text.ts",
+            "src/dashboard/server/services/chat-tie-runner.ts",
+            "src/dashboard/server/services/__tests__/chat-tie-runner.test.ts",
+            "src/dashboard/server/services/__tests__/chat-tie-approval.test.ts",
+            "src/dashboard/server/services/__tests__/chat-ties.test.ts",
+            "src/dashboard/server/services/__tests__/factory-google-chat.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run packages/contracts/src/__tests__/factory-bridge.test.ts src/dashboard/server/services/__tests__/chat-tie-runner.test.ts src/dashboard/server/services/__tests__/chat-tie-approval.test.ts src/dashboard/server/services/__tests__/chat-ties.test.ts src/dashboard/server/services/__tests__/factory-google-chat.test.ts src/dashboard/server/services/__tests__/factory-slack.test.ts"
+          ],
+          "expected_outputs": [
+            "All six files pass, and factory-slack.test.ts passes without a change",
+            "The named tests of WI-1 fail when finish() posts to message.thread again"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "FR-2",
+            "FR-3",
+            "FR-4",
+            "FR-5",
+            "NFR-1"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-1 of .pan/drafts/PAN-7990.md: carry whether a mention opens its thread from the decoder to the runner, and post the final message of such a question in the space with a line that names the question."
+        },
+        "items": [
+          {
+            "id": "answer-in-space.ac1",
+            "title": "Given a connected Google Chat space and an opening question of Bo, when the turn ends, then the runner posts one message with thread null that begins with \"Bo asked:\" and the first words of the question, followed by the answer; a closing line such as \"gaveUp\" is posted the same way, while \"busy\" and \"stillWorking\" are posted in the thread of the question.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "answer-in-space.ac2",
+            "title": "Given a mention inside a thread of a connected space, also the thread of an earlier answer, when the turn ends, then the message has gone to the connected conversation and the answer is posted in that same thread without the question line.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "answer-in-space.ac3",
+            "title": "Given an opening question that the owner approved with an edited text and \"Show me the answer first\", when the owner sends the answer, then it is posted with thread null, shows the writer's own words in the question line, and contains nothing of the edited text.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "answer-in-space.ac4",
+            "title": "Given a connected Slack channel, a Google Chat space without a connection, or \"@Overdeck krux: …\" in a connected space, when an answer is posted, also after \"Show me the answer first\", then it goes into the thread of the question and has no question line.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "answer-in-space.ac5",
+            "title": "Given a chat-ties.json written before the update, when the store reads it, then it keeps every waiting message and the runner posts its answer in the thread; a message with first words survives a restart with at most 80 characters of them.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "send-again",
+        "title": "An admin lists the answers of a connected conversation and posts one again",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-29T16:44:32Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "backend",
+          "issueLabel": "pan-7990",
+          "requiresInspection": true,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/server/services/chat-tie-resend.ts",
+            "src/dashboard/server/services/chat-tie-answer.ts",
+            "src/dashboard/server/services/chat-tie-runner.ts",
+            "src/dashboard/server/routes/chat-ties.ts",
+            "src/cli/commands/integrations.ts",
+            "src/dashboard/server/services/__tests__/chat-tie-resend.test.ts",
+            "src/dashboard/server/services/__tests__/chat-tie-runner.test.ts",
+            "src/dashboard/server/routes/__tests__/chat-ties.test.ts",
+            "tests/unit/cli/integrations.test.ts",
+            "tests/unit/lib/overdeck/no-loss-matrix.ts",
+            "sync-sources/skills/pan-help/SKILL.md",
+            "packages/contracts/src/composer-commands.generated.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/dashboard/server/services/__tests__/chat-tie-resend.test.ts src/dashboard/server/services/__tests__/chat-tie-runner.test.ts src/dashboard/server/routes/__tests__/chat-ties.test.ts tests/unit/cli/integrations.test.ts tests/unit/lib/overdeck/no-loss-matrix.test.ts src/dashboard/server/__tests__/route-scopes.test.ts",
+            "bash scripts/lint-slash-commands.sh --from-source",
+            "npx tsx scripts/generate-cli-help-stubs.ts --check"
+          ],
+          "expected_outputs": [
+            "All named test files pass",
+            "Both generated lists match the commands"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-6"
+          ],
+          "foundationFor": [
+            "send-again-page"
+          ],
+          "owns": [
+            "the answer list and the posting of a chosen answer"
+          ],
+          "interfaces": [
+            {
+              "name": "chat-tie answers route",
+              "expects": "GET /api/anywhere/chat-ties/:id/answers returns { answers: [{ id, at, text }] }; POST with { answer: id } returns { posted: true } or { error, code }"
+            }
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-2 of .pan/drafts/PAN-7990.md: add the answer list, the runner's resend, the two routes and \"pan integrations send-answer\"."
+        },
+        "items": [
+          {
+            "id": "send-again.ac1",
+            "title": "Given a conversation connected to a Google Chat space, when GET /api/anywhere/chat-ties/:id/answers is called with an admin credential, then it returns at most 20 answers, newest first, each the last text of its turn with id and time, and it leaves out the turn that still runs.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "send-again.ac2",
+            "title": "Given the id of an older answer, when it is posted through POST on the same path, then the space gets a new message with thread null that contains that answer alone; when the same id is posted a second time, then a second message appears.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "send-again.ac3",
+            "title": "Given a Slack connection, an unknown answer id, an agent token, a peer dashboard or a lost connection to overdeck.ai, when POST is called, then the route rejects it with the code that WI-2 names and posts nothing.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "send-again.ac4",
+            "title": "Given \"pan integrations send-answer Team\", when no answer is named, then the command prints id, local time and first words of each answer and posts nothing; with an id it posts that answer, prints the space and exits 0.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "send-again-page",
+        "title": "The line above the message box offers to send an answer again",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-29T16:44:32Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "frontend",
+          "issueLabel": "pan-7990",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/components/chat/chatTies/ChatTieBar.tsx",
+            "src/dashboard/frontend/src/components/chat/chatTies/ResendAnswerDialog.tsx",
+            "src/dashboard/frontend/src/components/chat/chatTies/chatTiesApi.ts",
+            "src/dashboard/frontend/src/components/chat/chatTies/__tests__/ChatTieBar.test.tsx",
+            "src/dashboard/frontend/src/components/chat/chatTies/__tests__/ResendAnswerDialog.test.tsx"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/dashboard/frontend/src/components/chat/chatTies/__tests__/ChatTieBar.test.tsx src/dashboard/frontend/src/components/chat/chatTies/__tests__/ResendAnswerDialog.test.tsx"
+          ],
+          "expected_outputs": [
+            "Both files pass",
+            "A screenshot of the bar and the dialog in a light and a dark theme was looked at"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-7"
+          ],
+          "interfaces": [
+            {
+              "name": "chat-tie answers route",
+              "expects": "GET /api/anywhere/chat-ties/:id/answers returns { answers: [{ id, at, text }] }; POST with { answer: id } returns { posted: true } or { error, code }"
+            }
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-3 of .pan/drafts/PAN-7990.md: add the button and the dialog that lists the answers and sends one."
+        },
+        "items": [
+          {
+            "id": "send-again-page.ac1",
+            "title": "Given a conversation connected to the Google Chat space Team, when the operator presses \"Send an answer again…\", then a dialog renders the answers with time and text and says that everyone in Team can read it; for a Slack channel the button does not appear.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "send-again-page.ac2",
+            "title": "Given the open dialog, when the operator presses Send on one answer, then exactly one POST with its id is sent, all buttons are disabled until it returns, and the dialog closes with \"Sent to Team\".",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "send-again-page.ac3",
+            "title": "Given that the server refuses, when the answer comes back, then the dialog stays open and renders the server's text.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "docs",
+        "title": "The pages say where the answer stands and how to send one again",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-29T16:44:32Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "docs",
+          "issueLabel": "pan-7990",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "configuration/google-chat.mdx",
+            "configuration/to-approve.mdx",
+            "docs/CONNECT-SERVICE.md",
+            "changelog.d/pan-7990.md",
+            "images/google-chat/connected-space-answer.png"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npm run lint:docs",
+            "npx vitest run tests/unit/docs/cli-pages.test.ts"
+          ],
+          "expected_outputs": [
+            "lint:docs exits 0",
+            "cli-pages.test.ts passes",
+            "The picture was looked at and shows invented names only"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "FR-4",
+            "FR-5",
+            "FR-6",
+            "FR-7"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-4 of .pan/drafts/PAN-7990.md: change the two user pages, the developer page and the changelog, and add the picture."
+        },
+        "items": [
+          {
+            "id": "docs.ac1",
+            "title": "Given configuration/google-chat.mdx, when a reader opens \"Connect a space to a conversation\", then it names the bottom of the space for an opening question, the thread for a question asked in one, and \"Sent to <computer>\" as a line that is not the answer, and it renders images/google-chat/connected-space-answer.png with the answer below the question.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs.ac2",
+            "title": "Given the same page, when a reader looks for sending an answer again, then it shows \"pan integrations send-answer\" with and without an id and names the button in the conversation, and tests/unit/docs/cli-pages.test.ts accepts the new command.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs.ac3",
+            "title": "Given docs/CONNECT-SERVICE.md and configuration/to-approve.mdx, when they describe a connected Google Chat space, then neither says that the answer comes back into the same thread for an opening question, and CONNECT-SERVICE.md lists both answers routes and the field asked.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      }
+    ],
+    "edges": [
+      {
+        "from": "answer-in-space",
+        "to": "send-again",
+        "type": "blocks"
+      },
+      {
+        "from": "send-again",
+        "to": "send-again-page",
+        "type": "blocks"
+      }
+    ]
+  },
+  "status": "active"
+}

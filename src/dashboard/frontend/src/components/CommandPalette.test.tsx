@@ -1,5 +1,6 @@
 import { act, fireEvent, render as testingRender, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
+import { toast } from 'sonner';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -9,6 +10,7 @@ import { installStrictFetchMock } from '../test-utils/strictFetchMock';
 import type { Agent, Issue } from '../types';
 import { PALETTE_CONVERSATIONS_NEWEST_FIRST_KEY, PALETTE_CONVERSATIONS_ORIGIN_KEY } from './CommandPalette';
 import { CommandPalette } from '../test-utils/paletteUnderTest';
+import { DeckNavigationProvider } from './frame/deck/deckNavigation';
 import { useActiveDock } from './dock/activeDock';
 
 // PAN-5289: the Files scope asks the explorer RPC; stubbed here, never reached without a mounted dock.
@@ -18,9 +20,16 @@ vi.mock('./explorer/explorer-rpc', async (importOriginal) => ({
   searchFiles: explorerRpc.searchFiles,
 }));
 
-/** PAN-4651: the palette also asks `/api/fleet/search`; these tests run with no linked machines. */
-const installPaletteFetchMock: typeof installStrictFetchMock = (handler) => installStrictFetchMock((request) =>
-  request.method === 'GET' && request.url.startsWith('/api/fleet/search') ? Response.json({ machines: [] }) : handler(request));
+/**
+ * PAN-4651: the palette also asks `/api/fleet/search`; these tests run with no linked machines. PAN-8030: the opener of
+ * an issue's folder reads the projects and the conversations to find the project of the issue; here there are none.
+ */
+const installPaletteFetchMock: typeof installStrictFetchMock = (handler) => installStrictFetchMock((request) => {
+  if (request.method === 'GET' && request.url.startsWith('/api/fleet/search')) return Response.json({ machines: [] });
+  const answer = handler(request);
+  if (answer || request.method !== 'GET') return answer;
+  return request.url === '/api/registered-projects' || request.url === '/api/conversations' ? Response.json([]) : undefined;
+});
 
 function issue(overrides: Partial<Issue>): Issue {
   return {
@@ -676,8 +685,13 @@ describe('CommandPalette workspaces switcher (PAN-1990)', () => {
 
   function renderPaletteWithWorkspace() {
     const onSelectWorkspace = vi.fn();
-    render(<CommandPalette isOpen onClose={vi.fn()} onNavigate={vi.fn()} onSelectWorkspace={onSelectWorkspace} />);
-    return { onSelectWorkspace };
+    const openInDeck = vi.fn();
+    render(
+      <DeckNavigationProvider value={{ openInDeck, selectProject: vi.fn() }}>
+        <CommandPalette isOpen onClose={vi.fn()} onNavigate={vi.fn()} onSelectWorkspace={onSelectWorkspace} />
+      </DeckNavigationProvider>,
+    );
+    return { onSelectWorkspace, openInDeck };
   }
 
   it('ac1: lists workspaces favorites-first then most-recent-first on open', async () => {
@@ -793,9 +807,45 @@ describe('CommandPalette workspaces switcher (PAN-1990)', () => {
       expect(getOptionByValue('run-workspace-command-actions')).toHaveTextContent('live-scratch'));
   });
 
-  it('starts the run command for the most recently used workspace and opens its view', async () => {
-    const { onSelectWorkspace } = renderPaletteWithWorkspace();
+  /** The registry answers `rows`, and a start of the run command answers `run`. */
+  function answerRun(rows: unknown[], run: () => Response) {
+    fetchControl = installPaletteFetchMock(({ method, url }) => {
+      if (method === 'GET' && url === '/api/palette/commands') return Response.json({ commands: [] });
+      if (method === 'GET' && url === '/api/workspace-registry') return Response.json({ workspaces: rows });
+      if (method === 'GET' && url === '/api/registered-projects') return Response.json([{ key: 'od', name: 'Overdeck', path: '/p', issuePrefixes: ['PAN'] }]);
+      if (method === 'POST' && url.endsWith('/run')) return run();
+      return undefined;
+    });
+  }
+  const projectsRead = () => waitFor(() => expect(fetchControl.fetchMock.mock.calls.some(([url]) => String(url) === '/api/registered-projects')).toBe(true));
+
+  it('opens the workspace view after the run of a workspace without an issue', async () => {
+    answerRun(WORKSPACES.filter((row) => row.kind === 'scratch'), () => Response.json({ sessionName: 'ws-run-old' }));
+    const { onSelectWorkspace, openInDeck } = renderPaletteWithWorkspace();
     await waitFor(() => expect(getOptionByValue('run-workspace-command-actions')).toBeInTheDocument());
+    fireEvent.click(getOptionByValue('run-workspace-command-actions'));
+    await waitFor(() => expect(onSelectWorkspace).toHaveBeenCalledExactlyOnceWith('ws-old'));
+    expect(openInDeck).not.toHaveBeenCalled();
+  });
+
+  it('opens the tab Folder of the issue also after a run that failed, and says why it failed (PAN-8030)', async () => {
+    const error = vi.spyOn(toast, 'error').mockReturnValue('id');
+    answerRun(WORKSPACES, () => Response.json({ error: 'No run command' }, { status: 400 }));
+    const { onSelectWorkspace, openInDeck } = renderPaletteWithWorkspace();
+    await waitFor(() => expect(getOptionByValue('run-workspace-command-actions')).toBeInTheDocument());
+    await projectsRead();
+    fireEvent.click(getOptionByValue('run-workspace-command-actions'));
+    await waitFor(() => expect(openInDeck).toHaveBeenCalledExactlyOnceWith({ projectKey: 'Overdeck', issueId: 'PAN-9001', tab: 'folder' }));
+    expect(error).toHaveBeenCalledExactlyOnceWith('No run command');
+    expect(onSelectWorkspace).not.toHaveBeenCalled();
+    error.mockRestore();
+  });
+
+  it('starts the run command for the most recently used workspace and opens its folder', async () => {
+    answerRun(WORKSPACES, () => Response.json({ sessionName: 'ws-run-wsissue', command: 'npm run dev' }));
+    const { onSelectWorkspace, openInDeck } = renderPaletteWithWorkspace();
+    await waitFor(() => expect(getOptionByValue('run-workspace-command-actions')).toBeInTheDocument());
+    await projectsRead();
 
     fireEvent.click(getOptionByValue('run-workspace-command-actions'));
 
@@ -805,7 +855,8 @@ describe('CommandPalette workspaces switcher (PAN-1990)', () => {
         expect.objectContaining({ method: 'POST' }),
       );
     });
-    await waitFor(() => expect(onSelectWorkspace).toHaveBeenCalledWith('ws-issue'));
+    await waitFor(() => expect(openInDeck).toHaveBeenCalledExactlyOnceWith({ projectKey: 'Overdeck', issueId: 'PAN-9001', tab: 'folder' }));
+    expect(onSelectWorkspace).not.toHaveBeenCalled();
   });
 });
 

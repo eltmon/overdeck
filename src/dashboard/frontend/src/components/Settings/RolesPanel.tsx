@@ -4,7 +4,9 @@ import { Bug, ChevronDown, ClipboardCheck, Code, DraftingCompass, Infinity as In
 import { toast } from 'sonner';
 import { EFFORT_LEVELS, type EffortLevel, settingsPlaceLabel } from '@overdeck/contracts';
 import { PROVIDER_BRANDS } from '../shared/branding';
+import { RetiredModelNotice, storedModelName } from '../shared/RetiredModelNotice';
 import { settingsPlaceProps } from './settingsPlace';
+import { settingModelId } from '../../../../../lib/model-retirements.js';
 
 type RoleId = 'plan' | 'work' | 'review' | 'test' | 'ship' | 'flywheel' | 'strike' | 'sequencer';
 type WorkhorseSlot = 'expensive' | 'mid' | 'cheap';
@@ -348,7 +350,8 @@ function ModelPicker({ label, value, workhorses, providerGroups, providers, clau
   const warning = providerWarning(value, workhorses, providerGroups, providers, claudeAuth, parentModelRef);
 
   return (
-    <label className="space-y-1.5">
+    <div className="space-y-1.5">
+    <label className="block space-y-1.5">
       <span className="text-xs font-medium text-foreground">{label}</span>
       <select
         aria-label={label}
@@ -373,7 +376,7 @@ function ModelPicker({ label, value, workhorses, providerGroups, providers, clau
         <option disabled>Specific model</option>
         {currentSpecificModelMissing && (
           <optgroup label="Current">
-            <option value={value}>{value}</option>
+            <option value={value}>{storedModelName(value, value)}</option>
           </optgroup>
         )}
         {providerGroups.map((group) => (
@@ -386,13 +389,15 @@ function ModelPicker({ label, value, workhorses, providerGroups, providers, clau
           </optgroup>
         ))}
       </select>
-      <p className="text-[11px] leading-snug text-muted-foreground">Resolved: {resolved}</p>
+      <p className="text-[11px] leading-snug text-muted-foreground">Resolved: {settingModelId(resolved)}</p>
       {warning && (
         <p className="text-[11px] leading-snug text-warning" role="alert">
           {warning}
         </p>
       )}
     </label>
+    <RetiredModelNotice modelId={value} onUse={onChange} />
+    </div>
   );
 }
 

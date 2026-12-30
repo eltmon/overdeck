@@ -96,7 +96,7 @@ export function AgentsPanel() {
           ))}
         </ul>
         {available.length > 0 ? (
-          <div className="mt-2 flex items-center gap-2">
+          <div className="mt-2 flex flex-wrap items-center gap-2">
             <select aria-label="Project" className={CONTROL_CLASS} value={adding} onChange={(event) => setAdding(event.target.value)}>
               <option value="">Choose a project</option>
               {available.map((project) => (

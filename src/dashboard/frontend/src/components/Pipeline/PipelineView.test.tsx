@@ -106,8 +106,8 @@ describe('PipelineView', () => {
       } satisfies Record<string, DerivedIssueState>,
       backendPanesById: {
         'pane-pan-2': { id: 'pane-pan-2', issue: 'PAN-2', role: 'work', harness: 'claude-code', model: 'opus', state: 'working' },
-        // PAN-5934: the one running reviewer pane in the default fixture — PAN-4
-        // reads REVIEW RUNNING; PAN-5 (an open PR with no pane) reads AWAITING REVIEW.
+        // PAN-5934: the one running reviewer pane in the default fixture — PAN-4;
+        // PAN-5 is an open PR with no pane.
         'pane-review-pan-4': { id: 'pane-review-pan-4', issue: 'PAN-4', role: 'review', harness: 'claude-code', model: 'opus', state: 'working' },
       },
       agentsById: {
@@ -152,7 +152,8 @@ describe('PipelineView', () => {
 
     expect(within(shipPhase).getByText('Ready to ship')).toBeTruthy();
     const pan1Row = container.querySelector('[data-component="issue-row"][data-issue-id="PAN-1"]') as HTMLElement;
-    expect(pan1Row.querySelector('[data-component="verb-badge"]')).toHaveAttribute('data-variant', 'READY TO MERGE');
+    expect(pan1Row.querySelector('[data-component="verb-badge"]')).toBeNull();
+    expect(within(pan1Row).getByTestId('issue-state-words')).toHaveTextContent(/^Approved, waits for the merge$/);
     expect(within(workPhase).getByText('Active work')).toBeTruthy();
     expect(within(workPhase).getByText('agent-pan-2')).toBeTruthy();
     expect(within(planPhase).getByText('Planned work')).toBeTruthy();
@@ -446,69 +447,27 @@ describe('PipelineView', () => {
     expect(within(planPhase).getByText('Unknown agent work')).toBeTruthy();
   });
 
-  describe('the review-lane verb (PAN-5934 FR-3)', () => {
-    it('renders REVIEW RUNNING only for the issue with a working review pane', () => {
-      const { container } = renderPipelineView();
-      const pan4 = container.querySelector('[data-component="issue-row"][data-issue-id="PAN-4"]') as HTMLElement;
-      const pan5 = container.querySelector('[data-component="issue-row"][data-issue-id="PAN-5"]') as HTMLElement;
-
-      expect(pan4.querySelector('[data-component="verb-badge"]')).toHaveAttribute('data-variant', 'REVIEW RUNNING');
-      expect(pan5.querySelector('[data-component="verb-badge"]')).toHaveAttribute('data-variant', 'AWAITING REVIEW');
-    });
-
-    it('falls back to AWAITING REVIEW once the review pane is done', () => {
-      useDashboardStore.setState({
-        backendPanesById: {
-          'pane-review-pan-4': { id: 'pane-review-pan-4', issue: 'PAN-4', role: 'review', harness: 'claude-code', model: 'opus', state: 'done' },
-        },
-      });
-
-      const { container } = renderPipelineView();
-      const pan4 = container.querySelector('[data-component="issue-row"][data-issue-id="PAN-4"]') as HTMLElement;
-
-      expect(pan4.querySelector('[data-component="verb-badge"]')).toHaveAttribute('data-variant', 'AWAITING REVIEW');
-    });
-
-    it('shows no badge for an approved pull request, unless a reviewer runs (PAN-7616)', () => {
-      const approved = { url: 'https://example.com/pr/5', number: 5, reviewState: 'approved', checks: 'pending', mergeable: true, approvedAtHead: true, checksLeft: 2 } as const;
-      act(() => useDashboardStore.setState({
-        derivedIssueStateByIssueId: { 'PAN-4': { issueId: 'PAN-4', state: 'in-review', pr: approved }, 'PAN-5': { issueId: 'PAN-5', state: 'in-review', pr: approved } },
-      }));
-      const { container } = renderPipelineView();
-      const badge = (id: string) => container.querySelector(`[data-component="issue-row"][data-issue-id="${id}"] [data-component="verb-badge"]`);
-      expect(badge('PAN-4')).toHaveAttribute('data-variant', 'REVIEW RUNNING');
-      expect(badge('PAN-5')).toBeNull();
-      expect(container.querySelector('[data-component="issue-row"][data-issue-id="PAN-5"]')).toHaveTextContent('Approved, 2 tests left');
-    });
-
-    it('renders DRAFT PR, PR OUTSIDE PIPELINE and CHANGES REQUESTED from the derived state', () => {
-      useDashboardStore.setState({
-        backendPanesById: {},
-        derivedIssueStateByIssueId: {
-          'PAN-4': {
-            issueId: 'PAN-4',
-            state: 'in-review',
-            pr: { url: 'https://example.com/pr/4', number: 4, reviewState: 'none', checks: 'pending', mergeable: null, isDraft: true },
-          },
-          'PAN-5': {
-            issueId: 'PAN-5',
-            state: 'in-review',
-            pr: { url: 'https://example.com/pr/5', number: 5, reviewState: 'none', checks: 'pending', mergeable: null },
-            prOutsidePipeline: { prNumber: 5, fix: 'Run `pan review request PAN-5`.' },
-          },
-          'PAN-6': { issueId: 'PAN-6', state: 'changes-requested' },
-        },
-      } as Parameters<typeof useDashboardStore.setState>[0]);
-
-      const { container } = renderPipelineView();
-      const pan4 = container.querySelector('[data-component="issue-row"][data-issue-id="PAN-4"]') as HTMLElement;
-      const pan5 = container.querySelector('[data-component="issue-row"][data-issue-id="PAN-5"]') as HTMLElement;
-      const pan6 = container.querySelector('[data-component="issue-row"][data-issue-id="PAN-6"]') as HTMLElement;
-
-      expect(pan4.querySelector('[data-component="verb-badge"]')).toHaveAttribute('data-variant', 'DRAFT PR');
-      expect(pan5.querySelector('[data-component="verb-badge"]')).toHaveAttribute('data-variant', 'PR OUTSIDE PIPELINE');
-      expect(pan6.querySelector('[data-component="verb-badge"]')).toHaveAttribute('data-variant', 'CHANGES REQUESTED');
-    });
+  it('a row in review has no badge, also while a reviewer runs: its word says it once (PAN-8028)', () => {
+    const pr = { url: 'https://example.com/pr/5', number: 5, reviewState: 'none', checks: 'pending', mergeable: true } as const;
+    act(() => useDashboardStore.setState({
+      derivedIssueStateByIssueId: {
+        'PAN-2': { issueId: 'PAN-2', state: 'in-review', pr: { ...pr, approvedAtHead: true, checksLeft: 2 } },
+        'PAN-4': { issueId: 'PAN-4', state: 'in-review', pr },
+        'PAN-5': { issueId: 'PAN-5', state: 'in-review', pr: { ...pr, isDraft: true } },
+        'PAN-6': { issueId: 'PAN-6', state: 'changes-requested' },
+        'PAN-7': { issueId: 'PAN-7', state: 'in-review', pr, prOutsidePipeline: { prNumber: 5, fix: 'Run `pan review request PAN-7`.' } },
+      },
+    } as Parameters<typeof useDashboardStore.setState>[0]));
+    const { container } = renderPipelineView();
+    const says = (id: string) => {
+      const row = container.querySelector<HTMLElement>(`[data-component="issue-row"][data-issue-id="${id}"]`)!;
+      return [within(row).getByTestId('issue-state-words').textContent, row.querySelector('[data-component="verb-badge"]')];
+    };
+    expect(says('PAN-2')).toEqual(['Approved, 2 tests left', null]);
+    expect(says('PAN-4')).toEqual(['In review', null]);
+    expect(says('PAN-5')).toEqual(['Draft pull request', null]);
+    expect(says('PAN-6')).toEqual(['Changes requested', null]);
+    expect(says('PAN-7')).toEqual(['Review never started', null]);
   });
 
   describe('the work- and plan-lane verb (PAN-6067)', () => {
@@ -518,15 +477,18 @@ describe('PipelineView', () => {
         ?.getAttribute('data-variant');
     }
 
-    it('WORK RUNNING for a working work pane, NO AGENT with no pane or record, PLAN READY for a planned issue', () => {
+    it('no verb for a working work pane or a planned issue, whose line says it, NO AGENT with no pane or record', () => {
       const { container } = renderPipelineView();
 
-      expect(verbFor(container, 'PAN-2')).toBe('WORK RUNNING');
+      expect(verbFor(container, 'PAN-2')).toBeUndefined();
+      const row = container.querySelector<HTMLElement>('[data-component="issue-row"][data-issue-id="PAN-2"]')!;
+      expect(within(row).getAllByText('Building')).toHaveLength(1);
+      expect(row).not.toHaveTextContent('WORK RUNNING');
       expect(verbFor(container, 'PAN-6')).toBe('NO AGENT');
-      expect(verbFor(container, 'PAN-3')).toBe('PLAN READY');
+      expect(verbFor(container, 'PAN-3')).toBeUndefined();
     });
 
-    it('PLAN READY for a finished plan with only plan/worker records, PLAN RELEASED once released', () => {
+    it('no verb for a finished plan with only plan/worker records (PAN-8011), PLAN RELEASED once released', () => {
       useDashboardStore.setState({
         issuesRaw: [
           issue({ identifier: 'PAN-20', title: 'Plan-only branch', status: 'In Progress', state: 'in_progress', planningComplete: true, project: { id: 'ops', name: 'Operations', color: '#fff' } }),
@@ -546,7 +508,7 @@ describe('PipelineView', () => {
       } as Parameters<typeof useDashboardStore.setState>[0]);
 
       const { container } = renderPipelineView();
-      expect(verbFor(container, 'PAN-20')).toBe('PLAN READY');
+      expect(verbFor(container, 'PAN-20')).toBeUndefined();
 
       useDashboardStore.setState({
         issuesRaw: [
@@ -594,7 +556,7 @@ describe('PipelineView', () => {
       expect(verbFor(container2, 'PAN-22')).toBe('WORK STARTING');
     });
 
-    it('PLANNING for a live planner pane, AGENT IDLE for an idle work pane', () => {
+    it('no verb for a live planner pane, AGENT IDLE for an idle work pane', () => {
       useDashboardStore.setState({
         issuesRaw: [
           issue({ identifier: 'PAN-23', title: 'Live planner', status: 'In Progress', state: 'in_progress', project: { id: 'ops', name: 'Operations', color: '#fff' } }),
@@ -607,7 +569,7 @@ describe('PipelineView', () => {
       } as Parameters<typeof useDashboardStore.setState>[0]);
 
       const { container } = renderPipelineView();
-      expect(verbFor(container, 'PAN-23')).toBe('PLANNING');
+      expect(verbFor(container, 'PAN-23')).toBeUndefined();
 
       useDashboardStore.setState({
         issuesRaw: [
@@ -737,7 +699,7 @@ describe('PipelineView', () => {
     // PAN-6349: the Blocked chip forces PAN-4 (an unmerged, red-checks PR)
     // into the ship group for display; it must never read as merged.
     const pan4 = container.querySelector('[data-component="issue-row"][data-issue-id="PAN-4"]') as HTMLElement;
-    expect(pan4.querySelector('[data-component="verb-badge"]')).toHaveAttribute('data-variant', 'CI BLOCKED');
+    expect(within(pan4).getByTestId('issue-state-words')).toHaveTextContent('In review, a test failed');
 
     unmount();
     window.history.replaceState(null, '', '/');
@@ -751,7 +713,7 @@ describe('PipelineView', () => {
     // PAN-6349: the No PR chip forces PAN-5 (an open, not-yet-ready PR) into
     // the ship group for display; it must never read as merged either.
     const pan5 = container2.querySelector('[data-component="issue-row"][data-issue-id="PAN-5"]') as HTMLElement;
-    expect(pan5.querySelector('[data-component="verb-badge"]')).toHaveAttribute('data-variant', 'AWAITING REVIEW');
+    expect(within(pan5).getByTestId('issue-state-words')).toHaveTextContent('In review');
   });
 
   it('renders ledger runtime for rows with an active agent', () => {
@@ -843,95 +805,25 @@ describe('PipelineView', () => {
     document.body.removeChild(input);
   });
 
-  it('surfaces an INPUT verb badge when an agent has an actual pending question (count > 0)', () => {
+  it('a row whose agent asks says "Needs you" once, in its word (PAN-8028)', () => {
     useDashboardStore.setState({
       issuesRaw: [
-        issue({ identifier: 'PAN-8', title: 'Needs input', status: 'In Progress', state: 'in_progress', project: { id: 'ops', name: 'Operations', color: '#fff' } }),
+        issue({ identifier: 'PAN-8', title: 'Which path', status: 'In Progress', state: 'in_progress', project: { id: 'ops', name: 'Operations', color: '#fff' } }),
       ],
       agentsById: {
         'agent-pan-8': {
-          id: 'agent-pan-8',
-          issueId: 'PAN-8',
-          role: 'work',
-          status: 'running',
-          model: 'opus',
-          runtime: 'claude-code',
-          startedAt: '2026-05-18T01:00:00.000Z',
-          consecutiveFailures: 0,
-          killCount: 0,
-          hasPendingQuestion: true,
-          pendingQuestionCount: 1,
+          id: 'agent-pan-8', issueId: 'PAN-8', role: 'work', status: 'running', model: 'opus', runtime: 'claude-code',
+          startedAt: '2026-05-18T01:00:00.000Z', consecutiveFailures: 0, killCount: 0, hasPendingQuestion: true, pendingQuestionCount: 1,
         },
       },
-      derivedIssueStateByIssueId: { 'PAN-8': { issueId: 'PAN-8', state: 'working' } },
-      backendPanesById: {},
+      derivedIssueStateByIssueId: { 'PAN-8': { issueId: 'PAN-8', state: 'working', attention: 'needs-you' } },
+      backendPanesById: { 'pane-pan-8': { id: 'pane-pan-8', issue: 'PAN-8', role: 'work', harness: 'claude-code', model: 'opus', state: 'blocked' } },
     } as Parameters<typeof useDashboardStore.setState>[0]);
 
     const { container } = renderPipelineView();
-    const row = container.querySelector('[data-component="issue-row"][data-issue-id="PAN-8"]') as HTMLElement;
-    const badge = row.querySelector('[data-component="verb-badge"]') as HTMLElement;
-    expect(badge).toHaveAttribute('data-variant', 'INPUT');
-  });
-
-  it('surfaces an INPUT verb badge when an agent has an actual pending question (prompt)', () => {
-    useDashboardStore.setState({
-      issuesRaw: [
-        issue({ identifier: 'PAN-8b', title: 'Needs input', status: 'In Progress', state: 'in_progress', project: { id: 'ops', name: 'Operations', color: '#fff' } }),
-      ],
-      agentsById: {
-        'agent-pan-8b': {
-          id: 'agent-pan-8b',
-          issueId: 'PAN-8b',
-          role: 'work',
-          status: 'running',
-          model: 'opus',
-          runtime: 'claude-code',
-          startedAt: '2026-05-18T01:00:00.000Z',
-          consecutiveFailures: 0,
-          killCount: 0,
-          hasPendingQuestion: true,
-          pendingQuestionCount: 0,
-          pendingQuestionPrompt: 'Which path?',
-        },
-      },
-      derivedIssueStateByIssueId: { 'PAN-8b': { issueId: 'PAN-8b', state: 'working' } },
-      backendPanesById: {},
-    } as Parameters<typeof useDashboardStore.setState>[0]);
-
-    const { container } = renderPipelineView();
-    const row = container.querySelector('[data-component="issue-row"][data-issue-id="PAN-8b"]') as HTMLElement;
-    const badge = row.querySelector('[data-component="verb-badge"]') as HTMLElement;
-    expect(badge).toHaveAttribute('data-variant', 'INPUT');
-  });
-
-  it('does not surface INPUT when hasPendingQuestion is true but count is zero and prompt is empty', () => {
-    useDashboardStore.setState({
-      issuesRaw: [
-        issue({ identifier: 'PAN-9', title: 'Stale flag', status: 'In Progress', state: 'in_progress', project: { id: 'ops', name: 'Operations', color: '#fff' } }),
-      ],
-      agentsById: {
-        'agent-pan-9': {
-          id: 'agent-pan-9',
-          issueId: 'PAN-9',
-          role: 'work',
-          status: 'running',
-          model: 'opus',
-          runtime: 'claude-code',
-          startedAt: '2026-05-18T01:00:00.000Z',
-          consecutiveFailures: 0,
-          killCount: 0,
-          hasPendingQuestion: true,
-          pendingQuestionCount: 0,
-        },
-      },
-      derivedIssueStateByIssueId: { 'PAN-9': { issueId: 'PAN-9', state: 'working' } },
-      backendPanesById: {},
-    } as Parameters<typeof useDashboardStore.setState>[0]);
-
-    const { container } = renderPipelineView();
-    const row = container.querySelector('[data-component="issue-row"][data-issue-id="PAN-9"]') as HTMLElement;
-    const badge = row.querySelector('[data-component="verb-badge"]') as HTMLElement;
-    expect(badge).not.toHaveAttribute('data-variant', 'INPUT');
+    const row = container.querySelector<HTMLElement>('[data-component="issue-row"][data-issue-id="PAN-8"]')!;
+    expect(within(row).getAllByText('Needs you')).toHaveLength(1);
+    expect(row.querySelector('[data-component="verb-badge"]')).toBeNull();
   });
 
   it('does not move row focus when keyboardShortcutsDisabled is true', () => {

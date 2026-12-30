@@ -308,12 +308,46 @@ and `npm run typecheck` already runs `typecheck:frontend` — though
 the strict zero-error check `build:dashboard:frontend`'s `tsc` runs, so the two
 are not the same check. CI's `build` and `lint` jobs run both.
 
+**A project without `quality_gates` (PAN-8059).** Verification then runs
+`DEFAULT_GATES`, which cannot pass in every project:
+
+- `typecheck` and `lint` run `npm run typecheck` and `npm run lint`, so they fail
+  when `package.json` has no such script or does not exist.
+- `test` also runs Overdeck's own dashboard tests, so it passes only in Overdeck.
+  In `ci` tests mode verification drops this gate, and it does no harm.
+
+Registration checks this once (`findProjectSetupGaps` in
+`src/lib/projects/setup-gaps.ts`) and offers the gates that fit: one
+`npm run <name>` gate for each of the scripts `typecheck`, `lint` and `test` that
+`package.json` has. The test script that `npm init` writes does not count. A person
+accepts the offer with `pan project finish-setup <key> --script-gates` or in the
+last step of the Add-project dialog. Existing `quality_gates` never change. When no
+script fits, set `quality_gates` in `projects.yaml` by hand. A multi-repo project
+gets no offer.
+
 An `install` gate such as `bun install --frozen-lockfile` is worth keeping
 even though the runner always installs dependencies on its own: that built-in
 install is warn-only (see
 [What a verification run does](#what-a-verification-run-does), step 4), so an
 explicit `install` gate is what turns a stale or broken lockfile into a real
 failure instead of a log warning.
+
+A host gate whose whole command is a plain install (`npm install`, `pnpm i`,
+`bun install`) runs as the install that Overdeck itself runs, so it writes no new
+lock file either (PAN-8058, see
+[`package_manager`](WORKSPACE-DEPENDENCIES.md#package_manager)). The run log
+names the command that ran. Every other text (`npm ci`, a command with flags,
+`cd web && npm install`) runs as written, and so do container and remote gates.
+
+A gate with a `path` also runs as written when its folder has no lock file and a
+folder above it, up to the repository root, has one. That lock file can apply to
+the folder, as in a workspace package. Two cases can then still get a new lock
+file: a separate package without its own lock file below a root that has one, and
+a Yarn workspace, where `npm install` adds `package-lock.json`.
+
+Wherever a command runs as written and the project has no lock file, use a form
+that writes none (for example `npm install --no-package-lock`), or the new lock
+file blocks `pan done`.
 
 The tradeoff: dropping a local `lint` or `build` gate means a lint or build
 failure no longer blocks review from starting. It instead shows up after
@@ -807,6 +841,21 @@ preempted. The file layout and stale-owner
 reclaim are described in the CPU-pressure bullet of
 [Agent Auto-Resume Gates](#agent-auto-resume-gates).
 
+**Where a check reads the settings (PAN-7471).** The queue parses the global
+`config.yaml` itself (`src/lib/cloister/quality-gate-settings.ts`), with the
+same rules as the full loader, and reads it again on every full poll: the slot
+count, the reserves, the CPU bypass and the starvation bound. That module never
+imports `config-yaml/load.js`, `defaults.ts`, `merge.ts`, `effect` or
+`@overdeck/*`, and code that runs under Vitest's `globalSetup` must not load the
+config modules. That import failed in two ways, and each silently counted 2
+slots, which the judge of the queue applied to every waiter:
+
+- It throws inside Vitest's `globalSetup`. `effect` reads the stack of an
+  `Error` while it loads, and with `experimental.fsModuleCache: true` Vite's
+  stack hook throws `TypeError: code.charCodeAt is not a function`.
+- It rejects when the worktree's `@overdeck/contracts` build is older than its
+  source, as in a `tsx` check.
+
 Admission also checks memory (PAN-5248). A gate starts only while
 `MemAvailable − reservations − footprint ≥ resources.governor_soft_reserve_gb`
 (the memory governor's "hold new agents" level, read from the global config).
@@ -1099,6 +1148,15 @@ already queued, without killing them:
   past the bypass bound: needs X GiB, …`, and a gate admitted past CPU
   pressure prints `[gate-admission] <key> admitted beside a running gate: it
   has waited on CPU past the bypass bound, …`.
+  A check that cannot read the queue settings prints, once per distinct error
+  (PAN-7471), `[gate-admission] cannot read the queue settings in <path>
+  (<error>): counting <n> slots, the last number read; will try again`; with no
+  number read before, `counting 2 slots, the default`. It reads the file again
+  on every poll, and until a read succeeds it counts, in this order: the slot
+  count of a fresh queue board that another judge read from the file
+  (`slotsRead`), the last number this process read, `slots` in
+  `last-admitted.json`, then 2. A missing `config.yaml` gives the defaults
+  without a message.
 - **Status readers.** Each waiter writes its current reason and the time it
   began into its `waiter-*.json` ticket (`wait: { since, reason }`).
   The read-only snapshot `readQualityGateQueue()` in
@@ -1117,13 +1175,15 @@ tickets in `~/.overdeck/verification-workers/admission/`
 (`src/lib/cloister/gate-admission-log.ts`):
 
 ```json
-{"releasedAt":1797760810000,"gate":"vitest","workspace":"/path/to/feature-pan-1","issueId":"PAN-1","waitedMs":4000,"ranMs":6000,"key":"vitest:.:named","waits":{"queue":1000,"cpu":3000}}
+{"releasedAt":1797760810000,"gate":"vitest","workspace":"/path/to/feature-pan-1","issueId":"PAN-1","waitedMs":4000,"ranMs":6000,"key":"vitest:.:named","waits":{"queue":1000,"cpu":3000},"slots":[6]}
 ```
 
 The gate ran for `ranMs` before `releasedAt` and waited for `waitedMs` before that; the 1.5 s settle time
 counts as running. `issueId` is there only when the caller gave it. `key` is the footprint key. `waits`
 (PAN-7382) splits `waitedMs` by what the gate waited for: `cpu`, `memory`, `slots` (every slot held) and
-`queue` (its place behind another waiter); it is absent when the gate never had to wait. A gate that gave up waiting leaves a
+`queue` (its place behind another waiter); it is absent when the gate never had to wait. `slots` (PAN-7471) lists
+the slot counts the gate used while it queued, in order: `[6]` as a rule, `[2,6]` when the setting changed from 2 to 6
+during the wait. A gate that gave up waiting leaves a
 line with `ranMs: 0`; a killed gate leaves none. `gate-log-started.json` (`{"since": <epoch ms>}`) keeps
 when the log began, so an earlier time without a line is unknown, not zero. The dashboard deletes files
 older than 30 days when it starts. Time before the oldest kept day is therefore unknown too, whatever
@@ -1511,7 +1571,8 @@ A reviewer that ended its turn 5 minutes ago without a verdict gets one reminder
 dispatch from deacon-lite's `remindReviewersWithoutVerdict`
 (`cloister/reviewer-reminder.ts`). PAN-7177's reviewer had waited 50 minutes for a
 cancelled CI run. Not reminded: a convoy parent whose lanes have not all reported, an
-open `pan ask`, a paused issue, and a pane that waits on a person.
+open `pan ask`, a paused issue, a pane that waits on a person, and a reviewer whose
+connection to Claude broke ([A broken connection](#a-broken-connection-to-claude-pan-7651)).
 
 ## Verification artifacts (FR-8)
 
@@ -3962,6 +4023,65 @@ Auto-resume is intentionally suppressible:
 These gates are orthogonal to deacon-lite's own start/stop toggle
 (`pan admin cloister start|stop`).
 
+### A broken connection to Claude (PAN-7651)
+
+When the connection breaks in the middle of an answer, Claude Code ends the
+turn with an error record and waits at its prompt until somebody writes. The
+primary dashboard's `services/connection-break.ts` is the one writer for that
+case. It has no flag and no setting.
+
+**The signal** is the newest main-chain `user` or `assistant` record of the
+transcript (`src/lib/agents/connection-break.ts`): `isApiErrorMessage` with
+`apiError` `connection_failed` or `stream_idle_timeout`. Claude Code up to
+2.1.293 wrote no `apiError`; its record is known by the text "API Error:
+Connection lost mid-response". The screen is not used, because the text stays
+there after the agent went on. The `StopFailure` hook is not used, because it
+gives a broken connection and an HTTP 500 the same name.
+
+**What stops a second writer.** Directly before it types, the service reads the
+transcript again and types only if the same break is still the newest record,
+the pane is live and not `blocked`, nothing was paused meanwhile and the operator
+did not write in the conversation. A message of anybody else is a newer record
+and ends the break. `checkStuckWorkAgents`, `checkApiErrorAgents`,
+`remindReviewersWithoutVerdict` and `watchFlywheelLoop` skip a session whose
+transcript ends in a break.
+
+| Session | What happens |
+| --- | --- |
+| an agent, a gauntlet lane, `conv-flywheel` | goes on by itself |
+| a conversation that an agent started and in which the operator never wrote (a message without a stored sender counts as the operator's) | goes on by itself |
+| any other conversation, also when nobody can tell who wrote in it | is never written to; its row offers **Continue** |
+| the Deacon is frozen, the issue or the agent is paused, or starts are held | waits, and the row says so |
+| the break is older than 24 hours | is given up without a message |
+
+- **Pauses.** A pass every 15 s reads local files only; an unchanged transcript
+  costs one `stat`. A message is due 30 s after the break, and after 1, 2, 5 and
+  10 minutes when tries failed. After the fifth failed try the service stops.
+  The tries are counted from the transcript, so a restart changes nothing.
+- **One after the other.** At most one message is under way. The next session
+  has its turn when the first one answered, broke again, or was silent for 3
+  minutes. A session that waits at a dialog is passed over. Once Claude Code has
+  recorded the message, its silence is a turn under way and not a failure.
+- **The network** is asked only when a message would go out: a default route
+  exists, the network door does not rest the host, and one
+  `HEAD https://api.anthropic.com/` gets any HTTP status. A failed check types
+  nothing and is not a try. It sets one pause for all sessions: 30 s, then 1, 2
+  and 5 minutes, so ten minutes offline cost at most 6 checks.
+- **One break, one message.** A delivery that was refused before the first typed
+  byte is repeated, at most 5 times. An unclear one, or silence for 3 minutes, is
+  given up; so is a text that was pasted and not submitted, because a second
+  paste would stand behind the first. For a conversation the message door says
+  this with `mayHaveTyped` in its answer. A restart of the dashboard changes
+  nothing: every message is recorded in `message_origins` before it is typed, and
+  the service asks there whether the break already had one.
+- **Given up** means one item in "Needs you" and one line in the activity feed.
+
+**Not covered:** Claude Code with a model that does not run at
+`api.anthropic.com` (a GPT model through the local proxy, Kimi, OpenRouter), and
+every other harness. No record of a broken connection is known there, so these
+agents keep the screen text of `checkApiErrorAgents`. A usage limit, a refused
+sign-in and HTTP 500 or 529 are not a broken connection and keep their own ways.
+
 ### Disk-low hold (PAN-4961)
 
 A work start whose workspace stack is unhealthy would rebuild it, and a stack
@@ -4227,7 +4347,7 @@ ledger of an isolated agent" in AGENT-ISOLATION.md).
 **Every call goes through a door (PAN-6698).** Code in `src/` reaches GitHub
 only through `runGh`, the App REST door (`githubApi` and `appRestFetch`), the
 PAT client (`ghFetch`) or `createMeteredOctokit`. `RAW_GITHUB_SELECTORS` in
-`.eslintrc.cjs` rejects a raw `gh` exec, a raw `fetch` of `api.github.com` and
+`eslint.config.js` rejects a raw `gh` exec, a raw `fetch` of `api.github.com` and
 `new Octokit` anywhere else. Every call names its caller: `opts.caller`, else
 the enclosing `withGitHubCaller`, else the door's own default
 (`fallbackCaller`, `withDefaultGitHubCaller`). A call with none records
@@ -4461,14 +4581,14 @@ safe to run while the first start is still launching: the second start finds the
 claim or its live pane, prints "already running" and exits 0, and it never stops the first agent
 (PAN-5243; see "One start per agent at a time" in [TERMINAL-BACKENDS.md](TERMINAL-BACKENDS.md)).
 
-Command Deck's state badge renders "Work agent not started" (a `not-started`
+The note of a left-list row says "Work agent not started" (a `not-started`
 workStart), "Work start retrying" (a `retrying`, unheld one), or "Work start
-held" (a `retrying`, `held` one) in place of the ordinary state badge
-(`featureStateBadge.ts`), and groups `work-not-started` into Needs-you with a
+held" (a `retrying`, `held` one) beside the word of the issue
+(`issueStateNote`, `lib/issueStateWords.ts`). Command Deck groups `work-not-started` into Needs-you with a
 subline naming the recorded error. The "Start work" card in the Needs-you
-strip's **Ready to start** group (`NeedsYouStrip.tsx`) shows the same "Work
-agent not started" label and error text in place of the generic "Plan ready"
-card, with its existing Start work button (`POST /api/agents`) unchanged.
+strip's **Planned, not started** group (`NeedsYouStrip.tsx`) shows the same "Work
+agent not started" label and error text in place of the generic "Planned, not
+started" card, with its existing Start work button (`POST /api/agents`) unchanged.
 
 The Jira and GitHub status comments say the same to people in the tracker
 (PAN-7729). When a started run has no pull request and no running agent, the
@@ -4949,22 +5069,65 @@ an `operator-gate` row with gate `operator-push`.
 
 Every door that pushes refuses with the same sentence (`operatorPushRefusal`):
 
-| Door | For an operator-push issue |
-| --- | --- |
-| `pan task push` (`pushIssueBranches`) | every repository `ok: false` with the refusal |
-| `updateBranches`, `pushBranches` (`pan done`) | every repository `blocked` |
-| `createReviewArtifactsForIssue` | finds the operator's pull request; never creates one |
-| Finalize (`pushFeatureBranch`) | no plan commit, no push; the `branchPush` phase is `skipped` |
-| `rebaseHeadAndPush` (merge) | not behind: success, no push; behind: refused with the rebase-and-push instruction |
-| `.planning/` strip and approve-route push | strip refused; push skipped |
-| Merge train `rebaseSibling` | throws the refusal, recorded as `error` |
-| UAT batch push | throws when an operator-push branch was merged in |
-| Swarm slot merge push | skipped |
-| Verification target sync | never merges the target in; a conflict fails with the rebase-and-push instruction |
-| `pushLocalReviewBranches` | returns before any git |
-| Residue reap, teardown | local branch deleted; remote branch kept |
-| `pan start --remote`, `POST /api/remote/work-agents`, `pan swarm`, `pan strike` | refused before any machine, worktree or branch |
-| Agent `git push`, `gh pr create` shims | exit 1 with the refusal in an operator repository |
+`never` (PAN-8021) is `operator` at every one of these doors, because
+`parsePushPolicy` answers only `agent` or `operator`. The last column says what
+differs for it.
+
+| Door | For an operator-push issue | With `push_policy: never` |
+| --- | --- | --- |
+| `pan task push` (`pushIssueBranches`) | every repository `ok: false` with the refusal | the same; the sentence says that the project stays on this computer |
+| `updateBranches`, `pushBranches` (`pan done`) | every repository `blocked` | not reached: `done-stays-local.ts` starts the review |
+| `createReviewArtifactsForIssue` | finds the operator's pull request; never creates one | not called: there is no pull request |
+| Finalize (`pushFeatureBranch`) | no plan commit, no push; the `branchPush` phase is `skipped` | the same |
+| `rebaseHeadAndPush` (merge) | not behind: success, no push; behind: refused with the rebase-and-push instruction | not reached: `runMerge` calls `mergeStaysLocal` |
+| `.planning/` strip and approve-route push | strip refused; push skipped | the same |
+| Merge train `rebaseSibling` | throws the refusal, recorded as `error` | not reached: the train is off for the project |
+| UAT batch push | throws when an operator-push branch was merged in | the same |
+| Swarm slot merge push | skipped | the same |
+| Verification target sync | never merges the target in; a conflict fails with the rebase-and-push instruction | does nothing; `pan done` looked for a conflict, and the merge looks again |
+| `pushLocalReviewBranches` | returns before any git | the same |
+| Residue reap, teardown | local branch deleted; remote branch kept | the same; no remote is contacted |
+| `pan start --remote`, `POST /api/remote/work-agents`, `pan swarm`, `pan strike` | refused before any machine, worktree or branch | the same |
+| Agent `git push`, `gh pr create` shims | exit 1 with the refusal in an operator repository | the same; Git's own block refuses fetch and `ls-remote` too |
+
+### A project that stays on this computer (PAN-8021)
+
+`issueStaysLocal` (`src/lib/projects/stays-local.ts`) is the second question. It
+is asked only where such an issue goes on instead of waiting for a push, and it
+answers no when `projects.yaml` cannot be read. `targetRefOf` then names the
+local target branch where other issues use `origin/<target>`.
+
+Three things keep the project here. Git refuses every protocol for its
+repositories (`src/lib/git/stays-local-block.ts`, read through
+`GIT_CONFIG_COUNT`). The GitHub doors refuse its pull requests, checks, commits
+and Actions (`src/lib/github-quota/stays-local-guard.ts`); its tickets stay
+readable. The project's listings and patrols leave it out.
+
+No pull request says what happened, so the server's own records in
+`overdeck.db` decide:
+
+| Record | Written when | Decides |
+| --- | --- | --- |
+| `review_run_records` | a review run is dispatched and gives its verdict | the verdict, and the exact commit it is about |
+| `local_pipeline_records`, `requested` | the review door accepts a request | whether a rejection is still the newest word |
+| `local_pipeline_records`, `verified` | a verification that started on this commit passed, and the branch still stood there | whether the checks passed for the reviewed commit |
+| `local_pipeline_records`, `merged` | the reviewed commit is in the local target | merged state, close-out and folder removal, also after the policy changes |
+
+`verifyStaysLocal` takes the commit a run started on from the supervisor's worker
+state, so a joined run or a reused result never counts for a later commit. For
+such an issue the worker merges nothing in, so any new head is `moved`
+(`verification-head.ts`), also the agent's own `pan sync-main`, and the run
+starts again on it. A `verified` record stays when a later run of the same commit
+fails.
+
+The journal and `verification-latest.json` never decide here, because the work
+agent can write both. `loadPushFacts` (`src/lib/overdeck/derived-local-review.ts`)
+turns the records into `localReview` on the derived state, next to
+`staysLocal`; `pr` stays absent. The issue is `ready` when the approved commit,
+the `verified` commit and the branch's commit are the same and it merges
+cleanly. Otherwise `localReview.blockedBy` says why not. No test or UAT agent
+starts. The merge is in
+[MERGE-WORKFLOW.md](MERGE-WORKFLOW.md#the-merge-of-a-project-that-stays-on-this-computer-pan-8021).
 
 ## Deacon-lite: eighteen routines
 
@@ -5023,7 +5186,9 @@ running is skipped and logged, never stacked.
    operator paused, or a pane Herdr reads as `blocked` (waiting on a
    question or permission prompt): the runtime mirror that `isIdle` reads
    for `waiting-on-human` is empty in the Deacon child process, so the pane
-   state is the signal there.
+   state is the signal there. An agent whose connection to Claude broke gets
+   no nudge either: the dashboard continues it
+   ([A broken connection](#a-broken-connection-to-claude-pan-7651)).
 
    `checkStuckWorkAgents` does **not** read the Jev turn-end assessment
    (PAN-4371) in this release. That assessment only labels the Needs-you row
@@ -5033,9 +5198,13 @@ running is skipped and logged, never stacked.
    Letting this routine act on the assessment is a separate, operator-signed
    issue (phase 2).
 2. `checkApiErrorAgents` — nudges a work, specialist, or planning agent wedged
-   on a provider error (including Claude Code's "API Error: Connection lost
-   mid-response"), once per 5 minutes, and only when liveness.ts `isIdle`
-   says its work activity has been stale for 2 minutes.
+   on a provider error, once per 5 minutes, and only when liveness.ts `isIdle`
+   says its work activity has been stale for 2 minutes. It reads the pane
+   text. "API Error: Connection lost mid-response" counts only for an agent
+   that the dashboard's connection-break service does not cover, and an agent
+   whose transcript ends in a broken connection is skipped, also when an older
+   error is still on its screen
+   ([A broken connection](#a-broken-connection-to-claude-pan-7651)).
 3. `reconcileAgentLiveness` — corrects the dashboard's in-memory cache against
    the selected backend's inventory.
 4. `reapClosedIssueAgents` — reaps agents for issues the tracker has closed.
@@ -5152,7 +5321,9 @@ running is skipped and logged, never stacked.
       minutes (the `stalled` freshness), and the conversation is at a turn
       boundary: the transcript's last non-system message is a completed
       assistant message and no tool call waits on a result. A Herdr pane
-      that reads `working` or `blocked` vetoes it. The routine then delivers
+      that reads `working` or `blocked` vetoes it, and so does a transcript
+      that ends in a broken connection to Claude, which the dashboard
+      continues (PAN-7651). The routine then delivers
       `/pan-flywheel` through `deliverAgentMessage`. No tick, a
       `phase=stopping` tick or an unreadable transcript means no nudge. One
       stall gets one nudge; the same tick is nudged again only 20 minutes

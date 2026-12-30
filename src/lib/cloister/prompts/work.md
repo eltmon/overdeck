@@ -20,6 +20,7 @@ optional:
   - TESTS_ON_CI
   - USES_VITEST
   - OPERATOR_PUSH
+  - STAYS_LOCAL
   - INLINE_PLAN
 ---
 # Working on Issue: {{ISSUE_ID}}
@@ -172,7 +173,12 @@ Specialist agents have left feedback that you MUST address:
 **After addressing ALL feedback:** commit your fixes, then invoke the `/rebase-and-submit` skill — it will run `pan review request {{ISSUE_ID}} -m "Addressed feedback: <summary>"` for you (the correct re-review entry point; `pan done` is only for the first submission).
 {{/OPERATOR_PUSH}}
 {{#OPERATOR_PUSH}}
+{{#STAYS_LOCAL}}
+**After addressing ALL feedback:** commit your fixes locally (this project stays on this computer, so nothing is pushed), then run `pan done {{ISSUE_ID}} -c "Addressed feedback: <summary>"` again. That starts verification and the review again.
+{{/STAYS_LOCAL}}
+{{^STAYS_LOCAL}}
 **After addressing ALL feedback:** commit your fixes locally (this project sets `push_policy: operator`, so never push), then run `pan done {{ISSUE_ID}} -c "Addressed feedback: <summary>"` again. That opens a new push wait; the review starts again once the operator pushes.
+{{/STAYS_LOCAL}}
 {{/OPERATOR_PUSH}}
 
 `pan review request` returns as soon as the request is accepted — verification runs afterwards, on the server. When it exits 0 you are done: end your turn and wait. Do not poll `pan show`, files, or terminals. Overdeck will message you when verification passes or fails and when reviewers request changes. If it exits non-zero, keep working and reconcile the failure.
@@ -336,9 +342,17 @@ completion — one item per commit keeps that trailer unambiguous.
    extra flags; say why in the commit body.
 {{/OPERATOR_PUSH}}
 {{#OPERATOR_PUSH}}
+{{#STAYS_LOCAL}}
+5. Do NOT push. This project sets `push_policy: never`: it stays on this computer, nothing is
+   pushed and there is no pull request, and `pan task push`, `git push` and `gh pr create` refuse.
+   Your commit stays local on `{{BRANCH_NAME}}`. Never write a path, branch or commit of this
+   repository into a ticket.
+{{/STAYS_LOCAL}}
+{{^STAYS_LOCAL}}
 5. Do NOT push. This project sets `push_policy: operator`: only the operator pushes this
    branch or opens its pull request, and `pan task push`, `git push` and `gh pr create` refuse.
    Your commit stays local on `{{BRANCH_NAME}}`.
+{{/STAYS_LOCAL}}
 6. `pan task done {{ISSUE_ID}} <item-id> <item-id>.ac1 <item-id>.ac2 ...`: one call closes
    the item and every AC. It verifies each id's trailer on the local commit of the issue
    branch and records them all outside the repository, or nothing if any id lacks its
@@ -451,7 +465,12 @@ writes.
 4. **Pushed to remote** - {{#LOCAL}}`pan task push {{ISSUE_ID}}`{{/LOCAL}}{{^LOCAL}}`git push -u origin $(git branch --show-current)`{{/LOCAL}}
 {{/OPERATOR_PUSH}}
 {{#OPERATOR_PUSH}}
+{{#STAYS_LOCAL}}
+4. **Committed locally** - `push_policy: never`: nothing is pushed; `pan done` starts the review of your local commits
+{{/STAYS_LOCAL}}
+{{^STAYS_LOCAL}}
 4. **Committed locally, not pushed** - `push_policy: operator`: `pan done` records the commits for the operator to push
+{{/STAYS_LOCAL}}
 {{/OPERATOR_PUSH}}
 
 {{#LOCAL}}
@@ -474,7 +493,12 @@ git status                                       # Must show "nothing to commit"
 pan done {{ISSUE_ID}} -c "Brief summary"      # Signal completion — creates GitHub PR
 {{/OPERATOR_PUSH}}
 {{#OPERATOR_PUSH}}
+{{#STAYS_LOCAL}}
+pan done {{ISSUE_ID}} -c "Brief summary"      # Signal completion — starts the review; nothing is pushed
+{{/STAYS_LOCAL}}
+{{^STAYS_LOCAL}}
 pan done {{ISSUE_ID}} -c "Brief summary"      # Signal completion — waits for the operator's push
+{{/STAYS_LOCAL}}
 {{/OPERATOR_PUSH}}
 ```
 
@@ -484,7 +508,12 @@ pan done {{ISSUE_ID}} -c "Brief summary"      # Signal completion — waits for 
 **`pan done` creates a GitHub PR automatically.** The review and test specialists run against this PR. When both pass, the human clicks MERGE in the dashboard, which rebases the feature branch onto main and merges via `gh pr merge --squash`.
 {{/OPERATOR_PUSH}}
 {{#OPERATOR_PUSH}}
+{{#STAYS_LOCAL}}
+**`pan done` does not push or open a pull request here.** It runs the completion checks, then starts verification and the review of your local branch at once. An approved branch is merged into the local target branch on this computer.
+{{/STAYS_LOCAL}}
+{{^STAYS_LOCAL}}
 **`pan done` does not push or open a pull request here.** It runs the completion checks, then records "ready, waiting for your push" with your branch and commits. The operator pushes (often one squashed commit) and opens the pull request; Overdeck then aligns your workspace with the pushed commit and starts verification and review.
+{{/STAYS_LOCAL}}
 {{/OPERATOR_PUSH}}
 
 **After `pan done`, you remain on standby.** Your tmux session stays alive and the human can send you UAT tweaks via `pan tell {{ISSUE_ID}} "message"` at any time before merge. You do NOT need to be "resumed" — `pan tell` auto-wakes you. If review fails, feedback is delivered the same way.
@@ -495,7 +524,12 @@ pan done {{ISSUE_ID}} -c "Brief summary"      # Signal completion — waits for 
 **If you push commits while review is BLOCKED:** the pipeline detects the new HEAD within a couple of patrol cycles and re-dispatches review automatically. Never wait for a "new run ID" — if your rework is complete and pushed and no review starts, invoke `/rebase-and-submit` (`pan review request {{ISSUE_ID}} -m "Addressed feedback: <summary>"`).
 {{/OPERATOR_PUSH}}
 {{#OPERATOR_PUSH}}
+{{#STAYS_LOCAL}}
+**After review feedback:** commit the fixes locally and run `pan done {{ISSUE_ID}}` again. It starts verification and the review of the new head. Never run `pan review request` yourself here.
+{{/STAYS_LOCAL}}
+{{^STAYS_LOCAL}}
 **After review feedback:** commit the fixes locally and run `pan done {{ISSUE_ID}}` again. It opens a new push wait; the operator pushes and review runs on the new head. Never run `pan review request` yourself here.
+{{/STAYS_LOCAL}}
 {{/OPERATOR_PUSH}}
 
 **If the latest feedback says "CODE APPROVED — YOUR WORK IS COMPLETE": STOP.** Do NOT make further changes. Do NOT run `pan done` again. The pipeline handles testing and merge automatically.

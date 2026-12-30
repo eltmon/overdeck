@@ -2,7 +2,7 @@
  * useIssueSessionActions — the deck's issue and session handlers (PAN-5293
  * WI-4, moved from CommandDeck/index.tsx): select an issue or session, open
  * its terminal or transcript, stop/pause/resume/unpause/restart a session,
- * deep wipe, clean up orphaned resources, and open the Plan dialog.
+ * deep wipe, and open the Plan dialog.
  *
  * Selection writes go to `useCommandDeckSelection`. Every pane-opening
  * handler opens the pane through `panesStore`, then calls `openInDeck`, so
@@ -10,34 +10,25 @@
  */
 
 import { useCallback, useMemo } from 'react';
-import { create } from 'zustand';
 import { toast } from 'sonner';
 import { toastStartWarnings } from '../../../lib/start-warnings';
 import { useQueryClient } from '@tanstack/react-query';
 import { DASHBOARD_RESUME_NOTE } from '@overdeck/contracts';
-import type { Agent, Issue, StartAgentResponse } from '../../../types';
+import type { Agent, StartAgentResponse } from '../../../types';
 import type { Harness } from '../../shared/ModelPicker';
-import { cleanupWorkspace } from '../../../lib/cleanupWorkspace';
 import { useDashboardStore } from '../../../lib/store';
 import { usePanesStore } from '../../../lib/panesStore';
 import { useCommandDeckSelection } from '../../../lib/commandDeckSelection';
 import { refreshDashboardState } from '../../../lib/refresh-dashboard-state';
 import { isCodexBlockedResponse, setPendingCodexSpawn } from '../../../lib/pending-codex-spawn';
+import { openIssueFromClick } from '../../../lib/openIssue';
+import { openIssuePlanDialog } from '../../../lib/planDialogStore';
 import { openRecoveryForStartBlock } from '../../../lib/resumeRecovery';
 import { getDirectRestartRequest } from '../../../lib/restartRouting';
 import { useConfirm } from '../../DialogProvider';
 import { useDeckNavigation } from './deckNavigation';
 import { useDeckProjects } from './useDeckProjects';
 import { dashboardMutationJsonHeaders } from '../../../lib/wsTransport';
-
-/** The issue whose Plan dialog is open, shared by the handlers and DeckDialogsHost. */
-export const useDeckDialogs = create<{
-  planDialogIssue: Issue | null;
-  setPlanDialogIssue: (issue: Issue | null) => void;
-}>((set) => ({
-  planDialogIssue: null,
-  setPlanDialogIssue: (issue) => set({ planDialogIssue: issue }),
-}));
 
 const setSelectedFeature = (id: string | null) => useCommandDeckSelection.getState().setSelectedFeature(id);
 const setSelectedConversation = (name: string | null) => useCommandDeckSelection.getState().setSelectedConversation(name);
@@ -84,9 +75,12 @@ export function useIssueSessionActions(deckKey: string | null) {
   const { projectsWithSessions, sessionTreeMap } = useDeckProjects();
   const selectSession = useCommandDeckSelection((s) => s.selectSession);
 
-  // PAN-1561: selecting an issue from the tree opens (or focuses) an issue tab
-  // in the current project's deck rather than replacing the whole content area.
-  const handleSelectFeature = useCallback((issueId: string) => {
+  // PAN-8027: a click on an issue opens the drawer over what is on screen, so the selection stays.
+  const handleSelectFeature = useCallback((issueId: string) => openIssueFromClick(issueId), []);
+
+  // PAN-1561: "Full page" opens (or focuses) an issue tab in the current
+  // project's deck rather than replacing the whole content area.
+  const handleOpenIssueTab = useCallback((issueId: string) => {
     setSelectedFeature(issueId);
     setSelectedConversation(null);
     if (deckKey) {
@@ -127,19 +121,6 @@ export function useIssueSessionActions(deckKey: string | null) {
       await refreshDashboardState(queryClient);
     } catch (err) {
       toast.error(err instanceof Error ? err.message : 'Failed to stop session');
-    }
-  }, [queryClient]);
-
-  const handleCleanupOrphanedResources = useCallback(async (issueId: string) => {
-    if (!window.confirm(`Clean up orphaned resources for ${issueId}? This removes leftover local workspace state for a closed issue.`)) {
-      return;
-    }
-    try {
-      await cleanupWorkspace(issueId);
-      await queryClient.invalidateQueries({ queryKey: ['command-deck-projects'] });
-      await refreshDashboardState(queryClient);
-    } catch (err) {
-      toast.error(err instanceof Error ? err.message : 'Failed to clean up resources');
     }
   }, [queryClient]);
 
@@ -430,18 +411,6 @@ export function useIssueSessionActions(deckKey: string | null) {
     navigator.clipboard?.writeText(path).catch(() => { /* ignore */ });
   }, []);
 
-  const handleOpenPlanDialog = useCallback((issueId: string) => {
-    const issues = useDashboardStore.getState().issuesRaw as Issue[];
-    const found = issues.find(i => i.identifier.toLowerCase() === issueId.toLowerCase());
-    // Never silently no-op: if the issue isn't in the loaded `issues` list (filtered/
-    // paginated/out-of-sync), synthesize a minimal one so the dialog still opens.
-    const issue = found ?? ({
-      id: issueId, identifier: issueId, title: issueId, status: 'Todo',
-      priority: 0, labels: [], url: '', createdAt: '', updatedAt: '',
-    } as unknown as Issue);
-    useDeckDialogs.getState().setPlanDialogIssue(issue);
-  }, []);
-
   const handleViewJsonl = useCallback((sessionId: string) => {
     // Highlight the owning issue and open its tab so its transcript is reachable.
     for (const project of projectsWithSessions) {
@@ -462,9 +431,9 @@ export function useIssueSessionActions(deckKey: string | null) {
 
   return useMemo(() => ({
     handleSelectFeature,
+    handleOpenIssueTab,
     handleSelectSession,
     handleStopSession,
-    handleCleanupOrphanedResources,
     handleViewTerminal,
     handlePauseSession,
     handleResumeSession,
@@ -472,9 +441,9 @@ export function useIssueSessionActions(deckKey: string | null) {
     handleRestartSession,
     handleDeepWipe,
     handleOpenStateDir,
-    handleOpenPlanDialog,
+    handleOpenPlanDialog: openIssuePlanDialog,
     handleViewJsonl,
-  }), [handleSelectFeature, handleSelectSession, handleStopSession, handleCleanupOrphanedResources, handleViewTerminal, handlePauseSession, handleResumeSession, handleUnpauseSession, handleRestartSession, handleDeepWipe, handleOpenStateDir, handleOpenPlanDialog, handleViewJsonl]);
+  }), [handleSelectFeature, handleOpenIssueTab, handleSelectSession, handleStopSession, handleViewTerminal, handlePauseSession, handleResumeSession, handleUnpauseSession, handleRestartSession, handleDeepWipe, handleOpenStateDir, handleViewJsonl]);
 }
 
 export type IssueSessionActions = ReturnType<typeof useIssueSessionActions>;

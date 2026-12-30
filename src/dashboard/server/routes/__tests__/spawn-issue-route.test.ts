@@ -15,6 +15,7 @@
  *   after the rebuild. These cases use the real health read; `docker` is a
  *   script that prints a file, so no real Docker is called.
  */
+import { execFileSync } from 'node:child_process';
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -24,6 +25,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { eventually } from '../../../../../tests/helpers/eventually.js';
 import { emitActivityEntry } from '../../../../lib/activity-logger.js';
+import { installCommandFor } from '../../../../lib/workspace-manager/dependency-install.js';
 
 const mocks = vi.hoisted(() => ({
   hostOverride: vi.fn(async () => false),
@@ -36,6 +38,10 @@ const mocks = vi.hoisted(() => ({
   resolveStartGateGit: vi.fn(async (): Promise<unknown> => null),
   hideStartGateSyncOutput: vi.fn(async (): Promise<unknown> => null),
   readStartGateStatus: vi.fn(async (_workspacePath: string, _git: unknown) => ''),
+  needsSetup: { value: false },
+  noPlan: { value: false },
+  planMissing: vi.fn(async (_input: unknown) => false),
+  createWorkspace: vi.fn(async (): Promise<string | null> => null),
 }));
 
 vi.mock('../../../../lib/activity-logger.js', async (importOriginal) => ({
@@ -59,7 +65,12 @@ vi.mock('../../../../lib/provider-health.js', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../../../../lib/provider-health.js')>()),
   validateProviderHealth: async () => undefined,
 }));
-vi.mock('../../../../lib/workspace-manager/setup-marker.js', () => ({ workspaceNeedsSetup: () => false }));
+vi.mock('../../../../lib/workspace-manager/setup-marker.js', () => ({ workspaceNeedsSetup: () => mocks.needsSetup.value }));
+vi.mock('../agents/spawn-workspace-create.js', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../agents/spawn-workspace-create.js')>()),
+  planMissing: mocks.planMissing,
+  runSpawnWorkspaceCreate: mocks.createWorkspace,
+}));
 vi.mock('../../../../lib/remote/workspace-metadata.js', () => ({ loadWorkspaceMetadata: () => null }));
 vi.mock('../../../../lib/work-agent-lifecycle.js', () => ({
   getWorkAgentLifecycleState: async () => ({ canStartFresh: true }),
@@ -81,7 +92,7 @@ vi.mock('../../../../lib/xbrief/io.js', async (importOriginal) => {
   const { Effect: E } = await import('effect');
   return {
     ...(await importOriginal<typeof import('../../../../lib/xbrief/io.js')>()),
-    findPlan: (workspacePath: string) => E.succeed(`${workspacePath}/plan.xbrief.json`),
+    findPlan: (workspacePath: string) => E.succeed(mocks.noPlan.value ? null : `${workspacePath}/plan.xbrief.json`),
     readPlan: (planPath: string) => E.succeed({ plan: { id: /feature-([a-z]+-\d+)/.exec(planPath)?.[1], items: [{ id: '1' }] } }),
   };
 });
@@ -292,6 +303,113 @@ describe('spawnIssueAgentForRoute', () => {
     const accepted = await Effect.runPromise(route(consentRequest, true));
     expect(accepted.status).toBe(200);
     expect(mocks.spawnPanCommandDetached).toHaveBeenCalledTimes(2);
+  });
+});
+
+// PAN-8058: the real helper command, git and npm, then the automatic start reads the real status.
+describe('the automatic start after an install that Overdeck ran (PAN-8058)', () => {
+  let workspace: string;
+
+  const git = (...args: string[]) => execFileSync('git', args, { cwd: workspace, encoding: 'utf8' });
+  const install = () => execFileSync('sh', ['-c', installCommandFor('npm', workspace)], { cwd: workspace, stdio: 'pipe' });
+
+  beforeEach(() => {
+    resetAgentStartsInFlight();
+    mocks.projectPath.value = mkdtempSync(join(tmpdir(), 'pan-spawn-route-'));
+    mocks.stackHealthy.value = true;
+    mocks.spawnPanCommandDetached.mockReset().mockResolvedValue('activity-1');
+    mocks.resolveStartGateGit.mockReset();
+    mocks.readStartGateStatus.mockReset().mockImplementation(async () => git('status', '--porcelain', '--untracked-files=all'));
+
+    const globalConfig = join(mocks.projectPath.value, 'gitconfig');
+    writeFileSync(globalConfig, '[user]\n\tname = Overdeck Test\n\temail = test@overdeck.local\n[commit]\n\tgpgsign = false\n');
+    const env = {
+      GIT_CONFIG_GLOBAL: globalConfig, GIT_CONFIG_NOSYSTEM: '1',
+      npm_config_offline: 'true', npm_config_audit: 'false', npm_config_fund: 'false', npm_config_update_notifier: 'false',
+    };
+    for (const [name, value] of Object.entries(env)) vi.stubEnv(name, value);
+
+    workspace = join(mocks.projectPath.value, 'workspaces', 'feature-pan-777');
+    mkdirSync(workspace, { recursive: true });
+    writeFileSync(join(workspace, 'package.json'), JSON.stringify({ name: 'fixture', version: '1.0.0', private: true }));
+    writeFileSync(join(workspace, '.gitignore'), 'node_modules/\n');
+    git('init', '-q', '-b', 'main');
+    git('add', '-A');
+    git('commit', '-q', '-m', 'seed');
+  });
+
+  afterEach(() => {
+    vi.unstubAllEnvs();
+    mocks.readStartGateStatus.mockReset(); // the later blocks have no repository to read
+    resetAgentStartsInFlight();
+    rmSync(mocks.projectPath.value, { recursive: true, force: true });
+  });
+
+  it('starts when the project has no lock file', async () => {
+    install();
+
+    const response = await Effect.runPromise(route(consentRequest, true));
+
+    expect(mocks.readStartGateStatus).toHaveBeenCalled();
+    expect(response.status).toBe(200);
+    expect(mocks.spawnPanCommandDetached).toHaveBeenCalledTimes(1);
+  }, 60_000);
+
+  it('still refuses a lock file that was there before the install', async () => {
+    writeFileSync(join(workspace, 'package-lock.json'), JSON.stringify({ name: 'fixture', version: '1.0.0', lockfileVersion: 3, packages: {} }));
+    install();
+
+    const response = await Effect.runPromise(route(consentRequest, true));
+
+    expect(response.status).toBe(409);
+    expect(readJson(response)).toMatchObject({ code: 'WORKSPACE_DIRTY', porcelain: '?? package-lock.json' });
+    expect(mocks.spawnPanCommandDetached).not.toHaveBeenCalled();
+  }, 60_000);
+});
+
+describe('a start whose workspace does not exist yet (PAN-7978)', () => {
+  beforeEach(() => {
+    resetAgentStartsInFlight();
+    mocks.projectPath.value = mkdtempSync(join(tmpdir(), 'pan-spawn-route-'));
+    mocks.stackHealthy.value = true;
+    mocks.needsSetup.value = true;
+    mocks.planMissing.mockReset().mockResolvedValue(false);
+    mocks.createWorkspace.mockReset().mockResolvedValue(null);
+    mocks.spawnPanCommandDetached.mockReset().mockResolvedValue('activity-1');
+  });
+  afterEach(() => {
+    mocks.needsSetup.value = false;
+    mocks.noPlan.value = false;
+    resetAgentStartsInFlight();
+    rmSync(mocks.projectPath.value, { recursive: true, force: true });
+  });
+
+  it('is refused without a plan before the workspace is created', async () => {
+    mocks.planMissing.mockResolvedValue(true);
+    const response = await Effect.runPromise(route({}, false));
+    expect(response.status).toBe(422);
+    expect(readJson(response)).toMatchObject({ issueId: ISSUE, error: `No workspace xBRIEF found for ${ISSUE}. Work agents require a finalized plan.` });
+    expect(mocks.createWorkspace).not.toHaveBeenCalled();
+  });
+
+  it('creates the workspace and starts when a plan is found', async () => {
+    expect((await Effect.runPromise(route({}, false))).status).toBe(200);
+    expect(mocks.planMissing).toHaveBeenCalledWith(expect.objectContaining({ issueId: ISSUE, projectPath: mocks.projectPath.value }));
+    expect(mocks.createWorkspace).toHaveBeenCalledOnce();
+    expect(mocks.spawnPanCommandDetached).toHaveBeenCalledOnce();
+  });
+
+  it('creates the workspace without a plan when the start writes the plan itself', async () => {
+    mocks.planMissing.mockResolvedValue(true);
+    await Effect.runPromise(route({ auto: true }, false));
+    expect(mocks.createWorkspace).toHaveBeenCalledOnce();
+  });
+
+  it('gives the same answer when the created workspace has no plan', async () => {
+    mocks.noPlan.value = true;
+    const response = await Effect.runPromise(route({}, false));
+    expect(response.status).toBe(422);
+    expect(readJson(response)['error']).toContain('No workspace xBRIEF found');
   });
 });
 

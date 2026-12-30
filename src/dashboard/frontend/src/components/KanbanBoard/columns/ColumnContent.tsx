@@ -8,6 +8,7 @@ import { buildHierarchy } from '../kanban-utils';
 import type { IssueCost, PlanningState } from '../types';
 import { CompactChildCard, DraggableCardWrapper, FeatureCard, IssueCard } from '../cards';
 import { BacklogRollup } from '../BacklogRollup';
+import type { StandingOf } from '../../issue-times/useWordsOf';
 import { useTicketsBeingRead } from '../../tickets-being-read/useTicketsBeingRead';
 
 const ROLLUP_THRESHOLD = 30;
@@ -70,6 +71,7 @@ function VirtualizedColumnList({ issues, renderIssueCard, focusedIssueId, select
 // ColumnContent — renders issues with Rally hierarchy grouping
 export function ColumnContent({
   issues,
+  standingOf,
   issueWorkAgentsById,
   agents,
   specialists,
@@ -91,6 +93,7 @@ export function ColumnContent({
   rollup = false,
 }: {
   issues: Issue[];
+  standingOf: StandingOf;
   issueWorkAgentsById: Map<string, Agent[]>;
   agents: Agent[];
   /** PAN-1048 — role-tagged agents (review / test / ship). */
@@ -134,6 +137,7 @@ export function ColumnContent({
       <DraggableCardWrapper key={issue.id} issue={issue}>
         <IssueCard
           issue={issue}
+        standing={standingOf(issue.identifier)}
         workAgent={workAgent}
         workAgents={workAgents}
         planningAgent={planningAgent}

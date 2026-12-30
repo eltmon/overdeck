@@ -14,6 +14,7 @@ import { ComposerOverflowMenu } from './ComposerOverflowMenu';
 import { effortButtonLabel, sendModeButtonLabel } from './composerControlLabels';
 import { ContextWindowMeter } from './ContextWindowMeter';
 import { LimitsReadout } from '../plan-usage/LimitsReadout';
+import { RetiredConversationNotice } from './RetiredConversationNotice';
 import type { ComposerEffort } from './useComposerEffort';
 import type { ContextWindowSnapshot } from '../../lib/contextWindow';
 import type { Conversation } from '../CommandDeck/ConversationList';
@@ -91,6 +92,7 @@ export function ComposerToolbar({
 
   return (
     <div className={styles.composerToolbarContainer} data-testid="composer-toolbar-container">
+      <RetiredConversationNotice conversation={conversation} agentId={agentId} />
       <div className={styles.composerToolbar}>
         {/* PAN-5295 D2-14: attach, model, Thinking, Send, Compact on the left; context, mic, send on the right. */}
         <button

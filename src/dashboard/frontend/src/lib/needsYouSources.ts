@@ -7,6 +7,7 @@
 import type { QueryClient } from '@tanstack/react-query';
 import { MCP_OAUTH_APPROVALS_QUERY_KEY, ANYWHERE_STATUS_QUERY_KEY, type loadAnywhereStatus } from '../components/Settings/anywhere/anywhereApi';
 import { BOTS_ACCESS_REQUESTS_QUERY_KEY, BOTS_CONNECTOR_NOTICES_QUERY_KEY } from '../components/Settings/anywhere/botsApi';
+import { CHAT_PLACES_QUERY_KEY } from '../components/Settings/anywhere/integrationsApi';
 import { GITHUB_APP_QUERY_KEY } from '../components/Settings/sections/githubAppApi';
 import { ACTIVITY_FEED_QUERY_KEY } from './activityFeedLoad';
 import { useAgentPendingInputGate } from './agentPendingInputGate';
@@ -17,6 +18,7 @@ import { DISK_ALERT_QUERY_KEY } from './diskAlert';
 import { FLYWHEEL_STATUS_QUERY_KEY } from './flywheelApi';
 import { HARNESS_AUTO_UPDATE_QUERY_KEY } from './harnessAutoUpdate';
 import { USAGE_LIMIT_HOLD_QUERY_KEY } from './usageLimitHold';
+import { CONNECTION_BREAKS_QUERY_KEY } from './useConnectionBreak';
 import type { WatchedBody } from './useWatchedAnswers';
 
 /** The answer of `GET /api/needs-you/feeds`, which `NeedsYouSync` reads. */
@@ -33,6 +35,7 @@ const SOURCES: readonly Source[] = [
   { queryKey: ['fleet-needs-you'], name: 'linked machines', errors: 2 },
   { queryKey: BACKEND_RESTART_RECOVERY_QUERY_KEY, name: 'stopped sessions', errors: 2 },
   { queryKey: USAGE_LIMIT_HOLD_QUERY_KEY, name: 'usage limits', errors: 2 },
+  { queryKey: CONNECTION_BREAKS_QUERY_KEY, name: 'broken connections', errors: 2 },
   { queryKey: DISK_ALERT_QUERY_KEY, name: 'the disk check', errors: 2 },
   { queryKey: HARNESS_AUTO_UPDATE_QUERY_KEY, name: 'coding agent updates', errors: 2 },
   { queryKey: GITHUB_APP_QUERY_KEY, name: 'the GitHub App', errors: 1 },
@@ -44,6 +47,7 @@ const ROOT_SOURCES: readonly Source[] = [
   { queryKey: MCP_OAUTH_APPROVALS_QUERY_KEY, name: 'sign-ins and bots', errors: 2 },
   { queryKey: BOTS_ACCESS_REQUESTS_QUERY_KEY, name: 'sign-ins and bots', errors: 2 },
   { queryKey: BOTS_CONNECTOR_NOTICES_QUERY_KEY, name: 'sign-ins and bots', errors: 2 },
+  { queryKey: CHAT_PLACES_QUERY_KEY, name: 'Slack and Google Chat', errors: 2 },
   { queryKey: BUDGET_HOLDS_QUERY_KEY, name: 'budgets', errors: 2 },
 ];
 

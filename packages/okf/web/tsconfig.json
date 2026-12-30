@@ -7,7 +7,6 @@
     "skipLibCheck": true,
     "moduleResolution": "bundler",
     "types": ["vite/client"],
-    "baseUrl": ".",
     "paths": {
       "@overdeck/contracts": ["../../contracts/src/index.ts"]
     },

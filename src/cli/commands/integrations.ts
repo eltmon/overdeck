@@ -19,10 +19,12 @@
  * shows and sets the default project of a space, on the machine that gets the connection's messages.
  *
  * PAN-7880: `connections`, `connect-conversation` and `disconnect-conversation` show, make and end the
- * connection between a channel or space and the conversation that answers there.
+ * connection between a channel or space and the conversation that answers there. `send-answer` lists the last
+ * answers of the conversation behind a Google Chat space, or posts one of them again (PAN-7990).
  *
  * `list` also shows Jira sign-ins (PAN-6924), which are managed under Settings → Tracker Keys.
  */
+import { howToAskText } from '@overdeck/contracts';
 import type { Command } from 'commander';
 
 import { callDashboard, errorText, isDashboardUnreachable } from './dashboard-call.js';
@@ -358,6 +360,11 @@ interface Member extends User {
   readonly displayName: string;
 }
 
+/** The text the owner posts so that the others know how to ask (PAN-8019 FR-2), after a line of success. */
+function postForOthers(provider: 'slack' | 'google-chat'): string {
+  return `\nPost this for the others:\n${howToAskText(provider)}`;
+}
+
 async function sendAllowlist(
   deps: IntegrationsDeps,
   install: InstallRow,
@@ -413,7 +420,9 @@ export async function runIntegrationsAllow(
     }
     chosen = { id: match.id, name: match.name };
   }
-  return sendAllowlist(deps, install, { add: [chosen], remove: [] }, options, `Allowed ${chosen.name} (${chosen.id}) in ${placeOf(install)}.`);
+  const app = appOf(install);
+  const offer = app === 'linear' ? '' : postForOthers(app);
+  return sendAllowlist(deps, install, { add: [chosen], remove: [] }, options, `Allowed ${chosen.name} (${chosen.id}) in ${placeOf(install)}.${offer}`);
 }
 
 export async function runIntegrationsDisallow(
@@ -608,7 +617,8 @@ export async function runIntegrationsConnectConversation(
   });
   if (json === null) return 1;
   const { tie } = json as { readonly tie: ChatTie };
-  deps.stdout(options.json ? JSON.stringify(json, null, 2) : `${label} now answers from "${tie.conversation?.title ?? conversation}". Everyone there can read the answers.`);
+  const offer = postForOthers(install.provider === 'google-chat' ? 'google-chat' : 'slack');
+  deps.stdout(options.json ? JSON.stringify(json, null, 2) : `${label} now answers from "${tie.conversation?.title ?? conversation}". Everyone there can read the answers.${offer}`);
   return 0;
 }
 
@@ -633,9 +643,10 @@ export async function runIntegrationsConnections(options: { json?: boolean }, de
   return 0;
 }
 
-export async function runIntegrationsDisconnectConversation(place: string, options: { json?: boolean }, deps: IntegrationsDeps = defaultDeps()): Promise<number> {
+/** The connection of a place, by its own id or the place's id or exact name; null after it said why there is none. */
+async function connectionAt(deps: IntegrationsDeps, place: string): Promise<ChatTie | null> {
   const ties = await chatTies(deps);
-  if (ties === null) return 1;
+  if (ties === null) return null;
   const byTie = ties.filter(({ id }) => id === place);
   const matches = byTie.length > 0 ? byTie : placesMatching(ties.map((tie) => ({ id: tie.place, label: tie.placeLabel, tie })), place).map(({ tie }) => tie);
   if (matches.length !== 1) {
@@ -644,12 +655,56 @@ export async function runIntegrationsDisconnectConversation(place: string, optio
         ? `Several connected places match ${place}; pass the id at the start of one line:\n${matches.map((tie) => `  ${tie.id}  ${connectionLine(tie)}`).join('\n')}`
         : `${place} is not connected to a conversation.${ties.length === 0 ? '' : ` Connected are:\n${ties.map((tie) => `  ${connectionLine(tie)}`).join('\n')}`}`,
     );
-    return 1;
+    return null;
   }
-  const { id, placeLabel } = matches[0]!;
+  return matches[0]!;
+}
+
+export async function runIntegrationsDisconnectConversation(place: string, options: { json?: boolean }, deps: IntegrationsDeps = defaultDeps()): Promise<number> {
+  const tie = await connectionAt(deps, place);
+  if (tie === null) return 1;
+  const { id, placeLabel } = tie;
   const json = await callIntegrations(deps, 'DELETE', `${CHAT_TIES_PATH}/${encodeURIComponent(id)}`);
   if (json === null) return 1;
   deps.stdout(options.json ? JSON.stringify(json, null, 2) : `${placeLabel} is no longer connected to a conversation.`);
+  return 0;
+}
+
+/** How much of an answer one line of the list shows. */
+const ANSWER_WORDS_MAX = 80;
+
+/** `TieAnswerRow` of `src/dashboard/server/services/chat-tie-resend.ts`. */
+interface ListedAnswer {
+  readonly id: string;
+  readonly at: string;
+  readonly text: string;
+}
+
+function answerLine({ id, at, text }: ListedAnswer): string {
+  const time = new Date(at).toLocaleString('en-US', { dateStyle: 'medium', timeStyle: 'short' });
+  const words = [...text.replace(/[\s\p{Cc}]+/gu, ' ')].slice(0, ANSWER_WORDS_MAX).join('');
+  return `  ${id}  ${time}  ${words}`;
+}
+
+/** Without `answer` it lists what can be sent, and posts nothing. */
+export async function runIntegrationsSendAnswer(place: string, answer: string | undefined, options: { json?: boolean }, deps: IntegrationsDeps = defaultDeps()): Promise<number> {
+  const tie = await connectionAt(deps, place);
+  if (tie === null) return 1;
+  const path = `${CHAT_TIES_PATH}/${encodeURIComponent(tie.id)}/answers`;
+  const json = answer === undefined ? await callIntegrations(deps, 'GET', path) : await callIntegrations(deps, 'POST', path, { answer });
+  if (json === null) return 1;
+  if (options.json) {
+    deps.stdout(JSON.stringify(json, null, 2));
+  } else if (answer !== undefined) {
+    deps.stdout(`Sent to ${tie.placeLabel}.`);
+  } else {
+    const { answers } = json as { readonly answers: readonly ListedAnswer[] };
+    deps.stdout(
+      answers.length === 0
+        ? `The conversation of ${tie.placeLabel} has no answer yet.`
+        : `The last answers of "${tie.conversation?.title ?? 'the conversation'}", newest first. Add an id to the command to send one to ${tie.placeLabel}, where everyone can read it:\n${answers.map(answerLine).join('\n')}`,
+    );
+  }
   return 0;
 }
 
@@ -724,4 +779,9 @@ export function registerIntegrationsCommands(program: Command): void {
     .description('End the connection of a channel or space (id or exact name) to its conversation')
     .option('--json', 'Print the dashboard answer as JSON')
     .action((place: string, options: { json?: boolean }) => exitWith(runIntegrationsDisconnectConversation(place, options)));
+  integrations
+    .command('send-answer <place> [answer]')
+    .description('List the last answers of the conversation that is connected to a Google Chat space (id or exact name), or post one of them there again by its id')
+    .option('--json', 'Print the dashboard answer as JSON')
+    .action((place: string, answer: string | undefined, options: { json?: boolean }) => exitWith(runIntegrationsSendAnswer(place, answer, options)));
 }

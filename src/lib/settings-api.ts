@@ -596,11 +596,12 @@ export function loadSettingsApi(): ApiSettingsConfig {
   const { config } = loadConfigSync();
 
   const conversationSettings = pruneUndefined({
-    compaction_model: config.conversations?.compactionModel,
+    // PAN-8044: the ids as written, so that saving unchanged settings never replaces a retired model.
+    compaction_model: config.chosenModels?.compactionModel ?? config.conversations?.compactionModel,
     manual_compact_mode: config.conversations?.manualCompactMode,
     rich_compaction: config.conversations?.richCompaction,
-    title_model: config.conversations?.titleModel,
-    handoff_author_model: config.conversations?.handoffAuthorModel,
+    title_model: config.chosenModels?.titleModel ?? config.conversations?.titleModel,
+    handoff_author_model: config.chosenModels?.handoffAuthorModel ?? config.conversations?.handoffAuthorModel,
     watch_dirs: config.conversations?.watchDirs,
     scan_max_parallel: config.conversations?.scanMaxParallel,
     embeddings: config.conversations?.embeddings,
@@ -647,7 +648,7 @@ export function loadSettingsApi(): ApiSettingsConfig {
       provider_harnesses: config.providerHarnesses,
       provider_default_harnesses: builtInProviderHarnesses(),
       gemini_thinking_level: config.geminiThinkingLevel,
-      default_conversation_model: getDefaultConversationModelApi(),
+      default_conversation_model: config.defaultConversationModel,
     },
     api_keys: config.apiKeys,
     agents: {
@@ -1380,7 +1381,7 @@ export function getOptimalDefaultsApi(): ApiSettingsConfig {
         google: false,
         minimax: false,
         zai: false,
-        kimi: true, // Kimi K2.6 (K2.6-code-preview) used for exploration, testing, and documentation
+        kimi: true, // Kimi used for exploration, testing, and documentation
         mimo: false,
         openrouter: false,
         nous: false,
@@ -1395,14 +1396,14 @@ export function getOptimalDefaultsApi(): ApiSettingsConfig {
 }
 
 /**
- * MiniMax-optimized defaults: use MiniMax M2.7 for all work, Anthropic disabled
+ * MiniMax-optimized defaults: M4 for the expensive slot, M3.1 Flash for the others, Anthropic disabled
  */
 export function getMiniMaxDefaultsApi(): ApiSettingsConfig {
   return {
     workhorses: {
-      expensive: 'minimax-m2.7-highspeed',
-      mid: 'minimax-m2.7-highspeed',
-      cheap: 'minimax-m2.7-highspeed',
+      expensive: 'MiniMax-M4',
+      mid: 'MiniMax-M3.1-Flash',
+      cheap: 'MiniMax-M3.1-Flash',
     },
     roles: seededRoles({ roles: undefined }),
     models: {

@@ -69,6 +69,10 @@ After review feedback, commit locally and run `pan done` again. If every item is
 a `research` or `decision` item and nothing changed, it records that there is
 nothing to push.
 
+In a project with `push_policy: never` nobody pushes: `pan done` runs the same
+checks and then starts verification and review on this computer, against the
+local target branch and without a pull request.
+
 ## When to Use
 
 - An agent has finished implementing a feature and all work is committed

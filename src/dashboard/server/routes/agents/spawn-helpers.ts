@@ -16,8 +16,10 @@ import { issueProjectConfig } from '../../../../lib/issue-project-path.js';
 import type { ProjectConfig } from '../../../../lib/projects.js';
 import type { RemoteWorkspaceMetadata } from '../../../../lib/remote/interface.js';
 import { requireComposeProjectNameForWorkspace } from '../../../../lib/workspace/stack-health.js';
+import { dockerCommand, dockerIsRunning } from '../../docker-command.js';
 import { jsonResponse } from '../../http-helpers.js';
 import { saveAgentStateAndEmitEventProgram } from '../../services/agent-projection.js';
+import { appendIssueStart } from '../../services/issue-start.js';
 import {
   appendAgentLifecycleLog,
   buildPanStartArgs,
@@ -47,11 +49,7 @@ type LifecycleTransition = {
 };
 
 type EventStoreAppend = {
-  append: (event: {
-    type: 'issue.statusChanged';
-    timestamp: string;
-    payload: { issueId: string; status: 'In Progress'; canonicalStatus: 'in_progress' };
-  }) => Effect.Effect<unknown, unknown, never>;
+  append: (event: Record<string, unknown>) => Effect.Effect<unknown, unknown, never>;
 };
 
 type SpawnPanCommand = (args: string[], cwd?: string) => Promise<string>;
@@ -81,6 +79,17 @@ export function claimAgentStart(agentSessionName: string): boolean {
 
 export function releaseAgentStart(agentSessionName: string): void {
   startsInFlight.delete(agentSessionName);
+  const waiting = waitingForStart.get(agentSessionName) ?? [];
+  waitingForStart.delete(agentSessionName);
+  for (const then of waiting) then();
+}
+
+const waitingForStart = new Map<string, Array<() => void>>();
+
+/** PAN-7978: calls `then` when the start in flight gives its claim back; at once when there is none. */
+export function afterAgentStart(agentSessionName: string, then: () => void): void {
+  if (!startsInFlight.has(agentSessionName)) return then();
+  waitingForStart.set(agentSessionName, [...(waitingForStart.get(agentSessionName) ?? []), then]);
 }
 
 /**
@@ -129,6 +138,7 @@ export function claimAgentStartLease(agentSessionName: string): AgentStartLease 
 /** Test hook: clear all in-flight claims (a dashboard restart does this). */
 export function resetAgentStartsInFlight(): void {
   startsInFlight.clear();
+  waitingForStart.clear();
 }
 
 export async function requestWorkStartAfterContainers(input: {
@@ -331,11 +341,7 @@ export function handleContainerOrchestration(input: {
     } = input;
 
     if (existsSync(workspacePath) && existsSync(devScript)) {
-      let dockerRunning = false;
-      try {
-        yield* Effect.promise(() => execAsync('docker info >/dev/null 2>&1', { encoding: 'utf-8' }));
-        dockerRunning = true;
-      } catch {}
+      const dockerRunning = yield* dockerIsRunning(execAsync);
 
       if (dockerRunning) {
         // PAN-5600: a workspace's compose project is whatever it declares
@@ -356,21 +362,21 @@ export function handleContainerOrchestration(input: {
           featureName,
           workspacePath,
         }));
-        let containersReady = false;
-
-        try {
-          const { stdout: existing } = yield* Effect.promise(() => execFileAsync(
-            'docker',
-            ['ps', '--filter', `name=${featureName}`, '--format', '{{.Names}}|{{.Status}}'],
-            { encoding: 'utf-8' }
-          ));
-          const runningContainers = existing.trim().split('\n').filter(Boolean);
-          const allHealthy = runningContainers.length > 0 && runningContainers.every(line => {
-            const status = line.split('|')[1] || '';
-            return status.includes('Up') && (!status.includes('(') || status.includes('(healthy)'));
-          });
-          if (allHealthy) containersReady = true;
-        } catch {}
+        // A failed `docker ps` counts as "not ready".
+        const containersReady = yield* dockerCommand(() => execFileAsync(
+          'docker',
+          ['ps', '--filter', `name=${featureName}`, '--format', '{{.Names}}|{{.Status}}'],
+          { encoding: 'utf-8' }
+        )).pipe(
+          Effect.map(({ stdout }) => {
+            const runningContainers = stdout.trim().split('\n').filter(Boolean);
+            return runningContainers.length > 0 && runningContainers.every(line => {
+              const status = line.split('|')[1] || '';
+              return status.includes('Up') && (!status.includes('(') || status.includes('(healthy)'));
+            });
+          }),
+          Effect.catch(() => Effect.succeed(false)),
+        );
 
         yield* Effect.promise(() => appendAgentLifecycleLog(agentSessionName, 'agent.start_container_check_result', {
           issueId,
@@ -396,6 +402,10 @@ export function handleContainerOrchestration(input: {
 
               // Start containers in background and spawn agent when ready
               input.onClaimRetained?.();
+              // PAN-7978: after the claim is given back, so the end of a second start never covers a failure.
+              const recordEnd = (reason?: string) => Effect.runPromise(appendIssueStart(eventStore, {
+                issueId, step: 'work', ...(reason === undefined ? { phase: 'ended' as const } : { phase: 'failed' as const, reason }),
+              }));
               (async () => {
                 try {
                   const containerUid = process.getuid?.() ?? 1000;
@@ -445,8 +455,10 @@ export function handleContainerOrchestration(input: {
                     // No agent state: the wait simply ends (visibility is the
                     // timed-out log entry above plus the phase failure below).
                     // Release the retained claim so a later spawn may retry.
-                    emitStartAgentPhase(issueId, 'spawn', 'failure', `containers for ${issueId} did not become healthy in time`, { workspacePath });
+                    const reason = `containers for ${issueId} did not become healthy in time`;
+                    emitStartAgentPhase(issueId, 'spawn', 'failure', reason, { workspacePath });
                     releaseAgentStart(earlyAgentId);
+                    await recordEnd(reason);
                     return;
                   }
 
@@ -488,6 +500,7 @@ export function handleContainerOrchestration(input: {
                     updateIssueStatus,
                   });
                   releaseAgentStart(earlyAgentId);
+                  await recordEnd();
                   emitStartAgentPhase(issueId, 'spawn', 'success', 'local work agent spawn requested after container startup', {
                     workspacePath,
                     activityId,
@@ -500,6 +513,7 @@ export function handleContainerOrchestration(input: {
                     error: errorMessage,
                   }).catch(() => undefined);
                   releaseAgentStart(earlyAgentId);
+                  await recordEnd(errorMessage);
                   console.error(`[start-agent] Background container startup failed for ${issueId}:`, err);
                 }
               })();

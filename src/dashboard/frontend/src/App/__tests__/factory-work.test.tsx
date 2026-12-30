@@ -85,7 +85,6 @@ function Host({ onOpenSettings = () => {} }: { onOpenSettings?: () => void }) {
       onTabChange={onTabChange}
       onSearchOpen={() => {}}
       onOpenIssue={() => {}}
-      onPlanDialogChange={() => {}}
       onOpenSettings={onOpenSettings}
     />
   );

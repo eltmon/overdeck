@@ -43,7 +43,7 @@ function deviceLabel(): string {
  * `/sw.js` with scope `/` — the same call PAN-2355 makes, so the browser
  * returns the existing registration instead of creating a second worker.
  */
-export function TurnOnNotificationsButton({ compact = false }: { compact?: boolean }) {
+export function TurnOnNotificationsButton({ compact = false, touch = false }: { compact?: boolean; /** Finger-sized, for the phone screens. */ touch?: boolean }) {
   const queryClient = useQueryClient();
   const [busy, setBusy] = useState(false);
   const support = pushSupport();
@@ -86,7 +86,7 @@ export function TurnOnNotificationsButton({ compact = false }: { compact?: boole
       type="button"
       disabled={busy}
       onClick={() => void handleClick()}
-      className="rounded-md bg-primary px-3 py-1.5 text-xs text-primary-foreground hover:bg-primary/90 transition-colors disabled:opacity-50"
+      className={`rounded-md bg-primary px-3 text-primary-foreground hover:bg-primary/90 transition-colors disabled:opacity-50 ${touch ? 'min-h-touch text-sm font-medium' : 'py-1.5 text-xs'}`}
     >
       Turn on notifications
     </button>

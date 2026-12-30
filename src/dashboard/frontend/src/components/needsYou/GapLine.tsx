@@ -9,20 +9,17 @@ import { needsYouGapPieces, type IssueStateGaps } from '../../lib/needsYouPush';
 
 interface GapLineProps {
   gaps: IssueStateGaps;
-  /** Called before the page changes, for a menu that has to close. */
+  /** Called before the page changes, for a panel that has to close. */
   onOpen?: () => void;
-  /** `menuitem` inside a menu, or the arrow keys skip the names. */
-  itemRole?: 'menuitem';
 }
 
-export function GapLine({ gaps, onOpen, itemRole }: GapLineProps) {
+export function GapLine({ gaps, onOpen }: GapLineProps) {
   return needsYouGapPieces(gaps).map(({ text, projectKey }, index) => (projectKey === undefined
     ? <Fragment key={index}>{text}</Fragment>
     : (
       <button
         key={index}
         type="button"
-        role={itemRole}
         className="underline-offset-2 hover:underline"
         onClick={() => {
           onOpen?.();

@@ -163,8 +163,8 @@ export function OpenRouterPage({
         <div className="size-10 rounded flex items-center justify-center badge-bg-primary">
           <Globe className="size-5 text-primary" />
         </div>
-        <div className="flex-1">
-          <div className="flex items-center gap-2">
+        <div className="flex-1 min-w-0">
+          <div className="flex flex-wrap items-center gap-2">
             <h3 className="font-bold text-lg leading-tight">OpenRouter</h3>
             <span className="px-2 py-0.5 rounded text-[10px] font-bold uppercase tracking-wider badge-bg-primary text-primary border badge-border-primary">
               Router
@@ -178,7 +178,7 @@ export function OpenRouterPage({
           onClick={onToggleEnabled}
           title={enabled ? 'Disable OpenRouter' : 'Enable OpenRouter'}
           className={cn(
-            'relative inline-flex h-6 w-11 items-center rounded-full transition-colors focus:outline-none',
+            'relative inline-flex h-6 w-11 shrink-0 items-center rounded-full transition-colors focus:outline-none',
             enabled ? 'bg-primary' : 'bg-card'
           )}
         >
@@ -194,7 +194,7 @@ export function OpenRouterPage({
       {/* API Key Section */}
       <div className="bg-card rounded-lg p-4 border border-border space-y-3">
         <label className="text-sm font-medium text-muted-foreground">API Key</label>
-        <div className="flex gap-2">
+        <div className="flex flex-wrap gap-2">
           <div className="relative flex-1">
             <input
               type={showKey ? 'text' : 'password'}

@@ -18,6 +18,7 @@ import { readRepoMergeRequests } from '../overdeck/gitlab-mr-listing.js';
 import { type readOpenRepoPullRequests, readOpenRepoPullRequestsNow } from '../overdeck/pr-listing.js';
 import { listProjectPullRequests, type ProjectPrListingDeps, type ProjectPrRow } from '../overdeck/project-pr-listing.js';
 import { resolveProjectFromIssueSync } from '../projects.js';
+import { issueStaysLocal } from '../projects/stays-local.js';
 import { reviewBranchFor } from '../workspace-manager/issue-members.js';
 import { shouldSkipDispatchAsMerged } from './merge-verification.js';
 
@@ -82,6 +83,8 @@ export async function refuseMergedReview(
   deps: MergedReviewRefusalDeps = {},
 ): Promise<MergedReviewRefusal | null> {
   const id = issueId.toUpperCase();
+  // PAN-8021: no follow-up pull request can exist. New commits on its branch end the merged state by themselves.
+  if (issueStaysLocal(id)) return { kind: 'already-merged', message: `${id} is already merged, and its branch has no new commit.` };
   const unreadable = (reason: string): MergedReviewRefusal => ({
     kind: 'follow-up-unreadable',
     error: `${id} is already merged, and Overdeck could not check whether it has an open follow-up PR: ${reason}`,

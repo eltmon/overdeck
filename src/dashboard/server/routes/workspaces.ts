@@ -1,3 +1,4 @@
+import { dockerCommand, dockerIsRunning } from '../docker-command.js';
 import { jsonResponse } from "../http-helpers.js";
 import { rejectUnsafeDashboardMutationRequest } from './dashboard-auth.js';
 import { httpHandler } from './http-handler.js';
@@ -1086,9 +1087,7 @@ const postWorkspaceStartRoute = HttpRouter.add(
     }
 
     // Check Docker is running
-    try {
-      yield* Effect.promise(() => execAsync('docker info >/dev/null 2>&1', { encoding: 'utf-8' }));
-    } catch {
+    if (!(yield* dockerIsRunning(execAsync))) {
       return jsonResponse(
         { error: 'Docker is not running. Start Docker Desktop first.' },
         { status: 400 }
@@ -1097,40 +1096,33 @@ const postWorkspaceStartRoute = HttpRouter.add(
 
     // Pre-start Flyway repair if applicable
     if (projectConfig?.workspace?.database?.migrations?.type === 'flyway') {
-      try {
-        const composePaths = [
+      yield* Effect.gen(function* () {
+        const composeFile = [
           join(workspacePath, '.devcontainer/docker-compose.devcontainer.yml'),
           join(workspacePath, 'docker-compose.yml'),
-        ];
-        let compFile: string | undefined;
-        for (const cp of composePaths) {
-          if (existsSync(cp)) { compFile = cp; break; }
+        ].find((path) => existsSync(path));
+        if (!composeFile) return;
+        const { stdout: pnOut } = yield* dockerCommand(() => execAsync(
+          `docker compose -f "${composeFile}" config --format json 2>/dev/null | jq -r '.name // empty'`,
+          { encoding: 'utf-8' }
+        ));
+        const composeName = pnOut.trim();
+        if (!composeName) return;
+        const result = yield* dockerCommand(() => repairFlywayIfNeeded(
+          issueId,
+          `${composeName}-postgres-1`,
+          'myn',
+          projectConfig,
+          workspacePath
+        ));
+        if (result.repaired) {
+          console.log(`[workspace/start] Pre-start Flyway repair: ${result.message}`);
         }
-        if (compFile) {
-          const { stdout: pnOut } = yield* Effect.promise(() => execAsync(
-            `docker compose -f "${compFile}" config --format json 2>/dev/null | jq -r '.name // empty'`,
-            { encoding: 'utf-8' }
-          ));
-          const composeName = pnOut.trim();
-          if (composeName) {
-            const pgContainer = `${composeName}-postgres-1`;
-            const result = yield* Effect.promise(() => repairFlywayIfNeeded(
-              issueId,
-              pgContainer,
-              'myn',
-              projectConfig,
-              workspacePath
-            ));
-            if (result.repaired) {
-              console.log(`[workspace/start] Pre-start Flyway repair: ${result.message}`);
-            }
-          }
-        }
-      } catch (preCheckErr: any) {
+      }).pipe(Effect.catch(({ cause }) => Effect.sync(() => {
         console.log(
-          `[workspace/start] Pre-start Flyway check skipped: ${preCheckErr.message}`
+          `[workspace/start] Pre-start Flyway check skipped: ${cause instanceof Error ? cause.message : String(cause)}`
         );
-      }
+      })));
     }
 
     const activityId = Date.now().toString();

@@ -21,7 +21,6 @@ import { restoreAdoptedViewState } from '../../explorer/code/view-state-registry
 import { openCodePane } from '../../explorer/openCodePane'
 import { setPendingPreviewScroll } from '../../explorer/code/preview-scroll'
 import { DeckNavigationContext, type DeckNavigation } from '../../frame/deck/deckNavigation'
-import { openIssueTabIn, useDeckDialogs } from '../../frame/deck/useIssueSessionActions'
 import { openPath } from '../../home/advanced/homeLinks'
 import { openConversationBeside, showConversation } from '../openConversationInDeck'
 import type { OpenBesideInput } from '../StageDeckContext'
@@ -158,27 +157,12 @@ export function applyPaneWindowMessage(
       raise()
       return
     }
-    case 'select-feature': {
-      const selection = useCommandDeckSelection.getState()
-      selection.setSelectedFeature(message.issueId)
-      selection.setSelectedConversation(null)
-      const before = loaded(deckKey).activePaneByWorkspace[deckKey] ?? null
-      openIssueTabIn(deckKey, message.issueId, message.issueId)
-      placeInSplit(deckKey, before, activePane(deckKey))
-      deps.navigation?.openInDeck({ projectKey: deckKey, issueId: message.issueId })
-      useCommandDeckSelection.getState().selectSession(message.issueId, null)
-      raise()
-      return
-    }
     case 'open-path':
       if (!isDashboardPath(message.path)) return
       openPath(message.path)
       raise()
       return
-    case 'plan-dialog':
-      useDeckDialogs.getState().setPlanDialogIssue(message.issue)
-      raise()
-      return
+    case 'select-feature':
     case 'issue-drawer':
       useDashboardStore.getState().openIssue(message.issueId)
       raise()

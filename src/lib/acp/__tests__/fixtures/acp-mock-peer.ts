@@ -64,7 +64,7 @@ const program = Effect.gen(function* () {
             content: { type: "text", text: "prompt started before exit" },
           },
         });
-        return yield* Effect.sync(() => process.exit(Number(exitDuringPromptCode)));
+        return process.exit(Number(exitDuringPromptCode));
       }
 
       if (hangPrompt) {

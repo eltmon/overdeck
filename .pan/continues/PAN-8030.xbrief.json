@@ -1,0 +1,160 @@
+{
+  "version": "1",
+  "issueId": "PAN-8030",
+  "created": "2026-12-30T09:20:55.128Z",
+  "updated": "2026-12-30T10:06:44.086Z",
+  "gitState": {},
+  "decisions": [],
+  "hazards": [],
+  "resumePoint": null,
+  "sessionHistory": [
+    {
+      "reason": "feedback",
+      "note": "[2026-12-30T10:06Z] coderabbit → FINDINGS — seq 1",
+      "timestamp": "2026-12-30T10:06:44.086Z"
+    }
+  ],
+  "items": {
+    "target-state": {
+      "status": "completed",
+      "claimedBy": "agent-pan-8030",
+      "claimedAt": "2026-12-30T09:20:55.128Z",
+      "doneAt": "2026-12-30T09:22:44.721Z"
+    },
+    "target-state.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-30T09:22:44.721Z"
+    },
+    "target-state.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-30T09:22:44.721Z"
+    },
+    "target-state.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-30T09:22:44.721Z"
+    },
+    "target-state.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-30T09:22:44.721Z"
+    },
+    "shared-parts": {
+      "status": "completed",
+      "claimedBy": "agent-pan-8030",
+      "claimedAt": "2026-12-30T09:22:45.160Z",
+      "doneAt": "2026-12-30T09:24:42.230Z"
+    },
+    "shared-parts.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-30T09:24:42.230Z"
+    },
+    "shared-parts.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-30T09:24:42.230Z"
+    },
+    "shared-parts.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-30T09:24:42.230Z"
+    },
+    "shared-parts.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-30T09:24:42.230Z"
+    },
+    "folder-tab": {
+      "status": "completed",
+      "claimedBy": "agent-pan-8030",
+      "claimedAt": "2026-12-30T09:24:42.708Z",
+      "doneAt": "2026-12-30T09:26:48.223Z"
+    },
+    "folder-tab.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-30T09:26:48.223Z"
+    },
+    "folder-tab.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-30T09:26:48.223Z"
+    },
+    "folder-tab.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-30T09:26:48.223Z"
+    },
+    "folder-tab.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-30T09:26:48.223Z"
+    },
+    "openers": {
+      "status": "completed",
+      "claimedBy": "agent-pan-8030",
+      "claimedAt": "2026-12-30T09:26:48.642Z",
+      "doneAt": "2026-12-30T09:32:09.145Z"
+    },
+    "openers.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-30T09:32:09.145Z"
+    },
+    "openers.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-30T09:32:09.145Z"
+    },
+    "openers.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-30T09:32:09.145Z"
+    },
+    "openers.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-30T09:32:09.145Z"
+    },
+    "openers.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-30T09:32:09.145Z"
+    },
+    "browser-walk": {
+      "status": "completed",
+      "claimedBy": "agent-pan-8030",
+      "claimedAt": "2026-12-30T09:32:09.791Z",
+      "doneAt": "2026-12-30T09:43:46.467Z"
+    },
+    "documentation": {
+      "status": "completed",
+      "claimedBy": "agent-pan-8030",
+      "claimedAt": "2026-12-30T09:32:10.443Z",
+      "doneAt": "2026-12-30T09:44:39.904Z"
+    },
+    "browser-walk.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-30T09:43:46.467Z"
+    },
+    "browser-walk.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-30T09:43:46.467Z"
+    },
+    "browser-walk.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-30T09:43:46.467Z"
+    },
+    "browser-walk.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-30T09:43:46.467Z"
+    },
+    "documentation.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-30T09:44:39.904Z"
+    },
+    "documentation.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-30T09:44:39.904Z"
+    },
+    "documentation.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-30T09:44:39.904Z"
+    }
+  },
+  "feedback": [
+    {
+      "seq": 1,
+      "specialist": "coderabbit",
+      "outcome": "findings",
+      "timestamp": "2026-12-30T10:06:44Z",
+      "markdownBody": "# CodeRabbit findings for PAN-8030 (PR #8077)\n\nCodeRabbit posted 8 inline finding(s). CodeRabbit is advisory.\n\n- Thread 5096724457 · features/workspaces.mdx:229 [Minor]: Use the target branch in the button description.\n  https://github.com/eltmon/overdeck/pull/8077#discussion_r5096724457\n- Thread 5096724467 · src/dashboard/frontend/src/components/CommandPalette.tsx:714 [Minor]: Resolve the Folder destination after the run completes.\n  https://github.com/eltmon/overdeck/pull/8077#discussion_r5096724467\n- Thread 5096724485 · src/dashboard/frontend/src/components/issue-detail/FolderTab.tsx:44 [Minor]: Announce folder-loading updates through a polite status region.\n  https://github.com/eltmon/overdeck/pull/8077#discussion_r5096724485\n- Thread 5096724497 · src/dashboard/frontend/src/components/issue-link/useOpenIssueFolder.ts:11 [Minor]: Distinguish pending project resolution from an issue without a project.\n  https://github.com/eltmon/overdeck/pull/8077#discussion_r5096724497\n- Thread 5096724509 · src/dashboard/frontend/src/components/issue-view/dockMode.ts:23 [Minor]: Keep message input available when Folder cannot render its terminal.\n  https://github.com/eltmon/overdeck/pull/8077#discussion_r5096724509\n- Thread 5096724522 · src/dashboard/frontend/src/components/workspace/useOpenTimelapse.ts:31 [Minor]: Forward Timelapse opens from detached issue windows.\n  https://github.com/eltmon/overdeck/pull/8077#discussion_r5096724522\n- Thread 5096724534 · src/lib/workspaces/git-state.ts:166 [Minor]: Fetch the target into its remote-tracking ref explicitly.\n  https://github.com/eltmon/overdeck/pull/8077#discussion_r5096724534\n- Thread 5096724547 · src/lib/workspaces/git-state.ts:168 [Minor]: Preserve the upstream refresh when the optional target is missing.\n  https://github.com/eltmon/overdeck/pull/8077#discussion_r5096724547\n\n## What to do\n\nPR #8077 is approved. Do not push: a push discards the approval and starts verification, CI and review again.\n\n1. Read each thread.\n2. If you reject a finding, or it is right but too small to matter, reply on its thread with your reason:\n   `gh api repos/eltmon/overdeck/pulls/8077/comments/<thread id>/replies -f body=\"<reason>\"`\n3. If a finding is right and worth fixing, leave its thread unanswered. After the merge Overdeck files a follow-up issue\n   for every unanswered thread.\n4. One exception: merging as it is would break users, lose data or open a security hole. Then fix it, commit, push, and run\n   `pan review request PAN-8030 -m \"CodeRabbit <thread ids>: <what you changed>\"`."
+    }
+  ]
+}

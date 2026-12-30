@@ -123,12 +123,34 @@ describe('every card', () => {
     for (const outcome of ['answered', 'allowed', 'denied', 'elsewhere', 'lost'] as const) accepted(askCard(ASK.id, closedAskView('PAN-123', outcome)));
   });
 
+  it('a closed card keeps the question, without buttons and field', () => {
+    const built = accepted(askCard(ASK.id, closedAskView('PAN-123', 'answered', {
+      pending: { ...QUESTION, questions: [question(['alpha'], { text: 'alpha\tor  beta\u0007?' })] },
+      given: { answers: ['alpha'] },
+    })));
+    expect(built).toEqual({ title: 'PAN-123', text: `alpha${NB}${NB}or${NB}${NB}beta?\nYou answered: alpha`, buttons: [], input: null });
+  });
+
+  it("the Worker's `chatCallOf` takes the longest closed cards", () => {
+    const long = '&'.repeat(5_000);
+    const pairs = accepted(askCard(ASK.id, closedAskView('PAN-123', 'answered', {
+      pending: { ...QUESTION, questions: Array.from({ length: 4 }, () => question(['a'], { text: long })) },
+      given: { answers: [long, long, long, long] },
+    })));
+    expect(pairs.text.match(/You answered: /g)).toHaveLength(4);
+    const command = accepted(askCard(ASK.id, closedAskView('PAN-123', 'allowed', {
+      pending: { ...PERMISSION, details: '\t'.repeat(1_450) + 'x'.repeat(1_450) },
+      given: { behavior: 'allow' },
+    })));
+    expect(command.text.startsWith('Allowed.\n\n')).toBe(true);
+  });
+
   it('sends no half of a surrogate pair', () => {
     const built = card({ ...QUESTION, questions: [question(['\ud800'], { text: 'half \udc00 of it' })] });
     expect(JSON.stringify(built)).not.toMatch(/\\ud[89a-f]/);
   });
 
-  it('a closed ask keeps one line and nothing else', () => {
+  it('a closed ask without a remembered text keeps one line and nothing else', () => {
     expect(askCard(ASK.id, closedAskView('PAN-123', 'elsewhere'))).toEqual({ title: 'PAN-123', text: 'Answered in Overdeck, or no longer needed.', buttons: [], input: null });
   });
 });

@@ -431,6 +431,7 @@ export const ROUTE_SCOPES: ReadonlyArray<RouteScope> = [
   { method: 'GET', path: '/api/plan-usage/tightest', scope: 'read:state' },
   // PAN-5856: sessions stopped at the usage-limit menu, Resume all and Stop.
   { method: 'GET', path: '/api/usage-limit-hold', scope: 'read:conversations' },
+  { method: 'GET', path: '/api/connection-breaks', scope: 'read:conversations' }, // PAN-7651
   { method: 'POST', path: '/api/usage-limit-hold/resume-all', scope: 'operate' },
   { method: 'POST', path: '/api/usage-limit-hold/stop', scope: 'operate' },
   { method: 'POST', path: '/api/usage-limit-hold/:id/auto-continue', scope: 'operate' }, // PAN-6057
@@ -464,6 +465,7 @@ export const ROUTE_SCOPES: ReadonlyArray<RouteScope> = [
   { method: 'PUT', path: '/api/phones/self/push-key', scope: 'tell' },
   { method: 'PUT', path: '/api/phones/self/notification-preferences', scope: 'tell' },
   { method: 'DELETE', path: '/api/phones/self', scope: 'tell' },
+  { method: 'GET', path: '/api/phones/self/appearance', scope: 'read:state' }, // PAN-7975
   // PAN-4927 W-CONN1: a connector's logout (the handler also requires a connector credential).
   { method: 'DELETE', path: '/api/connectors/self', scope: 'read:state' },
   // PAN-5069 FR-10: a connector reads its own record (the handler also requires a connector credential).

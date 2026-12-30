@@ -1,7 +1,7 @@
 /**
  * PAN-5959: on a GitHub-tracked project the forge can report the issue's PR
  * merged while the feature branch carries code pushed after it. The reaper
- * force-removes the worktree and deletes both branches, so a merged PR alone
+ * force-removes the worktree, and may delete both branches, so a merged PR alone
  * must not let it reap: every feature branch tip has to be covered by the
  * merge. The close-out keeps its forge-first shortcut.
  *
@@ -156,13 +156,13 @@ describe('reapIssueResidue when the forge reports a merged PR (PAN-5959)', () =>
     rmSync(root, { recursive: true, force: true });
   });
 
-  it('reaps a squash-merged issue whose branch tips equal the merged PR head', async () => {
+  it('reaps a squash-merged issue whose branch tips equal the merged PR head, and keeps the branches (PAN-7991)', async () => {
     await reapIssueResidue(projectPath, ISSUE);
 
     expect(mocks.teardownWorkspaceDockerByName).toHaveBeenCalledWith('zzq-41', { wipeVolumes: 'caches' });
     expect(existsSync(workspacePath)).toBe(false);
-    expect(hasLocalBranch(projectPath)).toBe(false);
-    expect(hasRemoteBranch(projectPath)).toBe(false);
+    expect(hasLocalBranch(projectPath)).toBe(true);
+    expect(hasRemoteBranch(projectPath)).toBe(true);
   });
 
   it('reaps nothing when the local branch has a code commit after the merged PR head', async () => {
@@ -271,7 +271,7 @@ describe('reapIssueResidue when the forge reports a merged PR (PAN-5959)', () =>
 
       expect(mocks.teardownWorkspaceDockerByName).toHaveBeenCalledWith('zzq-41', { wipeVolumes: 'caches' });
       expect(existsSync(workspacePath)).toBe(false);
-      expect(hasLocalBranch(projectPath)).toBe(false);
+      expect(hasLocalBranch(projectPath)).toBe(true);
     });
   });
 

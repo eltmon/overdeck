@@ -69,6 +69,8 @@ export interface ResolvedProjectIntent {
   tracker?: 'jira' | null;
   /** The validated Jira site URL, when one was given. */
   jiraSite?: string | null;
+  /** The repository has no remote, so the form offers to keep the project on this computer (PAN-8021). */
+  suggestsStaysLocal?: boolean;
 }
 
 export type ProjectCreateFailureCode =
@@ -98,11 +100,19 @@ export interface ProjectCreateProgress {
   percent: number | null;
 }
 
+/** What a new project still needs, in sentences the server wrote (`src/lib/projects/setup-gaps.ts`). */
+export interface ProjectSetupGaps {
+  tracker: string | null;
+  gates: { message: string; fitting: Array<{ name: string; command: string }> } | null;
+}
+
 export interface CreatedProject {
   key: string;
   name: string;
   path: string;
   mainWorkspaceId?: string;
+  /** Absent when nothing is missing. */
+  setupGaps?: ProjectSetupGaps;
 }
 
 /**

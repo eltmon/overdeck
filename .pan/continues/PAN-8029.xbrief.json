@@ -1,0 +1,150 @@
+{
+  "version": "1",
+  "issueId": "PAN-8029",
+  "created": "2026-12-30T07:27:12.165Z",
+  "updated": "2026-12-30T08:10:24.255Z",
+  "gitState": {},
+  "decisions": [],
+  "hazards": [],
+  "resumePoint": null,
+  "sessionHistory": [
+    {
+      "reason": "feedback",
+      "note": "[2026-12-30T08:10Z] coderabbit → FINDINGS — seq 1",
+      "timestamp": "2026-12-30T08:10:24.255Z"
+    }
+  ],
+  "items": {
+    "repositories-tab": {
+      "status": "completed",
+      "claimedBy": "agent-pan-8029",
+      "claimedAt": "2026-12-30T07:27:12.165Z",
+      "doneAt": "2026-12-30T07:33:11.664Z"
+    },
+    "repositories-tab.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-30T07:33:11.664Z"
+    },
+    "repositories-tab.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-30T07:33:11.664Z"
+    },
+    "repositories-tab.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-30T07:33:11.664Z"
+    },
+    "repositories-tab.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-30T07:33:11.664Z"
+    },
+    "repositories-tab.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-30T07:33:11.664Z"
+    },
+    "overview-facts": {
+      "status": "completed",
+      "claimedBy": "agent-pan-8029",
+      "claimedAt": "2026-12-30T07:33:14.902Z",
+      "doneAt": "2026-12-30T07:34:22.730Z"
+    },
+    "overview-facts.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-30T07:34:22.730Z"
+    },
+    "overview-facts.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-30T07:34:22.730Z"
+    },
+    "overview-facts.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-30T07:34:22.730Z"
+    },
+    "overview-facts.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-30T07:34:22.730Z"
+    },
+    "conversation-tab": {
+      "status": "completed",
+      "claimedBy": "agent-pan-8029",
+      "claimedAt": "2026-12-30T07:34:23.168Z",
+      "doneAt": "2026-12-30T07:36:09.417Z"
+    },
+    "conversation-tab.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-30T07:36:09.417Z"
+    },
+    "conversation-tab.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-30T07:36:09.417Z"
+    },
+    "conversation-tab.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-30T07:36:09.417Z"
+    },
+    "conversation-tab.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-30T07:36:09.417Z"
+    },
+    "old-addresses": {
+      "status": "completed",
+      "claimedBy": "agent-pan-8029",
+      "claimedAt": "2026-12-30T07:36:09.837Z",
+      "doneAt": "2026-12-30T07:39:45.290Z"
+    },
+    "old-addresses.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-30T07:39:45.290Z"
+    },
+    "old-addresses.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-30T07:39:45.290Z"
+    },
+    "old-addresses.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-30T07:39:45.290Z"
+    },
+    "old-addresses.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-30T07:39:45.290Z"
+    },
+    "browser-walk": {
+      "status": "completed",
+      "claimedBy": "agent-pan-8029",
+      "claimedAt": "2026-12-30T07:39:45.834Z",
+      "doneAt": "2026-12-30T07:47:40.312Z"
+    },
+    "old-addresses.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-30T07:40:11.056Z"
+    },
+    "browser-walk.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-30T07:47:40.312Z"
+    },
+    "browser-walk.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-30T07:47:40.312Z"
+    },
+    "browser-walk.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-30T07:47:40.312Z"
+    },
+    "browser-walk.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-30T07:47:40.312Z"
+    },
+    "browser-walk.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-30T07:47:40.312Z"
+    }
+  },
+  "feedback": [
+    {
+      "seq": 1,
+      "specialist": "coderabbit",
+      "outcome": "findings",
+      "timestamp": "2026-12-30T08:10:24Z",
+      "markdownBody": "# CodeRabbit findings for PAN-8029 (PR #8074)\n\nCodeRabbit posted 7 inline finding(s). CodeRabbit is advisory.\n\n- Thread 5095739735 · docs/ISSUE-VIEW.md:172 [Minor]: Address table row says the drawer always opens over All workspaces.\n  https://github.com/eltmon/overdeck/pull/8074#discussion_r5095739735\n- Thread 5095739742 · src/dashboard/frontend/src/components/issue-detail/IssueDetail.tsx:355 [Minor]: Prevent a completed gather request from changing a later tab selection.\n  https://github.com/eltmon/overdeck/pull/8074#discussion_r5095739742\n- Thread 5095739746 · src/dashboard/frontend/src/components/issue-detail/IssueDrawerDetails.tsx:233 [Minor]: Use a link for “Terminal and plan”.\n  https://github.com/eltmon/overdeck/pull/8074#discussion_r5095739746\n- Thread 5095739757 · src/dashboard/frontend/src/components/issue-detail/PartOfEpics.tsx:11 [Minor]: Render each epic destination as a link.\n  https://github.com/eltmon/overdeck/pull/8074#discussion_r5095739757\n- Thread 5095739762 · src/dashboard/frontend/src/components/issue-detail/useIssueConversations.ts:140 [Minor]: Legacy checkout conversations drop out of the Conversation tab.\n  https://github.com/eltmon/overdeck/pull/8074#discussion_r5095739762\n- Thread 5095739764 · src/dashboard/frontend/src/components/issue-detail/useIssueRepositories.ts:33 [Minor]: A failed first read on a repositories address shows Overview with no error.\n  https://github.com/eltmon/overdeck/pull/8074#discussion_r5095739764\n- Thread 5095739768 · src/dashboard/frontend/src/components/workspace/WorkspaceRoute.test.tsx:65 [Minor]: Wait for the query notification before checking the URL.\n  https://github.com/eltmon/overdeck/pull/8074#discussion_r5095739768\n\n## What to do\n\nPR #8074 is approved. Do not push: a push discards the approval and starts verification, CI and review again.\n\n1. Read each thread.\n2. If you reject a finding, or it is right but too small to matter, reply on its thread with your reason:\n   `gh api repos/eltmon/overdeck/pulls/8074/comments/<thread id>/replies -f body=\"<reason>\"`\n3. If a finding is right and worth fixing, leave its thread unanswered. After the merge Overdeck files a follow-up issue\n   for every unanswered thread.\n4. One exception: merging as it is would break users, lose data or open a security hole. Then fix it, commit, push, and run\n   `pan review request PAN-8029 -m \"CodeRabbit <thread ids>: <what you changed>\"`."
+    }
+  ]
+}

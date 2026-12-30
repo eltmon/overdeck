@@ -144,11 +144,13 @@ test.describe('PAN-5293 left column checklist', () => {
       await page.keyboard.press('Escape');
     });
 
-    await test.step('Issues list → an issue row opens its cockpit', async () => {
+    await test.step('Issues list → an issue row opens its drawer, and "Full page" its cockpit', async () => {
       await page.getByTestId('sidebar-flywheel').click();
       await page.getByTestId('left-list-tab-issues').click();
       await expect(page.getByTestId('left-issues')).toContainText('WFX-1');
       await page.getByTestId('left-issues').getByText('WFX-1').first().click();
+      await expect(page).toHaveURL(/\/flywheel\?issue=WFX-1/);
+      await page.getByTestId('drawer-full-page').click();
       await expect(page).toHaveURL(new RegExp(`/command-deck/${PROJECT_PATH}/WFX-1`));
     });
 

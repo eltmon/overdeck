@@ -501,6 +501,13 @@ machine's label exits 1 and prints where to go.
 Removed vps from the directory.
 ```
 
+`forget` asks no question, and it disconnects this machine's apps (Linear, Slack, Google Chat
+and Jira) and deletes its webhook addresses.
+
+A signed-out machine cannot remove itself. `forget` then exits 1 and says so, with the address of
+your account page: "This machine is signed out of overdeck.ai, so it cannot remove itself. Remove
+it on <url>." A machine that is signed in but not connected to the directory names the same page.
+
 ## versions
 
 ```bash

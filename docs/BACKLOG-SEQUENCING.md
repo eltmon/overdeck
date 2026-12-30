@@ -94,6 +94,32 @@ The slots default to `roles.flywheel.maxAgents` minus the workspaces whose work 
 
 The pickup facts (closed, landed, work started, plan scope) come from `buildClassifyLookups()` in `lookups.ts`; `src/lib/backlog/pickup-input.ts` gathers the sequence, the lookups, the book and the slots. The routes read them fresh on every request; the per-issue constraint caches them for 5 s and drops the cache when `sequence.md` changes.
 
+### Parked
+
+An issue is parked when either record says so (PAN-7962):
+
+- **A label:** `parked`, or the older `needs-design` and `needs-discussion` (`hasParkedLabel` in `pickup.ts`).
+- **The file:** a list item in `<planHome>/.pan/parked.md` of the issue's own project that starts with the issue, such as `- PAN-123: why` (`src/lib/backlog/parked-list.ts`). An issue that only the reason names is not parked. Several issues can share an item: `- PAN-1, PAN-2: why`.
+
+A wrong hold costs a wait that the page shows; a missed one starts work that somebody set aside. So no reader may ask only one of the two. The automatic close-out is the exception: it acts on merged work and compares the labels on GitHub.
+
+**In an order book a parked item is terminal.** The book can finish, and an item that waits for it as an ordinary prerequisite may start, although the work is not done. A blocker in the backlog sequence is different: a parked blocker still holds its dependents.
+
+**Park** (`parkIssue` in `parked-list-add.ts`, through the same route) writes one of the two records. `githubIssueWrite` decides which:
+
+| Answer | Park |
+|---|---|
+| refused as `elsewhere` or `unknown` | refused with that reason: another dashboard acts on the issue, or the check failed and can work later |
+| refused as `kept` or `other` | the line: Overdeck never labels this ticket |
+| may write, a GitHub issue | the `parked` label; a failed `gh` command refuses Park, and no line takes the label's place |
+| may write, not a GitHub issue | the line |
+
+The line is `- <ID>: parked in the dashboard on <date>`, appended to the file. It is committed and pushed by `commit_project_artifacts`. A file with uncommitted changes gets the line too, because a missed hold starts work that somebody set aside, but then nothing is committed. A `note` in the answer names the file and says why the change is not committed or not pushed. A refused Park answers 409 before any other label of the request is written, so an objection stays.
+
+The turn **Never** (`POST /api/backlog/sequence/gate`) is recorded in `sequence.md`, and the `vetoed` label shows it on the ticket: a label that cannot be written is a `note` of a successful answer, while **In order** and **First** remove the label before the sequence changes and answer 409 when the issue keeps it.
+
+**Unpark** (`unparkIssue` in `parked-list-remove.ts`, through `POST /api/backlog/sequence/labels`) removes the `parked` label and then the line, and commits by the project's `commit_project_artifacts`. It answers 409 with the reason, and the issue stays parked, when an older label is there, the file has uncommitted changes or changed meanwhile, or the label cannot be removed. A `note` in the answer says that the change is not committed or not pushed.
+
 ## Enforcement points
 
 - **`GET /api/backlog/next`** (query `slots`, `project`, `book`) returns `root`, `sequence` (`ok`, `absent` or `invalid`), `sequenceError`, `book`, `slots`, `inFlight`, `start` (each with `issue`, `rank`, `size`, `source`, `title`) and `waiting` (each with `issue`, `reason`, `sentence`, `title`). An unknown project or book answers 404.
@@ -104,7 +130,7 @@ The pickup facts (closed, landed, work started, plan scope) come from `buildClas
   - **Extra limits on a release by the book alone** (code `book-waiting`, PAN-6965): the book's prerequisites and pause (`bookStartRefusal`), its lane, an active conversation already on the issue, and `autonomousPickupHold`: a veto or epic recorded only in `sequence.md`, work already started, and the agent cap `roles.flywheel.maxAgents`. A limit that cannot be read holds the issue.
   - **Trigger:** one issue's change to `in_progress`. It never walks a book to look for work; the Flywheel loop does that.
   - **It starts nothing today.** The gate runs only in the Deacon process, which does not load the tracker's issues, so it refuses every issue with `labels-unavailable`, whatever released it. The Flywheel loop is what starts order-book items.
-- **`GET /api/backlog/issue-state`** adds `constraint` (the wait reason, or null) and `constraintSentence`; the issue header chip shows them as "Waiting for PAN-A" or "Waiting: same area".
+- **`GET /api/backlog/issue-state`** adds `constraint` (the wait reason, or null) and `constraintSentence`. The top of the issue shows it as a sentence, for example "It waits for PAN-A (Building).", on every tab, and a start of a planned issue names it and asks first (see "Why it waits, and Plan ahead" and "Start" in [ISSUE-VIEW.md](ISSUE-VIEW.md)). It also has `condition`, the sequencer's condition of the issue, or null.
 - **`pan start`** never refuses for a dependency or a zone. It prints one warning line: a planned issue starts anyway; an unplanned one is planned, and its work agent then waits, so the line says to run `pan start` again after planning.
 - **`GET /api/backlog/sequence`** adds `effectiveZones`, `suggestedZones`, `verdict` and the PAN-6396 fields (see "The Backlog page") to each node, and `GET /api/backlog/forecast` builds its waves and lanes from the same constraints.
 
@@ -130,7 +156,7 @@ Live (PAN-6398, brief: [`.pan/drafts/pan-6398.md`](../.pan/drafts/pan-6398.md)).
 
 **Callers.** `pan orders add-epic <epic> [--book <id>] [--name <name>] [--dry-run] [--project <key>] [--json]` prints the preview and, after a real write, commits the orders directory that the route wrote (under the project's registered `path`, not an `issue_routing` path). The MCP tool `add_order_book_epic` calls the same route; its `dryRun` defaults to false. In the dashboard, "Add to order book" on an issue with the `epic` label or an `[EPIC]` title prefix opens a preview dialog for each book and for `+ New book…`, and writes only on confirm. A parent without the label or prefix keeps the single-issue menu; the CLI and the MCP tool still work for it. When the dry run finds no children, the dialog offers the old single-issue add.
 
-**Orders page.** A row waiting on an unmet prereq says why: `after PAN-P (dependency)`, `after PAN-P (same area: <zone title>)` or `after PAN-P`. The page derives the reasons in the browser from `GET /api/backlog/sequence` through the same `buildPrereqReasoner`; while that request is pending or fails, the note keeps the plain text. The status label (`Waiting for PAN-P`) is unchanged.
+**Orders page.** A row waiting on an unmet prereq says why: `after PAN-P (dependency)`, `after PAN-P (same area: <zone title>)` or `after PAN-P`. The page derives the reasons in the browser from `GET /api/backlog/sequence` through the same `buildPrereqReasoner`; while that request is pending or fails, the note keeps the plain text. The status label is the word of the issue; the reason `Waiting for PAN-P` stands under it and names why PAN-P is one (PAN-8028).
 
 **Parallel limit.** A new book keeps `createBook`'s parallel limit of 1. Every item has its prereqs, so the order is safe at any limit, but raising it is the operator's cost decision: `pan orders set <id> --parallel <n>` or the stepper on the Orders page.
 
@@ -150,8 +176,10 @@ Live (PAN-6398, brief: [`.pan/drafts/pan-6398.md`](../.pan/drafts/pan-6398.md)).
 
 The answer also has `slots: { inUse, free }`.
 
-- **Words.** `list/rowStatus.ts` words a row, `page/whyNotRunning.ts` the panel's sentences. Both take "where the other issue stands" from the lane or the group that issue shows in.
-- **Map.** `page/focusGraph.ts` picks the boxes: one issue with its blockers, dependents and zone-mates, or one epic with its children. `DagRenderer` draws them through its `rows` prop (`xbrief/dagRows.ts`): top to bottom, wrapped to the width, with a lane of its own for each line that passes a row, so no line crosses a box. A zone is a band and an epic a frame, never lines.
+- **An issue opens in the drawer** (PAN-8032). A row, a lane row, a forecast block and a map box call `openIssueFromClick`, and the page stays as it is. **Decide** opens the Overview, where the objection stands. The page has no side panel: its sentences and corrections are "Why it waits" in the Overview of every issue.
+- **The focused answer.** `GET /api/backlog/sequence?issue=<ID>` answers for the project of that issue and keeps only the issue, its epics, its blockers and guesses, the holders of its areas and the issues that wait for it (`src/lib/backlog/issue-slice.ts`), so the browser words it as it does from the whole answer. An unknown issue gets empty lists. `?project=<key>&choices=1` answers `{ choices: [{ issueId, title }] }` of the ranked issues, for the picker of **Must land first**.
+- **Words.** `list/rowStatus.ts` words a row, `page/whyNotRunning.ts` the sentences of "Why it waits". Both take "where the other issue stands" from the lane or the group that issue shows in.
+- **Map.** The full map has the address `/backlog?project=<key>&map=<ID>` (`components/backlog/backlogMapAddress.ts`). It shows the whole epic of the issue, or with **Only &lt;ID&gt;** the issue alone. **Back to the list**, **Forecast**, another project and a press on a fact clear the parameter; an issue that is not ranked shows the list. `page/focusGraph.ts` picks the boxes: one issue with its blockers, dependents and zone-mates, or one epic with its children. `DagRenderer` draws them through its `rows` prop (`xbrief/dagRows.ts`): top to bottom, wrapped to the width, with a lane of its own for each line that passes a row, so no line crosses a box. A zone is a band and an epic a frame, never lines.
 - **Corrections.** `page/useSequenceEdits.ts` calls the three correction routes. A dependency from the sequencer or an issue body is dismissed, so no pass brings it back; one the operator added is removed. Undo shows only for the operator's own entries, because a write drops the sequencer's copy.
 - **Reads.** The page adds no polling. Its lanes read the entries that the sidebar keeps fresh (`useDeckProjects({ poll: false })`).
 - **What is running.** Until the server's first scan of the project after a restart ends, `/api/issues/resource-allocated` lists the issues with a live agent, and the rows of the last scan before the restart, marked as old (PAN-7251). When no such list is stored, only the first. `page/runningIssues.ts` therefore adds every running issue from the live issue states that has no feature, so an issue left out of the backlog always shows in a lane. Before either source has answered, and while the project is not scanned (`ProjectData.scan`) and no issue is known, the page says that it is still reading, or that what is running is not known when the scan failed.

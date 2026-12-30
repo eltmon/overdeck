@@ -2,18 +2,19 @@
  * PAN-2908 · C-CONVO — the peek (level 1 · glance).
  *
  * Hover any row/card (350ms intent delay) and a quick-look pops up: phase
- * dots, state, how long it took so far, the last thing the agent said, and
+ * dots, the word, headline and sentence of the state, how long it took so far, the last thing the agent said, and
  * action hints — without navigating or losing your place. Hovering the peek pins it;
  * Esc or leaving closes. Same data as every other surface (the store), no
- * new fetches.
+ * new fetches. A click closes it, because it opens the issue itself, and a touch
+ * screen has no hover, so nothing pops up there (PAN-8027).
  */
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { createPortal } from 'react-dom';
 import { useDashboardStore, selectBackendPanes, selectMemoryObservations, selectDerivedIssueState } from '../../lib/store';
 import type { Issue } from '../../types';
 import type { AgentSnapshot } from '@overdeck/contracts';
 import { derivePipelineState } from '../../lib/issuePipelineState';
 import { phaseRailState, planSkippedReason } from '../../lib/simple/phases';
-import { userFacingDisplay } from '../../lib/simple/userFacingState';
 import { useIssueStanding } from '../CommandDeck/useIssueStanding';
 import { IssueTimes } from '../issue-times/IssueTimes';
 import { useIssueTimes } from '../issue-times/useIssueTimes';
@@ -21,6 +22,8 @@ import { PhaseDots } from '../issue-detail/PhaseDots';
 import { cn } from '../../lib/utils';
 
 const INTENT_DELAY_MS = 350;
+/** Room that the card needs below the pointer; with less it opens above. */
+const CARD_ROOM = 320;
 
 function lastSaid(observations: { narrative?: string; summary?: string; timestamp: string }[]): string | null {
   const latest = [...observations].sort((a, b) => b.timestamp.localeCompare(a.timestamp))[0];
@@ -57,23 +60,31 @@ function PeekCard({ issueId, x, y, onPin, pinned, onDock }: {
       issueCanonicalState: issue.state ?? issue.status ?? null,
     });
     const rail = phaseRailState(pipelineState, derived?.plan);
-    const pendingInput = agents.some((a) => !!a.pendingAskUserQuestion || (a.pendingInputCount ?? 0) > 0);
-    const stuck = derived?.attention === 'stuck' || derived?.attention === 'api-error';
-    // The state's words say nothing of a question or of an agent that is stuck.
-    const asks = pendingInput || stuck ? userFacingDisplay({ pipelineState, pendingInput, stuck }).sentence : null;
-    return { issue, primary, rail, asks };
+    return { issue, primary, rail };
   }, [issuesRaw, agentsById, issueId, derived, panes]);
 
   if (!model) return null;
+  const { text, headline, sentence, needsYou } = times.words;
   const said = lastSaid(observations ?? []);
 
   return (
     <div
       data-component="issue-peek"
-      className="fixed z-[90] w-[380px] overflow-hidden rounded-2xl border border-input bg-popover shadow-2xl"
-      style={{ left: Math.min(x, window.innerWidth - 400), top: Math.min(y, window.innerHeight - 320) }}
+      // Above a dialog (100), because a list of issues can stand in one.
+      className="fixed z-[110] w-[380px] overflow-hidden rounded-2xl border border-input bg-popover font-body text-popover-foreground shadow-2xl"
+      // Wholly below the pointer or wholly above it: a card over the pointer would take the click on the row (PAN-8027).
+      style={{
+        left: Math.max(8, Math.min(x + 14, window.innerWidth - 400)),
+        ...(y + CARD_ROOM > window.innerHeight ? { bottom: window.innerHeight - y + 12 } : { top: y + 12 }),
+      }}
       onMouseEnter={() => onPin(true)}
       onMouseLeave={() => onPin(false)}
+      // For React the card is inside the row: a press on it is not one on the row.
+      onMouseDown={(event) => event.stopPropagation()}
+      onClick={(event) => {
+        event.stopPropagation();
+        event.preventDefault();
+      }}
     >
       <div className="flex items-center gap-2 border-b border-border px-3.5 py-2.5">
         <span className="font-mono text-[11px] text-muted-foreground">{issueId}</span>
@@ -83,10 +94,10 @@ function PeekCard({ issueId, x, y, onPin, pinned, onDock }: {
       <div className="space-y-2 px-3.5 py-3">
         <div className="flex items-center gap-2.5">
           <PhaseDots rail={model.rail} skippedReason={planSkippedReason(derived?.plan)} />
-          <span data-testid="issue-peek-state" className="min-w-0 text-[12px] font-medium">{times.words.text}</span>
+          <span data-testid="issue-peek-state" className={cn('min-w-0 text-[12px] font-medium', needsYou && 'text-state-needs-you')}>{text}</span>
         </div>
-        {times.words.title && <div className="text-[12px] leading-snug text-muted-foreground">{times.words.title}</div>}
-        {model.asks && <div className="text-[12px] leading-snug text-state-needs-you">{model.asks}</div>}
+        {headline !== text && <div data-testid="issue-peek-headline" className="text-[12px] leading-snug">{headline}</div>}
+        <div data-testid="issue-peek-sentence" className="text-[12px] leading-snug text-muted-foreground">{sentence}</div>
         <IssueTimes model={times} />
         {said && (
           <div className="rounded-lg border border-border bg-card px-2.5 py-2 text-[11.5px] leading-snug">
@@ -117,6 +128,7 @@ export function IssuePeek({ issueId, children, onDock, className }: {
   issueId: string;
   children: ReactNode;
   onDock?: (issueId: string) => void;
+  /** The box around the children; without it there is none (`display: contents`). */
   className?: string;
 }) {
   const [visible, setVisible] = useState(false);
@@ -135,12 +147,21 @@ export function IssuePeek({ issueId, children, onDock, className }: {
   const show = visible || pinned;
   return (
     <div
-      className={cn('contents', className)}
+      className={className ?? 'contents'}
+      // Capture: the control inside may stop its click from coming up here.
+      // For React the card is in here too, and hiding it now would lose the click on its own button.
+      onClickCapture={(event) => {
+        if (!event.currentTarget.contains(event.target as Node)) return;
+        if (timer.current) clearTimeout(timer.current);
+        setVisible(false);
+        setPinned(false);
+      }}
       onMouseEnter={(event) => {
+        if (!window.matchMedia?.('(hover: hover)').matches) return; // a tap sends mouseenter too
         const { clientX, clientY } = event;
         if (timer.current) clearTimeout(timer.current);
         timer.current = setTimeout(() => {
-          setPos({ x: clientX + 14, y: clientY + 12 });
+          setPos({ x: clientX, y: clientY });
           setVisible(true);
         }, INTENT_DELAY_MS);
       }}
@@ -151,7 +172,8 @@ export function IssuePeek({ issueId, children, onDock, className }: {
       }}
     >
       {children}
-      {show && (
+      {/* In the body: a list that moves its rows with a transform would place and cover a fixed child wrongly. */}
+      {show && createPortal(
         <PeekCard
           issueId={issueId}
           x={pos.x}
@@ -159,7 +181,8 @@ export function IssuePeek({ issueId, children, onDock, className }: {
           pinned={pinned}
           onPin={(value) => { setPinned(value); if (!value) setVisible(false); }}
           onDock={onDock}
-        />
+        />,
+        document.body,
       )}
     </div>
   );

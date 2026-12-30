@@ -62,6 +62,12 @@ const ROWS: Row[] = [
     times: { spans: [...spans(['review', 21 * MIN]).slice(0, 3), { step: 'closing', from: null }] },
   }),
 ];
+/** What the top of the page says of these words (PAN-8028). */
+const HEADLINES: Record<string, string> = {
+  'In review': 'A reviewer reads the change', 'In review again': 'A reviewer reads the change', 'Changes requested': 'The review found problems',
+  'Approved, 2 tests left': 'Approved, the last tests run', 'Approved, waits for the merge': 'Ready to merge',
+};
+const headlineOf = (words: string) => HEADLINES[words] ?? (/^(Merged|Live),/.test(words) ? 'Merged' : words);
 /** Open since a little before the first step. */
 const opened = ({ state }: Row) => (state.times!.spans[0]!.from ?? NOW) - 5 * HOUR;
 
@@ -135,17 +141,15 @@ test('the row, the hover card and the page say the same of every state', async (
   for (const { id, words, time } of ROWS) {
     await expect(listRow(page, id).getByTestId('issue-state-words')).toHaveText(words, { timeout: 30_000 });
     await expect(listRow(page, id).getByTestId('issue-state-time')).toHaveText(time === NO_TIME ? [] : [time]);
-    // The unfolded row says it once; the dots stay, and Merge where it applies.
-    await expect(listRow(page, id).getByTestId('feature-state')).toHaveCount(0);
-    await expect(listRow(page, id).getByTestId('feature-pipe')).toBeVisible();
-    if (words.endsWith('waits for the merge')) await expect(listRow(page, id).getByTitle('Merge', { exact: true })).toBeVisible();
     await pointAt(page, id);
     await expect(card(page).getByTestId('issue-peek-state')).toHaveText(words);
     await expect(card(page).getByTestId('issue-times-bar')).toBeVisible();
     await listRow(page, id).getByTestId('issue-state-words').click();
     await expect(page).toHaveURL(new RegExp(id));
-    await expect(page.getByTestId('status-narrative').first()).toHaveText(words);
+    await expect(page.getByTestId('status-narrative').first()).toHaveText(headlineOf(words));
     await expect(page.getByTestId('drawer-state-badge').first()).toHaveText(time === NO_TIME ? words : `${words} ${time}`);
+    await page.keyboard.press('Escape'); // A click opens the drawer over the list (PAN-8027).
+    await expect(page.getByTestId('issue-drawer')).toHaveCount(0);
   }
 });
 

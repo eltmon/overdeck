@@ -1,0 +1,427 @@
+{
+  "xBRIEFInfo": {
+    "version": "0.8",
+    "created": "2026-12-29T15:02:53Z",
+    "author": "overdeck/0.102.2",
+    "description": "Plan for PAN-7965: Blood pilot 3 — Check keyed terminal delivery under retries and crashes with an offline model",
+    "updated": "2026-12-29T15:04:11.877Z"
+  },
+  "plan": {
+    "id": "pan-7965",
+    "title": "Blood pilot 3 — Check keyed terminal delivery under retries and crashes with an offline model",
+    "status": "running",
+    "uid": "718d6765-6c23-407f-a4be-e59607ae6758",
+    "author": "agent:codex",
+    "sequence": 5,
+    "created": "2026-12-29T15:02:53Z",
+    "updated": "2026-12-29T15:04:11.877Z",
+    "references": [
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/7965",
+        "label": "PAN-7965",
+        "type": "issue"
+      }
+    ],
+    "tags": [
+      "blood",
+      "experiment"
+    ],
+    "narratives": {
+      "Problem": "Use Blood’s verify package to explore bounded message delivery failures. Compare the existing TypeScript regression cases with a model of the actual keyed tmux path, including concurrent callers, interruption, failed acknowledgements and replaced panes. Replay counterexamples against isolated TypeScript fakes before reporting defects. Include negative controls and reproducible evidence of coverage, resource cost and limits.",
+      "Proposal": "Run the isolated delivery pilot defined in .pan/drafts/pan-7965.md and publish evidence in docs/research/blood-delivery.md.",
+      "NonGoals": "- No changes to production behavior, shipped dependencies, CI defaults or settings.\n- No live transcripts, sessions, project databases or external services in the experiments.\n- No rollout or inference of whole-product performance."
+    },
+    "autoDecisions": [
+      {
+        "summary": "Use a self-contained experiment and pin Blood 0.0.26.",
+        "rationale": "Keep results repeatable without coupling another pilot or shipping an unstable dependency."
+      }
+    ],
+    "metadata": {
+      "expectedBehaviors": [
+        {
+          "id": "inventory",
+          "expected": "Capture the current reliability baseline and observable state transitions.",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "go forward with your recommendation"
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "inventory",
+            "criterion": "inventory.ac1"
+          }
+        },
+        {
+          "id": "replay",
+          "expected": "Run baseline scenarios through real delivery functions against fakes.",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "go forward with your recommendation"
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "replay",
+            "criterion": "replay.ac1"
+          }
+        },
+        {
+          "id": "model",
+          "expected": "Explore a bounded model with the pinned Blood verifier.",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "go forward with your recommendation"
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "model",
+            "criterion": "model.ac1"
+          }
+        },
+        {
+          "id": "witnesses",
+          "expected": "Prove detection with negative controls and classify real findings.",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "go forward with your recommendation"
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "witnesses",
+            "criterion": "witnesses.ac1"
+          }
+        },
+        {
+          "id": "report",
+          "expected": "Publish the before/after delivery evidence and limitations.",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "a very detailed before-after report after launching it"
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "report",
+            "criterion": "report.ac1"
+          }
+        }
+      ],
+      "canonicalFilename": "2026-12-29-PAN-7965-blood-pilot-3-check-keyed-terminal-delivery-under-retries-and-crashes-with-an-offline-model.xbrief.json",
+      "promotionIntent": "automatic"
+    },
+    "items": [
+      {
+        "id": "inventory",
+        "title": "Capture the current reliability baseline and observable state transitions",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-29T15:02:53Z",
+        "metadata": {
+          "difficulty": "complex",
+          "kind": "test",
+          "issueLabel": "pan-7965",
+          "files_scope": [
+            "benchmarks/blood/delivery/run.mjs",
+            "benchmarks/blood/delivery/inventory.json",
+            "benchmarks/blood/delivery/scenarios.mjs",
+            "benchmarks/blood/delivery/inventory.check.mjs"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "node --import tsx --test benchmarks/blood/delivery/inventory.check.mjs"
+          ],
+          "expected_outputs": [
+            "benchmarks/blood/delivery/inventory.check.mjs passes all cases"
+          ],
+          "readiness": "ready",
+          "parallelSafeReason": "The item owns distinct files in an isolated pilot folder. Every required predecessor is ordered by an explicit edge.",
+          "traces": [
+            "FR-1",
+            "NFR-1"
+          ],
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "foundationFor": []
+        },
+        "narrative": {
+          "Action": "Follow WI-1 of .pan/drafts/pan-7965.md. Capture the current reliability baseline and observable state transitions."
+        },
+        "items": [
+          {
+            "id": "inventory.ac1",
+            "title": "The inventory records existing case names with paths and marks each as inspected or replayed, including competing callers, poison repair, crash recovery and pane replacement.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "inventory.ac2",
+            "title": "The baseline validator rejects malformed events and duplicate IDs and preserves action order.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "replay",
+        "title": "Run baseline scenarios through real delivery functions against fakes",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-29T15:02:53Z",
+        "metadata": {
+          "difficulty": "complex",
+          "kind": "test",
+          "issueLabel": "pan-7965",
+          "files_scope": [
+            "tests/bench/blood-delivery-replay.slow.test.ts",
+            "benchmarks/blood/delivery/fake-tmux.ts",
+            "benchmarks/blood/delivery/baseline.json",
+            "benchmarks/blood/delivery/replay.check.mjs"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "node --import tsx --test benchmarks/blood/delivery/replay.check.mjs",
+            "VITEST_INCLUDE_SLOW=1 npx vitest run tests/bench/blood-delivery-replay.slow.test.ts"
+          ],
+          "expected_outputs": [
+            "benchmarks/blood/delivery/replay.check.mjs passes all cases"
+          ],
+          "readiness": "ready",
+          "parallelSafeReason": "The item owns distinct files in an isolated pilot folder. Every required predecessor is ordered by an explicit edge.",
+          "traces": [
+            "FR-2",
+            "NFR-1"
+          ],
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "foundationFor": []
+        },
+        "narrative": {
+          "Action": "Follow WI-2 of .pan/drafts/pan-7965.md. Run baseline scenarios through real delivery functions against fakes."
+        },
+        "items": [
+          {
+            "id": "replay.ac1",
+            "title": "The fake records submit counts, outcomes and marker changes for every inventory scenario and rejects unknown commands before touching a terminal.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "replay.ac2",
+            "title": "The replay test passes with simulated time and no live tmux server. Baseline output shows executed cases separately from inspection-only cases.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "model",
+        "title": "Explore a bounded model with the pinned Blood verifier",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-29T15:02:53Z",
+        "metadata": {
+          "difficulty": "complex",
+          "kind": "spike",
+          "issueLabel": "pan-7965",
+          "files_scope": [
+            "benchmarks/blood/delivery/native/*.blood",
+            "benchmarks/blood/delivery/native/.blood-version",
+            "benchmarks/blood/delivery/explore.mjs",
+            "benchmarks/blood/delivery/model.check.mjs"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "node --import tsx --test benchmarks/blood/delivery/model.check.mjs"
+          ],
+          "expected_outputs": [
+            "benchmarks/blood/delivery/model.check.mjs passes all cases"
+          ],
+          "readiness": "ready",
+          "parallelSafeReason": "The item owns distinct files in an isolated pilot folder. Every required predecessor is ordered by an explicit edge.",
+          "traces": [
+            "FR-3",
+            "NFR-1"
+          ],
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "foundationFor": []
+        },
+        "narrative": {
+          "Action": "Follow WI-3 of .pan/drafts/pan-7965.md. Explore a bounded model with the pinned Blood verifier."
+        },
+        "items": [
+          {
+            "id": "model.ac1",
+            "title": "Exploration records bounds, states, transitions and witness paths. A forced tiny budget produces an explicit inconclusive result.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "model.ac2",
+            "title": "The model covers lost acknowledgements, racing retries, stale terminal markers and target change and emits ordered traces accepted by the replay schema.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "witnesses",
+        "title": "Prove detection with negative controls and classify real findings",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-29T15:02:53Z",
+        "metadata": {
+          "difficulty": "complex",
+          "kind": "test",
+          "issueLabel": "pan-7965",
+          "files_scope": [
+            "benchmarks/blood/delivery/witnesses.json",
+            "benchmarks/blood/delivery/mutations.mjs",
+            "benchmarks/blood/delivery/witnesses.check.mjs",
+            "tests/bench/blood-delivery-replay.slow.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "node --import tsx --test benchmarks/blood/delivery/witnesses.check.mjs",
+            "VITEST_INCLUDE_SLOW=1 npx vitest run tests/bench/blood-delivery-replay.slow.test.ts"
+          ],
+          "expected_outputs": [
+            "benchmarks/blood/delivery/witnesses.check.mjs passes all cases"
+          ],
+          "readiness": "ready",
+          "parallelSafeReason": "The item owns distinct files in an isolated pilot folder. Every required predecessor is ordered by an explicit edge.",
+          "traces": [
+            "FR-4",
+            "NFR-1"
+          ],
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "foundationFor": []
+        },
+        "narrative": {
+          "Action": "Follow WI-4 of .pan/drafts/pan-7965.md. Prove detection with negative controls and classify real findings."
+        },
+        "items": [
+          {
+            "id": "witnesses.ac1",
+            "title": "Three seeded mistakes each produce a trace and the replay rejects the same fault in its corresponding negative control.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "witnesses.ac2",
+            "title": "Every distinct unmodified-model witness receives an evidence-backed classification with the observed TypeScript outcome or an explicit unresolved reason.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "report",
+        "title": "Publish the before/after delivery evidence and limitations",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-29T15:02:53Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "docs",
+          "issueLabel": "pan-7965",
+          "files_scope": [
+            "benchmarks/blood/delivery/report.mjs",
+            "benchmarks/blood/delivery/report.check.mjs",
+            "benchmarks/blood/delivery/results.json",
+            "benchmarks/blood/delivery/traces.jsonl.gz",
+            "docs/research/blood-delivery.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "node --import tsx --test benchmarks/blood/delivery/report.check.mjs",
+            "node --import tsx benchmarks/blood/delivery/run.mjs verify"
+          ],
+          "expected_outputs": [
+            "benchmarks/blood/delivery/report.check.mjs passes all cases",
+            "Offline verification reproduces the recorded verdict and rejects changed evidence."
+          ],
+          "readiness": "ready",
+          "parallelSafeReason": "The item owns distinct files in an isolated pilot folder. Every required predecessor is ordered by an explicit edge.",
+          "traces": [
+            "FR-5",
+            "NFR-1"
+          ],
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "foundationFor": []
+        },
+        "narrative": {
+          "Action": "Follow WI-5 of .pan/drafts/pan-7965.md. Publish the before/after delivery evidence and limitations."
+        },
+        "items": [
+          {
+            "id": "report.ac1",
+            "title": "The report displays the initial and final scenario matrix, confirmed and unconfirmed counts, time, memory, bounds and an explicit recommendation.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "report.ac2",
+            "title": "The offline checker rejects mismatched witness counts and any completed claim with a truncated or unknown exploration.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      }
+    ],
+    "edges": [
+      {
+        "from": "inventory",
+        "to": "replay",
+        "type": "blocks"
+      },
+      {
+        "from": "replay",
+        "to": "model",
+        "type": "blocks"
+      },
+      {
+        "from": "model",
+        "to": "witnesses",
+        "type": "blocks"
+      },
+      {
+        "from": "witnesses",
+        "to": "report",
+        "type": "blocks"
+      }
+    ]
+  },
+  "status": "active"
+}

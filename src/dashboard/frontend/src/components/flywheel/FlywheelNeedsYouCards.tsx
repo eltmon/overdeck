@@ -14,6 +14,7 @@
  * names a question id is that question's card and has no card of its own.
  */
 import { useState, type MouseEvent, type ReactNode } from 'react';
+import { useQueryClient } from '@tanstack/react-query';
 import { MessageSquare } from 'lucide-react';
 
 import type { FlywheelInFlightRow, FlywheelLastTick } from '@overdeck/contracts';
@@ -22,7 +23,9 @@ import { type AgentQuestionFeed, EMPTY_QUESTION_FEED, namedQuestionIds } from '.
 import { FLYWHEEL_CONVERSATION_NAME, formatAge } from '../../lib/flywheelApi';
 import { buildNeedsYouCards, type NeedsYouCard } from '../../lib/flywheelNeedsYou';
 import { needsYouSegments } from '../../lib/flywheelNeedsYouLinks';
-import { dashboardMutationJsonHeaders } from '../../lib/wsTransport';
+import { requestIssueStart, useStartPending } from '../../lib/issueStart';
+import { useConfirm } from '../DialogProvider';
+import { TrackerIssueLink } from '../issue-link/TrackerIssueLink';
 import { TestRemovalWaiverControl } from '../CommandDeck/SessionView/TestRemovalWaiverControl';
 import { AcceptRecommendations, AgentQuestionCard } from '../needsYou/AgentQuestionCard';
 import { FlywheelRequestAnswer, FlywheelRequestText } from '../needsYou/FlywheelRequest';
@@ -43,47 +46,31 @@ function endsSelectionWithin(card: HTMLElement): boolean {
 
 const stop = (e: MouseEvent) => e.stopPropagation();
 
+/** Two steps, because the card stands in a feed. The toast says what happens; only an accepted start ends the button. */
 function StartIssueButton({ issueId }: { issueId: string }) {
-  const [phase, setPhase] = useState<'idle' | 'confirm' | 'starting' | 'started' | 'failed'>('idle');
-  const [error, setError] = useState<string | null>(null);
+  const queryClient = useQueryClient();
+  const confirm = useConfirm();
+  const pending = useStartPending(issueId);
+  const [phase, setPhase] = useState<'idle' | 'confirm' | 'started'>('idle');
   const start = async () => {
-    setPhase('starting');
-    setError(null);
-    try {
-      const res = await fetch('/api/agents', {
-        method: 'POST',
-        credentials: 'include',
-        headers: await dashboardMutationJsonHeaders(),
-        body: JSON.stringify({ issueId }),
-      });
-      if (!res.ok) {
-        const data = await res.json().catch(() => ({})) as { error?: string };
-        throw new Error(data.error ?? `Start failed (${res.status})`);
-      }
-      setPhase('started');
-    } catch (err) {
-      setError(err instanceof Error ? err.message : String(err));
-      setPhase('failed');
-    }
+    const outcome = await requestIssueStart({ queryClient, confirm }, issueId);
+    setPhase(outcome === 'started' ? 'started' : 'idle');
   };
   if (phase === 'started') return <span className="text-[11px] text-muted-foreground">Start requested</span>;
   return (
-    <>
-      <button
-        type="button"
-        data-testid="flywheel-needs-you-start"
-        className={CONTROL_CLASS}
-        disabled={phase === 'starting'}
-        onClick={(e) => {
-          e.stopPropagation();
-          if (phase === 'confirm') void start();
-          else setPhase('confirm');
-        }}
-      >
-        {phase === 'confirm' ? 'Confirm start' : phase === 'starting' ? 'Starting…' : `Start ${issueId}`}
-      </button>
-      {error && <span className="text-[11px] text-destructive" role="alert">{error}</span>}
-    </>
+    <button
+      type="button"
+      data-testid="flywheel-needs-you-start"
+      className={CONTROL_CLASS}
+      disabled={pending}
+      onClick={(e) => {
+        e.stopPropagation();
+        if (phase === 'confirm') void start();
+        else setPhase('confirm');
+      }}
+    >
+      {pending ? 'Starting…' : phase === 'confirm' ? 'Confirm start' : `Start ${issueId}`}
+    </button>
   );
 }
 
@@ -124,9 +111,9 @@ function Question({ card, inFlight, onNavigateIssue }: {
 }): ReactNode {
   if (card.target) {
     return (
-      <a href={card.target} target="_blank" rel="noreferrer noopener" className={NEEDS_YOU_LINK_CLASS} data-testid="flywheel-needs-you-link" onClick={stop}>
+      <TrackerIssueLink href={card.target} className={NEEDS_YOU_LINK_CLASS} data-testid="flywheel-needs-you-link" onClick={stop}>
         {card.label}
-      </a>
+      </TrackerIssueLink>
     );
   }
   return needsYouSegments(card.label, inFlight).map((segment, i) => {

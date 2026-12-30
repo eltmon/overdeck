@@ -1,0 +1,97 @@
+{
+  "version": "1",
+  "issueId": "PAN-7990",
+  "created": "2026-12-29T16:45:46.538Z",
+  "updated": "2026-12-29T17:12:01.955Z",
+  "gitState": {},
+  "decisions": [],
+  "hazards": [],
+  "resumePoint": null,
+  "sessionHistory": [],
+  "items": {
+    "answer-in-space": {
+      "status": "completed",
+      "claimedBy": "agent-pan-7990",
+      "claimedAt": "2026-12-29T16:45:46.538Z",
+      "doneAt": "2026-12-29T16:54:50.648Z"
+    },
+    "answer-in-space.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-29T16:54:50.648Z"
+    },
+    "answer-in-space.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-29T16:54:50.648Z"
+    },
+    "answer-in-space.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-29T16:54:50.648Z"
+    },
+    "answer-in-space.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-29T16:54:50.648Z"
+    },
+    "answer-in-space.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-29T16:54:50.648Z"
+    },
+    "send-again": {
+      "status": "completed",
+      "claimedBy": "agent-pan-7990",
+      "claimedAt": "2026-12-29T16:54:52.799Z",
+      "doneAt": "2026-12-29T16:59:16.449Z"
+    },
+    "send-again.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-29T16:59:16.449Z"
+    },
+    "send-again.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-29T16:59:16.449Z"
+    },
+    "send-again.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-29T16:59:16.449Z"
+    },
+    "send-again.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-29T16:59:16.449Z"
+    },
+    "send-again-page": {
+      "status": "completed",
+      "claimedBy": "agent-pan-7990",
+      "claimedAt": "2026-12-29T16:59:17.722Z",
+      "doneAt": "2026-12-29T17:12:01.954Z"
+    },
+    "docs": {
+      "status": "completed",
+      "claimedBy": "agent-pan-7990",
+      "claimedAt": "2026-12-29T17:04:37.847Z",
+      "doneAt": "2026-12-29T17:06:35.568Z"
+    },
+    "docs.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-29T17:06:35.568Z"
+    },
+    "docs.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-29T17:06:35.568Z"
+    },
+    "docs.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-29T17:06:35.568Z"
+    },
+    "send-again-page.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-29T17:12:01.954Z"
+    },
+    "send-again-page.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-29T17:12:01.954Z"
+    },
+    "send-again-page.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-29T17:12:01.954Z"
+    }
+  }
+}

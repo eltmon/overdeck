@@ -120,8 +120,8 @@ auto = true
 auto_delay_minutes = 60
 ```
 
-- `remove_workspace` — delete the worktree/workspace during close-out when true. Default `true` since PAN-4283.
-- `delete_feature_branch` — delete local/remote feature branches during close-out when true. Default `false`.
+- `remove_workspace` — delete the worktree/workspace during close-out when true. Default `true` since PAN-4283. A folder that stays, for example because of pictures in `.tmp/`, goes 3 days after the close when it holds no other work and nobody uses it; its records and pictures are copied to `~/.overdeck/removed-folders/<id>/` first. `pan workspace keep <id>` keeps it.
+- `delete_feature_branch` — delete local/remote feature branches during close-out when true. Default `false`. The closed-issue reaper respects it too: with `false` the branches stay.
 - `auto` — automatic close-out (PAN-4547), default `true`. The Deacon closes out an open GitHub issue labelled `verifying-on-main` once every Definition-of-Done row passes, with no `--accept-*` override. It skips `parked` and operator-paused issues. A missed row leaves the issue open and posts one activity entry naming the row; that issue still needs `pan close` (with an operator's `--accept-<row>` where the miss is real but acceptable).
 - `auto_delay_minutes` — minutes automatic close-out waits after the deploy that contains the merge (the merge time when the deploy check does not apply to the project). Default `60`, whole minutes 0 to 10080.
 

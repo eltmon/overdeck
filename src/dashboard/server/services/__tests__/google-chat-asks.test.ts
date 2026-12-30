@@ -8,10 +8,11 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
 import type { DirectoryToMachineFrame, IntegrationChatCall, IntegrationChatCard, IntegrationChatResult, MachineToDirectoryFrame } from '@overdeck/contracts';
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { chatCallOf } from '../../../../../services/connect/src/integrations/google-chat-call.ts';
-import type { AskAnswer, PendingAsk } from '../chat-ask-sources.js';
+import { noteGivenAnswer, resetGivenAnswers } from '../../../../lib/given-answers.js';
+import { createChatAskSources, type AskAnswer, type PendingAsk } from '../chat-ask-sources.js';
 import { emptyChatRecord } from '../chat-threads.js';
 import { createGoogleChatApi } from '../google-chat-api.js';
 import { parseCardAnswer } from '../google-chat-ask-card.js';
@@ -121,6 +122,8 @@ function open(): void {
         waiting[name] = [];
         return { kind: 'delivered' };
       },
+      // The real lookup of an answer that was given somewhere else; its reads are not needed for a note.
+      given: createChatAskSources('Google Chat', {} as never).given,
     },
     now: () => clock,
     newId: () => `ask-${(ids += 1)}`,
@@ -158,6 +161,7 @@ beforeEach(async () => {
   dir = await mkdtemp(join(tmpdir(), 'google-chat-asks-'));
   [clock, ids, waiting, owner, answered, shown, calls, publicTexts, logs] = [NOW, 0, {}, BOB, [], new Map(), [], [], []];
   [direct, refuse, loseAnswer, online] = [DM, () => null, false, true];
+  resetGivenAnswers();
   open();
 });
 afterEach(async () => {
@@ -290,7 +294,7 @@ describe('the end of an ask', () => {
     await pass([work()]);
     expect(messages()[0]!.card!.buttons).toHaveLength(2);
     await pass([work()]);
-    expect(messages()[0]!.card).toEqual({ title: 'PAN-1', text: 'Answered in Overdeck, or no longer needed.', buttons: [], input: null });
+    expect(messages()[0]!.card).toEqual({ title: 'PAN-1', text: 'Answered in Overdeck, or no longer needed.\n\nBash command.\n\nnpm run confidential', buttons: [], input: null });
     expect(await one()).toMatchObject({ state: 'closed', edit: null });
   });
 
@@ -324,6 +328,78 @@ describe('the end of an ask', () => {
     await click(`ask:${id}:0:1`);
     expect(answered).toEqual([]);
     expect(messages().at(-1)).toMatchObject({ space: DM, thread: 't-click', text: GOOGLE_CHAT_TEXT.askFailed });
+  });
+});
+
+describe('the closed card', () => {
+  const card = (text: string): IntegrationChatCard => ({ title: 'PAN-1', text, buttons: [], input: null });
+  const SHOWN = card('Which confidential database?\nYou answered: Postgres');
+  const answerFirst = async (ask: PendingAsk = QUESTION): Promise<string> => {
+    waiting = { 'agent-pan-1': [ask] };
+    await pass([work()], 2);
+    const { id } = (await store.all())[0]!;
+    await click(`ask:${id}:0:0`);
+    return id;
+  };
+
+  it('the answer of the chat is in the message', async () => {
+    await answerFirst();
+    expect(messages()[0]!.card).toEqual(SHOWN);
+  });
+
+  it('a set shows every question with its answer', async () => {
+    const id = await answerFirst(TWO);
+    await click(`ask:${id}:1:1`);
+    expect(messages()[0]!.card).toEqual(card('Which confidential database?\nYou answered: Postgres\n\nWhich confidential port?\nYou answered: SQLite'));
+  });
+
+  it('a last change that waits shows the same text on the next try', async () => {
+    refuse = (call) => (call.op === 'update' ? no('try_later') : null);
+    await answerFirst();
+    expect((await one()).edit).toMatchObject({ outcome: 'answered' });
+    refuse = () => null;
+    await pass([work()]);
+    expect(messages()[0]!.card).toEqual(SHOWN);
+    expect((await one()).edit).toBeNull();
+  });
+
+  it('after a restart in between, the fixed line', async () => {
+    refuse = (call) => (call.op === 'update' ? no('try_later') : null);
+    await answerFirst();
+    refuse = () => null;
+    open();
+    await pass([work()]);
+    expect(messages()[0]!.card).toEqual(card('Answered.'));
+  });
+
+  // The note store reads the wall clock, so it gets the clock of this test.
+  afterEach(() => vi.useRealTimers());
+
+  const answeredElsewhere = async (note: (() => void) | null): Promise<void> => {
+    waiting = { 'agent-pan-1': [QUESTION] };
+    await pass([work()], 2);
+    vi.useFakeTimers({ toFake: ['Date'], now: clock });
+    note?.();
+    waiting = {};
+    await pass([work()], 2);
+  };
+
+  it('answered in the dashboard: the message names the answer', async () => {
+    await answeredElsewhere(() => noteGivenAnswer('agent-pan-1', 'toolu_1', { answers: ['Postgres'] }));
+    expect(messages()[0]!.card).toEqual(card('Which confidential database?\nAnswered in Overdeck: Postgres'));
+  });
+
+  it('without a note it keeps the question and claims no answer', async () => {
+    await answeredElsewhere(null);
+    expect(messages()[0]!.card).toEqual(card('Answered in Overdeck, or no longer needed.\n\nWhich confidential database?'));
+  });
+
+  it('a change of owner shows no question', async () => {
+    waiting = { 'agent-pan-1': [QUESTION] };
+    await pass([work()], 2);
+    owner = ALICE;
+    await pass([work()]);
+    expect(messages()[0]!.card).toEqual(card('Answered in Overdeck, or no longer needed.'));
   });
 });
 

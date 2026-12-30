@@ -197,7 +197,8 @@ describe('MetricsPage (PAN-7871)', () => {
 
   it('asks for no single issue', async () => {
     await renderPage();
-    expect(requests.filter((url) => url.startsWith('/api/issues'))).toEqual([]);
+    // Only the list of all issues that the left column reads too, for the words of the live agents (PAN-8028).
+    expect(new Set(requests.filter((url) => url.startsWith('/api/issues')))).toEqual(new Set(['/api/issues/resource-allocated?scan=1&kept=1']));
     expect(requests).not.toContain('/api/metrics/summary');
   });
 

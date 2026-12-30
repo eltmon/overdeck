@@ -189,5 +189,37 @@
     "reason": "Comes with acme-client 5.4.0 and is built into dist. In acme-client only crypto/forge.js uses node-forge, and src and services call only acme.crypto and Client. Only 1.5.0 repairs both findings, and it is 7 days old on 2027-01-03. Ends with that version (PAN-7857).",
     "date": "2026-12-28",
     "until": "2027-01-03"
+  },
+  {
+    "id": "GHSA-6jp5-wpxx-g65c",
+    "package": "node-forge",
+    "bundled": true,
+    "reason": "node-forge comes only with acme-client 5.4.0 and is built into one file of dist/dashboard. src and services use only acme.crypto and acme.Client, never acme.forge, the one way through acme-client to node-forge. The flaw is in pki.verifyCertificateChain. Its only caller, in node-forge and in dist, is tls.verifyCertificateChain inside a forge.tls handshake, and nothing calls tls.createConnection, so no handshake starts. acme-client opens its TLS connections with the tls and https of Node.js. Repaired in 1.5.0, which is 7 days old on 2027-01-03. Ends then (PAN-7857).",
+    "date": "2026-12-30",
+    "until": "2027-01-03"
+  },
+  {
+    "id": "GHSA-wh4r-fjr5-fj52",
+    "package": "node-forge",
+    "bundled": true,
+    "reason": "node-forge comes only with acme-client 5.4.0 and is built into one file of dist/dashboard. src and services use only acme.crypto and acme.Client, never acme.forge, the one way through acme-client to node-forge. The flaw is in a forge.tls client with a session cache. Only forge.tls.createConnection makes such a client, and nothing calls it: in dist it is only defined and assigned. tlssocket.js and http.js of node-forge, which call it, are not built in. Repaired in 1.4.6, which is 7 days old on 2027-01-03. Ends then (PAN-7857).",
+    "date": "2026-12-30",
+    "until": "2027-01-03"
+  },
+  {
+    "id": "GHSA-7v6x-962f-pq9p",
+    "package": "node-forge",
+    "bundled": true,
+    "reason": "node-forge comes only with acme-client 5.4.0 and is built into one file of dist/dashboard. src and services use only acme.crypto and acme.Client, never acme.forge, the one way through acme-client to node-forge. The flaw is in how a forge.tls connection refuses a certificate. A connection exists only after forge.tls.createConnection, which nothing calls: in dist it is only defined and assigned. The TLS connections of acme-client, with its certificate checks, are those of Node.js. Repaired in 1.4.6, which is 7 days old on 2027-01-03. Ends then (PAN-7857).",
+    "date": "2026-12-30",
+    "until": "2027-01-03"
+  },
+  {
+    "id": "GHSA-54mv-5qqw-jjmg",
+    "package": "node-forge",
+    "bundled": true,
+    "reason": "node-forge comes only with acme-client 5.4.0 and is built into one file of dist/dashboard. src and services use only acme.crypto and acme.Client, never acme.forge, the one way through acme-client to node-forge. The flaw is in the name constraint checks (_getNameConstraints, _checkNameConstraints), which only pki.verifyCertificateChain runs. Its only caller is tls.verifyCertificateChain in a forge.tls handshake, which needs tls.createConnection, and nothing calls that. Reading a certificate runs no such check. Repaired in 1.4.6, which is 7 days old on 2027-01-03. Ends then (PAN-7857).",
+    "date": "2026-12-30",
+    "until": "2027-01-03"
   }
 ]

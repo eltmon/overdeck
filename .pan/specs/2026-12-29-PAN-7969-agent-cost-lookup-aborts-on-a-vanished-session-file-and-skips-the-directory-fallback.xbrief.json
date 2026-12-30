@@ -1,0 +1,242 @@
+{
+  "xBRIEFInfo": {
+    "version": "0.8",
+    "created": "2026-12-29T18:01:29.000Z",
+    "author": "overdeck/0.0.0",
+    "description": "Plan for PAN-7969: Agent cost lookup aborts on a vanished session file and skips the directory fallback",
+    "updated": "2026-12-29T18:04:46.379Z"
+  },
+  "plan": {
+    "id": "pan-7969",
+    "title": "Agent cost lookup aborts on a vanished session file and skips the directory fallback",
+    "status": "running",
+    "uid": "090283cf-7936-45d0-b697-f57ac9fe9d33",
+    "author": "agent:claude-opus-5-6",
+    "sequence": 5,
+    "created": "2026-12-29T18:01:29.000Z",
+    "updated": "2026-12-29T18:04:46.379Z",
+    "references": [
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/7969",
+        "label": "PAN-7969",
+        "type": "issue"
+      }
+    ],
+    "tags": [
+      "dashboard",
+      "cost",
+      "effect",
+      "bug"
+    ],
+    "narratives": {
+      "Problem": "One missing or unreadable file makes GET /api/agents/:id/cost answer 500, because the rejected read becomes an Effect defect that the JavaScript catch never sees.",
+      "Proposal": "Send every read of the route through one Effect.tryPromise helper that skips a gone or unreadable path and lets every other failure through.",
+      "NonGoals": "- No change to token counting, prices, usage-ID deduplication, or the condition that starts the directory scan.\n- No change to the response shape, and no marker or log line for a skipped file.\n- No change to httpHandler or to any other route in control.ts or elsewhere, GET /api/specialists/:name/cost included.\n- No parallel reads, streaming or move to a worker (event-loop load is #1711).\n- No adoption of Effect's FileSystem service (#450).\n- No switch of this route to the recorded cost data in overdeck.db.\n- No removal of the unused useAgentCost hook in useHandoffData.ts.\n- No real user transcripts in tests or fixtures."
+    },
+    "autoDecisions": [
+      {
+        "summary": "Five error codes count as expected; every other read failure is a 500",
+        "rationale": "PRD D-2"
+      },
+      {
+        "summary": "Unexpected failures are raised again as defects with their original cause",
+        "rationale": "PRD D-3"
+      },
+      {
+        "summary": "Files are still read one at a time, in today's order",
+        "rationale": "PRD D-5"
+      },
+      {
+        "summary": "No documentation or changelog entry",
+        "rationale": "PRD D-6"
+      }
+    ],
+    "metadata": {
+      "docsJustification": "No page documents GET /api/agents/:id/cost and no dashboard screen calls it; docs/EFFECT-BRIDGING.md already states the rule that this fix applies.",
+      "expectedBehaviors": [
+        {
+          "id": "vanished-file-skipped",
+          "expected": "A session file that is gone or unreadable is left out, and the cost of the other files is still returned",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "one vanished file beside a valid file"
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "recover-cost-reads",
+            "criterion": "recover-cost-reads.ac2"
+          }
+        },
+        {
+          "id": "index-failure-scans",
+          "expected": "When sessions-index.json cannot be read, the cost comes from the files in the project directory",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "a rejected index read followed by a successful scan"
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "recover-cost-reads",
+            "criterion": "recover-cost-reads.ac1"
+          }
+        },
+        {
+          "id": "missing-directory-zero",
+          "expected": "An agent without a transcript directory gets 200 with zero tokens and zero cost",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "missing directory"
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "recover-cost-reads",
+            "criterion": "recover-cost-reads.ac2"
+          }
+        },
+        {
+          "id": "totals-unchanged",
+          "expected": "Tokens, prices, duplicate usage IDs and malformed lines count as they do today",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "Keep consumption and pricing unchanged."
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "recover-cost-reads",
+            "criterion": "recover-cost-reads.ac3"
+          }
+        },
+        {
+          "id": "unexpected-reported",
+          "expected": "Any other read failure is still a 500 with its own message",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "report unexpected failures"
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "recover-cost-reads",
+            "criterion": "recover-cost-reads.ac4"
+          }
+        },
+        {
+          "id": "cancellation-kept",
+          "expected": "A cancelled request stops reading and gives no cost answer",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "Preserve cancellation"
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "recover-cost-reads",
+            "criterion": "recover-cost-reads.ac5"
+          }
+        },
+        {
+          "id": "missing-agent-404",
+          "expected": "An unknown agent is still a 404",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "the existing missing-agent 404"
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "recover-cost-reads",
+            "criterion": "recover-cost-reads.ac3"
+          }
+        }
+      ],
+      "canonicalFilename": "2026-12-29-PAN-7969-agent-cost-lookup-aborts-on-a-vanished-session-file-and-skips-the-directory-fallback.xbrief.json",
+      "promotionIntent": "automatic"
+    },
+    "items": [
+      {
+        "id": "recover-cost-reads",
+        "title": "The agent cost route skips files it cannot read",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-29T18:01:29.000Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "backend",
+          "issueLabel": "pan-7969",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/server/routes/agents/control.ts",
+            "src/dashboard/server/routes/__tests__/agent-cost-route.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "readiness": "ready",
+          "verify_commands": [
+            "npx vitest run src/dashboard/server/routes/__tests__/agent-cost-route.test.ts"
+          ],
+          "expected_outputs": [
+            "agent-cost-route.test.ts reports the existing advisor case and every case named in WI-1 green"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-1 of .pan/drafts/PAN-7969.md: write the three red tests first, then send every read through one tryPromise helper that recovers per file."
+        },
+        "items": [
+          {
+            "id": "recover-cost-reads.ac1",
+            "title": "Given a sessions-index.json whose read fails with ENOENT, ENOTDIR, EISDIR, EACCES or EPERM (for example, it is a directory), or that holds invalid JSON or null, when GET /api/agents/:id/cost is called, then the route scans the project directory and returns 200 with the tokens and cost of its session files",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "recover-cost-reads.ac2",
+            "title": "Given a session file that is gone or unreadable beside a valid one, in the directory scan and in the index, then the route returns 200 with exactly the valid file's tokens and cost, and control.ts no longer calls existsSync; given no project directory, it returns 200 with zero tokens and zero cost",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "recover-cost-reads.ac3",
+            "title": "Given the same usage ID in two session files and a malformed line between valid ones, then the route counts the ID once and skips only the malformed line; the existing advisor-price case returns the same numbers as before, and an unknown agent still returns 404",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "recover-cost-reads.ac4",
+            "title": "Given any read of the route (index, session file or directory listing) that rejects with a code other than ENOENT, ENOTDIR, EISDIR, EACCES or EPERM, then the route returns 500 with that error's message instead of a partial cost",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "recover-cost-reads.ac5",
+            "title": "Given a request interrupted while a session file is being read, then its fiber exits with an interrupt-only cause, the read's AbortSignal is aborted, and no further session file is read",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      }
+    ],
+    "edges": []
+  },
+  "status": "active"
+}

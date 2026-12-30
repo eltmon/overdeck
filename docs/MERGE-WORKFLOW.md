@@ -963,6 +963,7 @@ setting for it:
 | --- | --- |
 | Overdeck merges by itself (GitHub, not polyrepo, not held for UAT, `OVERDECK_DISABLE_AUTO_MERGE` unset) and no tracker owns the ticket status (`status_owner: tracker`, PAN-7108) | Everything below |
 | Any other project with a GitHub repository | One activity entry with the merges since the last green commit, from the dashboard's own CI record and the local git log. No GitHub read, no write, no hold, no message |
+| A project where the `gh` user cannot push to any repository (PAN-8099), also where Overdeck merges by itself | The patrol treats it as the row above, with or without a star, and clears the entries that it wrote there before. The hold stays: a merge that the GitHub App makes still waits for a green `main` |
 
 In a project of the first kind that names another tracker than GitHub, no
 flaky-test issue is opened; the activity feed names the test instead.
@@ -1016,8 +1017,8 @@ flaky-test issue is opened; the activity feed names the test instead.
    why it waits. Both go on by themselves when `main` is green.
 6. **What still merges.** A pull request that names the run (its number or URL) or
    says "Repairs main" in its title or text, also when nobody touched it for longer
-   than 2 hours, and every merge the operator starts: the Merge button in the
-   project tree, or `pan merge` from the operator's own shell. A merge asked for with an API token counts as an agent's. A held car on
+   than 2 hours, and every merge the operator starts: the Merge button of the
+   issue, or `pan merge` from the operator's own shell. A merge asked for with an API token counts as an agent's. A held car on
    the merge train card offers only **Cancel**. The hold is a rule for the
    pipeline, not an access check. With the merge train on, a repair leaves the
    batch path: the patrol notes the open repairs at every look
@@ -1356,6 +1357,53 @@ The single supported stash kind is `salvageable:`, which only humans create
 when preserving uncommitted work they want to recover later. See the
 "Stash Discipline" section of `/home/eltmon/.overdeck/context/global.md`
 for the full rule.
+
+## The merge of a project that stays on this computer (PAN-8021)
+
+A project with `push_policy: never` has no pull request and no forge to merge
+it. `runMerge` hands its issues to `mergeStaysLocal`
+([`src/lib/cloister/local-merge.ts`](../src/lib/cloister/local-merge.ts)), so the
+Merge button, `pan merge` and the automatic merge share one door. One merge runs
+per repository at a time.
+
+1. The reviewed commit R comes from the server's records. The merge refuses
+   without a proven approval, without a `verified` record for R, when the branch
+   is no longer at R, or when the caller expected another commit. From here on
+   only R is used, never the branch name.
+2. If the local target already holds R, the merge only writes the `merged`
+   record. That also repairs a crash between the last two steps.
+3. The merge commit M is made in a private tree on the target's commit T, with
+   the parents T and R. There is no squash and no rebase, so ancestry proves the
+   landing. A conflict refuses and names the files.
+4. The target moves from T to M. When no folder has it checked out, only its ref
+   moves. When one folder has it, that folder's files move too, unless it has
+   changed or staged tracked files or an unfinished operation. Two folders with
+   the target checked out are refused, because git moves only one.
+5. The `merged` record is written, and `postMergeLifecycle` runs as after every
+   merge.
+
+The gates ran on R, not on M. When the target has moved since, only a conflict is
+looked for, and there is no CI on the target afterwards. A project's own
+`release` commands run after this merge too. Git's block stops a push in them,
+but not a forge program they call directly.
+
+A refusal changes no ref and no file. The route answers 409 with
+`refused: true`, and the reason shows on the issue as `mergeRefusal`.
+
+`runLocalAutoMergeTick`
+([`src/dashboard/server/services/local-auto-merge.ts`](../src/dashboard/server/services/local-auto-merge.ts))
+merges a `ready` issue by itself under the usual settings: `auto_merge_default`,
+the UAT hold, the blocker labels, the cooldown and
+`OVERDECK_DISABLE_AUTO_MERGE`. It writes no `pending_auto_merges` row, because
+those rows belong to a pull request. After a refusal it tries again when the
+branch, the target or the folder changed, or after 10 minutes. The same tick
+sends the work agent a repair when the target moved and an approved branch now
+conflicts, also when automatic merging is off.
+
+Close-out judges the same records
+([`src/lib/lifecycle/dod-local.ts`](../src/lib/lifecycle/dod-local.ts)); its
+main-verify and deploy rows are skipped. The automatic close-out counts its delay
+from the merge.
 
 ## Post-merge handoff and Docker cleanup
 
@@ -1701,7 +1749,7 @@ given and never materializes the rest of the config into the file. Four keys:
   every install whose file does not already set the key, not only fresh
   installs.
 - `delete_feature_branch` — deletes the local and remote feature branch.
-  Default `false`.
+  Default `false`. The closed-issue reaper respects it too (PAN-7991).
 - `auto` — automatic close-out (PAN-4547). Default `true`. The deacon's
   automatic close-out routine (`src/lib/cloister/auto-close-out-patrol.ts`)
   closes an open GitHub issue labelled `verifying-on-main` once every
@@ -1750,8 +1798,9 @@ destroy by hand"; destroy it by hand there.
 
 This dashboard-triggered cleanup does not replace the **closed-issue reaper**
 (`reconcileClosedIssueAgents`, run by deacon-lite every 60s): the reaper
-removes the workspace and deletes the local and remote feature branch of any
-closed issue whose branch is merged, **independent of these settings**. It
+removes the workspace of any closed issue whose branch is merged, whatever
+`remove_workspace` says. It deletes the local and remote feature branch only
+with `delete_feature_branch` on (PAN-7991). It
 looks at an issue it already reaped again after 6 hours (PAN-5001). When nothing of
 it can run, it looks at the folder first and asks GitHub at most once a day, and only
 when nothing keeps the folder (PAN-7767). The
@@ -1869,14 +1918,83 @@ and the activity feed names the workspace that was kept, and why.
 | Deletes | Closed? | Work? |
 | --- | --- | --- |
 | Closed-issue reaper (`reap-issue-residue.ts`) | yes | yes |
+| The removal 3 days after the close (`finished-folder-removal.ts`) | yes, for at least 3 days | yes; and nobody uses it, and git agrees |
+| The scratch folders of an issue's agents (`agent-tmp-sweep.ts`) | yes, for at least one day | no: work in a scratch folder is not looked at; but nobody uses it |
 | "Clean up now" (`cleanupClosedIssueWorkspaces`) | yes | yes |
 | `pan hygiene --fix-safe` | yes | yes |
 | Close-out, approve and close (`teardownWorkspace`) | an answer is enough | yes, also for the branches; close-out finishes and keeps the folder |
 | Clean-up of one workspace by hand (`cleanup-workspace`) | yes | yes; it answers with the reason |
-| "Reap workspace" (`POST /api/workspaces/:issueId/reap`) | no: it is asked for | yes |
+| "Remove workspace" in Test stack (`POST /api/workspaces/:issueId/reap`) | no: it is asked for | yes |
 | Strike completion and its fallback patrol | no, the merged strike branch decides | yes; a commit must be on some branch |
 | Swarm slot clean-up (`deacon-swarm-gc.ts`) | no, the merged slot branch decides | yes; a commit must be on some branch |
 | An operator's reset, cancel, `pan wipe`, `pan workspace destroy` | no | no: it is asked for |
+
+**The folder of a finished ticket goes 3 days after the close (PAN-7991).** Most
+folders go right after the close. `removeFinishedFolders`
+(`src/lib/cloister/finished-folder-removal.ts`) runs every hour and removes the
+ones that were left, for example because of pictures in `.tmp/`. It does nothing
+while the Deacon is paused or `remove_workspace` is off, and it leaves strike and
+slot folders to their own clean-up. It asks in this order; the first reason keeps
+the folder:
+
+1. The tracker says that the ticket was closed at least 3 days ago. GitHub gives
+   the date of the close; for other trackers the last update counts, which is
+   later. A ticket that is opened again and closed again starts anew. No date is a
+   reason to keep.
+2. A merged pull request covers the commits (`commitsLostByBranchRemoval`). The
+   answer is remembered for 24 hours, or until a commit is added.
+3. No work would be lost (`workLostByRemoval`), in every repository of a polyrepo
+   workspace. Ignored files under `.tmp/` pass here, because step 6 copies them; a git
+   repository there does not. `pan workspace keep <id>` is a reason too.
+4. Nobody uses the folder (`src/lib/workspaces/folder-use.ts`): no live
+   conversation in it, no live agent of the issue, no container of its stack, also
+   a stopped one, and no process that works in it. What cannot be read counts as
+   use. The empty tmux server that a test left behind does not count.
+5. Git would agree: only files that Overdeck wrote are untracked, nothing tracked is
+   changed, and no worktree is locked. A folder that is no worktree goes only when
+   Overdeck wrote every file in it. The same holds for the files beside the
+   repositories when the folder of a polyrepo workspace has no `.git` (one from before
+   2026-12-19), except its `.tmp/`; they are checked again right before they go. For an issue that spans projects, every member
+   must also pass `checkSpanningTeardown`.
+6. The tracker again, right before the removal. Then the records are copied
+   (`src/lib/workspaces/kept-records.ts`, see
+   [Workspaces and Projects](WORKSPACES-AND-PROJECTS.md#the-records-of-a-removed-folder-pan-7991)).
+   A copy that fails, more than 200 MB or more than 5000 files keep the folder.
+
+`git worktree remove` then removes each worktree, the innermost first, and never
+with `--force`, so git has the last word. When git still lists the worktree, it
+refused, and its message is the reason. When git took it off the list and could not
+delete every file, Overdeck deletes the rest. After the folder go its Docker stack
+with the caches (databases stay 7 days, see below), its DNS names, tunnel entries,
+Hume config and ports. The branch stays, and the feed says so. Each reason is one
+entry in the feed. A removal that fails after step 5 is tried again after 24 hours.
+
+**The scratch folders of its agents go one day after the close (PAN-8087).** These are
+the folders under `~/.overdeck/tmp/claude-<uid>/`, not the work folder. Work in them is
+not looked at: they hold temporary files. `sweepAgentTmpDirs`
+(`src/lib/cloister/agent-tmp-sweep.ts`) runs every hour and asks in this order, with
+the questions about the issue in `closed-issue-scratch.ts`:
+
+1. Is an agent of the session running? Then the folder stays.
+2. Whose folder is it? A session belongs to every agent whose `sessions.json` names it.
+   The rule applies only when all of them have the same issue in `state.json`. A
+   conversation has none, so a folder that it owns or shares follows the 3 and 14 idle
+   days. The name of an agent proves nothing.
+3. Does the dashboard hold the issue as closed? This only chooses candidates and costs
+   no request.
+4. Does a process use the folder (`pathsInUseUnder`: working directory, program file or
+   open file)? Then it stays, also when it is over 500 MB. The scan compares paths, never
+   inodes, because packages are hard links. It does not see processes of other users.
+5. Does the tracker say that the issue was closed at least one day ago? The date is the
+   one of `readLiveTrackerIssue`, so a reopened issue starts anew. A young close is not
+   asked about again before its day is over; "open", no date and an unclear answer are
+   asked again after a day; the answer that a close is due counts for 10 minutes. A pass
+   asks at most 50 times, and stops after the first question without an answer.
+6. The processes and the running agents again, right before the removal.
+
+When the held states, a `sessions.json` or the processes cannot be read, the one-day
+rule is off for that pass, and the 3 and 14 days apply. A removal that fails is tried
+again after a day. The rule has no setting; a paused Deacon stops the whole sweep.
 
 **Deleted without a question**, because it can be made again or nobody can tell:
 
@@ -1920,7 +2038,8 @@ kept, and so is everything when Docker cannot be read twice.
 - `pan workspace destroy`, `pan workspace rebuild --wipe-volumes` and a deep-wipe
   delete every volume at once.
 
-Before the reaper removes a folder it runs `checkWorkspaceUncommittedWork`
+The reaper and the close-out also copy the records of a folder before they remove it
+(PAN-7991). Before the reaper removes a folder it runs `checkWorkspaceUncommittedWork`
 (`src/lib/workspaces/uncommitted-work.ts`) and keeps the folder, the branches
 and the volumes on any doubt. Besides `git status` entries, it keeps the
 workspace for what `git status` cannot show (PAN-5990, PAN-6006):

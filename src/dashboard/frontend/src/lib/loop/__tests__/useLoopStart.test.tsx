@@ -1,132 +1,67 @@
-/**
- * PAN-6143 (WI-2, D-5) — useLoopStart: planned issues start work, others
- * start auto planning through the start-planning event stream.
- */
-import { createElement, type ReactNode } from 'react';
+/** PAN-6143 (WI-2, D-5), PAN-8025 — useLoopStart: the shared Start, with one row pending at a time. */
+import type { ReactNode } from 'react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { act, renderHook, waitFor } from '@testing-library/react';
-import { afterEach, describe, expect, it, vi } from 'vitest';
-import { toast } from 'sonner';
+import { INITIAL_READ_MODEL_STATE } from '@overdeck/contracts';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { DialogProvider } from '../../../components/DialogProvider';
-import type { Issue } from '../../../types';
-import type { SimpleIssueDerivation } from '../../simple/derive';
+import { usePlanDialog } from '../../planDialogStore';
+import { useDashboardStore } from '../../store';
 import { useLoopStart } from '../useLoopStart';
 
-vi.mock('../../wsTransport', () => ({
-  dashboardMutationJsonHeaders: vi.fn(async () => ({
-    'Content-Type': 'application/json',
-    'x-overdeck-csrf-token': 'test-csrf',
-  })),
+vi.mock('../../wsTransport', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../../wsTransport')>()),
+  dashboardMutationJsonHeaders: vi.fn(async () => ({ 'Content-Type': 'application/json' })),
 }));
+vi.mock('../../refresh-dashboard-state', () => ({ refreshDashboardState: vi.fn(async () => {}) }));
 
-vi.mock('../../refresh-dashboard-state', () => ({
-  refreshDashboardState: vi.fn(async () => {}),
-}));
+const fetchMock = vi.fn<(url: string, init?: RequestInit) => Promise<Response>>();
+const bodies = () => fetchMock.mock.calls.map(([url, init]) => [url, JSON.parse(String(init?.body))]);
 
-vi.mock('sonner', () => {
-  const fn = Object.assign(vi.fn(), { error: vi.fn() });
-  return { toast: fn };
-});
-
-vi.mock('../../../components/DialogProvider', async () => {
-  const actual = await vi.importActual<typeof import('../../../components/DialogProvider')>('../../../components/DialogProvider');
-  return { ...actual, useAlert: () => vi.fn(async () => {}) };
-});
-
-function createWrapper() {
-  const client = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } });
-  return function Wrapper({ children }: { children: ReactNode }) {
-    return createElement(QueryClientProvider, { client }, createElement(DialogProvider, null, children));
-  };
+function hook() {
+  const client = new QueryClient();
+  const wrapper = ({ children }: { children: ReactNode }) => (
+    <QueryClientProvider client={client}><DialogProvider>{children}</DialogProvider></QueryClientProvider>
+  );
+  return renderHook(() => useLoopStart(), { wrapper }).result;
 }
 
-function deriv(issue: Partial<Issue> = {}, pipelineState: SimpleIssueDerivation['pipelineState'] = 'generic'): SimpleIssueDerivation {
-  return {
-    issue: { id: 'PAN-1', identifier: 'PAN-1', title: 'Do it', status: 'Todo', priority: 3, labels: [], url: '', createdAt: '', updatedAt: '', ...issue } as Issue,
-    pipelineState,
-    agents: [],
-  } as unknown as SimpleIssueDerivation;
-}
-
-function sseResponse(...events: unknown[]): Response {
-  const encoder = new TextEncoder();
-  const body = new ReadableStream<Uint8Array>({
-    start(controller) {
-      for (const event of events) controller.enqueue(encoder.encode(`data: ${JSON.stringify(event)}\n\n`));
-      controller.close();
-    },
-  });
-  return new Response(body, { status: 200, headers: { 'Content-Type': 'text/event-stream' } });
-}
-
-afterEach(() => {
-  vi.unstubAllGlobals();
-  vi.clearAllMocks();
+beforeEach(() => {
+  fetchMock.mockReset();
+  vi.stubGlobal('fetch', (url: string, init?: RequestInit) => (
+    // No answer to the question what it waits for: it starts.
+    url.startsWith('/api/backlog/issue-state') ? Promise.resolve(Response.json({}, { status: 500 })) : fetchMock(url, init)));
+  usePlanDialog.setState({ planDialogIssue: null });
+  useDashboardStore.setState({
+    ...INITIAL_READ_MODEL_STATE,
+    issuesRaw: [{ identifier: 'PAN-1', hasPlan: true }, { identifier: 'PAN-2', hasPlan: true }, { identifier: 'PAN-3' }],
+  } as never);
 });
+afterEach(() => { vi.unstubAllGlobals(); });
 
-describe('useLoopStart (D-5)', () => {
-  it('starts work on a planned issue through /api/agents', async () => {
-    vi.stubGlobal('fetch', vi.fn(async () => Response.json({ success: true })));
-    const { result } = renderHook(() => useLoopStart(), { wrapper: createWrapper() });
-
-    act(() => result.current.start(deriv({ hasPlan: true })));
-
-    await waitFor(() => expect(toast).toHaveBeenCalledWith('Starting work on PAN-1.'));
-    expect(fetch).toHaveBeenCalledWith('/api/agents', expect.objectContaining({
-      method: 'POST',
-      body: JSON.stringify({ issueId: 'PAN-1' }),
-    }));
-    expect(vi.mocked(fetch).mock.calls.some(([url]) => String(url).includes('start-planning'))).toBe(false);
-    await waitFor(() => expect(result.current.pendingIssueId).toBeNull());
-  });
-
-  it('starts work when the pipeline state is planning_done_awaiting_work', async () => {
-    vi.stubGlobal('fetch', vi.fn(async () => Response.json({ success: true })));
-    const { result } = renderHook(() => useLoopStart(), { wrapper: createWrapper() });
-
-    act(() => result.current.start(deriv({}, 'planning_done_awaiting_work')));
-
-    await waitFor(() => expect(fetch).toHaveBeenCalledWith('/api/agents', expect.anything()));
-  });
-
-  it('starts auto planning on an unplanned issue and toasts once planning starts', async () => {
-    vi.stubGlobal('fetch', vi.fn(async () => sseResponse(
-      { type: 'started', issue: { identifier: 'PAN-1' }, workspace: { path: '/w' }, sessionName: 'planning-pan-1' },
-      { type: 'complete', sessionName: 'planning-pan-1' },
-    )));
-    const { result } = renderHook(() => useLoopStart(), { wrapper: createWrapper() });
-
-    act(() => result.current.start(deriv()));
+describe('useLoopStart', () => {
+  it('keeps the pressed row pending until its start is through, and starts no other meanwhile', async () => {
+    let answer: (response: Response) => void = () => {};
+    fetchMock.mockReturnValueOnce(new Promise((resolve) => { answer = resolve; }));
+    const result = hook();
+    act(() => result.current.start('PAN-1'));
     expect(result.current.pendingIssueId).toBe('PAN-1');
-
-    await waitFor(() => expect(toast).toHaveBeenCalledWith('Planning PAN-1; work starts by itself when the plan is done.'));
-    expect(fetch).toHaveBeenCalledWith('/api/issues/PAN-1/start-planning', expect.objectContaining({
-      method: 'POST',
-      credentials: 'include',
-      body: JSON.stringify({ auto: true, autoStart: true }),
-      headers: expect.objectContaining({ 'x-overdeck-csrf-token': 'test-csrf' }),
-    }));
+    act(() => result.current.start('PAN-2'));
+    await waitFor(() => expect(bodies()).toEqual([['/api/agents', { issueId: 'PAN-1' }]]));
+    await act(async () => { answer(Response.json({ success: true })); });
     await waitFor(() => expect(result.current.pendingIssueId).toBeNull());
-    expect(toast.error).not.toHaveBeenCalled();
-  });
-
-  it('shows a stream error event as an error toast', async () => {
-    vi.stubGlobal('fetch', vi.fn(async () => sseResponse({ type: 'error', error: 'boom' })));
-    const { result } = renderHook(() => useLoopStart(), { wrapper: createWrapper() });
-
-    act(() => result.current.start(deriv()));
-
-    await waitFor(() => expect(toast.error).toHaveBeenCalledWith('boom'));
+    fetchMock.mockResolvedValueOnce(Response.json({ error: 'boom' }, { status: 500 }));
+    act(() => result.current.start('PAN-2'));
+    await waitFor(() => expect(bodies()).toHaveLength(2));
     await waitFor(() => expect(result.current.pendingIssueId).toBeNull());
   });
 
-  it('shows the error of a non-OK JSON response as an error toast', async () => {
-    vi.stubGlobal('fetch', vi.fn(async () => Response.json({ error: 'No workspace xBRIEF' }, { status: 422 })));
-    const { result } = renderHook(() => useLoopStart(), { wrapper: createWrapper() });
-
-    act(() => result.current.start(deriv()));
-
-    await waitFor(() => expect(toast.error).toHaveBeenCalledWith('No workspace xBRIEF'));
+  it('asks how to plan an issue without a plan; no row is pending', async () => {
+    const result = hook();
+    act(() => result.current.start('PAN-3'));
+    expect(usePlanDialog.getState().planDialogIssue?.identifier).toBe('PAN-3');
+    await waitFor(() => expect(result.current.pendingIssueId).toBeNull());
+    expect(fetchMock).not.toHaveBeenCalled();
   });
 });

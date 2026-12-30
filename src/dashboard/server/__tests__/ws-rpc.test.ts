@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import { Effect, Schema, Stream } from 'effect';
-import { buildEnrichSessionsJobPayload, conversationDiscoveringStream, filterDomainEventForIssue } from '../ws-rpc.js';
+import { conversationDiscoveringStream, filterDomainEventForIssue } from '../ws-rpc.js';
+import { buildEnrichSessionsJobPayload } from '../ws-rpc-enrich.js';
 import { shouldBroadcastDashboardEvent } from '../services/agent-output-stream.js';
 import { DomainEvent as DomainEventSchema } from '@overdeck/contracts';
 import type { DomainEvent } from '@overdeck/contracts';

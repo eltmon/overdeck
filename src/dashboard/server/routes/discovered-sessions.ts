@@ -19,10 +19,10 @@
 
 import { stat } from 'node:fs/promises';
 
-import { Effect, Layer, Schema } from 'effect';
+import { Data, Effect, Layer, Schema } from 'effect';
 import { HttpRouter, HttpServerRequest, HttpServerResponse } from 'effect/unstable/http';
 
-import { EventStoreService } from '../services/domain-services.js';
+import { EventStoreService, type EventStoreServiceShape } from '../services/domain-services.js';
 import { jsonResponse } from '../http-helpers.js';
 import { httpHandler } from './http-handler.js';
 import type {
@@ -485,6 +485,62 @@ const getMessagesRoute = HttpRouter.add(
   })),
 );
 
+// ─── Enrichment job (shared by both enrich routes) ───────────────────────────
+
+interface EnrichJobResult {
+  enriched: number;
+  errors: number;
+  estimatedCost: number;
+  actualCost: number | null;
+  durationMs: number;
+}
+
+class EnrichJobFailure extends Data.TaggedError('EnrichJobFailure')<{ readonly cause: unknown }> {}
+
+/** Runs the enrich job and publishes `enrich.progress`; a rejection stays in the error channel. */
+function runEnrichJob(
+  eventStore: Pick<EventStoreServiceShape, 'appendAsync'>,
+  payload: Record<string, unknown>,
+): Effect.Effect<EnrichJobResult, EnrichJobFailure> {
+  return Effect.tryPromise({
+    try: () => runDashboardDbJob<EnrichJobResult>('enrichSessions', payload, async (rawProgress) => {
+      const progress = rawProgress as {
+        session?: { sessionId: number; tier: number; model: string; cost?: number; success: boolean; error?: string };
+      };
+      if (!progress.session) return;
+      const { session } = progress;
+      const progressEvent: Omit<EnrichProgressEvent, 'sequence'> = {
+        type: 'enrich.progress',
+        timestamp: new Date().toISOString(),
+        payload: {
+          sessionId: session.sessionId,
+          level: session.tier,
+          model: session.model,
+          cost: session.cost ?? 0,
+          success: session.success,
+          error: session.error,
+        },
+      };
+      await Effect.runPromise(eventStore.appendAsync(progressEvent as EnrichProgressEvent));
+    }),
+    catch: (cause) => new EnrichJobFailure({ cause }),
+  });
+}
+
+/** 402 with the estimate for a cost refusal; any other cause stays a defect, so `httpHandler` answers 500. */
+function answerEnrichFailure({ cause }: EnrichJobFailure): Effect.Effect<HttpServerResponse.HttpServerResponse> {
+  if (!(cause instanceof CostThresholdError)) return Effect.die(cause);
+  return Effect.succeed(jsonResponse(
+    {
+      error: 'Cost threshold exceeded',
+      estimatedCost: cause.estimatedCost,
+      threshold: cause.threshold,
+      sessionCount: cause.sessionCount,
+    },
+    { status: 402 },
+  ));
+}
+
 // ─── POST /api/discovered-sessions/:id/enrich ────────────────────────────────
 
 const postEnrichByIdRoute = HttpRouter.add(
@@ -517,52 +573,16 @@ const postEnrichByIdRoute = HttpRouter.add(
     }
     const tier = rawTier as 1 | 2 | 3;
 
-    try {
-      const config = yield* getConversationsConfig();
-      const eventStore = yield* EventStoreService;
-      const result = yield* Effect.promise(() =>
-        runDashboardDbJob<{ enriched: number; errors: number; estimatedCost: number; actualCost: number | null; durationMs: number }>('enrichSessions', {
-          tier,
-          sessionIds: [id],
-          config,
-          force: body.confirmed === true || body.force === true,
-        }, async (rawProgress) => {
-          const progress = rawProgress as {
-            session?: { sessionId: number; tier: number; model: string; cost?: number; success: boolean; error?: string };
-          };
-          if (!progress.session) return;
-          const { session: progressSession } = progress;
-          const progressEvent: Omit<EnrichProgressEvent, 'sequence'> = {
-            type: 'enrich.progress',
-            timestamp: new Date().toISOString(),
-            payload: {
-              sessionId: progressSession.sessionId,
-              level: progressSession.tier,
-              model: progressSession.model,
-              cost: progressSession.cost ?? 0,
-              success: progressSession.success,
-              error: progressSession.error,
-            },
-          };
-          await Effect.runPromise(eventStore.appendAsync(progressEvent as EnrichProgressEvent));
-        }),
-      );
-      return validatedJsonResponse(EnrichResponseSchema, result);
-    } catch (err) {
-      if (err instanceof CostThresholdError) {
-        return jsonResponse(
-          {
-            error: 'Cost threshold exceeded',
-            estimatedCost: err.estimatedCost,
-            threshold: err.threshold,
-            sessionCount: err.sessionCount,
-          },
-          { status: 402 },
-        );
-      }
-      throw err;
-    }
-  })),
+    const config = yield* getConversationsConfig();
+    const eventStore = yield* EventStoreService;
+    const result = yield* runEnrichJob(eventStore, {
+      tier,
+      sessionIds: [id],
+      config,
+      force: body.confirmed === true || body.force === true,
+    });
+    return validatedJsonResponse(EnrichResponseSchema, result);
+  }).pipe(Effect.catchTag('EnrichJobFailure', answerEnrichFailure))),
 );
 
 // ─── POST /api/discovered-sessions/scan ──────────────────────────────────────
@@ -677,65 +697,29 @@ const postEnrichRoute = HttpRouter.add(
     const enrichSessionIds = body.sessionIds ? body.sessionIds.slice(0, 500) : undefined;
     const eventStore = yield* EventStoreService;
 
-    try {
-      const result = yield* Effect.promise(() =>
-        runDashboardDbJob<{ enriched: number; errors: number; estimatedCost: number; actualCost: number | null; durationMs: number }>('enrichSessions', {
-          tier,
-          sessionIds: enrichSessionIds,
-          maxParallel: enrichMaxParallel,
-          config,
-          force: body.confirmed === true || body.force === true,
-        }, async (rawProgress) => {
-          const progress = rawProgress as {
-            session?: { sessionId: number; tier: number; model: string; cost?: number; success: boolean; error?: string };
-          };
-          if (!progress.session) return;
-          const { session } = progress;
-          const progressEvent: Omit<EnrichProgressEvent, 'sequence'> = {
-            type: 'enrich.progress',
-            timestamp: new Date().toISOString(),
-            payload: {
-              sessionId: session.sessionId,
-              level: session.tier,
-              model: session.model,
-              cost: session.cost ?? 0,
-              success: session.success,
-              error: session.error,
-            },
-          };
-          await Effect.runPromise(eventStore.appendAsync(progressEvent as EnrichProgressEvent));
-        }),
-      );
+    const result = yield* runEnrichJob(eventStore, {
+      tier,
+      sessionIds: enrichSessionIds,
+      maxParallel: enrichMaxParallel,
+      config,
+      force: body.confirmed === true || body.force === true,
+    });
 
-      // Emit EnrichCompleteEvent
-      const completeEvent: Omit<EnrichCompleteEvent, 'sequence'> = {
-        type: 'enrich.complete',
-        timestamp: new Date().toISOString(),
-        payload: {
-          processed: result.enriched + result.errors,
-          totalCost: result.actualCost ?? result.estimatedCost,
-          failures: result.errors,
-          durationMs: result.durationMs,
-        },
-      };
-      yield* Effect.promise(() => Effect.runPromise(eventStore.appendAsync(completeEvent as EnrichCompleteEvent)));
+    // Emit EnrichCompleteEvent
+    const completeEvent: Omit<EnrichCompleteEvent, 'sequence'> = {
+      type: 'enrich.complete',
+      timestamp: new Date().toISOString(),
+      payload: {
+        processed: result.enriched + result.errors,
+        totalCost: result.actualCost ?? result.estimatedCost,
+        failures: result.errors,
+        durationMs: result.durationMs,
+      },
+    };
+    yield* Effect.promise(() => Effect.runPromise(eventStore.appendAsync(completeEvent as EnrichCompleteEvent)));
 
-      return validatedJsonResponse(EnrichResponseSchema, result);
-    } catch (err) {
-      if (err instanceof CostThresholdError) {
-        return jsonResponse(
-          {
-            error: 'Cost threshold exceeded',
-            estimatedCost: err.estimatedCost,
-            threshold: err.threshold,
-            sessionCount: err.sessionCount,
-          },
-          { status: 402 },
-        );
-      }
-      throw err;
-    }
-  })),
+    return validatedJsonResponse(EnrichResponseSchema, result);
+  }).pipe(Effect.catchTag('EnrichJobFailure', answerEnrichFailure))),
 );
 
 // ─── POST /api/discovered-sessions/embed ─────────────────────────────────────

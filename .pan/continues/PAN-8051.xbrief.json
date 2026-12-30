@@ -1,0 +1,41 @@
+{
+  "version": "1",
+  "issueId": "PAN-8051",
+  "created": "2026-12-29T23:19:44.669Z",
+  "updated": "2026-12-29T23:25:37.855Z",
+  "gitState": {},
+  "decisions": [],
+  "hazards": [],
+  "resumePoint": null,
+  "sessionHistory": [],
+  "items": {
+    "sign-in-spec": {
+      "status": "completed",
+      "claimedBy": "agent-pan-8051",
+      "claimedAt": "2026-12-29T23:19:44.669Z",
+      "doneAt": "2026-12-29T23:22:08.023Z"
+    },
+    "sign-in-spec.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-29T23:22:08.023Z"
+    },
+    "sign-in-spec.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-29T23:22:08.023Z"
+    },
+    "other-specs": {
+      "status": "completed",
+      "claimedBy": "agent-pan-8051",
+      "claimedAt": "2026-12-29T23:22:08.670Z",
+      "doneAt": "2026-12-29T23:25:37.854Z"
+    },
+    "other-specs.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-29T23:25:37.854Z"
+    },
+    "other-specs.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-29T23:25:37.854Z"
+    }
+  }
+}

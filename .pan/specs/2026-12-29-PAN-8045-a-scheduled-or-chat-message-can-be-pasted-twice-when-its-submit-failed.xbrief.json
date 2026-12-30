@@ -1,0 +1,217 @@
+{
+  "xBRIEFInfo": {
+    "version": "0.8",
+    "created": "2026-12-29T22:36:32Z",
+    "author": "overdeck/0.102.2",
+    "description": "Plan for PAN-8045: A scheduled or chat message can be pasted twice when its submit failed",
+    "updated": "2026-12-29T22:36:34.380Z"
+  },
+  "plan": {
+    "id": "pan-8045",
+    "title": "A scheduled or chat message can be pasted twice when its submit failed",
+    "status": "proposed",
+    "uid": "67e10406-0b23-4044-8bdf-caff7cecd73b",
+    "author": "agent:claude-opus-5-6",
+    "sequence": 2,
+    "created": "2026-12-29T22:36:32Z",
+    "updated": "2026-12-29T22:36:34.380Z",
+    "references": [
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/8045",
+        "label": "PAN-8045",
+        "type": "issue"
+      }
+    ],
+    "tags": [
+      "conversations",
+      "delivery",
+      "chat"
+    ],
+    "narratives": {
+      "Problem": "A text can be pasted into the composer while its submit fails. Held messages and tied chats then deliver it again, because they do not read mayHaveTyped.",
+      "Proposal": "One function decides from the answer of the message door whether nothing was typed, and both senders use it. Before that, a dialog that Herdr itself refuses becomes a refusal, so that a safe retry goes on.",
+      "NonGoals": "- No change to what a trigger hook answers its outside sender (PAN-8048)\n- No change to the answer that the composer gets\n- No change to the line for a message that certainly did not arrive\n- No press of Enter by Overdeck, no flag and no setting"
+    },
+    "autoDecisions": [],
+    "metadata": {
+      "sizeJustification": "Six source files, each with a few changed lines; the rest are tests and docs. The senders without the Herdr repair would stop a safe retry.",
+      "expectedBehaviors": [
+        {
+          "id": "held-once",
+          "expected": "A held or scheduled message is not pasted twice",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "do not send it again"
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "one-door-answer",
+            "criterion": "one-door-answer.ac1"
+          }
+        },
+        {
+          "id": "chat-once",
+          "expected": "A tied chat message is not pasted twice",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "both senders treat the delivery as unclear"
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "one-door-answer",
+            "criterion": "one-door-answer.ac2"
+          }
+        }
+      ],
+      "canonicalFilename": "2026-12-29-PAN-8045-a-scheduled-or-chat-message-can-be-pasted-twice-when-its-submit-failed.xbrief.json",
+      "promotionIntent": "manual"
+    },
+    "items": [
+      {
+        "id": "herdr-refusal",
+        "title": "Herdr's own refusal of a blocked agent is a refusal",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-29T22:36:32Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "backend",
+          "issueLabel": "pan-8045",
+          "files_scope": [
+            "src/lib/terminal-backends/herdr.ts",
+            "tests/unit/lib/terminal-backends/herdr-adapter.test.ts",
+            "docs/TERMINAL-BACKENDS.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run tests/unit/lib/terminal-backends/herdr-adapter.test.ts"
+          ],
+          "expected_outputs": [
+            "herdr-adapter.test.ts passes"
+          ],
+          "readiness": "sequential",
+          "traces": [
+            "FR-3"
+          ],
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "foundationFor": []
+        },
+        "narrative": {
+          "Action": "Follow WI-1 of .pan/drafts/pan-8045.md: return the refusal in the catch around agent.prompt, and correct the comment and the docs."
+        },
+        "items": [
+          {
+            "id": "herdr-refusal.ac1",
+            "title": "Given an agent.prompt call that Herdr answers with the error code agent_blocked, when prompt() runs, then it returns refused true with the reason agent_blocked and the test observes one agent.prompt call",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "herdr-refusal.ac2",
+            "title": "Given any other Herdr error code except a stalled or timed-out wait, when prompt() runs, then it fails with that error as before",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "one-door-answer",
+        "title": "Held messages and tied chats do not repeat a text that may stand in the composer",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-29T22:36:32Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "backend",
+          "issueLabel": "pan-8045",
+          "files_scope": [
+            "src/lib/overdeck/door-answer.ts",
+            "src/lib/overdeck/scheduled-message-delivery.ts",
+            "src/dashboard/server/services/chat-tie-runner.ts",
+            "src/dashboard/server/services/chat-tie-text.ts",
+            "src/dashboard/server/services/usage-limit-hold.ts",
+            "src/lib/overdeck/__tests__/door-answer.test.ts",
+            "src/lib/overdeck/__tests__/scheduled-message-delivery.test.ts",
+            "src/dashboard/server/services/__tests__/chat-tie-runner.test.ts",
+            "src/dashboard/server/services/__tests__/deliver-to-conversation.test.ts",
+            "docs/DASHBOARD-ARCHITECTURE.md",
+            "docs/CONNECT-SERVICE.md",
+            "changelog.d/pan-8045.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/lib/overdeck/__tests__/door-answer.test.ts src/lib/overdeck/__tests__/scheduled-message-delivery.test.ts src/dashboard/server/services/__tests__/chat-tie-runner.test.ts src/dashboard/server/services/__tests__/deliver-to-conversation.test.ts",
+            "npm run lint:docs"
+          ],
+          "expected_outputs": [
+            "the four test files pass",
+            "lint:docs passes"
+          ],
+          "readiness": "sequential",
+          "traces": [
+            "FR-1",
+            "FR-2",
+            "FR-3",
+            "NFR-1"
+          ],
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "foundationFor": []
+        },
+        "narrative": {
+          "Action": "Follow WI-2 of .pan/drafts/pan-8045.md: knownNotTyped for the two senders and the usage-limit resume, the line for an unclear chat message, the docs and the changelog entry."
+        },
+        "items": [
+          {
+            "id": "one-door-answer.ac1",
+            "title": "Given a held message whose text was pasted and not submitted, when two ticks run through the real message door, then the test observes one delivery, and the row has the status unknown",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "one-door-answer.ac2",
+            "title": "Given a chat message with a 502 answer that has mayHaveTyped true, when 5 minutes pass without it in the transcript, then the test observes one delivery, and the place gets \"Overdeck could not confirm that your message arrived. Mention it again if no answer comes.\"",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "one-door-answer.ac3",
+            "title": "Given a 409 answer, or a 502 answer with deliveryUnknown false and without mayHaveTyped, then a held message and a chat message are delivered again as before",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "one-door-answer.ac4",
+            "title": "Given a 502 answer for the usage-limit resume, then deliverToConversation returns knownNotDelivered true only without mayHaveTyped, as before; docs/DASHBOARD-ARCHITECTURE.md, docs/CONNECT-SERVICE.md and changelog.d/pan-8045.md contain the new behaviour",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      }
+    ],
+    "edges": [
+      {
+        "from": "herdr-refusal",
+        "to": "one-door-answer",
+        "type": "blocks"
+      }
+    ]
+  }
+}

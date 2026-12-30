@@ -459,9 +459,9 @@ describe('App REST shared helpers', () => {
   it('returns issue state via REST', async () => {
     fetchMock
       .mockResolvedValueOnce(tokenResponse())
-      .mockResolvedValueOnce(new Response(JSON.stringify({ state: 'closed' }), { status: 200 }));
+      .mockResolvedValueOnce(new Response(JSON.stringify({ state: 'closed', closed_at: '2026-12-26T10:00:00Z' }), { status: 200 }));
 
-    await expect(getIssueState('eltmon', 'overdeck', 2265)).resolves.toEqual({ state: 'closed' });
+    await expect(getIssueState('eltmon', 'overdeck', 2265)).resolves.toEqual({ state: 'closed', closedAt: '2026-12-26T10:00:00Z' });
 
     expect(fetchMock.mock.calls.map((call) => String(call[0]))).toEqual([
       'https://api.github.com/app/installations/67890/access_tokens',
@@ -505,7 +505,7 @@ describe('App REST shared helpers', () => {
     await expect(listPullRequestsForHead('eltmon', 'overdeck', 'feature/pan-2265', 'open'))
       .resolves.toMatchObject([{ number: 4, state: 'open', merged: false }]);
     await expect(getIssueState('eltmon', 'overdeck', 2265))
-      .resolves.toEqual({ state: 'open' });
+      .resolves.toEqual({ state: 'open', closedAt: null });
   });
 });
 
@@ -723,7 +723,7 @@ describe('GitHub App request timeout (PAN-4047)', () => {
       .mockResolvedValueOnce(tokenResponse())
       .mockResolvedValueOnce(new Response(JSON.stringify({ state: 'open' }), { status: 200 }));
 
-    await expect(getIssueState('eltmon', 'overdeck', 4047)).resolves.toEqual({ state: 'open' });
+    await expect(getIssueState('eltmon', 'overdeck', 4047)).resolves.toEqual({ state: 'open', closedAt: null });
     expect(vi.getTimerCount()).toBe(0);
   });
 });
@@ -774,7 +774,7 @@ describe('App REST quota metering (PAN-4264)', () => {
         headers: { 'x-ratelimit-remaining': '4990', 'x-ratelimit-limit': '5000', 'x-ratelimit-reset': '1790000000' },
       }));
 
-    await expect(getIssueState('eltmon', 'overdeck', 4264)).resolves.toEqual({ state: 'open' });
+    await expect(getIssueState('eltmon', 'overdeck', 4264)).resolves.toEqual({ state: 'open', closedAt: null });
 
     // PAN-6698: the token mint is recorded at cost 0; the issue read carries the door's default caller.
     const lines = await readLedgerLines();

@@ -90,6 +90,8 @@ export const DEFAULT_PRICING: ModelPricing[] = [
   { provider: 'custom', model: 'muse-spark-1.3', inputPer1k: 0.00125, outputPer1k: 0.00425, cacheReadPer1k: 0.00015, currency: 'USD' },
   { provider: 'custom', model: 'muse-spark-1.3-contributor', inputPer1k: 0.0001, outputPer1k: 0.0002, cacheReadPer1k: 0.000002, currency: 'USD' },
   { provider: 'custom', model: 'muse-ember-1.0', inputPer1k: 0.0001, outputPer1k: 0.0005, cacheReadPer1k: 0.000004, currency: 'USD' },
+  // Ember 1.1 has no long-context rate (Meta pricing page, 2026-12-29).
+  { provider: 'custom', model: 'muse-ember-1.1', inputPer1k: 0.00007, outputPer1k: 0.00035, cacheReadPer1k: 0.000002, currency: 'USD' },
   // TypeSafe Jev (PAN-4369): $0.042/Mtok input, output free. The exact -free row is required:
   // getPricing() falls back to a prefix match, which would otherwise price jev-1.13-free as paid.
   { provider: 'custom', model: 'jev-1.13', inputPer1k: 0.000042, outputPer1k: 0, currency: 'USD' },
@@ -156,9 +158,9 @@ export const DEFAULT_PRICING: ModelPricing[] = [
   // gpt-6-sol / gpt-6-luna per developers.openai.com/api/docs/models/gpt-6-sol and /gpt-6-luna (2026-09-22)
   { provider: 'openai', model: 'gpt-6-sol', inputPer1k: 0.002, outputPer1k: 0.010, cacheReadPer1k: 0.0002, currency: 'USD' },
   { provider: 'openai', model: 'gpt-6-luna', inputPer1k: 0.0001, outputPer1k: 0.0005, cacheReadPer1k: 0.00001, currency: 'USD' },
-  // gpt-5.6-sol/terra/luna per developers.openai.com/api/docs/pricing (checked 2026-11-02). Sol's
-  // $4/$20 is promotional "at least through November 21, 2026"; no post-promo rate is published.
-  { provider: 'openai', model: 'gpt-5.6-sol', inputPer1k: 0.004, outputPer1k: 0.020, cacheReadPer1k: 0.0004, currency: 'USD' },
+  // gpt-5.6-sol/terra/luna per developers.openai.com/api/docs/pricing (Sol and Terra checked
+  // 2026-12-29: Sol's promotional $4/$20 has ended).
+  { provider: 'openai', model: 'gpt-5.6-sol', inputPer1k: 0.005, outputPer1k: 0.030, cacheReadPer1k: 0.0005, currency: 'USD' },
   { provider: 'openai', model: 'gpt-5.6-terra', inputPer1k: 0.002, outputPer1k: 0.012, cacheReadPer1k: 0.0002, currency: 'USD' },
   { provider: 'openai', model: 'gpt-5.6-luna', inputPer1k: 0.0002, outputPer1k: 0.0012, cacheReadPer1k: 0.00002, currency: 'USD' },
   { provider: 'openai', model: 'gpt-5.5', inputPer1k: 0.005, outputPer1k: 0.030, cacheReadPer1k: 0.0005, currency: 'USD' },
@@ -179,6 +181,8 @@ export const DEFAULT_PRICING: ModelPricing[] = [
   // Gemini 4 Neon $3/$15/$0.15 and Hydrogen $1.50/$7.50/$0.075 per MTok (aistudio.google.com/docs/pricing, 2026-11-21)
   { provider: 'google', model: 'gemini-4-neon', inputPer1k: 0.003, outputPer1k: 0.015, cacheReadPer1k: 0.00015, currency: 'USD' },
   { provider: 'google', model: 'gemini-4-hydrogen', inputPer1k: 0.0015, outputPer1k: 0.0075, cacheReadPer1k: 0.000075, currency: 'USD' },
+  // Gemini Helium $1.50/$7.50/$0.075 per MTok (aistudio.google.com/docs/pricing, 2026-12-29)
+  { provider: 'google', model: 'gemini-helium', inputPer1k: 0.0015, outputPer1k: 0.0075, cacheReadPer1k: 0.000075, currency: 'USD' },
   // Gemini 3.8 / 3.6 Flash: $0.75/$3.75/$0.075 per MTok through 2026-12-31; from 2027-01-01 $1.50/$7.50/$0.15.
   { provider: 'google', model: 'gemini-3.8-flash', inputPer1k: 0.00075, outputPer1k: 0.00375, cacheReadPer1k: 0.000075, currency: 'USD' },
   { provider: 'google', model: 'gemini-3.6-flash', inputPer1k: 0.00075, outputPer1k: 0.00375, cacheReadPer1k: 0.000075, currency: 'USD' },
@@ -197,19 +201,30 @@ export const DEFAULT_PRICING: ModelPricing[] = [
   { provider: 'custom', model: 'MiniMax-M2.7', inputPer1k: 0.0003, outputPer1k: 0.0012, currency: 'USD' },
   { provider: 'custom', model: 'MiniMax-M2.7-highspeed', inputPer1k: 0.0003, outputPer1k: 0.0012, currency: 'USD' },
   { provider: 'custom', model: 'MiniMax-M3', inputPer1k: 0.0003, outputPer1k: 0.0012, currency: 'USD' },
+  // MiniMax M4 (platform.minimax.io/docs/guides/pricing, 2026-12-29). Highspeed first: getPricing prefix-matches in table order.
+  { provider: 'custom', model: 'MiniMax-M4-Highspeed', inputPer1k: 0.0016, outputPer1k: 0.0062, cacheReadPer1k: 0.0001, currency: 'USD' },
+  { provider: 'custom', model: 'MiniMax-M4', inputPer1k: 0.0008, outputPer1k: 0.0031, cacheReadPer1k: 0.00005, currency: 'USD' },
   // MiniMax M3.1 Flash (platform.minimax.io/docs/guides/pricing): $0.15/M in, $0.60/M out, $0.015/M cache read
   { provider: 'custom', model: 'MiniMax-M3.1-Flash', inputPer1k: 0.00015, outputPer1k: 0.0006, cacheReadPer1k: 0.000015, currency: 'USD' },
   // Xiaomi MiMo V2.6 (mimo.mi.com/docs/en-US/price/pay-as-you-go, real-time)
   { provider: 'custom', model: 'mimo-v2.6-pro', inputPer1k: 0.000435, outputPer1k: 0.00087, cacheReadPer1k: 0.0000036, currency: 'USD' },
   { provider: 'custom', model: 'mimo-v2.6-flash', inputPer1k: 0.00014, outputPer1k: 0.00028, cacheReadPer1k: 0.0000028, currency: 'USD' },
   { provider: 'custom', model: 'mimo-v2.6-pro-ultraspeed', inputPer1k: 0.00435, outputPer1k: 0.0087, cacheReadPer1k: 0.000036, currency: 'USD' },
-  // Groq gpt-oss (console.groq.com/docs/models). Keys keep the openai/ vendor prefix.
-  { provider: 'custom', model: 'openai/gpt-oss-120b', inputPer1k: 0.00015, outputPer1k: 0.0006, currency: 'USD' },
-  { provider: 'custom', model: 'openai/gpt-oss-20b', inputPer1k: 0.000075, outputPer1k: 0.0003, currency: 'USD' },
+  // Groq (console.groq.com/docs/models, 2026-12-29). Keys keep the vendor prefix.
+  // Qwen3.8 27B has no published cached rate, so cached input costs the input rate.
+  { provider: 'custom', model: 'openai/gpt-oss-120b', inputPer1k: 0.00033, outputPer1k: 0.00071, cacheReadPer1k: 0.00017, currency: 'USD' },
+  { provider: 'custom', model: 'openai/gpt-oss-20b', inputPer1k: 0.00017, outputPer1k: 0.00036, cacheReadPer1k: 0.00009, currency: 'USD' },
+  { provider: 'custom', model: 'qwen/qwen3.8-27b', inputPer1k: 0.0008, outputPer1k: 0.004, cacheReadPer1k: 0.0008, currency: 'USD' },
   // Cerebras gpt-oss-120b (inference-docs.cerebras.ai/models/openai-oss)
   { provider: 'custom', model: 'gpt-oss-120b', inputPer1k: 0.00035, outputPer1k: 0.00075, currency: 'USD' },
-  // Mistral Large 4 (docs.mistral.ai/models/mistral-large-4-0, Public Preview)
+  // Cerebras Qwen 3.8 27B and Inkling 2 Small (inference-docs.cerebras.ai, 2026-12-29); no published cached rate.
+  { provider: 'custom', model: 'qwen-3.8-27b', inputPer1k: 0.00099, outputPer1k: 0.00149, cacheReadPer1k: 0.00099, currency: 'USD' },
+  { provider: 'custom', model: 'inkling-2-small', inputPer1k: 0.00019, outputPer1k: 0.0015, cacheReadPer1k: 0.00019, currency: 'USD' },
+  // Mistral Large 4 (docs.mistral.ai/models/mistral-large-4-0)
   { provider: 'custom', model: 'mistral-large-4-0', inputPer1k: 0.0007, outputPer1k: 0.0021, cacheReadPer1k: 0.00007, currency: 'USD' },
+  // Mistral 5 Flash and Nano, Public Preview (docs.mistral.ai/models, 2026-12-29)
+  { provider: 'custom', model: 'mistral-5-flash', inputPer1k: 0.00021, outputPer1k: 0.0006, cacheReadPer1k: 0.000025, currency: 'USD' },
+  { provider: 'custom', model: 'mistral-5-nano', inputPer1k: 0.000105, outputPer1k: 0.0003, cacheReadPer1k: 0.0000125, currency: 'USD' },
   // xAI Grok (docs.x.ai/docs/models). <200K-prompt rates; the >=200K double rate is in capability notes.
   // grok-4.7-build-fast sits above grok-4.7: getPricing prefix-matches in table order.
   // 4.7-build-fast and 4.6 rates verified against Grok's costUsdTicks (PAN-5078); 4.5 is within 0.3%.
@@ -219,6 +234,8 @@ export const DEFAULT_PRICING: ModelPricing[] = [
   { provider: 'custom', model: 'grok-4.5', inputPer1k: 0.002, outputPer1k: 0.006, cacheReadPer1k: 0.0005, currency: 'USD' },
   { provider: 'custom', model: 'grok-4.3', inputPer1k: 0.00125, outputPer1k: 0.0025, cacheReadPer1k: 0.0002, currency: 'USD' },
   // Z.AI GLM, verified 2026-11-02 against docs.z.ai/guides/overview/pricing (cached-input storage is limited-time free).
+  // GLM-5.4 verified 2026-12-29.
+  { provider: 'custom', model: 'glm-5.4', inputPer1k: 0.0014, outputPer1k: 0.0044, cacheReadPer1k: 0.00026, currency: 'USD' },
   { provider: 'custom', model: 'glm-5.3-flashx', inputPer1k: 0.00037, outputPer1k: 0.00125, cacheReadPer1k: 0.000075, currency: 'USD' },
   { provider: 'custom', model: 'glm-5.3-flash', inputPer1k: 0.00015, outputPer1k: 0.0005, cacheReadPer1k: 0.00003, currency: 'USD' },
   { provider: 'custom', model: 'glm-5.3', inputPer1k: 0.0014, outputPer1k: 0.0044, cacheReadPer1k: 0.00026, currency: 'USD' },
@@ -229,6 +246,9 @@ export const DEFAULT_PRICING: ModelPricing[] = [
   // Alibaba DashScope Qwen, Singapore (ap-southeast-1), verified 2026-11-02 against
   // alibabacloud.com/help/en/model-studio/model-pricing. The pi reconciler maps dashscope → custom.
   // qwen3.7-plus: ≤256K-input rate, shown as a limited-time 20% discount; 256K–1M input is $1.20/$4.80.
+  // qwen4-max: Alibaba prints no cached rate (read again 2026-12-30: only in the signed-in console),
+  // so cached input costs the input rate. See docs/MODEL-CONTEXT-AUDIT.md.
+  { provider: 'custom', model: 'qwen4-max', inputPer1k: 0.0015, outputPer1k: 0.0045, cacheReadPer1k: 0.0015, currency: 'USD' },
   { provider: 'custom', model: 'qwen3.8-max', inputPer1k: 0.002, outputPer1k: 0.006, cacheReadPer1k: 0.00025, currency: 'USD' },
   { provider: 'custom', model: 'qwen3.8-flash', inputPer1k: 0.00015, outputPer1k: 0.00047, currency: 'USD' },
   { provider: 'custom', model: 'qwen3.7-max', inputPer1k: 0.0025, outputPer1k: 0.0075, currency: 'USD' },
@@ -244,6 +264,10 @@ export const DEFAULT_PRICING: ModelPricing[] = [
   { provider: 'custom', model: 'k3.1-pro-highspeed', inputPer1k: 0.004, outputPer1k: 0.02, cacheReadPer1k: 0.0002, currency: 'USD' },
   { provider: 'custom', model: 'kimi-k3.1-pro', inputPer1k: 0.002, outputPer1k: 0.01, cacheReadPer1k: 0.0002, cacheWrite5mPer1k: 0.002, currency: 'USD' },
   { provider: 'custom', model: 'kimi-k3.1-pro-highspeed', inputPer1k: 0.004, outputPer1k: 0.02, cacheReadPer1k: 0.0002, currency: 'USD' },
+  // Kimi K3.2 Flash, coding id and platform id (platform.kimi.ai/docs/pricing, 2026-12-29).
+  // Above k3: getPricing prefix-matches in table order.
+  { provider: 'custom', model: 'k3.2-flash', inputPer1k: 0.0003, outputPer1k: 0.0012, cacheReadPer1k: 0.000006, currency: 'USD' },
+  { provider: 'custom', model: 'kimi-k3.2-flash', inputPer1k: 0.0003, outputPer1k: 0.0012, cacheReadPer1k: 0.000006, currency: 'USD' },
   // Kimi K3 coding endpoint aliases: $3/M cache-miss input, $15/M output,
   // $0.30/M cache-hit input. Both aliases share pricing; only context differs.
   { provider: 'custom', model: 'k3', inputPer1k: 0.003, outputPer1k: 0.015, cacheReadPer1k: 0.0003, currency: 'USD' },

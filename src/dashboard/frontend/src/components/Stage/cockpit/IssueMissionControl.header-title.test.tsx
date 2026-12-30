@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { render, screen } from '@testing-library/react'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
+import { DialogProvider } from '../../DialogProvider'
 
 import { resetDashboardStore, seedDashboardStore } from '../../../test-utils/renderCounter'
 
@@ -30,7 +31,6 @@ vi.mock('../../CommandDeck/ZoneCOverviewTabs/queries', () => ({
 vi.mock('../../../lib/useSharedTick', () => ({ useSharedTick: () => new Date('2026-10-19T00:05:00Z') }))
 vi.mock('../../../lib/simple/useSimpleActions', () => ({ useSimpleActions: () => ({}) }))
 vi.mock('../../IssueActionMenu/useIssueActions', () => ({ useIssueActions: () => queryMocks.actions }))
-vi.mock('../../MergeButton', () => ({ MergeButton: () => <div /> }))
 vi.mock('../../issue-view/StartAgentCta', () => ({ StartAgentCta: () => <div /> }))
 vi.mock('../../drawer/DrawerReviewSpecialists', () => ({ default: () => <div /> }))
 vi.mock('../../drawer/DrawerArtifactsPanel', () => ({ default: () => <div /> }))
@@ -56,7 +56,6 @@ vi.mock('./TasksRail', async () => {
   const actual = await vi.importActual<typeof import('./TasksRail')>('./TasksRail')
   return { ...actual, TasksRail: () => <div /> }
 })
-vi.mock('./PickupGateCard', () => ({ PickupGateCard: () => <div /> }))
 vi.mock('./ChangedFilesView', () => ({ ChangedFilesView: () => <div /> }))
 vi.mock('../../issue-detail/IssueDetail', () => ({
   IssueDetail: () => <div data-testid="issue-detail-agents" />,
@@ -67,7 +66,7 @@ import { IssueMissionControl } from './IssueMissionControl'
 function renderCockpit() {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
   return render(
-    <QueryClientProvider client={client}>
+    <QueryClientProvider client={client}><DialogProvider>
       <IssueMissionControl
         issueId="PAN-1"
         title="PAN-1"
@@ -77,7 +76,7 @@ function renderCockpit() {
         actionDock={<div />}
         timeline={<div />}
       />
-    </QueryClientProvider>,
+    </DialogProvider></QueryClientProvider>,
   )
 }
 

@@ -276,7 +276,7 @@ export function buildNeedsYouList(sources: NeedsYouListSources): NeedsYouListIte
         // A refused merge says what to do; the Activity row only that it failed (PAN-7580).
         ask: refusal?.text ?? row?.summary ?? DEFAULT_ISSUE_ASK,
         ...(row ? { row, since: row.at } : {}),
-        ...(refusal && isParsableNeedsYouTarget(refusal.url) ? { target: refusal.url } : {}),
+        ...(refusal?.url && isParsableNeedsYouTarget(refusal.url) ? { target: refusal.url } : {}),
         issueId: id,
         ...inProject(projectOf.issue(id) ?? row?.projectKey ?? undefined),
       });
@@ -315,7 +315,8 @@ export function buildNeedsYouList(sources: NeedsYouListSources): NeedsYouListIte
     // Only an id a project knows: a title may also hold names such as GPT-5 or UTF-8.
     const issueId = question ? questionIssueIds(question).find((id) => projectOf.issue(id) !== undefined) : stands;
     // D4: a conversation owner files under its own project, falling back to its issue; an agent owner files under its issue.
-    const asker = request?.agentKind === 'conversation' ? request.agentId : question?.askerKind === 'conversation' ? question.askerId : undefined;
+    const asker = request?.agentKind === 'conversation' ? request.agentId : question?.askerKind === 'conversation' ? question.askerId
+      : decision.source === 'conversation' && decision.kinds.includes('connectionBroke') ? decision.id : undefined;
     const ofIssue = projectOf.issue(issueId ?? request?.issueId ?? '');
     const ofAsker = asker ? projectOf.conversation(asker) : undefined;
     const row = stands && !rowTaken.has(stands) ? issueRows.get(stands) : undefined;

@@ -9,6 +9,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { INITIAL_READ_MODEL_STATE } from '@overdeck/contracts';
 import { DialogProvider } from '../../DialogProvider';
+import { registerDrawerHost } from '../../../lib/openIssue';
 import { useDashboardStore, type PendingInputSubject } from '../../../lib/store';
 import type { NeedsYouItem } from '../../../lib/selectors/needsYou';
 import { installShortcutListener } from '../../../lib/shortcuts/registry';
@@ -159,6 +160,14 @@ describe('LoopPage', () => {
     expect(screen.getByTestId('loop-col-0').dataset.focused).toBe('false');
   });
 
+  it.each([['stuck', 'the agent got stuck'], ['api-error', 'the agent cannot go on']] as const)('a row says after its word that %s (PAN-8028)', (attention, reason) => {
+    useDashboardStore.setState({ derivedIssueStateByIssueId: { ...derived, 'PAN-3': { issueId: 'PAN-3', state: 'working', agentLive: true, attention } } } as never);
+    renderPage();
+    const row = rowsIn(0, 'loop-issue-row').find((el) => el.dataset.issue === 'PAN-3')!;
+    expect(row).toHaveTextContent(`·Building${reason}Title of PAN-3`);
+    expect(screen.getAllByText(reason)).toHaveLength(1);
+  });
+
   it('focuses Issues when the Queue is empty', () => {
     needsItems = [];
     renderPage();
@@ -199,14 +208,19 @@ describe('LoopPage', () => {
     expect(JSON.parse(String(init.body))).toEqual({ action: 'approve-manual' });
   });
 
-  it('opens the selected PR row\'s issue with Enter', () => {
+  it('opens the selected PR row\'s issue with Enter, in the drawer over the page (PAN-8027)', () => {
+    const unregister = registerDrawerHost();
+    const path = window.location.pathname;
     renderPage();
 
     key('ArrowRight');
     expect(screen.getByTestId('loop-col-2').dataset.focused).toBe('true');
     key('Enter');
 
-    expect(window.location.pathname).toBe('/issues/PAN-4');
+    expect(useDashboardStore.getState().drawer.issueId).toBe('PAN-4');
+    expect(window.location.pathname).toBe(path);
+    act(() => useDashboardStore.getState().closeIssue());
+    unregister();
   });
 
   // PAN-6510: Work owns the project and search filters; Loop only reads them.
@@ -281,11 +295,10 @@ describe('LoopPage', () => {
     const { unmount } = renderPage();
     expect(useLoopPopupHold.getState().active).toBe(true);
 
-    // Advanced mode opens /issues/<ID> as a drawer over the still-mounted page.
+    // A click on an issue opens the drawer over the still-mounted page.
     act(() => useDashboardStore.setState({ drawer: { issueId: 'PAN-1', tab: 'conversation' } } as never));
     expect(useLoopPopupHold.getState().active).toBe(false);
 
-    // Closing the drawer restores /loop with replaceState (no popstate).
     act(() => useDashboardStore.setState({ drawer: { issueId: null, tab: 'overview' } } as never));
     expect(useLoopPopupHold.getState().active).toBe(true);
 

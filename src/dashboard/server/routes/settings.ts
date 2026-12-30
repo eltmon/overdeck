@@ -35,7 +35,7 @@ import { DESIGN_LANGUAGE_RULE, editedSecretMaskErrors, isDesignLanguage, isEdite
 import { setUiTheme } from '../../../lib/ui-theme.js';
 import { getCodexAuthPath, getOpenAIAuthStatus } from '../../../lib/openai-auth.js';
 import { FsError } from '../../../lib/errors.js';
-import { PROVIDERS, getKimiAnthropicBaseUrl, getProviderForModel } from '../../../lib/providers.js';
+import { PROVIDERS, getKimiAnthropicBaseUrl, getProviderForModel, resolveKimiModelForEndpoint } from '../../../lib/providers.js';
 import { getDashScopeUpstreamBaseUrl } from '../../../lib/openai-compatible-proxy.js';
 import { OpenRouterService, includeOpenRouterFavorites } from '../services/openrouter-service.js';
 import { httpHandler } from './http-handler.js';
@@ -95,16 +95,13 @@ export const MODEL_API_IDS: Record<string, { apiModel: string; endpoint?: string
   'gemini-3-flash-preview': { apiModel: 'gemini-3-flash-preview' },
   'gemini-2.5-pro': { apiModel: 'gemini-3.8-flash' },
   'gemini-2.5-flash': { apiModel: 'gemini-3.5-flash-lite' },
-  // Kimi models
-  'kimi-k2': { apiModel: 'moonshot-v1-8k' },
-  'kimi-k2.5': { apiModel: 'moonshot-v1-32k' },
-  'kimi-k2-turbo': { apiModel: 'moonshot-v1-8k' },
-  'K2.6-code-preview': { apiModel: 'K2.6-code-preview' },
   // MiniMax models
   'minimax-m2.7': { apiModel: 'minimax-m2.7' },
   'minimax-m2.7-highspeed': { apiModel: 'minimax-m2.7-highspeed' },
   'MiniMax-M3': { apiModel: 'MiniMax-M3' }, 'MiniMax-M3.1-Flash': { apiModel: 'MiniMax-M3.1-Flash' },
+  'MiniMax-M4': { apiModel: 'MiniMax-M4' }, 'MiniMax-M4-Highspeed': { apiModel: 'MiniMax-M4-Highspeed' },
   // Z.AI models
+  'glm-5.4': { apiModel: 'glm-5.4' },
   'glm-5.2': { apiModel: 'glm-5.2' },
   'glm-5.1': { apiModel: 'glm-5.1' },
   'glm-4.7': { apiModel: 'glm-4.7' },
@@ -280,9 +277,10 @@ const postTestApiKeyRoute = HttpRouter.add(
         }
 
         case 'kimi': {
-          const apiModel = model ? (MODEL_API_IDS[model]?.apiModel || 'K2.6-code-preview') : 'K2.6-code-preview';
+          const baseUrl = getKimiAnthropicBaseUrl(apiKey);
+          const apiModel = resolveKimiModelForEndpoint('k3.1-pro', baseUrl);
           try {
-            const resp = await fetch(`${getKimiAnthropicBaseUrl(apiKey)}v1/messages`, {
+            const resp = await fetch(`${baseUrl}/v1/messages`, {
               method: 'POST',
               headers: { 'Authorization': `Bearer ${apiKey}`, 'anthropic-version': '2023-06-01', 'Content-Type': 'application/json' },
               body: JSON.stringify({ model: apiModel, messages: [{ role: 'user', content: testPrompt }], max_tokens: 10 }),
@@ -312,7 +310,7 @@ const postTestApiKeyRoute = HttpRouter.add(
         }
 
         case 'minimax': {
-          const apiModel = model ? (MODEL_API_IDS[model]?.apiModel || 'minimax-m2.7') : 'minimax-m2.7';
+          const apiModel = model ? (MODEL_API_IDS[model]?.apiModel || 'MiniMax-M3.1-Flash') : 'MiniMax-M3.1-Flash';
           try {
             const resp = await fetch('https://api.minimax.io/anthropic/v1/messages', {
               method: 'POST',
@@ -361,7 +359,7 @@ const postTestApiKeyRoute = HttpRouter.add(
         }
 
         case 'zai': {
-          const apiModel = model ? (MODEL_API_IDS[model]?.apiModel || 'glm-5.2') : 'glm-5.2';
+          const apiModel = model ? (MODEL_API_IDS[model]?.apiModel || 'glm-5.4') : 'glm-5.4';
           try {
             const resp = await fetch('https://api.z.ai/api/anthropic/v1/messages', {
               method: 'POST',
@@ -577,7 +575,7 @@ const postValidateApiKeyRoute = HttpRouter.add(
             });
             if (resp.ok || resp.status === 400) {
               valid = true;
-              models = ['gemini-4-argon', 'gemini-4-neon', 'gemini-4-carbon', 'gemini-4-hydrogen', 'gemini-3.8-flash', 'gemini-3.6-flash', 'gemini-3.5-flash-lite', 'gemini-3.1-pro-preview', 'gemini-3-flash-preview', 'gemini-3.1-flash-lite'];
+              models = ['gemini-4-neon', 'gemini-4-carbon', 'gemini-4-hydrogen', 'gemini-3.8-flash', 'gemini-3.6-flash', 'gemini-3.5-flash-lite', 'gemini-3.1-pro-preview', 'gemini-3-flash-preview', 'gemini-3.1-flash-lite'];
             } else if (resp.status === 401 || resp.status === 403) {
               error = 'Invalid API key';
             } else if (resp.status === 429) {
@@ -593,13 +591,13 @@ const postValidateApiKeyRoute = HttpRouter.add(
 
         case 'kimi': {
           try {
-            const resp = await fetch(`${getKimiAnthropicBaseUrl(apiKey)}v1/models`, {
+            const resp = await fetch(`${getKimiAnthropicBaseUrl(apiKey)}/v1/models`, {
               headers: { 'Authorization': `Bearer ${apiKey}`, 'anthropic-version': '2023-06-01' },
             });
             if (resp.ok) {
               const data = await resp.json() as { data?: Array<{ id: string }> };
               valid = true;
-              models = data.data?.map(m => m.id) || ['kimi-k2.5', 'K2.6-code-preview'];
+              models = data.data?.map(m => m.id) || ['k3.1-pro'];
             } else if (resp.status === 401) {
               error = 'Invalid API key';
             } else if (resp.status === 429) {
@@ -621,7 +619,7 @@ const postValidateApiKeyRoute = HttpRouter.add(
             if (resp.ok) {
               const data = await resp.json() as { data?: Array<{ id: string }> };
               valid = true;
-              models = data.data?.map(m => m.id) || ['minimax-m2.7', 'minimax-m2.7-highspeed'];
+              models = data.data?.map(m => m.id) || ['MiniMax-M4', 'MiniMax-M3.1-Flash'];
             } else if (resp.status === 401) {
               error = 'Invalid API key';
             } else if (resp.status === 429) {
@@ -643,7 +641,7 @@ const postValidateApiKeyRoute = HttpRouter.add(
             if (resp.ok) {
               const data = await resp.json() as { data?: Array<{ id: string }> };
               valid = true;
-              models = data.data?.map(m => m.id) || ['glm-5.2'];
+              models = data.data?.map(m => m.id) || ['glm-5.4'];
             } else if (resp.status === 401) {
               error = 'Invalid API key';
             } else if (resp.status === 429) {
@@ -711,7 +709,7 @@ const postValidateApiKeyRoute = HttpRouter.add(
             if (resp.ok) {
               const data = await resp.json() as { data?: Array<{ id: string }> };
               valid = true;
-              models = data.data?.map(m => m.id) || ['qwen3.8-max', 'qwen3.7-max', 'qwen3.7-plus', 'qwen3.8-flash'];
+              models = data.data?.map(m => m.id) || ['qwen4-max', 'qwen3.7-max', 'qwen3.7-plus', 'qwen3.8-flash'];
             } else if (resp.status === 401) {
               error = 'Invalid API key';
             } else if (resp.status === 429) {

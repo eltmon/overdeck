@@ -1,7 +1,6 @@
 /*
  * PAN-6396: the Backlog page, from docs/design/mockups/backlog-page. The table
- * itself is styled by ../list/issueTable.module.css. Under 760 px of page width
- * the issue panel covers the page.
+ * itself is styled by ../list/issueTable.module.css.
  */
 .page {
   container: backlog-page / inline-size;
@@ -116,17 +115,6 @@
   color: var(--foreground);
 }
 
-.link {
-  color: var(--body-foreground);
-  text-decoration: underline;
-  text-decoration-color: color-mix(in srgb, var(--foreground) 24%, transparent);
-  text-underline-offset: 4px;
-}
-
-.link:hover {
-  text-decoration-color: currentColor;
-}
-
 /* The pass line and errors, under the header */
 .notice {
   display: flex;
@@ -219,7 +207,6 @@
   -webkit-line-clamp: 2;
 }
 
-/* Body: the page beside the issue panel */
 .body {
   display: flex;
   flex: 1;
@@ -241,121 +228,11 @@
   top: -16px;
 }
 
-.panel {
-  flex: none;
-  width: 432px;
-  padding: 0 16px 32px;
-  overflow-y: auto;
-  border-left: 1px solid var(--border);
-  background: var(--background);
-  scrollbar-width: thin;
-  scrollbar-color: color-mix(in srgb, var(--foreground) 22%, transparent) transparent;
-}
-
-.panelHead {
-  position: sticky;
-  top: 0;
-  z-index: 4;
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  height: 44px;
-  margin: 0 -16px;
-  padding: 0 10px 0 16px;
-  border-bottom: 1px solid var(--border);
-  background: var(--background);
-}
-
-.panelHead .boxStatus {
-  flex: 1;
-  font-size: 12.5px;
-}
-
-.panel h2 {
-  margin-top: 12px;
-  font-size: 15px;
-  font-weight: 600;
-  line-height: 1.35;
-  text-wrap: pretty;
-}
-
-.sub {
-  margin-top: 4px;
-  font-size: 12.5px;
-  color: var(--muted-foreground);
-}
-
-.why {
-  margin-top: 10px;
-  font-size: 13.5px;
-  line-height: 1.55;
-}
-
-.why p + p {
-  margin-top: 4px;
-}
-
-.buttons {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 6px;
-  margin-top: 12px;
-}
-
-.section {
-  margin-top: 22px;
-}
-
-.section h3 {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  min-height: 28px;
-  margin-bottom: 4px;
-  font-size: 13px;
-  font-weight: 600;
-}
-
 .quiet {
   padding: 4px 0;
   color: var(--muted-foreground);
 }
 
-.fix {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  min-height: 36px;
-  padding: 5px 0;
-  border-bottom: 1px solid var(--border);
-}
-
-.fixText {
-  flex: 1;
-  min-width: 0;
-  line-height: 1.4;
-}
-
-.fixText > span {
-  display: block;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.fixText small {
-  display: block;
-  font-size: 12px;
-  color: var(--muted-foreground);
-}
-
-.fix .button {
-  height: 25px;
-  padding: 0 8px;
-  font-size: 12px;
-}
-
-.picker,
 .filter {
   height: 30px;
   max-width: 100%;
@@ -365,24 +242,6 @@
   background: var(--background);
   font-size: 12px;
   color: var(--foreground);
-}
-
-.picker {
-  width: 100%;
-  margin-top: 8px;
-}
-
-.more {
-  margin-top: 22px;
-  padding-top: 10px;
-  border-top: 1px solid var(--border);
-}
-
-.more summary {
-  margin-bottom: 10px;
-  font-size: 13px;
-  color: var(--body-foreground);
-  cursor: pointer;
 }
 
 /* Map boxes, also used by the forecast */
@@ -610,10 +469,6 @@
   border-color: color-mix(in srgb, var(--foreground) 45%, transparent);
 }
 
-.block[aria-current='true'] {
-  border-color: var(--foreground);
-}
-
 .block > span,
 .block > small {
   display: block;
@@ -663,12 +518,6 @@
   color: var(--foreground);
 }
 
-@container backlog-page (max-width: 1000px) {
-  .panel {
-    width: 380px;
-  }
-}
-
 @container backlog-page (max-width: 759.98px) {
   .head {
     padding: 10px 12px 0;
@@ -715,17 +564,8 @@
     top: -10px;
   }
 
-  .panel {
-    position: absolute;
-    inset: 0;
-    z-index: 30;
-    width: 100%;
-    border-left: 0;
-  }
-
   .button,
-  .segments button,
-  .fix .button {
+  .segments button {
     height: 32px;
   }
 

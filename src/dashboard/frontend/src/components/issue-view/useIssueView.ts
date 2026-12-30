@@ -289,25 +289,9 @@ function derivePhase(derived: DerivedIssueState | undefined, sessions: SessionNo
   return 'backlog';
 }
 
-function deriveNowText(derived: DerivedIssueState | undefined, activeAgent?: AgentRowModel): string {
-  switch (derived?.state) {
-    case 'merged':
-      return derived.ticket?.closedOut
-        ? `Merged and closed out. Ticket: ${ticketStatusText(derived.ticket)}`
-        : issueStateWords({ derived, now: Date.now() }).text;
-    case 'closed':
-      return isShipped(derived) ? 'Merged and closed out'
-        : derived.pr ? `Closed, but pull request #${derived.pr.number} is still open`
-        : 'Closed';
-    case 'ready':
-    case 'changes-requested':
-    case 'in-review':
-    case 'parked':
-      return issueStateWords({ derived, now: Date.now() }).text;
-    default:
-      if (activeAgent) return `${activeAgent.label} agent is working`;
-      return 'Idle — awaiting the pipeline';
-  }
+function deriveNowText(derived: DerivedIssueState | undefined, issue: Issue | undefined): string {
+  const { text } = issueStateWords({ derived, issue, standing: null, now: Date.now() });
+  return derived?.ticket?.closedOut ? `${text}. Ticket: ${ticketStatusText(derived.ticket)}` : text;
 }
 
 function deriveNextAction(derived: DerivedIssueState | undefined): string {
@@ -348,13 +332,12 @@ function deriveHeader(
 
 function deriveNarrative(
   derived: DerivedIssueState | undefined,
-  agents: AgentRowModel[],
+  issue: Issue | undefined,
 ): IssueNarrativeModel {
-  const activeAgent = agents.find((a) => a.active);
   // PAN-3917: there is no stored status history to replay. The activity feed
   // (transcripts) is the record of what happened.
   return {
-    now: deriveNowText(derived, activeAgent),
+    now: deriveNowText(derived, issue),
     nextAction: deriveNextAction(derived),
     recentEvents: [],
   };
@@ -465,7 +448,7 @@ function deriveOperator(
 
   const labels = new Set((issue?.labels ?? []).map((label) => label.toLowerCase()));
   const issueClosed = derived?.state === 'closed' || (issue ? isClosedIssue(issue) : false);
-  const needsRelease = !issueClosed && issue?.hasPlan === true && labels.has('ready') && !labels.has('released') &&
+  const needsRelease = !issueClosed && derived?.state !== 'parked' && issue?.hasPlan === true && labels.has('ready') && !labels.has('released') &&
     !labels.has('parked') && !labels.has('vetoed') && !labels.has('objection');
   if (needsRelease) {
     items.push({ kind: 'pickup_gate', reason: 'The plan is ready, but work cannot be picked up until an operator releases it.' });
@@ -511,7 +494,7 @@ export function buildIssueViewModel(
 
   return {
     header: deriveHeader(issueId, title, branch, projectName, derived, costs, sessions, display),
-    narrative: deriveNarrative(derived, agents),
+    narrative: deriveNarrative(derived, issue),
     pipeline: derivePipeline(derived, sessions),
     agents,
     verification: deriveVerification(derived),

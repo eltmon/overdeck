@@ -1,0 +1,83 @@
+{
+  "version": "1",
+  "issueId": "PAN-7966",
+  "created": "2026-12-29T15:12:55.097Z",
+  "updated": "2026-12-29T15:37:51.819Z",
+  "gitState": {},
+  "decisions": [],
+  "hazards": [],
+  "resumePoint": null,
+  "sessionHistory": [],
+  "items": {
+    "refuse-first-yes": {
+      "status": "completed",
+      "claimedBy": "agent-pan-7966",
+      "claimedAt": "2026-12-29T15:12:55.097Z",
+      "doneAt": "2026-12-29T15:22:31.540Z"
+    },
+    "refuse-first-yes.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-29T15:22:31.540Z"
+    },
+    "refuse-first-yes.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-29T15:22:31.540Z"
+    },
+    "refuse-first-yes.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-29T15:22:31.540Z"
+    },
+    "refuse-first-yes.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-29T15:22:31.540Z"
+    },
+    "refuse-first-yes.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-29T15:22:31.540Z"
+    },
+    "decided-names-files": {
+      "status": "completed",
+      "claimedBy": "agent-pan-7966",
+      "claimedAt": "2026-12-29T15:22:35.201Z",
+      "doneAt": "2026-12-29T15:25:13.966Z"
+    },
+    "decided-names-files.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-29T15:25:13.966Z"
+    },
+    "decided-names-files.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-29T15:25:13.966Z"
+    },
+    "decided-names-files.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-29T15:25:13.966Z"
+    },
+    "decided-names-files.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-29T15:25:13.966Z"
+    },
+    "decided-names-files.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-29T15:25:13.966Z"
+    },
+    "delivery-corrects-decided": {
+      "status": "completed",
+      "claimedBy": "agent-pan-7966",
+      "claimedAt": "2026-12-29T15:25:18.206Z",
+      "doneAt": "2026-12-29T15:37:51.818Z"
+    },
+    "delivery-corrects-decided.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-29T15:37:51.818Z"
+    },
+    "delivery-corrects-decided.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-29T15:37:51.818Z"
+    },
+    "delivery-corrects-decided.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-29T15:37:51.818Z"
+    }
+  }
+}

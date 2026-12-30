@@ -1,6 +1,8 @@
-import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
+import { registerDrawerHost } from '../../../../lib/openIssue';
+import { useDashboardStore } from '../../../../lib/store';
 import { spendAnswer } from '../../__tests__/spendFixture';
 import type { UsageSpendAnswer } from '../../usageTypes';
 import { Breakdown, type BreakdownProps } from '../Breakdown';
@@ -28,10 +30,19 @@ describe('Breakdown', () => {
     expect(screen.getByTestId('breakdown-issue-CONVERSATIONS').getAttribute('data-focused')).toBeNull();
   });
 
-  it('opens the issue when its id is clicked', () => {
+  it('opens the drawer over the page from the ID and from the title (PAN-8027)', () => {
+    const unregister = registerDrawerHost();
+    window.history.replaceState(null, '', '/usage');
+    useDashboardStore.setState({ issuesRaw: [{ id: 'PAN-123', identifier: 'PAN-123', title: 'The costly one' }] });
     show({ breakdown: 'issue' });
-    fireEvent.click(within(screen.getByTestId('breakdown-issue-PAN-123')).getByRole('button', { name: 'PAN-123' }));
-    expect(window.location.pathname).toBe('/issues/PAN-123');
+    for (const name of ['PAN-123', 'The costly one']) {
+      fireEvent.click(within(screen.getByTestId('breakdown-issue-PAN-123')).getByRole('button', { name }));
+      expect(useDashboardStore.getState().drawer.issueId).toBe('PAN-123');
+      expect(window.location.pathname).toBe('/usage');
+      act(() => useDashboardStore.getState().closeIssue());
+    }
+    act(() => useDashboardStore.setState({ issuesRaw: [] }));
+    unregister();
   });
 
   it('shows PLAN, PLAN N% or no badge from the plan share', () => {

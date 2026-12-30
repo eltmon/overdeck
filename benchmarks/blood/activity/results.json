@@ -1,0 +1,7351 @@
+{
+ "issue": "PAN-7963",
+ "runId": "compare-20261229T153423Z",
+ "mode": "compare",
+ "seed": 7963,
+ "heldOutSeed": 2901,
+ "startedAt": "2026-12-29T15:34:23.983Z",
+ "finishedAt": "2026-12-29T15:37:28.934Z",
+ "command": "node scripts/gate-admitted.mjs chain:blood-activity -- node --import tsx benchmarks/blood/activity/run.mjs compare --archive blood-0.0.26-linux-x86_64.tar.gz",
+ "code": {
+  "baselineCommit": "02ec0da2b67904f049e658c1e5aebbb115058f0b",
+  "head": "33a0f937e482a94f04b6f9f1f9806e203a84ce3e",
+  "readerChangedSinceBaseline": [],
+  "dirtyPaths": [
+   ".pan/specs/2026-12-29-PAN-7963-blood-pilot-1-measure-delivery-analytics-against-the-current-reader-and-optimized-typescript.xbrief.json",
+   "benchmarks/blood/activity/report.check.mjs",
+   "benchmarks/blood/activity/report.mjs"
+  ],
+  "sha256": {
+   "src/lib/cloister/transcript-activity.ts": "61f1f88faefdb00a9f7afb9223b1843673fc29adbd529a13bb0110a28332960b",
+   "src/lib/runtimes/storage/claude-code.ts": "739dc43fdaa8aeac0695d3c7a43ca51355b4492a64c052c2ce5a3cf3c2fa2af7",
+   "benchmarks/blood/activity/fixtures.mjs": "15a3886818dd16b128dedb2bef9d56ddf86e47c49dd78af95078d3b48a871a71",
+   "benchmarks/blood/activity/metrics.mjs": "599d9e4e075b94cc22d62f74b489dc23ff49f641563e9b61642d5767ba314e3c",
+   "benchmarks/blood/activity/run.mjs": "fb7a69799043971e46fa6f8203a64043c0d8f59616a5f3cdaba2b4ecbbe8d945",
+   "benchmarks/blood/activity/oracle.mjs": "f46ef880f42704c4f81562f7d45888ad09de45b6dbcb0148ba6749dd1a893235",
+   "benchmarks/blood/activity/control.mjs": "cbb585c89ce2b2a4b91c0b884916788593bee4ea6cad5a2077510635ab1df38d",
+   "benchmarks/blood/activity/bridge.mjs": "770e5df81fc4dee5723cae50083c46bdf3912b36fc9ded6517b7a09b6f65a66e",
+   "benchmarks/blood/activity/compare.mjs": "26dc459ff09eb918f8ad0c00b4805aa28a58b5a25a22f73b21c8f12c5a907831",
+   "benchmarks/blood/activity/native/.blood-version": "bae589714175cc8cb38d9be4b1bdfb42577401491fc8cab492805948b6523202",
+   "benchmarks/blood/activity/native/activity.blood": "890a8a02ca75a4453d79be37ff524d642d7ba294e64c1c256c210e9aa6aa2f55",
+   "benchmarks/blood/activity/native/activity_tests.blood": "3cbbdbb90f9689485ea5da745c3370fae1c2093c344ce7b37dbe34ed11451a38",
+   "benchmarks/blood/activity/native/commands.blood": "5969cd87f7ef612ade4e2189921b5febccd6196407f99915f66553541ec618dc",
+   "benchmarks/blood/activity/native/json.blood": "d03a411daa34318bca9b69d40e4fefeea1b582429b9c0ef15cfd9f48dd231fa9",
+   "benchmarks/blood/activity/native/main.blood": "5813c3feb91595f45bd64557edbd4b1d1611738882bc6538954b8d7f25d60d6f",
+   "benchmarks/blood/activity/native/package.blood": "48bc8432b5d4976953dd6781e2ed99c66010c8b23371e2264aceb23bf77e2583"
+  }
+ },
+ "machine": {
+  "node": "v22.22.0",
+  "v8": "12.4.254.21-node.33",
+  "os": "linux 7.0.0-44-generic x64",
+  "cpu": "13th Gen Intel(R) Core(TM) i7-13700KF",
+  "cores": 24,
+  "memoryGiB": 63,
+  "loadavg": [
+   12.36,
+   12.22,
+   11.93
+  ],
+  "sampleMs": 10,
+  "clockTickMs": 10
+ },
+ "loadavgAtEnd": [
+  4.44,
+  8.94,
+  10.73
+ ],
+ "toolchain": {
+  "version": "0.0.26",
+  "release": "https://github.com/anomalyco/blood/releases/tag/v0.0.26",
+  "archive": "blood-0.0.26-linux-x86_64.tar.gz",
+  "archiveSha256": "48d8559540831112ae35d5699db990eec5176566eee8e3ac29505fd34e62c1e6",
+  "clang": "Ubuntu clang version 18.1.3 (1ubuntu1)",
+  "options": "blood build -o reader (defaults: optimized, x86-64-v3, overflow checks on)",
+  "steps": {
+   "version": {
+    "ms": 14,
+    "lastLine": "blood 0.0.26 (#9278c48e, store vintage #33f2e756)"
+   },
+   "check": {
+    "ms": 355,
+    "lastLine": "ok: check"
+   },
+   "test": {
+    "ms": 634,
+    "lastLine": "ok listed=0 picked=3 executed=3 passed=3 failed=0 skipped=0 refused=0"
+   },
+   "build": {
+    "ms": 1783,
+    "lastLine": "ok: built activity.main -> <scratch>/reader"
+   }
+  },
+  "binaryBytes": 311368,
+  "binarySha256": "57a30caff64e5dff7a5eb84294d189e96189f1db0bf308c35ebd3ad53a10f903",
+  "sourceLines": 989
+ },
+ "plan": {
+  "warmups": 5,
+  "warmPairs": 50,
+  "coldPairs": 10,
+  "bursts": 20,
+  "probes": 20
+ },
+ "thresholds": {
+  "primarySaving": 0.3,
+  "worsening": 0.05
+ },
+ "cells": [
+  {
+   "id": "claude-256k",
+   "seed": 7963,
+   "kind": "claude",
+   "bytes": 262144,
+   "records": 68,
+   "files": [
+    {
+     "path": ".claude/projects/-work-x/b405bb34-d5b6-4a61-8214-0269aa38c167.jsonl",
+     "bytes": 262144,
+     "records": 68,
+     "sha256": "095ffb818068b12b5d66561b6cb92a7b6b460744b7ca6dbb63abb9f6acb9a9d8"
+    }
+   ],
+   "query": {
+    "kind": "claude",
+    "branch": "feature/pan-1",
+    "sinceMs": 1797761100000,
+    "untilMs": 1797765805856
+   },
+   "result": {
+    "digest": "efadb534ff3912f94017b4444eb084e41bfff34aa04a9364fd945f1c349c052c",
+    "intervals": {
+     "model": 22,
+     "tool": 6,
+     "gateCommand": 6
+    }
+   }
+  },
+  {
+   "id": "claude-8m",
+   "seed": 7963,
+   "kind": "claude",
+   "bytes": 8388608,
+   "records": 1290,
+   "files": [
+    {
+     "path": ".claude/projects/-work-x/44e27ac3-b285-4d00-8379-26740ba7d17c.jsonl",
+     "bytes": 8388608,
+     "records": 1290,
+     "sha256": "efbce2641a876b5fd0543cc7db69691a7e24694e003c781dfbafda3ff58c6cfd"
+    }
+   ],
+   "query": {
+    "kind": "claude",
+    "branch": "feature/pan-1",
+    "sinceMs": 1797761100000,
+    "untilMs": 1797812346266
+   },
+   "result": {
+    "digest": "a495fe7f5325a3af98dc6181e807315a3fe0f48d4adc3d09f6f91d35dc8697f7",
+    "intervals": {
+     "model": 144,
+     "tool": 90,
+     "gateCommand": 17
+    }
+   }
+  },
+  {
+   "id": "codex-256k",
+   "seed": 7963,
+   "kind": "codex",
+   "bytes": 262144,
+   "records": 74,
+   "files": [
+    {
+     "path": ".codex/sessions/2026/12/20/rollout-2026-12-20T10-00-00-5ac27d72-c6f3-42ac-872a-94cef4dccaf8.jsonl",
+     "bytes": 262144,
+     "records": 74,
+     "sha256": "b4785a4503ce2d97612ac0f9732c9c117c312e4b4c728e9c24c9440e2cd9471b"
+    }
+   ],
+   "query": {
+    "kind": "codex",
+    "branch": "feature/pan-1",
+    "sinceMs": 1797761100000,
+    "untilMs": 1797765972108
+   },
+   "result": {
+    "digest": "1611fbbedd31d62663fefe12e198c18ec04773d2d1c4ebf859bfd8d4bd515f04",
+    "intervals": {
+     "model": 21,
+     "tool": 10,
+     "gateCommand": 2
+    }
+   }
+  },
+  {
+   "id": "codex-8m",
+   "seed": 7963,
+   "kind": "codex",
+   "bytes": 8388608,
+   "records": 1966,
+   "files": [
+    {
+     "path": ".codex/sessions/2026/12/20/rollout-2026-12-20T10-00-00-f24cd8b1-1540-46f2-85af-9c1533e872bb.jsonl",
+     "bytes": 8388608,
+     "records": 1966,
+     "sha256": "0e620da46b06f8aa64ce2bf72c3257db59499f0cb7a2dd1f9b44339f2d316b98"
+    }
+   ],
+   "query": {
+    "kind": "codex",
+    "branch": "feature/pan-1",
+    "sinceMs": 1797761100000,
+    "untilMs": 1797809273556
+   },
+   "result": {
+    "digest": "e37007cdb7ef7f01bde4258b35ff0b1446c6d381075c5118d827e2900380d159",
+    "intervals": {
+     "model": 655,
+     "tool": 365,
+     "gateCommand": 63
+    }
+   }
+  },
+  {
+   "id": "claude-32m-mixed",
+   "seed": 7963,
+   "kind": "claude",
+   "bytes": 33554432,
+   "records": 4978,
+   "files": [
+    {
+     "path": ".claude/projects/-work-x/8f87cfad-fac9-445c-82d4-e62ed44c4054.jsonl",
+     "bytes": 20971520,
+     "records": 3259,
+     "sha256": "f9931782bde09faf1b3f0cf8c945e9ca379b8c4ad37b8213f42c17ff6c20d163"
+    },
+    {
+     "path": ".claude/projects/-work-x/8f87cfad-fac9-445c-82d4-e62ed44c4054/subagents/agent-a0.jsonl",
+     "bytes": 3145728,
+     "records": 490,
+     "sha256": "59da15bc8d513ea5f49ed5e83264e58cc1463217ad40d1a60cf86c7e20ebd180"
+    },
+    {
+     "path": ".claude/projects/-work-x/8f87cfad-fac9-445c-82d4-e62ed44c4054/subagents/agent-a1.jsonl",
+     "bytes": 3145728,
+     "records": 420,
+     "sha256": "30637292920ae19d84bdb9e3477ab1c5a0681856cc57046a2afc8ac6a0dc1849"
+    },
+    {
+     "path": ".claude/projects/-work-x/8f87cfad-fac9-445c-82d4-e62ed44c4054/subagents/agent-a2.jsonl",
+     "bytes": 3145728,
+     "records": 383,
+     "sha256": "8b3bcf6fb7ed625e937a239ff5bdbd632180ff556c24be27e57ef1ff5088cd7d"
+    },
+    {
+     "path": ".claude/projects/-work-x/8f87cfad-fac9-445c-82d4-e62ed44c4054/subagents/workflows/run-1/agent-a3.jsonl",
+     "bytes": 3145728,
+     "records": 426,
+     "sha256": "65a68db4f377a9c6337705c2ada841d5a8b290c8d71b46c9bdf48a72e5bd75e7"
+    }
+   ],
+   "query": {
+    "kind": "claude",
+    "branch": "feature/pan-1",
+    "sinceMs": 1797761100000,
+    "untilMs": 1797891401028
+   },
+   "result": {
+    "digest": "21b1291faafae252fcec627fc385b577abc11e1aab3ad0e90bb652ff6b8ffb26",
+    "intervals": {
+     "model": 1183,
+     "tool": 662,
+     "gateCommand": 191
+    }
+   }
+  }
+ ],
+ "heldOutCells": [
+  {
+   "id": "claude-256k",
+   "seed": 2901,
+   "kind": "claude",
+   "bytes": 262144,
+   "records": 52,
+   "files": [
+    {
+     "path": ".claude/projects/-work-x/66e83d79-cd70-4da0-8ecb-1fd1258cc451.jsonl",
+     "bytes": 262144,
+     "records": 52,
+     "sha256": "ce5866cd3fc2fa7d16e1839c06ff19407d9531e32a277d8d542af8e7ab6553ff"
+    }
+   ],
+   "query": {
+    "kind": "claude",
+    "branch": "feature/pan-1",
+    "sinceMs": 1797761100000,
+    "untilMs": 1797762137675
+   },
+   "result": {
+    "digest": "102f2daec6c6607b5df686d235c3125cfe15a45e91d7f143afa074d5a4b2ea3b",
+    "intervals": {
+     "model": 9,
+     "tool": 8,
+     "gateCommand": 0
+    }
+   }
+  },
+  {
+   "id": "claude-8m",
+   "seed": 2901,
+   "kind": "claude",
+   "bytes": 8388608,
+   "records": 1239,
+   "files": [
+    {
+     "path": ".claude/projects/-work-x/6ccf8d10-38e8-4605-868f-1234fb6d9d97.jsonl",
+     "bytes": 8388608,
+     "records": 1239,
+     "sha256": "f71a60d5c673fe778a287c8807a7a9bb09e6ad6bb8046f329265b070adf432c1"
+    }
+   ],
+   "query": {
+    "kind": "claude",
+    "branch": "feature/pan-1",
+    "sinceMs": 1797761100000,
+    "untilMs": 1797807758556
+   },
+   "result": {
+    "digest": "31a5f79e115eee6d3e782fe4428a5f96a96719cb880b64e0784f90408c25e618",
+    "intervals": {
+     "model": 385,
+     "tool": 200,
+     "gateCommand": 68
+    }
+   }
+  },
+  {
+   "id": "codex-256k",
+   "seed": 2901,
+   "kind": "codex",
+   "bytes": 262144,
+   "records": 52,
+   "files": [
+    {
+     "path": ".codex/sessions/2026/12/20/rollout-2026-12-20T10-00-00-4ecba708-c1e8-4101-8e29-dfe4de42975c.jsonl",
+     "bytes": 262144,
+     "records": 52,
+     "sha256": "9521936bc916ff7b63ea58e9fd4361bbad09bc87af795f9bd9724eaed630e326"
+    }
+   ],
+   "query": {
+    "kind": "codex",
+    "branch": "feature/pan-1",
+    "sinceMs": 1797761100000,
+    "untilMs": 1797763181390
+   },
+   "result": {
+    "digest": "47c0dc08b97b794bf9a4a604e4919168ca7968753f4c15dd0280930db4ed4cf0",
+    "intervals": {
+     "model": 0,
+     "tool": 0,
+     "gateCommand": 0
+    }
+   }
+  },
+  {
+   "id": "codex-8m",
+   "seed": 2901,
+   "kind": "codex",
+   "bytes": 8388608,
+   "records": 1961,
+   "files": [
+    {
+     "path": ".codex/sessions/2026/12/20/rollout-2026-12-20T10-00-00-ea57372a-b2ed-4b52-8198-238d01a7f6ef.jsonl",
+     "bytes": 8388608,
+     "records": 1961,
+     "sha256": "bcc366a52a5c52303c626e61a92c51ccce0eb76adfde87b4033f5d88f66e6970"
+    }
+   ],
+   "query": {
+    "kind": "codex",
+    "branch": "feature/pan-1",
+    "sinceMs": 1797761100000,
+    "untilMs": 1797822189311
+   },
+   "result": {
+    "digest": "4cecc69819708150dfd7d95b545936cc10a55f0b14d7af957580a37511496d65",
+    "intervals": {
+     "model": 639,
+     "tool": 358,
+     "gateCommand": 66
+    }
+   }
+  },
+  {
+   "id": "claude-32m-mixed",
+   "seed": 2901,
+   "kind": "claude",
+   "bytes": 33554432,
+   "records": 4995,
+   "files": [
+    {
+     "path": ".claude/projects/-work-x/074421e6-96f6-499f-8395-5505ac777f56.jsonl",
+     "bytes": 20971520,
+     "records": 3248,
+     "sha256": "6a480fb7e6f1f922c6607d27354f663cd177375fed3d21ebb1ed75da0af70101"
+    },
+    {
+     "path": ".claude/projects/-work-x/074421e6-96f6-499f-8395-5505ac777f56/subagents/agent-a0.jsonl",
+     "bytes": 3145728,
+     "records": 419,
+     "sha256": "7908bf9e31010f243f405deef927ef3126da42c1d3fef8b0e46d04714a9033a8"
+    },
+    {
+     "path": ".claude/projects/-work-x/074421e6-96f6-499f-8395-5505ac777f56/subagents/agent-a1.jsonl",
+     "bytes": 3145728,
+     "records": 465,
+     "sha256": "dc318a46b0d28a1ca341dad327db2463580ceb5195f70e94edbeac0677bd3865"
+    },
+    {
+     "path": ".claude/projects/-work-x/074421e6-96f6-499f-8395-5505ac777f56/subagents/agent-a2.jsonl",
+     "bytes": 3145728,
+     "records": 435,
+     "sha256": "93a050e783f94647fb839edbd3129d0f743f72da0e796853ca448e79f4f1f6bb"
+    },
+    {
+     "path": ".claude/projects/-work-x/074421e6-96f6-499f-8395-5505ac777f56/subagents/workflows/run-1/agent-a3.jsonl",
+     "bytes": 3145728,
+     "records": 428,
+     "sha256": "ad5e02b9fee185cc8d41b4cedfeb9a1bba9af3738babfe051b24e2729e37c38f"
+    }
+   ],
+   "query": {
+    "kind": "claude",
+    "branch": "feature/pan-1",
+    "sinceMs": 1797761100000,
+    "untilMs": 1797873373400
+   },
+   "result": {
+    "digest": "bae5953d29879ba83e5bf0d68792d5001afa0c5bfb7c72a69989e9cdbc339917",
+    "intervals": {
+     "model": 1103,
+     "tool": 614,
+     "gateCommand": 171
+    }
+   }
+  }
+ ],
+ "answers": {
+  "blood": [
+   {
+    "suite": "seed 7963",
+    "cases": 171,
+    "differences": []
+   },
+   {
+    "suite": "seed 2901",
+    "cases": 171,
+    "differences": []
+   },
+   {
+    "suite": "native cases",
+    "cases": 49,
+    "differences": []
+   },
+   {
+    "suite": "cells of seed 7963",
+    "cases": 5,
+    "differences": []
+   },
+   {
+    "suite": "cells of seed 2901",
+    "cases": 5,
+    "differences": []
+   }
+  ],
+  "control": [
+   {
+    "suite": "seed 7963",
+    "cases": 171,
+    "differences": []
+   },
+   {
+    "suite": "seed 2901",
+    "cases": 171,
+    "differences": []
+   },
+   {
+    "suite": "native cases",
+    "cases": 49,
+    "differences": []
+   },
+   {
+    "suite": "cells of seed 7963",
+    "cases": 5,
+    "differences": []
+   },
+   {
+    "suite": "cells of seed 2901",
+    "cases": 5,
+    "differences": []
+   }
+  ]
+ },
+ "faults": [
+  {
+   "name": "process killed during a request",
+   "outcome": "process exited (SIGKILL)",
+   "childGone": true,
+   "nextRequestAnswered": true,
+   "ok": true
+  },
+  {
+   "name": "deadline of a process that hangs",
+   "outcome": "deadline passed",
+   "childGone": true,
+   "nextRequestAnswered": true,
+   "ok": true
+  },
+  {
+   "name": "answer over the limit",
+   "outcome": "answer over the limit",
+   "childGone": true,
+   "ok": true
+  },
+  {
+   "name": "rejected request keeps the process",
+   "outcome": "rejected: unknown kind",
+   "samePid": true,
+   "nextRequestAnswered": true,
+   "ok": true
+  },
+  {
+   "name": "missing file is null",
+   "outcome": "null",
+   "ok": true
+  },
+  {
+   "name": "closed pipe ends the process",
+   "outcome": "process ended",
+   "ok": true
+  }
+ ],
+ "summary": [
+  {
+   "attempt": 1,
+   "cell": "claude-256k",
+   "arm": "current",
+   "phase": "prime",
+   "failures": 0,
+   "timeouts": 0,
+   "ms": {
+    "n": 1,
+    "p50": 252.7027,
+    "p95": 252.7027,
+    "min": 252.7027,
+    "max": 252.7027
+   },
+   "mibPerSecond": 0.9893,
+   "recordsPerSecond": 269,
+   "cpuMs": {
+    "n": 1,
+    "p50": 381.0676,
+    "p95": 381.0676,
+    "min": 381.0676,
+    "max": 381.0676
+   },
+   "cpuParts": {
+    "nodeUserMs": 318.136,
+    "nodeSystemMs": 52.364,
+    "childUserMs": 0,
+    "childSystemMs": 0,
+    "childOnCpuMs": 10.5676,
+    "reapedMs": 0
+   },
+   "peakRssMiB": {
+    "n": 1,
+    "p50": 136.3984,
+    "p95": 136.3984,
+    "min": 136.3984,
+    "max": 136.3984
+   },
+   "peakByProcessMiB": {
+    "node": {
+     "n": 1,
+     "p50": 122.1328,
+     "p95": 122.1328,
+     "min": 122.1328,
+     "max": 122.1328
+    },
+    "child": {
+     "n": 1,
+     "p50": 14.2656,
+     "p95": 14.2656,
+     "min": 14.2656,
+     "max": 14.2656
+    }
+   },
+   "missedSamples": 0
+  },
+  {
+   "attempt": 1,
+   "cell": "claude-256k",
+   "arm": "control",
+   "phase": "prime",
+   "failures": 0,
+   "timeouts": 0,
+   "ms": {
+    "n": 1,
+    "p50": 245.0759,
+    "p95": 245.0759,
+    "min": 245.0759,
+    "max": 245.0759
+   },
+   "mibPerSecond": 1.0201,
+   "recordsPerSecond": 277,
+   "cpuMs": {
+    "n": 1,
+    "p50": 370.063,
+    "p95": 370.063,
+    "min": 370.063,
+    "max": 370.063
+   },
+   "cpuParts": {
+    "nodeUserMs": 321.925,
+    "nodeSystemMs": 48.138,
+    "childUserMs": 0,
+    "childSystemMs": 0,
+    "childOnCpuMs": 0,
+    "reapedMs": 0
+   },
+   "peakRssMiB": {
+    "n": 1,
+    "p50": 120.2695,
+    "p95": 120.2695,
+    "min": 120.2695,
+    "max": 120.2695
+   },
+   "peakByProcessMiB": {
+    "node": {
+     "n": 1,
+     "p50": 120.2695,
+     "p95": 120.2695,
+     "min": 120.2695,
+     "max": 120.2695
+    }
+   },
+   "missedSamples": 1
+  },
+  {
+   "attempt": 1,
+   "cell": "claude-256k",
+   "arm": "blood",
+   "phase": "prime",
+   "failures": 0,
+   "timeouts": 0,
+   "ms": {
+    "n": 1,
+    "p50": 227.9129,
+    "p95": 227.9129,
+    "min": 227.9129,
+    "max": 227.9129
+   },
+   "mibPerSecond": 1.0969,
+   "recordsPerSecond": 298,
+   "cpuMs": {
+    "n": 1,
+    "p50": 335.8618,
+    "p95": 335.8618,
+    "min": 335.8618,
+    "max": 335.8618
+   },
+   "cpuParts": {
+    "nodeUserMs": 291.027,
+    "nodeSystemMs": 43.152,
+    "childUserMs": 0,
+    "childSystemMs": 0,
+    "childOnCpuMs": 1.6828,
+    "reapedMs": 0
+   },
+   "peakRssMiB": {
+    "n": 1,
+    "p50": 127.5039,
+    "p95": 127.5039,
+    "min": 127.5039,
+    "max": 127.5039
+   },
+   "peakByProcessMiB": {
+    "node": {
+     "n": 1,
+     "p50": 125.3672,
+     "p95": 125.3672,
+     "min": 125.3672,
+     "max": 125.3672
+    },
+    "child": {
+     "n": 1,
+     "p50": 2.1367,
+     "p95": 2.1367,
+     "min": 2.1367,
+     "max": 2.1367
+    }
+   },
+   "missedSamples": 0
+  },
+  {
+   "attempt": 1,
+   "cell": "claude-256k",
+   "arm": "blood",
+   "phase": "cold",
+   "failures": 0,
+   "timeouts": 0,
+   "ms": {
+    "n": 10,
+    "p50": 297.5821,
+    "p95": 372.862,
+    "min": 226.2897,
+    "max": 377.5422
+   },
+   "fromEnqueueMs": {
+    "n": 10,
+    "p50": 146.4128,
+    "p95": 177.6175,
+    "min": 112.7996,
+    "max": 192.4412
+   },
+   "mibPerSecond": 0.8401,
+   "recordsPerSecond": 229,
+   "cpuMs": {
+    "n": 10,
+    "p50": 431.7979,
+    "p95": 543.3982,
+    "min": 344.1713,
+    "max": 558.2746
+   },
+   "cpuParts": {
+    "nodeUserMs": 387.4254,
+    "nodeSystemMs": 53.5634,
+    "childUserMs": 0,
+    "childSystemMs": 0,
+    "childOnCpuMs": 1.9249,
+    "reapedMs": 0
+   },
+   "peakRssMiB": {
+    "n": 10,
+    "p50": 124.1035,
+    "p95": 129.9082,
+    "min": 119.5313,
+    "max": 131.0859
+   },
+   "peakByProcessMiB": {
+    "node": {
+     "n": 10,
+     "p50": 121.9727,
+     "p95": 127.7732,
+     "min": 117.3945,
+     "max": 128.9492
+    },
+    "child": {
+     "n": 10,
+     "p50": 2.1328,
+     "p95": 2.1367,
+     "min": 2.1289,
+     "max": 2.1367
+    }
+   },
+   "missedSamples": 3
+  },
+  {
+   "attempt": 1,
+   "cell": "claude-256k",
+   "arm": "control",
+   "phase": "cold",
+   "failures": 0,
+   "timeouts": 0,
+   "ms": {
+    "n": 10,
+    "p50": 340.7329,
+    "p95": 424.2682,
+    "min": 222.8445,
+    "max": 428.5279
+   },
+   "fromEnqueueMs": {
+    "n": 10,
+    "p50": 154.3529,
+    "p95": 185.9321,
+    "min": 109.34,
+    "max": 186.747
+   },
+   "mibPerSecond": 0.7337,
+   "recordsPerSecond": 200,
+   "cpuMs": {
+    "n": 10,
+    "p50": 491.712,
+    "p95": 587.466,
+    "min": 329.152,
+    "max": 589.887
+   },
+   "cpuParts": {
+    "nodeUserMs": 425.4919,
+    "nodeSystemMs": 55.7169,
+    "childUserMs": 0,
+    "childSystemMs": 0,
+    "childOnCpuMs": 0,
+    "reapedMs": 0
+   },
+   "peakRssMiB": {
+    "n": 10,
+    "p50": 122.8828,
+    "p95": 125.2328,
+    "min": 120.3477,
+    "max": 125.2539
+   },
+   "peakByProcessMiB": {
+    "node": {
+     "n": 10,
+     "p50": 122.8828,
+     "p95": 125.2328,
+     "min": 119.9258,
+     "max": 125.2539
+    }
+   },
+   "missedSamples": 6
+  },
+  {
+   "attempt": 1,
+   "cell": "claude-256k",
+   "arm": "current",
+   "phase": "cold",
+   "failures": 0,
+   "timeouts": 0,
+   "ms": {
+    "n": 10,
+    "p50": 291.6722,
+    "p95": 392.8956,
+    "min": 234.7946,
+    "max": 404.5135
+   },
+   "fromEnqueueMs": {
+    "n": 10,
+    "p50": 159.9158,
+    "p95": 202.539,
+    "min": 117.1056,
+    "max": 226.5256
+   },
+   "mibPerSecond": 0.8571,
+   "recordsPerSecond": 233,
+   "cpuMs": {
+    "n": 10,
+    "p50": 424.1185,
+    "p95": 566.1465,
+    "min": 346.952,
+    "max": 580.276
+   },
+   "cpuParts": {
+    "nodeUserMs": 403.6593,
+    "nodeSystemMs": 51.1795,
+    "childUserMs": 0,
+    "childSystemMs": 0,
+    "childOnCpuMs": 0,
+    "reapedMs": 0
+   },
+   "peakRssMiB": {
+    "n": 10,
+    "p50": 123.5977,
+    "p95": 128.1199,
+    "min": 121.2383,
+    "max": 128.8828
+   },
+   "peakByProcessMiB": {
+    "node": {
+     "n": 10,
+     "p50": 123.5977,
+     "p95": 128.1199,
+     "min": 120.7031,
+     "max": 128.8828
+    }
+   },
+   "missedSamples": 6
+  },
+  {
+   "attempt": 1,
+   "cell": "claude-256k",
+   "arm": "current",
+   "phase": "warmup",
+   "failures": 0,
+   "timeouts": 0,
+   "ms": {
+    "n": 5,
+    "p50": 2.2338,
+    "p95": 113.2195,
+    "min": 1.7872,
+    "max": 140.9591
+   },
+   "mibPerSecond": 111.9169,
+   "recordsPerSecond": 30441,
+   "cpuMs": {
+    "n": 5,
+    "p50": 3.186,
+    "p95": 159.7056,
+    "min": 2.595,
+    "max": 198.813
+   },
+   "cpuParts": {
+    "nodeUserMs": 36.013,
+    "nodeSystemMs": 6.1616,
+    "childUserMs": 0,
+    "childSystemMs": 0,
+    "childOnCpuMs": 0,
+    "reapedMs": 0
+   },
+   "peakRssMiB": {
+    "n": 5,
+    "p50": 123.7969,
+    "p95": 125.9352,
+    "min": 121.5898,
+    "max": 126.1367
+   },
+   "peakByProcessMiB": {
+    "node": {
+     "n": 5,
+     "p50": 123.7969,
+     "p95": 125.9352,
+     "min": 121.5586,
+     "max": 126.1367
+    }
+   },
+   "missedSamples": 1
+  },
+  {
+   "attempt": 1,
+   "cell": "claude-256k",
+   "arm": "control",
+   "phase": "warmup",
+   "failures": 0,
+   "timeouts": 0,
+   "ms": {
+    "n": 5,
+    "p50": 1.7784,
+    "p95": 130.8914,
+    "min": 1.5521,
+    "max": 163.0603
+   },
+   "mibPerSecond": 140.5758,
+   "recordsPerSecond": 38237,
+   "cpuMs": {
+    "n": 5,
+    "p50": 1.778,
+    "p95": 190.8158,
+    "min": 1.459,
+    "max": 237.898
+   },
+   "cpuParts": {
+    "nodeUserMs": 44.8564,
+    "nodeSystemMs": 4.1932,
+    "childUserMs": 0,
+    "childSystemMs": 0,
+    "childOnCpuMs": 0,
+    "reapedMs": 0
+   },
+   "peakRssMiB": {
+    "n": 5,
+    "p50": 119.3086,
+    "p95": 120.6313,
+    "min": 118.2266,
+    "max": 120.6484
+   },
+   "peakByProcessMiB": {
+    "node": {
+     "n": 5,
+     "p50": 119.3555,
+     "p95": 120.6313,
+     "min": 118.207,
+     "max": 120.6484
+    }
+   },
+   "missedSamples": 0
+  },
+  {
+   "attempt": 1,
+   "cell": "claude-256k",
+   "arm": "blood",
+   "phase": "warmup",
+   "failures": 0,
+   "timeouts": 0,
+   "ms": {
+    "n": 5,
+    "p50": 0.5354,
+    "p95": 104.3736,
+    "min": 0.3649,
+    "max": 130.3118
+   },
+   "mibPerSecond": 466.9406,
+   "recordsPerSecond": 127008,
+   "cpuMs": {
+    "n": 5,
+    "p50": 1.0613,
+    "p95": 155.1085,
+    "min": 0.467,
+    "max": 193.4043
+   },
+   "cpuParts": {
+    "nodeUserMs": 34.3634,
+    "nodeSystemMs": 4.5652,
+    "childUserMs": 0,
+    "childSystemMs": 0,
+    "childOnCpuMs": 0.5662,
+    "reapedMs": 0
+   },
+   "peakRssMiB": {
+    "n": 5,
+    "p50": 125.6289,
+    "p95": 125.6625,
+    "min": 124.8203,
+    "max": 125.668
+   },
+   "peakByProcessMiB": {
+    "node": {
+     "n": 5,
+     "p50": 123.2461,
+     "p95": 123.2797,
+     "min": 122.6914,
+     "max": 123.2852
+    },
+    "child": {
+     "n": 5,
+     "p50": 2.3828,
+     "p95": 2.3828,
+     "min": 2.1289,
+     "max": 2.3828
+    }
+   },
+   "missedSamples": 1
+  },
+  {
+   "attempt": 1,
+   "cell": "claude-256k",
+   "arm": "blood",
+   "phase": "warm",
+   "failures": 0,
+   "timeouts": 0,
+   "ms": {
+    "n": 50,
+    "p50": 0.6226,
+    "p95": 0.9092,
+    "min": 0.3648,
+    "max": 0.9536
+   },
+   "mibPerSecond": 401.5419,
+   "recordsPerSecond": 109219,
+   "cpuMs": {
+    "n": 50,
+    "p50": 0.9759,
+    "p95": 1.4971,
+    "min": 0.5984,
+    "max": 2.142
+   },
+   "cpuParts": {
+    "nodeUserMs": 0.5695,
+    "nodeSystemMs": 0.1393,
+    "childUserMs": 0.2,
+    "childSystemMs": 0,
+    "childOnCpuMs": 0.3047,
+    "reapedMs": 0
+   },
+   "peakRssMiB": {
+    "n": 50,
+    "p50": 126.1602,
+    "p95": 126.3828,
+    "min": 125.6836,
+    "max": 126.3828
+   },
+   "peakByProcessMiB": {
+    "node": {
+     "n": 50,
+     "p50": 123.7773,
+     "p95": 124,
+     "min": 123.3008,
+     "max": 124
+    },
+    "child": {
+     "n": 50,
+     "p50": 2.3828,
+     "p95": 2.3828,
+     "min": 2.3828,
+     "max": 2.3828
+    }
+   },
+   "missedSamples": 0
+  },
+  {
+   "attempt": 1,
+   "cell": "claude-256k",
+   "arm": "control",
+   "phase": "warm",
+   "failures": 0,
+   "timeouts": 0,
+   "ms": {
+    "n": 50,
+    "p50": 1.1901,
+    "p95": 1.6926,
+    "min": 0.9033,
+    "max": 1.8247
+   },
+   "mibPerSecond": 210.0664,
+   "recordsPerSecond": 57138,
+   "cpuMs": {
+    "n": 50,
+    "p50": 1.5045,
+    "p95": 2.2049,
+    "min": 0.561,
+    "max": 2.526
+   },
+   "cpuParts": {
+    "nodeUserMs": 1.2689,
+    "nodeSystemMs": 0.2715,
+    "childUserMs": 0,
+    "childSystemMs": 0,
+    "childOnCpuMs": 0,
+    "reapedMs": 0
+   },
+   "peakRssMiB": {
+    "n": 50,
+    "p50": 123.7109,
+    "p95": 124.3242,
+    "min": 120.7773,
+    "max": 124.4883
+   },
+   "peakByProcessMiB": {
+    "node": {
+     "n": 50,
+     "p50": 123.5664,
+     "p95": 124.3242,
+     "min": 120.7773,
+     "max": 124.4844
+    }
+   },
+   "missedSamples": 0
+  },
+  {
+   "attempt": 1,
+   "cell": "claude-256k",
+   "arm": "current",
+   "phase": "warm",
+   "failures": 0,
+   "timeouts": 0,
+   "ms": {
+    "n": 50,
+    "p50": 2.0554,
+    "p95": 3.4907,
+    "min": 1.3056,
+    "max": 3.7035
+   },
+   "mibPerSecond": 121.6308,
+   "recordsPerSecond": 33084,
+   "cpuMs": {
+    "n": 50,
+    "p50": 2.8255,
+    "p95": 4.5656,
+    "min": 1.505,
+    "max": 5.989
+   },
+   "cpuParts": {
+    "nodeUserMs": 2.5452,
+    "nodeSystemMs": 0.4329,
+    "childUserMs": 0,
+    "childSystemMs": 0,
+    "childOnCpuMs": 0,
+    "reapedMs": 0
+   },
+   "peakRssMiB": {
+    "n": 50,
+    "p50": 132.6934,
+    "p95": 138.4146,
+    "min": 126.2734,
+    "max": 138.5625
+   },
+   "peakByProcessMiB": {
+    "node": {
+     "n": 50,
+     "p50": 132.6934,
+     "p95": 138.2734,
+     "min": 126.2734,
+     "max": 138.5625
+    }
+   },
+   "missedSamples": 0
+  },
+  {
+   "attempt": 1,
+   "cell": "claude-256k",
+   "arm": "current",
+   "phase": "burst",
+   "failures": 0,
+   "timeouts": 0,
+   "ms": {
+    "n": 20,
+    "p50": 8.4142,
+    "p95": 12.4669,
+    "min": 5.3299,
+    "max": 12.6796
+   },
+   "waitMsByPosition": [
+    {
+     "n": 20,
+     "p50": 0.09,
+     "p95": 0.2314,
+     "min": 0.0402,
+     "max": 0.311
+    },
+    {
+     "n": 20,
+     "p50": 2.2707,
+     "p95": 3.5281,
+     "min": 1.3535,
+     "max": 4.4205
+    },
+    {
+     "n": 20,
+     "p50": 4.4253,
+     "p95": 5.8322,
+     "min": 2.6085,
+     "max": 7.4402
+    },
+    {
+     "n": 20,
+     "p50": 6.7346,
+     "p95": 8.2968,
+     "min": 4.0888,
+     "max": 10.318
+    }
+   ],
+   "mibPerSecond": 118.8474,
+   "recordsPerSecond": 32326,
+   "cpuMs": {
+    "n": 20,
+    "p50": 10.241,
+    "p95": 15.5395,
+    "min": 6.148,
+    "max": 24.231
+   },
+   "cpuParts": {
+    "nodeUserMs": 9.1577,
+    "nodeSystemMs": 1.693,
+    "childUserMs": 0,
+    "childSystemMs": 0,
+    "childOnCpuMs": 0,
+    "reapedMs": 0
+   },
+   "peakRssMiB": {
+    "n": 20,
+    "p50": 142.8262,
+    "p95": 158.9477,
+    "min": 140.8594,
+    "max": 160.9961
+   },
+   "peakByProcessMiB": {
+    "node": {
+     "n": 20,
+     "p50": 142.5566,
+     "p95": 158.5209,
+     "min": 140.4961,
+     "max": 158.8438
+    }
+   },
+   "missedSamples": 0
+  },
+  {
+   "attempt": 1,
+   "cell": "claude-256k",
+   "arm": "control",
+   "phase": "burst",
+   "failures": 0,
+   "timeouts": 0,
+   "ms": {
+    "n": 20,
+    "p50": 3.6824,
+    "p95": 5.2712,
+    "min": 3.0144,
+    "max": 5.6789
+   },
+   "waitMsByPosition": [
+    {
+     "n": 20,
+     "p50": 0.0787,
+     "p95": 0.1561,
+     "min": 0.0426,
+     "max": 0.3685
+    },
+    {
+     "n": 20,
+     "p50": 1.1107,
+     "p95": 1.4361,
+     "min": 0.8757,
+     "max": 1.5258
+    },
+    {
+     "n": 20,
+     "p50": 1.9643,
+     "p95": 2.801,
+     "min": 1.6301,
+     "max": 3.3726
+    },
+    {
+     "n": 20,
+     "p50": 2.8625,
+     "p95": 4.0869,
+     "min": 2.3249,
+     "max": 4.3052
+    }
+   ],
+   "mibPerSecond": 271.562,
+   "recordsPerSecond": 73865,
+   "cpuMs": {
+    "n": 20,
+    "p50": 4.207,
+    "p95": 6.2743,
+    "min": 2.877,
+    "max": 8.731
+   },
+   "cpuParts": {
+    "nodeUserMs": 3.8962,
+    "nodeSystemMs": 0.761,
+    "childUserMs": 0,
+    "childSystemMs": 0,
+    "childOnCpuMs": 0,
+    "reapedMs": 0
+   },
+   "peakRssMiB": {
+    "n": 20,
+    "p50": 125.7227,
+    "p95": 126.2357,
+    "min": 123.7383,
+    "max": 126.3359
+   },
+   "peakByProcessMiB": {
+    "node": {
+     "n": 20,
+     "p50": 125.3008,
+     "p95": 126.2357,
+     "min": 123.3633,
+     "max": 126.3359
+    }
+   },
+   "missedSamples": 0
+  },
+  {
+   "attempt": 1,
+   "cell": "claude-256k",
+   "arm": "blood",
+   "phase": "burst",
+   "failures": 0,
+   "timeouts": 0,
+   "ms": {
+    "n": 20,
+    "p50": 2.1631,
+    "p95": 2.696,
+    "min": 1.2435,
+    "max": 3.1502
+   },
+   "waitMsByPosition": [
+    {
+     "n": 20,
+     "p50": 0.0939,
+     "p95": 0.1085,
+     "min": 0.0443,
+     "max": 0.1429
+    },
+    {
+     "n": 20,
+     "p50": 0.8149,
+     "p95": 0.9623,
+     "min": 0.5226,
+     "max": 1.0012
+    },
+    {
+     "n": 20,
+     "p50": 1.2838,
+     "p95": 1.5439,
+     "min": 0.7898,
+     "max": 1.7949
+    },
+    {
+     "n": 20,
+     "p50": 1.721,
+     "p95": 2.1028,
+     "min": 1.0106,
+     "max": 2.4191
+    }
+   ],
+   "mibPerSecond": 462.3102,
+   "recordsPerSecond": 125748,
+   "cpuMs": {
+    "n": 20,
+    "p50": 2.6963,
+    "p95": 3.3775,
+    "min": 1.6723,
+    "max": 4.4661
+   },
+   "cpuParts": {
+    "nodeUserMs": 1.2804,
+    "nodeSystemMs": 0.2781,
+    "childUserMs": 1,
+    "childSystemMs": 0,
+    "childOnCpuMs": 1.1317,
+    "reapedMs": 0
+   },
+   "peakRssMiB": {
+    "n": 20,
+    "p50": 127.0645,
+    "p95": 128.6,
+    "min": 126.3828,
+    "max": 128.793
+   },
+   "peakByProcessMiB": {
+    "node": {
+     "n": 20,
+     "p50": 124.6816,
+     "p95": 126.2172,
+     "min": 124,
+     "max": 126.4102
+    },
+    "child": {
+     "n": 20,
+     "p50": 2.3828,
+     "p95": 2.3828,
+     "min": 2.3828,
+     "max": 2.3828
+    }
+   },
+   "missedSamples": 0
+  },
+  {
+   "attempt": 1,
+   "cell": "claude-256k",
+   "arm": "control",
+   "phase": "probe",
+   "failures": 0,
+   "timeouts": 0,
+   "ms": {
+    "n": 20,
+    "p50": 1.1903,
+    "p95": 1.9138,
+    "min": 0.9424,
+    "max": 1.9139
+   },
+   "mibPerSecond": 210.0311,
+   "recordsPerSecond": 57128,
+   "cpuMs": {
+    "n": 20,
+    "p50": 1.6975,
+    "p95": 2.809,
+    "min": 1.13,
+    "max": 3.531
+   },
+   "cpuParts": {
+    "nodeUserMs": 1.3267,
+    "nodeSystemMs": 0.4594,
+    "childUserMs": 0,
+    "childSystemMs": 0,
+    "childOnCpuMs": 0,
+    "reapedMs": 0
+   },
+   "peakRssMiB": {
+    "n": 20,
+    "p50": 126.3574,
+    "p95": 127.1199,
+    "min": 125.0195,
+    "max": 127.1719
+   },
+   "peakByProcessMiB": {
+    "node": {
+     "n": 20,
+     "p50": 126.0469,
+     "p95": 126.7113,
+     "min": 124.8828,
+     "max": 126.8672
+    }
+   },
+   "missedSamples": 0,
+   "stages": {
+    "dispatchMs": 0.0181,
+    "toWorkerMs": 0.0546,
+    "queuedMs": 0.0046,
+    "workMs": 1.0358,
+    "serializeMs": 0.0189,
+    "transportMs": 0.0522,
+    "discoveryMs": 0.0702,
+    "readMs": 0.097,
+    "jsonParseMs": 0.5729,
+    "bytesRead": 262144,
+    "bytesDecoded": 148176,
+    "linesParsed": 55,
+    "linesSkipped": 13,
+    "mibPerSecond": 258.949,
+    "heapChangeBytes": 599632
+   }
+  },
+  {
+   "attempt": 1,
+   "cell": "claude-256k",
+   "arm": "control",
+   "phase": "probe-control",
+   "failures": 0,
+   "timeouts": 0,
+   "ms": {
+    "n": 20,
+    "p50": 1.3832,
+    "p95": 1.6842,
+    "min": 0.9097,
+    "max": 1.775
+   },
+   "mibPerSecond": 180.7338,
+   "recordsPerSecond": 49160,
+   "cpuMs": {
+    "n": 20,
+    "p50": 1.625,
+    "p95": 2.1942,
+    "min": 1.134,
+    "max": 2.275
+   },
+   "cpuParts": {
+    "nodeUserMs": 1.1397,
+    "nodeSystemMs": 0.4359,
+    "childUserMs": 0,
+    "childSystemMs": 0,
+    "childOnCpuMs": 0,
+    "reapedMs": 0
+   },
+   "peakRssMiB": {
+    "n": 20,
+    "p50": 126.2305,
+    "p95": 127.1828,
+    "min": 124.707,
+    "max": 127.3906
+   },
+   "peakByProcessMiB": {
+    "node": {
+     "n": 20,
+     "p50": 126.0996,
+     "p95": 127.1199,
+     "min": 124.707,
+     "max": 127.1719
+    }
+   },
+   "missedSamples": 0
+  },
+  {
+   "attempt": 1,
+   "cell": "claude-256k",
+   "arm": "current",
+   "phase": "probe-control",
+   "failures": 0,
+   "timeouts": 0,
+   "ms": {
+    "n": 20,
+    "p50": 2.2413,
+    "p95": 3.059,
+    "min": 1.4232,
+    "max": 3.4777
+   },
+   "mibPerSecond": 111.5424,
+   "recordsPerSecond": 30340,
+   "cpuMs": {
+    "n": 20,
+    "p50": 2.676,
+    "p95": 5.8033,
+    "min": 1.74,
+    "max": 6.986
+   },
+   "cpuParts": {
+    "nodeUserMs": 2.2801,
+    "nodeSystemMs": 0.7276,
+    "childUserMs": 0,
+    "childSystemMs": 0,
+    "childOnCpuMs": 0,
+    "reapedMs": 0
+   },
+   "peakRssMiB": {
+    "n": 20,
+    "p50": 162.4219,
+    "p95": 164.5621,
+    "min": 158.5703,
+    "max": 164.7031
+   },
+   "peakByProcessMiB": {
+    "node": {
+     "n": 20,
+     "p50": 161.8359,
+     "p95": 164.2689,
+     "min": 158.5703,
+     "max": 164.5547
+    }
+   },
+   "missedSamples": 0
+  },
+  {
+   "attempt": 1,
+   "cell": "claude-256k",
+   "arm": "current",
+   "phase": "probe",
+   "failures": 0,
+   "timeouts": 0,
+   "ms": {
+    "n": 20,
+    "p50": 2.4499,
+    "p95": 3.6751,
+    "min": 1.7335,
+    "max": 3.7608
+   },
+   "mibPerSecond": 102.045,
+   "recordsPerSecond": 27756,
+   "cpuMs": {
+    "n": 20,
+    "p50": 3.3185,
+    "p95": 4.6686,
+    "min": 1.959,
+    "max": 6.789
+   },
+   "cpuParts": {
+    "nodeUserMs": 3.0432,
+    "nodeSystemMs": 0.3323,
+    "childUserMs": 0,
+    "childSystemMs": 0,
+    "childOnCpuMs": 0,
+    "reapedMs": 0
+   },
+   "peakRssMiB": {
+    "n": 20,
+    "p50": 162.2051,
+    "p95": 164.707,
+    "min": 159.0078,
+    "max": 164.7813
+   },
+   "peakByProcessMiB": {
+    "node": {
+     "n": 20,
+     "p50": 162.2051,
+     "p95": 164.0166,
+     "min": 159.0078,
+     "max": 164.7031
+    }
+   },
+   "missedSamples": 0,
+   "stages": {
+    "dispatchMs": 0.0179,
+    "toWorkerMs": 0.0783,
+    "queuedMs": 0.0049,
+    "workMs": 2.2835,
+    "serializeMs": 0.0229,
+    "transportMs": 0.0599,
+    "discoveryMs": 0.048,
+    "readOpMs": 0.7789,
+    "readOps": 5,
+    "bytesRead": 262144,
+    "jsonParseMs": 0.3655,
+    "jsonParses": 55
+   }
+  },
+  {
+   "attempt": 1,
+   "cell": "claude-256k",
+   "arm": "blood",
+   "phase": "probe-control",
+   "failures": 0,
+   "timeouts": 0,
+   "ms": {
+    "n": 20,
+    "p50": 0.6854,
+    "p95": 0.9275,
+    "min": 0.4246,
+    "max": 1.0511
+   },
+   "mibPerSecond": 364.7771,
+   "recordsPerSecond": 99219,
+   "cpuMs": {
+    "n": 20,
+    "p50": 0.9797,
+    "p95": 1.2827,
+    "min": 0.6038,
+    "max": 1.6157
+   },
+   "cpuParts": {
+    "nodeUserMs": 0.5063,
+    "nodeSystemMs": 0.1616,
+    "childUserMs": 0,
+    "childSystemMs": 0,
+    "childOnCpuMs": 0.3605,
+    "reapedMs": 0
+   },
+   "peakRssMiB": {
+    "n": 20,
+    "p50": 129.668,
+    "p95": 130.2764,
+    "min": 129.0039,
+    "max": 130.332
+   },
+   "peakByProcessMiB": {
+    "node": {
+     "n": 20,
+     "p50": 127.2852,
+     "p95": 127.8936,
+     "min": 126.6211,
+     "max": 127.9492
+    },
+    "child": {
+     "n": 20,
+     "p50": 2.3828,
+     "p95": 2.3828,
+     "min": 2.3828,
+     "max": 2.3828
+    }
+   },
+   "missedSamples": 0
+  },
+  {
+   "attempt": 1,
+   "cell": "claude-256k",
+   "arm": "blood",
+   "phase": "probe",
+   "failures": 0,
+   "timeouts": 0,
+   "ms": {
+    "n": 20,
+    "p50": 0.7613,
+    "p95": 1.0201,
+    "min": 0.4316,
+    "max": 1.0395
+   },
+   "mibPerSecond": 328.4072,
+   "recordsPerSecond": 89327,
+   "cpuMs": {
+    "n": 20,
+    "p50": 1.1227,
+    "p95": 1.3721,
+    "min": 0.5943,
+    "max": 1.4035
+   },
+   "cpuParts": {
+    "nodeUserMs": 0.4611,
+    "nodeSystemMs": 0.2402,
+    "childUserMs": 0.5,
+    "childSystemMs": 0.5,
+    "childOnCpuMs": 0.3531,
+    "reapedMs": 0
+   },
+   "peakRssMiB": {
+    "n": 20,
+    "p50": 129.668,
+    "p95": 130.2238,
+    "min": 129.0859,
+    "max": 130.3945
+   },
+   "peakByProcessMiB": {
+    "node": {
+     "n": 20,
+     "p50": 127.2852,
+     "p95": 127.841,
+     "min": 126.7031,
+     "max": 128.0117
+    },
+    "child": {
+     "n": 20,
+     "p50": 2.3828,
+     "p95": 2.3828,
+     "min": 2.3828,
+     "max": 2.3828
+    }
+   },
+   "missedSamples": 0,
+   "stages": {
+    "dispatchMs": 0.0183,
+    "toWorkerMs": 0.0726,
+    "queuedMs": 0.0054,
+    "workMs": 0.6211,
+    "serializeMs": 0.0221,
+    "transportMs": 0.0403,
+    "discoveryMs": 0.0989,
+    "nativeMs": 0.3285,
+    "nativeReadMs": 0.0496,
+    "pipeMs": 0.1196,
+    "decodeMs": 0.0344,
+    "responseBytes": 1295,
+    "bytesRead": 262144,
+    "linesParsed": 55,
+    "bytesParsed": 148176,
+    "linesSkipped": 13
+   }
+  },
+  {
+   "attempt": 1,
+   "cell": "claude-8m",
+   "arm": "current",
+   "phase": "prime",
+   "failures": 0,
+   "timeouts": 0,
+   "ms": {
+    "n": 1,
+    "p50": 360.9925,
+    "p95": 360.9925,
+    "min": 360.9925,
+    "max": 360.9925
+   },
+   "mibPerSecond": 22.1611,
+   "recordsPerSecond": 3573,
+   "cpuMs": {
+    "n": 1,
+    "p50": 520.53,
+    "p95": 520.53,
+    "min": 520.53,
+    "max": 520.53
+   },
+   "cpuParts": {
+    "nodeUserMs": 457.828,
+    "nodeSystemMs": 62.702,
+    "childUserMs": 0,
+    "childSystemMs": 0,
+    "childOnCpuMs": 0,
+    "reapedMs": 0
+   },
+   "peakRssMiB": {
+    "n": 1,
+    "p50": 130.3711,
+    "p95": 130.3711,
+    "min": 130.3711,
+    "max": 130.3711
+   },
+   "peakByProcessMiB": {
+    "node": {
+     "n": 1,
+     "p50": 130.3711,
+     "p95": 130.3711,
+     "min": 130.3711,
+     "max": 130.3711
+    }
+   },
+   "missedSamples": 0
+  },
+  {
+   "attempt": 1,
+   "cell": "claude-8m",
+   "arm": "control",
+   "phase": "prime",
+   "failures": 0,
+   "timeouts": 0,
+   "ms": {
+    "n": 1,
+    "p50": 333.9728,
+    "p95": 333.9728,
+    "min": 333.9728,
+    "max": 333.9728
+   },
+   "mibPerSecond": 23.954,
+   "recordsPerSecond": 3863,
+   "cpuMs": {
+    "n": 1,
+    "p50": 489.59,
+    "p95": 489.59,
+    "min": 489.59,
+    "max": 489.59
+   },
+   "cpuParts": {
+    "nodeUserMs": 430.879,
+    "nodeSystemMs": 58.711,
+    "childUserMs": 0,
+    "childSystemMs": 0,
+    "childOnCpuMs": 0,
+    "reapedMs": 0
+   },
+   "peakRssMiB": {
+    "n": 1,
+    "p50": 127.1133,
+    "p95": 127.1133,
+    "min": 127.1133,
+    "max": 127.1133
+   },
+   "peakByProcessMiB": {
+    "node": {
+     "n": 1,
+     "p50": 127.1133,
+     "p95": 127.1133,
+     "min": 127.1133,
+     "max": 127.1133
+    }
+   },
+   "missedSamples": 0
+  },
+  {
+   "attempt": 1,
+   "cell": "claude-8m",
+   "arm": "blood",
+   "phase": "prime",
+   "failures": 0,
+   "timeouts": 0,
+   "ms": {
+    "n": 1,
+    "p50": 401.5376,
+    "p95": 401.5376,
+    "min": 401.5376,
+    "max": 401.5376
+   },
+   "mibPerSecond": 19.9234,
+   "recordsPerSecond": 3213,
+   "cpuMs": {
+    "n": 1,
+    "p50": 582.883,
+    "p95": 582.883,
+    "min": 582.883,
+    "max": 582.883
+   },
+   "cpuParts": {
+    "nodeUserMs": 495.935,
+    "nodeSystemMs": 76.063,
+    "childUserMs": 0,
+    "childSystemMs": 0,
+    "childOnCpuMs": 10.885,
+    "reapedMs": 0
+   },
+   "peakRssMiB": {
+    "n": 1,
+    "p50": 127.75,
+    "p95": 127.75,
+    "min": 127.75,
+    "max": 127.75
+   },
+   "peakByProcessMiB": {
+    "node": {
+     "n": 1,
+     "p50": 125.5039,
+     "p95": 125.5039,
+     "min": 125.5039,
+     "max": 125.5039
+    },
+    "child": {
+     "n": 1,
+     "p50": 2.2461,
+     "p95": 2.2461,
+     "min": 2.2461,
+     "max": 2.2461
+    }
+   },
+   "missedSamples": 0
+  },
+  {
+   "attempt": 1,
+   "cell": "claude-8m",
+   "arm": "blood",
+   "phase": "cold",
+   "failures": 0,
+   "timeouts": 0,
+   "ms": {
+    "n": 10,
+    "p50": 288.4658,
+    "p95": 360.8697,
+    "min": 251.5913,
+    "max": 377.696
+   },
+   "fromEnqueueMs": {
+    "n": 10,
+    "p50": 143.1493,
+    "p95": 181.8607,
+    "min": 127.2902,
+    "max": 184.3818
+   },
+   "mibPerSecond": 27.7329,
+   "recordsPerSecond": 4472,
+   "cpuMs": {
+    "n": 10,
+    "p50": 424.1267,
+    "p95": 519.6294,
+    "min": 371.1254,
+    "max": 531.2048
+   },
+   "cpuParts": {
+    "nodeUserMs": 376.5728,
+    "nodeSystemMs": 49.5107,
+    "childUserMs": 0,
+    "childSystemMs": 0,
+    "childOnCpuMs": 8.4459,
+    "reapedMs": 0
+   },
+   "peakRssMiB": {
+    "n": 10,
+    "p50": 125.5059,
+    "p95": 126.9732,
+    "min": 121.7852,
+    "max": 127.418
+   },
+   "peakByProcessMiB": {
+    "node": {
+     "n": 10,
+     "p50": 123.2617,
+     "p95": 124.7271,
+     "min": 119.5391,
+     "max": 125.1719
+    },
+    "child": {
+     "n": 10,
+     "p50": 2.2461,
+     "p95": 2.25,
+     "min": 2.2422,
+     "max": 2.25
+    }
+   },
+   "missedSamples": 5
+  },
+  {
+   "attempt": 1,
+   "cell": "claude-8m",
+   "arm": "control",
+   "phase": "cold",
+   "failures": 0,
+   "timeouts": 0,
+   "ms": {
+    "n": 10,
+    "p50": 311.9079,
+    "p95": 398.2669,
+    "min": 297.0695,
+    "max": 406.7965
+   },
+   "fromEnqueueMs": {
+    "n": 10,
+    "p50": 171.2806,
+    "p95": 228.3565,
+    "min": 152.9317,
+    "max": 242.9317
+   },
+   "mibPerSecond": 25.6486,
+   "recordsPerSecond": 4136,
+   "cpuMs": {
+    "n": 10,
+    "p50": 450.7395,
+    "p95": 553.2085,
+    "min": 437.903,
+    "max": 565.547
+   },
+   "cpuParts": {
+    "nodeUserMs": 421.2152,
+    "nodeSystemMs": 50.5336,
+    "childUserMs": 0,
+    "childSystemMs": 0,
+    "childOnCpuMs": 0,
+    "reapedMs": 0
+   },
+   "peakRssMiB": {
+    "n": 10,
+    "p50": 126.6016,
+    "p95": 128.1947,
+    "min": 124.6406,
+    "max": 128.207
+   },
+   "peakByProcessMiB": {
+    "node": {
+     "n": 10,
+     "p50": 126.6016,
+     "p95": 128.1947,
+     "min": 124.6406,
+     "max": 128.207
+    }
+   },
+   "missedSamples": 4
+  },
+  {
+   "attempt": 1,
+   "cell": "claude-8m",
+   "arm": "current",
+   "phase": "cold",
+   "failures": 0,
+   "timeouts": 0,
+   "ms": {
+    "n": 10,
+    "p50": 346.0493,
+    "p95": 449.0333,
+    "min": 301.4294,
+    "max": 463.7201
+   },
+   "fromEnqueueMs": {
+    "n": 10,
+    "p50": 205.8981,
+    "p95": 275.0251,
+    "min": 175.5586,
+    "max": 278.1391
+   },
+   "mibPerSecond": 23.1181,
+   "recordsPerSecond": 3728,
+   "cpuMs": {
+    "n": 10,
+    "p50": 511.0045,
+    "p95": 644.9718,
+    "min": 442.882,
+    "max": 667.488
+   },
+   "cpuParts": {
+    "nodeUserMs": 458.755,
+    "nodeSystemMs": 64.5878,
+    "childUserMs": 0,
+    "childSystemMs": 0,
+    "childOnCpuMs": 0,
+    "reapedMs": 0
+   },
+   "peakRssMiB": {
+    "n": 10,
+    "p50": 130.4805,
+    "p95": 133.9092,
+    "min": 125.9648,
+    "max": 134.5156
+   },
+   "peakByProcessMiB": {
+    "node": {
+     "n": 10,
+     "p50": 130.4805,
+     "p95": 133.9092,
+     "min": 125.3281,
+     "max": 134.5156
+    }
+   },
+   "missedSamples": 3
+  },
+  {
+   "attempt": 1,
+   "cell": "claude-8m",
+   "arm": "current",
+   "phase": "warmup",
+   "failures": 0,
+   "timeouts": 0,
+   "ms": {
+    "n": 5,
+    "p50": 45.523,
+    "p95": 156.524,
+    "min": 41.3045,
+    "max": 183.8919
+   },
+   "mibPerSecond": 175.7353,
+   "recordsPerSecond": 28337,
+   "cpuMs": {
+    "n": 5,
+    "p50": 61.58,
+    "p95": 226.037,
+    "min": 44.107,
+    "max": 266.736
+   },
+   "cpuParts": {
+    "nodeUserMs": 87.782,
+    "nodeSystemMs": 11.4084,
+    "childUserMs": 0,
+    "childSystemMs": 0,
+    "childOnCpuMs": 0,
+    "reapedMs": 0
+   },
+   "peakRssMiB": {
+    "n": 5,
+    "p50": 145.2539,
+    "p95": 146.5641,
+    "min": 132.7578,
+    "max": 146.6016
+   },
+   "peakByProcessMiB": {
+    "node": {
+     "n": 5,
+     "p50": 145.6289,
+     "p95": 146.4477,
+     "min": 132.7578,
+     "max": 146.5859
+    }
+   },
+   "missedSamples": 0
+  },
+  {
+   "attempt": 1,
+   "cell": "claude-8m",
+   "arm": "control",
+   "phase": "warmup",
+   "failures": 0,
+   "timeouts": 0,
+   "ms": {
+    "n": 5,
+    "p50": 24.6047,
+    "p95": 131.654,
+    "min": 22.3304,
+    "max": 158.206
+   },
+   "mibPerSecond": 325.1411,
+   "recordsPerSecond": 52429,
+   "cpuMs": {
+    "n": 5,
+    "p50": 37.984,
+    "p95": 188.1818,
+    "min": 25.305,
+    "max": 224.369
+   },
+   "cpuParts": {
+    "nodeUserMs": 68.9656,
+    "nodeSystemMs": 3.9804,
+    "childUserMs": 0,
+    "childSystemMs": 0,
+    "childOnCpuMs": 0,
+    "reapedMs": 0
+   },
+   "peakRssMiB": {
+    "n": 5,
+    "p50": 127.4531,
+    "p95": 129.5602,
+    "min": 125.5586,
+    "max": 129.9688
+   },
+   "peakByProcessMiB": {
+    "node": {
+     "n": 5,
+     "p50": 127.4531,
+     "p95": 128.5883,
+     "min": 125.5586,
+     "max": 128.7539
+    }
+   },
+   "missedSamples": 0
+  },
+  {
+   "attempt": 1,
+   "cell": "claude-8m",
+   "arm": "blood",
+   "phase": "warmup",
+   "failures": 0,
+   "timeouts": 0,
+   "ms": {
+    "n": 5,
+    "p50": 6.524,
+    "p95": 103.5239,
+    "min": 6.3039,
+    "max": 127.6751
+   },
+   "mibPerSecond": 1226.2416,
+   "recordsPerSecond": 197731,
+   "cpuMs": {
+    "n": 5,
+    "p50": 6.7359,
+    "p95": 150.7867,
+    "min": 6.4265,
+    "max": 186.6595
+   },
+   "cpuParts": {
+    "nodeUserMs": 32.7132,
+    "nodeSystemMs": 3.7298,
+    "childUserMs": 4,
+    "childSystemMs": 0,
+    "childOnCpuMs": 6.2982,
+    "reapedMs": 0
+   },
+   "peakRssMiB": {
+    "n": 5,
+    "p50": 128.3438,
+    "p95": 128.3711,
+    "min": 127.5117,
+    "max": 128.375
+   },
+   "peakByProcessMiB": {
+    "node": {
+     "n": 5,
+     "p50": 125.7461,
+     "p95": 125.7734,
+     "min": 125.2656,
+     "max": 125.7773
+    },
+    "child": {
+     "n": 5,
+     "p50": 2.5977,
+     "p95": 2.5977,
+     "min": 2.2461,
+     "max": 2.5977
+    }
+   },
+   "missedSamples": 0
+  },
+  {
+   "attempt": 1,
+   "cell": "claude-8m",
+   "arm": "blood",
+   "phase": "warm",
+   "failures": 0,
+   "timeouts": 0,
+   "ms": {
+    "n": 50,
+    "p50": 6.648,
+    "p95": 9.0462,
+    "min": 5.4715,
+    "max": 9.7324
+   },
+   "mibPerSecond": 1203.3694,
+   "recordsPerSecond": 194043,
+   "cpuMs": {
+    "n": 50,
+    "p50": 7.0302,
+    "p95": 9.6816,
+    "min": 5.6333,
+    "max": 10.8341
+   },
+   "cpuParts": {
+    "nodeUserMs": 0.6805,
+    "nodeSystemMs": 0.2223,
+    "childUserMs": 5.6,
+    "childSystemMs": 1,
+    "childOnCpuMs": 6.5074,
+    "reapedMs": 0
+   },
+   "peakRssMiB": {
+    "n": 50,
+    "p50": 129.3047,
+    "p95": 132.7328,
+    "min": 128.3906,
+    "max": 132.8945
+   },
+   "peakByProcessMiB": {
+    "node": {
+     "n": 50,
+     "p50": 126.707,
+     "p95": 130.1352,
+     "min": 125.793,
+     "max": 130.2969
+    },
+    "child": {
+     "n": 50,
+     "p50": 2.5977,
+     "p95": 2.5977,
+     "min": 2.5977,
+     "max": 2.5977
+    }
+   },
+   "missedSamples": 5
+  },
+  {
+   "attempt": 1,
+   "cell": "claude-8m",
+   "arm": "control",
+   "phase": "warm",
+   "failures": 0,
+   "timeouts": 0,
+   "ms": {
+    "n": 50,
+    "p50": 23.0103,
+    "p95": 30.1774,
+    "min": 19.7426,
+    "max": 32.3698
+   },
+   "mibPerSecond": 347.6704,
+   "recordsPerSecond": 56062,
+   "cpuMs": {
+    "n": 50,
+    "p50": 23.22,
+    "p95": 35.2954,
+    "min": 19.664,
+    "max": 43.134
+   },
+   "cpuParts": {
+    "nodeUserMs": 23.5338,
+    "nodeSystemMs": 1.4979,
+    "childUserMs": 0,
+    "childSystemMs": 0,
+    "childOnCpuMs": 0,
+    "reapedMs": 0
+   },
+   "peakRssMiB": {
+    "n": 50,
+    "p50": 141.6309,
+    "p95": 152.4432,
+    "min": 128.4727,
+    "max": 153.7969
+   },
+   "peakByProcessMiB": {
+    "node": {
+     "n": 50,
+     "p50": 141.6309,
+     "p95": 152.4432,
+     "min": 128.4727,
+     "max": 153.7969
+    }
+   },
+   "missedSamples": 0
+  },
+  {
+   "attempt": 1,
+   "cell": "claude-8m",
+   "arm": "current",
+   "phase": "warm",
+   "failures": 0,
+   "timeouts": 0,
+   "ms": {
+    "n": 50,
+    "p50": 43.7104,
+    "p95": 54.8937,
+    "min": 37.6677,
+    "max": 75.3577
+   },
+   "mibPerSecond": 183.0228,
+   "recordsPerSecond": 29512,
+   "cpuMs": {
+    "n": 50,
+    "p50": 46.884,
+    "p95": 70.5335,
+    "min": 40.466,
+    "max": 78.995
+   },
+   "cpuParts": {
+    "nodeUserMs": 40.5234,
+    "nodeSystemMs": 9.6272,
+    "childUserMs": 0,
+    "childSystemMs": 0,
+    "childOnCpuMs": 0,
+    "reapedMs": 0
+   },
+   "peakRssMiB": {
+    "n": 50,
+    "p50": 174.7832,
+    "p95": 183.7256,
+    "min": 148.4102,
+    "max": 183.8047
+   },
+   "peakByProcessMiB": {
+    "node": {
+     "n": 50,
+     "p50": 173.7285,
+     "p95": 182.2256,
+     "min": 148.4102,
+     "max": 183.7383
+    }
+   },
+   "missedSamples": 8
+  },
+  {
+   "attempt": 1,
+   "cell": "claude-8m",
+   "arm": "control",
+   "phase": "burst",
+   "failures": 0,
+   "timeouts": 0,
+   "ms": {
+    "n": 20,
+    "p50": 97.4334,
+    "p95": 115.487,
+    "min": 79.2822,
+    "max": 118.6731
+   },
+   "waitMsByPosition": [
+    {
+     "n": 20,
+     "p50": 0.0862,
+     "p95": 0.1293,
+     "min": 0.0532,
+     "max": 0.1534
+    },
+    {
+     "n": 20,
+     "p50": 24.4953,
+     "p95": 30.1728,
+     "min": 19.9546,
+     "max": 32.3097
+    },
+    {
+     "n": 20,
+     "p50": 47.6321,
+     "p95": 59.0174,
+     "min": 40.394,
+     "max": 62.322
+    },
+    {
+     "n": 20,
+     "p50": 71.8771,
+     "p95": 88.6616,
+     "min": 59.7707,
+     "max": 91.8267
+    }
+   ],
+   "mibPerSecond": 328.4296,
+   "recordsPerSecond": 52959,
+   "cpuMs": {
+    "n": 20,
+    "p50": 102.233,
+    "p95": 116.5927,
+    "min": 80.77,
+    "max": 123.028
+   },
+   "cpuParts": {
+    "nodeUserMs": 95.3373,
+    "nodeSystemMs": 5.223,
+    "childUserMs": 0,
+    "childSystemMs": 0,
+    "childOnCpuMs": 0,
+    "reapedMs": 0
+   },
+   "peakRssMiB": {
+    "n": 20,
+    "p50": 150.0293,
+    "p95": 160.767,
+    "min": 139.9023,
+    "max": 161.7578
+   },
+   "peakByProcessMiB": {
+    "node": {
+     "n": 20,
+     "p50": 149.9219,
+     "p95": 160.767,
+     "min": 139.9023,
+     "max": 161.7578
+    }
+   },
+   "missedSamples": 4
+  },
+  {
+   "attempt": 1,
+   "cell": "claude-8m",
+   "arm": "blood",
+   "phase": "burst",
+   "failures": 0,
+   "timeouts": 0,
+   "ms": {
+    "n": 20,
+    "p50": 29.2663,
+    "p95": 38.5342,
+    "min": 21.4919,
+    "max": 38.6516
+   },
+   "waitMsByPosition": [
+    {
+     "n": 20,
+     "p50": 0.0944,
+     "p95": 0.1325,
+     "min": 0.0415,
+     "max": 0.1354
+    },
+    {
+     "n": 20,
+     "p50": 7.2007,
+     "p95": 9.5447,
+     "min": 5.3448,
+     "max": 10.3323
+    },
+    {
+     "n": 20,
+     "p50": 14.7381,
+     "p95": 17.9886,
+     "min": 10.5502,
+     "max": 18.6519
+    },
+    {
+     "n": 20,
+     "p50": 22.4943,
+     "p95": 28.0222,
+     "min": 15.9782,
+     "max": 28.5712
+    }
+   ],
+   "mibPerSecond": 1093.4096,
+   "recordsPerSecond": 176312,
+   "cpuMs": {
+    "n": 20,
+    "p50": 31.4195,
+    "p95": 40.8201,
+    "min": 21.9167,
+    "max": 50.7883
+   },
+   "cpuParts": {
+    "nodeUserMs": 3.3392,
+    "nodeSystemMs": 0.4202,
+    "childUserMs": 23.5,
+    "childSystemMs": 4.5,
+    "childOnCpuMs": 27.8617,
+    "reapedMs": 0
+   },
+   "peakRssMiB": {
+    "n": 20,
+    "p50": 133.2383,
+    "p95": 135.4037,
+    "min": 112.9414,
+    "max": 135.5781
+   },
+   "peakByProcessMiB": {
+    "node": {
+     "n": 20,
+     "p50": 130.6406,
+     "p95": 132.8061,
+     "min": 110.3438,
+     "max": 132.9805
+    },
+    "child": {
+     "n": 20,
+     "p50": 2.5977,
+     "p95": 2.5977,
+     "min": 2.5977,
+     "max": 2.5977
+    }
+   },
+   "missedSamples": 2
+  },
+  {
+   "attempt": 1,
+   "cell": "claude-8m",
+   "arm": "current",
+   "phase": "burst",
+   "failures": 0,
+   "timeouts": 0,
+   "ms": {
+    "n": 20,
+    "p50": 182.0812,
+    "p95": 230.5415,
+    "min": 147.3161,
+    "max": 243.3495
+   },
+   "waitMsByPosition": [
+    {
+     "n": 20,
+     "p50": 0.0789,
+     "p95": 0.1106,
+     "min": 0.0504,
+     "max": 0.1362
+    },
+    {
+     "n": 20,
+     "p50": 44.2026,
+     "p95": 71.5302,
+     "min": 35.5472,
+     "max": 71.9987
+    },
+    {
+     "n": 20,
+     "p50": 88.9514,
+     "p95": 119.1917,
+     "min": 71.86,
+     "max": 136.4007
+    },
+    {
+     "n": 20,
+     "p50": 135.5939,
+     "p95": 177.7948,
+     "min": 107.4977,
+     "max": 182.0024
+    }
+   ],
+   "mibPerSecond": 175.7458,
+   "recordsPerSecond": 28339,
+   "cpuMs": {
+    "n": 20,
+    "p50": 200.728,
+    "p95": 270.0298,
+    "min": 159.081,
+    "max": 270.349
+   },
+   "cpuParts": {
+    "nodeUserMs": 167.2772,
+    "nodeSystemMs": 38.4016,
+    "childUserMs": 0,
+    "childSystemMs": 0,
+    "childOnCpuMs": 0,
+    "reapedMs": 0
+   },
+   "peakRssMiB": {
+    "n": 20,
+    "p50": 170.3145,
+    "p95": 177.9738,
+    "min": 159.0586,
+    "max": 178.3672
+   },
+   "peakByProcessMiB": {
+    "node": {
+     "n": 20,
+     "p50": 168.4824,
+     "p95": 175.634,
+     "min": 156.2656,
+     "max": 175.6563
+    }
+   },
+   "missedSamples": 4
+  },
+  {
+   "attempt": 1,
+   "cell": "claude-8m",
+   "arm": "current",
+   "phase": "probe-control",
+   "failures": 0,
+   "timeouts": 0,
+   "ms": {
+    "n": 20,
+    "p50": 44.0125,
+    "p95": 62.276,
+    "min": 39.0908,
+    "max": 67.346
+   },
+   "mibPerSecond": 181.7668,
+   "recordsPerSecond": 29310,
+   "cpuMs": {
+    "n": 20,
+    "p50": 47.175,
+    "p95": 71.6265,
+    "min": 41.79,
+    "max": 83.7
+   },
+   "cpuParts": {
+    "nodeUserMs": 43.0404,
+    "nodeSystemMs": 8.8655,
+    "childUserMs": 0,
+    "childSystemMs": 0,
+    "childOnCpuMs": 0,
+    "reapedMs": 0
+   },
+   "peakRssMiB": {
+    "n": 20,
+    "p50": 160.0801,
+    "p95": 162.7156,
+    "min": 157.4688,
+    "max": 162.7305
+   },
+   "peakByProcessMiB": {
+    "node": {
+     "n": 20,
+     "p50": 158.6602,
+     "p95": 160.3564,
+     "min": 156.082,
+     "max": 160.5977
+    }
+   },
+   "missedSamples": 3
+  },
+  {
+   "attempt": 1,
+   "cell": "claude-8m",
+   "arm": "current",
+   "phase": "probe",
+   "failures": 0,
+   "timeouts": 0,
+   "ms": {
+    "n": 20,
+    "p50": 44.7484,
+    "p95": 57.7938,
+    "min": 38.2551,
+    "max": 62.1741
+   },
+   "mibPerSecond": 178.7773,
+   "recordsPerSecond": 28828,
+   "cpuMs": {
+    "n": 20,
+    "p50": 49.8235,
+    "p95": 65.6009,
+    "min": 40.605,
+    "max": 71.241
+   },
+   "cpuParts": {
+    "nodeUserMs": 40.7318,
+    "nodeSystemMs": 10.1558,
+    "childUserMs": 0,
+    "childSystemMs": 0,
+    "childOnCpuMs": 0,
+    "reapedMs": 0
+   },
+   "peakRssMiB": {
+    "n": 20,
+    "p50": 159.5723,
+    "p95": 161.4008,
+    "min": 157.4688,
+    "max": 161.4453
+   },
+   "peakByProcessMiB": {
+    "node": {
+     "n": 20,
+     "p50": 158.3262,
+     "p95": 159.8291,
+     "min": 154.8945,
+     "max": 160.0703
+    }
+   },
+   "missedSamples": 1,
+   "stages": {
+    "dispatchMs": 0.0146,
+    "toWorkerMs": 0.0591,
+    "queuedMs": 0.0046,
+    "workMs": 44.5452,
+    "serializeMs": 0.0434,
+    "transportMs": 0.0854,
+    "discoveryMs": 0.0456,
+    "readOpMs": 18.0013,
+    "readOps": 129,
+    "bytesRead": 8388608,
+    "jsonParseMs": 10.1384,
+    "jsonParses": 1126
+   }
+  },
+  {
+   "attempt": 1,
+   "cell": "claude-8m",
+   "arm": "blood",
+   "phase": "probe-control",
+   "failures": 0,
+   "timeouts": 0,
+   "ms": {
+    "n": 20,
+    "p50": 6.4338,
+    "p95": 8.6082,
+    "min": 5.6067,
+    "max": 9.3368
+   },
+   "mibPerSecond": 1243.4428,
+   "recordsPerSecond": 200505,
+   "cpuMs": {
+    "n": 20,
+    "p50": 6.6822,
+    "p95": 8.7132,
+    "min": 5.7639,
+    "max": 9.6051
+   },
+   "cpuParts": {
+    "nodeUserMs": 0.611,
+    "nodeSystemMs": 0.1796,
+    "childUserMs": 4.5,
+    "childSystemMs": 1,
+    "childOnCpuMs": 6.2672,
+    "reapedMs": 0
+   },
+   "peakRssMiB": {
+    "n": 20,
+    "p50": 115.1211,
+    "p95": 115.9846,
+    "min": 114.207,
+    "max": 115.9883
+   },
+   "peakByProcessMiB": {
+    "node": {
+     "n": 20,
+     "p50": 112.5234,
+     "p95": 113.3869,
+     "min": 111.6094,
+     "max": 113.3906
+    },
+    "child": {
+     "n": 20,
+     "p50": 2.5977,
+     "p95": 2.5977,
+     "min": 2.5977,
+     "max": 2.5977
+    }
+   },
+   "missedSamples": 1
+  },
+  {
+   "attempt": 1,
+   "cell": "claude-8m",
+   "arm": "blood",
+   "phase": "probe",
+   "failures": 0,
+   "timeouts": 0,
+   "ms": {
+    "n": 20,
+    "p50": 6.4592,
+    "p95": 9.8602,
+    "min": 5.6637,
+    "max": 10.3422
+   },
+   "mibPerSecond": 1238.5435,
+   "recordsPerSecond": 199715,
+   "cpuMs": {
+    "n": 20,
+    "p50": 6.7365,
+    "p95": 10.563,
+    "min": 5.9041,
+    "max": 10.599
+   },
+   "cpuParts": {
+    "nodeUserMs": 0.6668,
+    "nodeSystemMs": 0.1569,
+    "childUserMs": 6,
+    "childSystemMs": 1,
+    "childOnCpuMs": 6.4595,
+    "reapedMs": 0
+   },
+   "peakRssMiB": {
+    "n": 20,
+    "p50": 115.1211,
+    "p95": 115.9846,
+    "min": 114.2695,
+    "max": 115.9883
+   },
+   "peakByProcessMiB": {
+    "node": {
+     "n": 20,
+     "p50": 112.5234,
+     "p95": 113.3869,
+     "min": 111.6719,
+     "max": 113.3906
+    },
+    "child": {
+     "n": 20,
+     "p50": 2.5977,
+     "p95": 2.5977,
+     "min": 2.5977,
+     "max": 2.5977
+    }
+   },
+   "missedSamples": 0,
+   "stages": {
+    "dispatchMs": 0.0146,
+    "toWorkerMs": 0.0637,
+    "queuedMs": 0.0049,
+    "workMs": 6.2519,
+    "serializeMs": 0.0407,
+    "transportMs": 0.0908,
+    "discoveryMs": 0.0847,
+    "nativeMs": 5.9013,
+    "nativeReadMs": 0.706,
+    "pipeMs": 0.145,
+    "decodeMs": 0.079,
+    "responseBytes": 7843,
+    "bytesRead": 8388608,
+    "linesParsed": 1126,
+    "bytesParsed": 5616226,
+    "linesSkipped": 164
+   }
+  },
+  {
+   "attempt": 1,
+   "cell": "claude-8m",
+   "arm": "control",
+   "phase": "probe",
+   "failures": 0,
+   "timeouts": 0,
+   "ms": {
+    "n": 20,
+    "p50": 23.021,
+    "p95": 24.4411,
+    "min": 21.2709,
+    "max": 24.856
+   },
+   "mibPerSecond": 347.5096,
+   "recordsPerSecond": 56036,
+   "cpuMs": {
+    "n": 20,
+    "p50": 23.652,
+    "p95": 29.8386,
+    "min": 21.55,
+    "max": 31.294
+   },
+   "cpuParts": {
+    "nodeUserMs": 22.5572,
+    "nodeSystemMs": 1.418,
+    "childUserMs": 0,
+    "childSystemMs": 0,
+    "childOnCpuMs": 0,
+    "reapedMs": 0
+   },
+   "peakRssMiB": {
+    "n": 20,
+    "p50": 161.1523,
+    "p95": 165.1791,
+    "min": 155.2461,
+    "max": 165.6133
+   },
+   "peakByProcessMiB": {
+    "node": {
+     "n": 20,
+     "p50": 161.1523,
+     "p95": 165.1791,
+     "min": 155.2461,
+     "max": 165.6133
+    }
+   },
+   "missedSamples": 0,
+   "stages": {
+    "dispatchMs": 0.0154,
+    "toWorkerMs": 0.0769,
+    "queuedMs": 0.0047,
+    "workMs": 22.8228,
+    "serializeMs": 0.0415,
+    "transportMs": 0.0947,
+    "discoveryMs": 0.0756,
+    "readMs": 0.8623,
+    "jsonParseMs": 18.6182,
+    "bytesRead": 8388608,
+    "bytesDecoded": 5616226,
+    "linesParsed": 1126,
+    "linesSkipped": 164,
+    "mibPerSecond": 351.729,
+    "heapChangeBytes": 5730780
+   }
+  },
+  {
+   "attempt": 1,
+   "cell": "claude-8m",
+   "arm": "control",
+   "phase": "probe-control",
+   "failures": 0,
+   "timeouts": 0,
+   "ms": {
+    "n": 20,
+    "p50": 22.319,
+    "p95": 26.1266,
+    "min": 20.3607,
+    "max": 27.0093
+   },
+   "mibPerSecond": 358.4398,
+   "recordsPerSecond": 57798,
+   "cpuMs": {
+    "n": 20,
+    "p50": 22.5395,
+    "p95": 28.0537,
+    "min": 20.56,
+    "max": 31.297
+   },
+   "cpuParts": {
+    "nodeUserMs": 22.5618,
+    "nodeSystemMs": 0.9722,
+    "childUserMs": 0,
+    "childSystemMs": 0,
+    "childOnCpuMs": 0,
+    "reapedMs": 0
+   },
+   "peakRssMiB": {
+    "n": 20,
+    "p50": 160.8809,
+    "p95": 165.5574,
+    "min": 155.6719,
+    "max": 165.9063
+   },
+   "peakByProcessMiB": {
+    "node": {
+     "n": 20,
+     "p50": 160.8809,
+     "p95": 165.4313,
+     "min": 155.5898,
+     "max": 165.9063
+    }
+   },
+   "missedSamples": 0
+  },
+  {
+   "attempt": 1,
+   "cell": "codex-256k",
+   "arm": "current",
+   "phase": "prime",
+   "failures": 0,
+   "timeouts": 0,
+   "ms": {
+    "n": 1,
+    "p50": 273.6486,
+    "p95": 273.6486,
+    "min": 273.6486,
+    "max": 273.6486
+   },
+   "mibPerSecond": 0.9136,
+   "recordsPerSecond": 270,
+   "cpuMs": {
+    "n": 1,
+    "p50": 406.257,
+    "p95": 406.257,
+    "min": 406.257,
+    "max": 406.257
+   },
+   "cpuParts": {
+    "nodeUserMs": 358.878,
+    "nodeSystemMs": 47.379,
+    "childUserMs": 0,
+    "childSystemMs": 0,
+    "childOnCpuMs": 0,
+    "reapedMs": 0
+   },
+   "peakRssMiB": {
+    "n": 1,
+    "p50": 120.0195,
+    "p95": 120.0195,
+    "min": 120.0195,
+    "max": 120.0195
+   },
+   "peakByProcessMiB": {
+    "node": {
+     "n": 1,
+     "p50": 120.0195,
+     "p95": 120.0195,
+     "min": 120.0195,
+     "max": 120.0195
+    }
+   },
+   "missedSamples": 0
+  },
+  {
+   "attempt": 1,
+   "cell": "codex-256k",
+   "arm": "control",
+   "phase": "prime",
+   "failures": 0,
+   "timeouts": 0,
+   "ms": {
+    "n": 1,
+    "p50": 264.871,
+    "p95": 264.871,
+    "min": 264.871,
+    "max": 264.871
+   },
+   "mibPerSecond": 0.9439,
+   "recordsPerSecond": 279,
+   "cpuMs": {
+    "n": 1,
+    "p50": 387.649,
+    "p95": 387.649,
+    "min": 387.649,
+    "max": 387.649
+   },
+   "cpuParts": {
+    "nodeUserMs": 340.326,
+    "nodeSystemMs": 47.323,
+    "childUserMs": 0,
+    "childSystemMs": 0,
+    "childOnCpuMs": 0,
+    "reapedMs": 0
+   },
+   "peakRssMiB": {
+    "n": 1,
+    "p50": 125.0117,
+    "p95": 125.0117,
+    "min": 125.0117,
+    "max": 125.0117
+   },
+   "peakByProcessMiB": {
+    "node": {
+     "n": 1,
+     "p50": 125.0117,
+     "p95": 125.0117,
+     "min": 125.0117,
+     "max": 125.0117
+    }
+   },
+   "missedSamples": 1
+  },
+  {
+   "attempt": 1,
+   "cell": "codex-256k",
+   "arm": "blood",
+   "phase": "prime",
+   "failures": 0,
+   "timeouts": 0,
+   "ms": {
+    "n": 1,
+    "p50": 274.8114,
+    "p95": 274.8114,
+    "min": 274.8114,
+    "max": 274.8114
+   },
+   "mibPerSecond": 0.9097,
+   "recordsPerSecond": 269,
+   "cpuMs": {
+    "n": 1,
+    "p50": 408.5204,
+    "p95": 408.5204,
+    "min": 408.5204,
+    "max": 408.5204
+   },
+   "cpuParts": {
+    "nodeUserMs": 355.727,
+    "nodeSystemMs": 50.963,
+    "childUserMs": 0,
+    "childSystemMs": 0,
+    "childOnCpuMs": 1.8304,
+    "reapedMs": 0
+   },
+   "peakRssMiB": {
+    "n": 1,
+    "p50": 125.7266,
+    "p95": 125.7266,
+    "min": 125.7266,
+    "max": 125.7266
+   },
+   "peakByProcessMiB": {
+    "node": {
+     "n": 1,
+     "p50": 123.5977,
+     "p95": 123.5977,
+     "min": 123.5977,
+     "max": 123.5977
+    },
+    "child": {
+     "n": 1,
+     "p50": 2.1289,
+     "p95": 2.1289,
+     "min": 2.1289,
+     "max": 2.1289
+    }
+   },
+   "missedSamples": 1
+  },
+  {
+   "attempt": 1,
+   "cell": "codex-256k",
+   "arm": "current",
+   "phase": "cold",
+   "failures": 0,
+   "timeouts": 0,
+   "ms": {
+    "n": 10,
+    "p50": 281.1466,
+    "p95": 314.8165,
+    "min": 226.0326,
+    "max": 321.4564
+   },
+   "fromEnqueueMs": {
+    "n": 10,
+    "p50": 139.4692,
+    "p95": 165.7592,
+    "min": 109.9706,
+    "max": 166.1029
+   },
+   "mibPerSecond": 0.8892,
+   "recordsPerSecond": 263,
+   "cpuMs": {
+    "n": 10,
+    "p50": 401.563,
+    "p95": 454.0547,
+    "min": 336.929,
+    "max": 460.707
+   },
+   "cpuParts": {
+    "nodeUserMs": 352.9971,
+    "nodeSystemMs": 46.5927,
+    "childUserMs": 0,
+    "childSystemMs": 0,
+    "childOnCpuMs": 0,
+    "reapedMs": 0
+   },
+   "peakRssMiB": {
+    "n": 10,
+    "p50": 125.5254,
+    "p95": 127.076,
+    "min": 119.0078,
+    "max": 127.918
+   },
+   "peakByProcessMiB": {
+    "node": {
+     "n": 10,
+     "p50": 125.5254,
+     "p95": 127.076,
+     "min": 119.0078,
+     "max": 127.918
+    }
+   },
+   "missedSamples": 3
+  },
+  {
+   "attempt": 1,
+   "cell": "codex-256k",
+   "arm": "blood",
+   "phase": "cold",
+   "failures": 0,
+   "timeouts": 0,
+   "ms": {
+    "n": 10,
+    "p50": 254.4986,
+    "p95": 304.7594,
+    "min": 208.2393,
+    "max": 306.3258
+   },
+   "fromEnqueueMs": {
+    "n": 10,
+    "p50": 122.3853,
+    "p95": 150.1483,
+    "min": 102.0694,
+    "max": 160.4094
+   },
+   "mibPerSecond": 0.9823,
+   "recordsPerSecond": 291,
+   "cpuMs": {
+    "n": 10,
+    "p50": 370.5492,
+    "p95": 454.7064,
+    "min": 319.9158,
+    "max": 461.2853
+   },
+   "cpuParts": {
+    "nodeUserMs": 337.1558,
+    "nodeSystemMs": 42.8948,
+    "childUserMs": 0,
+    "childSystemMs": 0,
+    "childOnCpuMs": 1.5405,
+    "reapedMs": 0
+   },
+   "peakRssMiB": {
+    "n": 10,
+    "p50": 126.1035,
+    "p95": 128.8627,
+    "min": 119.7969,
+    "max": 128.9102
+   },
+   "peakByProcessMiB": {
+    "node": {
+     "n": 10,
+     "p50": 123.9707,
+     "p95": 126.7338,
+     "min": 117.6641,
+     "max": 126.7813
+    },
+    "child": {
+     "n": 10,
+     "p50": 2.1309,
+     "p95": 2.1328,
+     "min": 2.1289,
+     "max": 2.1328
+    }
+   },
+   "missedSamples": 1
+  },
+  {
+   "attempt": 1,
+   "cell": "codex-256k",
+   "arm": "control",
+   "phase": "cold",
+   "failures": 0,
+   "timeouts": 0,
+   "ms": {
+    "n": 10,
+    "p50": 257.7625,
+    "p95": 341.7371,
+    "min": 210.3082,
+    "max": 343.4679
+   },
+   "fromEnqueueMs": {
+    "n": 10,
+    "p50": 129.1474,
+    "p95": 173.2334,
+    "min": 106.4239,
+    "max": 179.615
+   },
+   "mibPerSecond": 0.9699,
+   "recordsPerSecond": 287,
+   "cpuMs": {
+    "n": 10,
+    "p50": 374.179,
+    "p95": 505.1159,
+    "min": 314.77,
+    "max": 508.773
+   },
+   "cpuParts": {
+    "nodeUserMs": 353.1622,
+    "nodeSystemMs": 43.6373,
+    "childUserMs": 0,
+    "childSystemMs": 0,
+    "childOnCpuMs": 0,
+    "reapedMs": 0
+   },
+   "peakRssMiB": {
+    "n": 10,
+    "p50": 124.416,
+    "p95": 127.6717,
+    "min": 119.0352,
+    "max": 128.25
+   },
+   "peakByProcessMiB": {
+    "node": {
+     "n": 10,
+     "p50": 123.7754,
+     "p95": 127.6352,
+     "min": 118.1055,
+     "max": 128.1836
+    }
+   },
+   "missedSamples": 3
+  },
+  {
+   "attempt": 1,
+   "cell": "codex-256k",
+   "arm": "current",
+   "phase": "warmup",
+   "failures": 0,
+   "timeouts": 0,
+   "ms": {
+    "n": 5,
+    "p50": 1.8495,
+    "p95": 92.5659,
+    "min": 1.5246,
+    "max": 115.1178
+   },
+   "mibPerSecond": 135.1717,
+   "recordsPerSecond": 40011,
+   "cpuMs": {
+    "n": 5,
+    "p50": 2.515,
+    "p95": 130.9658,
+    "min": 0.908,
+    "max": 163.024
+   },
+   "cpuParts": {
+    "nodeUserMs": 29.5196,
+    "nodeSystemMs": 4.7346,
+    "childUserMs": 0,
+    "childSystemMs": 0,
+    "childOnCpuMs": 0,
+    "reapedMs": 0
+   },
+   "peakRssMiB": {
+    "n": 5,
+    "p50": 129.2891,
+    "p95": 129.5953,
+    "min": 126.2813,
+    "max": 129.6719
+   },
+   "peakByProcessMiB": {
+    "node": {
+     "n": 5,
+     "p50": 129.0898,
+     "p95": 129.5953,
+     "min": 126.2813,
+     "max": 129.6719
+    }
+   },
+   "missedSamples": 0
+  },
+  {
+   "attempt": 1,
+   "cell": "codex-256k",
+   "arm": "control",
+   "phase": "warmup",
+   "failures": 0,
+   "timeouts": 0,
+   "ms": {
+    "n": 5,
+    "p50": 1.3436,
+    "p95": 113.1699,
+    "min": 1.1998,
+    "max": 141.0936
+   },
+   "mibPerSecond": 186.0673,
+   "recordsPerSecond": 55076,
+   "cpuMs": {
+    "n": 5,
+    "p50": 1.849,
+    "p95": 164.0054,
+    "min": 0.948,
+    "max": 204.544
+   },
+   "cpuParts": {
+    "nodeUserMs": 39.398,
+    "nodeSystemMs": 2.7272,
+    "childUserMs": 0,
+    "childSystemMs": 0,
+    "childOnCpuMs": 0,
+    "reapedMs": 0
+   },
+   "peakRssMiB": {
+    "n": 5,
+    "p50": 122.5039,
+    "p95": 123.9688,
+    "min": 121.5898,
+    "max": 124.0078
+   },
+   "peakByProcessMiB": {
+    "node": {
+     "n": 5,
+     "p50": 122.5039,
+     "p95": 123.9688,
+     "min": 121.5898,
+     "max": 124.0078
+    }
+   },
+   "missedSamples": 0
+  },
+  {
+   "attempt": 1,
+   "cell": "codex-256k",
+   "arm": "blood",
+   "phase": "warmup",
+   "failures": 0,
+   "timeouts": 0,
+   "ms": {
+    "n": 5,
+    "p50": 0.5481,
+    "p95": 107.8912,
+    "min": 0.5107,
+    "max": 134.673
+   },
+   "mibPerSecond": 456.1211,
+   "recordsPerSecond": 135012,
+   "cpuMs": {
+    "n": 5,
+    "p50": 0.9948,
+    "p95": 151.5105,
+    "min": 0.6441,
+    "max": 188.9998
+   },
+   "cpuParts": {
+    "nodeUserMs": 35.7888,
+    "nodeSystemMs": 2.2168,
+    "childUserMs": 0,
+    "childSystemMs": 0,
+    "childOnCpuMs": 0.5736,
+    "reapedMs": 0
+   },
+   "peakRssMiB": {
+    "n": 5,
+    "p50": 128.0039,
+    "p95": 128.0406,
+    "min": 127.1992,
+    "max": 128.0469
+   },
+   "peakByProcessMiB": {
+    "node": {
+     "n": 5,
+     "p50": 125.6289,
+     "p95": 125.6656,
+     "min": 125.0781,
+     "max": 125.6719
+    },
+    "child": {
+     "n": 5,
+     "p50": 2.375,
+     "p95": 2.375,
+     "min": 2.1211,
+     "max": 2.375
+    }
+   },
+   "missedSamples": 0
+  },
+  {
+   "attempt": 1,
+   "cell": "codex-256k",
+   "arm": "current",
+   "phase": "warm",
+   "failures": 0,
+   "timeouts": 0,
+   "ms": {
+    "n": 50,
+    "p50": 1.6304,
+    "p95": 2.5465,
+    "min": 1.149,
+    "max": 2.7851
+   },
+   "mibPerSecond": 153.3366,
+   "recordsPerSecond": 45388,
+   "cpuMs": {
+    "n": 50,
+    "p50": 2.062,
+    "p95": 3.0752,
+    "min": 1.31,
+    "max": 3.818
+   },
+   "cpuParts": {
+    "nodeUserMs": 1.6361,
+    "nodeSystemMs": 0.5135,
+    "childUserMs": 0,
+    "childSystemMs": 0,
+    "childOnCpuMs": 0,
+    "reapedMs": 0
+   },
+   "peakRssMiB": {
+    "n": 50,
+    "p50": 133.6426,
+    "p95": 142.9482,
+    "min": 131.0117,
+    "max": 143.6719
+   },
+   "peakByProcessMiB": {
+    "node": {
+     "n": 50,
+     "p50": 133.5938,
+     "p95": 142.7191,
+     "min": 130.8789,
+     "max": 143.6719
+    }
+   },
+   "missedSamples": 0
+  },
+  {
+   "attempt": 1,
+   "cell": "codex-256k",
+   "arm": "control",
+   "phase": "warm",
+   "failures": 0,
+   "timeouts": 0,
+   "ms": {
+    "n": 50,
+    "p50": 0.9256,
+    "p95": 1.4756,
+    "min": 0.6856,
+    "max": 1.6051
+   },
+   "mibPerSecond": 270.1097,
+   "recordsPerSecond": 79952,
+   "cpuMs": {
+    "n": 50,
+    "p50": 1.217,
+    "p95": 2.2297,
+    "min": 0.174,
+    "max": 3.007
+   },
+   "cpuParts": {
+    "nodeUserMs": 1.1481,
+    "nodeSystemMs": 0.1336,
+    "childUserMs": 0,
+    "childSystemMs": 0,
+    "childOnCpuMs": 0,
+    "reapedMs": 0
+   },
+   "peakRssMiB": {
+    "n": 50,
+    "p50": 126.6387,
+    "p95": 127.973,
+    "min": 124.2227,
+    "max": 130.9492
+   },
+   "peakByProcessMiB": {
+    "node": {
+     "n": 50,
+     "p50": 126.4629,
+     "p95": 127.8643,
+     "min": 124.168,
+     "max": 130.5938
+    }
+   },
+   "missedSamples": 0
+  },
+  {
+   "attempt": 1,
+   "cell": "codex-256k",
+   "arm": "blood",
+   "phase": "warm",
+   "failures": 0,
+   "timeouts": 0,
+   "ms": {
+    "n": 50,
+    "p50": 0.4254,
+    "p95": 0.7508,
+    "min": 0.2398,
+    "max": 0.826
+   },
+   "mibPerSecond": 587.7513,
+   "recordsPerSecond": 173974,
+   "cpuMs": {
+    "n": 50,
+    "p50": 0.6388,
+    "p95": 1.059,
+    "min": 0.4133,
+    "max": 1.8848
+   },
+   "cpuParts": {
+    "nodeUserMs": 0.4177,
+    "nodeSystemMs": 0.046,
+    "childUserMs": 0.2,
+    "childSystemMs": 0,
+    "childOnCpuMs": 0.2477,
+    "reapedMs": 0
+   },
+   "peakRssMiB": {
+    "n": 50,
+    "p50": 128.5352,
+    "p95": 128.8125,
+    "min": 128.0547,
+    "max": 128.8125
+   },
+   "peakByProcessMiB": {
+    "node": {
+     "n": 50,
+     "p50": 126.1602,
+     "p95": 126.4375,
+     "min": 125.6797,
+     "max": 126.4375
+    },
+    "child": {
+     "n": 50,
+     "p50": 2.375,
+     "p95": 2.375,
+     "min": 2.375,
+     "max": 2.375
+    }
+   },
+   "missedSamples": 0
+  },
+  {
+   "attempt": 1,
+   "cell": "codex-256k",
+   "arm": "blood",
+   "phase": "burst",
+   "failures": 0,
+   "timeouts": 0,
+   "ms": {
+    "n": 20,
+    "p50": 0.8983,
+    "p95": 1.335,
+    "min": 0.5778,
+    "max": 1.8373
+   },
+   "waitMsByPosition": [
+    {
+     "n": 20,
+     "p50": 0.0463,
+     "p95": 0.0818,
+     "min": 0.0137,
+     "max": 0.0828
+    },
+    {
+     "n": 20,
+     "p50": 0.362,
+     "p95": 0.4523,
+     "min": 0.1596,
+     "max": 0.7307
+    },
+    {
+     "n": 20,
+     "p50": 0.5569,
+     "p95": 0.7148,
+     "min": 0.2987,
+     "max": 1.1008
+    },
+    {
+     "n": 20,
+     "p50": 0.7285,
+     "p95": 1.0321,
+     "min": 0.4352,
+     "max": 1.5638
+    }
+   ],
+   "mibPerSecond": 1113.2138,
+   "recordsPerSecond": 329511,
+   "cpuMs": {
+    "n": 20,
+    "p50": 1.1499,
+    "p95": 1.8582,
+    "min": 0.7355,
+    "max": 2.1671
+   },
+   "cpuParts": {
+    "nodeUserMs": 0.4799,
+    "nodeSystemMs": 0.1037,
+    "childUserMs": 0.5,
+    "childSystemMs": 0,
+    "childOnCpuMs": 0.6533,
+    "reapedMs": 0
+   },
+   "peakRssMiB": {
+    "n": 20,
+    "p50": 129.1016,
+    "p95": 130.4152,
+    "min": 128.8125,
+    "max": 130.5859
+   },
+   "peakByProcessMiB": {
+    "node": {
+     "n": 20,
+     "p50": 126.7266,
+     "p95": 128.0402,
+     "min": 126.4375,
+     "max": 128.2109
+    },
+    "child": {
+     "n": 20,
+     "p50": 2.375,
+     "p95": 2.375,
+     "min": 2.375,
+     "max": 2.375
+    }
+   },
+   "missedSamples": 0
+  },
+  {
+   "attempt": 1,
+   "cell": "codex-256k",
+   "arm": "current",
+   "phase": "burst",
+   "failures": 0,
+   "timeouts": 0,
+   "ms": {
+    "n": 20,
+    "p50": 5.0509,
+    "p95": 5.8524,
+    "min": 4.3472,
+    "max": 7.6958
+   },
+   "waitMsByPosition": [
+    {
+     "n": 20,
+     "p50": 0.0392,
+     "p95": 0.0795,
+     "min": 0.0209,
+     "max": 0.1069
+    },
+    {
+     "n": 20,
+     "p50": 1.2988,
+     "p95": 1.884,
+     "min": 1.0665,
+     "max": 2.1334
+    },
+    {
+     "n": 20,
+     "p50": 2.4381,
+     "p95": 3.1656,
+     "min": 2.1736,
+     "max": 3.9505
+    },
+    {
+     "n": 20,
+     "p50": 3.7023,
+     "p95": 4.517,
+     "min": 3.2804,
+     "max": 5.7897
+    }
+   ],
+   "mibPerSecond": 197.9845,
+   "recordsPerSecond": 58603,
+   "cpuMs": {
+    "n": 20,
+    "p50": 5.913,
+    "p95": 8.4627,
+    "min": 4.771,
+    "max": 9.768
+   },
+   "cpuParts": {
+    "nodeUserMs": 4.9654,
+    "nodeSystemMs": 1.2217,
+    "childUserMs": 0,
+    "childSystemMs": 0,
+    "childOnCpuMs": 0,
+    "reapedMs": 0
+   },
+   "peakRssMiB": {
+    "n": 20,
+    "p50": 145.4336,
+    "p95": 146.7754,
+    "min": 143.3281,
+    "max": 148
+   },
+   "peakByProcessMiB": {
+    "node": {
+     "n": 20,
+     "p50": 144.9805,
+     "p95": 146.7531,
+     "min": 143.0195,
+     "max": 148
+    }
+   },
+   "missedSamples": 0
+  },
+  {
+   "attempt": 1,
+   "cell": "codex-256k",
+   "arm": "control",
+   "phase": "burst",
+   "failures": 0,
+   "timeouts": 0,
+   "ms": {
+    "n": 20,
+    "p50": 2.5529,
+    "p95": 3.5604,
+    "min": 2.2792,
+    "max": 3.7566
+   },
+   "waitMsByPosition": [
+    {
+     "n": 20,
+     "p50": 0.0411,
+     "p95": 0.0755,
+     "min": 0.0178,
+     "max": 0.084
+    },
+    {
+     "n": 20,
+     "p50": 0.7371,
+     "p95": 1.2252,
+     "min": 0.5874,
+     "max": 1.4036
+    },
+    {
+     "n": 20,
+     "p50": 1.3381,
+     "p95": 2.1798,
+     "min": 1.1938,
+     "max": 2.2837
+    },
+    {
+     "n": 20,
+     "p50": 1.9446,
+     "p95": 2.861,
+     "min": 1.7232,
+     "max": 2.9756
+    }
+   ],
+   "mibPerSecond": 391.7191,
+   "recordsPerSecond": 115949,
+   "cpuMs": {
+    "n": 20,
+    "p50": 2.8245,
+    "p95": 3.8701,
+    "min": 1.571,
+    "max": 4.138
+   },
+   "cpuParts": {
+    "nodeUserMs": 2.5832,
+    "nodeSystemMs": 0.2853,
+    "childUserMs": 0,
+    "childSystemMs": 0,
+    "childOnCpuMs": 0,
+    "reapedMs": 0
+   },
+   "peakRssMiB": {
+    "n": 20,
+    "p50": 128.8203,
+    "p95": 129.1039,
+    "min": 126.8281,
+    "max": 129.2227
+   },
+   "peakByProcessMiB": {
+    "node": {
+     "n": 20,
+     "p50": 128.7051,
+     "p95": 129.1039,
+     "min": 126.4531,
+     "max": 129.2227
+    }
+   },
+   "missedSamples": 0
+  },
+  {
+   "attempt": 1,
+   "cell": "codex-256k",
+   "arm": "blood",
+   "phase": "probe",
+   "failures": 0,
+   "timeouts": 0,
+   "ms": {
+    "n": 20,
+    "p50": 0.3547,
+    "p95": 0.439,
+    "min": 0.2058,
+    "max": 0.4819
+   },
+   "mibPerSecond": 704.9203,
+   "recordsPerSecond": 208656,
+   "cpuMs": {
+    "n": 20,
+    "p50": 0.5199,
+    "p95": 0.7148,
+    "min": 0.3171,
+    "max": 0.7932
+   },
+   "cpuParts": {
+    "nodeUserMs": 0.1988,
+    "nodeSystemMs": 0.1191,
+    "childUserMs": 0,
+    "childSystemMs": 0,
+    "childOnCpuMs": 0.1903,
+    "reapedMs": 0
+   },
+   "peakRssMiB": {
+    "n": 20,
+    "p50": 131.3457,
+    "p95": 131.9834,
+    "min": 130.4414,
+    "max": 132.1875
+   },
+   "peakByProcessMiB": {
+    "node": {
+     "n": 20,
+     "p50": 128.9707,
+     "p95": 129.6084,
+     "min": 128.0664,
+     "max": 129.8125
+    },
+    "child": {
+     "n": 20,
+     "p50": 2.375,
+     "p95": 2.375,
+     "min": 2.375,
+     "max": 2.375
+    }
+   },
+   "missedSamples": 0,
+   "stages": {
+    "dispatchMs": 0.0083,
+    "toWorkerMs": 0.0339,
+    "queuedMs": 0.0027,
+    "workMs": 0.279,
+    "serializeMs": 0.0111,
+    "transportMs": 0.0184,
+    "discoveryMs": 0.0031,
+    "nativeMs": 0.1792,
+    "nativeReadMs": 0.0161,
+    "pipeMs": 0.0559,
+    "decodeMs": 0.0176,
+    "responseBytes": 1250,
+    "bytesRead": 262144,
+    "linesParsed": 70,
+    "bytesParsed": 155962,
+    "linesSkipped": 4
+   }
+  },
+  {
+   "attempt": 1,
+   "cell": "codex-256k",
+   "arm": "blood",
+   "phase": "probe-control",
+   "failures": 0,
+   "timeouts": 0,
+   "ms": {
+    "n": 20,
+    "p50": 0.2506,
+    "p95": 0.3933,
+    "min": 0.1924,
+    "max": 0.4429
+   },
+   "mibPerSecond": 997.6057,
+   "recordsPerSecond": 295291,
+   "cpuMs": {
+    "n": 20,
+    "p50": 0.3731,
+    "p95": 0.5791,
+    "min": 0.2913,
+    "max": 0.6276
+   },
+   "cpuParts": {
+    "nodeUserMs": 0.1715,
+    "nodeSystemMs": 0.078,
+    "childUserMs": 0.5,
+    "childSystemMs": 0,
+    "childOnCpuMs": 0.1633,
+    "reapedMs": 0
+   },
+   "peakRssMiB": {
+    "n": 20,
+    "p50": 131.3594,
+    "p95": 132.0465,
+    "min": 130.5156,
+    "max": 132.1133
+   },
+   "peakByProcessMiB": {
+    "node": {
+     "n": 20,
+     "p50": 128.9844,
+     "p95": 129.6715,
+     "min": 128.1406,
+     "max": 129.7383
+    },
+    "child": {
+     "n": 20,
+     "p50": 2.375,
+     "p95": 2.375,
+     "min": 2.375,
+     "max": 2.375
+    }
+   },
+   "missedSamples": 0
+  },
+  {
+   "attempt": 1,
+   "cell": "codex-256k",
+   "arm": "current",
+   "phase": "probe",
+   "failures": 0,
+   "timeouts": 0,
+   "ms": {
+    "n": 20,
+    "p50": 1.5296,
+    "p95": 2.34,
+    "min": 1.1694,
+    "max": 2.481
+   },
+   "mibPerSecond": 163.4414,
+   "recordsPerSecond": 48379,
+   "cpuMs": {
+    "n": 20,
+    "p50": 1.8355,
+    "p95": 3.6693,
+    "min": 1.319,
+    "max": 4.454
+   },
+   "cpuParts": {
+    "nodeUserMs": 1.7138,
+    "nodeSystemMs": 0.5028,
+    "childUserMs": 0,
+    "childSystemMs": 0,
+    "childOnCpuMs": 0,
+    "reapedMs": 0
+   },
+   "peakRssMiB": {
+    "n": 20,
+    "p50": 159.8223,
+    "p95": 165.625,
+    "min": 148.5352,
+    "max": 165.625
+   },
+   "peakByProcessMiB": {
+    "node": {
+     "n": 20,
+     "p50": 159.8223,
+     "p95": 164.1814,
+     "min": 148.5352,
+     "max": 165.625
+    }
+   },
+   "missedSamples": 0,
+   "stages": {
+    "dispatchMs": 0.0074,
+    "toWorkerMs": 0.024,
+    "queuedMs": 0.0019,
+    "workMs": 1.4598,
+    "serializeMs": 0.0137,
+    "transportMs": 0.0229,
+    "discoveryMs": 0,
+    "readOpMs": 0.5291,
+    "readOps": 5,
+    "bytesRead": 262144,
+    "jsonParseMs": 0.3283,
+    "jsonParses": 87
+   }
+  },
+  {
+   "attempt": 1,
+   "cell": "codex-256k",
+   "arm": "current",
+   "phase": "probe-control",
+   "failures": 0,
+   "timeouts": 0,
+   "ms": {
+    "n": 20,
+    "p50": 1.3649,
+    "p95": 1.6132,
+    "min": 1.1153,
+    "max": 2.1854
+   },
+   "mibPerSecond": 183.1703,
+   "recordsPerSecond": 54218,
+   "cpuMs": {
+    "n": 20,
+    "p50": 1.6685,
+    "p95": 2.9606,
+    "min": 1.252,
+    "max": 3.864
+   },
+   "cpuParts": {
+    "nodeUserMs": 1.0558,
+    "nodeSystemMs": 0.8533,
+    "childUserMs": 0,
+    "childSystemMs": 0,
+    "childOnCpuMs": 0,
+    "reapedMs": 0
+   },
+   "peakRssMiB": {
+    "n": 20,
+    "p50": 159.5332,
+    "p95": 164.2076,
+    "min": 149.0078,
+    "max": 164.8867
+   },
+   "peakByProcessMiB": {
+    "node": {
+     "n": 20,
+     "p50": 159.5332,
+     "p95": 164.2076,
+     "min": 149.0078,
+     "max": 164.8867
+    }
+   },
+   "missedSamples": 0
+  },
+  {
+   "attempt": 1,
+   "cell": "codex-256k",
+   "arm": "control",
+   "phase": "probe",
+   "failures": 0,
+   "timeouts": 0,
+   "ms": {
+    "n": 20,
+    "p50": 0.8477,
+    "p95": 1.3141,
+    "min": 0.7102,
+    "max": 1.3559
+   },
+   "mibPerSecond": 294.9331,
+   "recordsPerSecond": 87300,
+   "cpuMs": {
+    "n": 20,
+    "p50": 1.019,
+    "p95": 2.4975,
+    "min": 0.782,
+    "max": 3.286
+   },
+   "cpuParts": {
+    "nodeUserMs": 0.9447,
+    "nodeSystemMs": 0.298,
+    "childUserMs": 0,
+    "childSystemMs": 0,
+    "childOnCpuMs": 0,
+    "reapedMs": 0
+   },
+   "peakRssMiB": {
+    "n": 20,
+    "p50": 129.5137,
+    "p95": 130.2955,
+    "min": 127.8359,
+    "max": 130.418
+   },
+   "peakByProcessMiB": {
+    "node": {
+     "n": 20,
+     "p50": 129.4082,
+     "p95": 130.2959,
+     "min": 127.8359,
+     "max": 130.4258
+    }
+   },
+   "missedSamples": 0,
+   "stages": {
+    "dispatchMs": 0.0074,
+    "toWorkerMs": 0.0322,
+    "queuedMs": 0.0029,
+    "workMs": 0.7541,
+    "serializeMs": 0.013,
+    "transportMs": 0.0227,
+    "discoveryMs": 0.002,
+    "readMs": 0.0807,
+    "jsonParseMs": 0.4608,
+    "bytesRead": 262144,
+    "bytesDecoded": 155962,
+    "linesParsed": 70,
+    "linesSkipped": 4,
+    "mibPerSecond": 347.4905,
+    "heapChangeBytes": 607940
+   }
+  },
+  {
+   "attempt": 1,
+   "cell": "codex-256k",
+   "arm": "control",
+   "phase": "probe-control",
+   "failures": 0,
+   "timeouts": 0,
+   "ms": {
+    "n": 20,
+    "p50": 0.7415,
+    "p95": 1.2145,
+    "min": 0.5946,
+    "max": 1.2288
+   },
+   "mibPerSecond": 337.1317,
+   "recordsPerSecond": 99791,
+   "cpuMs": {
+    "n": 20,
+    "p50": 0.903,
+    "p95": 2.9173,
+    "min": 0.123,
+    "max": 2.941
+   },
+   "cpuParts": {
+    "nodeUserMs": 0.9206,
+    "nodeSystemMs": 0.1306,
+    "childUserMs": 0,
+    "childSystemMs": 0,
+    "childOnCpuMs": 0,
+    "reapedMs": 0
+   },
+   "peakRssMiB": {
+    "n": 20,
+    "p50": 129.416,
+    "p95": 130.3697,
+    "min": 128.1367,
+    "max": 130.7891
+   },
+   "peakByProcessMiB": {
+    "node": {
+     "n": 20,
+     "p50": 129.1953,
+     "p95": 129.8963,
+     "min": 128.1367,
+     "max": 130.1523
+    }
+   },
+   "missedSamples": 0
+  },
+  {
+   "attempt": 1,
+   "cell": "codex-8m",
+   "arm": "current",
+   "phase": "prime",
+   "failures": 0,
+   "timeouts": 0,
+   "ms": {
+    "n": 1,
+    "p50": 325.883,
+    "p95": 325.883,
+    "min": 325.883,
+    "max": 325.883
+   },
+   "mibPerSecond": 24.5487,
+   "recordsPerSecond": 6033,
+   "cpuMs": {
+    "n": 1,
+    "p50": 470.23,
+    "p95": 470.23,
+    "min": 470.23,
+    "max": 470.23
+   },
+   "cpuParts": {
+    "nodeUserMs": 412.589,
+    "nodeSystemMs": 57.641,
+    "childUserMs": 0,
+    "childSystemMs": 0,
+    "childOnCpuMs": 0,
+    "reapedMs": 0
+   },
+   "peakRssMiB": {
+    "n": 1,
+    "p50": 131.6797,
+    "p95": 131.6797,
+    "min": 131.6797,
+    "max": 131.6797
+   },
+   "peakByProcessMiB": {
+    "node": {
+     "n": 1,
+     "p50": 131.6797,
+     "p95": 131.6797,
+     "min": 131.6797,
+     "max": 131.6797
+    }
+   },
+   "missedSamples": 1
+  },
+  {
+   "attempt": 1,
+   "cell": "codex-8m",
+   "arm": "control",
+   "phase": "prime",
+   "failures": 0,
+   "timeouts": 0,
+   "ms": {
+    "n": 1,
+    "p50": 284.2134,
+    "p95": 284.2134,
+    "min": 284.2134,
+    "max": 284.2134
+   },
+   "mibPerSecond": 28.1479,
+   "recordsPerSecond": 6917,
+   "cpuMs": {
+    "n": 1,
+    "p50": 414.964,
+    "p95": 414.964,
+    "min": 414.964,
+    "max": 414.964
+   },
+   "cpuParts": {
+    "nodeUserMs": 360.969,
+    "nodeSystemMs": 53.995,
+    "childUserMs": 0,
+    "childSystemMs": 0,
+    "childOnCpuMs": 0,
+    "reapedMs": 0
+   },
+   "peakRssMiB": {
+    "n": 1,
+    "p50": 126.0195,
+    "p95": 126.0195,
+    "min": 126.0195,
+    "max": 126.0195
+   },
+   "peakByProcessMiB": {
+    "node": {
+     "n": 1,
+     "p50": 126.0781,
+     "p95": 126.0781,
+     "min": 126.0781,
+     "max": 126.0781
+    }
+   },
+   "missedSamples": 0
+  },
+  {
+   "attempt": 1,
+   "cell": "codex-8m",
+   "arm": "blood",
+   "phase": "prime",
+   "failures": 0,
+   "timeouts": 0,
+   "ms": {
+    "n": 1,
+    "p50": 256.4695,
+    "p95": 256.4695,
+    "min": 256.4695,
+    "max": 256.4695
+   },
+   "mibPerSecond": 31.1928,
+   "recordsPerSecond": 7666,
+   "cpuMs": {
+    "n": 1,
+    "p50": 369.5101,
+    "p95": 369.5101,
+    "min": 369.5101,
+    "max": 369.5101
+   },
+   "cpuParts": {
+    "nodeUserMs": 310.468,
+    "nodeSystemMs": 52.066,
+    "childUserMs": 0,
+    "childSystemMs": 0,
+    "childOnCpuMs": 6.9761,
+    "reapedMs": 0
+   },
+   "peakRssMiB": {
+    "n": 1,
+    "p50": 124.0664,
+    "p95": 124.0664,
+    "min": 124.0664,
+    "max": 124.0664
+   },
+   "peakByProcessMiB": {
+    "node": {
+     "n": 1,
+     "p50": 121.9141,
+     "p95": 121.9141,
+     "min": 121.9141,
+     "max": 121.9141
+    },
+    "child": {
+     "n": 1,
+     "p50": 2.2188,
+     "p95": 2.2188,
+     "min": 2.2188,
+     "max": 2.2188
+    }
+   },
+   "missedSamples": 1
+  },
+  {
+   "attempt": 1,
+   "cell": "codex-8m",
+   "arm": "blood",
+   "phase": "cold",
+   "failures": 0,
+   "timeouts": 0,
+   "ms": {
+    "n": 10,
+    "p50": 266.3773,
+    "p95": 296.0593,
+    "min": 234.0468,
+    "max": 298.6879
+   },
+   "fromEnqueueMs": {
+    "n": 10,
+    "p50": 139.0973,
+    "p95": 154.1221,
+    "min": 117.9324,
+    "max": 155.5382
+   },
+   "mibPerSecond": 30.0326,
+   "recordsPerSecond": 7381,
+   "cpuMs": {
+    "n": 10,
+    "p50": 390.2595,
+    "p95": 433.1003,
+    "min": 344.3874,
+    "max": 443.2951
+   },
+   "cpuParts": {
+    "nodeUserMs": 334.5435,
+    "nodeSystemMs": 49.1135,
+    "childUserMs": 0,
+    "childSystemMs": 0,
+    "childOnCpuMs": 8.3244,
+    "reapedMs": 0
+   },
+   "peakRssMiB": {
+    "n": 10,
+    "p50": 125.1504,
+    "p95": 127.4113,
+    "min": 120.0039,
+    "max": 128.4414
+   },
+   "peakByProcessMiB": {
+    "node": {
+     "n": 10,
+     "p50": 122.9941,
+     "p95": 125.2207,
+     "min": 117.8008,
+     "max": 126.2578
+    },
+    "child": {
+     "n": 10,
+     "p50": 2.2227,
+     "p95": 2.2248,
+     "min": 2.2148,
+     "max": 2.2266
+    }
+   },
+   "missedSamples": 3
+  },
+  {
+   "attempt": 1,
+   "cell": "codex-8m",
+   "arm": "control",
+   "phase": "cold",
+   "failures": 0,
+   "timeouts": 0,
+   "ms": {
+    "n": 10,
+    "p50": 284.7489,
+    "p95": 302.1335,
+    "min": 260.438,
+    "max": 304.3713
+   },
+   "fromEnqueueMs": {
+    "n": 10,
+    "p50": 153.8118,
+    "p95": 167.5356,
+    "min": 139.2619,
+    "max": 169.3934
+   },
+   "mibPerSecond": 28.0949,
+   "recordsPerSecond": 6904,
+   "cpuMs": {
+    "n": 10,
+    "p50": 421.467,
+    "p95": 439.3436,
+    "min": 376.766,
+    "max": 440.582
+   },
+   "cpuParts": {
+    "nodeUserMs": 368.7374,
+    "nodeSystemMs": 44.3563,
+    "childUserMs": 0,
+    "childSystemMs": 0,
+    "childOnCpuMs": 0,
+    "reapedMs": 0
+   },
+   "peakRssMiB": {
+    "n": 10,
+    "p50": 128.082,
+    "p95": 132.0471,
+    "min": 122.7891,
+    "max": 133.1563
+   },
+   "peakByProcessMiB": {
+    "node": {
+     "n": 10,
+     "p50": 128.1113,
+     "p95": 132.0629,
+     "min": 122.8047,
+     "max": 133.1563
+    }
+   },
+   "missedSamples": 3
+  },
+  {
+   "attempt": 1,
+   "cell": "codex-8m",
+   "arm": "current",
+   "phase": "cold",
+   "failures": 0,
+   "timeouts": 0,
+   "ms": {
+    "n": 10,
+    "p50": 307.335,
+    "p95": 328.3451,
+    "min": 266.3382,
+    "max": 332.0596
+   },
+   "fromEnqueueMs": {
+    "n": 10,
+    "p50": 181.5428,
+    "p95": 189.5892,
+    "min": 152.5848,
+    "max": 193.9196
+   },
+   "mibPerSecond": 26.0302,
+   "recordsPerSecond": 6397,
+   "cpuMs": {
+    "n": 10,
+    "p50": 441.1315,
+    "p95": 468.1902,
+    "min": 377.343,
+    "max": 471.873
+   },
+   "cpuParts": {
+    "nodeUserMs": 376.4233,
+    "nodeSystemMs": 51.5836,
+    "childUserMs": 0,
+    "childSystemMs": 0,
+    "childOnCpuMs": 0,
+    "reapedMs": 0
+   },
+   "peakRssMiB": {
+    "n": 10,
+    "p50": 138.3574,
+    "p95": 139.1,
+    "min": 129.3086,
+    "max": 139.1914
+   },
+   "peakByProcessMiB": {
+    "node": {
+     "n": 10,
+     "p50": 138.375,
+     "p95": 139.1479,
+     "min": 129.3203,
+     "max": 139.2305
+    }
+   },
+   "missedSamples": 3
+  },
+  {
+   "attempt": 1,
+   "cell": "codex-8m",
+   "arm": "current",
+   "phase": "warmup",
+   "failures": 0,
+   "timeouts": 0,
+   "ms": {
+    "n": 5,
+    "p50": 42.9551,
+    "p95": 152.4933,
+    "min": 40.944,
+    "max": 178.5142
+   },
+   "mibPerSecond": 186.241,
+   "recordsPerSecond": 45769,
+   "cpuMs": {
+    "n": 5,
+    "p50": 52.269,
+    "p95": 210.0118,
+    "min": 47.291,
+    "max": 245.323
+   },
+   "cpuParts": {
+    "nodeUserMs": 78.7002,
+    "nodeSystemMs": 14.3796,
+    "childUserMs": 0,
+    "childSystemMs": 0,
+    "childOnCpuMs": 0,
+    "reapedMs": 0
+   },
+   "peakRssMiB": {
+    "n": 5,
+    "p50": 145.1602,
+    "p95": 146.6641,
+    "min": 138.4922,
+    "max": 146.832
+   },
+   "peakByProcessMiB": {
+    "node": {
+     "n": 5,
+     "p50": 145.1602,
+     "p95": 146.6641,
+     "min": 138.5078,
+     "max": 146.832
+    }
+   },
+   "missedSamples": 0
+  },
+  {
+   "attempt": 1,
+   "cell": "codex-8m",
+   "arm": "control",
+   "phase": "warmup",
+   "failures": 0,
+   "timeouts": 0,
+   "ms": {
+    "n": 5,
+    "p50": 27.0125,
+    "p95": 121.6412,
+    "min": 24.2617,
+    "max": 142.942
+   },
+   "mibPerSecond": 296.1592,
+   "recordsPerSecond": 72781,
+   "cpuMs": {
+    "n": 5,
+    "p50": 47.294,
+    "p95": 177.5284,
+    "min": 24.886,
+    "max": 206.283
+   },
+   "cpuParts": {
+    "nodeUserMs": 68.4298,
+    "nodeSystemMs": 6.8144,
+    "childUserMs": 0,
+    "childSystemMs": 0,
+    "childOnCpuMs": 0,
+    "reapedMs": 0
+   },
+   "peakRssMiB": {
+    "n": 5,
+    "p50": 129.9023,
+    "p95": 131.1773,
+    "min": 127.5313,
+    "max": 131.4961
+   },
+   "peakByProcessMiB": {
+    "node": {
+     "n": 5,
+     "p50": 129.8672,
+     "p95": 130.2242,
+     "min": 127.5547,
+     "max": 130.3047
+    }
+   },
+   "missedSamples": 0
+  },
+  {
+   "attempt": 1,
+   "cell": "codex-8m",
+   "arm": "blood",
+   "phase": "warmup",
+   "failures": 0,
+   "timeouts": 0,
+   "ms": {
+    "n": 5,
+    "p50": 6.5586,
+    "p95": 105.3829,
+    "min": 6.3165,
+    "max": 130.0088
+   },
+   "mibPerSecond": 1219.7725,
+   "recordsPerSecond": 299759,
+   "cpuMs": {
+    "n": 5,
+    "p50": 6.8359,
+    "p95": 149.0471,
+    "min": 6.5161,
+    "max": 184.4898
+   },
+   "cpuParts": {
+    "nodeUserMs": 32.7352,
+    "nodeSystemMs": 3.5766,
+    "childUserMs": 4,
+    "childSystemMs": 0,
+    "childOnCpuMs": 6.0289,
+    "reapedMs": 0
+   },
+   "peakRssMiB": {
+    "n": 5,
+    "p50": 122.5977,
+    "p95": 122.8344,
+    "min": 122.0313,
+    "max": 122.8594
+   },
+   "peakByProcessMiB": {
+    "node": {
+     "n": 5,
+     "p50": 120.1094,
+     "p95": 120.3461,
+     "min": 119.8438,
+     "max": 120.3711
+    },
+    "child": {
+     "n": 5,
+     "p50": 2.4883,
+     "p95": 2.4883,
+     "min": 2.2227,
+     "max": 2.4883
+    }
+   },
+   "missedSamples": 0
+  },
+  {
+   "attempt": 1,
+   "cell": "codex-8m",
+   "arm": "current",
+   "phase": "warm",
+   "failures": 0,
+   "timeouts": 0,
+   "ms": {
+    "n": 50,
+    "p50": 41.9405,
+    "p95": 48.8018,
+    "min": 36.0148,
+    "max": 51.0525
+   },
+   "mibPerSecond": 190.7466,
+   "recordsPerSecond": 46876,
+   "cpuMs": {
+    "n": 50,
+    "p50": 45.2075,
+    "p95": 58.3334,
+    "min": 38.054,
+    "max": 68.462
+   },
+   "cpuParts": {
+    "nodeUserMs": 38.1746,
+    "nodeSystemMs": 8.8553,
+    "childUserMs": 0,
+    "childSystemMs": 0,
+    "childOnCpuMs": 0,
+    "reapedMs": 0
+   },
+   "peakRssMiB": {
+    "n": 50,
+    "p50": 179.9316,
+    "p95": 186.3395,
+    "min": 148.1133,
+    "max": 186.8984
+   },
+   "peakByProcessMiB": {
+    "node": {
+     "n": 50,
+     "p50": 178.5723,
+     "p95": 185.8475,
+     "min": 148.1133,
+     "max": 186.1602
+    }
+   },
+   "missedSamples": 2
+  },
+  {
+   "attempt": 1,
+   "cell": "codex-8m",
+   "arm": "blood",
+   "phase": "warm",
+   "failures": 0,
+   "timeouts": 0,
+   "ms": {
+    "n": 50,
+    "p50": 6.5974,
+    "p95": 10.4062,
+    "min": 5.76,
+    "max": 11.5515
+   },
+   "mibPerSecond": 1212.5989,
+   "recordsPerSecond": 297996,
+   "cpuMs": {
+    "n": 50,
+    "p50": 6.9427,
+    "p95": 10.7522,
+    "min": 5.981,
+    "max": 11.9618
+   },
+   "cpuParts": {
+    "nodeUserMs": 0.8625,
+    "nodeSystemMs": 0.2071,
+    "childUserMs": 6,
+    "childSystemMs": 0.4,
+    "childOnCpuMs": 6.5603,
+    "reapedMs": 0
+   },
+   "peakRssMiB": {
+    "n": 50,
+    "p50": 129.2109,
+    "p95": 130.5953,
+    "min": 123.6719,
+    "max": 130.6836
+   },
+   "peakByProcessMiB": {
+    "node": {
+     "n": 50,
+     "p50": 126.7227,
+     "p95": 128.107,
+     "min": 121.1836,
+     "max": 128.2227
+    },
+    "child": {
+     "n": 50,
+     "p50": 2.4883,
+     "p95": 2.4883,
+     "min": 2.4883,
+     "max": 2.4883
+    }
+   },
+   "missedSamples": 4
+  },
+  {
+   "attempt": 1,
+   "cell": "codex-8m",
+   "arm": "control",
+   "phase": "warm",
+   "failures": 0,
+   "timeouts": 0,
+   "ms": {
+    "n": 50,
+    "p50": 25.6243,
+    "p95": 30.4809,
+    "min": 22.6339,
+    "max": 35.5758
+   },
+   "mibPerSecond": 312.2037,
+   "recordsPerSecond": 76724,
+   "cpuMs": {
+    "n": 50,
+    "p50": 25.6095,
+    "p95": 38.8313,
+    "min": 22.169,
+    "max": 43.958
+   },
+   "cpuParts": {
+    "nodeUserMs": 25.3406,
+    "nodeSystemMs": 1.9322,
+    "childUserMs": 0,
+    "childSystemMs": 0,
+    "childOnCpuMs": 0,
+    "reapedMs": 0
+   },
+   "peakRssMiB": {
+    "n": 50,
+    "p50": 148.9727,
+    "p95": 158.5994,
+    "min": 130.8828,
+    "max": 160.8594
+   },
+   "peakByProcessMiB": {
+    "node": {
+     "n": 50,
+     "p50": 148.5352,
+     "p95": 158.0264,
+     "min": 130.6719,
+     "max": 160.8594
+    }
+   },
+   "missedSamples": 0
+  },
+  {
+   "attempt": 1,
+   "cell": "codex-8m",
+   "arm": "current",
+   "phase": "burst",
+   "failures": 0,
+   "timeouts": 0,
+   "ms": {
+    "n": 20,
+    "p50": 163.3617,
+    "p95": 189.5656,
+    "min": 156.3155,
+    "max": 194.6787
+   },
+   "waitMsByPosition": [
+    {
+     "n": 20,
+     "p50": 0.0717,
+     "p95": 0.1181,
+     "min": 0.0362,
+     "max": 0.2197
+    },
+    {
+     "n": 20,
+     "p50": 40.7536,
+     "p95": 49.6717,
+     "min": 37.1508,
+     "max": 50.3669
+    },
+    {
+     "n": 20,
+     "p50": 81.7558,
+     "p95": 98.315,
+     "min": 75.8181,
+     "max": 103.0181
+    },
+    {
+     "n": 20,
+     "p50": 122.6991,
+     "p95": 143.8539,
+     "min": 116.0938,
+     "max": 146.1228
+    }
+   ],
+   "mibPerSecond": 195.8843,
+   "recordsPerSecond": 48139,
+   "cpuMs": {
+    "n": 20,
+    "p50": 182.2855,
+    "p95": 219.3717,
+    "min": 167.419,
+    "max": 219.803
+   },
+   "cpuParts": {
+    "nodeUserMs": 148.8861,
+    "nodeSystemMs": 36.3337,
+    "childUserMs": 0,
+    "childSystemMs": 0,
+    "childOnCpuMs": 0,
+    "reapedMs": 0
+   },
+   "peakRssMiB": {
+    "n": 20,
+    "p50": 180.6465,
+    "p95": 186.801,
+    "min": 172.6602,
+    "max": 187.1016
+   },
+   "peakByProcessMiB": {
+    "node": {
+     "n": 20,
+     "p50": 179.6445,
+     "p95": 184.7711,
+     "min": 171.5586,
+     "max": 187.0273
+    }
+   },
+   "missedSamples": 4
+  },
+  {
+   "attempt": 1,
+   "cell": "codex-8m",
+   "arm": "blood",
+   "phase": "burst",
+   "failures": 0,
+   "timeouts": 0,
+   "ms": {
+    "n": 20,
+    "p50": 25.508,
+    "p95": 28.7964,
+    "min": 23.1394,
+    "max": 30.9947
+   },
+   "waitMsByPosition": [
+    {
+     "n": 20,
+     "p50": 0.0606,
+     "p95": 0.0922,
+     "min": 0.0299,
+     "max": 0.1104
+    },
+    {
+     "n": 20,
+     "p50": 6.3655,
+     "p95": 8.5403,
+     "min": 5.8458,
+     "max": 10.292
+    },
+    {
+     "n": 20,
+     "p50": 12.8136,
+     "p95": 15.6257,
+     "min": 11.6657,
+     "max": 17.1759
+    },
+    {
+     "n": 20,
+     "p50": 19.0217,
+     "p95": 22.6646,
+     "min": 17.4716,
+     "max": 24.0522
+    }
+   ],
+   "mibPerSecond": 1254.5108,
+   "recordsPerSecond": 308296,
+   "cpuMs": {
+    "n": 20,
+    "p50": 26.7205,
+    "p95": 32.9478,
+    "min": 23.7616,
+    "max": 39.6343
+   },
+   "cpuParts": {
+    "nodeUserMs": 3.1015,
+    "nodeSystemMs": 0.3043,
+    "childUserMs": 22,
+    "childSystemMs": 2.5,
+    "childOnCpuMs": 24.0445,
+    "reapedMs": 0
+   },
+   "peakRssMiB": {
+    "n": 20,
+    "p50": 133.6172,
+    "p95": 136.701,
+    "min": 121.8594,
+    "max": 136.7344
+   },
+   "peakByProcessMiB": {
+    "node": {
+     "n": 20,
+     "p50": 131.1289,
+     "p95": 134.1816,
+     "min": 119.3711,
+     "max": 134.2188
+    },
+    "child": {
+     "n": 20,
+     "p50": 2.4883,
+     "p95": 2.4883,
+     "min": 2.4883,
+     "max": 2.4883
+    }
+   },
+   "missedSamples": 0
+  },
+  {
+   "attempt": 1,
+   "cell": "codex-8m",
+   "arm": "control",
+   "phase": "burst",
+   "failures": 0,
+   "timeouts": 0,
+   "ms": {
+    "n": 20,
+    "p50": 97.113,
+    "p95": 119.6055,
+    "min": 90.0756,
+    "max": 119.9236
+   },
+   "waitMsByPosition": [
+    {
+     "n": 20,
+     "p50": 0.0662,
+     "p95": 0.1271,
+     "min": 0.0518,
+     "max": 0.1674
+    },
+    {
+     "n": 20,
+     "p50": 24.9515,
+     "p95": 30.4223,
+     "min": 21.9331,
+     "max": 31.9853
+    },
+    {
+     "n": 20,
+     "p50": 48.6785,
+     "p95": 58.7975,
+     "min": 44.787,
+     "max": 62.5873
+    },
+    {
+     "n": 20,
+     "p50": 72.9602,
+     "p95": 84.2962,
+     "min": 67.6378,
+     "max": 95.4403
+    }
+   ],
+   "mibPerSecond": 329.513,
+   "recordsPerSecond": 80978,
+   "cpuMs": {
+    "n": 20,
+    "p50": 100.4395,
+    "p95": 120.6838,
+    "min": 91.157,
+    "max": 120.736
+   },
+   "cpuParts": {
+    "nodeUserMs": 97.0832,
+    "nodeSystemMs": 5.9512,
+    "childUserMs": 0,
+    "childSystemMs": 0,
+    "childOnCpuMs": 0,
+    "reapedMs": 0
+   },
+   "peakRssMiB": {
+    "n": 20,
+    "p50": 167.5352,
+    "p95": 173.1066,
+    "min": 160.1367,
+    "max": 174.3906
+   },
+   "peakByProcessMiB": {
+    "node": {
+     "n": 20,
+     "p50": 167.5352,
+     "p95": 173.1066,
+     "min": 160.1367,
+     "max": 174.3906
+    }
+   },
+   "missedSamples": 3
+  },
+  {
+   "attempt": 1,
+   "cell": "codex-8m",
+   "arm": "blood",
+   "phase": "probe-control",
+   "failures": 0,
+   "timeouts": 0,
+   "ms": {
+    "n": 20,
+    "p50": 7.3109,
+    "p95": 10.4625,
+    "min": 6.054,
+    "max": 12.0097
+   },
+   "mibPerSecond": 1094.2565,
+   "recordsPerSecond": 268914,
+   "cpuMs": {
+    "n": 20,
+    "p50": 7.978,
+    "p95": 12.4792,
+    "min": 6.1931,
+    "max": 12.9159
+   },
+   "cpuParts": {
+    "nodeUserMs": 1.0604,
+    "nodeSystemMs": 0.1738,
+    "childUserMs": 7,
+    "childSystemMs": 0.5,
+    "childOnCpuMs": 6.9001,
+    "reapedMs": 0
+   },
+   "peakRssMiB": {
+    "n": 20,
+    "p50": 123.459,
+    "p95": 126.4895,
+    "min": 122.7734,
+    "max": 127.1797
+   },
+   "peakByProcessMiB": {
+    "node": {
+     "n": 20,
+     "p50": 120.9707,
+     "p95": 124.0012,
+     "min": 120.2852,
+     "max": 124.6914
+    },
+    "child": {
+     "n": 20,
+     "p50": 2.4883,
+     "p95": 2.4883,
+     "min": 2.4883,
+     "max": 2.4883
+    }
+   },
+   "missedSamples": 0
+  },
+  {
+   "attempt": 1,
+   "cell": "codex-8m",
+   "arm": "blood",
+   "phase": "probe",
+   "failures": 0,
+   "timeouts": 0,
+   "ms": {
+    "n": 20,
+    "p50": 6.971,
+    "p95": 10.2567,
+    "min": 6.0145,
+    "max": 10.4779
+   },
+   "mibPerSecond": 1147.6198,
+   "recordsPerSecond": 282028,
+   "cpuMs": {
+    "n": 20,
+    "p50": 7.2624,
+    "p95": 10.4775,
+    "min": 6.1572,
+    "max": 10.8201
+   },
+   "cpuParts": {
+    "nodeUserMs": 0.8285,
+    "nodeSystemMs": 0.0994,
+    "childUserMs": 5,
+    "childSystemMs": 1,
+    "childOnCpuMs": 6.8181,
+    "reapedMs": 0
+   },
+   "peakRssMiB": {
+    "n": 20,
+    "p50": 123.459,
+    "p95": 126.841,
+    "min": 122.7852,
+    "max": 127.5313
+   },
+   "peakByProcessMiB": {
+    "node": {
+     "n": 20,
+     "p50": 120.9707,
+     "p95": 124.3527,
+     "min": 120.2969,
+     "max": 125.043
+    },
+    "child": {
+     "n": 20,
+     "p50": 2.4883,
+     "p95": 2.4883,
+     "min": 2.4883,
+     "max": 2.4883
+    }
+   },
+   "missedSamples": 1,
+   "stages": {
+    "dispatchMs": 0.0135,
+    "toWorkerMs": 0.056,
+    "queuedMs": 0.0047,
+    "workMs": 6.6827,
+    "serializeMs": 0.0897,
+    "transportMs": 0.1576,
+    "discoveryMs": 0.0049,
+    "nativeMs": 6.4148,
+    "nativeReadMs": 0.674,
+    "pipeMs": 0.1513,
+    "decodeMs": 0.159,
+    "responseBytes": 32807,
+    "bytesRead": 8388608,
+    "linesParsed": 1841,
+    "bytesParsed": 6476699,
+    "linesSkipped": 125
+   }
+  },
+  {
+   "attempt": 1,
+   "cell": "codex-8m",
+   "arm": "control",
+   "phase": "probe",
+   "failures": 0,
+   "timeouts": 0,
+   "ms": {
+    "n": 20,
+    "p50": 27.0577,
+    "p95": 32.2568,
+    "min": 23.6544,
+    "max": 41.1473
+   },
+   "mibPerSecond": 295.665,
+   "recordsPerSecond": 72660,
+   "cpuMs": {
+    "n": 20,
+    "p50": 27.5765,
+    "p95": 44.2408,
+    "min": 23.793,
+    "max": 53.794
+   },
+   "cpuParts": {
+    "nodeUserMs": 28.9056,
+    "nodeSystemMs": 1.55,
+    "childUserMs": 0,
+    "childSystemMs": 0,
+    "childOnCpuMs": 0,
+    "reapedMs": 0
+   },
+   "peakRssMiB": {
+    "n": 20,
+    "p50": 153.1621,
+    "p95": 163.149,
+    "min": 149.9961,
+    "max": 163.8281
+   },
+   "peakByProcessMiB": {
+    "node": {
+     "n": 20,
+     "p50": 152.0039,
+     "p95": 162.7816,
+     "min": 148.8555,
+     "max": 163.8281
+    }
+   },
+   "missedSamples": 3,
+   "stages": {
+    "dispatchMs": 0.0131,
+    "toWorkerMs": 0.0632,
+    "queuedMs": 0.0044,
+    "workMs": 26.737,
+    "serializeMs": 0.1088,
+    "transportMs": 0.1748,
+    "discoveryMs": 0.0035,
+    "readMs": 0.8416,
+    "jsonParseMs": 20.6129,
+    "bytesRead": 8388608,
+    "bytesDecoded": 6476699,
+    "linesParsed": 1841,
+    "linesSkipped": 125,
+    "mibPerSecond": 300.6035,
+    "heapChangeBytes": 8094024
+   }
+  },
+  {
+   "attempt": 1,
+   "cell": "codex-8m",
+   "arm": "control",
+   "phase": "probe-control",
+   "failures": 0,
+   "timeouts": 0,
+   "ms": {
+    "n": 20,
+    "p50": 26.5667,
+    "p95": 33.7354,
+    "min": 22.9938,
+    "max": 36.0121
+   },
+   "mibPerSecond": 301.1289,
+   "recordsPerSecond": 74002,
+   "cpuMs": {
+    "n": 20,
+    "p50": 26.813,
+    "p95": 50.0473,
+    "min": 23.267,
+    "max": 54.955
+   },
+   "cpuParts": {
+    "nodeUserMs": 28.0492,
+    "nodeSystemMs": 1.5462,
+    "childUserMs": 0,
+    "childSystemMs": 0,
+    "childOnCpuMs": 0,
+    "reapedMs": 0
+   },
+   "peakRssMiB": {
+    "n": 20,
+    "p50": 153.1035,
+    "p95": 162.742,
+    "min": 149.7461,
+    "max": 163.0352
+   },
+   "peakByProcessMiB": {
+    "node": {
+     "n": 20,
+     "p50": 153.0117,
+     "p95": 161.3727,
+     "min": 148.3867,
+     "max": 163.0352
+    }
+   },
+   "missedSamples": 1
+  },
+  {
+   "attempt": 1,
+   "cell": "codex-8m",
+   "arm": "current",
+   "phase": "probe",
+   "failures": 0,
+   "timeouts": 0,
+   "ms": {
+    "n": 20,
+    "p50": 44.2994,
+    "p95": 67.1098,
+    "min": 39.5261,
+    "max": 67.8989
+   },
+   "mibPerSecond": 180.5896,
+   "recordsPerSecond": 44380,
+   "cpuMs": {
+    "n": 20,
+    "p50": 47.377,
+    "p95": 68.2122,
+    "min": 41.721,
+    "max": 84.859
+   },
+   "cpuParts": {
+    "nodeUserMs": 40.9123,
+    "nodeSystemMs": 9.8162,
+    "childUserMs": 0,
+    "childSystemMs": 0,
+    "childOnCpuMs": 0,
+    "reapedMs": 0
+   },
+   "peakRssMiB": {
+    "n": 20,
+    "p50": 165.9902,
+    "p95": 175.9736,
+    "min": 162.25,
+    "max": 176.2148
+   },
+   "peakByProcessMiB": {
+    "node": {
+     "n": 20,
+     "p50": 165.5313,
+     "p95": 175.2908,
+     "min": 160.2422,
+     "max": 176.2148
+    }
+   },
+   "missedSamples": 1,
+   "stages": {
+    "dispatchMs": 0.0148,
+    "toWorkerMs": 0.0663,
+    "queuedMs": 0.0047,
+    "workMs": 43.9036,
+    "serializeMs": 0.1104,
+    "transportMs": 0.1758,
+    "discoveryMs": 0,
+    "readOpMs": 18.7492,
+    "readOps": 129,
+    "bytesRead": 8388608,
+    "jsonParseMs": 12.091,
+    "jsonParses": 2339
+   }
+  },
+  {
+   "attempt": 1,
+   "cell": "codex-8m",
+   "arm": "current",
+   "phase": "probe-control",
+   "failures": 0,
+   "timeouts": 0,
+   "ms": {
+    "n": 20,
+    "p50": 43.7699,
+    "p95": 52.5182,
+    "min": 39.7303,
+    "max": 57.2092
+   },
+   "mibPerSecond": 182.7742,
+   "recordsPerSecond": 44917,
+   "cpuMs": {
+    "n": 20,
+    "p50": 47.1075,
+    "p95": 65.0417,
+    "min": 42.525,
+    "max": 75.599
+   },
+   "cpuParts": {
+    "nodeUserMs": 40.4487,
+    "nodeSystemMs": 10.0058,
+    "childUserMs": 0,
+    "childSystemMs": 0,
+    "childOnCpuMs": 0,
+    "reapedMs": 0
+   },
+   "peakRssMiB": {
+    "n": 20,
+    "p50": 165.9121,
+    "p95": 175.4746,
+    "min": 158.0352,
+    "max": 176.4023
+   },
+   "peakByProcessMiB": {
+    "node": {
+     "n": 20,
+     "p50": 164.5488,
+     "p95": 174.616,
+     "min": 158.3008,
+     "max": 174.9648
+    }
+   },
+   "missedSamples": 0
+  },
+  {
+   "attempt": 1,
+   "cell": "claude-32m-mixed",
+   "arm": "current",
+   "phase": "prime",
+   "failures": 0,
+   "timeouts": 0,
+   "ms": {
+    "n": 1,
+    "p50": 406.7642,
+    "p95": 406.7642,
+    "min": 406.7642,
+    "max": 406.7642
+   },
+   "mibPerSecond": 78.6697,
+   "recordsPerSecond": 12238,
+   "cpuMs": {
+    "n": 1,
+    "p50": 572.514,
+    "p95": 572.514,
+    "min": 572.514,
+    "max": 572.514
+   },
+   "cpuParts": {
+    "nodeUserMs": 484.742,
+    "nodeSystemMs": 87.772,
+    "childUserMs": 0,
+    "childSystemMs": 0,
+    "childOnCpuMs": 0,
+    "reapedMs": 0
+   },
+   "peakRssMiB": {
+    "n": 1,
+    "p50": 144.9961,
+    "p95": 144.9961,
+    "min": 144.9961,
+    "max": 144.9961
+   },
+   "peakByProcessMiB": {
+    "node": {
+     "n": 1,
+     "p50": 143.9414,
+     "p95": 143.9414,
+     "min": 143.9414,
+     "max": 143.9414
+    }
+   },
+   "missedSamples": 1
+  },
+  {
+   "attempt": 1,
+   "cell": "claude-32m-mixed",
+   "arm": "control",
+   "phase": "prime",
+   "failures": 0,
+   "timeouts": 0,
+   "ms": {
+    "n": 1,
+    "p50": 344.4478,
+    "p95": 344.4478,
+    "min": 344.4478,
+    "max": 344.4478
+   },
+   "mibPerSecond": 92.9023,
+   "recordsPerSecond": 14452,
+   "cpuMs": {
+    "n": 1,
+    "p50": 489.166,
+    "p95": 489.166,
+    "min": 489.166,
+    "max": 489.166
+   },
+   "cpuParts": {
+    "nodeUserMs": 433.233,
+    "nodeSystemMs": 55.933,
+    "childUserMs": 0,
+    "childSystemMs": 0,
+    "childOnCpuMs": 0,
+    "reapedMs": 0
+   },
+   "peakRssMiB": {
+    "n": 1,
+    "p50": 129.9922,
+    "p95": 129.9922,
+    "min": 129.9922,
+    "max": 129.9922
+   },
+   "peakByProcessMiB": {
+    "node": {
+     "n": 1,
+     "p50": 130.043,
+     "p95": 130.043,
+     "min": 130.043,
+     "max": 130.043
+    }
+   },
+   "missedSamples": 0
+  },
+  {
+   "attempt": 1,
+   "cell": "claude-32m-mixed",
+   "arm": "blood",
+   "phase": "prime",
+   "failures": 0,
+   "timeouts": 0,
+   "ms": {
+    "n": 1,
+    "p50": 256.5223,
+    "p95": 256.5223,
+    "min": 256.5223,
+    "max": 256.5223
+   },
+   "mibPerSecond": 124.7455,
+   "recordsPerSecond": 19406,
+   "cpuMs": {
+    "n": 1,
+    "p50": 375.2849,
+    "p95": 375.2849,
+    "min": 375.2849,
+    "max": 375.2849
+   },
+   "cpuParts": {
+    "nodeUserMs": 303.268,
+    "nodeSystemMs": 49.072,
+    "childUserMs": 10,
+    "childSystemMs": 0,
+    "childOnCpuMs": 22.9449,
+    "reapedMs": 0
+   },
+   "peakRssMiB": {
+    "n": 1,
+    "p50": 125.2422,
+    "p95": 125.2422,
+    "min": 125.2422,
+    "max": 125.2422
+   },
+   "peakByProcessMiB": {
+    "node": {
+     "n": 1,
+     "p50": 122.957,
+     "p95": 122.957,
+     "min": 122.957,
+     "max": 122.957
+    },
+    "child": {
+     "n": 1,
+     "p50": 2.3281,
+     "p95": 2.3281,
+     "min": 2.3281,
+     "max": 2.3281
+    }
+   },
+   "missedSamples": 0
+  },
+  {
+   "attempt": 1,
+   "cell": "claude-32m-mixed",
+   "arm": "control",
+   "phase": "cold",
+   "failures": 0,
+   "timeouts": 0,
+   "ms": {
+    "n": 10,
+    "p50": 347.113,
+    "p95": 386.2732,
+    "min": 331.4308,
+    "max": 386.8961
+   },
+   "fromEnqueueMs": {
+    "n": 10,
+    "p50": 225.2384,
+    "p95": 256.3664,
+    "min": 212.4246,
+    "max": 257.5613
+   },
+   "mibPerSecond": 92.189,
+   "recordsPerSecond": 14341,
+   "cpuMs": {
+    "n": 10,
+    "p50": 509.705,
+    "p95": 562.4916,
+    "min": 471.064,
+    "max": 564.513
+   },
+   "cpuParts": {
+    "nodeUserMs": 464.1831,
+    "nodeSystemMs": 48.4689,
+    "childUserMs": 0,
+    "childSystemMs": 0,
+    "childOnCpuMs": 0,
+    "reapedMs": 0
+   },
+   "peakRssMiB": {
+    "n": 10,
+    "p50": 133.7891,
+    "p95": 135.1965,
+    "min": 131.3242,
+    "max": 135.6289
+   },
+   "peakByProcessMiB": {
+    "node": {
+     "n": 10,
+     "p50": 133.1152,
+     "p95": 135.2178,
+     "min": 131.3438,
+     "max": 135.6484
+    }
+   },
+   "missedSamples": 6
+  },
+  {
+   "attempt": 1,
+   "cell": "claude-32m-mixed",
+   "arm": "blood",
+   "phase": "cold",
+   "failures": 0,
+   "timeouts": 0,
+   "ms": {
+    "n": 10,
+    "p50": 288.7741,
+    "p95": 340.4201,
+    "min": 255.6703,
+    "max": 358.0666
+   },
+   "fromEnqueueMs": {
+    "n": 10,
+    "p50": 154.7629,
+    "p95": 193.0801,
+    "min": 140.009,
+    "max": 207.7359
+   },
+   "mibPerSecond": 110.8133,
+   "recordsPerSecond": 17238,
+   "cpuMs": {
+    "n": 10,
+    "p50": 413.4415,
+    "p95": 492.4688,
+    "min": 368.4897,
+    "max": 521.4465
+   },
+   "cpuParts": {
+    "nodeUserMs": 344.2942,
+    "nodeSystemMs": 47.3138,
+    "childUserMs": 15,
+    "childSystemMs": 1,
+    "childOnCpuMs": 26.3372,
+    "reapedMs": 0
+   },
+   "peakRssMiB": {
+    "n": 10,
+    "p50": 129.502,
+    "p95": 138.7506,
+    "min": 124.5586,
+    "max": 142.1133
+   },
+   "peakByProcessMiB": {
+    "node": {
+     "n": 10,
+     "p50": 126.2969,
+     "p95": 131.9965,
+     "min": 122.3359,
+     "max": 132.3867
+    },
+    "child": {
+     "n": 10,
+     "p50": 2.3281,
+     "p95": 2.332,
+     "min": 2.3242,
+     "max": 2.332
+    }
+   },
+   "missedSamples": 4
+  },
+  {
+   "attempt": 1,
+   "cell": "claude-32m-mixed",
+   "arm": "current",
+   "phase": "cold",
+   "failures": 0,
+   "timeouts": 0,
+   "ms": {
+    "n": 10,
+    "p50": 446.4904,
+    "p95": 498.3501,
+    "min": 411.1081,
+    "max": 509.5729
+   },
+   "fromEnqueueMs": {
+    "n": 10,
+    "p50": 318.2844,
+    "p95": 345.5686,
+    "min": 293.5903,
+    "max": 349.1167
+   },
+   "mibPerSecond": 71.6701,
+   "recordsPerSecond": 11149,
+   "cpuMs": {
+    "n": 10,
+    "p50": 633.564,
+    "p95": 708.348,
+    "min": 572.342,
+    "max": 734.659
+   },
+   "cpuParts": {
+    "nodeUserMs": 556.8267,
+    "nodeSystemMs": 83.133,
+    "childUserMs": 0,
+    "childSystemMs": 0,
+    "childOnCpuMs": 0,
+    "reapedMs": 0
+   },
+   "peakRssMiB": {
+    "n": 10,
+    "p50": 148.0801,
+    "p95": 151.2934,
+    "min": 141.3242,
+    "max": 152.8086
+   },
+   "peakByProcessMiB": {
+    "node": {
+     "n": 10,
+     "p50": 147.4297,
+     "p95": 150.5129,
+     "min": 140.7578,
+     "max": 152.4219
+    }
+   },
+   "missedSamples": 2
+  },
+  {
+   "attempt": 1,
+   "cell": "claude-32m-mixed",
+   "arm": "current",
+   "phase": "warmup",
+   "failures": 0,
+   "timeouts": 0,
+   "ms": {
+    "n": 5,
+    "p50": 167.5458,
+    "p95": 331.6296,
+    "min": 155.9923,
+    "max": 368.1523
+   },
+   "mibPerSecond": 190.9926,
+   "recordsPerSecond": 29711,
+   "cpuMs": {
+    "n": 5,
+    "p50": 182.677,
+    "p95": 452.5206,
+    "min": 172.499,
+    "max": 508.582
+   },
+   "cpuParts": {
+    "nodeUserMs": 208.292,
+    "nodeSystemMs": 46.2176,
+    "childUserMs": 0,
+    "childSystemMs": 0,
+    "childOnCpuMs": 0,
+    "reapedMs": 0
+   },
+   "peakRssMiB": {
+    "n": 5,
+    "p50": 174.7148,
+    "p95": 179.7953,
+    "min": 150.9297,
+    "max": 180.3984
+   },
+   "peakByProcessMiB": {
+    "node": {
+     "n": 5,
+     "p50": 172.4648,
+     "p95": 177.1375,
+     "min": 148.9023,
+     "max": 177.3203
+    }
+   },
+   "missedSamples": 1
+  },
+  {
+   "attempt": 1,
+   "cell": "claude-32m-mixed",
+   "arm": "control",
+   "phase": "warmup",
+   "failures": 0,
+   "timeouts": 0,
+   "ms": {
+    "n": 5,
+    "p50": 87.6757,
+    "p95": 191.3014,
+    "min": 84.544,
+    "max": 216.9351
+   },
+   "mibPerSecond": 364.9814,
+   "recordsPerSecond": 56777,
+   "cpuMs": {
+    "n": 5,
+    "p50": 105.423,
+    "p95": 263.9796,
+    "min": 89.114,
+    "max": 303.347
+   },
+   "cpuParts": {
+    "nodeUserMs": 130.8984,
+    "nodeSystemMs": 9.519,
+    "childUserMs": 0,
+    "childSystemMs": 0,
+    "childOnCpuMs": 0,
+    "reapedMs": 0
+   },
+   "peakRssMiB": {
+    "n": 5,
+    "p50": 136.625,
+    "p95": 146.9391,
+    "min": 134.4336,
+    "max": 147.1719
+   },
+   "peakByProcessMiB": {
+    "node": {
+     "n": 5,
+     "p50": 135.3984,
+     "p95": 146.9391,
+     "min": 134.4063,
+     "max": 147.1719
+    }
+   },
+   "missedSamples": 1
+  },
+  {
+   "attempt": 1,
+   "cell": "claude-32m-mixed",
+   "arm": "blood",
+   "phase": "warmup",
+   "failures": 0,
+   "timeouts": 0,
+   "ms": {
+    "n": 5,
+    "p50": 27.1469,
+    "p95": 133.9348,
+    "min": 25.4384,
+    "max": 160.5445
+   },
+   "mibPerSecond": 1178.7718,
+   "recordsPerSecond": 183373,
+   "cpuMs": {
+    "n": 5,
+    "p50": 27.7808,
+    "p95": 182.6371,
+    "min": 25.1738,
+    "max": 221.3502
+   },
+   "cpuParts": {
+    "nodeUserMs": 36.5424,
+    "nodeSystemMs": 3.9238,
+    "childUserMs": 22,
+    "childSystemMs": 2,
+    "childOnCpuMs": 25.2243,
+    "reapedMs": 0
+   },
+   "peakRssMiB": {
+    "n": 5,
+    "p50": 125.6836,
+    "p95": 126.4008,
+    "min": 124.8633,
+    "max": 126.4453
+   },
+   "peakByProcessMiB": {
+    "node": {
+     "n": 5,
+     "p50": 123.0352,
+     "p95": 123.7523,
+     "min": 122.625,
+     "max": 123.7969
+    },
+    "child": {
+     "n": 5,
+     "p50": 2.6484,
+     "p95": 2.6484,
+     "min": 2.332,
+     "max": 2.6484
+    }
+   },
+   "missedSamples": 1
+  },
+  {
+   "attempt": 1,
+   "cell": "claude-32m-mixed",
+   "arm": "current",
+   "phase": "warm",
+   "failures": 0,
+   "timeouts": 0,
+   "ms": {
+    "n": 50,
+    "p50": 160.2131,
+    "p95": 179.7179,
+    "min": 148.9667,
+    "max": 183.729
+   },
+   "mibPerSecond": 199.734,
+   "recordsPerSecond": 31071,
+   "cpuMs": {
+    "n": 50,
+    "p50": 173.796,
+    "p95": 205.2374,
+    "min": 157.039,
+    "max": 224.19
+   },
+   "cpuParts": {
+    "nodeUserMs": 144.514,
+    "nodeSystemMs": 32.6147,
+    "childUserMs": 0,
+    "childSystemMs": 0,
+    "childOnCpuMs": 0,
+    "reapedMs": 0
+   },
+   "peakRssMiB": {
+    "n": 50,
+    "p50": 179.9785,
+    "p95": 197.3479,
+    "min": 164.8984,
+    "max": 200.418
+   },
+   "peakByProcessMiB": {
+    "node": {
+     "n": 50,
+     "p50": 177.9023,
+     "p95": 194.5492,
+     "min": 164.2461,
+     "max": 197.918
+    }
+   },
+   "missedSamples": 8
+  },
+  {
+   "attempt": 1,
+   "cell": "claude-32m-mixed",
+   "arm": "control",
+   "phase": "warm",
+   "failures": 0,
+   "timeouts": 0,
+   "ms": {
+    "n": 50,
+    "p50": 84.7533,
+    "p95": 92.8602,
+    "min": 78.9094,
+    "max": 139.7029
+   },
+   "mibPerSecond": 377.5664,
+   "recordsPerSecond": 58735,
+   "cpuMs": {
+    "n": 50,
+    "p50": 86.133,
+    "p95": 108.2406,
+    "min": 79.596,
+    "max": 140.647
+   },
+   "cpuParts": {
+    "nodeUserMs": 84.8385,
+    "nodeSystemMs": 4.4468,
+    "childUserMs": 0,
+    "childSystemMs": 0,
+    "childOnCpuMs": 0,
+    "reapedMs": 0
+   },
+   "peakRssMiB": {
+    "n": 50,
+    "p50": 162.6172,
+    "p95": 168.7619,
+    "min": 147.9688,
+    "max": 177.8125
+   },
+   "peakByProcessMiB": {
+    "node": {
+     "n": 50,
+     "p50": 161.9551,
+     "p95": 168.7689,
+     "min": 147.9688,
+     "max": 177.8125
+    }
+   },
+   "missedSamples": 6
+  },
+  {
+   "attempt": 1,
+   "cell": "claude-32m-mixed",
+   "arm": "blood",
+   "phase": "warm",
+   "failures": 0,
+   "timeouts": 0,
+   "ms": {
+    "n": 50,
+    "p50": 23.7218,
+    "p95": 27.6535,
+    "min": 21.2783,
+    "max": 29.5705
+   },
+   "mibPerSecond": 1348.9701,
+   "recordsPerSecond": 209849,
+   "cpuMs": {
+    "n": 50,
+    "p50": 23.9231,
+    "p95": 28.1085,
+    "min": 21.4638,
+    "max": 29.7058
+   },
+   "cpuParts": {
+    "nodeUserMs": 1.1666,
+    "nodeSystemMs": 0.2996,
+    "childUserMs": 20.2,
+    "childSystemMs": 2.6,
+    "childOnCpuMs": 22.9102,
+    "reapedMs": 0
+   },
+   "peakRssMiB": {
+    "n": 50,
+    "p50": 129.1953,
+    "p95": 134.6852,
+    "min": 113.1914,
+    "max": 135.418
+   },
+   "peakByProcessMiB": {
+    "node": {
+     "n": 50,
+     "p50": 126.5469,
+     "p95": 131.9844,
+     "min": 110.543,
+     "max": 132.7695
+    },
+    "child": {
+     "n": 50,
+     "p50": 2.6484,
+     "p95": 2.6484,
+     "min": 2.6484,
+     "max": 2.6484
+    }
+   },
+   "missedSamples": 1
+  },
+  {
+   "attempt": 1,
+   "cell": "claude-32m-mixed",
+   "arm": "control",
+   "phase": "burst",
+   "failures": 0,
+   "timeouts": 0,
+   "ms": {
+    "n": 20,
+    "p50": 341.3463,
+    "p95": 414.1046,
+    "min": 319.2713,
+    "max": 423.7775
+   },
+   "waitMsByPosition": [
+    {
+     "n": 20,
+     "p50": 0.0797,
+     "p95": 0.1497,
+     "min": 0.0477,
+     "max": 0.1509
+    },
+    {
+     "n": 20,
+     "p50": 88.5821,
+     "p95": 110.1005,
+     "min": 77.4979,
+     "max": 116.9355
+    },
+    {
+     "n": 20,
+     "p50": 175.6895,
+     "p95": 219.3641,
+     "min": 157.9887,
+     "max": 229.4864
+    },
+    {
+     "n": 20,
+     "p50": 258.6347,
+     "p95": 319.9539,
+     "min": 240.6012,
+     "max": 325.5094
+    }
+   ],
+   "mibPerSecond": 374.9858,
+   "recordsPerSecond": 58334,
+   "cpuMs": {
+    "n": 20,
+    "p50": 346.577,
+    "p95": 431.1873,
+    "min": 321.112,
+    "max": 434.461
+   },
+   "cpuParts": {
+    "nodeUserMs": 344.8225,
+    "nodeSystemMs": 15.7715,
+    "childUserMs": 0,
+    "childSystemMs": 0,
+    "childOnCpuMs": 0,
+    "reapedMs": 0
+   },
+   "peakRssMiB": {
+    "n": 20,
+    "p50": 163.293,
+    "p95": 171.4154,
+    "min": 152.6758,
+    "max": 173.5195
+   },
+   "peakByProcessMiB": {
+    "node": {
+     "n": 20,
+     "p50": 163.2266,
+     "p95": 171.2826,
+     "min": 152.6758,
+     "max": 173.3867
+    }
+   },
+   "missedSamples": 7
+  },
+  {
+   "attempt": 1,
+   "cell": "claude-32m-mixed",
+   "arm": "blood",
+   "phase": "burst",
+   "failures": 0,
+   "timeouts": 0,
+   "ms": {
+    "n": 20,
+    "p50": 93.3608,
+    "p95": 101.3443,
+    "min": 85.9132,
+    "max": 108.0055
+   },
+   "waitMsByPosition": [
+    {
+     "n": 20,
+     "p50": 0.0582,
+     "p95": 0.0932,
+     "min": 0.03,
+     "max": 0.1133
+    },
+    {
+     "n": 20,
+     "p50": 23.0457,
+     "p95": 26.3557,
+     "min": 20.7467,
+     "max": 27.7582
+    },
+    {
+     "n": 20,
+     "p50": 46.4294,
+     "p95": 51.6792,
+     "min": 43.0098,
+     "max": 54.4104
+    },
+    {
+     "n": 20,
+     "p50": 68.8064,
+     "p95": 76.0888,
+     "min": 64.5331,
+     "max": 79.691
+    }
+   ],
+   "mibPerSecond": 1371.0258,
+   "recordsPerSecond": 213280,
+   "cpuMs": {
+    "n": 20,
+    "p50": 95.1669,
+    "p95": 106.7558,
+    "min": 87.0357,
+    "max": 113.3344
+   },
+   "cpuParts": {
+    "nodeUserMs": 4.4111,
+    "nodeSystemMs": 0.7993,
+    "childUserMs": 81.5,
+    "childSystemMs": 9,
+    "childOnCpuMs": 90.6844,
+    "reapedMs": 0
+   },
+   "peakRssMiB": {
+    "n": 20,
+    "p50": 125.3438,
+    "p95": 131.6072,
+    "min": 115.1406,
+    "max": 131.6406
+   },
+   "peakByProcessMiB": {
+    "node": {
+     "n": 20,
+     "p50": 122.6953,
+     "p95": 128.9588,
+     "min": 112.4922,
+     "max": 128.9922
+    },
+    "child": {
+     "n": 20,
+     "p50": 2.6484,
+     "p95": 2.6484,
+     "min": 2.6484,
+     "max": 2.6484
+    }
+   },
+   "missedSamples": 2
+  },
+  {
+   "attempt": 1,
+   "cell": "claude-32m-mixed",
+   "arm": "current",
+   "phase": "burst",
+   "failures": 0,
+   "timeouts": 0,
+   "ms": {
+    "n": 20,
+    "p50": 630.7026,
+    "p95": 731.2048,
+    "min": 605.7557,
+    "max": 868.0007
+   },
+   "waitMsByPosition": [
+    {
+     "n": 20,
+     "p50": 0.0633,
+     "p95": 0.1034,
+     "min": 0.0315,
+     "max": 0.1078
+    },
+    {
+     "n": 20,
+     "p50": 159.6968,
+     "p95": 201.983,
+     "min": 150.6144,
+     "max": 215.9018
+    },
+    {
+     "n": 20,
+     "p50": 320.1604,
+     "p95": 392.0194,
+     "min": 300.5939,
+     "max": 463.6108
+    },
+    {
+     "n": 20,
+     "p50": 475.0028,
+     "p95": 565.056,
+     "min": 452.7729,
+     "max": 656.3299
+    }
+   ],
+   "mibPerSecond": 202.9483,
+   "recordsPerSecond": 31571,
+   "cpuMs": {
+    "n": 20,
+    "p50": 682.2555,
+    "p95": 785.7168,
+    "min": 648.172,
+    "max": 933.399
+   },
+   "cpuParts": {
+    "nodeUserMs": 571.2571,
+    "nodeSystemMs": 129.2078,
+    "childUserMs": 0,
+    "childSystemMs": 0,
+    "childOnCpuMs": 0,
+    "reapedMs": 0
+   },
+   "peakRssMiB": {
+    "n": 20,
+    "p50": 178.3477,
+    "p95": 185.6113,
+    "min": 167.2539,
+    "max": 189.9531
+   },
+   "peakByProcessMiB": {
+    "node": {
+     "n": 20,
+     "p50": 175.4473,
+     "p95": 184.0193,
+     "min": 164.8633,
+     "max": 186.6875
+    }
+   },
+   "missedSamples": 10
+  },
+  {
+   "attempt": 1,
+   "cell": "claude-32m-mixed",
+   "arm": "control",
+   "phase": "probe-control",
+   "failures": 0,
+   "timeouts": 0,
+   "ms": {
+    "n": 20,
+    "p50": 84.5255,
+    "p95": 98.4113,
+    "min": 80.1041,
+    "max": 105.3325
+   },
+   "mibPerSecond": 378.5842,
+   "recordsPerSecond": 58894,
+   "cpuMs": {
+    "n": 20,
+    "p50": 86.7035,
+    "p95": 106.5266,
+    "min": 81.731,
+    "max": 110.85
+   },
+   "cpuParts": {
+    "nodeUserMs": 86.739,
+    "nodeSystemMs": 3.6388,
+    "childUserMs": 0,
+    "childSystemMs": 0,
+    "childOnCpuMs": 0,
+    "reapedMs": 0
+   },
+   "peakRssMiB": {
+    "n": 20,
+    "p50": 173.0664,
+    "p95": 175.7391,
+    "min": 169.125,
+    "max": 178.0547
+   },
+   "peakByProcessMiB": {
+    "node": {
+     "n": 20,
+     "p50": 172.5137,
+     "p95": 175.7391,
+     "min": 169.125,
+     "max": 178.0547
+    }
+   },
+   "missedSamples": 1
+  },
+  {
+   "attempt": 1,
+   "cell": "claude-32m-mixed",
+   "arm": "control",
+   "phase": "probe",
+   "failures": 0,
+   "timeouts": 0,
+   "ms": {
+    "n": 20,
+    "p50": 86.1004,
+    "p95": 99.4907,
+    "min": 79.1242,
+    "max": 103.8159
+   },
+   "mibPerSecond": 371.6593,
+   "recordsPerSecond": 57816,
+   "cpuMs": {
+    "n": 20,
+    "p50": 90.11,
+    "p95": 108.5965,
+    "min": 79.563,
+    "max": 108.891
+   },
+   "cpuParts": {
+    "nodeUserMs": 86.8212,
+    "nodeSystemMs": 4.5866,
+    "childUserMs": 0,
+    "childSystemMs": 0,
+    "childOnCpuMs": 0,
+    "reapedMs": 0
+   },
+   "peakRssMiB": {
+    "n": 20,
+    "p50": 173.0059,
+    "p95": 176.5088,
+    "min": 168.207,
+    "max": 176.5273
+   },
+   "peakByProcessMiB": {
+    "node": {
+     "n": 20,
+     "p50": 172.7754,
+     "p95": 176.5088,
+     "min": 168.207,
+     "max": 176.5273
+    }
+   },
+   "missedSamples": 3,
+   "stages": {
+    "dispatchMs": 0.013,
+    "toWorkerMs": 0.0676,
+    "queuedMs": 0.0052,
+    "workMs": 85.2474,
+    "serializeMs": 0.1837,
+    "transportMs": 0.2789,
+    "discoveryMs": 0.0837,
+    "readMs": 2.9629,
+    "jsonParseMs": 70.7462,
+    "bytesRead": 33554432,
+    "bytesDecoded": 22588585,
+    "linesParsed": 4293,
+    "linesSkipped": 685,
+    "mibPerSecond": 375.7377,
+    "heapChangeBytes": 5983000
+   }
+  },
+  {
+   "attempt": 1,
+   "cell": "claude-32m-mixed",
+   "arm": "blood",
+   "phase": "probe-control",
+   "failures": 0,
+   "timeouts": 0,
+   "ms": {
+    "n": 20,
+    "p50": 23.0028,
+    "p95": 27.1042,
+    "min": 21.306,
+    "max": 29.5548
+   },
+   "mibPerSecond": 1391.135,
+   "recordsPerSecond": 216408,
+   "cpuMs": {
+    "n": 20,
+    "p50": 23.2385,
+    "p95": 27.2733,
+    "min": 21.4041,
+    "max": 29.8035
+   },
+   "cpuParts": {
+    "nodeUserMs": 1.2039,
+    "nodeSystemMs": 0.1267,
+    "childUserMs": 20,
+    "childSystemMs": 2,
+    "childOnCpuMs": 22.754,
+    "reapedMs": 0
+   },
+   "peakRssMiB": {
+    "n": 20,
+    "p50": 140.6797,
+    "p95": 140.7826,
+    "min": 131.6758,
+    "max": 140.8086
+   },
+   "peakByProcessMiB": {
+    "node": {
+     "n": 20,
+     "p50": 138.0313,
+     "p95": 138.1342,
+     "min": 129.0273,
+     "max": 138.1602
+    },
+    "child": {
+     "n": 20,
+     "p50": 2.6484,
+     "p95": 2.6484,
+     "min": 2.6484,
+     "max": 2.6484
+    }
+   },
+   "missedSamples": 1
+  },
+  {
+   "attempt": 1,
+   "cell": "claude-32m-mixed",
+   "arm": "blood",
+   "phase": "probe",
+   "failures": 0,
+   "timeouts": 0,
+   "ms": {
+    "n": 20,
+    "p50": 23.7513,
+    "p95": 26.5383,
+    "min": 21.3835,
+    "max": 39.1879
+   },
+   "mibPerSecond": 1347.2947,
+   "recordsPerSecond": 209589,
+   "cpuMs": {
+    "n": 20,
+    "p50": 23.9371,
+    "p95": 26.9756,
+    "min": 21.5709,
+    "max": 39.7242
+   },
+   "cpuParts": {
+    "nodeUserMs": 1.2302,
+    "nodeSystemMs": 0.0717,
+    "childUserMs": 21,
+    "childSystemMs": 3.5,
+    "childOnCpuMs": 23.2556,
+    "reapedMs": 0
+   },
+   "peakRssMiB": {
+    "n": 20,
+    "p50": 140.6797,
+    "p95": 140.7668,
+    "min": 131.6836,
+    "max": 140.7891
+   },
+   "peakByProcessMiB": {
+    "node": {
+     "n": 20,
+     "p50": 138.0313,
+     "p95": 138.1184,
+     "min": 129.0352,
+     "max": 138.1406
+    },
+    "child": {
+     "n": 20,
+     "p50": 2.6484,
+     "p95": 2.6484,
+     "min": 2.6484,
+     "max": 2.6484
+    }
+   },
+   "missedSamples": 0,
+   "stages": {
+    "dispatchMs": 0.0145,
+    "toWorkerMs": 0.0596,
+    "queuedMs": 0.0049,
+    "workMs": 23.2581,
+    "serializeMs": 0.1481,
+    "transportMs": 0.2607,
+    "discoveryMs": 0.0944,
+    "nativeMs": 22.7112,
+    "nativeReadMs": 2.5612,
+    "pipeMs": 0.1779,
+    "decodeMs": 0.2494,
+    "responseBytes": 61415,
+    "bytesRead": 33554432,
+    "linesParsed": 4293,
+    "bytesParsed": 22588585,
+    "linesSkipped": 685
+   }
+  },
+  {
+   "attempt": 1,
+   "cell": "claude-32m-mixed",
+   "arm": "current",
+   "phase": "probe-control",
+   "failures": 0,
+   "timeouts": 0,
+   "ms": {
+    "n": 20,
+    "p50": 161.3831,
+    "p95": 193.3033,
+    "min": 146.8612,
+    "max": 200.1046
+   },
+   "mibPerSecond": 198.286,
+   "recordsPerSecond": 30846,
+   "cpuMs": {
+    "n": 20,
+    "p50": 174.9425,
+    "p95": 204.4768,
+    "min": 154.781,
+    "max": 212.396
+   },
+   "cpuParts": {
+    "nodeUserMs": 145.7261,
+    "nodeSystemMs": 32.6687,
+    "childUserMs": 0,
+    "childSystemMs": 0,
+    "childOnCpuMs": 0,
+    "reapedMs": 0
+   },
+   "peakRssMiB": {
+    "n": 20,
+    "p50": 190.1367,
+    "p95": 193.5867,
+    "min": 182.5352,
+    "max": 194.0469
+   },
+   "peakByProcessMiB": {
+    "node": {
+     "n": 20,
+     "p50": 188.4375,
+     "p95": 191.709,
+     "min": 179.4922,
+     "max": 191.8945
+    }
+   },
+   "missedSamples": 6
+  },
+  {
+   "attempt": 1,
+   "cell": "claude-32m-mixed",
+   "arm": "current",
+   "phase": "probe",
+   "failures": 0,
+   "timeouts": 0,
+   "ms": {
+    "n": 20,
+    "p50": 158.3487,
+    "p95": 184.234,
+    "min": 147.2767,
+    "max": 202.9435
+   },
+   "mibPerSecond": 202.0857,
+   "recordsPerSecond": 31437,
+   "cpuMs": {
+    "n": 20,
+    "p50": 167.847,
+    "p95": 199.6917,
+    "min": 155.748,
+    "max": 217.64
+   },
+   "cpuParts": {
+    "nodeUserMs": 142.3741,
+    "nodeSystemMs": 32.8466,
+    "childUserMs": 0,
+    "childSystemMs": 0,
+    "childOnCpuMs": 0,
+    "reapedMs": 0
+   },
+   "peakRssMiB": {
+    "n": 20,
+    "p50": 189.582,
+    "p95": 194.1178,
+    "min": 183.1875,
+    "max": 195.0938
+   },
+   "peakByProcessMiB": {
+    "node": {
+     "n": 20,
+     "p50": 187.8105,
+     "p95": 191.6072,
+     "min": 180.2383,
+     "max": 192.6055
+    }
+   },
+   "missedSamples": 1,
+   "stages": {
+    "dispatchMs": 0.0138,
+    "toWorkerMs": 0.0543,
+    "queuedMs": 0.0038,
+    "workMs": 157.8417,
+    "serializeMs": 0.1551,
+    "transportMs": 0.2482,
+    "discoveryMs": 0.0538,
+    "readOpMs": 62.7688,
+    "readOps": 517,
+    "bytesRead": 33554432,
+    "jsonParseMs": 36.0047,
+    "jsonParses": 4293
+   }
+  },
+  {
+   "attempt": 1,
+   "cell": "claude-32m-mixed/2901",
+   "arm": "current",
+   "phase": "prime",
+   "failures": 0,
+   "timeouts": 0,
+   "ms": {
+    "n": 1,
+    "p50": 527.641,
+    "p95": 527.641,
+    "min": 527.641,
+    "max": 527.641
+   },
+   "mibPerSecond": 60.6473,
+   "recordsPerSecond": 9467,
+   "cpuMs": {
+    "n": 1,
+    "p50": 744.613,
+    "p95": 744.613,
+    "min": 744.613,
+    "max": 744.613
+   },
+   "cpuParts": {
+    "nodeUserMs": 642.666,
+    "nodeSystemMs": 101.947,
+    "childUserMs": 0,
+    "childSystemMs": 0,
+    "childOnCpuMs": 0,
+    "reapedMs": 0
+   },
+   "peakRssMiB": {
+    "n": 1,
+    "p50": 139.8125,
+    "p95": 139.8125,
+    "min": 139.8125,
+    "max": 139.8125
+   },
+   "peakByProcessMiB": {
+    "node": {
+     "n": 1,
+     "p50": 139.0547,
+     "p95": 139.0547,
+     "min": 139.0547,
+     "max": 139.0547
+    }
+   },
+   "missedSamples": 1
+  },
+  {
+   "attempt": 1,
+   "cell": "claude-32m-mixed/2901",
+   "arm": "control",
+   "phase": "prime",
+   "failures": 0,
+   "timeouts": 0,
+   "ms": {
+    "n": 1,
+    "p50": 331.0439,
+    "p95": 331.0439,
+    "min": 331.0439,
+    "max": 331.0439
+   },
+   "mibPerSecond": 96.6639,
+   "recordsPerSecond": 15089,
+   "cpuMs": {
+    "n": 1,
+    "p50": 474.979,
+    "p95": 474.979,
+    "min": 474.979,
+    "max": 474.979
+   },
+   "cpuParts": {
+    "nodeUserMs": 423.906,
+    "nodeSystemMs": 51.073,
+    "childUserMs": 0,
+    "childSystemMs": 0,
+    "childOnCpuMs": 0,
+    "reapedMs": 0
+   },
+   "peakRssMiB": {
+    "n": 1,
+    "p50": 132.2734,
+    "p95": 132.2734,
+    "min": 132.2734,
+    "max": 132.2734
+   },
+   "peakByProcessMiB": {
+    "node": {
+     "n": 1,
+     "p50": 132.2891,
+     "p95": 132.2891,
+     "min": 132.2891,
+     "max": 132.2891
+    }
+   },
+   "missedSamples": 0
+  },
+  {
+   "attempt": 1,
+   "cell": "claude-32m-mixed/2901",
+   "arm": "blood",
+   "phase": "prime",
+   "failures": 0,
+   "timeouts": 0,
+   "ms": {
+    "n": 1,
+    "p50": 273.8943,
+    "p95": 273.8943,
+    "min": 273.8943,
+    "max": 273.8943
+   },
+   "mibPerSecond": 116.8334,
+   "recordsPerSecond": 18237,
+   "cpuMs": {
+    "n": 1,
+    "p50": 387.5042,
+    "p95": 387.5042,
+    "min": 387.5042,
+    "max": 387.5042
+   },
+   "cpuParts": {
+    "nodeUserMs": 315.469,
+    "nodeSystemMs": 46.215,
+    "childUserMs": 20,
+    "childSystemMs": 0,
+    "childOnCpuMs": 25.8202,
+    "reapedMs": 0
+   },
+   "peakRssMiB": {
+    "n": 1,
+    "p50": 122.7344,
+    "p95": 122.7344,
+    "min": 122.7344,
+    "max": 122.7344
+   },
+   "peakByProcessMiB": {
+    "node": {
+     "n": 1,
+     "p50": 120.5039,
+     "p95": 120.5039,
+     "min": 120.5039,
+     "max": 120.5039
+    },
+    "child": {
+     "n": 1,
+     "p50": 2.2969,
+     "p95": 2.2969,
+     "min": 2.2969,
+     "max": 2.2969
+    }
+   },
+   "missedSamples": 1
+  },
+  {
+   "attempt": 1,
+   "cell": "claude-32m-mixed/2901",
+   "arm": "current",
+   "phase": "warmup",
+   "failures": 0,
+   "timeouts": 0,
+   "ms": {
+    "n": 5,
+    "p50": 186.4546,
+    "p95": 293.4696,
+    "min": 164.534,
+    "max": 317.8041
+   },
+   "mibPerSecond": 171.6235,
+   "recordsPerSecond": 26789,
+   "cpuMs": {
+    "n": 5,
+    "p50": 222.019,
+    "p95": 405.0604,
+    "min": 184.432,
+    "max": 448.078
+   },
+   "cpuParts": {
+    "nodeUserMs": 212.4436,
+    "nodeSystemMs": 42.728,
+    "childUserMs": 0,
+    "childSystemMs": 0,
+    "childOnCpuMs": 0,
+    "reapedMs": 0
+   },
+   "peakRssMiB": {
+    "n": 5,
+    "p50": 166.1406,
+    "p95": 169.9695,
+    "min": 139.9688,
+    "max": 170.1445
+   },
+   "peakByProcessMiB": {
+    "node": {
+     "n": 5,
+     "p50": 165.3594,
+     "p95": 169.5922,
+     "min": 141.4688,
+     "max": 170.1445
+    }
+   },
+   "missedSamples": 0
+  },
+  {
+   "attempt": 1,
+   "cell": "claude-32m-mixed/2901",
+   "arm": "control",
+   "phase": "warmup",
+   "failures": 0,
+   "timeouts": 0,
+   "ms": {
+    "n": 5,
+    "p50": 88.6418,
+    "p95": 193.319,
+    "min": 87.6078,
+    "max": 219.2313
+   },
+   "mibPerSecond": 361.0035,
+   "recordsPerSecond": 56350,
+   "cpuMs": {
+    "n": 5,
+    "p50": 106.699,
+    "p95": 269.2766,
+    "min": 89.329,
+    "max": 308.037
+   },
+   "cpuParts": {
+    "nodeUserMs": 133.722,
+    "nodeSystemMs": 9.4958,
+    "childUserMs": 0,
+    "childSystemMs": 0,
+    "childOnCpuMs": 0,
+    "reapedMs": 0
+   },
+   "peakRssMiB": {
+    "n": 5,
+    "p50": 136.707,
+    "p95": 148.0914,
+    "min": 132.1992,
+    "max": 148.3945
+   },
+   "peakByProcessMiB": {
+    "node": {
+     "n": 5,
+     "p50": 136.707,
+     "p95": 147.9125,
+     "min": 132.2383,
+     "max": 148.2266
+    }
+   },
+   "missedSamples": 1
+  },
+  {
+   "attempt": 1,
+   "cell": "claude-32m-mixed/2901",
+   "arm": "blood",
+   "phase": "warmup",
+   "failures": 0,
+   "timeouts": 0,
+   "ms": {
+    "n": 5,
+    "p50": 22.9229,
+    "p95": 119.1348,
+    "min": 22.5465,
+    "max": 142.9019
+   },
+   "mibPerSecond": 1395.9839,
+   "recordsPerSecond": 217904,
+   "cpuMs": {
+    "n": 5,
+    "p50": 24.3205,
+    "p95": 161.5389,
+    "min": 22.7497,
+    "max": 195.7312
+   },
+   "cpuParts": {
+    "nodeUserMs": 33.1374,
+    "nodeSystemMs": 2.2946,
+    "childUserMs": 18,
+    "childSystemMs": 2,
+    "childOnCpuMs": 22.6396,
+    "reapedMs": 0
+   },
+   "peakRssMiB": {
+    "n": 5,
+    "p50": 128.1719,
+    "p95": 129.0938,
+    "min": 127.3906,
+    "max": 129.1211
+   },
+   "peakByProcessMiB": {
+    "node": {
+     "n": 5,
+     "p50": 125.5664,
+     "p95": 126.4883,
+     "min": 125.1797,
+     "max": 126.5156
+    },
+    "child": {
+     "n": 5,
+     "p50": 2.6055,
+     "p95": 2.6055,
+     "min": 2.3008,
+     "max": 2.6055
+    }
+   },
+   "missedSamples": 0
+  },
+  {
+   "attempt": 1,
+   "cell": "claude-32m-mixed/2901",
+   "arm": "control",
+   "phase": "warm",
+   "failures": 0,
+   "timeouts": 0,
+   "ms": {
+    "n": 50,
+    "p50": 85.8674,
+    "p95": 97.4037,
+    "min": 81.2491,
+    "max": 116.7439
+   },
+   "mibPerSecond": 372.6676,
+   "recordsPerSecond": 58171,
+   "cpuMs": {
+    "n": 50,
+    "p50": 86.6105,
+    "p95": 109.0181,
+    "min": 81.607,
+    "max": 116.063
+   },
+   "cpuParts": {
+    "nodeUserMs": 86.2598,
+    "nodeSystemMs": 3.9642,
+    "childUserMs": 0,
+    "childSystemMs": 0,
+    "childOnCpuMs": 0,
+    "reapedMs": 0
+   },
+   "peakRssMiB": {
+    "n": 50,
+    "p50": 162.2402,
+    "p95": 167.7102,
+    "min": 149.1797,
+    "max": 168.2773
+   },
+   "peakByProcessMiB": {
+    "node": {
+     "n": 50,
+     "p50": 162.1387,
+     "p95": 167.458,
+     "min": 149.1797,
+     "max": 168.2773
+    }
+   },
+   "missedSamples": 0
+  },
+  {
+   "attempt": 1,
+   "cell": "claude-32m-mixed/2901",
+   "arm": "current",
+   "phase": "warm",
+   "failures": 0,
+   "timeouts": 0,
+   "ms": {
+    "n": 50,
+    "p50": 158.1513,
+    "p95": 176.4594,
+    "min": 147.1702,
+    "max": 185.0323
+   },
+   "mibPerSecond": 202.3379,
+   "recordsPerSecond": 31584,
+   "cpuMs": {
+    "n": 50,
+    "p50": 172.0305,
+    "p95": 202.2149,
+    "min": 154.11,
+    "max": 206.955
+   },
+   "cpuParts": {
+    "nodeUserMs": 140.6938,
+    "nodeSystemMs": 34.5123,
+    "childUserMs": 0,
+    "childSystemMs": 0,
+    "childOnCpuMs": 0,
+    "reapedMs": 0
+   },
+   "peakRssMiB": {
+    "n": 50,
+    "p50": 171.793,
+    "p95": 178.8346,
+    "min": 161.8672,
+    "max": 179.2461
+   },
+   "peakByProcessMiB": {
+    "node": {
+     "n": 50,
+     "p50": 170.2656,
+     "p95": 177.2564,
+     "min": 161.0625,
+     "max": 179.2461
+    }
+   },
+   "missedSamples": 6
+  },
+  {
+   "attempt": 1,
+   "cell": "claude-32m-mixed/2901",
+   "arm": "blood",
+   "phase": "warm",
+   "failures": 0,
+   "timeouts": 0,
+   "ms": {
+    "n": 50,
+    "p50": 24.0129,
+    "p95": 27.0866,
+    "min": 21.9725,
+    "max": 28.408
+   },
+   "mibPerSecond": 1332.6198,
+   "recordsPerSecond": 208014,
+   "cpuMs": {
+    "n": 50,
+    "p50": 24.3808,
+    "p95": 27.7102,
+    "min": 22.186,
+    "max": 37.5782
+   },
+   "cpuParts": {
+    "nodeUserMs": 1.3699,
+    "nodeSystemMs": 0.3153,
+    "childUserMs": 20.6,
+    "childSystemMs": 2.6,
+    "childOnCpuMs": 23.1826,
+    "reapedMs": 0
+   },
+   "peakRssMiB": {
+    "n": 50,
+    "p50": 132.2852,
+    "p95": 137.1197,
+    "min": 116.2695,
+    "max": 137.4883
+   },
+   "peakByProcessMiB": {
+    "node": {
+     "n": 50,
+     "p50": 129.6797,
+     "p95": 134.3508,
+     "min": 113.6641,
+     "max": 134.8828
+    },
+    "child": {
+     "n": 50,
+     "p50": 2.6055,
+     "p95": 2.6055,
+     "min": 2.6055,
+     "max": 2.6055
+    }
+   },
+   "missedSamples": 0
+  },
+  {
+   "attempt": 1,
+   "cell": "claude-32m-mixed",
+   "arm": "current",
+   "phase": "idle",
+   "failures": 0,
+   "timeouts": 0,
+   "ms": {
+    "n": 5,
+    "p50": 1000,
+    "p95": 1000,
+    "min": 1000,
+    "max": 1000
+   },
+   "cpuMs": {
+    "n": 5,
+    "p50": 0.251,
+    "p95": 0.2992,
+    "min": 0.17,
+    "max": 0.309
+   },
+   "cpuParts": {
+    "nodeUserMs": 0.2308,
+    "nodeSystemMs": 0.0124,
+    "childUserMs": 0,
+    "childSystemMs": 0,
+    "childOnCpuMs": 0,
+    "reapedMs": 0
+   },
+   "peakRssMiB": {
+    "n": 5,
+    "p50": 172.4961,
+    "p95": 172.5633,
+    "min": 172.4961,
+    "max": 172.5742
+   },
+   "peakByProcessMiB": {
+    "node": {
+     "n": 5,
+     "p50": 172.4961,
+     "p95": 172.5633,
+     "min": 172.4961,
+     "max": 172.5742
+    }
+   },
+   "missedSamples": 4
+  },
+  {
+   "attempt": 1,
+   "cell": "claude-32m-mixed",
+   "arm": "control",
+   "phase": "idle",
+   "failures": 0,
+   "timeouts": 0,
+   "ms": {
+    "n": 5,
+    "p50": 1000,
+    "p95": 1000,
+    "min": 1000,
+    "max": 1000
+   },
+   "cpuMs": {
+    "n": 5,
+    "p50": 0.171,
+    "p95": 0.2328,
+    "min": 0.155,
+    "max": 0.234
+   },
+   "cpuParts": {
+    "nodeUserMs": 0.0456,
+    "nodeSystemMs": 0.1446,
+    "childUserMs": 0,
+    "childSystemMs": 0,
+    "childOnCpuMs": 0,
+    "reapedMs": 0
+   },
+   "peakRssMiB": {
+    "n": 5,
+    "p50": 149.918,
+    "p95": 149.9242,
+    "min": 149.918,
+    "max": 149.9258
+   },
+   "peakByProcessMiB": {
+    "node": {
+     "n": 5,
+     "p50": 149.918,
+     "p95": 149.9242,
+     "min": 149.918,
+     "max": 149.9258
+    }
+   },
+   "missedSamples": 6
+  },
+  {
+   "attempt": 1,
+   "cell": "claude-32m-mixed",
+   "arm": "blood",
+   "phase": "idle",
+   "failures": 0,
+   "timeouts": 0,
+   "ms": {
+    "n": 5,
+    "p50": 1000,
+    "p95": 1000,
+    "min": 1000,
+    "max": 1000
+   },
+   "cpuMs": {
+    "n": 5,
+    "p50": 0.29,
+    "p95": 0.858,
+    "min": 0.173,
+    "max": 0.991
+   },
+   "cpuParts": {
+    "nodeUserMs": 0.2814,
+    "nodeSystemMs": 0.1246,
+    "childUserMs": 0,
+    "childSystemMs": 0,
+    "childOnCpuMs": 0,
+    "reapedMs": 0
+   },
+   "peakRssMiB": {
+    "n": 5,
+    "p50": 131.9258,
+    "p95": 132.0258,
+    "min": 131.9102,
+    "max": 132.0508
+   },
+   "peakByProcessMiB": {
+    "node": {
+     "n": 5,
+     "p50": 129.2813,
+     "p95": 129.3813,
+     "min": 129.2656,
+     "max": 129.4063
+    },
+    "child": {
+     "n": 5,
+     "p50": 2.6445,
+     "p95": 2.6445,
+     "min": 2.6445,
+     "max": 2.6445
+    }
+   },
+   "missedSamples": 5
+  }
+ ],
+ "verdict": "go",
+ "reasons": [],
+ "raw": {
+  "file": "results.jsonl.gz",
+  "rows": 2083,
+  "sha256": "72cbb948b96ea9391fd6e49d56d049ad1cb13817e7892c3cb659035fc1cdcab5"
+ }
+}

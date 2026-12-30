@@ -1,7 +1,7 @@
 /**
  * The issue-link door (PAN-6985): sets or clears `conversations.issue_id` on
  * an existing row, so a conversation that worked a ticket from elsewhere can
- * be gathered onto that ticket's page after the fact.
+ * be gathered into that ticket's Conversation tab after the fact.
  *
  * Refusal order (D-6): unknown name -> 404; a write refusal (vault copy,
  * released row) -> 409 with that body as is; a lane row -> 409

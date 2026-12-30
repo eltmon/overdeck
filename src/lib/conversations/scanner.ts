@@ -31,8 +31,8 @@ import { getSystemCapabilities } from './system-probe.js';
 import { Effect } from 'effect';
 import { runWithPool } from './work-pool.js';
 import { buildCorrelationMap, buildLocatorCorrelationMap, mergeCorrelation, type CorrelationResult } from './correlator.js';
-import { getModelCapability } from '../model-capabilities.js';
-import { resolveModelId } from '../model-capabilities.js';
+import { getModelCapability, hasModelCapability, resolveModelId } from '../model-capabilities.js';
+import type { ModelId } from '../settings.js';
 import { discoverJsonlFiles, type DiscoveredFile } from './harness-discovery.js';
 import { parseMuseSessionMetadata, parseAcpSessionMetadata, parseCodexSessionMetadata, parsePiSessionMetadata } from './harness-metadata.js';
 
@@ -381,7 +381,8 @@ function estimateCost(
 ): number {
   if (!primaryModel) return 0;
   try {
-    const modelId = resolveModelId(primaryModel);
+    // A session keeps the price of the model it ran on; only an id without a row takes its successor's (PAN-8044).
+    const modelId = hasModelCapability(primaryModel) ? primaryModel as ModelId : resolveModelId(primaryModel);
     const cap = getModelCapability(modelId);
     // costPer1MTokens is an average blended rate
     return (cap.costPer1MTokens / 1_000_000) * (tokenInput + tokenOutput);

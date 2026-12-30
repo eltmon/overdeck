@@ -91,7 +91,7 @@ Defaults: Codex `gpt-5.6-luna`, effort `low`; ACP (Kimi) `k3`, effort `low`
 records the ACP host with provider `grok`; its fixture header says
 `harness: acp, provider: grok`, and the replay spawner builds the Grok runtime
 for it. `grok-resume` primes its session in the same temp working directory,
-because Grok keeps sessions per directory. Antigravity: `gemini-4-argon`, effort
+because Grok keeps sessions per directory. Antigravity: `gemini-4-carbon`, effort
 `high` (Antigravity requires an explicit model). `agy` starts every session at
 `thought_level` `low`, and the runtime skips a `set_config_option` whose value
 already matches, so `high` is what puts a `thought_level` frame in the fixture.
@@ -127,7 +127,7 @@ Grok's `authenticate` result `_meta` carries account fields (email, team id,
 subscription tier); the scrubber redacts them by key.
 
 Antigravity needs the `agy` CLI and a Gemini API key; each scenario runs one or
-two real `gemini-4-argon` turns (a few cents). The recorder resolves the
+two real `gemini-4-carbon` turns (a few cents). The recorder resolves the
 credential with `resolveAntigravityCredential()`, which reads the Google key
 from an **enabled** Google provider in `$OVERDECK_HOME/config.yaml`. Point the
 recorder at a throwaway home that holds only that key, written by a script that

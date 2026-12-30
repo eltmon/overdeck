@@ -10,7 +10,7 @@ import type { ReactElement } from 'react';
 import { DialogProvider } from '../../DialogProvider';
 import type { Conversation } from '../conversation-types';
 import { FeatureItem } from './FeatureItem';
-import type { ProjectFeature, ProjectFeatureResourceIdentifiers } from './ProjectNode';
+import type { ProjectFeature } from './ProjectNode';
 import { useDashboardStore } from '../../../lib/store';
 
 vi.mock('@tanstack/react-query', async (importOriginal) => {
@@ -88,9 +88,7 @@ describe('FeatureItem linked conversation rows (PAN-4734)', () => {
     useDashboardStore.setState({ derivedIssueStateByIssueId: {} });
     vi.stubGlobal('fetch', vi.fn(async () => ({
       ok: true,
-      json: async () => ({
-        workspacePaths: [], localBranchNames: [], remoteBranchNames: [], tmuxSessionNames: [], prs: [], dockerContainerNames: [],
-      } satisfies ProjectFeatureResourceIdentifiers),
+      json: async () => ({}),
     })));
   });
 

@@ -10,7 +10,8 @@
 import { create } from 'zustand';
 
 export interface QuestionDraft {
-  chosen: string[];
+  /** The chosen labels per question; more than one only where the question allows it. */
+  chosen: string[][];
   customText: string;
 }
 

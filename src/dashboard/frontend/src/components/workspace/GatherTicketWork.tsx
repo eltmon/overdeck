@@ -1,5 +1,5 @@
 /**
- * PAN-6979 · "Gather PRs by key": the workspace page's inline gather panel
+ * PAN-6979 · "Gather PRs by key": the issue view's inline gather panel
  * (approved design, item 9), on PAN-6984's search and PAN-6983's adopt door.
  *
  * 1. The key (the ticket's own by default) goes to `GET /api/tickets/:key/work`,
@@ -17,7 +17,7 @@
  *
  * Gathered PRs keep their own branch: Overdeck does not rebase or force-push them.
  */
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Search, X } from 'lucide-react';
 import { toast } from 'sonner';
@@ -117,6 +117,7 @@ export function GatherTicketWork({ issueId, members, onClose }: GatherTicketWork
   const [plan, setPlan] = useState<{ result: AdoptResult; picks: Array<{ project: string; pr: number }> } | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const panelRef = useRef<HTMLElement>(null);
   const { data: projects = [] } = useQuery({ queryKey: ['registered-projects'], queryFn: fetchRegisteredProjects, staleTime: 60_000 });
   const search = useQuery({ queryKey: ['ticket-work', key], queryFn: () => searchTicket(key), retry: false, staleTime: 0, gcTime: 0, refetchOnWindowFocus: false });
 
@@ -166,14 +167,15 @@ export function GatherTicketWork({ issueId, members, onClose }: GatherTicketWork
     }
     void queryClient.invalidateQueries({ queryKey: issueMembersQueryKey(issueId) });
     toast.success(`Attached ${confirmed.map((entry) => `${entry.project} #${entry.pr}`).join(' and ')}`);
-    onClose();
+    // Closing selects a tab, so a panel that the operator left meanwhile does not close.
+    if (panelRef.current) onClose();
   };
 
   const result = search.data;
   const homeError = result && 'error' in result.home ? result.home.error : null;
 
   return (
-    <section data-testid="gather-ticket-work" aria-label="Gather PRs by ticket key" className="rounded-md border border-border bg-card p-4">
+    <section ref={panelRef} data-testid="gather-ticket-work" aria-label="Gather PRs by ticket key" className="rounded-md border border-border bg-card p-4">
       <div className="flex items-start gap-2">
         <div className="min-w-0 flex-1">
           <h3 className="text-[14px] font-medium text-foreground">Gather PRs by ticket key</h3>

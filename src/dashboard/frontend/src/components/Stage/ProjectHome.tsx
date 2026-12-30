@@ -294,6 +294,11 @@ export function ProjectHome({
               {registered.trackerConflict.split('`').map((part, i) => (i % 2 ? <code key={i} className="font-mono text-[12px]">{part}</code> : part))}
             </p>
           )}
+          {registered?.staysLocal && (
+            <p role="note" aria-label="Where the project is" className="rounded-[10px] border border-border bg-card px-3 py-2 text-[13px] text-foreground">
+              Stays on this computer. Overdeck never pushes this project, so there is no other copy of it.
+            </p>
+          )}
           {projectKey && needsYou.length > 0 && <HomeNeedsYou ref={needsYouRef} items={needsYou} onOpen={onOpenNeedsYou} />}
 
           {showPipeline && (

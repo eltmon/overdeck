@@ -12,6 +12,7 @@ vi.mock('../directory/DirectoryDetail', () => ({
 
 import { usePanesStore } from '../../../lib/panesStore';
 import { useDashboardStore } from '../../../lib/store';
+import { publishConnectionBreaks } from '../../../lib/useConnectionBreak';
 import { LiveAgentsView } from './LiveAgentsView';
 
 const NOW = new Date('2026-09-25T12:00:00.000Z');
@@ -90,6 +91,7 @@ beforeEach(() => {
 });
 
 afterEach(() => {
+  publishConnectionBreaks({ entries: [] });
   vi.useRealTimers();
   vi.unstubAllGlobals();
 });
@@ -109,9 +111,31 @@ describe('LiveAgentsView', () => {
     expect(counts).toHaveBeenLastCalledWith({ live: 2, needsYou: 1, waiting: 1, idle: 1 });
     expect(part('agent-pan-1', 'agents-live-reason')).toHaveTextContent('question waiting');
     expect(row('agent-pan-1')).toHaveAttribute('data-tone', 'needs-you');
-    expect(part('agent-pan-3', 'agents-live-reason')).toHaveTextContent('in review');
+    expect(part('agent-pan-3', 'agents-live-reason')).toHaveTextContent('In review');
     expect(row('agent-pan-9')).toBeNull();
     expect(screen.getByTestId('agents-live-idle-toggle')).toHaveTextContent('▸ 1 idle session');
+  });
+
+  it('shows an idle agent under Waiting and an operator conversation under Needs you when the connection to Claude broke (PAN-7651)', async () => {
+    const broken = { label: '', issueId: null, role: null, since: '2026-09-25T11:59:00.000Z', tries: 0, reason: null };
+    publishConnectionBreaks({ entries: [
+      { ...broken, session: 'agent-pan-9', id: 'agent-pan-9', kind: 'agent', state: 'continuing' },
+      { ...broken, session: 'conv-foo-session', id: 'foo', kind: 'conversation', state: 'operator' },
+    ] });
+    renderView();
+    await flush();
+    const sectionOf = (id: string) => row(id).closest('[data-component="agents-live-section"]')?.getAttribute('data-section');
+    expect(part('agent-pan-9', 'agents-live-reason')).toHaveTextContent('Connection to Claude broke, goes on by itself');
+    expect(sectionOf('agent-pan-9')).toBe('waiting');
+    expect(part('conv:foo', 'agents-live-reason')).toHaveTextContent('Connection to Claude broke');
+    expect(sectionOf('conv:foo')).toBe('needs-you');
+  });
+
+  it('finds the broken connection of the sequencer, which is an agent for the service and a conversation here (PAN-7651)', async () => {
+    publishConnectionBreaks({ entries: [{ session: 'conv-foo-session', id: 'conv-foo-session', kind: 'agent', label: '', issueId: null, role: 'sequencer', since: '2026-09-25T11:59:00.000Z', tries: 0, reason: null, state: 'continuing' }] });
+    renderView();
+    await flush();
+    expect(part('conv:foo', 'agents-live-reason')).toHaveTextContent('Connection to Claude broke, goes on by itself');
   });
 
   it('expands the idle footer in place and remembers the choice', async () => {

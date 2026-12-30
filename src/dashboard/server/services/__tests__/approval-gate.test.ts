@@ -13,7 +13,7 @@ import { eventually } from '../../../../../tests/helpers/eventually.js';
 import { closeOverdeckDatabase } from '../../../../lib/overdeck/infra.js';
 import { claimForeignMessage, endForeignMessage, foreignCommentStates, getForeignMessage, insertForeignMessage } from '../../../../lib/overdeck/foreign-message-records.js';
 import type { DashboardCredential } from '../../routes/dashboard-auth.js';
-import { type ApprovalGate, DELIVERY_OVERDUE_MS, EXPIRES_AFTER_MS, type ForeignMessage, type GateDoor, isPassed, KEPT_AFTER_END_MS, makeApprovalGate, WAITING_MAX, WAITING_PER_WRITER, type WrittenMessage } from '../approval-gate.js';
+import { type ApprovalGate, DELIVERY_OVERDUE_MS, EXPIRES_AFTER_MS, type ForeignMessage, type GateDoor, isPassed, KEPT_AFTER_END_MS, makeApprovalGate, type MixedAnswerSource, TEXT_ONLY_YES_MS, WAITING_MAX, WAITING_PER_WRITER, type WrittenMessage } from '../approval-gate.js';
 import { APPROVAL_SWEEP_MS, startApprovalGate } from '../approval-gate-boot.js';
 import { chatFileKey, chatFileRefs, ChatFiles } from '../chat-files.js';
 
@@ -136,6 +136,28 @@ describe('who waits', () => {
     const id = await waits({ text: 'again' });
     expect(await waits({ text: 'again' })).toBe(id);
     expect((await feed()).entries).toEqual([expect.objectContaining({ id, repeats: 2 })]);
+  });
+
+  it('keeps a message with another chat quote on its own, before and after one without (PAN-8023)', async () => {
+    const says = (context?: Record<string, unknown>) => waits({ text: 'please answer', ...(context === undefined ? {} : { context: async () => context }) });
+    const first = await says({ quoted: 'one', quotedWriter: 'Mia' });
+    const plain = await says();
+    const second = await says({ quoted: 'two', quotedWriter: null });
+    const missing = await says({ quoted: null, quotedWriter: null, quoteMissing: true });
+    // Nobody can say whether two quotes that are missing are one.
+    const missingToo = await says({ quoted: null, quotedWriter: null, quoteMissing: true });
+    expect(await says()).toBe(plain);
+    expect(await says({ quoted: 'one', quotedWriter: 'Mia' })).toBe(first);
+    const { entries } = await feed();
+    expect(entries.map(({ id, repeats, quoted, quotedWriter, quoteMissing }) => [id, repeats, quoted, quotedWriter, quoteMissing])).toEqual([
+      [first, 2, 'one', 'Mia', undefined], [plain, 2, null, undefined, undefined], [second, 1, 'two', null, undefined], [missing, 1, null, null, true], [missingToo, 1, null, null, true],
+    ]);
+  });
+
+  it('still counts a message again whose quote comes from Linear', async () => {
+    const context = async () => ({ quoted: 'the issue' });
+    const id = await waits({ text: 'again', context });
+    expect(await waits({ text: 'again', context })).toBe(id);
   });
 
   it('refuses the sixth message of one writer with a text, and takes one of somebody else', async () => {
@@ -287,6 +309,48 @@ describe('a decision', () => {
     expect(lines.join('\n')).not.toMatch(/the answer\b|better/);
   });
 
+  describe('the answer of a turn in which something else spoke (PAN-8023)', () => {
+    const OWN: MixedAnswerSource = { door: 'slack', payload: { event: 'own' }, writer: { id: 'U1', name: 'Ed' }, place: { key: 'C1', label: '#dev' }, threadKey: 'T1|C1|1', conversation: 'otter' };
+
+    it('waits once for the owner, also without a wish for it, and is posted only when they send it', async () => {
+      expect(gate.holdMixed(OWN, 'id-1', 'On Friday.')).toBe(true);
+      expect(gate.holdMixed(OWN, 'id-1', 'On Friday.')).toBe(true);
+      const { entries } = await feed();
+      expect(entries).toHaveLength(1);
+      expect(entries[0]).toMatchObject({ kind: 'answer', mixed: true, text: 'On Friday.', writerName: 'Ed', placeLabel: '#dev', answers: null, answerFirst: null, target: { conversation: 'otter', projects: [] } });
+      // The runner tells the thread.
+      expect(await told()).toEqual([]);
+      expect(door.postAnswer).not.toHaveBeenCalled();
+      expect((await gate.approve(OWNER, entries[0]!.id, { revision: 1 })).status).toBe(200);
+      expect(door.postAnswer.mock.calls).toEqual([[{ event: 'own' }, 'On Friday.']]);
+      expect(gate.holdMixed(OWN, 'id-1', 'On Friday.')).toBe(true);
+      expect((await feed()).entries).toEqual([]);
+      expect(lines.join('\n')).not.toContain('Friday');
+    });
+
+    it('is posted nowhere when they do not send it', async () => {
+      gate.holdMixed(OWN, 'id-1', 'On Friday.');
+      const [entry] = (await feed()).entries;
+      expect(gate.decline(OWNER, entry!.id, { revision: 1 }).status).toBe(200);
+      expect(await told()).toEqual(['Ed does not share an answer.']);
+      expect(door.postAnswer).not.toHaveBeenCalled();
+    });
+
+    it('to an approved message names that message, whether or not the answer was wanted first', async () => {
+      const parent = await waits({ target: TALK, text: 'when is it ready?' });
+      await gate.approve(OWNER, parent, { revision: 1, answerFirst: false });
+      expect(gate.holdMixed({ entryId: parent }, 'id-1', 'On Friday.')).toBe(true);
+      expect((await feed()).entries).toEqual([expect.objectContaining({ kind: 'answer', mixed: true, answers: 'when is it ready?', writerName: 'Mia' })]);
+    });
+
+    it('is not kept when nobody could send it, or when there is none', async () => {
+      expect(gate.holdMixed({ entryId: 'm-lost' }, 'id-1', 'On Friday.')).toBe(false);
+      expect(gate.holdMixed({ ...OWN, door: 'jira' }, 'id-1', 'On Friday.')).toBe(false);
+      expect(gate.holdMixed(OWN, 'id-1', ' \n')).toBe(false);
+      expect((await feed()).entries).toEqual([]);
+    });
+  });
+
   it('does not post an answer when nobody knows what the owner chose', () => {
     expect(gate.holdAnswer(['m-lost'], 'turn:1', 'the answer')).toBe(true);
     expect(lines).toEqual(['[to-approve] m-lost answer_not_posted']);
@@ -339,9 +403,9 @@ describe('the files of a message (PAN-7891)', () => {
       },
     },
   });
-  const said = (text: string, fileRefs: ChatFileRef[] = REFS): ForeignMessage => {
+  const said = (text: string, fileRefs: ChatFileRef[] = REFS, quoted?: string): ForeignMessage => {
     const base = message({ text });
-    return { ...base, payload: { ...(base.payload as object), fileRefs }, read: async () => ({ ...(await base.read()), context: async () => ({ files: fileRefs.length }) }) };
+    return { ...base, payload: { ...(base.payload as object), fileRefs }, read: async () => ({ ...(await base.read()), context: async () => ({ files: fileRefs.length, quoted }) }) };
   };
   const keep = async (text = 'look at this', fileRefs?: ChatFileRef[]): Promise<string> => (await gate.admit(said(text, fileRefs)) as { waits: string }).waits;
   const kept = (): string[] => {
@@ -388,6 +452,7 @@ describe('the files of a message (PAN-7891)', () => {
     const first = await keep('first');
     await gate.idle();
     expect(await gate.approve(OWNER, first, { revision: 1, withFiles: 'yes' })).toMatchObject({ status: 400 });
+    expect((await gate.approve(OWNER, first, { revision: 1 })).status).toBe(409);
     expect((await gate.approve(OWNER, first, { revision: 1 })).status).toBe(200);
     expect(door.run.mock.calls[0]![1]).toMatchObject({ text: 'first', withFiles: false });
     await eventually(() => expect(kept()).toEqual([]));
@@ -485,12 +550,167 @@ describe('the files of a message (PAN-7891)', () => {
     expect((await gate.approve(OWNER, id, { revision: 1, withFiles: true })).status).toBe(200);
   });
 
+  const TOO_OLD = 'This message has 3 files, and this page is too old to pass them on. Reload the page or update the app. To send only the text, approve again.';
+  const refusal = { status: 409, body: { code: 'files-not-shown', error: TOO_OLD } };
+  const ready = async (text?: string, fileRefs?: ChatFileRef[]): Promise<string> => {
+    const id = await keep(text, fileRefs);
+    await gate.idle();
+    return id;
+  };
+  const textOnly = (id: string, credential: DashboardCredential = OWNER, revision = 1) => gate.approve(credential, id, { revision });
+
+  it('refuse the first yes that names no files, and change nothing; the second sends the text alone', async () => {
+    const id = await ready();
+    door.tell.mockClear();
+
+    expect(await textOnly(id)).toEqual(refusal);
+    expect((await feed()).entries).toEqual([expect.objectContaining({ id, status: 'waiting', lastError: null, attachments: expect.objectContaining({ state: 'ready' }) })]);
+    expect(door.allowed).not.toHaveBeenCalled();
+    expect(door.current).not.toHaveBeenCalled();
+    expect(door.run).not.toHaveBeenCalled();
+    expect(await told()).toEqual([]);
+    expect(kept()).toHaveLength(1);
+    expect(lines).toContain(`[to-approve] ${id} files_not_shown`);
+
+    expect((await textOnly(id)).status).toBe(200);
+    expect(door.run.mock.calls[0]![1]).toMatchObject({ text: 'look at this', withFiles: false });
+  });
+
+  it('refuse again when the writer changed the message before the second yes', async () => {
+    const id = await ready();
+    await textOnly(id);
+    door.current.mockResolvedValueOnce({ text: 'look at that' });
+    expect(await textOnly(id)).toMatchObject({ status: 409, body: { code: 'changed' } });
+    expect(await textOnly(id, OWNER, 2)).toEqual(refusal);
+    expect(door.run).not.toHaveBeenCalled();
+    expect((await textOnly(id, OWNER, 2)).status).toBe(200);
+    expect(door.run.mock.calls[0]![1]).toMatchObject({ text: 'look at that', withFiles: false });
+  });
+
+  it('send again without a new refusal when the second yes was not sent', async () => {
+    const id = await ready();
+    await textOnly(id);
+    door.run.mockResolvedValueOnce({ ok: false, reason: 'the project is gone.' });
+    expect((await textOnly(id)).status).toBe(502);
+    expect((await textOnly(id)).status).toBe(200);
+    expect(door.run).toHaveBeenCalledTimes(2);
+  });
+
+  it('refuse a second yes from another sign-in', async () => {
+    const id = await ready();
+    const phone: DashboardCredential = { kind: 'phone', tokenId: 'p1', scopes: ['approve'] } as DashboardCredential;
+    const tab: DashboardCredential = { kind: 'device', deviceId: 'd1', scopes: ['approve'] } as unknown as DashboardCredential;
+    expect(await textOnly(id, phone)).toEqual(refusal);
+    expect(await textOnly(id, tab)).toEqual(refusal);
+    expect(door.run).not.toHaveBeenCalled();
+    expect((await textOnly(id, tab)).status).toBe(200);
+  });
+
+  it('refuse again after 10 minutes', async () => {
+    const [first, second] = [await ready('one'), await ready('two')];
+    await textOnly(first);
+    await textOnly(second);
+    vi.setSystemTime(T0 + TEXT_ONLY_YES_MS);
+    expect((await textOnly(first)).status).toBe(200);
+    vi.setSystemTime(T0 + TEXT_ONLY_YES_MS + 1);
+    expect(await textOnly(second)).toEqual(refusal);
+    expect(door.run).toHaveBeenCalledTimes(1);
+  });
+
+  it('are not passed over by a yes that fails for another reason', async () => {
+    const id = await ready();
+    expect(await gate.approve(OWNER, id, { revision: 1, text: ' ' })).toMatchObject({ status: 400 });
+    expect(await textOnly(id)).toEqual(refusal);
+  });
+
+  it('name the one file of a message with one file', async () => {
+    const id = await ready('look', [REFS[0]!]);
+    expect(await textOnly(id)).toMatchObject({
+      body: { error: 'This message has 1 file, and this page is too old to pass it on. Reload the page or update the app. To send only the text, approve again.' },
+    });
+  });
+
+  it.each([
+    [[REFS[0]!], 'This message has 1 file and no text, and this page is too old to pass it on. Reload the page or update the app.'],
+    [REFS, 'This message has 3 files and no text, and this page is too old to pass them on. Reload the page or update the app.'],
+  ])('refuse every yes without files for a message without words', async (fileRefs, error) => {
+    const id = await ready('', fileRefs);
+    for (let i = 0; i < 2; i++) expect(await textOnly(id)).toEqual({ status: 409, body: { code: 'files-not-shown', error } });
+    expect(door.run).not.toHaveBeenCalled();
+    expect((await gate.approve(OWNER, id, { revision: 1, withFiles: true })).status).toBe(200);
+  });
+
+  it('send the added text of a message without words at the second yes', async () => {
+    const id = await ready('', [REFS[0]!]);
+    expect(await gate.approve(OWNER, id, { revision: 1, text: 'read the plan' })).toMatchObject({ body: { code: 'files-not-shown', error: expect.stringContaining('approve again') } });
+    expect((await gate.approve(OWNER, id, { revision: 1, text: 'read the plan' })).status).toBe(200);
+  });
+
+  it('do not stop a yes for a message whose files all stay out, or that has none', async () => {
+    const leftOut = await ready('one', [REFS[1]!]);
+    expect((await textOnly(leftOut)).status).toBe(200);
+    const none = await waits({ text: 'two' });
+    expect((await textOnly(none)).status).toBe(200);
+  });
+
+  const decidedFiles = async () => (await feed()).decided.map((entry) => entry.files);
+  const NONE_PASSED = {
+    passedOn: [],
+    left: [{ name: 'shot.png', why: 'only the text was approved' }, { name: 'plan', why: 'it is in Google Drive' }, { name: 'notes.txt', why: 'only the text was approved' }],
+  };
+
+  it('are named under Decided: passed on and not, written before the delivery starts', async () => {
+    const id = await ready();
+    let during: unknown;
+    door.run.mockImplementationOnce(async () => { during = getForeignMessage(id)?.passedOn; return { ok: true }; });
+    await gate.approve(OWNER, id, { revision: 1, withFiles: true });
+    expect(during).toEqual({ kept: ['shot.png', 'notes.txt'], left: [{ name: 'plan', why: 'drive' }] });
+    expect(await decidedFiles()).toEqual([{ passedOn: ['shot.png', 'notes.txt'], left: [{ name: 'plan', why: 'it is in Google Drive' }] }]);
+    expect(lines.join('\n')).not.toMatch(/shot|notes|plan\b|F1/);
+  });
+
+  it('are all named as not passed on after a yes for the text alone', async () => {
+    const id = await ready();
+    await textOnly(id);
+    await textOnly(id);
+    expect(await decidedFiles()).toEqual([NONE_PASSED]);
+  });
+
+  it('are not named for an entry that started nothing', async () => {
+    const id = await ready();
+    door.run.mockResolvedValueOnce({ ok: true, nothingStarted: 'PAN-1 is closed.' });
+    await gate.approve(OWNER, id, { revision: 1, withFiles: true });
+    expect((await feed()).decided[0]).not.toHaveProperty('files');
+  });
+
+  it('are not named for a try that failed, and the yes that sends says it anew', async () => {
+    const id = await ready();
+    door.run.mockResolvedValueOnce({ ok: false, reason: 'the project is gone.' });
+    await gate.approve(OWNER, id, { revision: 1, withFiles: true });
+    gate.decline(OWNER, id, { revision: 1 });
+    expect((await feed()).decided[0]).not.toHaveProperty('files');
+
+    const other = await ready('two');
+    door.run.mockResolvedValueOnce({ ok: false, reason: 'the project is gone.' });
+    await gate.approve(OWNER, other, { revision: 1, withFiles: true });
+    await textOnly(other);
+    await textOnly(other);
+    expect((await feed()).decided.find((entry) => entry.id === other)?.files).toEqual(NONE_PASSED);
+  });
+
   it('a message without words whose files all stay out has nothing to send', async () => {
     const id = await keep('', [REFS[1]!]);
     await gate.idle();
     expect(await gate.approve(OWNER, id, { revision: 1, withFiles: true })).toMatchObject({ status: 409, body: { code: 'nothing-to-send' } });
     expect(door.run).not.toHaveBeenCalled();
     expect((await gate.approve(OWNER, id, { revision: 1, withFiles: true, text: 'read the plan' })).status).toBe(200);
+  });
+
+  it('a message without words whose files all stay out still has its quote to send (PAN-8019)', async () => {
+    const { waits: id } = await gate.admit(said('', [REFS[1]!], 'the build broke')) as { waits: string };
+    await gate.idle();
+    expect((await gate.approve(OWNER, id, { revision: 1, withFiles: true })).status).toBe(200);
+    expect(door.run).toHaveBeenCalledTimes(1);
   });
 
   it('an answer that waits has none, and its end does not touch the files of its message', async () => {

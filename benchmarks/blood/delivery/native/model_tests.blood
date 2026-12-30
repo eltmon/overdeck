@@ -1,0 +1,47 @@
+namespace delivery_model
+
+/// One caller at a time, one crash and one replaced pane: the space where the protocol holds.
+fn serial(rule: Rule, mutant: Mutant) -> Watched {
+    Watched { p: Protocol { rule, mutant, crashes: 1, replacements: 1, typing: 1, attempts: 2, serial: true } }
+}
+
+fn explored(m: Watched) -> verify.Proof<Act> {
+    verify.spec<Watched, St, Act>(m).try_explore(.{ name: "delivery", max_states: .Some(200_000) }).verdict
+}
+
+fn run(m: Protocol, ops: Vec<Op>) -> St {
+    let s = start()
+    for op in ops { s = apply(m, s, Act { who: .A, op, out: .Ok }) }
+    s
+}
+
+test "one caller delivers once and leaves a clean terminal marker" {
+    let s = run(Protocol {}, [
+        .ReadPoison, .Paste, .ReadClaimPending, .ReadClaimTerminal, .ReadPreTarget, .ReadPrePending, .CaptureMenu,
+        .Submit, .PostRead, .ClearPoison, .VerifyClear,
+    ])
+    assert s.a.pc == .Succeeded
+    assert s.w.first == 1 && s.w.terminal && !s.w.poison && s.w.pending == 0
+    assert s.seen.end == .Submitted
+}
+
+test "a tiny budget is bounded, never proved" {
+    let few = verify.spec<Watched, St, Act>(serial(.DuplicateConfirmed, .None)).try_explore(.{ name: "delivery", max_states: .Some(20) })
+    assert few.verdict is .Bounded { reason: .MaxStates, .. }
+    let shallow = verify.spec<Watched, St, Act>(serial(.DuplicateConfirmed, .None)).try_explore(.{ name: "delivery", max_depth: .Some(3) })
+    assert shallow.verdict is .Bounded { reason: .MaxDepth, .. }
+}
+
+test "the unmodified protocol holds in the serial space" {
+    explored(serial(.DuplicateConfirmed, .None)).assert_proved()
+    explored(serial(.ProvisionalSuccess, .None)).assert_proved()
+    explored(serial(.StrayAfterReplacement, .None)).assert_proved()
+}
+
+test "each planted defect is caught there" {
+    verify.assert_all_break([
+        verify.breaks("terminal-guard-disabled", explored(serial(.DuplicateConfirmed, .TerminalGuardDisabled)), op: .Some("delivery")),
+        verify.breaks("poison-trusted", explored(serial(.ProvisionalSuccess, .PoisonTrusted)), op: .Some("delivery")),
+        verify.breaks("target-change-ignored", explored(serial(.StrayAfterReplacement, .TargetChangeIgnored)), op: .Some("delivery")),
+    ])
+}

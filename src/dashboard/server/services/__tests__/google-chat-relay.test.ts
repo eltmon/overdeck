@@ -91,7 +91,7 @@ function open(over: Partial<GoogleChatRelayDeps> = {}): ChatThreadRelay {
     api,
     store: new GoogleChatAskStore(() => join(dir, 'asks.json')),
     installs: { get: async () => ({ installer: { id: '42', name: 'Alice' }, allowlist: [] }) as never },
-    sources: { read: async () => waiting, answer: async () => ({ kind: 'delivered' }) },
+    sources: { read: async () => waiting, answer: async () => ({ kind: 'delivered' }), given: async () => null },
     now: () => clock,
     log: () => undefined,
   });

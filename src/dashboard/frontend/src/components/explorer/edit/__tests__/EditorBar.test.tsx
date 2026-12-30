@@ -1,4 +1,4 @@
-import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import type { EditWorkspaceChanges, EditWorkspacePr, EditWorkspaceStatus } from '@overdeck/contracts'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -451,7 +451,13 @@ describe('EditorBar with a PR', () => {
     mocks.mergeEditWorkspace.mockResolvedValue({ merged: true })
     renderWorkspaceBar()
     await waitFor(() => expect(screen.getByRole('button', { name: 'Merge' })).toBeEnabled())
+    // Checks that passed ask too (PAN-8025).
     fireEvent.click(screen.getByRole('button', { name: 'Merge' }))
+    fireEvent.click(within(screen.getByRole('dialog', { name: 'Merge PR #7 to main?' })).getByRole('button', { name: 'Cancel' }))
+    expect(screen.queryByRole('dialog')).toBeNull()
+    expect(mocks.mergeEditWorkspace).not.toHaveBeenCalled()
+    fireEvent.click(screen.getByRole('button', { name: 'Merge' }))
+    fireEvent.click(within(screen.getByRole('dialog', { name: 'Merge PR #7 to main?' })).getByRole('button', { name: 'Merge' }))
     await waitFor(() => expect(mocks.leaveEditWorkspace).toHaveBeenCalledWith(ROOT, 'p'))
     expect(mocks.mergeEditWorkspace).toHaveBeenCalledWith('w1')
     expect(mocks.toast.success).toHaveBeenCalledWith('Merged PR #7. The edit workspace was removed.')

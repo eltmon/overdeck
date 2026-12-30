@@ -16,7 +16,7 @@ export type {
   WorkspaceRemoveOptions,
   WorkspaceRemoveResult,
 } from './workspace-manager/types.js';
-export { copyOverdeckSettingsToWorkspace, ensurePanGitignore, migrateOverdeckToPan } from './workspace-manager/migration.js';
+export { ensurePanGitignore, migrateOverdeckToPan } from './workspace-manager/migration.js';
 export { installPreRebaseHook, preTrustDirectory } from './workspace-manager/worktree-ops.js';
 export { createWorkspace } from './workspace-manager/create.js';
 export { isWorkspaceSetupIncomplete, workspaceNeedsSetup } from './workspace-manager/setup-marker.js';

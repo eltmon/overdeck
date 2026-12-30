@@ -91,6 +91,28 @@ describe('ProjectNewsLine', () => {
     expect(main.className).toContain('text-state-stuck')
   })
 
+  it('says of a project of others whose it is, and its failing run without the colour of a failure; with a star as today (PAN-8099)', async () => {
+    useDashboardStore.setState({
+      ciByProjectKey: { od: { projectKey: 'od', repo: 'them/app', branch: 'main', headSha: 'abcdef1', updatedAt: '', suites: { 1: { status: 'completed', conclusion: 'failure', htmlUrl: 'https://x/run' } } } as never },
+    })
+    let stars: string[] = []
+    const theirs = news({ repositories: ['them/app'], ofOthers: true })
+    vi.stubGlobal('fetch', vi.fn(async (url: string) => Response.json(url === '/api/registered-projects/personal' ? { stars, lastUsed: {}, open: [] } : { asOf: NOW, projects: [theirs] })))
+    await show()
+    const owner = screen.getByRole('link', { name: 'Repository of them' })
+    expect(owner.getAttribute('href')).toBe('https://github.com/them/app')
+    expect(screen.getByTestId('project-news').textContent).toMatch(/^Repository of them·3 merges/)
+    const main = screen.getByRole('link', { name: 'main is failing' })
+    expect(main.className).toContain('text-muted-foreground')
+    expect(main.className).not.toContain('text-state-stuck')
+
+    stars = ['od']
+    await act(() => client.refetchQueries({ queryKey: ['project-personal'] }))
+    await settle()
+    expect(screen.queryByRole('link', { name: 'Repository of them' })).toBeNull()
+    expect(screen.getByRole('link', { name: 'main is failing' }).className).toContain('text-state-stuck')
+  })
+
   it('shows the first visit without a count, and reports the look at it', async () => {
     await show({ since: null, merges: null, pulls: { merges: [], reviews: [] } })
     expect(screen.getByTestId('project-news').textContent).toBe('Your first visit. Next time this line says what merged since.')

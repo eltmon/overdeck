@@ -1,18 +1,12 @@
-import { useState, useCallback, useMemo, useEffect } from 'react';
+import { useState, useCallback, useMemo } from 'react';
 import { useLiveFlash } from '../../../lib/useLiveFlash';
 import {
   Loader2, AlertTriangle, CheckCircle2, Circle, Eye, Layers, GitMerge,
-  ChevronRight, ChevronDown, MessageSquare,
+  ChevronRight, ChevronDown, Maximize2, MessageSquare,
 } from 'lucide-react';
 import type { SessionNode as SessionNodeType } from '@overdeck/contracts';
-import type { ProjectFeature, ProjectFeatureResourceIdentifiers } from './ProjectNode';
+import type { ProjectFeature } from './ProjectNode';
 import type { Harness } from '../../shared/ModelPicker';
-import { ResourcesGroup } from './ResourcesGroup';
-import { getUatStackSummary } from '../UatStackStatus';
-import { FeatureAppLink, FeatureUatChip } from './FeatureAppLink';
-import { UatStackTreeGroup } from './UatStackTreeGroup';
-import { RESTING_ROW_REFETCH_MS, useWorkspaceQuery } from '../ZoneCOverviewTabs/queries';
-import { createUatActionHandler } from './uat-action-handlers';
 import { ContextMenuRoot, ContextMenuTrigger } from '../../shared/ContextMenu';
 import {
   IssueActionContextMenu,
@@ -23,28 +17,16 @@ import { IssuePeek } from '../../issue-detail/IssuePeek';
 import { useConvoDock } from '../../../lib/convoDock';
 import { conversationRouteKey, isLinkedConversation } from '../../../lib/linkedConversation';
 import { useDerivedIssueState } from '../../../lib/store';
-import { usePageStatusPolling, usePageStatusPush } from '../../../lib/pageStatusPush';
 import { Money } from '../../shared/Money';
-import { resolveFeatureStateBadge } from './featureStateBadge';
-import { StatusDot } from '../StatusDot';
-import { PIPE_ORDER, PIPE_CLASS, PIPE_STEP_LABELS, derivePipeline, describePipeline, describePipeSegment } from './pipelineStrip';
-import { ResourceCluster } from './ResourceCluster';
-import { PullRequestBadge } from '../../primitives/PullRequestBadge';
-import { issuePullRequestBadgeLink } from '../../primitives/issuePullRequest';
 import { PROJECT_TREE_CONTEXT_ACTIONS, type NonIssueActionContext } from '../../../lib/issueActions';
-import { parseContainerServiceName } from '../../../lib/resource-utils';
-import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { MergeButton } from '../../MergeButton'; import { OrderBookIssueChip } from '../../orders/OrderBookIssueChip';
-import { IssueView, IssueViewFullscreenButton, RailShipProgress } from '../../issue-view/IssueView';
-import { StartAgentCta } from '../../issue-view/StartAgentCta';
+import { OrderBookIssueChip } from '../../orders/OrderBookIssueChip';
+import { IssueView } from '../../issue-view/IssueView';
 import { ExpandableSessionNode } from './ExpandableSessionNode';
 import { SessionNode } from './SessionNode';
 import { useDashboardStore } from '../../../lib/store';
 import { computeDominantStatus, sessionsNeedAttention } from './sessionAggregates';
-import { DeftDriftBadges } from '../../deft/DeftBadges';
 import { issueByIdentifier } from '../../../lib/selectors/issueIndex';
 import { FeatureMetaWords } from './FeatureMetaWords';
-import { FeatureStateLabel } from './FeatureStateLabel';
 import { listedState } from './featureRowMeta';
 import { listRowStanding } from '../pipeline-helpers';
 import { useIssueBuilder } from '../../../lib/issueBuilders';
@@ -54,7 +36,10 @@ export type TreeSessionFilter = 'all' | 'alive' | 'failed';
 interface FeatureItemProps {
   feature: ProjectFeature;
   isSelected: boolean;
+  /** A click on the row; only the arrow unfolds it (PAN-8027). */
   onSelect: () => void;
+  /** "Full page" in the unfolded row. */
+  onOpenFullPage?: () => void;
   selectedSessionId?: string | null;
   onSelectSession?: (issueId: string, sessionId: string) => void;
   title?: string;
@@ -69,10 +54,8 @@ interface FeatureItemProps {
   onDeepWipe?: (issueId: string) => void;
   onOpenStateDir?: (sessionId: string) => void;
   onViewJsonl?: (sessionId: string) => void;
-  onCleanupOrphanedResources?: (issueId: string) => void;
   onOpenPlanDialog?: (issueId: string) => void;
   agentsPending?: boolean;
-  containerStats?: Record<string, { id: string; name: string; cpuPercent: number; memoryUsage: number; status: 'running' | 'stopped' | 'unhealthy' | 'restarting' }>;
 }
 
 function StatusIcon({ status, agentStatus, stateLabel, isRally, isReady }: { status: string; agentStatus: string | null; stateLabel: string; isRally?: boolean; isReady?: boolean }) {
@@ -104,21 +87,6 @@ function StatusIcon({ status, agentStatus, stateLabel, isRally, isReady }: { sta
 }
 
 type AggregateActivityState = 'running' | 'error' | 'queued' | 'stopped';
-
-type AggregateBadge =
-  | { key: 'input'; label: string; tone: 'waiting' }
-  | { key: 'work'; label: string; tone: 'running' | 'stopped' }
-  | { key: 'reviewers'; label: string; tone: 'running' | 'stopped' }
-  | { key: 'review-error'; label: string; tone: 'error' };
-
-/** Compact age label for the paused badge (PAN-1779): 99h / 3d. */
-
-function formatRoleList(roles: readonly string[]): string {
-  if (roles.length === 0) return '';
-  if (roles.length === 1) return roles[0]!;
-  if (roles.length === 2) return `${roles[0]} and ${roles[1]}`;
-  return `${roles.slice(0, -1).join(', ')}, and ${roles[roles.length - 1]}`;
-}
 
 export function isWorkOrSpecialistSession(session: SessionNodeType): boolean {
   return session.type === 'work'
@@ -211,111 +179,6 @@ function buildActivitySummary(sessions: readonly SessionNodeType[]): string {
   }
 
   return parts.join(', ');
-}
-
-function getAggregateBadges(sessions: readonly SessionNodeType[]): AggregateBadge[] {
-  const workSessions = sessions.filter(session => session.type === 'work');
-  const reviewerSessions = sessions.filter(session => session.type === 'reviewer' || session.type === 'review');
-  const reviewerErrors = reviewerSessions.filter(isErrorSession);
-  const activeReviewers = reviewerSessions.filter(session => isRunningSession(session) || isQueuedSession(session));
-
-  const badges: AggregateBadge[] = [];
-
-  if (sessions.some((session) => session.awaitingInput === true)) {
-    badges.push({
-      key: 'input',
-      label: '! INPUT',
-      tone: 'waiting',
-    });
-  }
-
-  if (workSessions.length > 0) {
-    badges.push({
-      key: 'work',
-      label: '▸ work',
-      tone: workSessions.some(isRunningSession) ? 'running' : 'stopped',
-    });
-  }
-
-  if (reviewerSessions.length > 0) {
-    badges.push({
-      key: 'reviewers',
-      label: `●●● ${reviewerSessions.length}`,
-      tone: activeReviewers.length > 0 ? 'running' : 'stopped',
-    });
-  }
-
-  if (reviewerErrors.length > 0) {
-    badges.push({
-      key: 'review-error',
-      label: '✕ review',
-      tone: 'error',
-    });
-  }
-
-  return badges;
-}
-
-function getAggregateBadgeTitle(badge: AggregateBadge, sessions: readonly SessionNodeType[]): string {
-  if (badge.key === 'input') {
-    const waiting = sessions.find((session) => session.awaitingInput === true);
-    const firstLine = waiting?.awaitingInputPrompt
-      ?.split('\n')
-      .find((line) => line.trim().length > 0)
-      ?.trim();
-    return firstLine
-      ? `Awaiting user input in ${waiting?.sessionId}: ${firstLine}`
-      : `Awaiting user input in ${waiting?.sessionId ?? 'an agent session'}.`;
-  }
-
-  if (badge.key === 'work') {
-    const workSessions = sessions.filter((session) => session.type === 'work');
-    const runningWork = workSessions.filter(isRunningSession);
-    const queuedWork = workSessions.filter(isQueuedSession);
-    const stoppedWork = workSessions.filter((session) => !isRunningSession(session) && !isQueuedSession(session));
-    const longest = runningWork.reduce((max, session) => Math.max(max, session.duration ?? 0), 0);
-    const parts = [
-      `Work agent sessions for this issue: ${workSessions.length} total.`,
-    ];
-    if (runningWork.length > 0) {
-      parts.push(`${runningWork.length} running${longest > 0 ? ` (${formatSessionDuration(longest)} longest)` : ''}.`);
-    }
-    if (queuedWork.length > 0) parts.push(`${queuedWork.length} queued or starting.`);
-    if (stoppedWork.length > 0) parts.push(`${stoppedWork.length} stopped or idle.`);
-    return parts.join(' ');
-  }
-
-  if (badge.key === 'reviewers') {
-    const reviewerSessions = sessions.filter((session) => session.type === 'review' || session.type === 'reviewer');
-    const running = reviewerSessions.filter(isRunningSession);
-    const queued = reviewerSessions.filter(isQueuedSession);
-    const stopped = reviewerSessions.filter((session) => !isRunningSession(session) && !isQueuedSession(session) && !isErrorSession(session));
-    const roles = Array.from(new Set(
-      reviewerSessions
-        .map((session) => session.role?.trim())
-        .filter((role): role is string => Boolean(role)),
-    ));
-    const parts = [
-      `Review pipeline sessions for this issue: ${reviewerSessions.length} total.`,
-      `${running.length} active, ${queued.length} queued or starting, ${stopped.length} stopped.`,
-    ];
-    if (roles.length > 0) {
-      parts.push(`Roles present: ${formatRoleList(roles)}.`);
-    }
-    return parts.join(' ');
-  }
-
-  const failures = sessions.filter((session) => (session.type === 'review' || session.type === 'reviewer') && isErrorSession(session));
-  const failingRoles = Array.from(new Set(
-    failures
-      .map((session) => session.role?.trim())
-      .filter((role): role is string => Boolean(role)),
-  ));
-  const parts = [`Review pipeline has ${failures.length} failing session${failures.length === 1 ? '' : 's'}.`];
-  if (failingRoles.length > 0) {
-    parts.push(`Affected roles: ${formatRoleList(failingRoles)}.`);
-  }
-  return parts.join(' ');
 }
 
 const TYPE_PRIORITY: Record<string, number> = {
@@ -525,38 +388,7 @@ function ReviewGroup({
   );
 }
 
-interface UatTrainBadgeInfo { name: string; status: string; order: number; total: number }
-
-/** Merge-train membership for the train chip (PAN-1779). One shared query —
- *  react-query dedupes across all FeatureItem instances. */
-function useUatTrainMembership(): Map<string, UatTrainBadgeInfo> {
-  const { data } = useQuery({
-    queryKey: ['uat-generations'],
-    queryFn: async () => {
-      const res = await fetch('/api/merge-train/generations?view=members'); // PAN-1696: one entry per project; members are project-scoped and the badge keys by issue id, so flattening every chain is correct
-      if (!res.ok) return [];
-      return ((await res.json()) as Array<{ generations?: Array<{ name: string; status: string; members?: Array<{ issueId: string; mergeOrder: number }> }> }>).flatMap((entry) => entry.generations ?? []);
-    },
-    staleTime: 30_000,
-    ...usePageStatusPolling('mergeTrain', 60_000),
-  });
-  return useMemo(() => {
-    const map = new Map<string, UatTrainBadgeInfo>();
-    const generations = Array.isArray(data) ? data : [];
-    for (const gen of generations) {
-      const members = gen.members ?? [];
-      for (const member of members) {
-        const key = member.issueId.toUpperCase();
-        if (!map.has(key)) map.set(key, { name: gen.name, status: gen.status, order: member.mergeOrder, total: members.length });
-      }
-    }
-    return map;
-  }, [data]);
-}
-
-export function FeatureItem({ feature, isSelected, onSelect, selectedSessionId, onSelectSession, title, cost, filter = 'all', onStopSession, onViewTerminal, onPauseSession, onResumeSession, onUnpauseSession, onRestartSession, onDeepWipe, onOpenStateDir, onViewJsonl, onCleanupOrphanedResources, onOpenPlanDialog, containerStats, agentsPending = false }: FeatureItemProps) {
-  const queryClient = useQueryClient();
-  const openIssue = useDashboardStore((state) => state.openIssue);
+export function FeatureItem({ feature, isSelected, onSelect, onOpenFullPage, selectedSessionId, onSelectSession, title, cost, filter = 'all', onStopSession, onViewTerminal, onPauseSession, onResumeSession, onUnpauseSession, onRestartSession, onDeepWipe, onOpenStateDir, onViewJsonl, onOpenPlanDialog, agentsPending = false }: FeatureItemProps) {
   const addToDock = useConvoDock((s) => s.add);
   const trimmedTitle = title?.trim() ?? '';
   const displayTitle = trimmedTitle || '(untitled)';
@@ -568,42 +400,9 @@ export function FeatureItem({ feature, isSelected, onSelect, selectedSessionId, 
     const persisted = readExpanded(feature.issueId);
     return persisted ?? defaultExpandedFromState(feature.stateLabel);
   });
-  const [detailIdentifiers, setDetailIdentifiers] = useState<ProjectFeatureResourceIdentifiers | null>(null);
   // PAN-7369: the menu asks the server about the issue's agent, so it mounts when it is first opened.
   // After that it stays, because it holds the dialogs that its actions open.
   const [menuOpened, setMenuOpened] = useState(false);
-  const hasContainers = (feature.resourceDetails?.dockerContainerCount ?? 0) > 0;
-
-  useEffect(() => {
-    // Only the Containers group shows these details.
-    if (!expanded || !hasContainers) return;
-    if (!feature.issueId) return;
-    if (detailIdentifiers) return;
-
-    let cancelled = false;
-    void fetch(`/api/issues/${encodeURIComponent(feature.issueId)}/resource-details`)
-      .then(async (response) => {
-        if (!response.ok) return null;
-        return response.json() as Promise<ProjectFeatureResourceIdentifiers>;
-      })
-      .then((payload) => {
-        if (cancelled || !payload) return;
-        setDetailIdentifiers(payload);
-      })
-      .catch(() => {
-        // ignore
-      });
-
-    return () => {
-      cancelled = true;
-    };
-  }, [expanded, hasContainers, feature.issueId, detailIdentifiers]);
-
-  // PAN-4201: docker is the one fact both the resource cluster and the
-  // expanded Containers group could show — omit it from the cluster exactly
-  // when the group renders, so it appears once per render.
-  const showContainersGroup = expanded && (detailIdentifiers?.dockerContainerNames?.length ?? 0) > 0;
-
   const visibleSessions = useMemo(
     () => feature.sessions?.filter((session) => sessionMatchesFilter(session, filter)) ?? [],
     [feature.sessions, filter],
@@ -632,72 +431,23 @@ export function FeatureItem({ feature, isSelected, onSelect, selectedSessionId, 
   // PAN-3917: "ready to merge" is derived from the forge (approved, green,
   // mergeable), never a stored isReadyToMerge flag.
   const storeDerived = useDerivedIssueState(feature.issueId);
-  const prBadgeLink = issuePullRequestBadgeLink(storeDerived?.pr, feature.resourceDetails?.prs);
   const resolvedState = storeDerived?.state ?? feature.state ?? null;
   const isReady = resolvedState === 'ready';
   const issue = useDashboardStore((state) => issueByIdentifier(state.issuesRaw, feature.issueId));
-  const needsYou = storeDerived?.attention === 'needs-you';
   const standing = listRowStanding(feature, storeDerived, issue, builder, agentsPending || !buildersLoaded);
 
   const aggregateSessions = feature.sessions?.filter(isWorkOrSpecialistSession) ?? [];
   const activityState = getAggregateActivityState(aggregateSessions);
   const activitySummary = buildActivitySummary(aggregateSessions);
-  const aggregateBadges = getAggregateBadges(aggregateSessions);
-  const stateBadge = resolveFeatureStateBadge({
-    storeState: storeDerived?.state,
-    restState: feature.state,
-    sessions: feature.sessions,
-    pipelineBucket: feature.pipelineBucket,
-    rawTrackerState: feature.rawTrackerState,
-    workStart: storeDerived?.workStart,
-    prOutsidePipeline: storeDerived?.prOutsidePipeline,
-    operatorPush: storeDerived?.operatorPush,
-    agentLive: storeDerived?.agentLive === true || feature.sessions?.some((s) => s.presence === 'active' || s.presence === 'idle') === true,
-    standing,
-  });
-
-  // Dominant session state for the feature row StatusDot (blocker-7)
   const dominantStatus = feature.sessions && feature.sessions.length > 0
     ? computeDominantStatus(feature.sessions)
     : null;
 
-  // PAN-4201: the state badge is the row's one colored status signal; the
+  // PAN-4201: the words are the one colored status signal of the row; the
   // wrapper edge bar keeps only the error variant (red = broken).
   const hasErrorSession = aggregateSessions.some(isErrorSession);
   const edgeClass = hasErrorSession ? styles.featureItemWrapperError : '';
 
-  const pipeline = useMemo(
-    () => derivePipeline(feature, feature.sessions ?? [], isReady, storeDerived?.plan),
-    [feature, isReady, storeDerived?.plan],
-  );
-  const pipelineLabel = useMemo(() => describePipeline(pipeline), [pipeline]);
-  const trainInfo = useUatTrainMembership().get(feature.issueId.toUpperCase());
-  const shouldShowUatStack = expanded && isReady && Boolean(feature.resourceDetails?.hasWorkspace);
-  // Any expanded row with a workspace queries (not just merge-ready), so
-  // FeatureAppLink can render during work phase; collapsed rows never poll.
-  const stacksPushed = usePageStatusPush((state) => state.pushed.has('workspaceStacks'));
-  const workspaceQuery = useWorkspaceQuery(feature.issueId, {
-    enabled: expanded && Boolean(feature.resourceDetails?.hasWorkspace),
-    // Without a container there is no app link to keep current. The project list brings the container count, so this
-    // row reads at its normal pace again soon after a stack starts (PAN-7177). With containers, the server says when
-    // the health of the stack changed, and `PageStatusSync` reads this workspace (PAN-7355).
-    refetchInterval: (query) => ((hasContainers && !stacksPushed) || query.state.data?.pendingOperation ? 30_000 : RESTING_ROW_REFETCH_MS),
-  });
-  const workspace = workspaceQuery.data;
-  const stackPending = workspace?.pendingOperation?.status === 'running' && (
-    workspace.pendingOperation.type === 'containerize' ||
-    workspace.pendingOperation.type === 'start' ||
-    workspace.pendingOperation.type === 'rebuild-stack' ||
-    workspace.pendingOperation.type === 'start-stack' ||
-    workspace.pendingOperation.type === 'stop-stack' ||
-    workspace.pendingOperation.type === 'restart-stack' ||
-    workspace.pendingOperation.type === 'reap-workspace'
-  );
-  const uatStackSummary = getUatStackSummary({
-    containers: workspace?.containers,
-    stackHealth: workspace?.stackHealth,
-    pending: stackPending,
-  });
   const flashKey = `${feature.issueId}:${dominantStatus ?? 'none'}:${visibleSessions.length}:${activityState}`;
   const flashClass = useLiveFlash(flashKey, 'anim-row-flash', 600);
 
@@ -707,18 +457,6 @@ export function FeatureItem({ feature, isSelected, onSelect, selectedSessionId, 
     setExpanded(next);
     writeExpanded(feature.issueId, next);
   }, [expanded, feature.issueId]);
-
-  const handleRowClick = useCallback(() => {
-    onSelect();
-    if (!expanded) {
-      setExpanded(true);
-      writeExpanded(feature.issueId, true);
-    }
-  }, [onSelect, expanded, feature.issueId]);
-
-  const progressPct = feature.isRally && feature.childCount && feature.childCount > 0
-    ? Math.round((feature.completedCount || 0) / feature.childCount * 100)
-    : null;
 
   return (
     <ContextMenuRoot onOpenChange={(open) => { if (open) setMenuOpened(true); }}>
@@ -735,24 +473,25 @@ export function FeatureItem({ feature, isSelected, onSelect, selectedSessionId, 
             depth as pipeline rows and board cards. */}
         <IssuePeek issueId={feature.issueId} onDock={addToDock}>
         <div data-section="Feature (issue) row" className={styles.featureItemRow}>
-          {hasExpandableChildren ? (
-            <button
-              className={styles.featureItemCaret}
-              onClick={handleToggleExpanded}
-              aria-label={expanded ? 'Collapse sessions' : 'Expand sessions'}
-              title={expanded ? 'Collapse sessions' : 'Expand sessions'}
-            >
-              {expanded ? <ChevronDown size={12} /> : <ChevronRight size={12} />}
+          {/* Also without sessions: the unfolded row has "Full page" (PAN-8027). */}
+          <button
+            className={styles.featureItemCaret}
+            onClick={handleToggleExpanded}
+            aria-label={`${expanded ? 'Collapse' : 'Expand'} ${hasExpandableChildren ? 'sessions' : 'details'}`}
+            title={`${expanded ? 'Collapse' : 'Expand'} ${hasExpandableChildren ? 'sessions' : 'details'}`}
+          >
+            {expanded ? <ChevronDown size={12} /> : <ChevronRight size={12} />}
+          </button>
+          {expanded && onOpenFullPage && (
+            <button type="button" className={styles.featureItemCaret} aria-label="Full page" title="Full page" onClick={onOpenFullPage}>
+              <Maximize2 size={11} aria-hidden />
             </button>
-          ) : (
-            <span className={styles.featureItemCaretPlaceholder} />
           )}
-          {expanded && <IssueViewFullscreenButton className={styles.featureItemCaret} onClick={() => openIssue(feature.issueId)} />}
           <OrderBookIssueChip issueId={feature.issueId} compact />
           <ContextMenuTrigger asChild>
             <button
               className={`${styles.featureItem} ${isSelected ? styles.featureItemSelected : ''}`}
-              onClick={handleRowClick}
+              onClick={onSelect}
             >
           <span className={styles.featureTitleLine}>
             <IssueRowDot feature={feature} />
@@ -771,7 +510,8 @@ export function FeatureItem({ feature, isSelected, onSelect, selectedSessionId, 
             )}
           </span>
           <FeatureMetaWords
-            issueId={feature.issueId} state={listedState(feature)} opened={feature} needsYou={needsYou} standing={standing} sessions={feature.sessions} taskTotals={feature.taskTotals}
+            issueId={feature.issueId} state={listedState(feature)} opened={feature} standing={standing} sessions={feature.sessions} taskTotals={feature.taskTotals}
+            isRally={feature.isRally} childCount={feature.childCount} completedCount={feature.completedCount}
             lead={<span className={styles.featureId_sidebar} title={activitySummary}>{feature.issueId}</span>}
           />
         </button>
@@ -779,90 +519,6 @@ export function FeatureItem({ feature, isSelected, onSelect, selectedSessionId, 
       </div>
         </IssuePeek>
       </div>
-      {/* PAN-5293 F-D16: the badges the collapsed row used to carry, unchanged. */}
-      {expanded && (
-        <div className={styles.featureMetaLine} data-section="FeatureBadges" data-testid="feature-badges">
-          {/* PAN-2975: the resume affordance lives INSIDE the row's meta line
-              as a badge-like chip — never a detached block above the card. */}
-          <StartAgentCta issueId={feature.issueId} density="rail" surface="chip" />
-          {dominantStatus && ['active', 'thinking', 'waiting'].includes(dominantStatus) && (
-            <StatusDot status={dominantStatus} title={activitySummary} />
-          )}
-          {!feature.isRally && aggregateBadges.length > 0 && (
-            <span data-section="Badges" className={styles.featureBadgeGroup}>
-              {aggregateBadges.map((badge) => (
-                <span
-                  key={badge.key}
-                  className={`${styles.featureBadge} ${styles[`featureBadge_${badge.tone === 'running' ? 'stopped' : badge.tone}` as keyof typeof styles]}`}
-                  title={getAggregateBadgeTitle(badge, aggregateSessions)}
-                >
-                  {badge.label}
-                </span>
-              ))}
-            </span>
-          )}
-          {!feature.isRally && (
-            <DeftDriftBadges issueId={feature.issueId} groupClassName={styles.featureBadgeGroup} badgeClassName={`${styles.featureBadge} ${styles.featureBadge_stopped}`} />
-          )}
-          {feature.isRally && feature.childCount != null && feature.childCount > 0 ? (
-            <span className={`${styles.featureStateBadge} ${styles.featureStateBadge_rest}`} title={`${feature.completedCount || 0}/${feature.childCount} stories done${feature.inProgressCount ? `, ${feature.inProgressCount} active` : ''}${progressPct !== null ? ` (${progressPct}% complete)` : ''}`}>
-              {feature.completedCount || 0}/{feature.childCount}
-              {progressPct !== null && (
-                <span style={{
-                  display: 'inline-block',
-                  width: 24,
-                  height: 4,
-                  marginLeft: 4,
-                  background: 'var(--border)',
-                  borderRadius: 2,
-                  overflow: 'hidden',
-                  verticalAlign: 'middle',
-                }}>
-                  <span style={{
-                    display: 'block',
-                    width: `${progressPct}%`,
-                    height: '100%',
-                    background: progressPct === 100 ? 'var(--success)' : 'var(--warning)',
-                    borderRadius: 2,
-                  }} />
-                </span>
-              )}
-            </span>
-          ) : stateBadge ? (
-            <FeatureStateLabel issueId={feature.issueId} badge={stateBadge} standing={standing} needsYou={needsYou} />
-          ) : null}
-          {isReady && (
-            <span data-section="MergeButton"><MergeButton
-              issueId={feature.issueId}
-              variant="card"
-              onClick={(e) => e.stopPropagation()}
-            /></span>
-          )}
-          {trainInfo && (
-            <span
-              className={`${styles.featureBadge} ${styles.featureBadge_stopped}`}
-              data-testid="feature-train"
-              title={`Merge train ${trainInfo.name} (${trainInfo.status}) — position ${trainInfo.order} of ${trainInfo.total}`}
-            >
-              🚆 {trainInfo.name} · {trainInfo.order}/{trainInfo.total}
-            </span>
-          )}
-          <FeatureAppLink issueId={feature.issueId} frontendUrl={workspace?.frontendUrl} summary={uatStackSummary} stackHealth={workspace?.stackHealth} />
-          {/* Merge-ready only — earlier phases have no stack, and a cached workspace query rendered a bogus chip for planning-phase issues (PAN-2996). */}
-          {isReady && <FeatureUatChip summary={uatStackSummary} />}
-          {prBadgeLink && <span data-section="PullRequestBadge" data-testid="feature-pr"><PullRequestBadge link={prBadgeLink} /></span>}
-          <span data-section="ResourceStrip"><ResourceCluster feature={feature} onCleanupOrphanedResources={onCleanupOrphanedResources} omit={[...(showContainersGroup ? ['docker' as const] : []), ...(prBadgeLink ? ['pr' as const] : [])]} /></span>
-          <span data-section="Pipeline pips" className={styles.featurePipe} data-testid="feature-pipe"
-            role="img" title={pipelineLabel} aria-label={pipelineLabel}>
-            {pipeline.map((seg, i) => (
-              <i key={PIPE_ORDER[i]} className={PIPE_CLASS[seg] ? styles[PIPE_CLASS[seg] as keyof typeof styles] as string : undefined} title={`${PIPE_STEP_LABELS[i]}: ${describePipeSegment(seg)}`} />
-            ))}
-          </span>
-        </div>
-      )}
-      {expanded && (
-        <div data-section="ShipDoorTreeRow"><RailShipProgress issueId={feature.issueId} onClick={() => onSelect?.()} /></div>
-      )}
       {expanded && hasExpandableChildren && (
         <div className={styles.sessionList}>
           {(() => {
@@ -941,33 +597,9 @@ export function FeatureItem({ feature, isSelected, onSelect, selectedSessionId, 
           })()}
         </div>
       )}
-
-      {shouldShowUatStack && uatStackSummary && (
-        <div data-section="StackDrawer / UatStackTreeGroup"><UatStackTreeGroup
-          summary={uatStackSummary}
-          workspace={workspace}
-          pending={Boolean(stackPending)}
-          storageKey={`${getExpandedKey(feature.issueId)}:uat`}
-          onActionSelect={createUatActionHandler({ issueId: feature.issueId, workspace, queryClient })}
-        /></div>
-      )}
-
-      {showContainersGroup && (
-        <div data-section="ResourcesGroup"><ResourcesGroup
-          issueId={feature.issueId}
-          defaultExpanded={aggregateSessions.length > 0 && activityState !== 'stopped'}
-          containers={(detailIdentifiers?.dockerContainerNames ?? []).map((name) => {
-            const stats = containerStats?.[name];
-            return {
-              name,
-              serviceName: parseContainerServiceName(name),
-              status: stats?.status ?? 'running',
-              cpuPercent: stats?.cpuPercent ?? 0,
-              memoryUsage: stats?.memoryUsage ?? 0,
-              id: stats?.id,
-            };
-          })}
-        /></div>
+      {/* A session that the filter hides, or a list that is still loading, is not "none". */}
+      {expanded && !hasConversations && !feature.sessions?.length && !agentsPending && buildersLoaded && (
+        <p data-testid="feature-empty" className="py-[4px] pl-[28px] pr-[8px] text-[11px] text-muted-foreground">No agents or conversations yet.</p>
       )}
     </IssueView>
     {menuOpened && <FeatureContextMenu

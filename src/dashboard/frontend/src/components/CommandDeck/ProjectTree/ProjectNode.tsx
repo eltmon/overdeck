@@ -29,7 +29,6 @@ import type { ProjectFeature } from './feature-types';
 export type {
   ResourceSource,
   ProjectFeatureResourceDetails,
-  ProjectFeatureResourceIdentifiers,
   ProjectFeature,
 } from './feature-types';
 
@@ -40,6 +39,8 @@ interface ProjectNodeProps {
   features: ProjectFeature[];
   selectedFeature: string | null;
   onSelectFeature: (issueId: string) => void;
+  /** "Full page" in an unfolded row (PAN-8027). */
+  onOpenIssueTab: (issueId: string) => void;
   selectedSessionId?: string | null;
   onSelectSession?: (issueId: string, sessionId: string) => void;
   issueTitles?: Record<string, string>;
@@ -59,11 +60,9 @@ interface ProjectNodeProps {
   onDeepWipe?: (issueId: string) => void;
   onOpenStateDir?: (sessionId: string) => void;
   onViewJsonl?: (sessionId: string) => void;
-  onCleanupOrphanedResources?: (issueId: string) => void;
   onOpenPlanDialog?: (issueId: string) => void;
   /** PAN-7562: the agents are not read yet, so no row says that nobody works on it. */
   agentsPending?: boolean;
-  containerStats?: Record<string, { id: string; name: string; cpuPercent: number; memoryUsage: number; status: 'running' | 'stopped' | 'unhealthy' | 'restarting' }>;
   /** PAN-7251: `features` may miss issues, so an empty list is not "none". */
   scan?: ProjectScanGap;
   /** With `scan`: when the rows from before the server's start were read. */
@@ -98,7 +97,7 @@ function useIssueOrder(features: readonly ProjectFeature[], sort: IssueListOrder
 const NONE_FOUND = { 'needs-you': 'No issue needs you', working: 'No agent works on an issue' } as const;
 
 export function ProjectNode({
-  name, projectKey, features, selectedFeature, onSelectFeature, issueTitles, issueCosts, show = 'open', sort = 'default', filter = 'all', scan, keptAt, nextTryAt, children, ...row
+  name, projectKey, features, selectedFeature, onSelectFeature, onOpenIssueTab, issueTitles, issueCosts, show = 'open', sort = 'default', filter = 'all', scan, keptAt, nextTryAt, children, ...row
 }: ProjectNodeProps) {
   const facts = useIssueListFacts(features);
   const mergedOpen = useLeftLists((state) => state.mergedOpen);
@@ -128,6 +127,7 @@ export function ProjectNode({
       feature={feature}
       isSelected={selectedFeature === feature.issueId}
       onSelect={() => onSelectFeature(feature.issueId)}
+      onOpenFullPage={() => onOpenIssueTab(feature.issueId)}
       title={issueTitles?.[feature.issueId.toLowerCase()] || issueTitles?.[feature.issueId] || feature.title}
       cost={issueCosts?.[feature.issueId.toLowerCase()] || issueCosts?.[feature.issueId]}
       filter={filter}

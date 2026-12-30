@@ -11,7 +11,7 @@
 import { fetchWithTimeout } from '../../../lib/apiFetch.js';
 import { dashboardMutationJsonHeaders } from '../../../lib/wsTransport.js';
 import { capture } from '../../../lib/telemetry.js';
-import type { CreatedProject, ProjectIntentFinding } from './projectCreateTypes.js';
+import type { CreatedProject, ProjectIntentFinding, ProjectSetupGaps } from './projectCreateTypes.js';
 
 export type ResolveThenCreateResult = { ok: true; project: CreatedProject } | { ok: false; message: string };
 
@@ -43,6 +43,7 @@ export async function resolveThenCreateProject(body: {
       key?: string;
       name?: string;
       path?: string;
+      setupGaps?: ProjectSetupGaps;
       error?: string;
       findings?: ProjectIntentFinding[];
     };
@@ -50,7 +51,15 @@ export async function resolveThenCreateProject(body: {
       return { ok: false, message: json.error ?? json.findings?.[0]?.message ?? `HTTP ${created.status}` };
     }
     capture('project_created', { mode: 'existing' });
-    return { ok: true, project: { key: json.key, name: json.name ?? json.key, path: json.path ?? body.path } };
+    return {
+      ok: true,
+      project: {
+        key: json.key,
+        name: json.name ?? json.key,
+        path: json.path ?? body.path,
+        ...(json.setupGaps ? { setupGaps: json.setupGaps } : {}),
+      },
+    };
   } catch {
     return { ok: false, message: 'Could not reach the server. Try again.' };
   }

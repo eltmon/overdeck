@@ -6,7 +6,7 @@
 import { useMemo } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { fetchRegisteredProjects } from '../../components/CommandDeck/UnknownProjectState'
-import { homeOfIssue, useIssueHomes, type IssueHomes } from '../issueHomes'
+import { homeOfIssue, useIssueHomesRead, type IssueHomes } from '../issueHomes'
 import { fetchConversations } from '../conversationListFetch'
 import { usePageStatusPolling } from '../pageStatusPush'
 import { resolveEffectiveProjectKey, type RegisteredProjectLite } from '../../components/CommandDeck/projectsData'
@@ -52,22 +52,28 @@ export function buildProjectResolver(
   }
 }
 
-/** The resolver over the shared `['registered-projects']` and `['conversations']` queries. */
-export function useProjectResolver(): ProjectResolver {
-  const { data: projects } = useQuery({ queryKey: ['registered-projects'], queryFn: fetchRegisteredProjects })
+/**
+ * The resolver over the shared `['registered-projects']` and `['conversations']` queries. `settled` is false until the
+ * projects, and the homes of a shared prefix, are read or failed: before that "no project" only means "not known yet".
+ */
+export function useProjectResolver(): ProjectResolver & { settled: boolean } {
+  const { data: projects, isPending } = useQuery({ queryKey: ['registered-projects'], queryFn: fetchRegisteredProjects })
   const { data: conversations } = useQuery({
     queryKey: ['conversations'],
     queryFn: fetchConversations,
     ...usePageStatusPolling('conversations', 10_000),
   })
-  const homes = useIssueHomes(projects)
+  const { homes, settled: homesSettled } = useIssueHomesRead(projects)
+  const settled = !isPending && homesSettled
   return useMemo(
-    () =>
-      buildProjectResolver(
+    () => ({
+      settled,
+      ...buildProjectResolver(
         Array.isArray(projects) ? (projects as ResolverProject[]) : [],
         Array.isArray(conversations) ? conversations : [],
         homes,
       ),
-    [projects, conversations, homes],
+    }),
+    [projects, conversations, homes, settled],
   )
 }

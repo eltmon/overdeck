@@ -20,7 +20,7 @@ describe('PlanSetupScreen semantic styling', () => {
     );
 
     expect(screen.getByText('Setting up planning session')).toBeInTheDocument();
-    expect(container.querySelector('[class~="border-signal-review/32"]')).not.toBeNull();
+    expect(container.querySelector('.badge-border-signal-review')).not.toBeNull();
     expect(container.querySelector('.bg-signal-review')).not.toBeNull();
     expect(container.innerHTML).not.toMatch(/purple-|blue-/);
   });

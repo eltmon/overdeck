@@ -51,7 +51,6 @@ export interface WorkViewProps {
   onTabChange: (tab: Tab) => void;
   onSearchOpen: () => void;
   onOpenIssue: (issueId: string) => void;
-  onPlanDialogChange: (issueId: string | null) => void;
   onOpenSettings: () => void;
   keyboardShortcutsDisabled?: boolean;
 }
@@ -87,7 +86,6 @@ export function WorkView({
   onTabChange,
   onSearchOpen,
   onOpenIssue,
-  onPlanDialogChange,
   onOpenSettings,
   keyboardShortcutsDisabled = false,
 }: WorkViewProps) {
@@ -182,7 +180,6 @@ export function WorkView({
           onSelectIssue={(issueId) => {
             if (issueId) onOpenIssue(issueId);
           }}
-          onPlanDialogChange={onPlanDialogChange}
           keyboardShortcutsDisabled={keyboardShortcutsDisabled}
           project={project}
           query={query}

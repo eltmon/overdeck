@@ -23,6 +23,8 @@ import {
   type SlackRequest,
   type SlackRequestLookups,
 } from '../slack-request.js';
+import type { GivenAnswer } from '../chat-ask-message.js';
+import type { ChatAskOutcome } from '../chat-ask-store.js';
 import type { PendingAsk } from '../slack-ask-sources.js';
 import type { SlackDirectMessage, SlackThread } from '../slack-web-api.js';
 
@@ -92,6 +94,11 @@ describe('the issue a message names', () => {
   it('maps a GitHub link and takes the identifier of a Linear link', () => {
     expect(read(`fix ${PAN_LINK}`, { subject: PAN_SUBJECT })).toEqual(issue('PAN-123'));
     expect(read('fix <https://linear.app/acme/issue/ENG-7/a-title>', { subject: { tracker: 'linear', ref: 'ENG-7', url: null } })).toEqual(issue('ENG-7'));
+  });
+
+  it('a Linear link whose key has a digit names no issue, so the request starts in the channel project (PAN-8088)', () => {
+    const subject: DelegationSubject = { tracker: 'linear', ref: 'T2OOSDP-4', url: null };
+    expect(read('fix <https://linear.app/acme/issue/T2OOSDP-4>', { subject, channel: 'C1' })).toEqual(FROM_PLACE);
   });
 
   it('refuses a link to an issue that no project owns', () => {
@@ -306,6 +313,65 @@ describe('askMessage (PAN-6602)', () => {
     ['lost', 'PAN-1: your answer did not reach the agent. Open it in Overdeck.'],
   ] as const)('replaces the whole message when the ask is %s', (outcome, headline) => {
     expect(closedAskMessage('PAN-1', outcome)).toEqual({ headline, details: null, buttons: [] });
+  });
+
+  it('a closed ask keeps the question and names the answer', () => {
+    const one = asked(question(['alpha', 'beta'], { question: 'alpha or beta?' }));
+    const two = asked(question(['a'], { question: 'First?' }), question(['b'], { question: 'Second?' }));
+    const run = permission({ details: 'npm test' });
+    const screen = permission({ tool: 'Edit file', details: 'a.ts', fromScreen: true });
+    const note = 'This text was read from the terminal screen and may be incomplete.';
+    const rows: Array<[ChatAskOutcome, PendingAsk, GivenAnswer | null, string, string]> = [
+      ['answered', one, { answers: ['alpha'] }, 'answered.', 'alpha or beta?\nYou answered: alpha'],
+      ['elsewhere', one, { answers: ['alpha'] }, 'answered.', 'alpha or beta?\nAnswered in Overdeck: alpha'],
+      ['answered', two, { answers: ['a', 'b'] }, 'answered.', 'First?\nYou answered: a\n\nSecond?\nYou answered: b'],
+      ['answered', asked(question(['a'], { question: ' ' })), { answers: ['a'] }, 'answered.', 'You answered: a'],
+      ['allowed', run, { behavior: 'allow' }, 'allowed.', 'Allowed.\n\nBash command.\n\nnpm test'],
+      ['denied', screen, { behavior: 'deny' }, 'denied.', `Denied.\n\nEdit file. ${note}\n\na.ts`],
+      ['elsewhere', run, { behavior: 'allow' }, 'allowed.', 'Allowed in Overdeck.\n\nBash command.\n\nnpm test'],
+      ['elsewhere', run, { behavior: 'deny' }, 'denied.', 'Denied in Overdeck.\n\nBash command.\n\nnpm test'],
+      ['elsewhere', two, null, 'closed.', 'Answered in Overdeck, or no longer needed.\n\nFirst?\n\nSecond?'],
+      ['elsewhere', run, null, 'closed.', 'Answered in Overdeck, or no longer needed.\n\nBash command.\n\nnpm test'],
+      ['lost', one, null, 'not delivered.', 'Your answer did not reach the agent. Open it in Overdeck.\n\nalpha or beta?'],
+      ['lost', run, null, 'not delivered.', 'Your answer did not reach the agent. Open it in Overdeck.\n\nBash command.\n\nnpm test'],
+    ];
+    for (const [outcome, pending, given, headline, details] of rows) {
+      expect(closedAskMessage('PAN-1', outcome, { pending, given })).toEqual({ headline: `PAN-1: ${headline}`, details, buttons: [] });
+    }
+  });
+
+  it('a long question and a long answer are cut, a command is not', () => {
+    const long = (letter: string): string => letter.repeat(301);
+    const cut = (letter: string): string => `${letter.repeat(299)}…`;
+    const one = closedAskMessage('PAN-1', 'answered', { pending: asked(question(['a'], { question: long('q') })), given: { answers: [long('a')] } });
+    expect(one.details).toBe(`${cut('q')}\nYou answered: ${cut('a')}`);
+    const many = asked(...Array.from({ length: 8 }, () => question(['a'], { question: long('q') })));
+    const all = closedAskMessage('PAN-1', 'answered', { pending: many, given: { answers: Array.from({ length: 8 }, () => long('a')) } }).details!;
+    expect(all).toHaveLength(ASK_DETAILS_MAX_CHARS);
+    expect(all.endsWith('…')).toBe(true);
+    const command = 'x'.repeat(2_000);
+    expect(closedAskMessage('PAN-1', 'allowed', { pending: permission({ details: command }), given: { behavior: 'allow' } }).details)
+      .toBe(`Allowed.\n\nBash command.\n\n${command}`);
+    const longest = closedAskMessage('PAN-1', 'allowed', { pending: permission({ details: 'x'.repeat(5_000) }), given: { behavior: 'allow' } }).details!;
+    expect(longest).toHaveLength(ASK_DETAILS_MAX_CHARS);
+    expect(longest.startsWith('Allowed.\n\n')).toBe(true);
+  });
+
+  it('a secret is hidden, and a command with one is left out', () => {
+    // Built at run time: push protection reads a literal token as a leak.
+    const token = ['xoxb', '1234567890', 'abcdefghijklmnop'].join('-');
+    const answered = closedAskMessage('PAN-1', 'answered', {
+      pending: asked(question(['a'], { question: `Use ${token}?` })),
+      given: { answers: [`yes, ${token}`] },
+    }).details!;
+    expect(answered).not.toContain(token);
+    expect(answered).toContain('Use ');
+    expect(answered).toContain('You answered: yes, ');
+    // The secret is cut in two by the limit, so it must be hidden before the cut.
+    const across = closedAskMessage('PAN-1', 'answered', { pending: asked(question(['a'], { question: `${'q '.repeat(140)}${token}` })), given: { answers: ['a'] } });
+    expect(across.details).not.toContain('xoxb-1234');
+    const denied = closedAskMessage('PAN-1', 'denied', { pending: permission({ details: `echo first && curl -H "Authorization: Bearer ${token}"` }), given: { behavior: 'deny' } });
+    expect(denied.details).toBe('Denied.\n\nBash command.\n\nThe command is not shown, because it holds a secret.');
   });
 
   it.each(['project:c1:myn', 'ask:x', 'ask:x:0', 'ask:x:a:0', 'perm:x:always', 'perm:x:allow:1', 'perm::allow', 'ask:a b:0:0'])('reads no answer from "%s"', (value) => {

@@ -84,7 +84,7 @@ vi.mock('../MachineView', async () => {
   const { useEffect } = await import('react');
   const { currentMachine } = await import('../session');
   return {
-    MachineView: ({ notice }: { notice?: import('react').ReactNode }) => {
+    MachineView: ({ notice, onSettings }: { notice?: import('react').ReactNode; onSettings(): void }) => {
       useEffect(() => {
         void currentMachine()?.dial().catch(() => undefined);
       }, []);
@@ -92,6 +92,7 @@ vi.mock('../MachineView', async () => {
         <>
           {notice}
           <p>machine view</p>
+          <button type="button" onClick={onSettings}>Open settings</button>
         </>
       );
     },
@@ -99,6 +100,7 @@ vi.mock('../MachineView', async () => {
 });
 
 import { ACCOUNT_BASE_URL } from '../config';
+import { choosePhoneTheme, phoneTheme, reloadPhoneTheme, setMatchComputer } from '../phoneTheme';
 import ShellApp from '../ShellApp';
 import { CURRENT_MACHINE_KEY, readAccount, readMachines, removeAccount, useShellStore, writeAccount, writeMachines } from '../store';
 import type { PairedMachine } from '../types';
@@ -132,9 +134,8 @@ beforeEach(async () => {
   for (const fn of Object.values(harness.appearance)) fn.mockClear();
   for (const fn of Object.values(harness.browser)) fn.mockClear();
   sessionStorage.clear();
-  // The logo sting has its own cases (PAN-5208); keep it out of the rest.
-  sessionStorage.setItem('overdeck.logoSting.played', '1');
   localStorage.clear();
+  reloadPhoneTheme();
   useShellStore.setState({ account: null, machines: [] });
   await writeAccount({ token: 'odd_x', deviceId: 'd', label: 'Pixel' });
   await writeMachines([MACHINE]);
@@ -142,7 +143,7 @@ beforeEach(async () => {
   history.replaceState(null, '', '/m');
   // PAN-6644: the store defaults to streamLive false (phase 'delayed'), which
   // matches the pre-existing dial-failure tests' expectation of a visible banner.
-  useConnectionState.setState({ serverReachable: true, streamLive: false, restarting: false, sessionAuthFailed: false });
+  useConnectionState.setState({ serverReachable: true, streamLive: false, hasSnapshot: false, restarting: false, sessionAuthFailed: false });
 });
 
 afterEach(() => {
@@ -150,19 +151,23 @@ afterEach(() => {
   history.replaceState(null, '', '/');
 });
 
-describe('ShellApp logo sting (PAN-5208)', () => {
-  it('plays on the first render of a fresh app process', async () => {
-    sessionStorage.clear();
-    const { container } = render(<ShellApp navigate={() => undefined} />);
-    expect(container.querySelector('[data-component="logo-sting"]')).not.toBeNull();
-    expect(sessionStorage.getItem('overdeck.logoSting.played')).toBe('1');
-    await screen.findByText('This phone was removed from desk. Pair again.');
-  });
+describe('ShellApp launch picture (PAN-7943)', () => {
+  const picture = (container: HTMLElement) => container.querySelectorAll('[data-component="native-launch-art"]');
 
-  it('does not play again once this process has played it', async () => {
+  it('is there from the first render, once, and leaves with the first screen', async () => {
     const { container } = render(<ShellApp navigate={() => undefined} />);
+    expect(picture(container)).toHaveLength(1);
     expect(container.querySelector('[data-component="logo-sting"]')).toBeNull();
     await screen.findByText('This phone was removed from desk. Pair again.');
+    expect(picture(container)).toHaveLength(0);
+  });
+
+  it('leaves for the sign-in screen, which waits for no machine', async () => {
+    await removeAccount();
+    const { container } = render(<ShellApp navigate={() => undefined} />);
+    expect(picture(container)).toHaveLength(1);
+    await screen.findByRole('button', { name: /sign in/i });
+    expect(picture(container)).toHaveLength(0);
   });
 });
 
@@ -177,6 +182,9 @@ describe('ShellApp machine view', () => {
     render(<ShellApp navigate={() => undefined} />);
     const forget = await screen.findByText('Forget');
     await act(async () => forget.click());
+    expect(await readMachines()).toHaveLength(1);
+    const confirm = screen.getByRole('button', { name: 'Forget this machine' });
+    await act(async () => confirm.click());
     expect(await screen.findByText('Machines')).toBeTruthy();
     expect(await readMachines()).toEqual([]);
     expect(localStorage.getItem(CURRENT_MACHINE_KEY)).toBeNull();
@@ -184,6 +192,7 @@ describe('ShellApp machine view', () => {
 
   it('shows any other dial failure as an in-flow banner over the machine view while disconnected (PAN-6644 AC1)', async () => {
     harness.dialKind = 'no-path';
+    act(() => { useConnectionState.setState({ hasSnapshot: true }); });
     render(<ShellApp navigate={() => undefined} />);
     const alert = await screen.findByRole('alert');
     expect(alert.textContent).toBe('No direct path to desk. Install Tailscale on it or use the relay plan.Messages you sent may still arrive. They update when the connection is back.');
@@ -193,7 +202,7 @@ describe('ShellApp machine view', () => {
 
   it('shows no banner for the same dial failure once the connection is live (PAN-6644 AC2)', async () => {
     harness.dialKind = 'no-path';
-    act(() => { useConnectionState.setState({ serverReachable: true, streamLive: true, restarting: false, sessionAuthFailed: false }); });
+    act(() => { useConnectionState.setState({ serverReachable: true, streamLive: true, hasSnapshot: true, restarting: false, sessionAuthFailed: false }); });
     render(<ShellApp navigate={() => undefined} />);
     await screen.findByText('machine view');
     expect(screen.queryByRole('alert')).toBeNull();
@@ -239,6 +248,153 @@ describe('ShellApp machine view', () => {
     render(<ShellApp navigate={() => undefined} />);
     expect(await screen.findByText('Machines')).toBeTruthy();
     expect(screen.queryByPlaceholderText('ai.overdeck.app:/pair#…')).toBeNull();
+  });
+});
+
+describe('ShellApp cold start (PAN-7945)', () => {
+  const start = async () => {
+    const view = render(<ShellApp navigate={() => undefined} />);
+    await act(async () => {});
+    return view;
+  };
+  const address = () => location.pathname + location.search;
+
+  beforeEach(() => {
+    harness.dialKind = 'no-path';
+    history.replaceState(null, '', '/');
+  });
+
+  it('opens Home of the machine that was open last', async () => {
+    await start();
+    expect(await screen.findByText('machine view')).toBeTruthy();
+    expect(address()).toBe('/m?tab=home');
+  });
+
+  it('opens the machine list when no machine was open, or when the open one is not paired any more', async () => {
+    localStorage.removeItem(CURRENT_MACHINE_KEY);
+    const first = await start();
+    expect(await screen.findByText('Machines')).toBeTruthy();
+    first.unmount();
+    sessionStorage.clear();
+    localStorage.setItem(CURRENT_MACHINE_KEY, 'forgotten');
+    await start();
+    expect(await screen.findByText('Machines')).toBeTruthy();
+    expect(address()).toBe('/');
+  });
+
+  it('keeps the machine list when a running app returns to it', async () => {
+    const cold = await start();
+    cold.unmount();
+    history.replaceState(null, '', '/');
+    await start();
+    expect(await screen.findByText('Machines')).toBeTruthy();
+    expect(address()).toBe('/');
+  });
+
+  it('keeps a page the app was reloaded on', async () => {
+    history.replaceState(null, '', '/m?conversation=c-1');
+    await start();
+    expect(await screen.findByText('machine view')).toBeTruthy();
+    expect(address()).toBe('/m?conversation=c-1');
+  });
+
+  it('opens the target of a link that starts the app, not Home', async () => {
+    harness.launchUrl = `ai.overdeck.app:/open#v=1&e=${MACHINE.environmentId}&p=%2Fm%3Fsubject%3Ds-1&t=1`;
+    const navigate = vi.fn();
+    render(<ShellApp navigate={navigate} />);
+    await vi.waitFor(() => expect(navigate).toHaveBeenCalledWith('/m?subject=s-1'));
+    expect(address()).toBe('/');
+  });
+});
+
+describe('ShellApp Match computer (PAN-7975)', () => {
+  const setLive = (streamLive: boolean) => act(async () => { useConnectionState.setState({ streamLive }); });
+  const asked = () => vi.mocked(fetch).mock.calls.filter(([url]) => url === '/api/phones/self/appearance').length;
+  let answer: () => Response;
+
+  beforeEach(() => {
+    harness.dialKind = 'no-path';
+    answer = () => new Response(JSON.stringify({ theme: 'blueprint' }));
+    vi.stubGlobal('fetch', vi.fn(async (url: string) => (url === '/api/phones/self/appearance' ? answer() : new Response('{}'))));
+  });
+  afterEach(() => vi.unstubAllGlobals());
+
+  it('asks nothing while it is off', async () => {
+    render(<ShellApp navigate={() => undefined} />);
+    await screen.findByText('machine view');
+    await setLive(true);
+    expect(asked()).toBe(0);
+    expect(document.documentElement.dataset.theme).toBe('broadsheet');
+  });
+
+  it('asks once for each live connection, never while there is none, and Settings keeps the answer after the machine is left', async () => {
+    choosePhoneTheme('iris');
+    setMatchComputer(true);
+    render(<ShellApp navigate={() => undefined} />);
+    await screen.findByText('machine view');
+    expect(asked()).toBe(0);
+    await setLive(true);
+    expect(asked()).toBe(1);
+    expect(document.documentElement.dataset.theme).toBe('blueprint');
+
+    // The app comes back: the transport resets and the connection is made again.
+    await setLive(false);
+    answer = () => new Response('', { status: 503 });
+    await setLive(true);
+    expect(asked()).toBe(2);
+    expect(document.documentElement.dataset.theme).toBe('blueprint');
+
+    await setLive(false);
+    await act(async () => screen.getByRole('button', { name: 'Open settings' }).click());
+    expect(screen.getByText('desk did not answer. Using Blueprint, the last theme it shared.')).toBeTruthy();
+    expect(screen.getByRole('switch', { name: 'Match computer' }).getAttribute('aria-checked')).toBe('true');
+    expect(asked()).toBe(2);
+  });
+
+  it('says in Settings that an older computer cannot share its theme', async () => {
+    choosePhoneTheme('iris');
+    setMatchComputer(true);
+    answer = () => new Response(JSON.stringify({ missingScope: 'admin' }), { status: 403 });
+    render(<ShellApp navigate={() => undefined} />);
+    await screen.findByText('machine view');
+    await setLive(true);
+    await act(async () => screen.getByRole('button', { name: 'Open settings' }).click());
+    expect(screen.getByText('desk has an older Overdeck that cannot share its theme. Using Iris from this phone.')).toBeTruthy();
+  });
+
+  it('turned on in Settings it connects to nothing; forgetting the machine drops its theme', async () => {
+    choosePhoneTheme('iris');
+    setMatchComputer(true);
+    render(<ShellApp navigate={() => undefined} />);
+    await screen.findByText('machine view');
+    await setLive(true);
+    await act(async () => screen.getByRole('button', { name: 'Open settings' }).click());
+    expect(screen.getByText('Using Blueprint from desk. Choose a theme below to stop matching.')).toBeTruthy();
+    const toggle = screen.getByRole('switch', { name: 'Match computer' });
+    await act(async () => toggle.click());
+    expect(document.documentElement.dataset.theme).toBe('iris');
+    await act(async () => toggle.click());
+    expect(document.documentElement.dataset.theme).toBe('blueprint');
+    expect(asked()).toBe(1);
+
+    await act(async () => screen.getByRole('button', { name: 'Forget desk' }).click());
+    await act(async () => screen.getByRole('button', { name: 'Forget this machine' }).click());
+    expect(await screen.findByText('Using Iris from this phone. Open a computer to match it.')).toBeTruthy();
+    expect(document.documentElement.dataset.theme).toBe('iris');
+    expect(phoneTheme().machine).toBeNull();
+  });
+
+  it('a computer that removed this phone leaves no theme behind', async () => {
+    choosePhoneTheme('iris');
+    setMatchComputer(true);
+    localStorage.setItem('overdeck.phoneTheme.machine', `d/${MACHINE.environmentId}`);
+    localStorage.setItem('overdeck.phoneTheme.matched', JSON.stringify({ [`d/${MACHINE.environmentId}`]: 'kiln' }));
+    reloadPhoneTheme();
+    expect(document.documentElement.dataset.theme).toBe('kiln');
+    harness.dialKind = 'removed';
+    render(<ShellApp navigate={() => undefined} />);
+    await screen.findByText('This phone was removed from desk. Pair again.');
+    expect(document.documentElement.dataset.theme).toBe('iris');
   });
 });
 

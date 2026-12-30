@@ -452,7 +452,7 @@ Tailscale. A machine that is not signed in opens no connection and nothing else 
   and the Google ids of the people who have written to your connection. It keeps no Google token:
   the sign-in only tells it who you are. Google sends overdeck.ai the messages that mention Overdeck, direct
   messages to it and clicks on its cards. If a message quotes another one, the text of the quoted
-  message is passed on to your machine with it. Messages for your machine are stored only sealed to its
+  message and the name of its writer are passed on to your machine with it. Messages for your machine are stored only sealed to its
   key, for at most 24 hours. Your machine's answers pass through overdeck.ai to Google and are not
   stored there. If the work has a question or asks for permission, the question or the command
   passes through overdeck.ai to Google too, as a card for you, whoever started the work, and your
@@ -488,7 +488,8 @@ Tailscale. A machine that is not signed in opens no connection and nothing else 
   the route as `direct` (`rtc://…`). The secure channel runs over it, so only ciphertext
   crosses the network.
 - **The free account includes 3 machines.** A fourth machine is refused with "The free account
-  includes 3 machines". **Remove** on your account page at overdeck.ai frees a slot. A machine
+  includes 3 machines". **Remove** on your account page at overdeck.ai frees a slot. It asks
+  first and lists what goes with the machine. A machine
   can also remove itself with `pan machines forget <its label>`.
 - **The relay plan (invite-only).** Paid plans, the relay plan among them, are invite-only
   for now. When no direct path exists (for example strict firewalls on both sides),

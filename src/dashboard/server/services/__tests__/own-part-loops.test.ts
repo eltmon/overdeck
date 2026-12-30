@@ -137,7 +137,7 @@ describe('what is known of the project', () => {
   it('the news counts the own ones that wait for a review', async () => {
     own = [pr(1, { headBranch: 'fix-docs', reviewRequested: true })];
     const body = await readProjectNews({ person: 'operator', nowMs: NOW }, {
-      repositories: async () => new Map([['huge', [HUGE]]]), localState: () => state, seen: () => [], mergesSince: () => [], quietMain: () => false,
+      repositories: async () => new Map([['huge', [HUGE]]]), localState: () => state, seen: () => [], mergesSince: () => [], quietMain: () => false, ofOthers: () => false,
     });
     expect(JSON.stringify(body.projects[0])).toContain('/pull/1');
   });

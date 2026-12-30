@@ -14,8 +14,10 @@
  * (PAN-6156 D-5).
  */
 import { useMemo } from 'react';
+import { ISSUE_WORDS } from '@overdeck/contracts';
 
 import { useConnectionState } from '../../lib/connectionState';
+import { issueStateWords } from '../../lib/issueStateWords';
 import {
   derivedForIssue,
   firstAgentByIssueId,
@@ -28,7 +30,7 @@ import { useDashboardStore, selectAgents, selectIssues } from '../../lib/store';
 import type { Agent, DerivedIssueState, Issue } from '../../types';
 import { IssueStateLine } from '../issue-times/IssueStateLine';
 import PhaseHeader, { PHASE_LABELS } from '../primitives/PhaseHeader';
-import { MOBILE_ROW_CLASS, MOBILE_ROW_META_CLASS, MobileEmptyState } from './brand';
+import { MOBILE_ROW_CLASS, MOBILE_ROW_MAIN_CLASS, MOBILE_ROW_META_CLASS, MOBILE_ROW_TITLE_CLASS, MobileEmptyState } from './brand';
 import { TicketsBeingRead } from '../tickets-being-read/TicketsBeingRead';
 import { ticketsBeingReadWords, useTicketsBeingRead } from '../tickets-being-read/useTicketsBeingRead';
 
@@ -38,7 +40,7 @@ export function issueNeedsOperator(derived?: DerivedIssueState | null, agent?: A
 
 export function NeedsYouMark() {
   return (
-    <span className="shrink-0 rounded-sm border px-1.5 py-0.5 text-[11px] font-medium badge-bg-warning badge-border-warning text-warning-foreground">
+    <span className="shrink-0 rounded-sm border px-1.5 py-0.5 text-[length:var(--phone-text-badge)] font-medium badge-bg-warning badge-border-warning text-warning-foreground">
       Needs you
     </span>
   );
@@ -79,7 +81,9 @@ export function MobilePipeline({ onOpen }: { onOpen: (issueId: string) => void }
             {groups[phase].map((issue) => {
               const derived = derivedForIssue(derivedByIssueId, issue);
               const agent = agentByIssueId.get(issue.identifier.toLowerCase());
-              const needsYou = issueNeedsOperator(derived, agent);
+              // The row's own word says it, unless only the agent knows of the question yet (PAN-8028).
+              const marked = issueNeedsOperator(derived, agent)
+                && issueStateWords({ derived, issue, standing: null, now: Date.now() }).text !== ISSUE_WORDS.needsYou;
               return (
                 <li key={issue.identifier} data-issue-id={issue.identifier}>
                   <button
@@ -87,15 +91,15 @@ export function MobilePipeline({ onOpen }: { onOpen: (issueId: string) => void }
                     onClick={() => onOpen(issue.identifier)}
                     className={MOBILE_ROW_CLASS}
                   >
-                    <span className="min-w-0 flex-1">
+                    <span className={MOBILE_ROW_MAIN_CLASS}>
                       <span className={MOBILE_ROW_META_CLASS}>
                         <span className="font-mono">{issue.identifier}</span>
                         {issue.project ? ` · ${issue.project.name}` : ''}
                       </span>
-                      <span className="block line-clamp-2 break-words text-[15px] font-medium text-foreground">{issue.title}</span>
-                      <IssueStateLine issueId={issue.identifier} className="mt-0.5 text-xs" />
+                      <span className={MOBILE_ROW_TITLE_CLASS}>{issue.title}</span>
+                      <IssueStateLine issueId={issue.identifier} standing={null} className="mt-0.5 text-xs" />
                     </span>
-                    {needsYou && <NeedsYouMark />}
+                    {marked && <NeedsYouMark />}
                   </button>
                 </li>
               );
@@ -113,9 +117,9 @@ function MobilePipelineSkeleton() {
       <span className="sr-only">Loading pipeline…</span>
       {[0, 1].map((group) => (
         <div key={group} className="space-y-2 px-4 py-3">
-          <div className="h-3 w-20 animate-pulse rounded-sm bg-muted" />
+          <div className="h-3 w-20 motion-safe:animate-pulse rounded-sm bg-muted" />
           {[0, 1, 2].map((row) => (
-            <div key={row} className="h-11 animate-pulse rounded-sm bg-muted" />
+            <div key={row} className="h-11 motion-safe:animate-pulse rounded-sm bg-muted" />
           ))}
         </div>
       ))}

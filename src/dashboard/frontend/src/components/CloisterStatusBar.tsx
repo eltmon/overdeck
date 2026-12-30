@@ -8,6 +8,7 @@ import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { Bell, BellOff, AlertTriangle, StopCircle, Settings, Zap, RefreshCw } from 'lucide-react';
 import { useState, useRef, useEffect, useCallback } from 'react';
 import { createPortal } from 'react-dom';
+import { toast } from 'sonner';
 import { useDashboardStore, selectAgents } from '../lib/store';
 import { EMERGENCY_STOP_HOTKEY_LABEL, runEmergencyStop } from './EmergencyStopOverlay';
 import { fetchWithTimeout } from '../lib/apiFetch';
@@ -60,6 +61,12 @@ async function fetchConversations(): Promise<{ sessionAlive: boolean }[]> {
   const res = await fetchWithTimeout('/api/conversations?linked=0');
   if (!res.ok) return [];
   return res.json();
+}
+
+interface RestartResult {
+  id: string;
+  status: string;
+  error?: string;
 }
 
 async function fetchRestartConfigList(): Promise<{ items: RestartConfigChangeItem[]; changedAgents: number }> {
@@ -174,15 +181,25 @@ export function CloisterStatusBar({ onOpenSettings }: { onOpenSettings?: () => v
         body: JSON.stringify({ agentIds }),
       });
       if (!res.ok) throw new Error(`Restart failed: ${res.statusText}`);
-      return res.json();
+      return res.json() as Promise<{ results: RestartResult[] }>;
     },
-    onSuccess: () => {
+    onSuccess: (data) => {
       queryClient.invalidateQueries({ queryKey: ['agents'] });
       refetch();
-      setShowRestartConfigModal(false);
+      // PAN-7972: the dialog is open while it has an agent to name as not restarted,
+      // also when the operator closed it while the batch ran.
+      const failed = data.results.filter(result => result.status !== 'restarted');
+      setShowRestartConfigModal(failed.length > 0);
       setSelectedForRestart(new Set());
+      // The health menu unmounts this component when it closes; a toast still reaches the operator.
+      if (failed.length > 0) toast.error(`Not restarted: ${failed.map(result => result.id).join(', ')}`);
+    },
+    onError: (error: Error) => {
+      setShowRestartConfigModal(true);
+      toast.error(error.message);
     },
   });
+  const notRestarted = restartWithConfigMutation.data?.results.filter(result => result.status !== 'restarted') ?? [];
 
   const handleToggle = async () => {
     setIsToggling(true);
@@ -294,7 +311,11 @@ export function CloisterStatusBar({ onOpenSettings }: { onOpenSettings?: () => v
 
         {/* Restart with Current Config */}
         <button
-          onClick={() => setShowRestartConfigModal(true)}
+          onClick={() => {
+            // A reset during a running batch would unlock Restart and start the same agents twice.
+            if (!restartWithConfigMutation.isPending) restartWithConfigMutation.reset();
+            setShowRestartConfigModal(true);
+          }}
           className="p-1 rounded text-xs bg-popover text-foreground border border-border hover:bg-card transition-colors"
           title="Restart agents with current config"
         >
@@ -379,6 +400,13 @@ export function CloisterStatusBar({ onOpenSettings }: { onOpenSettings?: () => v
             onClose={() => setShowRestartConfigModal(false)}
             pinned={restartWithConfigMutation.isError ? (
               <p className={formStyles.error}>{(restartWithConfigMutation.error as Error).message}</p>
+            ) : notRestarted.length > 0 ? (
+              // Its own scroll region, so a long list cannot push the footer out of the dialog.
+              <div className="max-h-40 overflow-y-auto">
+                {notRestarted.map(result => (
+                  <p key={result.id} className={formStyles.error}>{result.id} was not restarted: {result.error ?? result.status}</p>
+                ))}
+              </div>
             ) : undefined}
             footer={
               <>

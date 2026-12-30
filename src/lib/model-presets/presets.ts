@@ -146,7 +146,7 @@ const OPENAI_BACKGROUND_KEEP =
   'Background AI runs through `claude -p`; GPT-6 Luna is not yet fit for titles, compaction, summaries or memory (routing research).';
 
 const OPENAI_BACKGROUND: Record<string, PresetValue> = {
-  'models.default_conversation_model': { set: 'gpt-6-sol' },
+  'models.default_conversation_model': { set: 'gpt-6.2-sol' },
   'models.status_review_model': { keep: OPENAI_BACKGROUND_KEEP },
   'models.provider_fallback_model': { keep: 'The provider fallback is an Anthropic model by definition.' },
   'conversations.compaction_model': { keep: OPENAI_BACKGROUND_KEEP },
@@ -219,8 +219,8 @@ const OPENAI: ModelPreset = {
   label: 'OpenAI defaults',
   provider: 'openai',
   harness: 'codex',
-  version: 1,
-  date: '2026-09-29',
+  version: 3,
+  date: '2026-12-30',
   pilot: false,
   evidence: {
     status: 'research',
@@ -228,8 +228,8 @@ const OPENAI: ModelPreset = {
     summary: 'Research-backed placements; not yet run through Overdeck evals (E2/E6 pending for GPT).',
   },
   values: {
-    'workhorses.expensive': { set: 'gpt-6-astra' },
-    'workhorses.mid': { set: 'gpt-6-sol' },
+    'workhorses.expensive': { set: 'gpt-6.3-astra' },
+    'workhorses.mid': { set: 'gpt-6.2-sol' },
     'workhorses.cheap': { set: 'gpt-6-luna' },
     ...roleValues(WORKHORSE.mid),
     ...OPENAI_BACKGROUND,

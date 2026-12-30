@@ -67,7 +67,7 @@ describe('resolveHandoffAuthorModel order', () => {
   });
 
   it('maps a retired source model to its replacement', async () => {
-    await expect(fromSource('gpt-5.5')).resolves.toEqual({ model: 'gpt-5.6-sol', from: 'source-conversation' });
+    await expect(fromSource('gpt-5.5')).resolves.toEqual({ model: 'gpt-6.2-sol', from: 'source-conversation' });
   });
 
   it('accepts a provider with an API key', async () => {
@@ -94,7 +94,7 @@ describe('resolveHandoffAuthorModel refusals', () => {
 
   it('refuses a source model whose provider is off', async () => {
     state.enabledProviders = new Set(['anthropic']);
-    expect(await refusal('gpt-5.6-sol')).toMatch(/gpt-5\.6-sol.*turned off in Settings → Providers/);
+    expect(await refusal('gpt-6.2-sol')).toMatch(/gpt-6\.2-sol.*turned off in Settings → Providers/);
   });
 
   it('refuses a Claude source model when Claude Code is signed out', async () => {
@@ -104,7 +104,7 @@ describe('resolveHandoffAuthorModel refusals', () => {
 
   it('refuses an OpenAI source model when OpenAI is signed out', async () => {
     state.openaiLoggedIn = false;
-    expect(await refusal('gpt-5.6-sol')).toMatch(/OpenAI is not signed in with a ChatGPT subscription/);
+    expect(await refusal('gpt-6.2-sol')).toMatch(/OpenAI is not signed in with a ChatGPT subscription/);
   });
 
   it('refuses a source model whose provider has no API key', async () => {

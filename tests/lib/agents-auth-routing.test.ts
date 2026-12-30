@@ -176,9 +176,9 @@ describe('agents auth routing', () => {
     );
   });
 
-  it.each(['kimi-k2.6', 'k3', 'k3[1m]'])('launches Kimi model %s directly with Claude Code', async (model) => {
+  it.each([['kimi-k2.6', 'k3.1-pro'], ['k3', 'k3-256k'], ['k3[1m]', 'k3[1m]']])('launches Kimi model %s directly with Claude Code as %s', async (model, launched) => {
     expect(await getAgentRuntimeBaseCommand(model)).toBe(
-      `claude --permission-mode bypassPermissions --model '${model === 'k3' ? 'k3-256k' : model}'`
+      `claude --permission-mode bypassPermissions --model '${launched}'`
     );
   });
 
@@ -206,7 +206,7 @@ describe('agents auth routing', () => {
     expect(command).toMatch(/^claude --permission-mode bypassPermissions /);
     expect(command).toMatch(/--append-system-prompt-file '[^']*role-prompts\/work\.md'/);
     expect(command).toContain('--effort high');
-    expect(command).toContain("--model 'kimi-k2.6'");
+    expect(command).toContain("--model 'k3.1-pro'");
     expect(command).toContain('--name agent-pan-964');
   });
 
@@ -336,7 +336,7 @@ describe('agents auth routing', () => {
     expect(spawnEnv.CLAUDE_CODE_AUTO_COMPACT_WINDOW).toBe('272000');
   });
 
-  it('exports the registry context window as Claude Code auto-compact window for Kimi K2.7', async () => {
+  it('exports the registry context window as Claude Code auto-compact window for the model a retired Kimi K2.7 runs as', async () => {
     mockLoadYamlConfig.mockReturnValue({
       config: {
         apiKeys: { kimi: 'kimi-test-key' },
@@ -346,19 +346,19 @@ describe('agents auth routing', () => {
 
     const providerExports = await getProviderExportsForModel('kimi-k2.7-code');
     expect(providerExports).toContain('unset CLAUDE_CODE_MAX_CONTEXT_TOKENS');
-    expect(providerExports).toContain('export CLAUDE_CODE_MAX_CONTEXT_TOKENS="262144"');
+    expect(providerExports).toContain('export CLAUDE_CODE_MAX_CONTEXT_TOKENS="1048576"');
     expect(providerExports).toContain('unset CLAUDE_CODE_AUTO_COMPACT_WINDOW');
-    expect(providerExports).toContain('export CLAUDE_CODE_AUTO_COMPACT_WINDOW="262144"');
+    expect(providerExports).toContain('export CLAUDE_CODE_AUTO_COMPACT_WINDOW="1048576"');
 
     const launcher = generateLauncherScript({
       role: 'work',
       workingDir: '/workspace/project',
       providerExports,
-      baseCommand: "claude --agent pan-work-agent --model 'kimi-k2.7-code'",
+      baseCommand: "claude --agent pan-work-agent --model 'k3.1-pro'",
     });
 
-    expect(launcher).toContain('export CLAUDE_CODE_AUTO_COMPACT_WINDOW="262144"');
-    expect(launcher).toContain("set -m\nclaude --agent pan-work-agent --model 'kimi-k2.7-code'");
+    expect(launcher).toContain('export CLAUDE_CODE_AUTO_COMPACT_WINDOW="1048576"');
+    expect(launcher).toContain("set -m\nclaude --agent pan-work-agent --model 'k3.1-pro'");
   });
 
   it.each([

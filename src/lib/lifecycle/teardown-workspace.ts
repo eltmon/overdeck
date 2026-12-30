@@ -29,6 +29,7 @@ import { pruneAgentStateDir } from '../agents/state-dir-removal.js';
 import { deleteLocalBranch } from '../git/branch-delete.js';
 import { isAdoptedBranch } from '../workspace-manager/issue-members.js';
 import { operatorPushRefusal } from '../projects/push-policy.js';
+import { keepFolderRecords } from '../workspaces/kept-records.js';
 import { commitsLostByBranchRemoval, reportKeptWorkspace, workLostByRemoval } from '../workspaces/removal-guard.js';
 import { reapWorkerWorktrees } from '../workspaces/worker-worktrees.js';
 import { listAgentStatesSync, saveAgentStateSync } from '../agents/agent-state.js';
@@ -38,6 +39,7 @@ import type { IssueMemberRoot } from '../workspaces/closed-issue-workspaces.js';
 import type { StopWorkspaceDockerOptions } from '../workspace-manager/docker.js';
 import type { DockerCleanupResult } from '../workspace-manager/types.js';
 import { retireIssueWorkspaceRow } from '../workspaces/retire-issue-row.js';
+import { localLanding } from '../overdeck/derived-local-review.js';
 
 const execAsync = promisify(exec);
 // PAN-5702 (F-15): branch names (some read from `git ls-remote origin`) go to git as argv, never through a shell.
@@ -444,7 +446,9 @@ async function deleteBranchesImpl(
   const details: string[] = [];
   const localSlots = await execFileAsync('git', ['for-each-ref', '--format=%(refname:short)', `refs/heads/feature/${issueLower}-slot-*`], { cwd: projectPath, encoding: 'utf-8' })
     .then(({ stdout }) => stdout.trim().split('\n').filter(Boolean)).catch(() => [] as string[]);
-  const remoteSlots = await execFileAsync('git', ['ls-remote', '--heads', 'origin', `feature/${issueLower}-slot-*`], { cwd: projectPath, encoding: 'utf-8' })
+  // PAN-8021: nothing of an issue that ends on this computer was pushed, so its remote is not asked.
+  const endsHere = await localLanding(issueLower) !== null;
+  const remoteSlots = endsHere ? [] : await execFileAsync('git', ['ls-remote', '--heads', 'origin', `feature/${issueLower}-slot-*`], { cwd: projectPath, encoding: 'utf-8' })
     .then(({ stdout }) => stdout.trim().split('\n').map(line => line.split('refs/heads/')[1]).filter((name): name is string => Boolean(name))).catch(() => [] as string[]);
 
   // Delete local branch (PAN-6734: deleteLocalBranch, since `git branch -D` replaces the shared config file)
@@ -465,9 +469,9 @@ async function deleteBranchesImpl(
   }
 
   // Delete remote branch. PAN-7128: the operator owns an operator-push issue's remote branch.
-  const operatorPush = operatorPushRefusal(issueLower.toUpperCase()) !== null;
+  const operatorPush = !endsHere && operatorPushRefusal(issueLower.toUpperCase()) !== null;
   if (operatorPush && !adopted) details.push(`Kept remote branch ${branchName}: push_policy is operator`);
-  if (!adopted && !operatorPush) {
+  if (!adopted && !operatorPush && !endsHere) {
     try {
       await execFileAsync('git', ['push', 'origin', '--delete', branchName], { cwd: projectPath, encoding: 'utf-8' });
       details.push(`Deleted remote branch ${branchName}`);
@@ -556,7 +560,8 @@ async function deleteStrikeBranchImpl(
 
   // Remote branch
   try {
-    const { stdout: remoteRef } = await execAsync(
+    // PAN-8021: the remote of an issue that ends on this computer is not asked.
+    const { stdout: remoteRef } = await localLanding(issueLower) !== null ? { stdout: '' } : await execAsync(
       `git ls-remote --heads origin "${branchName}" 2>/dev/null || true`,
       { cwd: projectPath, encoding: 'utf-8' },
     );
@@ -868,6 +873,18 @@ export function teardownWorkspace(
             // Never holds the teardown.
           }
         });
+        // PAN-7991: the issue page still shows the times and the review afterwards. A deep-wipe keeps nothing.
+        const homePath = join(ctx.projectPath, 'workspaces', `feature-${issueLower}`);
+        const copyFailure = opts.discardWork ? null : yield* Effect.promise(() => keepFolderRecords(ctx.issueId, homePath).then(
+          () => null, (error: unknown) => `its records could not be copied: ${error instanceof Error ? error.message : String(error)}`));
+        if (copyFailure) {
+          yield* Effect.promise(() => reportKeptWorkspace(ctx.issueId, homePath, copyFailure));
+          results.push(stepSkipped('teardown:work-kept', [`Kept ${homePath}: ${copyFailure}`]));
+          shouldDeleteWorkspace = false;
+          membersKept = true;
+        }
+      }
+      if (shouldDeleteWorkspace) {
         // PAN-6944: member worktrees first, each through its own clone; a failure keeps the home.
         const removal = members.length > 0
           ? yield* Effect.promise(async () => (await import('../workspace-manager/member-teardown.js')).removeMemberWorktrees(members))

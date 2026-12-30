@@ -187,6 +187,9 @@ terminal backend (Herdr by default, tmux when `terminal.backend: tmux`).
   make the operator store a git clone of an operator-owned remote (setup, sync, status; conflict copies);
   triggers are `pan memory sync` (`memory-sync.ts`), `pan sync`, `--user` writes and the dashboard's
   `operator-memory-sync-service.ts` — never a launch. CLI verbs in `src/cli/commands/memory-facts.ts`.
+  PAN-7923: `citations.ts` (stored forms and privacy rules of a fact's evidence, pure),
+  `citation-resolve.ts` (`--cite`: checks that a reference exists), `citation-check.ts` (compares the
+  fingerprint of cited lines with the files; used by the launch index and lint; no git, no network).
   Distinct from observation memory (`memory/*.ts`, `~/.overdeck/memory/`).
 - `cloister/` — the Deacon (lifecycle watchdog) and
   legacy `model_selection.specialist_harnesses` (PAN-636). It does no model
@@ -197,7 +200,8 @@ terminal backend (Herdr by default, tmux when `terminal.backend: tmux`).
   supervisor wrapping, env exports).
 - `agent-tmpdir.ts` — the `CLAUDE_CODE_TMPDIR` launcher line (PAN-4998), so
   Claude Code's session scratchpad lives under `~/.overdeck/tmp` instead of
-  `/tmp`; `cloister/agent-tmp-sweep.ts` removes idle session dirs hourly.
+  `/tmp`; `cloister/agent-tmp-sweep.ts` runs hourly and removes the
+  session dirs of an issue's agents one day after its close, and other idle ones.
 - `pan-cli-shim.ts` — the `pan`/`overdeck` exec shim in `<OVERDECK_HOME>/cli-bin`
   that every non-remote launcher writes and puts first on PATH (PAN-2630).
 - `tmux.ts` — tmux primitives on the `overdeck` socket. Async (Effect) variants
@@ -384,8 +388,8 @@ the settle poller auto-saves work/review/test/plan transcripts, not just managed
 `services/pull-request-sync-service.ts` (primary dashboard, boot +30 s, 60 s)
 inserts `branch` links via `resolveConversationBranch` (`conversation-branch.ts`)
 and refreshes snapshots; links are never deleted, only dismissed. `pan done` /
-`review-artifacts.ts` write `created` links. Command Deck issue rows
-(`ProjectTree/FeatureItem.tsx`) and left-column workspace rows (`frame/WorkspacesSection.tsx`) read the issue's PR
+`review-artifacts.ts` write `created` links. The issue's own view (tab Changes,
+`issue-detail/IssueMergeFacts.tsx`) and left-column workspace rows (`frame/WorkspacesSection.tsx`) read the issue's PR
 from `DerivedIssueState.pr`, not from links; the conversation list's badge
 (`primitives/PullRequestBadge.tsx`) reads the effective link.
 

@@ -19,28 +19,33 @@ Planning writes three files, each on the issue's feature branch, under `.pan/` i
 
 ### From the dashboard
 
-Open the Plan dialog from the issue action menu's `Plan…` item, the Kanban card's `Plan` button, or the Start an issue dialog: `Start an issue…` on project Home, the `+` in the left column's **Issues** tab, or `New issue…` in the command palette. It is available only before a plan exists, when no agent is running, and before the issue is done.
+An issue without a plan has **Plan and start…** wherever you can start it: on Home, on its page, in the drawer, in the Actions menu, on the Loop and in the backlog. In the Start an issue dialog the button also names the issue. It opens the plan window, which asks how you want to plan:
 
-The start screen (`Start Planning Session`) explains that the issue moves to In Planning, a git worktree is created for the feature branch, and the planning agent starts a discovery conversation. Its controls:
+- **Plan it, then build it by itself**: an agent writes the plan without questions, and a work agent starts when the plan is ready.
+- **Plan it only. I look at the plan first**: an agent writes the plan without questions, the dashboard form of `pan plan --auto`. The issue then waits in Planned until you press **Start work**.
+- **Plan it with me. It will ask me questions**: an interactive interview in the window.
 
-- `Workspace Location`: `Local` or `Remote (Fly.io)`. Default `Local`, remembered in the browser.
-- `Start work as soon as the plan is ready`: a work agent picks the issue up the moment planning finalizes. Default off.
-- `Stay and watch planning`: keeps the dialog open and shows the agent's terminal. Default on.
+The first two close the window, and a message says what happens next. If planning cannot start, the message says why and offers **Start again**, which repeats your choice.
+
+**More options** holds the rest:
+
+- `Stay and watch while it plans by itself`: the window stays open and shows the agent's terminal. Default off.
+- `After planning with me, start work by itself`: a work agent begins when the plan of an interview is ready. Default off.
+- `Shadow Engineering`: the agent observes your workflow and doesn't change code. Default off.
 - `Start Docker containers`: the workspace is created with Docker started. Default off, and it applies only when planning creates the workspace.
-- `Model`: defaults to the `roles.plan.model` setting.
+- `Workspace Location`: `Local` or `Remote (Fly.io)`. Default `Local`, remembered in the browser.
+- `Model`: the model and harness of the planner. Defaults to the `roles.plan` settings.
 - `Effort`: `Low`, `Medium`, `High`, `Xhigh`, `Max`. Default `High`. `High` and above add the probe pass, so the default effort runs it.
 
-There is no harness picker: the harness comes from `roles.plan.harness`, or Claude Code if that is unset. There is no probe checkbox either; use `pan plan --probe`, or an effort of `High` or above.
+There is no probe checkbox; use `pan plan --probe`, or an effort of `High` or above.
 
-Two buttons start the session. `Plan with me` starts an interactive interview. `Plan automatically` runs planning without interactive questions, the dashboard form of `pan plan --auto`. Both call the same endpoint the CLI uses.
-
-While planning runs, with `Stay and watch planning` on, the dialog shows the agent's live terminal under a `Planning Active` badge, with a footer toggle between `Terminal` and `Tasks` (the xBRIEF task list and dependency graph). Closing the dialog with the X leaves planning running in the background. Clicking outside minimizes it to a chip.
+While planning runs and the window is open, it shows the agent's live terminal under a `Planning Active` badge, with a footer toggle between `Terminal` and `Tasks` (the xBRIEF task list and dependency graph). Closing the dialog with the X leaves planning running in the background. Clicking outside minimizes it to a chip.
 
 A green `Done` button appears once the plan status is `proposed`; it stops the agent and completes planning, the same action as the issue menu's `Accept plan`.
 
-To stop a planning session without accepting a plan, use the amber footer `Stop` button, or `Abort Planning` on the resume screen. Either one stops the planning agent, returns the issue to Todo, and keeps the workspace. The red header `Stop` button does something different: it stops the agent and completes planning, like `Done`, so do not use it to abort a plan.
+To stop a planning session without accepting a plan, use the amber footer `Stop` button, or `Abort Planning` on the start screen of an issue in planning. Either one stops the planning agent, returns the issue to Todo, and keeps the workspace. The red header `Stop` button does something different: it stops the agent and completes planning, like `Done`, so do not use it to abort a plan.
 
-For an issue already in planning, the dialog shows `Resume Planning Session` with `Resume Planning` (start a new planning agent session) and `Abort Planning` (return the issue to Todo, keep the workspace).
+For an issue already in planning without a running planner, the window offers the same three choices, which start a new planner, and `Abort Planning` (return the issue to Todo, keep the workspace).
 
 ### From the CLI
 
@@ -482,7 +487,7 @@ If promotion is not confirmed (exit code `1`), for example because the dashboard
 
 When the work agent itself finalizes on the [small path](#plan-a-small-issue-in-the-work-session), no second agent starts and the spec goes straight to `active`. Finalize then also refuses, with exit code `1`, files staged outside `.pan/`, a workflow that needs an operator to start the work, and a plan that is already finalized.
 
-After any other promotion, whether a work agent starts depends on how planning began. By default the issue waits in Planned with a `Start work` action. Work starts automatically when planning began with the Plan dialog's `Start work as soon as the plan is ready` checkbox checked, or when `pan start <id>` itself triggered the planning.
+After any other promotion, whether a work agent starts depends on how planning began. By default the issue waits in Planned with a `Start work` action. Work starts automatically when planning began in the plan window with **Plan it, then build it by itself** or with `After planning with me, start work by itself` turned on, or when `pan start <id>` itself triggered the planning.
 
 ## The plan critic
 

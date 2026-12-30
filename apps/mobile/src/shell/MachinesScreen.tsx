@@ -1,6 +1,7 @@
 /** The account's machines from the overdeck.ai directory (PAN-4837 FR-5, FR-10, FR-11). */
 import type { DirectoryWebClient } from '@overdeck/anywhere-channel/web';
 import type { DirectoryMachine } from '@overdeck/contracts';
+import { useState } from 'react';
 
 import {
   LogoWatermark,
@@ -12,6 +13,8 @@ import {
   PlusIcon,
   SettingsIcon,
 } from '../../../../src/dashboard/frontend/src/components/mobile/brand';
+import { PHONE_HOME_PATH } from '../../../../src/dashboard/frontend/src/components/mobile/mobileNavigation';
+import { PhoneConfirmSheet, PhoneRetryButton } from '../../../../src/dashboard/frontend/src/components/mobile/PhonePrimitives';
 
 import { MIN_PAN_VERSION } from './config';
 import { connectionText } from './connection';
@@ -37,7 +40,7 @@ interface MachinesScreenProps {
   navigate?: (path: string) => void;
 }
 
-const HEADER_ICON_BUTTON = 'flex min-h-11 min-w-11 items-center justify-center text-muted-foreground active:text-foreground';
+const HEADER_ICON_BUTTON = 'flex min-h-touch min-w-touch items-center justify-center text-muted-foreground active:text-foreground';
 
 export function isOutdated(machine: DirectoryMachine): boolean {
   return compareVersions(machine.serverVersion, MIN_PAN_VERSION) < 0;
@@ -46,6 +49,7 @@ export function isOutdated(machine: DirectoryMachine): boolean {
 export function MachinesScreen({ client, paired, onPair, onSettings, onSignInAgain, navigate = (path) => location.assign(path) }: MachinesScreenProps) {
   const state = useDirectoryState(client);
   const machines = useDirectoryMachines(client);
+  const [asking, setAsking] = useState(false);
   const pairedIds = new Set(paired.map((m) => m.environmentId));
   const rows = [...machines].sort((a, b) => {
     const pairedOrder = Number(pairedIds.has(b.environmentId)) - Number(pairedIds.has(a.environmentId));
@@ -58,7 +62,13 @@ export function MachinesScreen({ client, paired, onPair, onSettings, onSignInAga
       return;
     }
     setCurrentMachineId(machine.environmentId);
-    navigate('/m');
+    navigate(PHONE_HOME_PATH);
+  };
+
+  // A refusal stops the client's own retries, and `start` alone does nothing after one.
+  const connectAgain = () => {
+    client.stop();
+    void client.start();
   };
 
   return (
@@ -81,19 +91,35 @@ export function MachinesScreen({ client, paired, onPair, onSettings, onSignInAga
       {state === 'connecting' ? <p className="px-4 pt-3 text-sm text-muted-foreground">Connecting to overdeck.ai…</p> : null}
       {state === 'refused' ? (
         <div className="flex flex-col gap-2 px-4 pt-3">
-          <p role="alert" className="text-sm text-destructive">{client.refusal}</p>
+          <p role="alert" className="text-sm text-phone-danger">{client.refusal}</p>
           {client.refusal === UNAUTHORIZED_REFUSAL ? (
             <button
               type="button"
-              onClick={() => void onSignInAgain()}
-              className="min-h-11 w-full rounded-sm border border-border px-3 text-sm font-medium text-foreground"
+              onClick={() => setAsking(true)}
+              className="min-h-touch w-full rounded-sm border border-border px-3 text-sm font-medium text-foreground"
             >
               Sign in again
             </button>
-          ) : null}
+          ) : (
+            <PhoneRetryButton label="Connect again" busy={false} onRetry={connectAgain} />
+          )}
         </div>
       ) : null}
-      {state === 'off' ? <p className="px-4 pt-3 text-sm text-muted-foreground">{connectionText.directoryOffline()}</p> : null}
+      {state === 'off' ? (
+        <div className="flex flex-col gap-2 px-4 pt-3">
+          <p className="text-sm text-muted-foreground">{connectionText.directoryOffline()}</p>
+          <PhoneRetryButton label="Connect again" busy={false} onRetry={connectAgain} />
+        </div>
+      ) : null}
+      {asking ? (
+        <PhoneConfirmSheet
+          title="Sign in again?"
+          consequence="This phone deletes its keys and forgets all paired machines first. After you sign in, you pair each machine again."
+          action="Sign in again"
+          onConfirm={() => void onSignInAgain()}
+          onClose={() => setAsking(false)}
+        />
+      ) : null}
       {/* PAN-5208 D-14: the faint watermark sits behind the scroller and never takes taps. */}
       <div className="relative min-h-0 flex-1">
         <LogoWatermark />
@@ -116,16 +142,16 @@ export function MachinesScreen({ client, paired, onPair, onSettings, onSignInAga
                     data-environment-id={machine.environmentId}
                     disabled={disabled}
                     onClick={() => open(machine)}
-                    className="flex min-h-14 w-full flex-col items-start gap-1 px-4 py-3 text-left active:bg-muted disabled:opacity-60"
+                    className="phone-row flex min-h-14 w-full flex-col items-start gap-1 px-4 py-3 text-left active:bg-muted disabled:opacity-60"
                   >
-                    <span className="flex w-full items-center gap-2">
+                    <span className="flex w-full flex-wrap items-center gap-x-2">
                       <span
                         aria-label={machine.online ? 'online' : 'offline'}
-                        className={`h-2 w-2 shrink-0 rounded-full ${machine.online ? 'bg-success' : 'bg-muted-foreground'}`}
+                        className={`phone-dot ${machine.online ? 'bg-success' : 'bg-muted-foreground'}`}
                       />
-                      <span className={MOBILE_ROW_TITLE_CLASS}>{machine.label}</span>
+                      <span className={`${MOBILE_ROW_TITLE_CLASS} flex-[1_1_6rem]`}>{machine.label}</span>
                       {isPaired ? (
-                        <span className="ml-auto shrink-0 rounded-sm border border-border px-1.5 py-0.5 text-[11px] font-medium text-muted-foreground">
+                        <span className="ml-auto shrink-0 rounded-sm border border-border px-1.5 py-0.5 text-[length:var(--phone-text-badge)] font-medium text-muted-foreground">
                           Paired
                         </span>
                       ) : null}

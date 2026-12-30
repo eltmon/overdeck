@@ -8,21 +8,28 @@ Picker context labels describe the configured session budget. They are not a cla
 | GPT-5.6 `[372k]` choices | 372,000 | Explicit opt-in; launch strips the Overdeck suffix while retaining the larger configuration. |
 | Fable 5.2, Fable 5.1, Fable 5, Opus 5.6/5.5/5/4.8/4.7, Sonnet 5.6/5.5/5, Haiku 5.5 | 1,000,000 | Native 1M models. Claude account restrictions or a disabled-1M setting can reduce this. |
 | Opus 4.6, Sonnet 4.6, Haiku 4.5 | 200,000 | Claude Code runs bare Opus 4.6 and Sonnet 4.6 at 200K; their 1M API window needs the plan-gated [1m] variant (Sonnet 4.6 [1m] uses usage credits on every subscription plan). Haiku 4.5 is 200K natively. |
-| Gemini 4 Argon | 1,048,576 | Window shared by input, thinking and output; 65,536 max output per stream (32,768 non-streaming). Provisioned into the omp registry; Pi passes the id through its google provider. |
+| Gemini Helium | 1,048,576 | Google model page; 65,536 max output (PAN-8044). Gemini runs only on Antigravity. |
 | Gemini 3.8 Flash, 3.5 Flash Lite | 1,048,576 | Google input limit; 65,536 max output. New models provisioned into the omp registry. |
-| GLM 5.3 / 5.2 | 1,000,000 | 128K max output. GLM 5.3 accepts Low/High/Max and always reasons. |
+| GLM 5.4 / 5.3 / 5.2 | 1,000,000 | 128K max output. GLM 5.4 and 5.3 accept Low/High/Max and always reason. |
 | GLM 5.1 | 200,000 | Retained previous model. |
+| MiniMax M4 / Highspeed | 1,000,000 | MiniMax models page; 256K max output (PAN-8044). |
 | MiniMax M3, M3.1 Flash | 1,000,000 | Latest coding models; M3 installed runtime agrees. M3.1 Flash per the MiniMax models page (PAN-4825). |
 | MiniMax M2.7 / Highspeed | 204,800 | Retained previous generation. |
 | MiMo V2.6 Pro / Flash / Pro UltraSpeed | 1,048,576 | Official model pages: 1M context, 128K max output. V2.5 / Pro were retired 2026-10-21 (PAN-4825). |
+| Qwen4 Max | 1,000,000 | Alibaba Model Studio page; 131,072 max output, 262,144 with thinking (PAN-8044). |
 | Qwen 3.7 Plus / 3.8 Flash | 1,000,000 | Official model pages give the exact decimal context and 131,072 max output. |
-| Kimi K3 256K / K2.7 Code / K2.7 Code Highspeed | 262,144 | Installed Kimi CLI 0.40.1 catalog; Highspeed rechecked with Kimi CLI 2.0.2 (2026-11-02). |
+| Kimi K3 256K / K2.7 Code Highspeed | 262,144 | Installed Kimi CLI 0.40.1 catalog; Highspeed rechecked with Kimi CLI 2.0.2 (2026-11-02). |
 | Kimi K3 1M | 1,048,576 | Installed Kimi CLI 0.40.1 catalog. |
 | Kimi K3.1 Pro / Highspeed | 1,048,576 | Installed Kimi CLI 2.0.2 catalog (2026-11-02); no 256K tier. |
+| Kimi K3.2 Flash | 1,048,576 | Kimi platform and Kimi Code pages; not in the installed Kimi CLI 2.11.1 catalog (PAN-8044, CP-1). |
 | Kimi K2.8 Preview (`kimi-code/kimi-for-coding`) | 1,048,576 | Installed Kimi CLI 2.0.2 catalog (2026-11-02); effort low/high/max. |
 | Grok 4.3, Mistral Large 4 | 1,000,000 | Official xAI and Mistral model pages (PAN-4825). |
-| Grok 4.7 | 500,000 | Official xAI models page (PAN-4825). |
+| Mistral 5 Flash / Nano | 1,048,576 | Mistral model pages; 256K max output; Public Preview (PAN-8044). |
+| Grok 4.7, 4.6, 4.5 | 500,000 | Official xAI models page (PAN-4825, PAN-8044). |
 | GPT OSS 120B / 20B (Groq), GPT OSS 120B (Cerebras) | 131,072 | Groq models page; Cerebras paid tier (65K on its free tier) (PAN-4825). |
+| Qwen3.8 27B (Groq), Qwen 3.8 27B (Cerebras) | 131,072 | Groq: 16,384 max completion. Cerebras: 40,960 max output (PAN-8044). |
+| Inkling 2 Small (Cerebras) | 262,144 | Limited preview; 40,960 max output (PAN-8044). |
+| Muse Ember 1.1 | 1,048,576 | Meta models page; 524,288 max output (PAN-8044). |
 | Muse Wonder 1.0, Spark 1.3, Spark 1.3 Contributor, Ember 1.0 | 1,048,576 | Meta models page. The Muse Code 1.4.15 catalog reports a 1,007,997-token context limit and a 128,000-token output limit for all four; Meta documents 524,288 max output for Ember (PAN-5106). |
 
 Other retained entries show their existing configured budget. This audit does not silently raise every older model to its largest advertised API window. Known non-Anthropic models routed through Claude Code receive both `CLAUDE_CODE_AUTO_COMPACT_WINDOW` and `CLAUDE_CODE_MAX_CONTEXT_TOKENS`; supplying only the first can leave Claude's unknown-model 200K ceiling in place.
@@ -31,7 +38,7 @@ Other retained entries show their existing configured budget. This audit does no
 
 The installed Astra catalog distinguishes a 272,000 default window from an 872,000 maximum configuration override. The public API advertises 1,050,000. These are different surfaces. Codex's 95% effective-window allowance explains a displayed 258,400 usable window when configured for 272,000; it does not explain the provider's 872,000 maximum.
 
-A standalone CLI user can explicitly request `codex -m gpt-6-astra -c model_context_window=872000`. Overdeck keeps 272,000 as the default. No 872K Overdeck picker choice is added by this change.
+A standalone CLI user can explicitly request `codex -m gpt-6.3-astra -c model_context_window=872000`. Overdeck keeps 272,000 as the default. No 872K Overdeck picker choice is added by this change.
 
 API long-input pricing and subscription allowance consumption are distinct. Do not apply the API's greater-than-272K price multiplier as a verified subscription-credit multiplier. Historical GPT 5.2–5.5 records and token prices remain; new choices are removed and old configuration references resolve to the corresponding 5.6 tier.
 
@@ -43,9 +50,9 @@ Anthropic badges use the published equal input/output average: Fable $30/M, Opus
 
 Managed Codex configuration and app-server turns explicitly default to High. `resolveEffort()` (`src/lib/agents/resolve-effort.ts`) resolves the selected effort for `pan start` work-agent spawns, planning (`spawnPlanningSession`), `pan strike`, and definition-less role runs (review sub-roles, the standing supervisor) and their codex/omp launcher fields; see [Reasoning effort](../configuration/effort.mdx). `resolveRelaunchEffort()` (`src/lib/agents/relaunch-effort.ts`) re-applies the persisted `state.effort` on every relaunch path — resume, restart, crash recovery, the messaging fresh-launch fallback, session rotation, crash respawn, and cloister model handoff — re-clamping it to the relaunch's model and harness instead of letting the launcher fall back to the role frontmatter default (PAN-4253). Conversation launches still resolve effort ad hoc, pending #4254. A live app-server picker change is acknowledged before conversation metadata is updated and applies to later turns. It cannot change a turn already running. Old hosts must be restarted to load the new control operation.
 
-Managed omp launches explicitly supply `--thinking high` unless an effort was chosen. Native Kimi and ACP launches initialize the chosen effort. K3 supports Low/High/Max; saved Medium maps to High and Extra High maps to Max. K2.8 Preview (`kimi-code/kimi-for-coding`) supports Low/High/Max the same way. K2.7 Code and K2.7 Code Highspeed have no adjustable effort, so their pickers do not advertise one. ACP live updates wait for provider acceptance. Terminal-only sessions use launch settings and their native terminal controls; a dashboard-only label change is not treated as a runtime update.
+Managed omp launches explicitly supply `--thinking high` unless an effort was chosen. Native Kimi and ACP launches initialize the chosen effort. K3 supports Low/High/Max; saved Medium maps to High and Extra High maps to Max. K2.8 Preview (`kimi-code/kimi-for-coding`) supports Low/High/Max the same way. K2.7 Code Highspeed has no adjustable effort, so its picker does not advertise one. ACP live updates wait for provider acceptance. Terminal-only sessions use launch settings and their native terminal controls; a dashboard-only label change is not treated as a runtime update.
 
-Kimi's bare Overdeck `k3` historically denotes the smaller window. It now translates to the real `k3-256k` endpoint; `k3[1m]` remains Claude Code's full-window syntax. Native aliases retain the CLI's own namespace. Claude tier environment values use the same 256K route. K2.7 maps to `kimi-for-coding` on the coding endpoint, while Moonshot platform requests retain their platform ID. K3.1 Pro ids (`k3.1-pro`, `k3.1-pro-highspeed`) are sent unchanged to the coding endpoint and as `kimi-k3.1-pro` / `kimi-k3.1-pro-highspeed` to the Moonshot platform endpoint.
+Kimi's bare Overdeck `k3` historically denotes the smaller window. It now translates to the real `k3-256k` endpoint; `k3[1m]` remains Claude Code's full-window syntax. Native aliases retain the CLI's own namespace. Claude tier environment values use the same 256K route. The retired K2 ids run as K3.1 Pro (PAN-8044). K3.1 Pro and K3.2 Flash ids (`k3.1-pro`, `k3.1-pro-highspeed`, `k3.2-flash`) are sent unchanged to the coding endpoint and with a `kimi-` prefix (`kimi-k3.1-pro`) to the Moonshot platform endpoint.
 
 ## Sources
 
@@ -142,3 +149,83 @@ Every fact below was re-read from the official source on 2026-11-02 before the c
 - Muse Code's catalog reports `max` for `muse-spark-1.3-contributor`, but Meta's reasoning page says `max` is "not available with `muse-spark-1.3-contributor`", so Overdeck keeps it excluded.
 - Muse `minimal` effort and Meta's `max` API default are not represented as an Overdeck effort level or a default-effort field; the Muse harness row still caps launches at `xhigh`.
 - `muse-spark-1.2` is not added.
+
+## December 2026 refresh (PAN-8044)
+
+Read on each provider's own pages on 2026-12-29. Prices are USD per 1M tokens: input / cached input / output.
+
+| Id | Price | Context / max output | Effort | Remarks |
+| --- | --- | --- | --- | --- |
+| `gemini-helium` | 1.50 / 0.075 / 7.50 | 1,048,576 / 65,536 | low to xhigh | `agy models` lists it at all four levels. |
+| `k3.2-flash` (platform `kimi-k3.2-flash`) | 0.30 / 0.006 / 1.20 | 1,048,576 / 131,072 default | low, high, max | See CP-1 and CP-2. |
+| `glm-5.4` | 1.40 / 0.26 / 4.40 | 1,000,000 / 131,072 | low, high, max | |
+| `MiniMax-M4` | 0.80 / 0.05 / 3.10 | 1,000,000 / 262,144 | low to max | |
+| `MiniMax-M4-Highspeed` | 1.60 / 0.10 / 6.20 | 1,000,000 / 262,144 | low to max | |
+| `qwen4-max` | 1.50 / none / 4.50 | 1,000,000 / 131,072 | low, high, xhigh | One price range up to 1M. The page names no cached price, so cached input is priced as input. |
+| `mistral-5-flash` | 0.21 / 0.025 / 0.60 | 1,048,576 / 256,000 | low, high, max (plan values) | Public Preview. The page does not state the effort levels. |
+| `mistral-5-nano` | 0.105 / 0.0125 / 0.30 | 1,048,576 / 256,000 | low, high, max (plan values) | As above. |
+| `muse-ember-1.1` | 0.07 / 0.002 / 0.35 | 1,048,576 / 524,288 | low to max | No long-prompt rate. Muse Code 1.5.5 is installed; whether its catalog lists the id was not proven. |
+| `grok-4.6` | 2.00 / 0.50 / 6.00 | 500,000 / not published | low to xhigh | Every token doubles once a prompt reaches 200K. Effort as in the Grok Build rows. |
+| `grok-4.5` | 2.00 / 0.30 / 6.00 | 500,000 / not published | low to xhigh | As above. `cost.ts` keeps its older 0.50 cached rate, which was measured on the `grok` tool. |
+| `qwen/qwen3.8-27b` (Groq) | 0.80 / none / 4.00 | 131,072 / 16,384 | low, medium, high | Cached input is priced as input. |
+| `qwen-3.8-27b` (Cerebras) | 0.99 / none / 1.49 | 131,072 / 40,960 | low, medium, high | Cached input is priced as input. |
+| `inkling-2-small` (Cerebras) | 0.19 / none / 1.50 | 262,144 / 40,960 | low to max | Limited preview, evaluation until 2027-01-13. Cached input is priced as input. |
+
+All of them read pictures. Capability scores without a predecessor in the same family are 0 and marked unranked.
+
+**Sources of the table,** all read 2026-12-29:
+
+| Id | Page |
+| --- | --- |
+| `gemini-helium` | [model](https://aistudio.google.com/docs/models/gemini-helium), [pricing](https://aistudio.google.com/docs/pricing) |
+| `k3.2-flash` | [K3.2 Flash quickstart](https://platform.kimi.ai/docs/guide/kimi-k3-2-flash-quickstart.md) (price, window, output), [Kimi Code models](https://www.kimi.com/code/docs/en/kimi-code/models.html) (id, effort), [Claude Code guide](https://www.kimi.com/code/docs/en/third-party-tools/claude-code.html) |
+| `glm-5.4` | [model](https://docs.z.ai/guides/llm/glm-5.4), [pricing](https://docs.z.ai/guides/overview/pricing), [API reference](https://docs.z.ai/api-reference/llm/chat-completion) (effort) |
+| `MiniMax-M4`, `MiniMax-M4-Highspeed` | [pricing](https://platform.minimax.io/docs/guides/pricing), [model matrix](https://platform.minimax.io/docs/guides/text-models-matrix.md) |
+| `qwen4-max` | [model](https://www.alibabacloud.com/help/en/model-studio/qwen4-max), [pricing](https://www.alibabacloud.com/help/en/model-studio/model-pricing) |
+| `mistral-5-flash` | [model](https://docs.mistral.ai/models/mistral-5-flash), [pricing](https://docs.mistral.ai/inference/pricing) |
+| `mistral-5-nano` | [model](https://docs.mistral.ai/models/mistral-5-nano), [pricing](https://docs.mistral.ai/inference/pricing) |
+| `muse-ember-1.1` | [models](https://dev.meta.ai/docs/models), [pricing](https://dev.meta.ai/docs/pricing-rate-limits), [reasoning](https://dev.meta.ai/docs/reasoning) |
+| `grok-4.6`, `grok-4.5` | [models and pricing](https://docs.grok.com/docs/models) |
+| `qwen/qwen3.8-27b` | [model](https://console.groq.com/docs/model/qwen/qwen3.8-27b) |
+| `qwen-3.8-27b` | [model](https://inference-docs.cerebras.ai/models/qwen-3.8-27b.md), [reasoning](https://inference-docs.cerebras.ai/capabilities/reasoning) |
+| `inkling-2-small` | [model](https://inference-docs.cerebras.ai/models/inkling-2-small.md), [reasoning](https://inference-docs.cerebras.ai/capabilities/reasoning), [end of the evaluation](https://www.cerebras.ai/pricing) |
+
+**Prices that changed:** Groq `openai/gpt-oss-120b` 0.33 / 0.17 / 0.71 and `openai/gpt-oss-20b` 0.17 / 0.09 / 0.36.
+
+**Retired** (`src/lib/model-retirements.ts`; a stored id stays and its successor runs):
+
+- `gemini-4-argon` ended 2026-12-15 and runs as `gemini-4-carbon`.
+- `grok-build-0.1` ended 2026-11-19 and runs as `grok-4.7`. The date comes from a search result, not from an xAI page.
+- `codestral-latest` ends 2026-12-31 and runs as `mistral-large-latest`.
+- Kimi K2 (`kimi-k2`, `kimi-k2.5`, `kimi-k2.6`, `K2.6-code-preview`, `kimi-k2.7-code`) runs as `k3.1-pro`. Moonshot writes that it plans "to retire all K2 series models by the end of December 2026"; it names no day, so the rows carry no date.
+
+**Marks in the picker names:** `gemini-3.1-flash-lite` ends 2027-05-07. `kimi-code/kimi-for-coding` and `-highspeed` end 2027-01-12. `k3`, `k3[1m]`, `kimi-code/k3` and `kimi-code/k3-256k` are "retiring soon" on the Kimi Code page, without a date.
+
+**CP-1, does the Kimi CLI serve K3.2 Flash? Not listed.** `kimi provider list --json` of Kimi CLI 2.11.1 lists `kimi-for-coding`, `kimi-for-coding-highspeed`, `k3`, `k3-256k`, `k3.1-pro` and `k3.1-pro-highspeed`. `kimi -m kimi-code/k3.2-flash` answers "not configured in config.toml". The CLI on this computer is not signed in, so its list could not refresh. Result: `k3.2-flash` has no native alias, and `kimi-code` and `acp` refuse it.
+
+**CP-2, does the Claude Code route serve K3.2 Flash? Not decided by a request.** One request each for `k3.1-pro`, `k3.2-flash` and a made-up id to `https://api.kimi.com/coding/v1/messages` got the same answer: 403, "Your current subscription does not have access to Kimi Code right now". The refusal concerns the account and says nothing about the model. Kimi's page documents Claude Code with `k3.2-flash[1m]`, so the small tier is `k3.2-flash`, as for a machine without a key.
+
+**Not changed (unverified):** `mistral-small-latest` is `mistral-small-4-0-26-03` on Mistral's page. `grok-build-0.1`, `codestral-latest`, `mistral-large-latest` and `mistral-small-latest` have no price row, because a first row would reprice their stored usage. The K3.1 Pro and K3 prices did not render on Kimi's page and stay as they are.
+
+### Defaults changed on 2026-12-30
+
+The operator decided the five proposals of this refresh on 2026-12-30: "yes and we definitely want 6.3 instead of 6.2" (PAN-8148). Prices are input / output in USD per 1M tokens, read 2026-12-29.
+
+| Provider | Slot | Before | Changed on 2026-12-30 to | Difference |
+| --- | --- | --- | --- | --- |
+| Z.ai | big and middle tier | `glm-5.3`, 1.40 / 4.40 | `glm-5.4`, 1.40 / 4.40 | Same price, newer model. |
+| MiniMax | big tier | `MiniMax-M3`, 0.30 / 1.20 | `MiniMax-M4`, 0.80 / 3.10 | About 2.6 times the price. MiniMax lists M3 under "Legacy Models". |
+| MiniMax | middle and small tier | `minimax-m2.7` and `minimax-m2.7-highspeed`, 0.30 / 1.20 | `MiniMax-M3.1-Flash`, 0.15 / 0.60 | Half the price. MiniMax's pricing and model pages no longer name M2.7. |
+| Alibaba | big tier | `qwen3.8-max`, 2.00 / 6.00 | `qwen4-max`, 1.50 / 4.50 | 25 % less at the list price. See the cached price below. |
+| OpenAI preset | `workhorses.expensive` | `gpt-6-astra`, 10.00 / 50.00 | `gpt-6.3-astra`, 8.00 / 40.00 | 20 % less, newer model. |
+
+The before prices of M2.7 are Overdeck's table values, because MiniMax no longer publishes them.
+
+- Only the defaults changed. A model that somebody chose, GPT-6 Astra and GPT-6.2 Astra included, stays.
+- The MiniMax-only settings defaults follow the same decision: `MiniMax-M4` in the expensive slot and `MiniMax-M3.1-Flash` in the mid and cheap slots.
+- The OpenAI preset is version 3. Under ChatGPT sign-in, `gpt-6.3-astra` needs Codex CLI 0.177.1; `gpt-6-astra` needed no floor. With an older Codex the preset applies when automatic updates can bring Codex up to date at launch, and is otherwise blocked with the required version and the update command.
+- CLIProxy 8.0.71 does not serve `gpt-6.3-astra`, so it does not run on the `claude-code` harness. A role with that harness set explicitly needs another model.
+
+**`qwen4-max` cached input, read again 2026-12-30.** Alibaba's pages still print no number. The [model page](https://www.alibabacloud.com/help/en/model-studio/qwen4-max) lists explicit and implicit cache as supported, and the [pricing page](https://www.alibabacloud.com/help/en/model-studio/model-pricing) says "Context cache enjoys discounts". The [explicit cache page for Qwen4](https://www.alibabacloud.com/help/en/model-studio/explicit-cache-qwen4) gives a cache write as about 125 % (5 minutes) or 200 % (1 hour) of the input price and sends the read price to the pricing page. The [context cache page](https://www.alibabacloud.com/help/en/model-studio/context-cache) says `qwen4-max` does not follow the general ratios and refers to the Bailian console, which needs a sign-in. Nous Portal's model list shows an original cached rate of 0.075 for `qwen/qwen4-max`; that is a reseller's figure, so `cost.ts` does not use it and still prices cached input as input. A DashScope session that reuses much context can therefore show a higher cost than the bill.
+
+**Nous Portal, read 2026-12-30.** The [model list](https://inference-api.nousresearch.com/v1/models) answered without a sign-in, with 436 models. It lists `qwen/qwen3.6-plus`, Overdeck's Nous default, at 0.325 input / 0.0325 cached / 1.95 output up to 256K prompt tokens and 1.30 / 0.13 / 3.90 above. It also lists newer Qwen models, among them `qwen/qwen4-max`. No Nous default and no price row changed: the decision does not name Nous, and a first price row would reprice stored usage.

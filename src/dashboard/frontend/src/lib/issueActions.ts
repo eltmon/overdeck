@@ -2,6 +2,7 @@ import { RESOURCE_ACTION_CATALOG, RESOURCE_ACTION_PREVIEW_ENDPOINT, type Resourc
 import type { WorkspaceInfo } from './workspace-types';
 import type { Agent, BackendPane, DerivedIssueState, WorkAgentLifecycle } from '../types';
 import { derivePipelineState, normalizeCanonicalState } from './issuePipelineState';
+import { PLAN_AND_START } from './issueStateWords';
 
 export type PipelinePhase =
   | 'QUEUED_FOR_PLAN'
@@ -43,6 +44,7 @@ export type IssueActionKey =
   | 'open'
   | 'viewPr'
   | 'openEpicPage'
+  | 'getHelp'
   | 'addToOrderBook'
   | 'tasks'
   | 'createWorkspace';
@@ -52,12 +54,14 @@ export type IssueActionKind = 'safe' | 'dialog' | 'destructive';
 export type IssueActionGroup =
   | 'communicate'
   | 'lifecycle'
+  | 'planAhead'
   | 'inspect'
   | 'danger';
 
 export const GROUP_LABELS: Record<IssueActionGroup, string> = {
   communicate: 'Communicate',
   lifecycle: 'Actions',
+  planAhead: 'Plan ahead',
   inspect: 'Inspect',
   danger: 'Danger',
 };
@@ -65,6 +69,7 @@ export const GROUP_LABELS: Record<IssueActionGroup, string> = {
 export const GROUP_ORDER: IssueActionGroup[] = [
   'communicate',
   'lifecycle',
+  'planAhead',
   'inspect',
   'danger',
 ];
@@ -74,7 +79,7 @@ export const GROUP_ORDER: IssueActionGroup[] = [
  *
  * `menu` entries are the ones every grouped menu surface lists. `contextual`
  * entries stay in the registry because a card or button invokes them by key
- * (NeedsYouSlot, StackDrawer, WorkspaceCard, the agent-scope strip), but no menu
+ * (IssueTopBand, StackDrawer, WorkspaceCard, the agent-scope strip), but no menu
  * lists them.
  */
 export type IssueActionPlacement = 'menu' | 'contextual';
@@ -104,6 +109,8 @@ export interface IssueActionState {
   isDeftPipeline?: boolean;
   /** PAN-7139 — the issue is an epic, so it has an epic page. */
   isEpic?: boolean;
+  /** PAN-8026 — where a person can be asked about this issue (`getHelpUrl`); absent when its tracker has no such page. */
+  helpUrl?: string | null;
 }
 
 interface ActionEntryBase<Key extends string> {
@@ -123,15 +130,10 @@ export interface IssueActionEntry extends ActionEntryBase<IssueActionKey> {
   placement: IssueActionPlacement;
 }
 
-export type NonIssueActionScope = 'project' | 'container' | 'session-artifact' | 'agent-state' | 'session';
-export type NonIssueActionOwnerSurface = 'ProjectNode' | 'ContainerNode' | 'FeatureItem' | 'ZoneBActionStrip';
+export type NonIssueActionScope = 'project' | 'session-artifact' | 'agent-state' | 'session';
+export type NonIssueActionOwnerSurface = 'ProjectNode' | 'FeatureItem' | 'ZoneBActionStrip';
 export type NonIssueActionKey =
   | 'copyProjectName'
-  | 'viewContainerLogs'
-  | 'inspectContainer'
-  | 'restartContainer'
-  | 'stopContainer'
-  | 'startContainer'
   | 'openStateDir'
   | 'viewJsonl'
   | 'deepWipe'
@@ -150,8 +152,6 @@ export type NonIssueActionKey =
 
 export interface NonIssueActionContext {
   projectName?: string;
-  containerName?: string;
-  containerStatus?: 'running' | 'stopped' | 'unhealthy' | 'restarting';
   sessionId?: string;
   issueId?: string;
   sessionType?: SessionNode['type'];
@@ -160,11 +160,6 @@ export interface NonIssueActionContext {
   hasJsonl?: boolean;
   roundCount?: number;
   onCopyProjectName?: (projectName: string) => void | Promise<void>;
-  onViewContainerLogs?: (containerName: string) => void | Promise<void>;
-  onInspectContainer?: (containerName: string) => void | Promise<void>;
-  onRestartContainer?: (containerName: string) => void | Promise<void>;
-  onStopContainer?: (containerName: string) => void | Promise<void>;
-  onStartContainer?: (containerName: string) => void | Promise<void>;
   onOpenStateDir?: (sessionId: string) => void | Promise<void>;
   onViewJsonl?: (sessionId: string) => void | Promise<void>;
   onDeepWipe?: (issueId: string) => void | Promise<void>;
@@ -220,61 +215,6 @@ export const PROJECT_TREE_CONTEXT_ACTIONS: NonIssueActionEntry[] = [
     ownerSurface: 'ProjectNode',
     enabledWhen: (context) => hasText(context.projectName) && !!context.onCopyProjectName,
     invoke: (context) => invokeWithText(context.projectName, context.onCopyProjectName),
-    kind: 'safe',
-    confirm: null,
-  },
-  {
-    key: 'viewContainerLogs',
-    label: 'View Logs',
-    description: 'Open the selected container logs.',
-    scope: 'container',
-    ownerSurface: 'ContainerNode',
-    enabledWhen: (context) => hasText(context.containerName) && !!context.onViewContainerLogs,
-    invoke: (context) => invokeWithText(context.containerName, context.onViewContainerLogs),
-    kind: 'safe',
-    confirm: null,
-  },
-  {
-    key: 'inspectContainer',
-    label: 'Inspect',
-    description: 'Inspect the selected container.',
-    scope: 'container',
-    ownerSurface: 'ContainerNode',
-    enabledWhen: (context) => hasText(context.containerName) && !!context.onInspectContainer,
-    invoke: (context) => invokeWithText(context.containerName, context.onInspectContainer),
-    kind: 'safe',
-    confirm: null,
-  },
-  {
-    key: 'restartContainer',
-    label: 'Restart',
-    description: 'Restart the running container.',
-    scope: 'container',
-    ownerSurface: 'ContainerNode',
-    enabledWhen: (context) => context.containerStatus === 'running' && hasText(context.containerName) && !!context.onRestartContainer,
-    invoke: (context) => invokeWithText(context.containerName, context.onRestartContainer),
-    kind: 'safe',
-    confirm: null,
-  },
-  {
-    key: 'stopContainer',
-    label: 'Stop',
-    description: 'Stop the running container.',
-    scope: 'container',
-    ownerSurface: 'ContainerNode',
-    enabledWhen: (context) => context.containerStatus === 'running' && hasText(context.containerName) && !!context.onStopContainer,
-    invoke: (context) => invokeWithText(context.containerName, context.onStopContainer),
-    kind: 'safe',
-    confirm: null,
-  },
-  {
-    key: 'startContainer',
-    label: 'Start',
-    description: 'Start the stopped container.',
-    scope: 'container',
-    ownerSurface: 'ContainerNode',
-    enabledWhen: (context) => context.containerStatus === 'stopped' && hasText(context.containerName) && !!context.onStartContainer,
-    invoke: (context) => invokeWithText(context.containerName, context.onStartContainer),
     kind: 'safe',
     confirm: null,
   },
@@ -637,7 +577,7 @@ const PHASE_PRIMARY_ACTION_KEYS_BY_ACTION: Partial<Record<IssueActionKey, Pipeli
 ) as Partial<Record<IssueActionKey, PipelinePhase[]>>;
 
 const ISSUE_ACTION_DEFINITIONS: Omit<IssueActionEntry, 'scope'>[] = [
-  { key: 'plan', label: 'Plan…', description: 'Open the planning dialog and choose whether the AI planner interviews you or plans on its own.', panVerb: 'plan', endpoint: '/api/issues/:id/start-planning', enabledWhen: canPlan, phasePrimary: phasePrimary('plan'), kind: 'dialog', group: 'lifecycle', placement: 'menu' },
+  { key: 'plan', label: PLAN_AND_START, description: 'Choose whether the plan is made by itself or together with you; work can start by itself afterwards.', panVerb: 'plan', endpoint: '/api/issues/:id/start-planning', enabledWhen: canPlan, phasePrimary: phasePrimary('plan'), kind: 'dialog', group: 'lifecycle', placement: 'menu' },
   { key: 'watchPlanning', label: 'Open planning session', description: 'Open this issue’s live planning conversation so you can watch it or answer its questions.', panVerb: null, endpoint: null, enabledWhen: (state) => deriveIssueActionPhase(state) === 'PLANNING', phasePrimary: phasePrimary('watchPlanning'), kind: 'safe', group: 'lifecycle', placement: 'menu' },
   { key: 'donePlanning', label: 'Accept plan', description: 'Accept the finished plan so work can start.', panVerb: 'plan finalize', endpoint: '/api/issues/:id/complete-planning', enabledWhen: canFinalizePlanning, phasePrimary: phasePrimary('donePlanning'), kind: 'safe', group: 'lifecycle', placement: 'menu' },
   { key: 'startAgent', label: 'Start work', description: 'Start an AI agent that implements this issue from its plan.', panVerb: 'start', endpoint: '/api/agents', enabledWhen: canStartAgent, phasePrimary: phasePrimary('startAgent'), kind: 'dialog', group: 'lifecycle', placement: 'menu' },
@@ -664,7 +604,8 @@ const ISSUE_ACTION_DEFINITIONS: Omit<IssueActionEntry, 'scope'>[] = [
   { key: 'open', label: 'Open in editor', description: 'Open this issue’s workspace in your editor.', panVerb: 'open', endpoint: null, enabledWhen: hasWorkspace, phasePrimary: phasePrimary('open'), kind: 'safe', group: 'inspect', placement: 'menu' },
   { key: 'viewPr', label: 'Open pull request', description: 'Open the pull request in your browser.', panVerb: null, endpoint: null, enabledWhen: hasPrTarget, phasePrimary: phasePrimary('viewPr'), kind: 'safe', group: 'inspect', placement: 'menu' },
   { key: 'openEpicPage', label: 'Open epic page', description: 'Open one page with this epic’s tickets, pull requests and conversations.', panVerb: null, endpoint: null, enabledWhen: (state) => state.isEpic === true, phasePrimary: phasePrimary('openEpicPage'), kind: 'safe', group: 'inspect', placement: 'menu' },
-  { key: 'addToOrderBook', label: 'Add to order book', description: 'Queue this issue in an order book so the Flywheel can pick it up.', panVerb: null, endpoint: null, enabledWhen: canAddToOrderBook, phasePrimary: phasePrimary('addToOrderBook'), kind: 'dialog', group: 'lifecycle', placement: 'menu' },
+  { key: 'getHelp', label: 'Get help', description: 'Ask a person: open a new request about this issue in its tracker.', panVerb: null, endpoint: null, enabledWhen: (state) => !!state.helpUrl, phasePrimary: phasePrimary('getHelp'), kind: 'safe', group: 'communicate', placement: 'menu' },
+  { key: 'addToOrderBook', label: 'Add to order book', description: 'Queue this issue in an order book so the Flywheel can pick it up.', panVerb: null, endpoint: null, enabledWhen: canAddToOrderBook, phasePrimary: phasePrimary('addToOrderBook'), kind: 'dialog', group: 'planAhead', placement: 'menu' },
   { key: 'tasks', label: 'Show plan and tasks', description: 'Open the plan’s task checklist.', panVerb: null, endpoint: '/api/issues/:id/tasks', enabledWhen: (state) => state.hasTasks || state.hasPlan, phasePrimary: phasePrimary('tasks'), kind: 'safe', group: 'inspect', placement: 'menu' },
   { key: 'createWorkspace', label: 'Create workspace', description: 'Create the isolated working copy (branch, folder, containers) for this issue.', panVerb: null, endpoint: '/api/workspaces', enabledWhen: (state) => !hasWorkspace(state), phasePrimary: phasePrimary('createWorkspace'), kind: 'dialog', group: 'lifecycle', placement: 'contextual' },
 ];

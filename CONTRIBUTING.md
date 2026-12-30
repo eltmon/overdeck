@@ -27,7 +27,7 @@ Overdeck is a multi-agent orchestration platform for AI coding assistants. This 
 
 | Tool | Version | Notes |
 |------|---------|-------|
-| Node.js | 22 LTS | via nvm — `nvm use 22` |
+| Node.js | 22.18 or newer | via nvm — `nvm use 22`; the build needs 22.18 |
 | Bun | latest | build tooling only |
 | Git | 2.x+ | worktree support required |
 | tmux | 3.x+ | agent sessions |
@@ -359,7 +359,7 @@ When sending text to a tmux pane, never use raw `send-keys` for multi-line conte
 // WRONG
 await execAsync(`tmux send-keys -t ${session} "${message}" Enter`);
 
-// RIGHT — use sendKeysAsync() from src/lib/tmux.ts
+// RIGHT — use sendKeys() from src/lib/tmux.ts
 // Which internally does:
 // 1. writeFileSync(tmpFile, message)
 // 2. tmux load-buffer <tmpFile>

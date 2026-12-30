@@ -8,6 +8,7 @@ import { useQuery } from '@tanstack/react-query';
 import type { MemoryObservation } from '@overdeck/contracts';
 import { ActionStatusChip } from '../../ActionStatusChip';
 import { formatRelativeTime } from '../../../lib/formatRelativeTime';
+import { IssueOpener } from '../../issue-link/IssueOpener';
 import { FEATURE_REGISTRY_QUERY_KEY, fetchFeatureRegistry } from '../../knowledge/FeatureRegistrySection';
 import { HomeSection } from '../sheet/HomeSection';
 import { ShowMore } from '../sheet/ShowMore';
@@ -33,7 +34,7 @@ function ObservationRow({ observation, now }: { observation: ActionObservation; 
         <span className="min-w-0 flex-1 break-words font-medium text-foreground">{observation.summary}</span>
       </div>
       <div className="mt-0.5 text-xs text-muted-foreground">
-        <span className="font-mono-ui text-[11px]">{observation.issueId}</span>
+        {observation.issueId && <IssueOpener issueId={observation.issueId} className="font-mono-ui text-[11px]" />}
         {' · '}
         <span className="font-mono-ui text-[11px]">{observation.workspaceId}</span>
         {' · '}
@@ -46,7 +47,7 @@ function ObservationRow({ observation, now }: { observation: ActionObservation; 
           {observation.files.length > 0 ? (
             <div className="mt-2 flex flex-wrap gap-1" aria-label="Files">
               {observation.files.map((file) => (
-                <code key={file} className="rounded border border-border bg-muted px-1.5 py-0.5 text-[10px] text-muted-foreground">{file}</code>
+                <code key={file} className="max-w-full rounded border border-border bg-muted px-1.5 py-0.5 text-[10px] text-muted-foreground [overflow-wrap:anywhere]">{file}</code>
               ))}
             </div>
           ) : null}

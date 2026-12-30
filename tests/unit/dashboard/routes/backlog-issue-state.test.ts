@@ -44,7 +44,7 @@ vi.mock('../../../../src/dashboard/server/routes/jsonl-resolver.js', () => ({
 vi.mock('../../../../src/lib/backlog/label-ops.js', () => ({
   applyIssueVetoedLabel: vi.fn(), removeIssueVetoedLabel: vi.fn(),
   applyIssueReadyLabel: vi.fn(), removeIssueReadyLabel: vi.fn(),
-  applyIssueParkedLabel: vi.fn(), removeIssueParkedLabel: vi.fn(),
+  applyIssueParkedLabel: vi.fn(),
   applyIssueBlocksMainLabel: vi.fn(), removeIssueBlocksMainLabel: vi.fn(),
   applyIssueReleasedLabel: vi.fn(), removeIssueReleasedLabel: vi.fn(),
   applyIssueObjectionLabel: vi.fn(), removeIssueObjectionLabel: vi.fn(),
@@ -72,7 +72,7 @@ vi.mock('../../../../src/lib/projects.js', async (importOriginal) => {
 
 import { backlogRouteLayer } from '../../../../src/dashboard/server/routes/backlog.js';
 
-function writeSequence(root: string, nodes: Array<{ issue: string; rank: number; gate?: string; planning?: string }>): void {
+function writeSequence(root: string, nodes: Array<{ issue: string; rank: number; gate?: string; planning?: string; condition?: string }>): void {
   const dir = join(root, '.pan', 'backlog');
   mkdirSync(dir, { recursive: true });
   const doc = {
@@ -83,7 +83,7 @@ function writeSequence(root: string, nodes: Array<{ issue: string; rank: number;
     pass: 'creation',
     openCount: nodes.length,
     nodes: nodes.map((n) => ({
-      issue: n.issue, rank: n.rank, size: 'S', importance: 'high', score: 50, condition: 'ok',
+      issue: n.issue, rank: n.rank, size: 'S', importance: 'high', score: 50, condition: n.condition ?? 'ok',
       dependsOn: [], why: `rank ${n.rank}`, gate: n.gate ?? 'auto', planning: n.planning ?? 'auto',
     })),
     edges: [],
@@ -203,6 +203,14 @@ describe('GET /api/backlog/issue-state', () => {
     expect(unranked.status).toBe(200);
     expect(unranked.body['rank']).toBeNull();
     expect(unranked.body['inSequence']).toBe(false);
+  });
+
+  it("returns the sequencer's condition of a ranked issue, and null for one that is not ranked (focused-read.ac3)", async () => {
+    mocks.resolveProjectFromIssue.mockReturnValue(Effect.succeed(null));
+    writeSequence(rootB, [{ issue: 'PAN-5', rank: 1, condition: 'stale' }]);
+
+    expect((await requestIssueState('PAN-5')).body['condition']).toBe('stale');
+    expect((await requestIssueState('PAN-7')).body['condition']).toBeNull();
   });
 
   it('returns autoPickupBacklog from the Flywheel setting', async () => {

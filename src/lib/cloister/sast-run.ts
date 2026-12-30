@@ -26,6 +26,7 @@ import { getForgeAdapter } from '../forge.js';
 import { workspaceRootGitEnv } from '../git/trusted-git-env.js';
 import { SEMGREP_QUIET_ENV, managedSemgrepPath, semgrepToolsDir } from '../semgrep/install.js';
 import { loadSemgrepPlatformContext, type SemgrepPlatformContext } from '../semgrep/platform.js';
+import { targetRefOf } from '../projects/stays-local.js';
 import { acquireQualityGateAdmission } from './quality-gate-admission.js';
 import {
   buildSemgrepArgv,
@@ -392,7 +393,7 @@ export async function runSastGate(opts: SastRunOptions, deps: SastRunDeps = {}):
       let platformMetadata: PlatformScanMetadata | undefined;
       try {
         record.head = (await git(root.dir, ['rev-parse', 'HEAD'])).trim();
-        const base = (await git(root.dir, ['merge-base', `origin/${root.targetBranch}`, 'HEAD'])).trim();
+        const base = (await git(root.dir, ['merge-base', targetRefOf(opts.issueId, root.targetBranch), 'HEAD'])).trim();
         const targets = (await git(root.dir, [
           '-c', 'core.quotePath=false', 'diff', '--name-only', '-z', '--diff-filter=AMR', '--no-ext-diff', base, '--',
         ])).split('\0').filter(Boolean);

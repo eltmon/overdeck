@@ -7,7 +7,7 @@
  *
  * - GitHub (`delivery-timeline-github.ts`): the pull request, its CI jobs;
  * - the pipeline journal: `pipeline.journal` events of `overdeck.db` (7 days)
- *   joined with the workspace's own file, which dies with the workspace;
+ *   joined with the workspace's own file, of which a copy outlives the workspace (`kept-records.ts`);
  * - transcripts of the issue's agents, and of conversations that had the
  *   branch checked out, read one at a time on the database worker;
  * - the gate log (`gate-admission-log.ts`).
@@ -35,6 +35,7 @@ import { getOverdeckHome } from '../../../lib/paths.js';
 import { getProjectSync, resolveProjectFromIssueSync, type ProjectConfig } from '../../../lib/projects.js';
 import type { TranscriptCandidate } from '../../../lib/session-history.js';
 import { workspacePathForIssue } from '../../../lib/workspace/stack-idle-config.js';
+import { issueRecordsFolder } from '../../../lib/workspaces/kept-records.js';
 import { getEventStore } from '../event-store.js';
 import { runDashboardDbJob } from './dashboard-db-task.js';
 import { findMergedPullRequest, forgetKeptRuns, keptRunsOf, readCiIntervals, whenRoom, type MergedPullRequest } from './delivery-timeline-github.js';
@@ -105,7 +106,7 @@ const defaultDeps: DeliveryTimelineDeps = {
   listJournalEvents,
   readWorkspaceJournal: (issueId) => {
     const workspace = workspacePathForIssue(issueId);
-    const entries = workspace ? tryReadPipelineJournal(workspace) : null;
+    const entries = workspace ? tryReadPipelineJournal(issueRecordsFolder(issueId, workspace)) : null;
     // A missing file reads as no entries, and a workspace with a merge always has some.
     return entries && entries.length > 0 ? entries : null;
   },

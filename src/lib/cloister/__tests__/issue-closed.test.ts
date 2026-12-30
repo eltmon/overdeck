@@ -67,6 +67,7 @@ import {
   confirmClosedForRemoval,
   isIssueClosed,
   isTrackerIssueClosed,
+  readLiveTrackerIssue,
   readLiveTrackerIssueState,
   TRACKER_CLOSED_CACHE_TTL_MS,
 } from '../issue-closed.js';
@@ -147,6 +148,18 @@ describe('issue closed detection', () => {
     expect(mocks.appCoversRepo).toHaveBeenCalledWith('eltmon', 'overdeck');
     expect(mocks.getIssueState).not.toHaveBeenCalled();
     expect(mocks.execFileAsync).toHaveBeenCalledWith('gh', expect.arrayContaining(['issue', 'view', '1613', '--repo', 'eltmon/overdeck']), expect.anything());
+  });
+
+  it('gives the date of the close, from the App and from gh, and none for an open issue (PAN-7991)', async () => {
+    const closedAt = '2026-12-26T10:00:00Z';
+    mocks.execFileAsync.mockResolvedValueOnce({ stdout: JSON.stringify({ state: 'CLOSED', closedAt }), stderr: '' });
+    await expect(readLiveTrackerIssue('PAN-1613')).resolves.toEqual({ state: 'closed', closedAt });
+    expect(mocks.execFileAsync.mock.calls[0]![1]).toContain('state,closedAt');
+
+    mocks.isGitHubAppConfigured.mockReturnValue(true);
+    mocks.getIssueState.mockResolvedValueOnce({ state: 'closed', closedAt }).mockResolvedValueOnce({ state: 'open', closedAt });
+    await expect(readLiveTrackerIssue('PAN-1613')).resolves.toEqual({ state: 'closed', closedAt });
+    await expect(readLiveTrackerIssue('PAN-1613')).resolves.toEqual({ state: 'open', closedAt: null });
   });
 
   it('returns false for an open issue', async () => {

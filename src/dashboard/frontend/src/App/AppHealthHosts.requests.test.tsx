@@ -13,7 +13,6 @@ vi.mock('../components/shared/ModelPicker/ModelPicker', () => ({ useAvailableMod
 // The updater itself is its own test's; here only its close matters.
 vi.mock('./LazyHosts', () => ({ UpdateDialog: ({ onClose }: { onClose: () => void }) => <button type="button" onClick={onClose}>Close updater</button> }));
 
-import type { ProjectData } from '../components/CommandDeck/projectsData';
 import { FeatureItem } from '../components/CommandDeck/ProjectTree/FeatureItem';
 import type { ProjectFeature } from '../components/CommandDeck/ProjectTree/ProjectNode';
 import { useScheduledMessages } from '../components/chat/scheduledMessages';
@@ -25,7 +24,6 @@ import { NeedsYouSync } from '../components/NeedsYouSync';
 import { PageStatusSync } from '../components/PageStatusSync';
 import { useOnlineMachineCount } from '../components/sidebar/MachinesNavItem';
 import { useTtsControl } from '../components/tts/ttsControlModel';
-import { useContainerStats } from '../components/frame/deck/useContainerStats';
 import { useIssueCosts } from '../components/frame/deck/useIssueCosts';
 import { useConversationSearchStatus } from '../hooks/useConversationSearchStatus';
 import { useOverdeckBusy } from '../hooks/useOverdeckBusy';
@@ -42,7 +40,6 @@ import { BackendHealthPoller, CliproxyDownBanner, UpdateDialogHost } from './App
 const ANSWERS: Record<string, unknown> = {
   '/api/version': { version: '1.0.0' },
   '/api/cliproxy/status': { running: true },
-  '/api/resources?view=containers': { containers: [], agents: [], updatedAt: '' },
   '/api/costs/by-issue': { issues: [] },
   '/api/notifications/pause': { paused: false, until: null },
   '/api/conversations/conv-a/scheduled-messages': { supported: true, limit: null, messages: [] },
@@ -51,13 +48,9 @@ let down = new Set<string>();
 const fetchMock = vi.fn(async (input: RequestInfo | URL) =>
   down.has(String(input)) ? new Response('down', { status: 503 }) : new Response(JSON.stringify(ANSWERS[String(input)] ?? {})));
 
-const project = { features: [{ resourceDetails: { dockerContainerCount: 1 } }] } as unknown as ProjectData;
-
 function Tab() {
   useNotificationPauseSync();
   useIssueCosts();
-  // A new array on every render, as the deck gives it.
-  useContainerStats([project]);
   useScheduledMessages('conv-a', true);
   return <><BackendHealthPoller /><CliproxyDownBanner /></>;
 }
@@ -83,12 +76,11 @@ describe('requests of an idle tab (PAN-7177)', () => {
   });
   afterEach(() => { cleanup(); ANSWERS['/api/cliproxy/status'] = { running: true }; setTabHidden(false); vi.unstubAllGlobals(); vi.useRealTimers(); });
 
-  it('sends 13 a minute while visible (42 before)', async () => {
+  it('sends 11 a minute while visible (42 before)', async () => {
     expect(await requestsIn(60_000)).toEqual({
       '/api/version': 1,
       '/api/cliproxy/status': 1,
       '/api/costs/by-issue': 1,
-      '/api/resources?view=containers': 2,
       '/api/notifications/pause': 4,
       '/api/conversations/conv-a/scheduled-messages': 4,
     });
@@ -181,7 +173,6 @@ describe('requests of an idle Command Deck (PAN-7355)', () => {
   };
   const answers: Record<string, unknown> = {
     ...ANSWERS,
-    '/api/resources': { containers: [] },
     '/api/epics': [],
     '/api/registered-projects': [{ key: 'alpha', path: '/p/alpha' }],
     '/api/workspaces/PAN-821': { exists: true, issueId: 'PAN-821', hasDocker: true, containers: {} },
@@ -210,7 +201,6 @@ describe('requests of an idle Command Deck (PAN-7355)', () => {
     useWorkspacesSectionRows(null);
     useAskingConversations();
     const { projectsWithSessions } = useDeckProjects();
-    useContainerStats(projectsWithSessions);
     return <>
       <NeedsYouSync /><PageStatusSync /><BackendHealthPoller /><CliproxyDownBanner />
       {projectsWithSessions.flatMap(({ features }) => features).map((feature) => (
@@ -242,7 +232,6 @@ describe('requests of an idle Command Deck (PAN-7355)', () => {
     '/api/page-status': 1,
     '/api/needs-you/feeds': 1,
     '/api/costs/by-issue': 1,
-    '/api/resources': 2,
     // The epics of the Workspaces section (PAN-7139) are not announced.
     '/api/epics': 2,
   };
@@ -289,11 +278,13 @@ describe('requests of an idle Command Deck (PAN-7355)', () => {
   it('polls each route at its old pace while the event stream is down', async () => {
     act(() => useConnectionState.getState().setStreamLive(false));
     await wait(1_000);
-    expect(await requestsIn(60_000)).toMatchObject({
+    const requests = await requestsIn(60_000);
+    // PAN-8031: a row of the left column asks for neither.
+    for (const url of ['/api/workspaces/PAN-821', '/api/merge-train/generations', '/api/resources']) expect(requests[url], url).toBeUndefined();
+    expect(requests).toMatchObject({
       '/api/conversations': 6,
       '/api/system/health': 4,
       '/api/conversations/conv-a/scheduled-messages': 4,
-      '/api/workspaces/PAN-821': 2,
       '/api/session-trees': 2,
       '/api/issues/resource-allocated': 2,
       '/api/registered-projects': 2,
@@ -301,7 +292,6 @@ describe('requests of an idle Command Deck (PAN-7355)', () => {
       '/api/flywheel/status': 2,
       '/api/github/app': 1,
       '/api/settings/conversation-search/status': 1,
-      '/api/merge-train/generations': 1,
       '/api/tts/control': 6,
       '/api/notifications/pause': 4,
     });

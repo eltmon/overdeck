@@ -1,7 +1,7 @@
 import type { KeyboardEvent, ReactNode } from 'react';
 
 import { cn } from '../../lib/utils';
-import { trackerIssueUrl } from '../../lib/issueLinks';
+import { TrackerButton } from '../issue-link/TrackerButton';
 import PhaseGlyph, { type PhaseGlyphPhase } from './PhaseGlyph';
 import { IssuePeek } from '../issue-detail/IssuePeek';
 import { useConvoDock } from '../../lib/convoDock';
@@ -64,8 +64,8 @@ const GRID_TEMPLATES = {
   // PAN-7061: the row only grids from @[1100px], which needs an @container
   // ancestor (PipelineView marks its section). Without one it stays flex and
   // always uses the narrow, stacked layout.
-  pipeline: '14px 78px 14px 1fr 220px 84px 26px',
-  'command-deck': '14px 78px 14px 1fr 220px 84px 26px',
+  pipeline: '14px 92px 14px 1fr 220px 84px 26px',
+  'command-deck': '14px 92px 14px 1fr 220px 84px 26px',
 } satisfies Record<IssueRowVariant, string>;
 
 const ROW_CLASSES = {
@@ -165,26 +165,11 @@ export default function IssueRow({
       }}
     >
       <span aria-hidden="true" className="hidden @[1100px]:block" />
-      {(() => {
-        const href = trackerIssueUrl(issueId, trackerUrl);
-        const cls = 'shrink-0 truncate font-mono text-[11px] leading-none tracking-[0.02em] text-muted-foreground';
-        // PAN-1610: the issue id links straight to the full issue on its tracker.
-        // stopPropagation so it doesn't also trigger the row's in-dashboard open.
-        return href ? (
-          <a
-            href={href}
-            target="_blank"
-            rel="noopener noreferrer"
-            title={`Open ${issueId} on its tracker`}
-            onClick={(event) => event.stopPropagation()}
-            className={cn(cls, 'hover:text-foreground hover:underline')}
-          >
-            {issueId}
-          </a>
-        ) : (
-          <span className={cls}>{issueId}</span>
-        );
-      })()}
+      {/* A click on the ID is one on the row (PAN-8027); the tracker has a button of its own. */}
+      <span className="flex min-w-0 shrink-0 items-center gap-[4px]">
+        <span className="truncate font-mono text-[11px] leading-none tracking-[0.02em] text-muted-foreground">{issueId}</span>
+        <TrackerButton issueId={issueId} url={trackerUrl} className="-my-[4px]" />
+      </span>
       <PhaseGlyph phase={phase} />
       <span className="order-last min-w-0 basis-full @[1100px]:order-none">
         <span className="flex min-w-0 flex-wrap items-center gap-[8px] @[1100px]:flex-nowrap">

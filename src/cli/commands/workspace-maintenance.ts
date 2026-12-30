@@ -11,14 +11,15 @@ import {
   getProjectSync,
   listProjectsSync,
 } from '../../lib/projects.js';
+import { canonicalPath } from '../../lib/projects/path-containment.js';
 import { requireIssueHome } from '../../lib/issue-home.js';
 import { issueProjectConfig } from '../../lib/issue-project-path.js';
 import { applyProjectTemplateOverlay, mergeSkillsIntoWorkspace } from '../../lib/skills-merge.js';
 import {
   addNewRepoToWorkspace,
   addReposToWorkspace,
-  copyOverdeckSettingsToWorkspace,
 } from '../../lib/workspace-manager.js';
+import { isOverdeckWorkspace, refreshSettingsCopies, type CopiesProject } from '../../lib/workspace-manager/settings-copies.js';
 import { resolveIssueHome } from '../../lib/workspace-manager/issue-members.js';
 import { MemberRequestError, printAttachReply, requestIssueMembers, requestMemberRemoval } from './workspace-members-call.js';
 
@@ -27,7 +28,7 @@ interface UseConfigOptions {
 }
 
 export async function useConfigCommand(issueId: string, options: UseConfigOptions): Promise<void> {
-  const spinner = ora('Copying Overdeck config to workspace...').start();
+  const spinner = ora('Checking the Overdeck config in the workspace...').start();
 
   try {
     const normalizedId = issueId.toLowerCase().replace(/[^a-z0-9-]/g, '-');
@@ -35,13 +36,17 @@ export async function useConfigCommand(issueId: string, options: UseConfigOption
 
     // Resolve workspace path
     let workspacePath: string;
+    let project: CopiesProject;
 
     if (options.project) {
+      const { project: projectPath } = options;
+      project = listProjectsSync().find(({ config }) => canonicalPath(config.path) === canonicalPath(projectPath))?.config ?? { path: projectPath };
       const workspacesDir = join(options.project, 'workspaces');
       workspacePath = join(workspacesDir, folderName);
     } else {
       requireIssueHome(issueId);
       const projectConfig = issueProjectConfig(issueId);
+      project = projectConfig ?? { path: process.cwd() };
 
       if (projectConfig) {
         const workspacesDir = join(projectConfig.path, projectConfig.workspace?.workspaces_dir || 'workspaces');
@@ -56,24 +61,25 @@ export async function useConfigCommand(issueId: string, options: UseConfigOption
       return exitCli(1);
     }
 
-    spinner.text = 'Copying config...';
-    const result = copyOverdeckSettingsToWorkspace(workspacePath);
+    const result = await refreshSettingsCopies(workspacePath, project);
 
-    if (result.errors.length > 0) {
-      spinner.warn('Config copied with errors');
-      for (const error of result.errors) {
-        console.log(chalk.yellow(`  ⚠ ${error}`));
-      }
+    if (!await isOverdeckWorkspace(workspacePath)) {
+      spinner.succeed('Nothing is copied into this workspace: agents get their settings from the launch.');
+    } else if (result.written.length > 0) {
+      spinner.succeed('Copied the Overdeck config without keys into the workspace');
     } else {
-      spinner.succeed('Overdeck config copied to workspace');
+      spinner.warn('No Overdeck config was copied into the workspace');
     }
 
-    if (result.copied.length > 0) {
-      console.log(chalk.dim('  Copied:'));
-      for (const file of result.copied) {
-        console.log(chalk.dim(`    • ${file}`));
-      }
-    }
+    const print = (label: string, files: string[]): void => {
+      if (files.length === 0) return;
+      console.log(chalk.dim(`  ${label}:`));
+      for (const file of files) console.log(chalk.dim(`    • ${file}`));
+    };
+    print('Copied', result.written);
+    print('Removed (old copies of your settings)', result.removed);
+    print('Kept (Overdeck did not write these files, or somebody changed them; they may hold keys)', result.kept);
+    for (const error of result.errors) console.log(chalk.yellow(`  ⚠ ${error}`));
 
   } catch (error: any) {
     spinner.fail(`Failed to copy config: ${error.message}`);

@@ -14,6 +14,7 @@ import { revealBrowserTab } from '../lib/uiCommands/revealBrowserTab';
 import { useCreateConversation } from '../components/frame/deck/useCreateConversation';
 import { TestDeckNavigationProvider } from '../components/frame/deck/deckNavigation';
 import { revealDeckPane } from '../lib/revealDeckPane';
+import { useDashboardStore } from '../lib/store';
 import { toast } from 'sonner';
 vi.mock('../components/frame/deck/postNewConversation', () => ({ postNewConversation: vi.fn(async () => ({ id: 42, name: 'created', title: 'Created' })) }));
 vi.mock('sonner', () => ({ toast: vi.fn() }));
@@ -329,6 +330,55 @@ describe('pane visits and restoration', () => {
     act(() => result.current.openInDeck({ projectKey: 'alpha', conversationRouteKey: '42' }));
     expect(readDeckHistoryEntry()?.paneId).toBe(pane);
     expect(push).not.toHaveBeenCalled();
+  });
+});
+
+describe('the issue drawer over a deck (PAN-8027)', () => {
+  const drawer = () => useDashboardStore.getState();
+  const go = (result: ReturnType<typeof mount>['result'], target: ReturnType<typeof visit>) => act(() => {
+    history.replaceState(target.state, '', target.path);
+    result.current.restoreDeckRoute();
+    drawer().syncDrawerFromUrl();
+  });
+  beforeEach(() => useDashboardStore.setState({ drawer: { issueId: null, tab: 'overview' } }));
+
+  it('Back closes it on the same conversation pane and address, Forward opens it again', () => {
+    const { result, client } = mount();
+    let a = '';
+    act(() => { a = addConversation('A'); result.current.openInDeck({ projectKey: 'alpha', conversationRouteKey: 'A' }); });
+    const before = visit();
+    const push = vi.spyOn(history, 'pushState');
+    act(() => drawer().openIssue('PAN-1', 'plan'));
+    const open = visit();
+    expect(push).toHaveBeenCalledTimes(1);
+    expect(open.path).toBe('/conv/A?issue=PAN-1&tab=plan');
+
+    // The list of conversations arrives while the drawer is open: its address stays.
+    act(() => { client.setQueryData(['conversations'], [{ id: 9, name: 'A' }]); });
+    expect(visit().path).toBe(open.path);
+
+    go(result, before);
+    expect(drawer().drawer.issueId).toBeNull();
+    expect(active()).toBe(a);
+    expect(location.pathname).toBe('/conv/A');
+    go(result, open);
+    expect(drawer().drawer).toMatchObject({ issueId: 'PAN-1', tab: 'plan' });
+    expect(active()).toBe(a);
+  });
+
+  it('Full page of another issue leaves the address of the page behind the drawer to Back', () => {
+    const { result } = mount();
+    let a = '';
+    act(() => { a = addConversation('A'); result.current.openInDeck({ projectKey: 'alpha', conversationRouteKey: 'A' }); });
+    act(() => drawer().openIssue('PAN-1', 'plan'));
+    act(() => drawer().closeIssue());
+    const closed = visit();
+    expect(closed.path).toBe('/conv/A');
+    act(() => result.current.openInDeck({ projectKey: 'alpha', issueId: 'PAN-1', tab: 'terminal', agentId: 'agent-pan-1' }));
+    expect(visit().path).toBe('/command-deck/alpha/PAN-1?tab=terminal&agent=agent-pan-1');
+    expect(readDeckHistoryEntry()?.paneId).toBe(active());
+    go(result, closed);
+    expect(active()).toBe(a);
   });
 });
 

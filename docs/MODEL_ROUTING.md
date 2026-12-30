@@ -17,7 +17,7 @@ Overdeck routes LLM models by **work type**. A work type is a canonical routing 
 | Term | What it means | Example |
 |------|---------------|---------|
 | **Work Type** | Internal routing identifier for a model assignment | `issue-agent:implementation`, `specialist-review-agent` |
-| **Override** | Explicit per-work-type model assignment set by you | You assign `kimi-k2.5` to the Implementation phase |
+| **Override** | Explicit per-work-type model assignment set by you | You assign `k3.1-pro` to the Implementation phase |
 | **Smart Selection** | Capability-based automatic model selection when no override exists | Overdeck picks the best model for code generation automatically |
 | **Provider** | LLM API provider | Anthropic, OpenAI, Google, Kimi, MiniMax, Z.AI, OpenRouter |
 | **Favorite** | A model you've starred in the OpenRouter catalog so it's available for assignment | `qwen/qwen3.6-plus` |
@@ -42,11 +42,11 @@ Overdeck supports eight model providers — seven cloud, plus a local one:
 | Provider | Auth Method | Notes |
 |----------|-------------|-------|
 | **Anthropic** | Claude Code subscription login (default, always enabled) | Fable 5.2/5.1/5, Opus 5.6/5.5/5/4.8/4.7/4.6, Sonnet 5.6/5.5/5/4.6, Haiku 5.5/4.5 |
-| **OpenAI** | Codex subscription login (via CLIProxyAPI sidecar) or API key | GPT-5.4, O3, O4 Mini |
-| **Google** | Google sign-in with the Antigravity CLI (`agy login`), Agent Platform, or API key with `antigravity_auth: api-key` | Gemini 4 Argon, Neon, Carbon and Hydrogen, 3.8 Flash, 3.6 Flash, 3.1 Pro; antigravity harness only |
-| **Kimi (Moonshot)** | API key | K2.6-code-preview, K2.5 |
-| **MiniMax** | API key | M2.7, M2.7 Highspeed |
-| **Z.AI** | API key | GLM 5.1 |
+| **OpenAI** | Codex subscription login (via CLIProxyAPI sidecar) or API key | GPT-6.3 Astra, GPT-6.2 Sol and Astra, GPT-6.1 Terra and Sol, GPT-6 Luna; GPT-5.6 Sol and Terra with an API key only |
+| **Google** | Google sign-in with the Antigravity CLI (`agy login`), Agent Platform, or API key with `antigravity_auth: api-key` | Gemini 4 Neon, Carbon and Hydrogen, Gemini Helium, 3.8 Flash, 3.6 Flash, 3.1 Pro; antigravity harness only |
+| **Kimi (Moonshot)** | API key | K3.1 Pro, K3.2 Flash, K3 (retiring soon) |
+| **MiniMax** | API key | M4, M4 Highspeed, M3, M3.1 Flash, M2.7, M2.7 Highspeed |
+| **Z.AI** | API key | GLM 5.4, 5.3, 5.3 Flash and FlashX, 5.2, 5.1 |
 | **OpenRouter** | API key (optional provider) | 200+ models including Qwen, DeepSeek, Llama |
 | **Ollama (local)** | None — a local server, no key | Any pulled tag, addressed as `ollama:<tag>`; claude-code harness only |
 
@@ -159,7 +159,7 @@ models:
 
   overrides:
     # Agent-specific model assignments
-    issue-agent:implementation: kimi-k2.5
+    issue-agent:implementation: k3.1-pro
     specialist-review-agent: claude-opus-4-6
     specialist-uat-agent: claude-opus-4-6
     subagent:explore: claude-haiku-4-5

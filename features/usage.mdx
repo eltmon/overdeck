@@ -182,7 +182,7 @@ access or use reset credits. The widget in the sidebar always shows this machine
 
 ## Phone and tray
 
-- **Phone**: the **Usage** tab on `/m` (and in the phone app) shows the limit closest to running
+- **Phone**: **Tools → Usage** on `/m` (and in the phone app) shows the limit closest to running
   out first, then every provider's windows, reset credits and accounts. It is read-only.
 - **Desktop tray**: the tray tooltip and menu show the same tightest limit, for example "Codex
   5-hour: 92% used · resets in 1h 2m", refreshed once a minute. On macOS the menu bar also shows
@@ -241,6 +241,11 @@ direct Claude Code login reports its rate limits back to the dashboard as a live
 installed hook (`~/.claude/statusline-command.sh`) is kept in sync with the canonical
 `sync-sources/hooks/statusline.sh` by the existing install/sync distribution; no separate
 deployment step is needed.
+
+A session that sits idle can show its own older percentage in its terminal, because Claude Code
+redraws the status line with the figures of that session's last response. It does not lower the
+value in Overdeck: for the same reset time, Overdeck keeps the higher percentage until a direct
+read from the provider says otherwise.
 
 ### How each reader was checked
 

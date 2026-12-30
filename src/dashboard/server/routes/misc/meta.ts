@@ -12,7 +12,9 @@ import { HttpRouter, HttpServerRequest } from 'effect/unstable/http';
 import type { IssueDataService } from '../../services/issue-data-service.js';
 import { extractPrefix } from '../../../../lib/issue-id.js';
 import { getIssuePrefix, listProjectsSync, type ProjectConfig } from '../../../../lib/projects.js';
-import { membershipIssuePrefixes, projectIssuePrefixes, trackerConflict, trackerConflictSentence, tryResolveProjectTrackerType } from '../../../../lib/project-tracker-type.js';
+import { projectStaysLocal } from '../../../../lib/projects/stays-local.js';
+import { issueTrackerOf, membershipIssuePrefixes, projectIssuePrefixes, trackerConflict, trackerConflictSentence, tryResolveProjectTrackerType } from '../../../../lib/project-tracker-type.js';
+import { jiraSiteOf } from '../../../../lib/tracker/jira-config.js';
 import { restartDashboardDetached } from '../../services/dashboard-restart.js';
 import { getUpdateManager, peekNewerVersion } from './updates.js';
 import { getSyncStatus, runSyncNow } from '../../services/sync-auto-service.js';
@@ -115,6 +117,12 @@ function trackerConflictOf(key: string, config: ProjectConfig): { trackerConflic
   return conflict ? { trackerConflict: trackerConflictSentence(key, conflict) } : {};
 }
 
+/** Where the issues are read, and the site of a Jira project: what tells the address of an own issue (PAN-8088). */
+function issueAddressOf(config: ProjectConfig): { issueTracker: string | null; jiraSite?: string | null } {
+  const issueTracker = issueTrackerOf(config);
+  return { issueTracker, ...(issueTracker === 'jira' ? { jiraSite: jiraSiteOf(config) } : {}) };
+}
+
 /** The body of `GET /api/registered-projects`. */
 export const registeredProjectRows = () => listProjectsSync().map(p => ({
   key: p.key,
@@ -127,8 +135,10 @@ export const registeredProjectRows = () => listProjectsSync().map(p => ({
   gitlabRepo: p.config.gitlab_repo || null, // PAN-5161
   owner: p.config.owner?.trim() || null, // PAN-5161
   tracker: tryResolveProjectTrackerType(p.config),
+  ...issueAddressOf(p.config), // PAN-8088
   linearProject: (p.config as { linear_project?: string }).linear_project || null,
   ...trackerConflictOf(p.key, p.config), // PAN-7293
+  ...(projectStaysLocal(p.config) ? { staysLocal: true } : {}), // PAN-8021
 }));
 
 const getRegisteredProjectsRoute = HttpRouter.add(

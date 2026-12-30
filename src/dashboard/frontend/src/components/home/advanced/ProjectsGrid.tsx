@@ -115,7 +115,7 @@ export function ProjectsGrid({
                 {(groups.length > 1 || group.id !== 'owner') && (
                   <h3 className="mb-2 text-xs font-medium text-muted-foreground">{SECTION_TITLES[group.id]}</h3>
                 )}
-                <div className="grid grid-cols-1 gap-2 sm:grid-cols-[repeat(auto-fill,minmax(180px,1fr))]">
+                <div className="grid grid-cols-1 gap-2 @[640px]/home:grid-cols-[repeat(auto-fill,minmax(180px,1fr))]">
                   <ShowMore
                     rows={group.projects.map(tile)}
                     limit={group.id === 'owner' ? PROJECTS_LIMIT : STARRED_LIMIT}

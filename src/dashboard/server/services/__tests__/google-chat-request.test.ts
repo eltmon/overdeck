@@ -56,6 +56,12 @@ describe('readGoogleChatRequest', () => {
     if (request.kind === 'unresolved') expect(readGoogleChatRequest(text, { ...lookups, defaultProject: 'myn' })).toEqual({ kind: 'project', projectKey: 'myn', fromPlace: true });
   });
 
+  it('a Linear link whose key has a digit names no issue, so the request starts in the project (PAN-8088)', () => {
+    const link = 'fix https://linear.app/acme/issue/T2OOSDP-4';
+    expect(read(link, 'web')).toEqual({ kind: 'project', projectKey: 'web', fromPlace: true });
+    expect(read(`web: ${link}`)).toEqual({ kind: 'project', projectKey: 'web' });
+  });
+
   it('two issue links are several issues', () => {
     expect(read(`${PAN_LINK} and https://github.com/eltmon/overdeck/issues/124`)).toEqual({ kind: 'several_issues' });
     expect(read(`${PAN_LINK} ${PAN_LINK}`)).toEqual({ kind: 'issue', issueId: 'PAN-123' });

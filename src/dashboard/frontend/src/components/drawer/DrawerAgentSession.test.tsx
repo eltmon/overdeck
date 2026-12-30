@@ -23,6 +23,12 @@ vi.mock('../chat/ConversationPanel', () => ({
   ),
 }));
 
+// The live stream needs a server; these tests read the messages over HTTP.
+vi.mock('../chat/useConversationMessagesStream', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../chat/useConversationMessagesStream')>()),
+  useConversationMessagesStream: () => ({ enabled: false, receivedFirstPayload: false }),
+}));
+
 /** Each mount of the real terminal opens its own socket. */
 const terminalMounts = vi.hoisted(() => ({ count: 0 }));
 vi.mock('../XTerminal', () => ({
@@ -160,6 +166,14 @@ describe('pickDefaultSessionId (PAN-6824)', () => {
     expect(pickDefaultSessionId([agent({ id: 'agent-work', role: 'work', status: 'stopped' })], [author], 'PAN-1')).toBe('agent-work');
   });
 
+  it('never chooses one that only ran in a checkout of the issue (PAN-8029)', () => {
+    const visitor = { ...linkedConversation({ name: '20261229-5555', issueId: null }), checkout: 'web' };
+    const started = { ...linkedConversation({ name: '20261229-6666', issueId: null }), checkout: '' };
+    expect(pickDefaultSessionId([], [visitor, started], 'PAN-1')).toBeNull();
+    expect(pickDefaultSessionId([], [visitor, ended], 'PAN-1')).toBe('20261218-3353');
+    expect(pickDefaultSessionId([agent({ id: 'agent-review', role: 'review' })], [visitor], 'PAN-1')).toBe('agent-review');
+  });
+
   it('prefers any agent over an ended conversation, and an ended conversation over nothing', () => {
     expect(pickDefaultSessionId([agent({ id: 'agent-work', role: 'work', status: 'stopped' })], [ended], 'PAN-1')).toBe('agent-work');
     expect(pickDefaultSessionId([], [ended], 'PAN-1')).toBe('20261218-3353');
@@ -183,6 +197,22 @@ describe('DrawerAgentSession with a linked conversation (PAN-6824)', () => {
     expect(screen.getByTestId('drawer-agent-status')).toHaveTextContent('working');
     expect(screen.getByTestId('drawer-agent-meta')).toHaveTextContent('feature/pan-1');
     expect(screen.queryByTestId('drawer-start-surface')).not.toBeInTheDocument();
+  });
+
+  it.each([
+    ['ended', { sessionAlive: false, machineState: 'online' }, 'You can read it here. To reply or link it to another ticket, open it on studio.'],
+    ['live', { sessionAlive: true, machineState: 'online' }, 'a linked machine. To link it to another ticket, open it on studio.'],
+  ] as const)("says that a linked machine's %s conversation runs there, and opens it (PAN-8029)", (_name, over, words) => {
+    const remote = linkedConversation({ name: '@env-1/20261220-0001', origin: 'linked', machineLabel: 'studio.local', ...over });
+    const props = { view: 'conversation', agents: [], onSelectAgent: vi.fn(), onChangeView: vi.fn(), issueId: 'PAN-1', layout: 'conversation-header' } as const;
+    const { rerender } = render(<DrawerAgentSession {...props} conversations={[remote]} agentId={remote.name} />);
+    expect(screen.getByTestId('linked-machine-notice')).toHaveTextContent(`This conversation runs on studio, a linked machine.`);
+    expect(screen.getByTestId('linked-machine-notice')).toHaveTextContent(words);
+    fireEvent.click(screen.getByRole('button', { name: 'Open on studio' }));
+    expect(window.location.pathname).toBe('/conv/@env-1/20261220-0001');
+    window.history.replaceState(null, '', '/');
+    rerender(<DrawerAgentSession {...props} conversations={[working]} agentId={working.name} />);
+    expect(screen.queryByTestId('linked-machine-notice')).not.toBeInTheDocument();
   });
 
   it('shows the pick-up fix above an idle conversation, and not while one is working (PAN-6829)', () => {
@@ -313,6 +343,42 @@ describe('DrawerAgentSession with a linked conversation (PAN-6824)', () => {
     rerender(<DrawerAgentSession {...props} view="conversation" conversations={[ended]} agentId={ended.name} />);
     expect(screen.getByRole('tab', { name: /^Terminal/ })).toBeDisabled();
     expect(screen.getByTestId('drawer-agent-status')).toHaveTextContent('ended');
+  });
+
+  it('Short tells the story in sentences, without the transcript and its Tools button (PAN-8026)', () => {
+    useQueryMock.mockImplementation((...args: unknown[]) => ({
+      data: (args[0] as { queryKey: unknown[] }).queryKey[0] === 'conversation-messages'
+        ? { messages: [{ id: 'a1', role: 'assistant', text: 'The login works again.', createdAt: '2026-05-22T00:01:00.000Z' }], workLog: [], streaming: false }
+        : null,
+    }) as { data: null });
+    try {
+      const onChangeView = vi.fn();
+      render(<DrawerAgentSession view="short" agents={[agent({ id: 'agent-work', role: 'work' })]} agentId="agent-work" onSelectAgent={() => {}} onChangeView={onChangeView} issueId="PAN-1" layout="conversation-header" />);
+      expect(screen.getAllByRole('tab').map((tab) => tab.textContent)).toEqual(['Conversation', 'Short', 'Terminal']);
+      expect(screen.getByRole('tab', { name: 'Short' })).toHaveAttribute('aria-selected', 'true');
+      expect(screen.getByText('The login works again.')).toBeInTheDocument();
+      expect(screen.queryByTestId('conversation-panel')).toBeNull();
+      expect(screen.queryByText('Tools')).toBeNull();
+      fireEvent.click(screen.getByRole('tab', { name: 'Conversation' }));
+      expect(onChangeView).toHaveBeenCalledWith('conversation');
+    } finally {
+      useQueryMock.mockImplementation(() => ({ data: null }));
+    }
+  });
+
+  it('PAN-8031: says when a live agent was last active, after its status, and nothing for an ended one', () => {
+    const lastActivity = new Date(Date.now() - 125_000).toISOString();
+    const tab = (overrides: Partial<Agent>) => (
+      <DrawerAgentSession view="conversation" agents={[agent({ id: 'agent-pan-1', role: 'work', lastActivity, ...overrides })]} agentId="agent-pan-1" onSelectAgent={() => {}} layout="conversation-header" />
+    );
+    const { rerender } = render(tab({}));
+    expect(screen.getByTestId('drawer-agent-active')).toHaveTextContent('active 2m ago');
+    expect(screen.getByTestId('drawer-agent-meta')).toHaveTextContent(/^active·active 2m ago·/);
+    rerender(tab({ lastActivity: undefined }));
+    expect(screen.queryByTestId('drawer-agent-active')).toBeNull();
+    expect(screen.getByTestId('drawer-agent-meta')).not.toHaveTextContent('··');
+    rerender(tab({ status: 'stopped' }));
+    expect(screen.queryByTestId('drawer-agent-active')).toBeNull();
   });
 
   it('keeps conversations in the menu while an agent is shown', () => {

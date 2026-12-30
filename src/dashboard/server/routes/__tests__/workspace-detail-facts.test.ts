@@ -1,4 +1,11 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { execFileSync } from 'node:child_process';
+import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { dirname, join } from 'node:path';
+
+import { Effect } from 'effect';
+import { HttpRouter, HttpServerRequest } from 'effect/unstable/http';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 const statusReader = vi.hoisted(() => ({
   readWorkspaceGitStatus: vi.fn(async () => ({ branch: 'feature/pan-1', uncommittedFiles: 0, latestCommit: 'c' })),
@@ -39,7 +46,9 @@ vi.mock('../../../../lib/github-quota/run-gh.js', async (importOriginal) => ({
   runGh: runGhMock,
 }));
 
-import { readWorkspaceDetailFacts } from '../workspaces/workspace-data.js';
+import { invalidateProjectsConfigCache, PROJECTS_CONFIG_FILE } from '../../../../lib/projects.js';
+import { keepFolderRecords } from '../../../../lib/workspaces/kept-records.js';
+import { readWorkspaceDetailFacts, workspaceDataRouteLayer } from '../workspaces/workspace-data.js';
 
 describe('readWorkspaceDetailFacts (PAN-6174)', () => {
   beforeEach(() => {
@@ -126,5 +135,69 @@ describe('readWorkspaceDetailFacts (PAN-6174)', () => {
     });
     expect(statusReader.readContainerStatusCached).toHaveBeenCalledWith('PAN-1|start-stack:completed:T1', expect.any(Function));
     expect(getContainerStatusAsyncMock).toHaveBeenCalledWith('PAN-1', '/proj', { fresh: true });
+  });
+});
+
+describe('GET /api/workspaces/:issueId for a removed folder (PAN-7991)', () => {
+  let root: string;
+  let project: string;
+  let folder: string;
+  const git = (cwd: string, ...args: string[]) => execFileSync('git', args, { cwd, stdio: 'pipe' });
+  const read = async (): Promise<Record<string, unknown>> => {
+    const request = HttpServerRequest.fromWeb(new Request('http://localhost/api/workspaces/PAN-1'));
+    const response = await Effect.runPromise(Effect.scoped(
+      Effect.flatMap(HttpRouter.toHttpEffect(workspaceDataRouteLayer), (app) => Effect.provideService(app, HttpServerRequest.HttpServerRequest, request)),
+    ) as Effect.Effect<{ body: { body: Uint8Array } }>);
+    return JSON.parse(new TextDecoder().decode(response.body.body));
+  };
+
+  beforeEach(() => {
+    if (!PROJECTS_CONFIG_FILE.startsWith(tmpdir())) throw new Error(`refusing to write ${PROJECTS_CONFIG_FILE}`);
+    for (const who of ['AUTHOR', 'COMMITTER']) { vi.stubEnv(`GIT_${who}_NAME`, 't'); vi.stubEnv(`GIT_${who}_EMAIL`, 't@example.com'); }
+    root = realpathSync(mkdtempSync(join(tmpdir(), 'removed-workspace-')));
+    project = join(root, 'app');
+    folder = join(project, 'workspaces', 'feature-pan-1');
+  });
+  afterEach(() => {
+    vi.unstubAllEnvs();
+    rmSync(PROJECTS_CONFIG_FILE, { force: true });
+    rmSync(join(dirname(PROJECTS_CONFIG_FILE), 'removed-folders'), { recursive: true, force: true });
+    invalidateProjectsConfigCache();
+    rmSync(root, { recursive: true, force: true });
+  });
+
+  it.each([
+    ['one repository', '.', ''],
+    ['several repositories', 'api', ', workspace: { type: polyrepo, repos: [{ name: fe, path: fe }, { name: api, path: api }] }'],
+  ])('gives the time and the branch of the record, for a project with %s', async (_what, path, workspace) => {
+    const repo = join(project, path);
+    mkdirSync(repo, { recursive: true });
+    mkdirSync(dirname(PROJECTS_CONFIG_FILE), { recursive: true });
+    writeFileSync(PROJECTS_CONFIG_FILE, `projects:\n  app: { name: app, path: ${project}, issue_prefix: PAN${workspace} }\n`);
+    invalidateProjectsConfigCache();
+    git(repo, 'init', '-q', '-b', 'main');
+    git(repo, 'commit', '-q', '--allow-empty', '-m', 'base');
+    mkdirSync(dirname(join(folder, path)), { recursive: true });
+    git(repo, 'worktree', 'add', '-q', '-b', 'feature/pan-1', join(folder, path));
+
+    const before = Date.now();
+    await keepFolderRecords('PAN-1', folder);
+    expect(await read()).toMatchObject({ exists: true });
+    expect(await read()).not.toHaveProperty('removed');
+
+    git(repo, 'worktree', 'remove', join(folder, path));
+    rmSync(folder, { recursive: true, force: true });
+    const { removed, ...rest } = await read() as { removed: { at: string } };
+    expect(rest).toEqual({ exists: false, issueId: 'PAN-1' });
+    expect(removed).toEqual({ at: expect.any(String), branch: 'feature/pan-1', branchKept: true });
+    expect(Date.parse(removed.at)).toBeGreaterThanOrEqual(before);
+
+    git(repo, 'branch', '-D', 'feature/pan-1');
+    expect(await read()).toMatchObject({ removed: { branch: 'feature/pan-1', branchKept: false } });
+    git(repo, 'update-ref', 'refs/remotes/origin/feature/pan-1', 'main');
+    expect(await read()).toMatchObject({ removed: { branchKept: true } });
+
+    rmSync(join(dirname(PROJECTS_CONFIG_FILE), 'removed-folders'), { recursive: true });
+    expect(await read()).toEqual({ exists: false, issueId: 'PAN-1' });
   });
 });

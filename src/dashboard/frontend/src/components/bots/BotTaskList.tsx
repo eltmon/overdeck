@@ -8,6 +8,7 @@ import { useQuery } from '@tanstack/react-query';
 import { useNow } from '../../hooks/useNow';
 import { formatRelativeTime } from '../../lib/formatRelativeTime';
 import { expiresInText } from '../Settings/anywhere/anywhereApi';
+import { TrackerIssueLink } from '../issue-link/TrackerIssueLink';
 import { STATUS_BADGE, safeLinkHref } from './botTaskModel';
 import { botTasksQueryKey, loadBotTasks, type BotTaskRow } from './botTasksApi';
 
@@ -42,9 +43,9 @@ function TaskReport({ task }: { task: BotTaskRow }) {
             return (
               <li key={`${index}-${link}`} className="break-all">
                 {href ? (
-                  <a href={href} target="_blank" rel="noreferrer noopener" className="text-primary underline">
+                  <TrackerIssueLink href={href} rel="noreferrer noopener" className="text-primary underline">
                     {link}
-                  </a>
+                  </TrackerIssueLink>
                 ) : (
                   <span className="text-muted-foreground">{link}</span>
                 )}

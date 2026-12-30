@@ -61,6 +61,14 @@ export function normalizeLabel(label: unknown): string | null {
   return trimmed;
 }
 
+/** PAN-7909: the operating system of a desktop platform, else null. */
+export function systemName(platform: string): 'Linux' | 'macOS' | 'Windows' | null {
+  if (platform.startsWith('linux-')) return 'Linux';
+  if (platform.startsWith('darwin-')) return 'macOS';
+  if (platform.startsWith('win32-')) return 'Windows';
+  return null;
+}
+
 /** D-17 default labels: never the hostname. */
 export function defaultLabel(platform: string): string {
   if (platform === 'web') return 'Web browser';
@@ -313,6 +321,14 @@ export async function listDevicesForUser(rc: DeviceContext, userId: string): Pro
     .bind(userId)
     .all<DeviceRow>();
   return results;
+}
+
+/** PAN-7909: device id to platform, revoked rows included, because a signed-out machine still needs a name. */
+export async function devicePlatforms(rc: DeviceContext, userId: string): Promise<Map<string, string>> {
+  const { results } = await rc.env.DB.prepare('SELECT device_id, platform FROM devices WHERE user_id = ?')
+    .bind(userId)
+    .all<{ device_id: string; platform: string }>();
+  return new Map(results.map((row) => [row.device_id, row.platform]));
 }
 
 /** Renames one of the user's active devices; null when it is not theirs or is revoked. `label` must already be normalized. */

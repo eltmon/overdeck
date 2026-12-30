@@ -10,7 +10,7 @@
  *
  * `SLACK_TEXT` holds every fixed text the handler, the relay and the asks post.
  */
-import { parseTrackerIssueUrl, type DelegationCommand } from '@overdeck/contracts';
+import { parseTrackerIssueMention, type DelegationCommand } from '@overdeck/contracts';
 
 import { redactSensitiveText } from '../../../lib/secret-redaction.js';
 import { askView, CHAT_ASK_DETAILS_MAX_CHARS, CHAT_ASK_TEXT, closedAskView, type ChatAskView } from './chat-ask-message.js';
@@ -85,7 +85,7 @@ function ownWords(text: string): string {
 /** Every issue link in the text; the first one is also the command's `subject`. */
 function issueLinks(text: string): { readonly tracker: string; readonly ref: string }[] {
   return [...text.matchAll(SLACK_TOKEN)].flatMap((match) => {
-    const link = parseTrackerIssueUrl(match[1]!);
+    const link = parseTrackerIssueMention(match[1]!);
     if (link === null) return [];
     return [{ tracker: link.tracker, ref: link.tracker === 'github' ? `${link.repository}#${link.number}` : link.identifier }];
   });
@@ -165,7 +165,7 @@ export function askMessageOf(view: ChatAskView): SlackDirectMessage {
     case 'permission':
       return { headline: [`${who} asks for permission: ${view.tool}.`, ...view.notes].join(' '), details: view.details, buttons: view.buttons };
     case 'closed':
-      return { headline: `${who}: ${view.text}`, details: null, buttons: [] };
+      return { headline: `${who}: ${view.text}`, details: view.details, buttons: [] };
   }
 }
 
@@ -174,7 +174,7 @@ export function askMessage(...ask: Parameters<typeof askView>): SlackDirectMessa
   return askMessageOf(askView(...ask));
 }
 
-/** D-13: the one line that replaces the direct message of a closed ask, its details included. */
+/** What replaces the direct message of a closed ask; see `closedAskView`. */
 export function closedAskMessage(...ask: Parameters<typeof closedAskView>): SlackDirectMessage {
   return askMessageOf(closedAskView(...ask));
 }

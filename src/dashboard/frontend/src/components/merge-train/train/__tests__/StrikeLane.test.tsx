@@ -5,6 +5,8 @@
  */
 import { fireEvent, screen, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { registerDrawerHost } from '../../../../lib/openIssue';
+import { useDashboardStore } from '../../../../lib/store';
 import { StrikeLane } from '../StrikeLane';
 import type { TrainStrike } from '../boardTypes';
 import { callsTo, mockFetch, renderWithClient, strike } from './fixtures';
@@ -83,9 +85,13 @@ describe('StrikeLane', () => {
     await waitFor(() => expect(callsTo(fetchImpl, 'POST', '/api/merge-train/strikes/PAN-9/merge')).toHaveLength(1));
   });
 
-  it('Retry on a failed strike posts the same route', async () => {
+  it('Retry on a failed strike asks first, then posts the same route (PAN-8025)', async () => {
     const fetchImpl = mockFetch({ 'POST /api/merge-train/strikes/PAN-9/merge': { success: true } });
     renderLane([strike({ state: 'failed' })]);
+    mocks.confirm.mockResolvedValueOnce(false);
+    fireEvent.click(screen.getByTestId('strike-retry-PAN-9'));
+    await waitFor(() => expect(mocks.confirm).toHaveBeenCalledWith(expect.objectContaining({ title: 'Retry the merge of PAN-9?' })));
+    expect(callsTo(fetchImpl, 'POST', '/api/merge-train/strikes/')).toHaveLength(0);
     fireEvent.click(screen.getByTestId('strike-retry-PAN-9'));
     await waitFor(() => expect(callsTo(fetchImpl, 'POST', '/api/merge-train/strikes/PAN-9/merge')).toHaveLength(1));
   });
@@ -94,6 +100,12 @@ describe('StrikeLane', () => {
     mockFetch({});
     renderLane([strike({ state: 'flagged', reviewSummary: 'The health probe is still referenced by the deacon.' })]);
     expect(screen.queryByTestId('strike-merge-PAN-9')).toBeNull();
+    // The number opens the drawer, the arrow unfolds (PAN-8027).
+    const unregister = registerDrawerHost();
+    fireEvent.click(screen.getByRole('button', { name: 'PAN-9' }));
+    expect(useDashboardStore.getState().drawer.issueId).toBe('PAN-9');
+    useDashboardStore.setState({ drawer: { issueId: null, tab: 'overview' } });
+    unregister();
     fireEvent.click(screen.getByRole('button', { name: 'Expand PAN-9' }));
     expect(screen.getByTestId('strike-review-summary-PAN-9').textContent).toContain('still referenced by the deacon');
   });

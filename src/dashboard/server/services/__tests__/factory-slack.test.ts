@@ -9,19 +9,23 @@ import { createRequire } from 'node:module';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
-import { decodeDelegation, type DelegationEffect, type DerivedIssueState } from '@overdeck/contracts';
+import { decodeDelegation, googleChatForwardBody, type DelegationEffect, type DerivedIssueState } from '@overdeck/contracts';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { type OverdeckTestDb, setupOverdeckTestDb, teardownOverdeckTestDb } from '../../../../../tests/helpers/overdeck-test-db.js';
-import { OPEN_GATE, PASSED_NO_MODEL, PASSED_OWNER } from '../../../../../tests/helpers/passed.js';
+import { OPEN_GATE, PASSED_NO_MODEL, PASSED_OWNER, passedByApproval } from '../../../../../tests/helpers/passed.js';
 import { seedSharedPrefix } from '../../../../../tests/helpers/shared-prefix.js';
 import { eventually } from '../../../../../tests/helpers/eventually.js';
 import { testGate } from '../../../../../tests/helpers/test-approval-gate.js';
 import { sealTo } from '../../../../../services/connect/src/seal.ts';
 import type { MachineKeyPair } from '../../../../lib/anywhere/machine-key.js';
+import { offerPlace } from '../../../../lib/overdeck/chat-place-records.js';
+import { chatPlaceNotices } from '../chat-places.js';
 import type { WorkAgentAction } from '../delegation-agents.js';
+import { createGoogleChatHandler } from '../factory-google-chat.js';
 import { intakeDoor, receiveIntegration, type IntakeDeps } from '../factory-intake.js';
 import { createSlackHandler, startSlackDelegation, type SlackHandler, type SlackHandlerDeps } from '../factory-slack.js';
+import { GoogleChatThreadStore } from '../google-chat-threads.js';
 import { IntegrationHandlerRegistry } from '../integration-handlers.js';
 import { IntegrationLedgerStore } from '../integration-ledger.js';
 import type { ProjectEntry } from '../linear-project-choice.js';
@@ -45,6 +49,8 @@ const LATER = '1700000050.000200';
 const KEY = slackRecordKey(TEAM, 'C1', ROOT)!;
 const SECRET_WORDS = 'the confidential question';
 const PNG = Buffer.concat([Buffer.from([0x89, 0x50, 0x4e, 0x47]), Buffer.from('picture')]);
+/** The lines that say work began (PAN-8000). */
+const BEGAN = /^Overdeck works on (it\. The answer comes here\.|[A-Z]+-\d+\. The result is posted here\.)$/;
 const NO_RIGHT = 'Overdeck may not read files in this Slack workspace yet. The person who installed it can press Install Slack again in Settings → Anywhere → Integrations';
 
 const ASKED: PendingAsk = { kind: 'question', ref: 'toolu_1', questions: [{ question: 'Which one?', header: '', multiSelect: false, options: [{ label: 'Blue', description: '' }] }] };
@@ -61,11 +67,13 @@ interface Said {
   readonly files?: number;
   /** The names of pictures that Slack has. */
   readonly pictures?: readonly string[];
+  /** The text of a message of Mia that it shares; null for one without a text. No live event confirms this shape. */
+  readonly shared?: string | null;
 }
 
 /** The JSON body Slack sends for a message. */
 function messageBody(said: Said): string {
-  const { text, user = ALICE, ts = ROOT, thread = ts === ROOT ? null : ROOT, channel = 'C1', as = 'mention', files = 0, pictures } = said;
+  const { text, user = ALICE, ts = ROOT, thread = ts === ROOT ? null : ROOT, channel = 'C1', as = 'mention', files = 0, pictures, shared } = said;
   const listed = pictures?.map((name) => ({ id: `F-${name}`, name, mimetype: 'image/png' })) ?? Array.from({ length: files }, () => ({}));
   return JSON.stringify({
     type: 'event_callback',
@@ -79,6 +87,7 @@ function messageBody(said: Said): string {
       text: as === 'mention' ? `<@U0BOT> ${text}` : text,
       ...(thread === null ? {} : { thread_ts: thread }),
       ...(listed.length === 0 ? {} : { files: listed }),
+      ...(shared === undefined ? {} : { attachments: [{ is_share: true, author_name: 'Mia', ...(shared === null ? {} : { text: shared }) }] }),
     },
   });
 }
@@ -101,16 +110,19 @@ function envelopeOf(body: string, actorId: string): Record<string, unknown> {
 
 class FakeSlack implements SlackWebApi {
   readonly posts: SlackPost[] = [];
-  readonly whispers: Array<{ user: string; text: string; threadTs: string }> = [];
+  /** The lines that say work began, apart from `posts`. */
+  readonly begun: SlackPost[] = [];
+  readonly whispers: Array<{ user: string; text: string; threadTs: string | null }> = [];
   readonly reads: Array<{ threadTs: string; before: string }> = [];
   thread: SlackThread | Error = { messages: [], more: false };
   postFailure: Error | null = null;
 
   async post(_team: string, message: SlackPost): Promise<void> {
     if (this.postFailure) throw this.postFailure;
-    this.posts.push(message);
+    ('text' in message && BEGAN.test(message.text) ? this.begun : this.posts).push(message);
   }
-  async postEphemeral(_team: string, message: { channel: string; threadTs: string; user: string; text: string }): Promise<void> {
+  async postEphemeral(_team: string, message: { channel: string; threadTs: string | null; user: string; text: string }): Promise<void> {
+    if (this.postFailure) throw this.postFailure;
     this.whispers.push({ user: message.user, text: message.text, threadTs: message.threadTs });
   }
   async readThread(_team: string, thread: { channel: string; threadTs: string; before: string }): Promise<SlackThread> {
@@ -131,8 +143,10 @@ class FakeSlack implements SlackWebApi {
     if (!this.mayReadFiles) throw new SlackApiError('missing_scope', 'the Slack connection lacks a right');
     return { bytes: PNG };
   }
-  async channelName(): Promise<string> {
-    return 'dev';
+  /** The name of every channel, or how Slack fails to give it. */
+  name: () => Promise<string | null> = async () => 'dev';
+  channelName(): Promise<string | null> {
+    return this.name();
   }
   readonly directs: SlackDirectMessage[] = [];
   async openDirect(): Promise<string> {
@@ -216,13 +230,13 @@ function open(overrides: Partial<SlackHandlerDeps> = {}): SlackHandler {
 }
 
 /** Decodes a Slack body as the intake does, and gives the handler its effect. */
-async function send(body: string, wait = true): Promise<void> {
+async function send(body: string, wait = true, passed = PASSED_OWNER): Promise<void> {
   const parsed = JSON.parse(body) as { event?: { user: string }; user?: { id: string } };
   const actorId = parsed.event?.user ?? parsed.user!.id;
   const decoded = decodeDelegation(envelopeOf(body, actorId), { provider: 'slack', installationId: TEAM, capabilities: { start: true, steer: true, answer: true } });
   if (!decoded.ok) throw new Error(`not decoded: ${decoded.code}`);
   const effect: Extract<DelegationEffect, { kind: 'run' }> = { kind: 'run', command: decoded.command };
-  expect(await handler.handle(effect, { install: {} as never, tokens: null, now: clock }, PASSED_OWNER)).toEqual({ kind: 'done' });
+  expect(await handler.handle(effect, { install: {} as never, tokens: null, now: clock }, passed)).toEqual({ kind: 'done' });
   if (wait) await handler.idle();
 }
 const say = (said: Said, wait = true): Promise<void> => send(messageBody(said), wait);
@@ -258,6 +272,7 @@ beforeEach(async () => {
     installs: { get: async () => ({ installer: { id: ALICE, name: 'Alice' }, allowlist: [] }) as never },
     sources: {
       read: async () => [ASKED],
+      given: async () => null,
       answer: async (_subject, _ask, answer) => {
         askAnswers.push(answer);
         return { kind: 'delivered' };
@@ -308,6 +323,39 @@ describe('a mention that names an issue', () => {
     exit();
     await handler.idle();
     expect(messages.map((message) => message.key)).toEqual([`slack:msg:C1:${ROOT}`, 'slack:msg:C1:1700000111.000100']);
+  });
+
+  it('says once that work began, for a start, a resume and a new conversation', async () => {
+    await say({ text: 'fix PAN-123' });
+    agent = null;
+    action = 'resume';
+    await say(inThread({ text: 'PAN-123 go on' }));
+    await say({ text: 'why is CI red?', channel: 'C1', ts: LATER, thread: null });
+    await say({ text: 'and on main?', ts: '1700000200.000100', thread: LATER });
+    expect(launches.map((launch) => launch.args[0])).toEqual(['start', 'resume']);
+    expect(slack.begun).toEqual([
+      expect.objectContaining({ channel: 'C1', threadTs: ROOT, text: SLACK_TEXT.worksOn('PAN-123') }),
+      expect.objectContaining({ channel: 'C1', threadTs: ROOT, text: SLACK_TEXT.worksOn('PAN-123') }),
+      expect.objectContaining({ channel: 'C1', threadTs: LATER, text: SLACK_TEXT.works }),
+    ]);
+    expect(slack.posts).toEqual([]);
+  });
+
+  it('says no such line when the launch is refused, the agent already runs, the owner approved it, or work goes on', async () => {
+    handler = open({ launch: async () => { throw new Error('spawn failed'); } });
+    await say({ text: 'fix PAN-1' });
+    handler = open();
+    action = 'blocked';
+    await say({ text: 'fix PAN-2', channel: 'C2' });
+    action = 'running';
+    agent = 'agent-pan-123';
+    await say({ text: 'fix PAN-3', channel: 'C3' });
+    await say(inThread({ text: 'and the docs', channel: 'C3', as: 'reply' }));
+    action = 'start';
+    await send(messageBody({ text: 'fix PAN-4', channel: 'C4' }), true, passedByApproval('m-1'));
+    await send(messageBody({ text: 'why is CI red?', ts: LATER, thread: null }), true, passedByApproval('m-2'));
+    expect([launches.map((launch) => launch.args[1]), created.length]).toEqual([['PAN-4'], 1]);
+    expect(slack.begun).toEqual([]);
   });
 
   it('joins an agent that already runs, and says so once per thread', async () => {
@@ -769,6 +817,18 @@ describe('a channel that is tied to a conversation (PAN-7880)', () => {
     nothingRan();
   });
 
+  it('a shared message of the owner waits with the question as plain text, and one without a text as a mark (PAN-8023)', async () => {
+    await connect();
+    await say({ text: 'please answer', shared: 'When does <https://example.com|the export> run &amp; where?' });
+    await say(inThread({ text: 'and this one?', shared: null }));
+    expect((await ties.messages()).map(({ message }) => [message.quote, message.quoted])).toEqual([
+      [false, { text: 'When does the export (https://example.com) run & where?', writer: 'Mia' }],
+      [true, undefined],
+    ]);
+    expect(slack.posts).toEqual([]);
+    nothingRan();
+  });
+
   it('small talk is dropped without a word', async () => {
     await connect();
     await say({ text: 'thanks' });
@@ -877,6 +937,134 @@ describe('claims', () => {
     await say({ text: 'fix PAN-123' });
     expect(messages).toHaveLength(1);
     expect(logs.some((line) => line.endsWith(' post_permanent'))).toBe(true);
+  });
+});
+
+describe("the installer's first mention in a channel (PAN-7895)", () => {
+  let db: OverdeckTestDb;
+  const notice = (label: string | null) => ({ provider: 'slack', workspaceId: TEAM, place: 'C1', label, offeredAt: new Date(NOW).toISOString() });
+  const rows = () => (db.raw().prepare("SELECT count(*) AS n FROM sqlite_master WHERE name = 'chat_places'").get() as { n: number }).n === 0 ? [] : db.raw().prepare('SELECT * FROM chat_places').all();
+  const second: Said = { text: 'krux: and on main?', ts: LATER, thread: null };
+  beforeEach(() => {
+    db = setupOverdeckTestDb();
+    handler = open({ places: { offer: offerPlace } });
+  });
+  afterEach(() => teardownOverdeckTestDb(db));
+
+  it('two mentions make one open notice with the name of the channel', async () => {
+    await say({ text: `krux: ${SECRET_WORDS}` });
+    await say(second);
+    expect(created).toHaveLength(2);
+    expect(chatPlaceNotices()).toEqual([notice('#dev')]);
+    expect(rows()).toHaveLength(1);
+    expect(JSON.stringify(rows())).not.toContain(SECRET_WORDS);
+  });
+
+  it('asks Slack for the name at the first mention only', async () => {
+    const name = vi.fn(async () => 'dev');
+    slack.name = name;
+    await say({ text: 'krux: why is CI red?' });
+    await say(second);
+    expect(created).toHaveLength(2);
+    expect(name).toHaveBeenCalledTimes(1);
+  });
+
+  it('tells the installer once, in the channel, where to allow people', async () => {
+    await say({ text: 'krux: why is CI red?' });
+    await say(second);
+    const text = 'People in this channel can use Overdeck once you allow them. In Overdeck, "Needs you" has an "Add people" button for this channel.';
+    // Slack shows such a line in a thread only when the thread has replies.
+    expect(slack.whispers).toEqual([{ user: ALICE, text, threadTs: null }]);
+    expect(slack.texts()).toEqual([]);
+  });
+
+  it('tells them in the thread when the mention is a reply there', async () => {
+    await say({ text: 'krux: can you answer this?', ts: LATER, thread: ROOT });
+    expect(slack.whispers.map(({ threadTs }) => threadTs)).toEqual([ROOT]);
+  });
+
+  it('a line that Slack refuses changes nothing: the work starts and the notice stays', async () => {
+    slack.postFailure = new SlackApiError('refused', 'Slack refused the request');
+    await say({ text: 'krux: why is CI red?' });
+    expect(created).toHaveLength(1);
+    expect(chatPlaceNotices()).toEqual([notice('#dev')]);
+  });
+
+  it("a direct message, a plain reply, a click and a colleague's approved mention store nothing", async () => {
+    await say({ text: 'krux: hello', channel: 'D1', as: 'dm' });
+    await reply('and this');
+    await send(clickBody('project:c1:krux'));
+    await send(messageBody({ text: 'krux: from Bob', user: BOB }), true, passedByApproval('m-1'));
+    expect(rows()).toEqual([]);
+    expect(slack.whispers.map(({ text }) => text)).not.toContain(SLACK_TEXT.allowPeople('channel'));
+  });
+
+  it('a channel where Overdeck already works is stored as done', async () => {
+    handler = open();
+    await say({ text: 'krux: before the update' });
+    handler = open({ places: { offer: offerPlace } });
+    await say(second);
+    expect(rows()).toMatchObject([{ place: 'C1', done_at: NOW }]);
+    expect(slack.whispers).toEqual([]);
+  });
+
+  it('a group message whose name Slack refuses is not stored, and its work starts', async () => {
+    slack.name = async () => { throw new SlackApiError('refused', 'Slack refused the request'); };
+    await say({ text: 'krux: why is CI red?' });
+    expect(created).toHaveLength(1);
+    expect(rows()).toEqual([]);
+  });
+
+  it.each([
+    ['times out', async () => { throw new SlackApiError('unavailable', 'Slack did not answer'); }],
+    ['has no name', async () => null],
+  ])('a channel whose name %s is offered without one', async (_what, name) => {
+    slack.name = name;
+    await say({ text: 'krux: why is CI red?' });
+    expect(chatPlaceNotices()).toEqual([notice(null)]);
+  });
+
+  it('does not wait for the name, and a second mention meanwhile keeps the notice open', async () => {
+    let answer = (_name: string): void => undefined;
+    slack.name = () => new Promise((resolve) => { answer = resolve; });
+    await say({ text: 'krux: why is CI red?' }, false);
+    await eventually(() => expect(created).toHaveLength(1));
+    slack.name = async () => 'dev';
+    await say(second, false);
+    await eventually(() => expect(created).toHaveLength(2));
+    expect(rows()).toEqual([]);
+    answer('dev');
+    await handler.idle();
+    expect(chatPlaceNotices()).toEqual([notice('#dev')]);
+  });
+
+  it('two mentions in a channel and two in a Google Chat space leave one open row for each place', async () => {
+    const google = createGoogleChatHandler({
+      store: new GoogleChatThreadStore(() => join(dir, 'google.json')),
+      api: { post: async () => undefined, file: async () => null },
+      asks: { hasOpenCard: async () => false, click: async () => 'closed', idle: async () => undefined },
+      config: async () => ({ delegation, spaceProjects: {} }),
+      listProjects: async () => projects,
+      github: { repos: () => [], trackerOf: () => 'github', repoOf: () => null, projectOf: () => null, missingHome: () => null, hasJiraProject: () => false },
+      createConversation: async () => ({ status: 201, body: { name: 'heron' } }),
+      conversationLastMessageId: async () => 'm1',
+      files, now: () => clock, log: () => undefined, places: { offer: offerPlace },
+    });
+    for (const id of ['m1', 'm2']) {
+      const person = { name: 'users/42', displayName: 'Alice', type: 'HUMAN' };
+      const body = googleChatForwardBody({ chat: { user: person, messagePayload: {
+        space: { name: 'spaces/AAAA', displayName: 'Team', spaceType: 'SPACE' },
+        message: { name: `spaces/AAAA/messages/${id}`, sender: person, argumentText: ' krux: hello', thread: { name: `spaces/AAAA/threads/${id}` } },
+      } } });
+      const decoded = decodeDelegation({ v: 2, eventId: randomUUID(), provider: 'google-chat', installationId: '42', receivedAt: NOW, actorId: '42', body }, { provider: 'google-chat', installationId: '42', capabilities: { start: true } });
+      if (!decoded.ok) throw new Error(`not decoded: ${decoded.code}`);
+      await google.handle({ kind: 'run', command: decoded.command }, { install: {} as never, tokens: null, now: clock }, PASSED_OWNER);
+      await google.idle();
+    }
+    await say({ text: 'krux: why is CI red?' });
+    await say(second);
+    expect(rows()).toHaveLength(2);
+    expect(chatPlaceNotices().map(({ provider, place, label }) => [provider, place, label])).toEqual([['google-chat', 'AAAA', 'Team'], ['slack', 'C1', '#dev']]);
   });
 });
 
@@ -1038,6 +1226,16 @@ describe('through the intake', () => {
       expect((await record()).conversation?.turn).toMatchObject({ entryIds: ['m-1'] });
     });
 
+    it('a shared message waits on the card with its writer, and goes along after the yes (PAN-8023)', async () => {
+      await fromBob({ text: 'why is that?', shared: 'The *build* fails &amp; nobody knows why' });
+      expect(await approval.entries()).toMatchObject([{ quoted: 'The *build* fails & nobody knows why', quotedWriter: 'Mia' }]);
+      nothingRan();
+      slack.message = '<@U0BOT> why is that?';
+      expect((await approve()).status).toBe(200);
+      expect(created).toHaveLength(1);
+      expect(created[0]!.message).toMatch(/Its writer is Mia, as Slack gives the name\.[^]*The \*build\* fails & nobody knows why/);
+    });
+
     it('a held answer goes to the thread after the yes of the owner, with the edit', async () => {
       await fromBob({ text: 'why is CI red?' });
       slack.message = '<@U0BOT> why is CI red?';
@@ -1075,6 +1273,7 @@ describe('through the intake', () => {
       expect(slack.texts()).toEqual([WAITS, APPROVED]);
 
       await fromBob({ ...said, ts: LATER, thread: null });
+      expect(await approve()).toMatchObject({ status: 409, body: { code: 'files-not-shown' } });
       expect((await approve()).status).toBe(200);
       expect(created).toHaveLength(2);
       expect(created[1]!.attachments ?? []).toEqual([]);

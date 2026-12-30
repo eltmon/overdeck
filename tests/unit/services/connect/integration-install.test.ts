@@ -573,7 +573,7 @@ async function installed(): Promise<ReturnType<typeof setup>> {
 }
 
 describe('IntegrationInstallHost /event (PAN-6140 WI-6)', () => {
-  it('forwards an allowed created event once, then posts "Sent to Studio." after the forward', async () => {
+  it('forwards an allowed created event once, then posts that the message arrived, after the forward', async () => {
     const t = await installed();
     await post(t.h, INSTALL_PATHS.allowlist, { add: [{ id: 'user-2', name: 'Bo' }], remove: [] }, ACCOUNT_A);
     t.linear.graphql.push(ACTIVITY_OK());
@@ -585,7 +585,7 @@ describe('IntegrationInstallHost /event (PAN-6140 WI-6)', () => {
     expect(t.order).toEqual(['account:/integration-event']);
     await Promise.all(t.waits);
     expect(t.order).toEqual(['account:/integration-event', 'linear:/graphql']);
-    expect(activities(t)).toEqual([{ type: 'thought', body: 'Sent to Studio.' }]);
+    expect(activities(t)).toEqual([{ type: 'thought', body: 'Overdeck got your message. The answer comes here.' }]);
     expect(t.linear.graphqlBodies[0]?.variables['input']).toMatchObject({ agentSessionId: SESSION });
 
     const forwards = t.accountCalls.filter((c) => c.path === '/integration-event');

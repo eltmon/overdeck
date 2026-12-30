@@ -268,6 +268,22 @@ describe('issue-view no-loss inventory (FR-0 surface-lock, PAN-2499)', () => {
     expect(relocations.get('Cost / Artifacts / Ship homes')).toBe('Costs / Artifacts / Ship tabs');
   });
 
+  it('records where the seven sections went that left the row of the left column (PAN-8031)', () => {
+    const homes = new Map(ISSUE_VIEW_INVENTORY.filter((entry) => entry.view === 'rail').map((entry) => [entry.section, entry.home]));
+    const components = 'src/dashboard/frontend/src/components/';
+    for (const [section, home] of [
+      ['Badges', 'issue-detail/IssueSessionList.tsx'],
+      ['MergeButton', 'issue-view/IssueTopBand.tsx'],
+      ['Pipeline pips', 'issue-view/IssuePipelineStrip.tsx'],
+      ['ResourceStrip', 'issue-detail/IssueDetailSections.tsx'],
+      ['ShipDoorTreeRow', 'issue-detail/IssueDrawerDetails.tsx'],
+      ['StackDrawer / UatStackTreeGroup', 'CommandDeck/UatEnvironmentPanel.tsx'],
+      ['ResourcesGroup', 'CommandDeck/UatEnvironmentPanel.tsx'],
+    ] as const) {
+      expect(homes.get(section), section).toBe(`${components}${home}`);
+    }
+  });
+
   it('has no duplicate section names within a density', () => {
     const names = ISSUE_VIEW_INVENTORY.map((entry) => `${entry.view}:${entry.section}`);
     expect(new Set(names).size, `duplicate density sections: ${names.join(', ')}`).toBe(names.length);

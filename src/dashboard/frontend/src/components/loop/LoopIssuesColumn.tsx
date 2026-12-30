@@ -6,10 +6,12 @@
  */
 import { type IssueStateGaps, needsYouCount, NO_ISSUE_STATE_GAPS } from '../../lib/needsYouPush';
 import { useState } from 'react';
+import { PLAN_AND_START } from '../../lib/issueStateWords';
 import type { LoopIssueGroup, LoopIssueRow } from '../../lib/loop/groups';
 import { RowButton } from '../home/sheet/RowButton';
 import type { RowTone } from '../home/sheet/HomeRow';
 import { useAddProjectDialog } from '../project/new/addProjectDialogStore';
+import { IssueButton } from '../issue-link/IssueOpener';
 import { Kc, LoopColumn, LoopEmpty, LoopGroupBar, LoopRow, LoopShowMore } from './LoopColumn';
 import { TicketsBeingRead } from '../tickets-being-read/TicketsBeingRead';
 import { ticketsBeingReadWords, useTicketsBeingRead } from '../tickets-being-read/useTicketsBeingRead';
@@ -57,6 +59,11 @@ function matchesFilter(row: LoopIssueRow, needle: string): boolean {
     || (issue.labels ?? []).some((label) => label.toLowerCase().includes(needle));
 }
 
+/** On two lines in a narrow column, so that the title beside it can still be read. */
+const PLAN_LABEL = (
+  <span className="w-14 whitespace-normal text-left leading-[13px] @[361px]/loop-col:w-auto @[361px]/loop-col:whitespace-nowrap">{PLAN_AND_START}</span>
+);
+
 export function LoopIssuesColumn({ groups, gaps = NO_ISSUE_STATE_GAPS, focused, selectedKey, onSelect, onOpen, onStart, onAnswer, onGotoPr, starting }: LoopIssuesColumnProps) {
   const reading = ticketsBeingReadWords(useTicketsBeingRead());
   const [todoLimit, setTodoLimit] = useState(TODO_LIMIT);
@@ -68,7 +75,8 @@ export function LoopIssuesColumn({ groups, gaps = NO_ISSUE_STATE_GAPS, focused, 
   const backlog = needle ? groups.backlog.filter((row) => matchesFilter(row, needle)) : groups.backlog;
 
   const renderRow = (row: LoopIssueRow) => {
-    const { issue, display, prUrl } = row.derivation;
+    const { issue, display, prUrl, stuckReason } = row.derivation;
+    const second = row.ask ?? stuckReason;
     const id = issue.identifier;
     const tone = toneOf(row);
     let actions = null;
@@ -80,7 +88,7 @@ export function LoopIssuesColumn({ groups, gaps = NO_ISSUE_STATE_GAPS, focused, 
     } else {
       actions = (
         <RowButton testId="loop-start" onClick={() => onStart(row)} disabled={starting !== null}>
-          {starting === id ? 'Starting…' : <>Start<Kc>S</Kc></>}
+          {starting === id ? 'Starting…' : <>{row.derivation.planned ? 'Start' : PLAN_LABEL}<Kc>S</Kc></>}
         </RowButton>
       );
     }
@@ -95,14 +103,16 @@ export function LoopIssuesColumn({ groups, gaps = NO_ISSUE_STATE_GAPS, focused, 
         tone={tone.dot}
         kind={(
           <>
-            <span className="font-mono-ui text-[11px] text-body-foreground">{id}</span>
+            <IssueButton issueId={id} className="font-mono-ui text-[11px] text-body-foreground" />
             {row.projectKey ? <span>{row.projectKey}</span> : null}
             <span aria-hidden>·</span>
-            <span className={tone.word}>{row.group === 'needs' && row.ask ? row.ask : display.title}</span>
+            <span className={tone.word}>{display.title}</span>
+            {second ? <span className="text-body-foreground">{second}</span> : null}
           </>
         )}
         title={issue.title}
         onOpen={() => onOpen(id)}
+        peekIssueId={id}
         actions={actions}
       />
     );

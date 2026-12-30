@@ -3,7 +3,6 @@
  */
 import { createElement, type ReactNode } from 'react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { toast } from 'sonner';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { fireEvent, render as rtlRender, screen, waitFor } from '@testing-library/react';
 import type { NeedsYouItem } from '../../../lib/selectors/needsYou';
@@ -11,6 +10,7 @@ import type { PendingInputSubject } from '../../../lib/store';
 import type { Decision } from '../../../lib/useDecisions';
 import { useAskUserQuestionUiStore } from '../../../lib/askUserQuestionUiStore';
 import { useAnswerDrafts } from '../../../lib/needsYou/answerDrafts';
+import { useAnswerErrors } from '../../../lib/needsYou/answerErrors';
 import { postPlanAction } from '../../../lib/planAction';
 import { respondToChannelPermission } from '../../../App/api';
 import { DecisionAnswer, queueItemKind } from '../../needsYou/DecisionAnswer';
@@ -19,7 +19,6 @@ import { LoopQueueColumn, type LoopQueueColumnProps } from '../LoopQueueColumn';
 vi.mock('../../../lib/planAction', () => ({ postPlanAction: vi.fn(async () => ({ ok: true })) }));
 vi.mock('../../../App/api', () => ({ respondToChannelPermission: vi.fn(async () => {}) }));
 vi.mock('../../../lib/refresh-dashboard-state', () => ({ refreshDashboardState: vi.fn(async () => {}) }));
-vi.mock('sonner', () => ({ toast: { error: vi.fn(), success: vi.fn() } }));
 
 function subject(over: Partial<PendingInputSubject> = {}): PendingInputSubject {
   return { agentId: 'agent-pan-1', source: 'agent', issueId: 'PAN-1', kinds: [], permissionRequestIds: [], since: '2026-12-05T10:00:00.000Z', ...over };
@@ -67,6 +66,7 @@ function renderColumn(props: Partial<LoopQueueColumnProps> = {}) {
 beforeEach(() => {
   useAskUserQuestionUiStore.setState({ answeredToolUseIds: new Set(), resolvedPlanToolUseIds: new Set() });
   useAnswerDrafts.setState({ questions: {}, plans: {} });
+  useAnswerErrors.setState({ errors: {} });
   vi.stubGlobal('fetch', vi.fn(async () => new Response(JSON.stringify({ ok: true }), { status: 200 })));
 });
 
@@ -204,7 +204,7 @@ describe('LoopQueueColumn', () => {
 
     fireEvent.change(screen.getByLabelText('Ask for changes'), { target: { value: 'Split it' } });
     fireEvent.click(screen.getByRole('button', { name: 'Send' }));
-    await waitFor(() => expect(toast.error).toHaveBeenCalled());
+    expect(await screen.findByRole('alert')).toHaveTextContent('Your answer did not arrive: offline');
     // The failed send leaves the row mounted here, but a remount (as the
     // plan drops out of and back into the live Needs-you list) must not
     // lose what the operator typed.
@@ -218,14 +218,14 @@ describe('LoopQueueColumn', () => {
     const plan = planItem();
     const permission = permissionItem();
     const { container: defaultRender } = render(
-      <DecisionAnswer item={plan} decisions={[]} error={undefined} onError={vi.fn()} />,
+      <DecisionAnswer item={plan} decisions={[]} />,
     );
     expect(defaultRender.querySelector('.keycap')?.textContent).toBe('A');
 
     const { container: noHints } = render(
       <>
-        <DecisionAnswer item={plan} decisions={[]} error={undefined} onError={vi.fn()} keyHints={false} />
-        <DecisionAnswer item={permission} decisions={[]} error={undefined} onError={vi.fn()} keyHints={false} />
+        <DecisionAnswer item={plan} decisions={[]} keyHints={false} />
+        <DecisionAnswer item={permission} decisions={[]} keyHints={false} />
       </>,
     );
     expect(noHints.querySelector('.keycap')).toBeNull();
@@ -233,7 +233,7 @@ describe('LoopQueueColumn', () => {
 
   it('DecisionAnswer (CodeRabbit): a second plan under the same strip key remounts with independent state', async () => {
     const planA = planItem();
-    const { rerender } = render(<DecisionAnswer item={planA} decisions={[]} error={undefined} onError={vi.fn()} />);
+    const { rerender } = render(<DecisionAnswer item={planA} decisions={[]} />);
 
     fireEvent.click(screen.getByRole('button', { name: /Approve/ }));
     await waitFor(() => expect(postPlanAction).toHaveBeenCalledTimes(1));
@@ -242,7 +242,7 @@ describe('LoopQueueColumn', () => {
 
     const planB = planItem();
     planB.subject = { ...planB.subject!, pendingProposedPlan: { toolUseId: 'plan-tool-b', askedAt: '2026-12-05T10:00:00.000Z', plan: '# Plan B' } };
-    rerender(<DecisionAnswer item={planB} decisions={[]} error={undefined} onError={vi.fn()} />);
+    rerender(<DecisionAnswer item={planB} decisions={[]} />);
 
     expect(screen.getByRole('button', { name: /Approve/ })).not.toBeDisabled();
   });

@@ -1,7 +1,8 @@
 /**
  * One car in the merge-train queue (PAN-4753 WI-10, FR-20).
  *
- * Collapsed: chevron, order number, issue id, title, status pill and one
+ * Collapsed: an arrow that unfolds the row, order number, issue id and title
+ * (they open the drawer, PAN-8027), status pill and one
  * action (Cancel during the cooldown, Retry after a failure, Merge when ready
  * or waiting for a batch). Expanded: full title, branch, PR links, "ready N
  * ago", the editable merge policy, blockers, reviewer UAT notes, and the
@@ -15,6 +16,8 @@ import { useMutation } from '@tanstack/react-query';
 import { ChevronDown, ChevronRight } from 'lucide-react';
 import { toast } from 'sonner';
 import { useConfirm } from '../../DialogProvider';
+import { IssuePeek } from '../../issue-detail/IssuePeek';
+import { IssueButton } from '../../issue-link/IssueOpener';
 import { AutoMergeToggle } from '../../AutoMergeToggle';
 import { postJson } from '../mergeTrainApi';
 import type { ManualMergeReason, TrainCar } from './boardTypes';
@@ -127,20 +130,22 @@ export function TrainCarRow({ car, order, projectKey, projectName, run, mergeEna
       className={`rounded-md border border-border border-l-2 bg-card ${ROW_BORDER[carTone(car.state)]}`}
     >
       <div className="flex min-w-0 flex-wrap items-center justify-end gap-x-2 gap-y-1 px-2 py-1.5">
-        <button
-          type="button"
-          aria-expanded={expanded}
-          aria-label={`${expanded ? 'Collapse' : 'Expand'} ${car.issueId}`}
-          onClick={() => setExpanded((v) => !v)}
-          className="flex min-w-[11rem] flex-1 items-center gap-2 text-left"
-        >
-          {expanded
-            ? <ChevronDown className="h-3.5 w-3.5 shrink-0 text-muted-foreground" />
-            : <ChevronRight className="h-3.5 w-3.5 shrink-0 text-muted-foreground" />}
+        <div className="flex min-w-[11rem] flex-1 items-center gap-2">
+          <button
+            type="button"
+            aria-expanded={expanded}
+            aria-label={`${expanded ? 'Collapse' : 'Expand'} ${car.issueId}`}
+            onClick={() => setExpanded((v) => !v)}
+            className="-m-1 shrink-0 rounded p-1 text-muted-foreground hover:bg-accent hover:text-foreground"
+          >
+            {expanded ? <ChevronDown className="h-3.5 w-3.5" /> : <ChevronRight className="h-3.5 w-3.5" />}
+          </button>
           <span className="w-4 shrink-0 text-right font-mono text-[11px] text-muted-foreground">{order}</span>
-          <span className="shrink-0 rounded bg-muted px-1.5 py-0.5 font-mono text-[11px] text-foreground">{car.issueId}</span>
-          <span className="min-w-0 flex-1 truncate text-[12px] text-foreground" title={car.title}>{car.title}</span>
-        </button>
+          <IssuePeek issueId={car.issueId}>
+            <IssueButton issueId={car.issueId} className="shrink-0 rounded bg-muted px-1.5 py-0.5 font-mono text-[11px] text-foreground" />
+            <IssueButton issueId={car.issueId} title={car.title} className="min-w-0 truncate text-[12px] text-foreground">{car.title}</IssueButton>
+          </IssuePeek>
+        </div>
         <CarStatusPill car={shown} waitsFor={waitsFor} />
         {action}
       </div>

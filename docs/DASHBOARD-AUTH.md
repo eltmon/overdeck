@@ -235,7 +235,7 @@ does not list needs `admin` (D-6):
 | Scope | `METHOD path` |
 | --- | --- |
 | `read:events` | `GET /events/stream`, `GET /events/version`, RPC `pan.replayEvents` (PAN-4835) |
-| `read:state` | `GET /api/issues`, `GET /api/issues/:id` (PAN-5171; `GET /api/issues/resource-allocated` keeps its own explicit `admin` row above it so the `:id` pattern never widens it), `GET /api/agents`, `GET /api/agent-directory`, `GET /api/flywheel/status`, `GET /api/pipeline/membership`, `GET /api/registered-projects` (PAN-5045), `GET /api/versions/self`, `GET /api/activity` (PAN-4835), `GET /api/pull-requests`, `GET /api/pull-requests/conversations` (PAN-4943 W-PR1), RPC `pan.getSnapshot` (PAN-4835), `GET /api/lanes`, `GET /api/lanes/:name`, `GET /api/self/workers`, `GET /api/self/workers/:id`, `GET /api/self/workers/:id/wait`, `POST /api/self/lanes/wait` (PAN-4938), `GET /api/shutdown`, `GET /api/shutdown/preview` (PAN-5342), `GET /api/plan-usage` (PAN-6054; account emails redacted), `GET /api/notifications/pause` (PAN-6264) |
+| `read:state` | `GET /api/issues`, `GET /api/issues/:id` (PAN-5171; `GET /api/issues/resource-allocated` keeps its own explicit `admin` row above it so the `:id` pattern never widens it), `GET /api/agents`, `GET /api/agent-directory`, `GET /api/flywheel/status`, `GET /api/pipeline/membership`, `GET /api/registered-projects` (PAN-5045), `GET /api/versions/self`, `GET /api/activity` (PAN-4835), `GET /api/phones/self/appearance` (PAN-7975; the handler also requires a phone credential), `GET /api/pull-requests`, `GET /api/pull-requests/conversations` (PAN-4943 W-PR1), RPC `pan.getSnapshot` (PAN-4835), `GET /api/lanes`, `GET /api/lanes/:name`, `GET /api/self/workers`, `GET /api/self/workers/:id`, `GET /api/self/workers/:id/wait`, `POST /api/self/lanes/wait` (PAN-4938), `GET /api/shutdown`, `GET /api/shutdown/preview` (PAN-5342), `GET /api/plan-usage` (PAN-6054; account emails redacted), `GET /api/notifications/pause` (PAN-6264) |
 | `read:conversations` | `GET /api/conversations`, `GET /api/conversations/:id`, `GET /api/conversations/:name/messages`, `GET /api/conversations/:name/about`, `GET /api/palette/search`, `GET /api/conversations/pending-input` (explicit row, PAN-4835), `GET /api/conversations/archived`, `GET /api/conversations/auto-settle-on-merge`, `GET /api/conversations/:name/diffs/full`, `GET /api/conversations/:name/diffs/vs-main` (explicit rows, PAN-5747), `GET /api/needs-you` (PAN-4944), `GET /api/conversations/:name/pull-requests` (PAN-4943 W-PR1), `GET /api/backend-restart-recovery` (PAN-5091), `GET /api/conversations/:name/rewind/options` (PAN-5852) |
 | `tell` | `POST /api/agents/:id/message`, `POST /api/agents/:id/tell`, `POST /api/conversations/:name/message`, `POST /api/conversations/:name/delete-image` (the undo of `upload-image`, PAN-4835), `PUT /api/phones/self/push-key`, `PUT /api/phones/self/notification-preferences` (PAN-5019), `DELETE /api/phones/self` (PAN-4835), `POST /api/conversations/:name/pull-requests`, `DELETE /api/conversations/:name/pull-requests`, `POST /api/conversations/:name/pull-requests/sync` (PAN-4943 W-PR1), `POST /api/self/lanes/report` (PAN-4938) |
 | `operate` | WebSocket `/ws/terminal` (`WS_TERMINAL_SCOPE`), `POST /api/conversations`, `POST /api/workers`, `POST /api/versions/self/update`, `DELETE /api/versions/self/update`, `POST /api/self/workers`, `POST /api/self/lanes` (PAN-4938), `POST /api/backend-restart-recovery/resume-all`, `POST /api/backend-restart-recovery/dismiss` (PAN-5091), `POST /api/backend-restart-recovery/stop` (PAN-5803), `POST /api/backend-restart-recovery/later` (PAN-7512), `POST /api/conversations/:name/rewind` (PAN-5852, Edit from here), `POST /api/plan-usage/refresh` (PAN-6054), `POST /api/notifications/pause` (PAN-6264) |
@@ -1548,6 +1548,11 @@ registry corrupt, exactly like an incomplete `machine` record (H-1).
   `clientId` that holds scope `tell`, and its plaintext names that `clientId` and
   this machine. The box carries no bearer token: opening it proves the same link
   key the link channel's handshake proves.
+- **`GET /api/phones/self/appearance`** (PAN-7975) answers a paired phone
+  `{ theme }`, the id of this computer's Overdeck theme (`ui.theme` in
+  `config.yaml`), with `Cache-Control: no-store`. The scope is `read:state`, and
+  the handler then requires `credential.kind === 'phone'` (403 otherwise). It
+  returns no other setting, and no other method exists on the path.
 - **Revocation.** Revoking a phone record (by the operator, by
   `DELETE /api/phones/self`, or by another process) closes its `/ws/rpc`
   sockets with 4401 and destroys every channel bound to its `phoneKey` within
@@ -1648,6 +1653,11 @@ secure channel.
   routes read `connector-pairing.ts`'s in-memory request store directly; a
   request (pending or paired) is pruned 24 hours after its code expired or it
   paired, whichever applies.
+- **`GET /api/anywhere/chat-places`** and
+  **`POST /api/anywhere/chat-places/done`** (both root only, PAN-7895) list and
+  end the notices "People to allow". A device, a phone, an agent token, a
+  linked machine and a connector get 403, because the name of a channel or
+  space is text of other people.
 - **Access requests (PAN-5686).** A connector without a pairing string asks
   for access inside a connector-request channel (mode `04`, admitted only from
   the directory's WebRTC transport). **`POST /api/connectors/access-request`**

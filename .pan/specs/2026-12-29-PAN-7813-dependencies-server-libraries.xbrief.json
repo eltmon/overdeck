@@ -1,0 +1,495 @@
+{
+  "xBRIEFInfo": {
+    "version": "0.8",
+    "created": "2026-12-29T14:50:00Z",
+    "author": "overdeck/0.0.0",
+    "description": "Plan for PAN-7813: Dependencies: Server libraries",
+    "updated": "2026-12-29T14:57:04.535Z"
+  },
+  "plan": {
+    "id": "pan-7813",
+    "title": "Dependencies: Server libraries",
+    "status": "running",
+    "uid": "0bf30df0-59d9-47b7-ac92-08e067a53b4d",
+    "author": "agent:claude-opus-5-6",
+    "sequence": 5,
+    "created": "2026-12-29T14:50:00Z",
+    "updated": "2026-12-29T14:57:04.535Z",
+    "references": [
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/7813",
+        "label": "PAN-7813",
+        "type": "issue"
+      }
+    ],
+    "tags": [
+      "dependencies",
+      "server"
+    ],
+    "narratives": {
+      "Problem": "Five server libraries are a major version behind, the Linear SDK is installed twice, and the list of next run times of a schedule is wrong at the clock change.",
+      "Proposal": "Raise them in five commits, repair the call sites that the new versions change, and test the Linear SDK, both clock changes and the import checks against the real packages.",
+      "NonGoals": "- No version that is less than 7 days old, and no major other than the ones the issue names\n- No other package moves; no bun.lock line is edited by hand, and no entry of overrides or trustedDependencies changes\n- No change of a Linear call site, of the network door or of what we ask Linear for\n- No repair of single \"Cannot find name\" type errors, and no change of the dashboard type baseline\n- No new feature of the new versions: no images or box questions for Jev, no describe() or enumerate() of croner, no DPoP of the Linear SDK\n- No setting or flag for the clock-change rule or for the compression of Jev requests\n- No change of the 15-minute minimum between runs, or of schedules that are already stored and still valid\n- No rewrite of a stored cron expression: a refused one is switched off with its reason, and the user corrects it\n- es-module-lexer 2.3.2 for Vitest and https-proxy-agent 7 for the packages of others stay\n- docs/DEPENDENCY-MAJORS-2026-12-28.md is a dated record and stays as it is\n- No pictures of the page: none of these packages is in a page bundle"
+    },
+    "autoDecisions": [
+      {
+        "summary": "Five commits in three items.",
+        "rationale": "PRD D-1"
+      },
+      {
+        "summary": "The browser types are named in lib of both type-check files.",
+        "rationale": "PRD D-2"
+      },
+      {
+        "summary": "croner gets fixedTimeRule 'no-wildcard', which the issue does not name.",
+        "rationale": "PRD D-3; without it, schedules with a list of hours lose a run or get one twice, against the sentence of the issue that all other patterns stay the same"
+      },
+      {
+        "summary": "A stored schedule that croner 11 refuses is switched off with its reason, and the others go on.",
+        "rationale": "PRD D-4"
+      },
+      {
+        "summary": "Dynamic imports with a template name are skipped by all three import checks.",
+        "rationale": "PRD D-5"
+      },
+      {
+        "summary": "Jev requests stay uncompressed.",
+        "rationale": "PRD D-6"
+      },
+      {
+        "summary": "http_ece moves to 1.2.1 with web-push.",
+        "rationale": "PRD D-7"
+      },
+      {
+        "summary": "croner 11.2.0 today; a newer 11 when it is 7 days old at the start.",
+        "rationale": "PRD D-8"
+      }
+    ],
+    "metadata": {
+      "expectedBehaviors": [
+        {
+          "id": "one-linear-sdk",
+          "expected": "One copy of the Linear SDK is installed, and every Linear call still works",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "We get one copy of the Linear SDK instead of two"
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "linear-sdk",
+            "criterion": "linear-sdk.ac1"
+          }
+        },
+        {
+          "id": "hourly-schedule-accepted",
+          "expected": "The list of next run times is right at the clock change, so an hourly schedule can also be made on the day before it",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "a repair of a wrong list of next run times at the clock change"
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "croner",
+            "criterion": "croner.ac3"
+          }
+        },
+        {
+          "id": "skipped-hour-at-three",
+          "expected": "A daily job in the skipped hour runs at 03:00",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "A daily job in the hour that the clock change skips now runs at 03:00, not 03:30"
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "croner",
+            "criterion": "croner.ac1"
+          }
+        },
+        {
+          "id": "named-hours-keep-runs",
+          "expected": "A schedule that names its hours and minutes loses no run at the clock change and gets none twice",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "All other patterns tried give the same times"
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "croner",
+            "criterion": "croner.ac2"
+          }
+        },
+        {
+          "id": "push-still-arrives",
+          "expected": "A push notification is still encrypted, signed and sent",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "No default export: use `import * as webpush`"
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "push-lexer-jev",
+            "criterion": "push-lexer-jev.ac1"
+          }
+        },
+        {
+          "id": "import-checks-still-see",
+          "expected": "The three import checks still find a missing package",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "import records use `specifier` and `type`, not `n` and `d`"
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "push-lexer-jev",
+            "criterion": "push-lexer-jev.ac2"
+          }
+        },
+        {
+          "id": "jev-same",
+          "expected": "Jev answers as before",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "Used only in `src/lib/jev/`"
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "push-lexer-jev",
+            "criterion": "push-lexer-jev.ac3"
+          }
+        },
+        {
+          "id": "lock-minimal",
+          "expected": "No other package moves to another version",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "The lock file changes only where it must."
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "push-lexer-jev",
+            "criterion": "push-lexer-jev.ac4"
+          }
+        },
+        {
+          "id": "desktop-green",
+          "expected": "The desktop app still builds on macOS, Windows and Linux before the merge",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "the desktop build must pass on macOS, Windows and Linux before the merge"
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "push-lexer-jev",
+            "criterion": "push-lexer-jev.ac5"
+          }
+        }
+      ],
+      "sizeJustification": "The 29 files are small edits: 8 are tests, 5 are docs, and most source files change one to five lines. All packages share one bun.lock, so separate issues would each rewrite it and each need their own three-platform desktop build.",
+      "canonicalFilename": "2026-12-29-PAN-7813-dependencies-server-libraries.xbrief.json",
+      "promotionIntent": "automatic"
+    },
+    "items": [
+      {
+        "id": "linear-sdk",
+        "title": "One Linear SDK, version 104",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-29T14:50:00Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "backend",
+          "issueLabel": "pan-7813",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "package.json",
+            "bun.lock",
+            "docs/DEPENDENCIES.md",
+            "src/dashboard/server/package.json",
+            "tsconfig.json",
+            "src/dashboard/server/tsconfig.json",
+            "tests/unit/lib/tracker/linear-sdk-contract.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "readiness": "ready",
+          "verify_commands": [
+            "bun install --force --frozen-lockfile",
+            "npx vitest run tests/unit/lib/tracker/linear-sdk-contract.test.ts tests/lib/tracker/linear.test.ts src/dashboard/server/services/__tests__/linear-client.test.ts src/lib/work/__tests__/test-requirement-gate.test.ts tests/cli/commands/reopen-tracker-routing.test.ts",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "bun install exits 0 and leaves bun.lock unchanged",
+            "all five test files are green",
+            "typecheck exits 0, and the dashboard lane reports 11 known errors and none new"
+          ],
+          "traces": [
+            "FR-1",
+            "FR-2",
+            "NFR-1"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-1 of .pan/drafts/PAN-7813.md: raise the SDK in both package.json files, name the browser types in both type-check files, and test the real SDK with a stubbed fetch."
+        },
+        "items": [
+          {
+            "id": "linear-sdk.ac1",
+            "title": "Given bun.lock, when it is searched for @linear/sdk, then it contains exactly one version, the newest 104 that was at least 7 days old when the work started, and both package.json files name it",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "linear-sdk.ac2",
+            "title": "Given the real SDK and a stubbed global fetch, when LinearTracker.getIssue(\"MIN-1\") runs, then exactly one request reaches https://api.linear.app/graphql with the API key in Authorization, and the answer returns as an issue; a client of createLinearClient has the eleven methods that WI-1 lists",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "linear-sdk.ac3",
+            "title": "Given the real SDK, when Linear answers \"Entity not found: Issue\", then getIssue fails with IssueNotFoundError; when it answers with a rate limit, then getIssue fails with LinearApiError; an error of client.issue() preserves raw.response",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "linear-sdk.ac4",
+            "title": "Given the removed SDK 29, when the root and dashboard type-checks run, then neither reports an unknown browser name such as BodyInit, window or RTCPeerConnection, and scripts/dashboard-types-baseline.txt contains 11 as before",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "croner",
+        "title": "croner 11: right next run times at both clock changes",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-29T14:50:00Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "backend",
+          "issueLabel": "pan-7813",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "package.json",
+            "bun.lock",
+            "docs/DEPENDENCIES.md",
+            "src/lib/overdeck/conversation-schedule-recurrence.ts",
+            "src/lib/overdeck/conversation-schedules.ts",
+            "src/dashboard/server/services/conversation-schedule-service.ts",
+            "src/lib/overdeck/__tests__/conversation-schedule-recurrence.test.ts",
+            "src/lib/overdeck/__tests__/conversation-schedules.test.ts",
+            "src/dashboard/server/services/__tests__/conversation-schedule-service.test.ts",
+            "features/conversations.mdx",
+            "docs/DASHBOARD-ARCHITECTURE.md",
+            ".overdeck/context/codebase/stack.md",
+            "changelog.d/pan-7813.md"
+          ],
+          "files_scope_confidence": "high",
+          "readiness": "ready",
+          "verify_commands": [
+            "bun install --force --frozen-lockfile",
+            "npx vitest run src/lib/overdeck/__tests__/conversation-schedule-recurrence.test.ts src/lib/overdeck/__tests__/conversation-schedules.test.ts src/dashboard/server/services/__tests__/conversation-schedule-service.test.ts",
+            "npm run lint:docs"
+          ],
+          "expected_outputs": [
+            "bun install exits 0",
+            "all three test files are green",
+            "lint:docs exits 0"
+          ],
+          "traces": [
+            "FR-1",
+            "FR-3"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-2 of .pan/drafts/PAN-7813.md: raise croner with the option of D-3, keep one refused schedule from stopping the others, and test both clock changes."
+        },
+        "items": [
+          {
+            "id": "croner.ac1",
+            "title": "Given `30 2 * * *` in America/New_York, when the next run after 2026-03-07T07:30Z is computed, then it returns 2026-03-08T07:00Z (03:00 local time), and the run on 2026-03-09 returns to 02:30",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "croner.ac2",
+            "title": "Given `0 2,14 * * *`, when the runs of a clock-change day are computed, then New York on 2026-03-08 returns 07:00Z and 18:00Z, and Berlin on 2026-10-25 returns 00:00Z and 13:00Z with no third run",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "croner.ac3",
+            "title": "Given `0 * * * *` in America/New_York, when it is validated at 2026-03-07T12:00Z, then validateRecurrence accepts it; on 2026-11-01 its runs include both 05:00Z and 06:00Z",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "croner.ac4",
+            "title": "Given two due schedules of which the first has a stored cron that croner refuses, when the sweep runs, then the first is switched off, records `failed` with the reason and sends nothing, and the second is sent; switching the first on again returns 400 with the reason, while a stored `10 1-3 * * *` in New York is accepted again on 2026-03-07",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "croner.ac5",
+            "title": "Given a reader of \"Scheduled runs\" in features/conversations.mdx, when they look for the clock change, then the page states 03:00 for a time in the skipped hour, what a pattern with * does in the skipped and in the repeated hour, that `0 9 ? * MON`, `*,1` and `SUN-SUN` now mean only the days they name, and that a schedule with an invalid expression is switched off; changelog.d/pan-7813.md names the same changes",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "push-lexer-jev",
+        "title": "web-push 4, es-module-lexer 3 and TypeSafe SDK 0.7, one commit each",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-29T14:50:00Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "backend",
+          "issueLabel": "pan-7813",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "package.json",
+            "bun.lock",
+            "docs/DEPENDENCIES.md",
+            "src/lib/push/vapid-keys.ts",
+            "src/lib/push/webpush-provider.ts",
+            "src/dashboard/server/tsdown.config.ts",
+            "src/lib/bundle-imports.ts",
+            "scripts/lint-dist-externals.mjs",
+            "apps/desktop/scripts/import-closure.mjs",
+            "tests/unit/lib/bundle-imports.test.ts",
+            "tests/unit/scripts/lint-dist-externals.test.ts",
+            "tests/unit/scripts/desktop-package-policy.test.ts",
+            "src/lib/jev/client.ts",
+            "src/lib/jev/acceptance-criteria.ts",
+            "src/lib/jev/__tests__/client.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "readiness": "ready",
+          "verify_commands": [
+            "bun install --force --frozen-lockfile",
+            "npx vitest run tests/unit/lib/push/webpush-provider.test.ts tests/unit/lib/bundle-imports.test.ts tests/unit/scripts/lint-dist-externals.test.ts tests/unit/scripts/desktop-package-policy.test.ts",
+            "npx vitest run src/lib/jev/__tests__/client.test.ts src/lib/jev/__tests__/acceptance-criteria.test.ts src/lib/jev/__tests__/turn-end.test.ts src/lib/jev/__tests__/eval-log.test.ts",
+            "cd apps/desktop && npx vitest run tests/package-structure.test.ts",
+            "npm run typecheck",
+            "npm run build",
+            "node scripts/clean-install-check.mjs --pack"
+          ],
+          "expected_outputs": [
+            "bun install exits 0",
+            "the push, bundle and script test files are green",
+            "the four Jev test files are green",
+            "package-structure.test.ts is green",
+            "typecheck exits 0",
+            "build exits 0 and prints \"dist externals OK\"",
+            "clean-install-check exits 0"
+          ],
+          "traces": [
+            "FR-1",
+            "FR-2",
+            "FR-4",
+            "NFR-1"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-3 of .pan/drafts/PAN-7813.md: three commits, one per package, each with its own call sites, tests and row in the docs."
+        },
+        "items": [
+          {
+            "id": "push-lexer-jev.ac1",
+            "title": "Given a push subscription, when a notification is sent, then the request body decrypts with the key of the subscriber to the same title, body, url and tag, and it carries a VAPID signature; the built server loads web-push from node_modules",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "push-lexer-jev.ac2",
+            "title": "Given a bundle with `export * from` a missing package, when unresolvedBundleImports runs with staticOnly, then it returns that package; given a dynamic import whose name is a template with a variable, then unresolvedBundleImports, lint-dist-externals and scanImportClosure name no package for it; for the built dist/dashboard/server.js unresolvedBundleImports returns an empty list",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "push-lexer-jev.ac3",
+            "title": "Given a Jev request with more than 1 KiB of state, when it is sent, then the body arrives as uncompressed JSON; given an answer with null token counts, then assess returns `answered` and records 0 tokens",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "push-lexer-jev.ac4",
+            "title": "Given the name@version values of bun.lock on the branch and on origin/main, when both sets are compared, then only the five packages, http_ece and packages that they need are new, and `bun install --frozen-lockfile` exits 0",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "push-lexer-jev.ac5",
+            "title": "Given the pull request, when desktop-build.yml runs on its last commit that changes bun.lock, then the linux, mac and win jobs each produce an installer before the merge; its text contains one line per package on what changes for us, the croner differences of PRD D-3, the publisher of each package, the maintainers of @linear/sdk who are new since 29.0.0, and proxy-agent-negotiate as a new package",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      }
+    ],
+    "edges": [
+      {
+        "from": "linear-sdk",
+        "to": "croner",
+        "type": "blocks"
+      },
+      {
+        "from": "croner",
+        "to": "push-lexer-jev",
+        "type": "blocks"
+      }
+    ]
+  },
+  "status": "active"
+}

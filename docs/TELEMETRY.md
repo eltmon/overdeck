@@ -165,7 +165,7 @@ It rewrites the domain table and the lists. Edit the event table by hand.
 | `$pageview` | `tab=dashboard_tab` | Sent beside `dashboard_tab_viewed` each time a tab opens, and once for the first tab on page load, so PostHog's stock pageview and active-user charts count dashboard use. |
 | `agent_spawned` | `spawn_mode=agent_spawn_mode; has_message=boolean` | An operator started an agent from the dashboard. |
 | `project_created` | `mode=project_mode` | The project wizard registered or created a project. |
-| `issue_merged` | `merge_kind=merge_kind` | The dashboard merge action completed. |
+| `issue_merged` | `merge_kind=merge_kind` | The server accepted a merge that a person asked for with a Merge button. |
 | `force_merge_triggered` | `forge=forge` | An operator invoked force merge. |
 | `issue_closed_out` | `variant=close_out_variant` | A dashboard close-out action completed. |
 | `bulk_close_out_initiated` | `issue_count=count_bucket` | The operator started bulk close-out. |
@@ -454,6 +454,7 @@ It rewrites the domain table and the lists. Edit the event table by hand.
 - `/api/browser/tabs/:tabId/share-artifact`
 - `/api/budgets/holds`
 - `/api/budgets/holds/:id/resume`
+- `/api/connection-breaks`
 - `/api/connectors/self`
 - `/api/conversation-drafts/:draftId/delete-image`
 - `/api/conversation-drafts/:draftId/upload-image`
@@ -614,6 +615,7 @@ It rewrites the domain table and the lists. Edit the event table by hand.
 - `/api/page-status`
 - `/api/palette/search`
 - `/api/phones/self`
+- `/api/phones/self/appearance`
 - `/api/phones/self/notification-preferences`
 - `/api/phones/self/push-key`
 - `/api/pipeline/membership`
@@ -754,6 +756,7 @@ It rewrites the domain table and the lists. Edit the event table by hand.
 - `command-deck`
 - `commands`
 - `computer-use`
+- `connection-breaks`
 - `connectors`
 - `context`
 - `conversation-drafts`

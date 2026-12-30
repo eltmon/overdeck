@@ -59,6 +59,23 @@ export function readOpenOperatorDecision(workspacePath: string): OperatorDecisio
   }
 }
 
+/** The recorded answer of the decision `questionId`, or `null`. */
+export function answeredOperatorDecision(workspacePath: string, questionId: string): string | null {
+  try {
+    const answered = readPipelineJournal(workspacePath).findLast(
+      (entry) => entry.type === 'operator.decision-answered' && entry.data?.['questionId'] === questionId,
+    );
+    const answer = answered?.data?.['answer'];
+    return typeof answer === 'string' && answer !== '' ? answer : null;
+  } catch (err) {
+    console.warn(
+      `[operator-decision] Could not read the answer of ${questionId} in ${workspacePath}: `
+      + `${err instanceof Error ? err.message : String(err)}`,
+    );
+    return null;
+  }
+}
+
 /**
  * The open decisions, for `pan ask list`. With an agent: the one in its workspace,
  * if that agent asked it. Without: one per agent workspace, oldest first.

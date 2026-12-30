@@ -1,0 +1,139 @@
+{
+  "version": "1",
+  "issueId": "PAN-8104",
+  "created": "2026-12-30T15:55:56.904Z",
+  "updated": "2026-12-30T16:15:36.020Z",
+  "gitState": {},
+  "decisions": [],
+  "hazards": [],
+  "resumePoint": null,
+  "sessionHistory": [],
+  "items": {
+    "minimal-cases": {
+      "status": "completed",
+      "claimedBy": "agent-pan-8104",
+      "claimedAt": "2026-12-30T15:55:56.904Z",
+      "doneAt": "2026-12-30T16:03:06.488Z"
+    },
+    "minimal-cases.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-30T16:03:06.488Z"
+    },
+    "minimal-cases.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-30T16:03:06.488Z"
+    },
+    "minimal-cases.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-30T16:03:06.488Z"
+    },
+    "minimal-cases.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-30T16:03:06.488Z"
+    },
+    "minimal-cases.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-30T16:03:06.488Z"
+    },
+    "fresh-comparison": {
+      "status": "completed",
+      "claimedBy": "agent-pan-8104",
+      "claimedAt": "2026-12-30T16:03:07.130Z",
+      "doneAt": "2026-12-30T16:06:22.560Z"
+    },
+    "fresh-comparison.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-30T16:06:22.560Z"
+    },
+    "fresh-comparison.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-30T16:06:22.560Z"
+    },
+    "fresh-comparison.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-30T16:06:22.560Z"
+    },
+    "fresh-comparison.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-30T16:06:22.560Z"
+    },
+    "fresh-comparison.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-30T16:06:22.560Z"
+    },
+    "report": {
+      "status": "completed",
+      "claimedBy": "agent-pan-8104",
+      "claimedAt": "2026-12-30T16:06:23.188Z",
+      "doneAt": "2026-12-30T16:09:53.037Z"
+    },
+    "report.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-30T16:09:53.037Z"
+    },
+    "report.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-30T16:09:53.037Z"
+    },
+    "report.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-30T16:09:53.037Z"
+    },
+    "report.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-30T16:09:53.037Z"
+    },
+    "report.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-30T16:09:53.037Z"
+    },
+    "workflow": {
+      "status": "completed",
+      "claimedBy": "agent-pan-8104",
+      "claimedAt": "2026-12-30T16:09:53.717Z",
+      "doneAt": "2026-12-30T16:11:44.883Z"
+    },
+    "workflow.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-30T16:11:44.883Z"
+    },
+    "workflow.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-30T16:11:44.883Z"
+    },
+    "workflow.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-30T16:11:44.883Z"
+    },
+    "workflow.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-30T16:11:44.883Z"
+    },
+    "workflow.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-30T16:11:44.883Z"
+    },
+    "docs-proof": {
+      "status": "completed",
+      "claimedBy": "agent-pan-8104",
+      "claimedAt": "2026-12-30T16:11:45.597Z",
+      "doneAt": "2026-12-30T16:15:36.020Z"
+    },
+    "docs-proof.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-30T16:15:36.020Z"
+    },
+    "docs-proof.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-30T16:15:36.020Z"
+    },
+    "docs-proof.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-30T16:15:36.020Z"
+    },
+    "docs-proof.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-30T16:15:36.020Z"
+    }
+  }
+}

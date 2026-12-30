@@ -3,10 +3,11 @@
 // sorts them by a column and lays them out as group headers and rows for the
 // virtualized region. Pure: no React, no fetch.
 
+import type { IssueState } from '@overdeck/contracts';
 import { compareIssueTimes, ISSUE_TIME_ORDERS, type IssueMoments, type IssueTimeOrder } from '../../../lib/issueTimes';
-import type { SequenceNode, SequenceWait } from '../sequence';
+import type { PipelineState, SequenceNode, SequenceWait } from '../sequence';
 import type { PickupFacts, PickupStage } from '../pickupStatus';
-import { BACKLOG_GROUPS, type BacklogStatusInput, NEXT_IN_LINE, backlogRowStatus, type BacklogGroupKey, type RowStatus } from './rowStatus';
+import { BACKLOG_GROUPS, type BacklogStatusInput, backlogRowStatus, type BacklogGroupKey, type RowStatus } from './rowStatus';
 
 export type IssueSortKey = 'rank' | 'id' | 'title' | 'status' | 'size' | 'age' | 'score' | 'inState';
 export interface IssueSort { key: IssueSortKey; desc: boolean }
@@ -154,13 +155,20 @@ export interface BuildBacklogRowsInput {
   /** The issue's title in the dashboard's issue list, used when the node has none. */
   titleOf?: (issueId: string) => string | undefined;
   autoPickupBacklog: boolean;
-  /** Where an issue in flight stands, in words ("being built now"); null when it is not in flight. */
-  flightWordsOf?: (issueId: string) => string | null;
+  /** The words of an issue. `listed` is the state its facts show, for one the dashboard has no state of. */
+  wordsOf: (issueId: string, listed: IssueState) => BacklogStatusInput['words'];
+  /** The word of an issue that has no row here; null when not known. */
+  otherWordOf?: (issueId: string) => string | null;
   /** The active order book; `issues` holds upper-cased issue ids. */
   activeBook: { name: string; issues: ReadonlySet<string> } | null;
 }
 
 interface Draft { row: BacklogRow; promote: boolean; line: number | null; input: BacklogStatusInput }
+
+/** The state that the pickup facts show, for an issue the dashboard has no state of. */
+export function listedStateOf(facts: PipelineState | undefined): IssueState {
+  return facts?.parked ? 'parked' : facts?.planned ? 'planned' : 'backlog';
+}
 
 /** The node's wait. A server older than PAN-6396 sends it only inside the verdict. */
 function waitOf(node: SequenceNode): SequenceWait | null {
@@ -185,6 +193,7 @@ export function buildBacklogRows(input: BuildBacklogRowsInput): BacklogRow[] {
     const activeBookName = input.activeBook?.issues.has(issueId.toUpperCase()) ? input.activeBook.name : null;
     const statusInput: BacklogStatusInput = {
       facts: pickupFacts,
+      words: input.wordsOf(issueId, listedStateOf(facts)),
       autoPickupBacklog: input.autoPickupBacklog,
       activeBookName,
       wait: waitOf(node),
@@ -228,11 +237,8 @@ export function buildBacklogRows(input: BuildBacklogRowsInput): BacklogRow[] {
 
   // Second pass, once every issue has its group: the place in line, and where
   // the issue that a row waits for stands.
-  const groupOf = new Map(drafts.map(({ row }) => [row.issueId.toUpperCase(), row] as const));
-  const wordsFor = (issueId: string): string | null => {
-    const row = groupOf.get(issueId.toUpperCase());
-    return row ? wordsForRow(row) : input.flightWordsOf?.(issueId) ?? null;
-  };
+  const words = new Map(drafts.map(({ row }) => [row.issueId.toUpperCase(), row.status.headline] as const));
+  const wordsFor = (issueId: string): string | null => words.get(issueId.toUpperCase()) ?? input.otherWordOf?.(issueId) ?? null;
   let position = 0;
   for (const { row, input: statusInput } of drafts) {
     if (row.group === 'next') position += 1;
@@ -240,24 +246,6 @@ export function buildBacklogRows(input: BuildBacklogRowsInput): BacklogRow[] {
     row.status = backlogRowStatus({ ...statusInput, wordsFor }, Math.max(1, position)).status;
   }
   return drafts.map((d) => d.row);
-}
-
-const GROUP_WORDS: Record<BacklogGroupKey, string> = {
-  next: NEXT_IN_LINE,
-  waiting: 'not started yet',
-  queued: 'not planned yet',
-  notReleased: 'not released',
-  needsPlan: 'not planned yet',
-  held: 'on hold',
-};
-
-/** Where a backlog issue stands, as another row names it. */
-export function wordsForRow(row: BacklogRow): string {
-  if (row.facts.vetoed) return 'ruled out';
-  if (row.facts.parked) return 'parked';
-  if (row.facts.objection) return 'waiting for your decision';
-  if (row.group === 'queued' && row.facts.planned) return 'waiting for its turn in the order book';
-  return GROUP_WORDS[row.group];
 }
 
 export function groupCounts(rows: readonly BacklogRow[]): Record<BacklogGroupKey, number> {

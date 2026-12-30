@@ -1,6 +1,6 @@
 /**
  * `pan memory lint` (PAN-5360 W11, D15, D19, NFR-4): an advisory report of badly
- * linked, duplicate and contradicting curated facts in one store. It never edits a
+ * linked, outdated, duplicate and contradicting curated facts in one store. It never edits a
  * fact and exits 0 after any report; it exits 1 only for invalid flags or a store
  * that cannot be resolved.
  */
@@ -63,6 +63,13 @@ function formatReport(report: MemoryLintReport): string[] {
   if (report.links.length === 0) lines.push('  none');
   for (const finding of report.links) lines.push(`  ${finding.id}: ${finding.message}`);
 
+  lines.push('Citations:');
+  if (report.citations.length === 0) lines.push('  none');
+  for (const finding of report.citations) lines.push(`  ${finding.id}: ${finding.message}`);
+  if (report.citations.some(({ state }) => state === 'changed' || state === 'gone')) {
+    lines.push('  If a fact still holds, cite the lines again: pan memory edit <id> --cite <path>:<lines>');
+  }
+
   lines.push(`Duplicates (similarity >= ${report.similarity.duplicateThreshold.toFixed(2)}):`);
   if (report.duplicates.length === 0) lines.push('  none');
   for (const pair of report.duplicates) lines.push(`  ${pair.a} <-> ${pair.b}  ${pair.score.toFixed(2)}`);
@@ -98,6 +105,7 @@ export async function memoryLintCommand(options: MemoryLintOptions): Promise<voi
   const report = await lintMemoryFacts({
     dir: target.dir,
     scope: target.scope,
+    checkoutRoot: target.checkoutRoot,
     threshold,
     llm: options.llm !== false,
     embedder: options.embedder,
@@ -112,7 +120,7 @@ export async function memoryLintCommand(options: MemoryLintOptions): Promise<voi
 export function registerMemoryLintCommand(memory: Command): void {
   memory
     .command('lint')
-    .description('Report duplicate, contradicting and badly linked memory facts (advisory; never edits)')
+    .description('Report memory facts that are duplicate, contradicting, badly linked or cite changed evidence (advisory; never edits)')
     .option('--threshold <n>', 'Duplicate similarity threshold, 0-1 (default depends on the method)')
     .option('--no-llm', 'Skip the LLM contradiction pass')
     .option('--project <key>', 'Project key (defaults to the project owning the cwd)')

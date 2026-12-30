@@ -41,7 +41,7 @@ export function ColorThemeSection() {
         extension package (.vsix), duplicate and edit any theme below, or hand-edit a file in{' '}
         <code className="text-[11px]">~/.overdeck/themes/</code>.
       </p>
-      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+      <div className="grid grid-cols-1 gap-3 @md:grid-cols-2">
         <label className="block">
           <span className="block text-xs font-medium text-muted-foreground mb-1">Light mode</span>
           <select

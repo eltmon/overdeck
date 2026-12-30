@@ -2,9 +2,11 @@ import { fireEvent, render, screen, waitFor, within } from '@testing-library/rea
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { ModelPicker, loadStoredModel, onKnownModelsSync, type Harness } from '../ModelPicker';
+import { FALLBACK_GROUPS, ModelPicker, loadStoredModel, onKnownModelsSync, type Harness } from '../ModelPicker';
 import { HARNESS_OPTIONS } from '../../shared/ModelPicker/ModelPicker';
 import { applyDefaultConversationModel } from '../defaultConversationModel';
+import { findModelDef } from '../../Settings/modelCatalog';
+import { MODEL_DEPRECATIONS } from '../../../../../../lib/model-deprecations.js';
 
 vi.mock('sonner', () => ({
   toast: { message: vi.fn() },
@@ -1022,7 +1024,7 @@ describe('chat ModelPicker trigger tooltip (PAN-6168)', () => {
     render(<ModelPicker value="claude-fable-5" onChange={vi.fn()} />);
 
     const trigger = screen.getByText('Claude Fable 5 (1M context)').closest('button');
-    expect(trigger?.querySelector('[aria-hidden="true"]')).toBeNull();
+    expect(trigger?.querySelector('span[aria-hidden="true"]')).toBeNull();
   });
 
   it('with collapsible, titles "Model: <full label>" and shows the short name (model-short-name.ac3)', () => {
@@ -1030,7 +1032,17 @@ describe('chat ModelPicker trigger tooltip (PAN-6168)', () => {
 
     const trigger = screen.getByText('Claude Opus 5.5 (1M context)').closest('button');
     expect(trigger).toHaveAttribute('title', 'Model: Claude Opus 5.5 (1M context)');
-    const compact = trigger?.querySelector('[aria-hidden="true"]');
+    const compact = trigger?.querySelector('span[aria-hidden="true"]');
     expect(compact).toHaveTextContent('Opus 5.5');
+  });
+});
+
+describe('FALLBACK_GROUPS (PAN-8044)', () => {
+  it('lists only models of the page catalog, and none that is deprecated', () => {
+    const ids = FALLBACK_GROUPS.flatMap((group) => group.models.map((model) => model.id));
+    expect(ids.length).toBeGreaterThan(0);
+    // A dated Anthropic id is the same model as its undated catalog entry.
+    expect(ids.filter((id) => !findModelDef(id.replace(/-\d{8}$/, '')) && !id.startsWith('kimi-code/'))).toEqual([]);
+    expect(ids.filter((id) => Object.hasOwn(MODEL_DEPRECATIONS, id))).toEqual([]);
   });
 });

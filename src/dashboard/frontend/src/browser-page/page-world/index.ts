@@ -16,7 +16,7 @@
 // `toStackFrame`) with Orca's fiber walk (`getReactMetadata`: up to 6
 // component names and the `_debugSource` file:line:col). Everything here is
 // page-controlled data, so the server re-clamps it (grab-payload.ts).
-// Adaptations: no passkey bridge; a react-grab failure keeps the fiber walk;
+// Adaptations: no passkey bridge; a react-grab failure, or no answer for 3 s, keeps the fiber walk;
 // the HTML preview is cut at 500 characters without splitting a surrogate
 // pair (PickPreload `captureElement`); when react-grab cannot name the component (its hook was
 // installed after React loaded) the nearest component on the fiber chain names it (CP-3).
@@ -43,6 +43,11 @@ const HTML_PREVIEW_MAX_CHARS = 500;
 const REACT_COMPONENTS_MAX_LENGTH = 500;
 const SOURCE_FILE_MAX_LENGTH = 500;
 const STACK_MAX_FRAMES = 20;
+/**
+ * PAN-7815 (D-5): react-grab 0.2 reads the page's scripts and source maps at the first capture on a
+ * page. One that hangs would take 8 s, but the host (element-capture.ts) waits 5 s for the whole answer.
+ */
+const REACT_GRAB_TIMEOUT_MS = 3_000;
 
 const SECRET_PATTERNS = [
   'access_token', 'auth_token', 'api_key', 'apikey', 'client_secret',
@@ -205,10 +210,16 @@ export function nearestComponentName(el: Element): string | null {
 export async function elementContext(element: Element): Promise<PageWorldContext> {
   const react = getReactMetadata(element);
   let context: unknown = null;
+  let timer: ReturnType<typeof setTimeout> | undefined;
   try {
-    context = await getElementContext(element);
+    context = await Promise.race([
+      getElementContext(element),
+      new Promise<null>((resolve) => { timer = setTimeout(() => resolve(null), REACT_GRAB_TIMEOUT_MS); }),
+    ]);
   } catch {
     context = null;
+  } finally {
+    clearTimeout(timer);
   }
   const stack = pageField(context, 'stack');
   return {

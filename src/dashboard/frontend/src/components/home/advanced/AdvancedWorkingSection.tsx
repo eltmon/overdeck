@@ -13,6 +13,7 @@ import type { AgentSnapshot } from '@overdeck/contracts';
 import type { AgentsWorking, WorkingRow } from '../../../lib/selectors/agentsWorking';
 import type { SimpleIssueDerivation } from '../../../lib/simple/derive';
 import type { SimpleSecondarySections } from '../../../lib/simple/needsYouCards';
+import { FIX_FINDINGS_MESSAGE } from '../../../lib/simple/strings';
 import { useSimpleActions } from '../../../lib/simple/useSimpleActions';
 import { navigateToIssue, relativeTime } from '../../AgentPillPopoverRow';
 import { HomeSection } from '../sheet/HomeSection';
@@ -27,16 +28,14 @@ import { agentsWorkingDetail, hasRollupContent, workingRoleWord, type WorkspaceR
 
 type Trouble = SimpleSecondarySections['trouble'][number];
 
-const FIX_MESSAGE = 'Please address the review findings and get this back to green.';
-
 function RollupBody({ rollup, now }: { rollup: WorkspaceRollup | undefined; now: number }) {
   if (!hasRollupContent(rollup)) {
-    return <div className="list-meta px-3.5 pb-3 pt-1 text-[12.5px] text-muted-foreground sm:pl-[124px]">No memory status yet.</div>;
+    return <div className="list-meta px-3.5 pb-3 pt-1 text-[12.5px] text-muted-foreground @[760px]/home:pl-[124px]">No memory status yet.</div>;
   }
   const { status, observations, stats } = rollup;
   const latest = [...observations].sort((a, b) => b.timestamp.localeCompare(a.timestamp)).slice(0, 3);
   return (
-    <div className="list-meta px-3.5 pb-3.5 pt-1 text-[12.5px] text-body-foreground sm:pl-[124px]">
+    <div className="list-meta px-3.5 pb-3.5 pt-1 text-[12.5px] text-body-foreground @[760px]/home:pl-[124px]">
       {status?.headline && <div><span className="font-medium text-foreground">Status:</span> {status.headline}</div>}
       {(status?.summary || rollup.issue.description) && (
         <p className="mt-1 text-muted-foreground">{status?.summary || rollup.issue.description}</p>
@@ -99,7 +98,7 @@ export function AdvancedWorkingSection({
   const nudge = (kind: Trouble['kind'], agentId: string | undefined) => (kind === 'stuck' ? (
     <RowButton disabled={!agentId || actions.recover.isPending} onClick={() => { if (agentId) actions.recover.mutate({ agentId }); }}>Recover</RowButton>
   ) : (
-    <RowButton disabled={!agentId || actions.tell.isPending} onClick={() => { if (agentId) actions.tell.mutate({ agentId, message: FIX_MESSAGE }); }}>
+    <RowButton disabled={!agentId || actions.tell.isPending} onClick={() => { if (agentId) actions.tell.mutate({ agentId, message: FIX_FINDINGS_MESSAGE }); }}>
       Tell it to fix them
     </RowButton>
   ));
@@ -122,7 +121,8 @@ export function AdvancedWorkingSection({
           id={issueId ?? 'conv'}
           title={title}
           onOpen={open}
-          sub={problem ? <span className="text-state-stuck">Hit a problem</span> : <span className="text-state-live">{word}</span>}
+          peekIssueId={issueId}
+          sub={problem ? <><span className="text-state-stuck">{word}</span> · Hit a problem</> : <span className="text-state-live">{word}</span>}
           who={agentLabel(agent)}
           when={agent?.startedAt ? relativeTime(agent.startedAt, now) : undefined}
           actions={(
@@ -152,7 +152,8 @@ export function AdvancedWorkingSection({
             id={issueId}
             title={d.issue.title}
             onOpen={() => navigateToIssue(issueId)}
-            sub={<><span className="text-state-stuck">Hit a problem</span>{d.display.sentence ? ` · ${d.display.sentence}` : ''}</>}
+            peekIssueId={issueId}
+            sub={<><span className="text-state-stuck">{d.display.title}</span> · Hit a problem{d.display.sentence ? ` · ${d.display.sentence}` : ''}</>}
             who={agentLabel(agent)}
             actions={(
               <>
@@ -177,7 +178,8 @@ export function AdvancedWorkingSection({
           id={issueId}
           title={(issueId && issuesById.get(issueId)?.title) || issueId || agent.id}
           onOpen={issueId ? () => navigateToIssue(issueId) : undefined}
-          sub={`Paused by you${progress ? ` · task ${progress.completed} of ${progress.total}` : ''}`}
+          peekIssueId={issueId}
+          sub={`${derivation ? `${derivation.display.title} · ` : ''}Paused by you${progress ? ` · task ${progress.completed} of ${progress.total}` : ''}`}
           who={agentLabel(agent)}
           when={agent.pausedAt ? relativeTime(agent.pausedAt, now) : undefined}
           actions={<RowButton disabled={actions.unpause.isPending} onClick={() => actions.unpause.mutate({ agentId: agent.id })}>Resume</RowButton>}
@@ -195,6 +197,7 @@ export function AdvancedWorkingSection({
           id={issueId}
           title={rollup.status?.headline || rollup.issue.title}
           onOpen={() => navigateToIssue(issueId)}
+          peekIssueId={issueId}
         />
       </DetailsRow>
     ));

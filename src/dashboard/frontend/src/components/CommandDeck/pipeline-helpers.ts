@@ -1,6 +1,6 @@
 import type { SessionNode } from '@overdeck/contracts';
 import type { CanonicalState, DerivedIssueState, Issue } from '../../types';
-import { issueStateWords, standingSince, type IssueStateWordsInput } from '../../lib/issueStateWords';
+import { agentStoppedReason, issueStateWords, type IssueStateWordsInput } from '../../lib/issueStateWords';
 import { getPipelineIssuePhase, PHASE_BY_DERIVED_STATE, shipRowStatus, type PipelineIssuePhase } from '../../lib/pipeline-state';
 import { compactModelName } from '../../lib/model-names';
 import type { IssueBuilder } from '../../lib/issueBuilders';
@@ -28,9 +28,9 @@ export interface PipelineGroup {
   entries: BucketedFeature[];
 }
 
+/** The colours of an issue's badge. Its text is the word of the issue (`issueStateWords`). */
 export interface PipelineChipSpec {
   key: string;
-  label: string;
   textClass: string;
   bgClass: string;
   dotClass: string;
@@ -97,6 +97,8 @@ function isStaleActivity(feature: ProjectFeature, derived: DerivedIssueState | u
 }
 
 export function isStalledFeature(feature: ProjectFeature, derived: DerivedIssueState | undefined): boolean {
+  // PAN-8011: nobody started it, so nothing stalled.
+  if (derived?.state === 'planned') return false;
   if (!hasAdmittedArtifactSignal(feature)) return false;
   if (hasActiveAgentSignal(feature)) return false;
   return isStaleActivity(feature, derived);
@@ -147,7 +149,6 @@ export function pipelineChipFor(entry: BucketedFeature): PipelineChipSpec {
   if (isNeedsYouFeature(feature, derived)) {
     return {
       key: 'waiting',
-      label: 'waiting on you',
       textClass: 'text-warning-foreground',
       bgClass: 'bg-warning/[0.08]',
       dotClass: 'bg-warning',
@@ -159,7 +160,6 @@ export function pipelineChipFor(entry: BucketedFeature): PipelineChipSpec {
   if (isBlockedFeature(feature, derived)) {
     return {
       key: 'blocked',
-      label: 'blocked',
       textClass: 'text-destructive',
       bgClass: 'bg-destructive/[0.08]',
       dotClass: 'bg-destructive',
@@ -171,7 +171,6 @@ export function pipelineChipFor(entry: BucketedFeature): PipelineChipSpec {
   if (phase === 'stalled') {
     return {
       key: 'stalled',
-      label: 'stalled — has work, no live agent',
       textClass: 'text-warning-foreground',
       bgClass: 'bg-warning/[0.08]',
       dotClass: 'bg-warning',
@@ -183,7 +182,6 @@ export function pipelineChipFor(entry: BucketedFeature): PipelineChipSpec {
   if (phase === 'ship') {
     return {
       key: 'ship',
-      label: derived?.state === 'merged' ? 'merged' : 'lining up to ship',
       textClass: 'text-signal-review',
       bgClass: 'bg-signal-review/[0.08]',
       dotClass: 'bg-signal-review',
@@ -195,7 +193,6 @@ export function pipelineChipFor(entry: BucketedFeature): PipelineChipSpec {
   if (phase === 'review') {
     return {
       key: 'review',
-      label: derived?.state === 'changes-requested' ? 'changes requested' : 'in review',
       textClass: 'text-signal-review',
       bgClass: 'bg-signal-review/[0.08]',
       dotClass: 'bg-signal-review',
@@ -207,7 +204,6 @@ export function pipelineChipFor(entry: BucketedFeature): PipelineChipSpec {
   if (phase === 'work') {
     return {
       key: 'building',
-      label: 'building',
       textClass: 'text-info',
       bgClass: 'bg-info/[0.08]',
       dotClass: 'bg-info',
@@ -219,7 +215,6 @@ export function pipelineChipFor(entry: BucketedFeature): PipelineChipSpec {
   if (phase === 'plan') {
     return {
       key: 'planning',
-      label: 'planning',
       textClass: 'text-info',
       bgClass: 'bg-info/[0.08]',
       dotClass: 'bg-info',
@@ -230,7 +225,6 @@ export function pipelineChipFor(entry: BucketedFeature): PipelineChipSpec {
 
   return {
     key: 'queued',
-    label: 'queued',
     textClass: 'text-muted-foreground',
     bgClass: 'bg-muted',
     dotClass: 'bg-muted-foreground',
@@ -498,16 +492,9 @@ export function groupPipelineEntries(entries: readonly BucketedFeature[], option
   return order.map(key => ({ key, title: LANE_TITLES[key], entries: sortByLastActivity(byLane[key]) }));
 }
 
-/** PAN-6396: upper-cased issue id to the lane it shows in. */
-/** PAN-7280: `unattended` is a Building row nobody works on, so no text calls it "being built". */
-/** PAN-7562: `conversation` and `waiting` are Building rows of a conversation that works on it, or that waits. */
-export function laneByIssue(groups: readonly PipelineGroup[], options: LaneOptions = {}): Map<string, PipelineLaneKey | 'unattended' | 'unchecked' | 'conversation' | 'waiting'> {
-  return new Map(groups.flatMap((group) => group.entries.map((entry) => [
-    entry.feature.issueId.toUpperCase(),
-    laneBuilder(entry, options) ? (laneBuilder(entry, options)!.kind === 'building' ? 'conversation' : 'waiting')
-      : group.key === 'building' && isUnchecked(entry) ? 'unchecked'
-      : group.key === 'building' && !options.agentsPending && isUnattendedWork(entry) ? 'unattended' : group.key,
-  ] as const)));
+/** The upper-cased ids of the issues in the lanes. The backlog leaves them out (PAN-6396). */
+export function laneIssueIds(groups: readonly PipelineGroup[]): Set<string> {
+  return new Set(groups.flatMap((group) => group.entries.map((entry) => entry.feature.issueId.toUpperCase())));
 }
 
 /**
@@ -533,13 +520,9 @@ export function listRowStanding(
 
 export interface HomeStageTag {
   key: 'needs-you' | 'blocked' | 'stalled' | 'loading' | 'planning' | 'building' | 'waiting' | 'changes-requested' | 'in-review' | 'ready' | 'ready-to-close' | 'parent' | 'queued';
-  label: string;
-  /** Badge formula classes: one colored signal per row (style guide). */
-  className: string;
+  /** One colored signal per row (style guide). */
+  tone: RowTone;
 }
-
-const MUTED_TAG = 'badge-bg-muted badge-border-muted text-muted-foreground';
-const LIVE_TAG = 'badge-bg-state-live badge-border-state-live text-state-live';
 
 /** PAN-6922: the who-cell/subline/tag words for a quiet parent, or null when no children are known. */
 function parentProgress(feature: ProjectFeature): string | null {
@@ -554,62 +537,49 @@ function isParentReadyToClose(feature: ProjectFeature): boolean {
 }
 
 /**
- * PAN-5294 G-D6 — the Home row tag. `needsYou` comes from the same
- * needs-you list as the Needs-you fact, so the tag and the fact agree.
+ * PAN-5294 G-D6 — what decides the tone of a Home row. Its word comes from
+ * `issueStateWords`. `needsYou` comes from the same needs-you list as the
+ * Needs-you fact, so the tone and the fact agree.
  */
 export function homeStageTag(entry: BucketedFeature, needsYou: boolean, options: LaneOptions = {}): HomeStageTag {
   const { feature, derived, phase } = entry;
-  if (needsYou) {
-    return { key: 'needs-you', label: 'needs you', className: 'badge-bg-state-needs-you badge-border-state-needs-you text-state-needs-you' };
-  }
-  if (isBlockedFeature(feature, derived)) {
-    return { key: 'blocked', label: 'blocked', className: 'badge-bg-destructive badge-border-destructive text-destructive' };
-  }
+  if (needsYou) return { key: 'needs-you', tone: 'need' };
+  if (isBlockedFeature(feature, derived)) return { key: 'blocked', tone: 'stuck' };
   const lane = homeLaneFor(entry);
-  if (lane === 'stalled') {
-    return options.agentsPending
-      ? { key: 'loading', label: 'loading', className: MUTED_TAG }
-      : { key: 'stalled', label: 'stalled', className: MUTED_TAG };
-  }
-  if (lane === 'parents') {
-    return isParentReadyToClose(feature)
-      ? { key: 'ready-to-close', label: 'ready to close', className: 'badge-bg-state-done badge-border-state-done text-state-done' }
-      : { key: 'parent', label: 'parent ticket', className: MUTED_TAG };
-  }
-  if (lane === 'ready') {
-    return { key: 'ready', label: 'ready', className: 'badge-bg-state-done badge-border-state-done text-state-done' };
-  }
+  if (lane === 'stalled') return { key: options.agentsPending ? 'loading' : 'stalled', tone: 'wait' };
+  if (lane === 'parents') return isParentReadyToClose(feature) ? { key: 'ready-to-close', tone: 'done' } : { key: 'parent', tone: 'wait' };
+  if (lane === 'ready') return { key: 'ready', tone: 'done' };
   const builder = laneBuilder(entry, options);
-  if (builder) {
-    return builder.kind === 'building'
-      ? { key: 'building', label: 'building', className: LIVE_TAG }
-      : { key: 'waiting', label: 'waiting', className: MUTED_TAG };
-  }
-  if (phase === 'plan') return { key: 'planning', label: 'planning', className: LIVE_TAG };
-  if (phase === 'work') return { key: 'building', label: 'building', className: LIVE_TAG };
-  if (phase === 'review') {
-    return derived?.state === 'changes-requested'
-      ? { key: 'changes-requested', label: 'changes requested', className: MUTED_TAG }
-      : { key: 'in-review', label: 'in review', className: MUTED_TAG };
-  }
-  return { key: 'queued', label: 'queued', className: MUTED_TAG };
+  if (builder) return builder.kind === 'building' ? { key: 'building', tone: 'live' } : { key: 'waiting', tone: 'wait' };
+  if (phase === 'plan') return { key: 'planning', tone: 'live' };
+  if (phase === 'work') return { key: 'building', tone: 'live' };
+  if (phase === 'review') return { key: derived?.state === 'changes-requested' ? 'changes-requested' : 'in-review', tone: 'live' };
+  return { key: 'queued', tone: 'wait' };
 }
 
 const CHECKS_WORD: Partial<Record<string, string>> = { green: 'green', pending: 'running', red: 'failing', unknown: 'not known' };
 
 /**
  * PAN-5294 G-D7 — the Home row "who" cell: the pull request and its checks for
- * In review / Ready to merge rows, else the agent's model and item progress.
+ * In review / Ready to merge rows, the progress of a parent ticket, else the
+ * agent's model and item progress. An agent that is stuck or cannot go on
+ * comes first (PAN-8028).
  */
 export function homeWhoFor(entry: BucketedFeature, options: LaneOptions = {}): string {
   const { feature, derived } = entry;
   const noAgent = options.agentsPending ? 'reading agent state' : 'no agent';
   const lane = homeLaneFor(entry);
+  const stopped = agentStoppedReason(derived?.attention);
   if ((lane === 'review' || lane === 'ready') && derived?.pr) {
     const word = CHECKS_WORD[derived.pr.checks ?? ''];
-    return word ? `PR #${derived.pr.number} · checks ${word}` : `PR #${derived.pr.number}`;
+    const pr = word ? `PR #${derived.pr.number} · checks ${word}` : `PR #${derived.pr.number}`;
+    return stopped ? `${stopped} · ${pr}` : pr;
   }
-  if (lane === 'parents') return feature.kept ? 'not checked yet' : parentProgress(feature) ?? noAgent;
+  if (stopped) return stopped;
+  if (lane === 'parents') {
+    if (isParentReadyToClose(feature)) return 'all child tickets are closed';
+    return `parent ticket · ${feature.kept ? 'not checked yet' : parentProgress(feature) ?? noAgent}`;
+  }
   // PAN-7280: an ended session's model would read as if it still worked.
   // The pages pass a stalled entry with phase `stalled`, not `work`.
   if (!options.agentsPending && (lane === 'building' || lane === 'stalled') && !hasLiveAgent(feature)) {
@@ -632,51 +602,32 @@ export function homeWhoFor(entry: BucketedFeature, options: LaneOptions = {}): s
   return model;
 }
 
-const LIVE_TAG_KEYS: ReadonlySet<HomeStageTag['key']> = new Set(['planning', 'building', 'in-review', 'changes-requested']);
-const DONE_TAG_KEYS: ReadonlySet<HomeStageTag['key']> = new Set(['ready', 'ready-to-close']);
-
-function toneForTag(key: HomeStageTag['key']): RowTone {
-  if (key === 'needs-you') return 'need';
-  if (key === 'blocked') return 'stuck';
-  if (LIVE_TAG_KEYS.has(key)) return 'live';
-  if (DONE_TAG_KEYS.has(key)) return 'done';
-  return 'wait';
-}
-
-/** From its review on, an issue says what it waits for in the words of every other surface (PAN-7616). */
-const WORDED_STATES: ReadonlySet<DerivedIssueState['state'] | undefined> = new Set(['in-review', 'changes-requested', 'ready', 'merged']);
-const WORDED_TAG_KEYS: ReadonlySet<HomeStageTag['key']> = new Set(['in-review', 'changes-requested', 'ready']);
-
-const STANDING_TAG_KEYS: ReadonlySet<HomeStageTag['key']> = new Set(['stalled', 'planning', 'building', 'waiting']);
-
-/** PAN-7647: since when the headline holds, when that is not the begin of the present step. */
-function headlineSince(key: HomeStageTag['key'], { feature, derived }: BucketedFeature, standing: IssueStanding | null): number | null | undefined {
-  if (key === 'parent') return null;
-  if (key === 'ready-to-close') return Date.parse(feature.epic?.lastChildClosedAt ?? '') || null;
-  return standing && STANDING_TAG_KEYS.has(key) ? standingSince(derived, standing) : undefined;
-}
-
 /**
  * PAN-6397 FR-3: a lane row's status in the shared table's words. The issue's
- * state words or the tag label (first letter upper-cased) become the headline,
- * the who cell the rest, and the tag key the tone.
+ * word is the headline (PAN-8028) and the who cell is the rest. What needs the
+ * operator, or is blocked, decides only the tone.
  */
 export function pipelineRowStatus(
   entry: BucketedFeature, needsYou: boolean, options: LaneOptions = {}, { issue, now }: Pick<IssueStateWordsInput, 'issue' | 'now'> = { now: Date.now() },
 ): RowStatus {
-  const { derived } = entry;
+  const { feature } = entry;
+  const derived = entry.derived ?? (feature.state ? { issueId: feature.issueId, state: feature.state } : undefined);
   const tag = homeStageTag(entry, needsYou, options);
   // PAN-7280: the dot of live work needs somebody at work.
   const unattended = (tag.key === 'building' && !options.agentsPending && isUnattendedWork(entry)) || (isUnchecked(entry) && (tag.key === 'building' || !entry.derived));
-  const worded = WORDED_STATES.has(derived?.state) && (tag.key === 'blocked' ? derived?.pr !== undefined : WORDED_TAG_KEYS.has(tag.key));
-  const headline = worded ? issueStateWords({ derived, issue, now }).text : tag.label.charAt(0).toUpperCase() + tag.label.slice(1);
   const standing = issueStanding(entry, options);
-  const since = headlineSince(tag.key, entry, standing);
+  const words = issueStateWords({ derived, issue, standing, now });
+  // PAN-7647: a parent ticket counts from its last closed part, or from no known moment.
+  const since = tag.key === 'parent' ? null
+    : tag.key === 'ready-to-close' ? Date.parse(feature.epic?.lastChildClosedAt ?? '') || null : words.since;
   return {
-    tone: unattended ? 'wait' : toneForTag(tag.key),
-    headline,
+    // A page without the needs-you list (Backlog) still colors the word.
+    tone: words.needsYou ? 'need' : unattended ? 'wait' : tag.tone,
+    // The words of a standing name the conversation after a colon, and the who cell says it too.
+    headline: words.text.split(': ')[0]!,
     rest: `: ${homeWhoFor(entry, options)}`,
-    ...(standing?.link ? { link: standing.link } : {}),
+    // The link takes the place of `rest`, so it would hide why the agent stopped.
+    ...(standing?.link && !agentStoppedReason(derived?.attention) ? { link: standing.link } : {}),
     ...(since === undefined ? {} : { since }),
   };
 }

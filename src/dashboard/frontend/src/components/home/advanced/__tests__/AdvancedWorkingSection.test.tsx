@@ -125,9 +125,9 @@ describe('AdvancedWorkingSection', () => {
   });
 
   it('marks a working row that hit a problem and offers Recover', () => {
-    renderSection({ working: workingFor('PAN-1'), trouble: [{ derivation: d('PAN-1'), kind: 'stuck' }] });
+    renderSection({ working: workingFor('PAN-1'), derivationsById: new Map([['pan-1', d('PAN-1')]]), trouble: [{ derivation: d('PAN-1'), kind: 'stuck' }] });
     const row = screen.getByTestId('advanced-working-row');
-    expect(row).toHaveTextContent('Hit a problem');
+    expect(row).toHaveTextContent('Building · Hit a problem');
     expect(screen.queryByTestId('advanced-trouble-row')).not.toBeInTheDocument();
     fireEvent.click(within(row).getByRole('button', { name: 'Recover' }));
     expect(actions.current.recover.mutate).toHaveBeenCalledWith({ agentId: 'agent-pan-1' });
@@ -136,6 +136,7 @@ describe('AdvancedWorkingSection', () => {
   it('a problems row with no working agent tells the agent to fix them', () => {
     renderSection({ trouble: [{ derivation: d('PAN-5'), kind: 'problems' }] });
     const row = screen.getByTestId('advanced-trouble-row');
+    expect(row).toHaveTextContent('Building · Hit a problem · 3 of 6 tasks are done.');
     expect(within(row).queryByRole('button', { name: 'Recover' })).not.toBeInTheDocument();
     fireEvent.click(within(row).getByRole('button', { name: 'Tell it to fix them' }));
     expect(actions.current.tell.mutate).toHaveBeenCalledWith(expect.objectContaining({ agentId: 'agent-pan-5' }));

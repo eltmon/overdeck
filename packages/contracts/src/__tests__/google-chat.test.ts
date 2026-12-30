@@ -68,8 +68,7 @@ describe("readGoogleChatEvent", () => {
       threadReply: false,
       eventId: `msg:${SPACE}:m1.m1`,
       text: " fix the login",
-      quoted: null,
-      quotedText: null,
+      quote: null,
       files: 0,
       fileRefs: [],
       install: null,
@@ -80,9 +79,7 @@ describe("readGoogleChatEvent", () => {
     const dm = messageEvent({ space: { spaceType: "DIRECT_MESSAGE", displayName: undefined }, message: { threadReply: true } })
     expect(readGoogleChatEvent(dm)).toMatchObject({ source: "dm", threadReply: true, spaceName: null })
     const quote = messageEvent({ message: { quotedMessageMetadata: { name: `spaces/${SPACE}/messages/m0` } } })
-    expect(readGoogleChatEvent(quote)).toMatchObject({ quoted: `spaces/${SPACE}/messages/m0` })
-    const elsewhere = messageEvent({ message: { quotedMessageMetadata: { name: "spaces/OTHER/messages/m0" } } })
-    expect(readGoogleChatEvent(elsewhere)).toMatchObject({ quoted: null })
+    expect(readGoogleChatEvent(quote)).toMatchObject({ quote: { text: null, writer: null } })
     const bare = messageEvent({ user: { name: USER.name, type: "HUMAN" }, message: { argumentText: undefined, thread: undefined } })
     expect(readGoogleChatEvent(bare)).toMatchObject({ actorName: "", thread: null, text: "@Overdeck fix the login" })
   })
@@ -96,11 +93,16 @@ describe("readGoogleChatEvent", () => {
   })
 
   it("reads the text of a quoted message, cut to 8,000 characters", () => {
-    expect(readGoogleChatEvent(quoting("  CI is red \n"))).toMatchObject({ quoted: `spaces/${SPACE}/messages/m0`, quotedText: "CI is red" })
-    expect(readGoogleChatEvent(quoting("x".repeat(9_000)))?.quotedText).toBe("x".repeat(8_000))
-    for (const none of [undefined, null, 7, "", "  "]) expect(readGoogleChatEvent(quoting(none)), String(none)).toMatchObject({ quotedText: null })
-    const elsewhere = messageEvent({ message: { quotedMessageMetadata: { name: "spaces/OTHER/messages/m0", quotedMessageSnapshot: { text: "secret" } } } })
-    expect(readGoogleChatEvent(elsewhere)).toMatchObject({ quoted: null, quotedText: null })
+    expect(readGoogleChatEvent(quoting("  CI is red \n"))).toMatchObject({ quote: { text: "CI is red" } })
+    expect(readGoogleChatEvent(quoting("x".repeat(9_000)))?.quote?.text).toBe("x".repeat(8_000))
+    for (const none of [undefined, null, 7, "", "  "]) expect(readGoogleChatEvent(quoting(none)), String(none)).toMatchObject({ quote: { text: null, writer: null } })
+  })
+
+  it("reads the name of the quoted writer as one clean line (PAN-8023)", () => {
+    const writer = (sender: unknown) => readGoogleChatEvent(quoting("CI is red", { sender }))?.quote?.writer
+    expect(writer(" Mia\n\u202eLopez ")).toBe("Mia Lopez")
+    expect(writer("x".repeat(100))).toBe("x".repeat(80))
+    for (const none of [undefined, null, 7, {}, " "]) expect(writer(none), String(none)).toBeNull()
   })
 
   it("reads a click with its value, connection and typed text", () => {
@@ -158,8 +160,10 @@ describe("readGoogleChatEvent", () => {
 describe("readGoogleChatLifecycle", () => {
   const space = { name: `spaces/${SPACE}` }
   it("reads added and removed, and nothing else", () => {
-    expect(readGoogleChatLifecycle({ chat: { user: USER, addedToSpacePayload: { space } } })).toEqual({ kind: "added", space: SPACE, byMention: false })
-    expect(readGoogleChatLifecycle({ chat: { addedToSpacePayload: { space, interactionAdd: true } } })).toEqual({ kind: "added", space: SPACE, byMention: true })
+    expect(readGoogleChatLifecycle({ chat: { user: USER, addedToSpacePayload: { space } } })).toEqual({ kind: "added", space: SPACE, byMention: false, direct: false })
+    expect(readGoogleChatLifecycle({ chat: { addedToSpacePayload: { space, interactionAdd: true } } })).toEqual({ kind: "added", space: SPACE, byMention: true, direct: false })
+    const dm = { ...space, spaceType: "DIRECT_MESSAGE" }
+    expect(readGoogleChatLifecycle({ chat: { addedToSpacePayload: { space: dm } } })).toEqual({ kind: "added", space: SPACE, byMention: false, direct: true })
     expect(readGoogleChatLifecycle({ chat: { removedFromSpacePayload: { space } } })).toEqual({ kind: "removed", space: SPACE })
     expect(readGoogleChatLifecycle({ chat: { removedFromSpacePayload: { space: { name: "x" } } } })).toBeNull()
     expect(readGoogleChatLifecycle(messageEvent())).toBeNull()
@@ -179,6 +183,8 @@ describe("googleChatForwardBody", () => {
       messageEvent({ space: { displayName: "" }, message: { thread: undefined, argumentText: undefined, text: undefined } }),
       messageEvent({ message: { quotedMessageMetadata: { name: `spaces/${SPACE}/messages/m0`, lastUpdateTime: "x" } } }),
       quoting("CI is red"),
+      quoting("CI is red", { sender: " Mia\nLopez " }),
+      quoting(undefined, { sender: "Mia" }),
       messageEvent({ message: { attachment: ATTACHMENTS } }),
       quoting(`${"x".repeat(7_999)} tail`),
       clickEvent(parameters),
@@ -243,11 +249,20 @@ describe("googleChatForwardBody of files (PAN-7880, PAN-7891)", () => {
 })
 
 describe("googleChatForwardBody of a quote", () => {
-  it("forwards the quoted text and nothing else of the snapshot", () => {
-    const forwarded = googleChatForwardBody(quoting("CI is red", { sender: "users/77", formattedText: "*CI*", attachments: [{ name: "log" }] }))
+  it("forwards the quoted text, the name of its writer and nothing else of the snapshot", () => {
+    const forwarded = googleChatForwardBody(quoting("CI is red", { sender: "Mia", formattedText: "*CI*", attachments: [{ name: "log" }] }))
     const { message } = (JSON.parse(forwarded!) as { chat: { messagePayload: { message: Json } } }).chat.messagePayload
-    expect(message["quotedMessageMetadata"]).toEqual({ name: `spaces/${SPACE}/messages/m0`, quotedMessageSnapshot: { text: "CI is red" } })
-    expect(googleChatForwardBody(quoting(undefined, { sender: "users/77" }))).not.toContain("quotedMessageSnapshot")
+    expect(message["quotedMessageMetadata"]).toEqual({ name: `spaces/${SPACE}/messages/m0`, quotedMessageSnapshot: { text: "CI is red", sender: "Mia" } })
+    expect(googleChatForwardBody(quoting(undefined, { formattedText: "*CI*" }))).not.toContain("quotedMessageSnapshot")
+  })
+
+  it("a quote of another space reads as one that is missing, before and after, and its words stay out", () => {
+    for (const name of ["spaces/OTHER/messages/m0", undefined, 7]) {
+      const body = messageEvent({ message: { quotedMessageMetadata: { name, quotedMessageSnapshot: { text: "their secret", sender: "Mia" } } } })
+      const forwarded = googleChatForwardBody(body)!
+      for (const part of ["their secret", "Mia", "OTHER"]) expect(forwarded).not.toContain(part)
+      for (const read of [body, JSON.parse(forwarded) as Json]) expect(readGoogleChatEvent(read)).toMatchObject({ quote: { text: null, writer: null } })
+    }
   })
 })
 

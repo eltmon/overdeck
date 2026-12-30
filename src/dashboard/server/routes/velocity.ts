@@ -17,7 +17,7 @@
  * The pure counter is fixture-tested offline; the Effect wrapper is a thin
  * read through EventStoreService (queryByType only — no new SQL).
  */
-import { Effect, Layer } from 'effect';
+import { Data, Effect, Layer } from 'effect';
 import { HttpRouter } from 'effect/unstable/http';
 
 import { resolveParkedPopulation } from '../../../lib/parked/resolver.js';
@@ -40,6 +40,10 @@ export interface VelocityReport {
   parkedTotal: number | null;
   parkedByOrbit: Record<string, number> | null;
 }
+
+type ParkedCensus = Pick<VelocityReport, 'parkedTotal' | 'parkedByOrbit'>;
+
+class ParkedReadFailure extends Data.TaggedError('ParkedReadFailure')<{ readonly cause: unknown }> {}
 
 interface StoredEventLike {
   sequence: number;
@@ -128,17 +132,24 @@ const getVelocityRoute = HttpRouter.add(
     ] as StoredEventLike[];
     const { transitions: count, byStage } = computeTransitions(events, windowStart, now);
 
-    let parkedTotal: number | null = null;
-    let parkedByOrbit: Record<string, number> | null = null;
-    try {
-      const rows = yield* Effect.promise(() => resolveParkedPopulation());
-      parkedTotal = new Set(rows.map((row) => row.issueId)).size;
-      parkedByOrbit = {};
-      for (const row of rows) parkedByOrbit[row.orbit] = (parkedByOrbit[row.orbit] ?? 0) + 1;
-    } catch {
-      // Parked resolver failure must never break the velocity read — the
-      // honesty contract renders — for the missing slice, not a fabricated zero.
-    }
+    const { parkedTotal, parkedByOrbit } = yield* Effect.tryPromise({
+      try: () => resolveParkedPopulation(),
+      catch: (cause) => new ParkedReadFailure({ cause }),
+    }).pipe(
+      Effect.match({
+        onSuccess: (rows): ParkedCensus => {
+          const byOrbit: Record<string, number> = {};
+          for (const row of rows) byOrbit[row.orbit] = (byOrbit[row.orbit] ?? 0) + 1;
+          return { parkedTotal: new Set(rows.map((row) => row.issueId)).size, parkedByOrbit: byOrbit };
+        },
+        // Parked resolver failure must never break the velocity read — the
+        // honesty contract renders — for the missing slice, not a fabricated zero.
+        onFailure: ({ cause }): ParkedCensus => {
+          console.warn(`[velocity] parked population unavailable: ${cause instanceof Error ? cause.message : String(cause)}`);
+          return { parkedTotal: null, parkedByOrbit: null };
+        },
+      }),
+    );
 
     const report: VelocityReport = {
       windowMinutes: VELOCITY_WINDOW_MINUTES,

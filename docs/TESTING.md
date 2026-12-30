@@ -320,9 +320,30 @@ fn)`).
 CI runs a slow file only when a workflow step names it: today
 `tests/integration/anywhere/two-machine-ac1.slow.test.ts`,
 `tests/integration/anywhere/idle-link-bytes.slow.test.ts` and every file in
-`tests/e2e/browser/`, all in the `test-browser` job. No other slow file runs in CI.
+`tests/e2e/browser/`, all in the `test-browser` job. The advisory workflow
+`blood-delivery.yml` also runs `tests/bench/blood-delivery-replay.slow.test.ts`,
+through its own script (next section). No other slow file runs in CI.
 
 Example: `tests/scripts/pan-hook-lib-guards.slow.test.ts` (PAN-5117).
+
+### Keyed tmux delivery check (PAN-8104)
+
+A green job is not a safety verdict. It only says that this check ended; read the report. Overdeck may hold a merge while it runs or when it was cancelled on the current head. A finding never holds one.
+
+The workflow `blood-delivery.yml` runs on a pull request to `main` that changes the keyed
+delivery code (`src/lib/tmux-dedup.ts` and the three files it relies on),
+`benchmarks/blood/delivery/`, the replay test, the workflow or `.bun-version`, and by hand. It
+replays the 11 known failure cases through the real functions, explores the Blood model again,
+and says which failures are new, still present or no longer reproduced. It is advisory: its job
+ends green whatever it finds.
+
+`benchmarks/blood/delivery/advisory.test.ts` has one test for each case, and those tests are red
+while their rule is broken. That is on purpose. They run only with their own Vitest config, so
+neither the required suite nor `npm run test:related` contains them. Do not skip them or turn
+their assertions around.
+
+Commands, the meaning of each verdict and what to do when the check holds a merge are in
+[benchmarks/blood/delivery/README.md](../benchmarks/blood/delivery/README.md).
 
 ### CPU-bound differential corpora over the 5 s default
 
@@ -844,6 +865,9 @@ process exits without `stop()`. A run that is killed (`SIGKILL`) cannot do that,
 after itself for tmux servers whose test process is dead (`test-owner.pid` in the home), ends them, removes their home
 and names them: `[test-tmux] before the run: ended 2 tmux server(s) …`. A spec that starts `dist/dashboard/server.js`
 itself calls `ownTestHome()` and `removeTestHome()` (`tests/helpers/test-tmux-servers.ts`).
+What still stays, from a killed run or from a script of an agent, the Deacon ends every 10 minutes: an empty server that is
+an hour old and belongs to a temporary home that nobody uses (`endLeftoverTmuxServers`, PAN-7991).
+On macOS it ends nothing: `ps` and `/proc` do not give the age and the home of a process there.
 
 **Local runs join the gate queue (PAN-7024).** Run Playwright from
 `src/dashboard/frontend` — a run from the repo root does not load this

@@ -16,6 +16,7 @@ import type { SessionNodePresence } from '@overdeck/contracts';
 import type { DocumentPlace } from '../../xbrief/ReadFromLine';
 import { FORGE_READ_SPACING_MS, readForgeAnswer, useForgeRefresh } from '../../../lib/forgeRead';
 import type { SettingsConfig } from '../../Settings/types';
+import type { RemovedWorkspaceFolder } from '../../../lib/workspace-types';
 import type { XBriefDocument } from '../../xbrief/types';
 
 export interface PlanningSummaryResponse {
@@ -237,9 +238,6 @@ export function useActivityQuery(issueId: string): UseQueryResult<ActivityRespon
     },
   });
 }
-
-/** PAN-7177: how often a list row reads a workspace without containers, which does not change by itself. */
-export const RESTING_ROW_REFETCH_MS = 300_000;
 
 export function useIssueCostsQuery(issueId: string): UseQueryResult<IssueCostData> {
   return useQuery({
@@ -468,6 +466,7 @@ export interface WorkspacePendingOperation {
 
 export interface WorkspaceData {
   exists: boolean;
+  removed?: RemovedWorkspaceFolder;
   issueId: string;
   path?: string;
   frontendUrl?: string;

@@ -1,7 +1,7 @@
 /**
  * Desktop-specific settings, persisted to userData/desktop-settings.json.
  *
- * Covers: tray appearance, per-event notification toggles, auto-start config.
+ * Covers: tray appearance, per-event notification toggles, auto-start config, the Windows first-start mark.
  * Loaded at app startup; updated via IPC from renderer.
  */
 
@@ -30,6 +30,10 @@ export interface DesktopSettings {
     nagCount: number;
     nagDismissed: boolean;
   };
+  /** PAN-8129: the dialog of the first start on Windows was shown. */
+  windowsNotice: {
+    seen: boolean;
+  };
 }
 
 export type NotificationEventType = keyof DesktopSettings["notifications"];
@@ -53,6 +57,9 @@ const DEFAULTS: DesktopSettings = {
     enabled: false,
     nagCount: 0,
     nagDismissed: false,
+  },
+  windowsNotice: {
+    seen: false,
   },
 };
 
@@ -78,6 +85,7 @@ export function loadDesktopSettings(): void {
       tray: { ...DEFAULTS.tray, ...parsed.tray },
       notifications: { ...DEFAULTS.notifications, ...parsed.notifications },
       autoStart: { ...DEFAULTS.autoStart, ...parsed.autoStart },
+      windowsNotice: { ...DEFAULTS.windowsNotice, ...parsed.windowsNotice },
     };
   } catch {
     settings = deepClone(DEFAULTS);

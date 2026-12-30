@@ -23,6 +23,7 @@ import { join } from 'node:path';
 import { messageAgent } from '../agents/messaging.js';
 import { runGh } from '../github-quota/run-gh.js';
 import { resolveProjectFromIssueSync } from '../projects.js';
+import { issueStaysLocal } from '../projects/stays-local.js';
 import { PAN_DIRNAME } from '../pan-dir/types.js';
 import { writeFeedbackFile } from './feedback-writer.js';
 import { resolveIssueFeedbackTarget, surfaceIssueFeedbackNeedsYou } from './feedback-target.js';
@@ -37,7 +38,7 @@ import {
   verdictEpisodeIdentity,
 } from './feedback-delivery-record.js';
 import { findVerdictReport } from './review-verdict-report.js';
-import { getPrFacts } from './pr-facts.js';
+import { getPrFacts, type PrFacts } from './pr-facts.js';
 import { judgeReviewRound, type RepeatedBlocker } from './review-rounds.js';
 import { reportUndeliveredFeedback } from './undelivered-feedback.js';
 
@@ -103,7 +104,9 @@ function repeatedBlockerNote(issueId: string, repeated: readonly RepeatedBlocker
   if (repeated.length === 0) return undefined;
   const which = repeated.map(({ heading }) => `"${heading}"`).join(', ');
   // Replies are read from GitHub only (`author-replies.ts`).
-  const disagree = prUrl?.includes('/-/merge_requests/')
+  const disagree = issueStaysLocal(issueId)
+    ? 'ask the operator with `pan ask`.'
+    : prUrl?.includes('/-/merge_requests/')
     ? 'ask the operator with `pan ask`: the next reviewer does not see comments on a merge request.'
     : 'say why in a comment on the pull request, which the next reviewer reads.';
   return `The same blocker came back after you were told about it: ${which}. If you disagree with the reviewer, ${disagree} Overdeck starts no further round by itself: run \`pan review request ${issueId}\` when you are ready.`;
@@ -121,7 +124,9 @@ function buildReviewFeedbackBody(opts: {
   const synthesis = opts.synthesisBody?.trim() || opts.notes?.trim() || 'Review did not provide a synthesis summary.';
   const sourceLine = opts.synthesisPath ? `\n\nSource: ${opts.synthesisPath}` : '';
 
-  return `# Review ${verdictLabel} for ${opts.issueId}\n\n${synthesis}${sourceLine}${opts.repeatedNote ? `\n\n## The same blocker came back\n\n${opts.repeatedNote}` : ''}\n\n## Required action\n\nFix every blocking review finding, commit the fixes, then re-request review with:\n\n\`pan review request ${opts.issueId} -m "Fixed review issues"\``;
+  return `# Review ${verdictLabel} for ${opts.issueId}\n\n${synthesis}${sourceLine}${opts.repeatedNote ? `\n\n## The same blocker came back\n\n${opts.repeatedNote}` : ''}\n\n## Required action\n\nFix every blocking review finding, commit the fixes, then re-request review with:\n\n${issueStaysLocal(opts.issueId)
+    ? `\`pan done ${opts.issueId} -c "Fixed review issues"\`\n\nThis project stays on this computer, so push nothing.`
+    : `\`pan review request ${opts.issueId} -m "Fixed review issues"\``}`;
 }
 
 // PAN-2518: the PR-comment POST is advisory — the review verdict is already
@@ -194,8 +199,9 @@ export async function deliverReviewVerdictFeedback(
     ?? (resolved ? join(resolved.projectPath, 'workspaces', `feature-${issueId.toLowerCase()}`) : undefined);
   // PAN-3917: the PR is the source for the URL and the reviewed anchor; the
   // round artifacts are the source for convergence. Nothing is read off a row.
-  const facts = await getPrFacts(issueId);
-
+  // PAN-8021: a project that stays on this computer has no pull request to ask about.
+  const staysLocal = issueStaysLocal(issueId);
+  const facts: Partial<PrFacts> = staysLocal ? {} : await getPrFacts(issueId);
 
   // #4035: without a run id the identity is the head plus the review pass
   // episode, so a head that fails, passes, then fails again is told twice.

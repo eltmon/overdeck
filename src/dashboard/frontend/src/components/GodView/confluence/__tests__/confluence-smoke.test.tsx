@@ -121,6 +121,7 @@ describe('Confluence canvas smoke test', () => {
   beforeEach(() => {
     frames = new Map();
     nextFrameId = 1;
+    vi.stubGlobal('fetch', vi.fn(async () => Response.json([])));
     vi.spyOn(performance, 'now').mockReturnValue(0);
     vi.spyOn(Date, 'now').mockReturnValue(Date.parse(FRAME_NOW));
     vi.spyOn(HTMLElement.prototype, 'clientWidth', 'get').mockReturnValue(900);

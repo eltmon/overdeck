@@ -54,6 +54,20 @@ describe('every entry names what a person can do (PAN-7478)', () => {
   });
 });
 
+describe('a place whose people the owner has not looked at (PAN-7895)', () => {
+  const chatPlaces = [{ provider: 'google-chat' as const, workspaceId: '1001', place: 'AAAA', label: 'Team Secretname', offeredAt: '2026-12-29T12:00:00.000Z' }];
+
+  it('is one entry that does not block, and whose texts do not name the place', () => {
+    const items = list({ decisions: feedDecisions({ chatPlaces }, new Map()) });
+    expect(items).toHaveLength(1);
+    expect(items[0]).toMatchObject({
+      key: 'decision:chat-place:google-chat:1001:AAAA', kind: 'decision', title: 'People to allow', ask: 'Allow people, or choose Not now',
+      since: '2026-12-29T12:00:00.000Z', decision: { blocking: false, chatPlace: chatPlaces[0] },
+    });
+    expect(JSON.stringify({ ...items[0], decision: undefined })).not.toContain('Secretname');
+  });
+});
+
 describe('buildNeedsYouList: the Activity rows that need a person', () => {
   it('lists an issue row and a system row with their text, and leaves out rows that need nobody', () => {
     const items = list({ feedRows: [issueRow('PAN-1'), issueRow('PAN-2', { needsYou: false }), entry('memory-governor:x', 'memory', 'Only 1 GB is free.'), entry('note:1')] });
@@ -154,6 +168,28 @@ describe('buildNeedsYouList: who waits', () => {
     expect(keys(list(sources))).toEqual(['issue:PAN-4', 'decision:usage-limit-hold']);
     // A failure of a held agent's issue is another thing, and stays.
     expect(keys(list({ ...sources, feedRows: [issueRow('PAN-2')] })).sort()).toEqual(['decision:usage-limit-hold', 'issue:PAN-2', 'issue:PAN-4']);
+  });
+
+  it('lists a session once whose connection to Claude keeps breaking, and none that still goes on by itself (PAN-7651)', () => {
+    const entry = { session: 'agent-pan-1', id: 'agent-pan-1', kind: 'agent', label: 'PAN-1 work', issueId: 'PAN-1', role: 'work', since: '2026-12-29T12:00:00.000Z', tries: 5 };
+    const breaks = (state: string, reason: string | null) => ({ entries: [{ ...entry, state, reason }] }) as never;
+    const decisions = feedDecisions({ connectionBreaks: breaks('gave-up', 'tries') }, new Map());
+    expect(decisions).toMatchObject([{
+      id: 'agent-pan-1', source: 'agent', label: 'PAN-1 work', issueId: 'PAN-1', kinds: ['connectionBroke'], blocking: true, since: entry.since,
+      pendingQuestionPrompt: 'The connection to Claude keeps breaking. Overdeck stopped trying. Open it and send a message to go on.',
+    }]);
+    expect(list({ decisions })).toMatchObject([{ ask: decisions[0]!.pendingQuestionPrompt }]);
+    expect(list({ subjects: [asks('agent-pan-1', 'PAN-1')], decisions })).toHaveLength(1);
+    for (const state of ['continuing', 'offline', 'held', 'operator']) {
+      expect(feedDecisions({ connectionBreaks: breaks(state, null) }, new Map())).toEqual([]);
+    }
+    expect(feedDecisions({ connectionBreaks: null }, new Map())).toEqual([]);
+  });
+
+  it('files a conversation whose connection keeps breaking under its project (PAN-7651)', () => {
+    const entry = { session: 'conv-chat', id: 'chat', kind: 'conversation', label: 'Chat', issueId: null, role: null, since: '2026-12-29T12:00:00.000Z', tries: 5, state: 'gave-up', reason: 'tries' };
+    const decisions = feedDecisions({ connectionBreaks: { entries: [entry] } as never }, new Map());
+    expect(list({ decisions })).toMatchObject([{ projectKey: 'krux' }]);
   });
 
   it('never lists a decision again that a waiting agent already is', () => {

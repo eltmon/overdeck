@@ -24,6 +24,10 @@
  *   names the red commit and the merges since the last green one, from what the
  *   dashboard knows anyway. No GitHub read, no write, no hold, no message.
  *
+ * The patrol also only shows a project of others, where the user cannot push
+ * (PAN-8099): nobody here can repair it. The hold stays, so a merge that the
+ * GitHub App makes there still waits for a red `main`.
+ *
  * For `act` the state is read from GitHub; "said once" is the id of the activity
  * entry, "run again once" the newest attempt number of the run, "counted once" the
  * run id in the issue, and the daily limit the creation dates of the issues.
@@ -56,6 +60,7 @@ import { runGh } from '../../../lib/github-quota/run-gh.js';
 import { isFlywheelRequireUatBeforeMerge } from '../../../lib/overdeck/control-settings.js';
 import { issueIdFromBranch } from '../../../lib/overdeck/derived-issue-state.js';
 import { getProjectSync, listProjectsSync, resolveProjectFromIssueSync, type ProjectConfig } from '../../../lib/projects.js';
+import { projectStaysLocal } from '../../../lib/projects/stays-local.js';
 import { inferProjectForge } from '../../../lib/project-repos.js';
 import { isProjectOurs } from '../../../lib/projects/responsible.js';
 import { projectIssuePrefixes } from '../../../lib/project-tracker-type.js';
@@ -65,7 +70,8 @@ import { resolveTrackerType } from '../../../lib/tracker-utils.js';
 import { MAIN_RUNS_STANDING_MS, mainRunsChanged, resetMainRunsForTests } from '../../../lib/ci/main-runs.js';
 import { isNoAnswer } from '../../../lib/github-quota/no-answer.js';
 import { withNetworkLane } from '../../../lib/network/network-call.js';
-import { readProjectCi } from './github-wait/project-ci-view.js';
+import { readProjectCi, readShownProjectCi } from './github-wait/project-ci-view.js';
+import { isProjectOfOthers } from './project-repositories.js';
 import { forgetWatchedCi, heldRedCi, noteRecoveredWritten, recoveredWritten, resetRedMainWatchForTests, watchCi, watchPrText, watchRepairs, type CiAnswer } from './red-main-watch.js';
 import { RALLY_ID } from '../../../lib/issue-id-pattern.js';
 
@@ -89,11 +95,11 @@ const TELL_WAIT_MS = 20_000;
 
 const execFileAsync = promisify(execFile);
 
-interface WatchedProject { key: string; path: string; repo: string; branch: string; role: 'act' | 'show'; filesIssues: boolean }
+interface WatchedProject { key: string; path: string; repo: string; branch: string; role: 'act' | 'show'; filesIssues: boolean; isOfOthers?: boolean }
 
 /** What Overdeck may do about a red default branch of this project. */
 export function redMainRole(key: string, config: ProjectConfig, env: NodeJS.ProcessEnv = process.env): 'act' | 'show' | null {
-  if (!config.github_repo) return null;
+  if (!config.github_repo || projectStaysLocal(config)) return null;
   const mergesByItself = config.workspace?.type !== 'polyrepo'
     && manualMergeReason({ env, workspaceType: config.workspace?.type, forge: () => inferProjectForge(config) ?? 'github' }) === null
     && !projectHoldsForUat(config, isFlywheelRequireUatBeforeMerge());
@@ -288,6 +294,8 @@ export interface RedMainTickDeps {
   /** The subjects of the commits in a range of the local repository, newest first, for `show`. */
   localLog?: (path: string, range: readonly string[]) => Promise<string[]>;
   now?: () => number;
+  /** PAN-8099: the user cannot push to the project; `isProjectOfOthers` by default. */
+  ofOthers?: (projectKey: string) => boolean;
 }
 
 async function readLog(path: string): Promise<string> {
@@ -435,6 +443,8 @@ const knownRepairs = new Map<string, { runId: number; repairs: MainRepair[] }>()
 const authorsReached = new Map<string, number | null>();
 /** What this process wrote into the feed, or could not take out of it, by project. */
 const uncleared = new Map<string, Set<string>>();
+/** Projects of others whose entries from before this process are cleared. */
+const clearedOfOthers = new Set<string>();
 /** Projects whose `main` is red while nobody works there. */
 const quietRed = new Map<string, QuietRedMain>();
 let ticking = false;
@@ -464,6 +474,7 @@ export function _resetRedMainForTests(): void {
   authorsReached.clear();
   uncleared.clear();
   quietRed.clear();
+  clearedOfOthers.clear();
 }
 
 /** The last commit this process saw green, by project, for `show`. */
@@ -569,6 +580,23 @@ async function clearRedEntries(project: WatchedProject, ids: readonly string[], 
   return all;
 }
 
+/**
+ * PAN-8099: an entry that was written before the patrol left repositories of others alone would stand for ever, because
+ * only the acting patrol clears it. The runs are those that the last known CI names; without a record the next look
+ * tries again.
+ */
+async function clearEntriesOfOthers(project: WatchedProject, deps: RedMainTickDeps): Promise<void> {
+  if (clearedOfOthers.has(project.key)) return;
+  const record = (deps.knownCi ?? readShownProjectCi)(project.key);
+  if (!record) return;
+  clearedOfOthers.add(project.key);
+  const ids = Object.values(record.suites)
+    .filter((suite) => ['failure', 'timed_out'].includes(suite.conclusion?.toLowerCase() ?? ''))
+    .flatMap((suite) => /\/actions\/runs\/(\d+)/.exec(suite.htmlUrl ?? '')?.[1] ?? [])
+    .flatMap((runId) => RED_MAIN_ENTRY_NAMES.map((entry) => redMainEntryId(project.repo, Number(runId), entry)));
+  await clearRedEntries(project, ids, '', `${project.key}: you cannot push to ${project.repo}, so Overdeck only shows ${project.branch}.`, deps);
+}
+
 /** The one re-run of a red run. Answers why there is no second verdict and will be none, or null. */
 async function checkAgain(project: WatchedProject, red: RedMain, deps: RedMainTickDeps): Promise<string | null> {
   const why = noSecondVerdict(project, red);
@@ -605,6 +633,11 @@ async function watchProject(project: WatchedProject, deps: RedMainTickDeps): Pro
     // Until a moment ago Overdeck merged here by itself: nobody follows what it said about the red branch any more.
     if (uncleared.get(project.key)?.size) await clearRedEntries(project, [], '', `${project.key}: Overdeck only shows ${project.branch} now.`, deps);
     standing.delete(project.key);
+    if (project.isOfOthers) {
+      // Nobody reads its repairs here, so a merge does not wait for that answer.
+      setRedMainRepairs(project.key, []);
+      await clearEntriesOfOthers(project, deps);
+    }
     return showProject(project, deps);
   }
   const failedTests = deps.failedTests ?? ((repo, runId, attempt) => readFailedTests(repo, runId, attempt, projectCiGhApi, readLog));
@@ -749,7 +782,9 @@ export async function runRedMainTick(deps: RedMainTickDeps = {}): Promise<void> 
   ticking = true;
   try {
     const projects = (deps.projects ?? (() => listProjectsSync().flatMap(({ key, config }) => watched(key, config) ?? [])))();
-    for (const project of projects) {
+    const ofOthers = deps.ofOthers ?? isProjectOfOthers;
+    for (const found of projects) {
+      const project: WatchedProject = ofOthers(found.key) ? { ...found, role: 'show', filesIssues: false, isOfOthers: true } : found;
       await watchProject(project, deps).catch((err: unknown) =>
         console.warn(`[red-main] ${project.key}: ${err instanceof Error ? err.message : String(err)}`));
     }

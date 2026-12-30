@@ -1,4 +1,5 @@
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { execFileSync } from 'node:child_process';
+import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -14,6 +15,7 @@ vi.mock('../../../src/lib/projects.js', () => ({
   resolveProjectKeyForCwdAsync: async () => 'overdeck',
 }));
 
+import { fingerprintLines } from '../../../src/lib/memory/facts/citations.js';
 import type { ContradictionJudge } from '../../../src/lib/memory/facts/lint-contradictions.js';
 import type { Embedder } from '../../../src/lib/memory/facts/lint-similarity.js';
 import { memoryLintCommand } from '../../../src/cli/commands/memory-lint.js';
@@ -133,5 +135,71 @@ describe('pan memory lint (PAN-5360)', () => {
     process.chdir(tmpRoot);
     await expect(memoryLintCommand({ llm: false, embedder: null })).rejects.toThrow();
     expect(exitCodes).toEqual([1]);
+  });
+
+  describe('cited evidence (PAN-7923)', () => {
+    const git = (...args: string[]) => execFileSync('git', args, {
+      cwd: projectRoot,
+      encoding: 'utf8',
+      env: {
+        ...process.env, GIT_CONFIG_GLOBAL: '/dev/null', GIT_CONFIG_SYSTEM: '/dev/null', OVERDECK_PAN_GIT_OP: '1',
+        GIT_AUTHOR_NAME: 't', GIT_AUTHOR_EMAIL: 't@example.com', GIT_COMMITTER_NAME: 't', GIT_COMMITTER_EMAIL: 't@example.com',
+      },
+    }).trim();
+    const MISSING = 'abc1234abc1234abc1234abc1234abc1234abc12';
+    let sha: string;
+    let dir: string;
+
+    beforeEach(() => {
+      dir = join(projectRoot, '.overdeck', 'memory');
+      git('init', '-q');
+      writeFileSync(join(projectRoot, 'x.ts'), 'one\ntwo\nthree\n');
+      git('add', 'x.ts');
+      git('commit', '-q', '-m', 'first');
+      sha = git('rev-parse', 'HEAD');
+    });
+
+    const writeCited = (id: string, citation: string) => writeFileSync(
+      join(dir, `${id}.md`), `---\ntitle: ${id}\ntype: project\ndescription: ${id}.\ncitations:\n  - ${citation}\n---\n\nBody.\n`,
+    );
+    async function citationsSection(): Promise<string[]> {
+      logSpy.mockClear();
+      await memoryLintCommand({ llm: false, embedder: null });
+      const lines = logSpy.mock.calls.map((call) => String(call[0]));
+      return lines.slice(lines.indexOf('Citations:') + 1, lines.findIndex((line) => line.startsWith('Duplicates')));
+    }
+
+    it('names changed and removed evidence, exits 0 and edits nothing', async () => {
+      writeCited('two-lines', `repo:x.ts@${sha}#L2-L3~${fingerprintLines(['two', 'three'])}`);
+      writeCited('one-line', `repo:x.ts@${sha}#L1~${fingerprintLines(['one'])}`);
+      expect(await citationsSection()).toEqual(['  none']);
+
+      const files = () => readdirSync(dir).map((name) => readFileSync(join(dir, name), 'utf8'));
+      const before = files();
+      const short = sha.slice(0, 7);
+      const hint = '  If a fact still holds, cite the lines again: pan memory edit <id> --cite <path>:<lines>';
+      writeFileSync(join(projectRoot, 'x.ts'), 'zero\none\nTWO\nthree\n');
+      expect(await citationsSection()).toEqual([`  two-lines: may be out of date, check this fact: x.ts lines 2-3 changed since ${short}`, hint]);
+      rmSync(join(projectRoot, 'x.ts'));
+      expect(await citationsSection()).toEqual([
+        `  one-line: may be out of date, check this fact: x.ts is gone since ${short}`,
+        `  two-lines: may be out of date, check this fact: x.ts is gone since ${short}`,
+        hint,
+      ]);
+      expect(exitCodes).toEqual([]);
+      expect(files()).toEqual(before);
+    });
+
+    it('reads the lines of a hand-written citation from its commit', async () => {
+      writeCited('by-hand', `repo:x.ts@${sha}#L2`);
+      writeCited('no-commit', `repo:x.ts@${MISSING}#L2`);
+      writeCited('unknown', 'ticket:42');
+      const rest = ['  no-commit: not checked: commit abc1234 is not in this checkout', '  unknown: cannot read the citation "ticket:42"'];
+      expect(await citationsSection()).toEqual(rest);
+      writeFileSync(join(projectRoot, 'x.ts'), 'one\nTWO\n');
+      expect(await citationsSection()).toEqual(expect.arrayContaining([
+        `  by-hand: may be out of date, check this fact: x.ts line 2 changed since ${sha.slice(0, 7)}`, ...rest,
+      ]));
+    });
   });
 });

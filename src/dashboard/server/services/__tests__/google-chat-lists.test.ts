@@ -2,7 +2,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { ConnectErrorCode, DirectoryToMachineFrame, IntegrationChatCall, IntegrationChatError, IntegrationChatSpace, IntegrationUser, MachineToDirectoryFrame } from '@overdeck/contracts';
 
-import { GoogleChatListError, listGoogleChatMembers, listGoogleChatSpaces } from '../google-chat-lists.js';
+import { GoogleChatListError, GoogleChatPlaceError, listGoogleChatMembers, listGoogleChatSpaces } from '../google-chat-lists.js';
 import { IntegrationRequestError, type IntegrationDirectoryPort } from '../integration-requests.js';
 
 type PeopleCall = Extract<IntegrationChatCall, { op: 'people' }>;
@@ -148,5 +148,35 @@ describe('listGoogleChatMembers', () => {
 
   it('is an empty list without spaces', async () => {
     expect(await settled(listGoogleChatMembers(fakeDirectory([space('DDDD', null, true)]), '1001'))).toEqual({ members: [], truncated: false });
+  });
+
+  describe('of one space (PAN-7895)', () => {
+    const spaces = [space('BBBB', 'Ops'), space('AAAA', 'Te\u0000am'), space('CCCC', null), space('DDDD', null, true)];
+
+    it('asks only that space, all its pages, and names it', async () => {
+      const fake = fakeDirectory(spaces, ({ page }) => (page === null ? { people: [CY], nextPage: 'p2' } : { people: [ADA] }));
+      expect(await settled(listGoogleChatMembers(fake, '1001', 'AAAA'))).toEqual({ members: [ADA, CY].map(member), truncated: false, place: { id: 'AAAA', name: 'Team' } });
+      expect(fake.peopleCalls().map((call) => call.space)).toEqual(['AAAA', 'AAAA']);
+      expect(await settled(listGoogleChatMembers(fake, '1001', 'CCCC'))).toMatchObject({ place: { id: 'CCCC', name: null } });
+    });
+
+    it.each(['GONE', 'DDDD'])('refuses a space that is not in the list: %s', async (place) => {
+      const fake = fakeDirectory(spaces);
+      expect(await settled(listGoogleChatMembers(fake, '1001', place))).toBeInstanceOf(GoogleChatPlaceError);
+      expect(fake.peopleCalls()).toEqual([]);
+    });
+
+    it('fails when the space is refused, so nobody reads it as a space without people', async () => {
+      expect(await settled(listGoogleChatMembers(fakeDirectory(spaces, () => ({ refusal: 'unknown_space' })), '1001', 'AAAA'))).toBeInstanceOf(GoogleChatPlaceError);
+      expect(await settled(listGoogleChatMembers(fakeDirectory(spaces, () => ({ refusal: 'refused' })), '1001', 'AAAA'))).toMatchObject({ name: 'GoogleChatListError', reason: 'refused' });
+    });
+
+    it('is cut off after 20 calls, and not because the list of spaces is', async () => {
+      const endless = fakeDirectory(spaces, () => ({ people: [BO], nextPage: 'more' }));
+      expect(await settled(listGoogleChatMembers(endless, '1001', 'AAAA'))).toMatchObject({ truncated: true });
+      expect(endless.peopleCalls()).toHaveLength(20);
+      const many = Array.from({ length: 500 }, (_, i) => space(`S${i}`));
+      expect(await settled(listGoogleChatMembers(fakeDirectory(many, () => ({ people: [BO] })), '1001', 'S7'))).toMatchObject({ truncated: false });
+    });
   });
 });

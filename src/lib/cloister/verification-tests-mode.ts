@@ -43,6 +43,7 @@ import { isAbsolute, join, relative } from 'node:path';
 import yaml from 'js-yaml';
 
 import { getProjectSync, resolveProjectFromIssueSync, type ProjectConfig } from '../projects.js';
+import { projectStaysLocal } from '../projects/stays-local.js';
 import type { QualityGateConfig } from '../workspace-config.js';
 
 export type VerificationTestsMode = 'ci' | 'local';
@@ -299,10 +300,12 @@ function detectGitHubActionsTestJobSync(
  * keeps the local test gate.
  */
 export function resolveVerificationTestsModeDecision(
-  project: Pick<ProjectConfig, 'github_repo' | 'path' | 'workspace' | 'verification'> | null | undefined,
+  project: Pick<ProjectConfig, 'github_repo' | 'path' | 'workspace' | 'verification' | 'push_policy'> | null | undefined,
   deps: VerificationTestsModeDeps = {},
 ): VerificationTestsModeDecision {
   if (!project) return { mode: 'local', reason: 'project not found' };
+  // PAN-8021: nothing is pushed, so no CI ever runs for it, whatever `verification.tests` says.
+  if (projectStaysLocal(project)) return { mode: 'local', reason: 'push_policy: never' };
   const explicit = project.verification?.tests;
   if (explicit === 'ci' || explicit === 'local') {
     return { mode: explicit, reason: `verification.tests: ${explicit} in projects.yaml` };
@@ -318,7 +321,7 @@ export function resolveVerificationTestsModeDecision(
 
 /** The project's test-gate mode; see {@link resolveVerificationTestsModeDecision}. */
 export function resolveVerificationTestsMode(
-  project: Pick<ProjectConfig, 'github_repo' | 'path' | 'workspace' | 'verification'> | null | undefined,
+  project: Pick<ProjectConfig, 'github_repo' | 'path' | 'workspace' | 'verification' | 'push_policy'> | null | undefined,
   deps: VerificationTestsModeDeps = {},
 ): VerificationTestsMode {
   return resolveVerificationTestsModeDecision(project, deps).mode;
@@ -358,7 +361,7 @@ function testsPullRequestMerge(workflowYaml: string, baseBranch: string): boolea
  * no workflow qualifies (`testsPullRequestMerge`).
  */
 export function targetMergeSkipLimit(
-  project: Pick<ProjectConfig, 'github_repo' | 'path' | 'workspace' | 'verification'> | null | undefined,
+  project: Pick<ProjectConfig, 'github_repo' | 'path' | 'workspace' | 'verification' | 'push_policy'> | null | undefined,
   deps: VerificationTestsModeDeps = {},
 ): number | null {
   if (!project?.github_repo || !project.path || resolveVerificationTestsMode(project, deps) !== 'ci') return null;

@@ -4,7 +4,7 @@ import { NEEDS_YOU_INPUT_ROUTES, type NeedsYouReader } from './needs-you-list.js
 import type { NeedsYouFeedName } from './needs-you-state.js';
 
 /** Their own routes answer only the operator's session or the internal token. */
-const ROOT_FEEDS: ReadonlySet<NeedsYouFeedName> = new Set(['mcpSignIns', 'connectorRequests', 'connectorNotices', 'budgetHolds']);
+const ROOT_FEEDS: ReadonlySet<NeedsYouFeedName> = new Set(['mcpSignIns', 'connectorRequests', 'connectorNotices', 'chatPlaces', 'budgetHolds']);
 
 /** PAN-7881: the kinds of `isPersonCredential`. Messages of other people are for nobody else, not even the internal token. */
 const PERSON_KINDS: ReadonlySet<string | undefined> = new Set(['root-session', 'device', 'phone']);

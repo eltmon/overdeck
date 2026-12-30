@@ -1,4 +1,6 @@
 import type { ReactNode } from 'react';
+import { useIssueStanding } from '../../CommandDeck/useIssueStanding';
+import { useIssueTimes } from '../../issue-times/useIssueTimes';
 import { dropRadius, fmtAge, frostFromIdleMinutes, orbIdleMinutes, pickOrb, type PickableOrb } from './model';
 import type { ConfluenceOrb } from './useConfluenceData';
 
@@ -49,6 +51,7 @@ function Field({ label, children }: { label: string; children: ReactNode }) {
 }
 
 export function OrbTooltip({ orb, anchor, hookRate, eventsFired }: OrbTooltipProps) {
+  const { words } = useIssueTimes(orb.id, useIssueStanding(orb.id));
   const position = tooltipPosition(anchor);
   const idle = orbIdleMinutes(orb, Date.now());
   const frost = Math.round(frostFromIdleMinutes(idle) * 100);
@@ -63,7 +66,7 @@ export function OrbTooltip({ orb, anchor, hookRate, eventsFired }: OrbTooltipPro
       <strong>{orb.id}</strong>
       <span className="confluence-tooltip-title">{orb.title}</span>
       <div className="confluence-tooltip-chips">
-        <b>{orb.stage}</b><b>{orb.role}</b><b>{orb.project}</b><b>{orb.state}</b>
+        <b>{words.text}</b><b>{orb.role}</b><b>{orb.project}</b>
       </div>
       <Field label="Model">{orb.model ?? '—'}</Field>
       <Field label="Harness">{orb.harness ?? '—'}</Field>
@@ -77,7 +80,7 @@ export function OrbTooltip({ orb, anchor, hookRate, eventsFired }: OrbTooltipPro
         <span>Convoy</span>
         <b>{orb.convoy?.length ? orb.convoy.map((member) => member.role).join(' · ') : '—'}</b>
       </div>
-      <small>click for issue rail →</small>
+      <small>click to open the issue →</small>
     </div>
   );
 }

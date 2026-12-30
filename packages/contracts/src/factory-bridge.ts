@@ -19,14 +19,15 @@
  * tokens; ./google-chat holds the one reader of that body.
  *
  * Runtime-dependency-free: the connect Worker imports contract files by relative path, so this file
- * imports nothing but ./chat-files, ./delegation-ledger, ./tracker-issue-ref and ./google-chat, and never the effect package, Node APIs or the connect
+ * imports nothing but ./chat-files, ./chat-quotes, ./delegation-ledger, ./tracker-issue-ref and ./google-chat, and never the effect package, Node APIs or the connect
  * frames module (which imports DelegationProvider from here instead).
  */
 
 import { chatFileFacts, slackFileFacts, type ChatFileFacts } from "./chat-files"
+import { slackQuoteFacts, type ChatQuoteFacts } from "./chat-quotes"
 import type { DelegationAuditEntry, DelegationLedger, DelegationRejectionCode } from "./delegation-ledger"
 import { googleChatThreadKey, googleChatWords, readGoogleChatEvent } from "./google-chat"
-import { parseTrackerIssueUrl, type TrackerIssueUrlRef } from "./tracker-issue-ref"
+import { parseTrackerIssueMention, type TrackerIssueMention } from "./tracker-issue-ref"
 
 export { EMPTY_DELEGATION_LEDGER } from "./delegation-ledger"
 export type { DelegationAuditEntry, DelegationLedger, DelegationRejectionCode }
@@ -60,8 +61,9 @@ export type DelegationReplyAddress =
   /** PAN-6509: a post in the discussion of the Rally artifact `artifactRef` (`/hierarchicalrequirement/123`). */
   | { readonly kind: "rally-discussion"; readonly artifactRef: string }
   | { readonly kind: "jira-issue"; readonly site: string; readonly issueKey: string }
-  /** PAN-7672: ids of `spaces/<space>/threads/<thread>`; `thread` is null when Google named none. `direct`: a direct message. */
-  | { readonly kind: "google-chat-thread"; readonly space: string; readonly thread: string | null; readonly direct: boolean }
+  /** PAN-7672: ids of `spaces/<space>/threads/<thread>`; `thread` is null when Google named none. `direct`: a direct message.
+   *  `opensThread`: a message of a space that is no reply in a thread; absent also in what was stored before PAN-7990. */
+  | { readonly kind: "google-chat-thread"; readonly space: string; readonly thread: string | null; readonly direct: boolean; readonly opensThread?: true }
 /** Per-action opt-in. Absent or false means unavailable (FR-1). */
 export type DelegationCapabilities = { readonly [A in InboundDelegationAction]?: boolean }
 
@@ -79,7 +81,7 @@ export interface DelegationInstall {
   readonly github?: { readonly mention: string; readonly assignee: string | null }
 }
 
-interface DelegationCommandBase extends ChatFileFacts {
+interface DelegationCommandBase extends ChatFileFacts, ChatQuoteFacts {
   readonly v: 1
   readonly provider: DelegationProvider
   readonly installationId: string
@@ -174,7 +176,7 @@ type DelegationFacts = {
   readonly replyTo: DelegationReplyAddress
   readonly placeName?: string
   readonly commentIds?: readonly string[]
-} & ChatFileFacts & (
+} & ChatFileFacts & ChatQuoteFacts & (
   | { readonly action: "start"; readonly text?: string; readonly context?: string }
   | { readonly action: "stop" }
   | { readonly action: "steer"; readonly text: string }
@@ -242,13 +244,13 @@ const SLACK_LINK = /<([^<>|]+)(?:\|[^<>]*)?>/g
 function slackSubject(text: string): DelegationSubject | null {
   for (const match of text.matchAll(SLACK_LINK)) {
     const url = match[1]!
-    const ref = parseTrackerIssueUrl(url)
+    const ref = parseTrackerIssueMention(url)
     if (ref !== null) return trackerSubject(ref, url)
   }
   return null
 }
 
-function trackerSubject(ref: TrackerIssueUrlRef, url: string): DelegationSubject {
+function trackerSubject(ref: TrackerIssueMention, url: string): DelegationSubject {
   return ref.tracker === "github"
     ? { tracker: "github", ref: `${ref.repository}#${ref.number}`, url }
     : { tracker: "linear", ref: ref.identifier, url }
@@ -401,14 +403,14 @@ function slackFacts(body: Obj): DelegationFacts | null {
   } as const
   if (inbound.source === "action") return { ...common, action: "answer", text: inbound.text }
   const starts = inbound.source === "mention" || (inbound.source === "dm" && inbound.threadTs === null)
-  const event = body["event"]
-  return { ...common, ...slackFileFacts(isObj(event) ? event["files"] : undefined), action: starts ? "start" : "steer", text: inbound.text }
+  const event = isObj(body["event"]) ? body["event"] : {}
+  return { ...common, ...slackFileFacts(event["files"]), ...slackQuoteFacts(event["attachments"]), action: starts ? "start" : "steer", text: inbound.text }
 }
 
 /** The first GitHub or Linear issue link among the words of Google Chat's plain message text. */
 function googleChatSubject(text: string): DelegationSubject | null {
   for (const url of googleChatWords(text)) {
-    const ref = parseTrackerIssueUrl(url)
+    const ref = parseTrackerIssueMention(url)
     if (ref !== null) return trackerSubject(ref, url)
   }
   return null
@@ -418,8 +420,8 @@ function googleChatSubject(text: string): DelegationSubject | null {
  * Google Chat adapter (PAN-7672), a map over readGoogleChatEvent. A mention starts work, also inside
  * a thread: only the machine knows whether work already runs there (D-12). A reply in a direct
  * message's thread steers, any other direct message starts, and a click on a card is an answer. A
- * message that is only "stop" stops (PAN-7718 D-3). A start carries the text it quotes as `context`; a
- * reply in a thread can only quote its own thread, so its quote is dropped.
+ * message that is only "stop" stops (PAN-7718 D-3). A start carries the message it quotes as `quote`
+ * (PAN-8023); a reply in a direct message's thread can only quote its own thread, so its quote is dropped.
  *
  * A message names no connection, so there is nothing to compare with the envelope's; a click carries
  * the connection its card belongs to.
@@ -427,13 +429,14 @@ function googleChatSubject(text: string): DelegationSubject | null {
 function googleChatFacts(body: Obj, install: DelegationInstall): DelegationFacts | null {
   const inbound = readGoogleChatEvent(body)
   if (inbound === null) return null
+  const opensThread = inbound.source !== "action" && !inbound.direct && !inbound.threadReply
   const common = {
     installationId: inbound.install ?? install.installationId,
     actorId: inbound.actorId,
     eventId: inbound.eventId,
     subject: inbound.source === "action" ? null : googleChatSubject(inbound.text),
     sessionId: googleChatThreadKey(inbound.space, inbound.thread),
-    replyTo: { kind: "google-chat-thread", space: inbound.space, thread: inbound.thread, direct: inbound.direct },
+    replyTo: { kind: "google-chat-thread", space: inbound.space, thread: inbound.thread, direct: inbound.direct, ...(opensThread ? { opensThread } : {}) },
     text: inbound.text,
     ...(inbound.spaceName !== null ? { placeName: inbound.spaceName } : {}),
   } as const
@@ -441,7 +444,7 @@ function googleChatFacts(body: Obj, install: DelegationInstall): DelegationFacts
   if (STOP_WORD.test(inbound.text.trim())) return { ...common, action: "stop" }
   const asked = { ...common, ...chatFileFacts(inbound.files, inbound.fileRefs) }
   if (inbound.direct && inbound.threadReply) return { ...asked, action: "steer" }
-  return { ...asked, action: "start", ...(inbound.quotedText !== null ? { context: inbound.quotedText } : {}) }
+  return { ...asked, action: "start", ...(inbound.quote !== null ? { quote: inbound.quote } : {}) }
 }
 
 /** A line that opens a fenced code block, alone or as a list item's first content. */
@@ -797,6 +800,7 @@ export function decodeDelegation(frame: unknown, install: DelegationInstall): De
     ...(facts.placeName !== undefined ? { placeName: facts.placeName } : {}),
     ...(facts.commentIds !== undefined ? { commentIds: facts.commentIds } : {}),
     ...chatFileFacts(facts.files, facts.fileRefs),
+    ...(facts.quote !== undefined ? { quote: facts.quote } : {}),
   } as const
   const command: DelegationCommand =
     facts.action === "steer"
@@ -870,9 +874,9 @@ function replyToOf(value: unknown): DelegationReplyAddress | undefined {
   }
   if (value["kind"] === "google-chat-thread") {
     const space = nonEmpty(value["space"])
-    const { thread, direct } = value
+    const { thread, direct, opensThread } = value
     if (space === null || !stringOrNull(thread) || typeof direct !== "boolean" || googleChatThreadKey(space, thread) === null) return undefined
-    return { kind: "google-chat-thread", space, thread, direct }
+    return { kind: "google-chat-thread", space, thread, direct, ...(opensThread === true ? { opensThread } : {}) }
   }
   return undefined
 }

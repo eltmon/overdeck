@@ -59,7 +59,7 @@ export function SettingsSection({
             </span>
           )}
         </div>
-        {actions && <div className="flex items-center gap-2 shrink-0">{actions}</div>}
+        {actions && <div className="flex flex-wrap items-center gap-2">{actions}</div>}
       </div>
       {(!collapsible || open) && (
         <div id={`${id}-content`} className="space-y-1">

@@ -11,11 +11,11 @@
 import { useState } from 'react';
 import { Check } from 'lucide-react';
 import type { LoopPrRow, LoopPrStage } from '../../lib/loop/groups';
-import { useSimpleActions } from '../../lib/simple/useSimpleActions';
-import { useConfirm } from '../DialogProvider';
+import { useMergeIssue } from '../../lib/issueMerge';
 import { AcceptanceSummary, useLoopAcceptance } from '../factory-results';
 import type { RowTone } from '../home/sheet/HomeRow';
 import { RowButton } from '../home/sheet/RowButton';
+import { IssueButton } from '../issue-link/IssueOpener';
 import { LoopColumn, LoopEmpty, LoopGroupBar, LoopRow, LoopShowMore } from './LoopColumn';
 
 export const MERGED_LIMIT = 5;
@@ -51,6 +51,15 @@ export function prLabel(row: Pick<LoopPrRow, 'number' | 'isMergeRequest'>): stri
   return `${row.isMergeRequest ? '!' : '#'}${row.number}`;
 }
 
+function LoopMerge({ issueId }: { issueId: string }) {
+  const { merge, pending } = useMergeIssue(issueId);
+  return (
+    <RowButton variant="primary" testId="loop-merge" onClick={() => void merge()} disabled={pending}>
+      {pending ? 'Merging…' : 'Merge'}
+    </RowButton>
+  );
+}
+
 export interface LoopPrsColumnProps {
   groups: Record<LoopPrStage, LoopPrRow[]>;
   focused: boolean;
@@ -60,8 +69,6 @@ export interface LoopPrsColumnProps {
 }
 
 export function LoopPrsColumn({ groups, focused, selectedKey, onSelect, onOpen }: LoopPrsColumnProps) {
-  const confirm = useConfirm();
-  const { merge } = useSimpleActions();
   const [mergedLimit, setMergedLimit] = useState(MERGED_LIMIT);
   const total = STAGES.reduce((sum, { stage }) => sum + groups[stage].length, 0);
   const acceptance = useLoopAcceptance(
@@ -70,20 +77,8 @@ export function LoopPrsColumn({ groups, focused, selectedKey, onSelect, onOpen }
       .map((row) => ({ issueId: row.derivation.issue.identifier, projectKey: row.projectKey ?? null })),
   );
 
-  const askMerge = async (row: LoopPrRow) => {
-    const issueId = row.derivation.issue.identifier;
-    const ok = await confirm({
-      title: `Merge ${prLabel(row)} into main?`,
-      message: 'Checks passed and review approved. This uses the same merge door as the Merge button on the issue page.',
-      confirmLabel: 'Merge',
-      cancelLabel: 'Cancel',
-    });
-    if (ok) merge.mutate({ issueId });
-  };
-
   const renderRow = (row: LoopPrRow) => {
     const id = row.derivation.issue.identifier;
-    const merging = merge.isPending && merge.variables?.issueId === id;
     const checks = row.checks ? CHECKS[row.checks] : null;
     const acceptanceView = row.stage !== 'merged' && row.projectKey ? acceptance.get(id.toUpperCase()) : undefined;
     return (
@@ -99,12 +94,13 @@ export function LoopPrsColumn({ groups, focused, selectedKey, onSelect, onOpen }
         kind={(
           <>
             <span className="font-mono-ui text-[11px] text-body-foreground">{prLabel(row)}</span>
-            <span className="font-mono-ui text-[11px] text-body-foreground">{id}</span>
+            <IssueButton issueId={id} className="font-mono-ui text-[11px] text-body-foreground" />
             {row.projectKey ? <span>{row.projectKey}</span> : null}
           </>
         )}
         title={row.derivation.issue.title}
         onOpen={() => onOpen(id)}
+        peekIssueId={id}
         body={(
           <>
             <div className="mt-0.5 flex flex-wrap gap-2.5 text-[11.5px] text-muted-foreground">
@@ -122,11 +118,7 @@ export function LoopPrsColumn({ groups, focused, selectedKey, onSelect, onOpen }
             ) : null}
           </>
         )}
-        pinnedActions={row.stage === 'ready' ? (
-          <RowButton variant="primary" testId="loop-merge" onClick={() => void askMerge(row)} disabled={merging}>
-            {merging ? 'Merging…' : 'Merge'}
-          </RowButton>
-        ) : undefined}
+        pinnedActions={row.stage === 'ready' ? <LoopMerge issueId={id} /> : undefined}
       />
     );
   };

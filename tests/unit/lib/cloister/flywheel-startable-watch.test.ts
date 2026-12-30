@@ -161,6 +161,21 @@ describe('watchStartableOrderItems (PAN-6956)', () => {
     expect(h.tell).toHaveBeenCalledTimes(1);
   });
 
+  it('replaces an open needs-you row when the item leaves the list because it was parked (PAN-7962)', async () => {
+    const h = harness();
+    await h.patrol();
+    vi.advanceTimersByTime(STARTABLE_GRACE_MS + MIN);
+    await h.patrol();
+    tick(h);
+    tick(h);
+    await h.patrol();
+    expect(needsYouRows(h)).toHaveLength(1);
+
+    h.status = { ...h.status, startable: [] };
+    await h.patrol();
+    expect(h.log.mock.calls.at(-1)![2]).toEqual({ id: 'flywheel-startable:PAN-6395', audience: 'diagnostic', issueId: 'PAN-6395' });
+  });
+
   it('does nothing while the loop is not running, and forgets what it tracked', async () => {
     const h = harness();
     await h.patrol();

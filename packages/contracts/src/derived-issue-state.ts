@@ -82,6 +82,27 @@ export const DerivedPrState = Schema.Struct({
 })
 export type DerivedPrState = typeof DerivedPrState.Type
 
+/**
+ * PAN-8021: the review of an issue whose project stays on this computer
+ * (`push_policy: never`). It has no pull request, so `pr` stays absent and this
+ * says what the server's own records and the local branches prove.
+ */
+export const DerivedLocalReview = Schema.Struct({
+  /** The commit this is about: the branch's commit, or the merged one. */
+  head: Schema.String,
+  /** `approved` only when the newest review approved exactly `head`. */
+  reviewState: PrReviewState,
+  /** `green` only when verification passed for exactly `head`. */
+  checks: DerivedPrChecksState,
+  /** Whether `head` merges into the local target branch. `null`: not asked yet, or git could not tell. */
+  mergeable: Schema.NullOr(Schema.Boolean),
+  /** `head` is in the local target branch. */
+  merged: Schema.Boolean,
+  /** Why it cannot be merged yet, for the operator. */
+  blockedBy: Schema.optional(Schema.String),
+})
+export type DerivedLocalReview = typeof DerivedLocalReview.Type
+
 /** The issue's feature branch as git reports it. */
 export const DerivedBranchState = Schema.Struct({
   name: Schema.String,
@@ -206,6 +227,16 @@ export const DerivedIssueTimes = Schema.Struct({
 })
 export type DerivedIssueTimes = typeof DerivedIssueTimes.Type
 
+/** PAN-7978: a start of the issue that is being prepared, or that failed. `at` is an ISO time. */
+export const DerivedIssueStart = Schema.Struct({
+  phase: Schema.Literals(["preparing", "failed"]),
+  step: Schema.Literals(["plan", "work"]),
+  at: Schema.String,
+  /** Only for `failed`: the raw error text. */
+  reason: Schema.optional(Schema.String),
+})
+export type DerivedIssueStart = typeof DerivedIssueStart.Type
+
 /** Everything the dashboard needs to render an issue's pipeline position. */
 export const DerivedIssueState = Schema.Struct({
   issueId: Schema.String,
@@ -244,11 +275,15 @@ export const DerivedIssueState = Schema.Struct({
   requiredCount: Schema.optional(Schema.Number),
   /**
    * PAN-7580: GitHub or Overdeck refused to merge the approved pull request, and only a person can move it. `text` says
-   * what to do and where; `url` is the pull request.
+   * what to do and where; `url` is the pull request, absent for a project that stays on this computer (PAN-8021).
    */
-  mergeRefusal: Schema.optional(Schema.Struct({ text: Schema.String, url: Schema.String })),
+  mergeRefusal: Schema.optional(Schema.Struct({ text: Schema.String, url: Schema.optional(Schema.String) })),
   /** PAN-7128: the open operator-push wait, while the operator has the next move. */
   operatorPush: Schema.optional(DerivedOperatorPush),
+  /** PAN-8021: the issue's project never leaves this computer. Present only when true. */
+  staysLocal: Schema.optional(Schema.Literal(true)),
+  /** PAN-8021: its review and merge, once a review was requested. Also present for an issue that was merged that way. */
+  localReview: Schema.optional(DerivedLocalReview),
   /** PAN-7130: a live pane carries this issue's token right now. Present only when true. */
   agentLive: Schema.optional(Schema.Literal(true)),
   /** PAN-7108: present only while `state` is `merged` and the tracker owns this ticket's status. */
@@ -264,6 +299,10 @@ export const DerivedIssueState = Schema.Struct({
    * when a plan exists, nothing has started, or it cannot be known.
    */
   plan: Schema.optional(Schema.Literals(["missing", "unrecorded", "planning"])),
+  /** PAN-8026: present only while `state` is `parked` and a plan is written, because `parked` comes before `planned`. */
+  planWritten: Schema.optional(Schema.Literal(true)),
+  /** PAN-7978: absent when no start is open or failed. */
+  start: Schema.optional(DerivedIssueStart),
 })
 export type DerivedIssueState = typeof DerivedIssueState.Type
 

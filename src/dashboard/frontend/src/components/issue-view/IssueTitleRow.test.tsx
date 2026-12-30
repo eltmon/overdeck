@@ -1,5 +1,6 @@
-import { render, screen } from '@testing-library/react';
-import { describe, expect, it, vi } from 'vitest';
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { render, screen, waitFor } from '@testing-library/react';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 
 vi.mock('./IssueHeaderFacts', () => ({
   IssueStateBadge: () => <span data-testid="mock-badge" />,
@@ -91,5 +92,37 @@ describe('IssueTitleRow (PAN-5246)', () => {
       expect(el).toHaveAttribute('title', LONG);
       unmount();
     }
+  });
+
+  // PAN-8029: a gathered ticket that no tracker answers for still has the title its workspace keeps.
+  describe('without a title from the tracker', () => {
+    const fetchMock = vi.fn();
+    const open = (titleStatus: 'loading' | 'not-found' | 'unavailable', title: string | null) => {
+      fetchMock.mockReset().mockImplementation(async () => Response.json({ workspaces: [{ id: 'w', kind: 'issue', issueId: 'pan-1', title }] }));
+      vi.stubGlobal('fetch', fetchMock);
+      render(
+        <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+          <IssueTitleRow issueId="PAN-1" title={null} titleStatus={titleStatus} agents={[]} actions={null} />
+        </QueryClientProvider>,
+      );
+    };
+    afterEach(() => vi.unstubAllGlobals());
+
+    it.each(['not-found', 'unavailable'] as const)('shows the title of its workspace when the record is %s', async (status) => {
+      open(status, 'Kept title');
+      expect(await screen.findByRole('heading', { name: 'Kept title' })).toBeInTheDocument();
+    });
+
+    it('shows the hint when its workspace has no title either', async () => {
+      open('not-found', null);
+      await waitFor(() => expect(fetchMock).toHaveBeenCalled());
+      expect(screen.getByTestId('issue-title-hint')).toHaveTextContent('not found on tracker');
+    });
+
+    it('does not read the workspaces while the record loads', () => {
+      open('loading', 'Kept title');
+      expect(screen.getByTestId('issue-title-skeleton')).toBeInTheDocument();
+      expect(fetchMock).not.toHaveBeenCalled();
+    });
   });
 });

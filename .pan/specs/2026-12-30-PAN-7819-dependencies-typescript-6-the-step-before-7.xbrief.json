@@ -1,0 +1,356 @@
+{
+  "xBRIEFInfo": {
+    "version": "0.8",
+    "created": "2026-12-30T03:45:00Z",
+    "author": "overdeck/0.0.0",
+    "description": "Plan for PAN-7819: Dependencies: TypeScript 6, the step before 7",
+    "updated": "2026-12-30T03:53:00.244Z"
+  },
+  "plan": {
+    "id": "pan-7819",
+    "title": "Dependencies: TypeScript 6, the step before 7",
+    "status": "running",
+    "uid": "9b3df532-965e-4278-94a2-d0111c45f01f",
+    "author": "agent:claude-opus-5-6",
+    "sequence": 5,
+    "created": "2026-12-30T03:45:00Z",
+    "updated": "2026-12-30T03:53:00.244Z",
+    "references": [
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/7819",
+        "label": "PAN-7819",
+        "type": "issue"
+      }
+    ],
+    "tags": [
+      "dependencies",
+      "typescript"
+    ],
+    "narratives": {
+      "Problem": "We type-check with TypeScript 5.9 and with the types of Node 20, while we run Node 22, and TypeScript 7 can only be reached through 6.",
+      "Proposal": "Raise @types/node to 22 in one commit, then TypeScript to 6 together with the Effect language service, typedoc, the settings that 6 deprecates and four small repairs in a second one.",
+      "NonGoals": "- No TypeScript 7 and no @effect/tsgo\n- No @types/node above 22\n- No version that is less than 7 days old, and no other major than the ones the issue names\n- No other package moves: ts-morph, madge, tsdown and effect stay\n- No override that removes the TypeScript 5.9.3 below madge\n- No ignoreDeprecations and no @ts-expect-error or @ts-ignore\n- No baseline grows, and the known errors of the dashboard server are not repaired here\n- The 3 errors in src/dashboard/frontend/vite.config.ts stay; they are the same with 5.9 and no gate checks that file\n- No new strictness option and no new type-check gate\n- typedoc.json stays as it is, and no generated file of docs/api is committed\n- Dated records stay as they are, such as docs/DEPENDENCY-MAJORS-2026-12-28.md\n- No changelog entry and no pictures: nothing that a user has or sees changes\n- No trial clone or second checkout stays on the disk"
+    },
+    "autoDecisions": [
+      {
+        "summary": "Two commits: @types/node 22, then TypeScript 6 with everything that depends on it.",
+        "rationale": "PRD D-1"
+      },
+      {
+        "summary": "`types` is [\"node\"], [\"vite/client\"] or [] by what the code uses; the issue allows \"or what is needed\".",
+        "rationale": "PRD D-2"
+      },
+      {
+        "summary": "The desktop app takes moduleResolution Bundler and keeps module CommonJS.",
+        "rationale": "PRD D-3"
+      },
+      {
+        "summary": "New findings are repaired in our code; a baseline may only go down.",
+        "rationale": "PRD D-4"
+      },
+      {
+        "summary": "madge keeps TypeScript 5.9.3 of its own.",
+        "rationale": "PRD D-5"
+      },
+      {
+        "summary": "integrations/openclaw moves to TypeScript 6 too, in its own npm lock file.",
+        "rationale": "The issue says every package.json that declares TypeScript moves together; its build gives the same files with 6."
+      }
+    ],
+    "metadata": {
+      "expectedBehaviors": [
+        {
+          "id": "on-typescript-6",
+          "expected": "Our code is type-checked by TypeScript 6",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "We get onto TypeScript 6"
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "typescript-6",
+            "criterion": "typescript-6.ac1"
+          }
+        },
+        {
+          "id": "types-match-node",
+          "expected": "All our packages use the types of Node 22",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "The types must match the Node we run"
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "node-types",
+            "criterion": "node-types.ac1"
+          }
+        },
+        {
+          "id": "same-cycles",
+          "expected": "No import cycle comes or goes",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "`npm run lint:circular` must print the same result"
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "typescript-6",
+            "criterion": "typescript-6.ac1"
+          }
+        },
+        {
+          "id": "no-new-errors",
+          "expected": "No list of known errors grows",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "repair new errors instead of adding them"
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "typescript-6",
+            "criterion": "typescript-6.ac1"
+          }
+        },
+        {
+          "id": "lock-minimal",
+          "expected": "No other package moves to another version",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "The lock file changes only where it must."
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "typescript-6",
+            "criterion": "typescript-6.ac3"
+          }
+        },
+        {
+          "id": "desktop-green",
+          "expected": "The desktop app still builds on macOS, Windows and Linux before the merge",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "the desktop build must pass on macOS, Windows and Linux before the merge"
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "typescript-6",
+            "criterion": "typescript-6.ac4"
+          }
+        },
+        {
+          "id": "named-in-pr",
+          "expected": "The pull request says for each package what changes for us",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "What changes for us stands in the pull request, one line for each package."
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "typescript-6",
+            "criterion": "typescript-6.ac5"
+          }
+        }
+      ],
+      "sizeJustification": "The 25 files are about 140 lines outside bun.lock: seven version lines, nine tsconfig files with one line each, three one-line repairs and two docs. TypeScript, its settings and the tool that patches it only work together, and both items rewrite one bun.lock, so separate issues would each need their own three-platform desktop build.",
+      "canonicalFilename": "2026-12-30-PAN-7819-dependencies-typescript-6-the-step-before-7.xbrief.json",
+      "promotionIntent": "automatic"
+    },
+    "items": [
+      {
+        "id": "node-types",
+        "title": "@types/node 22 in every package",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-30T03:45:00Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "infra",
+          "issueLabel": "pan-7819",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "package.json",
+            "bun.lock",
+            "packages/effect-acp/package.json",
+            "packages/okf/package.json",
+            "packages/timelapse/package.json",
+            "services/mcp-relay/package.json",
+            "src/dashboard/server/package.json",
+            "apps/desktop/package.json",
+            "docs/DEPENDENCIES.md"
+          ],
+          "files_scope_confidence": "high",
+          "readiness": "ready",
+          "verify_commands": [
+            "bun install --force --frozen-lockfile",
+            "npm run typecheck",
+            "npm run lint:docs"
+          ],
+          "expected_outputs": [
+            "bun install exits 0 and leaves bun.lock unchanged",
+            "typecheck exits 0; both type baselines pass unchanged",
+            "lint:docs exits 0"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-1 of .pan/drafts/PAN-7819.md: record the hashes of today's build, then raise @types/node to 22 in all seven package.json files that need it. Work in this workspace, without trial copies."
+        },
+        "items": [
+          {
+            "id": "node-types.ac1",
+            "title": "Given the package.json files of the bun workspaces, when a reader searches them for @types/node, then each one declares a ^22 range, and bun.lock contains no 20.x and exactly one 22.x version, the newest that was at least 7 days old when the work started",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "node-types.ac2",
+            "title": "Given TypeScript 5.9.3 and this commit alone, when `npm run typecheck` runs, then it exits 0 and shows no error that origin/main does not have; neither scripts/dashboard-types-baseline.txt nor scripts/frontend-types-baseline.txt grows",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "node-types.ac3",
+            "title": "Given docs/DEPENDENCIES.md, when a reader looks for this update, then the section \"TypeScript, December 2026 (PAN-7819)\" shows a row for @types/node with both old versions and the new one, and \"What stays, and why\" contains no line for @types/node",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "typescript-6",
+        "title": "TypeScript 6 with @effect/language-service 0.87 and typedoc 0.28",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-30T03:45:00Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "infra",
+          "issueLabel": "pan-7819",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "package.json",
+            "bun.lock",
+            "apps/desktop/package.json",
+            "src/dashboard/frontend/package.json",
+            "integrations/openclaw/package.json",
+            "integrations/openclaw/package-lock.json",
+            "tsconfig.json",
+            "packages/contracts/tsconfig.json",
+            "src/dashboard/server/tsconfig.json",
+            "src/dashboard/frontend/tsconfig.json",
+            "apps/mobile/tsconfig.json",
+            "apps/desktop/tsconfig.json",
+            "packages/okf/web/tsconfig.json",
+            "services/links/tsconfig.json",
+            "services/share/web/tsconfig.json",
+            "src/dashboard/frontend/src/components/orders/useOrderBooks.ts",
+            "apps/mobile/src/shell/localPreviewTunnel.ts",
+            "src/lib/acp/__tests__/fixtures/acp-mock-peer.ts",
+            "docs/DEPENDENCIES.md",
+            "docs/EFFECT-DIAGNOSTICS.md"
+          ],
+          "files_scope_confidence": "high",
+          "readiness": "ready",
+          "verify_commands": [
+            "bun install --force --frozen-lockfile",
+            "npm run lint:circular",
+            "npm run typecheck",
+            "npm run lint:effect-diagnostics",
+            "npm run test:drizzle-smoke",
+            "npx vitest run src/lib/acp/__tests__/session-runtime.test.ts tests/unit/scripts/list-circular-deps.test.ts tests/unit/scripts/lint-state-words.test.ts tests/unit/scripts/lint-settings-paths.test.ts tests/unit/scripts/lint-fetch-limit.test.ts tests/unit/scripts/lint-test-turn-count.test.ts tests/unit/scripts/lint-dist-externals.test.ts tests/unit/lib/agents/delivery-no-loss-audit.test.ts",
+            "cd src/dashboard/frontend && npx vitest run src/pages/__tests__/OrderBookPage.test.tsx",
+            "cd apps/mobile && npx vitest run --config vitest.config.ts src/shell/__tests__/localPreviewTunnel.test.ts",
+            "node scripts/tsc-admitted.mjs --noEmit -p apps/desktop/tsconfig.json",
+            "npm run lint:docs"
+          ],
+          "expected_outputs": [
+            "bun install exits 0 and leaves bun.lock unchanged",
+            "lint:circular exits 0 with the baseline of origin/main",
+            "typecheck exits 0",
+            "lint:effect-diagnostics exits 0, none new",
+            "test:drizzle-smoke exits 0",
+            "all eight test files are green",
+            "OrderBookPage.test.tsx is green",
+            "localPreviewTunnel.test.ts is green",
+            "the desktop type-check exits 0",
+            "lint:docs exits 0"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-2 of .pan/drafts/PAN-7819.md: raise the three packages, check the import cycles first, change the settings, make the four repairs, compare the build, and write the docs and the text of the pull request. Work in this workspace, without trial copies."
+        },
+        "items": [
+          {
+            "id": "typescript-6.ac1",
+            "title": "Given TypeScript 6 is installed, when `npm run lint:circular`, `npm run typecheck`, `npm run lint:effect-diagnostics` and `npm run test:drizzle-smoke` run, then each exits 0, scripts/circular-deps-baseline.txt is the same as on origin/main, no other scripts/*-baseline.txt file has a higher count than on origin/main, and no tsconfig file contains `ignoreDeprecations`, `baseUrl` or `\"moduleResolution\": \"Node\"`",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "typescript-6.ac2",
+            "title": "Given the build recorded before the first change, when the build of this commit is compared with it before main is merged, without hashes in names and without build-info, then the JavaScript in dist/ is the same except for the page file that contains useOrderBooks, .d.ts files differ only in the order of members, and the pull request shows each difference that was found",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "typescript-6.ac3",
+            "title": "Given the name@version values of bun.lock on the branch and on origin/main, when both sets are compared, then only the four packages of the issue and what typedoc 0.28 needs are new, `overrides` in package.json contains the same entries as on origin/main, and the lock file of integrations/openclaw differs only in typescript",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "typescript-6.ac4",
+            "title": "Given the pull request, when desktop-build.yml runs on its last commit that changes bun.lock, then the linux, mac and win jobs each produce an installer before the merge",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "typescript-6.ac5",
+            "title": "Given the text of the pull request and docs/DEPENDENCIES.md, when a reviewer reads them, then both show one line per package with what changes for us; the pull request also names the publishers, the changed maintainers, the new packages and the result of the build comparison; docs/DEPENDENCIES.md and docs/EFFECT-DIAGNOSTICS.md say that TypeScript and the language service move in one commit",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      }
+    ],
+    "edges": [
+      {
+        "from": "node-types",
+        "to": "typescript-6",
+        "type": "blocks"
+      }
+    ]
+  },
+  "status": "active"
+}

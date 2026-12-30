@@ -7,8 +7,10 @@
  * chosen with `pan project home`.
  */
 import { useQuery } from '@tanstack/react-query';
+import { parseTrackerIssueUrl, resolveTrackerIssueId } from '@overdeck/contracts';
 
 import type { RegisteredProjectLite } from '../components/CommandDeck/projectsData';
+import type { RegisteredProject } from './registeredProjects';
 import { dashboardMutationJsonHeaders } from './wsTransport';
 
 export interface IssueHomes {
@@ -48,6 +50,13 @@ export function homeOfIssue(issueId: string, projects: readonly PrefixedProject[
   return claimants.length < 2 || homes ? claimants[0]?.key : undefined;
 }
 
+/** PAN-8088: the ID of the own issue whose tracker page `href` is, else null. `projects` is the registry, once it is read. */
+export function issueOfTrackerUrl(href: string, projects: readonly RegisteredProject[] | undefined, homes: IssueHomes | undefined): string | null {
+  const ref = parseTrackerIssueUrl(href);
+  if (!ref || !Array.isArray(projects)) return null;
+  return resolveTrackerIssueId(ref, projects, (issueId) => homeOfIssue(issueId, projects, homes));
+}
+
 /** Whether a list of `projectKey` leaves the ticket out: its home is another project. One without a home stays listed. */
 export function isHomedElsewhere(issueId: string, projectKey: string, homes: IssueHomes | undefined): boolean {
   const prefix = prefixOf(issueId);
@@ -69,12 +78,19 @@ async function readHomes<T>(path: string): Promise<T> {
 
 /** The homes of every shared prefix; undefined while they are not read, and when no prefix is shared. */
 export function useIssueHomes(projects: readonly PrefixedProject[] | undefined): IssueHomes | undefined {
-  return useQuery({
+  return useIssueHomesRead(projects).homes;
+}
+
+/** The same homes; `settled` says that they are read or failed, or that no prefix is shared. */
+export function useIssueHomesRead(projects: readonly PrefixedProject[] | undefined): { homes: IssueHomes | undefined; settled: boolean } {
+  const shared = Array.isArray(projects) && listsOnePrefixTwice(projects);
+  const { data, isPending } = useQuery({
     queryKey: ISSUE_HOMES_QUERY_KEY,
     queryFn: () => readHomes<IssueHomes>('/api/issue-homes'),
-    enabled: Array.isArray(projects) && listsOnePrefixTwice(projects),
+    enabled: shared,
     refetchInterval: HOMES_INTERVAL_MS,
-  }).data;
+  });
+  return { homes: data, settled: !shared || !isPending };
 }
 
 /** The status and suggestion of these tickets, for a dialog that chooses their homes. */

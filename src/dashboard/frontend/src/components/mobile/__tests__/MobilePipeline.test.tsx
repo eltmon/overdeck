@@ -137,7 +137,7 @@ describe('MobilePipeline', () => {
     expect(screen.queryByText('Closed work')).not.toBeInTheDocument();
   });
 
-  it('renders "Needs you" on a needs-attention row and an agent-pending row, not on a plain working row', () => {
+  it('says "Needs you" once: as the word of a needs-attention row, as a mark while only the agent asks (PAN-8028)', () => {
     useConnectionState.setState({ hasSnapshot: true });
     useDashboardStore.setState({
       issuesRaw: [
@@ -172,8 +172,10 @@ describe('MobilePipeline', () => {
     const row10 = document.querySelector('[data-issue-id="PAN-10"]') as HTMLElement;
     const row11 = document.querySelector('[data-issue-id="PAN-11"]') as HTMLElement;
     const row12 = document.querySelector('[data-issue-id="PAN-12"]') as HTMLElement;
-    expect(within(row10).getByText('Needs you')).toBeInTheDocument();
-    expect(within(row11).getByText('Needs you')).toBeInTheDocument();
+    expect(within(row10).getAllByText('Needs you')).toHaveLength(1);
+    expect(within(row10).getByTestId('issue-state-words')).toHaveTextContent(/^Needs you$/);
+    expect(within(row11).getAllByText('Needs you')).toHaveLength(1);
+    expect(within(row11).getByTestId('issue-state-words')).toHaveTextContent(/^Building$/);
     expect(within(row12).queryByText('Needs you')).not.toBeInTheDocument();
   });
 

@@ -1,9 +1,9 @@
 import { toast } from 'sonner';
 
-/** Copies a path and says so in a toast. A page on plain http, such as a phone on the LAN, has no clipboard. */
+/** Copies a path or a short text and says so in a toast. A page on plain http, such as a phone on the LAN, has no clipboard. */
 export async function copyPath(value: string, name = 'path'): Promise<void> {
   if (!navigator.clipboard) {
-    toast.error("Your browser doesn't let this page copy. Select the path and copy it yourself.");
+    toast.error(`Your browser doesn't let this page copy. Select the ${name} and copy it yourself.`);
     return;
   }
   try {

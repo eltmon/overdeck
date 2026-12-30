@@ -32,7 +32,7 @@ export function PlanEffortPicker({
             onClick={() => onChange(level)}
             className={`flex-1 py-1.5 text-sm rounded-lg border transition-colors capitalize ${
               effort === level
-                ? 'bg-signal-review/20 border-signal-review text-signal-review font-medium'
+                ? 'badge-bg-signal-review border-signal-review text-signal-review-foreground font-medium'
                 : 'bg-popover border-border text-muted-foreground hover:text-foreground hover:border-border/80'
             }`}
           >

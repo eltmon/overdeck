@@ -1,8 +1,9 @@
 /** PAN-6033 WI-12 — Advanced Needs you: agent and waiting columns, never truncated. */
-import { cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { cleanup, fireEvent, screen } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { AgentSnapshot } from '@overdeck/contracts';
 import type { SimpleNeedsYouCard } from '../../../../lib/simple/needsYouCards';
+import { renderWithStarts as render } from '../../../simple/__tests__/renderWithStarts';
 import { makeActions } from './fixtures';
 import { AdvancedNeedsYouSection } from '../AdvancedNeedsYouSection';
 import { NO_ISSUE_STATE_GAPS, useNeedsYouPush } from '../../../../lib/needsYouPush';

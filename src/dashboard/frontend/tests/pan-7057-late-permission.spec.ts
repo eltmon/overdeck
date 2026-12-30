@@ -97,7 +97,7 @@ for (const [name, viewport] of [['desktop', { width: 1280, height: 800 }], ['pho
     await serve(page);
     await page.goto(`${dashboard.baseUrl}${name === 'phone' ? '/m' : `/command-deck/${project.name}`}`, { waitUntil: 'domcontentloaded' });
     if (name === 'phone') {
-      await page.getByRole('button', { name: 'Conversations' }).click({ timeout: 60_000 });
+      await page.getByRole('button', { name: 'Chats' }).click({ timeout: 60_000 });
       await page.getByRole('region', { name: 'Conversations' }).getByRole('button', { name: /^Overdeck/ }).click();
     }
     const waits = page.getByText('Waiting for approval, 22 h', { exact: true });

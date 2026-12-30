@@ -77,6 +77,7 @@ import { notifyProjectsConfigInvalidated } from './projects-cache-events.js';
 import { homeAmongSharers } from './issue-home-record.js';
 import { markProjectsStatChecked, prefixSharers, projectsPrefixIndex, projectsStatFresh, resetProjectsStatCheck } from './projects-lookup-cache.js';
 import { findContainingProject, findContainingProjectAsync } from './projects/path-containment.js';
+import { editProjectsYaml } from './projects/registry-text.js';
 import type { DatabaseConfig, ProjectVerificationConfig, QualityGateConfig, RepoConfig } from './workspace-config.js';
 import type { EffortLevel } from '@overdeck/contracts';
 
@@ -614,6 +615,13 @@ export function invalidateProjectsConfigCache(): void {
 const projectsParseMessage = (cause: unknown): string =>
   cause instanceof Error && !cause.name.startsWith('YAML') ? cause.message : configLoadErrorSummary(cause);
 
+/** PAN-8059: `projects:` without a value, which is what `pan project init` writes, is an empty registry. */
+function parseProjectsYaml(content: string): ProjectsConfig | null {
+  const config = parseYaml(content) as ProjectsConfig | null;
+  if (config && config.projects === null) config.projects = {};
+  return config;
+}
+
 export function loadProjectsConfigSync(): ProjectsConfig {
   const now = Date.now();
   if (_projectsCache && projectsStatFresh(now)) return _projectsCache.config;
@@ -628,7 +636,7 @@ export function loadProjectsConfigSync(): ProjectsConfig {
       return _projectsCache.config;
     }
     const content = readFileSync(PROJECTS_CONFIG_FILE, 'utf-8');
-    const config = (parseYaml(content) as ProjectsConfig) || { projects: {} };
+    const config = parseProjectsYaml(content) || { projects: {} };
     _projectsCache = { mtime, config };
     return config;
   } catch (error: any) {
@@ -645,7 +653,7 @@ export interface ProjectsConfigMutation<T> {
 
 function parseProjectsConfigForUpdate(content: string): ProjectsConfig {
   try {
-    const config = parseYaml(content) as ProjectsConfig | null;
+    const config = parseProjectsYaml(content);
     if (!config || typeof config !== 'object' || !config.projects || typeof config.projects !== 'object') {
       throw new Error('projects.yaml must contain a projects mapping');
     }
@@ -658,13 +666,22 @@ function parseProjectsConfigForUpdate(content: string): ProjectsConfig {
   }
 }
 
+/** The text to write for `config`: only the changed lines differ, so comments survive (PAN-8059). */
+function projectsYamlFor(content: string, config: ProjectsConfig): string {
+  const edited = editProjectsYaml(content, config);
+  if (!edited.keptLayout) {
+    console.warn('projects.yaml: this change could not keep the comments and layout; the file was written from its values.');
+  }
+  return edited.content;
+}
+
 function updateProjectsConfigSync<T>(
   transform: (config: ProjectsConfig) => ProjectsConfigMutation<T>,
 ): T {
   const result = updateProjectsConfigTextSync(PROJECTS_CONFIG_FILE, 'projects: {}\n', content => {
     const mutation = transform(parseProjectsConfigForUpdate(content));
     return {
-      content: mutation.changed ? stringifyYaml(mutation.config, { indent: 2 }) : content,
+      content: mutation.changed ? projectsYamlFor(content, mutation.config) : content,
       result: mutation.result,
     };
   });
@@ -678,7 +695,7 @@ export async function updateProjectsConfigAsync<T>(
   const result = await updateProjectsConfigText(PROJECTS_CONFIG_FILE, 'projects: {}\n', content => {
     const mutation = transform(parseProjectsConfigForUpdate(content));
     return {
-      content: mutation.changed ? stringifyYaml(mutation.config, { indent: 2 }) : content,
+      content: mutation.changed ? projectsYamlFor(content, mutation.config) : content,
       result: mutation.result,
     };
   });
@@ -690,10 +707,10 @@ export async function updateProjectsConfigAsync<T>(
  * Save projects configuration
  */
 export function saveProjectsConfig(config: ProjectsConfig): void {
-  const yaml = stringifyYaml(config, { indent: 2 });
-  withProjectsConfigWriteSync(PROJECTS_CONFIG_FILE, () => {
-    atomicWriteProjectsConfigSync(PROJECTS_CONFIG_FILE, yaml);
-  });
+  updateProjectsConfigTextSync(PROJECTS_CONFIG_FILE, '', content => ({
+    content: content === '' ? stringifyYaml(config, { indent: 2 }) : projectsYamlFor(content, config),
+    result: undefined,
+  }));
   invalidateProjectsConfigCache();
 }
 
@@ -1102,7 +1119,7 @@ export const loadProjectsConfig = (): Effect.Effect<ProjectsConfig, ConfigParseE
         new FsError({ path: PROJECTS_CONFIG_FILE, operation: 'readFile', cause }),
     });
     const config = yield* Effect.try({
-      try: () => (parseYaml(content) as ProjectsConfig) || { projects: {} },
+      try: () => parseProjectsYaml(content) || { projects: {} },
       catch: (cause) =>
         new ConfigParseError({
           path: PROJECTS_CONFIG_FILE,

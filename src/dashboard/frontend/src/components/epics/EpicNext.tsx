@@ -3,21 +3,25 @@ import type { EpicReadResponse } from '@overdeck/contracts';
 import { ExternalLink } from 'lucide-react';
 
 import { openConversationRoute } from '../chat/ConversationMachineBanner';
+import { IssuePeek } from '../issue-detail/IssuePeek';
 import type { EpicConversation } from '../issue-detail/useIssueConversations';
 import { cn } from '../../lib/utils';
 import { epicNext, epicProgress, epicTickets, type EpicNextItem, type EpicSegment } from './epicModel';
 import { EPIC_TRACKER_NAMES } from './epicText';
-import { useOpenEpicTicket } from './useEpic';
+import { openEpicTicket } from './useEpic';
+import { useEpicWordOf } from './useEpicWordOf';
 
 const PRIMARY = 'inline-flex min-h-[40px] shrink-0 items-center justify-center gap-[6px] rounded-md bg-primary px-3.5 text-[13px] font-medium text-primary-foreground hover:brightness-110 @[720px]:min-h-[32px]';
 
 function NextButton({ action }: { action: NonNullable<EpicNextItem['action']> }) {
-  const openTicket = useOpenEpicTicket();
   if ('href' in action) {
     return <a href={action.href} target="_blank" rel="noopener noreferrer" className={PRIMARY}>{action.label}<ExternalLink aria-hidden className="h-3.5 w-3.5" /></a>;
   }
-  const open = () => ('ticket' in action ? openTicket(action.ticket) : openConversationRoute(action.conversation.name));
-  return <button type="button" onClick={open} className={PRIMARY}>{action.label}</button>;
+  if ('ticket' in action) {
+    const { ticket } = action;
+    return <IssuePeek issueId={ticket.key}><button type="button" onClick={() => openEpicTicket(ticket)} className={PRIMARY}>{action.label}</button></IssuePeek>;
+  }
+  return <button type="button" onClick={() => openConversationRoute(action.conversation.name)} className={PRIMARY}>{action.label}</button>;
 }
 
 const SEGMENT_CLASSES: Record<EpicSegment, string> = { finished: 'bg-success', merged: 'bg-muted-foreground', open: 'bg-border' };
@@ -43,7 +47,7 @@ function Progress({ epic }: { epic: EpicReadResponse }) {
 }
 
 export function EpicNext({ epic, conversations }: { epic: EpicReadResponse; conversations: readonly EpicConversation[] }) {
-  const next = epicNext(epic, conversations);
+  const next = epicNext(epic, conversations, useEpicWordOf());
   return (
     <section aria-label="Open next" data-testid="epic-next" data-kind={next.kind} className="rounded-md border border-border bg-card">
       <div className="flex flex-col gap-2.5 px-4 py-3.5 @[720px]:flex-row @[720px]:items-center @[720px]:gap-4">

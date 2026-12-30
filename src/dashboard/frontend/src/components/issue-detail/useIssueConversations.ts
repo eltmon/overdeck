@@ -11,9 +11,8 @@
  *
  * PAN-6979: a ticket that spans several repositories also owns the
  * conversations that ran inside its member worktrees, linked or not, and the
- * linked machines' conversations that name the ticket. `ticketConversations`
- * gathers them; linked-machine rows are read-only and never matched by cwd,
- * because their cwd is a path on another machine.
+ * linked machines' conversations that name the ticket. Linked-machine rows are
+ * never matched by cwd, because their cwd is a path on another machine.
  */
 import { useQuery } from '@tanstack/react-query';
 
@@ -23,7 +22,9 @@ import type { WorkspaceRegistryRow } from '../frame/workspaceRows';
 import { agentDisplayName, roleOfAgentId } from '../../lib/agentConversation';
 import { fetchConversations } from '../../lib/conversationListFetch';
 import { usePageStatusPolling } from '../../lib/pageStatusPush';
-import { useIssueMembers } from './AddMemberRepository';
+import { issueWorkspaceRows, useWorkspaceRegistry } from '../frame/workspaceRegistry';
+import type { IssueMemberRow } from './AddMemberRepository';
+import { useIssueRepositories } from './useIssueRepositories';
 
 /** Why a conversation is on the issue: `src/lib/overdeck/issue-conversations.ts`. */
 export interface IssueWork {
@@ -32,7 +33,39 @@ export interface IssueWork {
   alsoWorkedOn: string[];
 }
 
-export type IssueConversation = Conversation & { issueWork?: IssueWork };
+export type IssueConversation = Conversation & {
+  issueWork?: IssueWork;
+  /**
+   * PAN-8029: set when the only reason is that it ran in a checkout of the issue:
+   * the member's key, or '' for the issue's own workspace.
+   */
+  checkout?: string;
+};
+
+/** Where the issue's work happens on this machine. */
+export interface IssueCheckouts {
+  /** The registry rows of the issue's workspaces. An older conversation has no workspace id, only its folder. */
+  workspaces: readonly Pick<WorkspaceRegistryRow, 'id' | 'path'>[];
+  members: readonly Pick<IssueMemberRow, 'key' | 'isHome' | 'path'>[];
+}
+
+const NO_CHECKOUTS: IssueCheckouts = { workspaces: [], members: [] };
+
+function insidePath(cwd: string, path: string): boolean {
+  const folder = path.replace(/\/+$/, '');
+  return cwd === folder || cwd.startsWith(`${folder}/`);
+}
+
+/** The checkout a conversation of this machine ran in; undefined when it ran in none of the issue's. */
+function checkoutOf(conversation: Conversation, { workspaces, members }: IssueCheckouts): string | undefined {
+  if (conversation.origin === 'linked' || conversation.laneRole) return undefined;
+  // A member's checkout is inside the home's, so the longest path is the one it ran in.
+  const [member] = members
+    .filter((entry) => entry.path && insidePath(conversation.cwd, entry.path))
+    .sort((left, right) => right.path!.length - left.path!.length);
+  if (member) return member.isHome ? '' : member.key;
+  return workspaces.some(({ id, path }) => id === conversation.workspaceId || (path && insidePath(conversation.cwd, path))) ? '' : undefined;
+}
 
 /** The list's rows with what the server knows about their work, then the rows only the server has. */
 function withWork(conversations: readonly Conversation[], worked: readonly IssueConversation[]): IssueConversation[] {
@@ -51,18 +84,24 @@ export function wroteIssue(conversation: IssueConversation): boolean {
 }
 
 /**
- * The issue's conversations: live first, then linked, then the ones that wrote it, then newest. The order
+ * The issue's conversations: live first, then linked, then the ones that wrote it, then newest. One that
+ * only ran in a checkout of the issue comes after all others that are equally live. The order
  * ignores activity on purpose: the first row is the default selection, and it must not
  * change under the reader when a conversation starts or ends a turn. Lanes are
  * left out, as on the server: their parent conversation owns the work, unless the
  * server names the lane itself.
  */
-export function linkedIssueConversations(conversations: readonly Conversation[], issueId: string, worked: readonly IssueConversation[] = []): IssueConversation[] {
+export function linkedIssueConversations(conversations: readonly Conversation[], issueId: string, worked: readonly IssueConversation[] = [], checkouts: IssueCheckouts = NO_CHECKOUTS): IssueConversation[] {
   const wanted = issueId.toUpperCase();
   const linked = (conversation: Conversation) => conversation.issueId?.toUpperCase() === wanted;
   return withWork(conversations, worked)
-    .filter((conversation) => conversation.issueWork || (linked(conversation) && !conversation.laneRole))
+    .flatMap((conversation) => {
+      if (conversation.issueWork || (linked(conversation) && !conversation.laneRole)) return [conversation];
+      const checkout = checkoutOf(conversation, checkouts);
+      return checkout === undefined ? [] : [{ ...conversation, checkout }];
+    })
     .sort((left, right) => Number(right.sessionAlive) - Number(left.sessionAlive)
+      || Number(left.checkout !== undefined) - Number(right.checkout !== undefined)
       || Number(linked(right)) - Number(linked(left))
       || Number(wroteIssue(right)) - Number(wroteIssue(left))
       || right.createdAt.localeCompare(left.createdAt));
@@ -97,8 +136,10 @@ export type IssueConversationsState = 'loading' | 'failed' | 'ready';
 export function useIssueConversations(issueId: string): { conversations: IssueConversation[]; state: IssueConversationsState } {
   const rows = useConversationRows();
   const worked = useWorkedConversations(issueId);
+  const { members } = useIssueRepositories(issueId);
+  const workspaces = issueWorkspaceRows(useWorkspaceRegistry(), issueId);
   return {
-    conversations: linkedIssueConversations(rows, issueId, worked.data),
+    conversations: linkedIssueConversations(rows, issueId, worked.data, { workspaces, members }),
     state: worked.data ? 'ready' : worked.isError ? 'failed' : 'loading',
   };
 }
@@ -122,67 +163,6 @@ export function issueWorkText({ reasons, pullRequests, alsoWorkedOn }: IssueWork
   const others = alsoWorkedOn.slice(0, MORE_AFTER).join(', ');
   const more = alsoWorkedOn.length - MORE_AFTER;
   return [work, others && `also worked on ${others}${more > 0 ? ` and ${more} more` : ''}`].filter(Boolean).join(' · ');
-}
-
-/** Why a conversation belongs to the ticket: its issue link, a cwd inside a member worktree, or its work on the issue. */
-export type TicketConversationMatch = 'issue' | 'member-cwd' | 'work';
-
-export interface TicketConversation extends IssueConversation {
-  /** True for a linked machine's row: the page shows it but never writes to it. */
-  readOnly: boolean;
-  matchedBy: TicketConversationMatch;
-}
-
-function insidePath(cwd: string, path: string): boolean {
-  return cwd === path || cwd.startsWith(`${path}/`);
-}
-
-/**
- * The ticket's conversations, one row each, first matching rule wins:
- * the issue link in any letter case and from any origin; then a local or vault
- * row whose cwd is a member worktree path or inside one; then a row the
- * server names for its work on the issue. Lanes are left out. Order: live first, then
- * issue-linked, then newest, the same stable order as `linkedIssueConversations`.
- */
-export function ticketConversations(
-  conversations: readonly Conversation[],
-  issueId: string,
-  memberPaths: readonly string[],
-  worked: readonly IssueConversation[] = [],
-): TicketConversation[] {
-  const wanted = issueId.toUpperCase();
-  const paths = memberPaths.filter((path) => path.length > 0).map((path) => path.replace(/\/+$/, ''));
-  const matchOf = (conversation: IssueConversation): TicketConversationMatch | null => {
-    if (conversation.issueId?.toUpperCase() === wanted) return 'issue';
-    if (conversation.origin !== 'linked' && paths.some((path) => insidePath(conversation.cwd, path))) return 'member-cwd';
-    if (conversation.issueWork) return 'work';
-    return null;
-  };
-  const seen = new Set<string>();
-  const rows: TicketConversation[] = [];
-  for (const conversation of withWork(conversations, worked)) {
-    if (conversation.laneRole && !conversation.issueWork) continue;
-    const matchedBy = matchOf(conversation);
-    if (!matchedBy) continue;
-    const key = `${conversation.origin ?? 'local'}:${conversation.tmuxSession}:${conversation.id}`;
-    if (seen.has(key)) continue;
-    seen.add(key);
-    rows.push({ ...conversation, readOnly: conversation.origin === 'linked', matchedBy });
-  }
-  return rows.sort((left, right) => Number(right.sessionAlive) - Number(left.sessionAlive)
-    || Number(right.matchedBy === 'issue') - Number(left.matchedBy === 'issue')
-    || right.createdAt.localeCompare(left.createdAt));
-}
-
-/** The ticket's conversations for the workspace page: issue links, member-worktree cwds and work on the issue. */
-export function useTicketConversations(issueId: string, homeWorkspacePath?: string): TicketConversation[] {
-  const rows = useConversationRows();
-  const worked = useWorkedConversations(issueId);
-  const members = useIssueMembers(issueId);
-  const listed = (members.data?.members ?? []).flatMap((member) => (member.path ? [member.path] : []));
-  // An ordinary ticket has no membership record: its own workspace is the one checkout to match.
-  const memberPaths = listed.length > 0 ? listed : homeWorkspacePath ? [homeWorkspacePath] : [];
-  return ticketConversations(rows, issueId, memberPaths, worked.data);
 }
 
 /** A conversation as the epic page lists it (PAN-7139). */

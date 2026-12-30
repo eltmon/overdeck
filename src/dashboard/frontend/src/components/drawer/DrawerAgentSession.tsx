@@ -2,7 +2,7 @@
  * DrawerAgentSession — renders one issue-scoped agent session as a transcript
  * or live terminal.
  *
- * The toolbar can expose the shared Conversation | Terminal selector through
+ * The toolbar can expose the shared Conversation | Short | Terminal selector through
  * `onChangeView`; its parent owns the active view mode. The component picks the
  * requested issue agent (defaulting to the active work agent) and renders its
  * JSONL transcript (`<ConversationPanel>`) or tmux terminal (`<XTerminal>`).
@@ -20,7 +20,7 @@
  * row. `conversation-header` (PAN-5244) is the per-agent conversation
  * surface of both shells (the drawer and the Stage issue tab, PAN-5246): a
  * header row (agent name with a menu of every agent, view toggle, Tools) and
- * a meta row (status, branch chip, model · harness, cost, agent id, start
+ * a meta row (status, last activity of a live agent, branch chip, model · harness, cost, agent id, start
  * time) above the transcript.
  */
 
@@ -32,10 +32,14 @@ import type { Conversation } from '../CommandDeck/ConversationList';
 import { ConversationPanel } from '../chat/ConversationPanel';
 import { PendingAgentRequestCards } from '../chat/PendingAgentRequestCard';
 import { StartAgentCta } from '../issue-view/StartAgentCta';
+import { useIssueRecord } from '../issue-view/useIssueRecord';
+import { WorkStory } from '../issue-view/WorkStory';
+import type { SessionView } from '../issue-detail/issueTabs';
 import { XTerminal } from '../XTerminal';
 import { OpenConversationButton } from '../XTerminalStatusBanner';
 import { SESSION_TONE_TEXT } from '../../lib/sessionActivityWords';
 import { useKeptTerminal } from '../../lib/useKeptTerminal';
+import { useLastActive } from '../../lib/useLastActive';
 import { useSessionActivityWords } from '../../lib/useSessionActivityWords';
 import type { ActivitySection } from '../CommandDeck/ZoneCOverviewTabs/queries';
 import { toSessionNode } from '../issue-view/useIssueView';
@@ -49,6 +53,7 @@ import { useAgentSessionOutcome } from '../../lib/useSessionOutcome';
 import { SESSION_ENDED_FALLBACK } from '../../lib/sessionOutcome';
 import { ViewToggle } from '../shared/ViewToggle';
 import { MenuItemButton, MenuOverlay, MenuSurface } from '../shared/ContextMenu';
+import { LinkedMachineNotice } from '../issue-detail/LinkedMachineNotice';
 import { issueConversationName, wroteIssue, type IssueConversation, type IssueConversationsState } from '../issue-detail/useIssueConversations';
 import { NoAgentPrNotice } from './NoAgentPrNotice';
 import { noAgentPrNotice } from './deriveNoAgentPrNotice';
@@ -93,9 +98,12 @@ export function pickDefaultDrawerAgent(agents: readonly SessionAgent[]): Session
  * `conversations` is ordered by `linkedIssueConversations` (PAN-6824). One that
  * neither is linked to this issue nor wrote its commits only visited it, so it
  * never displaces an agent. One that wrote them goes before an agent that did
- * not work on the issue, such as its reviewer (PAN-7324).
+ * not work on the issue, such as its reviewer (PAN-7324). One that only ran in a
+ * checkout of the issue is never chosen: the message box would write to a
+ * conversation that has nothing to do with the issue (PAN-8029).
  */
-export function pickDefaultSessionId(agents: readonly SessionAgent[], conversations: readonly IssueConversation[], issueId: string): string | null {
+export function pickDefaultSessionId(agents: readonly SessionAgent[], listed: readonly IssueConversation[], issueId: string): string | null {
+  const conversations = listed.filter((conversation) => conversation.checkout === undefined);
   const agent = pickDefaultDrawerAgent(agents);
   if (agent?.role === 'work' && !isEndedAgent(agent)) return agent.id;
   const live = conversations.find((conversation) => conversation.sessionAlive && (ownsWork(conversation, issueId) || !agent));
@@ -124,6 +132,12 @@ function SectionStatus({ section, issueId }: { section: ActivitySection; issueId
   return <span data-testid="drawer-agent-status" className={SESSION_TONE_TEXT[words.tone]}>{words.text}</span>;
 }
 
+/** PAN-8031: when a live agent last did something. Its own component, so that the minute does not render the panel. */
+function LastActive({ agent }: { agent: SessionAgent }) {
+  const text = useLastActive(agent.id, agent.lastActivity);
+  return text ? <><span aria-hidden>·</span><span data-testid="drawer-agent-active">{text}</span></> : null;
+}
+
 function agentOptionLabel(agent: SessionAgent): string {
   const slotMatch = /^agent-[a-z]+-\d+-slot-(\d+)$/i.exec(agent.id);
   if (slotMatch) return `Slot ${slotMatch[1]} · ${agent.id}`;
@@ -140,7 +154,7 @@ function SectionDot({ section, issueId }: { section: ActivitySection; issueId: s
 }
 
 interface DrawerAgentSessionProps {
-  view: 'conversation' | 'terminal';
+  view: SessionView;
   agents: readonly SessionAgent[];
   /** Conversations that worked on the issue, best default first (PAN-6824, PAN-7324). */
   conversations?: readonly IssueConversation[];
@@ -150,7 +164,7 @@ interface DrawerAgentSessionProps {
   agentId: string | null;
   onSelectAgent: (agentId: string) => void;
   /** Switch the shared session surface between transcript and terminal modes. */
-  onChangeView?: (view: 'conversation' | 'terminal') => void;
+  onChangeView?: (view: SessionView) => void;
   /** What `useActivityQuery(issueId)` holds: the header's status comes from here when it knows the session. */
   sections?: readonly ActivitySection[] | undefined;
   /** Needed for the no-agent start surface (StartAgentCta). */
@@ -262,7 +276,7 @@ interface LinkedConversationSessionProps {
   /** What the server reports for this session when it is one of the issue's agents. */
   section: ActivitySection | undefined;
   issueId: string | null | undefined;
-  view: 'conversation' | 'terminal';
+  view: SessionView;
   layout: 'toolbar' | 'conversation-header';
   viewToggle: ReactNode;
   toolsButton: ReactNode;
@@ -270,7 +284,7 @@ interface LinkedConversationSessionProps {
   hideToolCalls: boolean;
   onToggleHideToolCalls: () => void;
   hideComposer: boolean;
-  onChangeView?: ((view: 'conversation' | 'terminal') => void) | undefined;
+  onChangeView?: ((view: SessionView) => void) | undefined;
   /** What the operator can do next, above the transcript: the pick-up fix and the start controls (PAN-6829). */
   notice: ReactNode;
 }
@@ -296,7 +310,9 @@ function AgentMetaRow({ items }: { items: readonly ReactNode[] }) {
 function LinkedConversationSession({ conversation, section, issueId, view, layout, viewToggle, toolsButton, picker, hideToolCalls, onToggleHideToolCalls, hideComposer, onChangeView, notice }: LinkedConversationSessionProps) {
   const status = conversationStatus(conversation);
   const started = new Date(conversation.createdAt);
-  const panel = (
+  const panel = view === 'short' ? (
+    <ShortView issueId={issueId} conversation={conversation} />
+  ) : (
     <ConversationPanel
       key={conversation.name}
       conversation={conversation}
@@ -312,6 +328,7 @@ function LinkedConversationSession({ conversation, section, issueId, view, layou
     return (
       <div data-testid={`drawer-tab-panel-${view}`} className="flex min-h-0 flex-1 flex-col gap-[10px]">
         <div className="flex shrink-0 items-center gap-[8px]">{viewToggle}{picker}{toolsButton}</div>
+        <LinkedMachineNotice conversation={conversation} />
         {notice}
         <div className="min-h-0 flex-1 overflow-hidden rounded-[var(--radius)] border border-border">{panel}</div>
       </div>
@@ -342,12 +359,19 @@ function LinkedConversationSession({ conversation, section, issueId, view, layou
         {toolsButton}
       </div>
       <AgentMetaRow items={metaItems} />
+      <LinkedMachineNotice conversation={conversation} />
       {notice && <div className="shrink-0 border-b border-border px-[20px] py-[10px] empty:hidden">{notice}</div>}
       <div data-section="SessionPanel" className="contents">
         <div className="min-h-0 flex-1 overflow-hidden">{panel}</div>
       </div>
     </div>
   );
+}
+
+/** PAN-8026: what the session did, in sentences, in the place of its transcript. */
+function ShortView({ issueId, conversation, agentId }: { issueId: string | null | undefined; conversation: Conversation; agentId?: string }) {
+  const title = useIssueRecord(issueId ?? null).issue?.title ?? issueId ?? 'this issue';
+  return <WorkStory key={conversation.name} conversation={conversation} agentId={agentId} issueTitle={title} />;
 }
 
 const NO_CONVERSATIONS: readonly IssueConversation[] = [];
@@ -410,6 +434,7 @@ export function DrawerAgentSession({ view, agents, conversations = NO_CONVERSATI
       onChange={onChangeView}
       options={[
         { id: 'conversation', label: 'Conversation' },
+        { id: 'short', label: 'Short' },
         {
           id: 'terminal',
           label: 'Terminal',
@@ -420,7 +445,8 @@ export function DrawerAgentSession({ view, agents, conversations = NO_CONVERSATI
     />
   ) : null;
 
-  const toolsButton = (extraClass: string) => (
+  // Short has no tool calls to hide.
+  const toolsButton = (extraClass: string) => view === 'short' ? null : (
     <button
       type="button"
       className={`${extraClass}${styles.conversationAboutToggle} ${hideToolCalls ? styles.conversationAboutToggleActive : ''}`}
@@ -501,9 +527,9 @@ export function DrawerAgentSession({ view, agents, conversations = NO_CONVERSATI
               <>
                 <div className="mb-[4px] text-[15px] font-semibold text-foreground">No agent has run on this issue yet</div>
                 <p className="mb-[16px] text-[13px] leading-[1.6] text-body-foreground">
-                  {view === 'conversation'
-                    ? "Plan it first, or start work directly. Overdeck creates the workspace, and each agent's conversation appears here while it works."
-                    : "Plan it first, or start work directly. Overdeck creates the workspace, and the agent's live terminal appears here while it works."}
+                  {view === 'terminal'
+                    ? "Plan it first, or start work directly. Overdeck creates the workspace, and the agent's live terminal appears here while it works."
+                    : "Plan it first, or start work directly. Overdeck creates the workspace, and each agent's conversation appears here while it works."}
                 </p>
               </>
             )}
@@ -519,7 +545,7 @@ export function DrawerAgentSession({ view, agents, conversations = NO_CONVERSATI
       >
         {viewToggle && <div className="mb-[12px] flex items-center">{viewToggle}</div>}
         <div className="mb-[8px] text-[10px] font-medium uppercase tracking-[0.08em] text-muted-foreground">
-          {view === 'conversation' ? 'Conversation' : 'Terminal'}
+          {view === 'terminal' ? 'Terminal' : 'Conversation'}
         </div>
         {prNotice ? (
           <NoAgentPrNotice notice={prNotice} density="card" />
@@ -529,7 +555,7 @@ export function DrawerAgentSession({ view, agents, conversations = NO_CONVERSATI
               Nothing here yet — no agent has started on this issue.
             </p>
             <p className="mt-[4px] text-[12px] leading-5 text-muted-foreground">
-              Start work and the live {view === 'conversation' ? 'conversation' : 'terminal'} appears here. Everything else about the issue is one tab away (Overview).
+              Start work and the live {view === 'terminal' ? 'terminal' : 'conversation'} appears here. Everything else about the issue is one tab away (Overview).
             </p>
           </>
         )}
@@ -592,7 +618,9 @@ export function DrawerAgentSession({ view, agents, conversations = NO_CONVERSATI
       )}
     </span>
   ) : null;
-  const sessionBody = view === 'conversation' ? (
+  const sessionBody = view === 'short' ? (
+    <ShortView issueId={issueId} conversation={conversation} agentId={agent.id} />
+  ) : view === 'conversation' ? (
     <ConversationPanel
       key={agent.id}
       conversation={conversation}
@@ -635,7 +663,7 @@ export function DrawerAgentSession({ view, agents, conversations = NO_CONVERSATI
       </span>
     );
     const metaItems: ReactNode[] = [
-      status,
+      ended || section?.presence === 'ended' ? status : <>{status}<LastActive agent={agent} /></>,
       branchChip,
       agent.model ? <span>{getFriendlyModelName(agent.model)}{harness ? ` · ${harness}` : ''}</span> : null,
       typeof cost === 'number' && cost > 0 ? (

@@ -98,7 +98,6 @@ import {
   choosePrForBranch,
   getDerivedIssueState,
   loadIssueStatesForProject,
-  parkedListedIn,
   specExistsFor,
   type GhPrRow,
 } from '../../../../src/lib/overdeck/derived-issue-state.js';
@@ -183,7 +182,11 @@ describe('the batched branch read', () => {
     // One `for-each-ref` listing (plus the once-per-process `git --version`)
     // for five issues — never a per-issue rev-list.
     expect(git.calls.filter((args) => args[0] === 'for-each-ref')).toHaveLength(1);
-    expect(git.calls.every((args) => args[0] === 'for-each-ref' || args[0] === '--version')).toBe(true);
+    // PAN-8011: beside it, one `git log` for each open issue that is ahead of main.
+    const others = git.calls.filter((args) => args[0] !== 'for-each-ref' && args[0] !== '--version');
+    expect(others.map((args) => (args.includes('log') ? args.at(-1) : args.join(' ')))).toEqual([
+      'origin/main..feature/pan-2', 'origin/main..feature/pan-3', 'origin/main..feature/pan-4',
+    ]);
 
     expect(states.get('PAN-1')?.branch).toBeUndefined();
     expect(states.get('PAN-2')?.branch).toEqual({ name: 'feature/pan-2', aheadOfMain: 1, pushed: false, committedAt });
@@ -931,18 +934,15 @@ describe('batch door pre-indexing (PAN-6480)', () => {
     expect(await stateOf9()).toBe('backlog');
   });
 
-  it('derives parked only for the issue named in parked.md, equal to parkedListedIn', async () => {
+  it('derives parked only for the issue that a line of parked.md starts with (PAN-7962)', async () => {
     mkdirSync(join(projectPath, '.pan'), { recursive: true });
-    writeFileSync(join(projectPath, '.pan', 'parked.md'), '- PAN-11: waiting on an answer\n', 'utf8');
+    writeFileSync(join(projectPath, '.pan', 'parked.md'), '- PAN-11: waits for PAN-12\n', 'utf8');
 
     const ids = ['PAN-11', 'PAN-12'];
     const states = await loadIssueStatesForProject(projectPath, ids, {
       panes: [], issues: openIssues(ids), listPullRequests: async () => [], readBranch: async () => null, isDeftPipeline: async () => false,
     });
 
-    for (const id of ids) {
-      expect(states.get(id)?.state === 'parked').toBe(parkedListedIn(id, projectPath));
-    }
     expect(states.get('PAN-11')?.state).toBe('parked');
     expect(states.get('PAN-12')?.state).not.toBe('parked');
   });

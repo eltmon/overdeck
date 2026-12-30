@@ -71,7 +71,7 @@ function epicOf(children: EpicTicket[], over: Partial<EpicReadResponse> = {}): E
 /** The mockup's data. */
 function mockupEpic(): EpicReadResponse {
   return epicOf([
-    ticket('FERRY-203', 'Group booking form', 'needs-you', 'Ready to merge', { pullRequests: [ready('rider-web', 132)] }),
+    ticket('FERRY-203', 'Group booking form', 'needs-you', 'Approved, waits for the merge', { pullRequests: [ready('rider-web', 132)] }),
     ticket('FERRY-204', 'Let a group pick seats together', 'blocked', 'Blocked', {
       pullRequests: [ready('booking-api', 93, { waits: [wait(11, ['booking-api', 93], ['seat-gateway', 318], { until: 'deployed', status: 'deploy-not-visible', statusText: 'Merged, deploy not visible' })] })],
     }),
@@ -88,7 +88,7 @@ function mockupEpic(): EpicReadResponse {
       mentions: [{ url: prUrl('fare-engine', 44), repository: 'acme/fare-engine', number: 44, title: 'Tidy the price tables', state: 'merged', headRef: 'tidy', author: 'ines', matchedBy: ['body'] }],
     }),
     ticket('FERRY-205', 'Email the passenger list', 'finished', 'Replaced by FERRY-207', { replaced: { id: 22, by: 'FERRY-207' }, pullRequests: [settled('booking-api', 79, 'closed')] }),
-  ], { attached: [{ id: 31, author: 'tomas', state: 'in-progress', stateText: 'Pull request open', pullRequest: pr('dock-screens', 58, { itemId: 31, title: 'Raise the log limit for group events', review: 'review-requested' }) }] });
+  ], { attached: [{ id: 31, author: 'tomas', state: 'in-progress', stateText: 'In review', pullRequest: pr('dock-screens', 58, { itemId: 31, title: 'Raise the log limit for group events', review: 'review-requested' }) }] });
 }
 
 const LONG = 'Let every passenger of a large group choose a seat next to somebody whom they know, also on the return trip in the evening'.padEnd(120, '.').slice(0, 120);

@@ -1,0 +1,443 @@
+{
+  "xBRIEFInfo": {
+    "version": "0.8",
+    "created": "2026-12-30T03:15:39Z",
+    "author": "overdeck/0.0.0",
+    "description": "Plan for PAN-8064: Every workspace gets a copy of config.yaml with the provider keys and tracker tokens, also in projects that are not Overdeck",
+    "updated": "2026-12-30T03:21:38.973Z"
+  },
+  "plan": {
+    "id": "pan-8064",
+    "title": "Every workspace gets a copy of config.yaml with the provider keys and tracker tokens, also in projects that are not Overdeck",
+    "status": "running",
+    "uid": "f0812b19-b512-4fd4-97fd-aa1f8bb4eb46",
+    "author": "agent:claude-opus-5-6",
+    "sequence": 5,
+    "created": "2026-12-30T03:15:39Z",
+    "updated": "2026-12-30T03:21:38.973Z",
+    "references": [
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/8064",
+        "label": "PAN-8064",
+        "type": "issue"
+      }
+    ],
+    "tags": [
+      "security",
+      "workspaces",
+      "agent-isolation"
+    ],
+    "narratives": {
+      "Problem": "Workspace creation copies the operator's provider keys, tracker tokens, MCP headers and full project list into the workspace of every project, where agents read them.",
+      "Proposal": "Copy nothing into ordinary workspaces, give workspaces of Overdeck an allow-listed copy without secrets, and remove the copies that exist.",
+      "NonGoals": "- Stopping an agent from reading ~/.overdeck/config.yaml itself (R-8 in the isolation docs)\n- Deleting the nine local refs/pan/turn commits of 2026-05-23 that hold an mcp.json, or changing any token; the operator decides that\n- Deleting a file that somebody changed, linked or put there, or printing the content of a kept file\n- Removing hooks, model or other entries besides env that earlier versions merged into an existing workspace's .claude/settings.json, or env entries whose value differs from the user's today\n- Copying mcp.json or settings.json into a workspace of Overdeck, or naming the operator's other projects there\n- Cleaning copies inside session transcripts, vault records, backups or primary checkouts\n- Changing user_access (PAN-7850), or what remote agents receive\n- Adding a flag, an environment variable or a config setting"
+    },
+    "autoDecisions": [
+      {
+        "summary": "A workspace of Overdeck still gets a copy, although no code reads it",
+        "rationale": "The issue asks for it; PRD D-2"
+      },
+      {
+        "summary": "projects.yaml in a workspace of Overdeck holds only the project's own entry",
+        "rationale": "PRD D-3"
+      },
+      {
+        "summary": "The merge of ~/.claude/settings.json into workspaces ends for all projects",
+        "rationale": "Its env block can hold keys, and Claude Code reads the user's file itself; PRD D-1"
+      },
+      {
+        "summary": "Overdeck itself is recognised by the package name @overdeck/core",
+        "rationale": "PRD D-4"
+      },
+      {
+        "summary": "Old copies are recognised by write time; in doubt a file stays and pan doctor names it",
+        "rationale": "PRD D-5 and D-6"
+      },
+      {
+        "summary": "The cleanup runs at dashboard start, not in pan sync",
+        "rationale": "PRD D-7"
+      },
+      {
+        "summary": "use-config and the copy-settings route stay with the new meaning",
+        "rationale": "PRD D-8"
+      }
+    ],
+    "metadata": {
+      "expectedBehaviors": [
+        {
+          "id": "ordinary-workspace-clean",
+          "expected": "A workspace of a project that is not Overdeck holds no key, no token and no name of another project",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "A workspace of a project that is not Overdeck gets none of these copies."
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "stop-copying",
+            "criterion": "stop-copying.ac1"
+          }
+        },
+        {
+          "id": "agent-still-configured",
+          "expected": "An agent in such a workspace still has its hooks and its model",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "What an agent there really needs (hooks, model choice) comes from the launch, or from a file without secrets."
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "stop-copying",
+            "criterion": "stop-copying.ac2"
+          }
+        },
+        {
+          "id": "overdeck-copy-without-secrets",
+          "expected": "A workspace of Overdeck gets a copy without keys and tokens",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "A workspace of Overdeck itself gets a copy without secrets: no provider keys, no tracker tokens."
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "stop-copying",
+            "criterion": "stop-copying.ac3"
+          }
+        },
+        {
+          "id": "test-dashboard-user-access",
+          "expected": "The copy gives a test dashboard no access to the user's tokens",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "A test dashboard reads them only the way #7850 decided (`user_access`)."
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "stop-copying",
+            "criterion": "stop-copying.ac4"
+          }
+        },
+        {
+          "id": "existing-copies-removed",
+          "expected": "Copies that Overdeck made earlier disappear from existing workspaces",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "Existing workspaces lose the copies that Overdeck made, and only those."
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "remove-existing-copies",
+            "criterion": "remove-existing-copies.ac1"
+          }
+        },
+        {
+          "id": "changed-file-kept",
+          "expected": "A file that somebody changed or put there stays, and the operator is told",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "A file that somebody changed by hand or put there is not deleted without a word."
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "remove-existing-copies",
+            "criterion": "remove-existing-copies.ac2"
+          }
+        },
+        {
+          "id": "docs-say-contents",
+          "expected": "The docs on agent isolation say what a workspace contains",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "The docs on agent isolation say what a workspace contains."
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "document-workspace-contents",
+            "criterion": "document-workspace-contents.ac1"
+          }
+        }
+      ],
+      "integrationChecks": [
+        {
+          "interface": "hash line of the workspace copy",
+          "owner": "remove-existing-copies",
+          "check": "refreshSettingsCopies writes the copy in a workspace of Overdeck, then the sweep leaves both files and reports nothing; after one byte is changed by hand, a refresh leaves the file and names it"
+        }
+      ],
+      "sizeJustification": "One function has three callers in the CLI, the dashboard server and workspace creation, and its removal reaches comments, tests and four docs. Most of the files get only a few changed lines; splitting would leave some callers copying keys.",
+      "canonicalFilename": "2026-12-30-PAN-8064-every-workspace-gets-a-copy-of-config-yaml-with-the-provider-keys-and-tracker-tokens-also-in-projects-that-are-not-overdeck.xbrief.json",
+      "promotionIntent": "automatic"
+    },
+    "items": [
+      {
+        "id": "stop-copying",
+        "title": "No workspace gets the user's settings files; a workspace of Overdeck gets a copy without secrets",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-30T03:15:39Z",
+        "metadata": {
+          "issueLabel": "pan-8064",
+          "files_scope_confidence": "high",
+          "readiness": "ready",
+          "difficulty": "complex",
+          "kind": "backend",
+          "requiresInspection": true,
+          "inspectionDepth": "deep",
+          "foundationFor": [
+            "remove-existing-copies"
+          ],
+          "files_scope": [
+            "src/lib/workspace-manager/settings-copies.ts",
+            "src/lib/workspace-manager/overdeck-test-config.ts",
+            "src/lib/workspace-manager/migration.ts",
+            "src/lib/workspace-manager/create.ts",
+            "src/lib/workspace-manager.ts",
+            "src/cli/commands/workspace-maintenance.ts",
+            "src/cli/commands/workspace.ts",
+            "src/lib/overdeck/workspace-hygiene.ts",
+            "packages/contracts/src/composer-commands.generated.ts",
+            "src/lib/retired-hooks.ts",
+            "src/lib/cloister/merge-agent.ts",
+            "src/lib/workspace-manager/__tests__/overdeck-test-config.test.ts",
+            "tests/unit/lib/workspace-manager/create-real-git.test.ts",
+            "tests/lib/workspace-manager.test.ts",
+            "tests/unit/cli/workspace-member-project.test.ts"
+          ],
+          "verify_commands": [
+            "npx vitest run src/lib/workspace-manager/__tests__/overdeck-test-config.test.ts tests/unit/lib/workspace-manager/create-real-git.test.ts tests/lib/workspace-manager.test.ts tests/unit/cli/workspace-member-project.test.ts tests/unit/dashboard/routes/issues-no-loss.test.ts",
+            "bash scripts/lint-slash-commands.sh --from-source",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "The five named test files pass, among them 'an ordinary project holds no key, no token and no other project (PAN-8064)'",
+            "lint-slash-commands reports no drift",
+            "typecheck ends without errors"
+          ],
+          "owns": [
+            "write the copy without secrets into a workspace of Overdeck"
+          ],
+          "excludes": [
+            "remove or report copies from before this change"
+          ],
+          "interfaces": [
+            {
+              "name": "hash line of the workspace copy",
+              "expects": "Line 2 is `# sha256:<hex>`, the SHA-256 of all bytes after the newline of line 2"
+            }
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-1 of .pan/drafts/PAN-8064.md: replace copyOverdeckSettingsToWorkspace with refreshSettingsCopies and the allow-listed copy for Overdeck."
+        },
+        "items": [
+          {
+            "id": "stop-copying.ac1",
+            "title": "Given markers in ~/.overdeck/config.yaml, projects.yaml and settings.json and in ~/.claude/mcp.json and settings.json (its env block too), when createWorkspace runs for an ordinary project, then no file of the workspace outside .git contains a marker or the name of another project",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "stop-copying.ac2",
+            "title": "When createWorkspace runs for an ordinary project, .claude/settings.json contains the memory hook that injectMemoryHookSettings writes and no key taken from ~/.claude/settings.json",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "stop-copying.ac3",
+            "title": "Given a workspace whose package.json has the name @overdeck/core, creation writes .overdeck/config.yaml and .overdeck/projects.yaml with mode 0600; config.yaml contains the models and roles, and projects.yaml contains only the entry of that project",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "stop-copying.ac4",
+            "title": "Given a secret under an unknown top-level key, under api_keys, under tracker_keys, in roles.work.mcpServers.x.headers, in a comment and in a plain string, plus user_access, the copy for Overdeck contains none of them",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "stop-copying.ac5",
+            "title": "When pan workspace use-config or POST /api/issues/:id/copy-settings runs for an ordinary project, no file is written, the command prints 'Nothing is copied into this workspace', and the route returns success true with an empty copied list",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "remove-existing-copies",
+        "title": "Existing workspaces lose the copies that Overdeck made, and pan doctor names what stays",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-30T03:15:39Z",
+        "metadata": {
+          "issueLabel": "pan-8064",
+          "files_scope_confidence": "high",
+          "readiness": "ready",
+          "difficulty": "complex",
+          "kind": "backend",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/workspace-manager/settings-copies.ts",
+            "src/dashboard/server/main.ts",
+            "src/cli/commands/doctor.ts",
+            "src/cli/commands/doctor-settings-copies.ts",
+            "src/lib/workspace-manager/__tests__/settings-copies.test.ts",
+            "src/cli/commands/__tests__/doctor-settings-copies.test.ts"
+          ],
+          "verify_commands": [
+            "npx vitest run src/lib/workspace-manager/__tests__/settings-copies.test.ts src/cli/commands/__tests__/doctor-settings-copies.test.ts"
+          ],
+          "expected_outputs": [
+            "settings-copies.test.ts and doctor-settings-copies.test.ts pass"
+          ],
+          "owns": [
+            "remove or report copies from before this change"
+          ],
+          "excludes": [
+            "write the copy without secrets into a workspace of Overdeck"
+          ],
+          "interfaces": [
+            {
+              "name": "hash line of the workspace copy",
+              "expects": "Line 2 is `# sha256:<hex>`, the SHA-256 of all bytes after the newline of line 2"
+            }
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-2 of .pan/drafts/PAN-8064.md: add removeSettingsCopies and sweepSettingsCopies, run the sweep at dashboard start, and add the doctor row."
+        },
+        "items": [
+          {
+            "id": "remove-existing-copies.ac1",
+            "title": "Given a copy that differs from today's source file and was written 0 to 2 s after .claude/.caveman-variant, or a copy equal to today's source file, the sweep deletes it; in a workspace of Overdeck it then writes the copy without secrets",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "remove-existing-copies.ac2",
+            "title": "Given a file edited later, a symbolic link, or a file put there by somebody, the sweep preserves it and returns its path in kept; given a file that git tracks or whose hash fits the written-files record of the project's template, it preserves the file and returns nothing about it",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "remove-existing-copies.ac3",
+            "title": "Given an env entry in the workspace's untracked .claude/settings.json, the sweep deletes it only when name and value equal the user's; every other key survives",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "remove-existing-copies.ac4",
+            "title": "The sweep covers workspace.workspaces_dir, never opens a project for which isProjectOurs is false, goes on after a workspace that fails, and runs when the main dashboard starts, not on a peer dashboard",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "remove-existing-copies.ac5",
+            "title": "When files are kept, pan doctor shows a warning row 'Workspace settings copies' with their paths and no content; the doctor run deletes and writes nothing",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "document-workspace-contents",
+        "title": "The isolation docs say what a workspace contains",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-30T03:15:39Z",
+        "metadata": {
+          "issueLabel": "pan-8064",
+          "files_scope_confidence": "high",
+          "readiness": "ready",
+          "difficulty": "simple",
+          "kind": "docs",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "configuration/agent-isolation.mdx",
+            "docs/AGENT-ISOLATION.md",
+            "docs/CONFIGURATION.md",
+            ".overdeck/context/codebase/concerns.md",
+            "changelog.d/pan-8064.md"
+          ],
+          "verify_commands": [
+            "npm run lint:docs"
+          ],
+          "expected_outputs": [
+            "lint:docs ends without errors"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-3 of .pan/drafts/PAN-8064.md: describe the contents of a workspace, the cleanup and its limits, and correct the statements that become wrong."
+        },
+        "items": [
+          {
+            "id": "document-workspace-contents.ac1",
+            "title": "configuration/agent-isolation.mdx contains a section 'What a workspace contains' that shows what Overdeck writes there, that no key, no token and no list of other projects is among it, what a workspace of Overdeck gets, and that an agent can still read ~/.overdeck/config.yaml (R-8)",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "document-workspace-contents.ac2",
+            "title": "The same section covers the cleanup of old copies: which files go, which stay, and the pan doctor row that shows them",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "document-workspace-contents.ac3",
+            "title": "docs/CONFIGURATION.md no longer contains the statement that the live projects.yaml is copied into workspaces or that .overdeck/projects.yaml is tracked, and concerns.md no longer contains the statement that Overdeck copies ~/.claude/settings.json into every workspace",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      }
+    ],
+    "edges": [
+      {
+        "from": "stop-copying",
+        "to": "remove-existing-copies",
+        "type": "blocks"
+      }
+    ]
+  },
+  "status": "active"
+}

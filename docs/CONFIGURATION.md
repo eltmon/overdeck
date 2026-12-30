@@ -811,9 +811,9 @@ Overdeck can manage external service configurations as part of the workspace lif
 
 ## Project Registry Source Of Truth
 
-The runtime project registry is `~/.overdeck/projects.yaml`; `PROJECTS_CONFIG_FILE` resolves to that file and the dashboard reads it directly. The tracked `.overdeck/projects.yaml` in this repository is a portable seed/snapshot for Overdeck development workspaces, not the active runtime config.
+The runtime project registry is `~/.overdeck/projects.yaml`; `PROJECTS_CONFIG_FILE` resolves to that file and the dashboard reads it directly. Change it there, and restart or reload the dashboard when the behavior of a gate command changes.
 
-When Overdeck creates a workspace for this repo, `workspace-manager.ts` copies the live `~/.overdeck/projects.yaml` into `<workspace>/.overdeck/projects.yaml` so agents see the same project registry as the host. Keep the tracked snapshot aligned with intended defaults, but apply active-machine changes to `~/.overdeck/projects.yaml` by hand and restart/reload the dashboard when gate command behavior changes.
+No workspace gets a copy of it. A workspace of Overdeck itself gets a `.overdeck/projects.yaml` that names only Overdeck, and a `.overdeck/config.yaml` without keys (PAN-8064). Both are for tests: git ignores them, and no Overdeck code reads them. See [What a workspace contains](../configuration/agent-isolation.mdx#what-a-workspace-contains).
 
 ### Change-Scoped Verification Gates
 

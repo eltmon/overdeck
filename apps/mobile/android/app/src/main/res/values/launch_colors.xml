@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Written by apps/mobile/scripts/generate-brand-assets.mjs (PAN-7943). Do not edit. -->
+<resources>
+    <color name="launch_background">#f6f6f6</color>
+    <color name="launch_ring">#1b4ed8</color>
+    <color name="launch_satellite">#829eea</color>
+</resources>

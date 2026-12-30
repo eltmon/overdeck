@@ -34,6 +34,8 @@ Then add Overdeck to the channels where people should use it: write `/invite @Ov
 The person who installed the app (the installer) can always ask, and their messages start work at once. Anyone else must be on the installation's allowlist, and what they write waits in [To approve](/configuration/to-approve) until the installer approves it. No model reads it before that. The thread says that the message waits, and later what became of it.
 
 - **Add people:** in the panel, open **Add people** on the Slack installation and choose **Allow** next to a name, or run `pan integrations allow <name-or-id>`. Bots and deactivated accounts are not listed.
+- **A new channel:** after the installer's first mention in a channel, **Needs you** in Overdeck shows **People to allow** with the channel's name, and one line in Slack that only the installer sees says so. **Add people** opens the list with the people of that channel only; press **Allow** next to each name, or **Show everybody** for the whole workspace. The notice goes away when the list has shown them, or with **Not now**, and does not come back for that channel.
+- **Where there is no notice:** in a direct message, in a group message (Slack does not tell Overdeck who is in it), in a channel where Overdeck already works or that is [connected to a conversation](#connect-a-channel-to-a-conversation), and on a phone, a linked browser or another machine. It shows in the dashboard on the computer that receives the requests.
 - **Remove people:** press **Remove** next to a name, or run `pan integrations disallow <name-or-id>`. The installer cannot be removed.
 - **Limit:** the allowlist holds at most 200 people besides the installer.
 - **Where the member list loads:** only on the machine that receives the workspace's requests. On another machine, or when a large workspace's list is cut off, add a person by their Slack member id: `pan integrations allow <member id> --name <name>`. In Slack, the member id is under **Copy member ID** in the person's profile.
@@ -55,7 +57,22 @@ Mention `@Overdeck` in a channel it is in, or send it a direct message. Overdeck
 
 A message that names two issues starts none; name one per thread. Overdeck does not start a closed issue, or one whose agent is held.
 
-In the thread, Overdeck posts when it starts, the answer of a conversation, the pull request when it opens, and the merge or the close of the issue. It also says when something did not start or a message did not arrive, and when a message did not reach the work because the work waits for a permission.
+In the thread, Overdeck posts that work began, the answer of a conversation, the pull request when it opens, and the merge or the close of the issue. It also says when something did not start or a message did not arrive, and when a message did not reach the work because the work waits for a permission.
+
+### What the thread shows
+
+No line confirms that your message arrived. The thread shows what your machine does with it:
+
+| Your message | The thread shows |
+| --- | --- |
+| Starts or resumes an issue | "Overdeck works on PAN-123. The result is posted here." |
+| Opens a conversation | "Overdeck works on it. The answer comes here.", then the answer |
+| Is a question in a [connected channel](#connect-a-channel-to-a-conversation) | The answer. After 30 seconds without one, "Still working on it. The answer comes when it is ready." |
+| Is from another person | "Your message waits for Ada's approval. No model has read it.", and after your yes "Ada approved your message. Overdeck works on it now." |
+| Goes to an agent or a conversation that is already at work | Nothing, or why it did not arrive |
+| Is "stop", names no clear project, names an issue that already runs, or cannot be done | A line that says so |
+
+So a later message is confirmed only when it did not arrive. When your computer is not connected, the thread says that the message is queued, with the name of the computer.
 
 ### Earlier messages in the thread
 
@@ -137,16 +154,21 @@ pan integrations disconnect-conversation "#web"
 
 A channel that is connected to another conversation is taken from it only when you say so: with **Connect here instead**, or with `--replace`. Direct messages cannot be connected.
 
+After you connect a channel, and after you allow a person, Overdeck shows a "How to ask here" text. Copy it and post it in the channel, so that the others know to choose Overdeck from the list.
+
 While the channel is connected:
 
 - **Everyone in the channel can read the answers.** An answer goes out by itself when the conversation's turn ends. Only the last message of that turn is posted, and nothing else that is said in the conversation.
 - **Your own messages that mention Overdeck go on at once. Those of other people wait for you.** You are the installer, the person who installed the app. Everybody else on the allowlist waits in [To approve](/configuration/to-approve), and the conversation reads nothing of theirs before your yes. The card names the conversation. After your approval the message goes into it, and the answer comes back into the same thread. Tick **Show me the answer first** to read that answer before the channel does.
 - **An issue or a project that you name still comes first.** `@Overdeck fix PAN-123` starts the issue, `@Overdeck krux: why is CI red?` opens a new conversation in `krux`, and a thread that already has work keeps it. Everything else goes to the connected conversation, and the channel's default project is not used.
 - **Earlier messages of the thread stay out**, because other people may have written them. The card in To approve shows none of them either.
+- **A message that you share goes along as background**, if Slack sends its text to Overdeck: share the message into the channel and mention Overdeck in the text that you add. The conversation gets the shared text and the name of its writer, but not its files. If the shared message has no text, the answer says so. If you write nothing but the mention, that is a request about the shared message. When another person shares a message, the card in To approve shows it, and it goes along only after you approve. A link to a message that you paste does not bring its text.
 - **[Pictures and files](#pictures-and-files) go along** with the message they are attached to.
 - **Questions and permission requests of the conversation never go to the channel.** The thread only hears that the conversation waits for its operator. Answer in Overdeck.
 
-**When the conversation is busy**, your message waits for its turn, in order of arrival, and the thread hears it once. At most 20 messages wait for a channel, each for at most a day. When you or anything else writes in the conversation while it works on a message from the channel, Overdeck cannot tell whose answer it is. The report of a background task that ran before counts too. It then posts no answer and says so in the thread; you find the answer in the conversation.
+**When the conversation is busy**, your message waits for its turn, in order of arrival, and the thread hears it once. At most 20 messages wait for a channel, each for at most a day. When you or anything else writes in the conversation while it works on a message from the channel, Overdeck cannot tell whose answer it is. The report of a background task that ran before counts too. It then posts no answer by itself. The answer waits in [To approve](/configuration/to-approve#show-me-the-answer-first), and the channel hears that you look at it first. Read the whole text, because it may be about something else, then press **Send it to the channel** or **Do not send**.
+
+**When an answer takes a while,** the thread of your message says after 30 seconds that the conversation still works on it. It says so once. For another person's message that you approved, that line comes after 30 minutes.
 
 **When the conversation changes:**
 
@@ -177,7 +199,9 @@ Some requests need the dashboard:
 - A request that has waited for more than an hour asks you to confirm with **Allow anyway**, because the files may have changed since.
 - Codex approvals, plan approvals and the questions of review and test agents show in the dashboard only. So does a question that a conversation asks after its answer was posted in the thread, until somebody writes there again.
 
-You can always answer in the dashboard. The direct message then loses its buttons. Overdeck's own question about the project stays in the thread.
+After you answer, the direct message loses its buttons and keeps what was asked. It shows the question and your answer, or "Allowed." or "Denied." with the command. A long question or answer is shortened, and a command that holds a secret is not shown. The line in the thread does not change. If the dashboard restarted before the message could be changed, it shows only one line, for example "answered."
+
+You can always answer in the dashboard. The direct message then loses its buttons and shows the question with the answer you gave there, or the verdict with the command. Overdeck's own question about the project stays in the thread.
 
 Slack has no "stop" command. The word is passed on like any other message, and you stop work in Overdeck. Among the chat apps, only Google Chat has a [stop command](/configuration/google-chat).
 
@@ -214,6 +238,7 @@ Overdeck leaves the workspace and deletes the installation, its allowlist and an
 
 ## Recovery
 
+- **Overdeck did not answer?** Slack offers a list when you type @. Choose Overdeck from it. If the name stays plain text, Slack still sends the message, but overdeck.ai drops it and nobody is told. overdeck.ai reacts to four things: a mention, a direct message, a click on a button, and a reply in a thread where Overdeck works. Send your question again with a real mention.
 - **The installation shows Needs reconnect.** Slack no longer accepts Overdeck's access. Press **Reconnect**, or run `pan integrations install --provider slack`, on the machine that should receive the requests. The allowlist is kept. Reconnecting from another machine moves the requests to that machine; channel defaults do not move with them, so set them there again.
 - **"Slack requests are off on this machine".** Set `integrations.slack.delegation: true`, or press **Install Slack** again from this machine.
 - **Overdeck does not answer in a channel.** Invite it with `/invite @Overdeck`. To check the rest, send it a direct message.
@@ -224,4 +249,4 @@ Overdeck leaves the workspace and deletes the installation, its allowlist and an
 
 For each Slack installation, overdeck.ai keeps the workspace's bot token, encrypted, plus the workspace's id and name, the installer's and the allowlisted people's Slack ids and names, which machine receives its requests, and which threads Overdeck is working in. A thread counts for 30 days after its last message to Overdeck, and its ids are deleted the next time Overdeck accepts a request from a channel of the same Slack workspace. The [privacy policy](https://overdeck.ai/privacy/) says how long the rest stays and how to have it deleted.
 
-Slack sends overdeck.ai every message in the channels Overdeck is in. overdeck.ai drops everything at once except mentions of Overdeck, direct messages to it, clicks on its buttons and replies in its own threads. Requests for your machine are stored only sealed to its key, for at most 24 hours. Channel defaults stay on your machine. Your machine sends questions and permission requests, with their commands, straight to Slack as direct messages. When one is answered, Overdeck replaces its text with one line. Messages that wait for approval are stored on your machine only. See [Remote access](/configuration/remote-access).
+Slack sends overdeck.ai every message in the channels Overdeck is in. overdeck.ai drops everything at once except mentions of Overdeck, direct messages to it, clicks on its buttons and replies in its own threads. Requests for your machine are stored only sealed to its key, for at most 24 hours. Channel defaults stay on your machine. Your machine sends questions and permission requests, with their commands, straight to Slack as direct messages. When one is answered, that message keeps the question or the command and shows the answer. Messages that wait for approval are stored on your machine only. See [Remote access](/configuration/remote-access).

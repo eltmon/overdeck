@@ -38,6 +38,7 @@ import { overdeckClosedOut } from './lifecycle/ticket-close-out.js';
 import { issueHasPrefix } from './issue-id-pattern.js';
 import { listRallyIssues, readRallyIssue, readUnlistedIssues, type ProjectTrackerIssueRow } from './pipeline-membership-rally.js';
 import { getProjectSync, type ProjectConfig } from './projects.js';
+import { projectStaysLocal } from './projects/stays-local.js';
 import { homeOfSharedTicket, membershipIssuePrefixes, tryResolveProjectTrackerType } from './project-tracker-type.js';
 import { getRepoForge, inferProjectForge } from './project-repos.js';
 import { parseIssueIdFromText } from './resource-utils.js';
@@ -727,7 +728,9 @@ async function gatherProjectLensSignalsMetered(
   }
 
   const repositories = projectRepositories(project);
-  const gitlabRepos = repositories.filter((r) => r.forge === 'gitlab');
+  // PAN-8021: a project that stays on this computer has tickets, and no pull requests to ask for.
+  const hasPullRequests = !projectStaysLocal(project);
+  const gitlabRepos = hasPullRequests ? repositories.filter((r) => r.forge === 'gitlab') : [];
   const branchRefPatterns = [
     'refs/heads/feature/*', 'refs/remotes/origin/feature/*',
     'refs/heads/strike/*', 'refs/remotes/origin/strike/*',
@@ -746,7 +749,7 @@ async function gatherProjectLensSignalsMetered(
     usesGitHubIssueTracker && owner && repo
       ? withUnavailableReason('forge_unavailable', () => deps.listPhaseLabeledIssues(owner, repo), trackerContext)
       : Promise.resolve([]),
-    owner && repo
+    owner && repo && hasPullRequests
       ? withUnavailableReason('forge_unavailable', () => deps.listOpenPullRequests(owner, repo))
       : Promise.resolve([]),
     !(owner && repo) && gitlabRepos.length > 0
@@ -893,7 +896,7 @@ async function gatherProjectLensSignalsMetered(
     `strike/${id.toLowerCase()}`,
   ])];
 
-  if (owner && repo) {
+  if (owner && repo && hasPullRequests) {
     // PAN-5263: GitHub is asked per head, and most open issues are backlog that
     // was never started. Ask only about an issue with evidence of work: a branch
     // or open PR (a workspace always has its branch), a spec, or a label the

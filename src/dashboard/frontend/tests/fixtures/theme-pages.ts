@@ -283,14 +283,14 @@ export const THEME_PAGES: readonly ThemePage[] = [
     await openIssuePage(page, baseUrl, mode, `/command-deck/${PROJECT_KEY}/${ISSUE.id}?tab=overview`, 'open');
     const tree = page.getByTestId('left-issues');
     await tree.locator('[data-section="ReviewGroup"] [class*="sessionToggleButton"]').click();
-    // A click on the issue also selects its working agent.
-    await tree.getByText(ISSUE.title).click();
+    // "Full page" in the unfolded row also selects the working agent of the issue.
+    await tree.locator(`[data-component="feature-item"][data-issue-id="${ISSUE.id}"]`).getByRole('button', { name: 'Full page', exact: true }).click();
     await expect(tree.locator('[class*="sessionNodeSelected"]')).toBeVisible();
     await page.getByTestId('drawer-tab-tasks').click();
     await expect(page.locator('[data-status-bucket="working"]')).toBeVisible();
     await page.mouse.move(700, 700);
   } },
-  { id: 'issue-drawer', viewport: DESKTOP, open: (page, baseUrl, mode) => openIssuePage(page, baseUrl, mode, `/issues/${ISSUE.id}?tab=overview`, 'collapsed') },
+  { id: 'issue-drawer', viewport: DESKTOP, open: (page, baseUrl, mode) => openIssuePage(page, baseUrl, mode, `/command-deck/overdeck?issue=${ISSUE.id}&tab=overview`, 'collapsed') },
   { id: 'work-board', viewport: DESKTOP, open: openWorkBoard },
   // Appearance and Model Routing, the first two sections, are looked at; every section below them
   // reports logins, tools or devices of the machine. The theme specimens show other themes.
@@ -319,6 +319,15 @@ export const THEME_PAGES: readonly ThemePage[] = [
     await page.goto(`${baseUrl}/m`, { waitUntil: 'domcontentloaded' });
     await expect(page.getByText('Ship the phone shell').first()).toBeVisible({ timeout: 30_000 });
   } },
+  { id: 'phone-home', viewport: PHONE, open: async (page, baseUrl, mode) => {
+    await seedStore(page, mode, {}, { 'overdeck.appearance': mode });
+    await page.addInitScript(() => sessionStorage.setItem('overdeck.logoSting.played', '1'));
+    await answer(page, 'registered-projects', [PROJECT]);
+    await answer(page, 'conversations', [CONVERSATION]);
+    await answer(page, 'conversations/pending-input', []);
+    await page.goto(`${baseUrl}/m?tab=home`, { waitUntil: 'domcontentloaded' });
+    await expect(page.getByRole('list', { name: 'Recent chats' })).toBeVisible({ timeout: 30_000 });
+  } },
 ];
 
 /** Simple mode with three issues: one ready to merge, one planned, and one being built. */
@@ -340,7 +349,7 @@ async function openSimple(page: Page, baseUrl: string, mode: Mode, path: string,
   await delayedSign(page);
 }
 
-/** Simple mode, the default of a fresh browser profile. Not in the recorded baseline, which has the nine pages above. */
+/** Simple mode, the default of a fresh browser profile. Not in the recorded baseline, which has the ten pages above. */
 export const SIMPLE_PAGES: readonly ThemePage[] = [
   { id: 'simple-home', viewport: DESKTOP, open: (page, baseUrl, mode) => openSimple(page, baseUrl, mode, '/', '[data-component="simple-home-page"]') },
   { id: 'simple-ready', viewport: DESKTOP, open: (page, baseUrl, mode) => openSimple(page, baseUrl, mode, '/issues/PAN-301', '[data-slot="primary-action"]') },
@@ -439,7 +448,9 @@ export const REQUIRED_PROBES: readonly Probe[] = [
     'open navigation': '[data-testid="topbar-open-navigation"]',
     'project Home title': '[data-testid="project-home"] h2[class*="_title_"].display-lg',
   }),
-  ...on('phone', {
+  ...on('phone', { 'phone header': '[data-component="mobile-app"] header' }),
+  // The lockup and the Settings button stand on Home (PAN-7945).
+  ...on('phone-home', {
     'phone header': '[data-component="mobile-app"] header',
     'phone header lockup ring': 'header [data-component="overdeck-lockup"] circle:nth-of-type(1)',
     'phone header lockup hub': 'header [data-component="overdeck-lockup"] circle:nth-of-type(2)',
@@ -463,14 +474,13 @@ export const UNPROBED: ReadonlyArray<{ file: string; site: string; reason: strin
   { file: 'components/CommandDeck/RoleBadge.tsx', site: 'work role', reason: 'Only the session strip (ZoneB) draws it.' },
   { file: 'components/CommandDeck/LiveCounter.tsx', site: 'big jump', reason: 'Shown for 600 ms after a value jumps.' },
   { file: 'components/CommandDeck/ActivityView/index.tsx', site: 'In Progress badge and bar', reason: 'Needs a Rally feature.' },
-  { file: 'components/CommandDeck/ProjectTree/ContainerNode.tsx', site: 'restarting container', reason: 'Needs a restarting workspace container.' },
   { file: 'components/chat/SubagentTranscript.tsx', site: 'loading spinner', reason: 'Shown only while a transcript loads.' },
   { file: 'components/chat/messagesTimeline/messageRows.tsx', site: 'pending message spinner', reason: 'Shown only while a message is being sent.' },
   { file: 'components/chat/messagesTimeline/dividers.tsx', site: 'running round', reason: 'Needs recorded review rounds of an agent.' },
   { file: 'components/CommandDeck/styles/command-deck.module.css', site: 'active fork step', reason: 'Shown only while a conversation is forked.' },
-  { file: 'components/ResourceCard.tsx', site: 'running agent dot', reason: 'The Resources page is not one of the nine pages.' },
+  { file: 'components/ResourceCard.tsx', site: 'running agent dot', reason: 'The Resources page is not one of the ten pages.' },
   { file: 'components/drawer/DrawerSecondaryPanels.tsx', site: 'work entry', reason: 'On the Activity tab; the Overview tab draws the same entries in the rail.' },
-  { file: 'components/mobile/MobileConversations.tsx', site: 'conversation header', reason: 'The phone page shows the Needs you tab.' },
+  { file: 'components/mobile/MobileConversations.tsx', site: 'conversation header', reason: 'The phone pages show Needs you and Home.' },
   { file: 'components/tts/TtsControl.tsx', site: 'mute button', reason: 'Shown only while speech is on; the seed has it off.' },
 ];
 

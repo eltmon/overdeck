@@ -1,12 +1,13 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { ReactNode } from 'react';
-import { toast } from 'sonner';
 import { act, renderHook } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import type { ProjectSessionTree, SessionNode } from '@overdeck/contracts';
 import { useIssueSessionActions } from '../useIssueSessionActions';
 import { TestDeckNavigationProvider, type DeckNavigationCall } from '../deckNavigation';
 import { sessionTreesQueryKey } from '../useDeckProjects';
+import { registerDrawerHost } from '../../../../lib/openIssue';
+import { useDashboardStore } from '../../../../lib/store';
 import { usePanesStore } from '../../../../lib/panesStore';
 import { useCommandDeckSelection } from '../../../../lib/commandDeckSelection';
 import type { ProjectData } from '../../../CommandDeck/projectsData';
@@ -59,9 +60,22 @@ const activePane = (deck: string) => {
 };
 
 describe('useIssueSessionActions (PAN-5293 WI-4)', () => {
-  it('handleSelectFeature opens the issue pane, selects it and calls openInDeck once', () => {
+  it('handleSelectFeature opens the drawer and leaves the deck and the selection as they are (PAN-8027)', () => {
+    const unregister = registerDrawerHost();
     const { result } = renderHook(() => useIssueSessionActions('proj'), { wrapper });
     act(() => result.current.handleSelectFeature('PAN-1'));
+
+    expect(useDashboardStore.getState().drawer.issueId).toBe('PAN-1');
+    expect(activePane('proj')).toBeUndefined();
+    expect(calls).toEqual([]);
+    expect(useCommandDeckSelection.getState()).toMatchObject({ selectedFeature: null, selectedConversation: 'conv-a' });
+    act(() => useDashboardStore.getState().closeIssue());
+    unregister();
+  });
+
+  it('handleOpenIssueTab opens the issue pane, selects it and calls openInDeck once', () => {
+    const { result } = renderHook(() => useIssueSessionActions('proj'), { wrapper });
+    act(() => result.current.handleOpenIssueTab('PAN-1'));
 
     expect(activePane('proj')).toMatchObject({ paneType: 'issue', issueId: 'PAN-1' });
     expect(calls).toEqual([{ method: 'openInDeck', target: { projectKey: 'proj', issueId: 'PAN-1' } }]);
@@ -85,33 +99,5 @@ describe('useIssueSessionActions (PAN-5293 WI-4)', () => {
       await result.current.handleStopSession('agent-x');
     });
     expect(fetchMock).toHaveBeenCalledWith('/api/agents/agent-x', { method: 'DELETE' });
-  });
-
-  it('handleCleanupOrphanedResources invalidates command-deck-projects after a confirmed prompt', async () => {
-    const confirmSpy = vi.spyOn(window, 'confirm').mockReturnValue(true);
-    const invalidate = vi.spyOn(client, 'invalidateQueries');
-    const { result } = renderHook(() => useIssueSessionActions('proj'), { wrapper });
-    await act(async () => {
-      await result.current.handleCleanupOrphanedResources('PAN-1');
-    });
-    expect(fetchMock).toHaveBeenCalledWith('/api/issues/PAN-1/cleanup-workspace', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json', 'x-overdeck-csrf-token': 'csrf-test' },
-    });
-    expect(invalidate).toHaveBeenCalledWith({ queryKey: ['command-deck-projects'] });
-    confirmSpy.mockRestore();
-  });
-
-  it('handleCleanupOrphanedResources shows why the server keeps the workspace (PAN-7311)', async () => {
-    const confirmSpy = vi.spyOn(window, 'confirm').mockReturnValue(true);
-    const toastError = vi.spyOn(toast, 'error').mockReturnValue('id');
-    fetchMock.mockResolvedValue({ ok: false, json: async () => ({ error: 'Kept the workspace: uncommitted changes' }) });
-    const { result } = renderHook(() => useIssueSessionActions('proj'), { wrapper });
-    await act(async () => {
-      await result.current.handleCleanupOrphanedResources('PAN-1');
-    });
-    expect(toastError).toHaveBeenCalledWith('Kept the workspace: uncommitted changes');
-    toastError.mockRestore();
-    confirmSpy.mockRestore();
   });
 });

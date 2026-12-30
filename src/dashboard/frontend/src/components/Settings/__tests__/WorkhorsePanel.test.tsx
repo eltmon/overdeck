@@ -12,7 +12,7 @@ vi.mock('sonner', () => ({
 type ClaudeAuthOverride = { loggedIn?: boolean; hasAnthropicApiKey?: boolean };
 type SettingsOverride = { providers?: Partial<Record<string, boolean>> };
 
-function installFetchMock(opts: { settings?: SettingsOverride; claudeAuth?: ClaudeAuthOverride } = {}) {
+function installFetchMock(opts: { settings?: SettingsOverride; claudeAuth?: ClaudeAuthOverride; workhorses?: Partial<Record<'expensive' | 'mid' | 'cheap', string>> } = {}) {
   const providers = opts.settings?.providers ?? { anthropic: true, kimi: true };
   const claudeAuth = opts.claudeAuth ?? { loggedIn: true, hasAnthropicApiKey: false };
 
@@ -29,6 +29,7 @@ function installFetchMock(opts: { settings?: SettingsOverride; claudeAuth?: Clau
             expensive: 'claude-opus-4-7',
             mid: 'claude-sonnet-4-6',
             cheap: 'claude-haiku-4-5',
+            ...opts.workhorses,
           },
           models: { providers },
         }),
@@ -155,5 +156,24 @@ describe('WorkhorsePanel — Anthropic spend warning (regression PAN-1093 follow
     ).not.toHaveLength(0);
     // The "not configured" branch wins over the api-key spend branch.
     expect(screen.queryByText(/will bill the Anthropic API/i)).not.toBeInTheDocument();
+  });
+});
+
+describe('WorkhorsePanel on a retired model (PAN-8044)', () => {
+  it('keeps the stored model selected, says so, and saves the successor only on a click', async () => {
+    const user = userEvent.setup();
+    installFetchMock({ workhorses: { mid: 'grok-build-0.1' } });
+    renderPanel();
+
+    const select = await screen.findByLabelText<HTMLSelectElement>('Mid');
+    expect(select).toHaveValue('grok-build-0.1');
+    expect(select.selectedOptions[0]).toHaveTextContent(/\(no longer offered\)$/);
+    expect(screen.getAllByTestId('retired-model-notice')).toHaveLength(1);
+    const puts = () => vi.mocked(global.fetch).mock.calls.filter(([, init]) => init?.method === 'PUT');
+    expect(puts()).toHaveLength(0);
+
+    await user.click(screen.getByRole('button', { name: 'Use Grok 4.7' }));
+    await waitFor(() => expect(puts()).toHaveLength(1));
+    expect(JSON.parse(String(puts()[0]![1]!.body)).workhorses).toMatchObject({ expensive: 'claude-opus-4-7', mid: 'grok-4.7' });
   });
 });

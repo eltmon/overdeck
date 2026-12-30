@@ -4,7 +4,6 @@ import type { ReactNode } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { useDashboardStore } from '../lib/store';
 import { HappenedFeed } from './Stage/cockpit/HappenedFeed';
-import { StatusNarrative } from './Stage/cockpit/StatusNarrative';
 import { TasksPanel } from './TasksPanel';
 
 vi.mock('./CommandDeck/ZoneCOverviewTabs/queries', () => ({
@@ -17,7 +16,6 @@ const task = {
   labels: [], blockedBy: [], blocks: [], createdAt: '2026-12-24T00:00:00Z',
 };
 
-const statusSentence = <StatusNarrative issueId="PAN-1" hasPlan={false} workRunning={false} />;
 const happenedFeed = <HappenedFeed issueId="PAN-1" />;
 
 function page(client: QueryClient, firstReader: ReactNode, tasksOpen: boolean) {
@@ -50,9 +48,8 @@ describe('TasksPanel after another reader has read the plan', () => {
   });
 
   it.each([
-    ['the status sentence', 'a missing plan', statusSentence, 404],
     ['the Happened feed', 'a missing plan', happenedFeed, 404],
-    ['the status sentence', 'a failed read', statusSentence, 500],
+    ['the Happened feed', 'a failed read', happenedFeed, 500],
   ])('lists the tasks when %s got %s first', async (_reader, _answer, firstReader, status) => {
     answerPlanWith(status);
     const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });

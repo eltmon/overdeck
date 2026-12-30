@@ -5,7 +5,7 @@
  *
  * Every text here was written by another person or a model: it renders as React text only.
  */
-import { useId, useRef, type ReactNode } from 'react';
+import { useContext, useId, useRef, type ReactNode } from 'react';
 import { ExternalLink } from 'lucide-react';
 import { TO_APPROVE_REASON_MAX, TO_APPROVE_TEXT_MAX } from '@overdeck/contracts';
 
@@ -13,6 +13,9 @@ import { useNow } from '../../hooks/useNow';
 import { formatRelativeTime } from '../../lib/formatRelativeTime';
 import { SERVICE_LABELS, useToApproveDrafts, writerOf, type ToApproveDraft, type ToApproveEntry } from '../../lib/toApprove';
 import { cn } from '../../lib/utils';
+import { IssueDrawerAvailableContext } from '../drawer/issueDrawerAvailableContext';
+import { IssueOpener } from '../issue-link/IssueOpener';
+import { TrackerButton } from '../issue-link/TrackerButton';
 import { RowButton } from '../home/sheet/RowButton';
 import { ToApproveFiles } from './ToApproveFiles';
 
@@ -29,25 +32,54 @@ function keepKeys(event: { key: string; stopPropagation(): void }): void {
   if (event.key !== 'Escape' && event.key !== 'Tab') event.stopPropagation();
 }
 
-function Folded({ label, children }: { label: string; children: ReactNode }) {
+function Folded({ label, open = false, children }: { label: string; open?: boolean; children: ReactNode }) {
   return (
-    <details className="text-xs text-muted-foreground">
-      <summary className="cursor-pointer max-sm:flex max-sm:min-h-11 max-sm:items-center">{label}</summary>
+    <details open={open} className="text-xs text-muted-foreground">
+      <summary className="cursor-pointer max-sm:flex max-sm:min-h-touch max-sm:items-center">{label}</summary>
       <div className={cn('mt-1 border-l border-border pl-2', LONG)}>{children}</div>
     </details>
   );
 }
 
+/** A quote of a chat message is open, because the owner approves its words too (PAN-8023). */
+function Quote({ entry: { quoted, quotedWriter, quoteMissing } }: { entry: ToApproveEntry }) {
+  if (quoteMissing) return <p className="text-xs text-foreground">This message quotes another one that Overdeck cannot read. It is not passed on.</p>;
+  if (quoted === null) return null;
+  const words = <p className={TEXT}>{quoted}</p>;
+  if (quotedWriter === undefined) return <Folded label={`Quoted message (${characters(quoted)})`}>{words}</Folded>;
+  return (
+    <div className="space-y-1 text-xs text-muted-foreground">
+      <Folded open label={`Quoted message${quotedWriter === null ? ', writer not known' : ` of ${quotedWriter}`} (${characters(quoted)})`}>{words}</Folded>
+      <p>Files of the quoted message are not passed on.</p>
+    </div>
+  );
+}
+
 const characters = (text: string): string => `${text.length} ${text.length === 1 ? 'character' : 'characters'}`;
+
+/** The phone page has no drawer: there the issue still opens on its tracker (PAN-8027). */
+function TargetIssue({ issueId, title, url }: { issueId: string; title: string | null | undefined; url: string | null | undefined }) {
+  const drawer = useContext(IssueDrawerAvailableContext);
+  const text = title ? `${issueId} ${title}` : issueId;
+  if (drawer) {
+    return (
+      <>
+        <IssueOpener issueId={issueId} trackerUrl={url ?? undefined} className="break-words text-foreground">{text}</IssueOpener>
+        <TrackerButton issueId={issueId} url={url} className="mx-1 align-middle" />
+      </>
+    );
+  }
+  return url
+    ? <a href={url} target="_blank" rel="noopener noreferrer" className="text-foreground underline underline-offset-2">{text}<ExternalLink size={11} aria-hidden="true" className="ml-1 inline" /></a>
+    : <span className="text-foreground">{text}</span>;
+}
 
 function Target({ entry }: { entry: ToApproveEntry }) {
   const { target } = entry;
   const where = target.issueId !== null
     ? <>
         For the issue{' '}
-        {target.issueUrl
-          ? <a href={target.issueUrl} target="_blank" rel="noopener noreferrer" className="text-foreground underline underline-offset-2">{target.issueId}{target.issueTitle ? ` ${target.issueTitle}` : ''}<ExternalLink size={11} aria-hidden="true" className="ml-1 inline" /></a>
-          : <span className="text-foreground">{target.issueId}{target.issueTitle ? ` ${target.issueTitle}` : ''}</span>}
+        <TargetIssue issueId={target.issueId} title={target.issueTitle} url={target.issueUrl} />
         . The agent also reads the text of this issue.
       </>
     : target.conversation !== null
@@ -57,7 +89,7 @@ function Target({ entry }: { entry: ToApproveEntry }) {
         : null;
   return (
     <div className="space-y-0.5 text-xs text-muted-foreground">
-      {where && <p className="break-words">{where}</p>}
+      {where && <div className="break-words">{where}</div>}
       {target.model && (
         <p className="break-words">Read by <span className="font-mono-ui text-foreground">{target.model}</span>{target.plan ? ` (${target.plan})` : ''}.</p>
       )}
@@ -87,6 +119,7 @@ export function ToApproveCard({ entry, problem, busy, selectable, marked = false
   const headingId = useId();
   const writer = writerOf(entry);
   const answer = entry.kind === 'answer';
+  const send = entry.mixed ? `Send it to the ${entry.service === 'slack' ? 'channel' : 'space'}` : 'Send';
   const sending = busy || entry.status === 'sending';
   // The owner approves the files that the card shows.
   const loadingFiles = entry.attachments?.state === 'loading';
@@ -112,11 +145,11 @@ export function ToApproveCard({ entry, problem, busy, selectable, marked = false
       data-entry-id={entry.id}
       // The page's own click handlers must not act on this card.
       onClick={(event) => event.stopPropagation()}
-      className={cn('min-w-0 space-y-2 rounded-md border bg-card px-3 py-2.5 max-sm:[&_button]:min-h-11', marked ? 'border-ring' : 'border-border')}
+      className={cn('min-w-0 space-y-2 rounded-md border bg-card px-3 py-2.5 max-sm:[&_button]:min-h-touch', marked ? 'border-ring' : 'border-border')}
     >
       <header className="flex items-start gap-2">
         {selectable && (
-          <label className="-my-1 flex items-center max-sm:min-h-11 max-sm:min-w-8">
+          <label className="-my-1 flex items-center max-sm:min-h-touch max-sm:min-w-8">
             <input
               type="checkbox"
               aria-label={`Select the message of ${writer}`}
@@ -137,6 +170,7 @@ export function ToApproveCard({ entry, problem, busy, selectable, marked = false
 
       {answer && entry.answers !== null && <Folded label={`The message it answers (${characters(entry.answers)})`}><p className={TEXT}>{entry.answers}</p></Folded>}
 
+      {entry.mixed && <p className="text-xs text-foreground">Something else was written in the conversation during this turn. Read the whole text before you send it: it may be about something private.</p>}
       {(!editing || changedMeanwhile) && <p data-testid="to-approve-text" className={cn(TEXT, LONG)}>{entry.text.trim() === '' ? <span className="text-muted-foreground">(no text)</span> : entry.text}</p>}
       {changedMeanwhile && <p className="text-xs text-foreground">Above is the new text. Below is your edit of the text before it.</p>}
       {editing && (
@@ -153,7 +187,7 @@ export function ToApproveCard({ entry, problem, busy, selectable, marked = false
         />
       )}
 
-      {entry.quoted !== null && <Folded label={`Quoted message (${characters(entry.quoted)})`}><p className={TEXT}>{entry.quoted}</p></Folded>}
+      <Quote entry={entry} />
       {entry.thread !== null && entry.thread.messages.length > 0 && (
         <Folded label={`Earlier in the thread (${entry.thread.messages.length}${entry.thread.more ? ' of more' : ''} messages, ${characters(entry.thread.messages.map(({ text }) => text).join(''))})`}>
           <ul className="space-y-1.5">
@@ -174,7 +208,7 @@ export function ToApproveCard({ entry, problem, busy, selectable, marked = false
             value={draft.projectKey ?? ''}
             disabled={sending}
             onChange={(event) => change(entry.id, { projectKey: event.target.value })}
-            className={cn(FIELD, 'max-sm:min-h-11')}
+            className={cn(FIELD, 'max-sm:min-h-touch')}
           >
             <option value="" disabled>Choose a project</option>
             {projects.map(({ key, name }) => <option key={key} value={key}>{name}</option>)}
@@ -185,7 +219,7 @@ export function ToApproveCard({ entry, problem, busy, selectable, marked = false
       {trouble && <p role="alert" className="break-words text-xs text-destructive">{trouble}</p>}
 
       {answerFirst !== null && (
-        <label className="flex items-center gap-2 text-xs text-foreground max-sm:min-h-11">
+        <label className="flex items-center gap-2 text-xs text-foreground max-sm:min-h-touch">
           <input
             type="checkbox"
             checked={answerFirst}
@@ -214,7 +248,7 @@ export function ToApproveCard({ entry, problem, busy, selectable, marked = false
             autoFocus
             onChange={(event) => change(entry.id, { decline: event.target.value })}
             onKeyDown={keepKeys}
-            className={cn(FIELD, 'max-sm:min-h-11')}
+            className={cn(FIELD, 'max-sm:min-h-touch')}
           />
           <div className="flex flex-wrap gap-2">
             <button type="submit" disabled={sending} className="inline-flex h-7 items-center rounded-md border border-border bg-card px-2.5 text-xs font-medium text-foreground transition-colors hover:bg-accent disabled:opacity-50">Decline the message</button>
@@ -224,7 +258,7 @@ export function ToApproveCard({ entry, problem, busy, selectable, marked = false
       ) : (
         <div className="flex flex-wrap gap-2">
           <RowButton variant="primary" disabled={sending || loadingFiles || projectMissing || (editing && draft.text?.trim() === '')} onClick={() => onApprove(entry)}>
-            {sending ? 'Sending…' : answer ? (edited ? 'Send the edited answer' : 'Send') : edited ? 'Approve the edited text' : 'Approve'}
+            {sending ? 'Sending…' : answer ? (edited ? 'Send the edited answer' : send) : edited ? 'Approve the edited text' : 'Approve'}
           </RowButton>
           {editing
             ? <RowButton disabled={sending} onClick={() => change(entry.id, { text: null })}>Undo the edit</RowButton>

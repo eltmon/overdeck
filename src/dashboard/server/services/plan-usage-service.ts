@@ -82,6 +82,7 @@ import { getEventStore } from '../event-store.js';
 import {
   CLAUDE_NATIVE_TTL_MARGIN_SECONDS,
   CLAUDE_STATUSLINE_DROP,
+  CODEX_RESET_CREDIT_DROP,
   listLiveDropsIn,
   writeClaudeNativeCache,
   type LiveDrop,
@@ -650,10 +651,10 @@ function codexAcceptsLive(): boolean {
   return codexNative.status !== 'not_configured' && codexNative.status !== 'unavailable';
 }
 
-function mergeCodexLive(reading: CodexUsageReading, source: PlanUsageSource, observedAt: number): void {
+function mergeCodexLive(reading: CodexUsageReading, source: PlanUsageSource, observedAt: number, direct = false): void {
   const merged = mergeCodexReading(codexReadingOf(codexNative), reading);
   if (merged.plan !== null) codexNative.plan = merged.plan;
-  mergeLive(codexNative, merged.windows, merged.credits, source, observedAt);
+  mergeLive(codexNative, merged.windows, merged.credits, source, observedAt, direct);
 }
 
 /** Ingest fresh live drops: the Claude statusline drop and the newest Codex app-server drop. */
@@ -691,7 +692,7 @@ async function ingestLiveDrops(nowMs: number): Promise<void> {
     seenDrops.set(codex.name, codex.mtimeMs);
     const reading = parseCodexRateLimitSnapshot(await codex.read());
     if (reading && codexAcceptsLive() && codex.mtimeMs > (codexNative.checkedAt ?? Number.NEGATIVE_INFINITY)) {
-      mergeCodexLive(reading, 'app-server', codex.mtimeMs);
+      mergeCodexLive(reading, 'app-server', codex.mtimeMs, codex.name === CODEX_RESET_CREDIT_DROP);
     }
   }
 }

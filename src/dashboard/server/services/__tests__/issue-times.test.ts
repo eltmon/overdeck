@@ -1,4 +1,7 @@
 /** PAN-7616: the times of the derived states, from the event store that is read once. */
+import { mkdirSync, rmSync } from 'node:fs';
+import { join } from 'node:path';
+
 import type { DerivedIssueState } from '@overdeck/contracts';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -108,6 +111,16 @@ describe('the times of issues', () => {
     mocks.starts.mockReturnValue([{ way: 'conversation', startedAt: NOW - 100 * 60_000, workStartedAt: null, openedAt: NOW - 31 * 60_000 }]);
     expect((await addIssueTimes(statesOf({ issueId: 'PAN-1', state: 'merged' }), 'overdeck')).get('PAN-1')!.times!.spans[0])
       .toEqual({ step: 'build', from: NOW - 100 * 60_000, to: NOW - 31 * 60_000 });
+  });
+
+  it('take the steps of a removed folder from its kept copy (PAN-7991)', async () => {
+    const files = join(process.env.OVERDECK_HOME!, 'removed-folders', 'pan-1', 'files');
+    mkdirSync(files, { recursive: true });
+    start([journaled('PAN-1', 10, 'merge.completed')]);
+    mocks.journal.mockImplementation((folder) => (folder === files ? [{ at: ago(90), type: 'handoff.started' }, { at: ago(30), type: 'review.requested' }] : []));
+    const added = await addIssueTimes(statesOf({ issueId: 'PAN-1', state: 'merged' }), 'overdeck');
+    rmSync(files, { recursive: true });
+    expect(added.get('PAN-1')!.times!.spans.map(({ step }) => step)).toEqual(['build', 'review', 'restart']);
   });
 
   it('never call a build a wait for a start, and take it from the delivery timeline once merged', async () => {

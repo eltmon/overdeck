@@ -16,8 +16,6 @@ export const OFFICE_PREVIEW_MAX_COLUMNS = 1024;
 
 /** What a workbook's views ask of the preview that its engine does not read. */
 export type WorkbookView = {
-  /** The sheets, by index in workbook order, whose view hides gridlines. */
-  readonly hiddenGridlines: readonly number[];
   /** The theme's heading and body fonts, which chart text names as `+mj-lt` and `+mn-lt`. */
   readonly themeFonts: { readonly major: string; readonly minor: string };
 };

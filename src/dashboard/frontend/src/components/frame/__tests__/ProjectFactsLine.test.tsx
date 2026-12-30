@@ -2,7 +2,7 @@
  * PAN-7480 WI-4: the quiet line of project facts. The CI and deploy cases were
  * the Issues heading's (ProjectNode.test.tsx).
  */
-import { cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { useDashboardStore } from '../../../lib/store';
@@ -21,7 +21,11 @@ function show(props: { onlyNews?: boolean; scan?: 'waiting' | 'failed'; keptAt?:
   return render(<QueryClientProvider client={client}><ProjectFactsLine projectKey="overdeck" {...props} /></QueryClientProvider>);
 }
 
-beforeEach(() => { useDashboardStore.setState({ ciByProjectKey: {}, deployByProjectKey: {} }); });
+beforeEach(() => {
+  useDashboardStore.setState({ ciByProjectKey: {}, deployByProjectKey: {} });
+  // A failed CI asks for the news (PAN-8099).
+  vi.stubGlobal('fetch', vi.fn(async () => Response.json({ asOf: 1, projects: [] })));
+});
 afterEach(() => { cleanup(); vi.unstubAllGlobals(); useDashboardStore.setState({ ciByProjectKey: {}, deployByProjectKey: {} }); });
 
 describe('ProjectFactsLine', () => {
@@ -64,6 +68,21 @@ describe('ProjectFactsLine', () => {
     } } });
     show({ onlyNews: true });
     expect(screen.getByTestId('project-deploy-chip')).toHaveTextContent('Deploy: approve restart');
+  });
+
+  it.each([
+    ['of others', true, [], false],
+    ['of others with a star', true, ['overdeck'], true],
+    ['own', false, [], true],
+  ])('shows a failed CI of a project %s by whether the user can repair it (PAN-8099)', async (_name, ofOthers, stars, isShown) => {
+    ci({ status: 'completed', conclusion: 'failure' });
+    const news = vi.fn(async (url: string) => Response.json(url === '/api/registered-projects/personal'
+      ? { stars, lastUsed: {}, open: [] }
+      : { asOf: 1, projects: [{ key: 'overdeck', ...(ofOthers ? { ofOthers } : {}) }] }));
+    vi.stubGlobal('fetch', news);
+    show({ onlyNews: true });
+    await waitFor(() => expect(news).toHaveBeenCalledTimes(ofOthers ? 2 : 1));
+    await waitFor(() => expect(screen.queryByTestId('project-ci-chip') !== null).toBe(isShown));
   });
 
   it('opens the CI run in a new window', () => {

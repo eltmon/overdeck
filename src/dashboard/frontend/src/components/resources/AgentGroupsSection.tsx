@@ -5,6 +5,7 @@ import { useNow } from '../../hooks/useNow';
 import type { HeldAgent, HeldResources, UnmanagedPane } from '../../types';
 import { navigateToIssue, relativeTime } from '../AgentPillPopoverRow';
 import { openConversationRoute } from '../chat/ConversationMachineBanner';
+import { IssueOpener } from '../issue-link/IssueOpener';
 import { REVEAL_ROW_EVENT, type RevealRowDetail } from './history/historyTargets';
 import { agentStateText, formatDecimalBytes, shortenHome } from './resourceFormat';
 
@@ -186,7 +187,7 @@ function FinishedRow({ agent, now, onAction }: { agent: HeldAgent; now: number; 
     <div className="list-row grid grid-cols-[1fr_200px_90px_80px_auto] items-center gap-3 px-4 py-2 text-sm" data-row-id={finishedRowId(agent)}>
       <span className="min-w-0 truncate">
         {issueId
-          ? <span className="text-foreground">{agent.role} <span className="font-mono-ui text-xs">{issueId}</span></span>
+          ? <span className="text-foreground">{agent.role} <IssueOpener issueId={issueId} className="font-mono-ui text-xs" /></span>
           : <AgentLabel agent={agent} />}
       </span>
       <span className="truncate text-xs text-muted-foreground">finished · <span className="font-mono-ui">{agent.model}</span></span>
@@ -218,7 +219,7 @@ function PaneRow({ pane }: { pane: UnmanagedPane }) {
         <span className="block truncate font-mono-ui text-xs text-foreground">{pane.cwd ? shortenHome(pane.cwd) : 'unknown directory'}</span>
         <span className="block font-mono-ui text-xs text-muted-foreground">{pane.paneId}</span>
       </span>
-      <span className="text-xs text-muted-foreground">{pane.issueId ? `attributed to ${pane.issueId}` : ''}</span>
+      <span className="text-xs text-muted-foreground">{pane.issueId ? <>attributed to <IssueOpener issueId={pane.issueId} /></> : ''}</span>
       <Memory bytes={null} />
     </div>
   );

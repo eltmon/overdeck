@@ -41,6 +41,7 @@ import {
 } from './pipeline-journal.js';
 import { getGuardedReviewRequester, type GuardedReviewRequestOutcome } from './request-review-pipeline.js';
 import { issuePushPolicy } from '../projects/push-policy.js';
+import { issueStaysLocal } from '../projects/stays-local.js';
 import { isIssueOurs } from '../projects/responsible.js';
 import { isIssueResting } from '../projects/resting-issue.js';
 
@@ -107,19 +108,24 @@ export function buildConflictRepairPrompt(input: {
   head: string;
   conflictPaths: readonly string[];
   staleApproval?: boolean;
+  /** PAN-8021: the local target branch of an issue that stays on this computer; it has no pull request and no `origin`. */
+  localTarget?: string;
 }): string {
-  const { issueId, head } = input;
+  const { issueId, head, localTarget } = input;
+  const target = localTarget ?? 'origin/main';
   const paths = input.conflictPaths.length > 0 ? input.conflictPaths.join(', ') : 'run git merge-tree to list them';
   return [
-    input.staleApproval
+    localTarget
+      ? `CONFLICT REPAIR: the branch of ${issueId} (commit ${head}) is approved but now conflicts with the local branch ${localTarget}, so it cannot merge.`
+      : input.staleApproval
       ? `CONFLICT REPAIR: the PR for ${issueId} (head ${head}) was approved at an older commit and now conflicts with origin/main, so it cannot merge.`
       : `CONFLICT REPAIR: the PR for ${issueId} (head ${head}) is approved but now conflicts with origin/main, so it cannot merge.`,
-    'GitHub runs no CI on a conflicting PR; CI runs again on the head you push.',
+    ...(localTarget ? [] : ['GitHub runs no CI on a conflicting PR; CI runs again on the head you push.']),
     `Conflicting paths: ${paths}`,
     '',
     '0. Commit or discard any uncommitted work first (never git stash); pan sync-main needs a clean tree.',
-    `1. Run \`pan sync-main ${issueId}\` to merge origin/main into this branch (it does not push).`,
-    `2. Read what main changed and what ${issueId} intended; resolve every conflict so both intents survive.`,
+    `1. Run \`pan sync-main ${issueId}\` to merge ${target} into this branch (it does not push).`,
+    `2. Read what ${localTarget ?? 'main'} changed and what ${issueId} intended; resolve every conflict so both intents survive.`,
     '3. Generated files: do not hand-merge conflict markers.',
     "   - scripts/file-size-allowlist.txt: take main's rows and keep only rows this branch already had on main or legitimately added; never raise a cap (the pre-push guard refuses agent raises). If a file is over its cap, shrink the file.",
     "   - .overdeck/context/codebase/*.md: keep both sides' statements. On a conflicting `<!-- last-verified: YYYY-MM-DD -->` line, keep one line with the later date only, never issue ids.",
@@ -127,7 +133,9 @@ export function buildConflictRepairPrompt(input: {
     '   - Slash-command manifest: run `npm run generate:slash-commands`.',
     '   - .pan/continues and .pan/specs: pan sync-main already prefers main.',
     '4. Run `npm run typecheck`, `npm run lint`, and `npx vitest run` on the test files the conflict touched.',
-    issuePushPolicy(issueId) === 'operator' // PAN-7128: only the operator pushes this branch.
+    issueStaysLocal(issueId) // PAN-8021: nobody pushes; `pan done` starts the review.
+      ? `5. Commit locally, then run \`pan done ${issueId}\`. Nothing is pushed; the merged head needs a fresh approval before it can merge.`
+      : issuePushPolicy(issueId) === 'operator' // PAN-7128: only the operator pushes this branch.
       ? `5. Commit locally, then run \`pan done ${issueId}\`; the operator pushes the merged head, which needs a fresh approval before it can merge.`
       : `5. Commit, push the branch, then run \`pan review request ${issueId}\`. The merged head needs a fresh approval before it can merge.`,
     "If the conflict cannot be resolved without changing either feature's intent, stop and say so; the pipeline escalates to the operator.",
@@ -411,6 +419,7 @@ export async function tickConflictRepair(deps: ConflictRepairDeps = {}): Promise
     if (!workspace.issueId || !existsSync(workspace.path)) continue;
     const issueId = workspace.issueId.toUpperCase();
     if (seen.has(issueId) || inFlight.has(issueId) || isIssueResting(issueId) || !isIssueOurs(issueId)) continue;
+    if (issueStaysLocal(issueId)) continue; // PAN-8021: no forge to ask; `local-auto-merge.ts` sends this repair.
     seen.add(issueId);
     inFlight.add(issueId);
     try {

@@ -2,10 +2,12 @@
  * PAN-6033 — one Home row: a 6 px state dot (or a lead icon), a kind line
  * (state word plus issue id), the title as a button that opens the subject,
  * optional body, then at most one primary action plus a quiet Open. Below
- * 640 px the actions wrap under the text. One colored signal per row.
+ * 640 px of page width the actions wrap under the text. One colored signal per row.
  */
 import type { HTMLAttributes, ReactNode } from 'react';
 import { cn } from '../../../lib/utils';
+import { IssuePeek } from '../../issue-detail/IssuePeek';
+import { IssueButton } from '../../issue-link/IssueOpener';
 
 export type RowTone = 'needs-you' | 'live' | 'stuck' | 'waiting' | 'done' | 'none';
 
@@ -37,7 +39,7 @@ export function RowKind({ word, wordTone, id, extra }: { word?: ReactNode; wordT
           {word}
         </span>
       )}
-      {id && <span className="font-mono-ui text-[11px]">{id}</span>}
+      {id && <IssueButton issueId={id} className="font-mono-ui text-[11px]" />}
       {extra}
     </div>
   );
@@ -55,16 +57,35 @@ export interface HomeRowProps extends Omit<HTMLAttributes<HTMLDivElement>, 'titl
   kind?: ReactNode;
   title: ReactNode;
   onOpen?: () => void;
+  /** The hover card of this issue shows on the row's text, not on what a person answers or presses. */
+  peekIssueId?: string;
   body?: ReactNode;
   actions?: ReactNode;
   compact?: boolean;
 }
 
-export function HomeRow({ tone = 'none', lead, kind, title, onOpen, body, actions, compact = false, children, className, ...rest }: HomeRowProps) {
+export function HomeRow({ tone = 'none', lead, kind, title, onOpen, peekIssueId, body, actions, compact = false, children, className, ...rest }: HomeRowProps) {
+  const text = (
+    <>
+      {kind}
+      {onOpen ? (
+        <button
+          type="button"
+          onClick={onOpen}
+          className="block max-w-full break-words text-left text-sm font-medium leading-snug text-foreground hover:underline hover:underline-offset-[3px]"
+        >
+          {title}
+        </button>
+      ) : (
+        <div className="break-words text-sm font-medium leading-snug text-foreground">{title}</div>
+      )}
+      {body && <div className="mt-1 max-w-[64ch] break-words text-[13px] text-body-foreground">{body}</div>}
+    </>
+  );
   return (
     <div
       className={cn(
-        'list-row grid grid-cols-[14px_minmax(0,1fr)] gap-x-3 px-4 sm:grid-cols-[14px_minmax(0,1fr)_auto]',
+        'list-row grid grid-cols-[14px_minmax(0,1fr)] gap-x-3 px-4 @[640px]/home:grid-cols-[14px_minmax(0,1fr)_auto]',
         compact ? 'items-center py-2.5' : 'items-start py-3.5',
         className,
       )}
@@ -72,23 +93,11 @@ export function HomeRow({ tone = 'none', lead, kind, title, onOpen, body, action
     >
       <div className={cn('flex justify-center', !compact && 'pt-[7px]')}>{lead ?? <RowDot tone={tone} />}</div>
       <div className="min-w-0">
-        {kind}
-        {onOpen ? (
-          <button
-            type="button"
-            onClick={onOpen}
-            className="block max-w-full break-words text-left text-sm font-medium leading-snug text-foreground hover:underline hover:underline-offset-[3px]"
-          >
-            {title}
-          </button>
-        ) : (
-          <div className="break-words text-sm font-medium leading-snug text-foreground">{title}</div>
-        )}
-        {body && <div className="mt-1 max-w-[64ch] break-words text-[13px] text-body-foreground">{body}</div>}
+        {peekIssueId ? <IssuePeek issueId={peekIssueId} className="block">{text}</IssuePeek> : text}
         {children}
       </div>
       {actions && (
-        <div className="col-start-2 mt-2 flex flex-wrap items-center gap-1.5 sm:col-start-3 sm:mt-0 sm:justify-end sm:pt-0.5">
+        <div className="col-start-2 mt-2 flex flex-wrap items-center gap-1.5 @[640px]/home:col-start-3 @[640px]/home:mt-0 @[640px]/home:justify-end @[640px]/home:pt-0.5">
           {actions}
         </div>
       )}

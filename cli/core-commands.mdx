@@ -85,6 +85,7 @@ Checks:
 - `Access`: which env file this Overdeck home reads. A home other than `~/.overdeck` also shows what it does not take from you; that is a warning with the line to add until its `config.yaml` has `user_access`
 - `Responsible projects`: a warning for each project that another dashboard on this computer is responsible for, so this one only looks at it
 - Whether `LINEAR_API_KEY` is set (presence only, a warning)
+- `Workspace settings copies`: a warning with the path of each settings file in a workspace that may hold keys and that Overdeck did not write, or that somebody changed
 - Agent and workspace drift: closed-issue agent dirs, stopped-list classification and orphaned proposed specs
 - Traefik port binding (when `traefik.enabled` is true)
 

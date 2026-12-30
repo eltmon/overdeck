@@ -13,7 +13,8 @@
  * Each row carries at most one colored signal (pan-style-guide color
  * restraint): red when checks fail or an agent is stuck, amber when a human
  * must act, blue while an agent works, emerald when finished, otherwise a
- * neutral rest state. Every signal has text beside its dot.
+ * neutral rest state. The text beside the dot is the word for the state of the
+ * issue (PAN-8028, `useTicketWordOf`), or that nobody knows it.
  *
  * `nestEpics` (PAN-7139) puts the active ticket rows under the epics that the
  * operator keeps. It changes no rule above: which ticket is active stays the
@@ -21,14 +22,16 @@
  */
 import type { EpicSummary } from '@overdeck/contracts';
 
-import { TICKET_ROUTE_PREFIX } from '../workspace/openMainWorkspace';
 import type { WorkspaceRegistryRow } from './workspaceRows';
 
 export type TicketSignalTone = 'destructive' | 'warning' | 'info' | 'success' | 'muted';
 
 export interface TicketSignal {
   tone: TicketSignalTone;
-  text: string;
+  /** A person has to answer. */
+  needsYou?: true;
+  /** Neither the tracker nor an agent nor a pull request says anything of it. */
+  unknown?: true;
 }
 
 export interface TicketWorkspaceSummary {
@@ -60,33 +63,20 @@ export function ticketProjects(row: WorkspaceRegistryRow): string[] {
 function signalFor(row: WorkspaceRegistryRow, finished: boolean, allMerged: boolean): TicketSignal {
   const badge = row.pipeline;
   // A ticket closed before every PR merged (cancelled, say) is finished but did not merge.
-  if (finished) return allMerged ? { tone: 'success', text: 'Merged' } : { tone: 'muted', text: 'Closed' };
+  if (finished) return { tone: allMerged ? 'success' : 'muted' };
   const pr = badge?.pr;
   // PAN-7130: an open `pan ask` decision outranks "unknown" — it needs the
   // operator whether or not the tracker ever answered.
-  if (badge?.attention === 'needs-you') return { tone: 'warning', text: 'Needs you' };
+  if (badge?.attention === 'needs-you') return { tone: 'warning', needsYou: true };
   // PAN-7130: with no tracker answer, a live agent or an unmerged PR still has
   // something to say; otherwise there is nothing left to show but unknown.
-  if (!badge || (badge.trackerUnknown === true && badge.agentLive !== true && !(pr && !pr.merged))) {
-    return { tone: 'muted', text: 'Status unknown' };
-  }
-  if (pr?.checks === 'red') return { tone: 'destructive', text: 'Checks failing' };
-  if (badge.attention === 'stuck') return { tone: 'destructive', text: 'Agent stuck' };
-  if (badge.attention === 'api-error') return { tone: 'destructive', text: 'Agent error' };
-  if (badge.attention === 'work-not-started') return { tone: 'warning', text: 'Work not started' };
-  if (badge.state === 'changes-requested' || pr?.reviewState === 'changes-requested') return { tone: 'warning', text: 'Changes requested' };
-  // PAN-7130: "working" with no live pane is a branch with commits ahead of
-  // main and no agent running it — never "Agent working".
-  if (badge.state === 'working') {
-    return badge.agentLive === true ? { tone: 'info', text: 'Agent working' } : { tone: 'muted', text: 'Unmerged commits' };
-  }
-  if (pr && !pr.merged && pr.isDraft !== true && pr.reviewState === 'approved' && pr.mergeable === true && pr.checks === 'green') {
-    return { tone: 'warning', text: 'Ready to merge' };
-  }
-  if (pr?.checks === 'pending') return { tone: 'muted', text: 'Checks running' };
-  if (badge.state === 'in-review' || badge.state === 'ready') return { tone: 'muted', text: 'Waiting for review' };
-  if (!pr) return { tone: 'muted', text: 'No PRs yet' };
-  return { tone: 'muted', text: 'Open' };
+  if (!badge || (badge.trackerUnknown === true && badge.agentLive !== true && !(pr && !pr.merged))) return { tone: 'muted', unknown: true };
+  if (pr?.checks === 'red' || badge.attention === 'stuck' || badge.attention === 'api-error') return { tone: 'destructive' };
+  if (badge.attention === 'work-not-started' || badge.state === 'changes-requested' || pr?.reviewState === 'changes-requested') return { tone: 'warning' };
+  // PAN-7130: "working" with no live pane is a branch with commits ahead of main and no agent running it.
+  if (badge.state === 'working') return { tone: badge.agentLive === true ? 'info' : 'muted' };
+  const mergeable = pr && !pr.merged && pr.isDraft !== true && pr.reviewState === 'approved' && pr.mergeable === true && pr.checks === 'green';
+  return { tone: mergeable ? 'warning' : 'muted' };
 }
 
 export function ticketWorkspaceSummary(row: WorkspaceRegistryRow): TicketWorkspaceSummary {
@@ -196,10 +186,9 @@ export function nestEpics({ groups, epics, openedAt, rows, project }: NestEpicsI
   };
 }
 
-/** Whether the page on screen is this ticket's: its workspace, or its page by key. */
+/** Whether the workspace on screen is this ticket's: its full page is open (PAN-8030). */
 export function isTicketOnScreen(row: WorkspaceRegistryRow, onScreen: string | null): boolean {
-  if (onScreen === null) return false;
-  return row.id === onScreen || onScreen.toUpperCase() === `${TICKET_ROUTE_PREFIX}${row.issueId}`.toUpperCase();
+  return row.id === onScreen;
 }
 
 /** The tickets an epic shows in the section. The one on screen always has a place. */

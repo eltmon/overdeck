@@ -55,6 +55,7 @@ const { detachAndRemoveSlotWorkspace, runSwarmGitCommand } = await import('../..
 const { cleanupClosedIssueWorkspaces } = await import('../../src/lib/workspaces/closed-issue-workspaces.js');
 const { clearIssueClosedCache, confirmClosedForRemoval, isTrackerIssueClosed, readLiveTrackerIssueState } = await import('../../src/lib/cloister/issue-closed.js');
 const { workLostByRemoval } = await import('../../src/lib/workspaces/removal-guard.js');
+const { keepFolderRecords, readRemovedFolder } = await import('../../src/lib/workspaces/kept-records.js');
 const { closeOut } = await import('../../src/lib/lifecycle/index.js');
 const { cleanupWorkspaceForIssue } = await import('../../src/lib/overdeck/workspace-hygiene.js');
 const { defaultHygieneRunner } = await import('../../src/lib/hygiene.js');
@@ -209,6 +210,38 @@ describe('unsaved work is never deleted by itself (PAN-7304)', () => {
     writeFileSync(join(ws(), 'new.txt'), 'new\n');
     await teardown({ discardWork: true });
     expect(existsSync(ws())).toBe(false);
+  });
+
+  it.each([
+    ['the reaper', () => reapIssueResidue(project, 'LIN-1')],
+    ['the close-out', () => teardown()],
+  ])('%s keeps the records of the folder it removes, and the folder when they cannot be copied (PAN-7991)', async (_who, remove) => {
+    const kept = join(process.env.OVERDECK_HOME!, 'removed-folders', 'lin-1');
+    landed(worktree('', 'feature/lin-1'), 'feature/lin-1');
+    const head = git(ws(), 'rev-parse', 'HEAD');
+    mkdirSync(join(ws(), '.pan', 'review'), { recursive: true });
+    writeFileSync(join(ws(), '.pan', 'review', 'a.md'), 'approved\n');
+    mkdirSync(join(kept, 'files'), { recursive: true });
+    writeFileSync(join(kept, 'files', '.pan'), 'in the way\n');
+    await remove();
+    expect(existsSync(join(ws(), 'work.txt'))).toBe(true);
+    expect(fake.feed).toEqual([expect.stringContaining('its records could not be copied')]);
+
+    rmSync(join(kept, 'files', '.pan'));
+    await remove();
+    expect(existsSync(ws())).toBe(false);
+    expect(readFileSync(join(kept, 'files', '.pan', 'review', 'a.md'), 'utf8')).toBe('approved\n');
+    expect(readRemovedFolder('LIN-1')).toMatchObject({ path: ws(), branch: 'feature/lin-1', head });
+    rmSync(kept, { recursive: true });
+  });
+
+  it('a wipe copies nothing (PAN-7991)', async () => {
+    landed(worktree('', 'feature/lin-1'), 'feature/lin-1');
+    await teardown({ discardWork: true });
+    expect(existsSync(ws())).toBe(false);
+    expect(readRemovedFolder('LIN-1')).toBeNull();
+    await keepFolderRecords('LIN-1', ws());
+    expect(readRemovedFolder('LIN-1')).toBeNull();
   });
 
   it('keeps the branches when their last commits are not merged, although the folder may go', async () => {

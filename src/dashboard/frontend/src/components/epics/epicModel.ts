@@ -2,7 +2,8 @@
  * What the epic page shows, worked out from `GET /api/epics/:key` and the
  * epic's conversations (PAN-7139). Pure. The server decides each ticket's
  * state; this file groups the rows and picks "Open next". A found pull request
- * is in none of it: it counts only after the operator confirms it.
+ * is in none of it: it counts only after the operator confirms it. The word of
+ * a ticket that Overdeck has a state for wins over the server's (PAN-8028).
  */
 import type {
   EpicAttachedPullRequest, EpicFoundPullRequest, EpicListedPullRequest, EpicReadResponse, EpicSummary, EpicTicket, EpicTicketStateName, EpicWait,
@@ -25,6 +26,9 @@ export type EpicLooseEntry = WorkEntry & { type: 'loose'; attached: EpicAttached
 export type EpicWorkEntry = EpicTicketEntry | EpicLooseEntry;
 export type EpicEntry = EpicWorkEntry | { type: 'conversation'; id: string; conversation: EpicConversation };
 
+/** The word of a ticket that Overdeck has a state for, else undefined. */
+export type EpicWordOf = (ticketKey: string) => string | undefined;
+
 /** One pull request, whatever its address looks like: a stored address is lower case, a listed one is not. */
 export const prKey = (url: string) => url.replace(/\/+$/, '').toLowerCase();
 
@@ -36,10 +40,10 @@ export function shortPr({ url, repository, number }: { url: string; repository: 
 export const epicTickets = (epic: Pick<EpicReadResponse, 'children'>): EpicTicket[] => (epic.children === 'unsupported' ? [] : epic.children);
 
 /** The tickets in the tracker's order, then the loose pull requests. */
-export function epicEntries(epic: EpicReadResponse): EpicWorkEntry[] {
+export function epicEntries(epic: EpicReadResponse, wordOf?: EpicWordOf): EpicWorkEntry[] {
   return [
     ...epicTickets(epic).map((ticket): EpicTicketEntry => ({
-      type: 'ticket', id: ticket.key, state: ticket.state, stateText: ticket.stateText, pullRequests: ticket.pullRequests, ticket,
+      type: 'ticket', id: ticket.key, state: ticket.state, stateText: (ticket.replaced ? undefined : wordOf?.(ticket.key)) ?? ticket.stateText, pullRequests: ticket.pullRequests, ticket,
     })),
     ...epic.attached.map((attached): EpicLooseEntry => ({
       type: 'loose', id: shortPr(attached.pullRequest), state: attached.state, stateText: attached.stateText, pullRequests: [attached.pullRequest], attached,
@@ -60,8 +64,8 @@ const GROUPS: ReadonlyArray<{ id: EpicGroupId; label: string; state: EpicTicketS
 export interface EpicGroup { id: EpicGroupId; label: string; entries: EpicEntry[] }
 
 /** The groups that have a row. A conversation is a row while it waits for the operator. */
-export function epicGroups(epic: EpicReadResponse, conversations: readonly EpicConversation[]): EpicGroup[] {
-  const work = epicEntries(epic);
+export function epicGroups(epic: EpicReadResponse, conversations: readonly EpicConversation[], wordOf?: EpicWordOf): EpicGroup[] {
+  const work = epicEntries(epic, wordOf);
   const asking = conversations.filter((conversation) => conversation.asks !== null)
     .map((conversation): EpicEntry => ({ type: 'conversation', id: conversation.name, conversation }));
   return GROUPS.map(({ id, label, state }): EpicGroup => ({
@@ -138,8 +142,8 @@ function quietText(epic: EpicReadResponse, entries: readonly EpicWorkEntry[]): s
 }
 
 /** The one thing to open next; the first rule that matches wins (PRD D-5). */
-export function epicNext(epic: EpicReadResponse, conversations: readonly EpicConversation[]): EpicNextItem {
-  const entries = epicEntries(epic);
+export function epicNext(epic: EpicReadResponse, conversations: readonly EpicConversation[], wordOf?: EpicWordOf): EpicNextItem {
+  const entries = epicEntries(epic, wordOf);
   const tracker = EPIC_TRACKER_NAMES[epic.tracker];
 
   const merge = mergeNext(entries);

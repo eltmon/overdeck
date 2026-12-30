@@ -3,6 +3,7 @@ import type { ProjectFeature } from '../ProjectTree/ProjectNode';
 import type { DerivedIssueState } from '../../../types';
 import type { IssueBuilder } from '../../../lib/issueBuilders';
 import {
+  bucketFeaturePhase,
   groupPipelineEntries,
   homeLaneFor,
   homeStageTag,
@@ -10,7 +11,7 @@ import {
   isNeedsYouFeature,
   isStalledFeature,
   issueStanding,
-  laneByIssue,
+  laneIssueIds,
   lastActivityAt,
   listRowStanding,
   pipelineChipFor,
@@ -173,6 +174,21 @@ describe('isStalledFeature', () => {
     expect(isStalledFeature(feature, undefined)).toBe(true);
   });
 
+  it('is false for a planned issue, however old: nobody started it (PAN-8011)', () => {
+    const feature = makeFeature({
+      resourceDetails: { ...makeFeature().resourceDetails!, branchAheadOfMain: true },
+      taskTotals: { total: 4, closed: 0, inProgress: 0, lastUpdated: new Date(Date.now() - 20 * DAYS).toISOString() },
+    });
+    const old = { branch: { aheadOfMain: 1, committedAt: new Date(Date.now() - 20 * DAYS).toISOString() } };
+    const lane = (state: 'planned' | 'working') => {
+      const derived = derivedState(state, old as Partial<DerivedIssueState>);
+      const entry = { feature, derived, phase: bucketFeaturePhase(feature, derived) };
+      return { stalled: isStalledFeature(feature, derived), lane: homeLaneFor(entry), standing: issueStanding(entry)?.kind ?? null };
+    };
+    expect(lane('planned')).toEqual({ stalled: false, lane: null, standing: null });
+    expect(lane('working')).toEqual({ stalled: true, lane: 'stalled', standing: 'stalled' });
+  });
+
   it('returns true when there is partial task progress and no live agent', () => {
     const feature = makeFeature({
       taskTotals: { total: 4, closed: 2, inProgress: 0, lastUpdated: new Date(Date.now() - 30 * DAYS).toISOString() },
@@ -269,7 +285,7 @@ describe('groupPipelineEntries stalled bucket', () => {
     expect(groups.map(g => g.key)).toEqual(['building', 'review', 'ready', 'stalled']);
     const stalled = groups.find(g => g.key === 'stalled')!;
     expect(stalled.entries[0].phase).toBe('stalled');
-    expect(pipelineChipFor(stalled.entries[0]).label).toBe('stalled — has work, no live agent');
+    expect(pipelineChipFor(stalled.entries[0]).key).toBe('stalled');
   });
 
   it('keeps a recently-active artifact-bearing feature out of stalled', () => {
@@ -327,7 +343,7 @@ describe('groupPipelineEntries stalled bucket', () => {
 });
 
 describe('pipelineChipFor reads the derived state', () => {
-  it('labels an issue whose reviewer asked for changes', () => {
+  it('does not animate an issue whose reviewer asked for changes', () => {
     const chip = pipelineChipFor({
       feature: makeFeature(),
       derived: derivedState('changes-requested'),
@@ -335,7 +351,6 @@ describe('pipelineChipFor reads the derived state', () => {
     });
 
     expect(chip.key).toBe('review');
-    expect(chip.label).toBe('changes requested');
     expect(chip.animate).toBe(false);
   });
 
@@ -347,7 +362,6 @@ describe('pipelineChipFor reads the derived state', () => {
     });
 
     expect(chip.key).toBe('review');
-    expect(chip.label).toBe('in review');
     expect(chip.animate).toBe(true);
   });
 
@@ -361,7 +375,6 @@ describe('pipelineChipFor reads the derived state', () => {
     });
 
     expect(chip.key).toBe('blocked');
-    expect(chip.label).toBe('blocked');
   });
 });
 
@@ -443,23 +456,23 @@ describe('groupPipelineEntries Home lanes (PAN-5294)', () => {
     const WAITS = { kind: 'waiting', hint: 'Fix login waits for an answer.' } as const;
     const LEFT = { kind: 'waiting', hint: 'Fix login works on PAN-2 now.' } as const;
     it.each([
-      ['works on it', () => ({ ...started(48), ...fixLogin() }), 'building', { tone: 'live', headline: 'Building', rest: ': Fix login', ...LINK, since: null }, 'Fix login is building it.', 'conversation'],
-      ['works on it, and it never had an agent', () => ({ ...started(48, { sessions: [] }), ...fixLogin() }), 'building', { tone: 'live', headline: 'Building', rest: ': Fix login', ...LINK, since: null }, 'Fix login is building it.', 'conversation'],
-      ['works on it, and it is only planned', () => ({ ...started(48), ...fixLogin(), derived: derivedState('planned'), phase: 'plan' as const }), 'building', { tone: 'live', headline: 'Building', rest: ': Fix login', ...LINK, since: null }, 'Fix login is building it.', 'conversation'],
-      ['works on it, and it is in the backlog', () => ({ ...started(48), ...fixLogin(), derived: derivedState('backlog'), phase: 'todo' as const }), 'building', { tone: 'live', headline: 'Building', rest: ': Fix login', ...LINK, since: null }, 'Fix login is building it.', 'conversation'],
-      ['asks something', () => ({ ...started(48), ...fixLogin(WAITS) }), 'building', { tone: 'wait', headline: 'Waiting', rest: ': Fix login', ...LINK, since: null }, WAITS.hint, 'waiting'],
-      ['went on to another issue', () => ({ ...started(48), ...fixLogin(LEFT) }), 'building', { tone: 'wait', headline: 'Waiting', rest: ': Fix login', ...LINK, since: null }, LEFT.hint, 'waiting'],
-      ['ended an hour ago', () => started(1), 'building', { tone: 'wait', headline: 'Building', rest: ': no agent working' }, 'started, but no agent is working on it', 'unattended'],
-      ['ended two days ago', () => started(48), 'stalled', { tone: 'wait', headline: 'Stalled', rest: ': no agent since Dec 22', since: Date.parse('2026-12-22T12:00:00') }, 'It was started, but no agent or conversation works on it.', 'stalled'],
-      ['works on it beside its own agent', () => ({ ...started(48, { agentStatus: 'idle', taskTotals: { total: 7, closed: 4, inProgress: 1, lastUpdated: null } }), ...fixLogin() }), 'building', { tone: 'live', headline: 'Building', rest: ': sonnet-5 · 4 of 7 items' }, 'writing code', 'building'],
-      ['works on it beside a live pane of its own', () => ({ ...started(48, {}, { agentLive: true }), ...fixLogin(WAITS) }), 'building', { tone: 'live', headline: 'Building', rest: ': sonnet-5' }, 'writing code', 'building'],
-    ] as const)('says so when the conversation %s (PAN-7562)', (_name, build, lane, status, hover, backlogLane) => {
+      ['works on it', () => ({ ...started(48), ...fixLogin() }), 'building', { tone: 'live', headline: 'Building', rest: ': Fix login', ...LINK, since: null }, 'Fix login is building it.'],
+      ['works on it, and it never had an agent', () => ({ ...started(48, { sessions: [] }), ...fixLogin() }), 'building', { tone: 'live', headline: 'Building', rest: ': Fix login', ...LINK, since: null }, 'Fix login is building it.'],
+      ['works on it, and it is only planned', () => ({ ...started(48), ...fixLogin(), derived: derivedState('planned'), phase: 'plan' as const }), 'building', { tone: 'live', headline: 'Building', rest: ': Fix login', ...LINK, since: null }, 'Fix login is building it.'],
+      ['works on it, and it is in the backlog', () => ({ ...started(48), ...fixLogin(), derived: derivedState('backlog'), phase: 'todo' as const }), 'building', { tone: 'live', headline: 'Building', rest: ': Fix login', ...LINK, since: null }, 'Fix login is building it.'],
+      ['asks something', () => ({ ...started(48), ...fixLogin(WAITS) }), 'building', { tone: 'wait', headline: 'Waiting', rest: ': Fix login', ...LINK, since: null }, WAITS.hint],
+      ['went on to another issue', () => ({ ...started(48), ...fixLogin(LEFT) }), 'building', { tone: 'wait', headline: 'Waiting', rest: ': Fix login', ...LINK, since: null }, LEFT.hint],
+      ['ended an hour ago', () => started(1), 'building', { tone: 'wait', headline: 'Building', rest: ': no agent working' }, 'started, but no agent is working on it'],
+      ['ended two days ago', () => started(48), 'stalled', { tone: 'wait', headline: 'Stalled', rest: ': no agent since Dec 22', since: Date.parse('2026-12-22T12:00:00') }, 'It was started, but no agent or conversation works on it.'],
+      ['works on it beside its own agent', () => ({ ...started(48, { agentStatus: 'idle', taskTotals: { total: 7, closed: 4, inProgress: 1, lastUpdated: null } }), ...fixLogin() }), 'building', { tone: 'live', headline: 'Building', rest: ': sonnet-5 · 4 of 7 items' }, 'writing code'],
+      ['works on it beside a live pane of its own', () => ({ ...started(48, {}, { agentLive: true }), ...fixLogin(WAITS) }), 'building', { tone: 'live', headline: 'Building', rest: ': sonnet-5' }, 'writing code'],
+    ] as const)('says so when the conversation %s (PAN-7562)', (_name, build, lane, status, hover) => {
       const groups = groupPipelineEntries([build()]);
       const group = groups.find(g => g.entries.length > 0)!;
       expect(group.key).toBe(lane);
       expect(pipelineRowStatus(group.entries[0]!, false)).toEqual(status);
       expect(sublineFor(group.entries[0]!)).toBe(hover);
-      expect(laneByIssue(groups).get('PAN-1')).toBe(backlogLane);
+      expect([...laneIssueIds(groups)]).toEqual(['PAN-1']);
     });
 
     describe('the time of the newest commit (PAN-7562)', () => {
@@ -524,9 +537,9 @@ describe('groupPipelineEntries Home lanes (PAN-5294)', () => {
       expect(since({ ...planned, ...fixLogin(LEFT) })).toBeNull();
       expect(since({ ...planned, ...fixLogin() })).toBeNull();
       expect(since({ ...started(48, {}, step('build')), ...fixLogin() })).toBeUndefined();
-      // An agent of its own, and the words "Needs you", say nothing of another moment.
+      // An agent of its own says nothing of another moment. What needs the operator changes only the tone.
       expect(since({ ...started(48, { agentStatus: 'idle' }), ...fixLogin({ ...WAITS, sinceMs: 5 }) })).toBeUndefined();
-      expect(since({ ...planned, ...fixLogin({ ...WAITS, sinceMs: 5 }) }, true)).toBeUndefined();
+      expect(since({ ...planned, ...fixLogin({ ...WAITS, sinceMs: 5 }) }, true)).toBe(5);
     });
 
     it('gives a row of the left list its standing, but not a finished one, nor while the agents load (PAN-7647)', () => {
@@ -567,10 +580,9 @@ describe('groupPipelineEntries Home lanes (PAN-5294)', () => {
       expect(laneOf(old)).toBe('building');
       expect(pipelineRowStatus(old, false)).toEqual({ tone: 'wait', headline: 'Building', rest: ': not checked yet' });
       expect(isNeedsYouFeature(old.feature, old.derived)).toBe(false);
-      expect(laneByIssue(groupPipelineEntries([old])).get('PAN-1')).toBe('unchecked');
       const epic = { ...started(400, { kept: true, sessions: [], epic: { childTotal: 3, childDone: 3 } }), phase: 'work' as const };
       const [row] = groupPipelineEntries([epic]).find(g => g.key === 'parents')!.entries;
-      expect(pipelineRowStatus(row, false)).toMatchObject({ headline: 'Parent ticket', rest: ': not checked yet' });
+      expect(pipelineRowStatus(row, false)).toMatchObject({ headline: 'Building', rest: ': parent ticket · not checked yet' });
       expect(sublineFor(row)).toBe('parent ticket before the server started; not checked yet');
       // Also while the agent data is loading: "not checked yet" has no dot of live work.
       expect(pipelineRowStatus(old, false, { agentsPending: true })).toMatchObject({ tone: 'wait', headline: 'Building' });
@@ -578,11 +590,9 @@ describe('groupPipelineEntries Home lanes (PAN-5294)', () => {
       expect(pipelineRowStatus({ ...old, derived: derivedState('working', { agentLive: true }) }, false)).toMatchObject({ tone: 'live', rest: ': sonnet-5' });
     });
 
-    it('uses the same words in the tooltip and for the backlog, and names no ended model once stalled', () => {
+    it('uses the same words in the tooltip, and names no ended model once stalled', () => {
       const recent = started(1);
       expect(sublineFor(recent)).toBe('started, but no agent is working on it');
-      expect(laneByIssue(groupPipelineEntries([recent])).get('PAN-1')).toBe('unattended');
-      expect(laneByIssue(groupPipelineEntries([recent], { agentsPending: true }), { agentsPending: true }).get('PAN-1')).toBe('building');
       // As the pages do it: the row of the group, not the entry that went in.
       const [row] = groupPipelineEntries([started(48)]).find(g => g.key === 'stalled')!.entries;
       expect(pipelineRowStatus(row, false)).toMatchObject({ headline: 'Stalled', rest: ': no agent since Dec 22' });
@@ -749,10 +759,10 @@ describe('parent tickets lane (PAN-6922 WI-4)', () => {
 type BucketPhase = 'plan' | 'work' | 'review' | 'todo' | 'ship' | 'ready';
 
 describe('parent ticket row words (PAN-6922 WI-5)', () => {
-  it('parent-row-words.ac1: a fully closed quiet epic shows ready to close and N of N done', () => {
+  it('parent-row-words.ac1: a fully closed quiet epic says that all child tickets are closed', () => {
     const entry = { feature: makeFeature({ epic: { childTotal: 27, childDone: 27 } }), derived: undefined, phase: 'parent' as const };
-    expect(homeStageTag(entry, false)).toMatchObject({ key: 'ready-to-close', label: 'ready to close' });
-    expect(homeWhoFor(entry)).toBe('27 of 27 done');
+    expect(homeStageTag(entry, false)).toEqual({ key: 'ready-to-close', tone: 'done' });
+    expect(homeWhoFor(entry)).toBe('all child tickets are closed');
   });
 
   it('counts a parent that is ready to close from its last closed part, and no other parent (PAN-7647)', () => {
@@ -766,17 +776,17 @@ describe('parent ticket row words (PAN-6922 WI-5)', () => {
 
   it('parent-row-words.ac2: a partially closed quiet epic shows parent ticket and N of M done; unknown children show no agent', () => {
     const partial = { feature: makeFeature({ epic: { childTotal: 22, childDone: 21 } }), derived: undefined, phase: 'parent' as const };
-    expect(homeStageTag(partial, false)).toMatchObject({ key: 'parent', label: 'parent ticket' });
-    expect(homeWhoFor(partial)).toBe('21 of 22 done');
+    expect(homeStageTag(partial, false)).toEqual({ key: 'parent', tone: 'wait' });
+    expect(homeWhoFor(partial)).toBe('parent ticket · 21 of 22 done');
 
     const unknown = { feature: makeFeature({ epic: { childTotal: 0, childDone: 0 } }), derived: undefined, phase: 'parent' as const };
-    expect(homeStageTag(unknown, false)).toMatchObject({ key: 'parent', label: 'parent ticket' });
-    expect(homeWhoFor(unknown)).toBe('no agent');
+    expect(homeStageTag(unknown, false)).toEqual({ key: 'parent', tone: 'wait' });
+    expect(homeWhoFor(unknown)).toBe('parent ticket · no agent');
   });
 
   it('parent-row-words.ac3: needsYou true still wins the tag for a parent row', () => {
     const entry = { feature: makeFeature({ epic: { childTotal: 2, childDone: 1 } }), derived: undefined, phase: 'parent' as const };
-    expect(homeStageTag(entry, true)).toMatchObject({ key: 'needs-you', label: 'needs you' });
+    expect(homeStageTag(entry, true)).toEqual({ key: 'needs-you', tone: 'need' });
   });
 
   it('parent-row-words.ac4: parent-ticket text wins over stale plan-approval residue', () => {
@@ -856,28 +866,22 @@ describe('homeStageTag (PAN-5294 G-D6)', () => {
   };
 
   it('puts needs you ahead of blocked', () => {
-    const tag = homeStageTag(blockedReview, true);
-    expect(tag.key).toBe('needs-you');
-    expect(tag.label).toBe('needs you');
-    expect(tag.className).toContain('text-state-needs-you');
+    expect(homeStageTag(blockedReview, true)).toEqual({ key: 'needs-you', tone: 'need' });
   });
 
-  it('says blocked without the needs-you flag', () => {
-    const tag = homeStageTag(blockedReview, false);
-    expect(tag.label).toBe('blocked');
-    expect(tag.className).toContain('text-destructive');
+  it('is stuck without the needs-you flag', () => {
+    expect(homeStageTag(blockedReview, false)).toEqual({ key: 'blocked', tone: 'stuck' });
   });
 
-  it('names the lane word otherwise', () => {
-    expect(homeStageTag({ feature: makeFeature(), derived: undefined, phase: 'plan' }, false).label).toBe('planning');
-    expect(homeStageTag({ feature: makeFeature(), derived: undefined, phase: 'work' }, false).label).toBe('building');
-    expect(homeStageTag({ feature: makeFeature(), derived: derivedState('in-review'), phase: 'review' }, false).label).toBe('in review');
-    expect(homeStageTag({ feature: makeFeature(), derived: derivedState('changes-requested'), phase: 'review' }, false).label)
-      .toBe('changes requested');
-    const ready = homeStageTag({ feature: makeFeature(), derived: derivedState('ready'), phase: 'ship' }, false);
-    expect(ready.label).toBe('ready');
-    expect(ready.className).toContain('text-state-done');
-    expect(homeStageTag({ feature: makeFeature(), derived: undefined, phase: 'stalled' }, false).label).toBe('stalled');
+  it.each([
+    ['planning', 'live', 'plan', undefined],
+    ['building', 'live', 'work', undefined],
+    ['in-review', 'live', 'review', 'in-review'],
+    ['changes-requested', 'live', 'review', 'changes-requested'],
+    ['ready', 'done', 'ship', 'ready'],
+    ['stalled', 'wait', 'stalled', undefined],
+  ] as const)('gives %s the tone %s', (key, tone, phase, state) => {
+    expect(homeStageTag({ feature: makeFeature(), derived: state && derivedState(state), phase }, false)).toEqual({ key, tone });
   });
 });
 
@@ -995,29 +999,49 @@ describe('agent-pending lane rules (PAN-6397 FR-15)', () => {
 
   it('homeStageTag says loading in place of stalled while agents are pending', () => {
     expect(homeStageTag(stalledLooking(), false).key).toBe('stalled');
-    expect(homeStageTag(stalledLooking(), false, { agentsPending: true })).toMatchObject({ key: 'loading', label: 'loading' });
+    expect(homeStageTag(stalledLooking(), false, { agentsPending: true })).toEqual({ key: 'loading', tone: 'wait' });
   });
 
   it('homeWhoFor never says no agent while agents are pending', () => {
     expect(homeWhoFor(stalledLooking())).toBe('no agent');
     expect(homeWhoFor(stalledLooking(), { agentsPending: true })).toBe('reading agent state');
     const parent = { feature: makeFeature({ epic: { childTotal: 0, childDone: 0 } }), derived: undefined, phase: 'parent' as const };
-    expect(homeWhoFor(parent)).toBe('no agent');
-    expect(homeWhoFor(parent, { agentsPending: true })).toBe('reading agent state');
+    expect(homeWhoFor(parent)).toBe('parent ticket · no agent');
+    expect(homeWhoFor(parent, { agentsPending: true })).toBe('parent ticket · reading agent state');
   });
 });
 
 describe('pipelineRowStatus (PAN-6397 FR-3)', () => {
-  it('a needs-you entry is tone need with headline Needs you', () => {
-    const status = pipelineRowStatus(makeBucket(makeFeature(), derivedState('working')), true);
-    expect(status.tone).toBe('need');
-    expect(status.headline).toBe('Needs you');
+  it('the needs-you list and a blocked agent decide the tone, never the word (PAN-8028)', () => {
+    expect(pipelineRowStatus(makeBucket(makeFeature(), derivedState('working')), true)).toMatchObject({ tone: 'need', headline: 'Building' });
+    expect(pipelineRowStatus(makeBucket(makeFeature({ agentStatus: 'failed' }), derivedState('working')), false)).toMatchObject({ tone: 'stuck', headline: 'Building' });
+    const asks = makeBucket(makeFeature(), derivedState('working', { attention: 'needs-you' }));
+    expect(pipelineRowStatus(asks, true)).toMatchObject({ tone: 'need', headline: 'Needs you' });
+    expect(pipelineRowStatus(asks, false)).toMatchObject({ tone: 'need', headline: 'Needs you' });
   });
 
-  it('a blocked entry is tone stuck with headline Blocked', () => {
-    const status = pipelineRowStatus(makeBucket(makeFeature({ agentStatus: 'failed' }), derivedState('working')), false);
-    expect(status.tone).toBe('stuck');
-    expect(status.headline).toBe('Blocked');
+  it.each([['stuck', 'the agent got stuck'], ['api-error', 'the agent cannot go on']] as const)('%s: the reason follows the word (PAN-8028)', (attention, reason) => {
+    const running = makeFeature({ agentStatus: 'running' });
+    expect(pipelineRowStatus(makeBucket(running, derivedState('working', { attention })), false)).toMatchObject({ tone: 'stuck', headline: 'Building', rest: `: ${reason}` });
+    // The agent of a review that found problems can stop too. The pull request stays.
+    const pr = { url: 'u', number: 7, reviewState: 'changes-requested', checks: 'green', mergeable: true } as const;
+    const review = { feature: running, derived: derivedState('changes-requested', { attention, pr }), phase: 'review' as const };
+    expect(pipelineRowStatus(review, false)).toMatchObject({ tone: 'stuck', headline: 'Changes requested', rest: `: ${reason} · PR #7 · checks green` });
+    // A conversation's link would take the place of the reason.
+    const builder = { conversationId: 1, conversationName: 'c', title: 'Fix login', kind: 'building' } as unknown as IssueBuilder;
+    const built = pipelineRowStatus({ ...makeBucket(makeFeature(), derivedState('working', { attention })), builder }, false);
+    expect(built.rest).toBe(`: ${reason}`);
+    expect(built.link).toBeUndefined();
+  });
+
+  it('takes the state of the project list while the dashboard has none (PAN-8028)', () => {
+    expect(pipelineRowStatus(makeBucket(makeFeature({ agentStatus: 'running', state: 'working' })), false).headline).toBe('Building');
+  });
+
+  it('a parent ticket shows its word, then its child tickets (PAN-8028)', () => {
+    const parent = (childDone: number) => ({ feature: makeFeature({ epic: { childTotal: 5, childDone } }), derived: derivedState('planned'), phase: 'parent' as const });
+    expect(pipelineRowStatus(parent(3), false)).toMatchObject({ headline: 'Planned, not started', rest: ': parent ticket · 3 of 5 done' });
+    expect(pipelineRowStatus(parent(5), false)).toMatchObject({ headline: 'Planned, not started', rest: ': all child tickets are closed' });
   });
 
   it('a review entry with red checks says PR #n · checks failing', () => {
@@ -1039,12 +1063,12 @@ describe('pipelineRowStatus (PAN-6397 FR-3)', () => {
   ] as const)('%s with %j uses the words of the other surfaces (PAN-7616)', (state, pr, phase, tone, headline) => {
     const entry = { feature: makeFeature(), derived: derivedState(state, { pr: { url: 'u', number: 7, reviewState: 'none', mergeable: true, ...pr } }), phase };
     expect(pipelineRowStatus(entry, false)).toMatchObject({ tone, headline });
-    expect(pipelineRowStatus(entry, true)).toMatchObject({ tone: 'need', headline: 'Needs you' });
+    expect(pipelineRowStatus(entry, true)).toMatchObject({ tone: 'need', headline });
   });
 
-  it('a blocked entry without a pull request stays Blocked', () => {
+  it('a blocked entry without a pull request keeps its word', () => {
     const entry = { feature: makeFeature({ agentStatus: 'failed' }), derived: derivedState('in-review'), phase: 'review' as const };
-    expect(pipelineRowStatus(entry, false)).toMatchObject({ tone: 'stuck', headline: 'Blocked' });
+    expect(pipelineRowStatus(entry, false)).toMatchObject({ tone: 'stuck', headline: 'In review' });
   });
 
   it('a building entry is live and a ready entry is done', () => {
@@ -1054,9 +1078,9 @@ describe('pipelineRowStatus (PAN-6397 FR-3)', () => {
     expect(ready).toMatchObject({ tone: 'done', headline: 'Approved, waits for the merge' });
   });
 
-  it('a stalled-looking entry reads Loading while agents are pending', () => {
-    const entry = makeBucket(makeFeature({ resourceDetails: { ...makeFeature().resourceDetails!, branchAheadOfMain: true } }));
+  it('a stalled-looking entry reads its state while agents are pending', () => {
+    const entry = makeBucket(makeFeature({ resourceDetails: { ...makeFeature().resourceDetails!, branchAheadOfMain: true } }), derivedState('working'));
     expect(pipelineRowStatus(entry, false)).toMatchObject({ tone: 'wait', headline: 'Stalled', rest: ': no agent' });
-    expect(pipelineRowStatus(entry, false, { agentsPending: true })).toMatchObject({ tone: 'wait', headline: 'Loading', rest: ': reading agent state' });
+    expect(pipelineRowStatus(entry, false, { agentsPending: true })).toMatchObject({ tone: 'wait', headline: 'Building', rest: ': reading agent state' });
   });
 });

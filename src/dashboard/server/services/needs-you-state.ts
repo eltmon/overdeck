@@ -1,5 +1,5 @@
 /**
- * needs-you-state (PAN-7177) — one answer for the ten feeds behind "Needs
+ * needs-you-state (PAN-7177) — one answer for the feeds behind "Needs
  * you" and for "To approve", and one event when any of them changes.
  *
  * Each open tab used to poll nine routes every 5 s. Now, while at least one
@@ -19,7 +19,7 @@ import { createWatchedReads, type WatchedAnswers } from './watched-reads.js';
 
 export const NEEDS_YOU_FEEDS = [
   'pendingInput', 'agentRequests', 'questions', 'mcpSignIns', 'connectorRequests', 'connectorNotices',
-  'budgetHolds', 'usageLimitHold', 'backendRestart', 'fleet', 'toApprove',
+  'chatPlaces', 'budgetHolds', 'usageLimitHold', 'connectionBreaks', 'backendRestart', 'fleet', 'toApprove',
 ] as const;
 export type NeedsYouFeedName = (typeof NEEDS_YOU_FEEDS)[number];
 
@@ -70,8 +70,10 @@ const defaultSources: NeedsYouSources = {
   mcpSignIns: async () => ({ approvals: (await import('../../../lib/mcp/oauth-service.js')).mcpOAuthService.listApprovals() }),
   connectorRequests: async () => ({ requests: (await import('../connector-access-requests.js')).listPendingConnectorAccessRequests() }),
   connectorNotices: async () => ({ notices: (await import('../routes/connectors.js')).activeConnectorNotices() }),
+  chatPlaces: async () => ({ places: (await import('./chat-places.js')).chatPlaceNotices() }),
   budgetHolds: async () => ({ holds: (await import('./budget-hold-list.js')).listedBudgetHolds() }),
   usageLimitHold: async () => (await import('./usage-limit-hold.js')).getUsageLimitHoldSnapshot(),
+  connectionBreaks: async () => (await import('./connection-break.js')).getConnectionBreakSnapshot(),
   backendRestart: async () => (await import('./backend-restart-recovery.js')).getBackendRestartRecoverySnapshot(),
   fleet: async () => (await import('../routes/fleet-awareness.js')).buildFleetNeedsYou(),
   toApprove: async () => (await import('./approval-gate.js')).approvalGate.feed(),
