@@ -1473,6 +1473,14 @@ export async function saveDesignLanguage(theme: DesignLanguage): Promise<void> {
   });
 }
 
+/** Save or remove (null) one custom gateway as one serialized settings turn (PAN-8204). */
+export async function saveCustomGateway(name: string, gateway: ApiGateways[string]): Promise<void> {
+  await runSettingsWriteSerialized(async () => {
+    const current = loadSettingsApi();
+    await saveSettingsApiPromiseUnlocked({ ...current, models: { ...current.models, custom_gateways: { [name]: gateway } } });
+  });
+}
+
 /** Turn on `dashboard.require_token_mint` (PAN-1254 D-2) as one serialized settings turn. */
 export async function saveRequireTokenMint(): Promise<void> {
   await runSettingsWriteSerialized(async () => {

@@ -291,7 +291,8 @@ CREATE TABLE `cost_events` (
 	`effort` text,
 	`account_key` text,
 	`cache_write_1h` integer,
-	`context_tokens` integer
+	`context_tokens` integer,
+	`cost_basis` text
 );
 --> statement-breakpoint
 CREATE INDEX `cost_issue_idx` ON `cost_events` (`issue_id`);--> statement-breakpoint

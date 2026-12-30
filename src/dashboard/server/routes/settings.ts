@@ -50,6 +50,7 @@ import { validateOrigin } from './origin-validation.js';
 import { getConversationSearchStatus } from '../services/conversation-search-status.js';
 import { servedPageAnswer } from '../services/page-status-wake.js';
 import { conversationSearchReindexRouteLayer } from './conversation-search-reindex.js';
+import { settingsGatewayRouteLayer } from './settings-gateways.js';
 
 // ─── Local helpers ────────────────────────────────────────────────────────────
 
@@ -995,6 +996,7 @@ export const settingsRouteLayer = Layer.mergeAll(
   postValidateApiKeyRoute,
   getConversationSearchStatusRoute,
   conversationSearchReindexRouteLayer,
+  settingsGatewayRouteLayer,
   putSettingsRoute,
   putUiThemeRoute,
   putDesignLanguageRoute,

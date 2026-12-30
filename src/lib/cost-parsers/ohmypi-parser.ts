@@ -25,6 +25,8 @@ import { Effect } from 'effect';
 import type { SessionUsage } from './jsonl-parser.js';
 import { getPricing, type AIProvider, type TokenUsage } from '../cost.js';
 import { FsError } from '../errors.js';
+import type { CostBasis } from '@overdeck/contracts';
+import { gatewayCharge } from '../fleet/gateway-cost.js';
 
 // Minimal entry shape we care about. Anything else is ignored.
 interface PiSessionRoot {
@@ -47,6 +49,8 @@ interface PiUsage {
     cacheRead?: number;
     cacheWrite?: number;
     total?: number;
+    /** pi only: true when the total is the provider's own bill. */
+    totalFromProvider?: boolean;
   };
 }
 
@@ -61,6 +65,7 @@ interface PiMessageEntry {
     model?: string;
     provider?: string;
     usage?: PiUsage;
+    stopReason?: string;
   };
 }
 
@@ -76,6 +81,8 @@ export interface OhmypiCostEventUsage {
   cacheRead: number;
   cacheWrite: number;
   cost: number;
+  /** Set for calls through a custom gateway (PAN-8204). */
+  costBasis?: CostBasis;
   warnings?: Array<{ type: 'unpriced-model'; provider: string | null; model: string; reason: string }>;
 }
 
@@ -319,7 +326,7 @@ export function parseOhmypiSessionContent(content: string, filePath = '<inline>'
     if (!isAssistantMessage(entry)) continue;
     const usage = entry.message.usage;
     if (!usage) continue;
-    const model = entry.message.model || 'unknown';
+    let model = entry.message.model || 'unknown';
     const provider = typeof entry.message.provider === 'string' ? entry.message.provider : null;
     const input = usage.input ?? 0;
     const output = usage.output ?? 0;
@@ -331,10 +338,14 @@ export function parseOhmypiSessionContent(content: string, filePath = '<inline>'
       cacheReadTokens: cacheRead,
       cacheWriteTokens: cacheWrite,
     };
-    const hasInlineCost = usage.cost?.total !== undefined;
-    let cost = usage.cost?.total ?? 0;
+    const gateway = gatewayCharge(provider, model, { input, output, cacheRead, cacheWrite, cost: usage.cost, failed: entry.message.stopReason === 'error' });
+    if (gateway === 'skip') continue;
+    const hasInlineCost = gateway ? gateway.basis === 'reported' : usage.cost?.total !== undefined;
+    let cost = gateway ? gateway.cost : usage.cost?.total ?? 0;
     let warning: OhmypiCostEventUsage['warnings'] | undefined;
-    if (!hasInlineCost && input + output + cacheRead + cacheWrite > 0) {
+    if (gateway) {
+      model = gateway.model;
+    } else if (!hasInlineCost && input + output + cacheRead + cacheWrite > 0) {
       const computed = computeCostFromPricing(provider, model, tokenUsage);
       cost = computed.cost;
       if (computed.reason) {
@@ -381,6 +392,7 @@ export function parseOhmypiSessionContent(content: string, filePath = '<inline>'
       cacheRead,
       cacheWrite,
       cost,
+      ...(gateway ? { costBasis: gateway.basis } : {}),
       ...(warning ? { warnings: warning } : {}),
     });
   }
