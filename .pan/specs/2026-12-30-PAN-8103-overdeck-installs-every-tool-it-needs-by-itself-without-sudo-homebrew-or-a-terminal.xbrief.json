@@ -4,17 +4,17 @@
     "created": "2026-12-30T15:43:38Z",
     "author": "overdeck/0.0.0",
     "description": "Plan for PAN-8103: Overdeck installs every tool it needs by itself, without sudo, Homebrew or a terminal",
-    "updated": "2026-12-30T15:49:54.123Z"
+    "updated": "2026-12-30T15:50:20.294Z"
   },
   "plan": {
     "id": "pan-8103",
     "title": "Overdeck installs every tool it needs by itself, without sudo, Homebrew or a terminal",
-    "status": "proposed",
+    "status": "running",
     "uid": "a31a4b3b-8fdc-4dc9-a137-99e7ebd07715",
     "author": "agent:claude-opus-5-6",
-    "sequence": 2,
+    "sequence": 5,
     "created": "2026-12-30T15:43:38Z",
-    "updated": "2026-12-30T15:49:54.123Z",
+    "updated": "2026-12-30T15:50:20.294Z",
     "references": [
       {
         "uri": "https://github.com/eltmon/overdeck/issues/8103",
@@ -1000,5 +1000,5 @@
       }
     ]
   },
-  "status": "proposed"
+  "status": "active"
 }
