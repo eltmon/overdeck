@@ -82,6 +82,36 @@ export function issuesRepoRefusal(projects: Record<string, ProjectConfig>, key: 
   return issuesRepoProblems(withValue).find((row) => row.key === key)?.problem ?? null;
 }
 
+export interface ProposedIssuesRepo {
+  /** What registration writes: null without a value, for the name of the code, and after a finding. */
+  value: string | null;
+  finding: { code: 'issues-repo-invalid' | 'issues-repo-unreachable'; message: string } | null;
+  warning: string | null;
+}
+
+/**
+ * The same rules for a project that is not registered yet (`create.ts`). `mayAskGitHub` is false while the form has
+ * something else to correct.
+ */
+export async function proposeIssuesRepo(
+  projects: Record<string, ProjectConfig>,
+  key: string,
+  proposed: ProjectConfig,
+  typed: string,
+  { mayAskGitHub, fresh }: { mayAskGitHub: boolean; fresh: boolean },
+): Promise<ProposedIssuesRepo> {
+  const value = typed.trim();
+  const refusal = issuesRepoRefusal({ ...projects, [key]: proposed }, key, value);
+  if (refusal) return { value: null, finding: { code: 'issues-repo-invalid', message: refusal }, warning: null };
+  const code = codeNameOf(proposed);
+  if (same(value, code)) return { value: null, finding: null, warning: null };
+  if (!mayAskGitHub) return { value, finding: null, warning: null };
+  const check = await checkRepositories({ tickets: value, code: projectStaysLocal(proposed) ? null : code }, { fresh });
+  return check.refusal
+    ? { value: null, finding: { code: 'issues-repo-unreachable', message: check.refusal }, warning: null }
+    : { value, finding: null, warning: check.warning };
+}
+
 const GOOD_ANSWER_MS = 60_000;
 /** Short, as for `probeRemote` in `create.ts`: a repository can be made, or the network come back, a moment later. */
 const REFUSAL_MS = 5_000;

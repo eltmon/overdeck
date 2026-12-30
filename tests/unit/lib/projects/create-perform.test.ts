@@ -656,6 +656,22 @@ describe('performProjectCreate — partial registration is repairable, not stran
   });
 });
 
+describe('performProjectCreate: a tickets repository (PAN-8091)', () => {
+  it('writes issues_repo next to the detected github_repo', async () => {
+    const parent = join(TEST_HOME, 'split');
+    mkdirSync(parent, { recursive: true });
+    const intent = { ...(await cloneIntentInto(parent)), issuesRepo: 'acme/tickets' };
+    const child = armCloneChild();
+
+    const running = performProjectCreate(intent);
+    await vi.waitFor(() => expect(spawnMock).toHaveBeenCalled());
+    child.emit('close', 0);
+    await running;
+
+    expect(getProjectSync('widget')).toMatchObject({ tracker: 'github', github_repo: 'acme/widget', issues_repo: 'acme/tickets', issue_prefix: 'WIDGET' });
+  });
+});
+
 describe('performProjectCreate — multi-repo project (PAN-4281 WI-3)', () => {
   it('multi-repo intent registers a polyrepo workspace with pan_records', async () => {
     const root = join(TEST_HOME, 'suite');
