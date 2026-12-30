@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-8129",
   "created": "2026-12-30T16:38:40.659Z",
-  "updated": "2026-12-30T16:40:04.847Z",
+  "updated": "2026-12-30T16:40:09.825Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -34,6 +34,11 @@
     "first-start-dialog.ac5": {
       "status": "completed",
       "doneAt": "2026-12-30T16:40:04.847Z"
+    },
+    "dashboard-windows-line": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-8129",
+      "claimedAt": "2026-12-30T16:40:09.825Z"
     }
   }
 }
