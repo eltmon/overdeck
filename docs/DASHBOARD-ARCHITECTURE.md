@@ -291,8 +291,9 @@ Origin, then session cookie or internal token — see [DASHBOARD-AUTH.md](DASHBO
   and of the first connect at production volume (1,700 agents) under 300 ms.
 - `wsTransport.ts` — the Effect RPC client. `subscribe()` re-issues a stream
   that fails or ends. Since PAN-5767 it also re-issues every in-flight stream
-  after a **silent reconnect**: a ping timeout or a failed open, which Effect's
-  `retryTransientErrors` reconnects without failing in-flight requests. The rule
+  after a **silent reconnect**, one that did not fail it: a failed open, which Effect's
+  `retryTransientErrors` retries. A ping timeout fails the open requests since
+  Effect 4.2.2 (PAN-4551), so it is a loud close, as one by the server. The rule
   lives in `lib/socketGenerations.ts`, fed by `RpcClient.ConnectionHooks`: an
   attempt is re-issued only when its request went out on a socket that has
   since closed, so a server close (which fails every request) still
@@ -3027,13 +3028,13 @@ stops and starts a server and compares every position.
   behind, that bootstrap attempt counts as failed and the normal reconnect
   backoff applies. A replay that fails for another reason still only resets
   the coordinator (tracked in PAN-4566).
-- **Silent reconnect (PAN-5767).** A ping timeout reconnects the socket with no
-  banner. The conversation, session-tree, issue, agent-output, UI-command and
-  explorer streams are re-issued on the new socket; conversations send
+- **Ping timeout (PAN-5767, PAN-4551).** After 20 s without a frame from the server the
+  page gives the socket up and opens a new one. Every stream fails and is
+  re-issued on the new socket, the domain stream too; conversations send
   `resume`, so the server sends only the rows the tab is missing. The domain
-  stream sets `restartOnSilentReconnect: false`, so the transport never
-  re-issues it: it recovers through the 35 s staleness watchdog, which
-  resubscribes it on the live socket and bootstraps once.
+  stream's first event then starts the settled reconnect below, which bootstraps
+  once. The 35 s staleness watchdog stays for a socket that is open while its
+  domain stream is silent.
 - **Settled reconnect (PAN-6720).** An automatic reconnect re-bootstraps only
   after it has held for `RECONNECT_SETTLE_MS` (2 s) with no new stream
   failure, capped by `RECONNECT_SETTLE_MAX_WAIT_MS` (15 s) under endless

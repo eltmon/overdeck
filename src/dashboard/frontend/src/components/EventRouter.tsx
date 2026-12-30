@@ -488,6 +488,7 @@ export function EventRouter() {
         {
           // PAN-5767: never re-issued by the transport after a silent reconnect —
           // the staleness watchdog below owns domain-stream recovery and bootstraps once.
+          // A ping timeout is not silent: it fails the stream, and onRetry and onReconnect act.
           restartOnSilentReconnect: false,
           // When the WebSocket reconnects after a dashboard restart, re-fetch
           // the snapshot from the new server instance. Without this, the

@@ -4,8 +4,9 @@
  * Connects to /ws/rpc using the PanRpcGroup contract.
  * Provides request (unary), requestStream (stream to completion), and
  * subscribe (persistent stream with auto-reconnect) operations.
- * subscribe() also re-issues every in-flight stream after a silent socket
- * reconnect, such as a ping timeout (PAN-5767, see ./socketGenerations).
+ * subscribe() also re-issues every in-flight stream after a reconnect that did
+ * not fail it (PAN-5767, see ./socketGenerations). A ping timeout fails open
+ * calls since Effect 4.2.2, so it takes the same path as a server close.
  * A busy server does not count as a ping timeout (PAN-7155, see BUSY_SERVER_GRACE_MS).
  * Console logging for every retry across every subscription floods the
  * console after a sleep/wake; each per-subscription warning instead reports
@@ -212,7 +213,7 @@ function createPanRpcProtocolLayer(tracker: SocketGenerationTracker, outageLog: 
     Layer.provide(Socket.layerWebSocketConstructorGlobal),
   )
 
-  // PAN-5767: retryTransientErrors reconnects silently after a ping timeout;
+  // PAN-5767: retryTransientErrors reconnects silently after a failed open;
   // the hooks let subscribe() re-issue the streams the old socket orphaned.
   const hooksLayer = Layer.succeed(RpcClient.ConnectionHooks)({
     onConnect: Effect.sync(() => outageLog.recordConnected(tracker.onConnect())),
