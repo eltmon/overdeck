@@ -29,6 +29,7 @@ import { useAskUserQuestionUiStore } from '../askUserQuestionUiStore'
 import { navigateToDecisionSubject, openPendingInputSubject } from '../navigateToDecision'
 import { openAgentRequestDialog } from '../agentRequestDialogStore'
 import { openAgentQuestionDialog } from '../agentQuestionDialogStore'
+import { openNeedsYouDialog } from '../needsYouDialogStore'
 import { namedQuestionIds, useAgentQuestionFeed } from '../agentQuestions'
 import { useRestartRecoveryDialogStore } from '../restartRecoveryDialogStore'
 import { type PushedNeedsYouList, usePushedNeedsYouList } from '../needsYouPush'
@@ -81,7 +82,11 @@ function openFlywheel(rowKey?: string): void {
   openPath('/flywheel')
 }
 
-function openDecision(decision: Decision): void {
+/**
+ * Opens where a decision is answered. The dialog is the default (PAN-8220): a kind that nobody thought
+ * of here still shows its text, and never does nothing. `needsYouTargets.test.ts` has a row for each kind.
+ */
+function openDecision(key: string, decision: Decision): void {
   if (decision.agentRequest) openAgentRequestDialog(decision.agentRequest.id)
   else if (decision.agentQuestion) openAgentQuestionDialog(decision.agentQuestion.id)
   // PAN-5803: the restart-recovery offer has no page; Open shows its dialog.
@@ -90,14 +95,26 @@ function openDecision(decision: Decision): void {
   else if (decision.usageLimitHold) openActivityFeed()
   // PAN-6057: a near-limit row has no subject; Open shows the provider's usage details.
   else if (decision.planUsageAlert) openPlanUsageDetails(decision.planUsageAlert.provider)
-  else navigateToDecisionSubject(decision)
+  // A conversation has a page, on a linked machine too; an agent has one only through its issue on this machine.
+  else if (decision.source === 'conversation' || (decision.kinds.includes('connectionBroke') && !decision.remote && decision.issueId)) navigateToDecisionSubject(decision)
+  else openNeedsYouDialog({ key, decision })
+}
+
+/**
+ * An agent without an issue has no page (PAN-8220). Its question or plan has a window of its own, but not
+ * behind a permission prompt, which has to be answered first.
+ */
+function hasNoPage(subject: PendingInputSubject): boolean {
+  const hasWindow = subject.permissionView === undefined && (subject.pendingAskUserQuestion != null || subject.pendingProposedPlan != null)
+  return subject.source === 'agent' && !subject.issueId && !hasWindow
 }
 
 /** Opens what the item is about. */
 function openItem(item: NeedsYouListItem): void {
   const subject = item.subjects?.[0]
-  if (subject) openPendingInputSubject(subject)
-  else if (item.decision) openDecision(item.decision)
+  if (subject && hasNoPage(subject)) openNeedsYouDialog(item)
+  else if (subject) openPendingInputSubject(subject)
+  else if (item.decision) openDecision(item.key, item.decision)
   // The row's card is where the user acts on it; the target stays a secondary link on surfaces.
   else if (item.kind === 'flywheel') openFlywheel(item.key.slice('flywheel:'.length))
   else if (item.entry) openPath(item.entry.link ?? familyLink(item.entry.family))

@@ -4090,6 +4090,19 @@ key (PAN-5541 D4) and its `open()` calls `openAgentRequestDialog`
 (`lib/agentRequestDialogStore.ts`, rendered by
 `components/AgentRequestDialogHost.tsx`) instead of navigating.
 
+**Where `open()` leads (PAN-8220).** `openDecision` sends a conversation to its
+page, an agent with a broken connection to its issue, and five kinds to a place
+of their own. Every other decision, and an agent without an issue, opens the
+dialog: `openNeedsYouDialog({ key, decision })` (`lib/needsYouDialogStore.ts`,
+rendered by `components/needsYou/NeedsYouDialogHost.tsx`). It shows the item's
+`QuestionCard` or `DecisionCard`; a decision without a card shows what it waits
+for and, for a linked machine, where to answer it. The dialog closes when its
+item leaves the list, except for a `chatPlace`, and when a button in it leads to
+another page. Nothing in it may call `open()` of its own item. A new kind in
+`NEEDS_YOU_ACTION` needs a row in
+`lib/selectors/__tests__/needsYouTargets.test.ts`, which names each kind without
+one.
+
 **Agent questions (PAN-7201).** `pan ask --title` and the `ask_operator` tool
 store a question in `overdeck.db` (`agent_questions`,
 `src/lib/overdeck/agent-question-records.ts`) and nowhere else; no pipeline,
