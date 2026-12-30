@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-8030",
   "created": "2026-12-30T09:20:55.128Z",
-  "updated": "2026-12-30T09:32:09.145Z",
+  "updated": "2026-12-30T09:32:09.791Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -100,6 +100,11 @@
     "openers.ac5": {
       "status": "completed",
       "doneAt": "2026-12-30T09:32:09.145Z"
+    },
+    "browser-walk": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-8030",
+      "claimedAt": "2026-12-30T09:32:09.791Z"
     }
   }
 }
