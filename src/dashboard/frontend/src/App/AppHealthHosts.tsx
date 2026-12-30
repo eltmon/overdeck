@@ -172,8 +172,8 @@ function JiraSiteProblem({ row, onOpenSettings }: { row: JiraSiteStatus; onOpenS
   const problem = JIRA_PROBLEMS[row.state];
   if (!problem) return null;
   return (
-    <p data-jira-site={row.site} className="text-warning-foreground text-sm">
-      <span className="font-semibold">{row.site.replace(/^https?:\/\//, '')}:</span> {problem.text(row)}{' '}
+    <p data-jira-site={row.site ?? ''} className="text-warning-foreground text-sm">
+      <span className="font-semibold">{row.site?.replace(/^https?:\/\//, '') ?? 'Jira'}:</span> {problem.text(row)}{' '}
       {problem.action && (
         <button
           onClick={() => {

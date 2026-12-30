@@ -37,8 +37,9 @@
  * `POST …/jira/activate` makes a verified grant the one a site uses, as a compare-and-set on the grant
  * the caller saw; the site and cloudId come from the directory's view, never from the caller. Removing
  * a grant leaves a disconnected marker on the site that used it, written only once the directory has
- * let it go, so an old API token never takes over by itself. `POST …/jira/use-token` is how a person
- * asks for that: it forgets the site here and leaves the grant on overdeck.ai alone (D-13).
+ * let it go, so an old API token never takes over by itself. A person
+ * asks for that with `POST /api/trackers/jira/token` (`jira-token.ts`), which forgets the site here once
+ * the token works, and leaves the grant on overdeck.ai alone (D-13, PAN-8217).
  * `POST …/jira/request` lets the CLI and this machine's other Overdeck processes make one allowlisted
  * Jira call through the primary, which holds the token (D-2). It takes the internal token only, never
  * a browser session, an agent token or a linked machine, and it never answers with a token.
@@ -58,7 +59,7 @@ import { ensureEnvironmentIdentity } from '../../../lib/environment-identity.js'
 import { saveGoogleChatSpaceProject, turnOnGoogleChatDelegation } from '../../../lib/integrations/google-chat-settings.js';
 import { IntegrationsConfigError, saveSlackChannelProject, turnOnSlackDelegation } from '../../../lib/integrations/slack-settings.js';
 import { listProjectsAsync } from '../../../lib/projects.js';
-import { canonicalJiraSite, clearBinding, JiraBindingConflictError, jiraBindingsSnapshot, markDisconnected, selectBinding } from '../../../lib/tracker/jira-bindings.js';
+import { canonicalJiraSite, JiraBindingConflictError, jiraBindingsSnapshot, markDisconnected, selectBinding } from '../../../lib/tracker/jira-bindings.js';
 import { type JiraOAuthError, type JiraOAuthErrorCode, type JiraOAuthRequest, parseJiraOAuthRequest } from '../../../lib/tracker/jira-request.js';
 import { channelOfRequest } from '../channel-peer.js';
 import { jsonResponse } from '../http-helpers.js';
@@ -786,37 +787,6 @@ const activateJiraRoute = HttpRouter.add(
   }),
 );
 
-/** Exactly `{ site, expectedPreviousId }`, with the site as its canonical origin. */
-function useTokenOf(body: unknown): { readonly site: string; readonly expectedPreviousId: string | null } | null {
-  if (!isRecord(body) || Object.keys(body).length !== 2) return null;
-  const { site, expectedPreviousId } = body;
-  if (typeof site !== 'string' || canonicalJiraSite(site) !== site) return null;
-  return isExpectedGrant(expectedPreviousId) ? { site, expectedPreviousId } : null;
-}
-
-const useTokenRoute = HttpRouter.add(
-  'POST',
-  '/api/anywhere/integrations/jira/use-token',
-  Effect.gen(function* () {
-    const request = yield* HttpServerRequest.HttpServerRequest;
-    const refused = refuse(request, true);
-    if (refused) return refused;
-    const choice = useTokenOf(parseJsonBody(yield* request.text.pipe(Effect.orElseSucceed(() => ''))));
-    if (choice === null) return json({ error: 'The body must be { "site": …, "expectedPreviousId": … or null }', code: 'bad_request' }, 400);
-    // Only the primary writes the bindings file: it holds a memory copy that another writer would leave stale.
-    if (isPeerDashboardProcess()) return json({ error: 'Change this on the main dashboard', code: 'offline' }, 503);
-    return yield* Effect.promise(() =>
-      clearBinding(choice.site, choice.expectedPreviousId).then(
-        () => {
-          jiraBindingChanged(choice.expectedPreviousId);
-          return json({ jiraBindings: jiraBindingsView() } satisfies JiraBindingsResponse);
-        },
-        (error: unknown) => errorAnswer(error, 'POST /api/anywhere/integrations/jira/use-token', 'jira'),
-      ),
-    );
-  }),
-);
-
 const JIRA_ERROR_STATUS: Readonly<Record<JiraOAuthErrorCode, number>> = {
   bad_request: 400, not_allowed: 403, reconnect_required: 409, binding_changed: 409,
   offline: 503, dashboard_unavailable: 503, timeout: 504, unavailable: 502,
@@ -880,4 +850,4 @@ const uninstallRoute = HttpRouter.add(
   }),
 );
 
-export const anywhereIntegrationsRouteLayer = Layer.mergeAll(listRoute, installRoute, membersRoute, channelsRoute, saveChannelRoute, spacesRoute, saveSpaceRoute, allowlistRoute, uninstallRoute, activateJiraRoute, useTokenRoute, jiraRequestRoute);
+export const anywhereIntegrationsRouteLayer = Layer.mergeAll(listRoute, installRoute, membersRoute, channelsRoute, saveChannelRoute, spacesRoute, saveSpaceRoute, allowlistRoute, uninstallRoute, activateJiraRoute, jiraRequestRoute);
