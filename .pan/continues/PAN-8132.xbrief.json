@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-8132",
   "created": "2026-12-30T19:30:28.789Z",
-  "updated": "2026-12-30T19:46:52.330Z",
+  "updated": "2026-12-30T19:46:53.664Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -109,6 +109,11 @@
     "herdr-terminals.ac5": {
       "status": "completed",
       "doneAt": "2026-12-30T19:46:52.330Z"
+    },
+    "kept-message": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-8132",
+      "claimedAt": "2026-12-30T19:46:53.663Z"
     }
   }
 }
