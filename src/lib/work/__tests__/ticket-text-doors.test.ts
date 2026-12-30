@@ -9,6 +9,7 @@ const mocks = vi.hoisted(() => ({ runGh: vi.fn() }));
 vi.mock('../../github-quota/run-gh.js', async (original) => ({ ...(await original<object>()), runGh: mocks.runGh }));
 
 import { privateTicketRepo, ticketJson, type PrivateTicketRepo } from '../../../../tests/helpers/private-ticket-repo.js';
+import { pushApprovedBranch } from '../../../dashboard/server/routes/workspaces/merge-branch-git.js';
 import { checkBeforeUpdate } from '../../../cli/commands/done.js';
 import { syncMainIntoWorkspace } from '../../cloister/merge-agent.js';
 import { rebaseFeatureBranch } from '../../cloister/merge-rebase.js';
@@ -34,6 +35,7 @@ const doors: Array<[string, () => Promise<string | null>]> = [
   }],
   ['a review request', () => pushLocalReviewBranches(repo.id, repo.workspace).then(() => null, (error: Error) => error.message)],
   ['the end of planning', async () => (await pushFeatureBranch({ cwd: repo.workspace, branch: repo.branch })).reason ?? null],
+  ['the approve route', () => pushApprovedBranch(repo.id, repo.workspace, repo.branch, process.env)],
   ['the rebase of a merge', async () => {
     return Effect.runPromise(rebaseFeatureBranch(repo.workspace, repo.branch, 'main', repo.id).pipe(
       Effect.match({ onSuccess: () => null, onFailure: (error) => ('stderr' in error ? error.stderr ?? '' : error.message) }),

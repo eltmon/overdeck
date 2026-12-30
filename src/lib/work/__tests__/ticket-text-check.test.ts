@@ -1,10 +1,13 @@
 /** PAN-8090: commits with text of a private ticket stay on this computer. Real git with a bare origin; only `gh` is a stand-in. */
+import { execFileSync, spawnSync } from 'node:child_process';
+import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 const mocks = vi.hoisted(() => ({ runGh: vi.fn() }));
 vi.mock('../../github-quota/run-gh.js', async (original) => ({ ...(await original<object>()), runGh: mocks.runGh }));
 
 import { privateTicketRepo, TICKET, ticketJson, type PrivateTicketRepo } from '../../../../tests/helpers/private-ticket-repo.js';
+import { buildGitGuardLines } from '../../launcher-git-guard.js';
 import { ticketTextRefusal } from '../ticket-text-check.js';
 import { pushIssueBranches } from '../branch-push.js';
 
@@ -21,6 +24,7 @@ beforeEach(() => {
 });
 afterEach(() => {
   vi.restoreAllMocks();
+  vi.unstubAllEnvs();
   repo.remove();
 });
 
@@ -60,6 +64,50 @@ describe('pan task push of a private ticket', () => {
     const outcome = await push();
     expect(outcome).toMatchObject({ ok: false, message: expect.stringContaining(found) });
     expect(repo.published()).toBeNull();
+  });
+
+  it.each([
+    ['one commit', false],
+    ['a merge that resolves the file', true],
+  ])('reads a text file that .gitattributes calls binary: %s', async (_name, merge) => {
+    const files = { '.gitattributes': 'notes.txt -diff\n', 'notes.txt': 'one\n' };
+    if (merge) {
+      repo.commit('feat: store', files);
+      repo.git(repo.workspace, 'push', '-q', 'origin', 'HEAD:main');
+      repo.commit('feat: two', { 'notes.txt': 'two\n' });
+      repo.git(repo.workspace, 'checkout', '-q', '-b', 'side', 'HEAD~1');
+      repo.commit('feat: three', { 'notes.txt': 'three\n' });
+      repo.git(repo.workspace, 'checkout', '-q', repo.branch);
+      expect(() => repo.git(repo.workspace, 'merge', '-q', '--no-edit', 'side')).toThrow();
+      repo.commit('Merge side', { 'notes.txt': `${TICKET.title}\n` });
+    } else repo.commit('feat: store', { ...files, 'notes.txt': `${TICKET.title}\n` });
+    expect((await push()).message).toContain('a line it adds has the title');
+    expect(repo.published()).toBeNull();
+  });
+
+  it('publishes a real binary file', async () => {
+    repo.commit('feat: picture', { 'a.bin': `\0\u0001${TICKET.title}\n` });
+    expect(await push()).toMatchObject({ ok: true });
+  });
+
+  it('gets through the git shim of the agent, which refuses the agent its own push', async () => {
+    vi.stubEnv('OVERDECK_HOME', join(repo.root, 'home'));
+    vi.stubEnv('OVERDECK_ISSUE_ID', repo.id);
+    vi.stubEnv('OVERDECK_PAN_GIT_OP', '');
+    const agent = `agent-${repo.id.toLowerCase()}`;
+    execFileSync('bash', ['-ec', buildGitGuardLines(agent, repo.workspace, 'default', 'work').join('\n')], { cwd: repo.root, stdio: 'ignore' });
+    vi.stubEnv('PATH', `${join(repo.root, 'home', 'agents', agent, 'git-guard')}:${process.env.PATH}`);
+    repo.commit('fix: keep the last line');
+
+    const own = spawnSync('git', ['push', 'origin', repo.branch], { cwd: repo.workspace, encoding: 'utf8', env: process.env });
+    expect(own).toMatchObject({ status: 1, stderr: expect.stringContaining(`pan task push ${repo.id}`) });
+    expect(repo.published()).toBeNull();
+
+    expect(await push()).toMatchObject({ ok: true });
+    expect(repo.published()).toBe(repo.git(repo.workspace, 'rev-parse', 'HEAD'));
+    // The check comes first also there.
+    repo.commit(`fix: ${TICKET.title}`);
+    expect(await push()).toMatchObject({ ok: false, message: expect.stringContaining('its message has the title') });
   });
 
   it('publishes curated memory', async () => {

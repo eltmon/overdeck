@@ -49,9 +49,21 @@ async function findInCommit(sha: string, parents: number, facts: TicketFacts, gi
   if (names.some(isPlanFile)) return 'it has a file under .pan/ or .overdeck/';
   const inName = findTicketText(names.join('\n'), facts, 'added');
   if (inName) return `the name of a file has ${inName}`;
-  for (const text of addedText(await git(...diff, '-p', '--unified=0', '--no-color', '--no-ext-diff', '--no-textconv', sha), parents)) {
+  const patch = ['-p', '--unified=0', '--no-color', '--no-ext-diff', '--no-textconv'];
+  for (const text of addedText(await git(...diff, ...patch, sha), parents)) {
     const inLines = findTicketText(text, facts, 'added');
     if (inLines) return `a line it adds has ${inLines}`;
+  }
+  // Git shows no lines of a file it takes for binary, and `-diff` in .gitattributes says that of any text file. A
+  // combined diff ignores `--text`, so a merge is compared with each parent, and only what no parent has counts.
+  const stat = (await git(...diff, '--no-renames', '--numstat', '-z', sha)).split('\0');
+  for (const name of stat.filter((entry) => entry.startsWith('-\t-\t')).map((entry) => entry.slice(4)).filter((entry) => names.includes(entry))) {
+    const each = addedText(await git(...diff.map((arg) => (arg === '--cc' ? '-m' : arg)), ...patch, '--text', sha, '--', `:(literal)${name}`), 1);
+    const [first = [], ...others] = each.map((text) => text.split('\n'));
+    const known = others.map((lines) => new Set(lines));
+    const text = first.filter((line) => known.every((lines) => lines.has(line))).join('\n');
+    const inFile = text.includes('\0') ? null : findTicketText(text, facts, 'added');
+    if (inFile) return `a line it adds has ${inFile}`;
   }
   return null;
 }
