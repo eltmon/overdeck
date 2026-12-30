@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-4551",
   "created": "2026-12-29T15:40:41.176Z",
-  "updated": "2026-12-30T11:49:38.533Z",
+  "updated": "2026-12-30T11:49:39.259Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -84,9 +84,26 @@
       "doneAt": "2026-12-30T11:49:38.022Z"
     },
     "browser-sockets": {
-      "status": "in_progress",
+      "status": "completed",
       "claimedBy": "agent-pan-4551",
-      "claimedAt": "2026-12-30T11:49:38.533Z"
+      "claimedAt": "2026-12-30T11:49:38.533Z",
+      "doneAt": "2026-12-30T11:49:39.259Z"
+    },
+    "browser-sockets.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-30T11:49:39.259Z"
+    },
+    "browser-sockets.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-30T11:49:39.259Z"
+    },
+    "browser-sockets.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-30T11:49:39.259Z"
+    },
+    "browser-sockets.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-30T11:49:39.259Z"
     }
   }
 }
