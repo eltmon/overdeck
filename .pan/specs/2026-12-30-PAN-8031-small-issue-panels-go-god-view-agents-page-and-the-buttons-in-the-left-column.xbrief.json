@@ -4,17 +4,17 @@
     "created": "2026-12-30T11:55:00.000Z",
     "author": "overdeck/0.0.0",
     "description": "Plan for PAN-8031: Small issue panels go: God View, Agents page and the buttons in the left column",
-    "updated": "2026-12-30T11:56:51.124Z"
+    "updated": "2026-12-30T11:57:16.778Z"
   },
   "plan": {
     "id": "pan-8031",
     "title": "Small issue panels go: God View, Agents page and the buttons in the left column",
-    "status": "proposed",
+    "status": "running",
     "uid": "3e53ee5b-b477-4d46-bd8c-58c05b357c92",
     "author": "agent:claude-opus-5-6",
-    "sequence": 2,
+    "sequence": 5,
     "created": "2026-12-30T11:55:00.000Z",
-    "updated": "2026-12-30T11:56:51.124Z",
+    "updated": "2026-12-30T11:57:16.778Z",
     "references": [
       {
         "uri": "https://github.com/eltmon/overdeck/issues/8031",
@@ -1011,5 +1011,5 @@
       }
     ]
   },
-  "status": "proposed"
+  "status": "active"
 }
