@@ -4671,7 +4671,14 @@ User docs: `features/usage.mdx`.
   app-server host writes each `account/rateLimits/updated` to
   `codex-<agentId>.json`. The service ingests fresh drops (under 15 min old) on
   every tick and also merges live Codex rollout `token_count.rate_limits`
-  (scanned at most once a minute). After each successful Claude OAuth read
+  (scanned at most once a minute). A live window older than the stored one is
+  ignored (PAN-8081, `isOlderWindow`): its reset time is more than 60 s earlier,
+  or within 60 s of the stored one with a lower percentage, because a status
+  line that redraws without a request repeats its session's last response. A
+  later reset time is taken, also when the value is lower. Two direct paths
+  skip the rule, because they carry the provider's answer of that moment: the
+  usage poll, and `codex-reset-credit.json` from the Codex account read. After
+  each successful Claude OAuth read
   only — a failed read never overwrites it — the service writes the raw body
   to `~/.overdeck/cache/plan-usage/claude-native.json`, and to
   `claude-native.ttl` its refresh interval plus 60 s. `statusline.sh` (PAN-6606)

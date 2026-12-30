@@ -5,6 +5,7 @@ import {
   PLAN_USAGE_BACKOFF_MAX_MS,
   failAccount,
   httpError,
+  mergeLive,
   nativeRecord,
   nextAttempt,
   setNoUsage,
@@ -187,5 +188,87 @@ describe('needsSignIn', () => {
     expect(expired.needsSignIn).toBe(true);
     failAccount(expired, 'Rate limited', 429);
     expect(expired.needsSignIn).toBe(false);
+  });
+});
+
+// PAN-8081: an idle session redraws the percentages of its last response.
+describe('mergeLive', () => {
+  const RESET = '2026-12-07T18:59:59.786Z';
+  const HOUR = 60 * 60_000;
+
+  function usageWindow(id: 'session' | 'weekly', usedPercent: number, resetsAt: string | null = RESET): PlanUsageWindow {
+    return {
+      id,
+      kind: id,
+      label: id,
+      shortLabel: id,
+      usedPercent,
+      resetsAt,
+      windowMinutes: id === 'session' ? 300 : 10_080,
+      modelScope: null,
+      limitReached: false,
+    };
+  }
+
+  const shifted = (ms: number) => new Date(Date.parse(RESET) + ms).toISOString();
+
+  function stored(...windows: PlanUsageWindow[]) {
+    const record = nativeRecord('claude', 'Claude Code sign-in');
+    mergeLive(record, windows, null, 'oauth', NOW);
+    return record;
+  }
+
+  const used = (record: ReturnType<typeof stored>) =>
+    record.good!.windows.map((window) => [window.id, window.usedPercent]);
+
+  it('ignores a lower value with the same reset, also when the reset times differ by a second', () => {
+    for (const offset of [0, 214, -786, 60_000, -60_000]) {
+      const record = stored(usageWindow('weekly', 87));
+      mergeLive(record, [usageWindow('weekly', 69, shifted(offset))], null, 'statusline', NOW + 1000);
+      expect(used(record)).toEqual([['weekly', 87]]);
+      expect([record.source, record.checkedAt, record.good!.at]).toEqual(['oauth', NOW, NOW]);
+    }
+  });
+
+  it('takes a later reset with a lower value and ignores an earlier reset', () => {
+    const later = stored(usageWindow('weekly', 87));
+    mergeLive(later, [usageWindow('weekly', 3, shifted(60_001))], null, 'statusline', NOW + 1000);
+    expect(used(later)).toEqual([['weekly', 3]]);
+
+    for (const value of [3, 87, 99]) {
+      const earlier = stored(usageWindow('weekly', 87));
+      mergeLive(earlier, [usageWindow('weekly', value, shifted(-60_001))], null, 'statusline', NOW + 1000);
+      expect(earlier.good!.windows).toEqual([usageWindow('weekly', 87)]);
+      expect(earlier.checkedAt).toBe(NOW);
+    }
+  });
+
+  it('takes a live value when a reset time is missing or unreadable on either side', () => {
+    for (const [before, after] of [[null, RESET], [RESET, null], ['soon', RESET], [RESET, 'soon']]) {
+      const record = stored(usageWindow('weekly', 87, before));
+      mergeLive(record, [usageWindow('weekly', 69, after)], null, 'statusline', NOW + 1000);
+      expect(used(record)).toEqual([['weekly', 69]]);
+    }
+  });
+
+  it('takes a lower value from a direct reading', () => {
+    const record = stored(usageWindow('weekly', 87));
+    mergeLive(record, [usageWindow('weekly', 0)], null, 'app-server', NOW + 1000, true);
+    expect(used(record)).toEqual([['weekly', 0]]);
+    expect(record.checkedAt).toBe(NOW + 1000);
+  });
+
+  it('keeps a stale weekly window and takes the higher 5-hour window of the same reading', () => {
+    const record = stored(usageWindow('session', 40, shifted(-HOUR)), usageWindow('weekly', 87));
+    mergeLive(record, [usageWindow('session', 55, shifted(-HOUR)), usageWindow('weekly', 69)], null, 'statusline', NOW + 1000);
+    expect(used(record)).toEqual([['session', 55], ['weekly', 87]]);
+    expect([record.source, record.checkedAt]).toEqual(['statusline', NOW + 1000]);
+  });
+
+  it('keeps a stale 5-hour window and takes the higher weekly window of the same reading', () => {
+    const record = stored(usageWindow('session', 40, shifted(-HOUR)), usageWindow('weekly', 87));
+    mergeLive(record, [usageWindow('session', 12, shifted(-HOUR)), usageWindow('weekly', 90)], null, 'statusline', NOW + 1000);
+    expect(used(record)).toEqual([['session', 40], ['weekly', 90]]);
+    expect([record.source, record.checkedAt]).toEqual(['statusline', NOW + 1000]);
   });
 });
