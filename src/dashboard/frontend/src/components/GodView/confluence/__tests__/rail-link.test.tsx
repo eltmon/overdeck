@@ -88,13 +88,13 @@ describe('Confluence issue drawer link', () => {
     expect(window.location.pathname).toBe('/god-view');
   });
 
-  it('navigates to the real issue page only via the rail action button', () => {
+  it('opens the issue only via the rail action button', () => {
     const pushState = vi.spyOn(window.history, 'pushState');
     const dispatchEvent = vi.spyOn(window, 'dispatchEvent');
     renderConfluence();
 
     fireEvent.click(screen.getByRole('button', { name: 'Orb hit' }));
-    fireEvent.click(screen.getByRole('button', { name: 'Open issue page →' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Open issue →' }));
 
     expect(pushState).toHaveBeenCalledWith({}, '', '/issues/PAN-3447');
     expect(dispatchEvent).toHaveBeenCalledWith(expect.any(PopStateEvent));

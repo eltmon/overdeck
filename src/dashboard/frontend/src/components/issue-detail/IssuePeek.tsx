@@ -5,7 +5,8 @@
  * dots, the word, headline and sentence of the state, how long it took so far, the last thing the agent said, and
  * action hints — without navigating or losing your place. Hovering the peek pins it;
  * Esc or leaving closes. Same data as every other surface (the store), no
- * new fetches.
+ * new fetches. A click closes it, because it opens the issue itself, and a touch
+ * screen has no hover, so nothing pops up there (PAN-8027).
  */
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { useDashboardStore, selectBackendPanes, selectMemoryObservations, selectDerivedIssueState } from '../../lib/store';
@@ -70,6 +71,8 @@ function PeekCard({ issueId, x, y, onPin, pinned, onDock }: {
       style={{ left: Math.min(x, window.innerWidth - 400), top: Math.min(y, window.innerHeight - 320) }}
       onMouseEnter={() => onPin(true)}
       onMouseLeave={() => onPin(false)}
+      // The card is inside the row in React's tree: a click on it is not a click on the row.
+      onClick={(event) => event.stopPropagation()}
     >
       <div className="flex items-center gap-2 border-b border-border px-3.5 py-2.5">
         <span className="font-mono text-[11px] text-muted-foreground">{issueId}</span>
@@ -132,7 +135,14 @@ export function IssuePeek({ issueId, children, onDock, className }: {
   return (
     <div
       className={cn('contents', className)}
+      // Capture: the control inside may stop its click from coming up here.
+      onClickCapture={() => {
+        if (timer.current) clearTimeout(timer.current);
+        setVisible(false);
+        setPinned(false);
+      }}
       onMouseEnter={(event) => {
+        if (!window.matchMedia?.('(hover: hover)').matches) return; // a tap sends mouseenter too
         const { clientX, clientY } = event;
         if (timer.current) clearTimeout(timer.current);
         timer.current = setTimeout(() => {

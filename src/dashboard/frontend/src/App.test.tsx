@@ -105,7 +105,9 @@ vi.mock('./components/sessionFeed/SessionFeedSidebar', () => ({
 vi.mock('./components/frame/deck/useProjectScope', () => ({
   useProjectScope: () => ({ projectIssueIds: [], projectConvIdSet: new Set<number>() }),
 }));
-vi.mock('./components/search/SearchModal', () => ({ SearchModal: () => null }));
+vi.mock('./components/search/SearchModal', () => ({
+  SearchModal: ({ onSelectIssue }: { onSelectIssue: (issueId: string) => void }) => <button onClick={() => onSelectIssue('PAN-123')}>Search result</button>,
+}));
 vi.mock('./components/CommandPalette', () => ({
   CommandPalette: ({ isOpen, onOpenConversationHit }: { isOpen: boolean; onOpenConversationHit: (hit: ConversationPaletteOpenRequest) => void }) => (isOpen ? <div data-testid="command-palette">
     <button onClick={() => onOpenConversationHit({ sessionId: 'palette-A', conversationId: 'palette-A', projectId: '', projectKey: 'alpha', byteOffset: null, label: 'A' })}>Open palette A</button>
@@ -612,6 +614,17 @@ describe('App primary routing', () => {
     expect(window.location.pathname).toBe('/issues/PAN-1234');
     expect(window.location.search).toBe('');
     await waitFor(() => expect(mockOpenIssueFromRoute).toHaveBeenCalledWith('PAN-1234', '/work/list', '/issues/PAN-1234'));
+  });
+
+  it('opens a search result in the drawer and stays on the page (PAN-8027)', async () => {
+    window.history.replaceState(null, '', '/context');
+    renderApp();
+    fireEvent.keyDown(window, { key: '/' });
+    fireEvent.click(await screen.findByText('Search result'));
+
+    expect(mockOpenIssue).toHaveBeenCalledWith('PAN-123');
+    expect(window.location.pathname).toBe('/context');
+    expect(screen.getByTestId('context-page')).toBeInTheDocument();
   });
 
   it('PAN-6444: syncs the drawer from ?issue= on initial load', () => {

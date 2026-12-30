@@ -32,6 +32,7 @@ import { useCodexAutoRetry } from './hooks/useCodexAutoRetry';
 import { CostWarningStyles } from './components/shared/costWarning';
 import { Issue } from './types';
 import { useDashboardStore } from './lib/store';
+import { registerDrawerHost } from './lib/openIssue';
 import { usePanesStore } from './lib/panesStore';
 import { fetchExperimentalFeaturesEnabled } from './lib/experimentalFeatures';
 import { bouncesWhenExperimentalOff, isWorkTab, workUrlForTab } from './lib/work/workRoute';
@@ -257,6 +258,7 @@ function DesktopApp() {
   const drawerIssueId = useDashboardStore((state) => state.drawer.issueId);
   const drawerOpen = drawerIssueId !== null;
   const openIssue = useDashboardStore((state) => state.openIssue);
+  useEffect(() => registerDrawerHost(), []);
   const openIssueFromRoute = useDashboardStore((state) => state.openIssueFromRoute);
 
   // `data` is undefined while the settings query is loading (or errored) and
@@ -474,7 +476,6 @@ function DesktopApp() {
         setActiveTab('settings');
       } else if (action.startsWith('open-workspace:')) {
         const issueId = action.slice('open-workspace:'.length);
-        setActiveTab('kanban');
         if (issueId) openIssue(issueId);
       } else if (action.startsWith('auto-start-nag:')) {
         // Format: auto-start-nag:<count>:<max>
@@ -489,11 +490,6 @@ function DesktopApp() {
       }
     });
     return unsub;
-  }, [openIssue, setActiveTab]);
-
-  const handleSelectIssueFromSearch = useCallback((issueId: string) => {
-    setActiveTab('kanban');
-    openIssue(issueId);
   }, [openIssue, setActiveTab]);
 
   // Registered projects (deck keys) — shared cache with CommandDeck. Used to map an
@@ -648,7 +644,11 @@ function DesktopApp() {
         </DeckNavigationProvider>
       </div>
 
-      {drawerOpen && <Suspense fallback={null}><IssueDrawer /></Suspense>}
+      {drawerOpen && (
+        <DeckNavigationProvider value={deckNavigation}>
+          <Suspense fallback={null}><IssueDrawer /></Suspense>
+        </DeckNavigationProvider>
+      )}
       <XBriefViewerHost />
       <TasksViewerHost />
       <PrdViewerHost />
@@ -665,7 +665,7 @@ function DesktopApp() {
         <SearchModal
           isOpen
           onClose={() => setIsSearchOpen(false)}
-          onSelectIssue={handleSelectIssueFromSearch}
+          onSelectIssue={openIssue}
           cycleFilter="current"
           includeCompletedFilter={false}
           projectPrefix={activeTab === 'command-deck' ? searchProjectPrefix : null}
@@ -685,8 +685,8 @@ function DesktopApp() {
           initialScope={paletteInitialScope}
           onClose={() => setIsPaletteOpen(false)}
           onNavigate={(tab, issueId) => {
-            setActiveTab(tab as Tab);
             if (issueId) openIssue(issueId);
+            else setActiveTab(tab as Tab);
           }}
           onOpenConversationHit={handleOpenConversationHit}
           onSelectWorkspace={onSelectWorkspace}

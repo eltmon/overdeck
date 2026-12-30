@@ -130,6 +130,30 @@ describe('IssuePeek (C-CONVO)', () => {
     expect(document.querySelector('[data-component="issue-peek"]')).toBeNull();
   });
 
+  it('a click cancels the waiting card and closes an open one, also when the control stops the click (PAN-8027)', () => {
+    render(<IssuePeek issueId="PAN-1"><button data-testid="row" onClick={(event) => event.stopPropagation()}>row</button></IssuePeek>);
+    const card = () => document.querySelector('[data-component="issue-peek"]');
+    fireEvent.mouseEnter(screen.getByTestId('row'));
+    fireEvent.click(screen.getByTestId('row'));
+    act(() => { vi.advanceTimersByTime(1000); });
+    expect(card()).toBeNull();
+
+    fireEvent.mouseEnter(screen.getByTestId('row'));
+    act(() => { vi.advanceTimersByTime(400); });
+    expect(card()).not.toBeNull();
+    fireEvent.click(screen.getByTestId('row'));
+    expect(card()).toBeNull();
+  });
+
+  it('shows nothing on a screen without hover, where a tap sends mouseenter too', () => {
+    const spy = vi.spyOn(window, 'matchMedia').mockReturnValue({ matches: false } as MediaQueryList);
+    render(<IssuePeek issueId="PAN-1"><div data-testid="row">row</div></IssuePeek>);
+    fireEvent.mouseEnter(screen.getByTestId('row'));
+    act(() => { vi.advanceTimersByTime(1000); });
+    expect(document.querySelector('[data-component="issue-peek"]')).toBeNull();
+    spy.mockRestore();
+  });
+
   it('pop into dock adds the issue to the conversation dock', () => {
     render(<IssuePeek issueId="PAN-1" onDock={(id) => useConvoDock.getState().add(id)}><div data-testid="row">row</div></IssuePeek>);
     fireEvent.mouseEnter(screen.getByTestId('row'));
