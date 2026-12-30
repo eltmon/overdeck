@@ -43,7 +43,6 @@ import { IssueText } from '../issue-view/IssueText';
 import { LatestWork } from '../issue-view/LatestWork';
 import { ShipProgress } from '../issue-view/ShipProgress';
 import type { ShownSession } from '../issue-view/shownSession';
-import { StackDrawer } from '../issue-view/StackDrawer';
 import { ROLE_TO_PHASE, pickPhaseAgent } from './IssuePhaseRail';
 import { deriveSpecialistChips } from './deriveSpecialists';
 import { useReviewSessions } from './useReviewSessions';
@@ -473,7 +472,6 @@ export function IssueDrawerDetails({
             </button>
             <FolderButton issueId={issueId} />
           </div>
-          <StackDrawer issueId={issueId} branch={derived?.branch?.name ?? `feature/${issueId.toLowerCase()}`} />
         </section>
         <UatEnvironmentPanel issueId={issueId} />
         {skillsAvailable ? (

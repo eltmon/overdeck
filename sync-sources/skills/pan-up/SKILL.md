@@ -93,6 +93,9 @@ the supported locations. Otherwise it falls back to the default browser.
     - `~/.local/share/applications/overdeck`
     - `/usr/local/bin/overdeck`
     - `/opt/overdeck/overdeck`
+  - The target must be the app itself (the AppImage or the unpacked binary). `pan up` ignores the
+    `overdeck` CLI at these paths. If the CLI is in `~/.local/bin`, put the AppImage in
+    `~/Applications/`, because one path cannot hold both.
 - **macOS**
   - Copy `Overdeck.app` to `/Applications` or `~/Applications`.
 - **Windows**

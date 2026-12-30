@@ -28,7 +28,7 @@
 import { access } from 'fs/promises';
 import { constants } from 'fs';
 import { homedir } from 'os';
-import { delimiter, join } from 'path';
+import { delimiter, join, win32 } from 'path';
 import { getOverdeckHome } from '../paths.js';
 import { managedInstanceName } from '../instance-name.js';
 import type { TerminalBackendName } from './types.js';
@@ -61,6 +61,10 @@ export interface SelectTerminalBackendDeps {
   readonly homeDir?: string;
   /** `XDG_CONFIG_HOME` override; defaults to the environment. */
   readonly configHome?: string;
+  /** Defaults to `process.platform`; Windows has other folders, names and addresses (PAN-531). */
+  readonly platform?: NodeJS.Platform;
+  /** `%APPDATA%` override, read on Windows only; defaults to the environment. */
+  readonly appData?: string;
   /** Overdeck home whose instance the session name is derived from. */
   readonly overdeckHome?: string;
   /**
@@ -101,12 +105,28 @@ export function herdrSessionName(deps: SelectTerminalBackendDeps = {}): string {
   return managedInstanceName(deps.overdeckHome ?? getOverdeckHome());
 }
 
-/** `~/.config/herdr/sessions/<session>/herdr.sock`, honoring XDG_CONFIG_HOME. */
+const isWindows = (deps: SelectTerminalBackendDeps): boolean => (deps.platform ?? process.platform) === 'win32';
+
+/** The folder that holds Herdr's own folder, as Herdr resolves it: `~/.config`, on Windows `%APPDATA%`. */
+export function herdrConfigHome(deps: SelectTerminalBackendDeps = {}): string {
+  const explicit = deps.configHome ?? process.env.XDG_CONFIG_HOME;
+  if (explicit !== undefined) return explicit;
+  const home = deps.homeDir ?? homedir();
+  if (!isWindows(deps)) return join(home, '.config');
+  return deps.appData ?? process.env.APPDATA ?? win32.join(home, 'AppData', 'Roaming');
+}
+
+/**
+ * `<config home>/herdr/sessions/<session>/herdr.sock`. On Windows this file is
+ * only a marker that Herdr writes; connect to `herdrEndpoint(path)`.
+ */
 export function herdrSocketPath(deps: SelectTerminalBackendDeps = {}): string {
-  const configHome = deps.configHome
-    ?? process.env.XDG_CONFIG_HOME
-    ?? join(deps.homeDir ?? homedir(), '.config');
-  return join(configHome, 'herdr', 'sessions', herdrSessionName(deps), 'herdr.sock');
+  return (isWindows(deps) ? win32.join : join)(herdrConfigHome(deps), 'herdr', 'sessions', herdrSessionName(deps), 'herdr.sock');
+}
+
+/** The address to connect to for a session socket: the path itself, on Windows the named pipe called after it. */
+export function herdrEndpoint(socketPath: string, platform: NodeJS.Platform = process.platform): string {
+  return platform === 'win32' ? `\\\\.\\pipe\\${socketPath}` : socketPath;
 }
 
 /**
@@ -117,15 +137,16 @@ export function herdrSocketPath(deps: SelectTerminalBackendDeps = {}): string {
  */
 export function herdrSearchDirs(deps: SelectTerminalBackendDeps = {}): string[] {
   const pathEnv = deps.pathEnv ?? process.env.PATH ?? '';
-  return [...pathEnv.split(delimiter), join(deps.homeDir ?? homedir(), '.local', 'bin')].filter(Boolean);
+  const [separator, joinPath] = isWindows(deps) ? [win32.delimiter, win32.join] : [delimiter, join];
+  return [...pathEnv.split(separator), joinPath(deps.homeDir ?? homedir(), '.local', 'bin')].filter(Boolean);
 }
 
-/** The `herdr` binary: the first executable in `herdrSearchDirs`. */
+/** The `herdr` binary (`herdr.exe` on Windows): the first executable in `herdrSearchDirs`. */
 async function findHerdrBinary(deps: SelectTerminalBackendDeps): Promise<string | null> {
   const isExecutable = deps.isExecutable ?? defaultIsExecutable;
   const seen = new Set<string>();
   for (const dir of herdrSearchDirs(deps)) {
-    const candidate = join(dir, HERDR_BINARY);
+    const candidate = isWindows(deps) ? win32.join(dir, `${HERDR_BINARY}.exe`) : join(dir, HERDR_BINARY);
     if (seen.has(candidate)) continue;
     seen.add(candidate);
     if (await isExecutable(candidate)) return candidate;
