@@ -12,7 +12,7 @@
  */
 import { RECEIPTS_BOOT_ID } from '../services/conversation-message-receipts.js';
 import { Effect, Option } from 'effect';
-import { HttpRouter, HttpServerRequest, HttpServerResponse } from 'effect/unstable/http';
+import { HttpRouter, HttpServerRequest, HttpServerResponse } from 'effect/http';
 
 import { jsonResponse } from '../http-helpers.js';
 import {

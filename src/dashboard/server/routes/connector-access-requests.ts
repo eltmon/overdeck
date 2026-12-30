@@ -16,7 +16,7 @@
  * Needs-you card lists pending requests with their SAS and records root's decision.
  */
 import { Effect, Layer } from 'effect';
-import { HttpRouter, HttpServerRequest, type HttpServerResponse } from 'effect/unstable/http';
+import { HttpRouter, HttpServerRequest, type HttpServerResponse } from 'effect/http';
 
 import {
   CONNECTOR_SCOPE_CHOICES,

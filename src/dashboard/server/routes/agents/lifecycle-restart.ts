@@ -1,7 +1,7 @@
 import { dirname, join } from 'node:path';
 
 import { Cause, Data, Effect, Exit } from 'effect';
-import { HttpRouter, HttpServerRequest } from 'effect/unstable/http';
+import { HttpRouter, HttpServerRequest } from 'effect/http';
 import type { RuntimeName } from '../../../../lib/runtimes/types.js';
 import { resolveStaffing } from '../../../../lib/agents/staffing.js';
 import {

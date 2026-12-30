@@ -54,11 +54,11 @@
       "services/links"
     ],
     "catalog": {
-      "effect": "4.0.0-beta.73",
-      "@effect/platform-bun": "4.0.0-beta.73",
-      "@effect/platform-node": "4.0.0-beta.73",
-      "@effect/sql-sqlite-bun": "4.0.0-beta.73",
-      "@effect/vitest": "4.0.0-beta.73",
+      "effect": "4.2.2",
+      "@effect/platform-bun": "4.2.2",
+      "@effect/platform-node": "4.2.2",
+      "@effect/sql-sqlite-bun": "4.2.2",
+      "@effect/vitest": "4.2.2",
       "@effect/language-service": "0.87.5",
       "@types/bun": "^1.5.0",
       "typescript": "^6.0.3"
@@ -87,7 +87,7 @@
   },
   "overrides": {
     "@fastify/static": "^10.1.12",
-    "@effect/platform-node-shared": "4.0.0-beta.73",
+    "@effect/platform-node-shared": "4.2.2",
     "@peculiar/asn1-schema": "2.11.1",
     "dompurify": "^3.5.2",
     "lodash-es": "^4.18.0",
@@ -253,7 +253,7 @@
     "@effect/language-service": "catalog:",
     "@effect/platform-bun": "catalog:",
     "@effect/platform-node": "catalog:",
-    "@effect/platform-node-shared": "4.0.0-beta.73",
+    "@effect/platform-node-shared": "4.2.2",
     "@effect/vitest": "catalog:",
     "@napi-rs/canvas": "^1.2.1",
     "@overdeck/anywhere-channel": "workspace:*",
@@ -281,6 +281,7 @@
     "playwright": "^1.66.1",
     "posthog-node": "^5.53.0",
     "react-grab": "0.2.0",
+    "redis": "6.4.0",
     "ts-morph": "^28.0.0",
     "tsdown": "^0.23.11",
     "tsx": "^4.23.16",

@@ -4,7 +4,7 @@
  * `loadDisplayCurrency()` resolves.
  */
 import { Effect } from 'effect';
-import { HttpRouter, HttpServerRequest } from 'effect/unstable/http';
+import { HttpRouter, HttpServerRequest } from 'effect/http';
 import { describe, expect, it, vi, beforeEach } from 'vitest';
 import type { DisplayCurrencyResponse } from '@overdeck/contracts';
 

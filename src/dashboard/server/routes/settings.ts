@@ -16,7 +16,7 @@ import { jsonResponse } from "../http-helpers.js";
 import { join } from 'node:path';
 
 import { Effect, Layer } from 'effect';
-import { HttpRouter, HttpServerRequest } from 'effect/unstable/http';
+import { HttpRouter, HttpServerRequest } from 'effect/http';
 
 import {
   loadSettingsApi,

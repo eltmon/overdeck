@@ -1,6 +1,6 @@
 import { Context, Effect, Schema, Stream } from 'effect';
-import * as Rpc from 'effect/unstable/rpc/Rpc';
-import * as RpcGroup from 'effect/unstable/rpc/RpcGroup';
+import * as Rpc from 'effect/rpc/Rpc';
+import * as RpcGroup from 'effect/rpc/RpcGroup';
 
 import { Issue } from './issues.js';
 import { Agent } from './agents.js';
@@ -26,7 +26,7 @@ const ReplayEventsInput = Schema.Struct({
 });
 export type ReplayEventsInput = typeof ReplayEventsInput.Type;
 
-class ReplayGap extends Schema.TaggedErrorClass<ReplayGap>()(
+class ReplayGap extends Schema.TaggedError<ReplayGap>()(
   'ReplayGap',
   {
     requestedFromSequence: Schema.Number,
@@ -35,7 +35,7 @@ class ReplayGap extends Schema.TaggedErrorClass<ReplayGap>()(
   },
 ) {}
 
-class SnapshotRequired extends Schema.TaggedErrorClass<SnapshotRequired>()(
+class SnapshotRequired extends Schema.TaggedError<SnapshotRequired>()(
   'SnapshotRequired',
   {
     requestedFromSequence: Schema.Number,

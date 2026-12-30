@@ -1,7 +1,7 @@
 /** PAN-5888: POST /api/directory/forget removes only this machine; another machine is removed on the account page. */
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { Effect } from 'effect';
-import { HttpRouter, HttpServerRequest } from 'effect/unstable/http';
+import { HttpRouter, HttpServerRequest } from 'effect/http';
 
 const SELF = '11111111-2222-4333-8444-555555555555';
 const OTHER = '66666666-7777-4888-9999-aaaaaaaaaaaa';

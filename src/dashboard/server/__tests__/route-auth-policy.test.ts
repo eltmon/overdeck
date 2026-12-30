@@ -29,7 +29,7 @@ import { join } from 'node:path';
 import { layer as httpPlatformLayer } from '@effect/platform-node/NodeHttpPlatform';
 import { layer as nodeServicesLayer } from '@effect/platform-node/NodeServices';
 import { Context, Effect, Layer, Option } from 'effect';
-import { HttpRouter, HttpServerRequest, HttpServerResponse } from 'effect/unstable/http';
+import { HttpRouter, HttpServerRequest, HttpServerResponse } from 'effect/http';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 
 import { _resetInternalTokenCacheForTests } from '../../../lib/internal-token.js';
@@ -37,7 +37,7 @@ import { invalidateRemoteAccessConfig } from '../../../lib/remote-access/config.
 import { _resetTrustedOriginsForTests } from '../routes/origin-validation.js';
 import { CHANNEL_ONLY_SURFACES, CROSS_SITE_ALLOWLIST, REMOTE_GATE_ALLOWLIST, isGatedPath, remoteGateRejection } from '../remote-request-gate.js';
 import { RAW_NODE_HANDLERS, UNGATED_ROUTE_POLICIES } from '../route-auth-policy.js';
-import { make as makeFindMyWay } from 'effect/unstable/http/FindMyWay';
+import { make as makeFindMyWay } from 'effect/http/FindMyWay';
 import { scopeSatisfies, type AccessTokenScope } from '../../../lib/access-tokens.js';
 import { keepFirstPageFiles } from '../static-file.js';
 import { gatePathname, requiredScopeFor, ROUTE_SCOPES } from '../route-scopes.js';
@@ -82,7 +82,7 @@ beforeAll(async () => {
     const context = Context.makeUnsafe(new Map([...stubs, [HttpRouter.HttpRouter.key, recorder]]));
     const exit = await Effect.runPromiseExit(Effect.scoped(Layer.build(routesLayer)).pipe(Effect.provide(context as Context.Context<never>)));
     if (exit._tag === 'Success') break;
-    const missing = String(exit.cause).match(/Service not found: (\S+)/);
+    const missing = String(exit.cause).match(/Service not found: ([^\s)]+)/);
     if (!missing || attempt > 40) throw new Error(`makeRoutesLayer did not build: ${String(exit.cause)}`);
     stubs.set(missing[1], stubService);
   }

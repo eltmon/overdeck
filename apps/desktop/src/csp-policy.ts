@@ -29,7 +29,7 @@ export function inlineScriptHashes(html: string): string[] {
 }
 
 /**
- * FR-3: the ETag the dashboard server (effect/unstable/http/Etag.ts) sends for a file,
+ * FR-3: the ETag the dashboard server (effect/http/Etag.ts) sends for a file,
  * "<size hex>-<mtime ms hex>" in double quotes. Pass stat.mtime.getTime(), not stat.mtimeMs.
  */
 export function servedFileEtag(size: number, mtimeMs: number): string {

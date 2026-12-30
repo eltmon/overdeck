@@ -1,6 +1,6 @@
 /** PAN-7110 WI-4: the archived children of one conversation, read when the list opens its archived line (D-7). */
 import { Effect } from 'effect';
-import { HttpRouter, HttpServerRequest } from 'effect/unstable/http';
+import { HttpRouter, HttpServerRequest } from 'effect/http';
 import { jsonResponse } from '../http-helpers.js';
 import { listArchivedChildren } from '../../../lib/overdeck/conversation-archived-children.js';
 import { validateOrigin } from './origin-validation.js';

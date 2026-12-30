@@ -1,6 +1,6 @@
 /** PAN-7962: `POST /api/backlog/sequence/labels` with `parked: false` says what Unpark did. */
 import { Effect } from 'effect';
-import { HttpRouter, HttpServerRequest } from 'effect/unstable/http';
+import { HttpRouter, HttpServerRequest } from 'effect/http';
 import { beforeEach, expect, it, vi } from 'vitest';
 
 const mocks = vi.hoisted(() => ({ unparkIssue: vi.fn(), park: vi.fn(async () => {}), ready: vi.fn(async () => {}) }));

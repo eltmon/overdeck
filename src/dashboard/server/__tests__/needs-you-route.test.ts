@@ -1,6 +1,6 @@
 /** PAN-4944 (PAN-4927 W-APPR1, D-1–D-3): GET /api/needs-you — this machine's Needs-You for any read:conversations token. */
 import { describe, expect, it, vi } from 'vitest';
-import { HttpServerResponse } from 'effect/unstable/http';
+import { HttpServerResponse } from 'effect/http';
 
 import { requiredScopeFor } from '../route-scopes.js';
 import { handleLocalNeedsYou, localNeedsYou, type LocalNeedsYouDeps } from '../routes/needs-you.js';

@@ -82,6 +82,21 @@ describe('dashboard requests before serve attaches', () => {
     expect(server.listenerCount('request')).toBe(1);
   });
 
+  it('does not take a listener from before the server listens for the app', async () => {
+    server = createServer();
+    heldCount = holdRequestsUntilServed(server);
+    server.on('request', () => {}); // Effect's own: silent while another listener is there
+    await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
+    const response = fetch(`http://127.0.0.1:${(server.address() as AddressInfo).port}/conv/3335`);
+    await vi.waitFor(() => expect(heldCount()).toBe(1));
+
+    server.on('request', (req, res) => {
+      res.end(`served ${req.url}`);
+    });
+
+    expect(await (await response).text()).toBe('served /conv/3335');
+  });
+
   it('answers 503 when no handler attaches in time', async () => {
     const base = await listen(50);
     const response = await fetch(`${base}/conv/3335`);
@@ -105,7 +120,7 @@ describe('startup hold after its timeout', () => {
   }
 
   it('keeps answering 503 after the timeout until a handler attaches, then serves', async () => {
-    const server = new EventEmitter() as unknown as Server;
+    const server = Object.assign(new EventEmitter(), { listening: true }) as unknown as Server;
     const heldCount = holdRequestsUntilServed(server, 1000);
     const early = fakeResponse();
     server.emit('request', { url: '/a' }, early);

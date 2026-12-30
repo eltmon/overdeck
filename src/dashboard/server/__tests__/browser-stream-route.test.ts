@@ -1,6 +1,6 @@
 /**
  * PAN-6038 (WI-12): `GET /ws/browser` against a real Effect HTTP server and a real `ws` client,
- * with the browser host faked. Proves CP-A on Effect beta.73: binary writes arrive as binary,
+ * with the browser host faked. Proves CP-A (docs/BROWSER-ARCHITECTURE.md): binary writes arrive as binary,
  * a `Socket.CloseEvent` closes with its code, and the frame window paces frames by client acks.
  */
 import { createServer } from 'node:http';
@@ -11,7 +11,7 @@ import { join } from 'node:path';
 
 import type { BrowserStreamInput, BrowserTabEvent, BrowserTabSnapshot } from '@overdeck/contracts';
 import { Context, Effect, Exit, Layer, Queue, Scope, Stream } from 'effect';
-import { HttpRouter, HttpServer } from 'effect/unstable/http';
+import { HttpRouter, HttpServer } from 'effect/http';
 import { WebSocket as WsClient } from 'ws';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
@@ -104,7 +104,7 @@ async function bootServer(): Promise<number> {
   );
   const context = await Effect.runPromise(Layer.build(app).pipe(Effect.provideService(Scope.Scope, scope)));
   const address = Context.get(context, HttpServer.HttpServer).address;
-  if (address._tag !== 'TcpAddress') throw new Error('expected a TCP address');
+  if (!('port' in address)) throw new Error('expected a TCP address');
   return address.port;
 }
 

@@ -22,7 +22,7 @@
  * the credential, and hands both to the service. Answers are `no-store`.
  */
 import { Effect, Layer, Option } from 'effect';
-import { HttpRouter, HttpServerRequest, HttpServerResponse } from 'effect/unstable/http';
+import { HttpRouter, HttpServerRequest, HttpServerResponse } from 'effect/http';
 
 import { jsonResponse } from '../http-helpers.js';
 import { type BotTaskResult, type BotTaskService, defaultBotTaskService } from '../services/bot-tasks.js';

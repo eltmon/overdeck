@@ -9,7 +9,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { Effect, Layer } from 'effect';
-import { HttpRouter, HttpServerRequest } from 'effect/unstable/http';
+import { HttpRouter, HttpServerRequest } from 'effect/http';
 
 const { execFileMock, projectRoot } = vi.hoisted(() => ({
   execFileMock: vi.fn<(file: string, args: string[], options?: unknown) => Promise<{ stdout: string; stderr: string }>>(),

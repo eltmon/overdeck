@@ -3,7 +3,7 @@
  * not an issue id with 400, through the real route layer (the #5694 tests cover only the helper).
  */
 import { Effect, Layer } from 'effect';
-import { HttpRouter, HttpServerRequest } from 'effect/unstable/http';
+import { HttpRouter, HttpServerRequest } from 'effect/http';
 import { describe, expect, it, vi } from 'vitest';
 
 import { commandDeckRouteLayer } from '../../../../../src/dashboard/server/routes/command-deck.js';

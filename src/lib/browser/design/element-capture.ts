@@ -29,7 +29,7 @@ export const ELEMENT_CONTEXT_TIMEOUT_MS = 5_000;
 const OVERLAY = 'globalThis.__overdeckDesignOverlay';
 
 /** A selected element left the page (or Design Mode ended) before it could be captured. */
-export class DesignSelectionGoneError extends Schema.TaggedErrorClass<DesignSelectionGoneError>()('DesignSelectionGoneError', {
+export class DesignSelectionGoneError extends Schema.TaggedError<DesignSelectionGoneError>()('DesignSelectionGoneError', {
   id: Schema.String,
 }) {
   override get message() {

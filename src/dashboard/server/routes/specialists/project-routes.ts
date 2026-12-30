@@ -3,7 +3,7 @@ import { readdir, stat } from 'node:fs/promises';
 import { join } from 'node:path';
 
 import { Effect, Layer } from 'effect';
-import { HttpRouter } from 'effect/unstable/http';
+import { HttpRouter } from 'effect/http';
 
 import { hostGitEnv } from '../../../../lib/git/folder-git.js';
 import { getClaudePermissionFlagsString } from '../../../../lib/claude-permissions.js';
