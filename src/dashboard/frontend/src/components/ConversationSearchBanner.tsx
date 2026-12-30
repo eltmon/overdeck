@@ -81,11 +81,12 @@ export function ConversationSearchBanner({ onOpenSettings }: ConversationSearchB
     >
       <AlertTriangle className="size-3.5 shrink-0 text-warning-foreground" aria-hidden="true" />
       <p
-        className="min-w-0 flex-1 truncate text-xs text-warning-foreground"
+        className="min-w-0 flex-1 text-xs sm:truncate text-warning-foreground"
         title={`${title}. ${detail} OpenAI said: ${status?.health?.lastErrorReason}`}
       >
         <span className="font-medium">{title}</span>
-        <span className="text-muted-foreground">{' · '}{detail}</span>
+        {/* On a phone there is room for the title only, and it wraps. */}
+        <span className="text-muted-foreground max-sm:hidden">{' · '}{detail}</span>
       </p>
       {failure === 'no-credit' ? (
         <a
