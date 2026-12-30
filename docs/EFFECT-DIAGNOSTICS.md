@@ -35,6 +35,12 @@ the local TypeScript install so the diagnostic variants produce plugin findings.
 command is idempotent, which makes the ratchet independent of package-manager
 lifecycle behavior.
 
+Raise TypeScript and `@effect/language-service` in one commit. The patch changes the files of
+`node_modules/typescript` in place, and Bun makes those files hard links into its cache, so
+every checkout on the computer that has the same TypeScript version gets the patch too. A new
+compiler with an old language service would leave a wrong patch in all of them. The patch
+refuses TypeScript 7; that major needs `@effect/tsgo`.
+
 The patch is build-isolation checked: `npm run build` must produce the same emitted
 content before and after patching. If that check ever fails, do not weaken the gate or
 patch production TypeScript. Instead, install TypeScript and
