@@ -6,9 +6,12 @@ const cliproxy = vi.hoisted(() => ({
 }));
 vi.mock('../../../../lib/cliproxy.js', async (importOriginal) => ({ ...(await importOriginal<typeof import('../../../../lib/cliproxy.js')>()), ...cliproxy }));
 
+const need = vi.hoisted(() => ({ cliproxyNeeded: vi.fn(async () => true) }));
+vi.mock('../../services/cliproxy-need.js', () => need);
+
 import { resetDataModeForTests, setDataModeState } from '../../../../lib/network/data-mode.js';
 import { beginStartHold, heldStart, releaseStartHold, resetStartHoldForTests } from '../../../../lib/network/start-hold.js';
-import { startCliproxyWatchdog } from '../cliproxy.js';
+import { refreshStatus, startCliproxyWatchdog } from '../cliproxy.js';
 
 beforeEach(() => {
   vi.useFakeTimers();
@@ -44,4 +47,19 @@ it('restarts an installed, current CLIProxy in low-data mode: that needs no netw
   await vi.advanceTimersByTimeAsync(0);
   expect(cliproxy.restartCliproxy).toHaveBeenCalledTimes(1);
   expect(heldStart()!.items).toEqual([]);
+});
+
+it.each([
+  ['installs a missing CLIProxy that a model needs', { installed: false, needed: true }, 1],
+  ['leaves a missing CLIProxy alone that no model needs', { installed: false, needed: false }, 0],
+  ['restarts an installed CLIProxy that ended, also when no model needs it', { installed: true, needed: false }, 1],
+])('%s (PAN-8132)', async (_name, { installed, needed }, restarts) => {
+  setDataModeState({ setting: 'auto', low: false, reason: null });
+  cliproxy.isCliproxyInstalled.mockReturnValue(installed);
+  cliproxy.isCliproxyUpToDate.mockResolvedValue(installed);
+  need.cliproxyNeeded.mockResolvedValue(needed);
+  startCliproxyWatchdog();
+  await vi.advanceTimersByTimeAsync(1_000);
+  expect(cliproxy.restartCliproxy).toHaveBeenCalledTimes(restarts);
+  expect(await refreshStatus()).toMatchObject({ running: false, needed });
 });

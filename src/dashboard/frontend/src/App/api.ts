@@ -34,6 +34,8 @@ interface ConversationMessageLocator {
 
 export interface CliproxyStatus {
   running: boolean;
+  /** A model goes through CLIProxy. An older server does not send it: then it counts as needed. */
+  needed?: boolean;
   pid: number | null;
   checkedAt: string;
 }

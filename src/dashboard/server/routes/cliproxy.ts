@@ -19,6 +19,7 @@ import {
 } from '../../../lib/cliproxy-routing.js';
 import { isLowData } from '../../../lib/network/data-mode.js';
 import { heldAtStart, onStartHoldReleased } from '../../../lib/network/start-hold.js';
+import { cliproxyNeeded } from '../services/cliproxy-need.js';
 import { PLAN_USAGE_FIXTURE_ENV, startPlanUsageService } from '../services/plan-usage-service.js';
 
 /** Run one cliproxy lifecycle step in a route, keeping its message in a 500 body. */
@@ -36,6 +37,8 @@ const cliproxyStep = (operation: string, run: () => Promise<void>) =>
 
 export interface CliproxyStatus {
   running: boolean;
+  /** A model goes through CLIProxy, so it is a problem when it does not run (PAN-8132). */
+  needed: boolean;
   pid: number | null;
   checkedAt: string;
 }
@@ -48,9 +51,9 @@ export function getCachedCliproxyStatus(): CliproxyStatus | null {
 
 /** The body of `GET /api/cliproxy/status`; `page-status.ts` watches it too (PAN-7177). */
 export async function refreshStatus(): Promise<CliproxyStatus> {
-  const running = await isCliproxyRunning();
+  const [running, needed] = await Promise.all([isCliproxyRunning(), cliproxyNeeded()]);
   const pid = readPidFile();
-  lastStatus = { running, pid, checkedAt: new Date().toISOString() };
+  lastStatus = { running, needed, pid, checkedAt: new Date().toISOString() };
   return lastStatus;
 }
 
@@ -59,7 +62,7 @@ export async function refreshStatus(): Promise<CliproxyStatus> {
 const INSTALL_RETRY_COOLDOWN_MS = 5 * 60_000;
 
 /** Start a background interval that checks CLIProxy health every 30s and
- *  auto-restarts it if it went down. */
+ *  auto-restarts it if it went down. A missing one is installed only when a model needs it. */
 export function startCliproxyWatchdog(): void {
   const intervalMs = 30_000;
   let lastInstallAttemptAt = 0;
@@ -73,6 +76,7 @@ export function startCliproxyWatchdog(): void {
     try {
       await refreshStatus();
       if (!lastStatus?.running) {
+        if (!lastStatus?.needed && !isCliproxyInstalled()) return;
         const now = Date.now();
         // PAN-7396: a start of a missing or outdated CLIProxy downloads it first.
         if (!isDownloadAllowed && !(await isCliproxyUpToDate())
@@ -187,6 +191,7 @@ const postCliproxyRestartRoute = HttpRouter.add(
       yield* Effect.promise(() => refreshStatus());
       const status = lastStatus ?? {
         running: false,
+        needed: true,
         pid: null,
         checkedAt: new Date().toISOString(),
       };

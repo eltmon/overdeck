@@ -135,6 +135,18 @@ describe('requests of an idle tab (PAN-7177)', () => {
     await wait(60_000);
     expect((await requestsIn(60_000))['/api/cliproxy/status']).toBe(6);
   });
+
+  it.each([
+    ['an older server', { running: false }, true],
+    ['a model needs it', { running: false, needed: true }, true],
+    ['no model needs it', { running: false, needed: false }, false],
+    ['it runs', { running: true, needed: true }, false],
+  ])('says that CLIProxy is down: %s (PAN-8132)', async (_when, answer, shown) => {
+    ANSWERS['/api/cliproxy/status'] = answer;
+    await wait(61_000);
+    expect(document.body.textContent?.includes('CLIProxy is down')).toBe(shown);
+    if (!shown) expect((await requestsIn(60_000))['/api/cliproxy/status']).toBe(1);
+  });
 });
 
 describe('requests of an idle Command Deck (PAN-7355)', () => {
