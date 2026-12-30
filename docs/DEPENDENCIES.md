@@ -224,13 +224,14 @@ The engines that draw Word, PowerPoint and Excel files in the file viewer. Every
 
 ## Lint, December 2026 (PAN-7818)
 
-The linter of `src/`. Its configuration moved from `.eslintrc.cjs` to `eslint.config.js`, with the same rules for each file. Every version was at least 7 days old on 2026-12-30.
+The linter of `src/` and the check of commit messages. The configuration of the linter moved from `.eslintrc.cjs` to `eslint.config.js`, with the same rules for each file. Every version was at least 7 days old on 2026-12-30.
 
 | Package | From → to | What changes for us |
 | --- | --- | --- |
 | `eslint` | 8.57.1 → 10.17.0 | it reads only `eslint.config.js` and has no `--ext`; the configuration names the file types itself; it needs Node `^20.19.0`, `^22.13.0` or 24 and newer; same publisher as before |
 | `@typescript-eslint/parser` | 8.70.1 → 8.77.0 | nothing that we see: we use the parser only, and the range is `^` now, as for the plugin; published by its GitHub release job with provenance, as before |
 | `@typescript-eslint/eslint-plugin` | 8.70.1 → 8.77.0 | nothing that we see: we use only `no-explicit-any` |
+| `@commitlint/cli`, `@commitlint/config-conventional` | 20.5.3 → 21.3.0 | the hook accepts and refuses the same messages; it shows the message below `--- input ---`, and it reads `PAN-123:` as a type, so for such a header it names `type-enum`, `type-case` and, with a capital after it, `subject-case` where it named `type-empty` and `subject-empty`; it needs Node 22.12 or newer; same publisher as before |
 
 A workspace from before this change can stop its lint with `Invalid option '--ext'`: its `package.json` still passes the flag, and its ESLint 8 finds the `eslint.config.js` of the primary checkout in a folder above. `pan sync-main <ID>` repairs it, also before `bun install`.
 
