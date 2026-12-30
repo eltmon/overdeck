@@ -4330,7 +4330,7 @@ ledger of an isolated agent" in AGENT-ISOLATION.md).
 **Every call goes through a door (PAN-6698).** Code in `src/` reaches GitHub
 only through `runGh`, the App REST door (`githubApi` and `appRestFetch`), the
 PAT client (`ghFetch`) or `createMeteredOctokit`. `RAW_GITHUB_SELECTORS` in
-`.eslintrc.cjs` rejects a raw `gh` exec, a raw `fetch` of `api.github.com` and
+`eslint.config.js` rejects a raw `gh` exec, a raw `fetch` of `api.github.com` and
 `new Octokit` anywhere else. Every call names its caller: `opts.caller`, else
 the enclosing `withGitHubCaller`, else the door's own default
 (`fallbackCaller`, `withDefaultGitHubCaller`). A call with none records

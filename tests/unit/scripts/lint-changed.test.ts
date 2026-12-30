@@ -105,17 +105,17 @@ describe('lint-changed.mjs', () => {
     expect(result.stdout).not.toContain('scripts/x.ts');
   });
 
-  it('ac2: a changed .eslintrc.cjs forces the exact whole-tree eslint command', () => {
+  it('ac2: a changed eslint.config.js forces the exact whole-tree eslint command', () => {
     const fixture = makeFixture();
     commitAll(fixture.root, 'base');
     const baseSha = gitOutput(fixture.root, ['rev-parse', 'HEAD']);
-    writeFixtureFile(fixture.root, '.eslintrc.cjs', 'module.exports = {};\n');
+    writeFixtureFile(fixture.root, 'eslint.config.js', 'export default [];\n');
 
     const result = runList(fixture.root, fixture.script, { LINT_CHANGED_BASE: baseSha });
 
     expect(result.status).toBe(0);
     const lines = result.stdout.split('\n');
-    expect(lines).toContain('eslint src/ --ext .js,.ts,.tsx --no-inline-config');
+    expect(lines).toContain('eslint src/ --no-inline-config');
   });
 
   it('ac2: no changed src/ files prints the skip message', () => {
