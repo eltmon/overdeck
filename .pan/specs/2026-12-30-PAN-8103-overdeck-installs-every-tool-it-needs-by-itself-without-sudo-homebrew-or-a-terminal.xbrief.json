@@ -1,0 +1,1004 @@
+{
+  "xBRIEFInfo": {
+    "version": "0.8",
+    "created": "2026-12-30T15:43:38Z",
+    "author": "overdeck/0.0.0",
+    "description": "Plan for PAN-8103: Overdeck installs every tool it needs by itself, without sudo, Homebrew or a terminal",
+    "updated": "2026-12-30T15:50:20.294Z"
+  },
+  "plan": {
+    "id": "pan-8103",
+    "title": "Overdeck installs every tool it needs by itself, without sudo, Homebrew or a terminal",
+    "status": "running",
+    "uid": "a31a4b3b-8fdc-4dc9-a137-99e7ebd07715",
+    "author": "agent:claude-opus-5-6",
+    "sequence": 5,
+    "created": "2026-12-30T15:43:38Z",
+    "updated": "2026-12-30T15:50:20.294Z",
+    "references": [
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/8103",
+        "label": "PAN-8103",
+        "type": "issue"
+      }
+    ],
+    "tags": [
+      "setup",
+      "install",
+      "desktop",
+      "first-run"
+    ],
+    "narratives": {
+      "Problem": "A new user cannot start an agent until they install jq, git, node and other tools with sudo, Homebrew or a terminal.",
+      "Proposal": "Overdeck downloads pinned, checksum-verified tools into its own folder at the first start, and gives every step it cannot do one button.",
+      "NonGoals": "- Windows (issue #531)\n- Linux without glibc, such as Alpine, and platforms other than x64 and arm64\n- Changing messages that name pan outside setup and the first conversation\n- Removing the line that npx adds to the shell PATH for the pan command\n- Installing a coding agent without a click, or signing in for the user\n- Installing Docker, bubblewrap, ox or semgrep as managed tools\n- Automatic removal of old tool versions\n- A setting or flag that turns the managed tools off\n- Changing the update policy or channel of Herdr"
+    },
+    "autoDecisions": [
+      {
+        "summary": "One issue with nine items instead of sibling issues",
+        "rationale": "PRD D-6: the first conversation on a clean machine works only when all parts exist, and the operator tag splits the Linux Git into three items"
+      },
+      {
+        "summary": "Overdeck builds its own static Git for Linux",
+        "rationale": "PRD D-5: the only ready-made portable build needs the system libcurl and failed in a clean Debian container"
+      },
+      {
+        "summary": "The operator pushes the release tag at a commit of the feature branch",
+        "rationale": "PRD D-6: agents may not publish releases, and one PR can then carry workflow and pin"
+      },
+      {
+        "summary": "Good enough means node 22.16 with npm, git 2.38, and any version of the others",
+        "rationale": "PRD D-2: these are the versions the code needs today"
+      },
+      {
+        "summary": "No button for Apple's command line tools",
+        "rationale": "PRD D-3: with a managed Git nothing in Overdeck needs them"
+      },
+      {
+        "summary": "Coding agents install from npm into ~/.local after a click",
+        "rationale": "PRD D-9: it needs no curl and no admin rights, and the choice of agent is the user's"
+      },
+      {
+        "summary": "Messages that name pan are changed only for setup and the first conversation",
+        "rationale": "PRD D-10: the rest is a separate, wide text change; the operator sees the exclusion at approval"
+      },
+      {
+        "summary": "The existing shell PATH line for the pan command stays",
+        "rationale": "PRD D-11: it is a documented feature and no tool install"
+      },
+      {
+        "summary": "gh installs with a button, not at the first start",
+        "rationale": "PRD table: no agent needs it to start, and it is 15 MB"
+      }
+    ],
+    "metadata": {
+      "expectedBehaviors": [
+        {
+          "id": "tools-without-terminal",
+          "expected": "Overdeck gets each tool itself, pinned and checked, into its own folder",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "without sudo, Homebrew or a terminal"
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "managed-tools",
+            "criterion": "managed-tools.ac5"
+          }
+        },
+        {
+          "id": "agents-use-them",
+          "expected": "The dashboard and every agent it starts use these tools",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "used by the dashboard and by every agent it starts"
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "managed-tools",
+            "criterion": "managed-tools.ac4"
+          }
+        },
+        {
+          "id": "good-tool-kept",
+          "expected": "A tool the user has is used when it is good enough",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "is used when its version is good enough"
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "managed-tools",
+            "criterion": "managed-tools.ac2"
+          }
+        },
+        {
+          "id": "system-untouched",
+          "expected": "The installs change no system folder and no shell file",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "Nothing in the user's system folders or shell files changes."
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "managed-tools",
+            "criterion": "managed-tools.ac5"
+          }
+        },
+        {
+          "id": "one-line",
+          "expected": "The first start shows one line with what is loaded and its size",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "one line that says what is loaded and how large it is"
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "first-start",
+            "criterion": "first-start.ac1"
+          }
+        },
+        {
+          "id": "offline-retry",
+          "expected": "Without a network Overdeck says so and tries again",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "it says so and tries again by itself"
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "first-start",
+            "criterion": "first-start.ac2"
+          }
+        },
+        {
+          "id": "one-button",
+          "expected": "What Overdeck cannot install has one button",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "one button that starts the official way, not a command to copy"
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "one-button",
+            "criterion": "one-button.ac4"
+          }
+        },
+        {
+          "id": "no-bypass-offer",
+          "expected": "No message offers bypass for a missing tool",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "No message offers `permissionMode: bypass` as the repair"
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "first-start",
+            "criterion": "first-start.ac5"
+          }
+        },
+        {
+          "id": "no-pan-setup",
+          "expected": "Setup and first-conversation messages in the desktop app name no pan command",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "no message in the desktop app names a `pan` command"
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "one-button",
+            "criterion": "one-button.ac4"
+          }
+        },
+        {
+          "id": "no-pan-elsewhere",
+          "expected": "The other messages in the desktop app name no pan command either",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "no message in the desktop app names a `pan` command"
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "excluded",
+            "reason": "PRD D-10: about 25 more frontend lines on other pages and server texts each need their own button or wording; this belongs in a follow-up issue, which the operator should confirm"
+          }
+        },
+        {
+          "id": "clean-first-conversation",
+          "expected": "A clean Linux machine starts a first conversation, proven in CI",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "CI proves the Linux case in a container."
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "clean-machine",
+            "criterion": "clean-machine.ac2"
+          }
+        },
+        {
+          "id": "docs-agree",
+          "expected": "The install docs say the same",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "The docs for installing say the same."
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "docs",
+            "criterion": "docs.ac1"
+          }
+        }
+      ],
+      "sizeJustification": "The done criterion is one end-to-end result: a first conversation on a clean machine. The tools, the start, the buttons and the CI proof cannot ship apart without leaving that result unproven, and about half of the files are tests and docs.",
+      "integrationChecks": [
+        {
+          "interface": "managed tool result",
+          "owner": "first-start",
+          "check": "A start with one good system tool, one missing tool and one failing download installs the missing one and reports the failed one"
+        },
+        {
+          "interface": "Linux Git asset",
+          "owner": "git-pin",
+          "check": "The pinned archive of the release unpacks and tools/bin/git clones over HTTPS in debian:12-slim"
+        },
+        {
+          "interface": "setup install report",
+          "owner": "one-button",
+          "check": "The card renders a waiting job and a failed job that the real installer produced"
+        }
+      ],
+      "canonicalFilename": "2026-12-30-PAN-8103-overdeck-installs-every-tool-it-needs-by-itself-without-sudo-homebrew-or-a-terminal.xbrief.json",
+      "promotionIntent": "automatic"
+    },
+    "items": [
+      {
+        "id": "managed-tools",
+        "title": "Managed tools: pin table, verified install and PATH",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-30T15:43:38Z",
+        "metadata": {
+          "difficulty": "complex",
+          "kind": "backend",
+          "issueLabel": "pan-8103",
+          "requiresInspection": true,
+          "inspectionDepth": "deep",
+          "files_scope": [
+            "src/lib/managed-tools/pins.ts",
+            "src/lib/managed-tools/install.ts",
+            "src/lib/managed-tools/path.ts",
+            "src/lib/prereqs/registry.ts",
+            "src/lib/launcher-generator.ts",
+            "src/dashboard/server/main.ts",
+            "tests/unit/lib/managed-tools/install.test.ts",
+            "tests/unit/lib/managed-tools/path.test.ts",
+            "tests/unit/lib/prereqs/registry.test.ts",
+            "tests/unit/lib/prereqs/registry-darwin.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run tests/unit/lib/managed-tools/install.test.ts tests/unit/lib/managed-tools/path.test.ts tests/unit/lib/prereqs/registry.test.ts tests/unit/lib/prereqs/registry-darwin.test.ts src/lib/__tests__/launcher-generator.test.ts",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "all five test files pass",
+            "typecheck completes without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "FR-2",
+            "FR-3",
+            "NFR-1",
+            "NFR-2"
+          ],
+          "owns": [
+            "download, check and unpack a pinned tool"
+          ],
+          "interfaces": [
+            {
+              "name": "managed tool result",
+              "expects": "ensureManagedTool never throws and returns status system, linked, installed, unsupported or failed"
+            }
+          ],
+          "foundationFor": [
+            "direct-downloads",
+            "first-start",
+            "one-button",
+            "git-pin"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-1 of .pan/drafts/PAN-8103.md: add the pin table, the verified installer and the PATH line, and route the prerequisite registry through them."
+        },
+        "items": [
+          {
+            "id": "managed-tools.ac1",
+            "title": "Given a download whose size or sha256 differs from the pin, ensureManagedTool returns failed and creates no file under tools/<tool>/ and no link in tools/bin",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "managed-tools.ac2",
+            "title": "Given a good enough tool on the PATH, ensureManagedTool returns system and downloads nothing; given one only the login shell finds, it returns linked and tools/bin resolves to that tool",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "managed-tools.ac3",
+            "title": "Given git 2.30 or, on macOS, /usr/bin/git without Command Line Tools, ensureManagedTool replaces it with the managed Git and never spawns the /usr/bin/git stub",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "managed-tools.ac4",
+            "title": "A generated local launcher contains the tools/bin PATH line before the first \"command -v git\" line, a remote launcher contains none, and tools/bin lies outside every root that sharedWritableRoots returns",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "managed-tools.ac5",
+            "title": "The registry installs tmux, gh, glab, mkcert, ttyd and jq without spawning sudo, brew or curl, and pan up exits its host-tool step without spawning sudo",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "direct-downloads",
+        "title": "Herdr and CLIProxy download without curl",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-30T15:43:38Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "backend",
+          "issueLabel": "pan-8103",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/herdr-setup/binary.ts",
+            "src/lib/cliproxy.ts",
+            "tests/unit/lib/herdr-setup/binary.test.ts",
+            "tests/lib/cliproxy-install.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run tests/unit/lib/herdr-setup/binary.test.ts tests/lib/cliproxy-install.test.ts tests/lib/cliproxy-platform-asset.test.ts"
+          ],
+          "expected_outputs": [
+            "the three test files pass"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "NFR-1"
+          ],
+          "excludes": [
+            "download, check and unpack a pinned tool"
+          ],
+          "interfaces": [
+            {
+              "name": "managed tool result",
+              "expects": "ensureManagedTool never throws and returns status system, linked, installed, unsupported or failed"
+            }
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-2 of .pan/drafts/PAN-8103.md: replace the curl pipelines of Herdr and CLIProxy with the shared verified download."
+        },
+        "items": [
+          {
+            "id": "direct-downloads.ac1",
+            "title": "Given no herdr binary and no curl on PATH, installHerdrBinary creates an executable ~/.local/bin/herdr whose sha256 equals the pin",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "direct-downloads.ac2",
+            "title": "Given a CLIProxy archive with a wrong sha256, installCliproxy rejects and preserves the installed binary",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "first-start",
+        "title": "The first start installs the tools, shows one line and retries",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-30T15:43:38Z",
+        "metadata": {
+          "difficulty": "complex",
+          "kind": "backend",
+          "issueLabel": "pan-8103",
+          "requiresInspection": true,
+          "inspectionDepth": "deep",
+          "files_scope": [
+            "src/lib/setup-installer.ts",
+            "src/dashboard/server/services/setup-installs.ts",
+            "src/dashboard/server/services/terminal-backend-boot.ts",
+            "src/dashboard/server/main.ts",
+            "src/lib/agents/hook-readiness.ts",
+            "src/lib/claude-hooks-provision.ts",
+            "src/cli/commands/doctor-permission-mode.ts",
+            "src/dashboard/frontend/src/components/home/FirstStartLine.tsx",
+            "src/dashboard/frontend/src/components/home/useSetupInstalls.ts",
+            "src/dashboard/frontend/src/components/SetupChecklistBanner.tsx",
+            "src/lib/__tests__/setup-installer.test.ts",
+            "tests/unit/dashboard/terminal-backend-boot.test.ts",
+            "src/lib/agents/__tests__/hook-readiness.test.ts",
+            "src/cli/commands/__tests__/doctor-permission-mode.test.ts",
+            "src/dashboard/frontend/src/components/home/__tests__/FirstStartLine.test.tsx"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/lib/__tests__/setup-installer.test.ts tests/unit/dashboard/terminal-backend-boot.test.ts src/lib/agents/__tests__/hook-readiness.test.ts src/cli/commands/__tests__/doctor-permission-mode.test.ts",
+            "cd src/dashboard/frontend && npx vitest run src/components/home/__tests__/FirstStartLine.test.tsx"
+          ],
+          "expected_outputs": [
+            "the five test files pass"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-4",
+            "FR-5",
+            "FR-7"
+          ],
+          "interfaces": [
+            {
+              "name": "managed tool result",
+              "expects": "ensureManagedTool never throws and returns status system, linked, installed, unsupported or failed"
+            },
+            {
+              "name": "setup install report",
+              "expects": "GET /api/prereqs/installs returns targets.<name>.job with state idle, running, waiting, succeeded or failed; waiting carries reason and retryAt"
+            }
+          ],
+          "owns": [
+            "the state of the setup install jobs"
+          ],
+          "foundationFor": [
+            "one-button",
+            "clean-machine"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-3 of .pan/drafts/PAN-8103.md: install the missing tools at the dashboard start with one line, offline retry and hooks that repair themselves."
+        },
+        "items": [
+          {
+            "id": "first-start.ac1",
+            "title": "Given missing tools at the dashboard start, one line renders the names of only the missing tools and their total size in MB, and the \"missing required tools\" banner does not render while the line shows",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "first-start.ac2",
+            "title": "Given a connection failure, the job returns state waiting with retryAt, the line renders \"No network\", and with fake timers the install starts again after 15 s, 30 s, 60 s and then every 5 minutes until it succeeds",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "first-start.ac3",
+            "title": "Given low-data mode, root, CI or a peer dashboard, the start spawns no download",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "first-start.ac4",
+            "title": "Given jq arrives after the dashboard start, the next Claude Code launch registers its hooks and starts without a restart of the dashboard",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "first-start.ac5",
+            "title": "Given jq cannot be installed, the launch error contains the reason and contains neither \"bypass\" nor \"pan\", and the pan doctor fix contains no \"bypass\"",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "one-button",
+        "title": "Every remaining setup step has one button",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-30T15:43:38Z",
+        "metadata": {
+          "difficulty": "complex",
+          "kind": "frontend",
+          "issueLabel": "pan-8103",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/setup-installer.ts",
+            "src/lib/coding-agent-readiness.ts",
+            "src/dashboard/server/routes/prereqs.ts",
+            "src/dashboard/frontend/src/components/home/GetSetUpCard.tsx",
+            "src/dashboard/frontend/src/components/home/SetUpRow.tsx",
+            "src/dashboard/frontend/src/components/home/useSetupInstalls.ts",
+            "src/dashboard/frontend/src/components/SetupChecklistBanner.tsx",
+            "src/dashboard/frontend/src/lib/simple/strings.ts",
+            "tests/unit/lib/overdeck/no-loss-matrix.ts",
+            "src/dashboard/server/routes/__tests__/prereqs-installs.test.ts",
+            "src/dashboard/frontend/src/components/home/__tests__/GetSetUpCard.test.tsx",
+            "src/dashboard/frontend/src/components/SetupChecklistBanner.test.tsx",
+            "src/dashboard/frontend/tests/pan-6557-setup-installs.spec.ts",
+            "src/dashboard/frontend/tests/pan-6202-setup-coding-agent.spec.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/dashboard/server/routes/__tests__/prereqs-installs.test.ts src/lib/__tests__/setup-installer.test.ts tests/unit/lib/overdeck/no-loss-matrix.test.ts",
+            "cd src/dashboard/frontend && npx vitest run src/components/home/__tests__/GetSetUpCard.test.tsx src/components/SetupChecklistBanner.test.tsx",
+            "cd src/dashboard/frontend && npx playwright test tests/pan-6557-setup-installs.spec.ts tests/pan-6202-setup-coding-agent.spec.ts"
+          ],
+          "expected_outputs": [
+            "the five test files pass",
+            "both Playwright specs pass in an isolated browser"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-6",
+            "FR-7"
+          ],
+          "interfaces": [
+            {
+              "name": "setup install report",
+              "expects": "GET /api/prereqs/installs returns targets.<name>.job with state idle, running, waiting, succeeded or failed; waiting carries reason and retryAt"
+            }
+          ],
+          "excludes": [
+            "the state of the setup install jobs"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-4 of .pan/drafts/PAN-8103.md: add coding-agent installs and setup terminals, and replace every copyable command in the setup UI with a button."
+        },
+        "items": [
+          {
+            "id": "one-button.ac1",
+            "title": "Given no coding agent, the card renders one Install button each for Claude Code, Codex, Pi and OpenCode, and a click starts npm install -g --prefix ~/.local for only that package",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "one-button.ac2",
+            "title": "POST /api/prereqs/terminals/claude opens a terminal with the sign-in command of the server table and returns its sessionName; an unknown id returns 400, and a request without the dashboard session returns 401 or 403 and opens no terminal",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "one-button.ac3",
+            "title": "Given a sign-in that finishes in the terminal, the row shows done within 10 s without a click on Re-check",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "one-button.ac4",
+            "title": "The card and the setup banner render no copyable command and no text with \"pan\", \"brew\" or \"sudo\"; Docker shows a button that opens https://docs.docker.com/get-docker/",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "git-build",
+        "title": "Workflow that builds the static Git for Linux",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-30T15:43:38Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "infra",
+          "issueLabel": "pan-8103",
+          "requiresInspection": true,
+          "inspectionDepth": "deep",
+          "files_scope": [
+            ".github/workflows/git-static-build.yml"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run tests/unit/scripts/workflow-uploads.test.ts",
+            "git diff --check origin/main -- .github/workflows/git-static-build.yml"
+          ],
+          "expected_outputs": [
+            "workflow-uploads.test.ts passes",
+            "no whitespace error is printed"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-8"
+          ],
+          "interfaces": [
+            {
+              "name": "Linux Git asset",
+              "expects": "git-static-linux-<x86_64|aarch64>.tar.gz of release git-static-v2.56.1-1, with bin, libexec and share at its top level"
+            }
+          ],
+          "owns": [
+            "build the static Git archives"
+          ],
+          "foundationFor": [
+            "git-release",
+            "git-pin"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-5 of .pan/drafts/PAN-8103.md: add the tag-triggered workflow that builds, tests, attests and publishes a static Git for both Linux architectures."
+        },
+        "items": [
+          {
+            "id": "git-build.ac1",
+            "title": "Given a source tarball whose sha256 differs from the pinned value, the workflow fails before it unpacks anything",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "git-build.ac2",
+            "title": "The build job fails when a binary has a NEEDED library, or when git clone over HTTPS or git worktree add fails in debian:12-slim",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "git-build.ac3",
+            "title": "Given the tag git-static-v2.56.1-1, the workflow creates a prerelease that is not Latest and contains both archives, the three source tarballs, SHA256SUMS and attestations",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "git-release",
+        "title": "The operator publishes the static Git",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-30T15:43:38Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "decision",
+          "issueLabel": "pan-8103",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "gh attestation verify --help"
+          ],
+          "expected_outputs": [
+            "the recorded result names both sha256 values"
+          ],
+          "readiness": "sequential",
+          "traces": [
+            "FR-8"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-6 of .pan/drafts/PAN-8103.md: ask the operator with pan ask to push the release tag, then record the two verified checksums as the result."
+        },
+        "items": [
+          {
+            "id": "git-release.ac1",
+            "title": "The recorded result contains the operator's explicit yes and the release URL, or the operator's refusal and the path chosen instead",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "git-release.ac2",
+            "title": "The recorded result contains the sha256 of both Linux archives, and gh attestation verify exits 0 for each of them",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "git-pin",
+        "title": "Pin the static Git for Linux",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-30T15:43:38Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "backend",
+          "issueLabel": "pan-8103",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/managed-tools/pins.ts",
+            "tests/unit/lib/managed-tools/pins.test.ts",
+            "docs/MANAGED-TOOLS.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run tests/unit/lib/managed-tools/pins.test.ts tests/unit/lib/managed-tools/install.test.ts"
+          ],
+          "expected_outputs": [
+            "both test files pass"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "FR-8"
+          ],
+          "interfaces": [
+            {
+              "name": "Linux Git asset",
+              "expects": "git-static-linux-<x86_64|aarch64>.tar.gz of release git-static-v2.56.1-1, with bin, libexec and share at its top level"
+            }
+          ],
+          "excludes": [
+            "build the static Git archives"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-7 of .pan/drafts/PAN-8103.md: add both Linux Git assets to the pin table with the checksums that the release step recorded."
+        },
+        "items": [
+          {
+            "id": "git-pin.ac1",
+            "title": "Given Linux x64 or arm64 without git, ensureManagedTool returns installed and tools/bin/git clones a public repository over HTTPS on a system without a CA bundle and without libcurl",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "git-pin.ac2",
+            "title": "pins.test.ts fails when a first-start tool lacks one of the four platforms, a size or a 64-digit sha256",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "clean-machine",
+        "title": "CI starts a first conversation on a clean Linux machine",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-30T15:43:38Z",
+        "metadata": {
+          "difficulty": "complex",
+          "kind": "test",
+          "issueLabel": "pan-8103",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "scripts/clean-machine-smoke.sh",
+            ".github/workflows/ci.yml"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "bash -n scripts/clean-machine-smoke.sh",
+            "bash scripts/clean-machine-smoke.sh --help"
+          ],
+          "expected_outputs": [
+            "bash -n prints nothing",
+            "the usage text is printed"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-9"
+          ],
+          "reviews": [
+            "the state of the setup install jobs"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-8 of .pan/drafts/PAN-8103.md: add the container smoke script and its blocking CI job for the npx case and the desktop case."
+        },
+        "items": [
+          {
+            "id": "clean-machine.ac1",
+            "title": "Given a container without git and jq, the npx case starts the packed @overdeck/core as a normal user, and the fake claude logs the text that was sent to the first conversation",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "clean-machine.ac2",
+            "title": "Given a container without git, jq and node on PATH, the desktop case logs the same text, and node, git and jq resolve in the shell of the agent",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "clean-machine.ac3",
+            "title": "The job clean-machine-linux runs on every pull request without continue-on-error and exits 1 when a tool is missing or the text does not arrive within its 15 minutes",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "docs",
+        "title": "The install docs describe the new behavior",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-30T15:43:38Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "docs",
+          "issueLabel": "pan-8103",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "quickstart.mdx",
+            "README.md",
+            "features/desktop-app.mdx",
+            "configuration/terminal-backend.mdx",
+            "configuration/permissions.mdx",
+            "docs/TERMINAL-BACKENDS.md",
+            "docs/MANAGED-TOOLS.md",
+            "CLAUDE.md",
+            "changelog.d/pan-8103.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npm run lint:docs"
+          ],
+          "expected_outputs": [
+            "lint:docs completes without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-10"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-9 of .pan/drafts/PAN-8103.md: update the install, terminal backend and permissions pages, add the managed tools page and the changelog entry."
+        },
+        "items": [
+          {
+            "id": "docs.ac1",
+            "title": "quickstart.mdx, README.md and features/desktop-app.mdx say that when the desktop app starts on macOS or glibc Linux no tool has to be installed first, and that npx needs only Node.js",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs.ac2",
+            "title": "configuration/permissions.mdx contains no advice to use Bypass because a tool is missing",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs.ac3",
+            "title": "docs/MANAGED-TOOLS.md contains the table with version, source, license, size and sha256 of every managed tool, and the steps that publish a new static Git",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      }
+    ],
+    "edges": [
+      {
+        "from": "managed-tools",
+        "to": "direct-downloads",
+        "type": "blocks"
+      },
+      {
+        "from": "managed-tools",
+        "to": "first-start",
+        "type": "blocks"
+      },
+      {
+        "from": "first-start",
+        "to": "one-button",
+        "type": "blocks"
+      },
+      {
+        "from": "git-build",
+        "to": "git-release",
+        "type": "blocks"
+      },
+      {
+        "from": "git-release",
+        "to": "git-pin",
+        "type": "blocks"
+      },
+      {
+        "from": "managed-tools",
+        "to": "git-pin",
+        "type": "blocks"
+      },
+      {
+        "from": "git-pin",
+        "to": "clean-machine",
+        "type": "blocks"
+      },
+      {
+        "from": "first-start",
+        "to": "clean-machine",
+        "type": "blocks"
+      },
+      {
+        "from": "direct-downloads",
+        "to": "clean-machine",
+        "type": "blocks"
+      },
+      {
+        "from": "docs",
+        "to": "git-pin",
+        "type": "blocks"
+      }
+    ]
+  },
+  "status": "active"
+}

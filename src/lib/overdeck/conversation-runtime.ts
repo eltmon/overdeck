@@ -919,7 +919,7 @@ export async function spawnConversationSession(
       const code = (err as { code?: string })?.code ?? (err as { cause?: { code?: string } })?.cause?.code;
       if (backend.name === 'tmux' && code === 'ENOENT') {
         throw new Error(
-          'tmux is not installed. Install it with: brew install tmux (macOS) or sudo apt-get install tmux (Linux)',
+          'tmux is not installed yet. Overdeck gets it by itself. Start the conversation again when Home shows that setup is done.',
         );
       }
       throw err;
