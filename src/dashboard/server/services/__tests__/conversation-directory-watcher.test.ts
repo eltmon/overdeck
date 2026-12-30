@@ -63,7 +63,7 @@ async function scans(count: number): Promise<void> {
 }
 
 function age(ms: number, ...paths: string[]): void {
-  const then = new Date(Date.now() - ms);
+  const then = new Date(Date.now() - ms); // wall-clock-ok: a file time on the faked clock
   for (const path of paths) utimesSync(path, then, then);
 }
 

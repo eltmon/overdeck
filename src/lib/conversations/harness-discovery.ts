@@ -40,12 +40,8 @@ export interface DiscoverySource {
 
 type AgentStateHarness = DiscoveredHarness | string;
 
-const discoverySources: DiscoverySource[] = [
-  {
-    harness: 'claude-code',
-    roots: () => [claudeProjectsRoot()],
-    collect: collectClaudeProjectFiles,
-  },
+/** The folders Pi, Oh My Pi and Codex write to when a person starts them. */
+const harnessTrees: Array<DiscoverySource & { harness: DiscoveredHarness }> = [
   {
     harness: 'pi',
     roots: () => [piSessionsRoot(piUserAgentDir())],
@@ -61,6 +57,15 @@ const discoverySources: DiscoverySource[] = [
     roots: () => [codexSessionsRoot(codexDefaultHome())],
     collect: (root, warnings) => collectJsonlFiles(root, root, 'codex', warnings ?? []),
   },
+];
+
+const discoverySources: DiscoverySource[] = [
+  {
+    harness: 'claude-code',
+    roots: () => [claudeProjectsRoot()],
+    collect: collectClaudeProjectFiles,
+  },
+  ...harnessTrees,
   {
     harness: 'agent-dirs',
     roots: () => [join(homedir(), '.overdeck', 'agents')],
@@ -94,13 +99,11 @@ export interface TranscriptTree {
  * Claude metadata parser (PAN-2649 D-1).
  */
 export function searchTranscriptTrees(): TranscriptTree[] {
-  const trees = discoverySources
-    .filter((source) => source.harness !== 'claude-code' && source.harness !== 'agent-dirs')
-    .flatMap((source) => source.roots().map((root) => ({
-      harness: source.harness as DiscoveredHarness,
-      root,
-      collect: (warnings?: string[]) => source.collect(root, warnings),
-    })));
+  const trees = harnessTrees.flatMap((source) => source.roots().map((root) => ({
+    harness: source.harness,
+    root,
+    collect: (warnings?: string[]) => source.collect(root, warnings),
+  })));
   const kimiRoot = join(kimiHomeDefault(), 'sessions');
   return [...trees, { harness: 'kimi-code', root: kimiRoot, collect: (warnings) => collectKimiFiles(kimiRoot, warnings) }];
 }

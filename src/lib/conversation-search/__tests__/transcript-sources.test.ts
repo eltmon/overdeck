@@ -38,7 +38,7 @@ function writeEverywhere(): string[] {
     writeFileSync(join(dir, name), TRANSCRIPT_FIXTURES[kind].head + TRANSCRIPT_FIXTURES[kind].user(`words of ${name}`));
     paths.push(join(dir, name));
   }
-  paths.forEach((path, index) => { const at = new Date(Date.now() - index * 60_000); utimesSync(path, at, at); });
+  paths.forEach((path, index) => { const at = new Date(Date.UTC(2026, 11, 1) - index * 60_000); utimesSync(path, at, at); });
   return paths;
 }
 

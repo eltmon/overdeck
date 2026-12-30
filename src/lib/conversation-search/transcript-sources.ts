@@ -98,7 +98,7 @@ export async function discoverTranscripts(options: {
   const { signal, unreadable } = options;
   const warnings: string[] = [];
   const files = (await discoverSearchTranscripts({ agentsRoot: searchAgentsRoot(), warnings }))
-    .filter((file) => file.harness !== 'claude-code' || !isExcludedProjectDir(basename(file.projectDir)));
+    .filter((file) => !isExcludedProjectDir(basename(file.projectDir)));
   for (const warning of warnings) for (const harness of harnessesOfFolder(folderOfWarning(warning))) unreadable?.add(harness);
   const found: DiscoveredTranscript[] = [];
   for (let start = 0; start < files.length; start += STAT_CONCURRENCY) {
