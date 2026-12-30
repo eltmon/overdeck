@@ -4,17 +4,17 @@
     "created": "2026-12-30T15:50:00Z",
     "author": "overdeck/0.0.0",
     "description": "Plan for PAN-8104: Check keyed tmux delivery changes with Blood and replay the 11 minimal failure cases on every relevant PR",
-    "updated": "2026-12-30T15:55:25.694Z"
+    "updated": "2026-12-30T15:55:50.239Z"
   },
   "plan": {
     "id": "pan-8104",
     "title": "Check keyed tmux delivery changes with Blood and replay the 11 minimal failure cases on every relevant PR",
-    "status": "proposed",
+    "status": "running",
     "uid": "98182289-e10d-4d84-9e56-cc3707710a24",
     "author": "agent:claude-opus-5-6",
-    "sequence": 2,
+    "sequence": 5,
     "created": "2026-12-30T15:50:00Z",
-    "updated": "2026-12-30T15:55:25.694Z",
+    "updated": "2026-12-30T15:55:50.239Z",
     "references": [
       {
         "uri": "https://github.com/eltmon/overdeck/issues/8104",
@@ -735,5 +735,5 @@
       }
     ]
   },
-  "status": "proposed"
+  "status": "active"
 }
