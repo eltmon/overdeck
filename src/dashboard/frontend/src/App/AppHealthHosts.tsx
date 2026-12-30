@@ -245,7 +245,7 @@ export function MissingTrackerKeysBanner({ onOpenSettings }: { onOpenSettings: (
   );
 }
 
-/** CLIProxy down banner — shown when the GPT subscription sidecar is not running; the server pushes the change, or it polls every 60 s; every 10 s while the sidecar is down. */
+/** CLIProxy down banner — shown when the GPT subscription sidecar is not running and somebody has an account in it (PAN-8159); the server pushes the change, or it polls every 60 s; every 10 s while the sidecar is down. */
 export function CliproxyDownBanner() {
   const queryClient = useQueryClient();
   const polling = usePageStatusPolling('cliproxy', 60_000);
@@ -268,7 +268,7 @@ export function CliproxyDownBanner() {
       toast.error('Failed to restart CLIProxy: ' + err.message);
     },
   });
-  if (!cliproxyStatus || cliproxyStatus.running) return null;
+  if (!cliproxyStatus?.needed || cliproxyStatus.running) return null;
   return (
     <div className="bg-warning/10 border-b-2 border-warning/40 px-4 py-3 flex items-center gap-3 shrink-0">
       <AlertTriangle className="w-5 h-5 text-warning-foreground shrink-0" />

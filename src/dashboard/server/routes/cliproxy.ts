@@ -3,6 +3,7 @@ import { HttpRouter, HttpServerRequest } from 'effect/http';
 import { jsonResponse } from '../http-helpers.js';
 import { httpHandler } from './http-handler.js';
 import {
+  hasCliproxyAccounts,
   isCliproxyRunning,
   isCliproxyInstalled,
   isCliproxyUpToDate,
@@ -36,11 +37,17 @@ const cliproxyStep = (operation: string, run: () => Promise<void>) =>
 
 export interface CliproxyStatus {
   running: boolean;
+  /** An account is signed in through it, and its first download is over: only then is it a fault that it does not run (PAN-8159). */
+  needed: boolean;
   pid: number | null;
   checkedAt: string;
 }
 
 let lastStatus: CliproxyStatus | null = null;
+/** The watchdog's last download of a missing CLIProxy failed. `startCliproxy` copies a Codex sign-in before it downloads, so an account alone does not say that. */
+let downloadFailed = false;
+/** The watchdog is getting a missing CLIProxy: its binary is there a moment before it runs. */
+let firstStartRuns = false;
 
 export function getCachedCliproxyStatus(): CliproxyStatus | null {
   return lastStatus;
@@ -50,7 +57,8 @@ export function getCachedCliproxyStatus(): CliproxyStatus | null {
 export async function refreshStatus(): Promise<CliproxyStatus> {
   const running = await isCliproxyRunning();
   const pid = readPidFile();
-  lastStatus = { running, pid, checkedAt: new Date().toISOString() };
+  const needed = await hasCliproxyAccounts() && (downloadFailed || (isCliproxyInstalled() && !firstStartRuns));
+  lastStatus = { running, needed, pid, checkedAt: new Date().toISOString() };
   return lastStatus;
 }
 
@@ -82,7 +90,16 @@ export function startCliproxyWatchdog(): void {
         }
         if (!isCliproxyInstalled()) lastInstallAttemptAt = now;
         console.log('[cliproxy-watchdog] CLIProxy is down, attempting auto-restart...');
-        await restartCliproxy();
+        firstStartRuns = !isCliproxyInstalled();
+        try {
+          await restartCliproxy();
+          downloadFailed = false;
+        } catch (err) {
+          downloadFailed = !isCliproxyInstalled();
+          throw err;
+        } finally {
+          firstStartRuns = false;
+        }
         await refreshStatus();
         if (lastStatus?.running) {
           console.log('[cliproxy-watchdog] CLIProxy auto-restarted successfully');
@@ -187,6 +204,7 @@ const postCliproxyRestartRoute = HttpRouter.add(
       yield* Effect.promise(() => refreshStatus());
       const status = lastStatus ?? {
         running: false,
+        needed: false,
         pid: null,
         checkedAt: new Date().toISOString(),
       };

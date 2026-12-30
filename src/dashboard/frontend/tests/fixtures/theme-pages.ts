@@ -436,7 +436,7 @@ export const REQUIRED_PROBES: readonly Probe[] = [
     'search indexing chip': '[data-testid="conversation-search-indexing-indicator"]',
     'running issue card': '[data-testid="issue-card-PAN-201"]',
     'running issue card accent': '[data-testid="issue-card-PAN-201"] > div:first-child',
-    'Work column': '[data-testid="kanban-column-in-progress"] > div:first-child',
+    'Work column': '[data-testid="kanban-column-building"] > div:first-child',
     'active agents value': '[class*="tabular-nums"]:text-is("1 / 3")',
     'active agents dot': 'span:has(+ [class*="tabular-nums"]:text-is("1 / 3"))',
   }),

@@ -12,6 +12,7 @@ import { dashboardMutationJsonHeaders } from './wsTransport';
 import { conversationMessagesQueryKey } from '../components/chat/useConversationMessagesStream';
 import { useComposerStore } from './composerStore';
 import { usePageStatusPolling } from './pageStatusPush';
+import { pauseAfterFailure } from './readAgain';
 
 export { useMergeTrainConfig, useMergeTrainConfigMutation } from '../components/merge-train/config';
 
@@ -60,13 +61,18 @@ export async function fetchFlywheelStatus(): Promise<FlywheelDerivedStatus> {
  * `enabled: false` reads the cached status without ever fetching: for a reader
  * on a page where another observer (the app sidebar) already polls this query.
  */
-export function useFlywheelStatus({ refetchInterval = 5_000, enabled = true }: { refetchInterval?: number; enabled?: boolean } = {}) {
-  // The server announces a new run state or tick (PAN-7355). The Flywheel page also shows its board, so it polls.
+export function useFlywheelStatus({ refetchInterval = 5_000, enabled = true, pauseOnFailure = false }: {
+  refetchInterval?: number;
+  enabled?: boolean;
+  /** After a failed read the next one comes after 30 seconds, not with the interval (PAN-8035). */
+  pauseOnFailure?: boolean;
+} = {}) {
+  // The server announces a new run state or tick (PAN-7355). The Flywheel page and the filter "Flywheel" of Work show more than that, so they poll.
   const announced = usePageStatusPolling('flywheelStatus', refetchInterval);
   return useQuery({
     queryKey: FLYWHEEL_STATUS_QUERY_KEY,
     queryFn: fetchFlywheelStatus,
-    ...(refetchInterval >= 30_000 ? announced : { refetchInterval }),
+    ...(refetchInterval >= 30_000 ? announced : pauseOnFailure ? pauseAfterFailure(refetchInterval) : { refetchInterval }),
     enabled,
   });
 }
