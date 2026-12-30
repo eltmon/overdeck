@@ -14,6 +14,7 @@ import path from 'node:path';
 import { expect, test, type Browser, type Page } from '@playwright/test';
 import { startIsolatedDashboard, type IsolatedDashboard } from './fixtures/isolated-dashboard.js';
 import { pollStatusRoutes } from './fixtures/page-status.js';
+import { closeContextQuietly, fetchForRoute } from './fixtures/route-teardown.js';
 import { steadyLayout } from './fixtures/token-rate.js';
 
 test.setTimeout(180_000);
@@ -47,14 +48,13 @@ async function openHome(browser: Browser, syncStatus: Record<string, unknown>): 
     json: { found: false, outdated: false, binaryPath: null, version: null, upgrade: null, requirements: [], checkedAt: new Date().toISOString() },
   }));
   await page.route('**/api/system/health', async (route) => {
-    const response = await route.fetch();
-    const health = await response.json() as { host: object };
-    await route.fulfill({ response, json: { ...health, host: { ...health.host, reasons: [] } } });
+    const real = await fetchForRoute(route, (response) => response.json() as Promise<{ host: object }>);
+    if (real) await route.fulfill({ response: real.response, json: { ...real.body, host: { ...real.body.host, reasons: [] } } });
   });
   // The CLIProxy of this machine would hide the strip, whatever the server says about the need.
   await page.route('**/api/cliproxy/status', async (route) => {
-    const response = await route.fetch();
-    await route.fulfill({ response, json: { ...await response.json() as object, running: false } });
+    const real = await fetchForRoute(route, (response) => response.json() as Promise<object>);
+    if (real) await route.fulfill({ response: real.response, json: { ...real.body, running: false } });
   });
   const answers = new Map<string, unknown>();
   page.on('response', (response) => {
@@ -85,12 +85,12 @@ test('the first screen of a fresh home has no strip', async ({ browser }) => {
   await expect(row(page).locator('> *')).toHaveCount(0);
   // The row has a border of 1 px.
   expect(await topOfBar(page)).toBeLessThanOrEqual(1);
-  await page.context().close();
+  await closeContextQuietly(page.context());
 });
 
 test('a strip moves the top bar down, so the check above sees one', async ({ browser }) => {
   const { page } = await openHome(browser, { needed: true, reason: 'changed', banner: true, summary: 'sync hooks' });
   await expect(page.getByTestId('sync-required-banner')).toBeVisible();
   expect(await topOfBar(page)).toBeGreaterThan(10);
-  await page.context().close();
+  await closeContextQuietly(page.context());
 });
