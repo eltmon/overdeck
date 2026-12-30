@@ -1,10 +1,24 @@
-import { useState } from 'react';
+import { useContext, useState } from 'react';
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 import { Modal } from '../Modal';
 import styles from '../Modal.module.css';
+import { IssueDrawerAvailableContext } from '../../drawer/issueDrawerAvailableContext';
+
+function DrawerSignal() {
+  return <p>drawer: {String(useContext(IssueDrawerAvailableContext))}</p>;
+}
 
 describe('Modal', () => {
+  it('PAN-8088 tracker-issue-link.ac4: tells its content that no issue drawer is available', () => {
+    render(
+      <IssueDrawerAvailableContext.Provider value>
+        <Modal title="T" onClose={() => {}}><DrawerSignal /></Modal>
+      </IssueDrawerAvailableContext.Provider>,
+    );
+    expect(screen.getByText('drawer: false')).toBeInTheDocument();
+  });
+
   it('labels the dialog by its title and description', () => {
     const { rerender } = render(<Modal title="T" description="D" onClose={() => {}}><button>body</button></Modal>);
     const dialog = screen.getByRole('dialog', { name: 'T' });

@@ -5,7 +5,7 @@ import { renderHook, waitFor } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { projectKeyForIssue } from '../../components/mobile/mobileProjects';
-import { homeOfIssue, isHomedElsewhere, saveIssueHomes, useIssueHomes, type IssueHomes } from '../issueHomes';
+import { homeOfIssue, isHomedElsewhere, issueOfTrackerUrl, saveIssueHomes, useIssueHomes, type IssueHomes } from '../issueHomes';
 
 vi.mock('../wsTransport', () => ({ dashboardMutationJsonHeaders: vi.fn(async () => ({ 'content-type': 'application/json' })) }));
 
@@ -20,6 +20,48 @@ const HOMES: IssueHomes = {
 };
 
 afterEach(() => vi.unstubAllGlobals());
+
+const OWN = [
+  { key: 'overdeck', path: '/o', issuePrefixes: ['PAN'], linearTeam: 'PAN', githubRepo: 'eltmon/overdeck', tracker: 'github', issueTracker: 'github' },
+  { key: 'myn', path: '/m', issuePrefixes: ['MIN', 'T2OOSDP'], linearTeam: 'MIN', tracker: 'linear', issueTracker: 'linear' },
+  { key: 'abc', path: '/b', issuePrefixes: ['ABC'], linearTeam: 'ABC', tracker: 'jira', issueTracker: 'jira', jiraSite: 'https://host.example/jira' },
+];
+
+describe('issueOfTrackerUrl', () => {
+  it('own-issue-address.ac1: names the own issue of a GitHub, a Linear and a Jira address', () => {
+    expect([
+      'https://github.com/eltmon/overdeck/issues/8020',
+      'https://linear.app/mindyournow/issue/MIN-663/title',
+      'https://linear.app/mindyournow/issue/T2OOSDP-4',
+      'https://host.example/jira/browse/ABC-12',
+    ].map((url) => issueOfTrackerUrl(url, OWN, undefined))).toEqual(['PAN-8020', 'MIN-663', 'T2OOSDP-4', 'ABC-12']);
+  });
+
+  it('own-issue-address.ac2: names none for a foreign, comment or pull request address, and none without the projects', () => {
+    expect([
+      'https://github.com/other/repo/issues/1',
+      'https://other.example/jira/browse/ABC-12',
+      'https://github.com/eltmon/overdeck/pull/1',
+      'https://github.com/eltmon/overdeck/issues/1#issuecomment-1',
+      'https://linear.app/mindyournow/issue/MIN-663#comment-1',
+      'https://host.example/jira/browse/ABC-12?focusedCommentId=1',
+      'https://example.com/',
+    ].map((url) => issueOfTrackerUrl(url, OWN, undefined))).toEqual(Array(7).fill(null));
+    expect(issueOfTrackerUrl('https://github.com/eltmon/overdeck/issues/8020', undefined, undefined)).toBeNull();
+  });
+
+  it('own-issue-address.ac3: names a ticket of a shared prefix only in the repository of its home', () => {
+    const projects = [
+      { key: 'analytics', path: '/a', issuePrefixes: ['ACME'], githubRepo: 'acme/analytics', issueTracker: 'github' },
+      { key: 'monolith', path: '/m', issuePrefixes: ['ACME'], githubRepo: 'acme/monolith', issueTracker: 'github' },
+    ];
+    const url = 'https://github.com/acme/monolith/issues/2';
+    expect(issueOfTrackerUrl(url, projects, HOMES)).toBe('ACME-2');
+    expect(issueOfTrackerUrl('https://github.com/acme/monolith/issues/1', projects, HOMES)).toBeNull();
+    expect(issueOfTrackerUrl('https://github.com/acme/monolith/issues/3', projects, HOMES)).toBeNull();
+    expect(issueOfTrackerUrl(url, projects, undefined)).toBeNull();
+  });
+});
 
 describe('homeOfIssue', () => {
   it('choose-homes-ui.ac3: gives each ticket of a shared prefix its own home, and none to a homeless one', () => {
