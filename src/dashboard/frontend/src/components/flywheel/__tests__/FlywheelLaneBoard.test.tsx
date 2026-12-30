@@ -75,7 +75,7 @@ describe('FlywheelLaneBoard (PAN-5283 FR-7)', () => {
     const deploy = within(screen.getByTestId('flywheel-lane-deploy')).getByTestId('flywheel-shipped-card-aaaaaaaa');
     expect(within(deploy).getByRole('link', { name: 'PR #5273' })).toHaveAttribute('href', 'https://github.com/eltmon/overdeck/pull/5273');
     const unregister = registerDrawerHost();
-    fireEvent.click(within(deploy).getByRole('button', { name: 'PAN-5246' }));
+    fireEvent.click(within(deploy).getByRole('link', { name: 'PAN-5246' }));
     expect(useDashboardStore.getState().drawer.issueId).toBe('PAN-5246');
     act(() => useDashboardStore.getState().closeIssue());
     unregister();

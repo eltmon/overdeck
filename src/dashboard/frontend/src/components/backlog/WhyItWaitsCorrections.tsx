@@ -5,7 +5,7 @@
 import { useState, type ReactNode } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import { toast } from 'sonner';
-import { IssueButton } from '../issue-link/IssueOpener';
+import { IssueNameLink } from '../issue-link/IssueOpener';
 import { addWarningText, bookPath, errorMessage, orderBookRequest } from '../orders/orderBookApi';
 import type { OrderBookView } from '../orders/types';
 import type { BacklogIndex, Dependency } from './page/backlogIndex';
@@ -18,7 +18,7 @@ export function Group({ title, children }: { title?: string; children: ReactNode
 }
 
 export function IssueLink({ issueId, index }: { issueId: string; index: BacklogIndex }) {
-  return <IssueButton issueId={issueId} title={index.node(issueId)?.title} className={styles.link} />;
+  return <IssueNameLink issueId={issueId} title={index.node(issueId)?.title} className={styles.link} />;
 }
 
 function sourceWords(source: string, confidence: number): string {
