@@ -67,11 +67,11 @@ type BranchHolds = 'work' | 'planning' | 'nothing' | 'unknown';
 const branchLogs = new Map<string, { stamp: string; holds: Promise<BranchHolds> }>();
 
 /** What the branch's commits ahead of main are, without those that are also on `known`. */
-async function readCommits(projectPath: string, branch: DerivedBranchState, issueId: string, known?: DerivedBranchState): Promise<BranchHolds> {
+async function readCommits(projectPath: string, branch: DerivedBranchState, issueId: string, known?: DerivedBranchState, base = 'origin/main'): Promise<BranchHolds> {
   const { stdout } = await backgroundExecFile('git', [
     '-c', 'core.quotePath=false', 'log', '--no-merges', '--no-renames', '--name-only',
     `--format=%x00%s%x1f%(trailers:key=${PLAN_FINALIZED_TRAILER},valueonly)%x1f`,
-    ...(known ? [`^${known.name}`] : []), `origin/main..${branch.name}`,
+    ...(known ? [`^${known.name}`] : []), `${base}..${branch.name}`,
   ], { cwd: projectPath, timeout: 15_000, maxBuffer: 16 * 1024 * 1024 });
   const commits = stdout.split('\0').slice(1);
   if (commits.length === 0) return 'nothing';
@@ -79,18 +79,24 @@ async function readCommits(projectPath: string, branch: DerivedBranchState, issu
 }
 
 /** `readCommits`, once per branch tip. A failed read is not kept. */
-function commitsOn(projectPath: string, branch: DerivedBranchState, issueId: string, known?: DerivedBranchState): Promise<BranchHolds> {
+function commitsOn(projectPath: string, branch: DerivedBranchState, issueId: string, known?: DerivedBranchState, base?: string): Promise<BranchHolds> {
   if (!branch.committedAt) return Promise.resolve('unknown');
-  const key = `${projectPath}\0${branch.name}`;
+  const key = `${projectPath}\0${branch.name}\0${base ?? ''}`;
   const stamp = [branch, known].map((read) => `${read?.committedAt} ${read?.aheadOfMain}`).join(' ');
   const kept = branchLogs.get(key);
   if (kept?.stamp === stamp) return kept.holds;
-  const holds: Promise<BranchHolds> = readCommits(projectPath, branch, issueId, known).catch(() => {
+  const holds: Promise<BranchHolds> = readCommits(projectPath, branch, issueId, known, base).catch(() => {
     if (branchLogs.get(key)?.holds === holds) branchLogs.delete(key);
     return 'unknown';
   });
   branchLogs.set(key, { stamp, holds });
   return holds;
+}
+
+/** PAN-8021: whether the branch's commits ahead of the ref `base` are all planning; undefined when git cannot say, or there are none. */
+export async function onlyPlanningSince(projectPath: string, branch: DerivedBranchState, issueId: string, base: string): Promise<boolean | undefined> {
+  const holds = await commitsOn(projectPath, branch, issueId, undefined, base);
+  return holds === 'work' || holds === 'planning' ? holds === 'planning' : undefined;
 }
 
 /** Statuses a plan has only after its work was started. */

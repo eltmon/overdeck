@@ -9,6 +9,7 @@
 import { type NeedsYouDecision, type NeedsYouListItem, type PendingInputSubject, withoutSubjects } from '@overdeck/contracts';
 import { MCP_OAUTH_APPROVALS_QUERY_KEY } from '../components/Settings/anywhere/anywhereApi';
 import { BOTS_ACCESS_REQUESTS_QUERY_KEY, BOTS_CONNECTOR_NOTICES_QUERY_KEY } from '../components/Settings/anywhere/botsApi';
+import { CHAT_PLACES_QUERY_KEY } from '../components/Settings/anywhere/integrationsApi';
 import { GITHUB_APP_QUERY_KEY } from '../components/Settings/sections/githubAppApi';
 import { AGENT_QUESTIONS_QUERY_KEY } from './agentQuestions';
 import { BACKEND_RESTART_RECOVERY_QUERY_KEY } from './backendRestartRecovery';
@@ -34,6 +35,7 @@ function feedOf(decision: NeedsYouDecision): readonly string[] | null {
   if (decision.mcpSignIn) return MCP_OAUTH_APPROVALS_QUERY_KEY;
   if (decision.connectorRequest) return BOTS_ACCESS_REQUESTS_QUERY_KEY;
   if (decision.connectorNotice) return BOTS_CONNECTOR_NOTICES_QUERY_KEY;
+  if (decision.chatPlace) return CHAT_PLACES_QUERY_KEY;
   if (decision.budgetHold) return BUDGET_HOLDS_QUERY_KEY;
   if (decision.usageLimitHold) return USAGE_LIMIT_HOLD_QUERY_KEY;
   if (decision.backendRestart) return BACKEND_RESTART_RECOVERY_QUERY_KEY;

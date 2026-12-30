@@ -17,6 +17,7 @@ import { promisify } from 'node:util';
 import { snapshotWorkspaceHeads, type HeadAnchor } from '../git-utils.js';
 import { resolveTrustedWorkspaceRepoRoots, workspacePathGitEnv } from '../git/trusted-git-env.js';
 import type { WorkspaceRepoRoot } from '../project-repos.js';
+import { issueStaysLocal } from '../projects/stays-local.js';
 import { readLatestCiTestResult } from './verification-cycles.js';
 import { skipMergedVerification } from './verification-escalation.js';
 import { classifyVerificationHead, isSameVerificationHead, type VerificationHeadRelation } from './verification-head.js';
@@ -59,7 +60,7 @@ export async function readVerifiedHead(
   });
   // PAN-6772: the classification's git runs through each root's registered git dir.
   const trusted = await resolveTrustedWorkspaceRepoRoots(issueId, workspacePath).catch(() => null);
-  const relation = trusted ? await classifyVerificationHead(trusted, launchHead, current) : 'unknown';
+  const relation = trusted ? await classifyVerificationHead(trusted, launchHead, current, { ownSync: !issueStaysLocal(issueId) }) : 'unknown';
   if (isSameVerificationHead(relation)) return { relation, short: launchHeadShort };
   return { relation, short: ciVerdictHead8(repoRoots, current, await readWorkspaceHeadShort(workspacePath, issueId)) ?? launchHeadShort };
 }

@@ -42,7 +42,8 @@ test.beforeAll(async () => {
 
 test.afterAll(async () => {
   await dashboard?.stop();
-  if (scratch) rmSync(scratch, { recursive: true, force: true });
+  // The CLIs that the dashboard asked for their version can still write in their home.
+  if (scratch) rmSync(scratch, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 });
 });
 
 test.afterEach(async ({ page }) => {
@@ -306,15 +307,20 @@ test('the telemetry lists and the usage widget providers take their columns from
   await openSettings(page);
   const providers = column(page).getByTestId('usage-widget-providers');
   const columns = () => providers.evaluate((el) => getComputedStyle(el).gridTemplateColumns.split(' ').length);
-  const sent = column(page).getByTestId('telemetry-sent-list');
-  const never = sent.locator('xpath=following-sibling::div');
+  // Both boxes in one read: the sections above are still filling, and move the lists between two reads.
+  const lists = () => column(page).getByTestId('telemetry-sent-list').evaluate((el) => {
+    const sent = el.getBoundingClientRect();
+    return { sentTop: sent.top, sentBottom: sent.bottom, neverTop: el.nextElementSibling!.getBoundingClientRect().top };
+  });
 
   await setPageWidth(page, 480);
   expect(await columns()).toBe(2);
-  expect((await never.boundingBox())!.y).toBeGreaterThanOrEqual((await sent.boundingBox())!.y + (await sent.boundingBox())!.height);
+  const narrow = await lists();
+  expect(narrow.neverTop).toBeGreaterThanOrEqual(narrow.sentBottom);
   await setPageWidth(page, 1656);
   expect(await columns()).toBe(3);
-  expect((await never.boundingBox())!.y).toBe((await sent.boundingBox())!.y);
+  const wide = await lists();
+  expect(wide.neverTop).toBe(wide.sentTop);
 });
 
 /** One row of every filled table, so that the sweep does not pass on an empty section. */

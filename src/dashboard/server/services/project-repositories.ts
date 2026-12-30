@@ -6,6 +6,7 @@
 import { gitHubListingPaths, gitHubRepoForListing } from '../../../lib/overdeck/github-listing-repos.js';
 import { shouldListPullRequests } from '../../../lib/overdeck/pr-cache-policy.js';
 import { listProjectsAsync, type ProjectConfig } from '../../../lib/projects.js';
+import { projectStaysLocal } from '../../../lib/projects/stays-local.js';
 
 /**
  * Registry key to `owner/name`s: the repositories whose PRs the dashboard shows,
@@ -15,6 +16,7 @@ import { listProjectsAsync, type ProjectConfig } from '../../../lib/projects.js'
 export async function projectRepositories(): Promise<Map<string, string[]>> {
   const projects = await listProjectsAsync();
   return new Map(await Promise.all(projects.map(async ({ key, config }): Promise<[string, string[]]> => {
+    if (projectStaysLocal(config)) return [key, []]; // PAN-8021: nothing asks for its pull requests or CI.
     const listed = await Promise.all(gitHubListingPaths(config.path, config).map(async (path) => {
       try {
         return await shouldListPullRequests(path) ? await gitHubRepoForListing(path) : null;

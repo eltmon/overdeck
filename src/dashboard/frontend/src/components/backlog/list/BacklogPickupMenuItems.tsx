@@ -7,8 +7,8 @@
  */
 import { useQueryClient, type QueryClient } from '@tanstack/react-query';
 import { toast } from 'sonner';
-import { dashboardMutationJsonHeaders } from '../../../lib/wsTransport';
 import { ContextMenuItem, ContextMenuLabel } from '../../shared/ContextMenu';
+import { postPickupLabels } from '../pickupLabelAnswer';
 import type { PickupFacts } from '../pickupStatus';
 import type { BacklogGroupKey } from './rowStatus';
 
@@ -22,23 +22,13 @@ function successText(issueId: string, body: PickupLabelBody): string {
 
 /** Write the pickup labels of one issue, toast the outcome, and refresh the sequence. */
 export async function writePickupLabels(queryClient: QueryClient, issueId: string, body: PickupLabelBody): Promise<boolean> {
-  // The CSRF header lookup can throw before fetch runs; both failures toast.
-  let res: Response;
-  try {
-    res = await fetch('/api/backlog/sequence/labels', {
-      method: 'POST',
-      headers: await dashboardMutationJsonHeaders(),
-      body: JSON.stringify({ issueId, ...body }),
-    });
-  } catch (error) {
-    toast.error(`Could not change ${issueId}: ${error instanceof Error ? error.message : 'the request failed'}`);
+  const answer = await postPickupLabels(issueId, body);
+  if (!answer.ok) {
+    toast.error(answer.error);
     return false;
   }
-  if (!res.ok) {
-    toast.error(`Could not change ${issueId}: HTTP ${res.status}`);
-    return false;
-  }
-  toast.success(successText(issueId, body));
+  if (answer.note) toast.success(successText(issueId, body), { description: answer.note });
+  else toast.success(successText(issueId, body));
   void queryClient.invalidateQueries({ queryKey: ['backlog-sequence'] });
   void queryClient.invalidateQueries({ queryKey: ['backlog-issue-state', issueId] });
   return true;

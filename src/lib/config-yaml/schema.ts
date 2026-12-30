@@ -875,6 +875,8 @@ export interface NormalizedConfig {
 
   /** Persisted default conversation model (overrides dynamic provider-based selection) */
   defaultConversationModel?: ModelId;
+  /** The helper models as config.yaml names them, for Settings (PAN-8044); `conversations.*` holds the ids that run. */
+  chosenModels?: { compactionModel?: ModelId; titleModel?: ModelId; handoffAuthorModel?: ModelId };
   /** Command Deck status-review model; documented default in defaults.ts (PAN-4160) */
   statusReviewModel: ModelId;
 

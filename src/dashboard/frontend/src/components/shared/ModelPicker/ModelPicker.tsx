@@ -11,6 +11,7 @@ import { HarnessLogo, PROVIDER_BRANDS, ProviderLogo } from '../branding';
 import { formatPrice } from '../../../lib/displayCurrency';
 import { forgetModelCatalogReads, readAvailableModels, readHarnessPolicy, readOpenRouterModels } from '../../../lib/modelCatalogRead';
 import { forgetSettingsRead, readSettings } from '../../../lib/settingsRead';
+import { RetiredModelNotice, storedModelName } from '../RetiredModelNotice';
 import styles from './ModelPicker.module.css';
 
 export const FALLBACK_COMPACTION_MODEL = 'claude-haiku-5-5';
@@ -318,7 +319,7 @@ export function ModelSelect({
         className={styles.pickerBtn}
         onClick={() => setOpen((o) => !o)}
       >
-        <span className={styles.pickerValue}>{selected?.label ?? value}</span>
+        <span className={styles.pickerValue}>{selected?.label ?? storedModelName(value, value)}</span>
         {(() => {
           const lvl = costWarningLevel(selected?.costPer1MTokens);
           return lvl
@@ -364,12 +365,16 @@ export function ModelSelect({
     </div>
   );
 
-  if (labelId) return picker;
+  const useSuccessor = (id: string) => onChange(id, allModels.find((m) => m.id === id));
+  const notice = <RetiredModelNotice className="mt-1.5" modelId={value} onUse={useSuccessor} />;
+
+  if (labelId) return <div className="min-w-0">{picker}{notice}</div>;
 
   return (
     <div className={styles.field}>
       <span className={styles.fieldLabel}>{label}</span>
       {picker}
+      {notice}
     </div>
   );
 }

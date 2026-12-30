@@ -4,6 +4,7 @@ import { promisify } from 'node:util';
 import { DeftLiftError, withDeftInstallLifted } from '../deft/lift.js';
 import { workspaceRootGitEnv } from '../git/trusted-git-env.js';
 import { resolveWorkspaceRepoRoots, type WorkspaceRepoRoot } from '../project-repos.js';
+import { targetRefOf } from '../projects/stays-local.js';
 import { isKeyedRoot, layoutOfRoot } from '../workspace-root-layout.js';
 
 const execFileAsync = promisify(execFile);
@@ -126,7 +127,7 @@ export async function syncMainAcrossWorkspaceRepos(
     const result = await resolveGitEnv(issueId, root).then(
       (gitEnv) => withDeftInstallLifted(
         root.dir,
-        `origin/${root.targetBranch}`,
+        targetRefOf(issueId, root.targetBranch),
         (liftedEnv) => syncRepo(root.dir, issueId, root.targetBranch, signal, liftedEnv ?? gitEnv),
         gitEnv,
       ).catch((error: unknown): Awaited<ReturnType<SyncRepo>> => {

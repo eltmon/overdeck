@@ -210,7 +210,7 @@ test.describe('PAN-6519 delivery metrics in Work Analytics', () => {
     expect(await active()).toContain('PAN-1');
     await page.keyboard.press('Enter');
     await expect(page.getByTestId('issue-drawer')).toBeVisible({ timeout: 15_000 });
-    expect(await page.evaluate(() => `${window.location.pathname}${window.location.search}`)).toContain('/work/analytics?project=overdeck&issue=PAN-1');
+    await expect.poll(() => page.url()).toContain('/work/analytics?project=overdeck&issue=PAN-1');
     await closeContextQuietly(context);
   });
 

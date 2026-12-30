@@ -8,7 +8,7 @@
  * `src/lib/parked/resolver.ts`; what survives are three orbits, each of which
  * has a real owner:
  *
- *   - `operator-gate`  the tracker label `parked`, or a listing in
+ *   - `operator-gate`  a parked label, or a line in
  *                      `<planHome>/.pan/parked.md`. Only a human set it, so
  *                      only a human clears it.
  *   - `zombie-session` a live backend pane on an issue that is already closed
@@ -115,8 +115,8 @@ export async function resolveDerivedParkedRows(deps: ResolveParkedDeps = {}): Pr
         issueId,
         orbit: 'operator-gate',
         parkedAt: new Date(now).toISOString(),
-        parkReason: 'the operator parked this issue — a `parked` tracker label, or a listing in .pan/parked.md',
-        unparkCondition: 'remove the `parked` label, or drop the issue from .pan/parked.md (operator-only)',
+        parkReason: 'this issue is parked — a parked label on the ticket, or a line in .pan/parked.md',
+        unparkCondition: 'use Unpark in the dashboard, or remove both the parked label and the line in .pan/parked.md (operator-only)',
         details: { gate: 'operator-park' },
       });
       continue;

@@ -1,10 +1,10 @@
 import { getAgentState } from '../agents.js';
+import { isListedAsParked } from '../backlog/parked-list.js';
 import {
-  LEGACY_PARKED_LABELS,
   OBJECTION_LABEL,
-  PARKED_LABEL,
   RELEASED_LABEL,
   VETOED_LABEL,
+  hasParkedLabel,
 } from '../backlog/pickup.js';
 import { derefWorkhorse, loadConfigSync, type NormalizedConfig } from '../config-yaml.js';
 import { isFlywheelAutoPickupBacklog } from '../overdeck/control-settings.js';
@@ -12,6 +12,8 @@ import { isFlywheelAutoPickupBacklog } from '../overdeck/control-settings.js';
 export interface AutonomousPlanDispatchInput {
   autoPickupBacklog: boolean;
   labels: readonly string[] | null;
+  /** PAN-7962: the project's `.pan/parked.md` parks the issue. */
+  parkedListed?: boolean;
   recordedModel?: string;
   autonomousModel?: string;
   workhorses: NormalizedConfig['workhorses'];
@@ -73,6 +75,7 @@ export async function gatherAutonomousPlanDispatchInput(
   return {
     autoPickupBacklog: isFlywheelAutoPickupBacklog(),
     labels,
+    parkedListed: isListedAsParked(normalizedIssueId),
     recordedModel: currentState?.model ?? legacyState?.model,
     autonomousModel: typeof config.roles?.plan?.autonomousModel === 'string'
       ? config.roles.plan.autonomousModel
@@ -96,12 +99,12 @@ export function decideAutonomousPlanDispatch(
   const labels = new Set(input.labels.map((label) => label.toLowerCase()));
   const hasLabel = (label: string): boolean => labels.has(label);
 
-  if (hasLabel(PARKED_LABEL) || LEGACY_PARKED_LABELS.some(hasLabel)) {
+  if (hasParkedLabel(input.labels) || input.parkedListed) {
     return {
       allow: false,
       code: 'parked',
       reason:
-        'Autonomous planning dispatch was refused because the issue is parked. Remove the parked label before releasing the issue or enabling auto-pickup, then set roles.plan.autonomousModel; alternatively, run pan plan manually.',
+        'Autonomous planning dispatch was refused because the issue is parked. Remove the parked label and its line in .pan/parked.md before releasing the issue or enabling auto-pickup, then set roles.plan.autonomousModel; alternatively, run pan plan manually.',
     };
   }
 

@@ -21,7 +21,7 @@
  * | State             | Rule                                                            |
  * | ----------------- | --------------------------------------------------------------- |
  * | backlog           | issue open, no spec file                                          |
- * | parked            | tracker label `parked`, or listed in `.pan/parked.md`             |
+ * | parked            | a parked label (`hasParkedLabel`), or a line in `.pan/parked.md`  |
  * | planned           | spec file exists, also when it is only on the feature branch      |
  * | working           | a live pane whose `issue` token is this issue, or (tracker open, no PR) a commit ahead of main that is not planning, or a plan that says it was started |
  * | in-review         | PR open (any review state but changes-requested), or a reviewer pane live |
@@ -58,29 +58,28 @@
  * to the operator and outranks an inferred stall.
  */
 
-import { readFileSync } from 'node:fs';
-import { access, readdir, readFile } from 'node:fs/promises';
+import { access, readdir } from 'node:fs/promises';
 import { join } from 'node:path';
 
 import type {
   BackendPane,
   DerivedBranchState,
   DerivedIssueState,
-  DerivedOperatorPush,
+  DerivedLocalReview, DerivedOperatorPush,
   DerivedPrOutsidePipeline,
   DerivedPrState,
   DerivedTicket,
   DerivedWorkStart,
-  IssueAttention,
-  IssueState,
+  IssueAttention, IssueState,
   PrChecksState,
   PrReviewState,
 } from '@overdeck/contracts';
 import { isPaneStateLive, terminalHandle } from '@overdeck/contracts';
 
-import { hasEpicLabel } from '../backlog/pickup.js';
+import { parkedListOf } from '../backlog/parked-list.js';
+import { hasEpicLabel, hasParkedLabel } from '../backlog/pickup.js';
 import { readBranchWithGit, readStartFacts } from './branch-work.js';
-import { loadOperatorPushFacts, visibleOperatorPush } from './derived-operator-push.js';
+import { loadPushFacts, localReviewStateOf, visibleOperatorPush } from './derived-local-review.js';
 import { derivePlanFact, planEvidenceFor, readRecordedPlans, type PlanEvidence, type RecordedPlanLookup } from './derived-plan-fact.js';
 import { listSpecIssues, specExistsFor, specExistsInWorkspace } from './derived-spec-exists.js';
 
@@ -159,7 +158,7 @@ export interface IssueStateFacts {
   readonly issueOpen: boolean | null;
   /** Tracker labels, lower-cased by the loader. */
   readonly labels: readonly string[];
-  /** The issue appears in `<planHome>/.pan/parked.md`. */
+  /** A line of `<planHome>/.pan/parked.md` parks the issue (`backlog/parked-list.ts`). */
   readonly parkedListed: boolean;
   /** `<planHome>/.pan/specs/*<ISSUE>*.xbrief.json` exists on main or the feature branch. */
   readonly specExists: boolean;
@@ -204,7 +203,7 @@ export interface IssueStateFacts {
   readonly landedCount?: number;
   readonly requiredCount?: number;
   /** PAN-7128: the open operator-push wait, and whether the issue's project sets push_policy: operator. */
-  readonly operatorPush?: DerivedOperatorPush; readonly operatorPushPolicy?: boolean;
+  readonly operatorPush?: DerivedOperatorPush; readonly operatorPushPolicy?: boolean; readonly staysLocal?: true; readonly localReview?: DerivedLocalReview; // PAN-8021
   /** PAN-7108: a merged, kept issue's ticket facts (`mergedTicketFacts`); present only then. */
   readonly ticket?: DerivedTicket;
   /** PAN-7198: what the loaders' search for a plan found (`derived-plan-fact.ts`). */
@@ -251,6 +250,7 @@ function deriveState(facts: IssueStateFacts): IssueState {
     // the issue is still the pipeline's move, never parked (the W1 note).
     return 'in-review';
   }
+  const local = localReviewStateOf(facts.localReview); if (local) return local; // PAN-8021: no pull request says it.
   if (livePanes.some((pane) => pane.role === 'review' || pane.role === 'test' || pane.role === 'uat')) {
     return 'in-review';
   }
@@ -263,7 +263,7 @@ function deriveState(facts: IssueStateFacts): IssueState {
   const ahead = facts.onlyPlanning === undefined ? (facts.branch?.aheadOfMain ?? 0) > 0 : !facts.onlyPlanning;
   if (!mergedSlice && facts.issueOpen !== null && (ahead || facts.planStarted === true)) return 'working';
 
-  if (facts.labels.includes('parked') || facts.parkedListed) return 'parked';
+  if (hasParkedLabel(facts.labels) || facts.parkedListed) return 'parked';
   if (facts.specExists) return 'planned';
   return 'backlog';
 }
@@ -320,6 +320,7 @@ export function deriveIssueState(facts: IssueStateFacts): DerivedIssueState {
   if (facts.pr && isOpenEpicWithMergedSlice(facts)) derived.mergedSlice = { number: facts.pr.number, url: facts.pr.url };
   else if (facts.pr) derived.pr = facts.pr;
   else if (facts.prUnknown) derived.prUnknown = true;
+  if (facts.staysLocal) derived.staysLocal = true; if (facts.localReview) derived.localReview = facts.localReview;
   if (facts.branch) derived.branch = facts.branch;
   if (facts.requiredCount !== undefined) { derived.landedCount = facts.landedCount ?? 0; derived.requiredCount = facts.requiredCount; }
   if (facts.prOutsidePipeline && facts.issueOpen !== false) derived.prOutsidePipeline = facts.prOutsidePipeline;
@@ -327,7 +328,7 @@ export function deriveIssueState(facts: IssueStateFacts): DerivedIssueState {
   // PAN-4399: a post-planning auto-start's journal read only means anything
   // while there is no PR and no live pane already telling the same story,
   // and the issue is still open — a closed issue is never "waiting on you".
-  if (facts.issueOpen !== false && !facts.pr && !facts.prUnknown && !facts.prMerged && facts.panes.filter(isLive).length === 0 && facts.workStart) {
+  if (facts.issueOpen !== false && !facts.pr && !facts.prUnknown && !facts.prMerged && facts.panes.filter(isLive).length === 0 && facts.workStart && !facts.localReview) {
     derived.workStart = facts.workStart;
     if (facts.workStart.status === 'not-started' && !derived.attention) {
       derived.attention = 'work-not-started';
@@ -550,17 +551,6 @@ function forgeReader(projectPath: string, readRows?: typeof readRepoPullRequests
   return (issueId, path, branch) => readPrWithGh(issueId, path, branch, readRows);
 }
 
-/** `<planHome>/.pan/parked.md` is the operator's parked list. */
-export function parkedListedIn(issueId: string, projectPath: string): boolean {
-  const { panDir } = getProjectPanPaths(projectPath);
-  try {
-    const text = readFileSync(join(panDir, 'parked.md'), 'utf-8');
-    return new RegExp(`\\b${issueId.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\b`, 'i').test(text);
-  } catch {
-    return false;
-  }
-}
-
 /**
  * One backend snapshot as the dashboard read model carries it. The pane's
  * `stateSince` is remembered across refreshes — a pane that has not changed
@@ -751,7 +741,7 @@ export async function loadIssueStateFacts(
     // No tracker answer is `null` — unknown — and never a silent "open".
     issueOpen: issue ? issue.open : null,
     labels: (issue?.labels ?? []).map((label) => label.toLowerCase()),
-    parkedListed: parkedListedIn(issueId, projectPath),
+    parkedListed: parkedListOf(projectPath).has(issueId.toUpperCase()),
     ...start,
     ...(planEvidence ? { planEvidence } : {}),
     panes,
@@ -769,7 +759,7 @@ export async function loadIssueStateFacts(
     ...(prOutsidePipeline ? { prOutsidePipeline } : {}),
     ...((await (deps.isDeftPipeline ?? isDeftPipelineIssue)(issueId)) ? { deftPipeline: true } : {}),
     ...memberCountFacts(members),
-    ...loadOperatorPushFacts(issueId, project ? join(project.projectPath, 'workspaces', `feature-${issueId.toLowerCase()}`) : null),
+    ...await loadPushFacts(issueId, project ? join(project.projectPath, 'workspaces', `feature-${issueId.toLowerCase()}`) : null, issue?.open === false),
     ...(pr?.merged ? (() => { const ticket = mergedTicketFacts(issueId, projectPath, issue); return ticket ? { ticket } : {}; })() : {}),
   };
   return facts;
@@ -800,15 +790,9 @@ export function issueIdFromBranch(branch: string | undefined): string | null {
 
 // ─── the batch door ──────────────────────────────────────────────────────────
 
-/** PAN-6480: `parkedListedIn`'s match against text the batch read once. */
-function issueMatchesParkedText(issueId: string, parkedText: string): boolean {
-  if (!parkedText) return false;
-  return new RegExp(`\\b${issueId.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\b`, 'i').test(parkedText);
-}
-
 /**
  * Derive many issues at once. One forge listing per repo (cached), one backend
- * inventory read, one async listing of `.pan/specs/`, `parked.md` and
+ * inventory read, one read of `parked.md`, one async listing of `.pan/specs/` and
  * `workspaces/` per batch (PAN-6480), and a git read only for the issues that
  * have no PR — that row is the only one needing `aheadOfMain`.
  *
@@ -874,12 +858,11 @@ export async function loadIssueStatesForProject(
     for (const issueId of normalizedIds) if (!prByIssue.has(issueId) && isPartialListing(rows, featureBranchFor(issueId))) prUnread.add(issueId);
   }
 
-  // PAN-6480: one pane index and one async read of parked.md, .pan/specs/ and
+  // PAN-6480: one pane index and one read of parked.md, .pan/specs/ and
   // workspaces/ per batch, instead of O(N×P) scans and O(N) sync reads.
-  const { panDir } = getProjectPanPaths(projectPath);
-  const [panes, parkedText, promotedSpecIssues, workspaceDirs] = await Promise.all([
+  const parkedList = parkedListOf(projectPath);
+  const [panes, promotedSpecIssues, workspaceDirs] = await Promise.all([
     deps.panes ? Promise.resolve(deps.panes) : listPanesWithBackend(now),
-    readFile(join(panDir, 'parked.md'), 'utf-8').catch(() => ''),
     listSpecIssues(projectPath),
     readdir(join(projectPath, 'workspaces')).then((entries) => new Set(entries), () => new Set<string>()),
   ]);
@@ -964,7 +947,7 @@ export async function loadIssueStatesForProject(
       issueId,
       issueOpen: issue ? issue.open : null,
       labels: (issue?.labels ?? []).map((label) => label.toLowerCase()),
-      parkedListed: issueMatchesParkedText(issueId, parkedText),
+      parkedListed: parkedList.has(issueId.toUpperCase()),
       ...start,
       ...(planEvidence ? { planEvidence } : {}),
       panes: issuePanes,
@@ -983,7 +966,7 @@ export async function loadIssueStatesForProject(
       ...(prOutsidePipeline ? { prOutsidePipeline } : {}),
       ...(deftPipeline ? { deftPipeline: true } : {}),
       ...memberCountFacts(members),
-      ...loadOperatorPushFacts(issueId, hasWorkspaceDir ? join(projectPath, 'workspaces', workspaceDirName) : null),
+      ...await loadPushFacts(issueId, hasWorkspaceDir ? join(projectPath, 'workspaces', workspaceDirName) : null, issue?.open === false),
       ...(pr?.merged ? (() => { const ticket = mergedTicketFacts(issueId, projectPath, issue); return ticket ? { ticket } : {}; })() : {}),
     };
     out.set(issueId, deriveIssueState(facts));

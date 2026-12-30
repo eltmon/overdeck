@@ -1,12 +1,12 @@
 import { Effect } from 'effect';
+import { isListedAsParked } from '../backlog/parked-list.js';
 import {
   EPIC_LABEL,
-  LEGACY_PARKED_LABELS,
   OBJECTION_LABEL,
-  PARKED_LABEL,
   READY_LABEL,
   RELEASED_LABEL,
   VETOED_LABEL,
+  hasParkedLabel,
   type WaitReason,
 } from '../backlog/pickup.js';
 import { autonomousPickupHold, pickupConstraintForIssue } from '../backlog/pickup-input.js';
@@ -39,6 +39,8 @@ export interface ForeignBookHold {
 
 export interface AutonomousWorkDispatchInput {
   labels: readonly string[] | null;
+  /** PAN-7962: the project's `.pan/parked.md` parks the issue. */
+  parkedListed?: boolean;
   planned: boolean;
   autoPickupBacklog: boolean;
   activeBookMember: boolean;
@@ -387,6 +389,7 @@ export async function gatherAutonomousWorkDispatchInput(
     // Autonomous dispatch fails closed when tracker labels cannot be read.
   }
 
+  if (isListedAsParked(normalizedIssueId)) return { ...emptyInput(labels), parkedListed: true };
   const labelDecision = decideAutonomousWorkDispatch({ ...emptyInput(labels, true) });
   if (!labelDecision.allow && labelDecision.code !== 'not-released') return emptyInput(labels);
 
@@ -499,12 +502,12 @@ export function decideAutonomousWorkDispatch(
   const labels = new Set(input.labels.map((label) => label.toLowerCase()));
   const hasLabel = (label: string): boolean => labels.has(label);
 
-  if (hasLabel(PARKED_LABEL) || LEGACY_PARKED_LABELS.some(hasLabel)) {
+  if (hasParkedLabel(input.labels) || input.parkedListed) {
     return {
       allow: false,
       code: 'parked',
       reason:
-        'Autonomous work dispatch was refused because the issue is parked. Remove the parked label before allowing autonomous work, or run pan start manually.',
+        'Autonomous work dispatch was refused because the issue is parked. Remove the parked label and its line in .pan/parked.md before allowing autonomous work, or run pan start manually.',
     };
   }
 

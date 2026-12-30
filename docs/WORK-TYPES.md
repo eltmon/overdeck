@@ -41,10 +41,10 @@ These are the phases inside the main issue worker.
 | Work type | When it runs | Typical default | Why you might override it |
 |-----------|--------------|-----------------|---------------------------|
 | `issue-agent:exploration` | First pass through the codebase, requirements, and surrounding context | `claude-opus-4-6` | Use Gemini for large-context scanning or Haiku for cheaper discovery |
-| `issue-agent:implementation` | Main code-writing phase | `kimi-k2.5` | Use GPT-5.4 for premium coding or Sonnet for Anthropic-only shops |
-| `issue-agent:testing` | Test loops, failing test repair, coverage work | `claude-sonnet-4-6` | Use GPT-5.4 Mini or GPT-5.4 if you prefer OpenAI for iterative fix loops |
+| `issue-agent:implementation` | Main code-writing phase | `k3.1-pro` | Use GPT-6.2 Sol for premium coding or Sonnet for Anthropic-only shops |
+| `issue-agent:testing` | Test loops, failing test repair, coverage work | `claude-sonnet-4-6` | Use GPT-6 Luna or GPT-6.1 Terra if you prefer OpenAI for iterative fix loops |
 | `issue-agent:documentation` | README updates, migrations, comments, supporting docs | `claude-sonnet-4-6` | Use Gemini or GPT if you want one provider across all issue-agent work |
-| `issue-agent:review-response` | Follow-up fixes after review feedback | `claude-sonnet-4-6` | Use GPT-5.4 when review feedback tends to require code-heavy refactors |
+| `issue-agent:review-response` | Follow-up fixes after review feedback | `claude-sonnet-4-6` | Use GPT-6.2 Sol when review feedback tends to require code-heavy refactors |
 
 ### Guidance
 
@@ -171,7 +171,7 @@ models:
 ```yaml
 models:
   overrides:
-    issue-agent:implementation: kimi-k2.5
+    issue-agent:implementation: k3.1-pro
 ```
 
 ### Gemini planning lane

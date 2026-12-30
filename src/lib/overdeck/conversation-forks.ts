@@ -8,7 +8,7 @@ import { startFailureMessage } from '../deploy/deployment-coherence.js';
 import { jsonResponse } from '../../dashboard/server/http-helpers.js';
 import { loadConfigSync } from '../config-yaml.js';
 import { parseIssueId } from '../issue-id.js';
-import { MODEL_ID_PATTERN } from '../model-validation.js';
+import { launchModelId, MODEL_ID_PATTERN } from '../model-validation.js';
 import { resolveProjectKeyForCwdAsync } from '../projects.js';
 import { findPrimaryCheckout, primaryCheckoutLabel } from '../projects/primary-checkout.js';
 import { cwdRefusal } from './cwd-containment.js';
@@ -725,7 +725,7 @@ export async function handleConversationSummaryFork(
       ? body['model'].trim()
       : undefined;
     const summaryModel = typeof body['summaryModel'] === 'string'
-      ? body['summaryModel'].trim()
+      ? launchModelId(body['summaryModel'].trim())
       : undefined;
     const cwd = typeof body['cwd'] === 'string' && body['cwd'].trim()
       ? body['cwd'].trim()
@@ -793,7 +793,7 @@ export async function handleConversationSummaryFork(
       handoffAuthor = requestedHandoffAuthor;
     }
     const handoffAuthorModel = typeof body['handoffAuthorModel'] === 'string'
-      ? body['handoffAuthorModel'].trim()
+      ? launchModelId(body['handoffAuthorModel'].trim())
       : undefined;
     if (handoffAuthorModel && !SAFE_MODEL_PATTERN.test(handoffAuthorModel)) {
       return jsonResponse({ error: 'Invalid handoffAuthorModel' }, { status: 400 });
@@ -864,7 +864,8 @@ export async function handleConversationSummaryFork(
       explicitIssueId === undefined && inheritedIssueId == null
         ? await detectIssueIdFromBranch(effectiveCwd)
         : undefined;
-    const launchModel = model || conv.model;
+    const chosenModel = model || conv.model;
+    const launchModel = chosenModel && launchModelId(chosenModel); // PAN-8044: a new row starts on the successor
     const launchHarness = await resolveAllowedHarness(body['harness'], launchModel);
     const requestedEffort = typeof body['effort'] === 'string' && body['effort'].trim() ? body['effort'].trim() : undefined;
     if (requestedEffort && !isValidConversationEffort(requestedEffort, launchHarness)) return jsonResponse({ error: 'Invalid effort' }, { status: 400 });

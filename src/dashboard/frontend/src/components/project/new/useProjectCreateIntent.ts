@@ -110,6 +110,8 @@ export function useProjectCreateIntent({
   // PAN-5152: an explicit issue-tracker choice; '' means detect from the remote.
   const [tracker, setTracker] = useState<'' | 'jira'>('');
   const [jiraSite, setJiraSite] = useState('');
+  // PAN-8021: ticked until the person unticks it, and sent only while the form shows it.
+  const [staysLocal, setStaysLocal] = useState(true);
 
   const [intent, setIntent] = useState<ResolvedProjectIntent | null>(null);
   const [checking, setChecking] = useState(false);
@@ -504,7 +506,7 @@ export function useProjectCreateIntent({
         method: 'POST',
         credentials: 'include',
         headers: await dashboardMutationJsonHeaders(),
-        body: JSON.stringify({ ...requestBody, operationId }),
+        body: JSON.stringify({ ...requestBody, ...(intent.suggestsStaysLocal ? { staysLocal } : {}), operationId }),
       });
       if (gen !== generation.current) return;
 
@@ -571,7 +573,7 @@ export function useProjectCreateIntent({
       setSubmission({ kind: 'connection-lost', operationId, exhausted: false });
       void reconcile(observation, gen);
     }
-  }, [canCreate, intent, mode, requestBody, finish, pollJob, reconcile]);
+  }, [canCreate, intent, mode, requestBody, staysLocal, finish, pollJob, reconcile]);
 
   const cancel = useCallback(async (): Promise<void> => {
     if (submission.kind !== 'running') return;
@@ -658,6 +660,8 @@ export function useProjectCreateIntent({
     setTracker,
     jiraSite,
     setJiraSite,
+    staysLocal,
+    setStaysLocal,
     hasOverrides: nameOverride !== undefined || prefixOverride !== undefined || parentOverride !== undefined,
     resetOverrides,
     intent,

@@ -192,7 +192,7 @@ describe('planPresetApply', () => {
       expect(r.reason, path).toBeTruthy();
     }
     expect(rowFor(result, 'conversations.title_model').after).toBe('claude-haiku-4-5');
-    expect(rowFor(result, 'models.default_conversation_model').after).toBe('gpt-6-sol');
+    expect(rowFor(result, 'models.default_conversation_model').after).toBe('gpt-6.2-sol');
   });
 
   it('digest changes when config changes', async () => {

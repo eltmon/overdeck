@@ -51,6 +51,7 @@ import { gitHubNetworkCall, withOnceMore } from './github-door.js';
 import { queueLedgerEntry, type LedgerEntry, type LedgerEntryInput } from './ledger.js';
 import { assertGitHubCallAllowed, GitHubQuotaPausedError, GitHubRateLimitedError, recordGitHubRefusal } from './pause-gate.js';
 import { liftPauseFromHeaders, rateLimitHeaderFields } from './rest-meter.js';
+import { assertGhMayLeave } from './stays-local-guard.js';
 
 const execFileAsync = promisify(execFile);
 
@@ -266,6 +267,7 @@ function assertSignedIn(args: readonly string[], env: RunGhOptions['env']): void
 /** Exec `gh` through the quota meter and pause gate. */
 export async function runGh(args: string[], opts: RunGhOptions = {}): Promise<{ stdout: string }> {
   assertSignedIn(args, opts.env);
+  assertGhMayLeave(args, opts.cwd ?? process.cwd());
   return withOnceMore(
     { caller: opts.caller ?? currentGitHubCaller() ?? opts.fallbackCaller, write: !isGhRead(args), mayRepeat: (error) => mayRunAgain(args, error) },
     (patience) => runGhOnce(args, opts, patience),

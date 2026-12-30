@@ -29,7 +29,7 @@ The machine you connect from receives the messages. Other machines of your accou
 
 **Starting a connect turns on Google Chat requests on this machine.** As soon as Overdeck has the link, it sets `integrations.google_chat.delegation: true` in `~/.overdeck/config.yaml`. That is also true for a reconnect, when you had set the value to `false` by hand, and when nobody finishes the link. Your comments and other settings in the file stay as they are. If the file has an error, Overdeck says what is wrong and gives you no link.
 
-Then add Overdeck to the spaces where people should use it. In Google Chat, click the space's name, then **Apps & integrations → Add apps**, and choose Overdeck. Mention Overdeck there once: Overdeck knows a space, and the people in it, only after the first mention.
+Then add Overdeck to the spaces where people should use it. In Google Chat, click the space's name, then **Apps & integrations → Add apps**, and choose Overdeck. Mention Overdeck there once: Overdeck knows a space, and the people in it, only after the first mention. After yours, [Needs you](#who-can-ask) offers to allow the people there.
 
 **To mention Overdeck, type @ and choose Overdeck from the list that opens.** A real mention has a light background around the name. A name that is only typed reaches nobody.
 
@@ -38,6 +38,9 @@ Then add Overdeck to the spaces where people should use it. In Google Chat, clic
 You can always ask, because you are the connected person, and your messages start work at once. Anyone else must be on the connection's allowlist, and what they write waits in [To approve](/configuration/to-approve) until you approve it. No model reads it before that. The thread says that the message waits, and later what became of it. Only "stop" does not wait.
 
 - **Add people:** in the panel, open **Add people** on the Google Chat connection and choose **Allow** next to a name, or run `pan integrations allow <name-or-id>`. The list holds the people of the spaces where Overdeck was used.
+- **A new space:** after your first mention in a space, **Needs you** in Overdeck shows **People to allow** with the space's name, and one line in the chat that only you see says so. **Add people** opens the list with the people of that space only; press **Allow** next to each name, or **Show everybody** for the whole list. The notice goes away when the list has shown them, or with **Not now**, and does not come back for that space.
+- **Where there is no notice:** in a direct message, in a space where Overdeck already works or that is [connected to a conversation](#connect-a-space-to-a-conversation), and on a phone, a linked browser or another machine. It shows in the dashboard on the computer that receives the messages.
+- **A space that belongs to somebody else:** when another connected person mentioned Overdeck there first, the space is theirs. The notice still comes after your mention, because your machine cannot tell, but in that space their allowlist counts and not yours. See [Whose machine does the work](#whose-machine-does-the-work).
 - **Tell them how to ask:** after **Allow**, the panel and the command show a "How to ask here" text. Copy it and post it in the space yourself. It says to choose Overdeck from the list, and what to do when no answer comes.
 - **Somebody is missing:** mention Overdeck in a space with them, then open the list again. The list starts with the spaces used last and can be cut off when there are many.
 - **Remove people:** press **Remove** next to a name, or run `pan integrations disallow <name-or-id>`. The connected person cannot be removed.

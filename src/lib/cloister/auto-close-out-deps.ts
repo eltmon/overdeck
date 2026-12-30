@@ -21,6 +21,8 @@ import { branchNamesIssue } from '../issue-pr-reference.js';
 import { KeptAnswers } from '../kept-answers.js';
 import type { CloseOutFacts } from '../lifecycle/close-out-facts.js';
 import type { LifecycleContext } from '../lifecycle/types.js';
+import { localLanding } from '../overdeck/derived-local-review.js';
+import { staysLocalRepository } from '../projects/stays-local.js';
 import { getIssueWorkspacePath } from '../overdeck/issue-projects.js';
 import { fetchIssuePullRequest, fetchPullRequestByNumber, type IssuePullRequestData } from '../overdeck/pull-requests.js';
 import { resolveProjectFromIssueSync } from '../projects.js';
@@ -32,6 +34,7 @@ import { parseGitHubRepos, resolveGitHubIssue, resolveGitHubPullRequestRepo } fr
 import type { AutoCloseOutDeps, AutoCloseOutMerge, AutoCloseOutWait, CloseOutChangeMark, KeptCloseOut } from './auto-close-out-patrol.js';
 import type { AutoCloseOutCandidate } from './closed-by-reference.js';
 import { adoptedHomePullRequest, hasRegisteredMembers, memberSourceBranch, resolveIssueMembers, reviewBranchFor, type ResolvedIssueMember } from '../workspace-manager/issue-members.js';
+import { listLocallyMergedCandidates, localCloseOutContext, localDeployRow, mayEndHere, readLocalMergeTime, readOpenLocalLabels } from './auto-close-out-local.js';
 import { sendCloseOutMembershipRefresh } from './close-out-refresh.js';
 import { noteCloseOutOutlook } from './close-out-outlook.js';
 import { readCloseOutSettings } from './close-out-settings.js';
@@ -52,6 +55,7 @@ const kept = new KeptAnswers<KeptCloseOut>('close-out');
  * not come (PAN-7683).
  */
 export function closeOutChangeMark({ issueId, updatedAt }: AutoCloseOutCandidate): CloseOutChangeMark | 'deferred' | null | undefined {
+  if (mayEndHere(issueId)) return undefined; // PAN-8021: its state is in the records and git, which are read each time.
   const local = gitHubLocalState();
   const repo = local && resolveGitHubPullRequestRepo(issueId);
   if (!local || !repo || !updatedAt) return undefined;
@@ -117,10 +121,12 @@ async function askShared(ctx: LifecycleContext): Promise<CloseOutFacts | null> {
 }
 
 /** PAN-7850: another dashboard lists the repositories that it is responsible for. */
-const ourRepos = () => parseGitHubRepos().filter(({ prefix }) => isPrefixOurs(prefix));
+// PAN-8021: no pull request of a repository that stays local is looked for.
+const ourRepos = () => parseGitHubRepos().filter(({ owner, repo, prefix }) => isPrefixOurs(prefix) && !staysLocalRepository(`${owner}/${repo}`));
 
 /** The labels GitHub shows on the open issue now; null when it is closed or GitHub does not say. */
 async function readOpenLabels(issueId: string): Promise<string[] | null> {
+  if (await localLanding(issueId)) return readOpenLocalLabels(issueId);
   const facts = await sharedFacts(issueId);
   if (facts) return 'value' in facts.issue && !facts.issue.value.closed ? facts.issue.value.labels.map(({ name }) => name) : null;
   const github = resolveGitHubIssue(issueId);
@@ -149,6 +155,7 @@ async function withoutUncovered(candidates: AutoCloseOutCandidate[]): Promise<Au
 }
 
 function resolveContext(issueId: string): LifecycleContext | null {
+  if (mayEndHere(issueId)) return localCloseOutContext(issueId);
   const project = resolveProjectFromIssueSync(issueId);
   const github = resolveGitHubIssue(issueId);
   if (!project || !github.isGitHub) return null;
@@ -185,6 +192,8 @@ async function laterClosingPullRequest(issueId: string, mergedAt: string | null,
  * commit is the home PR's. A member without a merge time gives no anchor.
  */
 async function readMerge(issueId: string): Promise<AutoCloseOutMerge | AutoCloseOutWait> {
+  const local = await readLocalMergeTime(issueId);
+  if (local) return local;
   let lastMergedAt: string | undefined;
   if (hasRegisteredMembers(issueId)) {
     const proof = await verifyEveryMemberPr(issueId);
@@ -226,7 +235,9 @@ export function productionAutoCloseOutDeps(
       const labelled = await withoutUncovered(await listVerifyingOnMainIssues(Date.now(), { repos: ourRepos }));
       const { listClosedByReferenceIssues } = await import('./closed-by-reference.js');
       // The kept lists still name the issues of a project that rests (PAN-7684).
-      return [...labelled, ...await listClosedByReferenceIssues(Date.now(), { repos: ourRepos })].filter(({ issueId }) => !isIssueResting(issueId) && isIssueOurs(issueId));
+      // PAN-8021: an issue that ends on this computer comes from its record, whatever a tracker lists.
+      const listed = [...labelled, ...await listClosedByReferenceIssues(Date.now(), { repos: ourRepos })].filter(({ issueId }) => !mayEndHere(issueId));
+      return [...listed, ...listLocallyMergedCandidates()].filter(({ issueId }) => !isIssueResting(issueId) && isIssueOurs(issueId));
     }),
     changeMark: closeOutChangeMark,
     kept,
@@ -239,10 +250,12 @@ export function productionAutoCloseOutDeps(
       return workspace?.path ?? getIssueWorkspacePath(issueId);
     },
     async checkDeploy(ctx, merge) {
+      if (await localLanding(ctx.issueId)) return localDeployRow();
       const { checkDeployRow } = await import('../lifecycle/dod-gate.js');
       return checkDeployRow(ctx, { ...merge, mergedRowStatus: 'pass' });
     },
     async readHolds(ctx) {
+      if (await localLanding(ctx.issueId)) return []; // No pull request and no pushed branch can hold it.
       const { readCloseOutHolds } = await import('../lifecycle/close-out-holds.js');
       const { tellAboutLeftoverBranches } = await import('../lifecycle/leftover-branch-notice.js');
       const { holdDepsOf } = await import('../lifecycle/close-out-gate.js');

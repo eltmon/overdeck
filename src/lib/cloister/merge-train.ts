@@ -16,6 +16,7 @@ import { isShutdownDrainingSync } from '../shutdown/drain-record.js';
 import { getProjectSync, resolveProjectFromIssueSync, type ProjectConfig } from '../projects.js';
 import { excludedAsSpanning } from '../workspace-manager/spanning-exclusion.js';
 import { reconcileStaleSiblings, type ReconcileDeps, type SiblingOutcome } from './merge-train-reconciler.js';
+import { projectStaysLocal } from '../projects/stays-local.js';
 
 export interface RunMergeTrainOptions {
   /** Override the flag check (tests). Defaults to checking the per-project override or global flag. */
@@ -44,7 +45,8 @@ export async function runMergeTrainReconcile(
     // Also fail closed if project config lookup fails
     if (!config) return false;
 
-    return isMergeTrainEnabledForProject(config);
+    // PAN-8021: the train rebases and pushes the branches of open pull requests, and this project has none.
+    return !projectStaysLocal(config) && isMergeTrainEnabledForProject(config);
   });
 
   if (!enabledCheck()) return [];

@@ -144,6 +144,16 @@ describe('GET /api/registered-projects', () => {
     expect((body as Array<{ trackerConflict?: string }>).map((project) => project.trackerConflict)).toEqual([expect.stringContaining('app names Linear as its tracker'), undefined]);
   });
 
+  it('says which project stays on this computer, and only for push_policy never (PAN-8021)', async () => {
+    projectsMocks.listProjectsSync.mockReturnValueOnce([
+      { key: 'here', config: { name: 'Here', path: '/h', push_policy: 'never' } },
+      { key: 'mine', config: { name: 'Mine', path: '/m', push_policy: 'operator' } },
+    ] as never);
+
+    const { body } = await requestRegisteredProjects();
+    expect((body as Array<{ staysLocal?: boolean }>).map((project) => project.staysLocal)).toEqual([true, undefined]);
+  });
+
   it('lists every prefix once in upper case, else the one derived from the key (PAN-6887)', async () => {
     projectsMocks.listProjectsSync.mockReturnValueOnce([
       { key: 'overdeck', config: { name: 'Overdeck', path: '/o', issue_prefix: 'PAN', issue_prefixes: ['pan', 'OPS', ' '] } },

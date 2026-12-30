@@ -23,6 +23,7 @@ vi.mock('../../workspace-manager/remove-directory.js', () => ({
 import { invalidateProjectsConfigCache, PROJECTS_CONFIG_FILE } from '../../projects.js';
 import { collectClosedIssueWorkspaces } from '../../workspaces/closed-issue-workspaces.js';
 import { issueRecordsFolder, readRemovedFolder } from '../../workspaces/kept-records.js';
+import { commitsLostByBranchRemoval } from '../../workspaces/removal-guard.js';
 import { writeFolderKeep } from '../../workspaces/keep-folder.js';
 import { removeFinishedFolders, RemovalMemory, type FinishedFolderDeps } from '../finished-folder-removal.js';
 
@@ -108,6 +109,31 @@ afterEach(() => {
   invalidateProjectsConfigCache();
   execFileSync('chmod', ['-R', 'u+w', root]);
   rmSync(root, { recursive: true, force: true });
+});
+
+describe('a folder of a project that stays on this computer (PAN-8021)', () => {
+  // The remote is not there, so a question to it would fail and keep the folder.
+  beforeEach(() => {
+    register(', push_policy: never');
+    git(project, 'remote', 'set-url', 'origin', join(root, 'gone.git'));
+    git(project, 'worktree', 'add', '-q', '-b', BRANCH, folder, 'main');
+    commit(folder, 'work.txt');
+    deps.commitsLost = commitsLostByBranchRemoval;
+  });
+
+  it('goes three days after the close when the local target has every commit of the branch', async () => {
+    git(project, 'merge', '-q', '--no-ff', '-m', 'Merge LIN-1', BRANCH);
+    expect(await pass(), reasons.join('\n')).toEqual([`removed ${folder}`]);
+    expect(existsSync(folder)).toBe(false);
+    expect(reasons).toEqual([]);
+  });
+
+  it('stays while the local target lacks one', async () => {
+    git(project, 'merge', '-q', '--no-ff', '-m', 'Merge LIN-1', BRANCH);
+    commit(folder, 'later.txt');
+    await pass();
+    expectKept(/commits that are not in the local branch main/);
+  });
 });
 
 describe('a folder that goes', () => {

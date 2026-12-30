@@ -30,6 +30,7 @@ vi.mock('../flywheel.js', () => ({
 vi.mock('../../projects.js', () => ({
   resolveProjectFromIssueSync: mocks.resolveProjectFromIssueSync,
   findProjectByPath: () => null,
+  projectsForPrefix: () => [],
 }));
 
 vi.mock('../../planning/spawn-planning-session.js', () => ({

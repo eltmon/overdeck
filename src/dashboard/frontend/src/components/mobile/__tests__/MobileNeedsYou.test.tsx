@@ -392,6 +392,18 @@ describe('MobileNeedsYou', () => {
     expect(screen.queryByRole('button', { name: 'Open' })).toBeNull();
   });
 
+  it('PAN-7895: names a new channel as people to allow, and leaves the list to the desktop', () => {
+    decisions = [{
+      id: 'chat-place:slack:T1:C0WEB', source: 'agent', label: 'People to allow', kinds: ['chatPlace'], since: '2026-12-29T12:00:00.000Z', blocking: false,
+      chatPlace: { provider: 'slack', workspaceId: 'T1', place: 'C0WEB', label: '#web', offeredAt: '2026-12-29T12:00:00.000Z' },
+    }] as Decision[];
+    render(<MobileNeedsYou subjectId={null} />);
+    expect(screen.getAllByText('People to allow').length).toBeGreaterThan(0);
+    expect(screen.getByText('Allow people in the dashboard on your computer.')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Open' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Answer' })).toBeNull();
+  });
+
   it('PAN-5108: renders a failed harness update as a read-only line, no Open or Answer', () => {
     decisions = [{
       id: 'harness-update:claude',
