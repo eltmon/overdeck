@@ -29,7 +29,7 @@ function bash32Substitutions(script: string): string[] {
   });
 }
 
-describe.each(SHELLS)('gh wrapper under %s (PAN-8210)', (shell) => {
+describe.each(SHELLS)('gh wrapper under %s, version %s (PAN-8210)', (shell) => {
   it.each<[Wrapper, string[]]>([
     ['work', ['search', 'code', 'two words', '--repo', 'o/r', '*', '']],
     ['work', ['pr', 'view', '12']],

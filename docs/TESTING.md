@@ -280,6 +280,13 @@ that exist, the answers of the dashboard, and what the hook must print, send and
 - The `hooks-windows` workflow (`.github/workflows/hooks-windows.yml`) runs `--all` on Windows for a pull request that
   changes a hook. Only Node is on `PATH` there, so a hook that needs bash, `jq` or `curl` fails.
 
+### The agent `gh` wrapper on Bash 3.2
+
+`src/cli/commands/__tests__/fixgh-*.test.ts` run the generated wrapper under `/bin/bash` and `/bin/sh` against a stub
+`gh`. The `gh-shim-macos` workflow (`.github/workflows/gh-shim-macos.yml`) runs them on macOS, where both are Bash 3.2,
+for a pull request that changes the wrapper. On Linux, set `OVERDECK_TEST_BASH` to a Bash 3.2 binary to run the same
+cases under it.
+
 ### Real-time waits
 
 A **real-time wait** is a place in a root-suite test where the verdict depends on how much

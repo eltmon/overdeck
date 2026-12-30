@@ -17,7 +17,10 @@ import { buildConversationShimLines, buildGitGuardLines } from '../../../lib/lau
 
 export const STUB_EXIT = 3;
 
-export const SHELLS: string[] = ['/bin/bash', '/bin/sh', process.env.OVERDECK_TEST_BASH ?? ''].filter(Boolean);
+/** Path and Bash version of each shell; the test titles carry the version as evidence. */
+export const SHELLS: Array<[path: string, version: string]> = ['/bin/bash', '/bin/sh', process.env.OVERDECK_TEST_BASH ?? '']
+  .filter(Boolean)
+  .map((path) => [path, execFileSync(path, ['-c', 'echo "${BASH_VERSION:-not Bash}"'], { encoding: 'utf8' }).trim()]);
 
 /** `work` refuses releases and merges, `ship` (the merge role) does not; both refuse aliases. */
 export type Wrapper = 'work' | 'ship' | 'flywheel';
