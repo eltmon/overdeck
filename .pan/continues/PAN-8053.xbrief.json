@@ -1,0 +1,57 @@
+{
+  "version": "1",
+  "issueId": "PAN-8053",
+  "created": "2026-12-30T16:38:06.057Z",
+  "updated": "2026-12-30T16:43:00.315Z",
+  "gitState": {},
+  "decisions": [],
+  "hazards": [],
+  "resumePoint": null,
+  "sessionHistory": [],
+  "items": {
+    "park-by-line": {
+      "status": "completed",
+      "claimedBy": "agent-pan-8053",
+      "claimedAt": "2026-12-30T16:38:06.057Z",
+      "doneAt": "2026-12-30T16:41:24.156Z"
+    },
+    "park-by-line.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-30T16:41:24.156Z"
+    },
+    "park-by-line.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-30T16:41:24.156Z"
+    },
+    "park-by-line.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-30T16:41:24.156Z"
+    },
+    "park-by-line.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-30T16:41:24.156Z"
+    },
+    "park-by-line.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-30T16:41:24.156Z"
+    },
+    "turn-says": {
+      "status": "completed",
+      "claimedBy": "agent-pan-8053",
+      "claimedAt": "2026-12-30T16:41:28.656Z",
+      "doneAt": "2026-12-30T16:43:00.314Z"
+    },
+    "turn-says.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-30T16:43:00.314Z"
+    },
+    "turn-says.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-30T16:43:00.314Z"
+    },
+    "turn-says.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-30T16:43:00.314Z"
+    }
+  }
+}
