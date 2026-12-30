@@ -11,6 +11,7 @@ import { FLYWHEEL_STATUS_QUERY_KEY } from '../../lib/flywheelApi';
 import { useNeedsYouPush } from '../../lib/needsYouPush';
 import { useSentAnswerOf } from '../../lib/sentAnswerStore';
 import { useDashboardStore } from '../../lib/store';
+import type { AgentRequestRow } from '../../lib/useDecisions';
 import type { Agent, BackendPane, Issue } from '../../types';
 import { DialogProvider } from '../DialogProvider';
 import { useFixFindingsPresses } from './fixFindingsPress';
@@ -33,7 +34,7 @@ const asking = (over: Partial<Agent> = {}) => agent({
   ...over,
 } as Partial<Agent>);
 
-interface Scene { issue?: Partial<Issue>; agents?: Agent[]; derived?: Record<string, unknown> | null; panes?: BackendPane[]; pickup?: Record<string, boolean>; constraint?: unknown; condition?: string; questions?: Partial<AgentQuestion>[]; others?: Record<string, unknown>; sections?: unknown[]; flywheel?: string[]; pickupRead?: () => Promise<Response> }
+interface Scene { issue?: Partial<Issue>; agents?: Agent[]; derived?: Record<string, unknown> | null; panes?: BackendPane[]; pickup?: Record<string, boolean>; constraint?: unknown; condition?: string; questions?: Partial<AgentQuestion>[]; others?: Record<string, unknown>; sections?: unknown[]; flywheel?: string[]; previousRun?: boolean; requests?: AgentRequestRow[]; issueId?: string; pickupRead?: () => Promise<Response> }
 
 let calls: Array<{ url: string; body: unknown }> = [];
 /** What the server answers to a POST; a promise holds the answer back. */
@@ -41,15 +42,16 @@ let answerPost: (url: string) => Response | Promise<Response> = () => Response.j
 const openConversation = vi.fn();
 const openOverview = vi.fn();
 
-function show({ issue: over, agents = [], derived = {}, panes = [], pickup = {}, constraint, condition, questions = [], sections, others = {}, flywheel = [], pickupRead }: Scene) {
+function show({ issue: over, agents = [], derived = {}, panes = [], pickup = {}, constraint, condition, questions = [], sections, others = {}, flywheel = [], previousRun = false, requests = [], issueId = 'PAN-1', pickupRead }: Scene) {
   const planned = over?.hasPlan ?? true;
   // What the Flywheel asks, as the last tick of its run says it.
-  const flywheelStatus = flywheel.length === 0 ? {} : {
-    lastTick: {
-      tick: 4, pick: null, phase: 'watch', inFlight: [], at: AT, messageId: 'msg-4', needsYou: flywheel.join('; '),
-      needsYouItems: flywheel.map((text) => ({ text, firstRaisedTick: 3, firstRaisedAt: AT, context: 'Say which way.' })),
-    },
+  const lastTick = {
+    tick: 4, pick: null, phase: 'watch', inFlight: [], at: AT, messageId: 'msg-4', needsYou: flywheel.join('; '),
+    needsYouItems: flywheel.map((text) => ({ text, firstRaisedTick: 3, firstRaisedAt: AT, context: 'Say which way.' })),
   };
+  const flywheelStatus = flywheel.length === 0 ? {}
+    : previousRun ? { lastTick: null, previousRun: { conversation: { name: 'conv-flywheel', id: 7, createdAt: AT, endedAt: AT }, lastTick, stoppedCleanly: true } }
+      : { lastTick };
   vi.stubGlobal('fetch', vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
     const url = String(input);
     if (url.includes('/api/dashboard/session')) return Response.json({ csrfToken: 'test-csrf-token' });
@@ -68,6 +70,7 @@ function show({ issue: over, agents = [], derived = {}, panes = [], pickup = {},
       });
     }
     if (url.endsWith('/costs')) return Response.json({ sessions: [] });
+    if (url === '/api/agent-requests') return Response.json({ requests });
     if (url === '/api/questions') return Response.json({ questions, endedIds: [] });
     if (url === '/api/flywheel/status') return Response.json(flywheelStatus);
     if (url.includes('/planning-state')) return Response.json({ hasPlan: planned, hasTasks: planned, tasksCount: planned ? 2 : 0, planningComplete: planned });
@@ -84,10 +87,11 @@ function show({ issue: over, agents = [], derived = {}, panes = [], pickup = {},
   } as unknown as Parameters<typeof useDashboardStore.setState>[0]);
   const client = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } });
   if (questions.length > 0) client.setQueryData(AGENT_QUESTIONS_QUERY_KEY, { questions, endedIds: [] });
+  if (requests.length > 0) client.setQueryData(['agent-requests'], requests);
   if (flywheel.length > 0) client.setQueryData(FLYWHEEL_STATUS_QUERY_KEY, flywheelStatus);
   render(
     <QueryClientProvider client={client}>
-      <DialogProvider><IssueTopBand issueId="PAN-1" agents={agents} onOpenAgentConversation={openConversation} onOpenOverview={openOverview} /></DialogProvider>
+      <DialogProvider><IssueTopBand issueId={issueId} agents={agents} onOpenAgentConversation={openConversation} onOpenOverview={openOverview} /></DialogProvider>
     </QueryClientProvider>,
   );
   return within(screen.getByTestId('issue-top-band'));
@@ -341,6 +345,32 @@ describe('IssueTopBand: cards never decide the button', () => {
     const band = show({ ...PLANNED, flywheel: [`${REQUEST} <${target}>`] });
     const card = await band.findByTestId('question-card');
     expect(within(card).getByRole('link', { name: /Open example.test/ })).toHaveAttribute('href', target);
+  });
+});
+
+describe('IssueTopBand: a card stands on every issue that it names, and on no other (PAN-8033)', () => {
+  const cardsOf = (issueId: string, scene: Scene) => {
+    const band = show({ ...scene, issueId });
+    const texts = band.queryAllByTestId('question-card').map((card) => card.textContent);
+    cleanup();
+    return texts;
+  };
+
+  it.each([['the last tick', false], ['the previous run, before the first tick of a new one (PAN-5666)', true]])('a request of the Flywheel from %s', (_name, previousRun) => {
+    const scene = { flywheel: ['Merge PAN-1 after PAN-2'], previousRun };
+    const shown = [expect.stringContaining('The Flywheel asks')];
+    expect(cardsOf('PAN-1', scene)).toEqual(shown);
+    expect(cardsOf('PAN-2', scene)).toEqual(shown);
+    expect(cardsOf('PAN-9', scene)).toEqual([]);
+  });
+
+  it('a sign-in that an agent waits for', () => {
+    const signIn: AgentRequestRow = {
+      id: 'request-1', kind: 'sign-in', agentId: 'agent-pan-1', agentKind: 'agent', issueId: 'PAN-1', label: 'agent-pan-1 · PAN-1', name: 'Slack',
+      prompt: 'To create the Slack app', tabId: 'tab-1', createdAt: AT, expiresAt: '2099-01-01T00:00:00.000Z',
+    };
+    expect(cardsOf('PAN-1', { requests: [signIn] })).toEqual([expect.stringMatching(/^Sign in to Slack for PAN-1.*To create the Slack app/)]);
+    expect(cardsOf('PAN-2', { requests: [signIn] })).toEqual([]);
   });
 });
 
