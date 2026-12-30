@@ -4,17 +4,17 @@
     "created": "2026-12-30T16:45:00Z",
     "author": "overdeck/0.0.0",
     "description": "Plan for PAN-8053: Park, Release and the other pickup switches say that they worked when no label was written (other trackers, refused or failed writes)",
-    "updated": "2026-12-30T16:37:25.314Z"
+    "updated": "2026-12-30T16:37:56.590Z"
   },
   "plan": {
     "id": "pan-8053",
     "title": "Park, Release and the other pickup switches say that they worked when no label was written (other trackers, refused or failed writes)",
-    "status": "proposed",
+    "status": "running",
     "uid": "843e86ad-3370-434a-9dc1-4fb9c52a8753",
     "author": "agent:claude-opus-5-6",
-    "sequence": 2,
+    "sequence": 5,
     "created": "2026-12-30T16:45:00Z",
-    "updated": "2026-12-30T16:37:25.314Z",
+    "updated": "2026-12-30T16:37:56.590Z",
     "references": [
       {
         "uri": "https://github.com/eltmon/overdeck/issues/8053",
@@ -287,5 +287,5 @@
       }
     ]
   },
-  "status": "proposed"
+  "status": "active"
 }
