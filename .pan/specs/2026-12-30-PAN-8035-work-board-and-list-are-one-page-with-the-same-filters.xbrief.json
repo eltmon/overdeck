@@ -4,17 +4,17 @@
     "created": "2026-12-30T16:39:42.000Z",
     "author": "overdeck/0.0.0",
     "description": "Plan for PAN-8035: Work: Board and List are one page with the same filters",
-    "updated": "2026-12-30T16:39:44.763Z"
+    "updated": "2026-12-30T16:40:31.478Z"
   },
   "plan": {
     "id": "pan-8035",
     "title": "Work: Board and List are one page with the same filters",
-    "status": "proposed",
+    "status": "running",
     "uid": "1439d51b-7adc-4ea0-999a-91d615cff6d0",
     "author": "agent:claude-opus-5-6",
-    "sequence": 2,
+    "sequence": 5,
     "created": "2026-12-30T16:39:42.000Z",
-    "updated": "2026-12-30T16:39:44.763Z",
+    "updated": "2026-12-30T16:40:31.478Z",
     "references": [
       {
         "uri": "https://github.com/eltmon/overdeck/issues/8035",
@@ -780,5 +780,5 @@
       }
     ]
   },
-  "status": "proposed"
+  "status": "active"
 }
