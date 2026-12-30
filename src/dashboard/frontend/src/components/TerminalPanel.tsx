@@ -6,6 +6,9 @@ import { TerminalSessionWrapper } from './TerminalSessionWrapper';
 import { MessagesTimeline } from './chat/MessagesTimeline';
 import type { ChatMessage } from './chat/chat-types';
 import { ActivityView } from './CommandDeck/ActivityView';
+import { popoutTerminal } from '../lib/popoutTerminal';
+
+export { popoutTerminal };
 
 interface TerminalPanelProps {
   agent: Agent;
@@ -16,18 +19,6 @@ interface TerminalPanelProps {
   title?: string;
   /** Called when XTerminal exhausts reconnect attempts for this session. */
   onSessionEnded?: (sessionName: string) => void;
-}
-
-export function popoutTerminal(sessionName: string, title: string): void {
-  const bridge = window.overdeckBridge;
-  if (bridge?.isDesktopApp?.()) {
-    bridge.openTerminalWindow(sessionName, title);
-    return;
-  }
-
-  const popupName = `terminal-${sessionName}`;
-  const features = 'width=900,height=650,menubar=no,toolbar=no,location=no,status=no,resizable=yes,scrollbars=no';
-  window.open(`/terminal/${sessionName}?title=${encodeURIComponent(title)}`, popupName, features);
 }
 
 async function fetchOutput(agentId: string): Promise<string> {

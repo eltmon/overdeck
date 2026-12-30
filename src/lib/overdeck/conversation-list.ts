@@ -30,6 +30,8 @@ import { listPullRequestLinksForConversations } from './conversation-pull-reques
 import { canBeUnread, listReadMarks, newestAfter, READ_FIELDS, transcriptNewsAt, unreadFields } from './conversation-read-state.js';
 import { NOT_WORKING, readConversationWork } from './conversation-working.js';
 import { EMPTY_SCHEDULE_SUMMARY, listScheduleSummariesForConversations } from './conversation-schedules.js';
+import { listSetupWaits } from './conversation-setup-store.js';
+import { isStartingAfterSetup } from './conversation-setup-wait.js';
 import { EMPTY_CONVERSATION_TRIAGE, listConversationTriage } from './conversation-triage-store.js';
 import { readWorkedIssues, type WorkedIssuesByConversation } from './worked-issues.js';
 import { loadVaultContinuityLookup, vaultContinuityFor, type ConversationContinuityInput } from './conversation-vault-continuity.js';
@@ -201,7 +203,7 @@ export type EnrichedListRow = Record<string, unknown> & ConversationContinuityIn
  * once; a row that has ended since never reads as live; a starting row whose
  * SessionStart hook has written `ready.json` reads as live at once. PAN-7135:
  * `unread` compares the build's news with the read time of now, so a mark that was
- * just written shows at once. Two synchronous queries, plus one parallel stat per
+ * just written shows at once. Three synchronous queries, plus one parallel stat per
  * starting row.
  */
 export async function withCurrentRows(enrichedRows: readonly unknown[], limit: number, offset: number): Promise<EnrichedListRow[]> {
@@ -227,7 +229,13 @@ export async function withCurrentRows(enrichedRows: readonly unknown[], limit: n
     } as EnrichedListRow;
   });
   const started = await startedSinceBuild(rows);
-  return started.size === 0 ? rows : rows.map((row) => (started.has(row.name) ? { ...row, sessionAlive: true } : row));
+  const setupWaits = listSetupWaits(); // PAN-8132: what a conversation waits for, never the kept text
+  return rows.map((row) => ({
+    ...row,
+    ...(started.has(row.name) ? { sessionAlive: true } : {}),
+    ...(setupWaits.has(row.name) ? { setupWait: setupWaits.get(row.name) } : {}),
+    ...(isStartingAfterSetup(row.name) ? { startingAfterSetup: true } : {}),
+  }));
 }
 
 /** How long after creation a row without a live session is still starting (the panel's spawn window). */

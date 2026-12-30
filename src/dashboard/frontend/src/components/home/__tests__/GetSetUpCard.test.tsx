@@ -18,7 +18,7 @@ vi.mock('../../../lib/wsTransport', () => ({
 }));
 
 const { popoutTerminal } = vi.hoisted(() => ({ popoutTerminal: vi.fn() }));
-vi.mock('../../TerminalPanel', () => ({ popoutTerminal }));
+vi.mock('../../../lib/popoutTerminal', () => ({ popoutTerminal }));
 
 vi.mock('sonner', () => ({
   toast: { success: vi.fn(), error: vi.fn() },

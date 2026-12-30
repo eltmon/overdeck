@@ -55,7 +55,7 @@ describe('ensureLifecycleHooksBeforeLaunch', () => {
 
     expect((error as Error).message).toBe(
       'Claude Code cannot start yet: Overdeck could not get jq, which its hooks need (Could not download jq 1.8.1: fetch failed). '
-        + 'Overdeck tries again by itself. Start the conversation again when Home shows that setup is done.',
+        + 'Overdeck tries again by itself, and Home shows when setup is done.',
     );
     expect((error as Error).message).not.toMatch(/bypass|\bpan\b/);
     expect(provisionClaudeHooksMock).not.toHaveBeenCalled();

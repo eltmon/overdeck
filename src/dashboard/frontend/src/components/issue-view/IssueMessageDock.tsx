@@ -23,7 +23,7 @@ import { composerPromptHint } from '../chat/composerTriggers';
 import { ConversationChangesScope } from '../chat/conversationChanges/ConversationChangesScope';
 import { acceptsInput } from '../chat/conversationMachineState';
 import { FailedMessages } from '../chat/FailedMessages';
-import { isWithinSpawnWindow } from '../chat/sessionStartSignal';
+import { isStarting as isOnItsWay } from '../chat/sessionStartSignal';
 import { useComposerDeliveryState } from '../chat/useComposerDeliveryState';
 import { useComposerEchoes } from '../chat/useComposerEchoes';
 import { useFirstMessageComposer, type FirstMessageRequest } from '../chat/useFirstMessageComposer';
@@ -42,7 +42,7 @@ import type { ShownSession } from './shownSession';
 
 /** A new conversation takes a message as soon as its session is up. */
 function isStarting(conversation: Conversation): boolean {
-  return !conversation.sessionAlive && !conversation.endedAt && !conversation.spawnError && isWithinSpawnWindow(conversation.createdAt);
+  return !conversation.sessionAlive && !conversation.endedAt && !conversation.spawnError && isOnItsWay(conversation);
 }
 
 export interface IssueMessageDockProps {

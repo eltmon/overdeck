@@ -25,7 +25,7 @@ async function provisionHooks(options: { settingsPath?: string; binDir?: string 
 
 const jqMissingText = (reason: string): string =>
   `Claude Code cannot start yet: Overdeck could not get jq, which its hooks need (${reason}). `
-  + 'Overdeck tries again by itself. Start the conversation again when Home shows that setup is done.';
+  + 'Overdeck tries again by itself, and Home shows when setup is done.';
 
 const hooksMissingText = (settingsPath: string, reason: string): string =>
   `Claude Code cannot start: Overdeck could not register its hooks in ${settingsPath} (${reason}).`;

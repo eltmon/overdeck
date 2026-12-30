@@ -9,14 +9,14 @@ import { useEffect } from 'react';
 import type { Conversation } from '../CommandDeck/ConversationList';
 import type { ChatMessage, FirstMessageStatus } from './chat-types';
 import { firstMessageSaved, firstMessageText, forgetFirstMessage, useFirstMessageRecord } from '../../lib/firstMessage';
-import { isWithinSpawnWindow } from './sessionStartSignal';
+import { isStarting } from './sessionStartSignal';
 
 export function firstMessageStatus(conversation: Conversation, hasServerMessages: boolean): FirstMessageStatus {
   if (conversation.spawnError) return 'failed';
   if (hasServerMessages) return 'missing';
   if (conversation.firstMessageUnsent) return 'unsent';
   if (conversation.sessionAlive) return 'waiting';
-  return !conversation.endedAt && isWithinSpawnWindow(conversation.createdAt) ? 'starting' : 'missing';
+  return !conversation.endedAt && isStarting(conversation) ? 'starting' : 'missing';
 }
 
 export function useFirstMessage(
@@ -33,7 +33,7 @@ export function useFirstMessage(
   if (!record || saved) return null;
   const status = firstMessageStatus(conversation, serverMessages.some((m) => m.role !== 'system'));
   // An older conversation whose transcript is still loading may well contain the message: wait for the read.
-  if (readPending && (status === 'missing' || !isWithinSpawnWindow(conversation.createdAt))) return null;
+  if (readPending && (status === 'missing' || !isStarting(conversation))) return null;
   return {
     id: `optimistic-first-${conversation.name}`,
     role: 'user',

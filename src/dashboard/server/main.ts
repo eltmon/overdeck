@@ -365,6 +365,9 @@ console.log('[overdeck] Agent stopped/status notifiers → domain events wired')
 // runs four routines (FR-11) and this is not one of them. The Awaiting Merge
 // list is derived on read, so it has nothing to be reminded about.
 
+// PAN-8132: messages that wait for setup wait on. First, so the poll below finds their sessions marked.
+if (!isPeerDashboard) (await import('../../lib/overdeck/conversation-setup-wait.js')).resumeSetupWaits((await import('../../lib/overdeck/conversation-runtime.js')).startConversationRuntime);
+
 // Start background conversation lifecycle polling (10s interval)
 // PAN-3931: a peer dashboard writes no conversation rows — the primary owns them.
 if (startConversationLifecycleService()) {

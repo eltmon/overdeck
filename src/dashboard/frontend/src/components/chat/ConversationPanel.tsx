@@ -63,7 +63,8 @@ import { scheduledToChatMessages, useScheduledLimitRefresh, useScheduledMessages
 import { TranscriptLoadingSkeleton } from './TranscriptLoadingSkeleton';
 import { ForeignFilesContext } from './foreignFiles';
 import { useComposerDeliveryState } from './useComposerDeliveryState';
-import { isWithinSpawnWindow, useSessionStartedConversation } from './sessionStartSignal';
+import { isStarting, useSessionStartedConversation } from './sessionStartSignal';
+import { StartingView } from './StartingView';
 import styles from '../CommandDeck/styles/command-deck.module.css';
 import { useConversationUsageLimitEntry } from '../../lib/useUsageLimitHoldEntry';
 import { useRenderClock } from '../../lib/useRenderClock';
@@ -424,7 +425,7 @@ export function ConversationPanel({
   const isForkingHeader = !!conversation.forkStatus && conversation.forkStatus !== 'failed';
   const isForkFailedHeader = conversation.forkStatus === 'failed';
   const isSpawnFailed = !!conversation.spawnError;
-  const isSpawningHeader = !conversation.sessionAlive && !conversation.endedAt && !isSpawnFailed && isWithinSpawnWindow(conversation.createdAt, now);
+  const isSpawningHeader = !conversation.sessionAlive && !conversation.endedAt && !isSpawnFailed && isStarting(conversation, now);
   const { color: statusColor, label: statusLabel, hollow: statusHollow } = conversationHeaderStatus(conversation, { forking: isForkingHeader, spawning: isSpawningHeader, failed: isForkFailedHeader || isSpawnFailed }, now);
   const machineState = conversationMachineState(conversation); // PAN-4650: which machine runs it (D-6 title bar states)
   return (
@@ -739,7 +740,7 @@ function ConversationView({ conversation, onResume, onArchive, archivePending = 
   // "Starting…" while its transcript sat on disk. Past the spawn window, or with any transcript
   // content parsed, the row is interrupted, not starting.
   const isSpawning = !conversation.sessionAlive && !conversation.endedAt && !isSpawnFailed && !isForking
-    && isWithinSpawnWindow(conversation.createdAt) && !hasTimelineActivity;
+    && isStarting(conversation) && !hasTimelineActivity;
   // PAN-4596: an ended empty conversation may be a --hold successor whose kickoff was
   // never sent. Until the kickoff lookup answers { held: false } it is not orphaned.
   const heldKickoff = useHeldKickoff(conversation.name, { enabled: !conversation.sessionAlive && !hasTimelineActivity, pollAlways: true });
@@ -808,13 +809,7 @@ function ConversationView({ conversation, onResume, onArchive, archivePending = 
       ) : !firstMessage && messagesFetchFailed ? (
         <HistoryFetchFailedView onRetry={retryMessagesRead} />
       ) : !firstMessage && (isSpawning || kickoffStartPending) ? (
-        <div className={styles.conversationEmptyState}>
-          <p className={styles.conversationEmptyStateTitle}>
-            <Loader2 size={16} style={{ display: 'inline', verticalAlign: 'middle', marginRight: 6, animation: 'spin 1s linear infinite' }} />
-            Starting…
-          </p>
-          <p className={styles.conversationEmptyStateSubtitle}>Waiting for the session to start.</p>
-        </div>
+        <StartingView setupWait={conversation.setupWait} />
       ) : !firstMessage && isSpawnFailed ? (
         <SpawnFailedView error={conversation.spawnError} onArchive={onArchive} archivePending={archivePending} />
       ) : isHeldUnsent ? (
@@ -940,6 +935,7 @@ function ConversationView({ conversation, onResume, onArchive, archivePending = 
         />
         {firstMessage && (
           <FirstMessageNotice
+            setupWait={conversation.setupWait}
             spawnError={conversation.spawnError ?? null} starting={isSpawning} historyError={data?.error ?? null} fetchFailed={messagesFetchFailed}
             ended={isOrphaned} transcriptMissing={conversation.transcriptMissing ?? false} onRetry={retryMessagesRead} onArchive={onArchive} archivePending={archivePending}
           />

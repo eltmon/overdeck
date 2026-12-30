@@ -75,7 +75,7 @@ export function markConversationRowsEnded(entries: readonly { name: string; ende
   if (entries.length === 0) return 0;
   const db = getOverdeckDatabase();
   const statement = db.prepare(`
-    UPDATE conversations SET status = 'ended', ended_at = ?
+    UPDATE conversations SET status = 'ended', ended_at = ?, setup_wait = NULL
     WHERE name = ? AND status = 'active' AND archived_at IS NULL AND released_to IS NULL AND origin <> 'vault'
   `);
   return db.transaction(() => entries.reduce(

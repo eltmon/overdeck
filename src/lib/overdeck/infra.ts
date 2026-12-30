@@ -232,8 +232,8 @@ function ensureRuntimeIndexesSync(db: SqliteDatabase): void {
   runSchemaTopUp(db, 'ALTER TABLE `conversations` ADD COLUMN `started_by_environment_id` text');
   // PAN-5673: when the operator stopped the conversation on purpose (epoch ms); null = not stopped on purpose.
   runSchemaTopUp(db, 'ALTER TABLE `conversations` ADD COLUMN `stopped_on_purpose_at` integer');
-  // PAN-5849: who started the row. PAN-7135: when the operator last looked at it.
-  for (const sql of [...CONVERSATION_STARTED_BY_TOP_UPS, ...CONVERSATION_READ_STATE_TOP_UPS]) runSchemaTopUp(db, sql);
+  // PAN-5849: who started the row. PAN-7135: when the operator last looked at it. PAN-8132: a message that waits for setup.
+  for (const sql of [...CONVERSATION_STARTED_BY_TOP_UPS, ...CONVERSATION_READ_STATE_TOP_UPS, 'ALTER TABLE `conversations` ADD COLUMN `setup_wait` text']) runSchemaTopUp(db, sql);
   ensureConversationRowsToken(db); // PAN-7189: last, after every column top-up.
 }
 

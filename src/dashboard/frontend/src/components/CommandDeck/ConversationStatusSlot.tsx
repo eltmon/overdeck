@@ -94,6 +94,16 @@ function StatusGlyph({ conv, status, limitEntry, variant, onReopenInput, onSelec
       );
     case 'working':
       return <WorkingSpinner size={size} currentTool={conv.currentTool ?? null} aria-label={`Agent working in ${conv.name}`} />;
+    case 'setup':
+      return (
+        <span title={status.label} style={{ display: 'contents' }}>
+          <Hourglass
+            size={size}
+            className={status.pulse ? styles.conversationPermissionAlert : styles.conversationWorkingPulse}
+            aria-label={`${status.label}: ${conv.name}`}
+          />
+        </span>
+      );
     case 'spawn-failed':
     case 'fork-failed':
       return (

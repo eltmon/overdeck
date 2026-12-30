@@ -17,6 +17,10 @@ describe('resolveConversationStatus (PAN-6564 §4.3)', () => {
     ['1 forking (injecting)', { forkStatus: 'injecting' }, 'live', 'Forking', 'Injecting…'],
     // Review PAN-6564: the server also writes 'handoff' while a handoff document is written.
     ['1 forking (handoff)', { forkStatus: 'handoff' }, 'live', 'Forking', 'Handing off…'],
+    // PAN-8132: before a spawn error. Overdeck gets the tools alone; the others need a click.
+    ['2 waiting for setup (tools)', { setupWait: { blocker: 'tools' }, spawnError: 'boom' }, 'live', 'Waiting for setup', 'Waiting for setup'],
+    ['2 waiting for setup (install)', { setupWait: { blocker: 'coding-agent' } }, 'needs-you', 'Waiting for setup', 'Waiting for setup'],
+    ['2 waiting for setup (sign-in)', { setupWait: { blocker: 'sign-in' } }, 'needs-you', 'Waiting for setup', 'Waiting for setup'],
     ['2 spawn failed', { spawnError: 'boom' }, 'error', 'Spawn failed', 'Spawn failed'],
     ['2 fork failed', { forkStatus: 'failed' }, 'error', 'Fork failed', 'Fork failed'],
     ['3 awaiting permission', { isAwaitingPermission: true }, 'needs-you', 'Waiting for approval', 'Needs you'],
