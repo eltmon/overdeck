@@ -232,6 +232,13 @@ describe('the ticket of pan done (PAN-8020)', () => {
     expect(octokitMock.createComment).toHaveBeenCalledWith(krux);
   });
 
+  it('keeps its labels when GitHub does not answer the read of them: the write would replace them all', async () => {
+    octokitMock.listLabelsOnIssue.mockRejectedValueOnce(Object.assign(new Error('Bad Gateway'), { status: 502, response: {} }));
+    expect(await updateGitHubToInReview('KRUX-5', 'done')).toBe(false);
+    expect(octokitMock.setLabels).not.toHaveBeenCalled();
+    expect(octokitMock.createComment).toHaveBeenCalledTimes(1);
+  });
+
   it('is left alone when it is no GitHub issue', async () => {
     expect(await updateGitHubToInReview('MIN-1', 'done')).toBe(false);
     expect(octokitMock.setLabels).not.toHaveBeenCalled();

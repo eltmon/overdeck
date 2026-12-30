@@ -157,30 +157,30 @@ export async function updateGitHubToInReview(issueId: string, comment?: string):
     const octokit = createMeteredOctokit({ auth: token }, 'cli');
     const issue = { owner, repo, issue_number: number };
 
-    // A label read that GitHub answers with an error status counts as "no labels".
-    let currentLabels: string[] = [];
+    // Null when GitHub answers the read with an error status: the write replaces all labels, so without them it would delete some.
+    let currentLabels: string[] | null = null;
     try {
       const { data } = await octokit.issues.listLabelsOnIssue({ ...issue, request: { signal: AbortSignal.timeout(15_000) } });
       currentLabels = data.map((l) => l.name);
     } catch (error) {
       if (!isGitHubErrorStatus(error)) throw error;
     }
-    if (currentLabels.some((l) => l.toLowerCase() === 'closed-out')) {
+    if (currentLabels?.some((l) => l.toLowerCase() === 'closed-out')) {
       console.error(chalk.red(`\n✖ ${issueId} has already been closed out. Cannot mark work as done.\n`));
       return false;
     }
 
-    await ignoringGitHubErrorStatus(() => octokit.issues.setLabels({
-      ...issue, request: { signal: AbortSignal.timeout(15_000) },
-      labels: cleanupWorkflowLabels(currentLabels, 'in_review'),
-    }));
+    const labels = currentLabels && cleanupWorkflowLabels(currentLabels, 'in_review');
+    if (labels) {
+      await ignoringGitHubErrorStatus(() => octokit.issues.setLabels({ ...issue, request: { signal: AbortSignal.timeout(15_000) }, labels }));
+    }
     if (comment) {
       await ignoringGitHubErrorStatus(() => octokit.issues.createComment({
         ...issue, request: { signal: AbortSignal.timeout(15_000) },
         body: `🤖 **Agent completed work:**\n\n${comment}`,
       }));
     }
-    return true;
+    return labels !== null;
   } catch (error) {
     console.error('GitHub API error:', error);
     return false;
