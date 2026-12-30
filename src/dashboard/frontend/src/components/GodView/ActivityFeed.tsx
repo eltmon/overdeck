@@ -178,7 +178,7 @@ export function ActivityFeed({ issueId, onIssueHover, onIssueSelect }: ActivityF
                           style={{ color: 'var(--gv-text-secondary)' }}
                           title={event.message}
                         >
-                          {link ? <IssueAnchor {...link}>{event.message}</IssueAnchor> : event.message}
+                          {link ? <IssueAnchor {...link} className="block w-fit max-w-full truncate">{event.message}</IssueAnchor> : event.message}
                         </span>
                       </div>
                     </div>
