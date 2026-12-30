@@ -192,7 +192,7 @@ describe('a read-only worker', () => {
           const url = new URL(path, 'http://dashboard');
           const answer = method === 'POST'
             ? await handleSelfWorkerStart(agent, body, { caller, startFleetWorker: (raw, by) => handleFleetWorker(raw, by, fleet) } as Parameters<typeof handleSelfWorkerStart>[2])
-            : await handleSelfWorkerWait(agent, url.pathname.split('/')[4]!, url.searchParams.get('timeoutMs'), url.searchParams.get('afterSeq'), undefined, { caller } as Parameters<typeof handleSelfWorkerWait>[5]);
+            : await handleSelfWorkerWait(agent, url.pathname.split('/')[4]!, url.searchParams.get('afterSeq'), url.searchParams.get('timeoutMs'), undefined, { caller } as Parameters<typeof handleSelfWorkerWait>[5]);
           return { status: answer.status, json: answer.body };
         },
       },
