@@ -113,6 +113,9 @@ export interface EmbeddingsDbHandle {
    */
   upsertChunk(chunk: ChunkInsert): number;
 
+  /** The stored text of one chunk, or null. */
+  getChunkText(sessionId: string, byteOffset: number): string | null;
+
   /**
    * Upsert an embedding vector for a given chunk rowid.
    * Must be called after upsertChunk with the returned rowid. When the bit table
@@ -415,6 +418,7 @@ interface Stmts {
   upsertChunk: SqliteStatement;
   deleteEmbeddingByRowid: SqliteStatement;
   upsertEmbedding: SqliteStatement;
+  getChunkText: SqliteStatement;
   getCursor: SqliteStatement;
   setCursor: SqliteStatement;
   deleteChunksBySession: SqliteStatement;
@@ -470,6 +474,9 @@ function prepareStmts(db: SqliteDatabase): Stmts {
     `),
     upsertEmbedding: db.prepare(`
       INSERT INTO chunks_vec(rowid, embedding) VALUES (CAST(? AS INTEGER), ?)
+    `),
+    getChunkText: db.prepare(`
+      SELECT text FROM chunks WHERE session_id = ? AND byte_offset = ?
     `),
     getCursor: db.prepare(`
       SELECT byte_offset FROM file_cursors WHERE file_path = ?
@@ -551,6 +558,7 @@ export function openEmbeddingsDb(
     dimensions,
     upsertChunk: () => { throw new Error(`EmbeddingsDb unavailable: ${reason}`); },
     upsertEmbedding: () => { throw new Error(`EmbeddingsDb unavailable: ${reason}`); },
+    getChunkText: () => null,
     getCursor: () => 0,
     setCursor: () => {},
     searchBm25: () => { throw new Error(`EmbeddingsDb unavailable: ${reason}`); },
@@ -681,6 +689,11 @@ export function openEmbeddingsDb(
         stmts.bit.insertBit.run(rowid, vector, origin === 'prompt' ? 1 : 0);
         stmts.bit.upsertInt8.run(rowid, vector);
       }
+    },
+
+    getChunkText(sessionId: string, byteOffset: number): string | null {
+      const row = stmts.getChunkText.get(sessionId, byteOffset) as { text: string } | undefined;
+      return row?.text ?? null;
     },
 
     getCursor(filePath: string): number {

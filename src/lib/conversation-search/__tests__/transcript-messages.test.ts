@@ -5,6 +5,7 @@ import type { HarnessTranscriptKind } from '@overdeck/contracts';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
 import { encodeClaudeProjectDir } from '../../runtimes/storage/claude-code.js';
+import { getCachedMessages } from '../../overdeck/conversation-reads.js';
 import { planTranscriptIndex, readHarnessMessages, type HarnessMessage, type OtherTranscriptKind } from '../transcript-messages.js';
 import { FIXTURE_CWD, FIXTURE_TS, jsonl, TRANSCRIPT_FIXTURES, TRANSCRIPT_KINDS, writeTranscript } from './transcript-fixtures.js';
 
@@ -55,6 +56,17 @@ describe('readHarnessMessages', () => {
     expect((await read('acp-jsonl', path)).map((message) => message.text)).toEqual(['the mockup is ready', 'next']);
   });
 
+  it('joins what Kimi writes of an ACP answer after the end of the turn, as the chat view does', async () => {
+    const completed = acp('system', '', { event: 'turn_completed' });
+    const path = writeTranscript('acp-jsonl', home, 'conv-one',
+      acp('user', 'one') + acp('assistant', 'mock') + completed + acp('assistant', 'up') + completed + acp('user', 'two') + acp('assistant', 'second'));
+
+    const messages = await read('acp-jsonl', path);
+    expect(messages.map((message) => message.text)).toEqual(['one', 'mockup', 'two', 'second']);
+    const shown = (await getCachedMessages(path, false)).messages;
+    expect(shown.map((message) => message.text)).toEqual(messages.map((message) => message.text));
+  });
+
   it('holds the resume offset of an ACP answer at its first line until something ends it', async () => {
     const question = acp('user', 'question');
     const path = writeTranscript('acp-jsonl', home, 'conv-one', question + acp('assistant', 'grow'));
@@ -63,7 +75,7 @@ describe('readHarnessMessages', () => {
 
     appendFileSync(path, acp('assistant', 'ing'));
     const end = statSync(path).size;
-    appendFileSync(path, acp('system', '', { event: 'turn_completed' }));
+    appendFileSync(path, acp('system', 'no more', { event: 'prompt_failed' }));
     expect(await read('acp-jsonl', path, start)).toMatchObject([{ text: 'growing', lineOffset: start, resumeOffset: end }]);
   });
 

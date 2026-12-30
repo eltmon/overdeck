@@ -48,6 +48,7 @@ function fakeDb(): EmbeddingsDbHandle & { chunks: ChunkInsert[]; cursors: Map<st
     dimensions: 2,
     chunks,
     cursors,
+    getChunkText: (sessionId, byteOffset) => chunks.find((chunk) => chunk.sessionId === sessionId && chunk.byteOffset === byteOffset)?.text ?? null,
     upsertChunk(chunk) {
       const existing = chunks.findIndex((row) => row.sessionId === chunk.sessionId && row.byteOffset === chunk.byteOffset);
       if (existing >= 0) chunks[existing] = chunk;
@@ -648,6 +649,27 @@ describe('transcripts of every harness (PAN-2649)', () => {
     await index();
     expect(provider.embed).not.toHaveBeenCalled();
     expect(db.getCursor(path)).toBe(readFileSync(path).length);
+  });
+
+  it('embeds the last answer of a finished ACP conversation once, and only what grew of it', async () => {
+    const home = makeTmpDir();
+    const { user, answer } = TRANSCRIPT_FIXTURES['acp-jsonl'];
+    const path = writeTranscript('acp-jsonl', home, 'conv-one', user('question') + answer(`${filler('a')} ${filler('b')}`));
+    const { db, index, provider } = open(home);
+    const embed = vi.mocked(provider.embed);
+    try {
+      await index(path);
+      embed.mockClear();
+      expect(await index(path)).toMatchObject({ chunksIndexed: 0, errors: [] });
+      expect(embed).not.toHaveBeenCalled();
+
+      appendFileSync(path, jsonl({ timestamp: FIXTURE_TS, role: 'assistant', content: ' and quokka' }));
+      await index(path);
+      expect(embed.mock.calls.flatMap(([texts]) => texts)).toEqual([expect.stringMatching(/ and quokka$/)]);
+      expect(db.searchBm25('quokka', 10)).toHaveLength(1);
+    } finally {
+      db.close();
+    }
   });
 
   it.each(['guardian_review', 'subagent'])('leaves out a Codex rollout with thread_source %s and does not read it again', async (threadSource) => {

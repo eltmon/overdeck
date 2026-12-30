@@ -291,6 +291,7 @@ export async function indexConversationFile(
     const batchSize = Math.max(1, options.batchSize ?? DEFAULT_EMBED_BATCH_SIZE);
     let batch: ConversationChunkRecord[] = [];
     let lastChunk: ConversationChunkRecord | undefined;
+    let chunksRead = 0;
     for await (const chunk of chunkTranscript({
       filePath: options.filePath,
       plan: { kind: plan.kind, sessionId: options.sessionId ?? plan.sessionId, projectId: options.projectId ?? plan.projectId },
@@ -299,6 +300,9 @@ export async function indexConversationFile(
       signal: options.signal,
     })) {
       lastChunk = chunk;
+      // The windows of an ACP answer that held the cursor (below): only those that changed are embedded again.
+      const heldAnswer = fromOffset > 0 && chunk.byteOffset === fromOffset + chunksRead++;
+      if (heldAnswer && owned.db.getChunkText(chunk.sessionId, chunk.byteOffset) === chunk.text) continue;
       batch.push(chunk);
       if (batch.length >= batchSize) {
         throwIfAborted(options.signal);

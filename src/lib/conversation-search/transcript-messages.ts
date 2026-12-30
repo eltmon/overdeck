@@ -220,9 +220,10 @@ async function* readAcpMessages(lines: AsyncGenerator<JsonlLine>): AsyncGenerato
       continue;
     }
 
+    // The chat view shows no row for the end of a turn, and Kimi can write the rest of an answer after it.
+    if (entry.event === 'turn_completed') continue;
     // The chat view skips an empty row, so it does not end an answer either.
-    const ends = entry.event !== undefined || entry.role === 'tool'
-      || (entry.role === 'thought' ? entry.content !== '' : entry.content.trim() !== '');
+    const ends = entry.role === 'tool' || (entry.role === 'thought' ? entry.content !== '' : entry.content.trim() !== '');
     if (!ends) continue;
     const done = endAnswer();
     if (done) yield done;
