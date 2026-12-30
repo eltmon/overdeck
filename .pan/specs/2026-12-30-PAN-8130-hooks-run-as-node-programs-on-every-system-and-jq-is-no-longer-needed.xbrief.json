@@ -4,17 +4,17 @@
     "created": "2026-12-30T16:44:45.203Z",
     "author": "overdeck/0.0.0",
     "description": "Plan for PAN-8130: Hooks run as Node programs on every system, and jq is no longer needed",
-    "updated": "2026-12-30T16:44:53.417Z"
+    "updated": "2026-12-30T16:45:49.963Z"
   },
   "plan": {
     "id": "pan-8130",
     "title": "Hooks run as Node programs on every system, and jq is no longer needed",
-    "status": "proposed",
+    "status": "running",
     "uid": "66fd5035-e637-4fd7-8c49-90a247fe76b9",
     "author": "agent:claude-opus-5-6",
-    "sequence": 2,
+    "sequence": 5,
     "created": "2026-12-30T16:44:45.203Z",
-    "updated": "2026-12-30T16:44:53.417Z",
+    "updated": "2026-12-30T16:45:49.963Z",
     "references": [
       {
         "uri": "https://github.com/eltmon/overdeck/issues/8130",
@@ -998,5 +998,5 @@
       }
     ]
   },
-  "status": "proposed"
+  "status": "active"
 }
