@@ -80,4 +80,21 @@ describe('BoardColumnNav', () => {
     const nav = screen.getByTestId('board-column-nav');
     expect(nav.className).toContain('@[1164px]:hidden');
   });
+
+  it('PAN-8035: with the seven steps of the Flywheel hides from 1636px, and finds a step by its own test id', () => {
+    const boardRef = createRef<HTMLDivElement>();
+    const steps = ['plan', 'build', 'checks', 'review', 'merge', 'deploy', 'done'].map((key) => ({ key, title: key, count: 0 }));
+    render(
+      <div>
+        <div ref={boardRef}><section data-testid="flywheel-lane-merge" /></div>
+        <BoardColumnNav boardRef={boardRef} columns={steps} testIdOf={(key) => `flywheel-lane-${key}`} />
+      </div>,
+    );
+    expect(screen.getByTestId('board-column-nav')).toHaveClass('@[1636px]:hidden');
+    expect(screen.getByTestId('board-column-nav')).not.toHaveClass('@[1164px]:hidden');
+    const scrollBy = vi.fn();
+    boardRef.current!.scrollBy = scrollBy;
+    screen.getByRole('button', { name: /merge/ }).click();
+    expect(scrollBy).toHaveBeenCalledTimes(1);
+  });
 });

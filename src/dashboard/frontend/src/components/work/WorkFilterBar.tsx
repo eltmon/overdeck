@@ -1,7 +1,8 @@
 /**
  * The one filter bar of Work (PAN-8035). Board and List show it at the same place, and each control
  * writes the address (`lib/work/workFilters.ts`), so a change of the layout keeps every filter.
- * With "Canceled" the groups and the switches do not apply; they are hidden and keep their values.
+ * With "Canceled" the groups and the switches do not apply, with "Flywheel" also not the order: what
+ * does not apply is hidden and keeps its value.
  */
 import { useQueryClient } from '@tanstack/react-query';
 import { RotateCcw } from 'lucide-react';
@@ -17,7 +18,7 @@ import { TicketsBeingRead } from '../tickets-being-read/TicketsBeingRead';
 
 export type WorkLayout = 'board' | 'list';
 
-const SHOWS: ReadonlyArray<readonly [WorkShow | null, string]> = [[null, 'Current'], ['canceled', 'Canceled']];
+const SHOWS: ReadonlyArray<readonly [WorkShow | null, string]> = [[null, 'Current'], ['flywheel', 'Flywheel'], ['canceled', 'Canceled']];
 const SWITCHES = [
   ['blocked', 'Blocked', 'Its pull request has red checks or a conflict'],
   ['noPr', 'Not ready to merge', 'Its pull request is open, and the review or the checks are not done'],
@@ -123,12 +124,12 @@ export function WorkFilterBar({ layout, filters, selection, onSearchOpen }: {
           </div>
         </>
       )}
-      <Choice
+      {filters.show !== 'flywheel' && <Choice
         label="Sort" name="Sort issues" testId="work-sort-select" value={filters.sort ?? 'priority'}
         options={[['priority', 'Priority'], ...ISSUE_TIME_ORDERS]}
         onChange={(value) => change({ sort: ISSUE_TIME_ORDERS.find(([order]) => order === value)?.[0] ?? null })}
-      />
-      {layout === 'list' && (
+      />}
+      {layout === 'list' && filters.show !== 'flywheel' && (
         <Choice
           label="Group" name="Group issues" testId="work-group-select" value={filters.group ?? 'step'}
           options={[['step', 'Step'], ['project', 'Project'], ['label', 'Label']]}
@@ -137,7 +138,9 @@ export function WorkFilterBar({ layout, filters, selection, onSearchOpen }: {
       )}
       <div className="ml-auto flex flex-wrap items-center gap-[8px]">
         <TicketsBeingRead />
-        <span data-testid="work-issue-count" className="whitespace-nowrap text-[11px] text-muted-foreground">{total} {total === 1 ? 'issue' : 'issues'}</span>
+        {filters.show !== 'flywheel' && (
+          <span data-testid="work-issue-count" className="whitespace-nowrap text-[11px] text-muted-foreground">{total} {total === 1 ? 'issue' : 'issues'}</span>
+        )}
         <button
           type="button"
           onClick={() => void refresh()}

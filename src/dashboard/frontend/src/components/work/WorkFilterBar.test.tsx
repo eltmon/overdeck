@@ -68,6 +68,16 @@ describe('the filter bar of Work (PAN-8035)', () => {
     expect(pressed()).toEqual(['Current', 'Building 3', 'Blocked']);
   });
 
+  it('leaves with "Flywheel" only what applies to its steps, and keeps the values', () => {
+    show('/work/list?phase=building&sort=open');
+    fireEvent.click(screen.getByRole('button', { name: 'Flywheel' }));
+    expect(search()).toBe('?show=flywheel&phase=building&sort=open');
+    expect(pressed()).toEqual(['Flywheel']);
+    expect(screen.queryAllByRole('combobox')).toHaveLength(0);
+    expect(screen.queryByTestId('work-issue-count')).toBeNull();
+    expect(screen.getByRole('button', { name: 'Read all trackers again' })).toBeInTheDocument();
+  });
+
   it('has "Group" only in the List', () => {
     show('/work/board', 'board');
     expect(screen.queryByRole('combobox', { name: 'Group issues' })).toBeNull();

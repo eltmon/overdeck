@@ -17,6 +17,7 @@ import type { Issue } from '../../types';
 import { generateMockRallyData } from '../KanbanBoard/kanban-utils';
 import { KanbanSkeleton } from '../skeletons/KanbanSkeleton';
 import { PipelineSkeleton } from '../skeletons/PipelineSkeleton';
+import { FlywheelSteps } from './FlywheelSteps';
 import { WorkFilterBar, type WorkLayout } from './WorkFilterBar';
 
 const KanbanBoard = lazy(() => import('../KanbanBoard').then((m) => ({ default: m.KanbanBoard })));
@@ -75,7 +76,9 @@ export function WorkIssues({ layout, project = null, query = '', keyboardShortcu
     <div data-component="work-issues" data-layout={layout} className="flex h-full w-full flex-col overflow-hidden">
       <WorkFilterBar layout={layout} filters={filters} selection={selection} onSearchOpen={onSearchOpen} />
       <div className="min-h-0 flex-1">
-        {instead !== null ? (
+        {filters.show === 'flywheel' ? (
+          <FlywheelSteps layout={layout} project={project} query={query} onOpenIssue={onOpenIssue} />
+        ) : instead !== null ? (
           <p role="status" data-testid="work-issues-note" className="px-[22px] py-4 text-[13px] text-muted-foreground">{instead}</p>
         ) : layout === 'board' ? (
           <Suspense fallback={<div className="h-full w-full overflow-auto p-6"><KanbanSkeleton /></div>}>
