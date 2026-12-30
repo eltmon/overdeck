@@ -63,6 +63,11 @@ describe('conversation search status response no-loss audit', () => {
     expect((await getConversationSearchStatus()).available).toBe(true);
   });
 
+  it('names a missing key as a fact (PAN-8159)', async () => {
+    provider.mockReturnValue({ enabled: false, unavailableReason: 'missing key', unavailableKind: 'no-key' });
+    expect(await getConversationSearchStatus()).toMatchObject({ enabled: true, available: false, unavailableKind: 'no-key' });
+  });
+
   it('preserves database unavailability and does not cache runtime errors across a worker wait', async () => {
     let finish!: (value: typeof counters) => void;
     stats.mockReturnValue(new Promise<typeof counters>(resolve => { finish = resolve; }));

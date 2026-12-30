@@ -2,17 +2,19 @@ import { AlertTriangle, CheckCircle, Loader2, RefreshCw, Zap } from 'lucide-reac
 import { ReindexConfirmDialog } from '../ReindexConfirmDialog';
 import type {
   ConversationSearchCostEstimate,
-  ConversationSearchStatusResponse,
   ConvConfig,
   ReindexConfirmState,
   ReindexProgress,
 } from '../hooks/useConversationSearch';
 import type { ConversationSearchConfig } from '../types';
 import { EMBEDDING_MODELS_BY_PROVIDER } from '../embeddingModels';
+import type { ConversationSearchStatus } from '../../../hooks/useConversationSearchStatus';
+import { conversationSearchTrouble, STOPPED_KEY_TEXT } from '../../../lib/conversationSearchTrouble';
 import { requestSettingsSection } from '../../../lib/settingsSection';
 import { Money } from '../../shared/Money';
 import { settingsPlaceLabel } from '@overdeck/contracts';
 import { settingsPlaceProps } from '../settingsPlace';
+import { SettingsPathText } from '../../settings-path/SettingsPathText';
 
 interface ConversationSearchSectionProps {
   conversationSearch: ConversationSearchConfig;
@@ -20,7 +22,7 @@ interface ConversationSearchSectionProps {
   conversationSearchEstimate: ConversationSearchCostEstimate | null;
   conversationSearchModel: string;
   conversationSearchReindexPending: boolean;
-  conversationSearchStatus: ConversationSearchStatusResponse | undefined;
+  conversationSearchStatus: ConversationSearchStatus | undefined;
   convConfig: ConvConfig | null;
   convConfigDirty: boolean;
   convConfigError: string | null;
@@ -73,6 +75,8 @@ export function ConversationSearchSection({
   onSaveConvConfig,
   onTestEmbeddingConnection,
 }: ConversationSearchSectionProps) {
+  const trouble = conversationSearchTrouble(conversationSearchStatus);
+
   return (
     <>
       <div className="border-t border-border my-2" />
@@ -130,17 +134,19 @@ export function ConversationSearchSection({
             })()}
           </label>
           <div className="flex items-end text-xs">
-            {hasOpenAiKey ? (
+            {conversationSearchStatus?.apiKeySource?.kind === 'env' ? (
+              <span className="text-success">✓ Using an OpenAI key set outside Settings</span>
+            ) : hasOpenAiKey ? (
               <span className="text-success">✓ Using the OpenAI key from Providers</span>
-            ) : (
-              <span className="text-warning">
-                No OpenAI key set —{' '}
+            ) : conversationSearchStatus && (
+              <span className="text-muted-foreground">
+                Overdeck can also search inside your conversations. This needs an OpenAI key.{' '}
                 <button
                   type="button"
                   onClick={() => requestSettingsSection('provider-openai')}
-                  className="font-medium underline underline-offset-2 hover:opacity-80"
+                  className="font-medium underline underline-offset-2 hover:text-foreground"
                 >
-                  add one in Providers
+                  Add one in Providers
                 </button>
               </span>
             )}
@@ -160,8 +166,20 @@ export function ConversationSearchSection({
                 ({conversationSearchStatus.chunkCount} chunks · {conversationSearchStatus.indexedFileCount} files)
               </span>
             )}
-            {conversationSearchStatus && !conversationSearchStatus.available && (
-              <span className="ml-2 text-destructive">{conversationSearchStatus.unavailableReason}</span>
+            {trouble && (
+              <span className="mt-1 block text-destructive" data-testid="conversation-search-trouble">
+                {trouble.kind === 'key' ? (
+                  <span title={`OpenAI said: ${trouble.reason}`}>
+                    Overdeck can&apos;t search inside conversations: {STOPPED_KEY_TEXT[trouble.failure]}.
+                  </span>
+                ) : trouble.kind === 'other' ? (
+                  <SettingsPathText text={trouble.reason} />
+                ) : trouble.state === 'failed' ? (
+                  <>Transcript watcher stopped after repeated failures ({trouble.reason}). New transcripts are not indexed. Restart the dashboard or save the conversation-search settings to retry.</>
+                ) : (
+                  <>Transcript watcher failed ({trouble.reason}), restarting. New transcripts are not indexed until the watcher is back.</>
+                )}
+              </span>
             )}
             {conversationSearchEstimate && !conversationSearchEstimate.disabled && (
               <span className="block mt-1">

@@ -23,6 +23,8 @@ export interface ConversationSearchStatus {
   enabled: boolean;
   available: boolean;
   unavailableReason?: string | null;
+  /** Search is on and only the OpenAI key is missing (PAN-8159). */
+  unavailableKind?: 'no-key';
   dbPath: string;
   chunkCount: number;
   indexedFileCount: number;

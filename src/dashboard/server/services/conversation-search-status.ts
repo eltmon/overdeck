@@ -27,6 +27,7 @@ export async function getConversationSearchStatus() {
       enabled: config.enabled,
       available: false,
       unavailableReason: provider.unavailableReason ?? 'embedding provider unavailable',
+      ...(provider.unavailableKind ? { unavailableKind: provider.unavailableKind } : {}),
       dbPath: config.dbPath,
       chunkCount: 0,
       indexedFileCount: 0,

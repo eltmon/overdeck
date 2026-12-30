@@ -56,8 +56,9 @@ function shownMachines({ self: { load: _, ...self }, links, inbound }: MachinesR
   return { self, links: links.map(({ id, label, state, hidden }) => [id, label, state, hidden]), inbound: inbound.map(({ tokenId }) => tokenId) };
 }
 
-function shownConversationSearch({ health: { lastSuccessAt: _, ...health }, ...status }: Awaited<ReturnType<typeof getConversationSearchStatus>>): unknown {
-  return { ...status, health };
+/** Not the time of each success, but whether search works again: the page hides the strip of a stopped key then (PAN-8159). */
+function shownConversationSearch({ health: { lastSuccessAt, ...health }, ...status }: Awaited<ReturnType<typeof getConversationSearchStatus>>): unknown {
+  return { ...status, health, works: lastSuccessAt !== null && (health.lastErrorAt === null || lastSuccessAt >= health.lastErrorAt) };
 }
 
 async function shownMergeTrain(): Promise<unknown> {

@@ -157,6 +157,7 @@ describe('announced answers', () => {
     ['a setting of this machine', 'machines', (machines) => { machines.self.shareConversations = false; }],
     ['a missing permission', 'githubApp', (app) => { app.missingSince = 't2'; }],
     ['a search error', 'conversationSearch', (status) => { status.health.lastErrorAt = 't2'; }],
+    ['the first success', 'conversationSearch', (status) => { status.health.lastSuccessAt = null; }],
     ['an indexed conversation', 'conversationSearch', (status) => { status.chunkCount = 6; }],
     ['a new issue row', 'deckProjects', (projects) => { projects.issues.push({ issueId: 'PAN-2' }); }],
     ['a failed scan', 'deckProjects', (projects) => { projects.scan.projects.overdeck.state = 'failed'; }],
