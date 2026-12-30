@@ -284,7 +284,7 @@ export function IssueDetail({ issueId, density, agents, derived, tab, onSelectTa
     // drawer conversation could not scroll (clipped by the drawer aside).
     // PAN-6327 D-9: the Active agent card left Overview; its marker and the
     // drawer's #active-agent scroll target now live on the Conversation tab.
-    <div id={density === 'drawer' ? 'active-agent' : undefined} data-section="DrawerAgentSession" className="flex min-h-0 flex-1 flex-col"><div data-section="DrawerActiveAgent" className="contents"><DrawerAgentSession
+    <div id={density === 'drawer' ? 'active-agent' : undefined} data-section="DrawerAgentSession" className={cn('flex min-h-0 flex-1 flex-col', drawerLayout && 'max-sm:min-h-[400px]')}><div data-section="DrawerActiveAgent" className="contents"><DrawerAgentSession
       view={view}
       agents={sessionAgents}
       conversations={conversations}
@@ -347,7 +347,8 @@ export function IssueDetail({ issueId, density, agents, derived, tab, onSelectTa
           </div>
         </div>
       )}
-      <div className={cn('flex min-h-0 min-w-0 flex-1 flex-col', !sessionTab && 'overflow-auto px-[22px] py-[18px]')}>
+      {/* PAN-8029: a narrow window has no height left under the list of conversations, so there the tab scrolls to the composer. */}
+      <div className={cn('flex min-h-0 min-w-0 flex-1 flex-col', sessionTab ? 'max-sm:overflow-y-auto' : 'overflow-auto px-[22px] py-[18px]')}>
         {/* Before the tab's own body, so that it stays mounted when an attach turns one repository into several. */}
         {tab === 'gather' ? (
           <div ref={showFromTheTop} data-section="Gather panel" className="mb-[18px]">
