@@ -86,7 +86,7 @@ const registry = () => Object.fromEntries([
 ].map((key) => [key, spawnSync('reg.exe', ['query', key, '/s'], { encoding: 'utf8' }).stdout.trim()]));
 
 const visibleWindows = () => (existsSync(windowsLog) ? readFileSync(windowsLog, 'utf8') : '')
-  .split(/\r?\n/).slice(0, -1).map((line) => JSON.parse(line.replace(/^\uFEFF/, '')));
+  .split(/\r?\n/).slice(0, -1).map((line) => JSON.parse(line));
 
 async function request(method, path, body, ms = 120_000) {
   const response = await fetch(`${ORIGIN}${path}`, {
@@ -292,18 +292,38 @@ try {
     if (!readFileSync(log, 'utf8').includes(`AGENT=conv-${name} tool=Bash`)) throw new Error(`${log} does not name the command`);
   });
 
-  await step('a question of the agent is pending, and the answer to it arrives', async () => {
+  /** The agent asks, `pending` finds the id of the question, `answer` answers it, and the agent replies. */
+  const question = async (pending, answer) => {
+    const asText = `I would like to know: ${QUESTION}`;
+    const replied = 'mock-reply:answered';
+    const times = async (words) => (await messages()).split(words).length - 1;
+    const before = { [asText]: await times(asText), [replied]: await times(replied) };
+    const again = async (words) => await times(words) > before[words];
     await say('ask me something');
+    const toolUseId = await until('the pending question', 60_000, pending);
+    await until('the question as text', 60_000, () => again(asText));
+    await answer(toolUseId);
+    await until('the reply to the answer', 90_000, () => again(replied));
+    await until('no pending question', 30_000, async () => !await pending());
+  };
+
+  await step('the page shows a question of the agent, and the answer given there arrives', () => question(async () => {
+    const waiting = JSON.parse(await request('GET', '/api/conversations/pending-input')).find((conv) => conv.name === name)?.pendingAskUserQuestion;
+    return waiting?.questions.some((asked) => asked.question === QUESTION) && waiting.toolUseId;
+  }, (toolUseId) => request('POST', conversation('message'), {
+    // As `buildPendingAnswerRequest` of the page writes it.
+    message: `Operator answered the pending question:\n\nQ: ${QUESTION}\nA: Blue`, answersToolUseId: toolUseId,
+  })));
+
+  await step('a question is also pending on the agent route, and an answer sent there arrives', () => {
     const agent = `/api/agents/${encodeURIComponent(`conv-${name}`)}`;
-    const { toolId } = await until('the pending question', 60_000, async () => {
+    return question(async () => {
       const { questions } = JSON.parse(await request('GET', `${agent}/pending-questions`));
-      return questions.find((set) => set.questions.some(({ question }) => question === QUESTION));
+      return questions.find((set) => set.questions.some((asked) => asked.question === QUESTION))?.toolId;
+    }, async (toolUseId) => {
+      const { deliveryOk, failure } = JSON.parse(await request('POST', `${agent}/answer-question`, { answers: ['Blue'], toolUseId }));
+      if (!deliveryOk) throw new Error(`the answer was not delivered: ${failure}`);
     });
-    await until('the question as text', 60_000, async () => (await messages()).includes(`I would like to know: ${QUESTION}`));
-    const { deliveryOk, failure } = JSON.parse(await request('POST', `${agent}/answer-question`, { answers: ['Blue'], toolUseId: toolId }));
-    if (!deliveryOk) throw new Error(`the answer was not delivered: ${failure}`);
-    await reply('answered');
-    await until('no pending question', 30_000, async () => !JSON.parse(await request('GET', `${agent}/pending-questions`)).pending);
   });
 
   await step('stop ends the agent', async () => {

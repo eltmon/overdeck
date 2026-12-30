@@ -99,7 +99,8 @@ order:
    `~/.claude/settings.json` instead, and the kept message is answered once.
 5. A second message is answered. A command of the agent runs without a prompt,
    through the real hook. A question of the agent is pending in the dashboard, is
-   answered there, and the agent gets the answer.
+   answered there, and the agent gets the answer. A second question is read and
+   answered through the agent route.
 6. Stop ends the agent. Resume continues the same transcript.
 7. No tool opened a window. CLIProxy is not on the disk, because no model needed
    it. The registry has no key of Git for Windows, and `PATH` is as before. No
