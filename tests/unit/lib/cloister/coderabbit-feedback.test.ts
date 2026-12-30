@@ -25,6 +25,7 @@ import {
 import type { PipelineJournalEntry } from '../../../../src/lib/cloister/pipeline-journal.js';
 import { messageAgent } from '../../../../src/lib/agents/messaging.js';
 import { resolveIssueFeedbackTarget } from '../../../../src/lib/cloister/feedback-target.js';
+import { privateTicketRepo } from '../../../helpers/private-ticket-repo.js';
 
 vi.mock('../../../../src/lib/agents/messaging.js', () => ({ messageAgent: vi.fn() }));
 vi.mock('../../../../src/lib/cloister/feedback-target.js', () => ({
@@ -348,5 +349,24 @@ describe('CodeRabbit thread parsing (real comments from #4667 and #4716)', () =>
 
     // CodeRabbit's later reply (in_reply_to_id set) is its own review.
     await expect(fetchCodeRabbitReviewThreads('eltmon/overdeck', 4716, 5728694109, ghOver(4716))).resolves.toEqual([]);
+  });
+});
+
+describe('the findings on a private ticket (PAN-8090)', () => {
+  it.each(['approved', 'rework'] as const)('are rejected with pan ask and not on the pull request: %s', async (stage) => {
+    const repo = privateTicketRepo('ABC-12');
+    try {
+      const event = { ...EVENT, issueId: 'ABC-12' };
+      const body = buildCodeRabbitFeedbackBody(event, THREADS, stage);
+      expect(body).toContain('pan ask ABC-12 "CodeRabbit thread <thread id>: <reason>"');
+      expect(body).not.toMatch(/gh api|reply on its thread/);
+      const deps = makeDeps({ approvedAtHead: async () => stage === 'approved' });
+      await relayCodeRabbitReview(event, deps);
+      const message = (deps.deliver as unknown as { mock: { calls: string[][] } }).mock.calls[0]![1]!;
+      expect(message).toMatch(/tell the operator/i);
+      expect(message).not.toMatch(/reply on/i);
+    } finally {
+      repo.remove();
+    }
   });
 });
