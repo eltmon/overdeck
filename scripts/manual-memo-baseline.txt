@@ -198,8 +198,6 @@
 1 src/dashboard/frontend/src/components/resources/MachineRoom.tsx
 1 src/dashboard/frontend/src/components/sessionFeed/useConversationFeed.ts
 1 src/dashboard/frontend/src/components/sidebar/projectOwners.ts
-1 src/dashboard/frontend/src/components/simple/SimpleActivityFeed.tsx
-1 src/dashboard/frontend/src/components/simple/SimpleIssuePage.tsx
 2 src/dashboard/frontend/src/components/skills/SkillOverridesPanel.tsx
 1 src/dashboard/frontend/src/components/skills/SkillOverridesSections.tsx
 1 src/dashboard/frontend/src/components/skills/useIssueSkillOverrideCount.ts

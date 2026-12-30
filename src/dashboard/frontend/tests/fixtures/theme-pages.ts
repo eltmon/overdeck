@@ -336,7 +336,7 @@ async function openSimple(page: Page, baseUrl: string, mode: Mode, path: string,
     id: `PAN-${number}`, identifier: `PAN-${number}`, title, status: 'Todo', state: 'todo', priority: 3, labels: [], source: 'github',
     url: `https://github.test/issues/${number}`, createdAt: ago(600), updatedAt: ago(number - 300),
   });
-  const pr = { number: 7301, url: 'https://github.test/pull/7301', state: 'open', reviewState: 'approved', checks: 'passing', mergeable: true };
+  const pr = { number: 7301, url: 'https://github.test/pull/7301', state: 'open', reviewState: 'approved', checks: 'green', mergeable: true };
   await seedStore(page, mode, {
     issues: [issue(301, 'Issue that is ready to merge'), issue(302, 'Issue with a finished plan'), issue(303, 'Issue with a running agent')],
     derivedIssueStates: [{ issueId: 'PAN-301', state: 'ready', pr }, { issueId: 'PAN-302', state: 'planned' }, { issueId: 'PAN-303', state: 'working' }],
@@ -349,11 +349,14 @@ async function openSimple(page: Page, baseUrl: string, mode: Mode, path: string,
   await delayedSign(page);
 }
 
-/** Simple mode, the default of a fresh browser profile. Not in the recorded baseline, which has the ten pages above. */
+/** The button at the top of an issue. Its place without a button is no button. */
+const BAND_BUTTON = '[data-testid="issue-top-band"] button';
+
+/** Simple mode, the default of a fresh browser profile: Home, and the address of an issue. Not in the recorded baseline, which has the ten pages above. */
 export const SIMPLE_PAGES: readonly ThemePage[] = [
   { id: 'simple-home', viewport: DESKTOP, open: (page, baseUrl, mode) => openSimple(page, baseUrl, mode, '/', '[data-component="simple-home-page"]') },
-  { id: 'simple-ready', viewport: DESKTOP, open: (page, baseUrl, mode) => openSimple(page, baseUrl, mode, '/issues/PAN-301', '[data-slot="primary-action"]') },
-  { id: 'simple-planned', viewport: DESKTOP, open: (page, baseUrl, mode) => openSimple(page, baseUrl, mode, '/issues/PAN-302', '[data-slot="primary-action"]') },
+  { id: 'issue-ready', viewport: DESKTOP, open: (page, baseUrl, mode) => openSimple(page, baseUrl, mode, '/issues/PAN-301', BAND_BUTTON) },
+  { id: 'issue-planned', viewport: DESKTOP, open: (page, baseUrl, mode) => openSimple(page, baseUrl, mode, '/issues/PAN-302', BAND_BUTTON) },
 ];
 
 export interface Probe { page: string; name: string; selector: string }
