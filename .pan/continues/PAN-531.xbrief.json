@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-531",
   "created": "2026-12-30T16:12:37.717Z",
-  "updated": "2026-12-30T17:13:12.542Z",
+  "updated": "2026-12-30T18:13:57.944Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -80,9 +80,30 @@
       "doneAt": "2026-12-30T17:13:11.807Z"
     },
     "packed-app-conversation": {
-      "status": "in_progress",
+      "status": "completed",
       "claimedBy": "agent-pan-531",
-      "claimedAt": "2026-12-30T17:13:12.542Z"
+      "claimedAt": "2026-12-30T17:13:12.542Z",
+      "doneAt": "2026-12-30T18:13:57.944Z"
+    },
+    "packed-app-conversation.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-30T18:13:57.944Z"
+    },
+    "packed-app-conversation.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-30T18:13:57.944Z"
+    },
+    "packed-app-conversation.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-30T18:13:57.944Z"
+    },
+    "packed-app-conversation.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-30T18:13:57.944Z"
+    },
+    "packed-app-conversation.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-30T18:13:57.944Z"
     }
   }
 }
