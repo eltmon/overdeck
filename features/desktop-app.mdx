@@ -79,7 +79,7 @@ If you already installed the app, `pan up` finds and launches it instead of star
 - **macOS**: `/Applications/Overdeck.app` or `~/Applications/Overdeck.app`
 - **Windows**: `%LOCALAPPDATA%\Programs\Overdeck\Overdeck.exe`
 
-On Linux, `pan up` also treats `~/.local/bin/overdeck`, `~/.local/share/applications/overdeck` and `/usr/local/bin/overdeck` as the app, and checks them before `~/Applications/`. The install script puts the `overdeck` command in `~/.local/bin`, so `pan up` reports `Desktop app launched` and opens the dashboard in your browser instead ([#5557](https://github.com/eltmon/overdeck/issues/5557)).
+On Linux, `pan up` also accepts the AppImage, or a symlink to it, at `~/.local/bin/overdeck`, `~/.local/share/applications/overdeck` or `/usr/local/bin/overdeck`. It ignores the `overdeck` command at those paths.
 
 ### What runs where
 

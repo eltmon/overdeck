@@ -3,7 +3,7 @@ import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { dirname, join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 const mocks = vi.hoisted(() => ({
@@ -37,7 +37,8 @@ import { listReviewRoutes, recordReviewRouteDecision, recordReviewRouteOutcome }
 
 const HEAD = 'a'.repeat(40);
 const RUN = 'agent-pan-1-review-aaaaaaaa';
-const cwd = process.cwd();
+// PAN-8154: the project file is found from the registered folder of the issue's project, never from the cwd.
+const projectsFile = join(dirname(getGlobalConfigPath()), 'projects.yaml');
 let dir: string;
 
 interface DecisionRow {
@@ -74,11 +75,11 @@ beforeEach(() => {
   git('init', '-q', '-b', 'main');
   git('commit', '-q', '--allow-empty', '-m', 'base', '-m', 'Item: on-main');
   git('switch', '-q', '-c', 'feature/pan-1');
-  process.chdir(dir);
+  writeFileSync(projectsFile, JSON.stringify({ projects: { app: { name: 'app', path: dir, issue_prefix: 'PAN' } } }));
 });
 
 afterEach(() => {
-  process.chdir(cwd);
+  rmSync(projectsFile, { force: true });
   rmSync(getGlobalConfigPath(), { force: true });
   rmSync(dir, { recursive: true, force: true });
   vi.restoreAllMocks();
@@ -333,7 +334,6 @@ describe('the outcome and the reader (PAN-7867)', () => {
     await decideAt(0);
     verdictAt(5);
     const before = listReviewRoutes('PAN-1');
-    process.chdir(cwd);
     rmSync(dir, { recursive: true, force: true });
     expect(listReviewRoutes('PAN-1')).toEqual(before);
     expect(before).toHaveLength(1);
