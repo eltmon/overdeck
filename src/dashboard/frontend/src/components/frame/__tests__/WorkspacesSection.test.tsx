@@ -3,12 +3,13 @@
  * Sidebar.workspaces.test.tsx, Sidebar.workspacePullRequest.test.tsx and the
  * <Sidebar> cases of workspace-rail-filter.test.tsx.
  */
-import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { WorkspacesSection } from '../WorkspacesSection';
 import type { WorkspaceRegistryRow } from '../workspaceRows';
 import { reloadLeftLists, useLeftLists } from '../../../lib/leftLists';
+import { registerDrawerHost } from '../../../lib/openIssue';
 import { useDashboardStore } from '../../../lib/store';
 import type { Issue } from '../../../types';
 
@@ -160,7 +161,8 @@ describe('WorkspacesSection (PAN-5293 F-D9)', () => {
     expect(screen.queryByTestId('sidebar-workspace-memory-phase-ws-issue')).toBeNull();
   });
 
-  it('shows the state beside the dot and selects the ticket on click (PAN-6979)', () => {
+  it('shows the state beside the dot and opens the drawer of the ticket on click (PAN-8027)', () => {
+    const unregister = registerDrawerHost();
     renderSection([
       ws({ id: 'ws-pan-9', kind: 'issue', name: 'feature-pan-9', issueId: 'PAN-9', gathered: true, pipeline: { state: 'in-review', pr: { checks: 'green', reviewState: 'approved', mergeable: true, merged: false } } }),
       ws({ id: 'ws-pan-1', kind: 'issue', name: 'feature-pan-1', issueId: 'PAN-1', gathered: true, pipeline: { state: 'in-review', pr: { checks: 'red', reviewState: 'approved', mergeable: true, merged: false } } }),
@@ -168,7 +170,10 @@ describe('WorkspacesSection (PAN-5293 F-D9)', () => {
     expect(screen.getByTestId('sidebar-ticket-signal-ws-pan-9')).toHaveTextContent('In review');
     expect(screen.getByTestId('sidebar-ticket-signal-ws-pan-1')).toHaveTextContent('In review');
     fireEvent.click(screen.getByTestId('sidebar-ticket-workspace-ws-pan-9'));
-    expect(onSelectWorkspace).toHaveBeenCalledWith('ws-pan-9');
+    expect(useDashboardStore.getState().drawer.issueId).toBe('PAN-9');
+    expect(onSelectWorkspace).not.toHaveBeenCalled();
+    act(() => useDashboardStore.getState().closeIssue());
+    unregister();
   });
 
   it('collapses archived rows behind an Archived count that expands on click', () => {
@@ -185,6 +190,18 @@ describe('WorkspacesSection (PAN-5293 F-D9)', () => {
     expect(screen.getByTestId('sidebar-workspace-ws-archived-1')).toBeInTheDocument();
     expect(screen.getByTestId('sidebar-workspace-ws-archived-2')).toBeInTheDocument();
     expect(screen.queryByTestId('sidebar-workspace-ws-archived-ordinary')).toBeNull(); // PAN-7144
+
+    // PAN-8027: an archived ticket opens its drawer, a workspace without an issue its page.
+    const unregister = registerDrawerHost();
+    fireEvent.click(screen.getByTestId('sidebar-workspace-ws-archived-2'));
+    expect(useDashboardStore.getState().drawer.issueId).toBe('PAN-5');
+    act(() => useDashboardStore.getState().closeIssue());
+    unregister();
+    expect(onSelectWorkspace).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole('button', { name: 'Open the workspace page of PAN-5' }));
+    expect(onSelectWorkspace).toHaveBeenLastCalledWith('ws-archived-2');
+    fireEvent.click(screen.getByTestId('sidebar-workspace-ws-archived-1'));
+    expect(onSelectWorkspace).toHaveBeenLastCalledWith('ws-archived-1');
   });
 
   it('renders nothing when the project has no workspace rows (PAN-7144)', () => {

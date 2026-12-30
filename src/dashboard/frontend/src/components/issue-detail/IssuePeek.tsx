@@ -67,12 +67,17 @@ function PeekCard({ issueId, x, y, onPin, pinned, onDock }: {
   return (
     <div
       data-component="issue-peek"
-      className="fixed z-[90] w-[380px] overflow-hidden rounded-2xl border border-input bg-popover shadow-2xl"
+      // The rows around it cut their text off, or are set in the mono face.
+      className="fixed z-[90] w-[380px] cursor-default overflow-hidden whitespace-normal rounded-2xl border border-input bg-popover text-left font-body font-normal text-popover-foreground shadow-2xl"
       style={{ left: Math.min(x, window.innerWidth - 400), top: Math.min(y, window.innerHeight - 320) }}
       onMouseEnter={() => onPin(true)}
       onMouseLeave={() => onPin(false)}
-      // The card is inside the row in React's tree: a click on it is not a click on the row.
-      onClick={(event) => event.stopPropagation()}
+      // The card is inside the row: a press on it is not one on the row, nor on a <summary> around it.
+      onMouseDown={(event) => event.stopPropagation()}
+      onClick={(event) => {
+        event.stopPropagation();
+        event.preventDefault();
+      }}
     >
       <div className="flex items-center gap-2 border-b border-border px-3.5 py-2.5">
         <span className="font-mono text-[11px] text-muted-foreground">{issueId}</span>
@@ -116,6 +121,7 @@ export function IssuePeek({ issueId, children, onDock, className }: {
   issueId: string;
   children: ReactNode;
   onDock?: (issueId: string) => void;
+  /** The box around the children; without it there is none (`display: contents`). */
   className?: string;
 }) {
   const [visible, setVisible] = useState(false);
@@ -134,7 +140,7 @@ export function IssuePeek({ issueId, children, onDock, className }: {
   const show = visible || pinned;
   return (
     <div
-      className={cn('contents', className)}
+      className={className ?? 'contents'}
       // Capture: the control inside may stop its click from coming up here.
       onClickCapture={() => {
         if (timer.current) clearTimeout(timer.current);

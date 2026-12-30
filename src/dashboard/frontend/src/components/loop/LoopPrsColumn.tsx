@@ -99,6 +99,7 @@ export function LoopPrsColumn({ groups, focused, selectedKey, onSelect, onOpen }
         )}
         title={row.derivation.issue.title}
         onOpen={() => onOpen(id)}
+        peekIssueId={id}
         body={(
           <>
             <div className="mt-0.5 flex flex-wrap gap-2.5 text-[11.5px] text-muted-foreground">

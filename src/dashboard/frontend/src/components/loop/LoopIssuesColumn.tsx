@@ -111,6 +111,7 @@ export function LoopIssuesColumn({ groups, gaps = NO_ISSUE_STATE_GAPS, focused, 
         )}
         title={issue.title}
         onOpen={() => onOpen(id)}
+        peekIssueId={id}
         actions={actions}
       />
     );

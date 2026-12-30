@@ -46,6 +46,7 @@ export function SimpleWorkingSection({
           tone="live"
           title={d.issue.title}
           onOpen={() => onOpenIssue(d.issue.identifier)}
+          peekIssueId={d.issue.identifier}
           actions={<RowButton variant="quiet" onClick={() => onOpenIssue(d.issue.identifier)}>Watch</RowButton>}
         >
           <RowMeta>
@@ -66,6 +67,7 @@ export function SimpleWorkingSection({
             tone="stuck"
             title={d.issue.title}
             onOpen={() => onOpenIssue(d.issue.identifier)}
+            peekIssueId={d.issue.identifier}
             actions={kind === 'stuck' ? (
               <RowButton disabled={busy || !agent} onClick={() => { if (agent) actions.recover.mutate({ agentId: agent.id }); }}>
                 Get it unstuck
@@ -94,6 +96,7 @@ export function SimpleWorkingSection({
             tone="waiting"
             title={d?.issue.title ?? issueId ?? agent.id}
             onOpen={issueId ? () => onOpenIssue(issueId) : undefined}
+            peekIssueId={issueId}
             actions={(
               <RowButton disabled={actions.unpause.isPending} onClick={() => actions.unpause.mutate({ agentId: agent.id })}>
                 {S.resume}

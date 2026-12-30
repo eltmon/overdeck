@@ -121,6 +121,7 @@ export function AdvancedWorkingSection({
           id={issueId ?? 'conv'}
           title={title}
           onOpen={open}
+          peekIssueId={issueId}
           sub={problem ? <><span className="text-state-stuck">{word}</span> · Hit a problem</> : <span className="text-state-live">{word}</span>}
           who={agentLabel(agent)}
           when={agent?.startedAt ? relativeTime(agent.startedAt, now) : undefined}
@@ -151,6 +152,7 @@ export function AdvancedWorkingSection({
             id={issueId}
             title={d.issue.title}
             onOpen={() => navigateToIssue(issueId)}
+            peekIssueId={issueId}
             sub={<><span className="text-state-stuck">{d.display.title}</span> · Hit a problem{d.display.sentence ? ` · ${d.display.sentence}` : ''}</>}
             who={agentLabel(agent)}
             actions={(
@@ -176,6 +178,7 @@ export function AdvancedWorkingSection({
           id={issueId}
           title={(issueId && issuesById.get(issueId)?.title) || issueId || agent.id}
           onOpen={issueId ? () => navigateToIssue(issueId) : undefined}
+          peekIssueId={issueId}
           sub={`${derivation ? `${derivation.display.title} · ` : ''}Paused by you${progress ? ` · task ${progress.completed} of ${progress.total}` : ''}`}
           who={agentLabel(agent)}
           when={agent.pausedAt ? relativeTime(agent.pausedAt, now) : undefined}
@@ -194,6 +197,7 @@ export function AdvancedWorkingSection({
           id={issueId}
           title={rollup.status?.headline || rollup.issue.title}
           onOpen={() => navigateToIssue(issueId)}
+          peekIssueId={issueId}
         />
       </DetailsRow>
     ));

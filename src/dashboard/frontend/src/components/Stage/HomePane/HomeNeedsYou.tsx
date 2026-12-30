@@ -1,9 +1,10 @@
-import { forwardRef } from 'react'
+import { forwardRef, type ReactNode } from 'react'
 import type { NeedsYouItem, NeedsYouKind } from '../../../lib/selectors/needsYou'
 import { targetHostLabel } from '../../../lib/needsYouTarget'
 import { AcceptRecommendations, AgentQuestionCard } from '../../needsYou/AgentQuestionCard'
 import { FlywheelRequest } from '../../needsYou/FlywheelRequest'
 import { NeedsYouRowActions } from '../../needsYou/NeedsYouRowActions'
+import { IssuePeek } from '../../issue-detail/IssuePeek'
 import styles from './home.module.css'
 
 const TAG: Record<NeedsYouKind, string> = {
@@ -24,6 +25,11 @@ const ACTION: Record<NeedsYouKind, string> = {
 
 function itemId(item: NeedsYouItem): string {
   return item.issueId ?? ''
+}
+
+/** The hover card on a row of an issue (PAN-8027). */
+function RowPeek({ issueId, children }: { issueId?: string; children: ReactNode }) {
+  return issueId ? <IssuePeek issueId={issueId} className="block">{children}</IssuePeek> : children
 }
 
 export interface HomeNeedsYouProps {
@@ -53,43 +59,45 @@ export const HomeNeedsYou = forwardRef<HTMLElement, HomeNeedsYouProps>(function 
           <AgentQuestionCard key={item.key} question={item.decision.agentQuestion} className="rounded-none border-0 border-b last:border-b-0" />
         ) : (
           <div key={item.key} className="border-b border-border last:border-b-0">
-            <div
-              data-testid="needs-you-row"
-              data-kind={item.kind}
-              // PAN-6977: home.module.css lays the row out, so the action button shows in full at every pane width.
-              className={`${styles.needsRow} border-border`}
-            >
-              <span className={`${styles.needsId} truncate font-mono text-[12px] text-muted-foreground`}>{itemId(item)}</span>
-              <span className={`${styles.needsTitle} text-[13px] text-foreground`} title={item.title}>{item.title}</span>
-              <span className={styles.needsTag}>
-                <span className="inline-block max-w-full truncate rounded-md border badge-bg-state-needs-you badge-border-state-needs-you px-2 py-0.5 text-[11px] text-state-needs-you">
-                  {TAG[item.kind]}
+            <RowPeek issueId={item.issueId}>
+              <div
+                data-testid="needs-you-row"
+                data-kind={item.kind}
+                // PAN-6977: home.module.css lays the row out, so the action button shows in full at every pane width.
+                className={`${styles.needsRow} border-border`}
+              >
+                <span className={`${styles.needsId} truncate font-mono text-[12px] text-muted-foreground`}>{itemId(item)}</span>
+                <span className={`${styles.needsTitle} text-[13px] text-foreground`} title={item.title}>{item.title}</span>
+                <span className={styles.needsTag}>
+                  <span className="inline-block max-w-full truncate rounded-md border badge-bg-state-needs-you badge-border-state-needs-you px-2 py-0.5 text-[11px] text-state-needs-you">
+                    {TAG[item.kind]}
+                  </span>
                 </span>
-              </span>
-              <span className={`${styles.needsAsk} text-[12px] text-muted-foreground`} title={item.ask}>{item.ask === item.title ? '' : item.ask}</span>
-              <span className={styles.needsAct}>
-                <NeedsYouRowActions item={item} />
-                {item.target && (
-                  <a
-                    href={item.target}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    data-testid="needs-you-row-target"
-                    title={targetHostLabel(item.target)}
-                    className="truncate text-[12px] text-muted-foreground hover:text-foreground hover:underline"
+                <span className={`${styles.needsAsk} text-[12px] text-muted-foreground`} title={item.ask}>{item.ask === item.title ? '' : item.ask}</span>
+                <span className={styles.needsAct}>
+                  <NeedsYouRowActions item={item} />
+                  {item.target && (
+                    <a
+                      href={item.target}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      data-testid="needs-you-row-target"
+                      title={targetHostLabel(item.target)}
+                      className="truncate text-[12px] text-muted-foreground hover:text-foreground hover:underline"
+                    >
+                      Link
+                    </a>
+                  )}
+                  <button
+                    type="button"
+                    onClick={() => (onOpen ? onOpen(item) : item.open())}
+                    className="inline-flex h-7 shrink-0 items-center whitespace-nowrap rounded-md border border-border bg-card px-2.5 text-[12px] text-foreground hover:bg-accent"
                   >
-                    Link
-                  </a>
-                )}
-                <button
-                  type="button"
-                  onClick={() => (onOpen ? onOpen(item) : item.open())}
-                  className="inline-flex h-7 shrink-0 items-center whitespace-nowrap rounded-md border border-border bg-card px-2.5 text-[12px] text-foreground hover:bg-accent"
-                >
-                  {ACTION[item.kind]}
-                </button>
-              </span>
-            </div>
+                    {ACTION[item.kind]}
+                  </button>
+                </span>
+              </div>
+            </RowPeek>
             {item.flywheel && <div className="max-w-[640px] px-3.5 pb-2.5"><FlywheelRequest row={item.flywheel} /></div>}
           </div>
         ))}

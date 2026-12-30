@@ -2,6 +2,7 @@ import { Plus } from 'lucide-react'
 import type { IssueState, ProjectIssueTrackerView } from '@overdeck/contracts'
 import { openSettingsSection } from '../../../lib/settingsSection'
 import { cn } from '../../../lib/utils'
+import { IssuePeek } from '../../issue-detail/IssuePeek'
 import { useWordsOf } from '../../issue-times/useWordsOf'
 import form from '../../shared/ModalForm.module.css'
 import { useCombobox } from '../../shared/useCombobox'
@@ -102,9 +103,11 @@ export function StartIssueSearch({
               index === active && 'bg-accent',
             )}
           >
-            <span className="font-mono text-[12px] text-muted-foreground">{option.issueId}</span>
-            <span className={cn('truncate text-[13px]', option.loaded ? 'text-foreground' : 'text-muted-foreground')}>{option.title}</span>
-            <span className="text-right text-[12px] text-muted-foreground">{option.loaded || option.state ? wordsOf(option.issueId, option.state ? LISTED[option.state] : undefined).text : null}</span>
+            <IssuePeek issueId={option.issueId}>
+              <span className="font-mono text-[12px] text-muted-foreground">{option.issueId}</span>
+              <span className={cn('truncate text-[13px]', option.loaded ? 'text-foreground' : 'text-muted-foreground')}>{option.title}</span>
+              <span className="text-right text-[12px] text-muted-foreground">{option.loaded || option.state ? wordsOf(option.issueId, option.state ? LISTED[option.state] : undefined).text : null}</span>
+            </IssuePeek>
           </li>
         ))}
         {canCreate && (

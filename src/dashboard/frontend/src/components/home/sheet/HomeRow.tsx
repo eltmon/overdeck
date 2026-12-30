@@ -6,6 +6,7 @@
  */
 import type { HTMLAttributes, ReactNode } from 'react';
 import { cn } from '../../../lib/utils';
+import { IssuePeek } from '../../issue-detail/IssuePeek';
 
 export type RowTone = 'needs-you' | 'live' | 'stuck' | 'waiting' | 'done' | 'none';
 
@@ -55,12 +56,31 @@ export interface HomeRowProps extends Omit<HTMLAttributes<HTMLDivElement>, 'titl
   kind?: ReactNode;
   title: ReactNode;
   onOpen?: () => void;
+  /** The hover card of this issue shows on the row's text, not on what a person answers or presses. */
+  peekIssueId?: string;
   body?: ReactNode;
   actions?: ReactNode;
   compact?: boolean;
 }
 
-export function HomeRow({ tone = 'none', lead, kind, title, onOpen, body, actions, compact = false, children, className, ...rest }: HomeRowProps) {
+export function HomeRow({ tone = 'none', lead, kind, title, onOpen, peekIssueId, body, actions, compact = false, children, className, ...rest }: HomeRowProps) {
+  const text = (
+    <>
+      {kind}
+      {onOpen ? (
+        <button
+          type="button"
+          onClick={onOpen}
+          className="block max-w-full break-words text-left text-sm font-medium leading-snug text-foreground hover:underline hover:underline-offset-[3px]"
+        >
+          {title}
+        </button>
+      ) : (
+        <div className="break-words text-sm font-medium leading-snug text-foreground">{title}</div>
+      )}
+      {body && <div className="mt-1 max-w-[64ch] break-words text-[13px] text-body-foreground">{body}</div>}
+    </>
+  );
   return (
     <div
       className={cn(
@@ -72,19 +92,7 @@ export function HomeRow({ tone = 'none', lead, kind, title, onOpen, body, action
     >
       <div className={cn('flex justify-center', !compact && 'pt-[7px]')}>{lead ?? <RowDot tone={tone} />}</div>
       <div className="min-w-0">
-        {kind}
-        {onOpen ? (
-          <button
-            type="button"
-            onClick={onOpen}
-            className="block max-w-full break-words text-left text-sm font-medium leading-snug text-foreground hover:underline hover:underline-offset-[3px]"
-          >
-            {title}
-          </button>
-        ) : (
-          <div className="break-words text-sm font-medium leading-snug text-foreground">{title}</div>
-        )}
-        {body && <div className="mt-1 max-w-[64ch] break-words text-[13px] text-body-foreground">{body}</div>}
+        {peekIssueId ? <IssuePeek issueId={peekIssueId} className="block">{text}</IssuePeek> : text}
         {children}
       </div>
       {actions && (

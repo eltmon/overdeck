@@ -47,6 +47,7 @@ function MergeRow({ d, onOpenIssue }: RowProps) {
       lead={<GitMerge className="h-3 w-3 text-muted-foreground" aria-hidden />}
       title={d.issue.title}
       onOpen={() => onOpenIssue(d.issue.identifier)}
+      peekIssueId={d.issue.identifier}
       actions={(
         <>
           {d.prUrl && (
@@ -70,6 +71,7 @@ function PlanRow({ d, onOpenIssue }: RowProps) {
       tone={problem ? 'stuck' : 'waiting'}
       title={d.issue.title}
       onOpen={() => onOpenIssue(d.issue.identifier)}
+      peekIssueId={d.issue.identifier}
       actions={(
         <RowButton disabled={pending} onClick={start}>
           {pending ? S.starting : problem ? S.startAgain : 'Start work'}
@@ -94,6 +96,7 @@ function FiledRow({ d, onOpenIssue }: RowProps) {
       tone={problem ? 'stuck' : 'waiting'}
       title={d.issue.title}
       onOpen={() => onOpenIssue(d.issue.identifier)}
+      peekIssueId={d.issue.identifier}
       actions={<RowButton disabled={pending} onClick={start}>{pending ? S.starting : problem ? S.startAgain : needsPlan ? PLAN_AND_START : 'Start work'}</RowButton>}
     >
       <RowMeta>

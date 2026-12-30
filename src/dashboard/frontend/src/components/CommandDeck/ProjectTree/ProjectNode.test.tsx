@@ -70,7 +70,7 @@ function show(props: Partial<ComponentProps<typeof ProjectNode>> = {}, conversat
   const client = new QueryClient();
   client.setQueryData(['conversations'], conversations);
   return render(
-    <QueryClientProvider client={client}><ProjectNode name="overdeck" features={FEATURES} selectedFeature={null} onSelectFeature={() => {}} {...props}>
+    <QueryClientProvider client={client}><ProjectNode name="overdeck" features={FEATURES} selectedFeature={null} onSelectFeature={() => {}} onOpenIssueTab={() => {}} {...props}>
       <div data-testid="after" />
     </ProjectNode></QueryClientProvider>,
   );

@@ -103,6 +103,7 @@ function QueueRow({ item, decisions, selected, onSelect, now, pick, replyNonce, 
         </>
       )}
       title={rowTitle(item)}
+      peekIssueId={item.issueId}
       body={(
         <DecisionAnswer
           item={item}

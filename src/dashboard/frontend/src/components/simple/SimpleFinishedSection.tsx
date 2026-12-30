@@ -15,6 +15,7 @@ export function SimpleFinishedSection({ finished, onOpenIssue }: { finished: Sim
       lead={<Check className="h-3.5 w-3.5 text-state-done" aria-hidden />}
       title={d.issue.title}
       onOpen={() => onOpenIssue(d.issue.identifier)}
+      peekIssueId={d.issue.identifier}
       actions={<span className="font-mono-ui text-[11px] text-muted-foreground">{d.issue.identifier}</span>}
     />
   ));

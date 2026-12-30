@@ -5,6 +5,7 @@ import type { ProjectChanges, ProjectCommit } from '@overdeck/contracts'
 import type { Conversation } from '../../CommandDeck/ConversationList'
 import type { ProjectFeature } from '../../CommandDeck/ProjectTree/ProjectNode'
 import { navigateToIssue } from '../../AgentPillPopoverRow'
+import { IssuePeek } from '../../issue-detail/IssuePeek'
 import { cn } from '../../../lib/utils'
 import { isBookkeepingCommit } from './bookkeepingCommits'
 import styles from './recentChanges.module.css'
@@ -69,6 +70,8 @@ interface Who {
   icon: 'conversation' | 'agent' | null
   open?: () => void
   hint?: string
+  /** The row opens this issue. */
+  issueId?: string
 }
 
 function whoFor(
@@ -88,7 +91,7 @@ function whoFor(
   if (by.kind === 'agent' && by.title) {
     const issueId = by.title
     const feature = features.find((f) => f.issueId.toUpperCase() === issueId.toUpperCase())
-    return { label: issueId, icon: 'agent', open: () => (feature ? onSelectFeature(feature) : navigateToIssue(issueId)) }
+    return { label: issueId, icon: 'agent', issueId, open: () => (feature ? onSelectFeature(feature) : navigateToIssue(issueId)) }
   }
   return { label: 'unattributed', icon: null }
 }
@@ -131,9 +134,8 @@ export function RecentChanges(props: RecentChangesProps) {
       const bookkeeping = isBookkeepingCommit(commit)
       const who = whoFor(commit, props)
       const Icon = who.icon === 'conversation' ? MessageSquare : who.icon === 'agent' ? Bot : null
-      return (
+      const row = (
         <div
-          key={commit.sha}
           data-testid="recent-change-row"
           data-by={commit.by.kind}
           data-bookkeeping={bookkeeping || undefined}
@@ -149,7 +151,7 @@ export function RecentChanges(props: RecentChangesProps) {
           } : undefined}
           className={cn(
             styles.row,
-            'border-b border-border px-3.5 py-[7px] last:border-b-0',
+            'px-3.5 py-[7px]',
             who.open && 'cursor-pointer hover:bg-accent',
           )}
         >
@@ -171,6 +173,11 @@ export function RecentChanges(props: RecentChangesProps) {
             <span className="truncate">{who.label}</span>
           </span>
           <span className="text-right font-mono text-[11.5px] text-muted-foreground">{commitTime(commit.authoredAt, now)}</span>
+        </div>
+      )
+      return (
+        <div key={commit.sha} className="border-b border-border last:border-b-0">
+          {who.issueId ? <IssuePeek issueId={who.issueId} className="block">{row}</IssuePeek> : row}
         </div>
       )
     })
