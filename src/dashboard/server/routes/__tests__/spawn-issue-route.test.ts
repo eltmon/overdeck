@@ -15,6 +15,7 @@
  *   after the rebuild. These cases use the real health read; `docker` is a
  *   script that prints a file, so no real Docker is called.
  */
+import { execFileSync } from 'node:child_process';
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -24,6 +25,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { eventually } from '../../../../../tests/helpers/eventually.js';
 import { emitActivityEntry } from '../../../../lib/activity-logger.js';
+import { installCommandFor } from '../../../../lib/workspace-manager/dependency-install.js';
 
 const mocks = vi.hoisted(() => ({
   hostOverride: vi.fn(async () => false),
@@ -302,6 +304,67 @@ describe('spawnIssueAgentForRoute', () => {
     expect(accepted.status).toBe(200);
     expect(mocks.spawnPanCommandDetached).toHaveBeenCalledTimes(2);
   });
+});
+
+// PAN-8058: the real helper command, git and npm, then the automatic start reads the real status.
+describe('the automatic start after an install that Overdeck ran (PAN-8058)', () => {
+  let workspace: string;
+
+  const git = (...args: string[]) => execFileSync('git', args, { cwd: workspace, encoding: 'utf8' });
+  const install = () => execFileSync('sh', ['-c', installCommandFor('npm', workspace)], { cwd: workspace, stdio: 'pipe' });
+
+  beforeEach(() => {
+    resetAgentStartsInFlight();
+    mocks.projectPath.value = mkdtempSync(join(tmpdir(), 'pan-spawn-route-'));
+    mocks.stackHealthy.value = true;
+    mocks.spawnPanCommandDetached.mockReset().mockResolvedValue('activity-1');
+    mocks.resolveStartGateGit.mockReset();
+    mocks.readStartGateStatus.mockReset().mockImplementation(async () => git('status', '--porcelain', '--untracked-files=all'));
+
+    const globalConfig = join(mocks.projectPath.value, 'gitconfig');
+    writeFileSync(globalConfig, '[user]\n\tname = Overdeck Test\n\temail = test@overdeck.local\n[commit]\n\tgpgsign = false\n');
+    const env = {
+      GIT_CONFIG_GLOBAL: globalConfig, GIT_CONFIG_NOSYSTEM: '1',
+      npm_config_offline: 'true', npm_config_audit: 'false', npm_config_fund: 'false', npm_config_update_notifier: 'false',
+    };
+    for (const [name, value] of Object.entries(env)) vi.stubEnv(name, value);
+
+    workspace = join(mocks.projectPath.value, 'workspaces', 'feature-pan-777');
+    mkdirSync(workspace, { recursive: true });
+    writeFileSync(join(workspace, 'package.json'), JSON.stringify({ name: 'fixture', version: '1.0.0', private: true }));
+    writeFileSync(join(workspace, '.gitignore'), 'node_modules/\n');
+    git('init', '-q', '-b', 'main');
+    git('add', '-A');
+    git('commit', '-q', '-m', 'seed');
+  });
+
+  afterEach(() => {
+    vi.unstubAllEnvs();
+    mocks.readStartGateStatus.mockReset(); // the later blocks have no repository to read
+    resetAgentStartsInFlight();
+    rmSync(mocks.projectPath.value, { recursive: true, force: true });
+  });
+
+  it('starts when the project has no lock file', async () => {
+    install();
+
+    const response = await Effect.runPromise(route(consentRequest, true));
+
+    expect(mocks.readStartGateStatus).toHaveBeenCalled();
+    expect(response.status).toBe(200);
+    expect(mocks.spawnPanCommandDetached).toHaveBeenCalledTimes(1);
+  }, 60_000);
+
+  it('still refuses a lock file that was there before the install', async () => {
+    writeFileSync(join(workspace, 'package-lock.json'), JSON.stringify({ name: 'fixture', version: '1.0.0', lockfileVersion: 3, packages: {} }));
+    install();
+
+    const response = await Effect.runPromise(route(consentRequest, true));
+
+    expect(response.status).toBe(409);
+    expect(readJson(response)).toMatchObject({ code: 'WORKSPACE_DIRTY', porcelain: '?? package-lock.json' });
+    expect(mocks.spawnPanCommandDetached).not.toHaveBeenCalled();
+  }, 60_000);
 });
 
 describe('a start whose workspace does not exist yet (PAN-7978)', () => {
