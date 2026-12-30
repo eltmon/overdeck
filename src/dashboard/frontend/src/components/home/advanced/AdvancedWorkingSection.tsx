@@ -13,6 +13,7 @@ import type { AgentSnapshot } from '@overdeck/contracts';
 import type { AgentsWorking, WorkingRow } from '../../../lib/selectors/agentsWorking';
 import type { SimpleIssueDerivation } from '../../../lib/simple/derive';
 import type { SimpleSecondarySections } from '../../../lib/simple/needsYouCards';
+import { FIX_FINDINGS_MESSAGE } from '../../../lib/simple/strings';
 import { useSimpleActions } from '../../../lib/simple/useSimpleActions';
 import { navigateToIssue, relativeTime } from '../../AgentPillPopoverRow';
 import { HomeSection } from '../sheet/HomeSection';
@@ -27,7 +28,6 @@ import { agentsWorkingDetail, hasRollupContent, workingRoleWord, type WorkspaceR
 
 type Trouble = SimpleSecondarySections['trouble'][number];
 
-const FIX_MESSAGE = 'Please address the review findings and get this back to green.';
 
 function RollupBody({ rollup, now }: { rollup: WorkspaceRollup | undefined; now: number }) {
   if (!hasRollupContent(rollup)) {
@@ -99,7 +99,7 @@ export function AdvancedWorkingSection({
   const nudge = (kind: Trouble['kind'], agentId: string | undefined) => (kind === 'stuck' ? (
     <RowButton disabled={!agentId || actions.recover.isPending} onClick={() => { if (agentId) actions.recover.mutate({ agentId }); }}>Recover</RowButton>
   ) : (
-    <RowButton disabled={!agentId || actions.tell.isPending} onClick={() => { if (agentId) actions.tell.mutate({ agentId, message: FIX_MESSAGE }); }}>
+    <RowButton disabled={!agentId || actions.tell.isPending} onClick={() => { if (agentId) actions.tell.mutate({ agentId, message: FIX_FINDINGS_MESSAGE }); }}>
       Tell it to fix them
     </RowButton>
   ));

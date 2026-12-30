@@ -8,7 +8,7 @@
  * itself stay closed (D-6). An explicit request for one of them
  * (`requestReopen`) scrolls the card into view and focuses the first choice.
  */
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import { describePendingInput, otherReason, severalWaiting } from '@overdeck/contracts';
 import { useAskUserQuestionUiStore } from '../../lib/askUserQuestionUiStore';
@@ -197,7 +197,13 @@ function CardBody({ item, onLeave }: { item: NeedsYouItem; onLeave?: () => void 
 }
 
 /** `onLeave`: called when a button of the card goes elsewhere or opens a window, so that a panel around it closes. */
-export function QuestionCard({ item, onLeave, className }: { item: NeedsYouItem; onLeave?: () => void; className?: string }) {
+export function QuestionCard({ item, heading, onLeave, className }: {
+  item: NeedsYouItem;
+  /** What is asked, where no title above the card says it. */
+  heading?: ReactNode;
+  onLeave?: () => void;
+  className?: string;
+}) {
   const offline = isWriteBlockedPhase(useConnectionPhase());
   return (
     <div
@@ -212,6 +218,7 @@ export function QuestionCard({ item, onLeave, className }: { item: NeedsYouItem;
       }}
       className={cn('min-w-0 rounded-md border badge-border-state-needs-you badge-bg-state-needs-you px-3 py-2.5 text-left', className)}
     >
+      {heading ? <p className="mb-1.5 break-words text-[13px] font-medium text-foreground">{heading}</p> : null}
       <fieldset disabled={offline} className="min-w-0">
         <CardBody item={item} onLeave={onLeave} />
       </fieldset>

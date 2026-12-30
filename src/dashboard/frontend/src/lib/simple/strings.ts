@@ -8,6 +8,10 @@
  */
 import { PLANNED_NOT_STARTED } from '../issueStateWords';
 
+/** The button of an issue whose review found problems, and the message that it sends to the agent. */
+export const FIX_FINDINGS_LABEL = 'Tell the agent to fix them';
+export const FIX_FINDINGS_MESSAGE = 'Please address the review findings and get this back to green.';
+
 /** Internal jargon that must never appear in simple-mode user-facing strings. */
 export const BANNED_WORDS: RegExp[] = [
   /\bconvoy\b/i,

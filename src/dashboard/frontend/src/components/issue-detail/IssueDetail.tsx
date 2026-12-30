@@ -2,15 +2,15 @@
  * PAN-2908 · C-DETAIL — the ONE issue-detail component.
  *
  * `IssueDetail` owns the issue-detail anatomy every shell shares: the
- * pipeline strip, the banner slot, the tab strip, the per-agent conversation
+ * pipeline strip, the top band, the tab strip, the per-agent conversation
  * switcher and the tab bodies. Shells keep their frames (the drawer's
  * scrim/header, the Stage tab's breadcrumb) and render this as the body.
  *
  * Densities:
  * - **drawer** and **page** (PAN-5244, PAN-5253, PAN-5246) — one
  *   composition in two shells: the compact pipeline strip (phase buttons,
- *   checks chip, pickup strip) + banner slot (needs-you or paused) + tab
- *   strip with views + a full-width tab body. The Conversation tab uses
+ *   checks chip, pickup strip) + top band (sentence, one button or the
+ *   question card; PAN-8026) + tab strip with views + a full-width tab body. The Conversation tab uses
  *   DrawerAgentSession's conversation-header layout; Details (`overview`) is
  *   IssueDrawerDetails; Skills is IssueSkillsTabPanel. The drawer
  *   (IssueDrawer) passes `drawer`; the Stage issue tab passes `page`. The
@@ -42,12 +42,10 @@ import { IssueSkillsTabPanel } from '../skills/SkillOverridesSections';
 import { useIssueSkillOverrideCount } from '../skills/useIssueSkillOverrideCount';
 import { IssuePipelineStrip } from '../issue-view/IssuePipelineStrip';
 import { IssueChecksChip } from '../issue-view/IssueChecksChip';
-import { StatusNarrative } from '../Stage/cockpit/StatusNarrative';
 import { PickupGateControls, pickupStageFor } from '../backlog/PickupGateControls';
 import { useDeftIssueSummary } from '../deft/queries';
 import { DeftDecisionsTab } from '../deft/DeftDecisionsTab';
-import { IssueBannerSlot } from '../issue-view/IssueBannerSlot';
-import { IssueFlywheelAsks } from '../issue-view/IssueFlywheelAsks';
+import { IssueTopBand } from '../issue-view/IssueTopBand';
 import { ISSUE_DETAIL_TABS, entryClickValue, resolveIssueTab, type IssueTabValue } from './issueTabs';
 import { useProjectResolver } from '../../lib/selectors/projectOf';
 import { TaskNotesPanel } from '../team-social/TaskNotesPanel';
@@ -212,11 +210,6 @@ export function IssueDetail({ issueId, density, agents, derived, tab, onSelectTa
     if (skillsUnavailable && tab === 'skills') onSelectTab('conversation');
   }, [skillsUnavailable, tab, onSelectTab]);
 
-  // PAN-6327: the status sentence beside the pipeline steps, computed the way
-  // the Overview Status section does.
-  const workRunning = agents.some((agent) => agent.role === 'work' && (agent.status === 'running' || agent.status === 'starting'))
-    || (derived?.state === 'working' && derived.agentLive === true);
-
   const { isDeft } = useDeftIssueSummary(issueId);
   // The current review run's sessions, as the server filters them (PAN-5939).
   const reviewSessions = useReviewSessions(issueId);
@@ -308,7 +301,6 @@ export function IssueDetail({ issueId, density, agents, derived, tab, onSelectTa
   const sessionTab = entry === 'session';
   return (
     <div data-component="issue-detail" data-density={density} data-tab={entry ?? undefined} data-view={resolved?.view ?? undefined} className={cn('flex min-h-0 flex-1 flex-col', className)}>
-      <IssueFlywheelAsks issueId={issueId} className="shrink-0 pb-[8px] pl-[20px] pr-[16px]" />
       <div data-section="Pipeline Band" className="contents">
         <div data-section="PhaseTimeline" className="shrink-0 pb-[8px] pl-[14px] pr-[16px]">
           <IssuePipelineStrip
@@ -316,14 +308,13 @@ export function IssueDetail({ issueId, density, agents, derived, tab, onSelectTa
             agents={agents}
             activeAgentId={sessionTab ? effectiveAgentId : null}
             onOpenAgentConversation={openAgentConversation}
-            narrative={<StatusNarrative issueId={issueId} workRunning={workRunning} />}
           >
             <IssueChecksChip issueId={issueId} checks={derived?.pr?.checks} />
             <PickupGateControls issueId={issueId} variant="strip" stage={pickupStageFor(derived?.state)} onOpenIssueBrowser={openIssueOnTracker} onReadPlan={() => onSelectTab('plan')} />
           </IssuePipelineStrip>
         </div>
       </div>
-      <IssueBannerSlot issueId={issueId} agents={agents} onOpenAgentConversation={openAgentConversation} />
+      <IssueTopBand issueId={issueId} agents={agents} onOpenAgentConversation={openAgentConversation} />
       {showTabs && (
         <div data-section="Detail Tabs" className="contents">
           <div data-section="DrawerTabs">

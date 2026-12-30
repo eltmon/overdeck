@@ -16,7 +16,7 @@
 import type { ReactNode } from 'react';
 import type { SimpleNeedsYouCard } from '../../../lib/simple/needsYouCards';
 import { allowOnceTarget } from '../../../lib/simple/needsYouCards';
-import { SIMPLE_STRINGS } from '../../../lib/simple/strings';
+import { FIX_FINDINGS_MESSAGE, SIMPLE_STRINGS } from '../../../lib/simple/strings';
 import { useSimpleActions } from '../../../lib/simple/useSimpleActions';
 import { useStartIssue } from '../../../lib/simple/useStartIssue';
 import { targetHostLabel } from '../../../lib/needsYouTarget';
@@ -32,7 +32,6 @@ import { StartProblemLine } from './StartProblemLine';
 import { TableRow } from './TableRow';
 
 const S = SIMPLE_STRINGS.home;
-const FIX_MESSAGE = 'Please address the review findings and get this back to green.';
 
 const ANSWER_KIND: Record<LoopQueueItemKind, string> = { question: 'Question', plan: 'Plan approval', permission: 'Permission', open: 'Question' };
 
@@ -131,7 +130,7 @@ export function NeedsYouRow({
   } else if (derivation && card.card === 'problems') {
     body = derivation.display.sentence;
     primary = (
-      <RowButton disabled={busy || !agent} onClick={() => { if (agent) actions.tell.mutate({ agentId: agent.id, message: FIX_MESSAGE }); }}>
+      <RowButton disabled={busy || !agent} onClick={() => { if (agent) actions.tell.mutate({ agentId: agent.id, message: FIX_FINDINGS_MESSAGE }); }}>
         {S.fixThem}
       </RowButton>
     );

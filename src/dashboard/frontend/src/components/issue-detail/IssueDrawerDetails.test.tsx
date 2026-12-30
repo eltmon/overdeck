@@ -72,7 +72,6 @@ import type { Agent } from '../../types';
 import { useDashboardStore } from '../../lib/store';
 import { resetDrawerIssueSubscriptionForTest } from '../drawer/useDrawerData';
 import { IssueDrawerDetails, type IssueDrawerDetailsProps } from './IssueDrawerDetails';
-import { StatusNarrative } from '../Stage/cockpit/StatusNarrative';
 
 function agent(overrides: Partial<Agent> & { id: string }): Agent {
   return {
@@ -164,58 +163,6 @@ describe('IssueDrawerDetails', () => {
     expect(within(time).getByTestId('issue-times-summary')).toHaveTextContent('Worked on for 1h 0m, 0% of it waiting. Longest: built, 50m.');
     expect(within(time).getByRole('img')).toBeInTheDocument();
     expect(within(time).getByRole('row', { name: /^Reviewed \(now\) 10m/ })).toBeInTheDocument();
-    expect(screen.getByTestId('drawer-details-status').nextElementSibling).toBe(time);
-  });
-
-  it('the Status section shows only what comes next; the headline is in the header (PAN-6327)', () => {
-    useDashboardStore.setState({
-      derivedIssueStateByIssueId: { 'PAN-1': { issueId: 'PAN-1', state: 'changes-requested' } },
-    } as Parameters<typeof useDashboardStore.setState>[0]);
-    renderDetails();
-    const status = screen.getByTestId('drawer-details-status');
-    expect(status).toHaveTextContent('They get repaired, then the review runs again.');
-    expect(status).not.toHaveTextContent('Changes requested');
-    expect(within(status).queryByTestId('status-narrative')).toBeNull();
-  });
-
-  it('the Status section shows the next step as text', () => {
-    useDashboardStore.setState({ derivedIssueStateByIssueId: { 'PAN-1': { issueId: 'PAN-1', state: 'backlog' } } } as Parameters<typeof useDashboardStore.setState>[0]);
-    renderDetails();
-    const next = within(screen.getByTestId('drawer-details-status')).getByTestId('status-narrative-next');
-    expect(next.textContent?.trim()).not.toBe('');
-  });
-
-  it('StatusNarrative without showNext renders only the headline', () => {
-    useDashboardStore.setState({ derivedIssueStateByIssueId: { 'PAN-1': { issueId: 'PAN-1', state: 'backlog' } } } as Parameters<typeof useDashboardStore.setState>[0]);
-    const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-    render(
-      <QueryClientProvider client={queryClient}>
-        <StatusNarrative issueId="PAN-1" workRunning={false} />
-      </QueryClientProvider>,
-    );
-    expect(screen.getByTestId('status-narrative')).toBeInTheDocument();
-    expect(screen.queryByTestId('status-narrative-next')).toBeNull();
-  });
-
-  it('the Status section reads as running for a pane-only work phase (no work agent)', () => {
-    // PAN-7130: "working" needs a live agent (agentLive) to read as running.
-    useDashboardStore.setState({
-      derivedIssueStateByIssueId: { 'PAN-1': { issueId: 'PAN-1', state: 'working', agentLive: true } },
-    } as Parameters<typeof useDashboardStore.setState>[0]);
-    renderDetails();
-    expect(screen.getByTestId('drawer-details-status')).toHaveTextContent('Nothing needs you.');
-    expect(screen.getByTestId('drawer-details-status')).not.toHaveTextContent('no agent works on it now');
-  });
-
-  // PAN-7130 ac4: unmerged commits with no live agent and no work agent
-  // record is not "running" — workRunning resolves false.
-  it('does not read as running for "working" with no live agent and no work agent record', () => {
-    useDashboardStore.setState({
-      derivedIssueStateByIssueId: { 'PAN-1': { issueId: 'PAN-1', state: 'working' } },
-    } as Parameters<typeof useDashboardStore.setState>[0]);
-    renderDetails();
-    const status = screen.getByTestId('drawer-details-status');
-    expect(status).toHaveTextContent('It was started, but no agent works on it now.');
   });
 
   it('renders the six pipeline rows in order', () => {
@@ -380,8 +327,6 @@ describe('IssueDrawerDetails', () => {
     const { unmount } = renderDetails();
     expect(screen.queryByTestId('drawer-details-create-pr')).toBeNull();
     expect(screen.queryByTestId('drawer-pickup-section')).toBeNull();
-    // PAN-6327: Status shows the next-step sentence; the "Closed" headline is in the header.
-    expect(screen.getByTestId('drawer-details-status')).toHaveTextContent('This issue is closed. Nothing needs you.');
     for (const label of ['Plan and start…', 'Start work', 'Release', 'Create PR']) {
       expect(screen.queryByText(label)).toBeNull();
     }
@@ -533,7 +478,7 @@ describe('IssueDrawerDetails', () => {
 
   it('carries the cockpit markers', () => {
     renderDetails();
-    for (const name of ['NowPanel', 'CrewStage', 'Cost / Artifacts / Ship homes', 'PickupGateCard', 'Awareness rail', 'UatEnvironmentPanel']) {
+    for (const name of ['CrewStage', 'Cost / Artifacts / Ship homes', 'PickupGateCard', 'Awareness rail', 'UatEnvironmentPanel']) {
       const el = document.querySelector(`[data-section="${name}"]`);
       expect(el, name).toBeInTheDocument();
       expect(el?.closest('[hidden]'), `${name} is hidden`).toBeNull();

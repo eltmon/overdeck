@@ -32,7 +32,7 @@ import { useProjectResolver } from '../../lib/selectors/projectOf';
 import { gapsOf, needsYouCount, stillReading, useNeedsYouGaps } from '../../lib/needsYouPush';
 import { useNeedsYouItems, type NeedsYouItem } from '../../lib/selectors/needsYou';
 import { simpleNeedsYouCards, simpleSecondarySections, type SimpleNeedsYouCard } from '../../lib/simple/needsYouCards';
-import { SIMPLE_STRINGS } from '../../lib/simple/strings';
+import { FIX_FINDINGS_LABEL, FIX_FINDINGS_MESSAGE, SIMPLE_STRINGS } from '../../lib/simple/strings';
 import type { Decision } from '../../lib/useDecisions';
 import { useDecisions } from '../../lib/useDecisions';
 import { useLoopPopupHold } from '../../lib/loop/loopPopupHold';
@@ -98,10 +98,10 @@ export function NeedsYouRow({
         {kind === 'problems' && (
           <button
             disabled={!agent || busy}
-            onClick={() => agent && actions.tell.mutate({ agentId: agent.id, message: 'Please address the review findings and get this back to green.' })}
+            onClick={() => agent && actions.tell.mutate({ agentId: agent.id, message: FIX_FINDINGS_MESSAGE })}
             className="h-7 rounded-md bg-primary px-2.5 text-[11px] font-medium text-primary-foreground disabled:opacity-40"
           >
-            Tell the agent to fix them
+            {FIX_FINDINGS_LABEL}
           </button>
         )}
         {kind === 'stuck' && (

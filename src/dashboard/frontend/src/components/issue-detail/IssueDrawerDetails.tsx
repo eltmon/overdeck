@@ -30,7 +30,6 @@ import { usePipelineRail } from '../issue-view/IssuePipelineStrip';
 import { UatEnvironmentPanel } from '../CommandDeck/UatEnvironmentPanel';
 import { useIssueCostsQuery, usePrQuery } from '../CommandDeck/ZoneCOverviewTabs/queries';
 import { CostsTab } from '../CommandDeck/ZoneCOverviewTabs/CostsTab';
-import { StatusNarrative } from '../Stage/cockpit/StatusNarrative';
 import { LinkedConversations } from '../Stage/cockpit/LinkedConversations';
 import { DeftSubagentRows } from '../deft/DeftSubagentRows';
 import { DeftGatesPanel } from '../deft/DeftGatesPanel';
@@ -214,12 +213,6 @@ export function IssueDrawerDetails({
   const prReviewVerdict = derived?.pr?.reviewState === 'approved'
     ? 'Review approved.'
     : derived?.pr?.reviewState === 'changes-requested' ? 'Review requested changes.' : null;
-  // `StatusNarrative` is Stage-owned and used unedited (D-14/D-15), so a
-  // pane-only work phase (D-13: a live backend pane with no agent record)
-  // is folded in here rather than inside its own workRunning check — the
-  // derived issue state already reflects that liveness.
-  const workRunning = agents.some((agent) => agent.role === 'work' && (agent.status === 'running' || agent.status === 'starting'))
-    || (derived?.state === 'working' && derived.agentLive === true);
   const [costsOpen, setCostsOpen] = useState(false);
   const costsData = useIssueCostsQuery(issueId).data;
   const sessions = costsData?.sessions ?? [];
@@ -242,12 +235,6 @@ export function IssueDrawerDetails({
         className="grid grid-cols-1 gap-x-[36px] gap-y-[22px] @[900px]:grid-cols-[minmax(0,1.25fr)_minmax(0,1fr)]"
       >
       <div className="min-w-0 space-y-[22px]">
-        <section data-section="NowPanel" data-testid="drawer-details-status">
-          <h3 className={HEADING_CLASS}>Status</h3>
-          {/* PAN-6327: the headline is in the header on every tab; Status says what comes next. */}
-          <StatusNarrative issueId={issueId} workRunning={workRunning} part="next" />
-        </section>
-
         <TimeSection issueId={issueId} issue={issue} />
 
         <section data-section="CrewStage" data-testid="drawer-details-pipeline">

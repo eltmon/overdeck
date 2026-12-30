@@ -37,7 +37,7 @@ import { PipelineView } from '../Pipeline/PipelineView';
 import { StacksSection } from '../resources/StacksSection';
 import { SearchResults } from '../search/SearchResults';
 import { SimpleIssuePage } from '../simple/SimpleIssuePage';
-import { StatusNarrative } from '../Stage/cockpit/StatusNarrative';
+import { useIssueNarrative } from '../Stage/cockpit/StatusNarrative';
 import { StartIssueSearch } from '../Stage/HomePane/StartIssueSearch';
 import { IssueStateLine } from './IssueStateLine';
 import { useStandingOf, useWordsOf } from './useWordsOf';
@@ -302,9 +302,10 @@ describe('every surface says the word of the table', () => {
   });
 
   it('the top of an issue has the headline of the table, which names no other state', () => {
+    const Headline = ({ workRunning }: { workRunning: boolean }) => <h3>{useIssueNarrative('PAN-1', workRunning).headline}</h3>;
     for (const entry of STATES) {
-      const view = show(() => <StatusNarrative issueId="PAN-1" workRunning={entry.panes?.[0] === pane} />, entry);
-      const text = screen.getByTestId('status-narrative').textContent!;
+      const view = show(() => <Headline workRunning={entry.panes?.[0] === pane} />, entry);
+      const text = screen.getByRole('heading', { level: 3 }).textContent!;
       expect([entry.name, ...wordsIn(text).filter((word) => word !== entry.word && word !== 'Ready to merge')]).toEqual([entry.name]);
       view.unmount();
     }

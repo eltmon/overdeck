@@ -23,7 +23,7 @@ import { useOpenClaim } from '../../lib/openProjects';
 import { useComposerDrafts } from '../../lib/simple/composerDrafts';
 import { deriveSimpleIssue } from '../../lib/simple/derive';
 import { getHelpUrl } from '../../lib/simple/helpUrl';
-import { SIMPLE_STRINGS } from '../../lib/simple/strings';
+import { FIX_FINDINGS_LABEL, FIX_FINDINGS_MESSAGE, SIMPLE_STRINGS } from '../../lib/simple/strings';
 import { useSimpleActions } from '../../lib/simple/useSimpleActions';
 import { useStartHold } from '../../lib/simple/useStartHold';
 import { useStartIssue } from '../../lib/simple/useStartIssue';
@@ -143,9 +143,9 @@ export function SimpleIssuePage({ issueId }: { issueId: string }) {
             {label}
           </PrimaryButton>
         );
-      case 'Tell the agent to fix them':
+      case FIX_FINDINGS_LABEL:
         return (
-          <PrimaryButton disabled={!agent || busy} onClick={() => agent && actions.tell.mutate({ agentId: agent.id, message: 'Please address the review findings and get this back to green.' })}>
+          <PrimaryButton disabled={!agent || busy} onClick={() => agent && actions.tell.mutate({ agentId: agent.id, message: FIX_FINDINGS_MESSAGE })}>
             {label}
           </PrimaryButton>
         );

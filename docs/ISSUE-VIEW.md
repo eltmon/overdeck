@@ -285,7 +285,7 @@ Where each of the 16 console sections lives (the same elements also render in th
 | 5 | `DrawerWorkspaceSection` | Overview › Workspace | `overview` |
 | 6 | `UatEnvironmentPanel` | Overview › Workspace › Preview | `overview` |
 | 7 | `DrawerActiveAgent` | the Conversation tab: an inner wrapper of `DrawerAgentSession`, whose element carries the `#active-agent` scroll target in the drawer (PAN-6327 D-9) | `session` |
-| 8 | `DrawerPausedBanner` | the banner slot's root element | any |
+| 8 | `DrawerPausedBanner` | the top band: the lines that say why an agent or the merge does not go on | any |
 | 9 | `DrawerVerificationGates` | Overview › Verification | `overview` |
 | 10 | `DrawerReviewSpecialists` | Overview, Review section | `overview` |
 | 11 | `DrawerTasksList` | the Tasks tab (inside `IssueTasksBody`) | `tasks` |
@@ -295,15 +295,15 @@ Where each of the 16 console sections lives (the same elements also render in th
 | 15 | `DrawerAgentSession` | the Conversation tab | `session` |
 | 16 | `StartAgentCta` | the Conversation tab's no-agent start surface | `session`, no agents |
 
-Markers outside the inventory that also keep a home: `SpecialistStrip` (the reviewers row on the Conversation tab), `SkillOverrides` (the Skills tab panel), `ChangedFilesView` (the Files tab), `Header bar` (the drawer `<header>`) and `IssueFlywheelAsks` (`issue-view/IssueFlywheelAsks.tsx`, mounted above the Pipeline Band in `issue-detail/IssueDetail.tsx` and above `StepsTrack` in `simple/SimpleIssuePage.tsx`; it has no `data-section` marker of its own).
+Markers outside the inventory that also keep a home: `SpecialistStrip` (the reviewers row on the Conversation tab), `SkillOverrides` (the Skills tab panel), `ChangedFilesView` (the Files tab), `Header bar` (the drawer `<header>`) and `IssueFlywheelAsks` (`issue-view/IssueFlywheelAsks.tsx`, mounted above `StepsTrack` in `simple/SimpleIssuePage.tsx`; it has no `data-section` marker of its own).
 
 Where each of the 21 cockpit sections lives. "Marker file" holds the literal `data-section="<name>"` and is the row's `home` in `inventory.ts`. Every home except row 1 is visible in both shells.
 
 | # | Section | Visible home | Tab value | Marker file |
 | --- | --- | --- | --- | --- |
 | 1 | `Header bar` | the Stage `<header>` around `IssueTitleRow` (the drawer `<header>` carries the same attribute outside the console list) | any | `Stage/cockpit/IssueMissionControl.tsx` |
-| 2 | `NeedsYouSlot` | the banner slot, when a needs-you item wins | any | `issue-view/NeedsYouSlot.tsx` |
-| 3 | `StatusNarrative` | the header's status sentence, beside the pipeline steps | any | `Stage/cockpit/StatusNarrative.tsx` |
+| 2 | `NeedsYouSlot` | the top band: the question cards | any | `issue-view/IssueTopBand.tsx` |
+| 3 | `StatusNarrative` | the top band: the headline and the sentence | any | `issue-view/IssueTopBand.tsx` |
 | 4 | `Pipeline Band` | a `contents` wrapper around the strip's `PhaseTimeline` wrapper | any | `issue-detail/IssueDetail.tsx` |
 | 5 | `AgentsLane` | the conversation header row: agent name and the menu of every agent | `conversation` (an agent exists) | `drawer/DrawerAgentSession.tsx` |
 | 6 | `SessionPanel` | a `contents` wrapper around the conversation body | `conversation` (an agent exists) | `drawer/DrawerAgentSession.tsx` |
@@ -312,10 +312,10 @@ Where each of the 21 cockpit sections lives. "Marker file" holds the literal `da
 | 9 | `CrewStage` | Overview › Pipeline: one row per phase | `overview` | `issue-detail/IssueDrawerDetails.tsx` |
 | 10 | `UatEnvironmentPanel` | Overview, right column | `overview` | `issue-detail/IssueDrawerDetails.tsx` |
 | 11 | `HappenedFeed` | Activity › Feed, above the log | `activity` (the feed has a line) | `Stage/cockpit/HappenedFeed.tsx` |
-| 12 | `NowPanel` | Overview › Status section | `overview` | `issue-detail/IssueDrawerDetails.tsx` |
+| 12 | `NowPanel` | the top band itself | any | `issue-view/IssueTopBand.tsx` |
 | 13 | `PickupGateCard` | a `contents` wrapper around Overview › Pickup | `overview` | `issue-detail/IssueDrawerDetails.tsx` |
 | 14 | `PlanMapCard` | a `contents` wrapper around Plan › Map's plan panel | `plan` | `issue-detail/IssueDetailTabBodies.tsx` |
-| 15 | `IssueBlockerSpotlight` | the banner slot, when the top item is `blocker` | any | `issue-view/NeedsYouSlot.tsx` |
+| 15 | `IssueBlockerSpotlight` | the top band: the reason of a stuck agent or a merge blocker | any | `issue-view/IssueTopBand.tsx` |
 | 16 | `Session tab` | a `contents` wrapper around the Conversation tab body | `conversation` | `issue-detail/IssueDetail.tsx` |
 | 17 | `Changes tab` | a `contents` wrapper around the Changes tab body | `files` | `issue-detail/IssueDetail.tsx` |
 | 18 | `Plan / Activity / Discussion tabs` | `contents` wrappers around the Plan, Activity and Discussion bodies | `plan`, `activity`, `discussion` | `issue-detail/IssueDetail.tsx` |
@@ -417,7 +417,7 @@ in the registry because a card or button invokes it by key, but no menu lists it
 | Key | Invoked from |
 | --- | --- |
 | `pause` | the agent-scope menu on a fleet card |
-| `recoverAgent` | `NeedsYouSlot`, `AgentActivityCards`, spotlight |
+| `recoverAgent` | `IssueTopBand`, `AgentActivityCards` |
 | `rebuildAndStart` | `StackDrawer` |
 | `createWorkspace` | `WorkspaceCard`, `StackDrawer` |
 

@@ -8,7 +8,7 @@ import { useDashboardStore } from '../../lib/store';
 import { useMenuOpen } from '../../lib/menuOpenState';
 import { OFFLINE_ACTION_REASON, useConnectionState } from '../../lib/connectionState';
 import type { Agent, Issue } from '../../types';
-import { IssueNextStep } from '../issue-view/IssueNextStep';
+import { IssueTopBand } from '../issue-view/IssueTopBand';
 import { IssueActionMenu } from './IssueActionMenu';
 
 vi.mock('../PanOpenInPicker', () => ({
@@ -669,18 +669,17 @@ describe('IssueActionMenu', () => {
       expect(start).toHaveClass('whitespace-nowrap');
       expect(tasks).toHaveClass('border-border');
       expect(tasks).not.toHaveClass('bg-primary');
-      // A pane narrower than 560px shows only the filled button.
-      expect(tasks.parentElement).toHaveClass('hidden');
-      expect(tasks.parentElement).toHaveClass('@[560px]:inline-flex');
       expect(screen.getAllByRole('button').filter((button) => button.classList.contains('bg-primary'))).toHaveLength(1);
     });
 
     describe('a plan that is on the branch of the issue only (PAN-8011)', () => {
       const planned = { 'PAN-1': { issueId: 'PAN-1', state: 'planned' } };
+      const band = <IssueTopBand issueId="PAN-1" agents={[]} onOpenAgentConversation={() => {}} />;
       const modes = [
         ['the menu of a row', <IssueActionMenu issueId="PAN-1" mode="overflow-only" />],
         ['the strip', <IssueActionMenu issueId="PAN-1" mode="inline" />],
-        ['the header', <IssueNextStep issueId="PAN-1" />],
+        ['the header', <IssueActionMenu issueId="PAN-1" mode="next-step" />],
+        ['the top of the issue', band],
       ] as const;
       const has = (key: string) => {
         const more = screen.queryByTestId('issue-action-overflow-button');
@@ -703,7 +702,7 @@ describe('IssueActionMenu', () => {
 
       it('Start work posts to /api/agents and never to start-planning', async () => {
         mockStore({ currentIssue: issue({ state: 'in_progress', hasPlan: false }), derived: planned });
-        renderMenu(<IssueNextStep issueId="PAN-1" />);
+        renderMenu(band);
         fireEvent.click(screen.getByTestId('issue-action-startAgent'));
         const posted = () => vi.mocked(fetch).mock.calls.filter(([, init]) => init?.method === 'POST').map(([url]) => String(url));
         await waitFor(() => expect(posted()).toContain('/api/agents'));
