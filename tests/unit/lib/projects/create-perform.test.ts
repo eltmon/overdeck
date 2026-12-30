@@ -623,15 +623,15 @@ describe('performProjectCreate — partial registration is repairable, not stran
     const parent = join(TEST_HOME, 'clone-gaps');
     mkdirSync(parent, { recursive: true });
     const intent = await cloneIntentInto(parent);
-    const child = armCloneChild();
+    spawnMock.mockImplementation(() => {
+      const child = new FakeChild();
+      mkdirSync(join(intent.path!, '.git'), { recursive: true });
+      writeFileSync(join(intent.path!, 'package.json'), JSON.stringify({ scripts: { lint: 'eslint .' } }));
+      queueMicrotask(() => child.emit('close', 0));
+      return child;
+    });
 
-    const running = performProjectCreate(intent);
-    await vi.waitFor(() => expect(spawnMock).toHaveBeenCalled());
-    mkdirSync(join(intent.path!, '.git'), { recursive: true });
-    writeFileSync(join(intent.path!, 'package.json'), JSON.stringify({ scripts: { lint: 'eslint .' } }));
-    child.emit('close', 0);
-
-    expect((await running).setupGaps).toEqual({
+    expect((await performProjectCreate(intent)).setupGaps).toEqual({
       tracker: null,
       gates: { message: expect.stringContaining('no typecheck script'), fitting: [{ name: 'lint', command: 'npm run lint' }] },
     });
