@@ -82,7 +82,7 @@ export function UatEnvironmentPanel({ issueId, className = '' }: { issueId: stri
             <span className="min-w-0 truncate font-mono">{displayUrl}</span>
           </div>
         )}
-        {ws.apiUrl && linksLive ? (
+        {ws.apiUrl && linksLive && !appStopped ? (
           <a
             href={ws.apiUrl}
             target="_blank"
@@ -92,7 +92,7 @@ export function UatEnvironmentPanel({ issueId, className = '' }: { issueId: stri
             API <ExternalLink aria-hidden className="h-3 w-3" />
           </a>
         ) : null}
-        {/* The addresses are above: a stopped app must not have a second, dead link here. */}
+        {/* The addresses are above, so they are not repeated here. */}
         <UatStackStatus containers={ws.containers} stackHealth={ws.stackHealth} pending={pending} density="full" />
         {summary ? (
           <div className="flex flex-wrap items-center gap-1.5">

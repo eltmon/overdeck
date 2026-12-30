@@ -1,5 +1,5 @@
 /**
- * featureRowMeta — what stands after the state on a issue row's second
+ * featureRowMeta — what stands after the state on an issue row's second
  * line (PAN-5293 F-D16): agent model · progress. The state's own words come from
  * `issueStateWords`.
  */

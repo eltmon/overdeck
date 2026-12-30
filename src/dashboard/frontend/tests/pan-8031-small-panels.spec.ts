@@ -152,6 +152,7 @@ for (const look of LOOKS) {
     const part = drawer(page).getByTestId('drawer-details-test-stack');
     await expect(band(page).getByText('Which project should open first?')).toBeVisible({ timeout: 30_000 });
     await reach(part.getByRole('heading', { name: 'Test stack' }), 'scroll');
+    await expect(part.getByRole('link')).toHaveCount(0);
     await fits(drawer(page));
     await bordersHaveColour(part);
     await picture(page, 'test-stack-stopped', look, part);

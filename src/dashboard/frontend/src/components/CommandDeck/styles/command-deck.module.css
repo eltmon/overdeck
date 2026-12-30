@@ -288,29 +288,6 @@
   font-style: italic;
 }
 
-.featureResourcePopover {
-  position: absolute;
-  right: 0;
-  bottom: calc(100% + 4px);
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-  min-width: 220px;
-  max-width: 360px;
-  max-height: 240px;
-  overflow: auto;
-  padding: 6px 8px;
-  border-radius: 6px;
-  border: 1px solid var(--border);
-  background: var(--background);
-  color: var(--foreground);
-  box-shadow: 0 8px 20px rgba(0, 0, 0, 0.18);
-  font-size: 10px;
-  z-index: 20;
-  white-space: nowrap;
-  pointer-events: auto;
-}
-
 /* Feature ID — technical identifier, mono per PAN-698 policy */
 .featureId_sidebar {
   font-size: 11px;

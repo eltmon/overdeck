@@ -147,7 +147,7 @@ describe('UatEnvironmentPanel', () => {
     answer = () => new Promise((resolve) => { release = resolve; });
     renderPanel(stack);
     const start = await screen.findByRole('button', { name: 'Start and open the app' });
-    expect(screen.queryByText('feature-pan-1.overdeck.localhost')).toBeNull();
+    expect(screen.queryAllByRole('link')).toEqual([]);
 
     fireEvent.click(start);
     expect(openTab).toHaveBeenCalledExactlyOnceWith(APP, '_blank', 'noopener,noreferrer');
