@@ -4,17 +4,17 @@
     "created": "2026-12-30T13:42:10.000Z",
     "author": "overdeck/0.0.0",
     "description": "Plan for PAN-8089: A request of the Flywheel hides \"Start work\" at the top of an issue, and the top changes under the pointer",
-    "updated": "2026-12-30T13:42:19.685Z"
+    "updated": "2026-12-30T13:42:44.553Z"
   },
   "plan": {
     "id": "pan-8089",
     "title": "A request of the Flywheel hides \"Start work\" at the top of an issue, and the top changes under the pointer",
-    "status": "proposed",
+    "status": "running",
     "uid": "ee980e16-badb-4777-94b5-e300f391343a",
     "author": "agent:claude-opus-5-6",
-    "sequence": 2,
+    "sequence": 5,
     "created": "2026-12-30T13:42:10.000Z",
-    "updated": "2026-12-30T13:42:19.685Z",
+    "updated": "2026-12-30T13:42:44.553Z",
     "references": [
       {
         "uri": "https://github.com/eltmon/overdeck/issues/8089",
@@ -450,5 +450,5 @@
       }
     ]
   },
-  "status": "proposed"
+  "status": "active"
 }
