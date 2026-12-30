@@ -72,9 +72,6 @@ const KNOWN_CALL_SITES = new Set([
   // PAN-6352: the account-switch move resumes a stopped stranded agent with no message (FR-9).
   'dashboard/server/services/claude-account-sessions.ts|resumeAgent: async (agentId) => (await import(\'../../../lib/agents/resume.js\')).resumeAgent(agentId),',
   'dashboard/server/services/claude-account-sessions.ts|const resumed = await deps.resumeAgent(row.key);',
-  // PAN-6360 D-3: the continue note to a conversation moved after a refusal; a failed
-  // delivery is logged, and the refused turn's message is already in the resumed history.
-  'dashboard/server/services/claude-account-sessions.ts|const delivery = await deliverAgentMessage(conv.tmuxSession, message, \'claude-account-refusal-redrive\', resolveConversationDeliveryMethod(conv));',
   // PAN-5856: the continue message after the usage-limit menu is answered; success only
   // when delivered, and only a refusal before typing is retried (never a possible duplicate).
   // PAN-7651: the same call continues an agent whose connection to Claude broke, once for each break and keyed by it.
@@ -303,7 +300,7 @@ const COMMENT_READERS = new Map<string, string>([
   ['dashboard/server/services/linear-client.ts|const commentsConn = await issue.comments();', 'adapter'],
   ['dashboard/server/services/linear-client.ts|getComments: (...args) => getLinearClient().getComments(...args),', 'adapter'],
   ['lib/cloister/author-replies.ts|deps.gh([\'api\', \'--paginate\', \'--slurp\', `repos/${pr.repo}/issues/${pr.number}/comments?per_page=100&since=${encodeURIComponent(since)}`], commentLines),', 'pull-request'],
-  ['lib/cloister/coderabbit-feedback.ts|const reply = `   \\`gh api repos/${event.repo}/pulls/${event.prNumber}/comments/<thread id>/replies -f body="<reason>"\\``;', 'pull-request'],
+  ['lib/cloister/coderabbit-feedback.ts|: `   \\`gh api repos/${event.repo}/pulls/${event.prNumber}/comments/<thread id>/replies -f body="<reason>"\\``;', 'pull-request'],
   ['lib/cloister/coderabbit-ingestion.ts|[\'api\', `repos/${owner}/${repo}/pulls/${prNumber}/comments?per_page=100`],', 'pull-request'],
   ['lib/cloister/coderabbit-ingestion.ts|\'api\', \'--paginate\', \'--slurp\', `repos/${repo}/pulls/${prNumber}/comments?per_page=100`,', 'pull-request'],
   ['lib/cloister/coderabbit-ingestion.ts|\'api\', \'--paginate\', \'--slurp\', `repos/${repo}/pulls/${prNumber}/comments?per_page=100`, #2', 'pull-request'],
@@ -323,6 +320,9 @@ const COMMENT_READERS = new Map<string, string>([
   ['lib/github-issue-comments.ts|githubApi(`${repoPath(owner, repo)}/issues/comments/${commentId}`, withBody(\'PATCH\', body)),', 'no-text'],
   ['lib/github-issue-comments.ts|const comment = await readNow<{ body?: string | null }>(\'comment read\', `${repoPath(owner, repo)}/issues/comments/${commentId}`);', 'no-text'],
   ['lib/github-issue-comments.ts|`${repoPath(owner, repo)}/issues/${number}/comments`,', 'no-text'],
+  // PAN-8090: compares commits and pull request texts with the ticket. The refusal names the place, never the text.
+  ['lib/projects/ticket-text.ts|[\'issue\', \'view\', String(found.number), \'--repo\', `${found.owner}/${found.repo}`, \'--json\', \'title,body,comments\'],', 'no-text'],
+  ['lib/launcher-git-guard-private-tickets.ts|\'        */pulls/*|*/issues/*|*/comments/*|*/contents/*|*/git/*)\',', 'no-text'],
   ['lib/launcher-gh-review-reads.ts|\'        */comments/*|*/reviews/*|*/timeline/*|*/discussions/*) _overdeck_gh_refuse_text ;;\',', 'no-text'],
   ['lib/lifecycle/close-out-write.ts|const { data } = await ask(\'query($id:ID!){node(id:$id){...on Issue{state labels(first:100){nodes{id}} comments(last:100){nodes{body}}}}}\', { id: write.issueNodeId });', 'no-text'],
   ['lib/tracker/jira-request.ts|call(\'GET\', `/issue/${KEY}/comment`, { orderBy: /^-?created$/, maxResults: PAGE }),', 'no-text'],

@@ -16,7 +16,6 @@ import {
   selectIsBootstrapped,
   selectResources,
   selectIssues,
-  selectIssuesByCycle,
   selectIssueByIdentifier,
   selectActiveAgentForIssue,
   selectMemoryObservations,
@@ -822,7 +821,7 @@ describe('selectPendingInputSubjects', () => {
   })
 })
 
-// ─── selectIssues / selectIssuesByCycle ───────────────────────────────────────
+// ─── selectIssues ─────────────────────────────────────────────────────────────
 
 describe('selectIssues', () => {
   it('returns raw issues array', () => {
@@ -833,50 +832,6 @@ describe('selectIssues', () => {
 
   it('returns empty array when no issues', () => {
     expect(selectIssues(emptyState)).toEqual([])
-  })
-})
-
-describe('selectIssuesByCycle', () => {
-  const issues = [
-    { id: 'PAN-1', canonicalStatus: 'todo', state: 'todo' },
-    { id: 'PAN-2', canonicalStatus: 'in_progress', state: 'started' },
-    { id: 'PAN-3', canonicalStatus: 'done', state: 'done' },
-    { id: 'PAN-4', canonicalStatus: 'canceled', state: 'canceled' },
-    { id: 'PAN-5', canonicalStatus: 'in_review', state: 'in_review' },
-  ]
-  const state: DashboardState = { ...emptyState, issuesRaw: issues }
-
-  it('excludes canceled issues when includeCompleted=false (done issues stay visible)', () => {
-    const result = selectIssuesByCycle('current', false)(state) as Array<{ id: string }>
-    expect(result.map(i => i.id)).toEqual(['PAN-1', 'PAN-2', 'PAN-3', 'PAN-5'])
-  })
-
-  it('includes all issues when includeCompleted=true', () => {
-    const result = selectIssuesByCycle('current', true)(state)
-    expect(result).toHaveLength(5)
-  })
-
-  it('filters by state field as well as canonicalStatus', () => {
-    const mixedIssues = [
-      { id: 'A', state: 'done' },
-      { id: 'B', canonicalStatus: 'canceled' },
-      { id: 'C', state: 'todo' },
-    ]
-    const s: DashboardState = { ...emptyState, issuesRaw: mixedIssues }
-    const result = selectIssuesByCycle('all', false)(s) as Array<{ id: string }>
-    // Done issues are always visible (PAN-500); only canceled filtered out
-    expect(result.map(i => i.id)).toEqual(['A', 'C'])
-  })
-
-  it('returns empty array when no issues', () => {
-    expect(selectIssuesByCycle('current', false)(emptyState)).toEqual([])
-  })
-
-  it('returns one module-level selector and a stable array (PAN-6446)', () => {
-    expect(selectIssuesByCycle('current', false)).toBe(selectIssuesByCycle('all', false))
-    const selector = selectIssuesByCycle('current', false)
-    expect(selector(state)).toBe(selector(state))
-    expect(selectIssuesByCycle('current', true)(state)).toBe(issues)
   })
 })
 

@@ -1,0 +1,946 @@
+{
+  "xBRIEFInfo": {
+    "version": "0.8",
+    "created": "2026-12-30T19:06:14.000Z",
+    "author": "overdeck/0.0.0",
+    "description": "Plan for PAN-8090: Private tickets, part 2 of 3: agents work on them, and no text of a ticket reaches the code repository",
+    "updated": "2026-12-30T19:07:04.004Z"
+  },
+  "plan": {
+    "id": "pan-8090",
+    "title": "Private tickets, part 2 of 3: agents work on them, and no text of a ticket reaches the code repository",
+    "status": "running",
+    "uid": "185131fc-d669-4436-b127-0ef6cbf70658",
+    "author": "agent:claude-opus-5-6",
+    "sequence": 5,
+    "created": "2026-12-30T19:06:14.000Z",
+    "updated": "2026-12-30T19:07:04.004Z",
+    "references": [
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/8090",
+        "label": "PAN-8090",
+        "type": "issue"
+      }
+    ],
+    "tags": [
+      "private-tickets",
+      "issues-repo",
+      "privacy"
+    ],
+    "narratives": {
+      "Problem": "Overdeck refuses all work on tickets that are kept in a repository of their own, because plans, pull requests and reviews would copy their text into the code repository.",
+      "Proposal": "Keep the plan on this computer, check every commit before it is published, build pull request and review text from the code only, mark new workspaces, and then delete the refusal.",
+      "NonGoals": "- No setting, flag or environment variable that turns the check or the refusals off.\n- No change of texts, commits or reads for projects with one repository.\n- No check for ticket text in other wording, and none against comments that are newer than the workspace; prompts and documentation cover them.\n- No limit on an operator's own conversation, `git push` or pull request.\n- No rewriting of commits that are already published.\n- No support for remote agents, swarm or inline plans in a split project.\n- No setup screen, reachability or visibility check of the tickets repository: that is part 3.\n- No mover for existing issues.\n- No screening of the code itself beyond the repository name and long titles in added lines."
+    },
+    "autoDecisions": [
+      {
+        "summary": "The plan place and the push policy are two questions, answered by two functions",
+        "rationale": "PRD D-1"
+      },
+      {
+        "summary": "Ticket text is checked at each push and before each merge of the target branch, not only in pan done",
+        "rationale": "PRD D-2"
+      },
+      {
+        "summary": "Only commits that are on no origin ref are checked",
+        "rationale": "PRD D-3"
+      },
+      {
+        "summary": "The match rule: title from 3 words, 8 words in a row of body and early comments, closing words, repository name",
+        "rationale": "PRD D-4"
+      },
+      {
+        "summary": "The title comes from the live ticket and the plan; an unreadable ticket without a plan title refuses the push",
+        "rationale": "PRD D-5"
+      },
+      {
+        "summary": "The agent may rewrite unpublished commits with git reset --soft after a refusal",
+        "rationale": "PRD D-6"
+      },
+      {
+        "summary": "Item ids are wi-<number> in a split project",
+        "rationale": "PRD D-7"
+      },
+      {
+        "summary": "The mark is a file in the workspace, and a folder with only a journal counts as no workspace",
+        "rationale": "PRD D-8"
+      },
+      {
+        "summary": "The shim refuses git push by the ticket's prefix, so member repositories are covered",
+        "rationale": "PRD D-9"
+      },
+      {
+        "summary": "pan task push opens the pull request of a split strike; no new flag",
+        "rationale": "PRD D-10"
+      },
+      {
+        "summary": "Review headings that hold ticket text become the place of the finding",
+        "rationale": "PRD D-11"
+      },
+      {
+        "summary": "Explorer's pipeline button stays available with a neutral commit subject",
+        "rationale": "PRD D-12"
+      }
+    ],
+    "metadata": {
+      "expectedBehaviors": [
+        {
+          "id": "no-ticket-text",
+          "expected": "After a run from plan to merge, the code repository holds no title, text, link or comment of the ticket.",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "leaves neither title, text, link nor comment of the ticket in the code repository"
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "private-tickets-open",
+            "criterion": "private-tickets-open.ac1"
+          }
+        },
+        {
+          "id": "agents-start",
+          "expected": "Planning, starting and opening a pull request work for a ticket of a split project.",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "and then takes the refusal away"
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "private-tickets-open",
+            "criterion": "private-tickets-open.ac3"
+          }
+        },
+        {
+          "id": "plan-not-committed",
+          "expected": "Plan, PRD and continue file of the ticket are never committed.",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "never committed: local plan store"
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "plan-stays-local",
+            "criterion": "plan-stays-local.ac1"
+          }
+        },
+        {
+          "id": "project-files-local",
+          "expected": "Notes, orders and the backlog of a split project are not committed.",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "`commit_project_artifacts` is treated as `false`"
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "plan-stays-local",
+            "criterion": "plan-stays-local.ac2"
+          }
+        },
+        {
+          "id": "pull-request-text",
+          "expected": "Title and text of the pull request come from the ID and the commit subjects only.",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "`<ID>: <subject of the branch's first commit that is not a plan commit>`, never the ticket's title"
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "pull-request-text",
+            "criterion": "pull-request-text.ac1"
+          }
+        },
+        {
+          "id": "commits-checked",
+          "expected": "Commit messages with the ticket's title, link or a closing word are refused.",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "prompts forbid the ticket's title, link and closing words; `pan done` checks for them"
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "ticket-text-check",
+            "criterion": "ticket-text-check.ac1"
+          }
+        },
+        {
+          "id": "review-short",
+          "expected": "The pull request gets the verdict and the findings on the code, not the full report.",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "the verdict and findings on the code; the full report stays in the workspace"
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "short-reviews",
+            "criterion": "short-reviews.ac1"
+          }
+        },
+        {
+          "id": "strike-closes",
+          "expected": "A strike writes no `Closes`, and Overdeck closes its ticket after the merge.",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "A strike gets no `Closes`: Overdeck closes its ticket after the merge"
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "pull-request-text",
+            "criterion": "pull-request-text.ac4"
+          }
+        },
+        {
+          "id": "unsafe-ways-refused",
+          "expected": "Remote agents, swarm and inline plans are refused with the reason.",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "Remote agents (their heartbeat commits everything), swarm and inline plans are refused."
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "plan-stays-local",
+            "criterion": "plan-stays-local.ac3"
+          }
+        },
+        {
+          "id": "old-workspaces",
+          "expected": "New workspaces carry a mark, and one without it still stops its ticket.",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "Workspaces that were made before this part carry a mark or are refused, as D-9 of the PRD asks."
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "workspace-mark",
+            "criterion": "workspace-mark.ac2"
+          }
+        },
+        {
+          "id": "docs-say-what-shows",
+          "expected": "The documentation names what the code repository can still show.",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "The documentation says what the code repository can still show: the prefix and the number."
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "private-tickets-open",
+            "criterion": "private-tickets-open.ac5"
+          }
+        }
+      ],
+      "sizeJustification": "The refusal of part 1 can go only when every way for ticket text is closed. Shipped apart, the slices would be code that nothing can reach, or an open leak. About twenty of the files lose one line, the call of the hold, and the rest are the doors that publish text.",
+      "integrationChecks": [
+        {
+          "interface": "ticket-facts",
+          "owner": "private-tickets-open",
+          "check": "The whole way test refuses a commit with the ticket's title at the push, and finds no ticket text in the recorded pull request and review."
+        },
+        {
+          "interface": "tickets-mark",
+          "owner": "private-tickets-open",
+          "check": "The whole way test creates the workspace through the normal door, and the ticket is not stopped as older than issues_repo."
+        }
+      ],
+      "canonicalFilename": "2026-12-30-PAN-8090-private-tickets-part-2-of-3-agents-work-on-them-and-no-text-of-a-ticket-reaches-the-code-repository.xbrief.json",
+      "promotionIntent": "automatic"
+    },
+    "items": [
+      {
+        "id": "plan-stays-local",
+        "title": "The plan of a private ticket stays on this computer",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-30T19:06:14.000Z",
+        "metadata": {
+          "difficulty": "complex",
+          "kind": "backend",
+          "issueLabel": "pan-8090",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/projects/plan-place.ts",
+            "src/lib/overdeck/local-plan-prepare.ts",
+            "src/lib/overdeck/planning-workspace-git.ts",
+            "src/lib/overdeck/planning-promotion.ts",
+            "src/lib/overdeck/plan-artifact-commit.ts",
+            "src/lib/overdeck/project-artifact-policy.ts",
+            "src/lib/deft/archive.ts",
+            "src/lib/lifecycle/archive-planning.ts",
+            "src/cli/commands/swarm-push-policy.ts",
+            "src/cli/commands/start-remote.ts",
+            "src/dashboard/server/routes/remote-work-agents.ts",
+            "src/lib/remote-workspace.ts",
+            "src/cli/commands/workspace-migrate.ts",
+            "src/lib/planning/inline-plan.ts",
+            "src/lib/planning/spawn-planning-session.ts",
+            "src/lib/cloister/prompts/planning.md",
+            "src/lib/xbrief/quality-lint.ts",
+            "src/cli/commands/plan-finalize.ts",
+            "src/lib/projects/__tests__/plan-place.test.ts",
+            "src/lib/overdeck/__tests__/local-plan-prepare.test.ts",
+            "tests/unit/lib/overdeck/project-artifact-policy.test.ts",
+            "src/lib/planning/__tests__/inline-plan.test.ts",
+            "src/lib/xbrief/__tests__/quality-lint.test.ts",
+            "src/lib/deft/__tests__/archive.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "readiness": "ready",
+          "verify_commands": [
+            "npx vitest run src/lib/projects/__tests__/plan-place.test.ts src/lib/overdeck/__tests__/local-plan-prepare.test.ts tests/unit/lib/overdeck/project-artifact-policy.test.ts src/lib/planning/__tests__/inline-plan.test.ts src/lib/xbrief/__tests__/quality-lint.test.ts src/lib/deft/__tests__/archive.test.ts",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "The six named test files pass, with cases for a split project and for one repository",
+            "typecheck exits 0"
+          ],
+          "traces": [
+            "FR-1",
+            "FR-2",
+            "FR-3",
+            "NFR-1"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-1 of .pan/drafts/PAN-8090.md: keep plan, project files and Deft records out of git for a split project, and refuse the ways of working that need them there."
+        },
+        "items": [
+          {
+            "id": "plan-stays-local.ac1",
+            "title": "Given a split project with `push_policy: agent`, when planning is finalized or `pan start --auto` wrote the plan, then the first `pan task claim` finds the plan in the local plan store, and git shows no commit and no untracked file under `.pan/` or `.overdeck/`",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "plan-stays-local.ac2",
+            "title": "Given a split project with `commit_project_artifacts: true`, when an order book or the backlog sequence is written, then it stays uncommitted and the answer contains the reason",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "plan-stays-local.ac3",
+            "title": "Given a split ticket, `pan start --remote`, `pan swarm`, `pan start --plan inline` and `pan workspace migrate` each refuse with one sentence that names the project setting, before a commit, a push or a machine exists",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "plan-stays-local.ac4",
+            "title": "Given a split project, `pan plan finalize` rejects a plan with an item id other than `wi-<number>` and accepts `wi-1`; given one repository, both ids are accepted",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "plan-stays-local.ac5",
+            "title": "Given a project with one repository, finalize still creates its plan commit and the project files follow `commit_project_artifacts` as before",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "workspace-mark",
+        "title": "New workspaces of private tickets carry a mark",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-30T19:06:14.000Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "backend",
+          "issueLabel": "pan-8090",
+          "requiresInspection": true,
+          "inspectionDepth": "deep",
+          "foundationFor": [
+            "ticket-text-check",
+            "private-tickets-open"
+          ],
+          "files_scope": [
+            "src/lib/projects/tickets-mark.ts",
+            "src/lib/projects/issues-repo.ts",
+            "src/lib/workspace-manager/create.ts",
+            "src/cli/commands/strike.ts",
+            "src/cli/commands/workspace-create.ts",
+            "src/lib/projects/__tests__/issues-repo.test.ts",
+            "src/lib/projects/__tests__/responsible.test.ts",
+            "tests/unit/cli/doctor-project-config.test.ts",
+            "tests/lib/workspace-manager.test.ts",
+            "tests/unit/cli/workspace-create-sync-exclude.test.ts",
+            "src/cli/commands/__tests__/strike.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "readiness": "ready",
+          "verify_commands": [
+            "npx vitest run src/lib/projects/__tests__/issues-repo.test.ts src/lib/projects/__tests__/responsible.test.ts tests/unit/cli/doctor-project-config.test.ts tests/lib/workspace-manager.test.ts tests/unit/cli/workspace-create-sync-exclude.test.ts src/cli/commands/__tests__/strike.test.ts",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "The six named test files pass, with a case for each kind of folder",
+            "typecheck exits 0"
+          ],
+          "traces": [
+            "FR-4",
+            "NFR-1",
+            "NFR-2"
+          ],
+          "interfaces": [
+            {
+              "name": "tickets-mark",
+              "expects": "`<workspace>/.overdeck/tickets-repository` holds JSON with `repository` (owner/repo) and `createdAt` (ISO time); `readTicketsMark(workspacePath)` returns it or null"
+            }
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-2 of .pan/drafts/PAN-8090.md: write the mark at the three places that create an issue worktree, and let the old-workspace stop ask for it."
+        },
+        "items": [
+          {
+            "id": "workspace-mark.ac1",
+            "title": "Given a split ticket, when a workspace with one or several repositories, one without a `workspace:` block or a strike worktree is created, then `.overdeck/tickets-repository` exists in it with the tickets repository and a time, and `git status` shows nothing under `.pan/` or `.overdeck/`",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "workspace-mark.ac2",
+            "title": "Given a workspace without a mark, or with another repository in it, `issuesRepoStop` returns a refusal that says to remove the workspace, and `pan doctor` lists the ticket",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "workspace-mark.ac3",
+            "title": "Given a workspace with the matching mark, `issuesRepoStop` returns null and `pan doctor` does not list the ticket",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "workspace-mark.ac4",
+            "title": "Given a folder that holds only a pipeline journal, `issuesRepoStop` returns null; given one with an old plan in `.pan/` and no mark, it returns the refusal",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "ticket-text-check",
+        "title": "No commit with ticket text leaves the computer",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-30T19:06:14.000Z",
+        "metadata": {
+          "difficulty": "expert",
+          "kind": "backend",
+          "issueLabel": "pan-8090",
+          "requiresInspection": true,
+          "inspectionDepth": "deep",
+          "foundationFor": [
+            "pull-request-text",
+            "short-reviews",
+            "private-tickets-open"
+          ],
+          "files_scope": [
+            "src/lib/projects/ticket-text.ts",
+            "src/lib/work/ticket-text-check.ts",
+            "src/lib/work/branch-push.ts",
+            "src/lib/rebase-helper.ts",
+            "src/lib/cloister/review-branch-push.ts",
+            "src/lib/overdeck/feature-branch-push.ts",
+            "src/lib/cloister/merge-rebase.ts",
+            "src/cli/commands/done.ts",
+            "src/lib/cloister/merge-agent.ts",
+            "src/lib/launcher-git-guard-private-tickets.ts",
+            "src/lib/launcher-git-guard.ts",
+            "src/lib/projects/__tests__/ticket-text.test.ts",
+            "src/lib/work/__tests__/ticket-text-check.test.ts",
+            "src/lib/work/__tests__/branch-push.test.ts",
+            "tests/unit/lib/rebase-helper.test.ts",
+            "src/lib/work/__tests__/ticket-text-doors.test.ts",
+            "src/cli/commands/__tests__/done.test.ts",
+            "tests/cloister/sync-main.test.ts",
+            "src/lib/__tests__/launcher-git-guard-private-tickets.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "readiness": "ready",
+          "verify_commands": [
+            "npx vitest run src/lib/projects/__tests__/ticket-text.test.ts src/lib/work/__tests__/ticket-text-check.test.ts src/lib/work/__tests__/branch-push.test.ts tests/unit/lib/rebase-helper.test.ts src/lib/work/__tests__/ticket-text-doors.test.ts src/cli/commands/__tests__/done.test.ts tests/cloister/sync-main.test.ts src/lib/__tests__/launcher-git-guard-private-tickets.test.ts",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "The eight named test files pass, with a hit and a near miss for each row of the PRD's table D-4",
+            "typecheck exits 0"
+          ],
+          "traces": [
+            "FR-5",
+            "FR-6",
+            "NFR-1",
+            "NFR-2",
+            "NFR-3"
+          ],
+          "interfaces": [
+            {
+              "name": "ticket-facts",
+              "expects": "`readTicketFacts(issueId, workspacePath)` returns the ticket's title, body and early comments, `findTicketText(text, facts, kind)` returns the first hit or null, and `ticketTextRefusal(issueId, dir, env)` returns the refusal text or null; all three return null without a read when the project is not split"
+            },
+            {
+              "name": "tickets-mark",
+              "expects": "`<workspace>/.overdeck/tickets-repository` holds JSON with `repository` (owner/repo) and `createdAt` (ISO time); `readTicketsMark(workspacePath)` returns it or null"
+            }
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-3 of .pan/drafts/PAN-8090.md: check unpublished commits at the five push doors and before both merges of the target branch, and refuse a raw `git push` of these agents."
+        },
+        "items": [
+          {
+            "id": "ticket-text-check.ac1",
+            "title": "Given an unpublished commit whose message holds the ticket's title, a link, a closing word or eight words in a row of its body, when `pan task push` runs, then the bare origin receives nothing and the refusal names the commit and prints the `git reset --soft` command for it",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "ticket-text-check.ac2",
+            "title": "Given such a commit, `pan done` and `pan sync-main` refuse before they merge the target branch, so HEAD is unchanged",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "ticket-text-check.ac3",
+            "title": "Given an unpublished commit that adds a file under `.pan/` or a line with the tickets repository, the push is refused; given a commit under `.overdeck/memory/` without ticket text, it is pushed",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "ticket-text-check.ac4",
+            "title": "Given a ticket that cannot be read and no plan with its title, the push is refused with that reason; given a project with one repository, no ticket is read and the push result equals the one before",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "ticket-text-check.ac5",
+            "title": "Given an agent of a split ticket, `git push` in the workspace or in a member repository is refused and prints `pan task push`, while an operator's conversation can still push",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "pull-request-text",
+        "title": "One builder for pull request text, and strikes that close their ticket",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-30T19:06:14.000Z",
+        "metadata": {
+          "difficulty": "complex",
+          "kind": "backend",
+          "issueLabel": "pan-8090",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/pull-request-text.ts",
+            "src/cli/commands/done.ts",
+            "src/lib/review-artifacts.ts",
+            "src/dashboard/server/routes/workspaces/ensure-pr.ts",
+            "src/dashboard/server/routes/workspaces/merge-ops.ts",
+            "src/cli/commands/task-push.ts",
+            "src/cli/commands/strike.ts",
+            "roles/strike.md",
+            "src/lib/lifecycle/close-out-holds.ts",
+            "src/lib/lifecycle/dod-closing-pr.ts",
+            "src/dashboard/server/services/explorer/edit-workspace-pipeline.ts",
+            "src/lib/cloister/work-agent-prompt.ts",
+            "src/lib/cloister/work-agent-prompt-members.ts",
+            "src/lib/cloister/prompts/work.md",
+            "src/lib/cloister/prompts/work-deft.md",
+            "roles/work.md",
+            "src/lib/__tests__/pull-request-text.test.ts",
+            "src/lib/__tests__/review-artifacts-title.test.ts",
+            "tests/unit/lib/review-artifacts.test.ts",
+            "src/cli/commands/__tests__/done-pr-title.test.ts",
+            "src/dashboard/server/routes/workspaces/__tests__/ensure-pr.test.ts",
+            "tests/unit/dashboard/server/routes/ensure-pr.test.ts",
+            "src/cli/commands/__tests__/task-push.test.ts",
+            "src/cli/commands/__tests__/strike.test.ts",
+            "src/dashboard/server/services/explorer/__tests__/edit-workspace-pipeline.test.ts",
+            "src/lib/cloister/__tests__/work-agent-prompt-private.test.ts",
+            "tests/integration/close-out-split.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "readiness": "ready",
+          "verify_commands": [
+            "npx vitest run src/lib/__tests__/pull-request-text.test.ts src/lib/__tests__/review-artifacts-title.test.ts tests/unit/lib/review-artifacts.test.ts src/cli/commands/__tests__/done-pr-title.test.ts src/dashboard/server/routes/workspaces/__tests__/ensure-pr.test.ts tests/unit/dashboard/server/routes/ensure-pr.test.ts src/cli/commands/__tests__/task-push.test.ts src/cli/commands/__tests__/strike.test.ts src/lib/cloister/__tests__/work-agent-prompt-private.test.ts tests/integration/close-out-split.test.ts",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "The ten named test files pass, among them the strike case of close-out-split.test.ts",
+            "typecheck exits 0"
+          ],
+          "traces": [
+            "FR-7",
+            "FR-8",
+            "NFR-1"
+          ],
+          "interfaces": [
+            {
+              "name": "ticket-facts",
+              "expects": "`readTicketFacts(issueId, workspacePath)` returns the ticket's title, body and early comments, `findTicketText(text, facts, kind)` returns the first hit or null, and `ticketTextRefusal(issueId, dir, env)` returns the refusal text or null; all three return null without a read when the project is not split"
+            }
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-4 of .pan/drafts/PAN-8090.md: build title and text in one function, let Overdeck open a private strike's pull request, and let the close-out find it."
+        },
+        "items": [
+          {
+            "id": "pull-request-text.ac1",
+            "title": "Given a split ticket, the opened pull request shows the title `<ID>: <subject of the first commit that is no plan commit>` and a text of `**Issue:** <ID>` and the commit subjects, and contains no ticket title, criterion, link or `#<number>`",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "pull-request-text.ac2",
+            "title": "Given a project with one repository, `pan done`, the review door and the merge door create the same title and text as before",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "pull-request-text.ac3",
+            "title": "Given a split strike, when `pan task push` succeeds, then Overdeck creates the pull request of `strike/<id>` once, a second push creates none, and the strike prompt contains neither `Closes` nor `gh pr create`",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "pull-request-text.ac4",
+            "title": "Given the merged pull request of a split strike, when the close-out runs, then the ticket in the tickets repository is closed and the issue with the same number in the code repository is not touched",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "pull-request-text.ac5",
+            "title": "Given a split ticket, the work prompt contains what may not be written, `pan task push` and the one exception for unpublished commits; given one repository, the prompt is unchanged",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "short-reviews",
+        "title": "Reviews on the pull request say the verdict and the place",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-30T19:06:14.000Z",
+        "metadata": {
+          "difficulty": "complex",
+          "kind": "backend",
+          "issueLabel": "pan-8090",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/cloister/public-review-text.ts",
+            "src/lib/cloister/review-verdict-feedback.ts",
+            "src/lib/cloister/coderabbit-feedback.ts",
+            "src/cli/commands/specialists/done.ts",
+            "src/dashboard/server/routes/specialists/legacy-routes.ts",
+            "roles/review.md",
+            "src/lib/launcher-git-guard-private-tickets.ts",
+            "src/lib/launcher-git-guard.ts",
+            "src/lib/cloister/__tests__/public-review-text.test.ts",
+            "src/lib/cloister/__tests__/review-verdict-feedback.test.ts",
+            "tests/unit/lib/cloister/coderabbit-feedback.test.ts",
+            "src/cli/commands/__tests__/specialists-done-private.test.ts",
+            "src/lib/__tests__/launcher-git-guard-private-tickets.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "readiness": "ready",
+          "verify_commands": [
+            "npx vitest run src/lib/cloister/__tests__/public-review-text.test.ts src/lib/cloister/__tests__/review-verdict-feedback.test.ts tests/unit/lib/cloister/coderabbit-feedback.test.ts src/cli/commands/__tests__/specialists-done-private.test.ts src/lib/__tests__/launcher-git-guard-private-tickets.test.ts",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "The five named test files pass",
+            "typecheck exits 0"
+          ],
+          "traces": [
+            "FR-6",
+            "FR-9",
+            "NFR-1"
+          ],
+          "interfaces": [
+            {
+              "name": "ticket-facts",
+              "expects": "`readTicketFacts(issueId, workspacePath)` returns the ticket's title, body and early comments, `findTicketText(text, facts, kind)` returns the first hit or null, and `ticketTextRefusal(issueId, dir, env)` returns the refusal text or null; all three return null without a read when the project is not split"
+            }
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-5 of .pan/drafts/PAN-8090.md: put every review text for a pull request through one function, and refuse `gh` writes of these agents in the code repository."
+        },
+        "items": [
+          {
+            "id": "short-reviews.ac1",
+            "title": "Given a blocked review of a split ticket, the comment on the pull request contains the verdict and the headings of the findings and not the report, while the feedback file of the work agent contains the whole report",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "short-reviews.ac2",
+            "title": "Given a finding whose heading holds the ticket's title or a whole criterion, the comment shows `Finding in <file>` instead; given a ticket that cannot be read, it shows the verdict and the number of findings; given notes with ticket text, it says that the notes are in the workspace",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "short-reviews.ac3",
+            "title": "Given a split ticket, the verdict and browser UAT markers are still in the posted text, and merge readiness reads the same verdict from them",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "short-reviews.ac4",
+            "title": "Given an agent of a split ticket, `gh pr create`, `gh pr comment` and a `gh api` write to a pull request of the code repository are refused, while `gh issue comment --repo <tickets repository>` and Overdeck's own calls pass",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "short-reviews.ac5",
+            "title": "Given a project with one repository, the posted review text equals the one before",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "private-tickets-open",
+        "title": "Agents start on private tickets, proven by a walk from plan to merge",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-30T19:06:14.000Z",
+        "metadata": {
+          "difficulty": "complex",
+          "kind": "backend",
+          "issueLabel": "pan-8090",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/projects/separate-tickets-hold.ts",
+            "src/lib/projects/__tests__/separate-tickets-hold.test.ts",
+            "src/lib/webhook-handlers.ts",
+            "src/lib/review-artifacts.ts",
+            "src/lib/remote-workspace.ts",
+            "src/lib/agents/workspace-stack-spawn-gate.ts",
+            "src/lib/agents/spawn-admission.ts",
+            "src/lib/overdeck/planning-sessions.ts",
+            "src/lib/planning/spawn-planning-session.ts",
+            "src/dashboard/server/routes/agents/spawn-helpers.ts",
+            "src/dashboard/server/routes/agents/lifecycle-restart.ts",
+            "src/dashboard/server/routes/workspaces/ensure-pr.ts",
+            "src/dashboard/server/routes/workspaces/review-pipeline.ts",
+            "src/dashboard/server/services/explorer/edit-workspace.ts",
+            "src/cli/commands/done.ts",
+            "src/cli/commands/start.ts",
+            "src/cli/commands/strike.ts",
+            "src/cli/commands/workspace-create.ts",
+            "tests/integration/private-tickets-whole-way.test.ts",
+            "tests/unit/lib/webhook-handlers.test.ts",
+            "tests/cli/commands/done-review-request.test.ts",
+            "src/dashboard/server/services/explorer/__tests__/edit-workspace.test.ts",
+            "configuration/issue-trackers.mdx",
+            "configuration/projects.mdx",
+            "docs/WORKSPACES-AND-PROJECTS.md",
+            "docs/XBRIEF.md",
+            "sync-sources/skills/pan-task/SKILL.md",
+            "changelog.d/pan-8090.md"
+          ],
+          "files_scope_confidence": "high",
+          "readiness": "ready",
+          "verify_commands": [
+            "npx vitest run tests/integration/private-tickets-whole-way.test.ts tests/integration/close-out-split.test.ts tests/unit/lib/webhook-handlers.test.ts tests/cli/commands/done-review-request.test.ts src/dashboard/server/services/explorer/__tests__/edit-workspace.test.ts",
+            "npm run typecheck",
+            "npm run lint:docs"
+          ],
+          "expected_outputs": [
+            "private-tickets-whole-way.test.ts passes both walks and its control",
+            "typecheck and lint:docs exit 0"
+          ],
+          "traces": [
+            "FR-10",
+            "NFR-1",
+            "NFR-2"
+          ],
+          "interfaces": [
+            {
+              "name": "tickets-mark",
+              "expects": "`<workspace>/.overdeck/tickets-repository` holds JSON with `repository` (owner/repo) and `createdAt` (ISO time); `readTicketsMark(workspacePath)` returns it or null"
+            },
+            {
+              "name": "ticket-facts",
+              "expects": "`readTicketFacts(issueId, workspacePath)` returns the ticket's title, body and early comments, `findTicketText(text, facts, kind)` returns the first hit or null, and `ticketTextRefusal(issueId, dir, env)` returns the refusal text or null; all three return null without a read when the project is not split"
+            }
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-6 of .pan/drafts/PAN-8090.md: delete the hold at each named place, prove the whole way on two repositories, and write the documentation."
+        },
+        "items": [
+          {
+            "id": "private-tickets-open.ac1",
+            "title": "Given two throwaway repositories, when a ticket goes from plan to merge, then a search of every object and branch name of the code repository and of each recorded request to it (pull request, review, check, squash text) returns no title, body, link or comment of the ticket",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "private-tickets-open.ac2",
+            "title": "Given a commit with the ticket's title in the same test, the push is refused, and the recorded pull request, review and check are not empty",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "private-tickets-open.ac3",
+            "title": "Given a split ticket, planning, start, restart, review request and workspace creation return the same answers as for a project with one repository, and an old workspace without a mark is still refused at these doors",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "private-tickets-open.ac4",
+            "title": "Given a pull request that a person opened for a split project, when its webhook arrives, then Overdeck starts the same review as in a project with one repository",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "private-tickets-open.ac5",
+            "title": "`configuration/issue-trackers.mdx` no longer says that agents do not start, and shows that the code repository can still show the prefix and the number of a ticket, what is refused, and that other wording and later comments are not checked",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      }
+    ],
+    "edges": [
+      {
+        "from": "plan-stays-local",
+        "to": "workspace-mark",
+        "type": "blocks"
+      },
+      {
+        "from": "workspace-mark",
+        "to": "ticket-text-check",
+        "type": "blocks"
+      },
+      {
+        "from": "ticket-text-check",
+        "to": "pull-request-text",
+        "type": "blocks"
+      },
+      {
+        "from": "ticket-text-check",
+        "to": "short-reviews",
+        "type": "blocks"
+      },
+      {
+        "from": "workspace-mark",
+        "to": "pull-request-text",
+        "type": "blocks"
+      },
+      {
+        "from": "plan-stays-local",
+        "to": "private-tickets-open",
+        "type": "blocks"
+      },
+      {
+        "from": "workspace-mark",
+        "to": "private-tickets-open",
+        "type": "blocks"
+      },
+      {
+        "from": "ticket-text-check",
+        "to": "private-tickets-open",
+        "type": "blocks"
+      },
+      {
+        "from": "pull-request-text",
+        "to": "private-tickets-open",
+        "type": "blocks"
+      },
+      {
+        "from": "short-reviews",
+        "to": "private-tickets-open",
+        "type": "blocks"
+      }
+    ]
+  },
+  "status": "active"
+}

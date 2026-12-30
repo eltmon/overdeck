@@ -23,7 +23,7 @@ import { fileURLToPath } from 'node:url';
 import { exec } from 'node:child_process';
 import { promisify } from 'node:util';
 import { Effect } from 'effect';
-import { requireStartableIssue } from '../projects/separate-tickets-hold.js';
+import { requireStartableIssue } from '../issue-home.js';
 import { issueProjectConfig } from '../issue-project-path.js';
 import { findProjectByPath } from '../projects.js';
 import {
@@ -37,6 +37,7 @@ import type { AgentPaneRef } from '../terminal-backends/types.js';
 import { createWorkspace } from '../workspace-manager.js';
 import { isWorkspaceSetupIncomplete } from '../workspace-manager/setup-marker.js';
 import { renderPrompt } from '../cloister/prompts.js';
+import { planNeedsNumberedItems } from '../projects/plan-place.js';
 import { deliverInitialPromptWithRetry, getAgentRuntimeBaseCommand, getProviderExportsForModel, retrieveSpawnTimeMemoryContext, roleAgentDefinitionPath, saveAgentStateSync, getAgentState } from '../agents.js';
 import { claudeSystemPromptFiles, getAcpLauncherFields, getCodexLauncherFields, getKimiCodeLauncherFields, getOhmypiLauncherFields, getProviderAuthMode } from '../agents/runtime-command.js';
 import { loadConfigSync, resolveModel } from '../config-yaml.js';
@@ -366,6 +367,7 @@ If the probe pass changes nothing at all, record one decision: "PROBE: no findin
       PRD_DRAFT_LINE: prdDraftLine,
       MEMORY_CONTEXT: memoryContext,
       ROLE_INSTRUCTIONS: roleInstructions,
+      PRIVATE_TICKET: planNeedsNumberedItems(issue.identifier),
     },
   }));
 }

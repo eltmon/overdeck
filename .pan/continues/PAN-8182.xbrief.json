@@ -1,0 +1,106 @@
+{
+  "version": "1",
+  "issueId": "PAN-8182",
+  "created": "2026-12-30T20:59:06.239Z",
+  "updated": "2026-12-30T22:06:36.825Z",
+  "gitState": {},
+  "decisions": [],
+  "hazards": [],
+  "resumePoint": null,
+  "sessionHistory": [
+    {
+      "reason": "feedback",
+      "note": "[2026-12-30T21:57Z] verification-gate → FAILED — seq 1",
+      "timestamp": "2026-12-30T21:57:27.701Z"
+    },
+    {
+      "reason": "feedback",
+      "note": "[2026-12-30T22:06Z] coderabbit → FINDINGS — seq 2",
+      "timestamp": "2026-12-30T22:06:36.825Z"
+    }
+  ],
+  "items": {
+    "remove-move-all": {
+      "status": "completed",
+      "claimedBy": "agent-pan-8182",
+      "claimedAt": "2026-12-30T20:59:06.239Z",
+      "doneAt": "2026-12-30T20:59:57.145Z"
+    },
+    "remove-move-all.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-30T20:59:57.145Z"
+    },
+    "remove-move-all.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-30T20:59:57.145Z"
+    },
+    "remove-move-all.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-30T20:59:57.145Z"
+    },
+    "remove-move-all.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-30T20:59:57.145Z"
+    },
+    "refused-only": {
+      "status": "completed",
+      "claimedBy": "agent-pan-8182",
+      "claimedAt": "2026-12-30T20:59:58.115Z",
+      "doneAt": "2026-12-30T21:03:42.310Z"
+    },
+    "refused-only.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-30T21:03:42.310Z"
+    },
+    "refused-only.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-30T21:03:42.310Z"
+    },
+    "refused-only.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-30T21:03:42.310Z"
+    },
+    "refused-only.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-30T21:03:42.310Z"
+    },
+    "refused-only.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-30T21:03:42.310Z"
+    },
+    "usage-claude-restart": {
+      "status": "completed",
+      "claimedBy": "agent-pan-8182",
+      "claimedAt": "2026-12-30T21:03:43.131Z",
+      "doneAt": "2026-12-30T21:04:02.238Z"
+    },
+    "usage-claude-restart.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-30T21:04:02.238Z"
+    },
+    "usage-claude-restart.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-30T21:04:02.238Z"
+    },
+    "usage-claude-restart.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-30T21:04:02.238Z"
+    }
+  },
+  "feedback": [
+    {
+      "seq": 1,
+      "specialist": "verification-gate",
+      "outcome": "failed",
+      "timestamp": "2026-12-30T21:57:27Z",
+      "markdownBody": "VERIFICATION FAILED for PAN-8182 (attempt 1/3):\n\nFailed check: test-skip\n\nVerification FAILED at test-skip (122ms).\n\nFull gate output: /home/eltmon/Projects/overdeck/workspaces/feature-pan-8182/.overdeck/verification/2026-12-30T21-57-09-388Z-83dc9628.json\n\n## REQUIRED: Fix the failing check, push, and request a new review\n\n1. Read the complete gate output at `/home/eltmon/Projects/overdeck/workspaces/feature-pan-8182/.overdeck/verification/2026-12-30T21-57-09-388Z-83dc9628.json` carefully\n2. Fix the code causing the failure\n3. Run the failing check locally to verify it passes\n4. Commit every change\n5. Invoke the /rebase-and-submit skill for PAN-8182 — this is an atomic task. Because verification already ran once (a PR exists), the skill will push your branch and run `pan review request PAN-8182 -m \"Fixed test-skip\"` for you. NEVER curl `/api/review/...` or any dashboard endpoint — `pan review request` is the only supported re-entry point.\n\n`pan review request` returns as soon as the request is accepted. When it exits 0 you are done: end your turn and wait. Do not poll `pan show`, files, or terminals — Overdeck will message you when verification passes or fails and when reviewers request changes. If it exits non-zero, reconcile the failure and try again."
+    },
+    {
+      "seq": 2,
+      "specialist": "coderabbit",
+      "outcome": "findings",
+      "timestamp": "2026-12-30T22:06:36Z",
+      "markdownBody": "# CodeRabbit findings for PAN-8182 (PR #8225)\n\nCodeRabbit posted 2 inline finding(s). CodeRabbit is advisory.\n\n- Thread 5103553791 · features/usage.mdx:153 [Minor]: Qualify the Claude sign-in claim.\n  https://github.com/eltmon/overdeck/pull/8225#discussion_r5103553791\n- Thread 5103553796 · src/dashboard/server/services/claude-account-sessions.ts:174 [Minor]: Recheck a cached miss before allowing the next use.\n  https://github.com/eltmon/overdeck/pull/8225#discussion_r5103553796\n\n## What to do\n\n1. Read each thread (open its link, or the code at the path and line).\n2. If you agree with a finding, fix it.\n3. If you reject a finding, reply on its thread with your reason:\n   `gh api repos/eltmon/overdeck/pulls/8225/comments/<thread id>/replies -f body=\"<reason>\"`\n4. If you changed code: run the quality gates on what you touched, commit, push, then run `pan review request PAN-8182 -m \"CodeRabbit <thread ids>: <what you changed>\"`.\n   If you only replied, you are done.\n   Do this before your next `pan review request`. Once verification or review is running on your head, do not push: a push discards that run.\n5. If PR #8225 has already merged when you read this, stop: after the merge Overdeck files a follow-up issue\n   for every thread with no reply, no later commit to its file, and no re-review request naming its thread id."
+    }
+  ]
+}

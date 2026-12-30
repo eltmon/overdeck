@@ -3,7 +3,7 @@ import { mkdtempSync, rmSync, writeFileSync, statSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import {
-  isSameClaudeAccount,
+  isRefusedSinceLaunch,
   claudeLaunchAccountPath,
   writeClaudeLaunchAccount,
   readClaudeLaunchAccount,
@@ -33,47 +33,33 @@ const OWNER_LINE = JSON.stringify({
   sessionId: 'sess-1',
 });
 
-describe('isSameClaudeAccount (ac1)', () => {
-  it('matches equal account and org', () => {
-    expect(isSameClaudeAccount(
-      { accountUuid: 'a', organizationUuid: 'o' },
-      { accountUuid: 'a', organizationUuid: 'o' },
-    )).toBe(true);
+describe('isRefusedSinceLaunch (PAN-8182 D-1)', () => {
+  const stamp = { accountUuid: 'a', organizationUuid: 'o', launchedAt: '2026-12-09T17:00:00.000Z' };
+
+  it('is true for a refusal at or after the launch stamp', () => {
+    expect(isRefusedSinceLaunch({ refusedAt: '2026-12-09T17:00:00.000Z' }, stamp)).toBe(true);
+    expect(isRefusedSinceLaunch({ refusedAt: '2026-12-09T17:00:00.001Z' }, stamp)).toBe(true);
   });
 
-  it('matches equal account when orgs differ only in case', () => {
-    expect(isSameClaudeAccount(
-      { accountUuid: 'a', organizationUuid: 'ORG' },
-      { accountUuid: 'a', organizationUuid: 'org' },
-    )).toBe(true);
+  it('is false for a refusal from before the launch stamp', () => {
+    expect(isRefusedSinceLaunch({ refusedAt: '2026-12-09T16:59:59.999Z' }, stamp)).toBe(false);
   });
 
-  it('does not match when accountUuid differs', () => {
-    expect(isSameClaudeAccount(
-      { accountUuid: 'a', organizationUuid: 'o' },
-      { accountUuid: 'b', organizationUuid: 'o' },
-    )).toBe(false);
+  it('is true for any refusal without a stamp', () => {
+    expect(isRefusedSinceLaunch({ refusedAt: '2026-12-09T16:00:00.000Z' }, null)).toBe(true);
   });
 
-  it('does not match when both carry organizationUuid and they differ', () => {
-    expect(isSameClaudeAccount(
-      { accountUuid: 'a', organizationUuid: 'o1' },
-      { accountUuid: 'a', organizationUuid: 'o2' },
-    )).toBe(false);
-  });
-
-  it('matches when organizationUuid is missing on one side', () => {
-    expect(isSameClaudeAccount(
-      { accountUuid: 'a', organizationUuid: null },
-      { accountUuid: 'a', organizationUuid: 'o' },
-    )).toBe(true);
+  it('is false without a refusal or without a transcript, whatever account the stamp names', () => {
+    expect(isRefusedSinceLaunch({ refusedAt: null }, stamp)).toBe(false);
+    expect(isRefusedSinceLaunch(null, stamp)).toBe(false);
+    expect(isRefusedSinceLaunch(null, null)).toBe(false);
   });
 });
 
 describe('transcriptAccountEvidence (ac2, ac3, ac5)', () => {
   it('finds a refusal past five trailing metadata lines (ac2)', () => {
     const lines = [OWNER_LINE, REFUSAL_RECORD, ...METADATA_LINES];
-    const evidence = transcriptAccountEvidence(lines.join('\n'), false, null);
+    const evidence = transcriptAccountEvidence(lines.join('\n'), false);
     expect(evidence.refusedAt).toBe('2026-12-09T17:00:00.000Z');
   });
 
@@ -84,7 +70,7 @@ describe('transcriptAccountEvidence (ac2, ac3, ac5)', () => {
       message: { content: 'apiError stored_login_refused is just text here' },
     });
     const lines = [OWNER_LINE, REFUSAL_RECORD, userRecord];
-    const evidence = transcriptAccountEvidence(lines.join('\n'), false, null);
+    const evidence = transcriptAccountEvidence(lines.join('\n'), false);
     expect(evidence.refusedAt).toBeNull();
   });
 
@@ -95,7 +81,7 @@ describe('transcriptAccountEvidence (ac2, ac3, ac5)', () => {
       message: { content: 'All set.' },
     });
     const lines = [OWNER_LINE, REFUSAL_RECORD, ...METADATA_LINES, normalReply];
-    const evidence = transcriptAccountEvidence(lines.join('\n'), false, null);
+    const evidence = transcriptAccountEvidence(lines.join('\n'), false);
     expect(evidence.refusedAt).toBeNull();
   });
 
@@ -107,28 +93,17 @@ describe('transcriptAccountEvidence (ac2, ac3, ac5)', () => {
       message: { content: 'subagent note' },
     });
     const lines = [OWNER_LINE, REFUSAL_RECORD, ...METADATA_LINES, sidechainReply];
-    const evidence = transcriptAccountEvidence(lines.join('\n'), false, null);
+    const evidence = transcriptAccountEvidence(lines.join('\n'), false);
     expect(evidence.refusedAt).toBe('2026-12-09T17:00:00.000Z');
   });
 
-  it('returns the newest session-owner record from the tail', () => {
-    const olderOwner = JSON.stringify({ type: 'session-owner', accountUuid: 'old', organizationUuid: null });
-    const lines = [olderOwner, OWNER_LINE];
-    const evidence = transcriptAccountEvidence(lines.join('\n'), false, null);
-    expect(evidence.owner).toEqual({ accountUuid: 'acct-owner-1', organizationUuid: 'org-owner-1' });
+  it('drops the first line of a tail that starts in the middle of the file', () => {
+    expect(transcriptAccountEvidence(REFUSAL_RECORD, true).refusedAt).toBeNull();
+    expect(transcriptAccountEvidence(`rtial":"record"}\n${REFUSAL_RECORD}`, true).refusedAt).toBe('2026-12-09T17:00:00.000Z');
   });
 
-  it('falls back to the first owner in the head when the tail has none (ac5)', () => {
-    const headLines = [OWNER_LINE, JSON.stringify({ type: 'user', timestamp: '2026-12-09T17:00:00.000Z' })];
-    const tailLines = [JSON.stringify({ type: 'user', timestamp: '2026-12-09T17:20:00.000Z' })];
-    const evidence = transcriptAccountEvidence(tailLines.join('\n'), false, headLines.join('\n'));
-    expect(evidence.owner).toEqual({ accountUuid: 'acct-owner-1', organizationUuid: 'org-owner-1' });
-  });
-
-  it('returns null owner when neither tail nor head has a session-owner record', () => {
-    const evidence = transcriptAccountEvidence('', false, '');
-    expect(evidence.owner).toBeNull();
-    expect(evidence.refusedAt).toBeNull();
+  it('returns null for an empty transcript', () => {
+    expect(transcriptAccountEvidence('', false).refusedAt).toBeNull();
   });
 });
 
@@ -143,14 +118,11 @@ describe('readTranscriptAccountEvidence', () => {
     rmSync(dir, { recursive: true, force: true });
   });
 
-  it('reads owner and refusal evidence from a real transcript file', async () => {
+  it('reads the refusal evidence from a real transcript file', async () => {
     const path = join(dir, 'session.jsonl');
     writeFileSync(path, [OWNER_LINE, REFUSAL_RECORD, ...METADATA_LINES].join('\n'), 'utf-8');
     const evidence = await readTranscriptAccountEvidence(path);
-    expect(evidence).toEqual({
-      owner: { accountUuid: 'acct-owner-1', organizationUuid: 'org-owner-1' },
-      refusedAt: '2026-12-09T17:00:00.000Z',
-    });
+    expect(evidence).toEqual({ refusedAt: '2026-12-09T17:00:00.000Z' });
   });
 
   it('returns null when the transcript file does not exist', async () => {
