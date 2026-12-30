@@ -274,7 +274,8 @@ describe('gateInstallCommand in a workspace package', () => {
     expect(lockFiles(web)).toEqual([]);
   }, 60_000);
 
-  it('keeps the version of the root yarn.lock and writes no lock file', async () => {
+  // Runs as written, so npm also writes a root package-lock.json, as before PAN-8058.
+  it('keeps the version of the root yarn.lock', async () => {
     const registry = await startRegistry();
     server = registry.server;
     writeJson(web, { name: 'web', version: '1.0.0', private: true, dependencies: { 'pinned-dep': '^1.0.0' } });
@@ -283,9 +284,6 @@ describe('gateInstallCommand in a workspace package', () => {
     await execAsync(gateInstallCommand('npm install', web), { cwd: web });
 
     expect(installedVersion(root)).toBe('1.0.0');
-    expect(readFileSync(join(root, 'yarn.lock'), 'utf8')).toBe(registry.yarnLock);
-    expect(lockFiles(root)).toEqual(['yarn.lock']);
-    expect(lockFiles(web)).toEqual([]);
   }, 60_000);
 
   it('writes no lock file when the workspace has none', async () => {
@@ -297,30 +295,60 @@ describe('gateInstallCommand in a workspace package', () => {
     expect(lockFiles(web)).toEqual([]);
   }, 60_000);
 
+  // `site/` is outside `packages/*`, so npm treats it as its own project.
+  const standalone = () => {
+    const site = join(root, 'site');
+    writeJson(site, { name: 'site', version: '1.0.0', private: true, dependencies: { 'pinned-dep': '^1.0.0' } });
+    return site;
+  };
+
+  it('installs a package outside the workspaces in its own folder, from its own lock file', async () => {
+    const registry = await startRegistry();
+    server = registry.server;
+    const site = standalone();
+    await execAsync('npm install pinned-dep@1.0.0', { cwd: site });
+    rmSync(join(site, 'node_modules'), { recursive: true });
+
+    await execAsync(gateInstallCommand('npm install', site), { cwd: site });
+
+    expect(installedVersion(site)).toBe('1.0.0');
+    expect(lockFiles(root)).toEqual([]);
+  }, 60_000);
+
+  it('installs a package outside the workspaces in its own folder when nothing has a lock file', async () => {
+    const registry = await startRegistry();
+    server = registry.server;
+    const site = standalone();
+
+    await execAsync(gateInstallCommand('npm install', site), { cwd: site });
+
+    expect(installedVersion(site)).toBe('1.1.0');
+    expect(lockFiles(site)).toEqual([]);
+    expect(lockFiles(root)).toEqual([]);
+  }, 60_000);
+
   it.each([
-    ['pnpm', 'pnpm-lock.yaml', 'pnpm install --no-lockfile'],
-    ['bun', 'bun.lock', BUN_FORM],
-  ])('looks at the workspace root for %s', (manager, lockFile, writesNone) => {
-    writeFileSync(join(root, 'pnpm-workspace.yaml'), 'packages:\n  - packages/*\n');
-
-    expect(gateInstallCommand(`${manager} install`, web)).toBe(`cd ../.. && ${writesNone}`);
-    writeFileSync(join(root, lockFile), '');
-    expect(gateInstallCommand(`${manager} install`, web)).toBe(`${manager} install`);
+    ['npm', 'npm install --no-package-lock'],
+    ['pnpm', 'pnpm install --no-lockfile'],
+    ['bun', BUN_FORM],
+  ])('writes no lock file in place for %s when no folder up to the repository root has one', (manager, writesNone) => {
+    expect(gateInstallCommand(`${manager} install`, web)).toBe(writesNone);
   });
 
-  it('runs in the package folder when the gate path holds no package.json', () => {
+  it.each(['package-lock.json', 'npm-shrinkwrap.json', 'pnpm-lock.yaml', 'bun.lock', 'bun.lockb', 'yarn.lock'])(
+    'runs the gate as written below a %s',
+    (lockFile) => {
+      writeFileSync(join(root, lockFile), '');
+
+      expect(gateInstallCommand('npm i', web)).toBe('npm i');
+    },
+  );
+
+  it('keeps the Yarn form in a folder with its own yarn.lock', () => {
+    writeFileSync(join(web, 'yarn.lock'), '');
     writeFileSync(join(root, 'package-lock.json'), '{}');
-    const scripts = join(web, 'scripts');
-    mkdirSync(scripts);
 
-    expect(gateInstallCommand('npm install', scripts)).toBe('npm install');
-  });
-
-  it('does not take the lock file of a folder that declares no workspaces', () => {
-    writeJson(root, { name: 'app', version: '1.0.0', private: true });
-    writeFileSync(join(root, 'package-lock.json'), '{}');
-
-    expect(gateInstallCommand('npm install', web)).toBe('npm install --no-package-lock');
+    expect(gateInstallCommand('npm install', web)).toBe(YARN_FORM);
   });
 
   it('does not look above the repository root', () => {

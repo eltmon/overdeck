@@ -1,5 +1,5 @@
-import { existsSync, readFileSync } from 'fs';
-import { dirname, join, relative } from 'path';
+import { existsSync } from 'fs';
+import { dirname, join } from 'path';
 
 export type WorkspacePackageManager = 'bun' | 'npm' | 'pnpm';
 
@@ -63,40 +63,29 @@ export function installCommandFor(
   return `${pkgManager} install${keep}`;
 }
 
-/** True when `dir` is the root of a workspace of this manager. */
-function declaresWorkspaces(manager: WorkspacePackageManager, dir: string): boolean {
-  if (manager === 'pnpm') return existsSync(join(dir, 'pnpm-workspace.yaml'));
-  try {
-    return Boolean((JSON.parse(readFileSync(join(dir, 'package.json'), 'utf8')) as { workspaces?: unknown }).workspaces);
-  } catch {
-    return false;
+const ANY_LOCK_FILE = [...Object.values(INSTALL_FORMS).flatMap((forms) => forms.lockFiles), 'yarn.lock'];
+
+const holdsLockFile = (dir: string): boolean => ANY_LOCK_FILE.some((name) => existsSync(join(dir, name)));
+
+/** True when a folder above `dir`, up to the repository root, holds a lock file. */
+function lockFileAbove(dir: string): boolean {
+  for (let folder = dir; !existsSync(join(folder, '.git')) && dirname(folder) !== folder;) {
+    folder = dirname(folder);
+    if (holdsLockFile(folder)) return true;
   }
+  return false;
 }
 
 /**
- * The folder whose lock file applies to an install in `dir`, as the manager sees it: the root of the
- * workspace that holds the package, else the package folder itself. Never above the repository root.
+ * `command` as a gate runs it in `dir`: a plain install becomes the one that writes no new lock file
+ * (PAN-8058). Any other text runs as written, because Overdeck does not rewrite shell text that it
+ * cannot read safely. A gate `path` can also sit below a lock file that applies to it (a workspace
+ * package): without its own lock file, such a gate runs as written too. Overdeck does not work out
+ * which packages a manager counts as members, so a separate package without a lock file below one
+ * can still get a new lock file.
  */
-function lockFolder(manager: WorkspacePackageManager, dir: string): string {
-  const folders = [dir];
-  for (let folder = dir; !existsSync(join(folder, '.git')) && dirname(folder) !== folder;) {
-    folder = dirname(folder);
-    folders.push(folder);
-  }
-  const packageAt = folders.findIndex(hasPackageJson);
-  if (packageAt === -1) return dir;
-  return folders.slice(packageAt).find((folder) => declaresWorkspaces(manager, folder)) ?? folders[packageAt]!;
-}
-
-/** `command` as a gate runs it in `dir`: a plain install becomes the one that writes no new lock file (PAN-8058).
- * Any other text runs as written, because Overdeck does not rewrite shell text that it cannot read safely. */
 export function gateInstallCommand(command: string, dir: string): string {
   const manager = /^(npm|pnpm|bun)\s+(?:install|i)$/.exec(command.trim())?.[1] as WorkspacePackageManager | undefined;
-  if (!manager) return command;
-  // A gate `path` can point into a workspace package, whose lock file is at the workspace root.
-  const home = lockFolder(manager, dir);
-  const install = installCommandFor(manager, home);
-  if (home === dir) return install;
-  // From below, a plain install already uses the lock file above. Every other form has to run beside it.
-  return install === `${manager} install` ? command : `cd ${relative(dir, home)} && ${install}`;
+  if (!manager || (!holdsLockFile(dir) && lockFileAbove(dir))) return command;
+  return installCommandFor(manager, dir);
 }

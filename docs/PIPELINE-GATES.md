@@ -319,13 +319,18 @@ A host gate whose whole command is a plain install (`npm install`, `pnpm i`,
 `bun install`) runs as the install that Overdeck itself runs, so it writes no new
 lock file either (PAN-8058, see
 [`package_manager`](WORKSPACE-DEPENDENCIES.md#package_manager)). The run log
-names the command that ran. A gate `path` can point into a workspace package: the
-lock file at the workspace root then applies, and an install that writes none runs
-there. Every other text (`npm ci`, a command with flags,
+names the command that ran. Every other text (`npm ci`, a command with flags,
 `cd web && npm install`) runs as written, and so do container and remote gates.
-In a project without a lock file, such a command needs a form that writes none
-(for example `npm install --no-package-lock`), or the new lock file blocks
-`pan done`.
+
+A gate with a `path` also runs as written when its folder has no lock file and a
+folder above it, up to the repository root, has one. That lock file can apply to
+the folder, as in a workspace package. Two cases can then still get a new lock
+file: a separate package without its own lock file below a root that has one, and
+a Yarn workspace, where `npm install` adds `package-lock.json`.
+
+Wherever a command runs as written and the project has no lock file, use a form
+that writes none (for example `npm install --no-package-lock`), or the new lock
+file blocks `pan done`.
 
 The tradeoff: dropping a local `lint` or `build` gate means a lint or build
 failure no longer blocks review from starting. It instead shows up after
