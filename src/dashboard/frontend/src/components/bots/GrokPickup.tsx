@@ -59,15 +59,14 @@ export function GrokPickup({ clientId }: { clientId: string }) {
       const value = await response.json();
       if (!response.ok) {
         setError(value.error || 'Could not update automatic pickup.');
-        return;
+      } else {
+        cache.setQueryData(queryKey, value);
+        await cache.invalidateQueries({ queryKey });
       }
-      cache.setQueryData(queryKey, value);
-      await cache.invalidateQueries({ queryKey });
     } catch {
       setError('Could not reach Overdeck. Try again.');
-    } finally {
-      setBusy(false);
     }
+    setBusy(false);
   }
 
   const status = query.data;
