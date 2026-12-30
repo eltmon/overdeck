@@ -60,6 +60,12 @@ describe('AdvancedReadySection', () => {
     expect(screen.getByRole('button', { name: 'Start again' })).toBeEnabled();
   });
 
+  it('an epic has no start (PAN-8078)', () => {
+    render(<AdvancedReadySection ready={[]} readyToStart={[]} filed={[d('PAN-4', { issue: { labels: ['epic'] } }), d('PAN-5', { issue: { title: '[EPIC] Maps' } })]} now={NOW} />);
+    expect(screen.getByText('[EPIC] Maps')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /start/i })).toBeNull();
+  });
+
   it('shows three planned rows and Show 1 more for four', () => {
     render(<AdvancedReadySection ready={[]} readyToStart={['PAN-1', 'PAN-2', 'PAN-3', 'PAN-4'].map((id) => d(id, { taskProgress: { completed: 0, total: 4 } }))} filed={[]} now={NOW} />);
     expect(screen.getByText('Planned, not started')).toBeInTheDocument();

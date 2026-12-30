@@ -719,11 +719,16 @@ describe('IssueActionMenu', () => {
         expect(has('plan')).toBe(false);
       });
 
-      it.each(modes)('%s offers no Start work for an epic', async (_name, ui) => {
-        mockStore({ currentIssue: issue({ state: 'in_progress', hasPlan: false, labels: ['epic'] }), derived: planned });
+      it.each(modes.flatMap(([name, ui]) => [
+        [name, 'with a plan in its row', { hasPlan: true, hasTasks: true }, planned, ui],
+        [name, 'with a plan on its branch', { hasPlan: false }, planned, ui],
+        [name, 'without a plan', { hasPlan: false }, {}, ui],
+      ] as const))('%s offers no start for an epic %s (PAN-8078)', async (_name, _plan, row, derived, ui) => {
+        mockStore({ currentIssue: issue({ state: 'in_progress', labels: ['epic'], ...row }), derived });
         renderMenu(ui);
         await settled();
         expect(has('startAgent')).toBe(false);
+        expect(has('plan')).toBe(false);
       });
 
       it('Start work posts to /api/agents and never to start-planning', async () => {

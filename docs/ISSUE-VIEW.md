@@ -710,12 +710,13 @@ Every button that starts or plans an issue goes through `lib/issueStart.ts`, so 
 
 `requestIssueStart(deps, issueId, { model?, harness? })` is what a button calls. It reads the issue at the press and decides in this order:
 
-1. A start of the issue already runs: nothing happens.
-2. The issue has a plan, or its derived state is `planned`, and the last failure was not "no plan": it reads what holds the issue back, asks when there is something to ask (below), and starts work (`POST /api/agents`).
-3. The last start in this tab was a planning that failed: it sends the same plan request again.
-4. Otherwise it opens the plan window.
+1. The issue is an epic (label `epic` or an `[EPIC]` title, `isEpicIssue` in `lib/epicIssue.ts`): nothing starts, and a toast says why.
+2. A start of the issue already runs: nothing happens.
+3. The issue has a plan, or its derived state is `planned`, and the last failure was not "no plan": it reads what holds the issue back, asks when there is something to ask (below), and starts work (`POST /api/agents`).
+4. The last start in this tab was a planning that failed: it sends the same plan request again.
+5. Otherwise it opens the plan window.
 
-Steps 3 and 4 read nothing. They ask once first when the page knows that the issue is parked, ruled out or objected to. Buttons that open the plan window directly do not ask, because planning starts no work.
+Steps 4 and 5 read nothing. They ask once first when the page knows that the issue is parked, ruled out or objected to. Buttons that open the plan window directly do not ask, because planning starts no work.
 
 **The question before a start** (PAN-8032, PAN-8078). `askBeforeStart` reads `GET /api/backlog/issue-state` and asks through `askStartWait` (`lib/startWaitStore.ts`). `StartWaitDialogHost` in `main.tsx` shows one dialog with everything that there is to say, in this order:
 
@@ -751,7 +752,7 @@ The reason and the next step come from `lib/simple/startProblem.ts`. For a text 
 
 The simple page, the drawer and the Stage are keyed by issue; typed text is kept per issue in memory (`lib/simple/composerDrafts.ts`).
 
-Every other surface takes its actions from `useIssueActions`. There, the derived state `planned` counts as having a plan and tasks, so the menu, the header, the drawer, the tree and the Stage offer **Start work** and not **Plan and start…**, also before a workspace exists. An epic is the exception: its children are started, not the epic itself. The new workspace checks out the feature branch that holds the plan (`createWorktree`).
+Every other surface takes its actions from `useIssueActions`. There, the derived state `planned` counts as having a plan and tasks, so the menu, the header, the drawer, the tree and the Stage offer **Start work** and not **Plan and start…**, also before a workspace exists. An epic is the exception (PAN-8078): its children are started, not the epic itself, so no place offers **Start work**, **Plan and start…** or **Rebuild & start** on it. An epic that only the read of `askBeforeStart` knows is refused there, with the same toast. **Plan again…** in Plan ahead stays. The new workspace checks out the feature branch that holds the plan (`createWorktree`).
 
 `POST /api/agents` refuses an issue without a plan (422 "No workspace xBRIEF found") before it creates a workspace.
 

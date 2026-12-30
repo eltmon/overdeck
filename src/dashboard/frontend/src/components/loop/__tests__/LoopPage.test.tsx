@@ -200,6 +200,16 @@ describe('LoopPage', () => {
     await waitFor(() => expect(fetch).toHaveBeenCalledWith('/api/agents', expect.objectContaining({ body: JSON.stringify({ issueId: target }) })));
   });
 
+  it('S does nothing on an epic (PAN-8078)', () => {
+    useDashboardStore.setState({ issuesRaw: [issue('PAN-2', { hasPlan: true, labels: ['epic'] })] } as never);
+    renderPage();
+    key('ArrowLeft');
+    expect(rowsIn(0, 'loop-issue-row').map((el) => el.dataset.group)).toEqual(['todo']);
+    key('S');
+    expect(fetch).not.toHaveBeenCalled();
+    expect(screen.queryByText('Starting…')).toBeNull();
+  });
+
   it('asks once before S starts an issue that the server knows as objected to (PAN-8078)', async () => {
     vi.stubGlobal('fetch', vi.fn(async (url: unknown) => (String(url).startsWith('/api/backlog/issue-state') ? pickupStateAnswer({}, { objection: true }) : Response.json({}))));
     renderPage();

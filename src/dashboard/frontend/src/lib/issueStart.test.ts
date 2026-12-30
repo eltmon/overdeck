@@ -402,6 +402,25 @@ describe('requestIssueStart: an issue that is held back (PAN-8078)', () => {
   });
 });
 
+describe('requestIssueStart: an epic (PAN-8078)', () => {
+  it.each<[string, Partial<Issue>, object]>([
+    ['by its label', { labels: ['Epic'] }, {}],
+    ['by its title, without a plan', { title: '[EPIC] Maps', hasPlan: false }, {}],
+    ['by the server only, and parked', { labels: ['parked'] }, { epic: true }],
+  ])('sends nothing for an epic, asks nothing and says why: %s', async (_name, issue, server) => {
+    seed({ hasPlan: true, ...issue });
+    readPickup = async () => pickupState({ kind: 'blocked-by', blockers: ['PAN-2'] }, server);
+    const ask = vi.fn();
+    const stop = useStartWait.subscribe(({ question }) => { if (question) ask(); });
+    await expect(requestIssueStart(deps, 'PAN-1')).resolves.toBe('declined');
+    stop();
+    expect(ask).not.toHaveBeenCalled();
+    expect(fetchMock).not.toHaveBeenCalled();
+    expect(usePlanDialog.getState().planDialogIssue).toBeNull();
+    expect(message()).toMatchObject({ kind: 'info', text: 'PAN-1 is an epic and is never started. Its child issues are built instead.' });
+  });
+});
+
 describe('requestIssueStart: a wait that could not be checked (PAN-8078)', () => {
   const UNREAD = { issueId: 'PAN-1', reasons: [], constraint: null, unread: true };
 

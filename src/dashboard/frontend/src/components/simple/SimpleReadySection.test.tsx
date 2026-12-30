@@ -80,6 +80,12 @@ describe('SimpleReadySection', () => {
     expect(screen.getByRole('button', { name: 'Start work' })).toBeEnabled();
   });
 
+  it('an epic has no start (PAN-8078)', () => {
+    render(<SimpleReadySection ready={[]} readyToStart={[]} filed={[d('PAN-4', { issue: { labels: ['epic'] } }), d('PAN-5', { issue: { title: '[EPIC] Maps' } })]} onOpenIssue={vi.fn()} />);
+    expect(screen.getByText('[EPIC] Maps')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /start/i })).toBeNull();
+  });
+
   it('a filed issue asks how to plan and sends nothing by itself (PAN-8025)', () => {
     render(<SimpleReadySection ready={[]} readyToStart={[]} filed={[d('PAN-4')]} onOpenIssue={vi.fn()} />);
     fireEvent.click(screen.getByRole('button', { name: 'Plan and start…' }));

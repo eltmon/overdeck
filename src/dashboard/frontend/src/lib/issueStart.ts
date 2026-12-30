@@ -14,6 +14,7 @@ import { pickupStateQuery, type IssueStateResponse } from '../components/backlog
 import type { useConfirm } from '../components/DialogProvider';
 import { startIssueAgent } from '../components/Stage/HomePane/startIssue';
 import type { DerivedIssueState } from '../types';
+import { isEpicIssue } from './epicIssue';
 import { fetchFlywheelStatus } from './flywheelApi';
 import { findIssueRow, openIssuePlanDialog } from './planDialogStore';
 import { refreshDashboardState } from './refresh-dashboard-state';
@@ -240,6 +241,12 @@ function holdReasons(issueId: string, server?: IssueStateResponse['state']): str
   return reasons.flatMap(([holds, sentence]) => (holds ? [sentence] : []));
 }
 
+/** No place offers a start of an epic. A press that still arrives, from an old row for example, says why nothing starts (PAN-8078). */
+function declineEpic(issueId: string): StartOutcome {
+  toast.info(`${issueId} is an epic and is never started. Its child issues are built instead.`, { ...PLAIN, id: toastId(issueId) });
+  return 'declined';
+}
+
 /**
  * Before the work of a planned issue starts (PAN-8032, PAN-8078): reads what holds it back, and asks once about all of
  * it. A read that fails or takes too long asks too. 'start' when nothing holds it back or the answer is "Start anyway".
@@ -248,6 +255,7 @@ export async function askBeforeStart({ queryClient }: StartDeps, issueId: string
   const { queryKey, queryFn } = pickupStateQuery(issueId);
   for (;;) {
     const pickup = await readInTime(queryClient.fetchQuery({ queryKey, queryFn, staleTime: 0, retry: false }));
+    if (pickup?.state.epic) return declineEpic(issueId);
     const reasons = holdReasons(issueId, pickup?.state);
     const constraint = pickup?.constraint ?? null;
     const unread = !pickup || pickup.constraintUnread;
@@ -263,20 +271,22 @@ export async function askBeforeStart({ queryClient }: StartDeps, issueId: string
 
 /**
  * What a Start button calls. It reads the issue at the press, not at the render: a row can be minutes old. In this order:
- * a start that runs, a plan, a planning that failed in this tab, and else the question how to plan. An issue that is held
+ * an epic, which never starts, a start that runs, a plan, a planning that failed in this tab, and else the question how to plan. An issue that is held
  * back, or waits for another one, or could not be checked, asks first (PAN-8032, PAN-8078).
  */
 export async function requestIssueStart(
   deps: StartDeps, issueId: string, work: { model?: string; harness?: Harness } = {},
 ): Promise<StartOutcome> {
   const { queryClient } = deps;
+  const row = findIssueRow(issueId);
+  if (isEpicIssue(row?.title, row?.labels)) return declineEpic(issueId);
   const filters = { mutationKey: startIssueKey(issueId), exact: true };
   const derived = derivedOf(issueId);
   if (queryClient.isMutating(filters) > 0 || derived?.start?.phase === 'preparing') return 'running';
 
   const mutation = queryClient.getMutationCache().findAll(filters).at(-1);
   const last = mutation && startAttempt(mutation);
-  if (isPlanned(findIssueRow(issueId), derived) && !foundNoPlan(lastStartFailure(last, derived))) {
+  if (isPlanned(row, derived) && !foundNoPlan(lastStartFailure(last, derived))) {
     return whileAsking(queryClient, issueId, async () => {
       const answer = await askBeforeStart(deps, issueId);
       if (answer !== 'start') return answer;

@@ -430,6 +430,7 @@ describe('the state table of the simple page', () => {
     ['epic', [makeIssue({ labels: ['epic'] }), [], derived('backlog')], 'Not started', null, null],
     ['blocked', [makeIssue({ hasPlan: true }), [], derived('planned'), [], { pending: false, problem: null, hold: { blockers: ['PAN-2'] } }], 'Planned, not started', null, null],
     ['planned and vetoed', [makeIssue({ labels: ['vetoed'] }), [], derived('planned')], 'Planned, not started', null, null],
+    ['epic by its title', [makeIssue({ title: '[EPIC] Maps' }), [], derived('backlog')], 'Not started', null, null],
     ['planned epic', [makeIssue({ labels: ['epic'] }), [], derived('planned')], 'Planned, not started', null, null],
     ['a hold says nothing about work that runs', [makeIssue({ labels: ['vetoed'] }), [agent()], derived('working'), WORK], 'Building', null, 1],
   ])('%s', (_name, input, title, primaryAction, step) => {
