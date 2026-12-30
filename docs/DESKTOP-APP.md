@@ -8,6 +8,8 @@ The Electron-based desktop app wraps the Overdeck dashboard in a native window w
 
 ## Installation
 
+The macOS app needs macOS 13 or newer. On macOS 12 the installed app is not offered newer versions and keeps the last one.
+
 ### Linux (AppImage)
 
 Download the `.AppImage` from the releases page and make it executable:

@@ -41,8 +41,8 @@ export function hardenWebviewAttach(
   webPreferences.disableHtmlFullscreenWindowResize = true;
   // Default mode keys zoom by host across the partition and resets it to app zoom on every
   // cross-document commit; isolated keeps each tab's zoom on its own frame across navigations.
-  // Electron 44 added zoomMode; Electron 43 ignores the key, so WI-12 re-applies zoom per tab.
-  (webPreferences as WebPreferences & { zoomMode?: "default" | "isolated" }).zoomMode = "isolated";
+  // A zoom of the dashboard window still overwrites it, so WI-12 re-applies zoom per tab.
+  webPreferences.zoomMode = "isolated";
   const extra = options.additionalArguments?.() ?? [];
   if (extra.length > 0) {
     webPreferences.additionalArguments = [...(webPreferences.additionalArguments ?? []), ...extra];

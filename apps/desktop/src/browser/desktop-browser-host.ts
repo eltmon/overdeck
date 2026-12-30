@@ -13,8 +13,8 @@
 // and throttled `humanInput` (D-9), the permission round trip (D-10) and the cookie
 // commands (D-6, guest-cookies.ts). Agent turns are keyed by agent id; a tab the agent
 // drove stays focused while any agent turn runs. WI-12 (D-12): `zoom` and `audio` act on the
-// guest (Electron 43 has no isolated zoom mode, so the zoom is applied again after each
-// navigation), and the guest's `audio-state-changed` goes out as `audible`.
+// guest (a zoom of the dashboard window overwrites a tab's, so the zoom is applied again
+// after each navigation), and the guest's `audio-state-changed` goes out as `audible`.
 import {
   decodeDesktopBrowserCommandLine,
   desktopLoadFailedEvent,
@@ -667,7 +667,7 @@ export function createDesktopBrowserHost(deps: DesktopBrowserHostDeps): DesktopB
       noteHumanInput(tab, event);
     });
     listen("render-process-gone", () => detach(tabId, "crashed"));
-    // D-12: Electron 43 keys zoom by host and resets it on navigation; the tab's own zoom wins.
+    // D-12: a zoom of the dashboard window overwrites the tab's; a navigation brings the tab's own back.
     listen("did-navigate", () => applyDisplay(tab));
     listen("audio-state-changed", (event: { audible?: boolean }) => {
       if (typeof event.audible === "boolean") emit({ type: "audible", tabId, audible: event.audible });

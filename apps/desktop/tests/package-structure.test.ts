@@ -269,10 +269,10 @@ describe("desktop packaging dependencies (PAN-4200)", () => {
     expect(devDeps?.["@electron/notarize"]).toMatch(/^\^3\./);
   });
 
-  it("pins electron to the exact version 43.8.13", () => {
+  it("pins electron to the exact version 45.8.2", () => {
     const pkg = readPkg();
     const devDeps = pkg.devDependencies as Record<string, string> | undefined;
-    expect(devDeps?.electron).toBe("43.8.13");
+    expect(devDeps?.electron).toBe("45.8.2");
   });
 
   it("keeps built-in notarization off in favor of the afterSign hook", () => {

@@ -266,6 +266,20 @@ The bundler, the React Compiler and the test matchers. Every version was at leas
 
 `@vitejs/plugin-react` limits the version of `oxc-transform-react` through its peer range (6.4.0: `>=0.152.0 <0.165.0`). Read that range before you raise the compiler, and raise the two together when the new version is outside it.
 
+## Electron, December 2026 (PAN-7821)
+
+The runtime of the desktop app. The version is the newest 45.x that was 7 days old on 2026-12-30.
+
+| Package | From → to | What changes for us |
+| --- | --- | --- |
+| `electron` | 43.8.13 → 45.8.2 | Chrome 156, not 150; Node 24.24, module ABI 150; the app needs macOS 13 or newer; screen capture arrives as `display-capture`, not `media`, and the desktop refuses it ([BROWSER-ARCHITECTURE.md](BROWSER-ARCHITECTURE.md#captures-p16)); `zoomMode: "isolated"` works, so zooming one tab leaves the other ports of its host alone; `safeStorage` prints deprecation lines; `libEGL` and `libGLESv2` are no longer shipped |
+
+Electron 46, the next step, changes three things that we use:
+
+- The synchronous `safeStorage` is removed (`apps/desktop/src/machine-store.ts`). The asynchronous form writes another format, so try it on macOS and Windows with a saved machine token first.
+- The pictures of `capturePage` are scaled (`apps/desktop/src/browser/pip-window.ts`).
+- Support for Electron 45 is planned to end on 2027-04-27.
+
 ## Taken out, December 2026
 
 No file of ours imported these packages (PAN-7811). 46 packages that only they needed went with them.

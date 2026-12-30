@@ -18,7 +18,7 @@
   TanStack Query for REST reads and mutations, Tailwind 3 utilities with the container-queries plugin,
   CSS modules for the denser views (`command-deck.module.css`, `stage.module.css`), lucide-react
   icons (being replaced by brand SVGs for providers/harnesses).
-- **Desktop app:** `apps/desktop` — Electron 43.8.13 (exact pin; embeds Node 24, ABI 148), main and
+- **Desktop app:** `apps/desktop` — Electron 45.8.2 (exact pin; embeds Node 24, ABI 150), main and
   preload bundled to CJS by tsdown, packaged by electron-builder
   (`dist:linux|mac|win`; Linux AppImage x64, mac arm64 dmg, win NSIS).
   `prepare-server-resources.mjs` stages the embedded server, installs the
