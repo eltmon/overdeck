@@ -58,7 +58,8 @@ const { IntegrationInstalls, setIntegrationInstalls } = await import('../../serv
 const { IntegrationLedgerStore, setIntegrationLedger } = await import('../../services/integration-ledger.js');
 const { IntegrationTokens, setIntegrationTokens } = await import('../../services/integration-tokens.js');
 const { setJiraOAuthClient } = await import('../../services/jira-oauth.js');
-const { resetJiraSignInAvailabilityForTests } = await import('../../services/jira-sign-in-availability.js');
+const { jiraSignInAvailability, resetJiraSignInAvailabilityForTests } = await import('../../services/jira-sign-in-availability.js');
+const { setPageStatusWake } = await import('../../services/page-status-wake.js');
 const { anywhereIntegrationsRouteLayer } = await import('../anywhere-integrations.js');
 
 interface Sodium {
@@ -640,9 +641,45 @@ describe('Jira sign-ins (PAN-6924 WI-4)', () => {
     expect(healthz).toHaveBeenCalledTimes(1);
   });
 
+  it('?fresh=1 reads the availability again although the last answer was no answer (PAN-8217)', async () => {
+    healthz.mockImplementation(async () => new Response(null, { status: 503 }));
+    fillCache([]);
+    await call('GET', '/api/anywhere/integrations');
+    await until(() => healthz.mock.calls.length === 1);
+    healthz.mockImplementation(async () => Response.json({ ok: true, jira: true }));
+    expect((await call('GET', '/api/anywhere/integrations')).json.jiraSignIn).toBe('unknown');
+    const pending = call('GET', '/api/anywhere/integrations?fresh=1');
+    await answerNth('integration-list', 1, []);
+    expect((await pending).json.jiraSignIn).toBe('available');
+    expect(healthz).toHaveBeenCalledTimes(2);
+  });
+
+  it('a refused start says at once that the sign-in is not offered (PAN-8217)', async () => {
+    const wake = vi.fn();
+    setPageStatusWake(wake);
+    try {
+      healthz.mockImplementation(async () => Response.json({ ok: true, jira: true }));
+      fillCache([]);
+      await eventually(async () => expect((await call('GET', '/api/anywhere/integrations')).json.jiraSignIn).toBe('available'));
+      wake.mockClear();
+      const pending = call('POST', '/api/anywhere/integrations/install', { body: { provider: 'jira' } });
+      await until(() => directory.framesOf('integration-install-start').length === 1);
+      const { requestId } = directory.framesOf('integration-install-start')[0] as { requestId: string };
+      directory.emit({ type: 'error', requestId, code: 'integration_not_configured', message: 'directory text' });
+      expect(await pending).toMatchObject({ status: 503, json: { code: 'integration_not_configured' } });
+      expect(jiraSignInAvailability(true)).toBe('unavailable');
+      expect(wake.mock.calls).toEqual([['trackerStatus']]);
+      expect(healthz).toHaveBeenCalledTimes(1);
+    } finally {
+      setPageStatusWake(() => undefined);
+    }
+  });
+
   it('a signed-out machine asks overdeck.ai nothing', async () => {
     fillCache([]);
     setDirectoryClient(null);
+    const fresh = call('GET', '/api/anywhere/integrations?fresh=1');
+    expect((await fresh).json).toMatchObject({ directory: { signedIn: false }, jiraSignIn: 'unknown' });
     expect((await call('GET', '/api/anywhere/integrations')).json).toMatchObject({ directory: { signedIn: false }, jiraSignIn: 'unknown' });
     await new Promise((resolve) => setImmediate(resolve));
     expect(healthz).not.toHaveBeenCalled();

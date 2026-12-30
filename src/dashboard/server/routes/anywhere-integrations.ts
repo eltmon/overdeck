@@ -8,7 +8,7 @@
  * carries `Cache-Control: no-store` (NFR-1).
  *
  * `GET /api/anywhere/integrations` reads the installs cache (D-3; `?fresh=1` sends one
- * `integration-list`, whose answer also refills the cache), the recorded requests of the booted
+ * `integration-list`, whose answer also refills the cache, and waits for a known `jiraSignIn`), the recorded requests of the booted
  * ledger store (D-2, newest first), the directory state, this machine's environment id and the
  * delegation opt-ins of Linear, Slack and Google Chat (D-12). When the installs cannot be read it still answers 200 with
  * `installs: null` and `installsError`. `POST /api/anywhere/integrations/install` answers a
@@ -71,7 +71,7 @@ import { INTEGRATION_OFFLINE_MESSAGE, IntegrationRequestError, requestIntegratio
 import { currentIntegrationTokens, ProviderUnauthorizedError, type IntegrationTokens } from '../services/integration-tokens.js';
 import { getSharedIssueService } from '../services/issue-service-singleton.js';
 import { currentJiraOAuthClient, jiraOAuthErrorOf } from '../services/jira-oauth.js';
-import { jiraSignInAvailability, type JiraSignInAvailability } from '../services/jira-sign-in-availability.js';
+import { freshJiraSignInAvailability, jiraSignInAvailability, type JiraSignInAvailability, noteJiraSignInNotOffered } from '../services/jira-sign-in-availability.js';
 import { INTEGRATION_NAME_MAX_CHARS, INTEGRATION_USER_ID_RE, LinearApiError, listLinearMembers } from '../services/linear-agent-api.js';
 import { createSlackWebApi, listSlackChannelMembers, listSlackChannels, listSlackMembers, SlackApiError, type SlackChannel } from '../services/slack-web-api.js';
 import { hasDashboardInternalToken, rejectUnauthorizedDashboardRequest, rejectUnsafeDashboardMutationRequest } from './dashboard-auth.js';
@@ -304,6 +304,8 @@ function readableJiraBindings(): JiraBindingsView | null {
 
 export async function buildIntegrationsResponse(fresh: boolean): Promise<IntegrationsResponse> {
   const status = currentDirectoryClient()?.status();
+  const signedIn = status?.signedIn ?? false;
+  const jiraSignIn = fresh ? freshJiraSignInAvailability(signedIn) : jiraSignInAvailability(signedIn);
   const { environmentId } = await ensureEnvironmentIdentity();
   let installs: readonly IntegrationInstallRow[] | null = null;
   let installsError: IntegrationsResponse['installsError'] = null;
@@ -314,13 +316,13 @@ export async function buildIntegrationsResponse(fresh: boolean): Promise<Integra
     installsError = { code: error.code, message: error.message };
   }
   return {
-    directory: { signedIn: status?.signedIn ?? false, state: status?.state ?? 'off' },
+    directory: { signedIn, state: status?.state ?? 'off' },
     environmentId,
     installs,
     installsError,
     requests: await recordedRequests(),
     delegation: await delegationOptIns(),
-    jiraSignIn: jiraSignInAvailability(status?.signedIn ?? false),
+    jiraSignIn: await jiraSignIn,
     jiraBindings: readableJiraBindings(),
   };
 }
@@ -396,7 +398,10 @@ const installRoute = HttpRouter.add(
     const provider = installProviderOf(body);
     if (provider === null) return json({ error: 'The body must be { "provider": "linear" }, { "provider": "slack" }, { "provider": "jira" } or { "provider": "google-chat" }', code: 'bad_request' }, 400);
     return yield* Effect.promise(() =>
-      installAnswer(provider).catch((error: unknown) => errorAnswer(error, 'POST /api/anywhere/integrations/install', provider)),
+      installAnswer(provider).catch((error: unknown) => {
+        if (provider === 'jira' && error instanceof IntegrationRequestError && error.code === 'integration_not_configured') noteJiraSignInNotOffered();
+        return errorAnswer(error, 'POST /api/anywhere/integrations/install', provider);
+      }),
     );
   }),
 );
