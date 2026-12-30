@@ -6,6 +6,7 @@ import {
   type TerminalBackendBootDeps,
 } from '../../../src/dashboard/server/services/terminal-backend-boot.js';
 import { NO_NETWORK_REASON } from '@overdeck/contracts';
+import { eventually } from '../../helpers/eventually.js';
 import { beginStartHold, releaseStartHold, resetStartHoldForTests } from '../../../src/lib/network/start-hold.js';
 import type { EnsureHerdrReport } from '../../../src/lib/herdr-setup/ensure.js';
 import type { HerdrServerState } from '../../../src/lib/herdr-setup/server-probe.js';
@@ -119,7 +120,7 @@ describe('the Claude Code hooks of the desktop app (PAN-8103)', () => {
     await run();
     expect(provisionHooks).not.toHaveBeenCalled();
     settleTools();
-    await vi.waitFor(() => expect(provisionHooks).toHaveBeenCalledTimes(1));
+    await eventually(() => expect(provisionHooks).toHaveBeenCalledTimes(1));
   });
 
   it('are registered at once when nothing may be installed, and again when a held install is done', async () => {
@@ -133,7 +134,7 @@ describe('the Claude Code hooks of the desktop app (PAN-8103)', () => {
     expect(held.provisionHooks).toHaveBeenCalledTimes(1);
     releaseStartHold();
     held.settleTools();
-    await vi.waitFor(() => expect(held.provisionHooks).toHaveBeenCalledTimes(2));
+    await eventually(() => expect(held.provisionHooks).toHaveBeenCalledTimes(2));
   });
 
   it('are left to `pan install` outside the desktop app', async () => {
