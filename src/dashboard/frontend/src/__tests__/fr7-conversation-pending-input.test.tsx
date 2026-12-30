@@ -59,7 +59,8 @@ vi.mock('../lib/simple/derive', () => ({
   deriveSimpleIssue: vi.fn(),
 }));
 
-vi.mock('../lib/selectors/needsYou', () => ({
+vi.mock('../lib/selectors/needsYou', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../lib/selectors/needsYou')>()),
   useNeedsYouItems: vi.fn(() => []),
 }));
 
