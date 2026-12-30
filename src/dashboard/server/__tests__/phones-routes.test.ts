@@ -13,7 +13,7 @@ import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
-import { HttpServerResponse } from 'effect/unstable/http';
+import { HttpServerResponse } from 'effect/http';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 vi.mock('../../../lib/activity-logger.js', () => ({ emitActivityEntry: vi.fn() }));
@@ -146,7 +146,7 @@ describe('POST /api/phones/exchange (PAN-4835 WI-7)', () => {
   });
 
   it('remoteGateRejection admits the exchange on a pairing marker and refuses it on a plain request', async () => {
-    const { HttpServerRequest } = await import('effect/unstable/http');
+    const { HttpServerRequest } = await import('effect/http');
     const { Option } = await import('effect');
     const request = (peer: string | undefined) => HttpServerRequest
       .fromWeb(new Request('http://dashboard.test/api/phones/exchange', { method: 'POST' }))

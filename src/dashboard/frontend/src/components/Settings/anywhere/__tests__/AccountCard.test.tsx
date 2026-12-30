@@ -59,6 +59,7 @@ describe('AccountCard (PAN-4960)', () => {
     expect(screen.getByTestId('account-relay')).toHaveTextContent('12.3 of 50 GB relay traffic this month · Resets on 2026-12-01 (UTC)');
     expect(screen.queryByText(/invite-only/)).toBeNull();
     expect(screen.queryByRole('link', { name: 'See plans' })).toBeNull();
+    expect(screen.queryByText(/The free account includes/)).toBeNull();
     const manage = screen.getByTestId('account-manage');
     expect(manage).toHaveTextContent('Manage account');
     expect(manage).toHaveAttribute('href', 'https://account.overdeck.ai/account');
@@ -71,6 +72,8 @@ describe('AccountCard (PAN-4960)', () => {
     const { unmount } = renderView(view({ plan: 'free', relayIncluded: false, relay: null }));
     expect(await screen.findByText('Free account')).toBeInTheDocument();
     expect(screen.getByTestId('account-relay')).toHaveTextContent('Not included in your plan');
+    // PAN-8155: what a free account has and lacks.
+    expect(screen.getByText('The free account includes 3 machines. It has no relay and no webhook inbox.')).toBeInTheDocument();
     unmount();
     renderView(view({ relay: null }));
     expect(await screen.findByTestId('account-relay')).toHaveTextContent('Shows when this machine is connected to the directory');

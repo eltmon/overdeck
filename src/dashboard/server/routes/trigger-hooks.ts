@@ -21,7 +21,7 @@
  */
 
 import { Effect, Stream } from 'effect';
-import { HttpRouter, HttpServerRequest, type HttpServerResponse } from 'effect/unstable/http';
+import { HttpRouter, HttpServerRequest, type HttpServerResponse } from 'effect/http';
 import { isCodexHooksReviewToolUseId } from '../../../lib/overdeck/conversation-delivery.js';
 import { handleConversationMessage } from '../../../lib/overdeck/conversation-message.js';
 import { generateAiTitle, getConversationRead } from '../../../lib/overdeck/conversation-reads.js';

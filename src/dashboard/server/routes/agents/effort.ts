@@ -4,7 +4,7 @@
  * `src/lib/agents/agent-live-effort.ts`.
  */
 import { Effect } from 'effect';
-import { HttpRouter, HttpServerRequest } from 'effect/unstable/http';
+import { HttpRouter, HttpServerRequest } from 'effect/http';
 
 import { handleAgentLiveEffort } from '../../../../lib/agents/agent-live-effort.js';
 import { jsonResponse } from '../../http-helpers.js';

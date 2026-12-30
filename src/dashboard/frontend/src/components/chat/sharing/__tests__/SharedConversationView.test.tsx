@@ -77,6 +77,7 @@ function props(overrides: Partial<SharedJoin> = {}): SharedJoin & { code: string
     view: null,
     apiError: null,
     peerPhase: 'waiting',
+    connectedOnce: false,
     messages: [],
     hasHistory: false,
     scope: null,
@@ -187,12 +188,21 @@ describe('SharedConversationView (PAN-4475 WI-9)', () => {
   });
 
   it('peer lost while admitted: the lost banner with Reconnect and Leave', () => {
-    const p = live('admitted', { peerPhase: 'lost', messages: MESSAGES, hasHistory: true });
+    const p = live('admitted', { peerPhase: 'lost', connectedOnce: true, messages: MESSAGES, hasHistory: true });
     render(<SharedConversationView {...p} />);
     expect(screen.getByText('Connection to the host was lost.')).toBeTruthy();
     fireEvent.click(button('Reconnect'));
     expect(p.reconnect).toHaveBeenCalledTimes(1);
     expect(button('Leave')).toBeTruthy();
+  });
+
+  it('peer lost before it was ever connected: no direct connection, the reason and Reconnect (PAN-8155)', () => {
+    const p = live('admitted', { peerPhase: 'lost' });
+    render(<SharedConversationView {...p} />);
+    expect(screen.getByText('No direct connection to the host. A firewall or a strict network can block it. Try another network, then reconnect.')).toBeTruthy();
+    expect(screen.queryByText('Connection to the host was lost.')).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Reconnect' }));
+    expect(p.reconnect).toHaveBeenCalledOnce();
   });
 
   it('reconnecting with history keeps the timeline under "Reconnecting to the share service…" and shows Leave', () => {

@@ -1,5 +1,6 @@
 import { hostGitEnv } from '../../lib/git/folder-git.js';
 import { exitCli } from '../exit.js';
+import { withHerdrCliHint } from '../herdr-hint.js';
 import chalk from 'chalk';
 import ora, { type Ora } from 'ora';
 import { existsSync, readFileSync } from 'fs';
@@ -1200,7 +1201,7 @@ export async function issueCommand(id: string, options: IssueOptions): Promise<v
 
   } catch (error: any) {
     if (await reportLostStartRace(error, id, agentId, spinner)) return;
-    spinner.fail(error.message);
+    spinner.fail(withHerdrCliHint(error.message));
     return exitCli(1);
   }
 }

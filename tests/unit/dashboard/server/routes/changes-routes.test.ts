@@ -9,7 +9,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
 import { Effect, type Layer } from 'effect';
-import { HttpRouter, HttpServerRequest } from 'effect/unstable/http';
+import { HttpRouter, HttpServerRequest } from 'effect/http';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 
 const isolated = await vi.hoisted(async () => {

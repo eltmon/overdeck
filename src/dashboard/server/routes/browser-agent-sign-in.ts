@@ -19,7 +19,7 @@
  */
 import type { BrowserTabSnapshot } from '@overdeck/contracts';
 import { Effect, Layer } from 'effect';
-import { HttpRouter, HttpServerRequest, HttpServerResponse } from 'effect/unstable/http';
+import { HttpRouter, HttpServerRequest, HttpServerResponse } from 'effect/http';
 
 import { emitActivityEntry } from '../../../lib/activity-logger.js';
 import { callerConversationName, type AgentBrowserCaller, type BrowserCaller } from '../../../lib/browser/agent-caller.js';

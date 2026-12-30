@@ -30,8 +30,6 @@ import { generateOverdeckTraefikConfig, cleanupTemplateFiles, ensureProjectCerts
 import { refreshCache, syncStatusline } from '../../lib/sync.js';
 import { ensureGlobalLayer } from '../../lib/context-layers/index.js';
 import { setupHooksCommand } from './setup/hooks.js';
-import { runJqAndHooksStep } from './install-jq.js';
-import { describeJqState, probeJq, type JqState } from '../../lib/prereqs/jq.js';
 import { installTtsDaemonDependencies } from '../../lib/tts-daemon.js';
 import { ensureHerdr } from '../../lib/herdr-setup/ensure.js';
 import { readHerdrVersion } from '../../lib/herdr-setup/binary.js';
@@ -158,7 +156,6 @@ function checkPrerequisites(
   herdr: HerdrPrereq,
   backend: TerminalBackendName,
   codingAgent: PrereqResult,
-  jq: JqState,
 ): { results: PrereqResult[]; allPassed: boolean; warnings: string[] } {
   const results: PrereqResult[] = [];
 
@@ -214,10 +211,6 @@ function checkPrerequisites(
     message: hasMkcert ? 'installed' : 'not found (will auto-install)',
     fix: 'Download from https://github.com/FiloSottile/mkcert/releases',
   });
-
-  // jq (PAN-6656): installed by the jq step below; same wording as pan doctor.
-  const jqLine = describeJqState(jq);
-  results.push({ name: 'jq', passed: jqLine.ok, message: jqLine.message, fix: jqLine.fix });
 
   // ttyd (web terminal for planning sessions)
   const hasTtyd = checkCommand('ttyd') || existsSync(join(homedir(), 'bin', 'ttyd'));
@@ -281,7 +274,7 @@ async function installCommand(options: InstallOptions): Promise<void> {
 
   // Step 1: Check prerequisites
   const backend = await hostTerminalBackendName();
-  const prereqs = checkPrerequisites(await probeHerdrPrereq(), backend, await codingAgentPrereqSafe(), await probeJq());
+  const prereqs = checkPrerequisites(await probeHerdrPrereq(), backend, await codingAgentPrereqSafe());
 
   if (options.check) {
     printPrereqStatus(prereqs, backend);
@@ -326,8 +319,8 @@ async function installCommand(options: InstallOptions): Promise<void> {
     // Non-fatal — `pan sync` / `pan context edit` will seed it later.
   }
 
-  // Step 2d (PAN-6656): jq, then the Claude Code hooks only when jq is usable; never aborts install.
-  await runJqAndHooksStep({ spinner, setupHooks: () => setupHooksCommand() });
+  // Step 2d: the Claude Code hooks
+  await setupHooksCommand();
 
   await installPanCliShimStep({
     write: writePanCliShims,

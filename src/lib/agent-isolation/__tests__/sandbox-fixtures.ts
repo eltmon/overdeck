@@ -32,9 +32,14 @@ export function trustedBinDir(names: readonly string[]): string {
   return dir;
 }
 
-/** An empty directory outside `/tmp` (a test Overdeck home), real path; remove it with `removeDir`. */
+/**
+ * A test Overdeck home outside `/tmp`, real path; remove it with `removeDir`. It holds only a managed
+ * Node, because the Node of a CI runner can lie in a directory that every user can write.
+ */
 export function homeOutsideTmp(): string {
-  return trustedBinDir([]);
+  const home = trustedBinDir([]);
+  writeBinaries(join(home, 'tools', 'bin'), [process.platform === 'win32' ? 'node.exe' : 'node']);
+  return home;
 }
 
 export function removeDir(dir: string): void {

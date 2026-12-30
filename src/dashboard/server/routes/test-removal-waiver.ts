@@ -8,7 +8,7 @@
  */
 import { existsSync } from 'node:fs';
 import { Effect, Layer } from 'effect';
-import { HttpRouter, HttpServerRequest } from 'effect/unstable/http';
+import { HttpRouter, HttpServerRequest } from 'effect/http';
 
 import { formatAnchorShort, snapshotWorkspaceHeads } from '../../../lib/git-utils.js';
 import { parseIssueId } from '../../../lib/issue-id.js';

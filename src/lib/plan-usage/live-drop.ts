@@ -5,7 +5,7 @@
  * `${OVERDECK_HOME}/cache/plan-usage/live/` for the dashboard's plan-usage
  * service to ingest on its scheduler tick: the Codex app-server host writes
  * `account/rateLimits/updated` params per agent (`codex-<agentId>.json`), and
- * `statusline.sh` writes Claude's stdin `rate_limits`
+ * `statusline.cjs` writes Claude's stdin `rate_limits`
  * (`claude-statusline.json`). Writes go through a temp file and a rename so
  * a reader never sees half a file. A live drop is best-effort: write errors
  * are swallowed.

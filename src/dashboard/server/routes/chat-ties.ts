@@ -18,7 +18,7 @@
  * Log lines carry the route and an error code only.
  */
 import { Effect, Layer } from 'effect';
-import { HttpRouter, HttpServerRequest, HttpServerResponse } from 'effect/unstable/http';
+import { HttpRouter, HttpServerRequest, HttpServerResponse } from 'effect/http';
 
 import { isPeerDashboardProcess } from '../../../lib/boot-gates.js';
 import { GOOGLE_CHAT_SPACE_ID_RE, SLACK_CHANNEL_ID_RE } from '../../../lib/config-yaml/integrations.js';

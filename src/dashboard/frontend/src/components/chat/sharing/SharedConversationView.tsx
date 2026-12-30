@@ -28,6 +28,7 @@
  * toggle, no timeline, no prompt box and no composer.
  */
 import {
+  SHARE_NO_DIRECT_CONNECTION,
   sharedPromptRefusal,
   type PresencePayload,
   type ShareCommand,
@@ -368,7 +369,7 @@ function AdmittedScreen(props: SharedJoin) {
   else if (lost) {
     banner = (
       <div className={BANNER} role="status">
-        <span>Connection to the host was lost.</span>
+        <span>{props.connectedOnce ? 'Connection to the host was lost.' : SHARE_NO_DIRECT_CONNECTION}</span>
         <button type="button" className={NEUTRAL_BUTTON} onClick={props.reconnect}>Reconnect</button>
       </div>
     );

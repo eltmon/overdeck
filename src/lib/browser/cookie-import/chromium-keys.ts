@@ -13,9 +13,10 @@
 // `appBoundEncryption`, and `resolveChromiumKeys` reads the Windows key itself. Errors carry a
 // reason only, never a secret, key bytes or process output.
 import { pbkdf2Sync } from 'node:crypto';
-import { Duration, Effect, Encoding, FileSystem, Schema, Stream } from 'effect';
-import { ChildProcess } from 'effect/unstable/process';
-import { ChildProcessSpawner } from 'effect/unstable/process/ChildProcessSpawner';
+import { Duration, Effect, FileSystem, Schema, Stream } from 'effect';
+import { Base64 } from 'effect/encoding';
+import { ChildProcess } from 'effect/process';
+import { ChildProcessSpawner } from 'effect/process/ChildProcessSpawner';
 
 import * as HostProcess from '../host-process.js';
 import { readLinuxSecret, type LinuxSecretResult } from './linux-secret-service.js';
@@ -39,7 +40,7 @@ export const ChromiumKeyFailure = Schema.Literals([
 ]);
 export type ChromiumKeyFailure = typeof ChromiumKeyFailure.Type;
 
-export class ChromiumKeyError extends Schema.TaggedErrorClass<ChromiumKeyError>()('ChromiumKeyError', {
+export class ChromiumKeyError extends Schema.TaggedError<ChromiumKeyError>()('ChromiumKeyError', {
   reason: ChromiumKeyFailure,
 }) {
   override get message(): string {
@@ -123,7 +124,7 @@ export const decodeWindowsWrappedKey = Effect.fn('ChromiumKeys.decodeWindowsWrap
   if (state.os_crypt.app_bound_encrypted_key !== undefined) {
     return yield* new ChromiumKeyError({ reason: 'appBoundEncryption' });
   }
-  const wrapped = yield* Effect.fromResult(Encoding.decodeBase64(state.os_crypt.encrypted_key)).pipe(Effect.mapError(readFailed));
+  const wrapped = yield* Effect.fromResult(Base64.decode(state.os_crypt.encrypted_key)).pipe(Effect.mapError(readFailed));
   const wrappedBuffer = Buffer.from(wrapped);
   if (!wrappedBuffer.subarray(0, DPAPI_PREFIX.length).equals(DPAPI_PREFIX)) return yield* readFailed();
   return wrappedBuffer.subarray(DPAPI_PREFIX.length);
@@ -150,7 +151,7 @@ export const unwrapWindowsDpapiKey = Effect.fn('ChromiumKeys.unwrapWindowsDpapiK
         { concurrency: 'unbounded' },
       ).pipe(Effect.mapError(readFailed));
       if (Number(exitCode) !== 0) return yield* readFailed();
-      const plain = yield* Effect.fromResult(Encoding.decodeBase64(plainEncoded.trim())).pipe(Effect.mapError(readFailed));
+      const plain = yield* Effect.fromResult(Base64.decode(plainEncoded.trim())).pipe(Effect.mapError(readFailed));
       if (plain.length !== WINDOWS_KEY_LENGTH) return yield* readFailed();
       return Buffer.from(plain);
     }),

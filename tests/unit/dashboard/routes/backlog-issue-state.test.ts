@@ -10,7 +10,7 @@
  * since each project now has its own sequence.
  */
 import { Effect } from 'effect';
-import { HttpRouter, HttpServerRequest } from 'effect/unstable/http';
+import { HttpRouter, HttpServerRequest } from 'effect/http';
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -211,6 +211,17 @@ describe('GET /api/backlog/issue-state', () => {
 
     expect((await requestIssueState('PAN-5')).body['condition']).toBe('stale');
     expect((await requestIssueState('PAN-7')).body['condition']).toBeNull();
+  });
+
+  it('constraintUnread says that the wait could not be checked: true for an invalid sequence, false for a valid or an absent one (PAN-8078)', async () => {
+    mocks.resolveProjectFromIssue.mockReturnValue(Effect.succeed(null));
+    expect((await requestIssueState('PAN-5')).body).toMatchObject({ constraint: null, constraintUnread: false });
+
+    writeSequence(rootB, [{ issue: 'PAN-5', rank: 1 }]);
+    expect((await requestIssueState('PAN-5')).body).toMatchObject({ constraint: null, constraintUnread: false });
+
+    writeFileSync(join(rootB, '.pan', 'backlog', 'sequence.md'), '# Backlog sequence\n\n```json\n{ broken\n```\n');
+    expect((await requestIssueState('PAN-5')).body).toMatchObject({ constraint: null, constraintUnread: true });
   });
 
   it('returns autoPickupBacklog from the Flywheel setting', async () => {

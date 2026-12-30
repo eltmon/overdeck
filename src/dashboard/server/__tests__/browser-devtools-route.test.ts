@@ -11,7 +11,7 @@ import { join } from 'node:path';
 
 import type { BrowserTabEvent, BrowserTabSnapshot } from '@overdeck/contracts';
 import { Context, Effect, Exit, Layer, Option, Queue, Scope, Stream } from 'effect';
-import { HttpRouter, HttpServer, HttpServerRequest } from 'effect/unstable/http';
+import { HttpRouter, HttpServer, HttpServerRequest } from 'effect/http';
 import { WebSocket as WsClient } from 'ws';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -134,7 +134,7 @@ async function bootServer(): Promise<number> {
   );
   const context = await Effect.runPromise(Layer.build(app).pipe(Effect.provideService(Scope.Scope, scope)));
   const address = Context.get(context, HttpServer.HttpServer).address;
-  if (address._tag !== 'TcpAddress') throw new Error('expected a TCP address');
+  if (!('port' in address)) throw new Error('expected a TCP address');
   return address.port;
 }
 

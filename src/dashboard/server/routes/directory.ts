@@ -6,7 +6,7 @@
  * Without a running client (a peer dashboard, or before boot) the answer is the signed-out view.
  */
 import { Effect, Layer } from 'effect';
-import { HttpRouter, HttpServerRequest } from 'effect/unstable/http';
+import { HttpRouter, HttpServerRequest } from 'effect/http';
 import type { DirectoryResponse } from '@overdeck/contracts';
 
 import { channelOfRequest } from '../channel-peer.js';

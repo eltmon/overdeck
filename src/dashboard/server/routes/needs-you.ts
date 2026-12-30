@@ -28,7 +28,7 @@
  * leaves both out, for a caller that needs only who waits and cannot wait for every source.
  */
 import { Effect, Layer } from 'effect';
-import { HttpRouter, HttpServerRequest, HttpServerResponse } from 'effect/unstable/http';
+import { HttpRouter, HttpServerRequest, HttpServerResponse } from 'effect/http';
 
 import type { ChannelPermissionRequestSnapshot, NeedsYouListItem } from '@overdeck/contracts';
 

@@ -21,13 +21,13 @@ import { clampGrabPayload } from './grab-payload.js';
 import { countNotesOnPage, deleteNote, deleteTabNotes, insertNote, listNotes, noteDir, noteScreenshotPath, saveNoteImage } from './note-store.js';
 import { cropSelection, DesignScreenshotError, pngSize, type DesignScreenshot } from './screenshot.js';
 
-export class DesignInactiveError extends Schema.TaggedErrorClass<DesignInactiveError>()('DesignInactiveError', {}) {
+export class DesignInactiveError extends Schema.TaggedError<DesignInactiveError>()('DesignInactiveError', {}) {
   override get message() {
     return 'Design Mode is not on for this tab.';
   }
 }
 
-export class NotesFullError extends Schema.TaggedErrorClass<NotesFullError>()('NotesFullError', {}) {
+export class NotesFullError extends Schema.TaggedError<NotesFullError>()('NotesFullError', {}) {
   override get message() {
     return 'This page already has 20 notes.';
   }

@@ -38,6 +38,7 @@ describe('admin screen: accounts, add, revoke (PAN-4293 account-admin-grants-scr
     const page = await res.text();
     expect(page).toContain('Overdeck accounts (invite-only)');
     expect(page).toContain('Owner (always allowed): GitHub id 1');
+    expect(page).toContain('<h2>Accounts</h2>');
     expect(page.indexOf('>bob<')).toBeLessThan(page.indexOf('>alice<'));
     expect(page).toContain('<a href="https://github.com/alice">alice</a>');
     expect(page).toContain('<td>100</td>');
@@ -172,7 +173,8 @@ describe('admin screen: accounts, add, revoke (PAN-4293 account-admin-grants-scr
     const { env, deps, admin } = await setup();
     const anon = await (await (await import('./helpers/harness.ts')).call('GET', '/admin', { env, deps })).text();
     expect(anon).toContain('Sign in with GitHub');
-    expect(anon).not.toContain('Allowlisted accounts');
+    expect(anon).toContain('<h1>Overdeck accounts</h1>');
+    expect(anon).not.toContain('<h2>Accounts</h2>');
     expect((await admin.post('/admin/grants', { username: 'octocat' }, { csrf: 'wrong' })).status).toBe(403);
     expect((await admin.post('/admin/grants/100/revoke', {}, { origin: 'https://evil.example' })).status).toBe(403);
   });

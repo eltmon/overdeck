@@ -162,6 +162,9 @@ export function AccountCard() {
                   Your Anywhere plan ended on {new Date(account.lapsedAt).toISOString().slice(0, 10)}.
                 </p>
               )}
+              {account.plan === 'free' && (
+                <p className="text-xs text-muted-foreground">The free account includes 3 machines. It has no relay and no webhook inbox.</p>
+              )}
               {account.manageUrl && (
                 <div className="flex flex-wrap gap-x-4 gap-y-1">
                   <AccountLink testId="account-manage" href={account.manageUrl}>Manage account</AccountLink>

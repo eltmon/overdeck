@@ -84,7 +84,7 @@ echo "Agent state: ${AGENT_STATE:-NONE}"
 # default, tmux only under terminal.backend: tmux); never `tmux -L overdeck`,
 # which sees no Herdr agent.
 LIVE_PANE=$(curl -s http://localhost:3011/api/agents 2>/dev/null \
-  | jq -r --arg id "agent-$ISSUE_LOWER" '.[] | select(.id == $id) | "\(.id) pane=\(.paneState) live=\(.hasLiveTmuxSession)"')
+  | node -e 'JSON.parse(require("fs").readFileSync(0)).filter((a) => a.id === process.argv[1]).forEach((a) => console.log(a.id, "pane=" + a.paneState, "live=" + a.hasLiveTmuxSession))' "agent-$ISSUE_LOWER" 2>/dev/null)
 echo "Live pane: ${LIVE_PANE:-NONE}"
 
 # 5. Completion marker?
@@ -101,7 +101,7 @@ pan pr wait "$ISSUE_ID" --until merged --timeout 15s 2>&1 || true
 # 6b. Branch-portable xBRIEF pipeline mirror (corroborating, not authoritative)
 PIPELINE_MIRROR=""
 if [ -n "$WS_PATH" ] && [ -f "$WS_PATH/.pan/spec.vbrief.json" ]; then
-  PIPELINE_MIRROR=$(jq -c '.plan.metadata.pipeline // empty' "$WS_PATH/.pan/spec.vbrief.json" 2>/dev/null)
+  PIPELINE_MIRROR=$(node -p 'JSON.stringify(JSON.parse(require("fs").readFileSync(0)).plan.metadata.pipeline) ?? ""' < "$WS_PATH/.pan/spec.vbrief.json" 2>/dev/null)
 fi
 echo "xBRIEF pipeline mirror: ${PIPELINE_MIRROR:-NONE}"
 
@@ -142,13 +142,13 @@ Only needed if dashboard isn't running or Cloister isn't active.
 
 ```bash
 # Dashboard running?
-curl -s http://localhost:3011/api/health | jq .
+curl -s http://localhost:3011/api/health
 
 # Cloister running? (needed for specialist handoffs)
-curl -s http://localhost:3011/api/cloister/status | jq '{running, lastCheck}'
+curl -s http://localhost:3011/api/cloister/status
 
 # Specialists initialized?
-curl -s http://localhost:3011/api/specialists | jq '.[] | {name, state, isRunning}'
+curl -s http://localhost:3011/api/specialists | node -e 'JSON.parse(require("fs").readFileSync(0)).forEach((s) => console.log(s.name, s.state, s.isRunning))'
 ```
 
 If workspace doesn't exist, create it:
@@ -198,13 +198,13 @@ Poll the agent's activity every 30-60 seconds. Watch for:
 **Monitoring commands:**
 ```bash
 # Watch live output (non-blocking; reads the pane on Herdr or tmux)
-curl -s "http://localhost:3011/api/agents/agent-pan-{ID}/output?lines=30" | jq -r .output
+curl -s "http://localhost:3011/api/agents/agent-pan-{ID}/output?lines=30" | node -p 'JSON.parse(require("fs").readFileSync(0)).output'
 
 # Check heartbeat freshness
-cat ~/.overdeck/heartbeats/agent-pan-{ID}.json 2>/dev/null | jq '{timestamp, tool_name, current_task}'
+cat ~/.overdeck/heartbeats/agent-pan-{ID}.json 2>/dev/null
 
 # Check activity log
-curl -s http://localhost:3011/api/agents/agent-pan-{ID}/activity | jq '.[-3:]'
+curl -s http://localhost:3011/api/agents/agent-pan-{ID}/activity | node -p 'JSON.parse(require("fs").readFileSync(0)).slice(-3)'
 ```
 
 **If stuck:** Poke the agent or send a message:
@@ -221,7 +221,7 @@ The agent should eventually run `pan done PAN-{ID}`. Watch for:
 ls -la ~/.overdeck/agents/agent-pan-{ID}/completed 2>/dev/null
 
 # What the forge says about the PR `pan done` opened
-pan show PAN-{ID} --json | jq .
+pan show PAN-{ID} --json
 ```
 
 **Expected state after completion:**
@@ -247,10 +247,10 @@ Once review is triggered, the review-agent specialist should wake up:
 
 ```bash
 # Check specialist status
-curl -s http://localhost:3011/api/specialists | jq '.[] | select(.name == "review-agent")'
+curl -s http://localhost:3011/api/specialists | node -p 'JSON.parse(require("fs").readFileSync(0)).find((s) => s.name === "review-agent")'
 
 # Watch review agent output
-curl -s "http://localhost:3011/api/agents/agent-pan-{ID}-review/output?lines=50" | jq -r .output
+curl -s "http://localhost:3011/api/agents/agent-pan-{ID}-review/output?lines=50" | node -p 'JSON.parse(require("fs").readFileSync(0)).output'
 
 # Block until the review decides, without polling GitHub
 pan pr wait "$ISSUE_ID" --until review
@@ -281,7 +281,7 @@ If review returned feedback, the work agent should receive it and fix issues:
 
 ```bash
 # Check if work agent received feedback
-curl -s "http://localhost:3011/api/agents/agent-pan-{ID}/output?lines=50" | jq -r .output | tail -20
+curl -s "http://localhost:3011/api/agents/agent-pan-{ID}/output?lines=50" | node -p 'JSON.parse(require("fs").readFileSync(0)).output' | tail -20
 
 # How many review rounds this branch has been through (convergence signal)
 ls "$WS_PATH/.pan/review" 2>/dev/null | wc -l
@@ -303,11 +303,11 @@ After review passes, test-agent should run:
 
 ```bash
 # The test verdict: the artifact the test role writes, then the PR comment
-cat "$WS_PATH/.pan/test/result.json" 2>/dev/null | jq .
+cat "$WS_PATH/.pan/test/result.json" 2>/dev/null
 pan pr wait "$ISSUE_ID" --until checks
 
 # Watch test agent
-curl -s "http://localhost:3011/api/agents/agent-pan-{ID}-test/output?lines=50" | jq -r .output
+curl -s "http://localhost:3011/api/agents/agent-pan-{ID}-test/output?lines=50" | node -p 'JSON.parse(require("fs").readFileSync(0)).output'
 ```
 
 **Expected:** `{"status":"passed"}` in the artifact and green checks on the PR

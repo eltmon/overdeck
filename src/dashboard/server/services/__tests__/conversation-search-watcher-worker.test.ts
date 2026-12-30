@@ -24,6 +24,8 @@ vi.mock('../../../../lib/overdeck/conversations-search.js', async (importOrigina
 import type { NormalizedConversationSearchConfig } from '../../../../lib/config-yaml.js';
 import { ConversationSearchWatcher, stopConversationSearchWatcher } from '../conversation-search-watcher.js';
 import { resetDataModeForTests, setDataModeState } from '../../../../lib/network/data-mode.js';
+import { missingHarnesses } from '../../../../lib/conversation-search/harness-coverage.js';
+import { FIXTURE_CWD, TRANSCRIPT_FIXTURES, writeTranscript } from '../../../../lib/conversation-search/__tests__/transcript-fixtures.js';
 import { eventually } from '../../../../../tests/helpers/eventually.js';
 
 class FakeWatcher {
@@ -51,7 +53,7 @@ function config(dbPath = '/fixture/embeddings.db'): NormalizedConversationSearch
 /** Answer each job like the worker would; `remove` lets a test hold remove jobs open. */
 function answerJobs(remove: (filePath: string) => Promise<void> = async () => undefined): void {
   mocks.runDashboardDbJob.mockImplementation(async (operation: string, payload: { filePath?: string }) => {
-    if (operation === 'pruneConversationSearchSessions') return { available: true, value: 0 };
+    if (operation === 'pruneConversationSearchSessions') return { available: true, value: { pruned: 0, withoutCursor: [] } };
     if (operation === 'indexConversationFile') return EMPTY_INDEX_RESULT;
     if (operation === 'removeConversationSearchFile') return remove(payload.filePath!);
     throw new Error(`unexpected job ${operation}`);
@@ -267,6 +269,67 @@ describe('conversation search watcher: worker dispatch (PAN-6437)', () => {
       expect(jobs('pruneConversationSearchSessions')).toHaveLength(1);
     } finally {
       resetDataModeForTests();
+    }
+  });
+
+  it('tells the search which harness is not fully indexed, until its files are (PAN-2649)', async () => {
+    const home = emptyRoot();
+    vi.stubEnv('HOME', home);
+    vi.stubEnv('OVERDECK_HOME', join(home, '.overdeck'));
+    try {
+      const user = (kind: 'codex-rollout-jsonl' | 'muse-jsonl' | 'acp-jsonl', name: string) => writeTranscript(kind, home, name, TRANSCRIPT_FIXTURES[kind].user('words'));
+      const codex = user('codex-rollout-jsonl', 'conv-codex');
+      const muse = user('muse-jsonl', 'conv-muse');
+      const release = new Map<string, () => void>();
+      let failing = true;
+      mocks.runDashboardDbJob.mockImplementation(async (operation: string, payload: { filePath: string }) => {
+        if (operation === 'pruneConversationSearchSessions') return { available: true, value: { pruned: 0, withoutCursor: [codex] } };
+        if (operation !== 'indexConversationFile') return undefined;
+        if (payload.filePath === codex) await new Promise<void>((resolve) => release.set(codex, resolve));
+        const failed = payload.filePath !== codex && failing;
+        return { ...EMPTY_INDEX_RESULT, errors: failed ? [{ filePath: payload.filePath, message: 'quota' }] : [] };
+      });
+      const fakeWatcher = new FakeWatcher();
+      watcher = new ConversationSearchWatcher({ config: config(), debounceMs: 25, watchFactory: () => fakeWatcher, log: { log: vi.fn(), warn: vi.fn() } });
+      watcher.start();
+
+      await eventually(() => expect(release.has(codex)).toBe(true));
+      expect(missingHarnesses()?.text).toContain('Codex (1 of 1 conversations still being indexed)');
+      release.get(codex)!();
+      await eventually(() => expect(missingHarnesses()?.text).toBe('Not fully searched: Muse Code (1 conversation could not be indexed).'));
+
+      // A file the sweep never saw: the agent's own state names the harness.
+      const grok = user('acp-jsonl', 'agent-grok');
+      writeFileSync(join(grok, '..', 'state.json'), JSON.stringify({ harness: 'grok', workspace: FIXTURE_CWD }));
+      fakeWatcher.emit('add', grok);
+      await vi.advanceTimersByTimeAsync(25);
+      await eventually(() => expect(missingHarnesses()?.missing.map(({ harness }) => harness).sort()).toEqual(['grok', 'muse']));
+
+      failing = false;
+      fakeWatcher.emit('change', muse);
+      fakeWatcher.emit('unlink', grok);
+      await vi.advanceTimersByTimeAsync(25);
+      await eventually(() => expect(missingHarnesses()).toBeNull());
+    } finally {
+      vi.unstubAllEnvs();
+    }
+  });
+
+  it('names what is not indexed yet while low-data mode holds the sweep (PAN-2649)', async () => {
+    const home = emptyRoot();
+    vi.stubEnv('HOME', home);
+    vi.stubEnv('OVERDECK_HOME', join(home, '.overdeck'));
+    setDataModeState({ setting: 'auto', low: true, reason: 'iPhone hotspot' });
+    try {
+      const codex = writeTranscript('codex-rollout-jsonl', home, 'conv-codex', TRANSCRIPT_FIXTURES['codex-rollout-jsonl'].user('words'));
+      mocks.runDashboardDbJob.mockImplementation(async () => ({ available: true, value: { pruned: 0, withoutCursor: [codex] } }));
+      watcher = new ConversationSearchWatcher({ config: config(), debounceMs: 25, watchFactory: () => new FakeWatcher(), log: { log: vi.fn(), warn: vi.fn() } });
+      watcher.start();
+      await eventually(() => expect(missingHarnesses()?.text).toBe('Not fully searched: Codex (1 of 1 conversations still being indexed).'));
+      expect(jobs('indexConversationFile')).toEqual([]);
+    } finally {
+      resetDataModeForTests();
+      vi.unstubAllEnvs();
     }
   });
 });

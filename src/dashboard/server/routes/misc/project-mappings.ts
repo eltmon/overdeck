@@ -1,5 +1,5 @@
 import { Effect, Layer } from 'effect';
-import { HttpRouter } from 'effect/unstable/http';
+import { HttpRouter } from 'effect/http';
 
 import { jsonResponse } from '../../http-helpers.js';
 import { httpHandler } from '../http-handler.js';

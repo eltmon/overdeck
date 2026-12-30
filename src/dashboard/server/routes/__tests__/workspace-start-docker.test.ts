@@ -8,12 +8,13 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
 import { Effect, Fiber } from 'effect';
-import { HttpRouter, HttpServerRequest } from 'effect/unstable/http';
+import { HttpRouter, HttpServerRequest } from 'effect/http';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { eventually } from '../../../../../tests/helpers/eventually.js';
 
 const mocks = vi.hoisted(() => ({
+  composeProjectName: vi.fn(async () => 'proj'),
   exec: vi.fn(),
   spawn: vi.fn(),
   requireIssueProjectPath: vi.fn(),
@@ -29,6 +30,7 @@ vi.mock('node:child_process', async (importOriginal) => {
   return { ...(await importOriginal<typeof import('node:child_process')>()), exec, spawn: mocks.spawn };
 });
 
+vi.mock('../../../../lib/compose-project-name.js', () => ({ composeProjectName: mocks.composeProjectName }));
 vi.mock('../../../../lib/issue-home.js', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../../../../lib/issue-home.js')>()),
   requireIssueProjectPath: mocks.requireIssueProjectPath,
@@ -105,10 +107,8 @@ describe('POST /api/issues/:issueId/start with a failing Docker command (PAN-796
   });
 
   it('starts the stack when the Flyway check fails', async () => {
-    mocks.exec.mockImplementation(async (command: string) => {
-      if (command.includes(' config --format json')) throw new Error('compose file is invalid');
-      return { stdout: '', stderr: '' };
-    });
+    mocks.exec.mockResolvedValue({ stdout: '', stderr: '' });
+    mocks.composeProjectName.mockRejectedValueOnce(new Error('compose file is invalid'));
 
     const { status } = await start();
 
@@ -120,7 +120,6 @@ describe('POST /api/issues/:issueId/start with a failing Docker command (PAN-796
   it('starts the stack when the Flyway repair fails', async () => {
     // No flyway_schema_history rows, so the repair loads the baseline, and that fails.
     mocks.exec.mockImplementation(async (command: string) => {
-      if (command.includes(' config --format json')) return { stdout: 'proj\n', stderr: '' };
       if (command.startsWith('docker exec -i ')) throw new Error('baseline did not load');
       return { stdout: '0\n', stderr: '' };
     });

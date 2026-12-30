@@ -111,6 +111,7 @@ vi.mock('./components/search/SearchModal', () => ({
 vi.mock('./components/CommandPalette', () => ({
   CommandPalette: ({ isOpen, onOpenConversationHit }: { isOpen: boolean; onOpenConversationHit: (hit: ConversationPaletteOpenRequest) => void }) => (isOpen ? <div data-testid="command-palette">
     <button onClick={() => onOpenConversationHit({ sessionId: 'palette-A', conversationId: 'palette-A', projectId: '', projectKey: 'alpha', byteOffset: null, label: 'A' })}>Open palette A</button>
+    <button onClick={() => onOpenConversationHit({ sessionId: 'rollout-x', conversationId: 'rollout-x', projectId: '', projectKey: 'alpha', byteOffset: null, label: 'X', unregisteredSession: { harness: 'codex' } })}>Open palette session</button>
   </div> : null),
 }));
 vi.mock('./components/ResourcesPanel', () => ({ ResourcesPanel: () => null }));
@@ -214,7 +215,6 @@ vi.mock('./components/Pipeline/PipelineView', () => ({
   PipelineView: () => <div data-testid="pipeline-view" />,
 }));
 vi.mock('./components/simple/SimpleHomePage', () => ({ SimpleHomePage: () => <div data-testid="my-work" /> }));
-vi.mock('./components/simple/SimpleIssuePage', () => ({ SimpleIssuePage: ({ issueId }: { issueId: string }) => <div data-testid="simple-issue">{issueId}</div> }));
 vi.mock('./pages/HomePage', () => ({
   HomePage: () => <div data-testid="home-page" />,
 }));
@@ -456,6 +456,16 @@ describe('App conversation view routing', () => {
     push.mockRestore();
   });
 
+  it('marks the pane of a hit that no conversation row owns, so a reload can show it (PAN-2649)', async () => {
+    usePanesStore.getState().ensureHome('alpha');
+    history.replaceState(null, '', '/command-deck/alpha');
+    renderApp();
+    fireEvent.keyDown(window, { key: 'k', ctrlKey: true });
+    fireEvent.click(await screen.findByText('Open palette session'));
+    await waitFor(() => expect(usePanesStore.getState().panesByWorkspace.alpha)
+      .toContainEqual(expect.objectContaining({ conversationId: 'rollout-x', unregisteredSession: { harness: 'codex' } })));
+  });
+
   it('restores terminal view from the URL on initial render', async () => {
     window.history.replaceState(null, '', '/conv/77?view=terminal');
     renderApp();
@@ -642,16 +652,46 @@ describe('App primary routing', () => {
       push.mockRestore();
     });
 
-    it.each(['advanced', 'simple'] as const)('keeps the terminal of an agent in %s mode', async (mode) => {
+    // PAN-8033: the mode of Home says nothing about an issue.
+    it.each([
+      ['advanced', ''], ['simple', ''], ['advanced', '?tab=terminal&agent=agent-pan-1234'], ['simple', '?tab=terminal&agent=agent-pan-1234'], ['simple', '?tab=files'],
+    ] as const)('opens the full page in %s mode for the address with "%s", and adds no history entry', async (mode, search) => {
       const answer = holdProjects();
-      useUiMode.setState({ mode, simpleIssueId: null });
+      useUiMode.setState({ mode });
+      const push = vi.spyOn(window.history, 'pushState');
       try {
-        window.history.replaceState(null, '', '/issues/PAN-1234?tab=terminal&agent=agent-pan-1234');
+        window.history.replaceState(null, '', `/issues/PAN-1234${search}`);
         renderApp();
         await answer();
-        await waitFor(() => expect(address()).toBe('/command-deck/overdeck/PAN-1234?tab=terminal&agent=agent-pan-1234'));
+        await waitFor(() => expect(address()).toBe(`/command-deck/overdeck/PAN-1234${search}`));
+        expect(await screen.findByTestId('selected-project')).toHaveTextContent('overdeck');
+        expect(push).not.toHaveBeenCalled();
       } finally {
-        act(() => { useUiMode.setState({ mode: 'advanced', simpleIssueId: null }); });
+        push.mockRestore();
+        act(() => { useUiMode.setState({ mode: 'advanced' }); });
+      }
+    });
+
+    it('goes from Home in Simple mode forward to the full page, and back to Home', async () => {
+      await holdProjects()();
+      useUiMode.setState({ mode: 'simple' });
+      const goTo = (path: string) => act(() => {
+        window.history.replaceState(null, '', path);
+        window.dispatchEvent(new PopStateEvent('popstate'));
+      });
+      try {
+        window.history.replaceState(null, '', '/');
+        renderApp();
+        expect(await screen.findByTestId('my-work')).toBeInTheDocument();
+        goTo('/issues/PAN-1234');
+        await waitFor(() => expect(address()).toBe('/command-deck/overdeck/PAN-1234'));
+        expect(await screen.findByTestId('selected-project')).toHaveTextContent('overdeck');
+        expect(screen.queryByTestId('my-work')).toBeNull();
+        goTo('/');
+        expect(await screen.findByTestId('my-work')).toBeInTheDocument();
+        expect(screen.queryByTestId('selected-project')).toBeNull();
+      } finally {
+        act(() => { useUiMode.setState({ mode: 'advanced' }); });
       }
     });
 
@@ -668,19 +708,19 @@ describe('App primary routing', () => {
       expect(address()).toBe('/context');
     });
 
-    it('with ?issue= too is a page under an open drawer: the simple page in Simple mode, else the last surface', async () => {
+    it('with ?issue= too is a page under an open drawer: Home in Simple mode, else the last surface', async () => {
       await holdProjects()();
       window.history.replaceState(null, '', '/issues/PAN-999?issue=PAN-999&agent=agent-pan-999');
       const first = renderApp();
       expect(await screen.findByTestId('pipeline-view')).toBeInTheDocument();
       first.unmount();
 
-      useUiMode.setState({ mode: 'simple', simpleIssueId: null });
+      useUiMode.setState({ mode: 'simple' });
       try {
         renderApp();
-        expect(await screen.findByTestId('simple-issue')).toHaveTextContent('PAN-999');
+        expect(await screen.findByTestId('my-work')).toBeInTheDocument();
       } finally {
-        act(() => { useUiMode.setState({ mode: 'advanced', simpleIssueId: null }); });
+        act(() => { useUiMode.setState({ mode: 'advanced' }); });
       }
       expect(address()).toBe('/issues/PAN-999?issue=PAN-999&agent=agent-pan-999');
       expect(mockDashboardState.syncDrawerFromUrl).toHaveBeenCalled();
@@ -695,6 +735,19 @@ describe('App primary routing', () => {
     expect(window.location.pathname).toBe('/issues/PAN-1234');
     expect(window.location.search).toBe('');
     await waitFor(() => expect(mockOpenIssueFromRoute).toHaveBeenCalledWith('PAN-1234', '/work/list', '/issues/PAN-1234'));
+  });
+
+  it('opens that drawer over Home in Simple mode (PAN-8033)', async () => {
+    useUiMode.setState({ mode: 'simple' });
+    try {
+      window.history.replaceState(null, '', '/issues/PAN-1234');
+      renderApp();
+      await waitFor(() => expect(mockOpenIssueFromRoute).toHaveBeenCalledWith('PAN-1234', '/', '/issues/PAN-1234'));
+      expect(await screen.findByTestId('my-work')).toBeInTheDocument();
+      expect(window.location.pathname).toBe('/issues/PAN-1234');
+    } finally {
+      act(() => { useUiMode.setState({ mode: 'advanced' }); });
+    }
   });
 
   it('opens a search result in the drawer and stays on the page (PAN-8027)', async () => {
@@ -749,28 +802,6 @@ describe('App primary routing', () => {
 
     expect(window.location.pathname).toBe('/issues/PAN-999');
     await waitFor(() => expect(mockOpenIssueFromRoute).toHaveBeenCalledWith('PAN-999', '/work/list', '/issues/PAN-999'));
-  });
-
-  it('goes from the simple issue page back to My work with the browser (PAN-7978)', async () => {
-    useUiMode.setState({ mode: 'simple', simpleIssueId: null });
-    try {
-      window.history.replaceState(null, '', '/issues/PAN-999');
-      renderApp();
-      expect(await screen.findByTestId('simple-issue')).toHaveTextContent('PAN-999');
-      act(() => {
-        window.history.replaceState(null, '', '/');
-        window.dispatchEvent(new PopStateEvent('popstate'));
-      });
-      expect(await screen.findByTestId('my-work')).toBeInTheDocument();
-      expect(screen.queryByTestId('simple-issue')).toBeNull();
-      act(() => {
-        window.history.replaceState(null, '', '/issues/PAN-999');
-        window.dispatchEvent(new PopStateEvent('popstate'));
-      });
-      expect(await screen.findByTestId('simple-issue')).toHaveTextContent('PAN-999');
-    } finally {
-      act(() => { useUiMode.setState({ mode: 'advanced', simpleIssueId: null }); });
-    }
   });
 
   it('redirects direct experimental routes to Home when experimental features are off', async () => {

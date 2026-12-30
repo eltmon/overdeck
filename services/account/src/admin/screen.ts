@@ -1,5 +1,5 @@
 /**
- * Admin screen: header, owner line, allowlisted accounts table, add form, revoke (PRD PAN-4293 §7.12 parts 1–4; D-9, D-14, D-15, D-26).
+ * Admin screen: header, owner line, accounts table, add form, revoke (PRD PAN-4293 §7.12 parts 1–4; D-9, D-14, D-15, D-26).
  * PAN-5455: the header and a sign-up line follow SIGNUP_MODE; open mode shows the 24-hour sign-up window.
  * Server-rendered, no JavaScript; every value passes through escapeHtml().
  */
@@ -124,11 +124,11 @@ export async function renderAdminPage(rc: RequestContext, session: AdminSession,
 <form class="inline" method="post" action="/admin/logout"><input type="hidden" name="csrf" value="${escapeHtml(session.csrfToken)}"><button type="submit">Sign out</button></form></p>
 <p>Owner (always allowed): GitHub id ${escapeHtml(rc.config.ownerGithubId)}</p>
 ${await signupModeLines(rc)}${foundingLine}
-<h2>Allowlisted accounts</h2>
+<h2>Accounts</h2>
 <table>
 <thead><tr><th>Login</th><th>GitHub id</th><th>Granted</th><th>Entitlement</th><th>Storage cap</th><th>Note</th><th>Expires</th><th>Active devices</th><th>Last seen</th>${billing === null ? '' : '<th>Billing</th>'}<th></th></tr></thead>
 <tbody>
-${rows || `<tr><td colspan="${columns}" class="muted">No accounts allowlisted yet.</td></tr>`}
+${rows || `<tr><td colspan="${columns}" class="muted">No accounts yet.</td></tr>`}
 </tbody>
 </table>${capLine}${billingSections}
 ${addForm(session.csrfToken, state)}

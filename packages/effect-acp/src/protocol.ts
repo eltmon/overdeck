@@ -7,11 +7,11 @@ import * as Schema from "effect/Schema";
 import * as Scope from "effect/Scope";
 import * as Stream from "effect/Stream";
 import * as Stdio from "effect/Stdio";
-import * as RpcClient from "effect/unstable/rpc/RpcClient";
-import * as RpcClientError from "effect/unstable/rpc/RpcClientError";
-import * as RpcMessage from "effect/unstable/rpc/RpcMessage";
-import * as RpcSerialization from "effect/unstable/rpc/RpcSerialization";
-import * as RpcServer from "effect/unstable/rpc/RpcServer";
+import * as RpcClient from "effect/rpc/RpcClient";
+import * as RpcClientError from "effect/rpc/RpcClientError";
+import * as RpcMessage from "effect/rpc/RpcMessage";
+import * as RpcSerialization from "effect/rpc/RpcSerialization";
+import * as RpcServer from "effect/rpc/RpcServer";
 
 import * as AcpSchema from "./_generated/schema.gen.ts";
 import { CLIENT_METHODS } from "./_generated/meta.gen.ts";
@@ -86,7 +86,7 @@ export const makeAcpPatchedProtocol = Effect.fn("makeAcpPatchedProtocol")(functi
   const notificationQueue = yield* Queue.unbounded<AcpIncomingNotification>();
   const disconnects = yield* Queue.unbounded<number>();
   const outgoing = yield* Queue.unbounded<string | Uint8Array, Cause.Done<void>>();
-  const nextRequestId = yield* Ref.make(1n);
+  const nextRequestId = yield* Ref.make(1);
   const terminationHandled = yield* Ref.make(false);
   const extPending = yield* Ref.make(new Map<string, AcpPendingRequest>());
 
@@ -113,13 +113,13 @@ export const makeAcpPatchedProtocol = Effect.fn("makeAcpPatchedProtocol")(functi
     });
 
     const method = message._tag === "Request" ? message.tag : undefined;
-    const encodedRequestId =
+    const messageId =
       message._tag === "Request"
         ? message.id
         : "requestId" in message
           ? message.requestId
           : undefined;
-    const requestId = encodedRequestId === "" ? undefined : encodedRequestId;
+    const requestId = messageId === undefined || messageId === "" ? undefined : String(messageId);
     const encoded = yield* Effect.try({
       try: () => parser.encode(message),
       catch: (cause) => AcpError.AcpProtocolParseError.fromEncodingError(method, requestId, cause),
@@ -218,7 +218,7 @@ export const makeAcpPatchedProtocol = Effect.fn("makeAcpPatchedProtocol")(functi
       ] as const;
     }).pipe(Effect.flatten);
 
-  const respondWithSuccess = (requestId: string, value: unknown) =>
+  const respondWithSuccess = (requestId: string | number, value: unknown) =>
     offerOutgoing({
       _tag: "Exit",
       requestId,
@@ -228,7 +228,7 @@ export const makeAcpPatchedProtocol = Effect.fn("makeAcpPatchedProtocol")(functi
       },
     });
 
-  const respondWithError = (requestId: string, error: AcpError.AcpRequestError) =>
+  const respondWithError = (requestId: string | number, error: AcpError.AcpRequestError) =>
     offerOutgoing({
       _tag: "Exit",
       requestId,
@@ -323,7 +323,7 @@ export const makeAcpPatchedProtocol = Effect.fn("makeAcpPatchedProtocol")(functi
                   message.id,
                   AcpError.AcpRequestError.fromExtensionResponseEncodingError(
                     message.tag,
-                    message.id,
+                    String(message.id),
                     error,
                   ),
                 ),
@@ -337,37 +337,39 @@ export const makeAcpPatchedProtocol = Effect.fn("makeAcpPatchedProtocol")(functi
     return Queue.offer(serverQueue, message).pipe(Effect.asVoid);
   };
 
-  const handleExitEncoded = (message: RpcMessage.ResponseExitEncoded) =>
-    Ref.get(extPending).pipe(
+  const handleExitEncoded = (message: RpcMessage.ResponseExitEncoded) => {
+    const requestId = String(message.requestId);
+    return Ref.get(extPending).pipe(
       Effect.flatMap((pending) => {
-        const pendingRequest = pending.get(message.requestId);
+        const pendingRequest = pending.get(requestId);
         if (!pendingRequest) {
           return Queue.offer(clientQueue, message).pipe(Effect.asVoid);
         }
         if (message.exit._tag === "Success") {
-          return completeExtPendingSuccess(message.requestId, message.exit.value);
+          return completeExtPendingSuccess(requestId, message.exit.value);
         }
         const failure = message.exit.cause.find((entry) => entry._tag === "Fail");
         if (failure && isProtocolError(failure.error)) {
           return completeExtPendingFailure(
-            message.requestId,
+            requestId,
             AcpError.AcpRequestError.fromProtocolError(failure.error, {
               method: pendingRequest.method,
-              requestId: message.requestId,
+              requestId,
               cause: message.exit.cause,
             }),
           );
         }
         return completeExtPendingFailure(
-          message.requestId,
+          requestId,
           AcpError.AcpRequestError.fromExtensionResponseFailure(
             pendingRequest.method,
-            message.requestId,
+            requestId,
             message.exit.cause,
           ),
         );
       }),
     );
+  };
 
   const routeDecodedMessage = (
     message: RpcMessage.FromClientEncoded | RpcMessage.FromServerEncoded,
@@ -380,13 +382,14 @@ export const makeAcpPatchedProtocol = Effect.fn("makeAcpPatchedProtocol")(functi
       case "Chunk":
         return Ref.get(extPending).pipe(
           Effect.flatMap((pending) => {
-            const pendingRequest = pending.get(message.requestId);
+            const requestId = String(message.requestId);
+            const pendingRequest = pending.get(requestId);
             return pendingRequest
               ? completeExtPendingFailure(
-                  message.requestId,
+                  requestId,
                   AcpError.AcpRequestError.unsupportedStreamingResponse(
                     pendingRequest.method,
-                    message.requestId,
+                    requestId,
                   ),
                 )
               : Queue.offer(clientQueue, message).pipe(Effect.asVoid);
@@ -495,6 +498,7 @@ export const makeAcpPatchedProtocol = Effect.fn("makeAcpPatchedProtocol")(functi
       ),
     supportsAck: true,
     supportsTransferables: false,
+    codecFor: parserFactory.codecFor,
   });
 
   const serverProtocol = RpcServer.Protocol.of({
@@ -511,6 +515,8 @@ export const makeAcpPatchedProtocol = Effect.fn("makeAcpPatchedProtocol")(functi
     supportsAck: true,
     supportsTransferables: false,
     supportsSpanPropagation: true,
+    supportsNotifications: true,
+    codecFor: parserFactory.codecFor,
   });
 
   const sendNotification = Effect.fn("sendNotification")(function* (
@@ -527,23 +533,22 @@ export const makeAcpPatchedProtocol = Effect.fn("makeAcpPatchedProtocol")(functi
   });
 
   const sendRequest = Effect.fn("sendRequest")(function* (method: string, payload: unknown) {
-    const requestId = yield* Ref.modify(
-      nextRequestId,
-      (current) => [current, current + 1n] as const,
-    );
+    const requestId = yield* Ref.modify(nextRequestId, (current) => [current, current + 1] as const);
+    // Agents see the number; the map of open requests has it as text, like the errors.
+    const key = String(requestId);
     const deferred = yield* Deferred.make<unknown, AcpError.AcpError>();
     yield* Ref.update(extPending, (pending) =>
-      new Map(pending).set(String(requestId), { deferred, method }),
+      new Map(pending).set(key, { deferred, method }),
     );
     yield* offerOutgoing({
       _tag: "Request",
-      id: String(requestId),
+      id: requestId,
       tag: method,
       payload,
       headers: [],
-    }).pipe(Effect.tapError(() => removeExtPending(String(requestId))));
+    }).pipe(Effect.tapError(() => removeExtPending(key)));
     return yield* Deferred.await(deferred).pipe(
-      Effect.onInterrupt(() => removeExtPending(String(requestId))),
+      Effect.onInterrupt(() => removeExtPending(key)),
     );
   });
 

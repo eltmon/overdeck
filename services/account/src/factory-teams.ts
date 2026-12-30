@@ -34,6 +34,9 @@ export const INVITATION_TTL_MS = 604_800_000;
 export const INVITATION_CODE_RE = /^odi_[0-9a-f]{64}$/;
 const GITHUB_LOGIN_RE = /^[A-Za-z0-9](?:[A-Za-z0-9-]{0,38})$/;
 export const REPO_MAX_LENGTH = 200;
+/** PAN-8155: team changes one account may make in 24 hours, counted in `org_events`. */
+export const TEAM_CHANGES_PER_DAY = 500;
+const DAY_MS = 86_400_000;
 const REPO_RE = /^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/;
 
 export type OrgEventAction =
@@ -109,6 +112,17 @@ export function appendEvent(rc: OrgsContext, event: OrgEvent): D1PreparedStateme
     event.subjectId ?? null,
     JSON.stringify(event.detail ?? {}),
   );
+}
+
+/**
+ * How many more team changes the account may make now (PAN-8155). Every successful change writes at least
+ * one event, so the events of the last 24 hours are the count and nothing else is stored.
+ */
+export async function teamChangesLeft(rc: OrgsContext, userId: string): Promise<number> {
+  const made = await rc.env.DB.prepare('SELECT COUNT(*) AS n FROM org_events WHERE actor_id = ? AND at > ?')
+    .bind(userId, rc.deps.now() - DAY_MS)
+    .first<number>('n');
+  return Math.max(0, TEAM_CHANGES_PER_DAY - (made ?? 0));
 }
 
 /** The live (not dissolved) org, or null. */

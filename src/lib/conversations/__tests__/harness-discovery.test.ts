@@ -3,7 +3,8 @@ import { tmpdir } from 'os';
 import { join } from 'path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
-import { discoverJsonlFiles } from '../harness-discovery.js';
+import { TRANSCRIPT_KINDS, writeTranscript } from '../../conversation-search/__tests__/transcript-fixtures.js';
+import { discoverJsonlFiles, discoverSearchTranscripts } from '../harness-discovery.js';
 import type { DiscoveredFile } from '../harness-discovery.js';
 
 let tempHome: string | null = null;
@@ -170,5 +171,25 @@ describe('agent-dir discovery (PAN-6484)', () => {
     } finally {
       chmodSync(agentDir, 0o755);
     }
+  });
+});
+
+describe('discoverSearchTranscripts (PAN-2649)', () => {
+  it('finds the transcript of every kind, and the Sessions scan gets neither Kimi nor Prime Agent', async () => {
+    const agentsRoot = useTempHome();
+    const paths = Object.fromEntries(TRANSCRIPT_KINDS.map((kind) => [kind, writeTranscript(kind, tempHome!, `conv-${kind}`, '')]));
+    // A Kimi subagent's own file beside the main one.
+    const subagent = join(paths['kimi-wire-jsonl']!, '..', '..', 'agent-0');
+    mkdirSync(subagent);
+    writeFileSync(join(subagent, 'wire.jsonl'), '{}\n');
+
+    const forSearch = await discoverSearchTranscripts({ agentsRoot });
+    expect(forSearch.map((file) => file.jsonlPath).sort()).toEqual(Object.values(paths).sort());
+    expect(forSearch.find((file) => file.jsonlPath === paths['kimi-wire-jsonl'])!.harness).toBe('kimi-code');
+    expect(forSearch.find((file) => file.jsonlPath === paths['prime-agent-jsonl'])!.harness).toBe('prime-agent');
+
+    const forSessions = (await discoverJsonlFiles([])).map((file) => file.jsonlPath).sort();
+    const { 'kimi-wire-jsonl': _kimi, 'prime-agent-jsonl': _prime, ...others } = paths;
+    expect(forSessions).toEqual(Object.values(others).sort());
   });
 });

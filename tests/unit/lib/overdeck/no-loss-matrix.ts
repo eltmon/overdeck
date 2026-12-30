@@ -740,6 +740,10 @@ export const NO_LOSS_MATRIX: MatrixEntry[] = [
   { surface: 'GET /api/agent-requests',                    kind: 'http', disposition: 'READ',        door: 'services/agent-requests.listPending, no values (PAN-4927 W-SEC1)' },
   { surface: 'POST /api/agent-requests/:id/secret',        kind: 'http', disposition: 'WRITE',       door: 'services/agent-requests.writeAgentSecretFile + settle, root credentials only (PAN-4927 W-SEC1)' },
   { surface: 'POST /api/agent-requests/:id/linked',        kind: 'http', disposition: 'WRITE',       door: 'services/agent-requests.settle(linked) after link-store.listLinks finds the active link, root credentials only (PAN-4927 W-LINK1)' },
+  { surface: 'GET /api/bot-tasks/grok-pickup/:id',     kind: 'http', disposition: 'READ',       door: 'GrokPickup.settings, owner only, read notification status (PAN-8184)' },
+  { surface: 'PUT /api/bot-tasks/grok-pickup/:id',     kind: 'http', disposition: 'WRITE',       door: 'GrokPickup.settings, owner only, link routine (PAN-8184)' },
+  { surface: 'POST /api/bot-tasks/grok-pickup/:id',    kind: 'http', disposition: 'WRITE',       door: 'GrokPickup.settings, owner only, retry queued tasks (PAN-8184)' },
+  { surface: 'DELETE /api/bot-tasks/grok-pickup/:id',  kind: 'http', disposition: 'WRITE',       door: 'GrokPickup.settings, owner only, unlink routine (PAN-8184)' },
   { surface: 'POST /api/bot-tasks',                        kind: 'http', disposition: 'WRITE',       door: 'services/bot-tasks.send, agent tokens (not isolated) or root credentials only (PAN-6363)' },
   { surface: 'GET /api/bot-tasks',                         kind: 'http', disposition: 'READ',        door: 'services/bot-tasks.list, root all or an agent token\'s own sent tasks (PAN-6363)' },
   { surface: 'GET /api/bot-tasks/:id',                     kind: 'http', disposition: 'READ',        door: 'services/bot-tasks.get, same visibility as the list (PAN-6363)' },
@@ -903,6 +907,7 @@ export const NO_LOSS_MATRIX: MatrixEntry[] = [
   { surface: 'POST /api/prereqs/install',                 kind: 'http', disposition: 'OUT_OF_SCOPE', door: 'Prerequisites install; outside 8 remodel domains' },
   { surface: 'GET /api/prereqs/installs',                 kind: 'http', disposition: 'OUT_OF_SCOPE', door: 'Get set up install jobs (PAN-6557); in-memory, outside 8 remodel domains' },
   { surface: 'POST /api/prereqs/installs/:target',        kind: 'http', disposition: 'OUT_OF_SCOPE', door: 'Get set up install jobs (PAN-6557); in-memory, outside 8 remodel domains' },
+  { surface: 'POST /api/prereqs/terminals/:id',           kind: 'http', disposition: 'OUT_OF_SCOPE', door: 'Get set up sign-in and setup terminals (PAN-8103); outside 8 remodel domains' },
 
   // ── projects.ts ───────────────────────────────────────────────────────────
   { surface: 'GET /api/projects/:projectKey/session-tree',          kind: 'http', disposition: 'RELOCATE',    door: 'Conversations (session tree)' },

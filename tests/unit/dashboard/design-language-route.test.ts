@@ -1,7 +1,7 @@
 /** PAN-7134: PUT /api/settings/design-language accepts every registered theme and nothing else. */
 import { DESIGN_LANGUAGE_IDS, DESIGN_LANGUAGE_RULE } from '@overdeck/contracts';
 import { Effect, Layer } from 'effect';
-import { HttpRouter, HttpServerRequest } from 'effect/unstable/http';
+import { HttpRouter, HttpServerRequest } from 'effect/http';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { INTERNAL_TOKEN_HEADER, _resetInternalTokenCacheForTests } from '../../../src/lib/internal-token.js';
 

@@ -22,6 +22,7 @@ import { getClaudeCodeLaunchModel } from './kimi-claude-routing.js';
 import { harnessLaunchLines } from './launcher-job-control.js';
 import { workspaceEnvLauncherLines } from './workspace-env.js';
 import { panCliShimLauncherLines } from './pan-cli-shim.js';
+import { managedToolsLauncherLines } from './managed-tools/path.js';
 import { userAccessLauncherLines } from './user-access.js';
 import { isolationLauncherLines, isolationPathFilterLines, isolationSettingsArg, launcherOwnPanPrefix, type LaunchIsolation } from './agent-isolation/launcher-lines.js';
 
@@ -331,6 +332,7 @@ export function generateLauncherScript(config: LauncherConfig): string {
   // Shebang
   lines.push('#!/bin/bash');
   lines.push(...isolationPathFilterLines(config.isolation)); // PAN-5754: before any command runs
+  if (config.spawnMode !== 'remote') lines.push(...managedToolsLauncherLines()); // PAN-8103: before the guards store the real git and gh
 
   // Strip tmux/screen host-shell artifacts so nested tmux operations don't fail
   // with "sessions should be nested with care" (PAN-912). Preserve the pane's
@@ -340,7 +342,7 @@ export function generateLauncherScript(config: LauncherConfig): string {
   // them — the PTY supervisor reinstates the truthful values for the harness
   // process only (see pty-supervisor.ts).
   lines.push('export OVERDECK_HOST_TMUX="$TMUX" OVERDECK_HOST_TMUX_PANE="$TMUX_PANE"');
-  lines.push('export OVERDECK_LAUNCH_ID="$$-$RANDOM"', 'unset TMUX TMUX_PANE STY'); // PAN-7478: tells a child session apart (pan-hook-lib.sh)
+  lines.push('export OVERDECK_LAUNCH_ID="$$-$RANDOM"', 'unset TMUX TMUX_PANE STY'); // PAN-7478: tells a child session apart (sync-sources/hooks/lib/identity.ts)
   // Remote launchers run on Fly VMs where the spawning host's home is invalid.
   // PAN-4998: keep Claude Code's scratch out of /tmp, which a reboot empties.
   if (config.spawnMode !== 'remote') {

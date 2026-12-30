@@ -1,0 +1,174 @@
+{
+  "xBRIEFInfo": {
+    "version": "0.8",
+    "created": "2026-12-30T18:30:24Z",
+    "author": "overdeck/0.0.0",
+    "description": "Plan for PAN-5557: pan up on Linux mistakes the overdeck CLI in ~/.local/bin for the desktop app",
+    "updated": "2026-12-30T18:35:45.265Z"
+  },
+  "plan": {
+    "id": "pan-5557",
+    "title": "pan up on Linux mistakes the overdeck CLI in ~/.local/bin for the desktop app",
+    "status": "running",
+    "uid": "d8e93986-da87-4b11-a399-3edfca43f472",
+    "author": "agent:claude-opus-5-6",
+    "sequence": 5,
+    "created": "2026-12-30T18:30:24Z",
+    "updated": "2026-12-30T18:35:45.265Z",
+    "references": [
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/5557",
+        "label": "PAN-5557",
+        "type": "issue"
+      }
+    ],
+    "tags": [
+      "bug",
+      "cli",
+      "desktop-app",
+      "linux"
+    ],
+    "narratives": {
+      "Problem": "On Linux, `pan up` takes the first existing file named `overdeck` as the desktop app, which after the install script is the CLI itself, so it reports a false app launch and skips its own startup path.",
+      "Proposal": "Move the lookup into `src/cli/desktop-app-path.ts` and accept a Linux candidate only when the file is an ELF binary (an AppImage or an unpacked Electron app).",
+      "NonGoals": "- Changing which macOS or Windows paths are checked, or how they are checked.\n- Adding, removing or reordering Linux candidate paths.\n- New console output, a new flag, an environment variable or a config setting.\n- Changing how the app is launched after it is found, including the fallback when the launch fails.\n- Changing what `overdeck` without arguments does, or where `scripts/install.sh` installs the CLI.\n- The desktop controls that do nothing (#5556).\n- Detecting a user's own wrapper script that starts the app: a script is never taken for the app."
+    },
+    "autoDecisions": [
+      {
+        "summary": "Check that a Linux candidate is an ELF file instead of removing the ambiguous paths; the issue allows both.",
+        "rationale": "PRD D-1 and D-2"
+      },
+      {
+        "summary": "Do not use the realpath comparison with process.argv[1] that the issue names as an example.",
+        "rationale": "PRD D-3"
+      },
+      {
+        "summary": "Plan one item that holds the code, its tests and the docs.",
+        "rationale": "The docs describe the wrong lookup and become false when the code changes, so the parts cannot be reverted separately."
+      }
+    ],
+    "metadata": {
+      "expectedBehaviors": [
+        {
+          "id": "cli-is-not-the-app",
+          "expected": "On Linux, when ~/.local/bin/overdeck or /usr/local/bin/overdeck is the overdeck CLI, pan up does not report a desktop app launch and runs its own dashboard startup path",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "`pan up` launches only a real desktop app"
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "desktop-app-lookup",
+            "criterion": "desktop-app-lookup.ac1"
+          }
+        },
+        {
+          "id": "real-app-still-launches",
+          "expected": "On Linux, pan up still launches a real desktop app at the places it checks, including an AppImage that a user named overdeck in ~/.local/bin",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "confirm a candidate is an AppImage/Electron binary and not the `overdeck` CLI"
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "desktop-app-lookup",
+            "criterion": "desktop-app-lookup.ac3"
+          }
+        }
+      ],
+      "sizeJustification": "One small bug fix of about 190 lines: one new function, one call site and one test file. The other subsystems are single passages in the docs, the pan-up skill, the codebase map and the changelog that describe the same lookup and become false when it changes, so they cannot ship apart from it.",
+      "canonicalFilename": "2026-12-30-PAN-5557-pan-up-on-linux-mistakes-the-overdeck-cli-in-local-bin-for-the-desktop-app.xbrief.json",
+      "promotionIntent": "automatic"
+    },
+    "items": [
+      {
+        "id": "desktop-app-lookup",
+        "title": "pan up on Linux accepts only an ELF binary as the desktop app, and the docs say so",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-30T18:30:24Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "backend",
+          "issueLabel": "pan-5557",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/cli/desktop-app-path.ts",
+            "src/cli/index.ts",
+            "tests/unit/cli/desktop-app-path.test.ts",
+            "features/desktop-app.mdx",
+            "docs/DESKTOP-APP.md",
+            "docs/USAGE.md",
+            "sync-sources/skills/pan-up/SKILL.md",
+            ".overdeck/context/codebase/concerns.md",
+            "changelog.d/pan-5557.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run tests/unit/cli/desktop-app-path.test.ts",
+            "npm run lint:docs",
+            "bash scripts/lint-file-size.sh"
+          ],
+          "expected_outputs": [
+            "desktop-app-path.test.ts passes with the six tests that the PRD names",
+            "lint:docs exits 0",
+            "the file-size guard reports that no god file grew"
+          ],
+          "readiness": "ready"
+        },
+        "narrative": {
+          "Action": "Follow WI-1 of .pan/drafts/PAN-5557.md: move the desktop app lookup into src/cli/desktop-app-path.ts, accept a Linux candidate only when it is an ELF file, and correct the pages that describe the lookup. Never run `pan up` on the host to check it."
+        },
+        "items": [
+          {
+            "id": "desktop-app-lookup.ac1",
+            "title": "Given Linux and the overdeck CLI (a `#!` script, reached through a symlink) at ~/.local/bin/overdeck and /usr/local/bin/overdeck and no desktop app, when `findInstalledDesktopApp` runs, then it returns null; the `up` action in src/cli/index.ts takes `electronAppPath` only from this function, so it prints no `Launching Overdeck desktop app...` and continues to `stopDashboard`",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "desktop-app-lookup.ac2",
+            "title": "Given Linux, the CLI at ~/.local/bin/overdeck and an ELF file at ~/Applications/Overdeck-1.0.0.AppImage, when the lookup runs, then it returns the path of the AppImage",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "desktop-app-lookup.ac3",
+            "title": "Given Linux and an ELF file at ~/.local/bin/overdeck (a file, or a symlink to one) or at /opt/overdeck/overdeck without the AppImage marker, when the lookup runs, then it returns that candidate path and not its realpath",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "desktop-app-lookup.ac4",
+            "title": "Given Linux, a folder at one candidate path and a two-byte file at another, when the lookup runs, then it returns null and does not throw; given darwin or win32 and any existing file at the app path, then it returns that path as before",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "desktop-app-lookup.ac5",
+            "title": "features/desktop-app.mdx, docs/DESKTOP-APP.md, docs/USAGE.md and the pan-up skill each state that on Linux `pan up` accepts the app or a symlink to it at the `overdeck` paths and ignores the `overdeck` CLI there; a search for `5557` in the two desktop app pages and in .overdeck/context/codebase/concerns.md returns no known-bug note; changelog.d/pan-5557.md shows one `#### Fixed` bullet",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      }
+    ],
+    "edges": []
+  },
+  "status": "active"
+}

@@ -523,7 +523,7 @@ describe('the sandbox binaries an isolated Claude Code launch runs (PAN-6073)', 
   });
 
   it('mints no token at all, MCP token included, for a launch refused for its sandbox binaries (prepareAgentLaunchAccess)', async () => {
-    setSandboxFinderForTests(async () => ({ managedSocatDir: null, linked: {}, missing: ['socat'], notes: [] }));
+    setSandboxFinderForTests(async () => ({ managedSocatDir: null, linked: {}, missing: ['socat'], notes: [], guardNode: { path: process.execPath } }));
     await expect(prepareAgentLaunchAccess(owner())).rejects.toThrow(/Claude Code sandbox unavailable \(missing: socat\)/);
     expect(existsSync(agentMcpTokenPathFor({ agentId: 'agent-pan-1', agentKind: 'agent' }))).toBe(false);
     expect((await listAccessTokens()).filter((record) => record.agentId === 'agent-pan-1')).toEqual([]);

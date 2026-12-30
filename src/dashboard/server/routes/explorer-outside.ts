@@ -18,7 +18,7 @@ import { join } from 'node:path';
 
 import type { OutsideFileState, OutsideFolders } from '@overdeck/contracts';
 import { Effect, Layer } from 'effect';
-import { HttpRouter, HttpServerRequest, type HttpServerResponse } from 'effect/unstable/http';
+import { HttpRouter, HttpServerRequest, type HttpServerResponse } from 'effect/http';
 
 import { listOutsideFolders, removeOutsideFolder } from '../../../lib/overdeck/outside-folders.js';
 import { jsonResponse } from '../http-helpers.js';

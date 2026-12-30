@@ -973,7 +973,7 @@ The directory plan comes from the account service's entitlement when a device to
 | Plan | From the entitlement | Relay (`planAllowsRelay`) | Webhook inbox (`planAllowsInbox`) |
 | --- | --- | --- | --- |
 | `free` | `plan: 'free'` | no | no |
-| `tester` | `plan: 'tester'` (invited testers and the owner) | yes | yes |
+| `tester` | `plan: 'tester'` (accounts on the operator's list and the owner) | yes | yes |
 | `anywhere` | `plan: 'anywhere'`, `relay: false` (a paying subscriber, PAN-4294) | no | yes |
 | `anywhere_relay` | `plan: 'anywhere'`, `relay: true` (the relay add-on) | yes | yes |
 
@@ -991,6 +991,7 @@ Any other plan answers 503 `account_service_outdated`.
 - **Relay:** 50 GB (`RELAY_MONTHLY_CAP_BYTES`) per account per UTC calendar month; each `relay-usage` report (from a machine or a phone) broadcasts the month's `relay-status` to every machine and phone, the report that reaches the cap broadcasts `relay-status { stopped: true }`, and later credential requests answer `relay_cap_reached`.
 - **Inbox:** bodies up to 256 KiB, 200 pending events per inbox, 64 MiB of sealed bytes per account, 120 events per minute per inbox (`INBOX_LIMIT`), 24-hour hold.
 - **Connects:** 30 directory upgrades per minute per device (`CONNECT_LIMIT`).
+- **Messages (PAN-8155):** 1,500 directory messages per minute per device (`FRAME_LIMIT`, key `device:<deviceId>`). Over it the socket closes with 1008 `too many messages`, and the client reconnects on its backoff. The check runs beside the message and never delays it, so messages keep their order.
 - **Push:** 30 pushes per account per UTC minute (`rate_limited` after that).
 - **Prefs relay (PAN-5022):** boxes up to 2,048 characters (`PREFS_BOX_MAX_CHARS`), 60 `prefs-store` frames per account per UTC minute (`PREFS_STORE_RATE_PER_MINUTE`, meta row `prefs_window`; `rate_limited` after that), one held row per phone and machine with no time limit.
 - **Live Activity:** 60 pushes per account per UTC minute (`ACTIVITY_PUSH_RATE_PER_MINUTE`), counted apart from alert pushes; a push over the limit is logged `rate_limited` and skipped.
@@ -1009,6 +1010,7 @@ Any other plan answers 503 `account_service_outdated`.
 | `DIRECTORY` | Durable Object binding | `AccountDirectory`, migration `v1` (`new_sqlite_classes`). |
 | `ACCOUNT` | service binding | `overdeck-account`, entrypoint `AccountRpc`. |
 | `INBOX_LIMIT`, `CONNECT_LIMIT` | rate limits | namespaces `1101` (120 / 60 s) and `1102` (30 / 60 s). |
+| `FRAME_LIMIT` | rate limit | namespace `1104` (1,500 / 60 s), keyed by `device:<deviceId>` (PAN-8155). |
 | `INSTALLS` | Durable Object binding | `IntegrationInstall`, migration `v2` (`new_sqlite_classes`); one per Linear or Slack workspace (PAN-6140, PAN-6141), one per Jira sign-in (PAN-6924), and one per Google Chat connection and route (PAN-7672). |
 | `INTEGRATION_LIMIT` | rate limit | namespace `1103` (120 / 60 s), keyed by the Linear webhook's `organizationId`, or by `slack:<team>` and `slack-thread:<team>` for Slack (PAN-6141), or by `google-chat:<person id>` for events (PAN-7672) and `google-chat-call:<person id>` for a machine's calls (PAN-7717). |
 | `LINEAR_CLIENT_ID`, `LINEAR_CLIENT_SECRET`, `LINEAR_WEBHOOK_SECRET` | secrets | The Linear OAuth app's client id and secret and its webhook signing secret. |
