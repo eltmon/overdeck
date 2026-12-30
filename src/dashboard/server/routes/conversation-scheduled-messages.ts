@@ -61,6 +61,8 @@ const getScheduledMessagesRoute = HttpRouter.add(
     return jsonResponse({
       supported: conversationSupportsScheduledMessages(conv),
       limit,
+      // PAN-8169: both are read at the same moment, so a page never takes a sent message for a cancelled one.
+      awaitingStart: getConversationByName(name)?.awaitingStart != null,
       messages: listScheduledMessages(name).filter((message) => VISIBLE_STATUSES.has(message.status)),
     });
   }),

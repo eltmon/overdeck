@@ -92,6 +92,8 @@ interface ComposerFooterProps {
   onSendAcknowledged?: (text: string, clientMessageId?: string) => void;
   /** Called when the POST fails — parent preserves the original prompt/command lane. */
   onSendFailed?: (text: string, kind: 'command' | 'prompt', details?: SendFailureDetails) => void;
+  /** PAN-8169: the message was kept on the server until the conversation starts. */
+  onKept?: () => void;
   /** Agent ID for agent sessions (uses /api/agents/* endpoints instead of /api/conversations/*) */
   agentId?: string;
   /**
@@ -134,6 +136,7 @@ function ComposerFooterInput({
   onSend,
   onSendAcknowledged,
   onSendFailed,
+  onKept,
   agentId,
   contextWindowUsage = null,
   subagentNotice = null,
@@ -199,18 +202,21 @@ function ComposerFooterInput({
   // Attachments are pasted/dropped into the active composer, so conversation.name is
   // the owning conversation. The store stamps it onto each attachment for async
   // upload attribution (PAN-6034: the handlers live in useComposerAttachments).
+  // PAN-8169: a conversation that waits for its start takes messages too; the server keeps them.
+  const waitsToStart = !!conversation.startWait;
+  const takesInput = conversation.sessionAlive || waitsToStart;
   const body = useComposerBody({
     storeKey: conversation.name,
     model,
     pasteBlocked: sending,
-    dropBlocked: !conversation.sessionAlive || sending,
+    dropBlocked: !takesInput || sending,
     editorRef,
     setText,
   });
   const {
     pendingAttachments, waiting: waitingForUploads, voiceOpen: isVoiceWidgetOpen, setVoiceOpen: setIsVoiceWidgetOpen, voiceState, insertVoiceText,
   } = body;
-  const isDisabled = !conversation.sessionAlive || sending || waitingForUploads;
+  const isDisabled = !takesInput || sending || waitingForUploads;
   // PAN-5852: a rewind of this conversation is in flight.
   const rewinding = useConversationRewindStore((state) => !!state.rewinding[conversation.name]);
   // The phone app (PAN-4837): no model picker (admin reads) and no voice input (its own session mint).
@@ -265,7 +271,7 @@ function ComposerFooterInput({
     });
   }, [agentId, compactPending, conversation.name, piConversation]);
 
-  const { schedule: scheduleMessage, supported: scheduleSupported, limit: usageLimit } = useScheduledMessages(conversation.name, !agentId);
+  const { schedule: scheduleMessage, keepForStart, supported: scheduleSupported, limit: usageLimit } = useScheduledMessages(conversation.name, !agentId);
   const handleSubmit = useCallback(async (directMessageText?: string, deliverAsOverride?: 'steer', schedule?: boolean) => {
     const editor = editorRef.current;
     if (!editor) {
@@ -396,6 +402,28 @@ function ComposerFooterInput({
     // Attachments belong to the prompt lane. Portable commands stay in the
     // control-plane lane and leave any uploaded attachments pending.
     const submissionMessage = isPortableCommand ? messageText : composedMessage;
+    // PAN-8169: before the start the server keeps every prompt; without a server it is held here like any other.
+    if (waitsToStart && !isPortableCommand && !isServerWriteBlocked()) {
+      let kept = false;
+      setSendingFor(submitConversationName, true);
+      try {
+        kept = await keepForStart(submissionMessage);
+      } catch (err) {
+        toast.error(err instanceof Error ? err.message : 'Failed to keep the message');
+        return;
+      } finally {
+        setSendingFor(submitConversationName, false);
+      }
+      if (kept) {
+        consumeAttachmentsForConversation(submitConversationName);
+        if (citations.length > 0) consumeCitations(submitConversationName);
+        if (chips.length > 0) void deliverContextChips(submitConversationName);
+        clearSentText();
+        onKept?.();
+        return;
+      }
+      // It started in the meantime: the message goes out the ordinary way.
+    }
     // PAN-4641: queue on the server until the usage limit resets, instead of sending now.
     if (schedule || (!deliverAsOverride && deliverAs === 'when_limit_resets')) {
       setSendingFor(submitConversationName, true);
@@ -521,7 +549,7 @@ function ComposerFooterInput({
       // Refocus editor
       editor.focus();
     }
-  }, [addCommandResult, agentId, conversation, consumeAttachmentsForConversation, deliverAs, heldKickoff, holdSend, isDisabled, onSend, onSendAcknowledged, onSendFailed, scheduleMessage, sending, setSendingFor, showDeliverySelector, steerKind, showUsageLimitsBanner, compactBeforeSend, compactAndSend, compactTokensLabel]);
+  }, [addCommandResult, agentId, conversation, consumeAttachmentsForConversation, deliverAs, heldKickoff, holdSend, isDisabled, keepForStart, onKept, onSend, onSendAcknowledged, onSendFailed, scheduleMessage, sending, setSendingFor, showDeliverySelector, steerKind, waitsToStart, showUsageLimitsBanner, compactBeforeSend, compactAndSend, compactTokensLabel]);
   // PAN-6034 FR-2: a /pan command typed on Home waits in the draft until the session is alive.
   usePendingComposerCommand(conversation.name, conversation.sessionAlive, () => void handleSubmit());
 

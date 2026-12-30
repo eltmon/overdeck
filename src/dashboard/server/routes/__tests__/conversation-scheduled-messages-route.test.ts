@@ -72,7 +72,7 @@ describe('scheduled-messages routes (PAN-4641 WI-5)', () => {
     await seedConversation('conv-a');
     const response = await request('GET', '/api/conversations/conv-a/scheduled-messages');
     expect(response.status).toBe(200);
-    expect(decode(response)).toEqual({ supported: true, limit: null, messages: [] });
+    expect(decode(response)).toEqual({ supported: true, limit: null, awaitingStart: false, messages: [] });
   });
 
   it('GET answers 404 for an unknown conversation', async () => {

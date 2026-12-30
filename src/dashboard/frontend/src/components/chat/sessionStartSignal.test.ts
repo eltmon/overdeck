@@ -74,6 +74,8 @@ describe('conversationListPollMs', () => {
 
   it('polls every 2 s while a fork is pending', () => {
     expect(conversationListPollMs([live, { ...interrupted, forkStatus: 'pending' }], NOW)).toBe(2000);
+    // PAN-8169: a conversation that waits for its start, new or old.
+    expect(conversationListPollMs([live, { ...interrupted, startWait: { state: 'needs-you' } }], NOW)).toBe(2000);
     expect(conversationListPollMs([{ ...interrupted, forkStatus: 'failed' }], NOW)).toBe(10000);
   });
 });
