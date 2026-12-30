@@ -1,14 +1,21 @@
 /**
- * Removes the Claude Code scratch folders of ended sessions (PAN-4998, PAN-7190).
+ * Removes the Claude Code scratch folders of ended sessions (PAN-4998, PAN-7190, PAN-8087).
  *
- * A folder goes when it was idle for {@link AGENT_TMP_RETENTION_DAYS}, or for
- * {@link AGENT_TMP_LARGE_RETENTION_DAYS} when it takes more than
+ * The folder of an issue's agent goes when the tracker says that the issue was
+ * closed at least one day ago, whatever its size and however new its files are
+ * (`closed-issue-scratch.ts`).
+ *
+ * Every other folder goes when it was idle for {@link AGENT_TMP_RETENTION_DAYS}, or
+ * for {@link AGENT_TMP_LARGE_RETENTION_DAYS} when it takes more than
  * {@link AGENT_TMP_LARGE_BYTES}. Idle means that nothing in the folder and not
  * the session's transcript changed.
  *
  * It must never take a running agent's files:
  *   - A folder of a live agent's session stays, however old it is. When the live
  *     agents, or the sessions of one of them, cannot be read, the pass is skipped.
+ *   - A folder of a closed issue stays while a process works in it or has a file
+ *     open in it, and while the processes cannot be listed. The processes and the
+ *     live agents are looked up again right before each removal.
  *   - The folder has to belong to a known session. `<encoded-cwd>/<session-uuid>`
  *     says so itself; `s/<12 digits>` is matched to the ids of all transcripts
  *     (`shortScratchName`). A folder there that matches none is left alone and
@@ -28,17 +35,29 @@ import {
   getAgentTmpDir,
   shortScratchName,
 } from '../agent-tmpdir.js';
+import { listAgentStatesAsync } from '../agents/agent-state-read.js';
 import { AGENTS_DIR } from '../paths.js';
+import { pathsInUseUnder } from '../process-cwd.js';
 import { claudeProjectsRoot } from '../runtimes/storage/claude-code.js';
 import { listLiveAgentIds } from '../terminal-backends/inventory.js';
 import { isDeaconGloballyPaused } from '../overdeck/control-settings.js';
+import {
+  closedIssueSessions,
+  closeQuestions,
+  sessionIdsIn,
+  type ClosedIssueScratchDeps,
+  type ClosedIssueSession,
+  type KnownClose,
+} from './closed-issue-scratch.js';
+import { readLiveTrackerIssue } from './issue-closed.js';
+import { readIssueStates } from './issue-state-index.js';
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 
 /** The parent of the `s/<12 digits>` folders. An encoded cwd starts with `-`, so it is never this name. */
 const SHORT_NAME_DIR = 's';
 
-export interface AgentTmpSweepDeps {
+export interface AgentTmpSweepDeps extends Pick<ClosedIssueScratchDeps, 'agentIssues' | 'issueStates' | 'readIssue'> {
   readDir(path: string): Promise<Dirent[]>;
   lstat(path: string): Promise<Stats>;
   realpath(path: string): Promise<string>;
@@ -46,6 +65,8 @@ export interface AgentTmpSweepDeps {
   removeEmptyDir(path: string): Promise<void>;
   readSessionsIndex(agentId: string): Promise<string | null>;
   listLiveAgentIds(): Promise<ReadonlySet<string> | null>;
+  /** The paths below `dir` that processes use, or null when the processes cannot be listed. */
+  pathsInUse(dir: string): Promise<string[] | null>;
   isPaused(): boolean;
   now(): number;
   log(message: string): void;
@@ -61,6 +82,8 @@ export interface AgentTmpSweepOptions {
   largeBytes?: number;
   /** Folders that cannot be due yet. Reading every folder in full on each pass took 370,000 `lstat` calls. */
   checked?: Map<string, Checked>;
+  /** What the tracker said about the issues. */
+  closes?: Map<string, KnownClose>;
   deps?: Partial<AgentTmpSweepDeps>;
 }
 
@@ -75,6 +98,11 @@ const defaultReadSessionsIndex = (agentsDir: string) => async (agentId: string):
   }
 };
 
+async function defaultAgentIssues(): Promise<Map<string, string>> {
+  const states = await listAgentStatesAsync();
+  return new Map(states.flatMap(({ id, issueId }): [string, string][] => issueId ? [[id, issueId]] : []));
+}
+
 function defaultDeps(agentsDir: string): AgentTmpSweepDeps {
   return {
     readDir: (path) => readdir(path, { withFileTypes: true }),
@@ -84,6 +112,11 @@ function defaultDeps(agentsDir: string): AgentTmpSweepDeps {
     removeEmptyDir: rmdir,
     readSessionsIndex: defaultReadSessionsIndex(agentsDir),
     listLiveAgentIds,
+    pathsInUse: (dir) => pathsInUseUnder(dir),
+    agentIssues: defaultAgentIssues,
+    // Only what the dashboard holds: otherwise it would read every unknown issue from its tracker.
+    issueStates: (issueIds) => readIssueStates(issueIds, { heldOnly: true }),
+    readIssue: readLiveTrackerIssue,
     isPaused: isDeaconGloballyPaused,
     now: () => Date.now(),
     log: (message) => console.log(`[deacon] ${message}`),
@@ -96,16 +129,7 @@ const hasErrorCode = (error: unknown, code: string): boolean => (error as NodeJS
 async function liveSessionIds(liveAgentIds: ReadonlySet<string>, deps: AgentTmpSweepDeps): Promise<Set<string>> {
   const ids = new Set<string>();
   for (const agentId of liveAgentIds) {
-    const text = await deps.readSessionsIndex(agentId);
-    for (const line of text?.split('\n') ?? []) {
-      if (!line.trim()) continue;
-      try {
-        const parsed = JSON.parse(line) as { sessionId?: unknown };
-        if (typeof parsed.sessionId === 'string') ids.add(parsed.sessionId);
-      } catch {
-        continue;
-      }
-    }
+    for (const sessionId of sessionIdsIn(await deps.readSessionsIndex(agentId))) ids.add(sessionId);
   }
   return ids;
 }
@@ -172,6 +196,30 @@ async function removeEmptyTree(path: string, deps: AgentTmpSweepDeps): Promise<v
 const sizeText = (bytes: number): string =>
   bytes >= 1024 ** 3 ? `${(bytes / 1024 ** 3).toFixed(1)} GB` : `${Math.round(bytes / 1024 ** 2)} MB`;
 
+/** Whether one of the used paths is the folder or lies in it. */
+const usesFolder = (used: readonly string[], folder: string): boolean =>
+  used.some((path) => path === folder || path.startsWith(folder + sep));
+
+/**
+ * The sessions of closed issues, with the paths that processes use. The look at the processes comes before the first
+ * question to a tracker, so a folder in use costs none. Without it there are no such sessions, and the one-day rule is off.
+ */
+async function closedSessionsAndUse(
+  canonicalRoot: string,
+  agentsDir: string,
+  deps: AgentTmpSweepDeps,
+): Promise<{ sessions: Map<string, ClosedIssueSession>; pathsInUse: string[] }> {
+  const sessions = await closedIssueSessions({
+    ...deps,
+    listAgentFolders: async () => (await deps.readDir(agentsDir)).filter((entry) => entry.isDirectory()).map((entry) => entry.name),
+  });
+  if (sessions.size === 0) return { sessions, pathsInUse: [] };
+  const pathsInUse = await deps.pathsInUse(canonicalRoot);
+  if (pathsInUse !== null) return { sessions, pathsInUse };
+  deps.log('Agent tmp sweep: the folders of closed issues follow the other rules in this pass: the processes could not be listed');
+  return { sessions: new Map(), pathsInUse: [] };
+}
+
 function isContained(canonicalRoot: string, canonicalCandidate: string): boolean {
   const fromRoot = relative(canonicalRoot, canonicalCandidate);
   return fromRoot !== '' && fromRoot !== '..' && !fromRoot.startsWith(`..${sep}`) && fromRoot.split(sep).length === 3;
@@ -205,10 +253,13 @@ export async function sweepAgentTmpDirs(options: AgentTmpSweepOptions = {}): Pro
     return [action];
   }
 
-  const transcripts = await knownTranscripts(options.projectsRoot ?? claudeProjectsRoot(), deps);
-  const sessionOfShortName = new Map([...transcripts.keys(), ...liveSessions].map((id) => [shortScratchName(id), id]));
-
   const canonicalRoot = await deps.realpath(root);
+  const { sessions: closedSessions, pathsInUse } = await closedSessionsAndUse(canonicalRoot, agentsDir, deps);
+  const closes = closeQuestions(deps, options.closes);
+
+  const transcripts = await knownTranscripts(options.projectsRoot ?? claudeProjectsRoot(), deps);
+  const sessionOfShortName = new Map([...closedSessions.keys(), ...transcripts.keys(), ...liveSessions].map((id) => [shortScratchName(id), id]));
+
   const now = deps.now();
   const idleSince = now - AGENT_TMP_LARGE_RETENTION_DAYS * DAY_MS;
   const longIdleSince = now - AGENT_TMP_RETENTION_DAYS * DAY_MS;
@@ -217,9 +268,48 @@ export async function sweepAgentTmpDirs(options: AgentTmpSweepOptions = {}): Pro
   let removed = 0;
   let removedLarge = 0;
   let removedEmpty = 0;
+  let removedClosed = 0;
   let freedBytes = 0;
   let live = 0;
+  let inUse = 0;
   let unidentified = 0;
+
+  /**
+   * The one-day rule for a folder of a closed issue. 'removed' and 'stays' are final; after 'other rules' the
+   * issue is not closed for a day, so the 3 and 14 days decide.
+   */
+  async function sweepClosedIssueFolder(path: string, { issueId, agentIds }: ClosedIssueSession): Promise<'removed' | 'stays' | 'other rules'> {
+    const canonicalPath = await deps.realpath(path);
+    if (usesFolder(pathsInUse, canonicalPath)) {
+      inUse++;
+      return 'stays';
+    }
+    if (!await closes.isClosedForADay(issueId)) return 'other rules';
+    try {
+      const contents = await readContents(path, Infinity, deps);
+      // Measuring and the question take time, so look again.
+      const usedNow = await deps.pathsInUse(canonicalRoot);
+      const liveNow = await deps.listLiveAgentIds();
+      if (usedNow === null || liveNow === null) return 'stays';
+      if (usesFolder(usedNow, canonicalPath)) {
+        inUse++;
+        return 'stays';
+      }
+      if (agentIds.some((agentId) => liveNow.has(agentId))) {
+        live++;
+        return 'stays';
+      }
+      if (!isContained(canonicalRoot, await deps.realpath(path))) return 'stays';
+      await deps.removeTree(path);
+      freedBytes += contents.freedBytes;
+    } catch {
+      closes.rest(issueId);
+      return 'stays';
+    }
+    checked.delete(path);
+    removedClosed++;
+    return 'removed';
+  }
 
   /** Removes the folder when it is due; otherwise notes until when it cannot be. */
   async function sweepFolder(path: string, sessionId: string | undefined): Promise<boolean> {
@@ -230,12 +320,12 @@ export async function sweepAgentTmpDirs(options: AgentTmpSweepOptions = {}): Pro
       contents.newestMs = Math.max(contents.newestMs, stats?.mtimeMs ?? 0);
     }
 
-    const inUse = contents.newestMs >= idleSince;
+    const recent = contents.newestMs >= idleSince;
     const large = contents.bytes > largeBytes;
     const known = sessionId !== undefined;
-    const due = !inUse && (contents.newestMs < longIdleSince || (known && large));
+    const due = !recent && (contents.newestMs < longIdleSince || (known && large));
     if (!due || (!known && contents.files > 0)) {
-      const days = inUse ? AGENT_TMP_LARGE_RETENTION_DAYS : AGENT_TMP_RETENTION_DAYS;
+      const days = recent ? AGENT_TMP_LARGE_RETENTION_DAYS : AGENT_TMP_RETENTION_DAYS;
       const holdsUnknownFiles = !known && contents.files > 0;
       // At most a day, because a folder can change after it was read.
       checked.set(path, {
@@ -292,6 +382,13 @@ export async function sweepAgentTmpDirs(options: AgentTmpSweepOptions = {}): Pro
           live++;
           continue;
         }
+        // Before `checked`: a folder that was read just before its day is over is noted there for up to a day.
+        const closed = sessionId === undefined ? undefined : closedSessions.get(sessionId);
+        if (closed) {
+          const outcome = await sweepClosedIssueFolder(sessionDir, closed).catch(() => 'stays' as const);
+          if (outcome === 'removed') removedInProject++;
+          if (outcome !== 'other rules') continue;
+        }
         const last = checked.get(sessionDir);
         if (last) {
           if (last.unidentified) unidentified++;
@@ -316,7 +413,9 @@ export async function sweepAgentTmpDirs(options: AgentTmpSweepOptions = {}): Pro
 
   const action = `Agent tmp sweep: removed ${removed} folder${removed === 1 ? '' : 's'} of ended sessions`
     + ` (${removedLarge} over ${Math.round(largeBytes / 1024 ** 2)} MB after ${AGENT_TMP_LARGE_RETENTION_DAYS} idle days,`
-    + ` the rest after ${AGENT_TMP_RETENTION_DAYS}) and ${removedEmpty} without files; freed ${sizeText(freedBytes)}; kept ${live} of running agents`
+    + ` the rest after ${AGENT_TMP_RETENTION_DAYS}) and ${removedEmpty} without files,`
+    + ` and ${removedClosed} of issues closed for a day; freed ${sizeText(freedBytes)}; kept ${live} of running agents`
+    + (inUse > 0 ? `, ${inUse} in use` : '')
     + (unidentified > 0 ? `; left ${unidentified} with files whose session is unknown` : '');
   deps.log(action);
   return [action];
