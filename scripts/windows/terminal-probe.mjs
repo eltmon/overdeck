@@ -5,18 +5,27 @@
  *
  * `<claude.exe>` is the compiled scripts/windows/stand-in-claude.ts. The probe
  * drives Overdeck's own Herdr modules, so an answer holds for them and not only
- * for Herdr. A question whose first way fails tries the fallback of the plan;
- * the probe exits 1 when both fail. docs/WINDOWS.md records the answers.
+ * for Herdr: `ensureHerdr` starts the server, as `pan up` and the dashboard do.
+ * A question whose first way fails tries the fallback of the plan, if it has one;
+ * the probe exits 1 when that fails too. docs/WINDOWS.md records the answers.
  *
  * It also runs on Linux and macOS, to work on the probe itself: there it uses a
  * throwaway home and never touches the user's Herdr sessions.
  */
 import { spawn, spawnSync } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
-import { appendFileSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, writeFileSync } from 'node:fs';
-import { createConnection } from 'node:net';
+import { appendFileSync, copyFileSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, writeFileSync } from 'node:fs';
 import { homedir, tmpdir } from 'node:os';
-import { dirname, join, resolve } from 'node:path';
+import { delimiter, dirname, join, resolve } from 'node:path';
+
+// The process that starts the server. The probe kills it, as a dashboard can be killed.
+if (process.argv[2] === '--start-server') {
+  const { ensureHerdr } = await import('../../src/lib/herdr-setup/ensure.ts');
+  const { CI, ...env } = process.env; // `ensureHerdr` does nothing in CI.
+  const { config, server, skipped } = await ensureHerdr({ mode: 'up', deps: { env } });
+  console.log(JSON.stringify({ config, server, skipped }));
+  await new Promise(() => { setInterval(() => {}, 60_000); });
+}
 
 const windows = process.platform === 'win32';
 const [herdr, claude, out] = process.argv.slice(2).map((path) => resolve(path));
@@ -34,6 +43,8 @@ if (windows) {
   process.env.HOME = work;
   process.env.XDG_CONFIG_HOME = join(work, 'cfg');
 }
+process.env.OVERDECK_HOME = join(work, 'overdeck');
+process.env.PATH = `${dirname(herdr)}${delimiter}${process.env.PATH}`;
 
 const { Effect } = await import('effect');
 const { HerdrApiClient } = await import('../../src/lib/terminal-backends/herdr-api.ts');
@@ -41,22 +52,17 @@ const { HerdrBackend, paneProcessLiveness, readHerdrPaneText } = await import('.
 const { openAgentTab } = await import('../../src/lib/terminal-backends/herdr-agent-tab.ts');
 const { readPaneShellPid } = await import('../../src/lib/terminal-backends/herdr-pane-shell.ts');
 const { controlTerminal, observeTerminal, sizeHerdrTerminal } = await import('../../src/lib/terminal-backends/herdr-stream.ts');
+const { herdrEndpoint, herdrSessionName, herdrSocketPath } = await import('../../src/lib/terminal-backends/select.ts');
+const { connectHerdrSocket, probeHerdrServer } = await import('../../src/lib/herdr-setup/server-probe.ts');
 const { pasteAndSubmitHerdrPane } = await import('../../src/lib/terminal-backends/herdr-submit.ts');
 
-const session = 'od-probe';
-const configHome = windows ? process.env.APPDATA : process.env.XDG_CONFIG_HOME;
-const socket = join(configHome, 'herdr', 'sessions', session, 'herdr.sock');
-const bash = windows ? join(process.env.ProgramFiles, 'Git', 'bin', 'bash.exe') : '/bin/bash';
-const ownConfig = join(work, 'own-config.toml');
-const userConfig = join(configHome, 'herdr', 'config.toml');
-const serverLog = join(out, 'herdr-server.log');
+const session = herdrSessionName();
+const socket = herdrSocketPath();
+const userConfig = join(dirname(dirname(dirname(socket))), 'config.toml');
+const serverLog = join(process.env.OVERDECK_HOME, 'logs', `herdr-${session}.log`);
 const standInLog = join(out, 'stand-in.log');
-const configText = `[session]\nresume_agents_on_restore = false\n\n[terminal]\ndefault_shell = ${JSON.stringify(bash)}\n`;
-writeFileSync(ownConfig, configText);
-for (const log of [serverLog, standInLog]) writeFileSync(log, '');
-
-let endpoint = windows ? `\\\\.\\pipe\\${socket}` : socket;
-let api = new HerdrApiClient({ socketPath: endpoint });
+writeFileSync(standInLog, '');
+const api = new HerdrApiClient();
 
 const sleep = (ms) => new Promise((done) => setTimeout(done, ms));
 const text = (error) => (error instanceof Error ? error.message : String(error)).replace(/\s+/g, ' ');
@@ -78,14 +84,14 @@ async function until(what, ms, read) {
 }
 
 const answers = [];
-/** Ask one question: `yes`, or `no` with the fallback that works, or a failed probe. */
+/** Ask one question: `yes`, or `no`; without a fallback that works, `no` fails the probe. */
 async function ask(number, question, first, fallback) {
   const answer = { number, question, answer: 'yes', detail: '', ok: true };
   try {
     answer.detail = await first();
   } catch (error) {
-    Object.assign(answer, { answer: 'no', detail: text(error) });
-    try {
+    Object.assign(answer, { answer: 'no', detail: text(error), ok: fallback !== undefined });
+    if (fallback) try {
       answer.detail += ` | fallback works: ${await fallback()}`;
     } catch (second) {
       Object.assign(answer, { ok: false, detail: `${answer.detail} | fallback fails: ${text(second)}` });
@@ -97,35 +103,22 @@ async function ask(number, question, first, fallback) {
 const notes = [];
 const note = (line) => { notes.push(line); console.log(`note: ${line}`); };
 
-// The program that starts the server and is then killed, as a dashboard can be.
-const STARTER = `
-const { spawn } = require('node:child_process');
-const { openSync } = require('node:fs');
-const [way, log, binary, ...args] = process.argv.slice(1);
-const stdio = ['ignore', openSync(log, 'a'), openSync(log, 'a')];
-const child = way === 'detached'
-  ? spawn(binary, args, { detached: true, windowsHide: true, stdio })
-  : spawn('cmd.exe', ['/d', '/c', 'start "" /b "' + binary + '" ' + args.join(' ')], { windowsVerbatimArguments: true, windowsHide: true, stdio });
-child.unref();
-setInterval(() => {}, 1000);
-`;
-function startServer(way, configPath) {
-  const env = { ...process.env, ...(configPath ? { HERDR_CONFIG_PATH: configPath } : {}) };
-  return spawn(process.execPath, ['-e', STARTER, way, serverLog, herdr, '--session', session, 'server'], { env, stdio: 'inherit' });
+/** Run `ensureHerdr` in a process of its own; answers with its report and that process. */
+async function startServer() {
+  const child = spawn(process.execPath, ['--import', 'tsx', import.meta.filename, '--start-server'], { stdio: ['ignore', 'pipe', 'inherit'] });
+  let printed = '';
+  child.stdout.on('data', (chunk) => { printed += chunk; });
+  const line = await until('the report of ensureHerdr', 60_000, () => /^\{.*\}$/m.exec(printed)?.[0]);
+  const report = JSON.parse(line);
+  if (!report.server?.running) throw new Error(`ensureHerdr started no server: ${line}`);
+  return { child, report };
 }
 const ping = () => api.call('ping', {}, { timeoutMs: 2_000 });
 const pingWithin = (ms) => until('an answer to ping', ms, ping);
 async function stopServer() {
   await api.call('server.stop', {}).catch(() => {});
-  await until('the end of the server', 15_000, () => ping().then(() => false, () => true));
+  await until('the end of the server', 15_000, async () => (await connectHerdrSocket(socket)) !== 'accepts');
 }
-/** What Node says when it opens `path`: `connected` or the error code. */
-const connectAnswer = (path) => new Promise((done) => {
-  const connection = createConnection(path);
-  connection.once('connect', () => { connection.destroy(); done('connected'); });
-  connection.once('error', (error) => done(error.code));
-});
-
 const sizes = [];
 const sizeTerminal = async (terminalId, cols, rows) => {
   const outcome = await sizeHerdrTerminal(terminalId, cols, rows, { binary: herdr, session });
@@ -221,52 +214,35 @@ async function typeThroughControl(terminalId, round, delay) {
   }, delay + 4_000).then(() => true, () => false);
 }
 
-let starter = startServer('detached', ownConfig);
+const readUserConfig = () => (existsSync(userConfig) ? readFileSync(userConfig, 'utf8') : null);
+if (windows && readUserConfig() === null) {
+  mkdirSync(dirname(userConfig), { recursive: true });
+  writeFileSync(userConfig, '# the own file of the user\n');
+}
+const userConfigBefore = readUserConfig();
+let starter = null;
 let shell = null;
 let agent = null;
 try {
   await ask(1, 'Node connects to the pipe and gets an answer to ping', async () => {
-    const { version, protocol } = await pingWithin(30_000);
-    return `${endpoint}, Herdr ${version}, protocol ${protocol}, marker file ${existsSync(socket) ? 'exists' : 'is missing'}`;
-  }, async () => {
-    const { stdout } = spawnSync('powershell.exe', ['-NoProfile', '-Command', "[IO.Directory]::GetFiles('\\\\.\\pipe\\')"], { encoding: 'utf8' });
-    const pipes = stdout.split(/\r?\n/).filter((pipe) => /herdr/i.test(pipe));
-    console.log(`Herdr pipes: ${JSON.stringify(pipes)}`);
-    for (const pipe of pipes) {
-      api = new HerdrApiClient({ socketPath: pipe });
-      if (await ping().then(() => true, () => false)) { endpoint = pipe; return pipe; }
-    }
-    throw new Error('no pipe answers');
+    starter = await startServer();
+    const { version, protocol } = await pingWithin(5_000);
+    return `${herdrEndpoint(socket)}, Herdr ${version}, protocol ${protocol}, started ${starter.report.server.managedBy}`;
   });
 
   await ask(5, 'The server lives on after the process that started it is killed', async () => {
-    starter.kill('SIGKILL');
+    starter.child.kill('SIGKILL');
     await sleep(3_000);
     await pingWithin(5_000);
     return 'started detached, without a console window';
-  }, async () => {
-    starter = startServer('cmd', ownConfig);
-    await pingWithin(30_000);
-    starter.kill('SIGKILL');
-    await sleep(3_000);
-    await pingWithin(5_000);
-    return 'started with cmd.exe /d /c start "" /b';
   });
 
   await ask(2, 'default_shell from the file in HERDR_CONFIG_PATH starts Git Bash', async () => {
     const answer = await askShell();
     shell = answer.pane;
-    return answer.detail;
-  }, async () => {
-    await stopServer();
-    if (existsSync(userConfig)) throw new Error(`${userConfig} exists, the probe does not change it`);
-    mkdirSync(dirname(userConfig), { recursive: true });
-    writeFileSync(userConfig, configText);
-    starter = startServer('detached', undefined);
-    await pingWithin(30_000);
-    const answer = await askShell();
-    shell = answer.pane;
-    return `from the user's file, ${answer.detail}`;
+    if (!windows) return answer.detail;
+    if (readUserConfig() !== userConfigBefore) throw new Error(`${userConfig} was changed`);
+    return `${answer.detail}, from ${starter.report.config.path}; the own file of the user is unchanged`;
   });
 
   await ask(3, 'Herdr detects the stand-in as claude behind a bash launcher with set -m', async () => {
@@ -317,7 +293,7 @@ try {
     if (!transcript().startsWith(before)) throw new Error('the transcript was not continued');
     await closePane(second.paneId);
     return version;
-  }, async () => { throw new Error('there is none'); });
+  });
 
   await ask(7, 'Closing the pane ends the stand-in', async () => {
     const shellPid = await readPaneShellPid(agent.paneId, api);
@@ -335,23 +311,30 @@ try {
   });
 
   note(`terminal sizes: ${sizes.join(', ')}`);
-  note(`a pipe without a server: ${await connectAnswer(`${endpoint}-none`)}`);
-  await stopServer();
-  note(`the pipe after the server stopped: ${await connectAnswer(endpoint)}, marker file ${existsSync(socket) ? 'stays' : 'is gone'}`);
+  await ask('restart', 'After a crash the marker file stays, and Overdeck starts a new server all the same', async () => {
+    await stopServer();
+    writeFileSync(socket, 'left behind');
+    const probe = await probeHerdrServer({ session, socket });
+    if (probe.state !== 'dead') throw new Error(`the probe answers ${probe.state}: ${probe.detail}`);
+    starter = await startServer();
+    await pingWithin(5_000);
+    return probe.detail;
+  });
 } finally {
-  starter.kill('SIGKILL');
+  starter?.child.kill('SIGKILL');
   await stopServer().catch((error) => console.log(`could not stop the probe's server: ${text(error)}`));
 }
 
+if (existsSync(serverLog)) copyFileSync(serverLog, join(out, 'herdr-server.log'));
 answers.sort((a, b) => (Number(a.number) || 8) - (Number(b.number) || 8));
 const table = ['| | Question | Answer | Detail |', '| --- | --- | --- | --- |',
-  ...answers.map((row) => `| ${row.number} | ${row.question} | ${row.answer}${row.ok ? '' : ', and no fallback works'} | ${row.detail.replaceAll('|', '/')} |`),
+  ...answers.map((row) => `| ${row.number} | ${row.question} | ${row.answer}${row.ok ? '' : ' (failed)'} | ${row.detail.replaceAll('|', '/')} |`),
   '', ...notes.map((line) => `- ${line}`), ''].join('\n');
 writeFileSync(join(out, 'answers.md'), table);
 if (process.env.GITHUB_STEP_SUMMARY) appendFileSync(process.env.GITHUB_STEP_SUMMARY, table);
 const failed = answers.filter((row) => !row.ok);
 if (failed.length > 0) {
-  console.log(`--- Herdr server log\n${readFileSync(serverLog, 'utf8').slice(-8_000)}`);
+  if (existsSync(serverLog)) console.log(`--- Herdr server log\n${readFileSync(serverLog, 'utf8').slice(-8_000)}`);
   console.log(`FAILED: ${failed.map((row) => row.number).join(', ')}`);
 }
 process.exit(failed.length > 0 ? 1 : 0);

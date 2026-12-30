@@ -40,6 +40,23 @@ The same run also showed:
 - A message that Overdeck submits reaches the stand-in, and `--resume`
   continues the same transcript.
 
+## What Overdeck does with Herdr on Windows
+
+- **Git Bash.** `findGitBash` (`src/lib/windows/git-bash.ts`) looks at
+  `CLAUDE_CODE_GIT_BASH_PATH`, then at each `git.exe` on `PATH`, then in the two
+  install folders. It accepts a folder by the same rule as Herdr, so it never
+  returns the `bash.exe` of WSL. Without Git for Windows no Herdr server starts,
+  and the report says why.
+- **The config file.** Overdeck's server reads
+  `<OVERDECK_HOME>\herdr\config.toml`, which Overdeck writes whole
+  (`ensureOwnHerdrConfig`). The user's own Herdr file stays as it is, because it
+  also decides the shell of the user's own sessions. `HERDR_CONFIG_PATH` of the
+  user does not count for Overdeck's server.
+- **The address.** `herdrSocketPath()` is the path of the marker file, and
+  `herdrEndpoint(path)` is the pipe to connect to.
+- **Is there a server?** A pipe that does not exist means no. The process list
+  is not asked, because the `ps` of Git lists only its own processes.
+
 ## The stand-in for Claude Code
 
 `scripts/windows/stand-in-claude.ts` is compiled to one `claude.exe` with
@@ -60,7 +77,10 @@ A push to a `feature/**` branch that changes the workflow or `scripts/windows/`
 starts it. A pull request also starts it for the sources that it proves. The job
 prints one line for each question, writes the table to the job summary, and
 uploads the server log as `terminal-probe`. It is red when a question fails and
-its fallback fails too.
+its fallback fails too. The first two questions and the fifth have no fallback
+any more: the probe starts the server with `ensureHerdr`, as `pan up` does, and
+its answers are those of Overdeck's own modules. It also checks that a marker
+file left by a crash does not stop a new start.
 
 The probe removes `MSYSTEM`, `SHELL` and Git's own tool folders from its
 environment first. The desktop app has none of them, and a probe that hands them
