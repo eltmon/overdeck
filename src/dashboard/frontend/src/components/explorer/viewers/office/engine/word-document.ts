@@ -39,14 +39,18 @@ const FontRequirements = Schema.fromJsonString(
       family: Schema.String,
       bold: Schema.Boolean,
       italic: Schema.Boolean,
-      scripts: Schema.optional(
-        Schema.Array(Schema.Literals(['cjk-sc', 'cjk-tc', 'cjk-jp', 'cjk-kr', 'arabic', 'hebrew'])),
-      ),
+      scripts: Schema.optional(Schema.Array(Schema.String)),
     }),
   ),
 );
 
 const decodeFontRequirements = Schema.decodeUnknownSync(FontRequirements);
+
+/** The scripts the app ships faces for. The engine names more, such as `thai`, which the canvas draws with the system's. */
+const shippedScripts = ['cjk-sc', 'cjk-tc', 'cjk-jp', 'cjk-kr', 'arabic', 'hebrew'] as const;
+
+const isShippedScript = (script: string): script is (typeof shippedScripts)[number] =>
+  shippedScripts.some((shipped) => shipped === script);
 
 /** A prefix layout's reply marks itself provisional when the document goes on past it. */
 const decodeLayoutReply = Schema.decodeUnknownSync(
@@ -100,11 +104,17 @@ export async function openWordDocument(bytes: Uint8Array, fonts: FontFaceSet | u
     mediaTokens: true,
   });
 
+  // The engine justifies text in equal columns over the width of the whole page, so the columns run into each other. It
+  // is right for columns of their own widths, and an empty list of widths makes them equal again.
+  for (const { properties } of request.regions.sections)
+    if ((properties.columnCount ?? 1) > 1 && properties.equalWidth !== false)
+      Object.assign(properties, { equalWidth: false, columns: [] });
+
   const requirements = decodeFontRequirements(
     session.layoutFontRequirementsJson(JSON.stringify(request)),
   ).map(({ scripts, ...requirement }) => ({
     ...requirement,
-    ...(scripts ? { scripts: [...scripts] } : {}),
+    ...(scripts ? { scripts: scripts.filter(isShippedScript) } : {}),
   }));
 
   await Promise.all([

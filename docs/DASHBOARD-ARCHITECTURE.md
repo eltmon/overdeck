@@ -8350,10 +8350,14 @@ choose `'mermaid'`.
   open timeout, an engine error or a Mermaid parse error — falls back to the
   shared `BinaryCard`, which shows the file's size and a Download link.
 - **Assets.** The betteroffice engines' WASM (`docx_edit_bg`, `docx_parse_bg`,
-  `docx_layout_bg`, `ooxml_opc_bg`, `xlsx_wasm_bg`, `pptx_wasm_bg`) and bundled
-  fonts (Latin faces plus the CJK set) are emitted build assets, fetched by
-  the browser only when an Office file actually opens; dashboard load time is
-  unaffected.
+  `docx_query_bg`, `ooxml_opc_bg`, `metafile_svg_wasm_bg`, and for xlsx and
+  pptx each `*_wasm_bg`, `*_wasm_lean_bg` and `*_preflight_bg`), the font
+  decoder `fontpack` and the bundled fonts (Latin faces plus the CJK set,
+  packed as `.zst`) are emitted build assets, fetched by the browser only when
+  an Office file actually opens; dashboard load time is unaffected. Nothing
+  comes from a font server: the font package can load a missing face from
+  jsDelivr, and `engine/fonts.ts` switches that off, because opening a file
+  must not tell another server about it.
 
 ### File actions, undo and drag (PAN-5190)
 

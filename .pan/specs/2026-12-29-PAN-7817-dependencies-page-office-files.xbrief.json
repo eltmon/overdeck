@@ -1,0 +1,515 @@
+{
+  "xBRIEFInfo": {
+    "version": "0.8",
+    "created": "2026-12-29T23:24:00Z",
+    "author": "overdeck/0.0.0",
+    "description": "Plan for PAN-7817: Dependencies: Page: office files",
+    "updated": "2026-12-29T23:30:16.613Z"
+  },
+  "plan": {
+    "id": "pan-7817",
+    "title": "Dependencies: Page: office files",
+    "status": "running",
+    "uid": "fc117781-2a62-42f1-9ce6-ba933d004066",
+    "author": "agent:claude-opus-5-6",
+    "sequence": 5,
+    "created": "2026-12-29T23:24:00Z",
+    "updated": "2026-12-29T23:30:16.613Z",
+    "references": [
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/7817",
+        "label": "PAN-7817",
+        "type": "issue"
+      }
+    ],
+    "tags": [
+      "dependencies",
+      "frontend"
+    ],
+    "narratives": {
+      "Problem": "The office file viewer runs on an old engine. With only the versions raised, Word files with Thai or Hindi text no longer open and a dragged column misses the pointer, and neither the type-check nor our tests see it.",
+      "Proposal": "Raise the five packages in one commit with the repairs they need and a browser test, then take out the workarounds that the new engine makes needless, then show every kind of file in pictures.",
+      "NonGoals": "- Not version 0.8 of the engines, and no version that is less than 7 days old\n- No other package moves; no bun.lock line is edited by hand and overrides stay as on origin/main\n- @betteroffice/fonts-intl is not installed, and no font comes from a server on the internet\n- No code is copied from t3code, and no other feature of its viewer is ported\n- No trimming of the shipped fonts or engine files, and no change of the preview limits\n- No editing of office files, and no change of the viewer for OpenDocument files\n- No flag or setting that brings back an old version\n- No repair of the letter overlap on slides with mixed Asian text (PRD D-11)"
+    },
+    "autoDecisions": [
+      {
+        "summary": "The versions follow the 7-day rule on the day the work starts; the three fonts packages share one version.",
+        "rationale": "PRD D-1"
+      },
+      {
+        "summary": "Unknown script names are dropped instead of refused, so Thai and Hindi files open and use system fonts as before.",
+        "rationale": "PRD D-2"
+      },
+      {
+        "summary": "The worker measures the widest column to learn the width of a character, because the engine does not name it.",
+        "rationale": "PRD D-3"
+      },
+      {
+        "summary": "The font server of the package is switched off in our code.",
+        "rationale": "PRD D-4"
+      },
+      {
+        "summary": "Justified text in equal columns gets repaired here, although the old version had the defect too: the new one also runs off the page, and the repair is five lines.",
+        "rationale": "PRD D-5"
+      },
+      {
+        "summary": "Four workarounds go, because the new engine does the work itself and our underline rewrite now loses the double line.",
+        "rationale": "PRD D-6"
+      },
+      {
+        "summary": "Small differences in widths, fonts and colors are accepted and listed.",
+        "rationale": "PRD D-8"
+      },
+      {
+        "summary": "The page grows by about 32.6 MB packed; this is accepted and stated, and the desktop package stays far below its 300 MB limit.",
+        "rationale": "PRD D-9"
+      },
+      {
+        "summary": "No code is copied from t3code and no outside sample file goes into git; one helper makes all sample files.",
+        "rationale": "PRD D-10"
+      },
+      {
+        "summary": "The licence texts of the new fonts and unpackers ship with ours.",
+        "rationale": "PRD WI-3; the font and engine files hold that code"
+      },
+      {
+        "summary": "An overlap of one Chinese letter on slides with mixed Asian text is left alone, because it is the same before and after.",
+        "rationale": "PRD D-11"
+      }
+    ],
+    "metadata": {
+      "expectedBehaviors": [
+        {
+          "id": "versions-raised",
+          "expected": "The five packages are on the versions that the issue names",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "The target is the major named below, never \"latest\"."
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "engine-07",
+            "criterion": "engine-07.ac1"
+          }
+        },
+        {
+          "id": "newer-engine-draws",
+          "expected": "Word, PowerPoint and Excel files open with the newer engine",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "We get the newer engine that draws Word, PowerPoint and Excel files in the file viewer."
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "engine-07",
+            "criterion": "engine-07.ac2"
+          }
+        },
+        {
+          "id": "cjk-text-shows",
+          "expected": "Chinese, Japanese and Korean text shows",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "so check a file with such text"
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "pictures-and-release",
+            "criterion": "pictures-and-release.ac1"
+          }
+        },
+        {
+          "id": "pictures-shown",
+          "expected": "The changed screens are shown in light, dark and phone width, before and after",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "show the changed screens in pictures in light, dark and phone width, before and after"
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "pictures-and-release",
+            "criterion": "pictures-and-release.ac1"
+          }
+        },
+        {
+          "id": "origins-named",
+          "expected": "New packages, maintainers, scripts and native parts are named in the pull request",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "a new install script, a new maintainer or a new native part is named in the pull request and looked at first"
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "pictures-and-release",
+            "criterion": "pictures-and-release.ac3"
+          }
+        },
+        {
+          "id": "lock-minimal",
+          "expected": "No other package moves",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "The lock file changes only where it must."
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "engine-07",
+            "criterion": "engine-07.ac1"
+          }
+        },
+        {
+          "id": "what-changes-told",
+          "expected": "The pull request says for each package what changes for us",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "What changes for us stands in the pull request, one line for each package."
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "pictures-and-release",
+            "criterion": "pictures-and-release.ac3"
+          }
+        },
+        {
+          "id": "desktop-green",
+          "expected": "The desktop build passes on three systems before the merge",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "the desktop build must pass on macOS, Windows and Linux before the merge"
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "pictures-and-release",
+            "criterion": "pictures-and-release.ac4"
+          }
+        },
+        {
+          "id": "other-scripts-open",
+          "expected": "A Word file with Thai or Hindi text still opens",
+          "basis": "inferred",
+          "source": {
+            "type": "request",
+            "quote": "so check a file with such text"
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "engine-07",
+            "criterion": "engine-07.ac2"
+          }
+        },
+        {
+          "id": "resize-follows",
+          "expected": "A dragged column or row still ends where the pointer is",
+          "basis": "inferred",
+          "source": {
+            "type": "request",
+            "quote": "We get the newer engine that draws Word, PowerPoint and Excel files in the file viewer."
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "engine-07",
+            "criterion": "engine-07.ac3"
+          }
+        },
+        {
+          "id": "no-outside-request",
+          "expected": "Opening a file still asks nothing from the internet",
+          "basis": "inferred",
+          "source": {
+            "type": "request",
+            "quote": "`@betteroffice/fonts` loads it for Chinese, Japanese and Korean text"
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "engine-07",
+            "criterion": "engine-07.ac5"
+          }
+        }
+      ],
+      "sizeJustification": "One dependency update that cannot be split: the five packages must move together with their repairs, or Thai files stop opening. All code is in one folder, the office viewer. The other areas are its tests, the lock file, and the docs, pictures, licence texts and changelog that the issue and the licences ask for.",
+      "canonicalFilename": "2026-12-29-PAN-7817-dependencies-page-office-files.xbrief.json",
+      "promotionIntent": "automatic"
+    },
+    "items": [
+      {
+        "id": "engine-07",
+        "title": "The five packages at 0.7 and 0.6, with the repairs they need",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-29T23:24:00Z",
+        "metadata": {
+          "difficulty": "complex",
+          "kind": "frontend",
+          "issueLabel": "pan-7817",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "bun.lock",
+            "src/dashboard/frontend/package.json",
+            "src/dashboard/frontend/src/components/explorer/viewers/office/engine/word-document.ts",
+            "src/dashboard/frontend/src/components/explorer/viewers/office/engine/spreadsheet.worker.ts",
+            "src/dashboard/frontend/src/components/explorer/viewers/office/engine/sheet-sizing.ts",
+            "src/dashboard/frontend/src/components/explorer/viewers/office/engine/fonts.ts",
+            "src/dashboard/frontend/tests/pan-7817-office-files.spec.ts",
+            "src/dashboard/frontend/tests/fixtures/office-files.ts",
+            "src/dashboard/frontend/tests/pan-7817-office-pictures.spec.ts",
+            "docs/DEPENDENCIES.md",
+            "docs/DASHBOARD-ARCHITECTURE.md",
+            "docs/screenshots/pan-7817/*.png"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "bun install --force --frozen-lockfile",
+            "cd src/dashboard/frontend && npx vitest run src/components/explorer/viewers/office/__tests__/officeArchive.test.ts src/components/explorer/viewers/office/__tests__/OpenXmlOfficeViewer.test.tsx src/components/explorer/viewers/office/engine/__tests__/WordDocument.test.tsx src/components/explorer/viewers/office/engine/__tests__/Presentation.test.tsx src/components/explorer/viewers/office/engine/__tests__/sheet-cells.test.ts src/components/explorer/viewers/office/engine/__tests__/sheet-viewport.test.ts",
+            "npm run typecheck:frontend",
+            "npm run build",
+            "cd src/dashboard/frontend && npx playwright test tests/pan-7817-office-files.spec.ts tests/pan-5759-desktop-csp.spec.ts",
+            "npm run lint:docs"
+          ],
+          "expected_outputs": [
+            "bun install exits 0 and leaves bun.lock unchanged",
+            "all six files are green",
+            "the frontend type-check reports 0 errors",
+            "build exits 0",
+            "both specs pass",
+            "lint:docs exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "FR-2",
+            "FR-3",
+            "NFR-1"
+          ],
+          "parallelSafeReason": "It runs first and alone: both other items wait for it through blocks edges."
+        },
+        "narrative": {
+          "Action": "Follow WI-1 of .pan/drafts/PAN-7817.md: take the \"before\" pictures first, then raise the five packages, repair the script names, the column widths and the justified columns, switch the font server off, and add the browser test."
+        },
+        "items": [
+          {
+            "id": "engine-07.ac1",
+            "title": "Given the name@version values of bun.lock on the branch and on origin/main, when both sets are compared, then the three engines are 0.7.x, the fonts packages share one 0.6.x version, each at least 7 days old when the work started, @betteroffice/fonts-latin is the only new package and nothing else moved",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "engine-07.ac2",
+            "title": "Given the built dashboard, when Word files with Thai, Hindi, Chinese, Japanese and Korean text, a Word file whose header part is missing and a PowerPoint file are opened from the file tree, then each renders its first page or slide and no download card",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "engine-07.ac3",
+            "title": "Given an Excel file whose standard font is Verdana 16, when a column edge is dragged by 60 and back by 40 pixels and a row edge by 30, then after each drag the edge is within 2 pixels of the pointer",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "engine-07.ac4",
+            "title": "Given a Word file with two justified columns of equal width, when it is opened, then no text of the text layer reaches past the right edge of the page and the two columns do not overlap",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "engine-07.ac5",
+            "title": "Given all files of the browser test, when they are opened, then the page sends no request to another origin",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "workarounds-out",
+        "title": "Take out the four workarounds that the new engine makes needless",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-29T23:24:00Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "refactor",
+          "issueLabel": "pan-7817",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/components/explorer/viewers/office/sheetArchive.ts",
+            "src/dashboard/frontend/src/components/explorer/viewers/office/officeArchive.ts",
+            "src/dashboard/frontend/src/components/explorer/viewers/office/officePreviewProtocol.ts",
+            "src/dashboard/frontend/src/components/explorer/viewers/office/engine/spreadsheet.worker.ts",
+            "src/dashboard/frontend/src/components/explorer/viewers/office/engine/sheet-frame.ts",
+            "src/dashboard/frontend/src/components/explorer/viewers/office/__tests__/sheetEngine.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "cd src/dashboard/frontend && npx vitest run src/components/explorer/viewers/office/__tests__/sheetEngine.test.ts src/components/explorer/viewers/office/__tests__/officeArchive.test.ts src/components/explorer/viewers/office/__tests__/OpenXmlOfficeViewer.test.tsx src/components/explorer/viewers/office/engine/__tests__/sheet-cells.test.ts src/components/explorer/viewers/office/engine/__tests__/sheet-viewport.test.ts",
+            "npm run typecheck:frontend",
+            "npm run build",
+            "cd src/dashboard/frontend && npx playwright test tests/pan-7817-office-files.spec.ts"
+          ],
+          "expected_outputs": [
+            "all five files are green",
+            "the frontend type-check reports 0 errors",
+            "build exits 0",
+            "the spec passes, also the Word file whose header part is missing"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-2",
+            "FR-4"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-2 of .pan/drafts/PAN-7817.md: remove our code for gridlines, default column width, stylesheet rewriting and missing headers, and prove with the real engine that it does each of these itself."
+        },
+        "items": [
+          {
+            "id": "workarounds-out.ac1",
+            "title": "Given a workbook with showGridLines=\"0\" on one sheet and defaultColWidth=\"20\", when prepareOffice and the real engine open it, then that sheet returns no line command, the other sheet returns some, a plain column is 140 pixels wide and a column with width 10 is 70",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "workarounds-out.ac2",
+            "title": "Given a stylesheet with its own number format under id 5 and a double underline, when the real engine draws the cells, then it returns the text \"12.500 five\" and underlineStyle \"double\"",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "workarounds-out.ac3",
+            "title": "Given a sheet with a cell past column 1024, when prepareOffice cuts it, then it still returns truncated true, and the office viewer sources no longer contain hiddenGridlines, withoutGridlines, engineStyles or sizedColumns",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "pictures-and-release",
+        "title": "Pictures, licence texts, changelog, pull request text and the desktop build",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-29T23:24:00Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "docs",
+          "issueLabel": "pan-7817",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "docs/screenshots/pan-7817/*.png",
+            "licenses/betteroffice-fonts-OFL.txt",
+            "licenses/betteroffice-engines.txt",
+            "docs/ACKNOWLEDGEMENTS.md",
+            "changelog.d/pan-7817.md",
+            "docs/DEPENDENCIES.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "ls docs/screenshots/pan-7817",
+            "npm run typecheck",
+            "npm run lint:changed",
+            "npm run build",
+            "node scripts/clean-install-check.mjs --pack"
+          ],
+          "expected_outputs": [
+            "each file has a before and an after picture for light, dark and phone",
+            "typecheck exits 0",
+            "lint:changed exits 0",
+            "build exits 0",
+            "clean-install-check exits 0 and names the packed size"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-2",
+            "NFR-1",
+            "NFR-2"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-3 of .pan/drafts/PAN-7817.md: take the \"after\" pictures, compare each pair, add the licence texts and the changelog entry, write the pull request text, and see the desktop build pass."
+        },
+        "items": [
+          {
+            "id": "pictures-and-release.ac1",
+            "title": "Given the built page before and after, when the files that WI-3 lists are shown in light, dark and phone width, then docs/screenshots/pan-7817 contains a pair of each, the Chinese, Japanese and Korean text renders in both, and the pairs differ only as PRD D-5, D-6 and D-8 name",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "pictures-and-release.ac2",
+            "title": "Given the licenses folder and docs/ACKNOWLEDGEMENTS.md, when they are read, then they contain the texts for Selawik, the two base Latin fonts, ruzstd, twox-hash, wuff, lol_alloc and Zstandard, and they name @betteroffice/fonts-latin and the new versions",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "pictures-and-release.ac3",
+            "title": "Given the pull request text, when it is read, then it contains one line per package on what changes for us, the new package @betteroffice/fonts-latin, the accepted new looks and the measured size before and after",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "pictures-and-release.ac4",
+            "title": "Given the last commit that changes bun.lock, when desktop-build.yml runs on it, then the linux, mac and win jobs each produce an installer before the merge",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      }
+    ],
+    "edges": [
+      {
+        "from": "engine-07",
+        "to": "workarounds-out",
+        "type": "blocks"
+      },
+      {
+        "from": "workarounds-out",
+        "to": "pictures-and-release",
+        "type": "blocks"
+      }
+    ]
+  },
+  "status": "active"
+}

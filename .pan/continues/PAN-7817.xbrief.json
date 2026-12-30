@@ -1,0 +1,79 @@
+{
+  "version": "1",
+  "issueId": "PAN-7817",
+  "created": "2026-12-29T23:30:23.879Z",
+  "updated": "2026-12-30T00:51:23.153Z",
+  "gitState": {},
+  "decisions": [],
+  "hazards": [],
+  "resumePoint": null,
+  "sessionHistory": [],
+  "items": {
+    "engine-07": {
+      "status": "completed",
+      "claimedBy": "agent-pan-7817",
+      "claimedAt": "2026-12-29T23:30:23.879Z",
+      "doneAt": "2026-12-29T23:55:15.208Z"
+    },
+    "engine-07.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-29T23:55:15.208Z"
+    },
+    "engine-07.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-29T23:55:15.208Z"
+    },
+    "engine-07.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-29T23:55:15.208Z"
+    },
+    "engine-07.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-29T23:55:15.208Z"
+    },
+    "engine-07.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-29T23:55:15.208Z"
+    },
+    "workarounds-out": {
+      "status": "completed",
+      "claimedBy": "agent-pan-7817",
+      "claimedAt": "2026-12-29T23:55:16.657Z",
+      "doneAt": "2026-12-30T00:00:42.199Z"
+    },
+    "workarounds-out.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-30T00:00:42.199Z"
+    },
+    "workarounds-out.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-30T00:00:42.199Z"
+    },
+    "workarounds-out.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-30T00:00:42.199Z"
+    },
+    "pictures-and-release": {
+      "status": "completed",
+      "claimedBy": "agent-pan-7817",
+      "claimedAt": "2026-12-30T00:00:42.902Z",
+      "doneAt": "2026-12-30T00:51:23.153Z"
+    },
+    "pictures-and-release.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-30T00:51:23.153Z"
+    },
+    "pictures-and-release.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-30T00:51:23.153Z"
+    },
+    "pictures-and-release.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-30T00:51:23.153Z"
+    },
+    "pictures-and-release.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-30T00:51:23.153Z"
+    }
+  }
+}
