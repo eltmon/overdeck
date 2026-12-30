@@ -8,17 +8,25 @@ export function RowButton({
   disabled,
   variant = 'plain',
   testId,
+  expanded,
+  label,
 }: {
   children: ReactNode;
   onClick?: () => void;
   disabled?: boolean;
   variant?: 'primary' | 'plain' | 'quiet';
   testId?: string;
+  /** For a button that shows and hides something. */
+  expanded?: boolean;
+  /** The accessible name, when several rows have the same button. */
+  label?: string;
 }) {
   return (
     <button
       type="button"
       data-testid={testId}
+      aria-expanded={expanded}
+      aria-label={label}
       onClick={onClick}
       disabled={disabled}
       className={cn(

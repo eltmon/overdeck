@@ -97,10 +97,7 @@ function ConversationReply({ name }: { name: string }) {
           disabled={state === 'sending'}
           onChange={(event) => { setText(event.target.value); setState('idle'); }}
           onKeyDown={(event) => {
-            if (event.key === 'Escape') {
-              event.preventDefault();
-              event.currentTarget.blur();
-            } else if (event.key === 'Enter' && !event.nativeEvent.isComposing) {
+            if (event.key === 'Enter' && !event.nativeEvent.isComposing) {
               event.preventDefault();
               void send();
             }
@@ -206,6 +203,13 @@ export function QuestionCard({ item, onLeave, className }: { item: NeedsYouItem;
     <div
       data-testid="question-card"
       data-needs-you-key={item.key}
+      onKeyDown={(event) => {
+        // Escape leaves the text box; the panel or drawer around the card stays (PAN-8026).
+        if (event.key !== 'Escape' || event.defaultPrevented) return;
+        if (!(event.target instanceof HTMLInputElement || event.target instanceof HTMLTextAreaElement)) return;
+        event.preventDefault();
+        event.target.blur();
+      }}
       className={cn('min-w-0 rounded-md border badge-border-state-needs-you badge-bg-state-needs-you px-3 py-2.5 text-left', className)}
     >
       <fieldset disabled={offline} className="min-w-0">

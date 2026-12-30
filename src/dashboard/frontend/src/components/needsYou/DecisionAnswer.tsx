@@ -44,6 +44,14 @@ export function queueItemKind(item: NeedsYouItem): LoopQueueItemKind {
   return 'open';
 }
 
+/** PAN-8026: whether a person can answer the item on a card, or at least read there what waits in a terminal. */
+export function isAnsweredOnCard(item: NeedsYouItem): boolean {
+  return item.subject !== undefined
+    || item.flywheel !== undefined
+    || item.decision?.agentQuestion !== undefined
+    || item.decision?.agentRequest?.kind === 'sign-in';
+}
+
 /** D-6: the Decision that carries a conversation's harness for the answer transport. */
 export function decisionFor(subject: PendingInputSubject, decisions: readonly Decision[]): Decision | undefined {
   return decisions.find((d) => !d.remote && d.id === subject.agentId && (d.source === 'agent') === (subject.source === 'agent'));

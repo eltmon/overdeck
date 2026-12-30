@@ -164,7 +164,6 @@
 1 src/dashboard/frontend/src/components/explorer/tree/ExplorerRow.tsx
 7 src/dashboard/frontend/src/components/explorer/tree/ExplorerTree.tsx
 1 src/dashboard/frontend/src/components/explorer/viewers/shared/useLatestCallback.ts
-1 src/dashboard/frontend/src/components/flywheel/NeedsYouIndicator.tsx
 4 src/dashboard/frontend/src/components/frame/ConversationsSection.tsx
 3 src/dashboard/frontend/src/components/frame/LeftColumn.tsx
 1 src/dashboard/frontend/src/components/frame/LeftNav.tsx
