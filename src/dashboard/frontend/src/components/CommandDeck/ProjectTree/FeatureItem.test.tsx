@@ -1,13 +1,11 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import { render, screen, fireEvent, within, waitFor } from '@testing-library/react';
-import userEvent from '@testing-library/user-event';
+import { render, screen, fireEvent, within } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import type { ReactElement } from 'react';
 import type { SessionNode as SessionNodeType } from '@overdeck/contracts';
 import { DialogProvider } from '../../DialogProvider';
 import { FeatureItem, isWorkOrSpecialistSession, pickBestSession } from './FeatureItem';
-import type { ProjectFeature, ProjectFeatureResourceIdentifiers } from './ProjectNode';
-import { resolveUatActions } from '../uat-actions';
+import type { ProjectFeature } from './ProjectNode';
 import { refreshDashboardState } from '../../../lib/refresh-dashboard-state';
 import { useDashboardStore } from '../../../lib/store';
 import { installStrictFetchMock } from '../../../test-utils/strictFetchMock';
@@ -99,8 +97,6 @@ vi.mock('../styles/command-deck.module.css', () => ({
     featureItemWrapper: 'featureItemWrapper',
     featureItemWrapperSelected: 'featureItemWrapperSelected',
     featureItemWrapperError: 'featureItemWrapperError',
-    featureBadge_paused: 'featureBadge_paused',
-    unpauseBtn: 'unpauseBtn',
     featureItemRow: 'featureItemRow',
     featureItemCaret: 'featureItemCaret',
     featureItem: 'featureItem',
@@ -109,25 +105,7 @@ vi.mock('../styles/command-deck.module.css', () => ({
     featureId_sidebar: 'featureId_sidebar',
     featureLabel: 'featureLabel',
     featureLabelUntitled: 'featureLabelUntitled',
-    featureBadgeGroup: 'featureBadgeGroup',
-    featureBadge: 'featureBadge',
-    featureBadge_running: 'featureBadge_running',
-    featureBadge_stopped: 'featureBadge_stopped',
-    featureBadge_error: 'featureBadge_error',
-    featureActivityError: 'featureActivityError',
-    featureStateBadge: 'featureStateBadge',
-    featureStateBadge_rest: 'featureStateBadge_rest',
-    featureStateBadge_machine: 'featureStateBadge_machine',
-    featureStateBadge_specialist: 'featureStateBadge_specialist',
-    featureStateBadge_human: 'featureStateBadge_human',
-    featureStateBadge_outcome: 'featureStateBadge_outcome',
     featureCost: 'featureCost',
-    featureResourceStrip: 'featureResourceStrip',
-    featureResourceIcon: 'featureResourceIcon',
-    featureResourcePopover: 'featureResourcePopover',
-    featureResourcePopoverOpenUpward: 'featureResourcePopoverOpenUpward',
-    featureResourceRow: 'featureResourceRow',
-    featureResourceCleanupButton: 'featureResourceCleanupButton',
     sessionList: 'sessionList',
     sessionNode: 'sessionNode',
     sessionNodeSelected: 'sessionNodeSelected',
@@ -215,52 +193,6 @@ function openFeatureContextMenu() {
   return screen.getByRole('menu');
 }
 
-function stubWorkspace(workspace: Record<string, unknown>) {
-  vi.stubGlobal('fetch', vi.fn(async (url: string) => {
-    if (url === '/api/workspaces/PAN-821') {
-      return {
-        ok: true,
-        json: async () => workspace,
-      };
-    }
-    return {
-      ok: true,
-      json: async () => ({
-        workspacePaths: [],
-        localBranchNames: [],
-        remoteBranchNames: [],
-        tmuxSessionNames: [],
-        prs: [],
-        dockerContainerNames: [],
-      } satisfies ProjectFeatureResourceIdentifiers),
-    };
-  }));
-}
-
-function renderReadyForMergeFeature() {
-  markReady();
-  return renderFeature(
-    <FeatureItem
-      feature={makeFeature({
-        stateLabel: 'In Review',
-        resourceSources: ['workspace'],
-        resourceDetails: {
-          hasWorkspace: true,
-          localBranchCount: 0,
-          remoteBranchCount: 0,
-          tmuxSessionCount: 0,
-          prs: [],
-          hasXbrief: false,
-          hasTasks: false,
-          dockerContainerCount: 2,
-        },
-      })}
-      isSelected={false}
-      onSelect={() => {}}
-    />,
-  );
-}
-
 // ─── pickBestSession ──────────────────────────────────────────────────────────
 
 describe('isWorkOrSpecialistSession', () => {
@@ -331,14 +263,7 @@ describe('FeatureItem', () => {
     vi.mocked(refreshDashboardState).mockClear();
     vi.stubGlobal('fetch', vi.fn(async () => ({
       ok: true,
-      json: async () => ({
-        workspacePaths: [],
-        localBranchNames: [],
-        remoteBranchNames: [],
-        tmuxSessionNames: [],
-        prs: [],
-        dockerContainerNames: [],
-      } satisfies ProjectFeatureResourceIdentifiers),
+      json: async () => ({}),
     })));
   });
 
@@ -389,12 +314,13 @@ describe('FeatureItem', () => {
         feature={makeFeature({ stateLabel: 'Done' })}
         isSelected={false}
         onSelect={() => {}}
+        onOpenFullPage={() => {}}
       />,
     );
     expect(screen.getAllByText('PAN-821')[0]).toBeInTheDocument();
-    expect(screen.queryByTestId('feature-badges')).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Full page' })).toBeNull();
     fireEvent.click(screen.getByRole('button', { name: 'Expand details' }));
-    expect(screen.getByTestId('feature-badges')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Full page' })).toBeInTheDocument();
   });
 
   it('carries the full title in the title attribute for a 120-character title', () => {
@@ -575,89 +501,11 @@ describe('FeatureItem', () => {
       />,
     );
     // Redesign (PAN-1779): the aggregate activity tooltip lives on the issue
-    // id. PAN-4201 reintroduces the row status dot with the same summary.
+    // id, and since PAN-8031 only there.
     expect(screen.getByText('PAN-821')).toHaveAttribute('title', '1 work agent running 38m, 1 review error, 1 reviewer stopped');
-    expect(screen.getByTestId('status-dot')).toHaveAttribute('title', '1 work agent running 38m, 1 review error, 1 reviewer stopped');
-  });
-
-  it('shows work and review badges on the parent row', () => {
-    renderFeature(
-      <FeatureItem
-        feature={makeFeature({
-          sessions: [
-            makeSession({ sessionId: 'work-1', type: 'work', duration: 0, status: 'running', presence: 'active' }),
-            makeSession({ sessionId: 'review-1', type: 'reviewer', role: 'correctness', status: 'running', presence: 'active' }),
-            makeSession({ sessionId: 'review-2', type: 'reviewer', role: 'security', status: 'stopped', presence: 'ended' }),
-          ],
-        })}
-        isSelected={false}
-        onSelect={() => {}}
-      />,
-    );
-    expect(screen.getByText('▸ work')).toHaveAttribute('title', 'Work agent sessions for this issue: 1 total. 1 running.');
-    expect(screen.getByText('●●● 2')).toHaveAttribute('title', 'Review pipeline sessions for this issue: 2 total. 1 active, 0 queued or starting, 1 stopped. Roles present: correctness and security.');
-    // PAN-4201: aggregate badges go neutral — the state badge is the row's
-    // one colored status signal.
-    expect(screen.getByText('▸ work')).not.toHaveClass('featureBadge_running');
-    expect(screen.getByText('▸ work')).toHaveClass('featureBadge_stopped');
-  });
-
-  it('shows exactly one status dot for a row with an active work session', () => {
-    renderFeature(
-      <FeatureItem
-        feature={makeFeature({
-          sessions: [makeSession({ sessionId: 'work-1', type: 'work', status: 'running', presence: 'active' })],
-        })}
-        isSelected={false}
-        onSelect={() => {}}
-      />,
-    );
-    const dots = screen.getAllByTestId('status-dot');
-    expect(dots).toHaveLength(1);
-    expect(dots[0]).toHaveAttribute('data-status', 'active');
-  });
-
-  it('shows no status dot for a row with only ended sessions', () => {
-    renderFeature(
-      <FeatureItem
-        feature={makeFeature({
-          sessions: [makeSession({ sessionId: 'work-1', type: 'work', status: 'stopped', presence: 'ended' })],
-        })}
-        isSelected={false}
-        onSelect={() => {}}
-      />,
-    );
-    expect(screen.queryByTestId('status-dot')).toBeNull();
-  });
-
-  it('labels the pipeline pips with the current step', () => {
-    renderFeature(
-      <FeatureItem
-        feature={makeFeature({
-          sessions: [makeSession({ sessionId: 'work-1', type: 'work', status: 'running', presence: 'active' })],
-        })}
-        isSelected={false}
-        onSelect={() => {}}
-      />,
-    );
-    expect(screen.getByTestId('feature-pipe').getAttribute('aria-label')).toMatch(/^Step /);
-  });
-
-  it('shows a review error badge when a review session failed', () => {
-    renderFeature(
-      <FeatureItem
-        feature={makeFeature({
-          sessions: [makeSession({ sessionId: 'review-1', type: 'reviewer', role: 'security', status: 'error', presence: 'ended' })],
-        })}
-        isSelected={false}
-        onSelect={() => {}}
-      />,
-    );
-    expect(screen.getByText('✕ review')).toHaveAttribute('title', 'Review pipeline has 1 failing session. Affected roles: security.');
   });
 
   it('says the derived state and never the raw Allocated stateLabel', () => {
-    // PAN-5293 F-D16: the state badge lives in the expanded body.
     localStorage.setItem('mc-feature-expanded:PAN-821', 'true');
     renderFeature(
       <FeatureItem
@@ -671,7 +519,7 @@ describe('FeatureItem', () => {
     expect(screen.queryByText('Allocated')).not.toBeInTheDocument();
   });
 
-  it('says once that the issue waits for the merge, with the merge button', () => {
+  it('says once that the issue waits for the merge, and offers no merge (PAN-8031)', () => {
     markReady();
     renderFeature(
       <FeatureItem
@@ -681,9 +529,7 @@ describe('FeatureItem', () => {
       />,
     );
     expect(screen.getAllByText('Approved, waits for the merge')).toHaveLength(1);
-    expect(screen.queryByTestId('feature-state')).toBeNull();
-    expect(screen.getByTitle('Merge')).toBeInTheDocument();
-    expect(screen.queryByTestId('feature-ready')).toBeNull();
+    expect(screen.queryByRole('button', { name: /^merge/i })).toBeNull();
   });
 
   it('falls back to Merged for a null state with pipelineBucket post_merge_limbo', () => {
@@ -695,22 +541,6 @@ describe('FeatureItem', () => {
       />,
     );
     expect(screen.getByTestId('issue-state-words')).toHaveTextContent(/^Merged$/);
-  });
-
-  it('adds richer progress tooltip text for rally progress pills', () => {
-    renderFeature(
-      <FeatureItem
-        feature={makeFeature({
-          isRally: true,
-          childCount: 6,
-          completedCount: 4,
-          inProgressCount: 1,
-        })}
-        isSelected={false}
-        onSelect={() => {}}
-      />,
-    );
-    expect(screen.getByText('4/6')).toHaveAttribute('title', '4/6 stories done, 1 active (67% complete)');
   });
 
   it('toggles expansion when caret is clicked', () => {
@@ -927,622 +757,6 @@ describe('FeatureItem', () => {
     expect(screen.getByTestId('session-sess-b')).toHaveAttribute('data-selected', 'true');
   });
 
-  it('renders concrete resource strip details when the popover detail fetch returns identifiers', async () => {
-    const fetchMock = vi.fn(async () => ({
-      ok: true,
-      json: async () => ({
-        workspacePaths: ['/tmp/workspaces/feature-pan-821'],
-        localBranchNames: ['feature/pan-821'],
-        remoteBranchNames: ['origin/feature/pan-821'],
-        tmuxSessionNames: ['agent-pan-821'],
-        prs: [
-          {
-            number: 123,
-            title: 'Test PR',
-            state: 'OPEN',
-            isDraft: false,
-          },
-        ],
-        dockerContainerNames: ['pan-821-db', 'pan-821-cache'],
-      } satisfies ProjectFeatureResourceIdentifiers),
-    }));
-    vi.stubGlobal('fetch', fetchMock);
-    markReady();
-
-    const view = renderFeature(
-      <FeatureItem
-        feature={makeFeature({
-          resourceSources: ['workspace', 'branch', 'tmux', 'pr', 'docker', 'vbrief', 'prd', 'tasks'],
-          resourceDetails: {
-            hasWorkspace: true,
-            localBranchCount: 1,
-            remoteBranchCount: 1,
-            tmuxSessionCount: 1,
-            prs: [
-              {
-                number: 123,
-                title: 'Test PR',
-                state: 'OPEN',
-                isDraft: false,
-              },
-            ],
-            hasXbrief: true,
-            hasTasks: true,
-            hasPrd: true,
-            dockerContainerCount: 2,
-          },
-        })}
-        isSelected={false}
-        onSelect={() => {}}
-      />,
-    );
-
-    fireEvent.mouseEnter(screen.getByTitle('workspace: allocated').parentElement!);
-
-    expect(screen.getByTitle('workspace: allocated')).toBeInTheDocument();
-    expect(screen.getByTitle('branch: local 1 · remote 1')).toBeInTheDocument();
-    expect(screen.getByTitle('tmux: 1 session')).toBeInTheDocument();
-    expect(screen.getByTitle('PR: #123 (open)')).toBeInTheDocument();
-    expect(await screen.findByText('workspace: /tmp/workspaces/feature-pan-821')).toBeInTheDocument();
-    expect(screen.getByText('branch (local): feature/pan-821')).toBeInTheDocument();
-    expect(screen.getByText('branch (remote): origin/feature/pan-821')).toBeInTheDocument();
-    expect(screen.getByText('tmux: agent-pan-821')).toBeInTheDocument();
-    expect(screen.getByText('xBRIEF present')).toBeInTheDocument();
-    expect(screen.getByText('PRD present')).toBeInTheDocument();
-    expect(screen.getByText('tasks present')).toBeInTheDocument();
-    expect(screen.getByText('PR: #123 Test PR (open)')).toBeInTheDocument();
-    expect(screen.getByText('docker: pan-821-db')).toBeInTheDocument();
-    expect(screen.getByText('docker: pan-821-cache')).toBeInTheDocument();
-    expect(fetchMock).toHaveBeenCalledWith('/api/issues/PAN-821/resource-details');
-  });
-
-  it('shows no visible workspace/branch label text — resource facts live in title/aria-label', () => {
-    renderFeature(
-      <FeatureItem
-        feature={makeFeature({
-          resourceSources: ['workspace', 'branch'],
-          resourceDetails: {
-            hasWorkspace: true,
-            localBranchCount: 1,
-            remoteBranchCount: 0,
-            tmuxSessionCount: 0,
-            prs: [],
-            hasXbrief: false,
-            hasTasks: false,
-            dockerContainerCount: 0,
-          },
-        })}
-        isSelected={false}
-        onSelect={() => {}}
-      />,
-    );
-
-    expect(screen.queryByText('workspace')).toBeNull();
-    expect(screen.queryByText('branch local 1')).toBeNull();
-    expect(screen.getByTitle('workspace: allocated')).toBeInTheDocument();
-    expect(screen.getByTitle('branch: local 1')).toBeInTheDocument();
-  });
-
-  it('never nests a resource cluster button inside the row button', () => {
-    // PAN-5293 F-D16: the resource strip moved out of the row button into
-    // the expanded body, so the row button holds no buttons at all.
-    localStorage.setItem('mc-feature-expanded:PAN-821', 'true');
-    const { container } = renderFeature(
-      <FeatureItem
-        feature={makeFeature({
-          resourceSources: ['workspace', 'vbrief', 'tasks', 'prd'],
-          resourceDetails: {
-            hasWorkspace: true,
-            localBranchCount: 0,
-            remoteBranchCount: 0,
-            tmuxSessionCount: 0,
-            prs: [],
-            hasXbrief: true,
-            hasTasks: true,
-            hasPrd: true,
-            dockerContainerCount: 0,
-          },
-        })}
-        isSelected={false}
-        onSelect={() => {}}
-      />,
-    );
-
-    const strip = container.querySelector('[data-section="ResourceStrip"]');
-    expect(strip).not.toBeNull();
-    expect(strip?.closest('button')).toBeNull();
-    const rowButton = container.querySelector('[data-section="Feature (issue) row"] button[class*="featureItem"]:not([aria-label])');
-    expect(rowButton?.querySelector('button')).toBeNull();
-  });
-
-  it('renders no Resources/Containers header for a branch and a PR with no containers', async () => {
-    vi.stubGlobal('fetch', vi.fn(async () => ({
-      ok: true,
-      json: async () => ({
-        workspacePaths: [],
-        localBranchNames: ['feature/pan-821'],
-        remoteBranchNames: [],
-        tmuxSessionNames: [],
-        prs: [{ number: 123, title: 'Test PR', state: 'OPEN', isDraft: false }],
-        dockerContainerNames: [],
-      } satisfies ProjectFeatureResourceIdentifiers),
-    })));
-
-    renderFeature(
-      <FeatureItem
-        feature={makeFeature({
-          resourceSources: ['branch', 'pr'],
-          resourceDetails: {
-            hasWorkspace: false,
-            localBranchCount: 1,
-            remoteBranchCount: 0,
-            tmuxSessionCount: 0,
-            prs: [{ number: 123, title: 'Test PR', state: 'OPEN', isDraft: false }],
-            hasXbrief: false,
-            hasTasks: false,
-            hasPrd: false,
-            dockerContainerCount: 0,
-          },
-        })}
-        isSelected={false}
-        onSelect={() => {}}
-      />,
-    );
-
-    await waitFor(() => expect(screen.queryByText('Containers')).toBeNull());
-    expect(screen.queryByText('Resources')).toBeNull();
-    expect(screen.queryByText(/\(local\)/)).toBeNull();
-  });
-
-  it('shows the Containers group and no docker icon in the cluster for a feature with two containers', async () => {
-    vi.stubGlobal('fetch', vi.fn(async () => ({
-      ok: true,
-      json: async () => ({
-        workspacePaths: [],
-        localBranchNames: [],
-        remoteBranchNames: [],
-        tmuxSessionNames: [],
-        prs: [],
-        dockerContainerNames: ['pan-821-db', 'pan-821-cache'],
-      } satisfies ProjectFeatureResourceIdentifiers),
-    })));
-
-    renderFeature(
-      <FeatureItem
-        feature={makeFeature({
-          resourceSources: ['docker'],
-          resourceDetails: {
-            hasWorkspace: false,
-            localBranchCount: 0,
-            remoteBranchCount: 0,
-            tmuxSessionCount: 0,
-            prs: [],
-            hasXbrief: false,
-            hasTasks: false,
-            hasPrd: false,
-            dockerContainerCount: 2,
-          },
-        })}
-        isSelected={false}
-        onSelect={() => {}}
-      />,
-    );
-
-    await waitFor(() => expect(screen.getByText('Containers')).toBeInTheDocument());
-    expect(screen.queryByTitle(/^docker:/)).toBeNull();
-  });
-
-  it('opens the xBRIEF viewer from keyboard-accessible chip without selecting the row', async () => {
-    const user = userEvent.setup();
-    const onSelect = vi.fn();
-    renderFeature(
-      <FeatureItem
-        feature={makeFeature({
-          resourceSources: ['workspace', 'vbrief'],
-          resourceDetails: {
-            hasWorkspace: true,
-            localBranchCount: 0,
-            remoteBranchCount: 0,
-            tmuxSessionCount: 0,
-            prs: [],
-            hasXbrief: true,
-            hasTasks: false,
-            hasPrd: false,
-            dockerContainerCount: 0,
-            conversations: [],
-          },
-        })}
-        isSelected={false}
-        onSelect={onSelect}
-      />,
-    );
-
-    const workspaceChip = screen.getByTitle('workspace: allocated');
-    const xbriefChip = screen.getByRole('button', { name: 'Open xBRIEF for PAN-821' });
-    expect(workspaceChip.tagName).toBe('SPAN');
-
-    fireEvent.mouseEnter(xbriefChip.parentElement!);
-    expect(await screen.findByText('xBRIEF present')).toBeInTheDocument();
-    await user.click(xbriefChip);
-    expect(useDashboardStore.getState().xbriefViewerIssueId).toBe('PAN-821');
-    expect(onSelect).not.toHaveBeenCalled();
-    expect(screen.getByText('xBRIEF present')).toBeInTheDocument();
-
-    useDashboardStore.getState().closeXbriefViewer();
-    xbriefChip.focus();
-    await user.keyboard('{Enter}');
-    expect(useDashboardStore.getState().xbriefViewerIssueId).toBe('PAN-821');
-
-    useDashboardStore.getState().closeXbriefViewer();
-    await user.keyboard(' ');
-    expect(useDashboardStore.getState().xbriefViewerIssueId).toBe('PAN-821');
-  });
-
-  it('opens the tasks viewer from the tasks chip without selecting the issue row', () => {
-    const onSelect = vi.fn();
-    renderFeature(
-      <FeatureItem
-        feature={makeFeature({
-          resourceSources: ['tasks'],
-          resourceDetails: {
-            hasWorkspace: false,
-            localBranchCount: 0,
-            remoteBranchCount: 0,
-            tmuxSessionCount: 0,
-            prs: [],
-            hasXbrief: false,
-            hasTasks: true,
-            dockerContainerCount: 0,
-          },
-        })}
-        isSelected={false}
-        onSelect={onSelect}
-      />,
-    );
-
-    fireEvent.click(screen.getByRole('button', { name: 'Open tasks for PAN-821' }));
-
-    expect(useDashboardStore.getState().tasksViewerIssueId).toBe('PAN-821');
-    expect(onSelect).not.toHaveBeenCalled();
-  });
-
-  it('opens the PRD viewer from the PRD chip without selecting the issue row', () => {
-    const onSelect = vi.fn();
-    renderFeature(
-      <FeatureItem
-        feature={makeFeature({
-          resourceSources: ['prd'],
-          resourceDetails: {
-            hasWorkspace: false,
-            localBranchCount: 0,
-            remoteBranchCount: 0,
-            tmuxSessionCount: 0,
-            prs: [],
-            hasXbrief: false,
-            hasTasks: false,
-            hasPrd: true,
-            dockerContainerCount: 0,
-            conversations: [],
-          },
-        })}
-        isSelected={false}
-        onSelect={onSelect}
-      />,
-    );
-
-    fireEvent.click(screen.getByRole('button', { name: 'Open PRD for PAN-821' }));
-
-    expect(useDashboardStore.getState().prdViewerIssueId).toBe('PAN-821');
-    expect(onSelect).not.toHaveBeenCalled();
-  });
-
-  it('does not render the PRD chip when canonical PRD presence is false', () => {
-    renderFeature(
-      <FeatureItem
-        feature={makeFeature({
-          resourceSources: ['prd'],
-          resourceDetails: {
-            hasWorkspace: false,
-            localBranchCount: 0,
-            remoteBranchCount: 0,
-            tmuxSessionCount: 0,
-            prs: [],
-            hasXbrief: false,
-            hasTasks: false,
-            hasPrd: false,
-            dockerContainerCount: 0,
-            conversations: [],
-          },
-        })}
-        isSelected={false}
-        onSelect={() => {}}
-      />,
-    );
-
-    expect(screen.queryByRole('button', { name: 'Open PRD for PAN-821' })).not.toBeInTheDocument();
-  });
-
-  it('collapses UAT environment panel by default and expands on header click for ready-for-merge issues', async () => {
-    const fetchMock = vi.fn(async (url: string) => {
-      if (url === '/api/workspaces/PAN-821') {
-        return {
-          ok: true,
-          json: async () => ({
-            exists: true,
-            issueId: 'PAN-821',
-            frontendUrl: 'https://feature-pan-821.overdeck.localhost',
-            stackHealth: {
-              healthy: false,
-              reasons: ['api unhealthy: connection refused'],
-              lastObserved: '2026-06-14T19:02:00.000Z',
-            },
-            pendingOperation: {
-              type: 'rebuild-stack',
-              status: 'running',
-              startedAt: '2026-06-14T19:01:00.000Z',
-            },
-            containers: {
-              postgres: { running: true, uptime: '2m', status: 'running', health: 'healthy', ports: [5432] },
-              api: { running: true, uptime: '42s', status: 'running', health: 'starting', ports: [8080] },
-            },
-          }),
-        };
-      }
-      return {
-        ok: true,
-        json: async () => ({
-          workspacePaths: [],
-          localBranchNames: [],
-          remoteBranchNames: [],
-          tmuxSessionNames: [],
-          prs: [],
-          dockerContainerNames: [],
-        } satisfies ProjectFeatureResourceIdentifiers),
-      };
-    });
-    vi.stubGlobal('fetch', fetchMock);
-    markReady();
-
-    const view = renderFeature(
-      <FeatureItem
-        feature={makeFeature({
-          stateLabel: 'In Review',
-          resourceSources: ['workspace'],
-          resourceDetails: {
-            hasWorkspace: true,
-            localBranchCount: 0,
-            remoteBranchCount: 0,
-            tmuxSessionCount: 0,
-            prs: [],
-            hasXbrief: false,
-            hasTasks: false,
-            dockerContainerCount: 2,
-            conversations: [],
-          },
-          sessions: [
-            makeSession({ sessionId: 'agent-pan-821', type: 'work', status: 'stopped', presence: 'inactive' }),
-          ],
-        })}
-        isSelected={false}
-        onSelect={() => {}}
-      />,
-    );
-
-    // Collapsed by default: header, summary count and badge are visible; the
-    // per-service body (full label + service rows) is not rendered.
-    expect(await screen.findByText('UAT environment')).toBeTruthy();
-    expect(screen.getByTestId('feature-uat-stack')).toBeTruthy();
-    expect(screen.queryByText('UAT stack 1/2 healthy')).toBeNull();
-    expect(screen.queryByText('postgres')).toBeNull();
-    expect(screen.queryByText('api')).toBeNull();
-    let toggle = screen.getByRole('button', { name: 'Toggle UAT environment details' });
-    expect(within(toggle).getByTestId('chevron-right')).toBeTruthy();
-    expect(localStorage.getItem('mc-feature-expanded:PAN-821')).toBeNull();
-    expect(localStorage.getItem('mc-feature-expanded:PAN-821:uat')).toBeNull();
-
-    // Clicking the header expands and renders the per-service tree rows.
-    fireEvent.click(toggle);
-    expect(await screen.findByText('postgres')).toBeTruthy();
-    expect(screen.getByText('api')).toBeTruthy();
-    expect(screen.getByText('Up 2m')).toBeTruthy();
-    expect(screen.getByText('Up 42s')).toBeTruthy();
-    const logsAction = screen.getByTestId('uat-inline-action-logs');
-    expect(logsAction).toBeTruthy();
-    expect(logsAction.className).not.toMatch(/opacity|hover/);
-    toggle = screen.getByRole('button', { name: 'Toggle UAT environment details' });
-    expect(within(toggle).getByTestId('chevron-down')).toBeTruthy();
-    expect(localStorage.getItem('mc-feature-expanded:PAN-821')).toBeNull();
-    expect(localStorage.getItem('mc-feature-expanded:PAN-821:uat')).toBe('true');
-
-    view.unmount();
-    markReady();
-    renderFeature(
-      <FeatureItem
-        feature={makeFeature({
-          stateLabel: 'In Review',
-          resourceSources: ['workspace'],
-          resourceDetails: {
-            hasWorkspace: true,
-            localBranchCount: 0,
-            remoteBranchCount: 0,
-            tmuxSessionCount: 0,
-            prs: [],
-            hasXbrief: false,
-            hasTasks: false,
-            dockerContainerCount: 2,
-            conversations: [],
-          },
-          sessions: [
-            makeSession({ sessionId: 'agent-pan-821', type: 'work', status: 'stopped', presence: 'inactive' }),
-          ],
-        })}
-        isSelected={false}
-        onSelect={() => {}}
-      />,
-    );
-    expect(await screen.findByText('postgres')).toBeTruthy();
-
-    // Clicking again collapses and removes the service rows.
-    fireEvent.click(screen.getByRole('button', { name: 'Toggle UAT environment details' }));
-    expect(screen.queryByText('postgres')).toBeNull();
-    expect(screen.queryByText('api')).toBeNull();
-    expect(localStorage.getItem('mc-feature-expanded:PAN-821:uat')).toBeNull();
-  });
-
-  it('opens the UAT context menu with resolver actions for an unhealthy stack', async () => {
-    stubWorkspace({
-      exists: true,
-      issueId: 'PAN-821',
-      frontendUrl: 'https://feature-pan-821.overdeck.localhost',
-      stackHealth: {
-        healthy: false,
-        reasons: ['api unhealthy: connection refused'],
-        lastObserved: '2026-06-14T19:02:00.000Z',
-      },
-      containers: {
-        postgres: { running: true, uptime: '2m', status: 'running', health: 'healthy', ports: [5432] },
-        api: { running: true, uptime: '42s', status: 'running', health: 'unhealthy', ports: [8080] },
-      },
-    });
-
-    renderReadyForMergeFeature();
-
-    fireEvent.contextMenu(await screen.findByTestId('uat-stack-tree-header'));
-    const items = await screen.findAllByRole('menuitem');
-    const labels = items.map(item => item.textContent);
-    const expected = resolveUatActions('unhealthy').menu.map(action => action.label);
-
-    expect(labels).toEqual(expected);
-    expect(labels.at(-1)).toBe('Remove workspace');
-    expect(items.at(-1)?.className).toContain('text-destructive');
-  });
-
-  it('opens the UAT context menu with resolver actions for a stopped stack', async () => {
-    stubWorkspace({
-      exists: true,
-      issueId: 'PAN-821',
-      stackHealth: {
-        healthy: false,
-        reasons: ['api exited', 'postgres exited'],
-        lastObserved: '2026-06-14T19:02:00.000Z',
-      },
-      containers: {
-        postgres: { running: false, uptime: '', status: 'exited', health: 'none', ports: [5432] },
-        api: { running: false, uptime: '', status: 'exited', health: 'none', ports: [8080] },
-      },
-    });
-
-    renderReadyForMergeFeature();
-
-    fireEvent.contextMenu(await screen.findByTestId('uat-stack-tree-header'));
-    const items = await screen.findAllByRole('menuitem');
-    const labels = items.map(item => item.textContent);
-    const expected = resolveUatActions('stopped').menu.map(action => action.label);
-
-    expect(labels).toEqual(expected);
-    expect(labels.at(-1)).toBe('Remove workspace');
-    expect(items.at(-1)?.className).toContain('text-destructive');
-  });
-
-  it('confirms UAT reap through the workspace reap route and never calls deep-wipe', async () => {
-    const fetchMock = vi.fn(async (url: string, init?: RequestInit) => {
-      if (url === '/api/workspaces/PAN-821') {
-        return {
-          ok: true,
-          json: async () => ({
-            exists: true,
-            issueId: 'PAN-821',
-            stackHealth: {
-              healthy: false,
-              reasons: ['api exited', 'postgres exited'],
-              lastObserved: '2026-06-14T19:02:00.000Z',
-            },
-            containers: {
-              postgres: { running: false, uptime: '', status: 'exited', health: 'none', ports: [5432] },
-              api: { running: false, uptime: '', status: 'exited', health: 'none', ports: [8080] },
-            },
-          }),
-        };
-      }
-      if (url === '/api/workspaces/PAN-821/reap' && init?.method === 'POST') {
-        return {
-          ok: true,
-          json: async () => ({ success: true, activityId: 'activity-1' }),
-        };
-      }
-      return {
-        ok: true,
-        json: async () => ({
-          workspacePaths: [],
-          localBranchNames: [],
-          remoteBranchNames: [],
-          tmuxSessionNames: [],
-          prs: [],
-          dockerContainerNames: [],
-        } satisfies ProjectFeatureResourceIdentifiers),
-      };
-    });
-    vi.stubGlobal('fetch', fetchMock);
-    const confirmSpy = vi.fn(() => true);
-    vi.stubGlobal('confirm', confirmSpy);
-
-    renderReadyForMergeFeature();
-
-    fireEvent.click(await screen.findByTestId('uat-inline-action-reap'));
-
-    await waitFor(() => {
-      expect(fetchMock).toHaveBeenCalledWith('/api/workspaces/PAN-821/reap', {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          'x-overdeck-csrf-token': 'test-csrf-token',
-        },
-      });
-    });
-    expect(confirmSpy).toHaveBeenCalledTimes(1);
-    const calledUrls = fetchMock.mock.calls.map(call => String(call[0]));
-    expect(calledUrls.some(url => url.includes('deep-wipe'))).toBe(false);
-  });
-
-  it('shows cleanup affordances for orphaned resources', () => {
-    localStorage.setItem('mc-feature-expanded:PAN-777', 'true');
-    const onCleanupOrphanedResources = vi.fn();
-    const { container } = renderFeature(
-      <FeatureItem
-        feature={makeFeature({
-          issueId: 'PAN-777',
-          stateLabel: 'Closed',
-          rawTrackerState: 'closed',
-          resourceSources: ['workspace'],
-          resourceDetails: {
-            hasWorkspace: true,
-            localBranchCount: 0,
-            remoteBranchCount: 0,
-            tmuxSessionCount: 0,
-            prs: [],
-            hasXbrief: false,
-            hasTasks: false,
-            dockerContainerCount: 0,
-            conversations: [],
-          },
-        })}
-        isSelected={false}
-        onSelect={() => {}}
-        onCleanupOrphanedResources={onCleanupOrphanedResources}
-      />,
-    );
-
-    const strip = container.querySelector('.featureResourceStrip');
-    expect(strip).toBeTruthy();
-    if (strip) fireEvent.mouseEnter(strip);
-
-    const cleanupButton = screen.getByTitle('Clean up orphaned workspace resources');
-    fireEvent.click(cleanupButton);
-
-    expect(onCleanupOrphanedResources).toHaveBeenCalledTimes(1);
-    expect(onCleanupOrphanedResources).toHaveBeenCalledWith('PAN-777');
-  });
-
   it('renders issue-linked conversations as child rows with links to /conv/<id>', () => {
     renderFeature(
       <FeatureItem
@@ -1734,43 +948,4 @@ describe('FeatureItem compact collapsed row (PAN-5293 F-D16)', () => {
     expect(screen.getByTestId('issue-state-words').textContent).toMatch(/^Needs you/);
   });
 
-  it('shows the PR badge and Merge button only after the row is expanded', () => {
-    useDashboardStore.setState({
-      derivedIssueStateByIssueId: {
-        'PAN-821': {
-          issueId: 'PAN-821',
-          state: 'ready',
-          pr: { url: 'https://github.com/eltmon/overdeck/pull/42', number: 42, reviewState: 'approved', checks: 'green', mergeable: true },
-        },
-      },
-    } as unknown as Parameters<typeof useDashboardStore.setState>[0]);
-    renderFeature(
-      <FeatureItem
-        feature={makeFeature({
-          stateLabel: 'Ready',
-          state: 'ready',
-          sessions: [makeSession()],
-          resourceDetails: {
-            hasWorkspace: false,
-            localBranchCount: 0,
-            remoteBranchCount: 0,
-            tmuxSessionCount: 0,
-            prs: [{ number: 42, title: 'Fix the thing', state: 'OPEN', isDraft: false }],
-            hasXbrief: false,
-            hasTasks: false,
-            dockerContainerCount: 0,
-          },
-        })}
-        isSelected={false}
-        onSelect={() => {}}
-      />,
-    );
-    expect(screen.queryByTestId('feature-badges')).not.toBeInTheDocument();
-    expect(screen.queryByTestId('feature-pr')).not.toBeInTheDocument();
-    expect(screen.queryByTitle('Merge')).not.toBeInTheDocument();
-
-    fireEvent.click(screen.getByRole('button', { name: 'Expand sessions' }));
-    expect(screen.getByTestId('feature-pr')).toBeInTheDocument();
-    expect(screen.getByTitle('Merge')).toBeInTheDocument();
-  });
 });

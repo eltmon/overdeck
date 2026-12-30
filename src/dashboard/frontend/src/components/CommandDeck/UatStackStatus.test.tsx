@@ -185,35 +185,6 @@ describe('UAT stack status semantics', () => {
     expect(screen.getByTestId('uat-stack-status').querySelector('.text-destructive')).toBeTruthy();
   });
 
-  it('renders tree density as flat container rows without the compact card chrome', () => {
-    render(
-      <UatStackStatus
-        density="tree"
-        containers={{
-          postgres: container({ uptime: '2m' }),
-          api: container({
-            running: false,
-            uptime: null,
-            status: 'exited (0)',
-            health: 'unknown',
-            lastProbeAt: '2026-06-28T12:00:00.000Z',
-          }),
-        }}
-        stackHealth={{ healthy: false, reasons: ['api exited'], lastObserved: '2026-06-29T12:00:00.000Z' }}
-      />,
-    );
-
-    const status = screen.getByTestId('uat-stack-status');
-    expect(status.className).not.toContain('rounded-md');
-    expect(status.className).not.toContain('border');
-    expect(status.className).not.toContain('bg-muted');
-    expect(status.innerHTML).not.toContain('border-border');
-    expect(screen.getByText('postgres')).toBeTruthy();
-    expect(screen.getByText('Up 2m')).toBeTruthy();
-    expect(screen.getByText('api')).toBeTruthy();
-    expect(screen.getByText('exited (0) 1d ago')).toBeTruthy();
-  });
-
   it('preserves compact density card rendering', () => {
     render(
       <UatStackStatus

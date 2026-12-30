@@ -474,7 +474,6 @@ export const UNPROBED: ReadonlyArray<{ file: string; site: string; reason: strin
   { file: 'components/CommandDeck/RoleBadge.tsx', site: 'work role', reason: 'Only the session strip (ZoneB) draws it.' },
   { file: 'components/CommandDeck/LiveCounter.tsx', site: 'big jump', reason: 'Shown for 600 ms after a value jumps.' },
   { file: 'components/CommandDeck/ActivityView/index.tsx', site: 'In Progress badge and bar', reason: 'Needs a Rally feature.' },
-  { file: 'components/CommandDeck/ProjectTree/ContainerNode.tsx', site: 'restarting container', reason: 'Needs a restarting workspace container.' },
   { file: 'components/chat/SubagentTranscript.tsx', site: 'loading spinner', reason: 'Shown only while a transcript loads.' },
   { file: 'components/chat/messagesTimeline/messageRows.tsx', site: 'pending message spinner', reason: 'Shown only while a message is being sent.' },
   { file: 'components/chat/messagesTimeline/dividers.tsx', site: 'running round', reason: 'Needs recorded review rounds of an agent.' },

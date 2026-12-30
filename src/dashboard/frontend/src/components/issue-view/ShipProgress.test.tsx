@@ -43,20 +43,6 @@ describe('ShipProgress component', () => {
     expect(screen.getByText('Merged to main')).toBeTruthy();
   });
 
-  it('renders a compact rail row once the forge has something to say', () => {
-    const { container } = render(
-      <ShipProgress ship={makeShip({ status: 'merged', ...OPEN_PR })} compact />,
-    );
-    expect(container.querySelector('[data-section="ship-progress-compact"]')).toBeTruthy();
-    expect(screen.getByTestId('ship-door-row')).toBeTruthy();
-    expect(screen.getByText('Ship')).toBeTruthy();
-  });
-
-  it('renders nothing compact while the issue is still working', () => {
-    const { container } = render(<ShipProgress ship={makeShip()} compact />);
-    expect(container.firstChild).toBeNull();
-  });
-
   it('exposes the inventory section attributes', () => {
     const { container } = render(<ShipProgress ship={makeShip({ status: 'ready', ...OPEN_PR })} />);
     expect(container.querySelector('[data-section="ship-progress-full"]')).toBeTruthy();
@@ -72,10 +58,5 @@ describe('ShipProgress component', () => {
       .toBe('Closed — no pull request is linked');
     expect(container.querySelector('[data-ship-status]')).toHaveAttribute('data-ship-status', 'closed');
     expect(screen.getByText('closed')).toBeTruthy();
-  });
-
-  it('renders nothing compact for a closed issue with no pull request', () => {
-    const { container } = render(<ShipProgress ship={makeShip({ status: 'closed' })} compact />);
-    expect(container.firstChild).toBeNull();
   });
 });

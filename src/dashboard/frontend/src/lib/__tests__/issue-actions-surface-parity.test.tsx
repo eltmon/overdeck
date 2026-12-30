@@ -69,10 +69,6 @@ vi.mock('../../components/CommandDeck/ZoneCOverviewTabs/queries', () => ({
   useWorkspaceQuery: () => cockpitQueryMocks.workspace,
 }));
 
-vi.mock('../../components/MergeButton', () => ({
-  MergeButton: () => <button type="button">Merge</button>,
-}));
-
 vi.mock('../../components/AutoMergeToggle', () => ({
   AutoMergeToggle: () => <span>Auto merge</span>,
 }));
