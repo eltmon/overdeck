@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-8059",
   "created": "2026-12-30T01:25:26.644Z",
-  "updated": "2026-12-30T01:33:03.720Z",
+  "updated": "2026-12-30T01:39:19.246Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -114,9 +114,30 @@
       "doneAt": "2026-12-30T01:33:03.165Z"
     },
     "dialog-setup": {
-      "status": "in_progress",
+      "status": "completed",
       "claimedBy": "agent-pan-8059",
-      "claimedAt": "2026-12-30T01:33:03.720Z"
+      "claimedAt": "2026-12-30T01:33:03.720Z",
+      "doneAt": "2026-12-30T01:39:19.245Z"
+    },
+    "dialog-setup.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-30T01:39:19.245Z"
+    },
+    "dialog-setup.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-30T01:39:19.245Z"
+    },
+    "dialog-setup.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-30T01:39:19.245Z"
+    },
+    "dialog-setup.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-30T01:39:19.245Z"
+    },
+    "dialog-setup.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-30T01:39:19.245Z"
     }
   }
 }
