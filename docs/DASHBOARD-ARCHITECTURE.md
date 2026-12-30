@@ -4467,9 +4467,9 @@ After the version, left to right, the bar holds:
    1280 px it shows only its icons, so the crumb keeps its room, PAN-6977), **Build behind main**
    (`StaleBuildChip`, while the server build misses build-input commits on
    origin/main; its title names `pan reload`), **Old account · N**
-   (`ClaudeAccountBanner variant="pill"`, PAN-6362, while sessions are still
+   (`ClaudeAccountBanner variant="pill"`, PAN-6362, while sessions are blocked
    on the old Claude account; click for a popover that lists each session as
-   a link with **Move now** and **Move all**), and **Indexing N/M**
+   a link with **Move now**), and **Indexing N/M**
    (`ConversationSearchIndexingIndicator`, while conversation search is
    indexing; hover for a summary, click for details and a link to Settings).
 7. **Health dot** (`components/SystemHealthPill.tsx`): a 9 px dot whose color
@@ -4864,8 +4864,9 @@ The snapshot gains `resetCredits` and `needsSignIn` per account and
 - **Affected conversations.** `services/plan-usage-affected.ts` maps each live
   conversation to the route its traffic takes (codex harness → codex-native;
   claude-code with an OpenAI model → codex-cliproxy; claude-code with no or an
-  Anthropic model → claude-native) and lists those a switch or swap leaves on
-  the old account; busy = not at a turn boundary. Only idle conversations are
+  Anthropic model → claude-native) and lists those a Codex switch or swap
+  leaves on the old account. A Claude change lists none, because those sessions
+  take the new sign-in at their next request (PAN-8182). busy = not at a turn boundary. Only idle conversations are
   restarted (`restartConversationSession`, extracted from restart-all).
 - **Codex reset credits.** `src/lib/plan-usage/codex-account-rpc.ts` starts a
   short-lived `codex app-server` (initialize plus one account request, 20 s,
@@ -4902,12 +4903,21 @@ The snapshot gains `resetCredits` and `needsSignIn` per account and
 
 ### Claude account switch (PAN-6352)
 
-A `/login` to another Claude account leaves every running Claude Code pane
-on its old sign-in; Claude Code stops each one at its next turn with
-"This session belongs to another account". Overdeck launches Claude Code
+After a `/login` to another Claude account, a running Claude Code pane sends
+its next request on the new sign-in, because Overdeck launches Claude Code
 with `CLAUDE_CODE_DISABLE_ACCOUNT_DIALOG=1` (`claudeLaunchEnv` in
 `src/lib/terminal-backends/launch.ts`, spread last into `launchAgentPane`'s
-`startAgent` env) so a resumed session never blocks on that menu.
+`startAgent` env). Such a pane is healthy, and nothing restarts it. Measured
+with Claude Code 2.1.358 and 2.1.337 (PAN-8182, `.pan/drafts/PAN-8182.md`).
+The exceptions:
+
+- a pane without the variable: its turn is refused ("This session belongs to
+  another account", `apiError: "stored_login_refused"` in the transcript), or,
+  when idle, the next message opens Claude Code's own menu;
+- a pane with `CLAUDE_CODE_OAUTH_TOKEN` or its own `CLAUDE_CONFIG_DIR` keeps
+  the account of that token or folder and is never refused.
+
+Only a refused pane is "stranded" (PAN-8182):
 
 - **Launch account stamp.** `launchAgentPane`'s `place()` calls
   `stampClaudeLaunchAccount` right before `startAgent`, for every
@@ -4918,50 +4928,47 @@ with `CLAUDE_CODE_DISABLE_ACCOUNT_DIALOG=1` (`claudeLaunchEnv` in
   launch (`src/lib/claude-account.ts`, `src/lib/terminal-backends/launch.ts`).
 - **Detection.** `listStrandedSessions`
   (`src/dashboard/server/services/claude-account-sessions.ts`) unions the
-  live agent and conversation inventories, then per pane: launch account =
-  the stamp, else the transcript's `session-owner` record
-  (`readTranscriptAccountEvidence`). Reason is `refused` when the
-  transcript's newest `stored_login_refused` record is at or after the
-  stamp, else `launched-on-old-account` when the launch account differs
-  from the current sign-in, else the pane is not listed. A module-level
+  live agent and conversation inventories and lists a pane as `refused` when
+  `isRefusedSinceLaunch` (`src/lib/claude-account.ts`) says so: the
+  transcript's newest user or assistant record is a `stored_login_refused`
+  refusal at or after the launch stamp, or at any time without a stamp. A
+  stamp that names another account means nothing by itself. A module-level
   failure map adds `move-failed` rows (and a `lastError`) for a key the
   live inventory no longer lists.
-- **Move.** `moveStrandedSessions` processes rows one at a time: a
-  conversation goes through `restartConversationSession` (a 10 s alive
+- **Move.** `moveStrandedSession(key)` moves one row, and one move runs at a
+  time: a conversation goes through `restartConversationSession` (a 10 s alive
   check after `'restarted'`); the sequencer runner and any other agent kind
-  go through `stopAgent`/`resumeAgent` (the runner is never resumed); a
-  busy row joins a 15 s self-rescheduling retry queue and expires after 30
-  minutes as a failure ("click Move now to retry"). The failure map and queue persist to
-  `~/.overdeck/claude-account-moves.json`, mode `0600`, no uuid or email.
+  go through `stopAgent`/`resumeAgent` (the runner is never resumed). No timer
+  moves a session: there is no queue and no refusal watcher. The failure map
+  persists to `~/.overdeck/claude-account-moves.json` as `{ failed }`, mode
+  `0600`, no uuid or email; a `queued` map in an older file is ignored.
 - **Use triggers (PAN-6360).** A stranded session moves when it is next
-  used, never all at once. Every trigger calls `ensureOnCurrentClaudeAccount`
+  used. Every trigger calls `ensureOnCurrentClaudeAccount`
   (`src/lib/claude-account-use.ts`). In the primary dashboard,
   `startClaudeAccountUseTriggers` (started from `main.ts`) registers
   `moveStrandedSessionForUse` as the mover. It looks the key up in the 5 s
-  cached list, never interrupts a busy row, waits at most 30 s for a running
-  move, then calls `moveStrandedSessions([key])`. A moved conversation must
+  cached list (on a miss it re-reads that one session's transcript, and scans
+  again only if that ends in a refusal), waits at most 30 s for a running move, then calls
+  `moveStrandedSession(key)`. A moved conversation must
   show its composer (`waitForClaudeResumeSurface`) before anything is typed.
-  Other processes ask the dashboard over HTTP, but only when the pane's launch
-  stamp names another account. A move runs inside `runInsideAccountMove`
+  Other processes ask the dashboard over HTTP, but only when the agent's own
+  transcript ends in a refusal (the same `isRefusedSinceLaunch`); a key
+  without agent state counts as not refused. A move runs inside `runInsideAccountMove`
   (an `AsyncLocalStorage` flag), so a delivery made by the move itself never
-  starts another. The four triggers:
+  starts another. The three triggers:
   1. composer send: `deliverConversationMessage`
      (`src/lib/overdeck/conversation-message.ts`), before any pane work; a
      failed move answers 502 `not-delivered`, so the composer offers Resend;
   2. agent messages: `messageAgent` (`src/lib/agents/messaging.ts`), before
      the live-pane delivery, covering `pan tell` and pipeline feedback; a
      failed move queues the text to mail. `deliverAgentMessage` is not hooked,
-     because its fan-out callers would bulk-move idle sessions;
+     because its fan-out callers would move several sessions at once;
   3. pipeline resume: `resumeAgent` (`src/lib/agents/resume.ts`) moves a live
      stranded pane instead of refusing it as healthy. Review dispatch and the
-     warm-idle reap already relaunch on the current sign-in;
-  4. refusal: a 15 s watcher moves each live `refused` row without a
-     `lastError`. It re-drives a conversation with one continue note; an agent
-     is re-driven by `resumeAgent`'s continue prompt. A key refused again
-     within 30 minutes of an automatic move becomes a failure, not a loop.
+     warm-idle reap already relaunch on the current sign-in.
 - **Routes.** `GET /api/plan-usage/accounts/stranded`,
-  `POST /api/plan-usage/accounts/move-stranded` (`{ keys?: string[] }`,
-  1–100 entries; `null` moves every row) and
+  `POST /api/plan-usage/accounts/move-stranded` (`{ keys: [string] }`,
+  exactly one key; anything else answers 400, PAN-8182) and
   `POST /api/plan-usage/accounts/move-for-use` (`{ key, trigger }` →
   `{ outcome, error? }`, PAN-6360) are all admin-only — deliberately
   absent from `ROUTE_SCOPES` — and need a trusted Origin or the internal
@@ -4969,9 +4976,8 @@ with `CLAUDE_CODE_DISABLE_ACCOUNT_DIALOG=1` (`claudeLaunchEnv` in
   plan-usage service above.
 - **Chip (PAN-6362).** `ClaudeAccountBanner.tsx` polls the GET every 15 s and,
   while any session is listed, renders the app bar's **Old account · N**
-  exception chip; its popover holds the sentence "N sessions are on the old
-  account. Each moves the next time it is used.", a secondary **Move all
-  now** button, and one row per session (the PAN-6359 link, the busy/error
+  exception chip; its popover holds the sentence "N sessions are blocked on the old
+  account. Each moves the next time it is used." and one row per session (the PAN-6359 link, the error
   note, and a per-row **Move now** posting `{ keys: [key] }`, PAN-6360). The
   same list renders as the **Old Claude account** section of the health
   popover, so phones (where the chips are hidden) still see it. There is no

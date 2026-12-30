@@ -244,7 +244,7 @@ async function openWorkBoard(page: Page, baseUrl: string, mode: Mode): Promise<v
   });
   await answer(page, 'plan-usage/accounts/stranded', { signedIn: true, checkedAt: ago(1), discoveryAvailable: true, sessions: [{
     key: 'agent:agent-pan-201', kind: 'agent', label: 'PAN-201', issueId: 'PAN-201', conversationId: null, agentId: 'agent-pan-201',
-    reason: 'account-changed', busy: false, lastError: null, live: true, queued: false,
+    reason: 'refused', lastError: null, live: true,
   }] });
   await answer(page, 'backend-restart-recovery', { ...NO_RECOVERY, lostAt: ago(5), conversations: [{ name: 'stopped', title: 'Stopped conversation' }] });
   await page.goto(`${baseUrl}/work/board`, { waitUntil: 'domcontentloaded' });

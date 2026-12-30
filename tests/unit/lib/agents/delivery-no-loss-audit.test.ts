@@ -72,9 +72,6 @@ const KNOWN_CALL_SITES = new Set([
   // PAN-6352: the account-switch move resumes a stopped stranded agent with no message (FR-9).
   'dashboard/server/services/claude-account-sessions.ts|resumeAgent: async (agentId) => (await import(\'../../../lib/agents/resume.js\')).resumeAgent(agentId),',
   'dashboard/server/services/claude-account-sessions.ts|const resumed = await deps.resumeAgent(row.key);',
-  // PAN-6360 D-3: the continue note to a conversation moved after a refusal; a failed
-  // delivery is logged, and the refused turn's message is already in the resumed history.
-  'dashboard/server/services/claude-account-sessions.ts|const delivery = await deliverAgentMessage(conv.tmuxSession, message, \'claude-account-refusal-redrive\', resolveConversationDeliveryMethod(conv));',
   // PAN-5856: the continue message after the usage-limit menu is answered; success only
   // when delivered, and only a refusal before typing is retried (never a possible duplicate).
   // PAN-7651: the same call continues an agent whose connection to Claude broke, once for each break and keyed by it.

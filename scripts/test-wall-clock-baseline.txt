@@ -54,7 +54,7 @@
 26 src/dashboard/server/routes/workspaces/__tests__/review-pipeline-route.test.ts
 3 src/dashboard/server/services/__tests__/backend-restart-recovery.test.ts
 2 src/dashboard/server/services/__tests__/browser-bridge-client.test.ts
-3 src/dashboard/server/services/__tests__/claude-account-sessions.test.ts
+2 src/dashboard/server/services/__tests__/claude-account-sessions.test.ts
 3 src/dashboard/server/services/__tests__/claude-transcript-stream-fresh-process.test.ts
 1 src/dashboard/server/services/__tests__/claude-transcript-stream.test.ts
 1 src/dashboard/server/services/__tests__/codex-transcript-memory.test.ts
