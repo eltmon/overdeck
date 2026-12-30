@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-8039",
   "created": "2026-12-30T18:47:07.898Z",
-  "updated": "2026-12-30T20:08:04.416Z",
+  "updated": "2026-12-30T20:08:05.053Z",
   "gitState": {
     "branch": "feature/pan-8039",
     "sha": "34ea02e87be",
@@ -43,6 +43,11 @@
       "status": "in_progress",
       "claimedBy": "conv-20261230-6881",
       "claimedAt": "2026-12-30T20:08:04.416Z"
+    },
+    "guides": {
+      "status": "in_progress",
+      "claimedBy": "conv-20261230-6881",
+      "claimedAt": "2026-12-30T20:08:05.053Z"
     }
   }
 }
