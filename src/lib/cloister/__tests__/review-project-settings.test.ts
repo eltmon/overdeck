@@ -238,6 +238,54 @@ describe('a review dispatch (PAN-8154)', () => {
   });
 });
 
+describe('the review mode and the stall time (PAN-8154)', () => {
+  const rule = async (issue: string): Promise<unknown> => (await import('../../overdeck/infra.js')).getOverdeckDatabase()
+    .prepare('SELECT mode, rule FROM review_route_decisions WHERE issue_id = ? ORDER BY id DESC').get(issue);
+
+  beforeEach(() => {
+    writeFileSync(join(root, 'config.yaml'), configText(GLOBAL, { mode: 'quick' }));
+    projectConfig('alpha', configText(ALPHA, { mode: 'full', stallMinutes: 5 }));
+    projectConfig('beta', configText(BETA, { stallMinutes: 30 }));
+    projectConfig('cwd', configText(CWD, { mode: 'none' }));
+  });
+
+  it("the mode comes from the issue's project and the recorded rule is project-config", async () => {
+    expect(await review('ALPHA-1', { reviewMode: undefined })).toMatchObject({ success: true });
+    expect(launched('ALPHA-1')).toEqual(expected('ALPHA-1', ALPHA));
+    expect(await rule('ALPHA-1')).toEqual({ mode: 'full', rule: 'project-config' });
+
+    expect(await review('BETA-1', { reviewMode: undefined })).toMatchObject({ success: true });
+    expect(launched('BETA-1')).toEqual({ [parentOf('BETA-1')]: [BETA.model, BETA.effort] });
+    expect(await rule('BETA-1')).toEqual({ mode: 'quick', rule: 'global-config' });
+  });
+
+  it('a requested mode still wins', async () => {
+    expect(await review('ALPHA-1', { reviewMode: 'quick' })).toMatchObject({ success: true });
+    expect(launched('ALPHA-1')).toEqual({ [parentOf('ALPHA-1')]: [ALPHA.model, ALPHA.effort] });
+    expect(await rule('ALPHA-1')).toEqual({ mode: 'quick', rule: 'request' });
+  });
+
+  it("judges each silent reviewer by its own project's stall time, also beside an invalid config", async () => {
+    projectConfig('gamma', configText(ALPHA, { effort: 'turbo' }));
+    const now = Date.now();
+    const states = ['GAMMA-1', 'ALPHA-1', 'BETA-1'].map((issueId) => ({
+      id: parentOf(issueId), issueId, role: 'review', status: 'running', workspace: workspaceOf(issueId), reviewRunId: runOf(issueId),
+      reviewDispatchedAt: new Date(now - 10 * 60_000).toISOString(),
+    }));
+    const redispatchParent = vi.fn(async (_issueId: string) => ({ success: true, message: 'ok' }));
+    const { recoverSilentReviewers } = await import('../silent-reviewer-recovery.js');
+
+    await recoverSilentReviewers(now, {
+      listReviewStates: () => states as never, readState: (id) => (states.find((state) => state.id === id) ?? null) as never,
+      isAlive: async () => ({ alive: true, paneAlive: true }) as never, transcriptActivityMs: async () => null,
+      getIssuePause: () => ({ status: 'unpaused' as const }), resumeGateAllows: () => true, reserveBudget: async () => true,
+      redispatchParent, surfaceNeedsYou: async () => undefined,
+    });
+
+    expect(redispatchParent.mock.calls.map(([issueId]) => issueId)).toEqual(['ALPHA-1']);
+  });
+});
+
 describe('a reviewer that is started again (PAN-8154)', () => {
   it('recovered lanes and synthesis use the project', async () => {
     savedParent('ALPHA-1', ALPHA.model);

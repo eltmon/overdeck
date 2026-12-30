@@ -12,7 +12,7 @@
 import type { EffortLevel, EffortSource } from '@overdeck/contracts';
 
 import { resolveEffort } from '../agents/resolve-effort.js';
-import { loadConfigSync, loadProjectConfigSync, resolveModel, type NormalizedConfig, type ReviewMode } from '../config-yaml.js';
+import { loadProjectConfigSync, resolveModel, type NormalizedConfig, type ReviewMode } from '../config-yaml.js';
 import { issueProjectConfig, issueProjectPath } from '../issue-project-path.js';
 import { normalizeModelOverride, requireModelOverride } from '../model-validation.js';
 import type { RuntimeName } from '../runtimes/types.js';
@@ -64,10 +64,11 @@ export function reviewerSettings(
 /**
  * PAN-3917: the per-issue record override is gone with the record. Review mode
  * is project/global configuration; a one-off run passes its own `reviewMode`
- * to `spawnReviewRoleForIssue`, which applies to that run only.
+ * to `spawnReviewRoleForIssue`, which applies to that run only. Throws when the
+ * config is invalid (`issueReviewConfig`).
  */
-export function resolveReviewMode(_issueId?: string): ReviewMode {
-  const configMode = loadConfigSync().config.roles?.review?.mode;
+export function resolveReviewMode(issueId: string): ReviewMode {
+  const configMode = issueReviewConfig(issueId).roles?.review?.mode;
   return configMode === 'full' || configMode === 'none' ? configMode : 'quick';
 }
 
@@ -77,6 +78,6 @@ export function resolveReviewMode(_issueId?: string): ReviewMode {
  * `resolveReviewMode` is the single source of truth: merged project/global
  * config, with quick as the default.
  */
-export function isExtendedReviewEnabled(issueId?: string): boolean {
+export function isExtendedReviewEnabled(issueId: string): boolean {
   return resolveReviewMode(issueId) === 'full';
 }

@@ -226,11 +226,13 @@ async function loadGlobalConfigFromDisk(): Promise<YamlConfig | null> {
 
 /**
  * PAN-7867: the config file that sets `roles.review.mode`, read as the merge reads
- * them: the project file before config.yaml. Null when neither sets it, which the
- * merged config cannot say because the default roles already hold a mode.
+ * them: the project file of `projectDir`, found as `loadProjectConfigSync` finds it
+ * (PAN-8154), before config.yaml. Null when neither sets it, which the merged config
+ * cannot say because the default roles already hold a mode.
  */
-export async function configuredReviewMode(): Promise<{ source: 'project' | 'global'; mode: ReviewMode } | null> {
-  const projectMode = (await loadProjectConfigFromDisk())?.roles?.review?.mode;
+export async function configuredReviewMode(projectDir: string | null): Promise<{ source: 'project' | 'global'; mode: ReviewMode } | null> {
+  const projectFile = projectDir === null ? null : projectFileOf(projectDir);
+  const projectMode = projectFile ? (await loadYamlFileFromDisk(projectFile))?.roles?.review?.mode : undefined;
   if (projectMode) return { source: 'project', mode: projectMode };
   const globalMode = (await loadGlobalConfigFromDisk())?.roles?.review?.mode;
   return globalMode ? { source: 'global', mode: globalMode } : null;
