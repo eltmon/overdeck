@@ -59,7 +59,7 @@ export function StackCard({
 
   return (
     <article className={`border border-border bg-background ${dimmed ? 'opacity-70' : ''}`} data-testid="stack-card">
-      <div className="grid w-full grid-cols-[1fr_auto] gap-4 px-4 py-3">
+      <div className="grid w-full gap-4 px-4 py-3 sm:grid-cols-[1fr_auto]">
         <div className="flex min-w-0 items-start gap-2">
           <button
             type="button"
@@ -83,12 +83,12 @@ export function StackCard({
             </div>
           </div>
         </div>
-        <div className="flex flex-col items-end gap-2">
-          <div className="text-right font-mono-ui text-xs text-muted-foreground">
+        <div className="flex flex-col gap-2 sm:items-end">
+          <div className="font-mono-ui sm:text-right text-xs text-muted-foreground">
             <div>{stack.serviceCount} services</div>
             <div>{formatBytes(stack.aggregates.diskBytes)} disk</div>
           </div>
-          <div className="flex flex-wrap justify-end gap-2">
+          <div className="flex flex-wrap gap-2 sm:justify-end">
             <ActionButton label="Start" busy={busyKeys.has(stackBusyKey(stack, 'start'))} onClick={() => onStackAction?.(stack, 'start')} />
             <ActionButton label="Stop" busy={busyKeys.has(stackBusyKey(stack, 'stop'))} onClick={() => onStackAction?.(stack, 'stop')} tone="danger" />
             <ActionButton label="Pause" busy={busyKeys.has(stackBusyKey(stack, 'pause'))} onClick={() => onStackAction?.(stack, 'pause')} />

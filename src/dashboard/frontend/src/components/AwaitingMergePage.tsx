@@ -271,8 +271,8 @@ export function AwaitingMergeRow({
 
   return (
     <li className="border border-border rounded-lg bg-card p-4" data-testid={`merge-row-${identifier}`}>
-      <div className="flex items-start gap-4">
-        <div className="flex-1 min-w-0">
+      <div className="flex flex-wrap items-start gap-4">
+        <div className="min-w-[10rem] flex-1">
           <RowIssue identifier={identifier} title={title} trackerUrl={trackerUrl}>
             {isMerging && (
               <span className="text-[10px] uppercase tracking-wider px-1.5 py-0.5 rounded bg-primary/15 text-primary flex items-center gap-1">
