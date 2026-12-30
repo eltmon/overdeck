@@ -6,12 +6,12 @@ import { getOverdeckHome } from '../paths.js';
 import { claudeProjectsRoot, encodeClaudeProjectDir } from '../runtimes/storage/claude-code.js';
 import { dimensionsForModel, openEmbeddingsDb, type EmbeddingsDbHandle } from '../overdeck/conversations-search.js';
 import {
-  chunkConversationJsonl,
   chunkJsonlLine,
   getLastCompleteJsonlOffset,
   readCompleteJsonlLines,
   type ConversationChunkRecord,
 } from './chunker.js';
+import { chunkTranscript, planTranscriptIndex } from './transcript-messages.js';
 import { parentSessionIdFromPath, projectIdFromPath, sessionIdFromPath } from './transcript-paths.js';
 import { createConversationEmbeddingProvider, type ConversationEmbeddingCostEstimate, type ConversationEmbeddingProvider } from './embedding-provider.js';
 
@@ -220,13 +220,9 @@ export async function estimateFullReindexConversationSearchCost(
   let filesScanned = 0;
   for (const filePath of files) {
     try {
-      for await (const chunk of chunkConversationJsonl({
-        filePath,
-        sessionId: sessionIdFromPath(filePath),
-        projectId: projectIdFromPath(filePath),
-        fromOffset: 0,
-        signal: options.signal,
-      })) {
+      const plan = await planTranscriptIndex(filePath, options.signal);
+      if (plan.internal || isExcludedProjectDir(plan.projectId)) continue;
+      for await (const chunk of chunkTranscript({ filePath, plan, fromOffset: 0, signal: options.signal })) {
         const estimate = provider.estimateCost([chunk.text]);
         tokenCount += estimate.tokenCount;
         estimatedUsd += estimate.estimatedUsd;
@@ -276,6 +272,14 @@ export async function indexConversationFile(
       return result;
     }
 
+    const plan = await planTranscriptIndex(options.filePath, options.signal);
+    if (plan.internal || isExcludedProjectDir(plan.projectId)) {
+      // The cursor at the end keeps later sweeps from reading the file again (PAN-2649 D-4).
+      owned.db.setCursor(options.filePath, stat.size);
+      result.chunksSkipped += 1;
+      return result;
+    }
+
     const lastCompleteOffset = await getLastCompleteJsonlOffset(options.filePath, fromOffset, stat.size, options.signal);
     if (lastCompleteOffset <= fromOffset) {
       result.chunksSkipped += 1;
@@ -284,15 +288,15 @@ export async function indexConversationFile(
 
     const batchSize = Math.max(1, options.batchSize ?? DEFAULT_EMBED_BATCH_SIZE);
     let batch: ConversationChunkRecord[] = [];
-    for await (const chunk of chunkConversationJsonl({
+    let lastChunk: ConversationChunkRecord | undefined;
+    for await (const chunk of chunkTranscript({
       filePath: options.filePath,
-      sessionId: options.sessionId ?? sessionIdFromPath(options.filePath),
-      projectId: options.projectId ?? projectIdFromPath(options.filePath),
-      parentSessionId: parentSessionIdFromPath(options.filePath),
+      plan: { kind: plan.kind, sessionId: options.sessionId ?? plan.sessionId, projectId: options.projectId ?? plan.projectId },
       fromOffset,
       toOffset: stat.size,
       signal: options.signal,
     })) {
+      lastChunk = chunk;
       batch.push(chunk);
       if (batch.length >= batchSize) {
         throwIfAborted(options.signal);
@@ -309,7 +313,9 @@ export async function indexConversationFile(
     if (result.chunksIndexed === 0) {
       result.chunksSkipped += 1;
     }
-    owned.db.setCursor(options.filePath, lastCompleteOffset);
+    // An ACP answer that can still grow holds the cursor at its first line, so the next run replaces its rows.
+    const openAnswer = lastChunk !== undefined && lastChunk.sourceLineEndOffset <= lastChunk.byteOffset;
+    owned.db.setCursor(options.filePath, openAnswer ? lastChunk!.sourceLineEndOffset : lastCompleteOffset);
     result.filesIndexed = result.chunksIndexed > 0 ? 1 : 0;
     return result;
   } catch (error) {
