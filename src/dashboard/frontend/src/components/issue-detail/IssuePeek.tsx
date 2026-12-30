@@ -149,7 +149,9 @@ export function IssuePeek({ issueId, children, onDock, className }: {
     <div
       className={className ?? 'contents'}
       // Capture: the control inside may stop its click from coming up here.
-      onClickCapture={() => {
+      // For React the card is in here too, and hiding it now would lose the click on its own button.
+      onClickCapture={(event) => {
+        if (!event.currentTarget.contains(event.target as Node)) return;
         if (timer.current) clearTimeout(timer.current);
         setVisible(false);
         setPinned(false);

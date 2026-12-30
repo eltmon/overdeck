@@ -12,10 +12,10 @@ vi.mock('../../../../hooks/useGodViewSocket', () => ({
 }));
 
 vi.mock('../../../../lib/store', () => {
-  const state = { agentsById: {}, issuesRaw: [] };
+  const state = { agentsById: {}, issuesRaw: [], drawer: { issueId: null } };
   return {
     selectAgents: (value: typeof state) => Object.values(value.agentsById),
-    useDashboardStore: (selector: (value: typeof state) => unknown) => selector(state),
+    useDashboardStore: Object.assign((selector: (value: typeof state) => unknown) => selector(state), { getState: () => state }),
   };
 });
 

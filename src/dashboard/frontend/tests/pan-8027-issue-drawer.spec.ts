@@ -3,8 +3,8 @@
  * brings back the page as it was: the same address, scroll position, filter and elements. Then the search window,
  * "Full page", the address of an issue from outside, and the action menu over the Board.
  *
- * On an isolated dashboard with a seeded store, each test in its own browser context. `npm run build` first. Pictures
- * of the drawer over each page go to docs/screenshots/pan-8027/.
+ * On an isolated dashboard with a seeded store, each test in its own browser context. `npm run build` first. With
+ * PAN_8027_SCREENSHOTS=1 the pictures of the drawer over each page are written to docs/screenshots/pan-8027/.
  */
 import { rmSync } from 'node:fs';
 import path from 'node:path';
@@ -206,6 +206,7 @@ for (const width of [1440, 390] as const) {
 }
 
 async function picture(page: Page, name: string): Promise<void> {
+  if (!process.env.PAN_8027_SCREENSHOTS) return;
   await page.evaluate(() => document.fonts.ready);
   await page.screenshot({ path: path.join(PICTURES, `${name}.png`), animations: 'disabled' });
 }
@@ -223,6 +224,36 @@ test('the search window opens a result over the page that is on screen', async (
   await expect(drawer(page)).toHaveCount(0);
   expect(pathOf(page)).toBe('/resources');
 });
+
+test('"pop into dock" on the hover card docks the issue and opens nothing', async ({ page }) => {
+  await open(page, { path: '/work/board' }, 1440);
+  const card = page.getByTestId('issue-card-PAN-106').getByText(titleOf('PAN-106'));
+  await expect(card).toBeVisible({ timeout: 30_000 });
+  await settled(page);
+  await card.hover();
+  await hoverCard(page).getByRole('button', { name: 'pop into dock' }).click();
+  await expect.poll(() => page.evaluate(() => localStorage.getItem('overdeck:convo-dock'))).toContain('PAN-106');
+  await expect(drawer(page)).toHaveCount(0);
+  expect(pathOf(page)).toBe('/work/board');
+});
+
+for (const [name, path_, button, panel, issue] of [
+  ['Needs you', '/orders?project=overdeck', 'flywheel-needs-you-indicator', 'needs-you-panel', 'PAN-105'],
+  ['To approve', '/resources', 'to-approve-indicator', 'to-approve-card', 'PAN-106'],
+] as const) {
+  test(`a press on the hover card leaves the panel "${name}" open`, async ({ page }) => {
+    await open(page, { path: path_ }, 1440);
+    await expect(async () => {
+      if (!await page.getByTestId(panel).first().isVisible()) await page.getByTestId(button).click();
+      await expect(page.getByTestId(panel).getByText(issue).first()).toBeVisible({ timeout: 2_000 });
+    }).toPass({ timeout: 25_000 });
+    await settled(page);
+    await page.getByTestId(panel).getByText(issue).first().hover();
+    await hoverCard(page).getByTestId('issue-peek-state').click();
+    await expect(hoverCard(page)).toBeVisible();
+    await expect(page.getByTestId(panel).first()).toBeVisible();
+  });
+}
 
 test('Start an issue: a chosen issue of the list shows its hover card over the window', async ({ page }) => {
   await open(page, { path: '/command-deck/overdeck' }, 1440);

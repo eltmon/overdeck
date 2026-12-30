@@ -92,6 +92,7 @@ export function GodViewConfluence({
 
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
+      if (useDashboardStore.getState().drawer.issueId) return; // the keys belong to the drawer over this page
       if (event.defaultPrevented || event.metaKey || event.ctrlKey || event.altKey || hasModalOrTextFocus()) return;
       if (event.key === 'h' || event.key === '?') {
         event.preventDefault();

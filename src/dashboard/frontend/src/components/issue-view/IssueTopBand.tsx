@@ -110,7 +110,8 @@ export function IssueTopBand({ issueId, agents, onOpenAgentConversation }: {
     otherAgentWaits: (answeredIds) => needs.some(({ kind, sessionId }) => kind === 'stopped'
       || (kind === 'awaiting_input' && !answeredIds.includes(agentIdOf(sessionId) ?? ''))),
   });
-  usePublishSentAnswer(issueId, sentAnswer);
+  // While another question waits, the badge keeps the word of the state.
+  usePublishSentAnswer(issueId, cards.length > 0 ? null : sentAnswer);
   const words = sentAnswer === null ? stateWords : {
     headline: sentAnswer === 'sending' ? 'Sending your answer…' : 'Your answer was sent',
     next: cards.length > 0 ? 'Another question is waiting for you.' : NOTHING_NEEDS_YOU,

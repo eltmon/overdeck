@@ -179,6 +179,18 @@ describe('IssueTopBand: a question', () => {
     expect(band.getByRole('heading', { name: 'The agent has a question' })).toBeInTheDocument();
   });
 
+  it('leaves the word of the state on the badge while another question waits after an answer (PAN-8027)', async () => {
+    const band = show({
+      agents: [asking()], derived: { agentLive: true, attention: 'needs-you' },
+      questions: [{ id: 'q-1', issueId: 'PAN-1', title: 'Which tier?', context: 'Two tiers fit.', status: 'open', askerLabel: 'Pricing', askerKind: 'conversation', askerId: 'conv-1', choices: [{ label: 'Small' }, { label: 'Large' }], createdAt: AT } as unknown as AgentQuestion],
+    });
+    const card = (await band.findByText('Which storage path?')).closest<HTMLElement>('[data-testid="question-card"]')!;
+    fireEvent.click(within(card).getByRole('button', { name: /Right/ }));
+    fireEvent.click(within(card).getByRole('button', { name: 'Send' }));
+    expect(await band.findByText('Another question is waiting for you.')).toBeInTheDocument();
+    expect(renderHook(() => useSentAnswerOf('pan-1')).result.current).toBeNull();
+  });
+
   it('brings the question back when the answer did not arrive', async () => {
     answerPost = () => Response.json({ error: 'The agent is gone.' }, { status: 502 });
     const band = show({ agents: [asking()], derived: { agentLive: true, attention: 'needs-you' } });

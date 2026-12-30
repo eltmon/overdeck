@@ -102,7 +102,6 @@ export function phoneIssueAddress(
 }
 
 /** Extract issue id from /issues/:id direct-link routes. */
-
 export function getIssueIdFromPath(path = window.location.pathname): string | null {
   const match = path.match(/^\/issues\/([^/]+)$/);
   if (!match) return null;
