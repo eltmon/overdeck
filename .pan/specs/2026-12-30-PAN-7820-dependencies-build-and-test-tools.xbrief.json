@@ -4,17 +4,17 @@
     "created": "2026-12-30T05:30:00Z",
     "author": "overdeck/0.0.0",
     "description": "Plan for PAN-7820: Dependencies: Build and test tools",
-    "updated": "2026-12-30T05:34:55.550Z"
+    "updated": "2026-12-30T05:35:15.123Z"
   },
   "plan": {
     "id": "pan-7820",
     "title": "Dependencies: Build and test tools",
-    "status": "proposed",
+    "status": "running",
     "uid": "5ddf32d4-cf9d-4eaa-a0d8-d84f428a434f",
     "author": "agent:claude-opus-5-6",
-    "sequence": 2,
+    "sequence": 5,
     "created": "2026-12-30T05:30:00Z",
-    "updated": "2026-12-30T05:34:55.550Z",
+    "updated": "2026-12-30T05:35:15.123Z",
     "references": [
       {
         "uri": "https://github.com/eltmon/overdeck/issues/7820",
@@ -462,5 +462,5 @@
       }
     ]
   },
-  "status": "proposed"
+  "status": "active"
 }
