@@ -20,7 +20,8 @@ import {
   PAN_FEEDBACK_DIRNAME,
   PAN_SESSIONS_FILENAME,
 } from '../pan-dir/index.js';
-import { copyOverdeckSettingsToWorkspace, ensurePanGitignore } from './migration.js';
+import { ensurePanGitignore } from './migration.js';
+import { refreshSettingsCopies } from './settings-copies.js';
 import { ensurePolyrepoWorkspaceGitignore, commitPolyrepoWorkspaceGitignoreAsync, initPolyrepoWorkspaceGitAsync } from './polyrepo-gitignore.js';
 export { ensurePolyrepoWorkspaceGitignore, commitPolyrepoWorkspaceGitignoreAsync } from './polyrepo-gitignore.js';
 import { createPolyrepoMembers } from './polyrepo-members.js';
@@ -754,6 +755,13 @@ async function createWorkspaceHoldingReservation(
     // Non-fatal — agent can still work, user will just see trust prompt
   }
 
+  // PAN-8064: no copy of the user's settings; a workspace of Overdeck itself gets one without secrets. This runs before
+  // the caveman step, which writes `.caveman-variant` again: its write time tells the old copies.
+  const copies = await refreshSettingsCopies(workspacePath, projectConfig);
+  if (copies.written.length > 0) result.steps.push(`Wrote the Overdeck config without keys (${copies.written.join(', ')})`);
+  if (copies.kept.length > 0) result.steps.push(`Kept settings files that Overdeck did not write or somebody changed: ${copies.kept.join(', ')}`);
+  for (const error of copies.errors) result.steps.push(`Warning: settings copies: ${error}`);
+
   // Inject caveman hooks into workspace .claude/settings.json (if enabled in config)
   try {
     const { determineCavemanVariant, injectCavemanSettings } = await import('../caveman/workspace.js');
@@ -769,17 +777,6 @@ async function createWorkspaceHoldingReservation(
   } catch (cavemanErr: unknown) {
     // Non-fatal — workspace works without caveman
     result.steps.push(`Caveman setup skipped: ${cavemanErr instanceof Error ? cavemanErr.message : String(cavemanErr)}`);
-  }
-
-  // Copy Overdeck global settings into workspace so agents testing Overdeck
-  // itself have the same projects, model assignments, and hooks.
-  try {
-    const settingsResult = copyOverdeckSettingsToWorkspace(workspacePath);
-    if (settingsResult.copied.length > 0) {
-      result.steps.push(`Copied Overdeck settings into workspace (${settingsResult.copied.length} file(s))`);
-    }
-  } catch (settingsErr: unknown) {
-    result.steps.push(`Overdeck settings copy skipped: ${settingsErr instanceof Error ? settingsErr.message : String(settingsErr)}`);
   }
 
   try {

@@ -149,6 +149,16 @@ acts in the operator's own Chrome, which is outside the sandbox. `chromeHelperRe
   trust for the workspace (`<project>/workspaces/<name>`) and its repository root, never for a directory below it.
   Trust is inherited by the directories inside, so that decision alone stops nothing. A launch that is not isolated
   is unchanged in all of this.
+- **No settings of the user in a workspace (PAN-8064).** Never copy a user's file into a workspace as it is, for any
+  project: `config.yaml`, `projects.yaml`, `settings.json` and `mcp.json` can all hold keys, and so can the `env` of
+  `~/.claude/settings.json`. `refreshSettingsCopies` (`workspace-manager/settings-copies.ts`) writes only into a
+  workspace whose `package.json` is named `@overdeck/core`: a `config.yaml` and a `projects.yaml` that
+  `overdeck-test-config.ts` builds from a list of what may go in. Add a new config section to that list only when none of
+  its values can be a secret. Line 2 of each is `# sha256:<hex>` of the rest, so an unchanged one is known again.
+  `sweepSettingsCopies` removes the old copies at the start of the main dashboard. It knows one by its bytes (equal to
+  the user's file of today) or by its write time (0 to 2 s after `.claude/.caveman-variant`, which setup wrote just
+  before). Files that git tracks and unchanged template files are the project's; in doubt a file stays and `pan doctor`
+  names it. Setup must therefore refresh the copies before it writes `.caveman-variant` again.
 - **Write guard.** `sync-sources/hooks/agent-isolation-guard` (installed by `pan sync`): Edit/Write/MultiEdit/
   NotebookEdit allowed only under an `allowWrite` root and no `denyWrite` root, judged by the canonical path
   (`realpath -m`, or a node fallback where BSD `realpath` has no `-m`). It fails closed. The hook trims the
