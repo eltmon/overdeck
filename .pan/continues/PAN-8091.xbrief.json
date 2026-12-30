@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-8091",
   "created": "2026-12-30T23:48:21.580Z",
-  "updated": "2026-12-30T23:48:21.580Z",
+  "updated": "2026-12-30T23:51:24.566Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -10,9 +10,30 @@
   "sessionHistory": [],
   "items": {
     "issues-repo-door": {
-      "status": "in_progress",
+      "status": "completed",
       "claimedBy": "agent-pan-8091",
-      "claimedAt": "2026-12-30T23:48:21.580Z"
+      "claimedAt": "2026-12-30T23:48:21.580Z",
+      "doneAt": "2026-12-30T23:51:24.565Z"
+    },
+    "issues-repo-door.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-30T23:51:24.565Z"
+    },
+    "issues-repo-door.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-30T23:51:24.565Z"
+    },
+    "issues-repo-door.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-30T23:51:24.565Z"
+    },
+    "issues-repo-door.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-30T23:51:24.565Z"
+    },
+    "issues-repo-door.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-30T23:51:24.565Z"
     }
   }
 }
