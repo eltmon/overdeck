@@ -48,12 +48,15 @@ function show(url: string) {
 }
 const listIds = () => [...document.querySelectorAll<HTMLElement>('[data-component="issue-row"]')].map((row) => row.dataset.issueId!);
 const headers = () => [...document.querySelectorAll('[data-component="phase-header"]')].map((header) => header.textContent);
+const boardIds = () => [...document.querySelectorAll<HTMLElement>('[data-testid^="kanban-column-"] [data-testid^="issue-card-"]')].map((card) => card.dataset.testid!.slice('issue-card-'.length));
+const boardReady = () => waitFor(() => expect(document.querySelector('[data-testid="board-columns"]')).not.toBeNull(), { timeout: 10_000 });
 const listReady = () => waitFor(() => expect(document.querySelector('[data-component="pipeline-view"]')).not.toBeNull(), { timeout: 10_000 });
 
 beforeEach(() => {
   canceledAnswer = () => Response.json(CANCELED);
   vi.stubGlobal('fetch', vi.fn(async (input: RequestInfo | URL) => {
     if (String(input).startsWith('/api/issues?cycle=canceled')) return canceledAnswer();
+    if (String(input) === '/api/metrics/summary') return Response.json({ today: { totalCost: 0, agentCount: 0, activeCount: 0, stuckCount: 0, warningCount: 0 } });
     return Response.json({});
   }));
   useDashboardStore.setState({
@@ -145,5 +148,19 @@ describe('WorkIssues', () => {
     await pass(10_500);
     expect(reads('/api/issues?cycle=canceled')).toBe(2);
     expect(listIds()).toEqual(['PAN-20', 'PAN-21']);
+  });
+
+  it.each([
+    ['', 7], ['phase=not-started', 2], ['phase=planned', 1], ['phase=building', 1], ['phase=review', 2], ['phase=done', 1],
+    ['blocked=1', 2], ['noPr=1', 2], ['ready=1', 1], ['closedOut=1', 8], ['phase=review&blocked=1', 1], ['sort=open&phase=not-started', 2], ['show=canceled', 2],
+  ])('shows the same issues in both layouts with "%s"', async (search, count) => {
+    const view = show(`/work/list?${search}`);
+    await listReady();
+    await waitFor(() => expect(listIds()).toHaveLength(count));
+    const inList = listIds();
+    view.change('board');
+    await boardReady();
+    expect(boardIds().sort()).toEqual(inList.sort());
+    expect(screen.getByTestId('work-issue-count')).toHaveTextContent(`${count} issue`);
   });
 });

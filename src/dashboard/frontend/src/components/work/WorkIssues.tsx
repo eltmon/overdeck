@@ -82,6 +82,8 @@ export function WorkIssues({ layout, project = null, query = '', keyboardShortcu
             <div className="h-full w-full overflow-auto p-6">
               <MetricsSummaryRow />
               <KanbanBoard
+                groups={selection.groups}
+                filters={filters}
                 selectedIssue={null}
                 onSelectIssue={(issueId) => { if (issueId) onOpenIssue?.(issueId); }}
                 keyboardShortcutsDisabled={keyboardShortcutsDisabled}
