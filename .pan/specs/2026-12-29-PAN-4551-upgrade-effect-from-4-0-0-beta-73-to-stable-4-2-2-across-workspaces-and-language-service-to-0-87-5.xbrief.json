@@ -4,17 +4,17 @@
     "created": "2026-12-29T15:26:41Z",
     "author": "overdeck/0.0.0",
     "description": "Plan for PAN-4551: Upgrade Effect from 4.0.0-beta.73 to stable 4.2.2 across workspaces and language-service to 0.87.5",
-    "updated": "2026-12-29T15:39:53.942Z"
+    "updated": "2026-12-29T15:40:27.894Z"
   },
   "plan": {
     "id": "pan-4551",
     "title": "Upgrade Effect from 4.0.0-beta.73 to stable 4.2.2 across workspaces and language-service to 0.87.5",
-    "status": "proposed",
+    "status": "running",
     "uid": "3d472a82-5544-426f-8797-0dc36983810f",
     "author": "agent:claude-opus-5-6",
-    "sequence": 2,
+    "sequence": 5,
     "created": "2026-12-29T15:26:41Z",
-    "updated": "2026-12-29T15:39:53.942Z",
+    "updated": "2026-12-29T15:40:27.894Z",
     "references": [
       {
         "uri": "https://github.com/eltmon/overdeck/issues/4551",
@@ -1146,5 +1146,5 @@
       }
     ]
   },
-  "status": "proposed"
+  "status": "active"
 }
