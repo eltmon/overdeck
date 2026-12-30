@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-8078",
   "created": "2026-12-30T18:06:00.925Z",
-  "updated": "2026-12-30T18:47:36.565Z",
+  "updated": "2026-12-30T18:47:37.471Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -68,6 +68,11 @@
     "no-start-on-epic.ac5": {
       "status": "completed",
       "doneAt": "2026-12-30T18:47:36.565Z"
+    },
+    "top-after-five-seconds": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-8078",
+      "claimedAt": "2026-12-30T18:47:37.470Z"
     }
   }
 }
