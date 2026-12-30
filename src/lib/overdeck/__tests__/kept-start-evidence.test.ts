@@ -142,21 +142,28 @@ describe.each(Object.keys(SAMPLES) as RuntimeName[])('%s', (harness) => {
   });
 });
 
-describe('a transcript that proves nothing', () => {
+describe('a transcript that is hard to read', () => {
   it('says unknown when it cannot be read', async () => {
     const conv = conversation('claude-code');
     mkdirSync(sessionFilePath(conv.cwd, SESSION_ID), { recursive: true });
     expect(await readKeptStartEvidence(conv, ['anything'])).toBe('unknown');
   });
 
-  it('says unknown, not absent, when the file is one its own parser does not take', async () => {
-    // A second dashboard may have a home with another name, which the Pi parser does not recognise.
+  it('says unknown, not absent, when the only file is one of another agent', async () => {
+    const conv = conversation('pi');
+    const file = sessionFilePath(conv.cwd, SESSION_ID);
+    mkdirSync(dirname(file), { recursive: true });
+    writeFileSync(file, `${JSON.stringify({ type: 'summary', summary: 'no user row' })}\n`);
+    expect(await readKeptStartEvidence(conv, ['list the files'])).toBe('unknown');
+  });
+
+  it('reads the transcript in a home with another name, as a second dashboard has', async () => {
     process.env.OVERDECK_HOME = join(home, 'peer');
     const conv = conversation('pi');
     const file = SAMPLES.pi.file(join(home, 'peer', 'agents', 'conv-fresh'), conv.cwd);
     mkdirSync(dirname(file), { recursive: true });
     copyFileSync(join(PARSER_FIXTURES, 'pi-conversation-parser.fixture.jsonl'), file);
-    expect(await readKeptStartEvidence(conv, ['list the files'])).toBe('unknown');
+    expect(await readKeptStartEvidence(conv, ['list the files'])).toBe('delivered');
   });
 
   it('finds the first message of a transcript that is longer than the parsed end', async () => {
