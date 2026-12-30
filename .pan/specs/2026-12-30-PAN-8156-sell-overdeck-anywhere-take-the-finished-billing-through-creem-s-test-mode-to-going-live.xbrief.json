@@ -4,17 +4,17 @@
     "created": "2026-12-30T17:48:47Z",
     "author": "overdeck/0.0.0",
     "description": "Plan for PAN-8156: Sell Overdeck Anywhere: take the finished billing through Creem's test mode to going live",
-    "updated": "2026-12-30T17:48:49.301Z"
+    "updated": "2026-12-30T18:43:10.153Z"
   },
   "plan": {
     "id": "pan-8156",
     "title": "Sell Overdeck Anywhere: take the finished billing through Creem's test mode to going live",
-    "status": "proposed",
+    "status": "running",
     "uid": "a0d731bf-b521-45aa-ad15-416feb0496cc",
     "author": "agent:claude-opus-5-6",
-    "sequence": 2,
+    "sequence": 5,
     "created": "2026-12-30T17:48:47Z",
-    "updated": "2026-12-30T17:48:49.301Z",
+    "updated": "2026-12-30T18:43:10.153Z",
     "references": [
       {
         "uri": "https://github.com/eltmon/overdeck/issues/8156",
@@ -1058,5 +1058,5 @@
       }
     ]
   },
-  "status": "proposed"
+  "status": "active"
 }
