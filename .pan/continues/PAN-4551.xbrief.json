@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-4551",
   "created": "2026-12-29T15:40:41.176Z",
-  "updated": "2026-12-30T11:49:39.259Z",
+  "updated": "2026-12-30T11:49:39.737Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -104,6 +104,11 @@
     "browser-sockets.ac4": {
       "status": "completed",
       "doneAt": "2026-12-30T11:49:39.259Z"
+    },
+    "rpc-versions": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-4551",
+      "claimedAt": "2026-12-30T11:49:39.737Z"
     }
   }
 }
