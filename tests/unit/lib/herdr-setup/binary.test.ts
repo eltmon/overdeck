@@ -6,9 +6,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import {
   HERDR_MANIFEST_URL,
-  compareSemver,
   ensureStableChannel,
-  extractSemver,
   fetchLatestStableVersion,
   herdrInstallDir,
   installHerdrBinary,
@@ -16,6 +14,7 @@ import {
   readHerdrVersion,
   updateHerdrBinary,
 } from '../../../../src/lib/herdr-setup/binary.js';
+import { compareSemver, extractSemver } from '../../../../src/lib/semver-text.js';
 import { MANAGED_TOOLS } from '../../../../src/lib/managed-tools/pins.js';
 import { parseHerdrStatus, type HerdrExec } from '../../../../src/lib/herdr-setup/status.js';
 import { STATUS_RUNNING_JSON } from './fixtures.js';

@@ -45,7 +45,6 @@ import {
 import { MANAGED_TOOLS } from '../managed-tools/pins.js';
 import { findGitBash, GIT_BASH_MISSING } from '../windows/git-bash.js';
 import {
-  compareSemver,
   ensureStableChannel,
   fetchLatestStableVersion,
   installHerdrBinary,
@@ -53,6 +52,7 @@ import {
   readHerdrVersion,
   updateHerdrBinary,
 } from './binary.js';
+import { compareSemver } from '../semver-text.js';
 import {
   ensureHerdrConfig,
   ensureOwnHerdrConfig,
