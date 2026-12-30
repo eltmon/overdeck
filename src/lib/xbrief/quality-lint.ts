@@ -55,6 +55,8 @@ export interface QualityLintOptions {
   members?: PlanMembershipContext;
   /** PAN-6955: built by `resolveScopeKinds` (files-scope-kinds.ts). Without it only known names pass. */
   scopeKind?: ScopeKindLookup;
+  /** PAN-8090: the item ids reach the commits of a repository that must not name the ticket's content. */
+  numberedItemIds?: boolean;
 }
 
 // These lists are summarized in src/lib/cloister/prompts/planning.md (WI-14) — update both together.
@@ -519,6 +521,16 @@ function lintOwnership(doc: XBriefDocument): QualityIssue[] {
   }));
 }
 
+/** PAN-8090: `wi-<number>` for an item and `wi-<number>.ac<number>` for its children, which are commit trailers too. */
+export function lintNumberedItemIds(doc: XBriefDocument, options: QualityLintOptions = {}): QualityIssue[] {
+  if (!options.numberedItemIds) return [];
+  return doc.plan.items.flatMap((item) => {
+    const wrong = !/^wi-\d+$/.test(item.id) ? item.id
+      : subItemsOf(item).map(({ id }) => id).find((id) => !/^wi-\d+\.ac\d+$/.test(id));
+    return wrong === undefined ? [] : [issue(item.id, 'item-id-not-numbered', `Item id ${wrong} is not wi-<number> (wi-<number>.ac<number> for a criterion). This project keeps its tickets apart from its code, and item ids are in every commit.`)];
+  });
+}
+
 export function lintPlanQuality(doc: XBriefDocument, options: QualityLintOptions = {}): QualityIssue[] {
   return [
     ...lintProjectedSurface(doc),
@@ -530,6 +542,7 @@ export function lintPlanQuality(doc: XBriefDocument, options: QualityLintOptions
     ...lintOverlapAudit(doc, options),
     ...lintPlanMembers(doc, options),
     ...lintOwnership(doc),
+    ...lintNumberedItemIds(doc, options),
   ];
 }
 

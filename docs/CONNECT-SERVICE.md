@@ -138,10 +138,12 @@ Linear users delegate an issue to Overdeck, or mention it, and the work runs on 
 
 **A new place (PAN-7895).** The owner's first mention in a channel or space puts "People to allow" into "Needs you", and one line that only they see into the chat. `firstMention` in [`chat-delegation.ts`](../src/dashboard/server/services/chat-delegation.ts) does it before the message is handled, for a mention that the gate passed as the owner's own. It never delays or fails the mention; a failure is one log line, `place_not_offered`. The table `chat_places` in `overdeck.db` ([`chat-place-records.ts`](../src/lib/overdeck/chat-place-records.ts)) has one row per place: provider, connection, place id, its name and two times, and never a text or a person. So a place is offered once. One with a thread record of the last 30 days, or with a connected conversation, is stored as done without a notice.
 
+**Nobody left to allow (PAN-8220).** A place where everybody is the installer or allowed already needs no notice. `everybodyAllowed` in [`chat-place-people.ts`](../src/dashboard/server/services/chat-place-people.ts) reads the people of the place and compares. At the first mention, a yes stores the place as done, without its name and without the line in the chat. For an open notice, [`chat-places.ts`](../src/dashboard/server/services/chat-places.ts) starts the same check behind the feed read, once for each place and set of allowed people, and ends the notice on a yes; the next read leaves it out. Neither the mention nor the feed waits for the check. In doubt the notice stays: after a failed read, for a cut-off or an empty list, and for a connection that is unknown or that another machine serves.
+
 | Route | What it does |
 | --- | --- |
-| `GET /api/anywhere/chat-places` | The open notices, without those whose connection is gone |
-| `POST /api/anywhere/chat-places/done` | Body `{ provider, workspaceId, place }`; ends one. The page calls it once the list has shown the people of the place, and for **Not now** |
+| `GET /api/anywhere/chat-places` | The open notices, without those whose connection is gone. It may start the check that ends a notice where everybody is allowed |
+| `POST /api/anywhere/chat-places/done` | Body `{ provider, workspaceId, place }`; ends one. The page calls it after **Add people**, for **Close** when nobody is left, once the list in Settings has shown the people of the place, and for **Not now** |
 
 Both are root only ([DASHBOARD-AUTH.md](DASHBOARD-AUTH.md)). The owner is not told when somebody who is not allowed asks: the Worker refuses that person by itself and tells no machine.
 

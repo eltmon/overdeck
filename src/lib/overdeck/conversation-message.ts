@@ -222,7 +222,7 @@ export interface ConversationMessageDependencies {
   sender?: PromptSender;
   /** PAN-7204: who wrote the text, when there is no `sender`; absent = Overdeck itself. */
   origin?: MessageOrigin;
-  /** PAN-6360: move a conversation still on the old Claude account before the message; default is the shared seam. */
+  /** PAN-6360: move a conversation refused for the old Claude account before the message; default is the shared seam. */
   ensureOnCurrentClaudeAccount?: typeof ensureOnCurrentClaudeAccount;
 }
 
@@ -648,7 +648,7 @@ async function deliverConversationMessage(
         deliverAs: pickDeliverAs(body['deliverAs']),
       }));
   } else {
-    // PAN-6360 trigger 1: a conversation still on the old Claude account moves
+    // PAN-6360 trigger 1: a conversation refused for the old Claude account moves
     // now, before any pane work, then gets this message. A failed move keeps
     // the message in the composer for Resend.
     // Only a harness whose traffic can spend the Claude sign-in (Claude Code: `by-model`) can be stranded.

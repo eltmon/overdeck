@@ -1,7 +1,7 @@
 ---
 title: "Flywheel: an autonomous loop that works your backlog"
 sidebarTitle: "Flywheel (early)"
-description: "Run the Flywheel loop that picks, starts and lands issues for you, read its lane board and Needs-you items, and rank your backlog with the sequencer."
+description: "Run the Flywheel loop that picks, starts and lands issues for you, read its steps and Needs-you items, and rank your backlog with the sequencer."
 ---
 
 The Flywheel is a loop that runs in one conversation. Each tick it picks the next issue, starts it with `pan start`, watches the pull request to landing, and parks what it cannot decide for you. Its status is never stored: everything on this page and in `pan flywheel status` is derived fresh from the conversation, the tracker and the pull request.
@@ -113,11 +113,13 @@ While the loop ticks normally, the age is quiet text, such as `last tick 40s ago
 
 The left rail stacks, top to bottom: the **Merge train** card (every project's train in one card, with project filter chips; see [Merge batches](/features/merge-batches)), the running order book card when one is bound, and the Flywheel card itself, which has four tabs: **Status**, **State**, **Report** and **Stats**. The State tab renders `.pan/flywheel/state.md`, the Report tab renders `.pan/flywheel/report.md`, and the Stats tab shows the same substrate-bug stats as `pan flywheel stats`. The rail is resizable and stacks above the conversation on narrow screens.
 
-### The lane board
+### The steps of the Flywheel
 
-The Status tab opens with a headline strip and a health strip, then the last tick, any Needs-you cards, the lane board, and **Shipped today** (merges, deploys and release tags since local midnight).
+The Status tab opens with a headline strip and a health strip, then the last tick, any Needs-you cards, the number of issues in flight, and **Shipped today** (merges, deploys and release tags since local midnight).
 
-The lane board has seven lanes, in this order: Plan, Build, Checks, Review, Merge, Deploy, Done today. Each lane header shows its name and a count. A card in a lane shows the issue id, how long it has sat in that stage, cost, owner, title, an agent line, one plain sentence on why it is not moving, and its last activity. Clicking a card opens the issue; a Deploy or Done today card links to its pull request. For the colors, see [What the colors mean](/configuration/appearance#what-the-colors-mean).
+**Show the steps in Work** opens [Work](/features/dashboard-views#filters-of-board-and-list) with the filter **Flywheel**, at `/work/board?show=flywheel`. It shows seven steps, in this order: Plan, Build, Checks, Review, Merge, Deploy, Done today. On the Board they are columns, in the List sections, with the same cards. Work's project select and **Find work** apply to them. The Flywheel works on one project; when you choose another one, the page says so.
+
+Each step shows its name and a count. A card shows the issue id, how long it has been in that step, cost, owner, title, an agent line, one plain sentence on why it is not moving, and its last activity. Clicking a card opens the issue; a Deploy or Done today card links to its pull request. For the colors, see [What the colors mean](/configuration/appearance#what-the-colors-mean).
 
 ### The right column
 

@@ -23,6 +23,7 @@ import { join } from 'node:path';
 import { messageAgent } from '../agents/messaging.js';
 import { runGh } from '../github-quota/run-gh.js';
 import { resolveProjectFromIssueSync } from '../projects.js';
+import { splitProjectOf } from '../projects/issues-repo.js';
 import { issueStaysLocal } from '../projects/stays-local.js';
 import { PAN_DIRNAME } from '../pan-dir/types.js';
 import { writeFeedbackFile } from './feedback-writer.js';
@@ -39,6 +40,7 @@ import {
 } from './feedback-delivery-record.js';
 import { findVerdictReport } from './review-verdict-report.js';
 import { getPrFacts, type PrFacts } from './pr-facts.js';
+import { publicReviewText } from './public-review-text.js';
 import { judgeReviewRound, type RepeatedBlocker } from './review-rounds.js';
 import { reportUndeliveredFeedback } from './undelivered-feedback.js';
 
@@ -104,13 +106,16 @@ function repeatedBlockerNote(issueId: string, repeated: readonly RepeatedBlocker
   if (repeated.length === 0) return undefined;
   const which = repeated.map(({ heading }) => `"${heading}"`).join(', ');
   // Replies are read from GitHub only (`author-replies.ts`).
-  const disagree = issueStaysLocal(issueId)
+  // PAN-8090: the agent of a private ticket writes nothing on the pull request.
+  const disagree = issueStaysLocal(issueId) || splitProjectOf(issueId)
     ? 'ask the operator with `pan ask`.'
     : prUrl?.includes('/-/merge_requests/')
     ? 'ask the operator with `pan ask`: the next reviewer does not see comments on a merge request.'
     : 'say why in a comment on the pull request, which the next reviewer reads.';
   return `The same blocker came back after you were told about it: ${which}. If you disagree with the reviewer, ${disagree} Overdeck starts no further round by itself: run \`pan review request ${issueId}\` when you are ready.`;
 }
+
+const reviewHeading = (issueId: string, verdict: ReviewVerdict): string => `# Review ${verdict === 'blocked' ? 'CHANGES REQUESTED' : 'FAILED'} for ${issueId}`;
 
 function buildReviewFeedbackBody(opts: {
   issueId: string;
@@ -120,11 +125,10 @@ function buildReviewFeedbackBody(opts: {
   synthesisPath?: string;
   repeatedNote?: string;
 }): string {
-  const verdictLabel = opts.verdict === 'blocked' ? 'CHANGES REQUESTED' : 'FAILED';
   const synthesis = opts.synthesisBody?.trim() || opts.notes?.trim() || 'Review did not provide a synthesis summary.';
   const sourceLine = opts.synthesisPath ? `\n\nSource: ${opts.synthesisPath}` : '';
 
-  return `# Review ${verdictLabel} for ${opts.issueId}\n\n${synthesis}${sourceLine}${opts.repeatedNote ? `\n\n## The same blocker came back\n\n${opts.repeatedNote}` : ''}\n\n## Required action\n\nFix every blocking review finding, commit the fixes, then re-request review with:\n\n${issueStaysLocal(opts.issueId)
+  return `${reviewHeading(opts.issueId, opts.verdict)}\n\n${synthesis}${sourceLine}${opts.repeatedNote ? `\n\n## The same blocker came back\n\n${opts.repeatedNote}` : ''}\n\n## Required action\n\nFix every blocking review finding, commit the fixes, then re-request review with:\n\n${issueStaysLocal(opts.issueId)
     ? `\`pan done ${opts.issueId} -c "Fixed review issues"\`\n\nThis project stays on this computer, so push nothing.`
     : `\`pan review request ${opts.issueId} -m "Fixed review issues"\``}`;
 }
@@ -232,7 +236,9 @@ export async function deliverReviewVerdictFeedback(
 
   let prCommentPosted = false;
   try {
-    prCommentPosted = await postPrComment(opts.prUrl ?? facts.url ?? undefined, markdownBody);
+    // PAN-8090: people read the pull request who may not read a private ticket. The file below has everything.
+    const short = await publicReviewText(issueId, { heading: reviewHeading(issueId, opts.verdict), notes: opts.notes, blockers }, workspacePath);
+    prCommentPosted = await postPrComment(opts.prUrl ?? facts.url ?? undefined, short ?? markdownBody);
   } catch (err) {
     console.warn(`[review-verdict-feedback] Failed to post PR comment for ${issueId}: ${err instanceof Error ? err.message : String(err)}`);
   }

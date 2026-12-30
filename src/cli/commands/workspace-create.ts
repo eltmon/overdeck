@@ -20,7 +20,8 @@ import {
   hasProjects,
   resolveProjectFromIssueSync,
 } from '../../lib/projects.js';
-import { requireStartableIssue } from '../../lib/projects/separate-tickets-hold.js';
+import { requireStartableIssue } from '../../lib/issue-home.js';
+import { prepareTicketsWorkspace } from '../../lib/workspace-manager/tickets-workspace.js';
 import { issueProjectConfig } from '../../lib/issue-project-path.js';
 import { mergeSkillsIntoWorkspace } from '../../lib/skills-merge.js';
 import { createWorkspace as createWorkspaceFromConfig } from '../../lib/workspace-manager.js';
@@ -264,6 +265,7 @@ export async function createCommand(issueId: string, options: CreateOptions): Pr
         // The script may build a folder of several repositories; hide only in a repository.
         const scripted = join(projectConfig.path, 'workspaces', folderName);
         if (existsSync(join(scripted, '.git'))) await hideSyncOutput(scripted, spinner);
+        if (existsSync(scripted)) await prepareTicketsWorkspace(issueId, scripted);
 
         spinner.succeed('Workspace created via custom command!');
         return;
@@ -329,6 +331,7 @@ export async function createCommand(issueId: string, options: CreateOptions): Pr
     await Effect.runPromise(
       createWorktree(projectRoot, workspacePath, branchName).pipe(Effect.provide(nodeServicesLayer)),
     );
+    await prepareTicketsWorkspace(issueId, workspacePath);
     // Also with --no-skills: a later launch writes .claude/settings.json.
     await hideSyncOutput(workspacePath, spinner);
 

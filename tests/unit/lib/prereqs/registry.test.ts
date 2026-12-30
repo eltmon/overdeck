@@ -175,6 +175,16 @@ describe("ensureHostTools (PAN-5169)", () => {
     expect(ensureManagedToolMock).not.toHaveBeenCalled();
   });
 
+  it("does nothing on Windows, whatever the backend (PAN-8131)", async () => {
+    execFileMock.mockClear();
+    const logSpy = vi.spyOn(console, "log").mockImplementation(() => {});
+    await ensureHostTools({ backend: "tmux", platform: "win32" });
+    await ensureHostTools({ backend: "herdr", platform: "win32" });
+    expect(execFileMock).not.toHaveBeenCalled();
+    expect(ensureManagedToolMock).not.toHaveBeenCalled();
+    expect(logSpy).not.toHaveBeenCalled();
+  });
+
   it("exits 1 under the tmux backend when tmux is missing and the installer fails", async () => {
     const exitSpy = vi.spyOn(process, "exit").mockImplementation((() => undefined) as never);
     vi.spyOn(console, "log").mockImplementation(() => {});

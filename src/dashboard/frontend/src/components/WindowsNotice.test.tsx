@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { render, screen } from '@testing-library/react';
+import { render, screen, waitFor } from '@testing-library/react';
 import type { ReactElement } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -31,10 +31,11 @@ function report(platform: string): GetSetUpReport {
 }
 
 /** The report is in the cache before the first render, so "renders nothing" is never just "still loading". */
-function renderWith(platform: string, element: ReactElement) {
+function renderWith(platform: string, element: ReactElement, installs?: object) {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   client.setQueryData(['prerequisites'], report(platform));
-  return render(<QueryClientProvider client={client}>{element}</QueryClientProvider>);
+  if (installs) client.setQueryData(['setup-installs'], installs);
+  return { client, ...render(<QueryClientProvider client={client}>{element}</QueryClientProvider>) };
 }
 
 describe('the Windows line', () => {
@@ -53,6 +54,19 @@ describe('the Windows line', () => {
     expect(screen.getByRole('note')).toHaveTextContent(LINE);
     expect(screen.queryByText(/missing required/)).not.toBeInTheDocument();
     expect(screen.queryByRole('button')).not.toBeInTheDocument();
+  });
+
+  it.each(['home', 'command-deck'] as const)('comes after the line of the first start on %s (PAN-8131)', async (tab) => {
+    const job = { state: 'running', trigger: 'boot', startedAt: '2026-12-30T10:00:00.000Z', detail: null, missing: { names: ['Node.js', 'Git'], bytes: 107_434_438 } };
+    const installs = (tools: object) => ({ starting: false, targets: { tools: { block: null, job: tools } } });
+    const { client } = renderWith('win32', <SetupChecklistBanner activeTab={tab} />, installs(job));
+
+    expect(screen.getByRole('status')).toHaveTextContent(/^Overdeck is getting Node\.js and Git \(107 MB\)\.$/);
+    expect(screen.queryByRole('note')).not.toBeInTheDocument();
+
+    client.setQueryData(['setup-installs'], { ...installs({ state: 'idle' }), ranThisVisit: true });
+    await waitFor(() => expect(screen.getByRole('note')).toHaveTextContent(LINE));
+    expect(screen.queryByRole('status')).not.toBeInTheDocument();
   });
 
   it('stays when the missing set was dismissed before', () => {

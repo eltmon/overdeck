@@ -75,7 +75,7 @@ export function checkIssuesRepos(
         name,
         status: 'error',
         message: `${key}: ${old.join(', ')} ${old.length === 1 ? 'has a workspace that is' : 'have workspaces that are'} older than issues_repo, so Overdeck does not act on ${old.length === 1 ? 'it' : 'them'}`,
-        fix: `Set a new issue_prefix for ${key} together with issues_repo, or remove issues_repo until that work is finished`,
+        fix: `Remove ${old.length === 1 ? 'that workspace' : 'those workspaces'} when the work is finished, or set a new issue_prefix for ${key} together with issues_repo`,
       }];
     }),
   ];

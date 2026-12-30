@@ -212,7 +212,7 @@ describe('tickets in issues_repo (PAN-8020)', () => {
     expect(reasonOf(issueResponsibility('app-7'))).toContain('is not owner/repo');
     split();
     expect(issueResponsibility('APP-7')).toEqual({ ours: true });
-    mkdirSync(join(root, 'app', 'workspaces', 'feature-app-7'), { recursive: true });
+    mkdirSync(join(root, 'app', 'workspaces', 'feature-app-7', 'src'), { recursive: true });
     expect(reasonOf(issueResponsibility('app-7'))).toContain('older than issues_repo');
     expect(() => assertIssueOurs('APP-7', 'work')).toThrow('older than issues_repo');
     expect(issueResponsibility('APP-8')).toEqual({ ours: true });
