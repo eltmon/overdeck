@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-8132",
   "created": "2026-12-30T19:30:28.789Z",
-  "updated": "2026-12-30T19:43:06.223Z",
+  "updated": "2026-12-30T19:46:52.330Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -85,9 +85,30 @@
       "doneAt": "2026-12-30T19:43:05.266Z"
     },
     "herdr-terminals": {
-      "status": "in_progress",
+      "status": "completed",
       "claimedBy": "agent-pan-8132",
-      "claimedAt": "2026-12-30T19:43:06.223Z"
+      "claimedAt": "2026-12-30T19:43:06.223Z",
+      "doneAt": "2026-12-30T19:46:52.330Z"
+    },
+    "herdr-terminals.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-30T19:46:52.330Z"
+    },
+    "herdr-terminals.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-30T19:46:52.330Z"
+    },
+    "herdr-terminals.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-30T19:46:52.330Z"
+    },
+    "herdr-terminals.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-30T19:46:52.330Z"
+    },
+    "herdr-terminals.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-30T19:46:52.330Z"
     }
   }
 }
