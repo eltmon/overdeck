@@ -1,8 +1,8 @@
 /**
- * SimpleBrowserTabs — what an issue has open in Overdeck's browser, in the simple view (PAN-7797 WI-5):
- * first the sign-ins its agents wait for, then its open tabs. A tab is a link to its page on the phone
- * route, so it can open in a tab of its own; a plain click shows it over this page. An issue without tabs,
- * or a read that failed, shows nothing: the simple view reports no machinery.
+ * IssueBrowserTabs — what an issue has open in Overdeck's browser, under "Latest" (PAN-7797 WI-5). A tab is
+ * a link to its page on the phone route, so it can open in a tab of its own; a plain click shows it over this
+ * page. An issue without tabs, or a read that failed, shows nothing. A sign-in that an agent waits for is a
+ * card of the top band.
  */
 import type { BrowserTabSnapshot } from '@overdeck/contracts';
 import { useQuery } from '@tanstack/react-query';
@@ -11,11 +11,9 @@ import { createPortal } from 'react-dom';
 
 import { listOwnerTabs } from '../../lib/browserTabsApi';
 import { SIMPLE_STRINGS } from '../../lib/simple/strings';
-import { usePendingAgentRequestDecisions } from '../../lib/useDecisions';
 import { MobileBrowserTab } from '../mobile/browser/MobileBrowserTab';
 import { tabHost, tabTitle } from '../mobile/browser/mobileBrowserApi';
 import { mobileBrowserPath } from '../mobile/mobileNavigation';
-import { SignInRequest } from '../signIn/SignInRequest';
 
 const S = SIMPLE_STRINGS.issue;
 export const OPEN_TABS_READ_MS = 30_000;
@@ -35,15 +33,10 @@ function TabLink({ tab, onOpen }: { tab: BrowserTabSnapshot; onOpen: () => void 
   );
 }
 
-export function SimpleBrowserTabs({ issueId, signIns = true }: {
-  issueId: string;
-  /** False where the sign-ins already show above, such as the issue's top band. */
-  signIns?: boolean;
-}) {
+export function IssueBrowserTabs({ issueId }: { issueId: string }) {
   const id = issueId.toUpperCase();
-  const { decisions } = usePendingAgentRequestDecisions();
   const tabs = useQuery({
-    queryKey: ['simple-issue-browser-tabs', id],
+    queryKey: ['issue-browser-tabs', id],
     queryFn: () => listOwnerTabs({ kind: 'issue', issueId: id }),
     refetchInterval: OPEN_TABS_READ_MS,
     retry: false,
@@ -57,14 +50,6 @@ export function SimpleBrowserTabs({ issueId, signIns = true }: {
   const open = tabs.isError ? [] : tabs.data ?? [];
   return (
     <>
-      {signIns && decisions.map(({ id: key, label, agentRequest }) =>
-        agentRequest?.kind === 'sign-in' && agentRequest.issueId?.toUpperCase() === id ? (
-          <section key={key} aria-label={label} className="mt-4 rounded-[var(--radius-sm)] border badge-border-warning badge-bg-warning px-3.5 py-3">
-            <h2 className="mb-1 text-[13px] font-medium text-foreground">{label}</h2>
-            <SignInRequest group={agentRequest} />
-          </section>
-        ) : null,
-      )}
       {open.length > 0 && (
         <section aria-label={S.browserTabsTitle} className="mt-4">
           <h2 className="px-2 text-xs font-medium text-muted-foreground">{S.browserTabsTitle}</h2>
