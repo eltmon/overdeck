@@ -4587,6 +4587,77 @@ live, instead of only the manual reindex's own progress bar. PRD: `.pan/drafts/P
   kept, so the next event tries again. Full reindexes and the index upgrade
   keep their own handles.
 
+## Conversation-search sources, identity and order (PAN-2649)
+
+Conversation search covers every harness in `KNOWN_HARNESSES`. PRD: `.pan/drafts/PAN-2649.md`.
+`src/dashboard/server/routes/__tests__/palette-harness-matrix.test.ts` takes a
+made-up transcript of each harness through every step below and fails with the
+harness and the step when a part is missing.
+
+- **One source table (D-1).** `TRANSCRIPT_SOURCES` in
+  `src/lib/conversation-search/transcript-sources.ts` is a `Record` over all
+  harnesses, so a new one fails the type-check until it has a row. The sweep,
+  the full reindex, the cost estimate, the watcher and the settings card take
+  their folders from this file. The collectors are in
+  `src/lib/conversations/harness-discovery.ts`; Kimi Code and Prime Agent are
+  offered only through `discoverSearchTranscripts()`, because the Sessions
+  scanner has no metadata reader for them.
+
+  | Harness | Folders |
+  | --- | --- |
+  | `claude-code` | `~/.claude/projects` |
+  | `codex` | `~/.codex/sessions`, `<agent dir>/codex-home/sessions` |
+  | `pi` | `~/.pi/agent/sessions`, `<agent dir>/sessions` |
+  | `ohmypi` | `~/.omp/agent/sessions`, `<agent dir>/sessions` |
+  | `prime-agent` | `<agent dir>/prime-sessions` |
+  | `kimi-code` | `~/.kimi-code/sessions` |
+  | `muse` | `<agent dir>/muse-data/muse/sessions` |
+  | `acp`, `opencode`, `grok`, `antigravity` | `<agent dir>/acp-session.jsonl` |
+
+- **The session id comes from the path alone (D-2).** `sessionIdFromPath`
+  (`transcript-paths.ts`) reads no file and no table, so index, prune, remove
+  and the live filter always agree.
+
+  | File | Session id |
+  | --- | --- |
+  | `<agent dir>/acp-session.jsonl` | `acp-<agent dir name>` |
+  | `.../<session id>/agents/main/wire.jsonl` (Kimi) | `<session id>` |
+  | `.../<session id>/session.jsonl` (Muse) | `museSessionId(path)` |
+  | A Pi-family run file nested below a session folder | the path from the session folder down, because the file names repeat |
+  | everything else | the file name without `.jsonl` |
+
+- **One comparator (D-6).** `src/lib/conversation-search/group-hits.ts` orders
+  the hits for both sorts, and the palette shows them by `rank` without a
+  second sort. The first difference decides: exact title; kind of match (text
+  of a person or agent or a title word, then only paths or code, then only
+  injected text); active, archived, no conversation row; started by a person,
+  then by an agent or the pipeline; then the newest match (`sort=recent`) or
+  `(score + title bonus) × 0.5^(age in days / 30)` (`sort=relevance`); then hit
+  count and id. Every search also takes the newest match of each of 300
+  sessions, so a long conversation cannot crowd out the others.
+- **Watching (D-8).** `ConversationDirectoryWatcher` polls every 15 s and treats
+  three kinds of folder differently:
+
+  | Folder | Walked |
+  | --- | --- |
+  | Claude project folders | every 15 s when written to in the last 24 h or when the folder's own time changed; all of them every 20th scan (5 min) |
+  | `~/.pi`, `~/.omp`, `~/.codex`, `~/.kimi-code` | every 15 s, fully |
+  | Agent folders | every third scan (45 s) a check for a new folder, a changed `sessions.json` or a changed known transcript; a folder with a change is walked at once and then every 15 s until 24 h after its last write; all that hold a transcript every 20th scan (5 min) |
+
+  A changed `sessions.json` also makes the Claude project folder it names
+  active, so a managed conversation resumed in a quiet project does not wait
+  for the 5-minute scan.
+- **Coverage (FR-8).** `harness-coverage.ts` keeps, in memory, the files of each
+  harness that wait, failed, or lie in a folder that cannot be read. The sweep
+  and the watcher feed it. `/api/palette/search` answers `conversationCoverage`
+  only when something is missing; `/api/settings/conversation-search/status`
+  lists all harnesses.
+- **Opening a hit.** `GET /api/conversations/:name/message-locator` takes the
+  hit's `session` beside `byteOffset`. For harnesses other than Claude Code,
+  `services/harness-message-locator.ts` maps the offset to the id of a shown
+  message, and answers `messageId: null` with a `reason` when the conversation
+  now shows another transcript or does not show that message.
+
 ## GitHub state store (PAN-6698)
 
 The primary dashboard holds pull request state in memory, written by webhooks and
