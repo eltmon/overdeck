@@ -576,6 +576,28 @@ describe('CommandPalette conversation controls (PAN-3704)', () => {
     expect(lastSearchUrl()).toContain('limit=15');
   });
 
+  it('keeps the first 15 hits and their message offsets when an older server fails on expansion', async () => {
+    const requests: string[] = [];
+    fetchControl = installPaletteFetchMock(({ url }) => {
+      if (url === '/api/workspace-registry') return Response.json({ workspaces: [] });
+      if (url === '/api/palette/commands') return Response.json({ commands: [] });
+      if (!url.startsWith('/api/palette/search')) return undefined;
+      requests.push(url);
+      if (url.includes('limit=50')) return new Response(null, { status: 503 });
+      return Response.json({ conversations: Array.from({ length: 15 }, (_, i) => conversation('old-' + i, i, null)) });
+    });
+    const open = vi.fn();
+    render(<CommandPalette isOpen initialScope="conversations" onOpenConversationHit={open} onClose={vi.fn()} onNavigate={vi.fn()} />);
+    await search();
+    fireEvent.click(screen.getByText('Show more conversations'));
+    await act(async () => { await vi.advanceTimersByTimeAsync(200); });
+    expect(requests).toHaveLength(2);
+    expect(screen.getByText(/Search unavailable/)).toBeVisible();
+    expect(optionLabels()).toHaveLength(15);
+    selectPaletteResult(getOptionByValue('conv-old-7-7'));
+    expect(open).toHaveBeenCalledWith(expect.objectContaining({ conversationId: 'old-7', byteOffset: 7 }));
+  });
+
   it('sends sort=recent for saved newest first (PAN-5677)', async () => {
     installConversationResults([conversation('only', 1, '2026-01-01T00:00:00Z')]);
     localStorage.setItem(PALETTE_CONVERSATIONS_NEWEST_FIRST_KEY, 'true');
