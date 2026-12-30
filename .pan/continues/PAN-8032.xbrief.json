@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-8032",
   "created": "2026-12-30T09:04:42.444Z",
-  "updated": "2026-12-30T09:08:03.185Z",
+  "updated": "2026-12-30T09:13:46.169Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -32,9 +32,30 @@
       "doneAt": "2026-12-30T09:07:58.826Z"
     },
     "why-it-waits": {
-      "status": "in_progress",
+      "status": "completed",
       "claimedBy": "agent-pan-8032",
-      "claimedAt": "2026-12-30T09:08:03.185Z"
+      "claimedAt": "2026-12-30T09:08:03.185Z",
+      "doneAt": "2026-12-30T09:13:46.168Z"
+    },
+    "why-it-waits.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-30T09:13:46.168Z"
+    },
+    "why-it-waits.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-30T09:13:46.168Z"
+    },
+    "why-it-waits.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-30T09:13:46.168Z"
+    },
+    "why-it-waits.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-30T09:13:46.168Z"
+    },
+    "why-it-waits.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-30T09:13:46.168Z"
     }
   }
 }
