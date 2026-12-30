@@ -42,7 +42,7 @@ interface Place {
   name: string;
   path: string;
   issue: string;
-  target: (page: Page) => Locator;
+  target: (page: Page, width: Width) => Locator;
   /** Before each click: opens the panel or sets the filter that the issue is found with. */
   before?: (page: Page) => Promise<void>;
   /** The page is short, or the list is in a panel that closes, so nothing has to be scrolled. */
@@ -85,7 +85,14 @@ const PLACES: Place[] = [
   { name: 'workspaces', path: '/workspaces', issue: 'PAN-120', before: filter('Filter by key, title or project', 'e'), target: (page) => page.locator('[data-testid="ticket-workspaces-row-ws-pan-120"] td:nth-child(2) a, [data-testid="ticket-workspaces-card-ws-pan-120"]').filter({ visible: true }) },
   { name: 'home-simple', path: '/', issue: 'PAN-106', mode: 'simple', target: (page) => main(page).getByText(titleOf('PAN-106')).first() },
   { name: 'home-advanced', path: '/', issue: 'PAN-106', target: (page) => main(page).getByText(titleOf('PAN-106')).first() },
-  { name: 'project-home-changes', path: '/command-deck/overdeck', issue: 'PAN-113', target: (page) => page.locator('[data-testid="recent-change-row"]').getByRole('link', { name: 'PAN-113', exact: true }).first() },
+  {
+    name: 'project-home-changes', path: '/command-deck/overdeck', issue: 'PAN-113',
+    // A narrow list hides the number, so the row itself is pressed there.
+    target: (page, width) => {
+      const row = page.locator('[data-testid="recent-change-row"]').filter({ hasText: 'PAN-113' }).first();
+      return width === 390 ? row : row.getByRole('link', { name: 'PAN-113', exact: true });
+    },
+  },
   { name: 'project-home-lane', path: '/command-deck/overdeck', issue: 'PAN-102', short: true, target: (page) => page.getByTestId('project-home').locator('[data-testid="pipeline-row"][data-issue-id="PAN-102"]').getByText(titleOf('PAN-102')) },
   { name: 'project-home-needs-you', path: '/command-deck/overdeck', issue: 'PAN-105', short: true, target: (page) => page.getByTestId('project-home').getByTestId('needs-you-row').filter({ hasText: 'PAN-105' }).getByRole('link', { name: titleOf('PAN-105') }) },
   {
@@ -237,7 +244,7 @@ for (const width of [1440, 390] as const) {
       await emptyIssuePages(page);
       await open(page, place, width);
       for (const leave of ['Escape', 'Back'] as const) {
-        const target = place.target(page);
+        const target = place.target(page, width);
         if (leave === 'Escape' || place.short) await expect(async () => { await place.before?.(page); await expect(target).toBeVisible({ timeout: 2_000 }); }).toPass({ timeout: 25_000 });
         if (leave === 'Escape') await settled(page);
         await target.evaluate((element) => element.scrollIntoView({ block: 'center' }));
@@ -298,6 +305,25 @@ test('the search window opens a result over the page that is on screen', async (
   await expect(drawer(page)).toHaveCount(0);
   expect(pathOf(page)).toBe('/resources');
 });
+
+for (const [name, key, field] of [['command palette', 'ControlOrMeta+K', palette], ['search window', '/', searchField]] as const) {
+  test(`${name}: after a Ctrl click the field keeps the focus, and Enter opens the selected result`, async ({ page }) => {
+    await emptyIssuePages(page);
+    await open(page, { path: '/resources' }, 1440);
+    await expect(page.getByPlaceholder('Filter resources')).toBeVisible({ timeout: 30_000 });
+    await page.keyboard.press(key);
+    await field(page).fill('PAN-11');
+    const result = (issue: string) => page.getByRole('option').filter({ hasText: titleOf(issue) }).first();
+    for (const how of NEW_TAB) {
+      await opensTab(page, result('PAN-118').getByText(titleOf('PAN-118')), 'PAN-118', how);
+      await expect(field(page)).toBeFocused();
+    }
+    await result('PAN-117').hover();
+    await expect(result('PAN-117')).toHaveAttribute('aria-selected', 'true');
+    await page.keyboard.press('Enter');
+    await expect(drawer(page)).toHaveAccessibleName('Issue PAN-117');
+  });
+}
 
 /** Rows in which the number and the title are two links, or in which only a link of the row opens the issue. */
 const ROWS: { name: string; path: string; mode?: 'simple'; issue: string; row: (page: Page) => Locator; /** The number is a part of the title. */ oneLink?: true }[] = [
