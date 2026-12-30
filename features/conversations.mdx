@@ -2231,13 +2231,11 @@ searches that same transcript text and titles, through the running dashboard; se
 ### Find a conversation
 
 Press `⌘J` (macOS) or `Ctrl+J` (Linux and Windows) to open the command palette with the
-**Conversations** chip already selected (see
+**Conversations** already selected (see
 [Command palette](/features/keyboard-shortcuts#command-palette)). Each result is one row, labelled
 by the conversation's title, or by the matching text when it has none, with the best-matching
-excerpt highlighted. A row's chips show the project (and workspace), the issue id when the
-transcript belongs to an issue workspace, where it came from (a named conversation, a Claude
-session, or a subagent), the date of the latest match, the role, the number of matching chunks when
-there is more than one, and `archived` for archived conversations.
+excerpt highlighted. Before you type, the list shows recent conversations. Results include
+the project, date and, when available, the harness and model. Archived results say **archived**.
 
 Each row also says who started the conversation. **You** marks a conversation you started from the
 dashboard, a paired device or your phone, or with `pan` in your own terminal. **Agent** marks one an
@@ -2248,23 +2246,24 @@ names that conversation, for example `Agent · from Flywheel`. **Pipeline** mark
 other pipeline agents. Conversations from before this change that Overdeck cannot attribute, and ones
 started by a script that does not identify itself, have no label.
 
-The **Mine**, **Agents** and **All** buttons in the palette footer filter the conversation results.
-**Mine** shows conversations you started plus unlabelled ones. **Agents** shows agent and pipeline
-conversations. **All** shows everything. All is the default, and your browser remembers the choice.
-The filter also applies to results from linked machines. The left column's own **Started by** filter
-(above) is separate, remembers its own choice, and defaults to Mine rather than All.
+Use **Started by** to choose **Me**, **Agents** or **Anyone**. **Me** includes conversations with
+no label. **Agents** includes pipeline work. **Anyone** is the default. The choice also applies to
+linked machines. The left column has its own separate filter.
 
-Results rank in three tiers, in this order:
+**Sort by** starts on **Best match**, which uses the search service's ranking. Your browser
+remembers both choices, including an earlier preference for **Newest first**. Best match favors
+these results in order.
 
 1. **Title matches.** Every query term starts a word of the conversation's title.
 2. **Text matches.** The query matched prose in the transcript.
 3. **Path matches.** The query matched only inside code, inline code or a file path.
 
-The **Newest first** button in the palette footer shows the conversations that matched most
-recently, newest first inside each tier; tiers still come first. The search itself picks the
-newest matches, so a conversation from yesterday appears even when older conversations match the
-query more strongly. Turn it off to rank by how well each conversation matches. It is on by
-default, and your browser remembers the choice.
+**Newest first** asks for recent matches and orders the results by the latest matching activity.
+**Name** sorts the returned conversations alphabetically. Each machine has its own group.
+
+**All** shows the first three matches per group. Open **Conversations** to see up to 15 local
+matches. Choose **Show more conversations** to see up to 50. A plus sign after a count means
+there may be more. Narrow the search to find others. Changing the search returns to the first 15.
 
 Choosing a conversation row opens it in the Command Deck and scrolls to the matching message; a
 title-only match opens the conversation without one. Opening a subagent match opens its parent

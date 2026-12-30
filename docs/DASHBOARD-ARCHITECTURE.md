@@ -1980,7 +1980,7 @@ always mountable, never gated behind an open flag. `App/LazyHosts.tsx` is
 the one file that declares
 `lazy()` wrappers for the standalone popout routes (`SharedConversationRoute`,
 the four `Standalone*Route`s, `StandalonePaneRoute`), the shell overlays
-(`SearchModal`, `CommandPalette`, `UpdateDialog`, `ShortcutsSheet`,
+(`CommandPalette`, `UpdateDialog`, `ShortcutsSheet`,
 `IssueDrawer`) and the viewer hosts (`TasksViewerHost`, `PrdViewerHost`,
 `XBriefViewerHost`, each gating a lazy `TasksDialog` / `PrdViewer` /
 `XBriefFullscreen` on its own store id being non-null). Every lazy element is
@@ -1992,7 +1992,9 @@ actually mounts.
 window is not lazy is the command palette. `App.tsx` mounts
 `components/CommandPaletteHost.tsx` through a static import: it renders the
 dialog, the `<Command>` root, the search input and the query state, so the input
-takes the keys in the same update as Ctrl+K. The results, scope chips and footer
+takes the keys in the same update as Ctrl+K. The / shortcut opens the same
+host. Ctrl+J selects Conversations. The shared `Modal` handles focus and
+dismissal. The results, scope controls and footer
 (`CommandPalette.tsx`) stay lazy inside the host's `<Suspense>`, whose fallback
 is the "Loading search…" line. With `fallback={null}` around the whole palette,
 keys typed while the chunk loaded went to the Home composer, where Enter starts
@@ -6184,7 +6186,7 @@ Pipeline row scanned the whole store, and long lists mounted every row. PRD:
   512-character prefix: `GET /api/issues` and the read model's `cleanIssues`
   (snapshot and `issues.delta`) project rows through
   `services/issue-list-projection.ts`; `GET /api/issues/:id` and
-  `GET /api/issues?includeDescriptions=1` (SearchModal Deep search) return
+  `GET /api/issues?includeDescriptions=1` (Issues → Search descriptions) return
   full text, and `useIssueRecord` refetches the full row when the listed
   row's `updatedAt` is newer (PAN-6485).
 
@@ -6572,7 +6574,7 @@ remove it, because several popovers close on Escape without
 `preventDefault()` (D-5). This sees only a `role="dialog"`/`"alertdialog"`
 or `role="menu"` element, so a full-screen overlay with its own Escape
 handler needs one of those roles or it closes together with the panel
-behind it; `SearchModal.tsx` and `PlanDialog.tsx` carry `role="dialog"` for
+behind it; `CommandPaletteHost.tsx` and `PlanDialog.tsx` carry `role="dialog"` for
 this reason. The panels stack by level — the dock at level 0, the feed and
 the left column at level 1 — and only the top one takes Escape (D-6).
 
