@@ -72,7 +72,7 @@
 }
 .heading { padding: 3px 10px; min-height: 42px; font-weight: 500; }
 .heading button, .footer span { margin-left: auto; }
-.heading button, .row a, .field button, .more {
+.heading button, .row a, .field button, .more, .status button {
   color: var(--primary-ink, var(--foreground));
   font-size: 12px;
   min-height: 34px;

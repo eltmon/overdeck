@@ -63,6 +63,7 @@ import {
   type ConversationPaletteOpenRequest,
   type PaletteConversationHit,
 } from './palette-conversation-hits';
+import { PaletteSemanticNotice, type PaletteSemanticStatus } from './PaletteSemanticNotice';
 import { NoTickets, TicketsBeingRead } from './tickets-being-read/TicketsBeingRead';
 
 export type { ConversationPaletteOpenRequest } from './palette-conversation-hits';
@@ -153,7 +154,7 @@ interface PaletteSearchResponse {
   conversationsHasMore?: boolean;
   conversationsTotalCapped?: boolean;
   /** PAN-5850: whether meaning-based conversation search ran for this query. */
-  conversationSemantic?: { state: 'ok' } | { state: 'dropped'; reason: 'timed-out' | 'embed-failed' } | { state: 'building'; progressPercent: number } | { state: 'off' };
+  conversationSemantic?: PaletteSemanticStatus;
   /** PAN-2649: names each harness that is not fully searched, with the reason. */
   conversationCoverage?: { text: string };
 }
@@ -248,15 +249,6 @@ async function fetchWorkspaceRegistry(): Promise<WorkspaceRegistryRow[]> {
 
 const PALETTE_SEARCH_TIMEOUT_MS = 10_000;
 const SEARCH_TIMED_OUT = 'timed out';
-
-/** PAN-5850: the one-line notice shown when the semantic leg did not contribute. */
-function semanticNoticeText(status: PaletteSearchResponse['conversationSemantic']): string | null {
-  if (status?.state === 'building') return `Keyword and title matches only. Meaning-based search is being prepared (${status.progressPercent}% done).`;
-  if (status?.state !== 'dropped') return null;
-  return status.reason === 'timed-out'
-    ? 'Keyword and title matches only. Meaning-based search took too long and was skipped.'
-    : 'Keyword and title matches only. Meaning-based search failed for this query.';
-}
 
 async function fetchPaletteSearch(query: string, signal: AbortSignal, newestFirst: boolean, origin: ConversationOriginFilter, limit: number): Promise<PaletteSearchResponse> {
   // Own controller: a supersede abort (signal) and our timeout must stay distinguishable (PAN-5447).
@@ -861,7 +853,7 @@ export function CommandPalette({ isOpen, query, onQueryChange, onSearchingChange
   ];
   const order = [...new Set(preferred)].filter((group): group is string => !!group && groups.has(group));
   const busy = searchScope && text.length >= 2 && (!ready || isSearchLoading);
-  const notice = ready && !isSearchLoading ? semanticNoticeText(searchResults.conversationSemantic) : null;
+  const showConversationNotices = ready && !isSearchLoading && (scope === 'all' || scope === 'conversations');
   const changeScope = (next: PaletteScope, from: HTMLElement) => {
     setScope(next);
     const palette = from.closest('[cmdk-root]');
@@ -977,8 +969,10 @@ export function CommandPalette({ isOpen, query, onQueryChange, onSearchingChange
           {scope === 'conversations' ? 'Searching conversations…' : 'Searching conversations & memory…'}
         </p>}
         {!moreInList && errorMessage}
-        {scope !== 'memory' && notice && <p role="status" data-testid="palette-semantic-notice" className={styles.status}>{notice}</p>}
-        {scope !== 'memory' && ready && !isSearchLoading && searchResults.conversationCoverage?.text && (
+        {showConversationNotices && (
+          <PaletteSemanticNotice status={searchResults.conversationSemantic} onClose={onClose} onKeyDown={controlKeys} />
+        )}
+        {showConversationNotices && searchResults.conversationCoverage?.text && (
           <p role="status" data-testid="palette-coverage-notice" className={styles.status}>{searchResults.conversationCoverage.text}</p>
         )}
         {!order.length && !busy && !issueSearch.loading && !issueSearch.failed && !(ready && searchError) && (

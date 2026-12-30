@@ -1,0 +1,59 @@
+{
+  "version": "1",
+  "issueId": "PAN-8184",
+  "created": "2026-12-30T20:59:15.960Z",
+  "updated": "2026-12-30T21:11:24.210Z",
+  "gitState": {},
+  "decisions": [],
+  "hazards": [],
+  "resumePoint": null,
+  "sessionHistory": [],
+  "items": {
+    "wake": {
+      "status": "completed",
+      "claimedBy": "conv-20261228-8924",
+      "claimedAt": "2026-12-30T20:59:15.959Z",
+      "doneAt": "2026-12-30T21:06:17.665Z"
+    },
+    "wake.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-30T21:06:17.665Z"
+    },
+    "wake.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-30T21:06:17.665Z"
+    },
+    "wake.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-30T21:06:17.665Z"
+    },
+    "setup": {
+      "status": "completed",
+      "claimedBy": "conv-20261228-8924",
+      "claimedAt": "2026-12-30T21:06:18.339Z",
+      "doneAt": "2026-12-30T21:11:00.458Z"
+    },
+    "setup.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-30T21:11:00.458Z"
+    },
+    "setup.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-30T21:11:00.458Z"
+    },
+    "guide": {
+      "status": "completed",
+      "claimedBy": "conv-20261228-8924",
+      "claimedAt": "2026-12-30T21:11:01.511Z",
+      "doneAt": "2026-12-30T21:11:24.209Z"
+    },
+    "guide.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-30T21:11:24.209Z"
+    },
+    "guide.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-30T21:11:24.209Z"
+    }
+  }
+}

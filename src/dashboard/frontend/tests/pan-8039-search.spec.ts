@@ -26,8 +26,7 @@ test('search selection, title clicks, tracker links and failure in every look', 
       let failures = 0;
       let expansions = 0;
       let failOnReturn = false;
-      let releaseResults!: () => void;
-      const delayedResults = new Promise<void>(resolve => { releaseResults = resolve; });
+      let delayedResults: Promise<void>;
       await page.route('**/api/issues?cycle=all&includeCompleted=true*', route => route.fulfill({ json: [closed, open] }));
       await page.route('**/api/palette/search?*', async route => {
         const params = new URL(route.request().url()).searchParams;
@@ -35,12 +34,13 @@ test('search selection, title clicks, tracker links and failure in every look', 
           failures++;
           return route.abort();
         }
-        if (params.get('q') === 'checkout') {
+        const noKey = params.get('q') === 'checkou';
+        if (noKey || params.get('q') === 'checkout') {
           await delayedResults;
           return route.fulfill({ json: {
             conversations: conversations.slice(0, 3),
-            conversationCoverage: { text: 'Some Codex conversations are still being indexed.' },
-            conversationSemantic: { state: 'dropped', reason: 'timed-out' },
+            conversationCoverage: { text: 'Not fully searched: Codex (still being indexed).' },
+            conversationSemantic: noKey ? { state: 'off', reason: 'no-key' } : { state: 'dropped', reason: 'timed-out' },
           } });
         }
         const rows = params.get('q') === 'mockup' ? conversations : [];
@@ -66,18 +66,27 @@ test('search selection, title clicks, tracker links and failure in every look', 
         await input.press('ArrowDown');
         await expect(selected).toContainText('New issue');
         await expect(selected.locator('svg').last()).toBeVisible();
-        if (width === 1440) {
-          await page.setViewportSize({ width, height: 640 });
-          await input.fill('checkout');
+        if (width === 1440) await page.setViewportSize({ width, height: 640 });
+        const setup = dialog.getByRole('button', { name: 'Set it up' });
+        for (const query of width === 1440 ? ['checkout', 'checkou'] : ['checkou']) {
+          let releaseResults!: () => void;
+          delayedResults = new Promise<void>(resolve => { releaseResults = resolve; });
+          await input.fill(query);
           await expect(selected).toHaveAttribute('data-value', 'issue-PAN-8039');
+          await expect(dialog.getByText('Searching conversations & memory…')).toBeVisible();
+          await expect(setup).toHaveCount(0);
           releaseResults();
-          await expect(dialog.getByTestId('palette-semantic-notice')).toBeVisible();
+          await expect(query === 'checkout' ? dialog.getByTestId('palette-semantic-notice') : setup).toBeVisible();
           await expect(dialog.getByTestId('palette-coverage-notice')).toBeVisible();
           await expect(selected).toHaveAttribute('data-value', 'issue-PAN-8039');
           await expect(selected).toBeInViewport({ ratio: 0.99 });
-          await dialog.screenshot({ path: info.outputPath('late-results.png') });
-          await page.setViewportSize({ width, height: 900 });
         }
+        await dialog.getByLabel('More places to search').press('Tab');
+        await expect(setup).toBeFocused();
+        await setup.press('ArrowUp');
+        await expect(selected).toHaveAttribute('data-value', 'issue-PAN-8039');
+        await dialog.screenshot({ path: info.outputPath('setup-' + width + '.png') });
+        if (width === 1440) await page.setViewportSize({ width, height: 900 });
         await input.fill('mockup');
         const conversationsButton = dialog.getByRole('button', { name: 'Conversations', exact: true });
         await conversationsButton.press('Enter');
@@ -200,6 +209,14 @@ test('search selection, title clicks, tracker links and failure in every look', 
       await dialog.getByRole('button', { name: 'All', exact: true }).click();
       await expect(dialog.getByText(/Search unavailable/)).toBeVisible();
       expect(failures).toBe(1);
+      await input.fill('checkou');
+      await expect(dialog.getByRole('button', { name: 'Set it up' })).toBeVisible();
+      await dialog.getByLabel('More places to search').press('Tab');
+      await expect(dialog.getByRole('button', { name: 'Set it up' })).toBeFocused();
+      await page.keyboard.press('Enter');
+      await expect(dialog).toHaveCount(0);
+      await expect(page.locator('#conversation-search')).toBeVisible();
+      await expect(page.getByTestId('issue-drawer')).toHaveCount(0);
     });
   } finally {
     await server.stop();
