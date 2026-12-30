@@ -1,0 +1,293 @@
+{
+  "xBRIEFInfo": {
+    "version": "0.8",
+    "created": "2026-12-30T13:04:27.000Z",
+    "author": "overdeck/0.0.0",
+    "description": "Plan for PAN-8081: An idle Claude session overwrites the plan usage with its old percentage, and the warning disappears",
+    "updated": "2026-12-30T13:15:14.963Z"
+  },
+  "plan": {
+    "id": "pan-8081",
+    "title": "An idle Claude session overwrites the plan usage with its old percentage, and the warning disappears",
+    "status": "proposed",
+    "uid": "f9e44030-6ae5-4264-a04a-9b3d237b4e94",
+    "author": "agent:claude-opus-5-6",
+    "sequence": 2,
+    "created": "2026-12-30T13:04:27.000Z",
+    "updated": "2026-12-30T13:15:14.963Z",
+    "references": [
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/8081",
+        "label": "PAN-8081",
+        "type": "issue"
+      }
+    ],
+    "tags": [
+      "dashboard",
+      "plan-usage"
+    ],
+    "narratives": {
+      "Problem": "A redraw of an idle Claude Code session's status line replaces the current plan usage with the percentage of that session's last request, so the usage falls and the near-limit warning disappears.",
+      "Proposal": "The live merge of the plan-usage service ignores a window that is lower for the same reset time or belongs to an earlier reset, while direct answers of the provider still replace everything.",
+      "NonGoals": "- No change to `sync-sources/hooks/statusline.sh`: the terminal of an idle session keeps showing its own last percentage.\n- No marker file or other stored state per session.\n- No rule for direct answers of the provider: a poll and the account read after a Codex reset credit may lower a value.\n- No detection of a live reading that belongs to another account after a change of the sign-in; the next direct read corrects it, as today, and with Claude polling off nothing does until the reset.\n- No change to pool accounts, hubs, HTTP sources or the other providers, which have no live readings.\n- No change to how long a last good reading is kept after a failed read, or to the warning threshold.\n- No new setting, flag or environment variable."
+    },
+    "autoDecisions": [
+      {
+        "summary": "Only live readings are held back; a direct answer of the provider may lower a value.",
+        "rationale": "PRD D-4."
+      },
+      {
+        "summary": "Two reset times within 60 seconds count as the same, and an earlier reset counts as older.",
+        "rationale": "PRD D-2."
+      },
+      {
+        "summary": "Codex live readings follow the same rule, except the account read after a reset credit.",
+        "rationale": "PRD D-1 and D-4."
+      },
+      {
+        "summary": "The status line script does not try to report the time of the last request.",
+        "rationale": "PRD D-5."
+      },
+      {
+        "summary": "A live reading of an old session after a change of the sign-in is not recognized as another account's; the next direct read replaces it, and with Claude polling off it stays until the reset.",
+        "rationale": "PRD Critique response, \"The live drop has no account identity\": the status line input names no account, and the behavior exists today."
+      }
+    ],
+    "metadata": {
+      "expectedBehaviors": [
+        {
+          "id": "same-reset-never-falls",
+          "expected": "With the same account and the same reset time, a lower live value does not replace the higher one, and the Needs-you row stays.",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "For the same account and the same reset time, use never goes down"
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "ignore-older-live-windows",
+            "criterion": "ignore-older-live-windows.ac1"
+          }
+        },
+        {
+          "id": "new-reset-starts-again",
+          "expected": "A value with a new reset time is taken, also when it is lower.",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "A new reset time starts again from its own value."
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "ignore-older-live-windows",
+            "criterion": "ignore-older-live-windows.ac2"
+          }
+        },
+        {
+          "id": "five-hour-and-codex",
+          "expected": "The 5-hour window and Codex follow the same rule.",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "The same check for the 5-hour window, and for Codex if it has the same path."
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "ignore-older-live-windows"
+          }
+        },
+        {
+          "id": "one-value-everywhere",
+          "expected": "The usage page, the account routing and the Needs-you row show the same value.",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "The usage page, the routing between accounts and the \"Needs you\" row use the same value."
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "ignore-older-live-windows",
+            "criterion": "ignore-older-live-windows.ac1"
+          }
+        },
+        {
+          "id": "redraw-is-no-reading",
+          "expected": "A redraw of the status line does not count as a reading, if the status line can carry the time of the last request.",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "Better still, if the status line can carry it"
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "excluded",
+            "reason": "The request asks for it only if the status line can carry it. The documented status line input has no time of the last request, and the transcript's modification time was more than a minute later than the last request in 132 of 199 recent sessions. The rule for older values covers the reported case."
+          }
+        },
+        {
+          "id": "weekly-same-reset-keeps-high-water",
+          "expected": "For one account and weekly reset time, a later lower status-line percentage leaves the higher usage in place, including its Needs you warning.",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "A test: 87 %, then 69 % with the same reset time, keeps 87 % and the row"
+          },
+          "foundBy": "critic",
+          "decision": {
+            "type": "covered",
+            "item": "ignore-older-live-windows",
+            "criterion": "ignore-older-live-windows.ac1"
+          }
+        },
+        {
+          "id": "usage-surfaces-agree",
+          "expected": "The usage page, account routing, and Needs you row reflect the same retained usage value.",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "The usage page, the routing between accounts and the \"Needs you\" row use the same value."
+          },
+          "foundBy": "critic",
+          "decision": {
+            "type": "covered",
+            "item": "ignore-older-live-windows",
+            "criterion": "ignore-older-live-windows.ac1"
+          }
+        },
+        {
+          "id": "last-request-time-if-available",
+          "expected": "If the status line can carry the session's last-request time, an idle redraw does not count as a new reading.",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "Better still, if the status line can carry it: the time of the session's last request, so that a redraw is not taken for a reading."
+          },
+          "foundBy": "critic",
+          "decision": {
+            "type": "excluded",
+            "reason": "NonGoal: No change to `sync-sources/hooks/statusline.sh`: the terminal of an idle session keeps showing its own last percentage."
+          }
+        },
+        {
+          "id": "five-hour-window-retains-high-water",
+          "expected": "A lower 5-hour usage reading for the same account and reset time is ignored, while a new reset time accepts its own value.",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "The same check for the 5-hour window"
+          },
+          "foundBy": "critic",
+          "decision": {
+            "type": "covered",
+            "item": "ignore-older-live-windows"
+          }
+        },
+        {
+          "id": "codex-same-path-protected",
+          "expected": "If Codex uses the same status-line path, its usage readings get the same protections.",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "and for Codex if it has the same path."
+          },
+          "foundBy": "critic",
+          "decision": {
+            "type": "covered",
+            "item": "ignore-older-live-windows",
+            "criterion": "ignore-older-live-windows.ac4"
+          }
+        }
+      ],
+      "canonicalFilename": "2026-12-30-PAN-8081-an-idle-claude-session-overwrites-the-plan-usage-with-its-old-percentage-and-the-warning-disappears.xbrief.json",
+      "promotionIntent": "automatic"
+    },
+    "items": [
+      {
+        "id": "ignore-older-live-windows",
+        "title": "Ignore live usage windows that are older than the stored ones",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-30T13:04:27.000Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "backend",
+          "issueLabel": "pan-8081",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/server/services/plan-usage-files.ts",
+            "src/dashboard/server/services/plan-usage-records.ts",
+            "src/dashboard/server/services/plan-usage-service.ts",
+            "src/dashboard/server/services/plan-usage-reset-credits.ts",
+            "src/dashboard/server/services/__tests__/plan-usage-records.test.ts",
+            "src/dashboard/server/services/__tests__/plan-usage-service.test.ts",
+            "docs/DASHBOARD-ARCHITECTURE.md",
+            "features/usage.mdx",
+            "changelog.d/pan-8081.md"
+          ],
+          "files_scope_confidence": "high",
+          "readiness": "ready",
+          "verify_commands": [
+            "npx vitest run src/dashboard/server/services/__tests__/plan-usage-records.test.ts src/dashboard/server/services/__tests__/plan-usage-service.test.ts src/dashboard/server/services/__tests__/plan-usage-reset-credits.test.ts src/dashboard/server/services/__tests__/plan-usage-restart.test.ts src/dashboard/server/services/__tests__/plan-usage-backoff.test.ts",
+            "npm run lint:docs"
+          ],
+          "expected_outputs": [
+            "The five plan-usage test files pass, with the new mergeLive tests and the 87 % / 69 % test among them",
+            "lint:docs exits 0"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-1 and WI-2 of .pan/drafts/pan-8081.md: make mergeLive ignore older live windows, let direct readings pass, and describe the rule in the docs."
+        },
+        "items": [
+          {
+            "id": "ignore-older-live-windows.ac1",
+            "title": "Given Claude weekly at 87 % from a direct read whose reset time is a fraction of a second before the status line's, when a status line drop says 69 %, then the published snapshot and the pool reading passed to setPoolSnapshot for an account with the native login keep 87 %, and planUsageAlertDecisions(snapshot, 80, new Set()) still returns the row \"Claude weekly at 87%\".",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "ignore-older-live-windows.ac2",
+            "title": "Given a stored window, when a live reading has a reset time more than 60 seconds later and 3 %, then the snapshot returns 3 %; when its reset time is more than 60 seconds earlier, the stored window survives, whatever the value.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "ignore-older-live-windows.ac3",
+            "title": "Given one status line drop with a stale window and a higher one, in both directions between 5-hour and weekly, then the snapshot preserves the stale one's stored value and returns the higher value of the other; a drop with only stale windows emits no event and preserves source and checkedAt.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "ignore-older-live-windows.ac4",
+            "title": "Given Codex windows, when an app-server drop or a rollout reports a lower value with the same reset time, then the snapshot preserves the higher value; when codex-reset-credit.json or a direct provider read (Claude or Codex) reports a lower value, then the snapshot returns the lower value.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "ignore-older-live-windows.ac5",
+            "title": "features/usage.mdx says that an idle session's older percentage does not lower the value in Overdeck, the \"Live drops\" bullet of docs/DASHBOARD-ARCHITECTURE.md names the 60-second rule and the two direct paths that skip it, changelog.d/pan-8081.md has a Fixed entry, and npm run lint:docs exits 0.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      }
+    ],
+    "edges": []
+  },
+  "status": "proposed"
+}
