@@ -79,7 +79,7 @@ export const GROUP_ORDER: IssueActionGroup[] = [
  *
  * `menu` entries are the ones every grouped menu surface lists. `contextual`
  * entries stay in the registry because a card or button invokes them by key
- * (IssueTopBand, StackDrawer, WorkspaceCard, the agent-scope strip), but no menu
+ * (IssueTopBand, UatEnvironmentPanel, WorkspaceCard, the agent-scope strip), but no menu
  * lists them.
  */
 export type IssueActionPlacement = 'menu' | 'contextual';
@@ -479,11 +479,12 @@ const isDoneOrCanceled = (state: IssueActionState) => {
   return canonical === 'done' || canonical === 'canceled' || state.derived?.state === 'closed';
 };
 // PAN-5279: an open epic's merged PR is one slice (`derived.mergedSlice`), so
-// it never counts as merged here — Close out stays off and the next slice can start.
+// it never counts as merged here: Close out stays off. The epic itself is never
+// started (PAN-8078); its next slice is a child issue.
 const isMerged = (state: IssueActionState) =>
   !state.derived?.mergedSlice && (state.isMerged === true || state.derived?.state === 'merged');
 const derivedState = (state: IssueActionState) => state.derived?.state;
-const canPlan = (state: IssueActionState) => hasStoppedAgent(state) && !state.hasPlan && !isMerged(state) && !isDoneOrCanceled(state);
+const canPlan = (state: IssueActionState) => !state.isEpic && hasStoppedAgent(state) && !state.hasPlan && !isMerged(state) && !isDoneOrCanceled(state);
 const canFinalizePlanning = (state: IssueActionState) => state.hasPlan && state.agent?.role === 'plan' && hasStoppedAgent(state) && !isMerged(state);
 // Once review is running, approved, or merge-ready, the work agent's job is
 // done — "Start agent" must not reappear (C-ACTIONS: contradictory verbs are
@@ -496,7 +497,7 @@ const reviewSettledOrRunning = (state: IssueActionState) => {
 // the work agent is not the next step — re-running review is. 'changes-requested'
 // is deliberately absent: that is exactly when the agent goes back to work.
 const reviewOrLater = (state: IssueActionState) => ['in-review', 'ready'].includes(derivedState(state) ?? '');
-const canStartAgent = (state: IssueActionState) => hasStoppedAgent(state) && state.hasPlan && state.hasTasks && !isMerged(state) && !isDoneOrCanceled(state) && !reviewSettledOrRunning(state);
+const canStartAgent = (state: IssueActionState) => !state.isEpic && hasStoppedAgent(state) && state.hasPlan && state.hasTasks && !isMerged(state) && !isDoneOrCanceled(state) && !reviewSettledOrRunning(state);
 // Rebuild & start: the recovery path for the `stack-unhealthy` spawn block.
 // Available wherever a normal start is viable AND a workspace exists (rebuild
 // operates on the workspace's Docker stack). Mirrors `canStartAgent` so it is a

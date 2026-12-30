@@ -5,7 +5,7 @@
  */
 
 import { Effect, Layer } from 'effect';
-import { HttpRouter, HttpServerRequest } from 'effect/unstable/http';
+import { HttpRouter, HttpServerRequest } from 'effect/http';
 import { dirname } from 'node:path';
 import { homedir } from 'node:os';
 import { jsonResponse } from '../http-helpers.js';

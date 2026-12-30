@@ -6,7 +6,8 @@ import { resolveAppBotLogin } from '../../lib/github-app.js';
 import { readWebhookSecret } from '../../lib/github-app-credential-store.js';
 import { accessSatisfies, eventsFor, permissionsFor } from '../../lib/github-app-requirements.js';
 import { repoInstallationAccess } from '../../lib/github-issue-comments.js';
-import { listProjectsSync } from '../../lib/projects.js';
+import { listProjectsSync, type ProjectConfig } from '../../lib/projects.js';
+import { hasOwnTicketsRepository, ticketsRepositoryOf } from '../../lib/projects/issues-repo.js';
 import { withRequestLimit } from '../../lib/time-limit.js';
 
 interface Dependencies {
@@ -73,6 +74,13 @@ export async function askDashboard(
   }
 }
 
+/** Delegation starts from an issue, so it needs the repository of the tickets (PAN-8020). */
+export function issuesRepositoryName(config: ProjectConfig): string {
+  if (!hasOwnTicketsRepository(config)) return config.github_repo ?? '';
+  const tickets = ticketsRepositoryOf(config);
+  return tickets ? `${tickets.owner}/${tickets.repo}` : '';
+}
+
 function webhookRow(name: string, answer: Answer): Row {
   switch (answer.kind) {
     case 'accepted':
@@ -101,7 +109,7 @@ export async function checkGitHubDelegationRows(deps: Dependencies = {}): Promis
   try {
     const repositories = deps.repositories ?? (await loadConfigNoMigration()).config.integrations.github.repositories;
     if (!repositories.length) return [];
-    const projectRepos = deps.projectRepos?.() ?? listProjectsSync().map(({ config }) => config.github_repo ?? '');
+    const projectRepos = deps.projectRepos?.() ?? listProjectsSync().map(({ config }) => issuesRepositoryName(config));
     const projects = new Set(projectRepos.map((repo) => repo.toLowerCase()));
     const login = await (deps.botLogin ?? resolveAppBotLogin)().catch(() => undefined);
     for (const repository of repositories) {
@@ -109,8 +117,8 @@ export async function checkGitHubDelegationRows(deps: Dependencies = {}): Promis
       const problems: string[] = [];
       const fixes: string[] = [];
       if (!projects.has(repository.toLowerCase())) {
-        problems.push('No project uses this repository');
-        fixes.push(`Set github_repo to ${repository} in projects.yaml.`);
+        problems.push('No project has its tickets in this repository');
+        fixes.push(`Set github_repo to ${repository} in projects.yaml, or issues_repo when only the tickets are there.`);
       }
       if (!login) {
         problems.push(login === null ? 'GitHub App not configured' : 'Could not read the GitHub App');

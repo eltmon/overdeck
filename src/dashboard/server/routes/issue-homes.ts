@@ -11,7 +11,7 @@
  * project that shares the prefix may choose; every isolated agent token gets 403, on GET as well.
  */
 import { Effect, Layer } from 'effect';
-import { HttpRouter, HttpServerRequest, type HttpServerResponse } from 'effect/unstable/http';
+import { HttpRouter, HttpServerRequest, type HttpServerResponse } from 'effect/http';
 
 import { isIsolatedAgentCredential } from '../../../lib/agent-isolation/config.js';
 import { issueHomeStatus, IssueHomeRefusedError, setIssueHome, sharedPrefixHomes, suggestIssueHome } from '../../../lib/issue-home.js';

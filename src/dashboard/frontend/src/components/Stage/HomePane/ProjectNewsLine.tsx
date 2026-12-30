@@ -1,13 +1,13 @@
 import { useId, useRef, useState } from 'react'
 import type { NewsPull, ProjectNews } from '@overdeck/contracts'
-import { newsParts, useFailingMains, useOneProjectNews, useReportLook, type NewsPart } from '../../../lib/projectNews'
+import { newsParts, useFailingMains, useOneProjectNews, useQuietNews, useReportLook, type NewsPart } from '../../../lib/projectNews'
 import { cn } from '../../../lib/utils'
 
 const LINK = 'hover:underline focus-visible:underline underline-offset-2'
 
 /** One part of the news: a link when it leads somewhere. Only a failing default branch has a colour. */
 export function NewsPartView({ part }: { part: NewsPart }) {
-  const tone = part.kind === 'main' ? 'text-state-stuck' : 'text-muted-foreground'
+  const tone = part.kind === 'main' && !part.isNeutral ? 'text-state-stuck' : 'text-muted-foreground'
   if (!part.href) return <span className={tone} title={part.title}>{part.text}</span>
   return (
     <a className={cn(tone, LINK)} href={part.href} target="_blank" rel="noopener noreferrer" title={part.title}>
@@ -34,10 +34,11 @@ export function ProjectNewsLine({ projectKey }: { projectKey: string }) {
   const [open, setOpen] = useState<NewsPart['kind'] | null>(null)
   const { news, nowMs } = useOneProjectNews(projectKey)
   const failingMain = useFailingMains()
+  const isQuiet = useQuietNews(news?.ofOthers === true)
   useReportLook(root, news)
   if (!news) return null
 
-  const parts = newsParts(news, failingMain(news), nowMs, 'page')
+  const parts = newsParts(news, failingMain(news), nowMs, 'page', isQuiet(news))
   const openPart = parts.find((part) => part.kind === open)
   const list = openPart ? pullsOf(news, openPart) : null
   return (

@@ -5,7 +5,9 @@ import {
   startTerminalBackendBoot,
   type TerminalBackendBootDeps,
 } from '../../../src/dashboard/server/services/terminal-backend-boot.js';
-import { beginStartHold, releaseStartHold } from '../../../src/lib/network/start-hold.js';
+import { NO_NETWORK_REASON } from '@overdeck/contracts';
+import { eventually } from '../../helpers/eventually.js';
+import { beginStartHold, releaseStartHold, resetStartHoldForTests } from '../../../src/lib/network/start-hold.js';
 import type { EnsureHerdrReport } from '../../../src/lib/herdr-setup/ensure.js';
 import type { HerdrServerState } from '../../../src/lib/herdr-setup/server-probe.js';
 import type { HerdrAvailability, TerminalBackendSelection } from '../../../src/lib/terminal-backends/select.js';
@@ -23,18 +25,24 @@ const MISSING: HerdrAvailability = {
 
 function boot(overrides: Partial<TerminalBackendBootDeps> = {}) {
   const start = vi.fn();
+  const startDecided = vi.fn();
+  let settleTools!: () => void;
+  const settled = vi.fn(() => new Promise<void>((resolve) => { settleTools = resolve; }));
+  const provisionHooks = vi.fn(async () => undefined);
   const startServer = vi.fn(async (): Promise<EnsureHerdrReport> => ({ skipped: 'test' }));
   const deps: TerminalBackendBootDeps = {
     select: async () => HERDR,
     probe: async () => MISSING,
-    installer: () => ({ start }),
+    installer: () => ({ start, settled, startDecided }),
+    provisionHooks,
+    session: () => 'overdeck',
     probeServer: async () => ({ state: 'listening', detail: 'accepts connections' }),
     startServer,
     uid: 501,
     env: {},
     ...overrides,
   };
-  return { start, startServer, run: () => startTerminalBackendBoot(deps) };
+  return { start, startServer, startDecided, provisionHooks, settleTools: () => settleTools(), run: () => startTerminalBackendBoot(deps) };
 }
 
 const log = vi.spyOn(console, 'log');
@@ -42,6 +50,7 @@ const warn = vi.spyOn(console, 'warn');
 const error = vi.spyOn(console, 'error');
 
 beforeEach(() => {
+  resetStartHoldForTests();
   for (const spy of [log, warn, error]) spy.mockReset().mockImplementation(() => undefined);
 });
 
@@ -51,8 +60,7 @@ describe('startTerminalBackendBoot (PAN-6557)', () => {
     await run();
     expect(error).toHaveBeenCalledWith(expect.stringContaining('[terminal] backend=herdr source=default UNAVAILABLE'));
     expect(log).toHaveBeenCalledWith('[setup] Herdr is not installed; installing it now.');
-    expect(start).toHaveBeenCalledTimes(1);
-    expect(start).toHaveBeenCalledWith('herdr', 'boot');
+    expect(start.mock.calls).toEqual([['tools', 'boot'], ['herdr', 'boot']]);
   });
 
   it('downloads nothing after a start in low-data mode until the operator says so (PAN-7396)', async () => {
@@ -60,20 +68,36 @@ describe('startTerminalBackendBoot (PAN-6557)', () => {
     const { start, run } = boot();
     await run();
     expect(start).not.toHaveBeenCalled();
-    expect(releaseStartHold()?.items).toMatchObject([{ kind: 'download', id: 'herdr' }]);
-    expect(start).toHaveBeenCalledTimes(1);
+    expect(releaseStartHold()?.items).toMatchObject([{ kind: 'download', id: 'tools' }, { kind: 'download', id: 'herdr' }]);
+    expect(start.mock.calls).toEqual([['tools', 'boot'], ['herdr', 'boot']]);
+  });
+
+  it('tries without a network, because the page then says what is missing (PAN-8103)', async () => {
+    beginStartHold(NO_NETWORK_REASON);
+    const { start, run } = boot();
+    await run();
+    expect(start.mock.calls).toEqual([['tools', 'boot'], ['herdr', 'boot']]);
   });
 
   it.each<[string, Partial<TerminalBackendBootDeps>]>([
-    ['the binary exists', { probe: async () => ({ ...MISSING, binary: '/home/op/.local/bin/herdr' }) }],
-    ['the backend is tmux', { select: async () => TMUX }],
-    ['the home is not the default one', { probe: async () => ({ ...MISSING, session: 'overdeck-1a2b3c4d' }) }],
+    ['the home is not the default one', { session: () => 'overdeck-1a2b3c4d' }],
     ['this is a peer dashboard', { env: { OVERDECK_DISABLE_DEACON: '1' } }],
+    ['this is CI', { env: { CI: 'true' } }],
     ['the process runs as root', { uid: 0 }],
   ])('starts nothing when %s', async (_case, overrides) => {
-    const { start, run } = boot(overrides);
+    const { start, startDecided, run } = boot(overrides);
     await run();
     expect(start).not.toHaveBeenCalled();
+    expect(startDecided).toHaveBeenCalled();
+  });
+
+  it.each<[string, Partial<TerminalBackendBootDeps>]>([
+    ['the Herdr binary exists', { probe: async () => ({ ...MISSING, binary: '/home/op/.local/bin/herdr' }) }],
+    ['the backend is tmux', { select: async () => TMUX }],
+  ])('gets the tools but not Herdr when %s', async (_case, overrides) => {
+    const { start, run } = boot(overrides);
+    await run();
+    expect(start.mock.calls).toEqual([['tools', 'boot']]);
   });
 
   it('warns and resolves when the probe throws', async () => {
@@ -84,7 +108,41 @@ describe('startTerminalBackendBoot (PAN-6557)', () => {
     });
     await expect(run()).resolves.toBeUndefined();
     expect(warn).toHaveBeenCalledWith('[terminal] backend boot check failed:', 'EACCES');
-    expect(start).not.toHaveBeenCalled();
+    expect(start).not.toHaveBeenCalledWith('herdr', 'boot');
+  });
+});
+
+describe('the Claude Code hooks of the desktop app (PAN-8103)', () => {
+  const desktop = { OVERDECK_MODE: 'desktop' };
+
+  it('are registered after the tools, because they need Node.js', async () => {
+    const { provisionHooks, settleTools, run } = boot({ env: desktop });
+    await run();
+    expect(provisionHooks).not.toHaveBeenCalled();
+    settleTools();
+    await eventually(() => expect(provisionHooks).toHaveBeenCalledTimes(1));
+  });
+
+  it('are registered at once when nothing may be installed, and again when a held install is done', async () => {
+    const root = boot({ env: desktop, uid: 0 });
+    await root.run();
+    expect(root.provisionHooks).toHaveBeenCalledTimes(1);
+
+    beginStartHold('iPhone hotspot');
+    const held = boot({ env: desktop });
+    await held.run();
+    expect(held.provisionHooks).toHaveBeenCalledTimes(1);
+    releaseStartHold();
+    held.settleTools();
+    await eventually(() => expect(held.provisionHooks).toHaveBeenCalledTimes(2));
+  });
+
+  it('are left to `pan install` outside the desktop app', async () => {
+    const { provisionHooks, settleTools, run } = boot();
+    await run();
+    settleTools();
+    await Promise.resolve();
+    expect(provisionHooks).not.toHaveBeenCalled();
   });
 });
 
@@ -106,7 +164,7 @@ describe('a Herdr session server that is not running (PAN-7052)', () => {
     const { start, run } = withServer('dead', { startServer });
     await run();
     expect(startServer).toHaveBeenCalledTimes(1);
-    expect(start).not.toHaveBeenCalled();
+    expect(start).not.toHaveBeenCalledWith('herdr', 'boot');
     expect(log).toHaveBeenCalledWith(expect.stringContaining('is running again'));
     expect(error).not.toHaveBeenCalled();
   });
@@ -118,7 +176,7 @@ describe('a Herdr session server that is not running (PAN-7052)', () => {
   });
 
   it.each<[string, Partial<TerminalBackendBootDeps>]>([
-    ['a non-default home', { probe: async () => ({ ...INSTALLED, session: 'overdeck-1a2b3c4d' }) }],
+    ['a non-default home', { session: () => 'overdeck-1a2b3c4d' }],
     ['a peer dashboard', { env: { OVERDECK_DISABLE_DEACON: '1' } }],
     ['CI', { env: { CI: 'true' } }],
     ['root', { uid: 0 }],

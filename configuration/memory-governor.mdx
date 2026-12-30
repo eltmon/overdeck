@@ -78,7 +78,7 @@ memory. Overdeck does three things:
   written to disk at once, so you can read it after a freeze and a hard reset:
 
   ```bash
-  tail -n 1 ~/.overdeck/metrics/memory-pressure.jsonl | jq .
+  tail -n 1 ~/.overdeck/metrics/memory-pressure.jsonl
   ```
 
   A record holds process names and agent or conversation ids, never command-line
@@ -269,7 +269,9 @@ and raises a Needs-you item plus a phone push when it drops too low. It
 runs in the primary dashboard process (`src/dashboard/server/services/disk-alert-service.ts`),
 polling every 30 seconds; see
 [Disk alert (PAN-5093)](https://github.com/eltmon/overdeck/blob/main/docs/PIPELINE-GATES.md#disk-alert-pan-5093) for
-the full design.
+the full design. The temporary files of a ticket's agents go by themselves one day
+after the ticket was closed; see
+[Scratch directory](/configuration/harnesses#scratch-directory).
 
 | Key | Default | What it does |
 | --- | --- | --- |

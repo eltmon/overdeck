@@ -79,6 +79,19 @@ The specialist pipeline (review → test → merge) has dedicated tests in `test
 - Use `describe` blocks to group related tests
 - Test names should describe behavior, not implementation
 
+### Vitest settings
+
+Vitest 5 changed two defaults, and every config of ours sets both (PAN-4551):
+
+- `clearMocks: false`. Vitest 5 clears the calls of all mocks before each test. Many files create mocks at module
+  level and read their calls later, so we keep the behavior of Vitest 4. A new config needs the line too.
+- `fsModuleCache`: `true` in the root config except on CI, `false` in the others. The cache is in `node_modules/.vitest-cache`. A CI job starts without it, and a worker fails when that folder is removed while it runs.
+  Delete that folder when a change seems to have no effect.
+
+Vitest 5 looks for a config only in the folder where it starts, not in the folders above. A package with tests needs its
+own `vitest.config.ts`. A benchmark uses the `bench` of the test context, as `resource-discovery.bench.ts` does. Vitest
+runs `*.bench.ts` in a project of its own, which the root config adds with `VITEST_INCLUDE_BENCH=1`.
+
 ### Mocking
 
 Vitest provides `vi.mock()` for module mocking. Common patterns:
@@ -254,6 +267,19 @@ the error code, record it in the listener and settle only after `child.stdin` em
 because the child's own `'close'` event does not wait for stdin. See `runShim` in
 `src/lib/semgrep/__tests__/edit-hook.test.ts`.
 
+### Hook fixtures (PAN-8130)
+
+`tests/fixtures/hooks/<Event>-<case>.json` holds one recorded input for a hook: the payload, the environment, the files
+that exist, the answers of the dashboard, and what the hook must print, send and write. A program beside
+`overdeck-hook.cjs` (the isolation guard, the Semgrep hook, the Codex hook, the status line) has
+`<program>-<case>.json`. The header of `scripts/run-hook-fixtures.mjs` explains the format.
+
+- `tests/scripts/hook-fixtures.test.ts` runs them all against a fresh build.
+- `npm run build:scripts && node scripts/run-hook-fixtures.mjs PreToolUse` runs those of one event; `--all` runs
+  everything and fails when an event or a program has no fixture.
+- The `hooks-windows` workflow (`.github/workflows/hooks-windows.yml`) runs `--all` on Windows for a pull request that
+  changes a hook. Only Node is on `PATH` there, so a hook that needs bash, `jq` or `curl` fails.
+
 ### Real-time waits
 
 A **real-time wait** is a place in a root-suite test where the verdict depends on how much
@@ -320,9 +346,30 @@ fn)`).
 CI runs a slow file only when a workflow step names it: today
 `tests/integration/anywhere/two-machine-ac1.slow.test.ts`,
 `tests/integration/anywhere/idle-link-bytes.slow.test.ts` and every file in
-`tests/e2e/browser/`, all in the `test-browser` job. No other slow file runs in CI.
+`tests/e2e/browser/`, all in the `test-browser` job. The advisory workflow
+`blood-delivery.yml` also runs `tests/bench/blood-delivery-replay.slow.test.ts`,
+through its own script (next section). No other slow file runs in CI.
 
-Example: `tests/scripts/pan-hook-lib-guards.slow.test.ts` (PAN-5117).
+Example: `tests/integration/anywhere/idle-link-bytes.slow.test.ts`.
+
+### Keyed tmux delivery check (PAN-8104)
+
+A green job is not a safety verdict. It only says that this check ended; read the report. Overdeck may hold a merge while it runs or when it was cancelled on the current head. A finding never holds one.
+
+The workflow `blood-delivery.yml` runs on a pull request to `main` that changes the keyed
+delivery code (`src/lib/tmux-dedup.ts` and the three files it relies on),
+`benchmarks/blood/delivery/`, the replay test, the workflow or `.bun-version`, and by hand. It
+replays the 11 known failure cases through the real functions, explores the Blood model again,
+and says which failures are new, still present or no longer reproduced. It is advisory: its job
+ends green whatever it finds.
+
+`benchmarks/blood/delivery/advisory.test.ts` has one test for each case, and those tests are red
+while their rule is broken. That is on purpose. They run only with their own Vitest config, so
+neither the required suite nor `npm run test:related` contains them. Do not skip them or turn
+their assertions around.
+
+Commands, the meaning of each verdict and what to do when the check holds a merge are in
+[benchmarks/blood/delivery/README.md](../benchmarks/blood/delivery/README.md).
 
 ### CPU-bound differential corpora over the 5 s default
 
@@ -637,6 +684,7 @@ All interactive dashboard elements should have `data-testid` attributes for reli
 - Use `getByText` only for content verification, not for clicking
 - `getByRole(role, { name })` in Playwright is a case-insensitive **substring** match. Pass `exact: true` for short names that can appear inside other labels: `{ name: 'Yes' }` also matches a button whose text ends in "yesterday" (PAN-4757).
 - E2E fixture timestamps that the UI renders as relative time (`5m ago`, `yesterday`) are computed from `Date.now()`, never hard-coded dates; a fixed date changes the rendered text as the calendar moves.
+- When a list sorts equal priorities by newest update, take one timestamp per snapshot. In `seedIssuePlaces`, compute `const updatedAt = minutesAgo(5)` before mapping the rows. After resolving overrides, use `issue: { updatedAt, ...chosen.issue }`. This preserves seed order across clock ticks and keeps explicit dates such as PAN-107's. Otherwise later rows can push PAN-120 past Loop's ten visible Todo rows.
 - Browser specs live in `tests/e2e/browser/<name>.slow.test.ts` and run serially in the `test-browser` CI job (PAN-4733). Each `openRoute()`/`page.goto` in a fresh browser context is a full load of the unbundled Vite dev app, about 5–7 s on a loaded CI runner, so give each route its own `it` and keep an `it` to at most three page loads within its 45 s budget (PAN-4767).
 - Every browser spec that starts its own Vite dev server takes three things (four with Tailwind) from `tests/e2e/fixtures/vite-harness.ts`. `createViteCacheDir` gives it a private `cacheDir` under `.cache/vite-e2e/`, which `afterAll` deletes with `removeViteCacheDir`. `pdfjsAssetsAlias` gives it `vite.config.ts`'s `pdfjs-dist-assets` alias. Without its own cache, every harness shares `src/dashboard/frontend/node_modules/.vite`, and each optimizer commit replaces that `deps/` folder while specs in the same shard are serving from it. Without the alias, the dependency scan fails and Vite re-optimizes during page loads (`504 Outdated Optimize Dep`, then a reload). A harness that runs Tailwind passes `harnessTailwindConfig` to `tailwindcss({ config })`. That config (`tests/e2e/fixtures/tailwind.config.js`) has absolute content globs. The frontend's own globs are relative to the cwd, so from the repo root they scan all of `src/` and the frontend's `node_modules`, and the first page load took 100 s locally and up to 300 s on CI (PAN-6532). `issue-tree.slow.test.ts` records the Vite log, failed requests and page errors, and prints them when its issue view does not render (PAN-5298).
 - The isolated-dashboard fixture (`src/dashboard/frontend/tests/fixtures/isolated-dashboard.ts`) binds an OS-assigned free port, never 3011, and accepts health only from its own child's PID, so specs can run under any Playwright worker count. If its child server still loses the port (`EADDRINUSE`), the fixture retries once on a fresh port with the same home. Passing `port` to `startIsolatedDashboard` (a restart on the same port) turns that retry off (PAN-4805).

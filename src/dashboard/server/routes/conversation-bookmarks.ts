@@ -1,6 +1,6 @@
 /** PAN-4498 WI-2: the bookmark door's HTTP surface — GET/PUT/DELETE /api/conversations/:name/bookmarks. */
 import { Effect, Layer } from 'effect';
-import { HttpRouter, HttpServerRequest } from 'effect/unstable/http';
+import { HttpRouter, HttpServerRequest } from 'effect/http';
 import { jsonResponse } from '../http-helpers.js';
 import {
   listConversationBookmarks,

@@ -6,6 +6,7 @@
  */
 import { type IssueStateGaps, needsYouCount, NO_ISSUE_STATE_GAPS } from '../../lib/needsYouPush';
 import { useState } from 'react';
+import { isEpicIssue } from '../../lib/epicIssue';
 import { PLAN_AND_START } from '../../lib/issueStateWords';
 import type { LoopIssueGroup, LoopIssueRow } from '../../lib/loop/groups';
 import { RowButton } from '../home/sheet/RowButton';
@@ -85,7 +86,7 @@ export function LoopIssuesColumn({ groups, gaps = NO_ISSUE_STATE_GAPS, focused, 
       if (queueKey) actions = <RowButton onClick={() => onAnswer(queueKey)}>Answer<Kc>→</Kc></RowButton>;
     } else if (row.group === 'progress') {
       if (prUrl) actions = <RowButton variant="quiet" onClick={() => onGotoPr(id)}>PR</RowButton>;
-    } else {
+    } else if (!isEpicIssue(issue.title, issue.labels)) {
       actions = (
         <RowButton testId="loop-start" onClick={() => onStart(row)} disabled={starting !== null}>
           {starting === id ? 'Starting…' : <>{row.derivation.planned ? 'Start' : PLAN_LABEL}<Kc>S</Kc></>}

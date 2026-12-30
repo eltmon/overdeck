@@ -51,7 +51,7 @@ import { promisify } from 'node:util';
 import { crc32 } from 'node:zlib';
 
 import { Cause, Effect, Layer, Option } from 'effect';
-import { HttpRouter, HttpServerRequest, HttpServerResponse } from 'effect/unstable/http';
+import { HttpRouter, HttpServerRequest, HttpServerResponse } from 'effect/http';
 
 import {
   getProjectSync,
@@ -102,6 +102,7 @@ import { readDockerContainerNames } from '../services/workspace-status-reader.js
 import { containerOpsRouteLayer } from './workspaces/container-ops.js';
 import { workspaceDataRouteLayer } from './workspaces/workspace-data.js';
 import { stashCleanRouteLayer } from './workspaces/stash-clean.js';
+import { composeProjectName } from '../../../lib/compose-project-name.js';
 import { reviewPipelineRouteLayer } from './workspaces/review-pipeline.js';
 import { reviewControlRouteLayer } from './workspaces/review-control.js';
 import { mergeOpsRouteLayer } from './workspaces/merge-ops.js';
@@ -1102,11 +1103,7 @@ const postWorkspaceStartRoute = HttpRouter.add(
           join(workspacePath, 'docker-compose.yml'),
         ].find((path) => existsSync(path));
         if (!composeFile) return;
-        const { stdout: pnOut } = yield* dockerCommand(() => execAsync(
-          `docker compose -f "${composeFile}" config --format json 2>/dev/null | jq -r '.name // empty'`,
-          { encoding: 'utf-8' }
-        ));
-        const composeName = pnOut.trim();
+        const composeName = yield* dockerCommand(() => composeProjectName(composeFile));
         if (!composeName) return;
         const result = yield* dockerCommand(() => repairFlywayIfNeeded(
           issueId,
@@ -1174,11 +1171,7 @@ const postWorkspaceStartRoute = HttpRouter.add(
             }
             if (!composeFile) return;
 
-            const { stdout: pnOut } = await execAsync(
-              `docker compose -f "${composeFile}" config --format json 2>/dev/null | jq -r '.name // empty'`,
-              { encoding: 'utf-8' }
-            );
-            const composeName = pnOut.trim();
+            const composeName = await composeProjectName(composeFile);
             if (!composeName) return;
 
             const apiContainer = `${composeName}-api-1`;

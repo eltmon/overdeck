@@ -94,7 +94,9 @@ async function probeHostBackend(options?: CheckOptions & { tmuxFound?: boolean }
   }
   const probe = await probeHerdrAvailability();
   // PAN-7052: after a host reboot the socket file is still there with nothing listening on it.
-  if (probe.available && (await connectHerdrSocket(probe.socket)) === 'refused') {
+  // On Windows that file is a marker beside a pipe, and the pipe is then absent (PAN-531).
+  const answer = probe.available ? await connectHerdrSocket(probe.socket) : null;
+  if (answer === 'refused' || answer === 'absent') {
     return { name, available: false, reason: `Herdr is installed but its session server is not running: ${probe.socket} refuses connections.` };
   }
   return { name, available: probe.available, reason: probe.reason ?? null };

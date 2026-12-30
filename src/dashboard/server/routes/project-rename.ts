@@ -1,6 +1,6 @@
 import { Effect } from 'effect';
 import * as Result from 'effect/Result';
-import { HttpRouter, HttpServerRequest } from 'effect/unstable/http';
+import { HttpRouter, HttpServerRequest } from 'effect/http';
 
 import { ProjectRenameError, renameProject } from '../../../lib/projects.js';
 import type { ConfigParseError, FsError } from '../../../lib/errors.js';

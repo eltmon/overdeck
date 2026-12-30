@@ -20,30 +20,6 @@ mcpServers:
         # Exact version; npm verifies the registry's published sha512 integrity:
         # XLTUeA6mEN9sQ+hJ4dfG8EIkDbxS0K3Trc2RBkUJuf02TgE2FQRNTMtq/aJfhyRMINsRl/Ybc4sxcWLtFn4/TQ==
         - "@playwright/mcp@0.0.78"
-hooks:
-  PreToolUse:
-    - matcher: ".*"
-      hooks:
-        - type: command
-          command: "$HOME/.overdeck/bin/pre-tool-hook"
-    - matcher: "Bash"
-      hooks:
-        - type: command
-          command: "$HOME/.overdeck/bin/rtk-bash-filter"
-  PostToolUse:
-    - matcher: ".*"
-      hooks:
-        - type: command
-          command: "$HOME/.overdeck/bin/heartbeat-hook"
-        - type: command
-          command: "$HOME/.overdeck/bin/permission-event-hook"
-  Stop:
-    - matcher: ".*"
-      hooks:
-        - type: command
-          command: "$HOME/.overdeck/bin/stop-hook"
-        - type: command
-          command: "$HOME/.overdeck/bin/permission-event-hook"
 ---
 
 # Overdeck Test Role

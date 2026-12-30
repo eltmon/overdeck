@@ -104,6 +104,52 @@ roles:
         model: parent
 ```
 
+## Review model and effort for one project
+
+A project can have its own review settings. Put them into the `.pan.yaml` of the
+registered project folder, the `path` of the project in `~/.overdeck/projects.yaml`:
+
+```yaml
+# <project folder>/.pan.yaml
+roles:
+  review:
+    model: claude-opus-5-5
+    effort: medium
+    sub:
+      security:
+        model: claude-opus-5-5
+        effort: high
+```
+
+Every review of the project's issues uses them: the review parent, the four
+lanes, a reviewer that Overdeck starts again, and the budget reservation. It does
+not matter whether you or Overdeck asked for the review, or where the dashboard
+was started. Other projects are not affected.
+
+- **Which file counts:** the one in the registered project folder. If that folder
+  has no `.pan.yaml` (or older `.overdeck.yaml`), Overdeck reads the one in the
+  root of the git repository that contains the folder. A `.pan.yaml` in an issue
+  workspace has no effect on the review, because that branch is what is being
+  reviewed.
+- **Order:** a model chosen for one run (`pan review restart <id> --model
+  <model>`), then the project file, then `~/.overdeck/config.yaml`, then the
+  built-in defaults. Within the result, a lane's own setting comes before the
+  role's.
+- **A lane entry replaces the whole global entry of that lane.** If
+  `config.yaml` sets a model and an effort for `security` and the project file
+  sets only the model, the global effort of that lane is gone and the role's
+  effort applies. Write both `model` and `effort`. The role's own keys merge one
+  by one.
+- **A review parent that already has a session keeps its model and effort.** A
+  re-review continues that session, so a changed setting reaches the parent only
+  after `pan review restart <id> --model <model>`, which puts every reviewer of
+  that run on the named model. A lane starts new when its
+  configured model changed; if only the effort changed, it keeps the effort it
+  was started with.
+- **An invalid file refuses the review.** For example, an unknown effort level
+  stops the reviews of this project with a message that names the folder and the
+  key. Running reviewers stay up, and other projects are still reviewed.
+
 ## Split a role across models
 
 A role's `model` can be a weighted list instead of a single reference, each

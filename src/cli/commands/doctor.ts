@@ -34,7 +34,7 @@ import { checkFileManagerIntegration } from './doctor-file-manager.js';
 import { checkInotify } from './doctor-inotify.js';
 import { checkAgentTmp } from './doctor-agent-tmp.js';
 import { checkTraefikPortBinding } from './doctor-traefik.js';
-import { checkProjectTrackerConfig, checkProjectTrackerConflict, checkStaleProjectTargets } from './doctor-project-config.js';
+import { checkIssuesRepos, checkProjectTrackerConfig, checkProjectTrackerConflict, checkStaleProjectTargets } from './doctor-project-config.js';
 import { checkJiraCredentials } from './doctor-jira.js';
 import { checkHerdr } from './doctor-herdr.js';
 import { checkPrimeAgent } from './doctor-prime-agent.js';
@@ -727,7 +727,6 @@ export async function collectDoctorChecks(options: DoctorOptions = {}): Promise<
   }
 
   checks.push(checkHostTools()); // PAN-5168
-  for (const c of await (await import('./doctor-jq.js')).checkJq()) checks.push(c); // PAN-6656
 
   checks.push(...await checkCodingAgentRows({ has: checkCommand })); // PAN-6202: coding agent, logins (PAN-4282 FR-24), Claude Code (PAN-4359)
   // PAN-5153: who acts on each GitHub owner; never crashes doctor.
@@ -833,7 +832,7 @@ export async function collectDoctorChecks(options: DoctorOptions = {}): Promise<
 
   checks.push(await checkClosedIssueOrphanAgentDirs(getCachedIssueRowsForDoctor()));
   checks.push(checkTrackerRateLimits());
-  checks.push(checkProjectTrackerConfig(), checkProjectTrackerConflict(), checkStaleProjectTargets());
+  checks.push(checkProjectTrackerConfig(), checkProjectTrackerConflict(), ...checkIssuesRepos(), checkStaleProjectTargets());
   checks.push(...(await checkJiraCredentials()));
   checks.push(checkStoppedListClassification({
     dashboardAgents: await getDashboardAgentRowsForDoctor(),

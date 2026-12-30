@@ -15,8 +15,8 @@ import { open } from 'node:fs/promises';
 import { lookup } from 'node:dns/promises';
 import { hostname as osHostname, networkInterfaces } from 'node:os';
 import { Effect, FileSystem, Stream } from 'effect';
-import { ChildProcess } from 'effect/unstable/process';
-import { ChildProcessSpawner } from 'effect/unstable/process/ChildProcessSpawner';
+import { ChildProcess } from 'effect/process';
+import { ChildProcessSpawner } from 'effect/process/ChildProcessSpawner';
 
 import { openDatabase } from '../../database/driver.js';
 import * as HostProcess from '../host-process.js';

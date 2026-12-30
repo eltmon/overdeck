@@ -74,8 +74,10 @@ import { ghLocalDoorLauncherLines, ghLocalDoorShimLines, gitPushMarkShimLines } 
 import { ghReviewReadsShimLines } from './launcher-gh-review-reads.js';
 import { ghLedgerFieldsShimLines, ghRepeatLimitShimLines, ghSubcommandShimLines, ghWatchDenyShimLines } from './launcher-gh-shim-limits.js';
 import { memberGuardDispatchLines, memberGuardReadOnlyScopeLines, type GuardedRoot } from './launcher-git-guard-members.js';
+import { issuesRepoLauncherLines, issuesRepoShimLines, resolveSplitCheckouts } from './launcher-git-guard-issues-repo.js';
 import { operatorPrShimLines, operatorPushLauncherLines, operatorPushShimLines } from './launcher-git-guard-operator-push.js';
 import { resolveOperatorPushRepos } from './projects/push-policy.js';
+import { bashPathEntry } from './windows/git-bash.js';
 
 function shellQuote(value: string): string {
   return `'${value.replace(/'/g, `'\\''`)}'`;
@@ -603,6 +605,7 @@ export function buildGitGuardLines(agentId: string, guardRoot: string, mode: Git
   const readOnly = mode === 'read-only';
   const guardDir = agentGuardDir(agentId);
   const guardPath = join(guardDir, 'git');
+  const splitCheckouts = resolveSplitCheckouts();
 
   return [
     // Drop guard dirs inherited from whoever spawned us (the Flywheel
@@ -618,6 +621,7 @@ export function buildGitGuardLines(agentId: string, guardRoot: string, mode: Git
     ...trailerOptOutLauncherLines(trailerOptOut),
     // PAN-7128: the common git dirs of push_policy: operator repositories, whose pushes the shims refuse.
     ...operatorPushLauncherLines(resolveOperatorPushRepos()),
+    ...issuesRepoLauncherLines(splitCheckouts),
     // Resolve the worktree once, at launch, so the shim compares canonical paths.
     `_OVERDECK_GUARD_ROOT="$(cd ${shellQuote(guardRoot)} 2>/dev/null && pwd -P)"`,
     `[ -n "$_OVERDECK_GUARD_ROOT" ] || _OVERDECK_GUARD_ROOT=${shellQuote(guardRoot)}`,
@@ -760,7 +764,7 @@ export function buildGitGuardLines(agentId: string, guardRoot: string, mode: Git
     ]),
     'EOF',
     `chmod 0755 ${shellQuote(guardPath)}`,
-    ...buildGhShimLines(agentId, guardDir, true, role !== 'ship', { kind: 'agent', id: agentId }, operatorPrShimLines(), readsOnlyTrustedText(agentId, role), role !== 'ship'),
+    ...buildGhShimLines(agentId, guardDir, true, role !== 'ship', { kind: 'agent', id: agentId }, [...operatorPrShimLines(), ...issuesRepoShimLines(splitCheckouts)], readsOnlyTrustedText(agentId, role), role !== 'ship'),
     prependPathLine(guardDir),
   ];
 }
@@ -785,7 +789,7 @@ function conversationGuardDir(conversationId: string): string {
 }
 
 function prependPathLine(dir: string): string {
-  return `export PATH="${dir.replace(/([\\"$`])/g, '\\$1')}:$PATH"`;
+  return `export PATH="${bashPathEntry(dir).replace(/([\\"$`])/g, '\\$1')}:$PATH"`;
 }
 
 /** Launcher lines that remove every `…/git-guard` dir from PATH. */
@@ -816,6 +820,7 @@ function dropInheritedGuardDirLines(): string[] {
 export function buildConversationShimLines(conversationId: string, denyGrantLabels: boolean, trailerOptOut: TrailerOptOut = [], cacheOwner: string = conversationId): string[] {
   const guardDir = conversationGuardDir(conversationId);
   const gitPath = join(guardDir, 'git');
+  const splitCheckouts = resolveSplitCheckouts();
   return [
     // Drop inherited guard dirs first, so "real git"/"real gh" is never a foreign shim.
     ...dropInheritedGuardDirLines(),
@@ -842,7 +847,8 @@ export function buildConversationShimLines(conversationId: string, denyGrantLabe
     'EOF',
     `chmod 0755 ${shellQuote(gitPath)}`,
     'fi',
-    ...buildGhShimLines(conversationId, guardDir, denyGrantLabels, false, { kind: 'conversation', id: cacheOwner }),
+    ...issuesRepoLauncherLines(splitCheckouts),
+    ...buildGhShimLines(conversationId, guardDir, denyGrantLabels, false, { kind: 'conversation', id: cacheOwner }, issuesRepoShimLines(splitCheckouts)),
     prependPathLine(guardDir),
   ];
 }

@@ -56,8 +56,6 @@ export function fleetHitActions(
       icon: MessageCircle,
       group: `On ${machine.label}`,
       rank: hit.rank,
-      sortTs: hit.ts,
-      tier: described.tier,
       excerptSegments: (hit.excerptSegments ?? []).map((seg) => ({ kind: seg.match ? 'match' as const : 'text' as const, value: seg.text })),
       keywords: ['conversation', machine.label, hit.conversationId, hit.title ?? ''],
       onSelect: () => open(buildConversationUrl(hit.conversationId)),

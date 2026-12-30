@@ -7,7 +7,7 @@
  * the operator's facts through it.
  */
 import { Effect } from 'effect';
-import { HttpRouter, HttpServerRequest, HttpServerResponse } from 'effect/unstable/http';
+import { HttpRouter, HttpServerRequest, HttpServerResponse } from 'effect/http';
 import type { MemoryFactsResponse } from '@overdeck/contracts';
 
 import { citationView, newCitationReads } from '../../../lib/memory/facts/citation-links.js';

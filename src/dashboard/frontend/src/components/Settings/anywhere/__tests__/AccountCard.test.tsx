@@ -50,12 +50,13 @@ describe('AccountCard (PAN-4960)', () => {
     vi.unstubAllGlobals();
   });
 
-  it('shows the tester plan, relay use with its reset date, the invite sentence and Manage account (ac1)', async () => {
+  it('shows the tester plan, relay use with its reset date, the paid-plan sentence and Manage account (ac1)', async () => {
     renderView(view());
     expect(await screen.findByText('octocat')).toBeInTheDocument();
     expect(screen.getByText('Tester')).toBeInTheDocument();
     expect(screen.getByTestId('account-relay')).toHaveTextContent('12.3 of 50 GB relay traffic this month · Resets on 2026-12-01 (UTC)');
-    expect(screen.getByText('Paid plans are invite-only for now.')).toBeInTheDocument();
+    expect(screen.getByText('Paid plans are not available yet.')).toBeInTheDocument();
+    expect(screen.queryByText(/The free account includes/)).toBeNull();
     const manage = screen.getByTestId('account-manage');
     expect(manage).toHaveTextContent('Manage account');
     expect(manage).toHaveAttribute('href', 'https://account.overdeck.ai/account');
@@ -68,6 +69,9 @@ describe('AccountCard (PAN-4960)', () => {
     const { unmount } = renderView(view({ plan: 'free', relay: null }));
     expect(await screen.findByText('Free account')).toBeInTheDocument();
     expect(screen.getByTestId('account-relay')).toHaveTextContent('Not included in the free account');
+    // PAN-8155: what a free account has and lacks.
+    expect(screen.getByText('The free account includes 3 machines. It has no relay and no webhook inbox.')).toBeInTheDocument();
+    expect(screen.getByText('Paid plans are not available yet.')).toBeInTheDocument();
     unmount();
     renderView(view({ relay: null }));
     expect(await screen.findByTestId('account-relay')).toHaveTextContent('Shows when this machine is connected to the directory');

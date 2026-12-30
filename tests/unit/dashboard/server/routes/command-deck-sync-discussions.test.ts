@@ -9,7 +9,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { Effect, Layer } from 'effect';
-import { HttpRouter, HttpServerRequest } from 'effect/unstable/http';
+import { HttpRouter, HttpServerRequest } from 'effect/http';
 
 const { execFileMock, projectRoot } = vi.hoisted(() => ({
   execFileMock: vi.fn<(file: string, args: string[], options?: unknown) => Promise<{ stdout: string; stderr: string }>>(),
@@ -27,6 +27,7 @@ vi.mock('../../../../../src/lib/tracker-utils.js', async (importOriginal) => {
   const actual = await importOriginal<typeof import('../../../../../src/lib/tracker-utils.js')>();
   return {
     ...actual,
+    resolveGitHubPullRequestRepo: () => ({ owner: 'acme', repo: 'code' }),
     resolveGitHubIssue: (issueId: string) => {
       const match = /^(ONE|TWO)-(\d+)$/.exec(issueId);
       if (!match) return { isGitHub: false };
@@ -34,6 +35,11 @@ vi.mock('../../../../../src/lib/tracker-utils.js', async (importOriginal) => {
     },
   };
 });
+
+// PAN-8020: TWO-9 is the ticket of a project whose code is in acme/code.
+vi.mock('../../../../../src/lib/projects/issues-repo.js', async (importOriginal) => ({
+  ...(await importOriginal<object>()), splitProjectOf: (issueId: string) => (issueId === 'TWO-9' ? { key: 'two', project: {} } : null),
+}));
 
 vi.mock('../../../../../src/dashboard/server/services/tracker-config.js', async (importOriginal) => {
   const actual = await importOriginal<typeof import('../../../../../src/dashboard/server/services/tracker-config.js')>();
@@ -127,6 +133,12 @@ describe('sync-discussions uses the issue\'s own repository (PAN-5153)', () => {
       expect(args).toBeDefined();
       expect(args![args!.indexOf('--repo') + 1]).toBe('acme/two');
     }
+  });
+
+  it('reads the pull request of a split project in the code repository, and the comments at the ticket', async () => {
+    expect(await postSync('TWO-9')).toBe(200);
+    const calls = execFileMock.mock.calls.filter(([file]) => file === 'gh').map(([, args]) => `${args[0]} ${args[1]} ${args[args.indexOf('--repo') + 1]}`);
+    expect(calls).toEqual(['issue view acme/two', 'pr list acme/code', 'pr view acme/code']);
   });
 
   it.each([

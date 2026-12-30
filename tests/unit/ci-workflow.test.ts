@@ -27,6 +27,7 @@ const OWN_CHECKS = {
   lint: 'collects lint-group', 'lint-group': 'collected by lint',
   'bare-host-linux': 'the packed package on a bare host', 'bare-host-macos': 'the same on macOS',
   'bare-host-linux-spawner-canary': 'the smoke itself', 'bare-host-macos-known-bad': 'the smoke itself',
+  'clean-machine-linux': 'the first conversation on a clean machine',
   'npx-replace-linux': 'a replaced npx folder', 'clean-install': 'a fresh install and the whole build',
   'flake-lane': 'blocks nothing',
 };
@@ -178,7 +179,7 @@ describe('jobs that a pull request can skip', () => {
 });
 
 describe('a job whose setup failed at the network says so (PAN-7556)', () => {
-  const PULL_REQUEST_WORKFLOWS = ['ci.yml', 'computer-use-macos.yml', 'computer-use-windows.yml', 'desktop-build.yml', 'okf-vendor-pin.yml', 'windows-smoke.yml'];
+  const PULL_REQUEST_WORKFLOWS = ['blood-delivery.yml', 'ci.yml', 'computer-use-macos.yml', 'computer-use-windows.yml', 'desktop-build.yml', 'hooks-windows.yml', 'okf-vendor-pin.yml', 'windows-conversation.yml', 'windows-smoke.yml'];
   const SETUP_ACTION = /^(actions\/(checkout|setup-[a-z]+|cache|download-artifact)@|oven-sh\/setup-bun@|dorny\/paths-filter@|\.\/\.github\/actions\/)/;
   const SETUP_RUN = /^(node \S*scripts\/ci\/install-deps\.mjs (bun|npm)|pip install [^\n]*)$/;
   const SETUP_NAMES = [COLLECTOR_STEP, 'Install tmux', 'Purge caches and install fresh', 'Download the pinned okf release', 'Install Claude Code'];

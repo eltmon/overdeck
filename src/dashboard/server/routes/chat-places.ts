@@ -8,7 +8,7 @@
  * Root only, like the notices of new bots: the name of a place is text of other people.
  */
 import { Effect, Layer } from 'effect';
-import { HttpRouter, HttpServerRequest, type HttpServerResponse } from 'effect/unstable/http';
+import { HttpRouter, HttpServerRequest, type HttpServerResponse } from 'effect/http';
 
 import { type ChatPlaceRef, endPlace } from '../../../lib/overdeck/chat-place-records.js';
 import { jsonResponse } from '../http-helpers.js';

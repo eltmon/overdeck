@@ -18,7 +18,8 @@ import * as Exit from "effect/Exit";
 import * as Fiber from "effect/Fiber";
 import * as Scope from "effect/Scope";
 import * as Stream from "effect/Stream";
-import * as ChildProcessSpawner from "effect/unstable/process/ChildProcessSpawner";
+import * as SecureRandom from "effect/crypto/SecureRandom";
+import * as ChildProcessSpawner from "effect/process/ChildProcessSpawner";
 import type * as EffectAcpSchema from "effect-acp/schema";
 
 import { BRIDGE_TOKEN_HEADER } from "../bridge-token.js";
@@ -931,7 +932,7 @@ export async function main(argv = process.argv.slice(2)): Promise<void> {
         });
       }).pipe(
         Effect.provideService(Scope.Scope, scope),
-        Effect.provide(NodeServices.layer),
+        Effect.provide([NodeServices.layer, SecureRandom.layerWebCrypto]),
       ),
     );
     const context = args.contextFile

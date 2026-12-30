@@ -3,7 +3,7 @@
  */
 import { describe, it, expect, vi } from 'vitest';
 import { Effect } from 'effect';
-import { HttpServerResponse as HttpServerResponseModule } from 'effect/unstable/http';
+import { HttpServerResponse as HttpServerResponseModule } from 'effect/http';
 import { httpHandler } from '../http-handler.js';
 
 type HttpServerResponse = HttpServerResponseModule.HttpServerResponse;

@@ -63,7 +63,7 @@ const AGENT_STEP_LABEL: Record<AgentStep['kind'], string> = {
   fixFindings: FIX_FINDINGS_LABEL,
 };
 
-/** What a card does not say itself: the title of a question, and what the Flywheel asks about. */
+/** What a card does not say itself: the title of a question or a sign-in, and what the Flywheel asks about. */
 function cardHeading({ decision, flywheel }: NeedsYouItem, ownPage: string | null): ReactNode {
   if (flywheel) {
     return (
@@ -78,6 +78,7 @@ function cardHeading({ decision, flywheel }: NeedsYouItem, ownPage: string | nul
       </>
     );
   }
+  if (decision?.agentRequest) return decision.label;
   const question = decision?.agentQuestion;
   return question ? <>{question.title} <span className="font-normal text-muted-foreground">· {question.askerLabel}</span></> : null;
 }

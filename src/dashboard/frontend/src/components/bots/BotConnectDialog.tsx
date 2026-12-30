@@ -6,8 +6,8 @@
  *   that shows in the bot's row (FR-4).
  * - `sign-in`: the machine is not signed in to overdeck.ai; leads with that and offers the
  *   account card's sign-in (FR-9, D-2). It closes itself once the machine is signed in.
- * - `get-address`: no relay add-on; leads with that, links the account page (no prices, D-6) and,
- *   except for Claude, offers Tailscale Funnel in Settings → Anywhere (D-7).
+ * - `get-address`: no relay add-on; leads with that, says that the add-on cannot be had yet
+ *   (PAN-8155) and, except for Claude, offers Tailscale Funnel in Settings → Anywhere (D-7).
  *
  * Built on the shared Modal, which traps focus and returns it to the row's button (NFR-1).
  */
@@ -38,7 +38,7 @@ export function BotConnectDialog({ facts, account, ready = true }: BotConnectDia
   const dialog = useBotsFlowStore((state) => state.dialog);
   const closeDialog = useBotsFlowStore((state) => state.closeDialog);
   const turnOnAndConnect = useBotsFlowStore((state) => state.turnOnAndConnect);
-  const primaryRef = useRef<HTMLButtonElement & HTMLAnchorElement>(null);
+  const primaryRef = useRef<HTMLButtonElement>(null);
 
   // The primary action takes focus after the Modal has placed its own. One frame later, because
   // under StrictMode the Modal's focus effect runs, cleans up and runs again after this one.
@@ -138,8 +138,9 @@ export function BotConnectDialog({ facts, account, ready = true }: BotConnectDia
           </button>
           {offerFunnel && (
             <button
+              ref={primaryRef}
               type="button"
-              className={formStyles.button}
+              className={formStyles.primaryButton}
               onClick={() => {
                 closeDialog();
                 openSettingsSection('anywhere');
@@ -148,17 +149,12 @@ export function BotConnectDialog({ facts, account, ready = true }: BotConnectDia
               Use Tailscale Funnel
             </button>
           )}
-          {facts.manageUrl && (
-            <a ref={primaryRef} href={facts.manageUrl} target="_blank" rel="noreferrer" className={formStyles.primaryButton}>
-              See the add-on
-            </a>
-          )}
         </>
       }
     >
       <div className={formStyles.content} data-testid="bot-connect-get-address">
         <p className={formStyles.text}>
-          <span className="font-medium">This machine has no public address yet.</span> The overdeck.ai relay add-on gives it one.
+          <span className="font-medium">This machine has no public address yet.</span> The overdeck.ai relay add-on gives it one. It is not available yet.
           {offerFunnel && ' If you use Tailscale, Tailscale Funnel does the same.'}
         </p>
       </div>

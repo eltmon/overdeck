@@ -2,7 +2,7 @@ import { execFile } from 'node:child_process';
 import { constants, readFileSync } from 'node:fs';
 import { access, realpath } from 'node:fs/promises';
 import { homedir } from 'node:os';
-import { delimiter, dirname, isAbsolute, join, resolve } from 'node:path';
+import { posix, win32 } from 'node:path';
 import { promisify } from 'node:util';
 
 import { loadConfigSync } from './config-yaml.js';
@@ -10,6 +10,7 @@ import type { HarnessBinaryConfigKey } from '@overdeck/contracts';
 import { GeminiHarnessError, googleHarnessRefusal } from './harness-policy.js';
 import { getHarnessBehavior } from './runtimes/behavior.js';
 import type { RuntimeName } from './runtimes/types.js';
+import { bashPathEntry } from './windows/git-bash.js';
 
 const execFileAsync = promisify(execFile);
 const SAFE_BINARY_NAME = /^[A-Za-z0-9._+-]+$/;
@@ -91,6 +92,8 @@ export interface ExecutableResolutionOptions {
   runCommand?: ExecutableCommandRunner;
   /** Windows drive mounts to treat as interop (test seam; defaults to /proc/mounts on WSL). */
   windowsMountRoots?: readonly string[];
+  /** The system whose paths and program names count (test seam; defaults to this one). */
+  platform?: NodeJS.Platform;
   /** Real path of an install, to list two links to one file once (test seam; defaults to `realpath`). */
   resolveRealPath?: (path: string) => Promise<string>;
 }
@@ -114,15 +117,26 @@ const defaultRunCommand: ExecutableCommandRunner = async (command, args) => {
   return stdout;
 };
 
+const pathsOf = (platform: NodeJS.Platform = process.platform) => (platform === 'win32' ? win32 : posix);
+
+/**
+ * Where `binary` would be in `directory`. On Windows only `<name>.exe` counts:
+ * Node starts a `.cmd` of npm only through a shell (PAN-531).
+ */
+function candidateIn(directory: string, binary: string, platform: NodeJS.Platform = process.platform): string {
+  return pathsOf(platform).join(directory, platform === 'win32' ? `${binary}.exe` : binary);
+}
+
 async function firstExecutable(
   directories: readonly string[],
   binary: string,
+  platform: NodeJS.Platform | undefined,
   accessExecutable: (path: string) => Promise<void>,
 ): Promise<string | null> {
   const seen = new Set<string>();
   for (const directory of directories) {
     if (!directory) continue;
-    const candidate = join(directory, binary);
+    const candidate = candidateIn(directory, binary, platform);
     if (seen.has(candidate)) continue;
     seen.add(candidate);
     try {
@@ -152,6 +166,7 @@ function nativeExecutableGate(
 }
 
 function pathDirectories(options: ExecutableResolutionOptions, cwd: string): string[] {
+  const { delimiter, isAbsolute, resolve } = pathsOf(options.platform);
   return (options.pathValue ?? process.env['PATH'] ?? '')
     .split(delimiter)
     .filter(Boolean)
@@ -165,7 +180,8 @@ function pathDirectories(options: ExecutableResolutionOptions, cwd: string): str
  * ~/.kimi-code/bin while only exporting it from the interactive section of
  * the user's shell rc — so a non-interactive login shell can't see it either.
  */
-function wellKnownDirectories(binary: string, home: string): string[] {
+function wellKnownDirectories(binary: string, home: string, platform?: NodeJS.Platform): string[] {
+  const { join } = pathsOf(platform);
   return [
     join(home, '.local', 'bin'),
     join(home, '.claude', 'local'),
@@ -177,7 +193,8 @@ function wellKnownDirectories(binary: string, home: string): string[] {
 }
 
 /** `<npm prefix -g>/bin`, or null: npm is optional. */
-async function npmGlobalBinDirectory(runCommand: ExecutableCommandRunner, cwd: string): Promise<string | null> {
+async function npmGlobalBinDirectory(runCommand: ExecutableCommandRunner, cwd: string, platform?: NodeJS.Platform): Promise<string | null> {
+  const { join, resolve } = pathsOf(platform);
   try {
     const npmPrefix = (await runCommand('npm', ['prefix', '-g'])).trim().split('\n')[0]?.trim();
     return npmPrefix ? join(resolve(cwd, npmPrefix), 'bin') : null;
@@ -208,6 +225,8 @@ export async function resolveExecutableDetailed(
     throw new Error(`Invalid executable name: ${binary}`);
   }
 
+  const { platform } = options;
+  const { isAbsolute, join, resolve } = pathsOf(platform);
   const cwd = options.cwd ?? process.cwd();
   const home = resolve(cwd, options.home ?? homedir());
   const runCommand = options.runCommand ?? defaultRunCommand;
@@ -226,17 +245,17 @@ export async function resolveExecutableDetailed(
     }
   }
 
-  const pathMatch = await firstExecutable(pathDirectories(options, cwd), binary, accessExecutable);
+  const pathMatch = await firstExecutable(pathDirectories(options, cwd), binary, platform, accessExecutable);
   if (pathMatch) return { path: pathMatch, windowsInterop };
 
-  const fixedMatch = await firstExecutable(wellKnownDirectories(binary, home), binary, accessExecutable);
+  const fixedMatch = await firstExecutable(wellKnownDirectories(binary, home, platform), binary, platform, accessExecutable);
   if (fixedMatch) return { path: fixedMatch, windowsInterop };
 
-  const npmBin = await npmGlobalBinDirectory(runCommand, cwd);
-  const npmMatch = npmBin && await firstExecutable([npmBin], binary, accessExecutable);
+  const npmBin = await npmGlobalBinDirectory(runCommand, cwd, platform);
+  const npmMatch = npmBin && await firstExecutable([npmBin], binary, platform, accessExecutable);
   if (npmMatch) return { path: npmMatch, windowsInterop };
 
-  const bunMatch = await firstExecutable([join(home, '.bun', 'bin')], binary, accessExecutable);
+  const bunMatch = await firstExecutable([join(home, '.bun', 'bin')], binary, platform, accessExecutable);
   if (bunMatch) return { path: bunMatch, windowsInterop };
 
   if (options.allowLoginShell !== false) {
@@ -309,21 +328,23 @@ export async function listHarnessInstalls(
     return path === null ? [] : [path];
   }
 
+  const { platform } = effectiveOptions;
+  const { join, resolve } = pathsOf(platform);
   const cwd = effectiveOptions.cwd ?? process.cwd();
   const home = resolve(cwd, effectiveOptions.home ?? homedir());
   const resolveRealPath = effectiveOptions.resolveRealPath ?? ((path: string) => realpath(path));
   const accessExecutable = nativeExecutableGate(effectiveOptions, []);
-  const npmBin = await npmGlobalBinDirectory(effectiveOptions.runCommand ?? defaultRunCommand, cwd);
+  const npmBin = await npmGlobalBinDirectory(effectiveOptions.runCommand ?? defaultRunCommand, cwd, platform);
   const directories = [
     ...pathDirectories(effectiveOptions, cwd),
-    ...wellKnownDirectories(binary, home),
+    ...wellKnownDirectories(binary, home, platform),
     ...(npmBin ? [npmBin] : []),
     join(home, '.bun', 'bin'),
   ];
 
   const installs = new Map<string, string>();
   for (const directory of directories) {
-    const candidate = join(directory, binary);
+    const candidate = candidateIn(directory, binary, platform);
     try {
       await accessExecutable(candidate);
     } catch {
@@ -370,8 +391,8 @@ function shellQuote(value: string): string {
   return `'${value.replace(/'/g, `'\\''`)}'`;
 }
 
-export function harnessPathExport(resolvedBinary: string): string {
-  return `export PATH=${shellQuote(dirname(resolvedBinary))}:"$PATH"`;
+export function harnessPathExport(resolvedBinary: string, platform?: NodeJS.Platform): string {
+  return `export PATH=${shellQuote(bashPathEntry(pathsOf(platform).dirname(resolvedBinary), platform))}:"$PATH"`;
 }
 
 export interface HarnessLaunchOptions extends ExecutableResolutionOptions {
@@ -397,5 +418,5 @@ export async function prepareHarnessLaunch(
     const { ensureCodexSupportsModel } = await import('./codex/launch-floor.js');
     binaryPath = await ensureCodexSupportsModel(binaryPath, model, () => listHarnessInstalls(harness, resolution));
   }
-  return { binaryPath, pathExport: harnessPathExport(binaryPath) };
+  return { binaryPath, pathExport: harnessPathExport(binaryPath, resolution.platform) };
 }

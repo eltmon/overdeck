@@ -129,8 +129,27 @@ describe('repositories of a running dashboard (PAN-7792)', () => {
 
   it('lists nothing from projects.yaml before the dashboard initialised the cache', async () => {
     writeProjects(BASE);
-    const { webhookRepositories } = await import('../../src/dashboard/server/services/tracker-config.js');
+    const { webhookRepositoryRole } = await import('../../src/dashboard/server/services/tracker-config.js');
 
-    expect([...webhookRepositories()]).toEqual([]);
+    expect(webhookRepositoryRole('eltmon/overdeck')).toEqual({ code: false, tickets: false });
+  });
+
+  it('knows which repository has the code and which the tickets (PAN-8020)', async () => {
+    const split = { issue_prefix: 'ABC', github_repo: 'o/code', issues_repo: 'O/Tickets' };
+    const { webhookRepositoryRole, isTrackedRepository } = await startDashboard('GITHUB_REPOS=other/listed:OTH,o/old:ABC\n', {
+      ...BASE, split, wrong: { issue_prefix: 'BAD', github_repo: 'o/bad-code', issues_repo: 'nonsense' },
+    });
+    const both = { code: true, tickets: true };
+    expect(webhookRepositoryRole('eltmon/overdeck')).toEqual(both);
+    expect(webhookRepositoryRole('other/listed')).toEqual(both);
+    expect(webhookRepositoryRole('O/Code')).toEqual({ code: true, tickets: false });
+    expect(webhookRepositoryRole('o/tickets')).toEqual({ code: false, tickets: true });
+    expect(webhookRepositoryRole('o/bad-code')).toEqual({ code: true, tickets: false });
+    for (const name of ['o/old', 'nonsense', undefined]) expect(webhookRepositoryRole(name)).toEqual({ code: false, tickets: false });
+    expect([isTrackedRepository('o/code'), isTrackedRepository('o/tickets')]).toEqual([true, false]);
+
+    // The code of one project can be the only repository of another one.
+    writeProjects({ split, plain: { issue_prefix: 'PLA', github_repo: 'o/code' } });
+    expect(webhookRepositoryRole('o/code')).toEqual(both);
   });
 });

@@ -17,6 +17,9 @@ maybePrintVersionAndExit(join(import.meta.dirname, '../../package.json'));
 // PAN-7850: only the tokens this home may use, from its own .overdeck.env, before anything reads one.
 const { applyUserAccess } = await import('../lib/env-loader.js');
 applyUserAccess();
+// PAN-8103: a command finds the tools Overdeck installed, as the dashboard and the agents do.
+const { prependManagedToolsPath } = await import('../lib/managed-tools/path.js');
+prependManagedToolsPath(process.env);
 // PAN-8021: Git refuses the remote of a project with push_policy: never.
 const { installStaysLocalBlock } = await import('../lib/git/stays-local-block.js');
 installStaysLocalBlock();
@@ -735,43 +738,8 @@ defineUpCommand(program)
     }
 
     // Check for installed Electron app — launch it instead of bare server
-    const electronAppPath = (() => {
-      const home = process.env.HOME || process.env.USERPROFILE || '';
-      const candidates: string[] = [];
-
-      if (process.platform === 'linux') {
-        // Installed AppImage or symlink in standard locations
-        candidates.push(
-          join(home, '.local', 'bin', 'overdeck'),
-          join(home, '.local', 'share', 'applications', 'overdeck'),
-          '/usr/local/bin/overdeck',
-          '/opt/overdeck/overdeck',
-        );
-        // Glob-style: $HOME/Applications/Overdeck*.AppImage
-        try {
-          const appsDir = join(home, 'Applications');
-          const { readdirSync } = require('fs') as typeof import('fs');
-          if (existsSync(appsDir)) {
-            const appImages = readdirSync(appsDir).filter(
-              (f: string) => f.startsWith('Overdeck') && f.endsWith('.AppImage'),
-            );
-            for (const f of appImages) candidates.push(join(appsDir, f));
-          }
-        } catch {
-          // ignore
-        }
-      } else if (process.platform === 'darwin') {
-        candidates.push(
-          '/Applications/Overdeck.app/Contents/MacOS/Overdeck',
-          join(home, 'Applications', 'Overdeck.app', 'Contents', 'MacOS', 'Overdeck'),
-        );
-      } else if (process.platform === 'win32') {
-        const localApp = process.env.LOCALAPPDATA || '';
-        candidates.push(join(localApp, 'Programs', 'overdeck', 'Overdeck.exe'));
-      }
-
-      return candidates.find((p) => existsSync(p)) ?? null;
-    })();
+    const { findInstalledDesktopApp } = await import('./desktop-app-path.js');
+    const electronAppPath = await findInstalledDesktopApp({ platform: process.platform, env: process.env });
 
     const { startPostLaunchSidecars, ensureHerdrBeforeDashboard } = await import('./up-sidecars.js');
     const startUpSidecars = () => startPostLaunchSidecars({ selfCli: fileURLToPath(import.meta.url), projectRoot: process.cwd() });

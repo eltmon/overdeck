@@ -22,11 +22,12 @@
  * the credential, and hands both to the service. Answers are `no-store`.
  */
 import { Effect, Layer, Option } from 'effect';
-import { HttpRouter, HttpServerRequest, HttpServerResponse } from 'effect/unstable/http';
+import { HttpRouter, HttpServerRequest, HttpServerResponse } from 'effect/http';
 
 import { jsonResponse } from '../http-helpers.js';
 import { type BotTaskResult, type BotTaskService, defaultBotTaskService } from '../services/bot-tasks.js';
 import { rejectUnauthorizedDashboardRequest, rejectUnsafeDashboardMutationRequest, resolveRequestCredential } from './dashboard-auth.js';
+import { grokPickupRouteLayer } from './grok-pickup.js';
 import { httpHandler } from './http-handler.js';
 
 function noStore(response: HttpServerResponse.HttpServerResponse): HttpServerResponse.HttpServerResponse {
@@ -129,4 +130,4 @@ export function makeBotTasksRouteLayer(service: BotTaskService) {
   return Layer.mergeAll(sendRoute, listRoute, inboxRoute, getRoute, claimRoute, reportRoute);
 }
 
-export const botTasksRouteLayer = makeBotTasksRouteLayer(defaultBotTaskService());
+export const botTasksRouteLayer = Layer.mergeAll(makeBotTasksRouteLayer(defaultBotTaskService()), grokPickupRouteLayer);

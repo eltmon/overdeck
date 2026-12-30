@@ -18,6 +18,7 @@ import type { MachineFacts } from './botModel';
 import { useBotsFlowStore } from './botsFlowStore';
 import { BotTaskDialog } from './BotTaskDialog';
 import { BotTaskList } from './BotTaskList';
+import { GrokPickup } from './GrokPickup';
 import { botDisplayName, taskTargetFamilies } from './botTaskModel';
 import { botTasksQueryKey } from './botTasksApi';
 
@@ -85,6 +86,7 @@ export function BotTaskControls({ signIn, state }: { signIn: McpSignIn; state: B
           Tasks
         </button>
       </div>
+      {name === 'Grok Bot' && signIn.scopes.includes('tell') && <GrokPickup key={signIn.clientId} clientId={signIn.clientId} />}
       {listOpen && <BotTaskList clientId={signIn.clientId} id={listId} />}
     </div>
   );

@@ -1,5 +1,5 @@
 import { Effect } from 'effect';
-import { HttpRouter, HttpServerRequest } from 'effect/unstable/http';
+import { HttpRouter, HttpServerRequest } from 'effect/http';
 
 import {
   deliverAgentMessage,
@@ -145,7 +145,7 @@ export const getAgentPendingQuestionsRoute = HttpRouter.add(
 // ─── Route: POST /api/agents/:id/answer-question (PAN-1520) ──────────────────
 //
 // Operator answer for an AskUserQuestion the agent is blocked on. The Phase 1
-// hook (sync-sources/hooks/ask-user-question-hook) denies the upstream tool
+// hook (sync-sources/hooks/events/pre-tool-use.ts) denies the upstream tool
 // call to prevent silent corruption (upstream returns option #1 under
 // --dangerously-skip-permissions), so by the time this endpoint is hit the
 // agent has restated the question as plain text and is waiting on a normal

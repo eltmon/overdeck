@@ -105,6 +105,19 @@ A wrong hold costs a wait that the page shows; a missed one starts work that som
 
 **In an order book a parked item is terminal.** The book can finish, and an item that waits for it as an ordinary prerequisite may start, although the work is not done. A blocker in the backlog sequence is different: a parked blocker still holds its dependents.
 
+**Park** (`parkIssue` in `parked-list-add.ts`, through the same route) writes one of the two records. `githubIssueWrite` decides which:
+
+| Answer | Park |
+|---|---|
+| refused as `elsewhere` or `unknown` | refused with that reason: another dashboard acts on the issue, or the check failed and can work later |
+| refused as `kept` or `other` | the line: Overdeck never labels this ticket |
+| may write, a GitHub issue | the `parked` label; a failed `gh` command refuses Park, and no line takes the label's place |
+| may write, not a GitHub issue | the line |
+
+The line is `- <ID>: parked in the dashboard on <date>`, appended to the file. It is committed and pushed by `commit_project_artifacts`. A file with uncommitted changes gets the line too, because a missed hold starts work that somebody set aside, but then nothing is committed. A `note` in the answer names the file and says why the change is not committed or not pushed. A refused Park answers 409 before any other label of the request is written, so an objection stays.
+
+The turn **Never** (`POST /api/backlog/sequence/gate`) is recorded in `sequence.md`, and the `vetoed` label shows it on the ticket: a label that cannot be written is a `note` of a successful answer, while **In order** and **First** remove the label before the sequence changes and answer 409 when the issue keeps it.
+
 **Unpark** (`unparkIssue` in `parked-list-remove.ts`, through `POST /api/backlog/sequence/labels`) removes the `parked` label and then the line, and commits by the project's `commit_project_artifacts`. It answers 409 with the reason, and the issue stays parked, when an older label is there, the file has uncommitted changes or changed meanwhile, or the label cannot be removed. A `note` in the answer says that the change is not committed or not pushed.
 
 ## Enforcement points
@@ -117,7 +130,7 @@ A wrong hold costs a wait that the page shows; a missed one starts work that som
   - **Extra limits on a release by the book alone** (code `book-waiting`, PAN-6965): the book's prerequisites and pause (`bookStartRefusal`), its lane, an active conversation already on the issue, and `autonomousPickupHold`: a veto or epic recorded only in `sequence.md`, work already started, and the agent cap `roles.flywheel.maxAgents`. A limit that cannot be read holds the issue.
   - **Trigger:** one issue's change to `in_progress`. It never walks a book to look for work; the Flywheel loop does that.
   - **It starts nothing today.** The gate runs only in the Deacon process, which does not load the tracker's issues, so it refuses every issue with `labels-unavailable`, whatever released it. The Flywheel loop is what starts order-book items.
-- **`GET /api/backlog/issue-state`** adds `constraint` (the wait reason, or null) and `constraintSentence`. The top of the issue shows it as a sentence, for example "It waits for PAN-A (Building).", on every tab, and a start of a planned issue names it and asks first (see "Why it waits, and Plan ahead" and "Start" in [ISSUE-VIEW.md](ISSUE-VIEW.md)). It also has `condition`, the sequencer's condition of the issue, or null.
+- **`GET /api/backlog/issue-state`** adds `constraint` (the wait reason, or null) and `constraintSentence`. The top of the issue shows it as a sentence, for example "It waits for PAN-A (Building).", on every tab, and a start of a planned issue names it and asks first (see "Why it waits, and Plan ahead" and "Start" in [ISSUE-VIEW.md](ISSUE-VIEW.md)). It also has `condition`, the sequencer's condition of the issue, or null, and `constraintUnread` (PAN-8078): true when the wait could not be checked, because `sequence.md` is invalid or the check threw. `constraint` is null then and says nothing, so a start asks first. A project without a `sequence.md` is checked: nothing waits there, and `constraintUnread` is false.
 - **`pan start`** never refuses for a dependency or a zone. It prints one warning line: a planned issue starts anyway; an unplanned one is planned, and its work agent then waits, so the line says to run `pan start` again after planning.
 - **`GET /api/backlog/sequence`** adds `effectiveZones`, `suggestedZones`, `verdict` and the PAN-6396 fields (see "The Backlog page") to each node, and `GET /api/backlog/forecast` builds its waves and lanes from the same constraints.
 

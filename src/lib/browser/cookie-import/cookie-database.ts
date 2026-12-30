@@ -64,7 +64,7 @@ export const bareHost = (host: string): string => (host.startsWith('.') ? host.s
  * `busy`: another process holds it open exclusively (a running browser on Windows); `failed`:
  * anything else. `detail` holds an error code or path, never file contents.
  */
-export class CookieDatabaseCopyError extends Schema.TaggedErrorClass<CookieDatabaseCopyError>()('CookieDatabaseCopyError', {
+export class CookieDatabaseCopyError extends Schema.TaggedError<CookieDatabaseCopyError>()('CookieDatabaseCopyError', {
   kind: Schema.Literals(['accessDenied', 'busy', 'failed']),
   detail: Schema.String,
 }) {
@@ -74,7 +74,7 @@ export class CookieDatabaseCopyError extends Schema.TaggedErrorClass<CookieDatab
 }
 
 /** Reading a private copy failed (not SQLite, no expected table). `detail` names the error, never row data. */
-export class CookieDatabaseReadError extends Schema.TaggedErrorClass<CookieDatabaseReadError>()('CookieDatabaseReadError', {
+export class CookieDatabaseReadError extends Schema.TaggedError<CookieDatabaseReadError>()('CookieDatabaseReadError', {
   detail: Schema.String,
 }) {
   override get message(): string {

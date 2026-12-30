@@ -1,13 +1,13 @@
 import type { ReactNode } from 'react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { act, renderHook, waitFor } from '@testing-library/react';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 vi.mock('../../../lib/wsTransport', () => ({
   dashboardMutationJsonHeaders: vi.fn(async () => ({ 'Content-Type': 'application/json' })),
 }));
 
-import { usePickupState } from '../usePickupState';
+import { parseIssueStateResponse, usePickupState } from '../usePickupState';
 
 // PAN-6327 WI-3: the pickup query and its mutations in one hook.
 
@@ -99,6 +99,45 @@ describe('usePickupState constraint (PAN-6395)', () => {
     const { result } = renderHook(() => usePickupState('PAN-2'), { wrapper });
     await waitFor(() => expect(result.current.loaded).toBe(true));
     expect(result.current.constraint).toBeNull();
+  });
+});
+
+it('reads constraintUnread, and takes an answer without it as checked (PAN-8078)', () => {
+  expect(parseIssueStateResponse(issueState({ constraintUnread: true }))?.constraintUnread).toBe(true);
+  expect(parseIssueStateResponse(issueState())?.constraintUnread).toBe(false);
+});
+
+describe('usePickupState: a read that takes too long (PAN-8078)', () => {
+  beforeEach(() => vi.useFakeTimers());
+  afterEach(() => vi.useRealTimers());
+
+  it('fails after 5 seconds and aborts the request, also when only the body hangs', async () => {
+    let signal: AbortSignal | null | undefined;
+    vi.stubGlobal('fetch', vi.fn(async (_url: string, init?: RequestInit) => {
+      signal = init?.signal;
+      return new Response(new ReadableStream());
+    }));
+    const { result } = renderHook(() => usePickupState('PAN-1'), { wrapper });
+    await act(() => vi.advanceTimersByTimeAsync(4_900));
+    expect(result.current.answered).toBe(false);
+    expect(signal?.aborted).toBe(false);
+    await act(() => vi.advanceTimersByTimeAsync(200));
+    expect(result.current).toMatchObject({ answered: true, loaded: false });
+    expect(signal?.aborted).toBe(true);
+  });
+
+  it('counts an answer after 4 seconds, and leaves no timer behind', async () => {
+    let signal: AbortSignal | null | undefined;
+    vi.stubGlobal('fetch', vi.fn((_url: string, init?: RequestInit) => {
+      signal = init?.signal;
+      return new Promise<Response>((resolve) => { setTimeout(() => resolve(jsonResponse(issueState())), 4_000); });
+    }));
+    const { result } = renderHook(() => usePickupState('PAN-1'), { wrapper });
+    await act(() => vi.advanceTimersByTimeAsync(4_100));
+    expect(result.current.loaded).toBe(true);
+    await act(() => vi.advanceTimersByTimeAsync(2_000));
+    expect(result.current).toMatchObject({ loaded: true, error: null });
+    expect(signal?.aborted).toBe(false);
   });
 });
 

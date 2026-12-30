@@ -1,0 +1,84 @@
+{
+  "xBRIEFInfo": {
+    "version": "0.8",
+    "created": "2026-12-29T15:24:41Z",
+    "updated": "2026-12-29T15:24:42.769Z",
+    "author": "agent:work",
+    "description": "Plan for PAN-7939"
+  },
+  "plan": {
+    "id": "pan-7939",
+    "title": "Privacy policy: publish the approved words for comments that wait in To approve (P167)",
+    "status": "running",
+    "uid": "bcb7d3cc-c848-4827-ad15-0db4095b2377",
+    "created": "2026-12-29T15:24:41Z",
+    "updated": "2026-12-29T15:24:42.769Z",
+    "narratives": {
+      "Problem": "P167 in docs/legal/privacy.md says an agent can get the comments of an issue before the owner approves. Since PAN-7937 (#7940) the prompts that Overdeck builds hold such a comment back, and the operator approved new words on 2026-12-29 (q-2e5419ae).",
+      "Proposal": "Put the approved words into P167 exactly, extend the P167 proof row in docs/legal/EVIDENCE.md, and open a draft PR in eltmon/overdeck-landing with the rendered page. Both PRs stay drafts: PAN-7937 is on main but in no published release, so the Flywheel publishes them with that release and sets the date at the top to the day of publication (issue comment of 2026-12-29). Risk: merging before the release publishes a promise the released Overdeck does not keep.",
+      "NonGoals": "No other privacy or terms block, no code change, no change of the date at the top, no merge or deploy."
+    },
+    "edges": [],
+    "items": [
+      {
+        "id": "approved-p167",
+        "title": "Publish the approved words of P167 and its proof row",
+        "status": "pending",
+        "narrative": {
+          "Action": "In docs/legal/privacy.md replace in P167 the text from 'Only a request to stop' to 'with it.' and the sentence on deletion with the approved words of the issue. In docs/legal/EVIDENCE.md extend row P167 with src/lib/tracker/foreign-comments.ts commentsForPrompt and holdBack, table foreign_message_comments in src/lib/overdeck/foreign-message-records.ts, and the operator approval of 2026-12-29. Add changelog.d/pan-7939.md. Then open a draft PR in eltmon/overdeck-landing with the output of scripts/render-legal.mjs in site/privacy/index.html."
+        },
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "docs",
+          "issueLabel": "pan-7939",
+          "requiresInspection": false,
+          "files_scope": [
+            "docs/legal/privacy.md",
+            "docs/legal/EVIDENCE.md",
+            "changelog.d/pan-7939.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run tests/unit/docs/legal-pages.test.ts"
+          ],
+          "expected_outputs": [
+            "legal-pages.test.ts reports no failed test"
+          ],
+          "readiness": "ready"
+        },
+        "subItems": [
+          {
+            "id": "approved-p167.ac1",
+            "title": "Given docs/legal/privacy.md, P167 holds the approved words exactly, the sentences between the two parts unchanged, and legal-pages.test.ts passes",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "approved-p167.ac2",
+            "title": "Given docs/legal/EVIDENCE.md, row P167 names commentsForPrompt, holdBack, foreign_message_comments and the operator approval of 2026-12-29",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "approved-p167.ac3",
+            "title": "Given eltmon/overdeck-landing, a draft PR changes only P167 in site/privacy/index.html to the rendered text of docs/legal/privacy.md",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      }
+    ],
+    "metadata": {
+      "canonicalFilename": "2026-12-29-PAN-7939-privacy-policy-publish-the-approved-words-for-comments-that-wait-in-to-approve-p167.xbrief.json",
+      "promotionIntent": "automatic"
+    },
+    "sequence": 1
+  },
+  "status": "active"
+}

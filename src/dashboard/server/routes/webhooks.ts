@@ -16,7 +16,7 @@
  */
 
 import { Effect, Option } from 'effect';
-import { HttpRouter, HttpServerRequest, HttpServerResponse } from 'effect/unstable/http';
+import { HttpRouter, HttpServerRequest, HttpServerResponse } from 'effect/http';
 import { createHmac, timingSafeEqual } from 'node:crypto';
 import { existsSync } from 'node:fs';
 import { join } from 'node:path';
@@ -38,10 +38,10 @@ import {
   handlePullRequestReviewThread,
   handleStatus,
   isPolyrepoMemberRepository,
-  isTrackedRepository,
   type WebhookPayload,
 } from '../../../lib/webhook-handlers.js';
 import { getSharedIssueService } from '../services/issue-service-singleton.js';
+import { webhookRepositoryRole } from '../services/tracker-config.js';
 import { countWebhookEvent } from '../services/webhook-event-counter.js';
 
 const WEBHOOK_SECRET_PATH = join(APP_DIR, 'webhook-secret');
@@ -254,8 +254,15 @@ export function runWebhookHandler(
     // Repository authorization: reject events from unconfigured repos
     const isAboutTheApp = Boolean(secret) && INSTALLATION_EVENTS.has(eventType);
     const repoFullName = isAboutTheApp ? 'the GitHub App' : payload.repository?.full_name;
-    const allowed = isAboutTheApp || isTrackedRepository(repoFullName)
+    // PAN-8020: a comment on a pull request is about the code, although GitHub sends it as an issue_comment.
+    const isAboutTicket = eventType === 'issues' || (eventType === 'issue_comment' && !payload.issue?.pull_request);
+    const role = webhookRepositoryRole(repoFullName);
+    const allowed = isAboutTheApp || (isAboutTicket ? role.tickets : role.code)
       || (MEMBER_REPO_EVENTS.has(eventType) && (yield* Effect.promise(() => isPolyrepoMemberRepository(repoFullName))));
+    // Not a 403: GitHub would show a failed delivery for each one.
+    if (!allowed && (role.code || role.tickets)) {
+      return jsonResponse({ ignored: isAboutTicket ? 'the tickets are in another repository' : 'only the tickets are in this repository' });
+    }
     if (!repoFullName || !allowed) {
       console.warn(`[webhook] Repository not allowed: ${repoFullName ?? 'unknown'}`);
       return jsonResponse({ error: 'Repository not allowed' }, { status: 403 });

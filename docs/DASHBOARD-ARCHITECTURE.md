@@ -9,7 +9,7 @@ The dashboard server uses **Effect.js** for HTTP routes and structured RPC, plus
 **Server structure** (split from old 15K-line monolith in PAN-428):
 - `src/dashboard/server/main.ts` — entry point, dual-runtime (Bun dev, Node prod)
 - `src/dashboard/server/server.ts` — Effect HTTP server, route composition, layers
-- `src/dashboard/server/server-bind.ts` — bind retry on `EADDRINUSE`, and the startup request hold: Effect's server listens before `HttpRouter.serve` attaches its handler, so `holdRequestsUntilServed` queues requests that arrive in that gap and replays them to the first real handler. If none attaches within 120 s, held and new requests get `503` with `Retry-After: 5` until one does.
+- `src/dashboard/server/server-bind.ts` — bind retry on `EADDRINUSE`, and the startup request hold: Effect's server listens before `HttpRouter.serve` attaches its handler, so `holdRequestsUntilServed` queues requests that arrive in that gap and replays them to the handler of the app. That is the first `request` listener added after the server listens: Effect 4.2 adds one of its own before that, which stays silent while another listener is there (PAN-4551). If none attaches within 120 s, held and new requests get `503` with `Retry-After: 5` until one does.
 - `src/dashboard/server/ws-rpc.ts` — Effect RPC over WebSocket at `/ws/rpc`
 - `src/dashboard/server/ws-terminal.ts` — raw WebSocket terminal at `/ws/terminal`
 - `src/dashboard/server/routes/` — ~60 route modules plus domain subdirs (agents/, misc/, resources/, specialists/, workspaces/)
@@ -291,8 +291,9 @@ Origin, then session cookie or internal token — see [DASHBOARD-AUTH.md](DASHBO
   and of the first connect at production volume (1,700 agents) under 300 ms.
 - `wsTransport.ts` — the Effect RPC client. `subscribe()` re-issues a stream
   that fails or ends. Since PAN-5767 it also re-issues every in-flight stream
-  after a **silent reconnect**: a ping timeout or a failed open, which Effect's
-  `retryTransientErrors` reconnects without failing in-flight requests. The rule
+  after a **silent reconnect**, one that did not fail it: a failed open, which Effect's
+  `retryTransientErrors` retries. A ping timeout fails the open requests since
+  Effect 4.2.2 (PAN-4551), so it is a loud close, as one by the server. The rule
   lives in `lib/socketGenerations.ts`, fed by `RpcClient.ConnectionHooks`: an
   attempt is re-issued only when its request went out on a socket that has
   since closed, so a server close (which fails every request) still
@@ -1327,9 +1328,10 @@ door that does not exist; a real record read door would be a separate change.
 - `GET /api/conversations/:name/messages` and `/message-locator` resolve registered
   rows first: a stored name, then (PAN-6469) a numeric id — the `rowid` shown in a
   `/conv/<id>` dashboard link — when no row has that string as its name. A name that is
-  a bare Claude session UUID with no row (a Cmd-K hit on an indexed transcript Overdeck
-  never registered) falls back to an exact `<uuid>.jsonl` lookup under
-  `~/.claude/projects/` and is served read-only (no composer). `agent-*` names never
+  a session id with no row (a Cmd-K hit on an indexed transcript Overdeck never
+  registered) falls back to an exact `<uuid>.jsonl` lookup under `~/.claude/projects/`,
+  and then to the search index for the other harnesses (PAN-2649); it is served
+  read-only (no composer). `agent-*` names never
   trigger a scan: work agents use `/api/agents/:id/conversation`, and subagent hits open
   their parent conversation with `?agentId=<bare id>` (PAN-3982).
   - Windowing and paging (PAN-4558): with no paging params the messages read returns the
@@ -2021,7 +2023,7 @@ deep link still opens the drawer once `IssueDrawer`'s chunk mounts.
 dashboard opens the drawer without it (see "A click on an issue" in
 [ISSUE-VIEW.md](ISSUE-VIEW.md#a-click-on-an-issue-pan-8027)). On a phone, `main.tsx` replaces the address with
 `phoneIssueSheetPath(id)` before it renders anything (`phoneIssueAddress` in `App/routes.ts`: a coarse pointer and a
-short screen side under 600 px). Else `applyIssueRoute` opens the Simple page in Simple mode, or the full page with
+short screen side under 600 px). Else `applyIssueRoute` opens the full page, in both Home modes (PAN-8033), with
 `openInDeck` and `withDeckHistoryMode('replace', …)` once the project list has settled. Without a project it opens
 the drawer over the last surface. An address that also has `?issue=` is a page with an open drawer, so
 `applyIssueRoute` sets only the page behind it.
@@ -2745,7 +2747,7 @@ wait.
 
 **The note and the record (PAN-7057).** `settlePermissionOnHook` (`conversation-permission-release.ts`) reads what a
 hook says about a waiting call. When the call finished after waiting more than an hour, the
-`/api/hooks/permission-event` answer carries `note`, and `permission-event-hook` prints it as `PostToolUse` or
+`/api/hooks/permission-event` answer carries `note`, and the hook program (`sync-sources/hooks/events/post-tool-use.ts`) prints it as `PostToolUse` or
 `PostToolUseFailure` `additionalContext`; Claude Code puts it beside the tool result, and nothing is typed into the
 session. The hook prints nothing for `PermissionRequest` or `Stop`, where output could be read as a decision, and
 nothing in a bare conversation. The wait excludes the tool's own `duration_ms`. `recordPermissionAnswer`
@@ -2780,8 +2782,7 @@ conversation view in one click (PAN-6014, `openPendingInputSubject` in `lib/navi
 `/conv/<name>` for an `inline` prompt, where the card answers it, and `/conv/<name>?view=terminal`
 for a `terminal` one. An agent's prompt is never parsed (only `pendingQuestionReason:
 'tool_permission'` reaches the dashboard), so its row opens `/issues/<id>?tab=terminal&agent=<id>`,
-the issue drawer's per-agent Conversation | Terminal session in terminal mode. That link opens
-the drawer in Simple UI mode too, because the simple issue page has no terminal. A toast or
+the issue's per-agent Conversation | Terminal session in terminal mode. A toast or
 desktop-notification click on a conversation's prompt navigates the same way. A desktop notification fires when a prompt is first seen and again 5 and 30 minutes after
 it started waiting, while it is still pending. Every pending-input toast and desktop notification
 is keyed by its subject and closes as soon as its question leaves the live feed, including a
@@ -3033,13 +3034,13 @@ stops and starts a server and compares every position.
   behind, that bootstrap attempt counts as failed and the normal reconnect
   backoff applies. A replay that fails for another reason still only resets
   the coordinator (tracked in PAN-4566).
-- **Silent reconnect (PAN-5767).** A ping timeout reconnects the socket with no
-  banner. The conversation, session-tree, issue, agent-output, UI-command and
-  explorer streams are re-issued on the new socket; conversations send
+- **Ping timeout (PAN-5767, PAN-4551).** After 20 s without a frame from the server the
+  page gives the socket up and opens a new one. Every stream fails and is
+  re-issued on the new socket, the domain stream too; conversations send
   `resume`, so the server sends only the rows the tab is missing. The domain
-  stream sets `restartOnSilentReconnect: false`, so the transport never
-  re-issues it: it recovers through the 35 s staleness watchdog, which
-  resubscribes it on the live socket and bootstraps once.
+  stream's first event then starts the settled reconnect below, which bootstraps
+  once. The 35 s staleness watchdog stays for a socket that is open while its
+  domain stream is silent.
 - **Settled reconnect (PAN-6720).** An automatic reconnect re-bootstraps only
   after it has held for `RECONNECT_SETTLE_MS` (2 s) with no new stream
   failure, capped by `RECONNECT_SETTLE_MAX_WAIT_MS` (15 s) under endless
@@ -3464,8 +3465,8 @@ because groups depend on the time and the selected project:
 
   **Whose session a hook speaks for (PAN-7478).** An agent waits for an answer when the last hook
   of its session says that its turn ended. A `claude` that the agent starts from its own shell
-  inherits `OVERDECK_AGENT_ID`, so its hooks would say that for the agent. `pan_resolve_agent_id`
-  (`sync-sources/hooks/pan-hook-lib.sh`) tells the two apart. Each launcher exports a new
+  inherits `OVERDECK_AGENT_ID`, so its hooks would say that for the agent. The identity of the hook program
+  (`sync-sources/hooks/lib/identity.ts`) tells the two apart. Each launcher exports a new
   `OVERDECK_LAUNCH_ID`, and the first session of a launch writes `<launch id> <CLAUDE_PID>` to
   `agents/<id>/harness-owner`. Another live process of the same launch is a child: its hooks send
   no event, write no session and finish no plan. They still record its cost, and its tool calls
@@ -4587,6 +4588,86 @@ live, instead of only the manual reindex's own progress bar. PRD: `.pan/drafts/P
   kept, so the next event tries again. Full reindexes and the index upgrade
   keep their own handles.
 
+## Conversation-search sources, identity and order (PAN-2649)
+
+Conversation search covers every harness in `KNOWN_HARNESSES`. PRD: `.pan/drafts/PAN-2649.md`.
+`src/dashboard/server/routes/__tests__/palette-harness-matrix.test.ts` takes a
+made-up transcript of each harness through every step below and fails with the
+harness and the step when a part is missing.
+
+- **One source table (D-1).** `TRANSCRIPT_SOURCES` in
+  `src/lib/conversation-search/transcript-sources.ts` is a `Record` over all
+  harnesses, so a new one fails the type-check until it has a row. The sweep,
+  the full reindex, the cost estimate, the watcher and the settings card take
+  their folders from this file. The collectors are in
+  `src/lib/conversations/harness-discovery.ts`; Kimi Code and Prime Agent are
+  offered only through `discoverSearchTranscripts()`, because the Sessions
+  scanner has no metadata reader for them.
+
+  | Harness | Folders |
+  | --- | --- |
+  | `claude-code` | `~/.claude/projects` |
+  | `codex` | `~/.codex/sessions`, `<agent dir>/codex-home/sessions` |
+  | `pi` | `~/.pi/agent/sessions`, `<agent dir>/sessions` |
+  | `ohmypi` | `~/.omp/agent/sessions`, `<agent dir>/sessions` |
+  | `prime-agent` | `<agent dir>/prime-sessions` |
+  | `kimi-code` | `~/.kimi-code/sessions` |
+  | `muse` | `<agent dir>/muse-data/muse/sessions` |
+  | `acp`, `opencode`, `grok`, `antigravity` | `<agent dir>/acp-session.jsonl` |
+
+- **The session id comes from the path alone (D-2).** `sessionIdFromPath`
+  (`transcript-paths.ts`) reads no file and no table, so index, prune, remove
+  and the live filter always agree.
+
+  | File | Session id |
+  | --- | --- |
+  | `<agent dir>/acp-session.jsonl` | `acp-<agent dir name>` |
+  | `.../<session id>/agents/main/wire.jsonl` (Kimi) | `<session id>` |
+  | `.../<session id>/session.jsonl` (Muse) | `museSessionId(path)` |
+  | A Pi-family run file nested below a session folder | the path from the session folder down, because the file names repeat |
+  | everything else | the file name without `.jsonl` |
+
+- **One comparator (D-6).** `src/lib/conversation-search/group-hits.ts` orders
+  the hits for both sorts, and the palette shows them by `rank` without a
+  second sort. The first difference decides: exact title; kind of match (text
+  of a person or agent or a title word, then only paths or code, then only
+  injected text); active, archived, no conversation row; started by a person,
+  then by an agent or the pipeline; then the newest match (`sort=recent`) or
+  `(score + title bonus) × 0.5^(age in days / 30)` (`sort=relevance`); then hit
+  count and id. Every search also takes the newest match of each of 300
+  sessions, so a long conversation cannot crowd out the others.
+- **Watching (D-8).** `ConversationDirectoryWatcher` polls every 15 s and treats
+  three kinds of folder differently:
+
+  | Folder | Walked |
+  | --- | --- |
+  | Claude project folders | every 15 s when written to in the last 24 h or when the folder's own time changed; all of them every 20th scan (5 min) |
+  | `~/.pi`, `~/.omp`, `~/.codex`, `~/.kimi-code` | every 15 s, fully |
+  | Agent folders | every third scan (45 s) a check for a new folder, a changed `sessions.json` or a changed known transcript; a folder with a change is walked at once and then every 15 s until 24 h after its last write; all that hold a transcript every 20th scan (5 min) |
+
+  A changed `sessions.json` also makes the Claude project folder it names
+  active, so a managed conversation resumed in a quiet project does not wait
+  for the 5-minute scan. A folder that cannot be listed for a while keeps its
+  transcripts: `unlink` is sent only for a file that is really gone, because it
+  deletes the file's index.
+- **Coverage (FR-8).** `harness-coverage.ts` keeps, in memory, the files of each
+  harness that wait, failed, or lie in a folder that cannot be read. The sweep
+  and the watcher feed it. `/api/palette/search` answers `conversationCoverage`
+  only when something is missing; `/api/settings/conversation-search/status`
+  lists all harnesses. In low-data mode the startup sweep waits, but what is
+  not indexed yet is still counted.
+- **ACP answers.** `turn_completed` does not end an answer, as in the chat view,
+  so the last answer of a transcript holds the cursor at its first line. Each
+  later run reads it again and embeds only the windows whose text changed.
+- **Opening a hit.** `GET /api/conversations/:name/message-locator` takes the
+  hit's `session` beside `byteOffset`. For harnesses other than Claude Code,
+  `services/harness-message-locator.ts` maps the offset to the id of a shown
+  message, and answers `messageId: null` with a `reason` when the conversation
+  now shows another transcript or does not show that message. A hit that no
+  conversation row owns puts `unregisteredSession` (with its harness) on the
+  pane. The Stage then shows it read-only instead of waiting for a row, and the
+  deck does not look its id up.
+
 ## GitHub state store (PAN-6698)
 
 The primary dashboard holds pull request state in memory, written by webhooks and
@@ -4672,7 +4753,7 @@ User docs: `features/usage.mdx`.
   `pan usage` and the `get_plan_usage` MCP tool read the GET route.
 - **Live drops.** Other processes write small JSON files to
   `~/.overdeck/cache/plan-usage/live/` (`src/lib/plan-usage/live-drop.ts`):
-  `statusline.sh` writes Claude Code's stdin `rate_limits` to
+  `statusline.cjs` writes Claude Code's stdin `rate_limits` to
   `claude-statusline.json` (direct logins only, at most every 15 s) and the Codex
   app-server host writes each `account/rateLimits/updated` to
   `codex-<agentId>.json`. The service ingests fresh drops (under 15 min old) on
@@ -4687,7 +4768,7 @@ User docs: `features/usage.mdx`.
   each successful Claude OAuth read
   only — a failed read never overwrites it — the service writes the raw body
   to `~/.overdeck/cache/plan-usage/claude-native.json`, and to
-  `claude-native.ttl` its refresh interval plus 60 s. `statusline.sh` (PAN-6606)
+  `claude-native.ttl` its refresh interval plus 60 s. `statusline.cjs` (PAN-6606)
   reads only `claude-native.json`, at any age, labeling it `(stale)` past 15
   minutes; `claude-native.ttl` is compatibility data the server still writes
   for an older installed script and the current one no longer consumes. The
@@ -4735,7 +4816,7 @@ User docs: `features/usage.mdx`.
   neither reads anything. For Claude and Codex, `denied` skips the token read,
   poll, live drops, rollouts and the pool duplicate check, and the service
   writes `~/.overdeck/cache/plan-usage/claude-access-off`, which
-  `statusline.sh` honours.
+  `statusline.cjs` honours.
 - **Credential store (PAN-6055 D-1).** `src/lib/plan-usage/credentials.ts`
   keeps each key or source secret in its own 0600 file under
   `~/.overdeck/secrets/plan-usage/` (folder 0700), written to a `.partial`
@@ -5139,7 +5220,7 @@ projects, while the document is visible. It does not need focus: a page on a sec
 | --- | --- |
 | The deck (`CommandDeck/index.tsx`) and a tab in its own window (`StandalonePaneRoute.tsx`) | The deck's project |
 | The workspace view (`WorkspaceView.tsx`), only for a folder without an issue (PAN-8030) | Its project |
-| An issue (`IssueDrawer.tsx`, `SimpleIssuePage.tsx`, `MobileIssueSheet.tsx`) | The issue's project |
+| An issue (`IssueDrawer.tsx`, `MobileIssueSheet.tsx`) | The issue's project |
 | A conversation panel on screen (`conversationReadReports.ts`), in the deck, a pop-out or on the phone | The conversation's project |
 
 All projects, No project, Home, Settings, a project filter on a Work page, a hover and the project name in
@@ -5199,6 +5280,15 @@ page opening and does not wake the GitHub reader. It is for display only; no dec
 
 `src/dashboard/server/services/project-news.ts` answers both reads and reads each source once, also for 500
 projects. The shape is `ProjectNews` in `packages/contracts/src/project-news.ts`.
+
+**Projects of others (PAN-8099).** `ofOthers` is true when GitHub said for every repository of the project that
+the `gh` user cannot push ([GITHUB-STATE.md](GITHUB-STATE.md), "The pulse"). The server sends only that, and
+absent means own. The browser judges the star (`useQuietNews` in `frontend/src/lib/projectNews.ts`), from the
+stars it already has, so a click works at once; until they are loaded no project has one. Of others and without a
+star, a list says only the reviews, the project page starts with the owner and says a failing branch in the
+neutral colour, the CI word in the header is neutral, the facts line hides a failed CI, and the page Projects
+counts neither a failing main nor new merges. With a star everything is as for an own project. The entries of the
+red-main patrol are ignored for a project of others, because the patrol only shows it.
 
 **Two clocks.** `project_seen` in `overdeck.db` (`src/lib/overdeck/project-seen.ts`, the only door to the
 table) holds one row for each person and registry key. `looked_at` is the server time of the look and decides
@@ -6469,13 +6559,31 @@ per agent. PRD: `.pan/drafts/pan-6440.md`.
   thread busy past the RPC client's 5 s ping interval used to make every client
   reconnect, and each reconnect scanned the whole transcript again. The browser
   now keeps its socket for 20 s after it last heard from the server
-  (`BUSY_SERVER_GRACE_MS` in `src/dashboard/frontend/src/lib/busyServerSocket.ts`),
+  (`BUSY_SERVER_GRACE_MS` in `src/dashboard/frontend/src/lib/wsTransport.ts`, the
+  `pingTimeout` of the RPC client),
   so a busy server drops nobody and a dead socket still closes within 30 s.
 - **Conversation stop**: `stopConversationRuntime()` finds the managed tmux
   server PID with `findManagedServerPidAsync()` (`src/lib/tmux-server-pid.ts`):
   an async `systemctl` MainPID on Linux, else the lowest PID in the process
   table whose args contain `tmux -L <socket>`. The sync
   `findManagedServerPid()` stays for CLI callers.
+
+## RPC between versions (PAN-4551)
+
+A page and its server can run different versions of Effect: a page stays open over an update, and a page
+or the phone app opens linked machines that were not updated. Versions up to 0.102 run Effect
+`4.0.0-beta.73`, newer ones `4.2.2`. On `/ws/rpc` they differ in two things.
+
+- **Request ids.** `4.2.2` sends numbers by default. A `beta.73` server takes only strings, answers a number
+  with `Defect: Invalid request id`, and that ends every call and stream of the socket. So `makePanRpcClient`
+  in `wsTransport.ts` counts in strings. A `4.2.2` server returns an id as it got it, so an old page works
+  without a change. Remove the string ids when no supported version runs `beta.73`.
+- **Unknown methods.** A `4.2.2` server fails only the request that names a method it does not know. A
+  `beta.73` server ends every stream of the socket (PAN-7208), so a page must still ask
+  `GET /api/environment` before it calls a method that an older server may lack.
+
+`ws-rpc-version-skew.test.ts` (old page, new server) and `wsTransport-old-server.test.ts` (new page, old
+server) hold both directions.
 
 ## Main-thread load, part 5 (PAN-6439)
 
@@ -6715,7 +6823,7 @@ the Board instead of opening the app-wide modal.
 | `components/needsYou/DecisionAnswer.tsx` | The per-kind answer body (`queueItemKind`, `PlanAnswer`, `PermissionAnswer`, the `DecisionAnswer` component) moved out of `components/loop/LoopQueueColumn.tsx` so both the Loop's Queue and the Board can render the same controls; `keyHints` (default `true`) drops the Loop's keyboard hints for a caller with no shortcuts. |
 | `components/KanbanBoard/factory-answers.tsx` | `BoardDecision`: a standalone 340 px card wrapping `DecisionAnswer` with `keyHints={false}`, the kind word, the issue id as a button to `onOpenIssue`, and the title without its `<ID> — ` prefix. Returns `null` for an 'open' item — nothing to answer there. |
 | `lib/needsYou/answerDrafts.ts` | `useAnswerDrafts`: an in-memory, never-persisted store of a question's chosen options and typed text, and a plan's feedback text, keyed by `toolUseId`. A refused send un-marks the subject, which remounts its answer form; without this store the remount would lose what the operator had typed. Cleared only once the send resolves. |
-| `components/needsYou/QuestionCard.tsx` | The one card that answers a Needs-you item in place (PAN-8026). The issue view, the top bar, both Home modes and the Simple page render it. Its body is `DecisionAnswer`, once for each agent or conversation that asks. |
+| `components/needsYou/QuestionCard.tsx` | The one card that answers a Needs-you item in place (PAN-8026). The issue view, the top bar and both Home modes render it. Its body is `DecisionAnswer`, once for each agent or conversation that asks. |
 | `lib/needsYou/answerErrors.ts` | `useAnswerErrors`: why an answer did not arrive, keyed by `toolUseId`. A send takes the question out of the list at once, so its form is gone when the error comes; the form that comes back reads the reason here. |
 | `lib/loop/loopPopupHold.ts` | `useLoopPopupHold`: `active` (the Loop page), `board` (the Board strip) and `held` (how many mounted cards answer a subject). UI state only. |
 | `components/KanbanBoard/NeedsYouStrip.tsx` | Routes a card to `BoardDecision` when `queueItemKind(item) !== 'open'`; otherwise the existing `NeedsYouRow`/`NeedsYouItemRow` path. Owns the board hold (see below) and the Work project/search filter. |

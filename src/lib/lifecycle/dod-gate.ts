@@ -63,6 +63,7 @@ import {
   type DodRowId,
   type DodRowResult,
 } from './dod.js';
+import { codeRepositoryFor } from './code-repository.js';
 import { applyClosingPullRequest, applyFinishingMerge, readClosingPullRequest, type ClosingPullRequest } from './dod-closing-pr.js';
 import { gatheredRow, readGatheredLanding, settleGatheredMainVerify, type GatheredLanding } from './dod-gathered.js';
 import { checkPostMergeRow } from './dod-post-merge-row.js';
@@ -176,7 +177,8 @@ interface MainVerifyRowDeps {
 
 export function configuredMainVerifyChecks(ctx: LifecycleContext): string[] {
   const project = resolveProjectForIssue(ctx.issueId) ?? getProjectConfigFromWorkspacePath(ctx.projectPath);
-  return resolveMainVerifyChecks(project, ctx.github ? `${ctx.github.owner}/${ctx.github.repo}` : undefined);
+  const code = codeRepositoryFor(ctx);
+  return resolveMainVerifyChecks(project, code ? `${code.owner}/${code.repo}` : undefined);
 }
 
 export async function readContainingDefaultBranchCommits(
@@ -201,12 +203,14 @@ export async function readContainingDefaultBranchCommits(
 
 export const defaultMainVerifyRowDeps: MainVerifyRowDeps = {
   readCheckRuns: async (ctx, commit) => {
-    if (!ctx.github) return { total: 0, names: [], successful: [], failed: [], pending: [] };
-    return fetchCommitCheckRuns(ctx.github.owner, ctx.github.repo, commit);
+    const code = codeRepositoryFor(ctx);
+    if (!code) return { total: 0, names: [], successful: [], failed: [], pending: [] };
+    return fetchCommitCheckRuns(code.owner, code.repo, commit);
   },
   readRequiredChecks: async ctx => {
-    if (!ctx.github) return configuredMainVerifyChecks(ctx);
-    return fetchRequiredStatusChecks(ctx.github.owner, ctx.github.repo, 'main', configuredMainVerifyChecks(ctx));
+    const code = codeRepositoryFor(ctx);
+    if (!code) return configuredMainVerifyChecks(ctx);
+    return fetchRequiredStatusChecks(code.owner, code.repo, 'main', configuredMainVerifyChecks(ctx));
   },
   readContainingDefaultBranchCommits,
   confirmMainProvenance: confirmMainPushProvenance,
