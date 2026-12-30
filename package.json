@@ -100,7 +100,7 @@
     "dev": "tsx watch src/cli/index.ts",
     "eval": "cd evals && evalite .",
     "generate:slash-commands": "node scripts/generate-slash-commands.mjs",
-    "build": "npm run build:contracts && npm run build:pi-extension && npm run build:ohmypi-extension && npm run build:timelapse && npm run build:cli && node scripts/build-post-cli.mjs",
+    "build": "node scripts/check-build-node.mjs && npm run build:contracts && npm run build:pi-extension && npm run build:ohmypi-extension && npm run build:timelapse && npm run build:cli && node scripts/build-post-cli.mjs",
     "build:pi-extension": "npm --prefix ./packages/pi-extension run build",
     "build:ohmypi-extension": "npm --prefix ./packages/ohmypi-extension run build",
     "build:timelapse": "npm --prefix ./packages/timelapse run build",

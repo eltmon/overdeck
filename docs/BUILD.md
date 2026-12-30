@@ -18,7 +18,7 @@ How Overdeck's TypeScript source is built into distributable artifacts.
 | `npm run lint:hook-bundles` | Build the hook bundles into a temp dir and fail if the build fails or a bundle imports a package (ESM or CommonJS), or if git tracks a `sync-sources/hooks/*.js` or `*.d.ts` |
 | `npm run lint:changed` | ESLint on the `src/` files changed against `origin/main` (whole tree if an ESLint config changed), plus every `lint:*` step except `lint:effect-diagnostics`, `lint:skills` and `lint:slash-commands` |
 
-Building needs Node 22.18 or newer (or 24.11 or newer on major 24): tsdown 0.23 reads its TypeScript configuration with Node itself. Running the packed package needs what `engines` in `package.json` promises, which is lower.
+Building needs Node 22.18 or newer (or 24.11 or newer on major 24): tsdown 0.23 reads its TypeScript configuration with Node itself. Running the packed package needs what `engines` in `package.json` promises, which is lower. `npm run build`, which `pan reload` runs, stops at once on a Node without type stripping and names the version (`scripts/check-build-node.mjs`).
 
 ## Running the CLI from a checkout
 

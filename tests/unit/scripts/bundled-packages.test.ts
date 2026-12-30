@@ -35,6 +35,11 @@ describe('bundledPackages', () => {
     expect(bundledPackages(dist).map((one) => `${one.name} ${one.version}`)).toEqual(['@octokit/core 7.0.8', 'effect 4.0.0-beta.73']);
   });
 
+  it('reads the comment of the older bundler too, so a published release can still be checked', () => {
+    write('dist/cli/index.js', '//#region node_modules/.bun/older@2.0.0/node_modules/older/index.js\n//#endregion\n');
+    expect(bundledPackages(dist).map((one) => `${one.name} ${one.version}`)).toContain('older 2.0.0');
+  });
+
   it('is an error when a version is missing, nothing says what is built in, or an entry point is not there', () => {
     write('dist/acp-host.js', '// node_modules/plain/index.js\n');
     expect(() => bundledPackages(dist)).toThrow('without its version');

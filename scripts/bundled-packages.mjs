@@ -45,7 +45,8 @@ const BUNDLES = {
   'dist/dashboard': Object.keys(SERVER_ENTRIES).map((name) => `dashboard/${name}.js`),
 };
 
-const REGION = /^\/\/ ((?:\.\.\/)*node_modules\/\S+)$/gm;
+/** Rolldown 1.5 writes `// <path>`. Releases built before it wrote `//#region <path>`, and `--version` checks those too. */
+const REGION = /^\/\/(?:#region)? ((?:\.\.\/)*node_modules\/\S+)$/gm;
 /** A comment that looks like this can only name a file of dist too many, and then only one that is there. */
 const OWN_FILE = /(?:from|import)\s*\(?\s*["'](\.{1,2}\/[^"'\n]+\.js)["']/g;
 const PACKAGE = /node_modules\/\.bun\/(?:@[^+/]+\+)?[^@/]+@([^+/]+)[^/]*\/node_modules\/((?:@[^/]+\/)?[^/]+)\//;
