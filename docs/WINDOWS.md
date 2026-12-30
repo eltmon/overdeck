@@ -52,8 +52,8 @@ The same run also showed:
 - **Git Bash.** `findGitBash` (`src/lib/windows/git-bash.ts`) looks at
   `CLAUDE_CODE_GIT_BASH_PATH`, then at each `git.exe` on `PATH`, then in the two
   install folders. It accepts a folder by the same rule as Herdr, so it never
-  returns the `bash.exe` of WSL. Without Git for Windows no Herdr server starts,
-  and the report says why.
+  returns the `bash.exe` of WSL. On a computer without Git, the app brings its
+  own ([MANAGED-TOOLS.md](MANAGED-TOOLS.md)), and Herdr waits for it.
 - **The config file.** Overdeck's server reads
   `<OVERDECK_HOME>\herdr\config.toml`, which Overdeck writes whole
   (`ensureOwnHerdrConfig`). The user's own Herdr file stays as it is, because it
@@ -82,13 +82,17 @@ computer without Git, Node.js, Herdr and Claude Code, and runs twice: as the
 user of the runner, and as a new standard user named `Jörg Test`. Claude Code is
 the real one, in the mode `auto` that a new user has. Only the API behind it is a
 stand-in (`scripts/windows/stand-in-api.mjs`), because no job can sign in.
+Microsoft Defender is on. If a runner refuses to turn it on, the job prints the
+warning "Without Defender".
 
 The script presses no button. It uses the routes behind the buttons, in this
 order:
 
 1. The app starts, and its health route answers.
 2. A message is sent at once, without a project. The conversation keeps it and
-   waits for the tools. The app gets Git, Node.js and Herdr by itself.
+   waits for the tools. The app gets Git, Node.js and Herdr by itself and names
+   each with its size. The Claude Code hooks are registered with that Node.js, and
+   `herdr.exe` does not carry the mark of a file from the internet.
 3. The conversation then waits for Claude Code. The install route gets it.
 4. The conversation waits for the sign-in. The sign-in route opens a terminal
    that shows the address of Claude's login. The script puts a gateway token into
@@ -97,8 +101,9 @@ order:
    through the real hook. A question of the agent is pending in the dashboard, is
    answered there, and the agent gets the answer.
 6. Stop ends the agent. Resume continues the same transcript.
-7. CLIProxy is not on the disk, the registry is unchanged, and no page and no log
-   says that something is missing.
+7. No tool opened a window. CLIProxy is not on the disk, because no model needed
+   it. The registry has no key of Git for Windows, and `PATH` is as before. No
+   page and no log says that something is missing.
 8. The app ends. Herdr and the agent live on. The script asks the window to
    close first and kills the app when a dialog waits in front of it.
 
@@ -136,9 +141,6 @@ stops a conversation, and none of it is repaired yet:
 - The app finds its own files through `/dist/` in its path. Started from
   `apps/desktop/dist/win-unpacked`, it finds neither its CLI nor its database
   worker, so move that folder elsewhere before you start it.
-- A Windows build may package the shell scripts in `sync-sources/hooks` with CRLF
-  line ends, which bash does not run. No job has checked it. The hooks of Claude
-  Code are a Node program, so this does not touch them.
 
 ## The stand-in for Claude Code
 
@@ -158,14 +160,15 @@ itself. The job `packed-app` runs the real one.
 ## Run the checks on a branch
 
 A push to a `feature/**` branch that changes the workflow or `scripts/windows/`
-starts all jobs. A pull request also starts them for the sources that they
-prove.
+starts all three jobs. A pull request also starts them for the sources that they
+prove, such as `src/lib/managed-tools/`. The installer takes about 20 minutes to
+build and 5 to 7 minutes to install.
 
 `packed-app` prints one line for each step, with the seconds since its start. At
 the first step that fails it prints `FAILED` with the reason, then the text of
-every pane, the Herdr log and the log of the app and its dashboard. The artifact
-`packed-app-0` (user of the runner) or `packed-app-1` (`Jörg Test`) holds the
-same files and the launcher.
+every pane, the Herdr log and the log of the app and its dashboard. The artifacts
+`packed-app-0` (the user of the runner) and `packed-app-1` (`Jörg Test`) hold the
+same files, the launcher and `windows.jsonl`, which lists each visible window.
 
 `terminal` prints one line for each question, writes the table to the job summary, and
 uploads the server log as `terminal-probe`. It is red when a question fails and

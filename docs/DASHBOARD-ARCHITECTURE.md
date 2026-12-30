@@ -1328,9 +1328,10 @@ door that does not exist; a real record read door would be a separate change.
 - `GET /api/conversations/:name/messages` and `/message-locator` resolve registered
   rows first: a stored name, then (PAN-6469) a numeric id — the `rowid` shown in a
   `/conv/<id>` dashboard link — when no row has that string as its name. A name that is
-  a bare Claude session UUID with no row (a Cmd-K hit on an indexed transcript Overdeck
-  never registered) falls back to an exact `<uuid>.jsonl` lookup under
-  `~/.claude/projects/` and is served read-only (no composer). `agent-*` names never
+  a session id with no row (a Cmd-K hit on an indexed transcript Overdeck never
+  registered) falls back to an exact `<uuid>.jsonl` lookup under `~/.claude/projects/`,
+  and then to the search index for the other harnesses (PAN-2649); it is served
+  read-only (no composer). `agent-*` names never
   trigger a scan: work agents use `/api/agents/:id/conversation`, and subagent hits open
   their parent conversation with `?agentId=<bare id>` (PAN-3982).
   - Windowing and paging (PAN-4558): with no paging params the messages read returns the
@@ -2022,7 +2023,7 @@ deep link still opens the drawer once `IssueDrawer`'s chunk mounts.
 dashboard opens the drawer without it (see "A click on an issue" in
 [ISSUE-VIEW.md](ISSUE-VIEW.md#a-click-on-an-issue-pan-8027)). On a phone, `main.tsx` replaces the address with
 `phoneIssueSheetPath(id)` before it renders anything (`phoneIssueAddress` in `App/routes.ts`: a coarse pointer and a
-short screen side under 600 px). Else `applyIssueRoute` opens the Simple page in Simple mode, or the full page with
+short screen side under 600 px). Else `applyIssueRoute` opens the full page, in both Home modes (PAN-8033), with
 `openInDeck` and `withDeckHistoryMode('replace', …)` once the project list has settled. Without a project it opens
 the drawer over the last surface. An address that also has `?issue=` is a page with an open drawer, so
 `applyIssueRoute` sets only the page behind it.
@@ -2781,8 +2782,7 @@ conversation view in one click (PAN-6014, `openPendingInputSubject` in `lib/navi
 `/conv/<name>` for an `inline` prompt, where the card answers it, and `/conv/<name>?view=terminal`
 for a `terminal` one. An agent's prompt is never parsed (only `pendingQuestionReason:
 'tool_permission'` reaches the dashboard), so its row opens `/issues/<id>?tab=terminal&agent=<id>`,
-the issue drawer's per-agent Conversation | Terminal session in terminal mode. That link opens
-the drawer in Simple UI mode too, because the simple issue page has no terminal. A toast or
+the issue's per-agent Conversation | Terminal session in terminal mode. A toast or
 desktop-notification click on a conversation's prompt navigates the same way. A desktop notification fires when a prompt is first seen and again 5 and 30 minutes after
 it started waiting, while it is still pending. Every pending-input toast and desktop notification
 is keyed by its subject and closes as soon as its question leaves the live feed, including a
@@ -4623,6 +4623,86 @@ live, instead of only the manual reindex's own progress bar. PRD: `.pan/drafts/P
   kept, so the next event tries again. Full reindexes and the index upgrade
   keep their own handles.
 
+## Conversation-search sources, identity and order (PAN-2649)
+
+Conversation search covers every harness in `KNOWN_HARNESSES`. PRD: `.pan/drafts/PAN-2649.md`.
+`src/dashboard/server/routes/__tests__/palette-harness-matrix.test.ts` takes a
+made-up transcript of each harness through every step below and fails with the
+harness and the step when a part is missing.
+
+- **One source table (D-1).** `TRANSCRIPT_SOURCES` in
+  `src/lib/conversation-search/transcript-sources.ts` is a `Record` over all
+  harnesses, so a new one fails the type-check until it has a row. The sweep,
+  the full reindex, the cost estimate, the watcher and the settings card take
+  their folders from this file. The collectors are in
+  `src/lib/conversations/harness-discovery.ts`; Kimi Code and Prime Agent are
+  offered only through `discoverSearchTranscripts()`, because the Sessions
+  scanner has no metadata reader for them.
+
+  | Harness | Folders |
+  | --- | --- |
+  | `claude-code` | `~/.claude/projects` |
+  | `codex` | `~/.codex/sessions`, `<agent dir>/codex-home/sessions` |
+  | `pi` | `~/.pi/agent/sessions`, `<agent dir>/sessions` |
+  | `ohmypi` | `~/.omp/agent/sessions`, `<agent dir>/sessions` |
+  | `prime-agent` | `<agent dir>/prime-sessions` |
+  | `kimi-code` | `~/.kimi-code/sessions` |
+  | `muse` | `<agent dir>/muse-data/muse/sessions` |
+  | `acp`, `opencode`, `grok`, `antigravity` | `<agent dir>/acp-session.jsonl` |
+
+- **The session id comes from the path alone (D-2).** `sessionIdFromPath`
+  (`transcript-paths.ts`) reads no file and no table, so index, prune, remove
+  and the live filter always agree.
+
+  | File | Session id |
+  | --- | --- |
+  | `<agent dir>/acp-session.jsonl` | `acp-<agent dir name>` |
+  | `.../<session id>/agents/main/wire.jsonl` (Kimi) | `<session id>` |
+  | `.../<session id>/session.jsonl` (Muse) | `museSessionId(path)` |
+  | A Pi-family run file nested below a session folder | the path from the session folder down, because the file names repeat |
+  | everything else | the file name without `.jsonl` |
+
+- **One comparator (D-6).** `src/lib/conversation-search/group-hits.ts` orders
+  the hits for both sorts, and the palette shows them by `rank` without a
+  second sort. The first difference decides: exact title; kind of match (text
+  of a person or agent or a title word, then only paths or code, then only
+  injected text); active, archived, no conversation row; started by a person,
+  then by an agent or the pipeline; then the newest match (`sort=recent`) or
+  `(score + title bonus) × 0.5^(age in days / 30)` (`sort=relevance`); then hit
+  count and id. Every search also takes the newest match of each of 300
+  sessions, so a long conversation cannot crowd out the others.
+- **Watching (D-8).** `ConversationDirectoryWatcher` polls every 15 s and treats
+  three kinds of folder differently:
+
+  | Folder | Walked |
+  | --- | --- |
+  | Claude project folders | every 15 s when written to in the last 24 h or when the folder's own time changed; all of them every 20th scan (5 min) |
+  | `~/.pi`, `~/.omp`, `~/.codex`, `~/.kimi-code` | every 15 s, fully |
+  | Agent folders | every third scan (45 s) a check for a new folder, a changed `sessions.json` or a changed known transcript; a folder with a change is walked at once and then every 15 s until 24 h after its last write; all that hold a transcript every 20th scan (5 min) |
+
+  A changed `sessions.json` also makes the Claude project folder it names
+  active, so a managed conversation resumed in a quiet project does not wait
+  for the 5-minute scan. A folder that cannot be listed for a while keeps its
+  transcripts: `unlink` is sent only for a file that is really gone, because it
+  deletes the file's index.
+- **Coverage (FR-8).** `harness-coverage.ts` keeps, in memory, the files of each
+  harness that wait, failed, or lie in a folder that cannot be read. The sweep
+  and the watcher feed it. `/api/palette/search` answers `conversationCoverage`
+  only when something is missing; `/api/settings/conversation-search/status`
+  lists all harnesses. In low-data mode the startup sweep waits, but what is
+  not indexed yet is still counted.
+- **ACP answers.** `turn_completed` does not end an answer, as in the chat view,
+  so the last answer of a transcript holds the cursor at its first line. Each
+  later run reads it again and embeds only the windows whose text changed.
+- **Opening a hit.** `GET /api/conversations/:name/message-locator` takes the
+  hit's `session` beside `byteOffset`. For harnesses other than Claude Code,
+  `services/harness-message-locator.ts` maps the offset to the id of a shown
+  message, and answers `messageId: null` with a `reason` when the conversation
+  now shows another transcript or does not show that message. A hit that no
+  conversation row owns puts `unregisteredSession` (with its harness) on the
+  pane. The Stage then shows it read-only instead of waiting for a row, and the
+  deck does not look its id up.
+
 ## GitHub state store (PAN-6698)
 
 The primary dashboard holds pull request state in memory, written by webhooks and
@@ -5175,7 +5255,7 @@ projects, while the document is visible. It does not need focus: a page on a sec
 | --- | --- |
 | The deck (`CommandDeck/index.tsx`) and a tab in its own window (`StandalonePaneRoute.tsx`) | The deck's project |
 | The workspace view (`WorkspaceView.tsx`), only for a folder without an issue (PAN-8030) | Its project |
-| An issue (`IssueDrawer.tsx`, `SimpleIssuePage.tsx`, `MobileIssueSheet.tsx`) | The issue's project |
+| An issue (`IssueDrawer.tsx`, `MobileIssueSheet.tsx`) | The issue's project |
 | A conversation panel on screen (`conversationReadReports.ts`), in the deck, a pop-out or on the phone | The conversation's project |
 
 All projects, No project, Home, Settings, a project filter on a Work page, a hover and the project name in
@@ -6778,7 +6858,7 @@ the Board instead of opening the app-wide modal.
 | `components/needsYou/DecisionAnswer.tsx` | The per-kind answer body (`queueItemKind`, `PlanAnswer`, `PermissionAnswer`, the `DecisionAnswer` component) moved out of `components/loop/LoopQueueColumn.tsx` so both the Loop's Queue and the Board can render the same controls; `keyHints` (default `true`) drops the Loop's keyboard hints for a caller with no shortcuts. |
 | `components/KanbanBoard/factory-answers.tsx` | `BoardDecision`: a standalone 340 px card wrapping `DecisionAnswer` with `keyHints={false}`, the kind word, the issue id as a button to `onOpenIssue`, and the title without its `<ID> — ` prefix. Returns `null` for an 'open' item — nothing to answer there. |
 | `lib/needsYou/answerDrafts.ts` | `useAnswerDrafts`: an in-memory, never-persisted store of a question's chosen options and typed text, and a plan's feedback text, keyed by `toolUseId`. A refused send un-marks the subject, which remounts its answer form; without this store the remount would lose what the operator had typed. Cleared only once the send resolves. |
-| `components/needsYou/QuestionCard.tsx` | The one card that answers a Needs-you item in place (PAN-8026). The issue view, the top bar, both Home modes and the Simple page render it. Its body is `DecisionAnswer`, once for each agent or conversation that asks. |
+| `components/needsYou/QuestionCard.tsx` | The one card that answers a Needs-you item in place (PAN-8026). The issue view, the top bar and both Home modes render it. Its body is `DecisionAnswer`, once for each agent or conversation that asks. |
 | `lib/needsYou/answerErrors.ts` | `useAnswerErrors`: why an answer did not arrive, keyed by `toolUseId`. A send takes the question out of the list at once, so its form is gone when the error comes; the form that comes back reads the reason here. |
 | `lib/loop/loopPopupHold.ts` | `useLoopPopupHold`: `active` (the Loop page), `board` (the Board strip) and `held` (how many mounted cards answer a subject). UI state only. |
 | `components/KanbanBoard/NeedsYouStrip.tsx` | Routes a card to `BoardDecision` when `queueItemKind(item) !== 'open'`; otherwise the existing `NeedsYouRow`/`NeedsYouItemRow` path. Owns the board hold (see below) and the Work project/search filter. |

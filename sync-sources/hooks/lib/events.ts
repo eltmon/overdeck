@@ -7,6 +7,8 @@ import { post } from './http.js';
 import { withLock } from './lock.js';
 
 const LOCK_WAIT_MS = 5_000;
+/** One hook sends stored lines for this long; the next hook goes on. A tool call waits for its answer. */
+const STORED_LINES_MS = 2_000;
 
 /** A short text about a tool call: the first of these fields that has one, its first line, at most 120 characters. */
 export function toolDescription(payload: HookPayload): string {
@@ -40,9 +42,12 @@ async function send(ctx: HookContext, agentId: string, line: string): Promise<bo
   return answer !== null && ((answer.status >= 200 && answer.status < 300) || (answer.status >= 400 && answer.status < 500));
 }
 
-/** Sends lines in order and returns the ones left over: the first failure stops. */
-async function sendAll(ctx: HookContext, agentId: string, lines: readonly string[]): Promise<string[]> {
-  for (const [index, line] of lines.entries()) if (!(await send(ctx, agentId, line))) return lines.slice(index);
+/** Sends lines in order and returns the ones left over: the first failure stops, and so does the end of `maxMs`. */
+async function sendAll(ctx: HookContext, agentId: string, lines: readonly string[], maxMs = Infinity): Promise<string[]> {
+  const start = ctx.now().getTime();
+  for (const [index, line] of lines.entries()) {
+    if (ctx.now().getTime() - start >= maxMs || !(await send(ctx, agentId, line))) return lines.slice(index);
+  }
   return [];
 }
 
@@ -63,7 +68,7 @@ function writePending(path: string, lines: readonly string[]): void {
 
 /**
  * Sends events of the agent, in order. What an earlier hook could not send goes first, so the
- * server's sequence follows the clock; if that fails, the new events wait behind it. Sends nothing
+ * server's sequence follows the clock; if some are left over, the new events wait behind them. Sends nothing
  * for a session that speaks for no agent, and never throws.
  */
 export async function emitEvents(ctx: HookContext, ...bodies: ReadonlyArray<Record<string, unknown>>): Promise<void> {
@@ -80,7 +85,7 @@ export async function emitEvents(ctx: HookContext, ...bodies: ReadonlyArray<Reco
       await withLock(lock, LOCK_WAIT_MS, async () => {
         // Another hook may have sent them while this one waited.
         if (!hasContent(pending)) return;
-        const left = await sendAll(ctx, agentId, readFileSync(pending, 'utf8').split('\n').filter(Boolean));
+        const left = await sendAll(ctx, agentId, readFileSync(pending, 'utf8').split('\n').filter(Boolean), STORED_LINES_MS);
         blocked = left.length > 0;
         writePending(pending, blocked ? [...left, ...lines] : []);
       });

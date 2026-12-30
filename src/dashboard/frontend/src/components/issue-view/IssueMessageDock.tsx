@@ -79,7 +79,7 @@ function DockLine({ text, status, action, onAction }: { text: string; status?: b
   return (
     <div data-testid="issue-message-dock" className="shrink-0 border-t border-border px-[16px] pt-[8px] text-[12px] text-muted-foreground last:pb-[8px]">
       <div className="mx-auto flex max-w-[760px] flex-wrap items-baseline gap-x-[8px]">
-        <span role={status ? 'status' : undefined} className="min-w-0 truncate">{text}</span>
+        <span role={status ? 'status' : undefined} className="line-clamp-2 min-w-0 break-words">{text}</span>
         {action ? (
           <button type="button" className="shrink-0 font-medium text-body-foreground underline-offset-2 hover:underline" onClick={onAction}>{action}</button>
         ) : null}

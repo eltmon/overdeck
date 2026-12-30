@@ -196,9 +196,8 @@ async function findProjectRootFromDisk(startDir: string = process.cwd()): Promis
       await statAsync(join(currentDir, '.git'));
       return currentDir;
     } catch { /* keep walking */ }
-    // Not `/`: on Windows the last folder is a drive.
     const parent = dirname(currentDir);
-    if (parent === currentDir) return null;
+    if (parent === currentDir) return null; // `/`, and on Windows `C:\`
     currentDir = parent;
   }
 }

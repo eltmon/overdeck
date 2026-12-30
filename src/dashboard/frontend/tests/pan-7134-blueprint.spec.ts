@@ -64,15 +64,13 @@ test('action buttons are readable in Blueprint, and those on a solid color keep 
     const { over, layers, ratio } = window.__paint;
     return ratio(over(layers(el)), over([...layers(el), getComputedStyle(el).color]));
   });
-  for (const [id, label] of [['simple-ready', 'Merge to main'], ['simple-planned', 'Start work']] as const) {
+  for (const [id, label] of [['issue-ready', 'Merge to main'], ['issue-planned', 'Start work']] as const) {
     await inBlueprint(browser, id, async (page, mode) => {
       const button = page.getByRole('button', { name: label, exact: true });
       expect(await ratioOf(button), `${label}, ${mode}`).toBeGreaterThanOrEqual(4.5);
       for (const theme of ['ledger', 'broadsheet']) {
         await setLook(page, theme, mode === 'dark');
-        // PAN-7978: Merge has the success tint, because white on the solid green of these themes is 2.5 to 1.
-        if (label === 'Merge to main') expect(await ratioOf(button), `${label}, ${theme} ${mode}`).toBeGreaterThanOrEqual(4.5);
-        else expect(await painted(button, 'color'), `${label}, ${theme} ${mode}`).toEqual([255, 255, 255]);
+        expect(await painted(button, 'color'), `${label}, ${theme} ${mode}`).toEqual([255, 255, 255]);
       }
     });
   }

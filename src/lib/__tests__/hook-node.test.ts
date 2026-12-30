@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
-import { hookShellCommand, registeredNode, resolveHookNode, type HookNodeOptions } from '../hook-node.js';
+import { hookNodeCandidates, hookShellCommand, registeredNode, resolveHookNode, type HookNodeOptions } from '../hook-node.js';
 
 let root: string;
 beforeEach(() => { root = mkdtempSync(join(tmpdir(), "hook node's ")); });
@@ -31,6 +31,8 @@ describe('resolveHookNode (PAN-8130 D-4)', () => {
     expect(resolve({ registered })).toBe(registered);
     const managed = program('home', 'tools', 'bin', 'node');
     expect(resolve({ registered })).toBe(managed);
+    expect(hookNodeCandidates({ registered, env: { OVERDECK_HOME: join(root, 'home'), PATH: join(root, 'path') }, platform: 'linux', execPath: own, versions: {} }))
+      .toEqual([managed, registered, own, onPath]);
   });
 
   it('leaves a registered Node that is gone or is no Node', () => {
