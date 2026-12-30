@@ -196,6 +196,6 @@ describe('UAT stack status semantics', () => {
       />,
     );
 
-    expect(screen.getByTestId('uat-stack-status').className).toContain('rounded-md border border-border bg-muted/20');
+    expect(screen.getByTestId('uat-stack-status').className).toContain('rounded-md border border-border');
   });
 });

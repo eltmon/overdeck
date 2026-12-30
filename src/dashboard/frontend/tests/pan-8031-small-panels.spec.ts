@@ -114,6 +114,14 @@ async function reach(part: Locator, how: 'on screen' | 'scroll'): Promise<void> 
   await expect(part).toBeInViewport({ ratio: 0.9 });
 }
 
+/** Each border of the part has the colour of its class: one without CSS falls back to this near-white (PAN-6328). */
+async function bordersHaveColour(part: Locator): Promise<void> {
+  const fallback = await part.evaluate((element) => [element, ...element.querySelectorAll('*')]
+    .filter((one) => { const style = getComputedStyle(one); return parseFloat(style.borderTopWidth) > 0 && style.borderTopColor === 'rgb(229, 231, 235)'; })
+    .map((one) => one.className));
+  expect(fallback).toEqual([]);
+}
+
 /** Nothing in the frame is wider than the frame. */
 async function fits(frame: Locator): Promise<void> {
   expect(await frame.evaluate((element) => [document.documentElement, element, ...element.querySelectorAll('*')]
@@ -145,6 +153,7 @@ for (const look of LOOKS) {
     await expect(band(page).getByText('Which project should open first?')).toBeVisible({ timeout: 30_000 });
     await reach(part.getByRole('heading', { name: 'Test stack' }), 'scroll');
     await fits(drawer(page));
+    await bordersHaveColour(part);
     await picture(page, 'test-stack-stopped', look, part);
 
     const [app] = await Promise.all([page.waitForEvent('popup'), part.getByTestId('uat-panel-start-app').click()]);
@@ -171,6 +180,7 @@ for (const look of LOOKS) {
     await expect(part.getByRole('link', { name: APP.replace('https://', '') })).toHaveAttribute('href', APP);
     await expect(part.getByRole('link', { name: 'API' })).toHaveAttribute('href', `${APP}/api`);
     await fits(drawer(page));
+    await bordersHaveColour(part);
     await picture(page, 'test-stack', look, part);
     const press = async (id: string) => {
       await expect(part.getByTestId(`uat-panel-action-${id}`)).toBeEnabled();
@@ -191,9 +201,12 @@ for (const look of LOOKS) {
       expect(sent.map((one) => one.url)).toEqual(wanted);
     }
     // Refused, "Remove workspace" sends nothing.
-    page.once('dialog', (dialog) => void dialog.dismiss());
+    let question = '';
+    page.once('dialog', (dialog) => { question = dialog.message(); void dialog.dismiss(); });
     await press('reap');
     expect(sent).toHaveLength(3);
+    expect(question).toContain('/home/dev/overdeck/workspaces/feature-pan-101 and its containers are deleted');
+    expect(question).toContain('Running now: Work agent.');
     page.once('dialog', (dialog) => void dialog.accept());
     await press('reap');
     expect(sent.map((one) => one.url)).toEqual([...wanted, 'POST /api/workspaces/PAN-101/reap']);

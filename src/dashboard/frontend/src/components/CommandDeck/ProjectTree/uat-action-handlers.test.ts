@@ -6,7 +6,8 @@ vi.mock('sonner', () => ({
   toast: { error: toastError, success: vi.fn(), info: vi.fn() },
 }));
 
-import { createUatActionHandler } from './uat-action-handlers';
+import { useDashboardStore } from '../../../lib/store';
+import { createUatActionHandler, removeWorkspaceQuestion } from './uat-action-handlers';
 
 describe('UAT action prerequisite gate', () => {
   const open = vi.fn();
@@ -62,5 +63,26 @@ describe('Remove workspace', () => {
 
     expect(confirmMock).toHaveBeenCalledExactlyOnceWith(expect.stringContaining('Remove workspace for PAN-1?'));
     expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  it('says that the folder goes, where unsaved work stays, and what is kept', () => {
+    useDashboardStore.setState({ agentsById: {} });
+    const question = removeWorkspaceQuestion('PAN-1', '/w/feature-pan-1');
+    expect(question).toContain('The folder /w/feature-pan-1 and its containers are deleted');
+    expect(question).toContain('An agent that runs on this issue stops in any case');
+    expect(question).toContain('not committed or not pushed stay where they are, in the same folder');
+    expect(question).toContain('The issue, its branch, its pull request and its conversations stay.');
+    expect(question).not.toMatch(/teardown|deep-wipe|Running now/);
+  });
+
+  it('names each agent that runs on the issue, and no other', () => {
+    const agent = (id: string, issueId: string, role: string, status: string) => ({ id, issueId, role, status });
+    useDashboardStore.setState({ agentsById: Object.fromEntries([
+      agent('agent-pan-1-review-security', 'PAN-1', 'review', 'running'),
+      agent('agent-pan-1', 'PAN-1', 'work', 'running'),
+      agent('planning-pan-1', 'PAN-1', 'plan', 'stopped'),
+      agent('agent-pan-2-test', 'PAN-2', 'test', 'running'),
+    ].map((one) => [one.id, one])) } as unknown as Parameters<typeof useDashboardStore.setState>[0]);
+    expect(removeWorkspaceQuestion('PAN-1', '/w')).toContain('Running now: Work agent, Security reviewer. This stops in any case, also when the folder is kept.');
   });
 });

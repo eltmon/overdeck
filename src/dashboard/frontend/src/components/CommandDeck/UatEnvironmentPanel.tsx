@@ -20,9 +20,9 @@ import { StartAppButton, useStartApp } from './StartAppButton';
  */
 function actionButtonClass(action: UatAction): string {
   if (action.tone === 'primary')
-    return 'inline-flex items-center gap-1 rounded-[var(--radius-sm)] border border-info/40 bg-info/10 px-2 py-0.5 text-[11px] font-medium text-info-foreground transition-colors disabled:cursor-not-allowed disabled:opacity-60 hover:bg-info/20';
+    return 'inline-flex items-center gap-1 rounded-[var(--radius-sm)] border badge-border-info badge-bg-info px-2 py-0.5 text-[11px] font-medium text-info-foreground transition-colors disabled:cursor-not-allowed disabled:opacity-60 hover:border-info';
   if (action.tone === 'danger')
-    return 'inline-flex items-center gap-1 rounded-[var(--radius-sm)] border border-destructive/40 px-2 py-0.5 text-[11px] text-destructive transition-colors disabled:cursor-not-allowed disabled:opacity-60 hover:bg-destructive/10';
+    return 'inline-flex items-center gap-1 rounded-[var(--radius-sm)] border badge-border-destructive px-2 py-0.5 text-[11px] text-destructive-foreground transition-colors disabled:cursor-not-allowed disabled:opacity-60 hover:border-destructive';
   return 'inline-flex items-center gap-1 rounded-[var(--radius-sm)] border border-border px-2 py-0.5 text-[11px] text-muted-foreground transition-colors disabled:cursor-not-allowed disabled:opacity-60 hover:bg-accent';
 }
 
@@ -69,7 +69,7 @@ export function UatEnvironmentPanel({ issueId, className = '' }: { issueId: stri
             target="_blank"
             rel="noopener noreferrer"
             title={`Open ${ws.frontendUrl} to try this work`}
-            className={`${APP_BOX_CLASS} border-info/40 bg-info/10 font-medium text-info-foreground transition-colors hover:bg-info/20`}
+            className={`${APP_BOX_CLASS} badge-border-info badge-bg-info font-medium text-info-foreground transition-colors hover:border-info`}
           >
             <span className="min-w-0 truncate font-mono">{displayUrl}</span>
             <ExternalLink aria-hidden className="ml-auto h-3.5 w-3.5 shrink-0" />
@@ -77,7 +77,7 @@ export function UatEnvironmentPanel({ issueId, className = '' }: { issueId: stri
         ) : (
           <div
             title="This will be the address of the app once the stack is built"
-            className={`${APP_BOX_CLASS} border-border bg-muted/20 text-muted-foreground`}
+            className={`${APP_BOX_CLASS} border-border text-muted-foreground`}
           >
             <span className="min-w-0 truncate font-mono">{displayUrl}</span>
           </div>

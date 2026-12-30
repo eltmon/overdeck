@@ -995,8 +995,10 @@ things that happened. **The whole story** opens Short.
 
 **Test stack**, in the Overview, is the running copy of the issue's app. It has the link to the app, or
 **Start and open the app** while it is stopped, the state of each service with the reason when one is
-broken, and the buttons for logs, start, restart, rebuild and stop. **Remove workspace** asks first. The
-part shows only when the issue has a stack.
+broken, and the buttons for logs, start, restart, rebuild and stop. The part shows
+only when the issue has a stack. **Remove workspace** asks first and names the agents that run now: they
+stop in any case. It deletes the folder and its containers, but a folder with unsaved work stays where it is.
+The issue, its branch and its pull request stay.
 
 **Changes** starts with one line: whether the pull request can merge, its link, the branch, whether it
 is pushed, how many commits it is ahead of and behind its target, and its

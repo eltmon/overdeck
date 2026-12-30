@@ -49,11 +49,11 @@ function statusLabel(status: WorkspaceContainerStatus): string {
 function statusTone(status: WorkspaceContainerStatus): string {
   switch (normalizeStatus(status)) {
     case 'healthy':
-      return 'text-success';
+      return 'text-success-foreground';
     case 'starting':
-      return 'text-warning';
+      return 'text-warning-foreground';
     case 'unhealthy':
-      return 'text-destructive';
+      return 'text-destructive-foreground';
     default:
       return 'text-muted-foreground';
   }
@@ -180,11 +180,11 @@ function SummaryIcon({ summary }: { summary: UatStackSummary }) {
 function summaryTone(summary: UatStackSummary): string {
   switch (summary.state) {
     case 'healthy':
-      return 'text-success';
+      return 'text-success-foreground';
     case 'starting':
-      return 'text-warning';
+      return 'text-warning-foreground';
     case 'unhealthy':
-      return 'text-destructive';
+      return 'text-destructive-foreground';
     default:
       return 'text-muted-foreground';
   }
@@ -211,7 +211,7 @@ export function UatStackStatus({
     .find(Boolean);
 
   return (
-    <div className={`rounded-md border border-border bg-muted/20 p-2.5 text-xs ${className}`} data-testid="uat-stack-status">
+    <div className={`rounded-md border border-border p-2.5 text-xs ${className}`} data-testid="uat-stack-status">
       <div className="flex flex-wrap items-center gap-2">
         <SummaryIcon summary={summary} />
         <span className={`font-semibold ${summaryTone(summary)}`}>{summary.label}</span>
@@ -226,7 +226,7 @@ export function UatStackStatus({
       {showDetails && entries.length > 0 && (
         <div className="mt-2 grid gap-1.5">
           {entries.map(([name, status]) => (
-            <div key={name} className="grid grid-cols-[14px_minmax(0,1fr)_auto] items-center gap-2 rounded border border-border/70 bg-background/70 px-2 py-1.5">
+            <div key={name} className="grid grid-cols-[14px_minmax(0,1fr)_auto] items-center gap-2 rounded border border-border px-2 py-1.5">
               <StatusIcon status={status} pending={pending && normalizeStatus(status) !== 'healthy'} />
               <span className="min-w-0 truncate font-medium text-foreground" title={name}>{friendlyContainerName(name)}</span>
               <span className={`text-[11px] ${statusTone(status)}`}>{statusLabel(status)}</span>

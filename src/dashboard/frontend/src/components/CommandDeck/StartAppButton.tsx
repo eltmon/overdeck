@@ -66,7 +66,7 @@ export function StartAppButton({ issueId, frontendUrl, pending, disabled, onStar
       title={`Start ${issueId}'s stopped app containers and open ${frontendUrl}`}
       disabled={disabled}
       onClick={onStart}
-      className="flex w-full items-center gap-2 rounded-[var(--radius-sm)] border border-info/40 bg-info/10 px-3 py-2 text-left text-[13px] font-medium text-info-foreground transition-colors hover:bg-info/20 disabled:cursor-not-allowed disabled:opacity-60"
+      className="flex w-full items-center gap-2 rounded-[var(--radius-sm)] border badge-border-info badge-bg-info px-3 py-2 text-left text-[13px] font-medium text-info-foreground transition-colors hover:border-info disabled:cursor-not-allowed disabled:opacity-60"
     >
       {pending ? 'Starting the app…' : 'Start and open the app'}
       {pending
