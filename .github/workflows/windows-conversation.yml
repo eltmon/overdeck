@@ -86,8 +86,9 @@ jobs:
           bun build --compile --outfile subject/claude.exe scripts/windows/stand-in-claude.ts
           subject/claude.exe --version
 
+      # From PowerShell, so that no answer rests on what a Git Bash step would hand on.
       - name: Ask Herdr
-        shell: bash
+        shell: pwsh
         run: node --import tsx scripts/windows/terminal-probe.mjs subject/herdr/herdr.exe subject/claude.exe probe-out
 
       - uses: actions/upload-artifact@v4

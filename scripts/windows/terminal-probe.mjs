@@ -26,7 +26,11 @@ mkdirSync(out, { recursive: true });
 // Started inside a Herdr pane, the probe must not reach that pane's server.
 for (const key of Object.keys(process.env)) if (key.startsWith('HERDR_')) delete process.env[key];
 const work = realpathSync.native(mkdtempSync(join(tmpdir(), 'od-')));
-if (!windows) {
+if (windows) {
+  // Git Bash has to come from `default_shell` alone: a desktop app inherits neither its variables nor its tools.
+  for (const key of ['MSYSTEM', 'SHELL']) delete process.env[key];
+  process.env.PATH = process.env.PATH.split(';').filter((dir) => !/\\Git\\(?!cmd)/i.test(dir)).join(';');
+} else {
   process.env.HOME = work;
   process.env.XDG_CONFIG_HOME = join(work, 'cfg');
 }
