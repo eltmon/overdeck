@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-8156",
   "created": "2026-12-30T18:43:19.048Z",
-  "updated": "2026-12-30T18:50:42.789Z",
+  "updated": "2026-12-30T18:58:19.067Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -36,9 +36,30 @@
       "doneAt": "2026-12-30T18:50:34.622Z"
     },
     "creem-setup": {
-      "status": "in_progress",
+      "status": "completed",
       "claimedBy": "agent-pan-8156",
-      "claimedAt": "2026-12-30T18:50:42.788Z"
+      "claimedAt": "2026-12-30T18:50:42.788Z",
+      "doneAt": "2026-12-30T18:58:19.067Z"
+    },
+    "creem-setup.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-30T18:58:19.067Z"
+    },
+    "creem-setup.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-30T18:58:19.067Z"
+    },
+    "creem-setup.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-30T18:58:19.067Z"
+    },
+    "creem-setup.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-30T18:58:19.067Z"
+    },
+    "creem-setup.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-30T18:58:19.067Z"
     }
   }
 }
