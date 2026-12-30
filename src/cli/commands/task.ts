@@ -56,6 +56,7 @@ import { isInlineProvisional } from '../../lib/planning/inline-plan.js';
 import { hasLocalPlan } from '../../lib/xbrief/local-plan-store.js';
 import { formatBlockerRef, parseBlockerRefs } from '../../lib/cloister/blocker-refs.js';
 import { appendPipelineEntry } from '../../lib/cloister/pipeline-journal.js';
+import { codeRepositoryFor } from '../../lib/lifecycle/code-repository.js';
 import { resolveGitHubIssue } from '../../lib/tracker-utils.js';
 import type { resolveTaskReleaseEvidence as ResolveTaskReleaseEvidence } from '../../lib/orders/release-task-evidence.js';
 import { isOpenItem, NO_RELEASE_EVIDENCE, releaseItemForTaskId, releaseWaitForTask } from '../../lib/xbrief/release-waits.js';
@@ -473,6 +474,13 @@ export async function runTaskStatus(
   print({ itemId, status }, options.json);
 }
 
+/** Where `--on #44` is looked up: it names a pull request, so in the code repository (PAN-8020). */
+export function pullRequestRepositoryOf(issueId: string): string | null {
+  const resolved = resolveGitHubIssue(issueId);
+  const code = resolved.isGitHub ? codeRepositoryFor({ issueId, github: resolved }) : null;
+  return code && `${code.owner}/${code.repo}`;
+}
+
 export interface TaskBlockOptions extends TaskOptions {
   on?: string[];
 }
@@ -490,10 +498,7 @@ export async function runTaskBlock(issue: string, itemId: string, options: TaskB
   const refs = parseBlockerRefs(options.on, {
     blockedIssueId: issueId,
     isKnownIssue: (id) => resolveProjectFromIssueSync(id) !== null,
-    blockedIssueRepo: () => {
-      const resolved = resolveGitHubIssue(issueId);
-      return resolved.isGitHub ? `${resolved.owner}/${resolved.repo}` : null;
-    },
+    blockedIssueRepo: () => pullRequestRepositoryOf(issueId),
   });
   const lockPath = await taskStateLockPath(planHome);
   await withTaskStateLock(lockPath, async () => {
