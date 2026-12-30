@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-8186",
   "created": "2026-12-30T22:35:50.914Z",
-  "updated": "2026-12-30T23:19:24.768Z",
+  "updated": "2026-12-30T23:19:25.547Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -50,6 +50,11 @@
     "create.ac2": {
       "status": "completed",
       "doneAt": "2026-12-30T23:19:24.767Z"
+    },
+    "guide": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-8186",
+      "claimedAt": "2026-12-30T23:19:25.547Z"
     }
   }
 }
