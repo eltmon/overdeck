@@ -144,29 +144,28 @@ function stripLaunchKeys(config: YamlConfig): YamlConfig {
   return next;
 }
 
+/** The project file of `dir`: its `.pan.yaml`, else its deprecated `.overdeck.yaml`, else null. */
+function projectFileIn(dir: string): string | null {
+  return ['.pan.yaml', '.overdeck.yaml'].map((name) => join(dir, name)).find((path) => existsSync(path)) ?? null;
+}
+
+/** Reads a project file without the keys that only the operator may set. Every sync project read goes through here. */
+function readProjectFile(filePath: string): YamlConfig | null {
+  if (filePath.endsWith('.overdeck.yaml')) {
+    process.stderr.write(
+      `[overdeck] Deprecation warning: .overdeck.yaml is deprecated. Rename it to .pan.yaml.\n`
+    );
+  }
+  return stripProjectSecurity(stripProjectTtsEndpoint(loadYamlFile(filePath)));
+}
+
 /**
  * Load per-project config (.pan.yaml in project root, with fallback to .overdeck.yaml)
  */
 function loadProjectConfig(): YamlConfig | null {
   const projectRoot = findProjectRoot();
-  if (!projectRoot) {
-    return null;
-  }
-
-  const newConfigPath = join(projectRoot, '.pan.yaml');
-  if (existsSync(newConfigPath)) {
-    return stripProjectSecurity(stripProjectTtsEndpoint(loadYamlFile(newConfigPath)));
-  }
-
-  const legacyConfigPath = join(projectRoot, '.overdeck.yaml');
-  if (existsSync(legacyConfigPath)) {
-    process.stderr.write(
-      `[overdeck] Deprecation warning: .overdeck.yaml is deprecated. Rename it to .pan.yaml.\n`
-    );
-    return stripProjectSecurity(stripProjectTtsEndpoint(loadYamlFile(legacyConfigPath)));
-  }
-
-  return null;
+  const filePath = projectRoot && projectFileIn(projectRoot);
+  return filePath ? readProjectFile(filePath) : null;
 }
 
 /**
@@ -260,6 +259,18 @@ interface ConfigCache {
 
 let configCache: ConfigCache | null = null;
 
+/** PAN-8154: one entry per project folder ('' without one), apart from `configCache`, which is for the cwd. */
+interface ProjectConfigCache {
+  globalMtime: number;
+  /** The project file that was read. A project can move from `.overdeck.yaml` to `.pan.yaml`. */
+  projectFile: string | null;
+  projectMtime: number;
+  checkedAt: number;
+  result: ConfigLoadResult;
+}
+
+const projectConfigCache = new Map<string, ProjectConfigCache>();
+
 /**
  * PAN-6441 FR-6: `loadConfigSync` runs on every `tmuxExecAsync`, and checking
  * the mtimes walks parent directories for `.git` and stats two files. Within
@@ -284,6 +295,7 @@ export function __setConfigStatCooldownMsForTests(ms: number): void {
  */
 export function clearConfigCache(): void {
   configCache = null;
+  projectConfigCache.clear();
 }
 
 function applyEnvironmentFallbacks(config: NormalizedConfig, explicitlyDisabled: Set<ModelProvider>): void {
@@ -499,6 +511,50 @@ export function loadConfigSync(): ConfigLoadResult {
     result,
   };
 
+  return result;
+}
+
+/**
+ * The project file of a registered project folder (PAN-8154): the file in the folder itself, because a
+ * polyrepo folder is no git repository, else the one in the git root above it, as a CLI there finds it.
+ */
+function projectFileOf(projectDir: string): string | null {
+  const own = projectFileIn(projectDir);
+  if (own) return own;
+  const root = findProjectRoot(projectDir);
+  return root ? projectFileIn(root) : null;
+}
+
+function mtimeOf(filePath: string | null): number {
+  return (filePath && statSync(filePath, { throwIfNoEntry: false })?.mtimeMs) || 0;
+}
+
+/**
+ * The complete configuration of one project (PAN-8154): the layers of `loadConfigSync`, but with the
+ * project file of `projectDir` and never the one of the process cwd. Null means the global layer over
+ * the defaults. Throws when the merged config is invalid.
+ *
+ * Sync because its callers are: the review mode, a relaunch's effort and the members of a review budget.
+ */
+export function loadProjectConfigSync(projectDir: string | null): ConfigLoadResult {
+  const key = projectDir ?? '';
+  const now = Date.now();
+  const cached = projectConfigCache.get(key);
+  if (cached && configStatCooldownMs > 0 && now - cached.checkedAt < configStatCooldownMs) return cached.result;
+
+  // Taken before the read, so a file that changes in between is read again on the next check.
+  const projectFile = projectDir === null ? null : projectFileOf(projectDir);
+  const globalMtime = mtimeOf(GLOBAL_CONFIG_PATH);
+  const projectMtime = mtimeOf(projectFile);
+  if (cached && cached.projectFile === projectFile && cached.projectMtime === projectMtime && cached.globalMtime === globalMtime) {
+    cached.checkedAt = now;
+    return cached.result;
+  }
+
+  const { config, explicitlyDisabled } = mergeConfigs(projectFile ? readProjectFile(projectFile) : null, loadGlobalConfig());
+  applyEnvironmentFallbacks(config, explicitlyDisabled);
+  const result: ConfigLoadResult = { config };
+  projectConfigCache.set(key, { globalMtime, projectFile, projectMtime, checkedAt: now, result });
   return result;
 }
 
