@@ -870,14 +870,6 @@ describe('generateLauncherScript', () => {
         if [ -n "\\$_overdeck_gh_cmd" ]; then _overdeck_gh_sub="\\$_ogs_arg"; break; fi
         _overdeck_gh_cmd="\\$_ogs_arg"
       done
-      _OVERDECK_REAL_GIT="$_OVERDECK_REAL_GIT"
-      _OVERDECK_PUSH_OFF="$_OVERDECK_PUSH_OFF"
-      if [ "\\$_overdeck_gh_cmd:\\$_overdeck_gh_sub" = "pr:create" ] && [ -n "\\$_OVERDECK_PUSH_OFF" ]; then
-        _op_pr_common="\\$(_op_c="\\$("\\$_OVERDECK_REAL_GIT" rev-parse --git-common-dir 2>/dev/null)" && [ -n "\\$_op_c" ] && cd "\\$_op_c" 2>/dev/null && pwd -P)"
-        case "\\$_OVERDECK_PUSH_OFF" in
-          all|*":\\$_op_pr_common:"*) echo "Overdeck refused gh pr create: push_policy does not let agents push this repository. Commit locally, close items with pan task done, and finish with pan done <issue>." >&2; exit 1 ;;
-        esac
-      fi
       _overdeck_gh_api_method() {
         _ogm_method=""; _ogm_fields=0; _ogm_next=""
         for _ogm_arg in "\\$@"; do
@@ -950,6 +942,14 @@ describe('generateLauncherScript', () => {
         done
         _overdeck_gh_api_files "\\$@"
       }
+      _OVERDECK_REAL_GIT="$_OVERDECK_REAL_GIT"
+      _OVERDECK_PUSH_OFF="$_OVERDECK_PUSH_OFF"
+      if [ "\\$_overdeck_gh_cmd:\\$_overdeck_gh_sub" = "pr:create" ] && [ -n "\\$_OVERDECK_PUSH_OFF" ]; then
+        _op_pr_common="\\$(_op_c="\\$("\\$_OVERDECK_REAL_GIT" rev-parse --git-common-dir 2>/dev/null)" && [ -n "\\$_op_c" ] && cd "\\$_op_c" 2>/dev/null && pwd -P)"
+        case "\\$_OVERDECK_PUSH_OFF" in
+          all|*":\\$_op_pr_common:"*) echo "Overdeck refused gh pr create: push_policy does not let agents push this repository. Commit locally, close items with pan task done, and finish with pan done <issue>." >&2; exit 1 ;;
+        esac
+      fi
       _overdeck_gh_alias_hit() {
         GH_NO_UPDATE_NOTIFIER=1 "\\$_OVERDECK_REAL_GH" alias list </dev/null 2>/dev/null | tr -d '\\042\\047\\134' | while IFS= read -r _oga_line; do
           case "\\$_oga_line" in "co: pr checkout"|" "*) continue ;; esac
@@ -1763,14 +1763,6 @@ describe('generateLauncherScript', () => {
         if [ -n "\\$_overdeck_gh_cmd" ]; then _overdeck_gh_sub="\\$_ogs_arg"; break; fi
         _overdeck_gh_cmd="\\$_ogs_arg"
       done
-      _OVERDECK_REAL_GIT="$_OVERDECK_REAL_GIT"
-      _OVERDECK_PUSH_OFF="$_OVERDECK_PUSH_OFF"
-      if [ "\\$_overdeck_gh_cmd:\\$_overdeck_gh_sub" = "pr:create" ] && [ -n "\\$_OVERDECK_PUSH_OFF" ]; then
-        _op_pr_common="\\$(_op_c="\\$("\\$_OVERDECK_REAL_GIT" rev-parse --git-common-dir 2>/dev/null)" && [ -n "\\$_op_c" ] && cd "\\$_op_c" 2>/dev/null && pwd -P)"
-        case "\\$_OVERDECK_PUSH_OFF" in
-          all|*":\\$_op_pr_common:"*) echo "Overdeck refused gh pr create: push_policy does not let agents push this repository. Commit locally, close items with pan task done, and finish with pan done <issue>." >&2; exit 1 ;;
-        esac
-      fi
       _overdeck_gh_api_method() {
         _ogm_method=""; _ogm_fields=0; _ogm_next=""
         for _ogm_arg in "\\$@"; do
@@ -1843,6 +1835,14 @@ describe('generateLauncherScript', () => {
         done
         _overdeck_gh_api_files "\\$@"
       }
+      _OVERDECK_REAL_GIT="$_OVERDECK_REAL_GIT"
+      _OVERDECK_PUSH_OFF="$_OVERDECK_PUSH_OFF"
+      if [ "\\$_overdeck_gh_cmd:\\$_overdeck_gh_sub" = "pr:create" ] && [ -n "\\$_OVERDECK_PUSH_OFF" ]; then
+        _op_pr_common="\\$(_op_c="\\$("\\$_OVERDECK_REAL_GIT" rev-parse --git-common-dir 2>/dev/null)" && [ -n "\\$_op_c" ] && cd "\\$_op_c" 2>/dev/null && pwd -P)"
+        case "\\$_OVERDECK_PUSH_OFF" in
+          all|*":\\$_op_pr_common:"*) echo "Overdeck refused gh pr create: push_policy does not let agents push this repository. Commit locally, close items with pan task done, and finish with pan done <issue>." >&2; exit 1 ;;
+        esac
+      fi
       _overdeck_gh_refuse_text() {
         echo "Overdeck does not show a reviewer or a tester GitHub comments, reviews, discussions or issue text through gh: anyone can write them. Run: pan review discussion <number>   (an issue or a pull request; --repo <owner/name> for another repository). It shows the text of the accounts Overdeck trusts and says how much it left out. It does not read GitHub Discussions. For other fields, ask gh for them by name, without body, comments and reviews: gh pr view <number> --json headRefOid,mergeable"
         echo "Overdeck refused this gh read. Its output says what to run instead." >&2

@@ -1,6 +1,6 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { mkdirSync, rmSync, writeFileSync, existsSync } from 'fs';
-import { join } from 'path';
+import { dirname, join } from 'path';
 import { tmpdir } from 'os';
 
 // Use vi.hoisted to avoid initialization order issues
@@ -22,6 +22,7 @@ vi.mock('util', async (importOriginal) => {
 });
 
 import { Effect } from 'effect';
+import { PROJECTS_CONFIG_FILE, saveProjectsConfig } from '../../../../src/lib/projects.js';
 import {
   movePrd as movePrdProgram,
   findWorkspacePath,
@@ -95,6 +96,22 @@ describe('archive-planning', () => {
 
       expect(result.success).toBe(true);
       expect(result.skipped).toBe(false);
+    });
+
+    it('leaves the PRD alone and runs no git for a private ticket (PAN-8090)', async () => {
+      const activeDir = join(testDir, 'docs', 'prds', 'active');
+      mkdirSync(activeDir, { recursive: true });
+      writeFileSync(join(activeDir, 'pan-100-plan.md'), '# PAN-100 Plan');
+      mkdirSync(dirname(PROJECTS_CONFIG_FILE), { recursive: true });
+      saveProjectsConfig({ projects: { app: { name: 'App', path: testDir, issue_prefix: 'PAN', github_repo: 'o/code', issues_repo: 'o/tickets' } } });
+      try {
+        const result = await movePrd({ issueId: 'PAN-100', projectPath: testDir });
+        expect(result.skipped).toBe(true);
+        expect(mockExecAsync).not.toHaveBeenCalled();
+        expect(existsSync(join(activeDir, 'pan-100-plan.md'))).toBe(true);
+      } finally {
+        rmSync(PROJECTS_CONFIG_FILE, { force: true });
+      }
     });
 
     it('should skip when PRD already exists in completed', async () => {

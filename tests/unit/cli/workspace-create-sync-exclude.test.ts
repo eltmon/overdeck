@@ -16,6 +16,7 @@ const mocks = vi.hoisted(() => ({
   spinnerSucceed: vi.fn(),
   spinnerWarn: vi.fn(),
   hideFailure: null as string | null,
+  ticketsRepository: null as string | null,
 }));
 
 vi.mock('ora', () => ({
@@ -35,7 +36,7 @@ vi.mock('ora', () => ({
 vi.mock('../../../src/cli/exit.js', () => ({ exitCli: mocks.exitCli }));
 
 vi.mock('../../../src/lib/issue-project-path.js', () => ({ issueProjectConfig: mocks.issueProjectConfig }));
-vi.mock('../../../src/lib/issue-home.js', () => ({ requireIssueHome: () => null }));
+vi.mock('../../../src/lib/issue-home.js', () => ({ requireIssueHome: () => null, requireStartableIssue: () => null }));
 vi.mock('../../../src/lib/projects.js', () => ({
   extractTeamPrefix: (id: string) => id.split('-')[0]!.toUpperCase(),
   getProjectSync: () => null,
@@ -65,6 +66,16 @@ vi.mock('../../../src/lib/workspace-manager/sync-exclude.js', async (importOrigi
   };
 });
 
+// PAN-8090: which tickets are private is a question of projects.yaml, which this file does not have.
+vi.mock('../../../src/lib/projects/issues-repo.js', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../../../src/lib/projects/issues-repo.js')>()),
+  markTicketsWorkspace: (workspacePath: string) => {
+    if (mocks.ticketsRepository) writeTicketsMark(workspacePath, mocks.ticketsRepository);
+    return mocks.ticketsRepository !== null;
+  },
+}));
+
+import { readTicketsMark, writeTicketsMark } from '../../../src/lib/projects/tickets-mark.js';
 import { createCommand } from '../../../src/cli/commands/workspace-create.js';
 
 const SYNC_FILES = [
@@ -139,6 +150,7 @@ describe('pan workspace create hides Overdeck sync output (PAN-7728)', () => {
     vi.spyOn(console, 'log').mockImplementation(() => {});
     vi.spyOn(console, 'error').mockImplementation(() => {});
     mocks.hideFailure = null;
+    mocks.ticketsRepository = null;
     mocks.issueProjectConfig.mockReturnValue(null);
     repo = mkdtempSync(join(scratch, 'repo-'));
   });
@@ -184,6 +196,23 @@ describe('pan workspace create hides Overdeck sync output (PAN-7728)', () => {
     expect(mocks.spinnerSucceed).toHaveBeenCalled();
     expect(mocks.spinnerWarn).not.toHaveBeenCalled();
     expect(mocks.exitCli).not.toHaveBeenCalled();
+  });
+
+  it.each<[string, string | null]>([
+    ['git worktree', null],
+    ['workspace_command', 'git worktree add -q -b "feature/$1" "workspaces/feature-$1"\n'],
+  ])('marks the workspace of a private ticket and hides its plan files: %s (PAN-8090)', async (_way, script) => {
+    initRepo(repo);
+    if (script) useWorkspaceCommand(script);
+    mocks.ticketsRepository = 'o/tickets';
+    const workspace = join(repo, 'workspaces', 'feature-svc-5');
+
+    await createCommand('SVC-5', script ? {} : { project: repo });
+
+    expect(mocks.spinnerFail).not.toHaveBeenCalled();
+    expect(readTicketsMark(workspace)?.repository).toBe('o/tickets');
+    write(workspace, '.pan/specs/plan.json', '{}');
+    expect(git(workspace, 'status', '--porcelain', '-uall')).not.toMatch(/\.pan\/|\.overdeck\//);
   });
 
   it('still creates the workspace when the hide fails', async () => {

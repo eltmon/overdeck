@@ -54,7 +54,7 @@ async function openPage(browser: Browser, viewport: keyof typeof VIEWPORTS, fres
   await seedEmptySnapshot(page);
   await page.routeWebSocket(/\/ws\/rpc/, (ws) => ws.close());
   await page.goto(`${dashboard.baseUrl}/flywheel`, { waitUntil: 'domcontentloaded' });
-  await expect(page.getByTestId('flywheel-lane-board')).toBeVisible({ timeout: 60_000 });
+  await expect(page.getByTestId('flywheel-work-link')).toBeVisible({ timeout: 60_000 });
   // Without this a color read just after `setLook` is one frame of a transition.
   await page.addStyleTag({ content: '*, *::before, *::after { transition: none !important; animation: none !important; }' });
   await page.evaluate(() => document.fonts.ready);

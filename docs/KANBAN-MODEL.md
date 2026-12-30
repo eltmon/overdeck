@@ -4,18 +4,21 @@ This document defines Overdeck's kanban board design: the columns, the mental mo
 
 ## Columns
 
-The board has **4 visible columns**:
+The Board of Work (`/work/board`) has **5 columns**. The List (`/work/list`) shows the same groups as sections:
 
 | Column | Description |
 |--------|-------------|
-| **Todo** | Prioritized work ready to be planned and started |
-| **In Progress** | Agent actively implementing |
-| **In Review** | PR created, review/test roles running — stakeholders re-engage here |
-| **Done** | Merged — awaiting human close-out |
+| **Not started** | No plan and no agent yet, or parked |
+| **Planned** | An agent plans it, or the plan is ready |
+| **Building** | An agent or a conversation writes the code |
+| **Review and merge** | A pull request is in review, has to be repaired, or can merge |
+| **Done** | Merged or closed; those that still wait for their close-out come first |
 
-**Backlog** exists as a state but is **not a visible column**. Backlog items are accessed via a separate view/filter (see PAN-273).
+The state that Overdeck derives decides the column, and the tracker status only whether an issue is done or canceled that Overdeck knows nothing of. The rules are in [ISSUE-VIEW.md](ISSUE-VIEW.md), "Work: one selection, two layouts (PAN-8035)".
 
-**Canceled** is a terminal state, not a column.
+**Canceled** is a terminal state, not a column. The filter **Canceled** of Work shows those issues.
+
+The rest of this document describes the states of the **tracker** (Backlog, Todo, In Progress, In Review, Done) and how an issue moves between them. The column numbers in the diagram are those of the first board with four columns.
 
 ## Lifecycle Flow
 
@@ -64,9 +67,9 @@ The board has **4 visible columns**:
 
 ## Mental Model: Issue Lifecycle
 
-### Backlog (hidden)
+### Backlog
 
-Creating an issue puts it in Backlog. This is the long tail — out of sight, out of mind until prioritized. Light planning and thinking can happen here (refining descriptions, adding context, rough scoping), but there's no urgency or formal process.
+Creating an issue puts it in Backlog. This is the long tail, in the column Not started until it has a plan. Light planning and thinking can happen here (refining descriptions, adding context, rough scoping), but there's no urgency or formal process.
 
 ### Todo
 
@@ -98,7 +101,7 @@ The work role has completed implementation and created a PR. Role-based verifica
 
 ### Done
 
-Merged and **moved to Done on the tracker by the ship/post-merge lifecycle**. The PRD moves to `docs/prds/completed/`. The issue appears in the Done column, where the human can run the **Close-Out Ceremony** (dashboard button or `pan close`) to archive workspace artifacts, clean up agent state, and apply the `closed-out` label. Closed-out issues are hidden from the board by default (toggle "Include closed-out" to see them).
+Merged and **moved to Done on the tracker by the ship/post-merge lifecycle**. The PRD moves to `docs/prds/completed/`. The issue appears in the Done column, where the human can run the **Close-Out Ceremony** (dashboard button or `pan close`) to archive workspace artifacts, clean up agent state, and apply the `closed-out` label. Closed-out issues are hidden from Board and List by default (the filter **Include closed-out** shows them).
 
 ### Close-Out Ceremony
 
@@ -179,13 +182,15 @@ Key implications:
 Overdeck's internal state model (used in code, shadow state, and drag-drop):
 
 ```
-backlog      -- Hidden from board, separate view
-todo         -- Column 1
-in_progress  -- Column 2
-in_review    -- Column 3
-done         -- Column 4
+backlog      -- Not started, or Planned with a plan
+todo         -- Not started, or Planned with a plan
+in_progress  -- Building
+in_review    -- Review and merge
+done         -- Done
 canceled     -- Terminal state, not a column
 ```
+
+The column on the right applies only while Overdeck derives no state of its own for the issue.
 
 The previous `planning` canonical state is **removed**.
 

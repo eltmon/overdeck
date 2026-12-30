@@ -1,5 +1,5 @@
 /** PAN-4264 Work Item 21: pan doctor names projects with no resolvable tracker. */
-import { mkdirSync, mkdtempSync, rmSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
@@ -99,8 +99,11 @@ describe('checkIssuesRepos (PAN-8020)', () => {
   it('names the workspaces that are older than the setting', () => {
     const path = mkdtempSync(join(tmpdir(), 'doctor-issues-repo-'));
     try {
-      for (const name of ['feature-abc-12', 'feature-abc-7-strike', 'feature-old-3', 'main']) mkdirSync(join(path, 'workspaces', name), { recursive: true });
-      expect(check({ app: app({ path }) })).toMatchObject([{ status: 'error', message: expect.stringMatching(/^app: ABC-12, ABC-7 have workspaces/) }]);
+      for (const name of ['feature-abc-12', 'feature-abc-7-strike', 'feature-old-3', 'main']) mkdirSync(join(path, 'workspaces', name, 'src'), { recursive: true });
+      expect(check({ app: app({ path }) })).toMatchObject([{ status: 'error', message: expect.stringMatching(/^app: ABC-12, ABC-7 have workspaces/), fix: expect.stringContaining('Remove those workspaces') }]);
+      mkdirSync(join(path, 'workspaces', 'feature-abc-12', '.overdeck'));
+      writeFileSync(join(path, 'workspaces', 'feature-abc-12', '.overdeck', 'tickets-repository'), JSON.stringify({ repository: app({ path }).issues_repo, createdAt: '2026-12-30T00:00:00.000Z' }));
+      expect(check({ app: app({ path }) })).toMatchObject([{ message: expect.stringMatching(/^app: ABC-7 has a workspace/) }]);
       expect(check({ app: app({ path, issues_repo: undefined }) })).toEqual([]);
     } finally {
       rmSync(path, { recursive: true, force: true });

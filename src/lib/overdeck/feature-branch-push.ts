@@ -12,6 +12,7 @@ import { promisify } from 'node:util';
 import { hostGitEnv } from '../git/folder-git.js';
 import { RALLY_ID_LOWER } from '../issue-id-pattern.js';
 import { operatorPushRefusal } from '../projects/push-policy.js';
+import { ticketTextRefusal } from '../work/ticket-text-check.js';
 
 const execFileAsync = promisify(execFile);
 const PUSH_TIMEOUT_MS = 120_000;
@@ -70,6 +71,9 @@ export async function pushFeatureBranch(input: {
   } catch (error) {
     return { pushed: false, reason: firstStderrLine(error) };
   }
+
+  const ticketText = issueId ? await ticketTextRefusal(issueId, cwd, opts.env) : null;
+  if (ticketText) return { pushed: false, reason: ticketText };
 
   try {
     await exec('git', ['push', 'origin', `HEAD:refs/heads/${branch}`], { ...opts, timeout: PUSH_TIMEOUT_MS });

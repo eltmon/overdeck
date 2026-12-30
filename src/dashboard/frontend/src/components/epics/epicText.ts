@@ -5,7 +5,8 @@
 import type { EpicPullRequest, EpicSignal, EpicTicketStateName, EpicTracker, EpicWait } from '@overdeck/contracts';
 
 import type { TicketSignalTone } from '../frame/ticketWorkspaces';
-import { CHECKS_TEXT, REVIEW_TEXT, trackerName } from '../workspace/ticketWorkspaceText';
+import { trackerName } from '../../lib/ticketStatus';
+import { CHECKS_TEXT, REVIEW_TEXT } from '../workspace/ticketWorkspaceText';
 
 export const EPIC_TRACKER_NAMES: Record<EpicTracker, string> = {
   jira: trackerName('jira'), linear: trackerName('linear'), github: trackerName('github'), rally: trackerName('rally'), gitlab: trackerName('gitlab'),
