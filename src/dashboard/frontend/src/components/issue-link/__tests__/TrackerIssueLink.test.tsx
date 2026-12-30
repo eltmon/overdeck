@@ -18,6 +18,7 @@ const PROJECTS = [
 const OWN = 'https://github.com/eltmon/overdeck/issues/8020';
 
 const originalOpenIssue = useDashboardStore.getState().openIssue;
+const originalDrawer = useDashboardStore.getState().drawer;
 const openIssue = vi.fn();
 let unregister = () => {};
 
@@ -28,7 +29,7 @@ beforeEach(() => {
 });
 afterEach(() => {
   unregister();
-  useDashboardStore.setState({ openIssue: originalOpenIssue });
+  useDashboardStore.setState({ openIssue: originalOpenIssue, drawer: originalDrawer });
 });
 
 function renderLink(props: Partial<TrackerIssueLinkProps> = {}, { projects = PROJECTS as unknown, drawer = true, around = (link: ReactNode) => link } = {}) {
@@ -86,8 +87,20 @@ describe('TrackerIssueLink', () => {
     const onClick = vi.fn();
     const { rowClick } = renderLink({ onClick });
 
-    for (const init of [{ ctrlKey: true }, { metaKey: true }, { shiftKey: true }]) expect(click(init)).toBe(true);
+    for (const init of [{ ctrlKey: true }, { metaKey: true }, { shiftKey: true }, { altKey: true }]) expect(click(init)).toBe(true);
     expect(fireEvent(screen.getByRole('link', { name: 'link' }), new MouseEvent('auxclick', { bubbles: true, button: 1 }))).toBe(true);
+
+    expect(openIssue).not.toHaveBeenCalled();
+    expect(onClick).not.toHaveBeenCalled();
+    expect(rowClick).not.toHaveBeenCalled();
+  });
+
+  it('opens the address of the issue the drawer already shows, so that its tab stays', () => {
+    useDashboardStore.setState({ drawer: { issueId: 'PAN-8020', tab: 'plan' } });
+    const onClick = vi.fn();
+    const { rowClick } = renderLink({ onClick });
+
+    expect(click()).toBe(true);
 
     expect(openIssue).not.toHaveBeenCalled();
     expect(onClick).not.toHaveBeenCalled();

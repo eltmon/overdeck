@@ -4,6 +4,7 @@ import { parseTrackerIssueUrl } from '@overdeck/contracts';
 import { ISSUE_HOMES_QUERY_KEY, issueOfTrackerUrl, type IssueHomes } from '../../lib/issueHomes';
 import { isPlainClick, openIssueFromClick } from '../../lib/openIssue';
 import type { RegisteredProject } from '../../lib/registeredProjects';
+import { useDashboardStore } from '../../lib/store';
 import { IssueDrawerAvailableContext } from '../drawer/issueDrawerAvailableContext';
 
 /**
@@ -38,7 +39,8 @@ function DrawerIssueLink({ onClick, ...props }: TrackerIssueLinkProps) {
     }
     // A row or a card around the link has its own click.
     event.stopPropagation();
-    if (!isPlainClick(event)) return;
+    // A link to the issue the drawer already shows opens the address: opening it again would change the tab.
+    if (!isPlainClick(event) || useDashboardStore.getState().drawer.issueId === issueId) return;
     event.preventDefault();
     openIssueFromClick(issueId, { trackerUrl: props.href });
   };
