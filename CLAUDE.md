@@ -62,6 +62,7 @@
 | Roles, sub-roles, agent taxonomy, review architecture | [docs/ROLES.md](docs/ROLES.md), [docs/REVIEW-AGENT-ARCHITECTURE.md](docs/REVIEW-AGENT-ARCHITECTURE.md) |
 | Dashboard server architecture, WS endpoints, terminal protocol | [docs/DASHBOARD-ARCHITECTURE.md](docs/DASHBOARD-ARCHITECTURE.md) |
 | Terminal backends (Herdr default, tmux supported) | [docs/TERMINAL-BACKENDS.md](docs/TERMINAL-BACKENDS.md) |
+| Windows: what is proved on a real runner, and what is missing | [docs/WINDOWS.md](docs/WINDOWS.md) |
 | Managed tools (Node.js, Git, tmux, gh, …): folder, pins, publishing our Git for Linux | [docs/MANAGED-TOOLS.md](docs/MANAGED-TOOLS.md) |
 | The foreman protocol for parallel-wave issues | [docs/FOREMAN.md](docs/FOREMAN.md) |
 | Verification gate, verdict feedback routing, review convergence, resource governor | [docs/PIPELINE-GATES.md](docs/PIPELINE-GATES.md) |
