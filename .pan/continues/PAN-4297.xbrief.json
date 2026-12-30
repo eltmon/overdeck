@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-4297",
   "created": "2026-12-30T17:52:57.455Z",
-  "updated": "2026-12-30T18:09:21.312Z",
+  "updated": "2026-12-30T18:13:33.251Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -36,9 +36,30 @@
       "doneAt": "2026-12-30T18:06:44.815Z"
     },
     "vault-objects-limits": {
-      "status": "in_progress",
+      "status": "completed",
       "claimedBy": "agent-pan-4297",
-      "claimedAt": "2026-12-30T18:09:21.312Z"
+      "claimedAt": "2026-12-30T18:09:21.312Z",
+      "doneAt": "2026-12-30T18:13:33.251Z"
+    },
+    "vault-objects-limits.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-30T18:13:33.251Z"
+    },
+    "vault-objects-limits.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-30T18:13:33.251Z"
+    },
+    "vault-objects-limits.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-30T18:13:33.251Z"
+    },
+    "vault-objects-limits.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-30T18:13:33.251Z"
+    },
+    "vault-objects-limits.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-30T18:13:33.251Z"
     }
   }
 }
