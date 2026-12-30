@@ -56,7 +56,9 @@ export function usePaletteIssues(
       <label><input type="checkbox" checked={deep} onChange={e => setFilters({ ...filters, deepSearch: e.target.checked })} /> Search descriptions</label>
     </>
   );
-  return { results, controls, filters, loading, failed, prefix: active.projectPrefix };
+  const filtering = scoped && Boolean(filters.projectPrefix || filters.sources.size || filters.deepSearch ||
+    (filters.state && filters.state !== 'all'));
+  return { results, controls, filters, filtering, loading, failed, prefix: active.projectPrefix };
 }
 
 export function SearchIssueMeta({ issue, wordsOf, branch }: { issue: Issue; wordsOf: WordsOf; branch?: string }) {

@@ -13,7 +13,7 @@ const conversations = Array.from({ length: 20 }, (_, i) => ({
   conversationId: 'review-' + i, sessionId: 'session-' + i, title: i === 1
     ? 'Mobile mockup with an extremely long title and a path ' + 'screens/'.repeat(15)
     : i === 19 ? 'A better mockup' : 'Review the checkout mockup ' + i,
-  projectId: '', projectKey: 'Atlas', harness: 'Codex', archived: i >= 2, startedBy: i % 2 ? 'agent' : 'operator',
+  projectId: '', projectKey: 'Atlas', harness: 'codex', archived: i >= 2, startedBy: i % 2 ? 'agent' : 'operator',
   matchTier: 'title', hitCount: 1, role: 'user', ts: '2026-12-22T14:00:00Z', byteOffset: null,
   excerptSegments: [{ text: 'Can we keep the total visible?', match: false }], rank: i,
 }));
@@ -24,6 +24,7 @@ test('search selection, title clicks, tracker links and failure in every look', 
   try {
     await withLookPage(browser, server.baseUrl, THEME_PAGES[0]!, 'light', async page => {
       let failures = 0;
+      let expansions = 0;
       await page.route('**/api/issues?cycle=all&includeCompleted=true*', route => route.fulfill({ json: [closed, open] }));
       await page.route('**/api/palette/search?*', route => {
         const params = new URL(route.request().url()).searchParams;
@@ -33,6 +34,7 @@ test('search selection, title clicks, tracker links and failure in every look', 
         }
         const rows = params.get('q') === 'mockup' ? conversations : [];
         const limit = Number(params.get('limit'));
+        if (limit === 50 && rows.length && ++expansions === 1) return route.fulfill({ status: 503 });
         return route.fulfill({ json: {
           conversations: rows.slice(0, limit), conversationsTotal: rows.length, conversationsHasMore: rows.length > limit,
         } });
@@ -43,6 +45,7 @@ test('search selection, title clicks, tracker links and failure in every look', 
       const selected = dialog.locator('[cmdk-item][aria-selected=true]');
       const path = new URL(page.url()).pathname;
       for (const width of [1440, 390]) {
+        expansions = 0;
         await page.setViewportSize({ width, height: width === 390 ? 844 : 900 });
         await page.keyboard.press('Control+k');
         await expect(input).toBeFocused();
@@ -84,10 +87,25 @@ test('search selection, title clicks, tracker links and failure in every look', 
           await expect(selected).toBeInViewport({ ratio: 0.99 });
           await expect(list).toHaveJSProperty('scrollTop', 0);
         };
-        await input.press('End');
+        await input.press('Home');
+        for (let index = 1; index <= 14; index++) {
+          await input.press('ArrowDown');
+          await expect(selected).toHaveAttribute('data-value', 'conv-session-' + index + '-title');
+          await expect(selected).toBeInViewport({ ratio: 0.99 });
+        }
+        await input.press('ArrowDown');
         await expect(selected).toHaveText('Show 5 more conversations');
         await input.press('Enter');
+        const error = dialog.getByText(/Search unavailable/);
+        await expect(error).toBeInViewport({ ratio: 0.99 });
+        await expect(selected).toHaveText('Show 5 more conversations');
+        await expect(selected).toBeInViewport({ ratio: 0.99 });
+        expect(expansions).toBe(1);
+        await dialog.screenshot({ path: info.outputPath('retry-' + width + '.png') });
+        await input.press('Enter');
         await expect(selected).toHaveAttribute('data-value', 'conv-session-15-title');
+        expect(expansions).toBe(2);
+        await expect(error).toHaveCount(0);
         await expect(selected).toBeInViewport({ ratio: 0.99 });
         await dialog.getByLabel('Sort by').selectOption('name');
         await expectFirst('conv-session-19-title');
@@ -100,7 +118,7 @@ test('search selection, title clicks, tracker links and failure in every look', 
         await expectFirst('conv-session-0-title');
         await dialog.getByRole('button', { name: 'All', exact: true }).click();
         await input.press('End');
-        await dialog.getByText('View 20 matches').click();
+        await dialog.getByRole('button', { name: 'View 20 matches' }).click();
         await expectFirst('conv-session-0-title');
         await dialog.getByRole('button', { name: 'Issues', exact: true }).click();
         await dialog.getByLabel('Issue state').selectOption('open');

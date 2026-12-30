@@ -7,7 +7,7 @@ import { currentPlatform } from '../lib/shortcuts/keys';
 import styles from './CommandPalette.module.css';
 import { useRecentConversations } from './palette/recentConversations';
 import { useEffect, useLayoutEffect, useRef, useMemo, useState, useCallback } from 'react';
-import { Command } from 'cmdk';
+import { Command, useCommandState } from 'cmdk';
 import { useWordsOf } from './issue-times/useWordsOf';
 import { usePaletteIssues, SearchIssueMeta, SearchTrackerLink } from './search/SearchResults';
 import { toast } from 'sonner';
@@ -376,10 +376,10 @@ export function CommandPalette({ isOpen, query, onQueryChange, onSearchingChange
     const saved = localStorage.getItem(PALETTE_CONVERSATIONS_NEWEST_FIRST_KEY);
     return saved === 'true' ? 'recent' : saved === 'name' ? 'name' : 'match';
   });
-  const [expanded, setExpanded] = useState(false);
+  const [moreRequests, setMoreRequests] = useState(0);
   const [pageSize, setPageSize] = useState(50);
   const chooseSort = (next: ConversationSort) => {
-    setExpanded(false);
+    setMoreRequests(0);
     setSort(next);
     try { localStorage.setItem(PALETTE_CONVERSATIONS_NEWEST_FIRST_KEY, next === 'name' ? next : String(next === 'recent')); } catch { /* ignore */ }
   };
@@ -388,7 +388,7 @@ export function CommandPalette({ isOpen, query, onQueryChange, onSearchingChange
     return stored === 'mine' || stored === 'agents' ? stored : 'all';
   });
   const chooseConversationsOrigin = (next: ConversationOriginFilter) => {
-    setExpanded(false);
+    setMoreRequests(0);
     setConversationsOrigin(next);
     try { localStorage.setItem(PALETTE_CONVERSATIONS_ORIGIN_KEY, next); } catch { /* ignore */ }
   };
@@ -412,12 +412,13 @@ export function CommandPalette({ isOpen, query, onQueryChange, onSearchingChange
   const recent = useRecentConversations(empty && (scope === 'all' || scope === 'conversations'), conversationsOrigin, onOpenConversationHit);
   const searchScope = scope === 'all' || scope === 'conversations' || scope === 'memory';
   const ready = searchScope && query === debouncedQuery && query.trim().length >= 2;
-  useEffect(() => { setExpanded(false); }, [query]);
+  useEffect(() => { setMoreRequests(0); }, [query]);
   useEffect(() => { setPageSize(50); }, [scope, query]);
 
   // Name needs the whole sortable set before slicing the first page.
   // Expanding that page is local and must not start another request.
-  const fetchMore = expanded && sort !== 'name';
+  const fetchMore = sort === 'name' ? 0 : moreRequests;
+  const expanded = moreRequests > 0 && !isSearchLoading && !searchError;
   // Fan out to the unified search endpoint as the user types.
   useEffect(() => {
     if (!isOpen) return;
@@ -839,6 +840,7 @@ export function CommandPalette({ isOpen, query, onQueryChange, onSearchingChange
     if (place === 'memory' || place === 'conversations') return ready;
     if (place === 'files') return !empty && query === debouncedQuery;
     if (action.issue) return true;
+    if (issueSearch.filtering) return false;
     return !text || [action.label, action.description, ...(action.keywords ?? [])]
       .some(value => value?.toLowerCase().includes(text));
   });
@@ -867,6 +869,13 @@ export function CommandPalette({ isOpen, query, onQueryChange, onSearchingChange
   };
 
   const listRef = useRef<HTMLDivElement>(null);
+  // In controlled mode cmdk scrolls the previous item before React commits
+  // aria-selected. Follow the actual selection once the row has rendered.
+  const selected = useCommandState(state => state.value);
+  useLayoutEffect(() => {
+    listRef.current?.querySelector('[cmdk-item][aria-selected=true]')?.scrollIntoView({ block: 'nearest' });
+  }, [selected, searchError]);
+
   const nextPage = useRef<{ group: string; index: number } | null>(null);
   // Only deliberate view changes restart selection. A late provider must
   // never move Enter away from a result the operator has already picked.
@@ -890,13 +899,17 @@ export function CommandPalette({ isOpen, query, onQueryChange, onSearchingChange
       }
       return;
     }
+    if (page.group === 'Conversations' && fetchMore && !expanded) {
+      if (searchError) {
+        nextPage.current = null;
+        selectRow('more-conversations');
+      }
+      return;
+    }
     const group = Array.from(list.querySelectorAll<HTMLElement>('[data-result-group]'))
       .find(element => element.dataset.resultGroup === page.group);
     const row = group?.querySelectorAll<HTMLElement>('[cmdk-item]')[page.index];
-    if (!row) {
-      if (searchError) nextPage.current = null;
-      return;
-    }
+    if (!row) return;
     // cmdk selects the first item in its layout effect when the selected
     // Show more row unmounts. Restore the page position after that cleanup.
     const scrollTop = list.scrollTop;
@@ -907,13 +920,17 @@ export function CommandPalette({ isOpen, query, onQueryChange, onSearchingChange
       list.scrollTop = scrollTop;
       row.scrollIntoView({ block: 'nearest' });
     });
-  }, [pageSize, expanded, searchResults, searchError, selectRow]);
+  }, [pageSize, expanded, fetchMore, searchResults, searchError, selectRow]);
   // cmdk handles Enter and arrows on the entire root. Native controls must
   // receive their own keys while Tab and Escape still reach the dialog.
   const controlKeys = (event: React.KeyboardEvent) => {
     if (event.key !== 'Tab' && event.key !== 'Escape') event.stopPropagation();
   };
 
+  const moreInList = scope === 'conversations' && fetchMore > 0;
+  const errorMessage = ready && searchError && <p role="status" className={styles.status}>
+    {searchError === SEARCH_TIMED_OUT ? 'Search timed out after 10 s. Try again.' : `Search unavailable (${searchError}): sign in again / try again`}
+  </p>;
   if (!isOpen) return null;
   return (
     <>
@@ -951,16 +968,15 @@ export function CommandPalette({ isOpen, query, onQueryChange, onSearchingChange
         {busy && <p role="status" className={styles.status}>
           {scope === 'conversations' ? 'Searching conversations…' : 'Searching conversations & memory…'}
         </p>}
-        {ready && searchError && <p role="status" className={styles.status}>
-          {searchError === SEARCH_TIMED_OUT ? 'Search timed out after 10 s. Try again.' : `Search unavailable (${searchError}): sign in again / try again`}
-        </p>}
+        {!moreInList && errorMessage}
         {scope !== 'memory' && notice && <p role="status" data-testid="palette-semantic-notice" className={styles.status}>{notice}</p>}
         {scope !== 'memory' && ready && !isSearchLoading && searchResults.conversationCoverage?.text && (
           <p role="status" data-testid="palette-coverage-notice" className={styles.status}>{searchResults.conversationCoverage.text}</p>
         )}
         {!order.length && !busy && !issueSearch.loading && !issueSearch.failed && !(ready && searchError) && (
           <Command.Empty className={styles.status}>
-            {empty ? (scope === 'conversations' ? 'Type to search conversations…' : 'Start typing…')
+            {empty && issueSearch.filtering ? 'No issues match these filters.'
+              : empty ? (scope === 'conversations' ? 'Type to search conversations…' : 'Start typing…')
               : searchScope && text.length < 2 ? 'Type at least two characters to search conversations and memory.'
                 : showIssues ? <NoTickets prefix={issueSearch.prefix ?? undefined}>{`No results for "${query}"`}</NoTickets>
                 : `No results for "${query}"`}
@@ -976,7 +992,7 @@ export function CommandPalette({ isOpen, query, onQueryChange, onSearchingChange
           const capped = localHits && searchResults.conversationsTotalCapped;
           const byName = localHits && sort === 'name';
           const serverHasMore = localHits && (searchResults.conversationsHasMore ??
-            (total !== undefined ? total > actions.length : actions.length >= (byName ? MAX_HITS : FIRST_PAGE)));
+            (total !== undefined ? total > actions.length : actions.length >= (expanded || byName ? MAX_HITS : FIRST_PAGE)));
           const count = total ?? actions.length;
           const limit = scope === 'all' ? 3 : localHits && !expanded ? FIRST_PAGE : pageSize;
           const more = serverHasMore || (localHits && actions.length > limit);
@@ -984,24 +1000,29 @@ export function CommandPalette({ isOpen, query, onQueryChange, onSearchingChange
           const seeAll = scope === 'all' && (start || actions.length > limit || conversations);
           const visible = actions.sort((a, b) => {
             if (place === 'conversations') {
-              if (sort === 'name' && !start) return a.label.localeCompare(b.label, undefined, { numeric: true, sensitivity: 'base' });
+              if (sort === 'name' && scope === 'conversations') return a.label.localeCompare(b.label, undefined, { numeric: true, sensitivity: 'base' });
               // Typed searches already include the server's recency and relevance ranking.
               if (empty) return compareRecentConversations(a, b);
             }
             return (a.rank ?? 0) - (b.rank ?? 0);
           }).slice(0, limit);
+          if (group === 'Issues' && scope === 'all' && actions.length > limit) {
+            const gather = actions.find(action => action.id === 'gather-prs' && !action.keepOpen);
+            if (gather) visible[limit - 1] = gather;
+          }
           return (
-            <Command.Group key={group} data-result-group={group} heading={<>
-              {title}
-              {conversations && scope === 'all' && conversationsOrigin !== 'all' && <span>{conversationsOrigin === 'mine' ? 'Me' : 'Agents'}</span>}
-              {seeAll ? (
-                <button type="button" onKeyDown={controlKeys} onClick={event => changeScope(place, event.currentTarget)}>
-                  {start || total === undefined && serverHasMore ? 'See all' : `View ${count}${capped ? '+' : ''} matches`}
-                  <ChevronRight size={14} />
-                </button>
-              ) : <span>{count}{capped || (total === undefined && serverHasMore) ? '+' : ''}</span>}
-            </>}>
-              {byName && (serverHasMore || capped) && <p role="status" className={styles.status}>
+            <Command.Group key={group} data-result-group={group} value={group}>
+              <div className={styles.heading}>
+                <h3>{title}</h3>
+                {conversations && scope === 'all' && conversationsOrigin !== 'all' && <span>{conversationsOrigin === 'mine' ? 'Me' : 'Agents'}</span>}
+                {seeAll ? (
+                  <button type="button" onKeyDown={controlKeys} onClick={event => changeScope(place, event.currentTarget)}>
+                    {start || total === undefined && serverHasMore ? 'See all' : `View ${count}${capped ? '+' : ''} matches`}
+                    <ChevronRight size={14} />
+                  </button>
+                ) : <span>{count}{capped || (total === undefined && serverHasMore) ? '+' : ''}</span>}
+              </div>
+              {scope === 'conversations' && byName && (serverHasMore || capped) && <p role="status" className={styles.status}>
                 Only the first {actions.length} matches are sorted by name. Narrow your search to see others.
               </p>}
               {visible.map(action => {
@@ -1039,11 +1060,15 @@ export function CommandPalette({ isOpen, query, onQueryChange, onSearchingChange
                   Show more {title.toLowerCase()}
                 </Command.Item>
               )}
-              {scope === 'conversations' && more && !busy && (
+              {localHits && moreInList && errorMessage}
+              {scope === 'conversations' && more && (
                 expanded ? !byName && !searchError && <p className={styles.status}>Narrow your search to see other conversations.</p> :
                   <Command.Item className={styles.item} value="more-conversations" onSelect={() => {
+                    if (busy) return;
                     nextPage.current = { group, index: visible.length };
-                    setExpanded(true);
+                    if (!byName) setIsSearchLoading(true);
+                    setSearchError(null);
+                    setMoreRequests(count => count + 1);
                   }}>
                     {total !== undefined && !capped && remaining > 0
                       ? `Show ${remaining} more conversations` : 'Show more conversations'}

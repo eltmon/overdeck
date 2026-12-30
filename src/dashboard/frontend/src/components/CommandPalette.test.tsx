@@ -141,6 +141,35 @@ describe('CommandPalette issue results', () => {
     vi.useRealTimers();
   });
 
+  it('keeps Gather PRs visible beside a known key when several issues match', async () => {
+    useDashboardStore.setState({
+      issuesRaw: [issue({ identifier: 'PAN-42' }), ...[1, 2, 3].map(n => issue({ identifier: 'PAN-' + n, title: 'See PAN-42' }))],
+      agentsById: {},
+    } as Parameters<typeof useDashboardStore.setState>[0]);
+    renderCommandPalette();
+    fireEvent.change(screen.getByLabelText('Search Overdeck'), { target: { value: 'PAN-42' } });
+    await act(async () => { await vi.advanceTimersByTimeAsync(120); });
+    const issues = document.querySelector('[data-result-group="Issues"]')!;
+    expect(issues.querySelectorAll('[cmdk-item]')).toHaveLength(3);
+    expect(issues.querySelector('[cmdk-item]')).toHaveAttribute('data-value', 'issue-PAN-42');
+    expect(getOptionByValue('gather-prs')).toHaveTextContent('Gather PRs from other projects for PAN-42');
+  });
+
+  it('hides running agents and Gather PRs while filtering issues', async () => {
+    renderCommandPalette();
+    fireEvent.click(screen.getByRole('button', { name: 'Issues' }));
+    await act(async () => { await vi.advanceTimersByTimeAsync(120); });
+    expect(screen.getByText('Running Agents')).toBeVisible();
+    expect(getOptionByValue('gather-prs')).toBeVisible();
+    fireEvent.change(screen.getByLabelText('Issue state'), { target: { value: 'closed' } });
+    expect(screen.getByText('No issues match these filters.')).toBeVisible();
+    expect(screen.queryByText('Running Agents')).toBeNull();
+    expect(document.querySelector('[data-value="gather-prs"]')).toBeNull();
+    fireEvent.change(screen.getByLabelText('Issue state'), { target: { value: 'all' } });
+    expect(screen.getByText('Running Agents')).toBeVisible();
+    expect(getOptionByValue('gather-prs')).toBeVisible();
+  });
+
   it('opens the drawer from an issue ID search result', () => {
     renderCommandPalette();
 
@@ -241,16 +270,7 @@ describe('CommandPalette conversation results', () => {
       await vi.advanceTimersByTimeAsync(120);
     });
 
-    // 'Conversations'/'Memory' also appear as filter pill buttons — scope the
-    // assertions to the cmdk group headings.
-    const groupHeading = (label: string) => {
-      const heading = screen
-        .getAllByText(label)
-        .find((el) => el.hasAttribute('cmdk-group-heading'));
-      expect(heading).toBeTruthy();
-      return heading!;
-    };
-
+    const groupHeading = (name: string) => screen.getByRole('heading', { name });
     const conversationsHeading = groupHeading('Conversations');
     expect(screen.getByText('semantic transcript hit')).toBeInTheDocument();
     expect(screen.getByText('needle')).toBeInTheDocument();
@@ -552,6 +572,16 @@ describe('CommandPalette conversation controls (PAN-3704)', () => {
     expect(optionLabels()).toEqual(['conv-missing-1', 'conv-equal-low-rank-2', 'conv-equal-high-rank-3']);
   });
 
+  it('keeps the server’s top three in All when Name is saved for Conversations', async () => {
+    localStorage.setItem(PALETTE_CONVERSATIONS_NEWEST_FIRST_KEY, 'name');
+    installConversationResults(['Zulu', 'Delta', 'Golf', 'Alpha'].map((name, i) => conversation(name, i, null)));
+    renderCommandPalette();
+    await search();
+    expect(optionLabels()).toEqual(['conv-Zulu-0', 'conv-Delta-1', 'conv-Golf-2']);
+    fireEvent.click(screen.getByRole('button', { name: 'View 4 matches' }));
+    expect(optionLabels()[0]).toBe('conv-Alpha-3');
+  });
+
   it('sorts by name, remembers the choice and does not run the selection on Enter in a control', async () => {
     installConversationResults([conversation('Zulu', 1, null), conversation('Alpha', 2, null)]);
     const { onClose } = renderPalette();
@@ -697,6 +727,22 @@ describe('CommandPalette conversation controls (PAN-3704)', () => {
     expect(lastSearchUrl()).toContain('limit=15');
   });
 
+  it.each([20, 50])('uses the expanded limit for an older server returning %i hits without totals', async total => {
+    fetchControl = installPaletteFetchMock(({ url }) => {
+      if (url === '/api/workspace-registry') return Response.json({ workspaces: [] });
+      if (url === '/api/palette/commands') return Response.json({ commands: [] });
+      if (!url.startsWith('/api/palette/search')) return undefined;
+      const count = url.includes('limit=50') ? total : 15;
+      return Response.json({ conversations: Array.from({ length: count }, (_, i) => conversation('old-' + i, i, null)) });
+    });
+    render(<CommandPalette isOpen initialScope="conversations" onClose={vi.fn()} onNavigate={vi.fn()} />);
+    await search();
+    fireEvent.click(screen.getByText('Show more conversations'));
+    await act(async () => { await vi.advanceTimersByTimeAsync(120); });
+    expect(optionLabels()).toHaveLength(total);
+    expect(!!screen.queryByText(/Narrow your search/)).toBe(total === 50);
+  });
+
   it('keeps the first 15 hits and their message offsets when an older server fails on expansion', async () => {
     const requests: string[] = [];
     fetchControl = installPaletteFetchMock(({ url }) => {
@@ -715,6 +761,13 @@ describe('CommandPalette conversation controls (PAN-3704)', () => {
     expect(requests).toHaveLength(2);
     expect(screen.getByText(/Search unavailable/)).toBeVisible();
     expect(optionLabels()).toHaveLength(15);
+    expect(getOptionByValue('more-conversations')).toHaveAttribute('aria-selected', 'true');
+    fireEvent.keyDown(screen.getByLabelText('Search Overdeck'), { key: 'Enter' });
+    await act(async () => { await vi.advanceTimersByTimeAsync(200); });
+    expect(requests).toHaveLength(3);
+    expect(requests[2]).toContain('limit=50');
+    expect(getOptionByValue('more-conversations')).toHaveAttribute('aria-selected', 'true');
+    expect(open).not.toHaveBeenCalled();
     selectPaletteResult(getOptionByValue('conv-old-7-7'));
     expect(open).toHaveBeenCalledWith(expect.objectContaining({ conversationId: 'old-7', byteOffset: 7 }));
   });
