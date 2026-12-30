@@ -4,6 +4,7 @@ import { Bot, FolderGit2, GitBranch, Tag } from 'lucide-react'
 import { deriveProjectCi, redMainRow, redMainWord, type RedMainWord } from '@overdeck/contracts'
 import { useNow } from '../../../hooks/useNow'
 import { projectCiTitle } from '../../../lib/projectCiTitle'
+import { useOneProjectNews, useQuietNews } from '../../../lib/projectNews'
 import { agoWords } from '../../../lib/projectFreshness'
 import { selectProjectCi, useDashboardStore } from '../../../lib/store'
 import { formatRelativeTime } from '../../../lib/dashboard-utils'
@@ -132,7 +133,11 @@ function CiSegment({ projectKey, repo }: { projectKey: string; repo?: string }) 
   const name = repo ?? record?.repo
   // The pushed row, not the release status: that one is up to 5 minutes old and costs GitHub reads.
   const redRow = useDashboardStore((state) => (name ? redMainRow(Object.values(state.activityFeedByKey), name) : null))
-  const word = redRow && name ? redMainWord([redRow], name) : null
+  // PAN-8099: the query of the news line, which says whether the user can push here.
+  const { news } = useOneProjectNews(projectKey)
+  const isQuiet = useQuietNews(news?.ofOthers === true)(news)
+  // Nobody here repairs a repository of others: an entry of it is from before.
+  const word = redRow && name && !news?.ofOthers ? redMainWord([redRow], name) : null
   const ci = record && Object.keys(record.suites).length > 0 ? deriveProjectCi(record) : null
   const quiet = ci?.state === 'failure' ? data?.quietRedMain : null
   if (redRow && word && !quiet) {
@@ -155,7 +160,9 @@ function CiSegment({ projectKey, repo }: { projectKey: string; repo?: string }) 
   const { state, completed, total, href: ciHref } = ci
   const href = quiet?.url ?? ciHref
   // From before a restart: no signal colour until GitHub confirmed it, and it says how old it is (PAN-7623).
-  const { dot, tone } = quiet || record.lastKnown ? { dot: 'bg-state-waiting', tone: undefined } : CI_STYLE[state]
+  // PAN-8099: nor one for a failure that the user cannot repair.
+  const isNeutral = quiet || record.lastKnown || (isQuiet && state === 'failure')
+  const { dot, tone } = isNeutral ? { dot: 'bg-state-waiting', tone: undefined } : CI_STYLE[state]
   const text = quiet ? `${record.branch} red${quiet.since ? ` since ${new Date(quiet.since).toLocaleDateString(undefined, { month: 'short', day: 'numeric' })}` : ''} (${quiet.sha.slice(0, 7)})`
     : record.lastKnown ? `CI was ${state === 'failure' ? 'failing' : 'passing'} ${agoWords(now.getTime() - Date.parse(record.updatedAt))}`
     : state === 'success' ? 'CI passing'

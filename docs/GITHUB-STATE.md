@@ -269,6 +269,8 @@ A dashboard that starts in low-data mode resumes no agents and rebuilds no works
 | Low-data mode | 15 min |
 | No dashboard page open and no agent running | 30 min |
 
+**Whether you can push (PAN-8099).** The pulse also asks each repository for `viewerPermission`, which GitHub answers for the `gh` user, at no extra price. `ADMIN`, `MAINTAIN` and `WRITE` can push, `TRIAGE` and `READ` cannot. It is kept with the default branch (`canPush`), so it is saved, copied to the deacon and known right after a restart. When GitHub did not say, the field is absent, and that counts as your own. `isProjectOfOthers` (`project-repositories.ts`) is true for a project when you cannot push to any of its repositories.
+
 A repository somebody waits on, without webhooks, is asked about every 60 s all the same, or every 2 min in low-data mode. While GitHub is not reachable nothing is asked; the breaker probes instead.
 
 | Name | Which repositories | What it does |
@@ -361,6 +363,8 @@ No project gets two turns within 5 minutes, less 30 seconds. When both groups ha
 
 **The CI runs of main follow the details.** The CI refill (`src/lib/overdeck/project-ci-fill.ts`) asks GitHub about a `pace` project at most once after each gather. A read that failed or was refused may be tried in the next pass.
 
+The CI of a project of others (`isProjectOfOthers`, PAN-8099) is read only while it has a star or a page shows it. Opening its page and a new star read at once. When the stars cannot be read, each project counts as starred. The pulse still asks about the head of its default branch: one question serves up to 30 repositories.
+
 **What it saves.** The most requests of each caller in the first 5 minutes of a start, in the small world of `tests/integration/github-start-budget.test.ts` (11 repositories; the ceilings of `scripts/github-start-ceilings.txt`, the highest of 5 runs):
 
 | Start | Caller | Before | After |
@@ -388,6 +392,10 @@ With sleeping projects the line ends "12 projects are asleep and were not checke
 - **Turns:** how often the rotation could give a turn, how many projects got one, and how often no project was due.
 - **CI of main:** how many projects' reads of the CI runs wait now for the next gather of their project.
 - **Now:** the repositories of each kind at the last look. "Only because no events arrive" counts the reason `no-events`.
+
+### Tickets and code in two repositories (PAN-8020)
+
+A project with `issues_repo` counts as two repositories here, each with its own pulse and its own row in the check plan (`repository-facts.ts`, `project-repositories.ts`). The issues of the tickets repository are the project's tickets, and the pull requests, checks and default branch of the code repository are its code. The same number or the same branch name in the other one says nothing about a ticket. Readers that have an issue ID ask `resolveGitHubIssue` or `resolveGitHubPullRequestRepo` for the repository, and never take one from the other.
 
 ## Sleeping projects (PAN-7684)
 

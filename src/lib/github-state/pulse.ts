@@ -70,6 +70,8 @@ export interface PulseBranch {
 export interface PulseAnswer {
   /** `owner/name` as it is called now, also when it was asked for under an older name (PAN-7743). */
   nameOnGitHub?: string;
+  /** PAN-8099: whether the `gh` user can push to it. */
+  canPush?: boolean;
   open?: { total: number; prs: PulsePullRequest[] };
   finished?: PulsePullRequest[];
   /** The one that changed last, open or finished; null without any. Only a short question asks for it. */
@@ -97,7 +99,7 @@ const NEWEST = 'orderBy:{field:UPDATED_AT,direction:DESC}';
 const FRAGMENTS = `
 fragment C on Commit{oid statusCheckRollup{state}}
 fragment B on Ref{name target{...C ...on Commit{committedDate}}}
-fragment R on Repository{nameWithOwner issues(first:1,${NEWEST}){nodes{updatedAt}} branch:defaultBranchRef{...B} workflows:object(expression:"HEAD:.github/workflows"){oid}}`;
+fragment R on Repository{nameWithOwner viewerPermission issues(first:1,${NEWEST}){nodes{updatedAt}} branch:defaultBranchRef{...B} workflows:object(expression:"HEAD:.github/workflows"){oid}}`;
 /** GitHub refuses a question that names a fragment and does not use it. */
 const LIST_FRAGMENTS = `
 fragment P on PullRequest{number state title isDraft updatedAt mergedAt closedAt headRefName headRefOid baseRefName isCrossRepository author{__typename login} mergeCommit{oid}}
@@ -157,6 +159,7 @@ interface RawRepository {
   issues?: { nodes?: Array<{ updatedAt?: string } | null> | null } | null;
   branch?: RawRef | null;
   nameWithOwner?: string;
+  viewerPermission?: string | null;
   workflows?: { oid?: string } | null;
   ci?: RawRef | null;
   newest?: { nodes?: Array<NewestPullRequest | null> | null } | null;
@@ -207,6 +210,15 @@ function branchOf(ref: RawRef | null, failed: boolean): PulseBranch | null | und
   return { name: ref.name, sha: oid, rollup: rollupOf(ref.target, failed), ...(committedDate ? { committedAt: committedDate } : {}) };
 }
 
+/** Of GitHub's `viewerPermission`. Undefined when GitHub did not say, or said one that is not known here. */
+function canPushOf(permission: string | null | undefined): boolean | undefined {
+  switch (permission) {
+    case 'ADMIN': case 'MAINTAIN': case 'WRITE': return true;
+    case 'TRIAGE': case 'READ': return false;
+    default: return undefined;
+  }
+}
+
 /** Undefined for a part that GitHub left out. */
 function shortPartsOf({ newest, open }: RawRepository, failed: Failed): Pick<PulseAnswer, 'newest' | 'openCount'> {
   const [first] = newest?.nodes ?? [];
@@ -237,6 +249,7 @@ function answerOf(raw: RawRepository, target: PulseTarget, failed: Failed, own: 
   );
   const defaultBranch = raw.branch === undefined ? undefined : branchOf(raw.branch, failed('branch'));
   const ciBranch = raw.ci === undefined ? undefined : branchOf(raw.ci, failed('ci'));
+  const canPush = canPushOf(raw.viewerPermission);
   return {
     ...(target.short ? shortPartsOf(raw, failed) : {}),
     ...(raw.open?.nodes && raw.open.totalCount !== undefined ? { open: { total: raw.open.totalCount, prs: rows(raw.open.nodes, 'open') } } : {}),
@@ -249,6 +262,7 @@ function answerOf(raw: RawRepository, target: PulseTarget, failed: Failed, own: 
     }),
     ...(raw.issues?.nodes && !failed('issues') ? { issuesChangedAt: raw.issues.nodes[0]?.updatedAt ?? null } : {}),
     ...(raw.nameWithOwner ? { nameOnGitHub: raw.nameWithOwner } : {}),
+    ...(canPush === undefined ? {} : { canPush }),
     ...(defaultBranch === undefined ? {} : { defaultBranch }),
     ...(raw.workflows === undefined || failed('workflows') ? {} : { workflows: raw.workflows?.oid ?? null }),
     ...(ciBranch === undefined ? {} : { ciBranch }),

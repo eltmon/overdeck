@@ -20,7 +20,7 @@ import {
   hasProjects,
   resolveProjectFromIssueSync,
 } from '../../lib/projects.js';
-import { requireIssueHome } from '../../lib/issue-home.js';
+import { requireStartableIssue } from '../../lib/projects/separate-tickets-hold.js';
 import { issueProjectConfig } from '../../lib/issue-project-path.js';
 import { mergeSkillsIntoWorkspace } from '../../lib/skills-merge.js';
 import { createWorkspace as createWorkspaceFromConfig } from '../../lib/workspace-manager.js';
@@ -63,7 +63,7 @@ export async function createCommand(issueId: string, options: CreateOptions): Pr
     const folderName = `feature-${normalizedId}`;
 
     // PAN-7807: a ticket of a shared prefix without a chosen project gets no workspace, not even in the current folder.
-    requireIssueHome(issueId);
+    requireStartableIssue(issueId);
 
     // Determine if we should create remote or local workspace
     const config = loadConfigSync();

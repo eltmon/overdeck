@@ -549,8 +549,9 @@ Stored conversations with `harness: pi` read as pi. They all predate the
   `gpt-6.1-terra` as the middle and `gpt-6-luna` as the small tier. GPT-5.6 Sol and
   GPT-5.6 Terra (also their `[372k]` variants) need an OpenAI API key: a ChatGPT
   sign-in no longer serves them, so Overdeck refuses that pair before launch. `gpt-6.3-astra`
-  is the newest and most capable OpenAI model; it, `gpt-6.2-astra` and `gpt-6-astra` are opt-in,
-  so pick them explicitly.
+  is the newest and most capable OpenAI model; the [OpenAI preset](/configuration/model-presets)
+  puts it in the expensive slot. Without the preset it, `gpt-6.2-astra` and `gpt-6-astra`
+  are opt-in, so pick them explicitly.
   `gpt-6-sol` and `gpt-6-luna` (September 2026) are the GPT-6 successors to
   GPT-5.6 Sol and Luna at half or less of their API price (Sol &#36;2/&#36;10,
   Luna &#36;0.10/&#36;0.50 per 1M input/output tokens); GPT-6 Sol is opt-in. Under
@@ -563,7 +564,7 @@ Stored conversations with `harness: pi` read as pi. They all predate the
   `gpt-6.1-terra` (October 26, 2026) is the GPT-6.1 workhorse tier below GPT-6.1 Sol, at
   &#36;1/M input, &#36;0.05/M cached input and &#36;5/M output. Under ChatGPT sign-in it also needs Codex CLI `0.159.0` or newer.
   `gpt-6.2-astra` and `gpt-6.2-sol` (November 2026) are the GPT-6.2 successors to GPT-6 Astra and GPT-6.1 Sol. `gpt-6.2-astra` costs &#36;8/M input, &#36;0.40/M cached input and &#36;40/M output; `gpt-6.2-sol` costs &#36;2/M input, &#36;0.10/M cached input and &#36;10/M output. Input over 272K bills more (astra &#36;16/&#36;0.80/&#36;60, sol &#36;4/&#36;0.20/&#36;15), so both are pinned to the 272K window like the rest of GPT-6. GPT-6.2 Astra is opt-in. Under ChatGPT sign-in they need Codex CLI `0.170.0` or newer, the first version verified to list them.
-  `gpt-6.3-astra` (December 11, 2026) is the GPT-6.3 successor to GPT-6.2 Astra at the same price: &#36;8/M input, &#36;0.40/M cached input and &#36;40/M output. It is pinned to the 272K window like the rest of GPT-6, and it is opt-in. Overdeck offers efforts low through max; Codex's `ultra` and `persistent` efforts are not offered. Under ChatGPT sign-in it needs Codex CLI `0.177.1` or newer, the first version that lists it.
+  `gpt-6.3-astra` (December 11, 2026) is the GPT-6.3 successor to GPT-6.2 Astra at the same price: &#36;8/M input, &#36;0.40/M cached input and &#36;40/M output. It is pinned to the 272K window like the rest of GPT-6. Overdeck offers efforts low through max; Codex's `ultra` and `persistent` efforts are not offered. Under ChatGPT sign-in it needs Codex CLI `0.177.1` or newer, the first version that lists it.
   `gpt-6-rosalind` (October 30, 2026, life sciences) costs &#36;15/M input, &#36;1.50/M cached input and &#36;75/M output, and its API access is limited to OpenAI's trusted-access program. `gpt-6-astra-law` (the legal configuration of GPT-6 Astra) costs &#36;10/M input, &#36;1/M cached input and &#36;50/M output at a promotional price through at least December 31, 2026. Both are opt-in and run on the Codex harness only. Neither appears in the Codex `0.159.0` ChatGPT sign-in catalog, so Overdeck sets no Codex floor for them.
   `gpt-6-astra` and API-key auth have no floor. When the first Codex on `PATH`
   is too old for the model, Overdeck launches another install that is new enough,

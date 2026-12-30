@@ -223,29 +223,32 @@ export async function uploadReleaseSourcemaps(
   const env = options.env ?? process.env;
   const warn = options.warn ?? console.warn;
   const directory = join(repoRoot, 'dist', 'dashboard', 'public');
-  if (!env.POSTHOG_CLI_API_KEY) {
-    warn('Warning: POSTHOG_CLI_API_KEY is not set; skipping PostHog sourcemap upload.');
+  if (!env.HOG_PERSONAL_API_KEY) {
+    warn('Warning: HOG_PERSONAL_API_KEY is not set; skipping PostHog sourcemap upload.');
     await removeSourcemaps(directory);
     return;
   }
 
   const runCommand = options.run ?? runSourcemapCommand;
+  // symbol-set: hog's default, event, writes a release ID into each script, and the page would send it to PostHog.
   const releaseArgs = [
-    '--directory', directory,
     '--release-name', 'overdeck-dashboard',
     '--release-version', version,
+    '--release-mode', 'symbol-set',
   ];
 
   try {
-    await runCommand('npx', ['--no-install', 'posthog-cli', 'sourcemap', 'inject', ...releaseArgs], {
+    await runCommand('npx', ['--no-install', 'hog', 'error-tracking', 'inject', directory, ...releaseArgs], {
       cwd: repoRoot,
       env,
     });
     await runCommand('npx', [
       '--no-install',
-      'posthog-cli',
-      'sourcemap',
+      'hog',
+      'error-tracking',
       'upload',
+      directory,
+      '--kind', 'js',
       ...releaseArgs,
       '--delete-after',
     ], { cwd: repoRoot, env });

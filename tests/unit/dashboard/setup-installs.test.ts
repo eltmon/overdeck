@@ -15,7 +15,9 @@ vi.mock('../../../src/lib/setup-installer.js', async (original) => {
   const unexpected = () => Promise.reject(new Error('this test starts only herdr'));
   return {
     ...(await original<typeof import('../../../src/lib/setup-installer.js')>()),
-    defaultSetupInstallRunners: () => ({ herdr: mocks.herdr, tmux: unexpected, gh: unexpected, socat: unexpected }),
+    defaultSetupInstallRunners: () => ({ herdr: mocks.herdr, tools: unexpected, tmux: unexpected, gh: unexpected, socat: unexpected }),
+    // The real one looks for Herdr on this computer.
+    setupInstallMissing: () => Promise.resolve(null),
   };
 });
 vi.mock('../../../src/lib/host-tools.js', async (original) => ({
@@ -53,6 +55,8 @@ describe('sharedSetupInstaller (PAN-6557)', () => {
     let finish = () => {};
     mocks.herdr.mockImplementation(() => new Promise<void>((resolve) => { finish = resolve; }));
     expect(sharedSetupInstaller().start('herdr', 'button').job.state).toBe('running');
+    await flush();
+    expect(mocks.herdr).toHaveBeenCalledTimes(1);
     for (const reset of cacheResets) expect(reset).not.toHaveBeenCalled();
 
     finish();

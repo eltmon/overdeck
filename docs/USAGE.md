@@ -177,7 +177,7 @@ Overdeck supports multiple AI model providers through direct Anthropic-compatibl
 - `gpt-6.2-sol` - Default OpenAI model
 - `gpt-6.1-terra` - Middle tier
 - `gpt-6-luna` - Fast and cost-effective
-- `gpt-6.3-astra` - Most capable OpenAI model (opt-in)
+- `gpt-6.3-astra` - Most capable OpenAI model; the expensive slot of the OpenAI preset
 - `gpt-5.6-sol`, `gpt-5.6-terra` - Previous generation; need an OpenAI API key
 
 **Google (Gemini)**
@@ -190,8 +190,8 @@ Overdeck supports multiple AI model providers through direct Anthropic-compatibl
 - `gemini-3.1-pro-preview` - Previous flagship
 
 **Z.AI**
-- `glm-5.4` - Newest flagship model
-- `glm-5.3` - Default for the big and middle tier
+- `glm-5.4` - Default for the big and middle tier
+- `glm-5.3` - Previous flagship
 - `glm-5.3-flash` - Fast tier
 - `glm-5.3-flashx` - Fast tier, higher speed
 - `glm-5.2` - Previous flagship

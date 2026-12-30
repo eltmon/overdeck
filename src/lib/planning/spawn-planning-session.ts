@@ -23,7 +23,7 @@ import { fileURLToPath } from 'node:url';
 import { exec } from 'node:child_process';
 import { promisify } from 'node:util';
 import { Effect } from 'effect';
-import { requireIssueHome } from '../issue-home.js';
+import { requireStartableIssue } from '../projects/separate-tickets-hold.js';
 import { issueProjectConfig } from '../issue-project-path.js';
 import { findProjectByPath } from '../projects.js';
 import {
@@ -481,7 +481,7 @@ async function spawnClaimedPlanningSession(opts: SpawnPlanningOptions): Promise<
   };
 
   try {
-    requireIssueHome(issue.identifier);
+    requireStartableIssue(issue.identifier);
     await writeAutoSpawnOnFinalizeFlag(issue.identifier, autoSpawnOnFinalize === true, {
       workModel: workModel ?? null,
       workspaceLocation,

@@ -195,11 +195,10 @@ describe('xAI Grok 4.7 and 4.3', () => {
 });
 
 describe('MiniMax M3.1 Flash', () => {
-  it('registers MiniMax-M3.1-Flash under minimax and keeps the live M2.7 tier slots', () => {
+  it('registers MiniMax-M3.1-Flash under minimax and fills the tier slots with M4 and M3.1 Flash', () => {
     expectRegistered('MiniMax-M3.1-Flash', 'minimax');
     expect(getModelProvider('MiniMax-M3.1-Flash')).toBe('minimax');
-    // Official MiniMax pages show no M2.7 retirement notice (checked 2026-11-02), so M2.7 stays live.
-    expect(PROVIDERS.minimax.tierModels).toEqual({ opus: 'MiniMax-M3', sonnet: 'minimax-m2.7', haiku: 'minimax-m2.7-highspeed' });
+    expect(PROVIDERS.minimax.tierModels).toEqual({ opus: 'MiniMax-M4', sonnet: 'MiniMax-M3.1-Flash', haiku: 'MiniMax-M3.1-Flash' });
     expectNoRetiredSlots('minimax');
   });
 });

@@ -21,7 +21,7 @@ vi.mock('../agent-directory.js', () => ({ getLiveAgentDirectory: async () => ({ 
 vi.mock('../github-state-service.js', () => ({ gitHubRepositoriesWaitedOn: () => [] }));
 vi.mock('../pr-sync-local.js', () => ({ followedOpenPullRequests: () => [] }));
 vi.mock('../merge-queue-service.js', () => ({ listMergeRuns: () => [], mergeRunInFlight: () => false }));
-vi.mock('../project-repositories.js', () => ({ projectRepositories: async () => new Map() }));
+vi.mock('../project-repositories.js', () => ({ projectRepositories: async () => new Map(), projectCodeRepositories: async () => new Map() }));
 vi.mock('../../../../lib/overdeck/merge-sync.js', () => ({ listActiveAutoMerges: () => [], getAllActiveQueues: () => [] }));
 vi.mock('../../../../lib/overdeck/merge-sync-uat.js', () => ({ listUatGenerations: () => [] }));
 vi.mock('../../../../lib/overdeck/project-personal.js', () => ({ listProjectPersonal: () => [] }));
