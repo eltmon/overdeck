@@ -28,6 +28,7 @@ import {
   SyncGitCommandAbortError,
   SyncGitCommandTimeoutError,
 } from './sync-main-git.js';
+import { ticketTextRefusal } from '../work/ticket-text-check.js';
 import { syncMainAcrossWorkspaceRepos, type SyncMainRepoResult, type SyncMainResult } from './sync-main-workspace.js';
 import { isProjectMemoryPath, PROJECT_MEMORY_PATH } from '../state-plane.js';
 import { preSyncPathspec, reviewedRepoDirs } from './pre-sync-bookkeeping.js';
@@ -881,6 +882,8 @@ async function syncMainIntoRepo(
     }
     const workspace = { dir: repoDir, env: gitEnv };
     const head = await readHead(workspace);
+    const ticketText = await ticketTextRefusal(issueId, repoDir, gitEnv, head); // PAN-8090: with a merge on top the agent could not write them again.
+    if (ticketText) return { success: false, reason: ticketText };
     return await withPrivateWorktree(workspace, head, (tree) => mergeTargetIntoRepo(workspace, head, tree, issueId, targetBranch, signal));
   } catch (error) {
     if (!isSyncGitTermination(error)) throw error;

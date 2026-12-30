@@ -26,6 +26,7 @@ describe('conversation-search health tracking', () => {
       lastErrorAt: null,
       lastErrorReason: null,
       lastSuccessAt: null,
+      lastEmbedSuccessAt: null,
       watcher: null,
     });
   });
@@ -45,12 +46,22 @@ describe('conversation-search health tracking', () => {
 
   it('keeps the last error when success follows, so staleness is detectable by timestamp', () => {
     recordConversationSearchFailure(new Error('boom'));
-    recordConversationSearchSuccess();
+    recordConversationSearchSuccess({ embedded: true });
     const health = getConversationSearchHealth();
     expect(health.lastSuccessAt).not.toBeNull();
     expect(new Date(health.lastSuccessAt as string).getTime())
       .toBeGreaterThanOrEqual(new Date(health.lastErrorAt as string).getTime());
     expect(health.lastErrorReason).toBe('boom');
+  });
+
+  it('does not take a run without anything to embed for proof that the key works (PAN-8159)', () => {
+    recordConversationSearchSuccess({ embedded: false });
+    expect(getConversationSearchHealth()).toMatchObject({ lastSuccessAt: expect.any(String), lastEmbedSuccessAt: null });
+    recordConversationSearchSuccess({ embedded: true });
+    const { lastEmbedSuccessAt } = getConversationSearchHealth();
+    expect(lastEmbedSuccessAt).toEqual(expect.any(String));
+    recordConversationSearchSuccess({ embedded: false });
+    expect(getConversationSearchHealth().lastEmbedSuccessAt).toBe(lastEmbedSuccessAt);
   });
 
   it('returns snapshot copies, not live state', () => {

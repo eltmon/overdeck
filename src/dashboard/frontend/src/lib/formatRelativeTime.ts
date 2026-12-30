@@ -36,3 +36,15 @@ export function formatRelativeTime(date: Date | string | null | undefined, now: 
     ...(sameYear ? {} : { year: 'numeric' }),
   });
 }
+
+/** How long something has waited, for "waiting for 2 h": full units, rounded down, at least a minute. "" without a date. */
+export function waitingTime(since: string | null | undefined, now: Date): string {
+  const start = since ? Date.parse(since) : Number.NaN;
+  if (Number.isNaN(start)) return '';
+  const minutes = Math.max(1, Math.floor((now.getTime() - start) / 60_000));
+  if (minutes < 60) return `${minutes} min`;
+  const hours = Math.floor(minutes / 60);
+  if (hours < 24) return `${hours} h`;
+  const days = Math.floor(hours / 24);
+  return days === 1 ? '1 day' : `${days} days`;
+}

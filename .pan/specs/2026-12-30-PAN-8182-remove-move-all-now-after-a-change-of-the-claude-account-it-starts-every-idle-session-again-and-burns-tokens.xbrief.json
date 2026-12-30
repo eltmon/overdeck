@@ -1,0 +1,429 @@
+{
+  "xBRIEFInfo": {
+    "version": "0.8",
+    "created": "2026-12-30T20:54:04Z",
+    "author": "overdeck/0.0.0",
+    "description": "Plan for PAN-8182: Remove \"Move all now\" after a change of the Claude account: it starts every idle session again and burns tokens",
+    "updated": "2026-12-30T20:58:59.769Z"
+  },
+  "plan": {
+    "id": "pan-8182",
+    "title": "Remove \"Move all now\" after a change of the Claude account: it starts every idle session again and burns tokens",
+    "status": "running",
+    "uid": "d6c225af-dfbd-4d7b-8796-56eaa30ffaa5",
+    "author": "agent:claude-opus-5-6",
+    "sequence": 5,
+    "created": "2026-12-30T20:54:04Z",
+    "updated": "2026-12-30T20:58:59.769Z",
+    "references": [
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/8182",
+        "label": "PAN-8182",
+        "type": "issue"
+      }
+    ],
+    "tags": [
+      "claude-account",
+      "token-cost",
+      "dashboard"
+    ],
+    "narratives": {
+      "Problem": "After a change of the Claude account Overdeck lists healthy sessions as \"on the old account\" and restarts them, all at once through \"Move all now\" or one by one at the next message, which burns tokens and ends their background work.",
+      "Proposal": "Remove the bulk move, and list and move only a session that Claude Code refused for the old account, one at a time, when it is next used.",
+      "NonGoals": "- No new setting, flag or environment variable for this behavior.\n- No stop button and no \"N left\" text: no move of several sessions remains.\n- No automatic move by a timer, also not for a refused session.\n- No move for a session with its own CLAUDE_CODE_OAUTH_TOKEN or CLAUDE_CONFIG_DIR: a restart would not change its account.\n- No detection of an idle session that shows the \"belongs to another account\" menu without a refusal record: every Overdeck launch path sets the variable that turns the menu off.\n- The launch account stamp file, its writer and CLAUDE_CODE_DISABLE_ACCOUNT_DIALOG=1 stay as they are.\n- The chip label \"Old account · N\" and the section title \"Old Claude account\" stay as they are.\n- The Codex restart offer on the Usage page and POST /api/plan-usage/accounts/restart-sessions stay as they are.\n- Released entries in changelog.mdx are not rewritten.\n- No role signs in or out of Claude, or edits ~/.claude.json or ~/.claude/.credentials.json on the host, to test this. The test with two sign-ins was done in planning (PRD \"Cause\")."
+    },
+    "autoDecisions": [
+      {
+        "summary": "The refusal watcher is removed, so a refused session waits for its next use",
+        "rationale": "PRD D-2; the issue says it is moved \"when it is next used\"."
+      },
+      {
+        "summary": "The move route accepts exactly one key",
+        "rationale": "PRD D-3; this makes the stop control of the issue's point 4 unnecessary."
+      },
+      {
+        "summary": "Which sessions can still be refused was settled by a test in planning",
+        "rationale": "PRD \"Cause\", the table of measured cases."
+      },
+      {
+        "summary": "The Usage page's restart offer after a Claude sign-in is part of this issue",
+        "rationale": "PRD D-6; it rests on the same false claim and starts sessions only because the account changed."
+      },
+      {
+        "summary": "The chip label and the section title stay",
+        "rationale": "PRD D-7."
+      }
+    ],
+    "metadata": {
+      "expectedBehaviors": [
+        {
+          "id": "no-move-all",
+          "expected": "The list of sessions after an account change has no button that moves all of them",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "Remove \"Move all now\""
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "remove-move-all",
+            "criterion": "remove-move-all.ac1"
+          }
+        },
+        {
+          "id": "route-needs-key",
+          "expected": "A move request that names no session is refused with 400",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "without `keys` it answers 400"
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "remove-move-all",
+            "criterion": "remove-move-all.ac2"
+          }
+        },
+        {
+          "id": "move-one-stays",
+          "expected": "One session can still be moved by hand",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "**Move now** for one session stays."
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "remove-move-all",
+            "criterion": "remove-move-all.ac3"
+          }
+        },
+        {
+          "id": "healthy-not-listed",
+          "expected": "A running session that takes the new sign-in by itself is not listed",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "the banner does not appear for them"
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "refused-only",
+            "criterion": "refused-only.ac1"
+          }
+        },
+        {
+          "id": "message-keeps-session",
+          "expected": "A message to such a session does not restart it, so its background work goes on",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "a message, `pan tell` or the composer does not stop and resume the session first"
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "refused-only",
+            "criterion": "refused-only.ac2"
+          }
+        },
+        {
+          "id": "refused-moves-on-use",
+          "expected": "A session whose turn was refused for the old account moves when it is next used",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "Only a session whose turn was **refused** for the old account is moved, when it is next used."
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "refused-only",
+            "criterion": "refused-only.ac3"
+          }
+        },
+        {
+          "id": "no-start-by-change",
+          "expected": "An account change alone starts nothing",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "A finished agent or reviewer stays as it is."
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "refused-only",
+            "criterion": "refused-only.ac4"
+          }
+        },
+        {
+          "id": "docs-match",
+          "expected": "The docs and the changelog describe the new behavior",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "Docs that describe the banner and a changelog entry belong to it."
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "refused-only",
+            "criterion": "refused-only.ac5"
+          }
+        },
+        {
+          "id": "stoppable-move",
+          "expected": "A move of several sessions can be stopped and shows how many are left, if such a move remains",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "if any path that moves more than one session remains"
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "excluded",
+            "reason": "The condition is not met: remove-move-all.ac2 limits a request to one session and refused-only.ac4 removes the retry queue and the refusal watcher, so no path moves more than one session."
+          }
+        }
+      ],
+      "sizeJustification": "About 850 changed lines, most of them deletions. The seventh subsystem comes from counting the docs folders (docs, configuration, features, changelog.d) that must change with the behavior. The code is one service, its library check, its route and its banner; a split would leave the docs or the banner wrong between two issues.",
+      "canonicalFilename": "2026-12-30-PAN-8182-remove-move-all-now-after-a-change-of-the-claude-account-it-starts-every-idle-session-again-and-burns-tokens.xbrief.json",
+      "promotionIntent": "automatic"
+    },
+    "items": [
+      {
+        "id": "remove-move-all",
+        "title": "No \"Move all now\": one request moves one named session",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-30T20:54:04Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "api",
+          "issueLabel": "pan-8182",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/components/ClaudeAccountBanner.tsx",
+            "src/dashboard/frontend/src/components/ClaudeAccountBanner.test.tsx",
+            "src/dashboard/server/routes/claude-account-sessions.ts",
+            "src/dashboard/server/__tests__/claude-account-sessions-route.test.ts",
+            "docs/DASHBOARD-ARCHITECTURE.md",
+            "configuration/harnesses.mdx",
+            "changelog.d/pan-8182.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/dashboard/server/__tests__/claude-account-sessions-route.test.ts",
+            "cd src/dashboard/frontend && npx vitest run src/components/ClaudeAccountBanner.test.tsx",
+            "npm run lint:docs"
+          ],
+          "expected_outputs": [
+            "claude-account-sessions-route.test.ts passes, with 400 for a missing key and for two keys",
+            "ClaudeAccountBanner.test.tsx passes, with a test that finds no Move all button",
+            "lint:docs exits 0"
+          ],
+          "readiness": "ready"
+        },
+        "narrative": {
+          "Action": "Follow WI-1 of .pan/drafts/PAN-8182.md: remove the button, make the route accept exactly one named session, and correct the docs that name the button."
+        },
+        "items": [
+          {
+            "id": "remove-move-all.ac1",
+            "title": "Given two listed sessions, the chip popover and the health section each render one \"Move now\" button per row and render no \"Move all now\" button",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "remove-move-all.ac2",
+            "title": "Given a POST to /api/plan-usage/accounts/move-stranded with an empty body, without keys, with keys [] or with two keys, the route returns 400 and no session is stopped, resumed or restarted",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "remove-move-all.ac3",
+            "title": "Given a click on \"Move now\" in one row, the page posts { keys: [<that key>] } and the server moves only that session; a second request while a move runs returns 409",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "remove-move-all.ac4",
+            "title": "The account section of configuration/harnesses.mdx and of docs/DASHBOARD-ARCHITECTURE.md shows \"Move now\" as the only move button and no longer contains \"Move all\", and changelog.d/pan-8182.md contains an entry which says that \"Move all now\" is gone because it restarted idle sessions",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "refused-only",
+        "title": "Only a session that Claude Code refused is listed and moved, and only when it is used",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-30T20:54:04Z",
+        "metadata": {
+          "difficulty": "complex",
+          "kind": "backend",
+          "issueLabel": "pan-8182",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/claude-account.ts",
+            "src/lib/__tests__/claude-account.test.ts",
+            "src/lib/claude-account-use.ts",
+            "tests/unit/lib/claude-account-use.test.ts",
+            "src/dashboard/server/services/claude-account-sessions.ts",
+            "src/dashboard/server/services/__tests__/claude-account-sessions.test.ts",
+            "src/dashboard/server/routes/claude-account-sessions.ts",
+            "src/dashboard/server/__tests__/claude-account-sessions-route.test.ts",
+            "src/dashboard/frontend/src/components/ClaudeAccountBanner.tsx",
+            "src/dashboard/frontend/src/components/ClaudeAccountBanner.test.tsx",
+            "docs/DASHBOARD-ARCHITECTURE.md",
+            "configuration/harnesses.mdx",
+            "changelog.d/pan-8182.md",
+            "tests/unit/lib/overdeck/no-loss-matrix.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/lib/__tests__/claude-account.test.ts tests/unit/lib/claude-account-use.test.ts src/dashboard/server/services/__tests__/claude-account-sessions.test.ts src/dashboard/server/__tests__/claude-account-sessions-route.test.ts src/lib/overdeck/__tests__/conversation-message-account-move.test.ts src/lib/agents/__tests__/resume-terminal-backend.test.ts tests/unit/lib/overdeck/no-loss-matrix.test.ts",
+            "cd src/dashboard/frontend && npx vitest run src/components/ClaudeAccountBanner.test.tsx",
+            "npm run lint:circular",
+            "npm run lint:docs",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "All seven named test files pass",
+            "ClaudeAccountBanner.test.tsx passes with the new sentences",
+            "lint:circular, lint:docs and typecheck exit 0"
+          ],
+          "readiness": "ready",
+          "readinessReason": "The only other item that edits its files, remove-move-all, is done before it starts (blocks edge); usage-claude-restart shares no file with it."
+        },
+        "narrative": {
+          "Action": "Follow WI-2 of .pan/drafts/PAN-8182.md: make a refusal the only sign of a stranded session, and remove the move queue and the refusal watcher."
+        },
+        "items": [
+          {
+            "id": "refused-only.ac1",
+            "title": "Given a live agent or conversation that was launched on another account and whose newest transcript record is not a refusal, GET /api/plan-usage/accounts/stranded returns no row for it, so the chip does not render",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "refused-only.ac2",
+            "title": "Given the same session, a composer send, pan tell or pan resume returns outcome not-stranded and never calls stopAgent, resumeAgent or restartConversationSession for an account move; outside the dashboard process the check sends no request to the dashboard",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "refused-only.ac3",
+            "title": "Given a live session whose newest transcript record is a stored_login_refused refusal at or after its launch stamp, or that has no stamp, the list returns it with reason refused, the banner renders \"1 session is blocked on the old account. It moves the next time it is used.\", and the next composer send, message or resume moves that one session before the text is delivered",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "refused-only.ac4",
+            "title": "Given a refused session and an old claude-account-moves.json with a queued map, no session is stopped, resumed or restarted while 30 minutes of fake time pass, and the next write of the file produces no queued map",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "refused-only.ac5",
+            "title": "configuration/harnesses.mdx states that a running session applies the new sign-in at its next request, names the exceptions (own token, own CLAUDE_CONFIG_DIR folder, started without CLAUDE_CODE_DISABLE_ACCOUNT_DIALOG=1), and states that no session is restarted by the account change itself",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "usage-claude-restart",
+        "title": "The Usage page offers no restart of Claude conversations after a sign-in",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-30T20:54:04Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "backend",
+          "issueLabel": "pan-8182",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/server/services/plan-usage-affected.ts",
+            "src/dashboard/server/services/__tests__/plan-usage-affected.test.ts",
+            "features/usage.mdx"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/dashboard/server/services/__tests__/plan-usage-affected.test.ts src/dashboard/server/__tests__/plan-usage-accounts-route.test.ts",
+            "npm run lint:docs"
+          ],
+          "expected_outputs": [
+            "plan-usage-affected.test.ts and plan-usage-accounts-route.test.ts pass",
+            "lint:docs exits 0"
+          ],
+          "readiness": "ready"
+        },
+        "narrative": {
+          "Action": "Follow WI-3 of .pan/drafts/PAN-8182.md: return no affected conversations for Claude and correct the Usage docs."
+        },
+        "items": [
+          {
+            "id": "usage-claude-restart.ac1",
+            "title": "Given live Claude conversations and a finished native swap to another Claude account, affectedConversations returns an empty list, so the Usage page renders no \"Restart N idle conversations\" button",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "usage-claude-restart.ac2",
+            "title": "Given a Codex native swap or a Codex pin change, the list still returns the live Codex conversations with their busy flag, as before",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "usage-claude-restart.ac3",
+            "title": "features/usage.mdx contains the statement that a Claude conversation uses the new sign-in at its next request, and shows the restart offer for Codex only",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      }
+    ],
+    "edges": [
+      {
+        "from": "remove-move-all",
+        "to": "refused-only",
+        "type": "blocks"
+      }
+    ]
+  },
+  "status": "active"
+}

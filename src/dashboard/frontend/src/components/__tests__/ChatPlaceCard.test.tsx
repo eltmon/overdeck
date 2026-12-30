@@ -6,11 +6,9 @@ import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { DecisionCard } from '../DecisionCard';
-import { useAddPeopleStore } from '../Settings/anywhere/addPeopleLink';
+import { useNeedsYouDialogStore } from '../../lib/needsYouDialogStore';
 import { CHAT_PLACES_QUERY_KEY, fetchChatPlaces } from '../Settings/anywhere/integrationsApi';
 
-const openSection = vi.hoisted(() => vi.fn());
-vi.mock('../../lib/settingsSection', async (importOriginal) => ({ ...(await importOriginal<object>()), openSettingsSection: openSection }));
 vi.mock('../../lib/wsTransport', async (importOriginal) => ({
   ...(await importOriginal<object>()),
   dashboardMutationJsonHeaders: vi.fn(async () => ({ 'Content-Type': 'application/json' })),
@@ -33,13 +31,12 @@ function show(row: Partial<ChatPlaceNoticeRow> = {}) {
 beforeEach(() => {
   answer = { status: 200, body: { ok: true } };
   fetchMock.mockClear();
-  openSection.mockClear();
   vi.stubGlobal('fetch', fetchMock);
-  useAddPeopleStore.setState({ target: null });
+  useNeedsYouDialogStore.getState().close();
 });
 afterEach(() => {
   vi.unstubAllGlobals();
-  useAddPeopleStore.setState({ target: null });
+  useNeedsYouDialogStore.getState().close();
 });
 
 describe('ChatPlaceCard (PAN-7895)', () => {
@@ -53,13 +50,12 @@ describe('ChatPlaceCard (PAN-7895)', () => {
     expect(screen.getByText('People there can use it once you allow them.')).toBeInTheDocument();
   });
 
-  it('opens the people of the place without loading the dashboard again, and does not end the notice', async () => {
+  it('opens the dialog with the people of the place, and does not end the notice', () => {
     show();
     const link = screen.getByRole('link', { name: 'Add people' });
     expect(link).toHaveAttribute('href', '/settings?add-people=google-chat&install=1001&place=AAAA#anywhere-integrations');
     expect(fireEvent.click(link)).toBe(false);
-    expect(useAddPeopleStore.getState().target).toEqual(TARGET);
-    expect(openSection).toHaveBeenCalledWith('anywhere-integrations');
+    expect(useNeedsYouDialogStore.getState().item).toMatchObject({ key: 'decision:chat-place:google-chat:1001:AAAA', decision: { chatPlace: TARGET } });
     expect(fetchMock).not.toHaveBeenCalled();
   });
 
@@ -68,7 +64,7 @@ describe('ChatPlaceCard (PAN-7895)', () => {
     const link = screen.getByRole('link', { name: 'Add people' });
     link.addEventListener('click', (event) => { expect(event.defaultPrevented).toBe(false); });
     fireEvent.click(link, { ctrlKey: true });
-    expect(useAddPeopleStore.getState().target).toBeNull();
+    expect(useNeedsYouDialogStore.getState().item).toBeNull();
   });
 
   it('Not now ends the notice and reads the feed again', async () => {

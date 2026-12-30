@@ -39,6 +39,8 @@ import { appendPipelineEntry } from '../../../lib/cloister/pipeline-journal.js';
 import { recordFeedbackUndelivered } from '../../../lib/cloister/feedback-delivery-record.js';
 import { formatReviewedHeads, recordVerdictThroughRoute } from '../../../lib/cloister/review-verdict-record-client.js';
 import { emitActivityEntry, emitActivityEntryOncePortable } from '../../../lib/activity-logger.js';
+import { publicNotes } from '../../../lib/cloister/public-review-text.js';
+import { splitProjectOf } from '../../../lib/projects/issues-repo.js';
 import { issueStaysLocal } from '../../../lib/projects/stays-local.js';
 import {
   readMemberMrFacts,
@@ -284,9 +286,11 @@ async function recordVerdict(
       message: `${normalizedIssueId} review verdict (${options.status}) refused: ${refusal}`,
     });
     console.error(chalk.red(`Refusing the review verdict: ${refusal}`));
-    console.error(chalk.dim(
-      `Stop here and record no verdict. Post your findings as a plain PR comment for the operator `
-      + `(\`gh pr comment ${prUrl ?? '<PR>'} --body-file <your report>\`), then exit.`,
+    console.error(chalk.dim(splitProjectOf(normalizedIssueId)
+      // PAN-8090: the report of a private ticket is no text for the pull request.
+      ? 'Stop here and record no verdict. Leave your report in the workspace for the operator, then exit.'
+      : `Stop here and record no verdict. Post your findings as a plain PR comment for the operator `
+        + `(\`gh pr comment ${prUrl ?? '<PR>'} --body-file <your report>\`), then exit.`,
     ));
     return exitCli(1);
   };
@@ -409,8 +413,9 @@ async function recordVerdict(
   const body = formatVerdictBody(
     role,
     options.status,
-    options.notes,
-    { status: options.uatStatus, notes: options.uatNotes },
+    // PAN-8090: what a private ticket says stays out of the pull request.
+    await publicNotes(normalizedIssueId, options.notes, workspacePath),
+    { status: options.uatStatus, notes: await publicNotes(normalizedIssueId, options.uatNotes, workspacePath) },
     uatOutcome === 'passed' || uatOutcome === 'failed' ? { status: uatOutcome, sha: uatAnchor ?? null } : undefined,
   );
 

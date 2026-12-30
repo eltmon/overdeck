@@ -1,5 +1,5 @@
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { mkdirSync, utimesSync, writeFileSync } from 'node:fs';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { appendFileSync, mkdirSync, utimesSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { saveCommand, describeVerdict, resolveTargets } from '../../../../src/cli/commands/vault/save.js';
 import { setupCommand } from '../../../../src/cli/commands/vault/setup.js';
@@ -7,6 +7,8 @@ import { syncCommand } from '../../../../src/cli/commands/vault/sync.js';
 import type { DiscoveredTranscript } from '../../../../src/lib/vault/discover.js';
 import { VAULT_OFF_MESSAGE } from '../../../../src/lib/vault/config.js';
 import { listOwned } from '../../../../src/lib/vault/local-index.js';
+import { GitVaultStore } from '../../../../src/lib/vault/store/git.js';
+import { refusal } from '../../../../src/lib/vault/store/refusals.js';
 import { Fixture, captureIo, runCli } from './helpers.js';
 
 const API_KEY = 'sk-ant-api03-abcdefghijklmnopqrstuvwxyz0123456789';
@@ -44,6 +46,7 @@ describe('pan vault save / sync', () => {
   });
 
   afterEach(() => {
+    vi.restoreAllMocks();
     fx.cleanup();
   });
 
@@ -108,6 +111,41 @@ describe('pan vault save / sync', () => {
     expect(io.stdout[0]).toBe(`${id}.jsonl: blocked at line 2: api-key`);
     expect(io.stdout.join('\n')).not.toContain(API_KEY.slice(0, 12));
     expect(await listOwned()).toEqual({});
+  });
+
+  it.each([
+    refusal({ code: 'quota', usedBytes: 2 ** 30, capBytes: 2 ** 30 }),
+    refusal({ code: 'request-limit', retryAfterS: 7200 }),
+  ])('a refused save says why once and exits 1: $code', async (refused) => {
+    for (const path of Object.values(sessions)) {
+      await runCli(() => saveCommand(path, {}, captureIo()));
+      appendFileSync(path, `${claudeLine('later', 'more', cwd)}\n`);
+    }
+    const put = vi.spyOn(GitVaultStore.prototype, 'putObjects').mockRejectedValue(refused);
+    const sync = captureIo();
+    expect(await runCli(() => syncCommand({}, sync))).toBe(1);
+    expect(sync.stdout).toEqual(['Settled 0 transcripts; 3 records listed; 1 machine.']);
+    expect(sync.stderr).toEqual([refused.message]);
+
+    put.mockClear();
+    const save = captureIo();
+    expect(await runCli(() => saveCommand(undefined, { all: true }, save, { discover: async () => discovered }))).toBe(1);
+    expect(save.stderr).toEqual([refused.message]);
+    expect(put, 'the other transcripts would be refused too').toHaveBeenCalledTimes(1);
+
+    const hook = captureIo();
+    const stdin = async () => JSON.stringify({ session_id: 'x', transcript_path: sessions.old });
+    expect(await runCli(() => saveCommand(undefined, { hook: true }, hook, { stdin }))).toBe(0);
+    expect([hook.stdout, hook.stderr]).toEqual([[], []]);
+  });
+
+  it('save --all goes on after an object that is too large', async () => {
+    vi.spyOn(GitVaultStore.prototype, 'putObjects').mockRejectedValueOnce(refusal({ code: 'object-too-large', maxBytes: 90 * 2 ** 20 }));
+    const io = captureIo();
+    expect(await runCli(() => saveCommand(undefined, { all: true }, io, { discover: async () => discovered }))).toBe(1);
+    expect(io.stdout).toHaveLength(3);
+    expect(io.stdout[0]).toContain(`error: ${refusal({ code: 'object-too-large', maxBytes: 90 * 2 ** 20 }).message}`);
+    expect(io.stdout.slice(1).join()).toMatch(/appended 1 line.*appended 1 line/);
   });
 
   it('describeVerdict covers every verdict', () => {

@@ -37,6 +37,7 @@ import { stepOk, stepSkipped, stepFailed } from './types.js';
 // PAN-7108: split out so a read-only lookup doesn't drag this module's
 // child_process dependency into callers that only need the lookup.
 import { findAllWorkspacePaths, findWorkspacePath } from './workspace-lookup.js';
+import { splitProjectOf } from '../projects/issues-repo.js';
 import { localLanding } from '../overdeck/derived-local-review.js';
 export { findAllWorkspacePaths, findWorkspacePath };
 
@@ -66,6 +67,9 @@ async function movePrdImpl(
 ): Promise<StepResult> {
   const { pushToRemote = true } = opts;
   const step = 'archive-planning:move-prd';
+
+  // PAN-8090: the move is a commit in the code repository, and its tickets are kept apart from that.
+  if (splitProjectOf(ctx.issueId)) return stepSkipped(step, ['The tickets of this project have a repository of their own; no PRD is committed']);
 
   // Idempotent skip: if any completed PRD already exists in any format, we're done.
   if (findPrdAtStatus(ctx.projectPath, ctx.issueId, 'completed')) {

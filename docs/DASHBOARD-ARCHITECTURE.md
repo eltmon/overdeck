@@ -1836,7 +1836,7 @@ The dashboard store is a Zustand 5 store, so a `useDashboardStore(selector)` cal
     | Question, permission, plan, menu, secret, machine link, sign-in, bot, push, held handoff, budget | answers it | yes |
     | An agent's turn ended (`agentTurnEnded`) | answers the agent | yes, but not while its own subagents run. Only a real turn end counts, recorded as `turnEndedAt` in the runtime snapshot; a session start and a compaction report `idle` too and do not count (PAN-7710) |
     | Bot connected; plan near its limit | removes an unknown bot; switches the account or pauses work | yes |
-    | The owner's first mention in a Slack channel or Google Chat space (`chatPlace`, PAN-7895) | opens **Add people** with the people of that place, or chooses Not now | yes, once for each place, and only for the root session. The title does not name the place, because agents can read it; the card does |
+    | The owner's first mention in a Slack channel or Google Chat space (`chatPlace`, PAN-7895) | allows people of that place in the dialog (`components/ChatPlaceDialog.tsx`), or chooses Not now | yes, once for each place, and only for the root session; not when everybody there is allowed already (PAN-8220). The shared title does not name the place, because agents can read it; only the browser's title (`chatPlaceTitle`) and the card do |
     | Coding agent update failed | runs the update command | yes; a failure that passes by itself is left out |
     | Planning files that no longer reach their upstream (`planHomeDrift`) | presses Repair | yes |
     | Disk, memory; a machine out of reach; GitHub App incomplete | frees it; checks the machine; adds the permissions | yes |
@@ -3819,11 +3819,10 @@ phone and the issue header come from `issueStateWords`
 (`lib/issueStateWords.ts`, PAN-7616), which takes those of a merged issue from
 `mergedWords` (`lib/mergedWords.ts`, PAN-7452, reads
 `DerivedIssueState.closeOut`), and `issueNextSteps` leaves its Close out button away while
-`closesByItself` is true. The Pipeline page's Blocked/No PR
-chips separately force an unmerged open-PR row into the ship group for
-display (`isBlockedFromMerge` / `isOpenMergeRequest` in `PipelineView.tsx`).
-Its words still come from the state of the issue, so a still-open PR is never
-shown as merged.
+`closesByItself` is true. Work's **Blocked** and **Not ready to merge** filters
+(`isBlockedFromMerge` / `isOpenMergeRequest` in `lib/work/workIssues.ts`) never
+move an issue to another group (PAN-8035), so a still-open PR is never shown as
+merged.
 
 **Pipeline Spend tile (PAN-6098).** The tile reads `useRollingSpend`
 (`hooks/useRollingSpend.ts`), which fetches `GET /api/costs/rolling?window=day`
@@ -4090,6 +4089,19 @@ key (PAN-5541 D4) and its `open()` calls `openAgentRequestDialog`
 (`lib/agentRequestDialogStore.ts`, rendered by
 `components/AgentRequestDialogHost.tsx`) instead of navigating.
 
+**Where `open()` leads (PAN-8220).** `openDecision` sends a conversation to its
+page, an agent with a broken connection to its issue, and five kinds to a place
+of their own. Every other decision, and an agent without an issue, opens the
+dialog: `openNeedsYouDialog({ key, decision })` (`lib/needsYouDialogStore.ts`,
+rendered by `components/needsYou/NeedsYouDialogHost.tsx`). It shows the item's
+`QuestionCard` or `DecisionCard`; a decision without a card shows what it waits
+for and, for a linked machine, where to answer it. The dialog closes when its
+item leaves the list, except for a `chatPlace`, and when a button in it leads to
+another page. Nothing in it may call `open()` of its own item. A new kind in
+`NEEDS_YOU_ACTION` needs a row in
+`lib/selectors/__tests__/needsYouTargets.test.ts`, which names each kind without
+one.
+
 **Agent questions (PAN-7201).** `pan ask --title` and the `ask_operator` tool
 store a question in `overdeck.db` (`agent_questions`,
 `src/lib/overdeck/agent-question-records.ts`) and nowhere else; no pipeline,
@@ -4346,10 +4358,30 @@ Open beside and Reveal in files. Outside a Stage chips behave as before.
 
 The top bar is the 48 px row that `App/AppChrome.tsx` renders across the full
 window width, above the left column and the routed page (PAN-5293). The
-system-notices row and the banners above it are for what waits for the operator
-(a sign-in, a missing key, a restart to approve): each pushes the page down once,
-when it comes, and stays until the operator has acted. What comes and goes by itself
-goes into the health dot instead (PAN-7212). The bar
+system-notices row and the banners above it are for what stopped or waits for the
+operator (an expired sign-in, a key that stopped working, a restart to approve): each
+pushes the page down once, when it comes, and stays until the operator has acted. What
+comes and goes by itself goes into the health dot instead (PAN-7212).
+
+A strip is never for something that nobody asked for (PAN-8159). An optional feature
+that is not set up is an offer in Settings or at its own place, so the first screen of
+a new user has no warning. Only `FirstStartLine` may stand there: it says what the
+dashboard is installing by itself, asks for nothing and goes when that is done
+(PAN-8103). Two strips follow from the rule:
+
+- `ConversationSearchBanner` shows only for an OpenAI key that worked before and is now
+  expired, rejected or without credit (`stoppedKey` in `lib/conversationSearchTrouble.ts`).
+  A missing key is the fact `unavailableKind: 'no-key'` in the status, and every other
+  fault stands in the Conversation Search card.
+- `CliproxyDownBanner` shows only while CLIProxy does not run and the status says `needed`:
+  an account of any provider is in its `auth` folder, and it is installed or its last
+  download failed.
+
+Add each new strip to `App/AppChromeStrips.test.tsx`, which shows that a fresh home has
+none and that each strip appears for its reason. `tests/pan-8159-first-screen.spec.ts`
+checks the same first screen on a real server with an empty home.
+
+The bar
 starts with the brand cell (PAN-5293 F-D14): `OverdeckMark`, which orbits while
 `useOverdeckBusy()` is true, and the "Overdeck" wordmark, as one button that
 opens Home (`/`).
@@ -4448,9 +4480,9 @@ After the version, left to right, the bar holds:
    1280 px it shows only its icons, so the crumb keeps its room, PAN-6977), **Build behind main**
    (`StaleBuildChip`, while the server build misses build-input commits on
    origin/main; its title names `pan reload`), **Old account · N**
-   (`ClaudeAccountBanner variant="pill"`, PAN-6362, while sessions are still
+   (`ClaudeAccountBanner variant="pill"`, PAN-6362, while sessions are blocked
    on the old Claude account; click for a popover that lists each session as
-   a link with **Move now** and **Move all**), and **Indexing N/M**
+   a link with **Move now**), and **Indexing N/M**
    (`ConversationSearchIndexingIndicator`, while conversation search is
    indexing; hover for a summary, click for details and a link to Settings).
 7. **Health dot** (`components/SystemHealthPill.tsx`): a 9 px dot whose color
@@ -4845,8 +4877,9 @@ The snapshot gains `resetCredits` and `needsSignIn` per account and
 - **Affected conversations.** `services/plan-usage-affected.ts` maps each live
   conversation to the route its traffic takes (codex harness → codex-native;
   claude-code with an OpenAI model → codex-cliproxy; claude-code with no or an
-  Anthropic model → claude-native) and lists those a switch or swap leaves on
-  the old account; busy = not at a turn boundary. Only idle conversations are
+  Anthropic model → claude-native) and lists those a Codex switch or swap
+  leaves on the old account. A Claude change lists none, because those sessions
+  take the new sign-in at their next request (PAN-8182). busy = not at a turn boundary. Only idle conversations are
   restarted (`restartConversationSession`, extracted from restart-all).
 - **Codex reset credits.** `src/lib/plan-usage/codex-account-rpc.ts` starts a
   short-lived `codex app-server` (initialize plus one account request, 20 s,
@@ -4883,12 +4916,21 @@ The snapshot gains `resetCredits` and `needsSignIn` per account and
 
 ### Claude account switch (PAN-6352)
 
-A `/login` to another Claude account leaves every running Claude Code pane
-on its old sign-in; Claude Code stops each one at its next turn with
-"This session belongs to another account". Overdeck launches Claude Code
+After a `/login` to another Claude account, a running Claude Code pane sends
+its next request on the new sign-in, because Overdeck launches Claude Code
 with `CLAUDE_CODE_DISABLE_ACCOUNT_DIALOG=1` (`claudeLaunchEnv` in
 `src/lib/terminal-backends/launch.ts`, spread last into `launchAgentPane`'s
-`startAgent` env) so a resumed session never blocks on that menu.
+`startAgent` env). Such a pane is healthy, and nothing restarts it. Measured
+with Claude Code 2.1.358 and 2.1.337 (PAN-8182, `.pan/drafts/PAN-8182.md`).
+The exceptions:
+
+- a pane without the variable: its turn is refused ("This session belongs to
+  another account", `apiError: "stored_login_refused"` in the transcript), or,
+  when idle, the next message opens Claude Code's own menu;
+- a pane with `CLAUDE_CODE_OAUTH_TOKEN` or its own `CLAUDE_CONFIG_DIR` keeps
+  the account of that token or folder and is never refused.
+
+Only a refused pane is "stranded" (PAN-8182):
 
 - **Launch account stamp.** `launchAgentPane`'s `place()` calls
   `stampClaudeLaunchAccount` right before `startAgent`, for every
@@ -4899,50 +4941,47 @@ with `CLAUDE_CODE_DISABLE_ACCOUNT_DIALOG=1` (`claudeLaunchEnv` in
   launch (`src/lib/claude-account.ts`, `src/lib/terminal-backends/launch.ts`).
 - **Detection.** `listStrandedSessions`
   (`src/dashboard/server/services/claude-account-sessions.ts`) unions the
-  live agent and conversation inventories, then per pane: launch account =
-  the stamp, else the transcript's `session-owner` record
-  (`readTranscriptAccountEvidence`). Reason is `refused` when the
-  transcript's newest `stored_login_refused` record is at or after the
-  stamp, else `launched-on-old-account` when the launch account differs
-  from the current sign-in, else the pane is not listed. A module-level
+  live agent and conversation inventories and lists a pane as `refused` when
+  `isRefusedSinceLaunch` (`src/lib/claude-account.ts`) says so: the
+  transcript's newest user or assistant record is a `stored_login_refused`
+  refusal at or after the launch stamp, or at any time without a stamp. A
+  stamp that names another account means nothing by itself. A module-level
   failure map adds `move-failed` rows (and a `lastError`) for a key the
   live inventory no longer lists.
-- **Move.** `moveStrandedSessions` processes rows one at a time: a
-  conversation goes through `restartConversationSession` (a 10 s alive
+- **Move.** `moveStrandedSession(key)` moves one row, and one move runs at a
+  time: a conversation goes through `restartConversationSession` (a 10 s alive
   check after `'restarted'`); the sequencer runner and any other agent kind
-  go through `stopAgent`/`resumeAgent` (the runner is never resumed); a
-  busy row joins a 15 s self-rescheduling retry queue and expires after 30
-  minutes as a failure ("click Move now to retry"). The failure map and queue persist to
-  `~/.overdeck/claude-account-moves.json`, mode `0600`, no uuid or email.
+  go through `stopAgent`/`resumeAgent` (the runner is never resumed). No timer
+  moves a session: there is no queue and no refusal watcher. The failure map
+  persists to `~/.overdeck/claude-account-moves.json` as `{ failed }`, mode
+  `0600`, no uuid or email; a `queued` map in an older file is ignored.
 - **Use triggers (PAN-6360).** A stranded session moves when it is next
-  used, never all at once. Every trigger calls `ensureOnCurrentClaudeAccount`
+  used. Every trigger calls `ensureOnCurrentClaudeAccount`
   (`src/lib/claude-account-use.ts`). In the primary dashboard,
   `startClaudeAccountUseTriggers` (started from `main.ts`) registers
   `moveStrandedSessionForUse` as the mover. It looks the key up in the 5 s
-  cached list, never interrupts a busy row, waits at most 30 s for a running
-  move, then calls `moveStrandedSessions([key])`. A moved conversation must
+  cached list (on a miss it re-reads that one session's transcript, and scans
+  again only if that ends in a refusal), waits at most 30 s for a running move, then calls
+  `moveStrandedSession(key)`. A moved conversation must
   show its composer (`waitForClaudeResumeSurface`) before anything is typed.
-  Other processes ask the dashboard over HTTP, but only when the pane's launch
-  stamp names another account. A move runs inside `runInsideAccountMove`
+  Other processes ask the dashboard over HTTP, but only when the agent's own
+  transcript ends in a refusal (the same `isRefusedSinceLaunch`); a key
+  without agent state counts as not refused. A move runs inside `runInsideAccountMove`
   (an `AsyncLocalStorage` flag), so a delivery made by the move itself never
-  starts another. The four triggers:
+  starts another. The three triggers:
   1. composer send: `deliverConversationMessage`
      (`src/lib/overdeck/conversation-message.ts`), before any pane work; a
      failed move answers 502 `not-delivered`, so the composer offers Resend;
   2. agent messages: `messageAgent` (`src/lib/agents/messaging.ts`), before
      the live-pane delivery, covering `pan tell` and pipeline feedback; a
      failed move queues the text to mail. `deliverAgentMessage` is not hooked,
-     because its fan-out callers would bulk-move idle sessions;
+     because its fan-out callers would move several sessions at once;
   3. pipeline resume: `resumeAgent` (`src/lib/agents/resume.ts`) moves a live
      stranded pane instead of refusing it as healthy. Review dispatch and the
-     warm-idle reap already relaunch on the current sign-in;
-  4. refusal: a 15 s watcher moves each live `refused` row without a
-     `lastError`. It re-drives a conversation with one continue note; an agent
-     is re-driven by `resumeAgent`'s continue prompt. A key refused again
-     within 30 minutes of an automatic move becomes a failure, not a loop.
+     warm-idle reap already relaunch on the current sign-in.
 - **Routes.** `GET /api/plan-usage/accounts/stranded`,
-  `POST /api/plan-usage/accounts/move-stranded` (`{ keys?: string[] }`,
-  1–100 entries; `null` moves every row) and
+  `POST /api/plan-usage/accounts/move-stranded` (`{ keys: [string] }`,
+  exactly one key; anything else answers 400, PAN-8182) and
   `POST /api/plan-usage/accounts/move-for-use` (`{ key, trigger }` →
   `{ outcome, error? }`, PAN-6360) are all admin-only — deliberately
   absent from `ROUTE_SCOPES` — and need a trusted Origin or the internal
@@ -4950,9 +4989,8 @@ with `CLAUDE_CODE_DISABLE_ACCOUNT_DIALOG=1` (`claudeLaunchEnv` in
   plan-usage service above.
 - **Chip (PAN-6362).** `ClaudeAccountBanner.tsx` polls the GET every 15 s and,
   while any session is listed, renders the app bar's **Old account · N**
-  exception chip; its popover holds the sentence "N sessions are on the old
-  account. Each moves the next time it is used.", a secondary **Move all
-  now** button, and one row per session (the PAN-6359 link, the busy/error
+  exception chip; its popover holds the sentence "N sessions are blocked on the old
+  account. Each moves the next time it is used." and one row per session (the PAN-6359 link, the error
   note, and a per-row **Move now** posting `{ keys: [key] }`, PAN-6360). The
   same list renders as the **Old Claude account** section of the health
   popover, so phones (where the chips are hidden) still see it. There is no
@@ -6220,8 +6258,6 @@ Pipeline row scanned the whole store, and long lists mounted every row. PRD:
   `agentsByIssueId` index maps once per slice reference and exports
   `selectIssueByIdentifier` and `selectActiveAgentForIssue` (live agent,
   then `agent-<issue>`, then the first). `useIssueActions` uses them.
-  `selectIssuesByCycle` returns module-level selectors, so its filtered array
-  survives re-renders.
 - **Action menus mount on demand.** An `overflow-only` `IssueActionMenu` with
   no pins (each Pipeline row) renders a button-only shell, named "Issue
   actions", until it is first opened; only then does it mount
@@ -6765,10 +6801,12 @@ Board, List, Loop and Analytics are the four tabs of one **Work** page. They kee
 | File (under `src/dashboard/frontend/src/`) | Role |
 | --- | --- |
 | `lib/work/workRoute.ts` | The route model: view ↔ tab maps, legacy path mapping, the shared parameters, the last-Work URL, `setWorkFilter`, `useWorkRoute` and `matchesWorkQuery`. It must not import `App/routes.ts`, which imports it. |
-| `App/factory-work.tsx` | `WorkView`: the header (tab list, **Project** select, **Find work**), the filter indicator and the four lazy panels. |
+| `App/factory-work.tsx` | `WorkView`: the header (tab list, **Project** select, **Find work**), the filter indicator and the lazy panels. |
+| `components/work/WorkIssues.tsx` | Board and List (PAN-8035): the filter bar and one selection of issues, drawn by the layout. It stays mounted while the layout changes. See [ISSUE-VIEW.md](ISSUE-VIEW.md) "Work: one selection, two layouts". |
+| `lib/work/workFilters.ts` | The filters of Board and List in the address: `readWorkFilters`, `writeWorkFilters` and `WORK_FILTER_PARAMS`. |
 | `App/routes.ts` | `TAB_PATHS` sends the four tabs to `/work/board`, `/work/list`, `/work/loop` and `/work/analytics`; `getTabFromPath()` still resolves the legacy paths, and `normalizeCurrentRoute()` rewrites them in place. |
 
-**Shared parameters.** `project` (one registered project key), `q` (search text) and the issue drawer's `issue`, `tab` and `agent` (`lib/store.ts` `replaceDrawerUrl`) are `SHARED_WORK_PARAMS`. Every other query key belongs to one view, for example List's `phase`, `blocked` and `noPr`. The URL is the only store: `useWorkRoute()` is a `useSyncExternalStore` over `pathname + search`, re-read on `popstate` and on `WORK_ROUTE_EVENT` (`overdeck:work-route`). `setWorkFilter()` changes `project` or `q` with `history.replaceState` (no history entry per keystroke), remembers the URL and dispatches `WORK_ROUTE_EVENT`. Each view filters with `useProjectResolver().issue(identifier) === project` (Needs-you items by `projectKey`) and `matchesWorkQuery([identifier, title], q)`, a trimmed, case-insensitive substring match that never parses or renders the text.
+**Shared parameters.** `project` (one registered project key), `q` (search text) and the issue drawer's `issue`, `tab` and `agent` (`lib/store.ts` `replaceDrawerUrl`) are `SHARED_WORK_PARAMS`, and so are the filters of Board and List (`WORK_FILTER_PARAMS`: `show`, `phase`, `blocked`, `noPr`, `ready`, `closedOut`, `done`, `sort`, `group`), so every change of the tab carries them (PAN-8035). Loop, Analytics and Feedback read none of the filters. Every other query key belongs to one view, for example `spend` of Analytics. The URL is the only store: `useWorkRoute()` is a `useSyncExternalStore` over `pathname + search`, re-read on `popstate` and on `WORK_ROUTE_EVENT` (`overdeck:work-route`). `setWorkFilter()` changes `project`, `q` or `filters` with `history.replaceState` (no history entry per keystroke), remembers the URL and dispatches `WORK_ROUTE_EVENT`. Each view filters with `useProjectResolver().issue(identifier) === project` (Needs-you items by `projectKey`) and `matchesWorkQuery([identifier, title], q)`, a trimmed, case-insensitive substring match that never parses or renders the text.
 
 **Analytics (PAN-7871).** `spend` (`CONVERSATIONS`, `FLYWHEEL` or `UNATTRIBUTED`) belongs to Analytics and shows the list behind one row of spend without an issue. Links on the page come from `workHrefWith(useWorkSearch(), patch)`, which keeps `project`, `q` and `spend`, so closing the drawer returns to the same view; `AppLink` (`components/analytics/AppLink.tsx`) follows a plain click without a page load. `GET /api/metrics/costs` (`?bucket=` for one list) and the costs of `GET /api/metrics/summary` come from `src/dashboard/server/services/today-spend.ts`: usage-ledger rows since local midnight, so the total is the summary route's today. Issue titles come from the store (`issueTitlesByIdentifier()`), never from a request per issue. A link that names an ended agent of the issue opens its session in the drawer although no list has it (`IssueDetail.tsx`).
 
@@ -6791,9 +6829,10 @@ read off each view's own width, never a `ResizeObserver` in React state:
 | Breakpoint | Element it is measured on | What changes below it |
 | --- | --- | --- |
 | **220px** per column | `DroppableColumn` (`min-w-[min(220px,100%)]`) | A column never shrinks below 220px; once five of them (plus the 16px gaps) stop fitting, the board (`[data-testid="board-columns"]`, `overflow-x-auto`) scrolls sideways instead. |
-| **1164px** board width | `KanbanBoard.tsx`'s `board-columns` element (5 × 220px + 4 × 16px gaps) | Below it, `BoardColumnNav` (its own `@container` wrapper) shows a row of buttons, one per column with its title and count, that scroll the board to a column scrolled out of view; from 1164px the row is hidden (`@[1164px]:hidden`) and takes no height. |
+| **1164px** board width, **1636px** with the seven steps of the Flywheel | the `board-columns` element of `KanbanBoard.tsx` (5 × 220px + 4 × 16px gaps) or the columns of `FlywheelLaneBoard.tsx` (7 × 220px + 6 × 16px gaps) | Below it, `BoardColumnNav` (its own `@container` wrapper) shows a row of buttons, one per column with its title and count, that scroll the board to a column scrolled out of view; from 1164px the row is hidden (`@[1164px]:hidden`, `@[1636px]:hidden`) and takes no height. A Board with one group (the filter `phase`) has no buttons, and its column is at most 480px wide. |
 | **1100px** list width | `IssueRow`'s `@container` ancestor, the `pipeline-view` section in `PipelineView.tsx` | Below it, `IssueRow` (List) stacks into a wrapping flex row with the title on its own clamped line, and `MetricStrip`/`MetricTile` shrink into a compact, self-scrolling row with their sub-lines hidden; `IssueRow`'s grid layout and `GRID_TEMPLATES` need this `@container` ancestor or it stays stacked at every width. |
-| **700px** list width | `ListIssueRow`'s `@container` ancestor, the `virtualized-issue-list` element in `VirtualizedIssueList.tsx` | Below it, Board's list views (Cycle: All, Backlog, Canceled) stack `ListIssueRow`'s title onto its own clamped line the same way. |
+
+The filter bar above both layouts (`components/work/WorkFilterBar.tsx`) wraps at every width and never scrolls sideways. Below **700px** of its own width the groups, the switches and the selects are behind its **Filters** button, because they would leave no room for the issues on a phone; the line under the header still names what is set.
 
 Card badge rows and action rows wrap (`flex-wrap`) at every width, not only narrow ones: even a
 1600px-wide card clipped "Review changes" by 10px before this change, because the action row's
@@ -6808,9 +6847,9 @@ swaps the drag-over highlight from a `scale-[1.02]` transform to an outline, so 
 last column on a wide board never grows `board-columns`'s `scrollWidth` past its `clientWidth`.
 
 Tests: `KanbanBoard.test.tsx`, `BoardColumnNav.test.tsx`, `IssueRow.test.tsx`, `MetricTile.test.tsx`,
-`PipelineView.test.tsx`, `VirtualizedIssueList.test.tsx` (all run in CI) and the
-browser check `src/dashboard/frontend/tests/pan-7061-work-width.spec.ts`, which sweeps Board, List
-and the Board list views across their narrow-to-wide breakpoints in a real browser — Vitest applies
+`PipelineView.test.tsx`, `FlywheelLaneBoard.test.tsx` (all run in CI) and the
+browser check `src/dashboard/frontend/tests/pan-7061-work-width.spec.ts`, which sweeps Board and List
+across their narrow-to-wide breakpoints in a real browser — Vitest applies
 no layout, so only a browser can prove a card or row stays inside its own edges.
 
 ## Board decisions (PAN-6511)

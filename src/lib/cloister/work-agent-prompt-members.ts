@@ -7,6 +7,7 @@
 import { computeWorkspaceRepoRoots, resolveProjectReposForIssue, type WorkspaceRepoRoot } from '../project-repos.js';
 import { hasRegisteredMembers } from '../workspace-manager/issue-members.js';
 import { issuePushPolicy } from '../projects/push-policy.js';
+import { splitProjectOf } from '../projects/issues-repo.js';
 import { staysLocalUnsupported } from '../projects/stays-local.js';
 import { repoForTaskId, type XBriefPlan } from '../xbrief/types.js';
 
@@ -37,7 +38,9 @@ export function buildMemberProjectsContext(issueId: string, homeWorkspacePath: s
     ...[staysLocalUnsupported(issueId)].flatMap((reason) => (reason ? [`- Stop and report this: ${reason}`] : [])), // PAN-8021
     issuePushPolicy(issueId) === 'operator'
       ? '- Do NOT push any member branch: `push_policy` is operator for this issue, so commit locally in each worktree and the operator pushes after `pan done`.'
-      : '- Push each member branch: run `git push` inside every worktree you committed to.',
+      : splitProjectOf(issueId)
+        ? `- Push the member branches with \`pan task push ${issueId.toUpperCase()}\`, which checks and pushes all of them.` // PAN-8090
+        : '- Push each member branch: run `git push` inside every worktree you committed to.',
     '',
   ];
   return lines.join('\n');

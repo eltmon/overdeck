@@ -75,7 +75,7 @@ export async function setupCommand(url: string, options: SetupOptions = {}, io: 
     if (result.passphrase.generated) io.out(`${GENERATED_PASSPHRASE_PREFIX}${result.passphrase.generated}`);
     io.out('Passphrase unlock is on: a new machine can join with the passphrase instead of the 24 words.');
   } else if (result.passphrase.error) {
-    io.err(`Could not store the passphrase: ${result.passphrase.error}. Run: pan vault passphrase set`);
+    io.err(`Could not store the passphrase: ${result.passphrase.error.replace(/\.$/, '')}. Run: pan vault passphrase set`);
   }
   if (options.hooks) await installHooks(io);
 }

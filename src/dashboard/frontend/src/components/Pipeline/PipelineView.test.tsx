@@ -2,12 +2,24 @@ import { act, fireEvent, render, screen, waitFor, within } from '@testing-librar
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { useDashboardStore } from '../../lib/store';
+import { selectIssues, useDashboardStore } from '../../lib/store';
+import { selectWorkIssues } from '../../lib/work/workIssues';
+import { setWorkFilter, useWorkFilters } from '../../lib/work/workRoute';
 import type { DerivedIssueState, Issue } from '../../types';
 import { DialogProvider } from '../DialogProvider';
 import { PipelineView } from './PipelineView';
 
-function renderPipelineView(props: Partial<Parameters<typeof PipelineView>[0]> = {}) {
+/** As WorkIssues does it: the groups come from the one selection, the filters from the address. */
+function List({ query = '', ...props }: Omit<Partial<Parameters<typeof PipelineView>[0]>, 'groups'> & { query?: string }) {
+  const issues = useDashboardStore(selectIssues) as Issue[];
+  const derivedByIssueId = useDashboardStore((state) => state.derivedIssueStateByIssueId);
+  const panes = useDashboardStore((state) => state.backendPanesById);
+  const filters = useWorkFilters();
+  const { groups } = selectWorkIssues({ issues, derivedByIssueId, panes: Object.values(panes), filters, project: null, query, resolver: { issue: () => undefined } });
+  return <PipelineView groups={groups} groupBy={filters.group} {...props} />;
+}
+
+function renderPipelineView(props: Parameters<typeof List>[0] = {}) {
   const client = new QueryClient({
     defaultOptions: {
       queries: { retry: false, staleTime: Infinity },
@@ -17,7 +29,7 @@ function renderPipelineView(props: Partial<Parameters<typeof PipelineView>[0]> =
   return render(
     <QueryClientProvider client={client}>
       <DialogProvider>
-        <PipelineView {...props} />
+        <List {...props} />
       </DialogProvider>
     </QueryClientProvider>,
   );
@@ -39,13 +51,13 @@ function issue(overrides: Partial<Issue>): Issue {
 }
 
 /**
- * PAN-6446: the Pipeline is one virtualized list, so a phase is no longer a
- * DOM section. This gathers copies of the phase's mounted rows (its header
+ * PAN-6446: the Pipeline is one virtualized list, so a group is no longer a
+ * DOM section. This gathers copies of the group's mounted rows (its header
  * wrapper and issue-row wrappers) into one element for `within` queries.
  */
 function phaseScope(root: ParentNode, phase: string): HTMLElement {
   const scope = document.createElement('div');
-  root.querySelectorAll(`[data-index][data-phase="${phase}"]`).forEach((row) => scope.appendChild(row.cloneNode(true)));
+  root.querySelectorAll(`[data-index][data-group="${phase}"]`).forEach((row) => scope.appendChild(row.cloneNode(true)));
   return scope;
 }
 
@@ -137,20 +149,17 @@ describe('PipelineView', () => {
     } as Parameters<typeof useDashboardStore.setState>[0]);
   });
 
-  it('renders the Pipeline shell from existing store state and groups issues by pipeline-state helpers', () => {
+  it('renders the numbers and the groups that it gets, in the order of the List with their counts (PAN-8035)', () => {
     const { container } = renderPipelineView();
 
-    const topBar = container.querySelector('[data-component="top-bar"]');
     const strip = container.querySelector('[data-component="metric-strip"]');
-    const shipPhase = phaseScope(container, 'ship');
-    const workPhase = phaseScope(container, 'work');
-    const planPhase = phaseScope(container, 'plan');
+    const reviewPhase = phaseScope(container, 'review');
+    const workPhase = phaseScope(container, 'building');
+    const planPhase = phaseScope(container, 'planned');
 
-    expect(topBar).toHaveClass('h-[52px]');
-    expect(screen.getByRole('heading', { name: 'List' })).toBeInTheDocument();
     expect(strip).toHaveAttribute('data-columns', '5');
 
-    expect(within(shipPhase).getByText('Ready to ship')).toBeTruthy();
+    expect(within(reviewPhase).getByText('Ready to ship')).toBeTruthy();
     const pan1Row = container.querySelector('[data-component="issue-row"][data-issue-id="PAN-1"]') as HTMLElement;
     expect(pan1Row.querySelector('[data-component="verb-badge"]')).toBeNull();
     expect(within(pan1Row).getByTestId('issue-state-words')).toHaveTextContent(/^Approved, waits for the merge$/);
@@ -158,10 +167,11 @@ describe('PipelineView', () => {
     expect(within(workPhase).getByText('agent-pan-2')).toBeTruthy();
     expect(within(planPhase).getByText('Planned work')).toBeTruthy();
     expect(container.querySelector('[data-component="phase-header"]')).toHaveClass('sticky', 'top-0');
-    expect(container.querySelectorAll('[data-component="phase-header"]')).toHaveLength(5);
+    expect([...container.querySelectorAll('[data-component="phase-header"]')].map((header) => header.textContent))
+      .toEqual(['Building3', 'Review and merge3', 'Planned1', 'Not started0', 'Done0']);
   });
 
-  it('renders available post-merge limbo membership in the ship lane', () => {
+  it('renders available post-merge limbo membership in Done', () => {
     useDashboardStore.setState({
       issuesRaw: [issue({
         identifier: 'PAN-10',
@@ -175,12 +185,12 @@ describe('PipelineView', () => {
     } as Parameters<typeof useDashboardStore.setState>[0]);
 
     const { container } = renderPipelineView();
-    const shipPhase = phaseScope(container, 'ship');
-    expect(within(shipPhase).getByText('Merged but still open')).toBeTruthy();
+    const donePhase = phaseScope(container, 'done');
+    expect(within(donePhase).getByText('Merged but still open')).toBeTruthy();
     const pan10Row = container.querySelector('[data-component="issue-row"][data-issue-id="PAN-10"]') as HTMLElement;
     expect(pan10Row.querySelector('[data-component="verb-badge"]')).toBeNull();
     expect(pan10Row).toHaveTextContent('Merged');
-    expect(within(shipPhase).queryByText('READY TO MERGE')).toBeNull();
+    expect(within(donePhase).queryByText('READY TO MERGE')).toBeNull();
   });
 
   it.each<[string, DerivedIssueState['closeOut'], string]>([
@@ -207,7 +217,7 @@ describe('PipelineView', () => {
     expect(words.firstElementChild).toHaveAttribute('title', expect.stringMatching(/\.$/));
   });
 
-  it('excludes open clean-terminal issues before lane derivation and metric counting', () => {
+  it('does not count open clean-terminal issues as active', () => {
     useDashboardStore.setState({
       issuesRaw: [issue({
         identifier: 'PAN-11',
@@ -222,12 +232,11 @@ describe('PipelineView', () => {
 
     renderPipelineView();
 
-    expect(screen.queryByText('Stale open work')).not.toBeInTheDocument();
     const activeTile = screen.getByText('Active issues').closest('[data-component="metric-tile"]') as HTMLElement;
     expect(activeTile.querySelector('[data-component="metric-tile-value"]')).toHaveTextContent('0');
   });
 
-  it('excludes completed issues when membership is missing', () => {
+  it('does not count completed issues as active when membership is missing', () => {
     useDashboardStore.setState({
       issuesRaw: [issue({ identifier: 'PAN-14', title: 'Completed without residue', state: 'completed' })],
       derivedIssueStateByIssueId: {},
@@ -237,12 +246,11 @@ describe('PipelineView', () => {
 
     renderPipelineView();
 
-    expect(screen.queryByText('Completed without residue')).not.toBeInTheDocument();
     const activeTile = screen.getByText('Active issues').closest('[data-component="metric-tile"]') as HTMLElement;
     expect(activeTile.querySelector('[data-component="metric-tile-value"]')).toHaveTextContent('0');
   });
 
-  it('falls back to tracker state when membership is unavailable', () => {
+  it('counts by the tracker state when membership is unavailable', () => {
     useDashboardStore.setState({
       issuesRaw: [
         issue({
@@ -264,31 +272,13 @@ describe('PipelineView', () => {
 
     renderPipelineView();
 
-    expect(screen.getByText('Open while unavailable')).toBeInTheDocument();
-    expect(screen.queryByText('Closed while unavailable')).not.toBeInTheDocument();
-  });
-
-  it('renders an explicitly ready issue admitted by canonical membership in the Ready lane', () => {
-    useDashboardStore.setState({
-      issuesRaw: [issue({
-        identifier: 'PAN-12',
-        title: 'Explicitly ready work',
-        labels: ['ready'],
-        pipelineMembership: { inPipeline: true, bucket: 'planned_backlog', labelDrift: null },
-      })],
-      derivedIssueStateByIssueId: {},
-      backendPanesById: {},
-      agentsById: {},
-    } as Parameters<typeof useDashboardStore.setState>[0]);
-
-    const { container } = renderPipelineView();
-    const readyPhase = phaseScope(container, 'ready');
-    expect(within(readyPhase).getByText('Explicitly ready work')).toBeTruthy();
+    const activeTile = screen.getByText('Active issues').closest('[data-component="metric-tile"]') as HTMLElement;
+    expect(activeTile.querySelector('[data-component="metric-tile-value"]')).toHaveTextContent('1');
   });
 
   it('sorts rows within each phase by priority rank then updatedAt descending', () => {
     const { container } = renderPipelineView();
-    const workPhase = phaseScope(container, 'work');
+    const workPhase = phaseScope(container, 'building');
 
     expect(
       within(workPhase)
@@ -438,8 +428,8 @@ describe('PipelineView', () => {
     } as Parameters<typeof useDashboardStore.setState>[0]);
 
     const { container } = renderPipelineView();
-    const workPhase = phaseScope(container, 'work');
-    const planPhase = phaseScope(container, 'plan');
+    const workPhase = phaseScope(container, 'building');
+    const planPhase = phaseScope(container, 'planned');
 
     expect(within(workPhase).queryByText('Errored agent work')).toBeNull();
     expect(within(workPhase).queryByText('Unknown agent work')).toBeNull();
@@ -622,100 +612,6 @@ describe('PipelineView', () => {
     expect(scroller.scrollTop).toBe(160);
   });
 
-  it('syncs the phase filter to the URL', () => {
-    renderPipelineView();
-
-    fireEvent.click(screen.getByRole('button', { name: 'work' }));
-    expect(window.location.search).toBe('?phase=work');
-    expect(screen.getByText('Active work')).toBeInTheDocument();
-    expect(screen.queryByText('Ready to ship')).toBeNull();
-  });
-
-  // PAN-6510: Work owns the project and search filters; List only reads them.
-  describe('shared Work filters', () => {
-    beforeEach(() => {
-      const baseFetch = vi.mocked(fetch).getMockImplementation()!;
-      vi.mocked(fetch).mockImplementation(async (input: RequestInfo | URL, init?: RequestInit) => {
-        if (String(input) === '/api/registered-projects') {
-          return new Response(JSON.stringify([
-            { key: 'overdeck', name: 'Overdeck', path: '/p/overdeck', linearTeam: 'PAN' },
-            { key: 'ops', name: 'Operations', path: '/p/ops', linearTeam: 'OPS' },
-          ]), { status: 200 });
-        }
-        return baseFetch(input, init);
-      });
-      useDashboardStore.setState((state) => ({
-        issuesRaw: [
-          ...state.issuesRaw,
-          issue({ identifier: 'OPS-9', title: 'Ops board cleanup', priority: 2, status: 'In Progress', state: 'in_progress' }),
-        ],
-        derivedIssueStateByIssueId: { ...state.derivedIssueStateByIssueId, 'OPS-9': { issueId: 'OPS-9', state: 'working' } },
-      }) as Parameters<typeof useDashboardStore.setState>[0]);
-    });
-
-    it('renders only the issues of the shared project and writes no projects key', async () => {
-      renderPipelineView({ project: 'ops' });
-
-      expect(await screen.findByText('Ops board cleanup')).toBeInTheDocument();
-      expect(screen.queryByText('Active work')).toBeNull();
-      expect(screen.queryByText('Ready to ship')).toBeNull();
-      fireEvent.click(screen.getByRole('button', { name: 'work' }));
-      expect(new URLSearchParams(window.location.search).has('projects')).toBe(false);
-      expect(screen.getByText('Ops board cleanup')).toBeInTheDocument();
-    });
-
-    it('renders only the issues whose id or title contains the query', () => {
-      renderPipelineView({ query: 'BOARD' });
-
-      expect(screen.getByText('Ops board cleanup')).toBeInTheDocument();
-      expect(screen.queryByText('Active work')).toBeNull();
-      expect(screen.queryByText('Planned work')).toBeNull();
-    });
-
-    it('matches the query against the issue id', () => {
-      renderPipelineView({ query: 'pan-3' });
-
-      expect(screen.getByText('Planned work')).toBeInTheDocument();
-      expect(screen.queryByText('Ops board cleanup')).toBeNull();
-    });
-
-    it('renders no project chips and no List | Board | Analytics control', () => {
-      const { container } = renderPipelineView({ onSearchOpen: () => {} });
-
-      expect(container.querySelector('[aria-label="Pipeline project filter"]')).toBeNull();
-      expect(container.querySelector('[data-component="pipeline-segmented-control"]')).toBeNull();
-      expect(screen.getByRole('button', { name: /Start agent/ })).toBeInTheDocument();
-    });
-  });
-
-  it('maps ship modifiers to the legacy merge subviews', () => {
-    const { container, unmount } = renderPipelineView();
-
-    fireEvent.click(screen.getByRole('button', { name: 'Blocked' }));
-    expect(new URLSearchParams(window.location.search).get('phase')).toBe('ship');
-    expect(new URLSearchParams(window.location.search).has('blocked')).toBe(true);
-    expect(screen.getByText('Blocked merge')).toBeInTheDocument();
-    expect(screen.queryByText('Ready to ship')).toBeNull();
-    // PAN-6349: the Blocked chip forces PAN-4 (an unmerged, red-checks PR)
-    // into the ship group for display; it must never read as merged.
-    const pan4 = container.querySelector('[data-component="issue-row"][data-issue-id="PAN-4"]') as HTMLElement;
-    expect(within(pan4).getByTestId('issue-state-words')).toHaveTextContent('In review, a test failed');
-
-    unmount();
-    window.history.replaceState(null, '', '/');
-    const { container: container2 } = renderPipelineView();
-
-    fireEvent.click(screen.getByRole('button', { name: 'No PR' }));
-    expect(new URLSearchParams(window.location.search).get('phase')).toBe('ship');
-    expect(new URLSearchParams(window.location.search).has('noPr')).toBe(true);
-    expect(screen.getByText('Open PR')).toBeInTheDocument();
-    expect(screen.queryByText('Ready to ship')).toBeNull();
-    // PAN-6349: the No PR chip forces PAN-5 (an open, not-yet-ready PR) into
-    // the ship group for display; it must never read as merged either.
-    const pan5 = container2.querySelector('[data-component="issue-row"][data-issue-id="PAN-5"]') as HTMLElement;
-    expect(within(pan5).getByTestId('issue-state-words')).toHaveTextContent('In review');
-  });
-
   it('renders ledger runtime for rows with an active agent', () => {
     const { container } = renderPipelineView();
     const pan2Row = container.querySelector('[data-component="issue-row"][data-issue-id="PAN-2"]') as HTMLElement;
@@ -749,19 +645,44 @@ describe('PipelineView', () => {
     expect(within(ledger).getAllByText('—')).toHaveLength(2);
   });
 
-  it('renders empty-state card when no issues match the active phase filter', () => {
-    // The query keeps only PAN-1 (ship), so the work phase has nothing to show.
+  it('renders empty-state card when no issues match the filters', () => {
+    // The query keeps only PAN-1 (review), so Building has nothing to show.
+    window.history.replaceState(null, '', '/work/list?phase=building');
     const { container } = renderPipelineView({ query: 'ready to ship' });
-
-    fireEvent.click(screen.getByRole('button', { name: 'work' }));
-    const emptyState = container.querySelector('[data-component="pipeline-empty-state"]');
-    expect(emptyState).toBeInTheDocument();
-    expect(emptyState).toHaveTextContent('No issues match the selected filters.');
-
-    // TopBar, MetricStrip, and filter row are still visible
-    expect(container.querySelector('[data-component="top-bar"]')).toBeInTheDocument();
+    expect(container.querySelector('[data-component="pipeline-empty-state"]')).toHaveTextContent('No issues match the selected filters.');
     expect(container.querySelector('[data-component="metric-strip"]')).toBeInTheDocument();
-    expect(container.querySelector('[data-component="pipeline-filter-row"]')).toBeInTheDocument();
+  });
+
+  it('draws sections by label, with a row for each label of an issue, and j goes through all of them (PAN-8035)', async () => {
+    useDashboardStore.setState({
+      issuesRaw: [issue({ identifier: 'PAN-1', labels: ['ui', 'bug'] }), issue({ identifier: 'PAN-2', labels: ['bug'], priority: 5 })],
+      derivedIssueStateByIssueId: { 'PAN-1': { issueId: 'PAN-1', state: 'working' } }, backendPanesById: {}, agentsById: {},
+    } as Parameters<typeof useDashboardStore.setState>[0]);
+    window.history.replaceState(null, '', '/work/list?group=label');
+    const { container } = renderPipelineView();
+    expect([...container.querySelectorAll('[data-component="phase-header"]')].map((header) => header.textContent)).toEqual(['bug2', 'ui1']);
+    const rows = () => [...container.querySelectorAll<HTMLElement>('[data-component="issue-row"]')];
+    expect(rows().map((row) => [row.dataset.issueId, row.dataset.phase])).toEqual([['PAN-1', 'work'], ['PAN-2', 'todo'], ['PAN-1', 'work']]);
+    for (const chosen of [0, 1, 2]) {
+      fireEvent.keyDown(document, { key: 'j' });
+      expect(rows().map((row) => row.className.includes('ring-primary'))).toEqual([0, 1, 2].map((index) => index === chosen));
+    }
+  });
+
+  it('offers the rest of Done below its rows, and takes it back (PAN-8035)', () => {
+    window.history.replaceState(null, '', '/work/list?phase=done');
+    useDashboardStore.setState({
+      issuesRaw: Array.from({ length: 14 }, (_, n) => issue({ identifier: `PAN-${n + 1}`, status: 'Done' })), derivedIssueStateByIssueId: {}, backendPanesById: {}, agentsById: {},
+    } as Parameters<typeof useDashboardStore.setState>[0]);
+    const { container } = renderPipelineView();
+    const count = () => container.querySelectorAll('[data-component="issue-row"]').length;
+    expect(container.querySelector('[data-component="phase-header"]')).toHaveTextContent('Done14');
+    expect(count()).toBe(12);
+    fireEvent.click(screen.getByRole('button', { name: '2 more in Done. Show all' }));
+    expect(window.location.search).toBe('?phase=done&done=all');
+    expect(count()).toBe(14);
+    fireEvent.click(screen.getByRole('button', { name: 'Show only the newest' }));
+    expect(count()).toBe(12);
   });
 
   it('moves j/k through rows and Enter opens the selected issue', async () => {
@@ -869,14 +790,14 @@ describe('PipelineView', () => {
       vi.restoreAllMocks();
     });
 
-    it('mounts fewer than 40 rows for 300 issues and tags each row wrapper with its phase', () => {
+    it('mounts fewer than 40 rows for 300 issues and tags each row wrapper with its group', () => {
       seedWorkIssues(300);
       const { container } = renderPipelineView();
 
       const rows = container.querySelectorAll('[data-component="issue-row"]');
       expect(rows.length).toBeGreaterThan(0);
       expect(rows.length).toBeLessThan(40);
-      for (const row of rows) expect(row.closest('[data-index]')).toHaveAttribute('data-phase', 'work');
+      for (const row of rows) expect(row.closest('[data-index]')).toHaveAttribute('data-group', 'building');
       expect(container.querySelector('[data-component="phase-header"]')).toHaveClass('sticky', 'top-0');
     });
 
@@ -899,7 +820,7 @@ describe('PipelineView', () => {
       expect(container.querySelector(`[data-component="issue-row"][data-issue-id="${last}"]`)).not.toBeNull();
     });
 
-    it('scrolls to the chosen phase header when a phase pill is clicked', () => {
+    it('starts at the top when another group is chosen', () => {
       seedWorkIssues(300);
       layoutScrollers(300 * 62 + 40);
       const { container } = renderPipelineView();
@@ -910,7 +831,7 @@ describe('PipelineView', () => {
       });
       expect(container.querySelector('[data-component="issue-row"][data-issue-id="PAN-1000"]')).toBeNull();
 
-      fireEvent.click(screen.getByRole('button', { name: 'work' }));
+      act(() => setWorkFilter({ filters: { phase: 'building' } }));
 
       expect(el.scrollTop).toBe(0);
       act(() => {
@@ -920,7 +841,7 @@ describe('PipelineView', () => {
       expect(container.querySelector('[data-component="issue-row"][data-issue-id="PAN-1000"]')).not.toBeNull();
     });
 
-    it('makes the header of the phase at the top of the viewport the sticky one', () => {
+    it('makes the header of the group at the top of the viewport the sticky one', () => {
       const work = Array.from({ length: 3 }, (_, n) => issue({
         identifier: `PAN-${2000 + n}`, title: `Work ${n}`, status: 'In Progress', state: 'in_progress',
       }));
@@ -940,15 +861,15 @@ describe('PipelineView', () => {
       const { container } = renderPipelineView();
       const el = scroller(container);
 
-      // Work header (40) + 3 work rows (62 each) + plan header (40) + 5 plan rows.
+      // Building header (40) + 3 rows (62 each) + Review header (40) + Planned header (40) + 5 rows.
       act(() => {
-        el.scrollTop = 40 + 3 * 62 + 40 + 5 * 62;
+        el.scrollTop = 40 + 3 * 62 + 40 + 40 + 5 * 62;
         fireEvent.scroll(el);
       });
 
       const sticky = Array.from(container.querySelectorAll<HTMLElement>('[data-component="pipeline-phase"]'))
         .filter((wrapper) => wrapper.style.position === 'sticky');
-      expect(sticky.map((wrapper) => wrapper.getAttribute('data-phase'))).toEqual(['plan']);
+      expect(sticky.map((wrapper) => wrapper.getAttribute('data-group'))).toEqual(['planned']);
     });
   });
 });
