@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-8032",
   "created": "2026-12-30T09:04:42.444Z",
-  "updated": "2026-12-30T09:07:58.826Z",
+  "updated": "2026-12-30T09:08:03.185Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -30,6 +30,11 @@
     "focused-read.ac4": {
       "status": "completed",
       "doneAt": "2026-12-30T09:07:58.826Z"
+    },
+    "why-it-waits": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-8032",
+      "claimedAt": "2026-12-30T09:08:03.185Z"
     }
   }
 }
