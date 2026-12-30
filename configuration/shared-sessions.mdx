@@ -211,6 +211,8 @@ prompts run on your machine, with your agent's permissions.
 - **Connection to the host was lost.**: the direct connection to the host dropped. Overdeck
   tries to reconnect on its own, up to three times. If that does not work, click
   **Reconnect**.
+- **No direct connection to the host.**: the two machines never got a direct connection. See
+  [Networks and privacy](#networks-and-privacy).
 - **Removed by host**: the host kicked you, and you can ask to join again, or the host
   revoked you, and you cannot.
 - **This share has ended.**: the host ended the share.
@@ -502,9 +504,16 @@ as corrupt and accepts no token at all until you remove those records.
 
 ## Networks and privacy
 
-The two machines connect directly when they can. When a firewall or a strict NAT blocks a
-direct connection, Cloudflare's TURN service relays the encrypted packets, and it cannot read
-them. The share service only introduces the machines and checks who may join. An automated test
+The two machines connect directly when they can. A firewall or a strict NAT can block a direct
+connection. What happens then depends on the host's plan:
+
+- **The host's plan includes the relay:** Cloudflare's TURN service relays the encrypted
+  packets, and it cannot read them.
+- **The host has a free account:** there is no relay, so that viewer cannot connect. The share
+  dialog and `pan share` say so next to the link, and the viewer sees **No direct connection to
+  the host.** Another network can help.
+
+The share service only introduces the machines and checks who may join. An automated test
 checks on every build that no conversation text, prompt, draft or terminal output passes
 through it.
 
