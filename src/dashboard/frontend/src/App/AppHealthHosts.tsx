@@ -187,7 +187,7 @@ function JiraSiteProblem({ row, onOpenSettings }: { row: JiraSiteStatus; onOpenS
         <button
           onClick={() => {
             // First, because a browser opens a tab only inside the click.
-            requestJiraSetup({ step: repair, site });
+            requestJiraSetup({ step: repair, site: row.address });
             onOpenSettings();
           }}
           className={LINE_BUTTON}

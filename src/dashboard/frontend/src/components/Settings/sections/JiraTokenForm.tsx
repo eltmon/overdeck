@@ -41,11 +41,11 @@ function siteUrl(site: string): URL | null {
   }
 }
 
-/** The first Jira site that needs a repair, for a form that was opened without one. */
+/** The configured address of the first Jira site that needs a repair, for a form that was opened without one. */
 function useProblemSite(): string | null {
   const { data } = useQuery({ queryKey: ['tracker-status'], queryFn: fetchTrackerStatus, retry: false, staleTime: 60_000 });
   const rows = data?.configured.flatMap((tracker) => tracker.jiraSites ?? []) ?? [];
-  return rows.find((row) => row.repair !== null && row.site !== null)?.site ?? null;
+  return rows.find((row) => row.repair !== null && row.address !== null)?.address ?? null;
 }
 
 export function JiraTokenForm({ typed, onTyped, saved, bindings, focusRequest, onSaved }: JiraTokenFormProps) {
@@ -94,7 +94,8 @@ export function JiraTokenForm({ typed, onTyped, saved, bindings, focusRequest, o
 
   const type = (patch: JiraTokenValues) => {
     save.reset();
-    onTyped(patch);
+    // From the first edit on, what is typed belongs to the site that shows, whatever the status says later.
+    onTyped(site === '' ? patch : { site, ...patch });
   };
 
   return (
@@ -118,7 +119,7 @@ export function JiraTokenForm({ typed, onTyped, saved, bindings, focusRequest, o
         onChange={(next) => type({ token: next })}
         hint={(
           <>
-            {saved.jira && 'A token is saved. Leave this empty to use it. '}
+            {saved.jira && 'A token is saved. Leave this empty to use it for a site that it already serves. '}
             {!dataCenter && (
               <a href={TOKEN_PAGE} target="_blank" rel="noopener noreferrer" className="text-foreground underline underline-offset-2">
                 Create an API token at Atlassian

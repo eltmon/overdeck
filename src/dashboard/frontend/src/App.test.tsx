@@ -357,7 +357,7 @@ describe('conversation route helpers', () => {
 describe('Jira sites in the tracker banner (PAN-6924)', () => {
   const BAD = 'https://bad.atlassian.net';
   const GOOD = 'https://good.atlassian.net';
-  const jira = (state: string, site: string | null = BAD, repair: string | null = null) => ({ site, state, message: `the ${state} message`, repair });
+  const jira = (state: string, site: string | null = BAD, repair: string | null = null) => ({ site, address: site && `${site}/jira`, state, message: `the ${state} message`, repair });
   const tab = { closed: false, opener: {}, location: { href: '' }, close: vi.fn() };
   let configured: unknown[] = [];
   let others: unknown[] = [];
@@ -406,7 +406,7 @@ describe('Jira sites in the tracker banner (PAN-6924)', () => {
     expect(window.open).toHaveBeenCalledTimes(repair === 'sign_in' ? 1 : 0);
     expect(sessionStorage.getItem('overdeck.settingsSection')).toBe('tracker-keys-connect-jira');
     const request = takeJiraSetup();
-    expect(request).toMatchObject({ step: repair, site: BAD });
+    expect(request).toMatchObject({ step: repair, site: `${BAD}/jira` });
     expect(request?.tab === null).toBe(repair !== 'sign_in');
     expect(takeJiraSetup()).toBeNull();
   });

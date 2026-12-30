@@ -571,7 +571,7 @@ Overdeck renews the sign-in while you use it. Atlassian ends one that is unused 
 2. In **Settings → Tracker Keys → Connect Jira**, enter your Jira site, the email of the account that owns the token, and the token. When the box offers **Connect Jira**, open **Use an API token** first.
 3. Select **Check and save**. Overdeck tries the token at Jira and saves it only when Jira accepts it. The box then names the account, for example "Signed in to acme.atlassian.net as Ada. The token is saved." When something is wrong, the message stands at the field to correct.
 
-Overdeck keeps one Jira token and uses it for every site without its own sign-in. When a token is saved, you can leave the token field empty to check the saved one with another site or email.
+Overdeck keeps one Jira token and uses it for every site without its own sign-in. When a token is saved, you can leave the token field empty to use it again, for example with another email. This works for the saved site and for the sites that your projects name. For any other site, enter the token again.
 
 The other way is to add the three values to `~/.overdeck.env`, for example on a machine without a browser. Restart Overdeck after you change the file, and run `pan doctor` to check them. A value saved in Settings is used before one from the environment.
 

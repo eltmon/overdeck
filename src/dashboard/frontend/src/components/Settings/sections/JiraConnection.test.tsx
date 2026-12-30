@@ -341,6 +341,19 @@ describe('the Jira box offers a step in every state (PAN-8217)', () => {
     expect(tokenForm().open).toBe(true);
   });
 
+  it('and keeps a form open that is in use when the sign-in turns out to be offered', async () => {
+    server = { ...server, jiraSignIn: 'unknown' };
+    let finish = () => {};
+    onFresh = () => new Promise<void>((resolve) => { finish = resolve; });
+    renderPanel();
+    await userEvent.type(tokenForm().getByLabelText('E-mail'), 'ada');
+    server = { ...server, jiraSignIn: 'available' };
+    await act(async () => finish());
+    await screen.findByRole('button', { name: 'Connect Jira' });
+    expect(tokenForm().open).toBe(true);
+    expect(tokenForm().getByLabelText('E-mail')).toHaveFocus();
+  });
+
   it('when overdeck.ai does not offer the sign-in', async () => {
     server = { ...server, jiraSignIn: 'unavailable' };
     bind(A, null);
@@ -394,7 +407,7 @@ describe('the Jira box offers a step in every state (PAN-8217)', () => {
     });
 
     it('a press on Connect Jira in the line at the top is taken exactly once', async () => {
-      const line = (repair: string) => ({ primary: 'linear', configured: [{ type: 'jira', name: 'Jira', hasKey: false, envVar: 'x', isPrimary: false, jiraSites: [{ site: A, state: 'missing', message: 'x', repair }] }] });
+      const line = (repair: string) => ({ primary: 'linear', configured: [{ type: 'jira', name: 'Jira', hasKey: false, envVar: 'x', isPrimary: false, jiraSites: [{ site: A, address: A, state: 'missing', message: 'x', repair }] }] });
       trackerStatus = line('sign_in');
       render(<QueryClientProvider client={new QueryClient()}><MissingTrackerKeysBanner onOpenSettings={() => renderPanel()} /></QueryClientProvider>);
       const inLine = await screen.findByRole('button', { name: 'Connect Jira' });
@@ -509,6 +522,32 @@ describe('the Jira box offers a step in every state (PAN-8217)', () => {
       await screen.findByRole('button', { name: 'Connect another site' });
       await vi.advanceTimersByTimeAsync(100);
       expect(mutations().map((call) => call.path)).toEqual(['/api/account/sign-in']);
+    });
+
+    it.each(['the sign-in failed', 'a token was saved'])('goes on no more once %s', async (reason) => {
+      signedOut();
+      renderPanel();
+      fireEvent.click(await screen.findByRole('button', { name: 'Sign in' }));
+      await screen.findByRole('link', { name: 'Open overdeck.ai sign-in' });
+      if (reason === 'the sign-in failed') {
+        account = { ...account, signIn: { state: 'failed', authorizeUrl: null, message: 'cancelled' } };
+        await vi.advanceTimersByTimeAsync(2_000);
+        await screen.findByText('cancelled');
+      } else {
+        fireEvent.change(tokenForm().getByLabelText('Jira site'), { target: { value: A } });
+        fireEvent.click(tokenForm().getByRole('button', { name: 'Check and save' }));
+        await screen.findByText(/The token is saved\./);
+      }
+      const before = mutations().length;
+      // Someone signs in elsewhere.
+      account = { ...account, signedIn: true, signIn: { state: 'succeeded', authorizeUrl: null, message: null } };
+      server = { ...server, directory: { signedIn: true, state: 'online' }, installs: [], installsError: null, jiraSignIn: 'available' };
+      window.dispatchEvent(new Event('visibilitychange'));
+      await vi.advanceTimersByTimeAsync(2_000);
+      await screen.findByRole('button', { name: 'Connect Jira' });
+      await vi.advanceTimersByTimeAsync(100);
+      expect(mutations()).toHaveLength(before);
+      expect(screen.queryByRole('link', { name: 'Continue to Atlassian' })).toBeNull();
     });
 
     it('says why it failed', async () => {

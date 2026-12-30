@@ -38,7 +38,7 @@ function relayText(account: AccountView): string {
   return 'Shows when this machine is connected to the directory';
 }
 
-/** `onStart` runs when the person starts or continues the sign-in here. */
+/** `onStart` runs when a sign-in was started or continued here. */
 export function SignInArea({ account, onStart }: { account: AccountView; onStart?: () => void }) {
   const queryClient = useQueryClient();
   const [starting, setStarting] = useState(false);
@@ -64,7 +64,6 @@ export function SignInArea({ account, onStart }: { account: AccountView; onStart
   }
 
   const signIn = async () => {
-    onStart?.();
     setStarting(true);
     setStartError(null);
     try {
@@ -73,6 +72,7 @@ export function SignInArea({ account, onStart }: { account: AccountView; onStart
         setStartError(apiError(result));
         return;
       }
+      onStart?.();
       await queryClient.invalidateQueries({ queryKey: ACCOUNT_QUERY_KEY });
     } catch (error) {
       setStartError(error instanceof Error ? error.message : String(error));

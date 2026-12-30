@@ -174,6 +174,12 @@ export function JiraConnection({ saved, onSaved }: JiraConnectionProps) {
   const [formOpen, setFormOpen] = useState(false);
   const [focusRequest, setFocusRequest] = useState(0);
   const { data, error, offer, account, hasAccount, tryAgain } = useJiraOffer(waitingForAccount);
+  const [seenSignIn, setSeenSignIn] = useState(account?.signIn.state);
+  if (account && account.signIn.state !== seenSignIn) {
+    setSeenSignIn(account.signIn.state);
+    // A later sign-in, started elsewhere, must not go on here.
+    if (account.signIn.state === 'failed') setWaitingForAccount(false);
+  }
   const forbidden = error instanceof IntegrationsLoadError && error.status === 403;
 
   /** Shows the form with the focus in its first empty field; null keeps the site that it shows. */
@@ -227,14 +233,20 @@ export function JiraConnection({ saved, onSaved }: JiraConnectionProps) {
         >
           Use an API token
         </summary>
-        <JiraTokenForm
-          typed={typed}
-          onTyped={(patch) => setTyped((values) => ({ ...values, ...patch }))}
-          saved={saved}
-          bindings={data?.jiraBindings ?? null}
-          focusRequest={focusRequest}
-          onSaved={onSaved}
-        />
+        {/* In use, so it stays open when the sign-in turns out to be offered. */}
+        <div onFocus={() => setFormOpen(true)}>
+          <JiraTokenForm
+            typed={typed}
+            onTyped={(patch) => setTyped((values) => ({ ...values, ...patch }))}
+            saved={saved}
+            bindings={data?.jiraBindings ?? null}
+            focusRequest={focusRequest}
+            onSaved={(keys) => {
+              setWaitingForAccount(false);
+              onSaved(keys);
+            }}
+          />
+        </div>
       </details>
     </JiraBox>
   );

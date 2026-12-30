@@ -142,7 +142,7 @@ async function stubbed(browser: Browser, answers: Answers): Promise<Page> {
   await pollStatusRoutes(page);
   await page.route('**/api/tracker-status', (route) => route.fulfill({ json: { primary: 'linear', configured: [{
     type: 'jira', name: 'Jira', hasKey: false, envVar: 'JIRA_API_TOKEN', isPrimary: false,
-    jiraSites: [{ site: SITE, state: 'missing', message: 'This site has no Jira sign-in or API token', repair: answers.repair }],
+    jiraSites: [{ site: SITE, address: SITE, state: 'missing', message: 'This site has no Jira sign-in or API token', repair: answers.repair }],
   }] } }));
   await seedEmptySnapshot(page);
   // A fresh context has no WS credential on the isolated server; close it so the page never waits on it.

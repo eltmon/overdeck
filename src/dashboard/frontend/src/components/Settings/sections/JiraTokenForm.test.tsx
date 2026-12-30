@@ -13,7 +13,7 @@ vi.mock('../../../lib/wsTransport', () => ({ dashboardMutationJsonHeaders: vi.fn
 
 const A = 'https://acme.atlassian.net';
 const SAVED = '••••••••4321';
-const problem = (site: string | null, repair: JiraSiteStatus['repair'] = 'token'): JiraSiteStatus => ({ site, state: 'missing', message: 'x', repair });
+const problem = (site: string | null, repair: JiraSiteStatus['repair'] = 'token'): JiraSiteStatus => ({ site: site && new URL(site).origin, address: site, state: 'missing', message: 'x', repair });
 
 let answer: { status: number; body: unknown };
 let rows: JiraSiteStatus[];
@@ -108,15 +108,15 @@ describe('JiraTokenForm (PAN-8217)', () => {
     expect(site()).toHaveValue(A);
     expect(email()).toHaveValue('saved@example.com');
     expect(token()).toHaveValue('');
-    expect(token()).toHaveAccessibleDescription(expect.stringContaining('A token is saved. Leave this empty to use it.'));
+    expect(token()).toHaveAccessibleDescription(expect.stringContaining('A token is saved. Leave this empty to use it for a site that it already serves.'));
     await submit();
     await waitFor(() => expect(sent).toEqual([{ site: A, email: 'saved@example.com', token: null, expectedPreviousId: null }]));
   });
 
-  it('fills in the first site that needs a repair, and a late answer keeps what was typed', async () => {
-    rows = [problem(null), problem('https://fine.atlassian.net', null), problem('https://broken.atlassian.net')];
+  it('fills in the configured address of the first site that needs a repair', async () => {
+    rows = [problem(null), problem('https://fine.atlassian.net', null), problem('https://broken.example.com/jira')];
     renderForm({ saved: { jira_base_url: A } });
-    await waitFor(() => expect(site()).toHaveValue('https://broken.atlassian.net'));
+    await waitFor(() => expect(site()).toHaveValue('https://broken.example.com/jira'));
   });
 
   it('keeps what was typed when the status answers late', async () => {
@@ -131,6 +131,22 @@ describe('JiraTokenForm (PAN-8217)', () => {
     await act(async () => letStatusAnswer());
     await waitFor(() => expect(fetch).toHaveBeenCalledTimes(1));
     expect(site()).toHaveValue('mine.example.com');
+  });
+
+  it('keeps the site that showed at the first edit of another field', async () => {
+    rows = [problem('https://broken.atlassian.net')];
+    const status = vi.mocked(fetch).getMockImplementation()!;
+    vi.mocked(fetch).mockImplementationOnce(async (...args) => {
+      await new Promise<void>((resolve) => { letStatusAnswer = resolve; });
+      return status(...args);
+    });
+    renderForm({ saved: { jira_base_url: A } });
+    await userEvent.type(token(), 'x');
+    await act(async () => letStatusAnswer());
+    expect(site()).toHaveValue(A);
+    await userEvent.type(email(), 'a@b.c');
+    await submit();
+    await waitFor(() => expect(sent).toEqual([{ site: A, email: 'a@b.c', token: 'x', expectedPreviousId: null }]));
   });
 
   it('links to the token page of Atlassian for Cloud, and asks for less at a Data Center site', async () => {

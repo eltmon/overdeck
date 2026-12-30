@@ -16,6 +16,8 @@ export interface TrackerStatusItem {
 export interface JiraSiteStatus {
   /** Null for Jira projects without a site anywhere. */
   site: string | null;
+  /** The configured address of `site`, with its path; the token form starts with it. */
+  address: string | null;
   state: 'connected' | 'needs_reconnect' | 'no_permission' | 'unavailable' | 'signed_out' | 'disconnected' | 'token' | 'missing';
   message: string;
   /** The step in Settings that works now; null when there is none (PAN-8217). */
