@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-8035",
   "created": "2026-12-30T16:40:43.249Z",
-  "updated": "2026-12-30T17:00:19.835Z",
+  "updated": "2026-12-30T17:00:20.745Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -82,6 +82,11 @@
     "work-board.ac5": {
       "status": "completed",
       "doneAt": "2026-12-30T17:00:19.835Z"
+    },
+    "work-flywheel": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-8035",
+      "claimedAt": "2026-12-30T17:00:20.745Z"
     }
   }
 }
