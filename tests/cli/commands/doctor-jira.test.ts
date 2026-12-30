@@ -71,7 +71,7 @@ describe('checkJiraCredentials (PAN-5152)', () => {
       fetchImpl,
     });
 
-    expect(rows[0]).toMatchObject({ status: 'warn', fix: 'Check the site address under Settings → Tracker Keys → Connect Jira.' });
+    expect(rows[0]).toMatchObject({ status: 'warn', fix: 'Check the site address: jira.site of the project in projects.yaml, or, when the project names none, Settings → Tracker Keys → Connect Jira.' });
     expect(rows[0].message).toMatch(/^Jira site unreachable: /);
   });
 

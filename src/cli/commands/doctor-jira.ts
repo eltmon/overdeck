@@ -75,7 +75,7 @@ async function checkSite(credentials: JiraCredentials, project: JiraProjectConfi
       name,
       status: 'warn',
       message: `Jira site unreachable: ${errorMessage(error)}`,
-      fix: 'Check the site address under Settings → Tracker Keys → Connect Jira.',
+      fix: 'Check the site address: jira.site of the project in projects.yaml, or, when the project names none, Settings → Tracker Keys → Connect Jira.',
     };
   }
 }

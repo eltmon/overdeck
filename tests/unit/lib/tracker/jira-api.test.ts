@@ -257,7 +257,7 @@ describe('a site connected with OAuth (PAN-6924)', () => {
     const forbidden = await failureOf(api.api('GET', '/myself'));
     expect(forbidden).toBeInstanceOf(TrackerAuthError);
     expect(forbidden.message).toContain('no permission');
-    expect(forbidden.message).not.toMatch(/reconnect|API token/i);
+    expect(forbidden.message).not.toMatch(/reconnect|API token|JIRA_/i);
     for (const answer of [reply(401), new JiraOAuthError('reconnect_required', 'x')]) {
       transport(answer);
       const dead = await failureOf(api.api('GET', '/myself'));
