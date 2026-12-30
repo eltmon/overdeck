@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-8039",
   "created": "2026-12-30T18:47:07.898Z",
-  "updated": "2026-12-30T20:09:36.110Z",
+  "updated": "2026-12-30T20:12:38.298Z",
   "gitState": {
     "branch": "feature/pan-8039",
     "sha": "34ea02e87be",
@@ -77,9 +77,18 @@
       "doneAt": "2026-12-30T20:09:35.266Z"
     },
     "layout": {
-      "status": "in_progress",
+      "status": "completed",
       "claimedBy": "conv-20261230-6881",
-      "claimedAt": "2026-12-30T20:09:36.110Z"
+      "claimedAt": "2026-12-30T20:09:36.110Z",
+      "doneAt": "2026-12-30T20:12:38.297Z"
+    },
+    "layout.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-30T20:12:38.297Z"
+    },
+    "layout.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-30T20:12:38.297Z"
     }
   }
 }
