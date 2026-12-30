@@ -2,12 +2,23 @@
   "version": "1",
   "issueId": "PAN-8064",
   "created": "2026-12-30T03:21:44.808Z",
-  "updated": "2026-12-30T03:29:51.760Z",
+  "updated": "2026-12-30T03:55:35.793Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
   "resumePoint": null,
-  "sessionHistory": [],
+  "sessionHistory": [
+    {
+      "reason": "feedback",
+      "note": "[2026-12-30T03:54Z] coderabbit → FINDINGS — seq 1",
+      "timestamp": "2026-12-30T03:54:24.042Z"
+    },
+    {
+      "reason": "feedback",
+      "note": "[2026-12-30T03:55Z] ci-monitor → FAILED — seq 2",
+      "timestamp": "2026-12-30T03:55:35.793Z"
+    }
+  ],
   "items": {
     "stop-copying": {
       "status": "completed",
@@ -79,5 +90,21 @@
       "status": "completed",
       "doneAt": "2026-12-30T03:29:51.760Z"
     }
-  }
+  },
+  "feedback": [
+    {
+      "seq": 1,
+      "specialist": "coderabbit",
+      "outcome": "findings",
+      "timestamp": "2026-12-30T03:54:24Z",
+      "markdownBody": "# CodeRabbit findings for PAN-8064 (PR #8066)\n\nCodeRabbit posted 6 inline finding(s). CodeRabbit is advisory.\n\n- Thread 5094082844 · docs/CONFIGURATION.md:814 [Minor]: Direct edits to the active dashboard’s registry.\n  https://github.com/eltmon/overdeck/pull/8066#discussion_r5094082844\n- Thread 5094082852 · src/cli/commands/workspace-maintenance.ts:42 [Minor]: Normalize project paths before selecting the registered configuration.\n  https://github.com/eltmon/overdeck/pull/8066#discussion_r5094082852\n- Thread 5094082859 · src/lib/workspace-manager/overdeck-test-config.ts:32 [Minor]: Sensitive Data Exposure\n  https://github.com/eltmon/overdeck/pull/8066#discussion_r5094082859\n- Thread 5094082863 · src/lib/workspace-manager/settings-copies.ts:164 [Minor]: Check template ownership before source equality.\n  https://github.com/eltmon/overdeck/pull/8066#discussion_r5094082863\n- Thread 5094082868 · src/lib/workspace-manager/settings-copies.ts:194 [Minor]: Report retained environment entries that may contain old credentials.\n  https://github.com/eltmon/overdeck/pull/8066#discussion_r5094082868\n- Thread 5094082872 · src/lib/workspace-manager/settings-copies.ts:205 [Minor]: Preserve environment entries supplied by the project template.\n  https://github.com/eltmon/overdeck/pull/8066#discussion_r5094082872\n\n## What to do\n\nPR #8066 is approved. Do not push: a push discards the approval and starts verification, CI and review again.\n\n1. Read each thread.\n2. If you reject a finding, or it is right but too small to matter, reply on its thread with your reason:\n   `gh api repos/eltmon/overdeck/pulls/8066/comments/<thread id>/replies -f body=\"<reason>\"`\n3. If a finding is right and worth fixing, leave its thread unanswered. After the merge Overdeck files a follow-up issue\n   for every unanswered thread.\n4. One exception: merging as it is would break users, lose data or open a security hole. Then fix it, commit, push, and run\n   `pan review request PAN-8064 -m \"CodeRabbit <thread ids>: <what you changed>\"`."
+    },
+    {
+      "seq": 2,
+      "specialist": "ci-monitor",
+      "outcome": "failed",
+      "timestamp": "2026-12-30T03:55:35Z",
+      "markdownBody": "# CI Failure Feedback for PAN-8064\n\nPull request: https://github.com/eltmon/overdeck/pull/8066 (head `98cd8c42`)\n\nSource: check_run:test-shard (4/4)\n\nFailed check: test — this project runs its tests on CI (`verification.tests: ci`), so the CI test job is the verification test gate. Reproduce with the project's test runner scoped to the failing test files; do not run the full suite locally.\n\n## Failing checks (1)\n\n### test-shard (4/4)\n\nJob log: `gh api repos/eltmon/overdeck/actions/jobs/163010093923/logs`  \nCheck: https://github.com/eltmon/overdeck/actions/runs/52673178576/job/163010093923  \n```\n\u001b[41m\u001b[1m FAIL \u001b[22m\u001b[49m \u001b[30m\u001b[42m root \u001b[49m\u001b[39m tests/meta/no-real-overdeck-home.test.ts\u001b[2m > \u001b[22mreal OVERDECK_HOME test guard\u001b[2m > \u001b[22mhas no direct homedir .overdeck write patterns in tests\n\u001b[41m\u001b[1m FAIL \u001b[22m\u001b[49m \u001b[30m\u001b[42m root \u001b[49m\u001b[39m tests/meta/no-real-overdeck-home.test.ts\u001b[2m > \u001b[22mreal OVERDECK_HOME test guard\u001b[2m > \u001b[22mhas no direct homedir .overdeck write patterns in tests\n\u001b[31m\u001b[1mAssertionError\u001b[22m: expected [ Array(1) ] to deeply equal []\u001b[39m\n\n\u001b[32m- Expected\u001b[39m\n\u001b[31m+ Received\u001b[39m\n\n\u001b[32m- []\u001b[39m\n\u001b[31m+ [\u001b[39m\n\u001b[31m+   \"/home/runner/work/overdeck/overdeck/tests/unit/lib/workspace-manager/create-real-git.test.ts\",\u001b[39m\n\u001b[31m+ ]\u001b[39m\n\n\u001b[36m \u001b[2m❯\u001b[22m tests/meta/no-real-overdeck-home.test.ts:\u001b[2m95:23\u001b[22m\u001b[39m\n    \u001b[90m 93|\u001b[39m     \u001b[35mconst\u001b[39m offenders\u001b[33m:\u001b[39m string[] \u001b[33m=\u001b[39m []\u001b[33m;\u001b[39m\n    \u001b[90m 94|\u001b[39m     \u001b[34mscanTests\u001b[39m(\u001b[34mjoin\u001b[39m(process\u001b[33m.\u001b[39m\u001b[34mcwd\u001b[39m()\u001b[33m,\u001b[39m \u001b[32m'tests'\u001b[39m)\u001b[33m,\u001b[39m offenders)\u001b[33m;\u001b[39m\n    \u001b[90m 95|\u001b[39m     \u001b[34mexpect\u001b[39m(offenders)\u001b[33m.\u001b[39m\u001b[34mtoEqual\u001b[39m([])\u001b[33m;\u001b[39m\n    \u001b[90m   |\u001b[39m                       \u001b[31m^\u001b[39m\n    \u001b[90m 96|\u001b[39m   })\u001b[33m;\u001b[39m\n    \u001b[90m 97|\u001b[39m })\u001b[33m;\u001b[39m\n\n\u001b[31m\u001b[2m⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/2]⎯\u001b[22m\u001b[39m\n\n\n\u001b[2m Test Files \u001b[22m \u001b[1m\u001b[31m1 failed\u001b[39m\u001b[22m\u001b[2m | \u001b[22m\u001b[1m\u001b[32m1265 passed\u001b[39m\u001b[22m\u001b[90m (1266)\u001b[39m\n```\n\n## Required action\n\nFix the failing checks, commit the fixes, and push an update. If a failure is marked [INHERITED FROM MAIN], it is not caused by your PR and does not need to be fixed in this branch.\n"
+    }
+  ]
 }
