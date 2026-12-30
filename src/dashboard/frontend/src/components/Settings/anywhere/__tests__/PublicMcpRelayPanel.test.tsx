@@ -17,6 +17,7 @@ const URL_ = `https://${HOST}/mcp`;
 const CT_WARNING = 'A certificate for this hostname that this machine did not request appeared in a public Certificate Transparency log. Turn the relay off and report it.';
 
 let state: McpRelayStatus;
+let plan: string | null;
 let putAnswer: { status: number; body: unknown } | null;
 let fetchMock: ReturnType<typeof vi.fn>;
 
@@ -45,8 +46,10 @@ describe('PublicMcpRelayPanel (PAN-5494)', () => {
   beforeEach(() => {
     state = off();
     putAnswer = null;
+    plan = 'tester';
     fetchMock = vi.fn((input: string | URL | Request, init?: RequestInit) => {
       const url = input.toString();
+      if (url === '/api/account') return Promise.resolve(jsonResponse(200, { signedIn: true, plan }));
       if (url === '/api/mcp/relay' && !init?.method) return Promise.resolve(jsonResponse(200, state));
       if (url === '/api/mcp/relay' && init?.method === 'PUT') {
         if (putAnswer) return Promise.resolve(jsonResponse(putAnswer.status, putAnswer.body));
@@ -87,6 +90,31 @@ describe('PublicMcpRelayPanel (PAN-5494)', () => {
       expect((put?.[1] as RequestInit).body).toBe('{"enabled":true}');
     });
     expect(await screen.findByText('Online.')).toBeInTheDocument();
+  });
+
+  it('on the free account the switch cannot be turned on, and the text names Tailscale Funnel (PAN-8155)', async () => {
+    plan = 'free';
+    const user = userEvent.setup();
+    renderPanel();
+    expect(await screen.findByText('Not included in the free account. Use Public MCP with Tailscale Funnel instead.')).toBeInTheDocument();
+    expect(screen.getByRole('switch')).toHaveAttribute('aria-disabled', 'true');
+    await user.click(screen.getByRole('switch'));
+    expect(fetchMock.mock.calls.some(([, init]) => (init as RequestInit | undefined)?.method === 'PUT')).toBe(false);
+  });
+
+  it('on the free account a relay that is on can be switched off (PAN-8155)', async () => {
+    plan = 'free';
+    state = { ...off(), enabled: true, hostname: HOST, url: URL_, state: 'online' };
+    const user = userEvent.setup();
+    renderPanel();
+    await screen.findByText('Online.');
+    await waitFor(() => expect(fetchMock.mock.calls.some(([input]) => input === '/api/account')).toBe(true));
+    expect(screen.queryByText(/Not included in the free account/)).toBeNull();
+    await user.click(screen.getByRole('switch'));
+    await waitFor(() => {
+      const put = fetchMock.mock.calls.find(([, init]) => (init as RequestInit | undefined)?.method === 'PUT');
+      expect((put?.[1] as RequestInit).body).toBe('{"enabled":false}');
+    });
   });
 
   it('keeps a refusal message on screen and leaves the switch off', async () => {

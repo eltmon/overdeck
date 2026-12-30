@@ -9,7 +9,15 @@ import type { ShareIdentity } from '../../../packages/contracts/src/sharing.ts';
 import type { Env } from './env.ts';
 
 export type AccountVerifyResult =
-  | { ok: true; userId: string; githubId: number; githubLogin?: string; deviceId: string }
+  | {
+      ok: true;
+      userId: string;
+      githubId: number;
+      githubLogin?: string;
+      deviceId: string;
+      /** What the account's plan includes (PAN-8155 reads `relay` only). */
+      entitlement?: { relay: boolean };
+    }
   | { ok: false; error: 'invalid_token' | 'device_revoked' | 'grant_expired' | 'account_deleted' };
 
 /** AccountRpc.redeemWebCode result (PAN-4481 FR-3); mirrors the account Worker's RedeemResult. */
@@ -28,7 +36,14 @@ export interface AccountBinding {
 }
 
 export type VerifyIdentityResult =
-  | { ok: true; identity: ShareIdentity; /** PAN-5701: kept off ShareIdentity, which other participants see. */ deviceId: string }
+  | {
+      ok: true;
+      identity: ShareIdentity;
+      /** PAN-5701: kept off ShareIdentity, which other participants see. */
+      deviceId: string;
+      /** PAN-8155: the plan includes the relay. Kept off ShareIdentity too. */
+      relay: boolean;
+    }
   | { ok: false; status: 401 | 403 | 503; error: string };
 
 /** A device token: `odd_` + 64 lowercase hex (PAN-4293 TOKEN_RE). */
@@ -62,5 +77,6 @@ export async function verifyDeviceIdentity(env: Env, token: string): Promise<Ver
     ok: true,
     identity: { githubId: result.githubId, login: result.githubLogin, avatarUrl: GITHUB_AVATAR_BASE + result.githubId },
     deviceId: result.deviceId,
+    relay: result.entitlement?.relay === true,
   };
 }

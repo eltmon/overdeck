@@ -2,12 +2,18 @@
   "version": "1",
   "issueId": "PAN-8131",
   "created": "2026-12-30T19:12:03.665Z",
-  "updated": "2026-12-30T19:26:46.249Z",
+  "updated": "2026-12-30T22:10:40.238Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
   "resumePoint": null,
-  "sessionHistory": [],
+  "sessionHistory": [
+    {
+      "reason": "resume",
+      "agentModel": "claude-opus-5-6",
+      "timestamp": "2026-12-30T20:37:46.627Z"
+    }
+  ],
   "items": {
     "managed-tools-windows": {
       "status": "completed",
@@ -102,9 +108,49 @@
       "doneAt": "2026-12-30T19:26:45.611Z"
     },
     "setup-exe-proof": {
-      "status": "in_progress",
+      "status": "completed",
       "claimedBy": "agent-pan-8131",
-      "claimedAt": "2026-12-30T19:26:46.249Z"
+      "claimedAt": "2026-12-30T19:26:46.249Z",
+      "doneAt": "2026-12-30T22:10:37.398Z"
+    },
+    "setup-exe-proof.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-30T22:10:37.398Z"
+    },
+    "setup-exe-proof.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-30T22:10:37.398Z"
+    },
+    "setup-exe-proof.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-30T22:10:37.398Z"
+    },
+    "setup-exe-proof.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-30T22:10:37.398Z"
+    },
+    "setup-exe-proof.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-30T22:10:37.398Z"
+    },
+    "windows-tools-docs": {
+      "status": "completed",
+      "claimedBy": "agent-pan-8131",
+      "claimedAt": "2026-12-30T22:10:38.543Z",
+      "doneAt": "2026-12-30T22:10:40.238Z"
+    },
+    "windows-tools-docs.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-30T22:10:40.238Z"
+    },
+    "windows-tools-docs.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-30T22:10:40.238Z"
+    },
+    "windows-tools-docs.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-30T22:10:40.238Z"
     }
-  }
+  },
+  "agentModel": "claude-opus-5-6"
 }

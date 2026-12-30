@@ -88,7 +88,7 @@
 | Overdeck Anywhere: machine links, secure channel, routes | [docs/ANYWHERE-ARCHITECTURE.md](docs/ANYWHERE-ARCHITECTURE.md) |
 | Anywhere release checklist (AC-1 to AC-15) | [docs/ANYWHERE-RELEASE-CHECKLIST.md](docs/ANYWHERE-RELEASE-CHECKLIST.md) |
 | The no-loss map: every deleted verb/route/view and its new home | [docs/THE-CUT.md](docs/THE-CUT.md) |
-| overdeck.ai account service (Cloudflare Worker, D1, invite-only admin) | [docs/ACCOUNT-SERVICE.md](docs/ACCOUNT-SERVICE.md) |
+| overdeck.ai account service (Cloudflare Worker, D1, sign-up, plans, admin) | [docs/ACCOUNT-SERVICE.md](docs/ACCOUNT-SERVICE.md) |
 | overdeck.ai directory, relay and webhook inbox (Cloudflare Worker, Durable Objects) | [docs/CONNECT-SERVICE.md](docs/CONNECT-SERVICE.md) |
 | overdeck.ai links entry point for portable code links (Cloudflare Worker, static pages) | [docs/LINKS-SERVICE.md](docs/LINKS-SERVICE.md) |
 | Privacy policy and terms of overdeck.ai: the source texts, their proof table, how to change them | [docs/legal/EVIDENCE.md](docs/legal/EVIDENCE.md) |

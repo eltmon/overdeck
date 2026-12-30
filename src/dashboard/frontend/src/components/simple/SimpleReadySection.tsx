@@ -7,6 +7,7 @@
 import { GitMerge } from 'lucide-react';
 import type { SimpleIssueDerivation } from '../../lib/simple/derive';
 import { useMergeIssue } from '../../lib/issueMerge';
+import { isEpicIssue } from '../../lib/epicIssue';
 import { PLAN_AND_START } from '../../lib/issueStateWords';
 import { SIMPLE_STRINGS } from '../../lib/simple/strings';
 import { useStartIssue } from '../../lib/simple/useStartIssue';
@@ -98,7 +99,7 @@ function FiledRow({ d, onOpenIssue }: RowProps) {
       title={d.issue.title}
       onOpen={() => onOpenIssue(d.issue.identifier)}
       peekIssueId={d.issue.identifier}
-      actions={<RowButton disabled={pending} onClick={start}>{pending ? S.starting : problem ? S.startAgain : needsPlan ? PLAN_AND_START : 'Start work'}</RowButton>}
+      actions={isEpicIssue(d.issue.title, d.issue.labels) ? null : <RowButton disabled={pending} onClick={start}>{pending ? S.starting : problem ? S.startAgain : needsPlan ? PLAN_AND_START : 'Start work'}</RowButton>}
     >
       <RowMeta>
         <IssueId id={d.issue.identifier} />
