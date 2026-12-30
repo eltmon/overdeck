@@ -791,7 +791,7 @@ export function issueIdFromBranch(branch: string | undefined): string | null {
 
 /**
  * Derive many issues at once. One forge listing per repo (cached), one backend
- * inventory read, one async listing of `.pan/specs/`, `parked.md` and
+ * inventory read, one read of `parked.md`, one async listing of `.pan/specs/` and
  * `workspaces/` per batch (PAN-6480), and a git read only for the issues that
  * have no PR — that row is the only one needing `aheadOfMain`.
  *

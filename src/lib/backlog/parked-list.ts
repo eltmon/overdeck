@@ -16,7 +16,7 @@ const ID = `[*_\`]*(${RALLY_ID}|[A-Z][A-Z0-9]*-\\d+)(?![A-Za-z0-9])[*_\`]*`;
  * The mark stands at the start of the line, so an issue that only the reason names is not parked, also
  * not when the reason is wrapped or has its own list.
  */
-const ITEM = new RegExp(`^((?:[-*+]|\\d+[.)])\\s+)(${ID}(?:\\s*(?:,|&|and\\s)\\s*${ID})*)`, 'i');
+const ITEM = new RegExp(`^((?:[-*+]|\\d+[.)])\\s+)(${ID}(?:\\s*(?:,\\s*and\\s|,|&|and\\s)\\s*${ID})*)`, 'i');
 
 /** One line of the file as its mark, the ids it parks (upper case) and the rest; null for any other line. */
 export function parkedItem(line: string): { mark: string; ids: string[]; rest: string } | null {

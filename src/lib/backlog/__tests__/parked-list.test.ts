@@ -40,6 +40,7 @@ describe('parkedIssuesIn', () => {
     ['1. PAN-1 waits', ['PAN-1']],
     ['- US100: waits', ['US100']],
     ['- PAN-1, PAN-2 and PAN-3: one decision for all', ['PAN-1', 'PAN-2', 'PAN-3']],
+    ['- PAN-1, PAN-2, and PAN-3: one decision for all', ['PAN-1', 'PAN-2', 'PAN-3']],
     // The real line that parked two more issues.
     ['- PAN-7675 (Slack app for everybody): parked 2026-12-29. Before that: one new installation (AC-3, after PAN-7875 and PAN-7876 are landed).', ['PAN-7675']],
     ['- PAN-1: waits for\n  PAN-2 and for PAN-3\n  - PAN-4 comes first', ['PAN-1']],
