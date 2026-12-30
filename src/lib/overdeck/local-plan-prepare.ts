@@ -23,7 +23,7 @@ import { Effect } from 'effect';
 import { resolvePlanHome } from '../pan-dir/paths.js';
 import { computeWorkspaceRepoRoots, resolveProjectReposForIssue } from '../project-repos.js';
 import { planStaysOutOfGit } from '../projects/plan-place.js';
-import { ensureOwnedExcludeBlock } from '../workspace-manager/sync-exclude.js';
+import { ensureOwnedExcludeBlock, type OwnedExcludeOptions } from '../workspace-manager/sync-exclude.js';
 import { ApprovedPlanUnavailableError, readApprovedPlan } from '../xbrief/approved-plan.js';
 import { CONTINUE_FILENAME_SUFFIX } from '../xbrief/continue-state.js';
 import { hasLocalPlan, localPlanDir, localPlanSpecPath, writeLocalPlanSpec } from '../xbrief/local-plan-store.js';
@@ -91,9 +91,9 @@ async function createStore(issueId: string, specJson: string, trackedContinue: s
 }
 
 /** Hides `.pan/` and `.overdeck/` (except curated memory) from git in each worktree. Warns, never throws. */
-export async function hidePlanFiles(dirs: Iterable<string>): Promise<void> {
+export async function hidePlanFiles(dirs: Iterable<string>, options: OwnedExcludeOptions = {}): Promise<void> {
   for (const dir of new Set(dirs)) {
-    const result = await ensureOwnedExcludeBlock(dir, 'plan', PLAN_EXCLUDE_PATTERNS);
+    const result = await ensureOwnedExcludeBlock(dir, 'plan', PLAN_EXCLUDE_PATTERNS, options);
     if (result.status === 'skipped' && result.warning) {
       console.warn(`PAN-7128: could not hide .pan/ and .overdeck/ from git in ${dir}: ${result.warning}`);
     }

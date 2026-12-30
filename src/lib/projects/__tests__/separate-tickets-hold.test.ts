@@ -53,7 +53,6 @@ import { PROJECTS_CONFIG_FILE, saveProjectsConfig, type ProjectConfig } from '..
 import { createRemoteWorkspace } from '../../remote-workspace.js';
 import { createReviewArtifactsForIssue } from '../../review-artifacts.js';
 import { handlePullRequest } from '../../webhook-handlers.js';
-import { createWorkspace } from '../../workspace-manager/create.js';
 import { SEPARATE_TICKETS_HOLD, separateTicketsHold } from '../separate-tickets-hold.js';
 
 const ID = 'ABC-12';
@@ -127,7 +126,6 @@ describe('a ticket of a split project', () => {
     ['the review pipeline', () => startRequestReviewPipeline(ID)],
     ['pan strike', () => strikeCommand([ID])],
     ['a remote workspace', () => createRemoteWorkspace(ID)],
-    ['a workspace', () => createWorkspace({ projectConfig: project(), featureName: 'abc-12' } as never)],
     ['the review artifacts', () => createReviewArtifactsForIssue(ID, root)],
     ['the pull request of a merge', () => ensurePRExists(ID, { cwd: root })],
     ...ROLES.flatMap((role): Array<[string, () => unknown]> => [

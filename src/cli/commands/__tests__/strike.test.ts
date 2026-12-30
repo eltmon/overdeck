@@ -1,9 +1,9 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { Command } from 'commander';
 import { Effect } from 'effect';
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'fs';
 import { tmpdir } from 'os';
-import { join } from 'path';
+import { dirname, join } from 'path';
 import { spawnSync } from 'child_process';
 
 const agentMocks = vi.hoisted(() => ({
@@ -45,6 +45,8 @@ vi.mock('../../../lib/tracker-utils.js', async (importActual) => ({
 }));
 
 import { strikeCommand, __testInternals } from '../strike.js';
+import { PROJECTS_CONFIG_FILE, saveProjectsConfig } from '../../../lib/projects.js';
+import { readTicketsMark } from '../../../lib/projects/tickets-mark.js';
 import { InvalidEffortError, type EffortConfigSlice } from '../../../lib/agents/resolve-effort.js';
 
 function git(cwd: string, args: string[]): string {
@@ -514,6 +516,39 @@ describe('strikeCommand', () => {
     expect(readFileSync(join(workspace, '.git'), 'utf8')).toContain('gitdir:');
     expect(git(workspace, ['branch', '--show-current']).trim()).toBe('strike/pan-2061');
     expect(git(repo, ['worktree', 'list', '--porcelain'])).toContain(`worktree ${workspace}\n`);
+  });
+
+  it('marks the workspace of a private ticket, hides plan files, and leaves an old one alone (PAN-8090)', async () => {
+    const repo = realpathSync(mkdtempSync(join(tmpdir(), 'pan-strike-repo-')));
+    const origin = mkdtempSync(join(tmpdir(), 'pan-strike-origin-'));
+    git(repo, ['init', '-b', 'main']);
+    git(repo, ['-c', 'user.name=Test', '-c', 'user.email=test@example.com', 'commit', '--allow-empty', '-m', 'initial']);
+    git(origin, ['init', '--bare']);
+    git(repo, ['remote', 'add', 'origin', origin]);
+    git(repo, ['push', '-u', 'origin', 'main']);
+    const plan = (id: number) => ({
+      issueId: `ABC-${id}`, workspace: join(repo, 'workspaces', `feature-abc-${id}-strike`), branch: `strike/abc-${id}`,
+      sessionName: `strike-abc-${id}`, projectRoot: repo, forge: 'github' as const, baseBranch: 'main',
+    });
+    mkdirSync(dirname(PROJECTS_CONFIG_FILE), { recursive: true });
+    saveProjectsConfig({ projects: { app: { name: 'App', path: repo, issue_prefix: 'ABC', github_repo: 'o/code', issues_repo: 'o/tickets' } } });
+    try {
+      const { workspace } = plan(1);
+      await __testInternals.ensureStrikeWorktree(plan(1));
+      expect(readTicketsMark(workspace)?.repository).toBe('o/tickets');
+      mkdirSync(join(workspace, '.pan'));
+      writeFileSync(join(workspace, '.pan', 'notes.md'), 'text');
+      expect(git(workspace, ['status', '--porcelain', '-uall'])).toBe('');
+      await __testInternals.ensureStrikeWorktree(plan(1)); // A second strike uses it again.
+
+      const old = plan(2).workspace;
+      mkdirSync(old, { recursive: true });
+      writeFileSync(join(old, 'work.txt'), 'work');
+      await expect(__testInternals.ensureStrikeWorktree(plan(2))).rejects.toThrow('Remove that workspace');
+      expect(existsSync(join(old, 'work.txt'))).toBe(true);
+    } finally {
+      rmSync(PROJECTS_CONFIG_FILE, { force: true });
+    }
   });
 
   it('cuts the strike branch from origin/<base> for a non-main default branch', async () => {

@@ -2,6 +2,8 @@ import { exitCli } from '../exit.js';
 import chalk from 'chalk';
 import { operatorPushWorkflowRefusal } from '../../lib/projects/push-policy.js';
 import { separateTicketsHold } from '../../lib/projects/separate-tickets-hold.js';
+import { issuesRepoStop } from '../../lib/projects/issues-repo.js';
+import { prepareTicketsWorkspace } from '../../lib/workspace-manager/tickets-workspace.js';
 import ora from 'ora';
 import { existsSync, mkdirSync } from 'fs';
 import { rm } from 'fs/promises';
@@ -185,6 +187,8 @@ async function resolveStrikePlan(
  * If the worktree already exists, reuse it (no-op).
  */
 async function ensureStrikeWorktree(plan: StrikePlan): Promise<void> {
+  const stop = issuesRepoStop(plan.issueId); // PAN-8090: an old workspace belongs to another issue; never delete or reuse it.
+  if (stop) throw new Error(stop);
   const registeredBranch = await registeredWorktreeBranch(plan.projectRoot, plan.workspace);
   if (registeredBranch === plan.branch) {
     return;
@@ -228,6 +232,7 @@ async function ensureStrikeWorktree(plan: StrikePlan): Promise<void> {
       { cwd: plan.projectRoot },
     );
   }
+  await prepareTicketsWorkspace(plan.issueId, plan.workspace);
 }
 
 /** The forge command that opens the strike's pull (merge) request, as prompt lines. */
