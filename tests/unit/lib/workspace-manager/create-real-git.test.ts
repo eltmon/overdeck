@@ -5,7 +5,7 @@
  */
 import { execFileSync } from 'node:child_process';
 import { existsSync, lstatSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, statSync, symlinkSync, writeFileSync } from 'node:fs';
-import { homedir, tmpdir } from 'node:os';
+import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -69,6 +69,7 @@ const MARKER = 'marker-8064';
 
 /** The user's settings, each with a marker where a secret is, in both homes: they differ in this file. */
 function writeUserSettings(projectConfig: { name: string; path: string }): void {
+  const userHome = join(root, 'home'); // HOME of this test
   const config = {
     models: { default_conversation_model: 'claude-opus-5-6', providers: { zai: { enabled: true, api_key: `${MARKER}-zai` } } },
     roles: { work: { model: 'claude-opus-5-6' } },
@@ -77,7 +78,7 @@ function writeUserSettings(projectConfig: { name: string; path: string }): void 
     tracker_keys: { linear: `${MARKER}-linear` },
   };
   const projects = { p: projectConfig, q: { name: 'Second-8064', path: join(root, 'second-8064') } };
-  for (const home of [getOverdeckHome(), join(homedir(), '.overdeck')]) {
+  for (const home of [getOverdeckHome(), join(userHome, '.overdeck')]) {
     mkdirSync(home, { recursive: true });
     writeFileSync(join(home, 'config.yaml'), JSON.stringify(config));
     writeFileSync(join(home, 'projects.yaml'), JSON.stringify({ projects }));
@@ -86,9 +87,9 @@ function writeUserSettings(projectConfig: { name: string; path: string }): void 
   // config-yaml.ts fixed its path at import, before the test database moved the home.
   mkdirSync(dirname(GLOBAL_CONFIG_PATH), { recursive: true });
   writeFileSync(GLOBAL_CONFIG_PATH, JSON.stringify(config));
-  mkdirSync(join(homedir(), '.claude'), { recursive: true });
-  writeFileSync(join(homedir(), '.claude', 'mcp.json'), JSON.stringify({ mcpServers: { x: { headers: { Authorization: `${MARKER}-mcp` } } } }));
-  writeFileSync(join(homedir(), '.claude', 'settings.json'), JSON.stringify({
+  mkdirSync(join(userHome, '.claude'), { recursive: true });
+  writeFileSync(join(userHome, '.claude', 'mcp.json'), JSON.stringify({ mcpServers: { x: { headers: { Authorization: `${MARKER}-mcp` } } } }));
+  writeFileSync(join(userHome, '.claude', 'settings.json'), JSON.stringify({
     model: 'opus', statusLine: { command: `${MARKER}-line` }, env: { ANTHROPIC_AUTH_TOKEN: `${MARKER}-env` },
     hooks: { PostToolUse: [{ hooks: [{ type: 'command', command: `echo ${MARKER}-hook` }] }] },
   }));
