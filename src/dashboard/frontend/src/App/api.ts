@@ -32,6 +32,12 @@ interface ConversationMessageLocator {
   byteOffset: number;
 }
 
+/** PAN-2649: the conversation opens, but it does not show the message. */
+interface ConversationMessageNotShown {
+  messageId: null;
+  reason: 'other-transcript' | 'not-shown';
+}
+
 export interface CliproxyStatus {
   running: boolean;
   /** Somebody has an account in it, and its first download is over (PAN-8159). */
@@ -86,10 +92,14 @@ export async function fetchBackendHealth(): Promise<{ version: string; isDev?: b
   return data;
 }
 
-export async function fetchConversationMessageLocator(name: string, byteOffset: number, agentId?: string): Promise<ConversationMessageLocator> {
+/** `sessionId` is the hit's own transcript: a conversation can have more than the one it shows. */
+export async function fetchConversationMessageLocator(
+  name: string,
+  { byteOffset, sessionId, subagentId }: { byteOffset: number; sessionId: string; subagentId?: string | null },
+): Promise<ConversationMessageLocator | ConversationMessageNotShown> {
   // A subagent hit's byte offset points into the subagent transcript (PAN-3982).
-  const agentParam = agentId ? `&agentId=${encodeURIComponent(agentId)}` : '';
-  const res = await fetch(`/api/conversations/${encodeURIComponent(name)}/message-locator?byteOffset=${byteOffset}${agentParam}`);
+  const params = new URLSearchParams({ byteOffset: String(byteOffset), session: sessionId, ...(subagentId ? { agentId: subagentId } : {}) });
+  const res = await fetch(`/api/conversations/${encodeURIComponent(name)}/message-locator?${params}`);
   if (!res.ok) throw new Error(`Unable to locate matching message (${res.status})`);
   return res.json();
 }

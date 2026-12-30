@@ -9,7 +9,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
 import { Effect, Option } from 'effect';
-import { HttpRouter, HttpServerRequest, HttpServerResponse } from 'effect/unstable/http';
+import { HttpRouter, HttpServerRequest, HttpServerResponse } from 'effect/http';
 import { pairingSecrets } from '@overdeck/anywhere-channel';
 import { nodeCrypto } from '@overdeck/anywhere-channel/node';
 import { parseConnectorPairLink } from '@overdeck/contracts';

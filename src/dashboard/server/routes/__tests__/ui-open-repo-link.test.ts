@@ -12,7 +12,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { promisify } from 'node:util';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { HttpServerResponse } from 'effect/unstable/http';
+import { HttpServerResponse } from 'effect/http';
 import { parseCodeLinkUrl } from '@overdeck/contracts';
 import { codeLinkForPath } from '../../../../lib/code-links.js';
 import { locateRepoLink } from '../../services/ui-open-repo.js';

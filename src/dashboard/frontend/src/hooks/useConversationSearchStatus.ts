@@ -36,6 +36,8 @@ export interface ConversationSearchStatus {
   /** Where the key came from; never the key itself (PAN-6733). */
   apiKeySource?: EmbeddingKeySource;
   health?: ConversationSearchHealthState;
+  /** PAN-2649: every harness, with its transcript folders and how much of it is indexed. */
+  harnesses?: Array<{ harness: string; name: string; folders: string[]; state: string; missing: boolean }>;
 }
 
 export async function fetchConversationSearchStatus(): Promise<ConversationSearchStatus> {

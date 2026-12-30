@@ -15,7 +15,7 @@
  */
 import { randomBytes } from 'node:crypto';
 import { Effect, Layer } from 'effect';
-import { HttpRouter, HttpServerRequest, HttpServerResponse } from 'effect/unstable/http';
+import { HttpRouter, HttpServerRequest, HttpServerResponse } from 'effect/http';
 import type { GitHubAppOwnerChoice, GitHubAppView } from '@overdeck/contracts';
 
 import { gitHubAppRequirements } from '../../../lib/github-app-check.js';

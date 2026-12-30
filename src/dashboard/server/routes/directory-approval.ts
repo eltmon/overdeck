@@ -7,7 +7,7 @@
  * or forget machines here.
  */
 import { Effect, Layer } from 'effect';
-import { HttpRouter, HttpServerRequest } from 'effect/unstable/http';
+import { HttpRouter, HttpServerRequest } from 'effect/http';
 
 import { DEFAULT_ACCOUNT_BASE_URL, resolveBaseUrl } from '../../../lib/account/client.js';
 import { readAccount } from '../../../lib/account/store.js';

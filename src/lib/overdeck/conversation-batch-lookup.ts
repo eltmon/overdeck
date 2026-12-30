@@ -1,3 +1,4 @@
+import { normalizeHarnessName, type RuntimeName } from '@overdeck/contracts';
 import { getOverdeckDatabase } from './infra.js';
 import { isConversationStartedBy, type ConversationStartedBy } from './conversation-started-by.js';
 
@@ -26,6 +27,9 @@ const SQLITE_MAX_PARAMS = 500;
 export interface ConversationBatchLookupRow {
   name: string;
   projectKey: string | null;
+  cwd: string;
+  harness: RuntimeName | null;
+  model: string | null;
   title: string | null;
   archived: boolean;
   /** PAN-5849: who started the row; NULL reads as unknown. */
@@ -40,47 +44,80 @@ function chunk<T>(items: T[], size: number): T[][] {
   return chunks;
 }
 
+const ROW_COLUMNS = `c.name AS name, c.project_key AS project_key, c.cwd AS cwd, c.harness AS harness, c.model AS model,
+                c.title AS title, c.archived_at AS archived_at, c.tmux_session AS tmux_session,
+                c.started_by AS started_by, COALESCE(s.title, s.name) AS started_from`;
+const STARTER_JOIN = 'LEFT JOIN conversations s ON s.id = COALESCE(c.started_by_conversation_id, c.parent_conversation_id, c.critic_of_conversation_id)';
+/** After a clear, two rows share an agent folder: the one in use first, then the newest. */
+const OWNER_FIRST = 'ORDER BY c.cleared_to_conv_id IS NOT NULL, c.created_at DESC';
+
+interface DbLookupRow {
+  name: string;
+  project_key: string | null;
+  cwd: string;
+  harness: string | null;
+  model: string | null;
+  title: string | null;
+  archived_at: number | null;
+  tmux_session: string;
+  started_by: string | null;
+  started_from: string | null;
+}
+
+function toLookupRow(row: DbLookupRow): ConversationBatchLookupRow {
+  const startedBy = isConversationStartedBy(row.started_by) ? row.started_by : 'unknown';
+  return {
+    name: row.name,
+    projectKey: row.project_key,
+    cwd: row.cwd,
+    harness: normalizeHarnessName(row.harness),
+    model: row.model,
+    title: row.title,
+    archived: row.archived_at != null,
+    startedBy,
+    startedFrom: startedBy === 'agent' ? row.started_from : null,
+  };
+}
+
 /** One row per matching `locator`; a locator with no conversation row is absent from the map. */
 export function resolveConversationsByClaudeSessionIds(sessionIds: string[]): Map<string, ConversationBatchLookupRow> {
-  const distinct = [...new Set(sessionIds)];
   const results = new Map<string, ConversationBatchLookupRow>();
-  if (distinct.length === 0) return results;
-
-  const db = getOverdeckDatabase();
-  for (const batch of chunk(distinct, SQLITE_MAX_PARAMS)) {
-    const placeholders = batch.map(() => '?').join(', ');
-    const rows = db
+  for (const batch of chunk([...new Set(sessionIds)], SQLITE_MAX_PARAMS)) {
+    const rows = getOverdeckDatabase()
       .prepare(
-        `SELECT cf.locator AS locator, c.name AS name, c.project_key AS project_key,
-                c.title AS title, c.archived_at AS archived_at,
-                c.started_by AS started_by, COALESCE(s.title, s.name) AS started_from
+        `SELECT cf.locator AS locator, ${ROW_COLUMNS}
          FROM conversation_files cf
          JOIN conversations c ON c.id = cf.conversation_id
-         LEFT JOIN conversations s ON s.id = COALESCE(c.started_by_conversation_id, c.parent_conversation_id, c.critic_of_conversation_id)
-         WHERE cf.locator IN (${placeholders})`,
+         ${STARTER_JOIN}
+         WHERE cf.locator IN (${batch.map(() => '?').join(', ')})`,
       )
-      .all(...batch) as Array<{
-        locator: string;
-        name: string;
-        project_key: string | null;
-        title: string | null;
-        archived_at: number | null;
-        started_by: string | null;
-        started_from: string | null;
-      }>;
-    for (const row of rows) {
-      const startedBy = isConversationStartedBy(row.started_by) ? row.started_by : 'unknown';
-      results.set(row.locator, {
-        name: row.name,
-        projectKey: row.project_key,
-        title: row.title,
-        archived: row.archived_at != null,
-        startedBy,
-        startedFrom: startedBy === 'agent' ? row.started_from : null,
-      });
-    }
+      .all(...batch) as Array<DbLookupRow & { locator: string }>;
+    for (const row of rows) results.set(row.locator, toLookupRow(row));
   }
   return results;
+}
+
+/** The conversation of each agent folder, which has the name of its terminal session (PAN-2649). */
+export function resolveConversationsByAgentFolders(folders: string[]): Map<string, ConversationBatchLookupRow> {
+  const results = new Map<string, ConversationBatchLookupRow>();
+  for (const batch of chunk([...new Set(folders)], SQLITE_MAX_PARAMS)) {
+    const rows = getOverdeckDatabase()
+      .prepare(
+        `SELECT ${ROW_COLUMNS} FROM conversations c ${STARTER_JOIN}
+         WHERE c.tmux_session IN (${batch.map(() => '?').join(', ')}) ${OWNER_FIRST}`,
+      )
+      .all(...batch) as DbLookupRow[];
+    for (const row of rows) if (!results.has(row.tmux_session)) results.set(row.tmux_session, toLookupRow(row));
+  }
+  return results;
+}
+
+/** Every conversation of one harness that has a terminal session (a replaced one has none), the rows in use first, then the newest. */
+export function listConversationsOfHarness(harness: RuntimeName): Array<{ tmuxSession: string; row: ConversationBatchLookupRow }> {
+  const rows = getOverdeckDatabase()
+    .prepare(`SELECT ${ROW_COLUMNS} FROM conversations c ${STARTER_JOIN} WHERE c.harness = ? AND c.tmux_session IS NOT NULL ${OWNER_FIRST}`)
+    .all(harness) as DbLookupRow[];
+  return rows.map((row) => ({ tmuxSession: row.tmux_session, row: toLookupRow(row) }));
 }
 
 /** Every locator owned by a conversation, across all harnesses. */

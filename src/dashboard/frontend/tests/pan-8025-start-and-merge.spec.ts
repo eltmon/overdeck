@@ -2,7 +2,7 @@
  * PAN-8025: Start and Merge ask and answer the same way in every place, in a real browser.
  *
  * Each place starts a planned issue (accepted, refused, warned about) and plans one without a plan, at two widths. Each
- * answer is looked at in light and dark. Merge asks first on Home, on the simple issue page and on Awaiting merge.
+ * answer is looked at in light and dark. Merge asks first on Home, at the address of an issue and on Awaiting merge.
  *
  * On an isolated dashboard with a seeded store; no request that starts or merges something reaches the server.
  * `npm run build` first. Pictures go to docs/screenshots/pan-8025/.
@@ -12,7 +12,7 @@ import { fileURLToPath } from 'node:url';
 import { expect, test, type Locator, type Page, type Route } from '@playwright/test';
 import { contrast } from './fixtures/contrast.js';
 import { startIsolatedDashboard, type IsolatedDashboard } from './fixtures/isolated-dashboard.js';
-import { seedSimplePage, simplePage, type SeededIssue } from './fixtures/simple-issue.js';
+import { seedSimplePage, type SeededIssue } from './fixtures/simple-issue.js';
 
 test.setTimeout(120_000);
 
@@ -58,6 +58,7 @@ async function open(page: Page, url: string, mode: 'simple' | 'advanced', width:
   }, mode);
   await page.route('**/api/metrics/summary', (route) => route.fulfill({ json: METRICS }));
   await page.route('**/api/prerequisites*', (route) => route.fulfill({ json: PREREQUISITES }));
+  await page.route('**/api/registered-projects', (route) => route.fulfill({ json: [{ key: 'overdeck', name: 'overdeck', path: '/home/dev/overdeck', githubRepo: 'acme/overdeck', issuePrefixes: ['PAN'] }] }));
   await page.route('**/api/agents', handle);
   await page.route('**/api/issues/*/start-planning', handle);
   await page.route('**/api/issues/*/merge', handle);
@@ -216,7 +217,7 @@ for (const width of WIDTHS) {
 
   for (const [name, url, mode, button] of [
     ['home', '/', 'simple', (page: Page) => home(page).getByRole('button', { name: 'Merge to main', exact: true })],
-    ['simple-page', '/issues/PAN-3', 'simple', (page: Page) => simplePage(page).getByRole('button', { name: 'Merge to main', exact: true })],
+    ['address', '/issues/PAN-3', 'simple', (page: Page) => page.locator('main').getByTestId('issue-top-band').getByRole('button', { name: 'Merge to main', exact: true })],
     ['awaiting-merge', '/awaiting-merge', 'advanced', (page: Page) => page.getByTestId('merge-btn-PAN-3')],
   ] as const) {
     test(`${name} at ${width} px: a merge asks first and says what happened`, async ({ page }) => {

@@ -46,13 +46,13 @@ export function isLoopbackHost(host: string): boolean {
   return false;
 }
 
-export class PreviewUrlNormalizationError extends Schema.TaggedErrorClass<PreviewUrlNormalizationError>()(
+export class PreviewUrlNormalizationError extends Schema.TaggedError<PreviewUrlNormalizationError>()(
   'PreviewUrlNormalizationError',
   {
     inputLength: Schema.Number,
     reason: Schema.Literals(['empty', 'parse', 'unsupported-protocol']),
     protocol: Schema.optional(Schema.String),
-    cause: Schema.optional(Schema.Defect),
+    cause: Schema.optional(Schema.Defect()),
   },
 ) {
   override get message(): string {

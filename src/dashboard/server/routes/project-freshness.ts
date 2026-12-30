@@ -7,7 +7,7 @@
  *   `{ project, refreshed }` after at most 45 seconds. Only a person may ask (`refuseUnlessPerson`); 404 for a key that is not registered.
  */
 import { Effect, Layer } from 'effect';
-import { HttpRouter, HttpServerRequest } from 'effect/unstable/http';
+import { HttpRouter, HttpServerRequest } from 'effect/http';
 
 import { jsonResponse } from '../http-helpers.js';
 import { servedPageAnswer } from '../services/page-status-wake.js';

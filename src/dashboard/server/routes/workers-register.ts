@@ -10,7 +10,7 @@
  * a repeat registration returns the existing id and writes nothing.
  */
 import { Effect, Layer } from 'effect';
-import { HttpRouter, HttpServerRequest } from 'effect/unstable/http';
+import { HttpRouter, HttpServerRequest } from 'effect/http';
 
 import {
   parseExternalRegisterFields,

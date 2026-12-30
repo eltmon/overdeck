@@ -1,6 +1,6 @@
 /** PAN-7459: GET /api/metrics/role-context reads in the database worker and keeps the answer for 5 minutes. */
 import { Effect } from 'effect';
-import { HttpRouter, HttpServerRequest } from 'effect/unstable/http';
+import { HttpRouter, HttpServerRequest } from 'effect/http';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 const runDashboardDbJob = vi.hoisted(() => vi.fn());

@@ -87,6 +87,31 @@ describe('checkBuiltBundles', () => {
   });
 });
 
+describe('the hook program overdeck-hook.cjs (PAN-8130)', () => {
+  const problemsOf = (text: string): string[] => {
+    const build = scratch();
+    writeFileSync(join(build, 'overdeck-hook.cjs'), text);
+    return checkBuiltBundles(build);
+  };
+
+  it('accepts a small program that requires only builtins', () => {
+    expect(problemsOf('let fs = require("node:fs");\n')).toEqual([]);
+  });
+
+  it('fails when it is larger than 150 KB', () => {
+    expect(problemsOf(`//${'x'.repeat(150 * 1024)}\n`)).toEqual([expect.stringContaining('at most 153600 are allowed')]);
+    expect(problemsOf('x'.repeat(150 * 1024))).toEqual([]);
+  });
+
+  it('fails when it requires a package', () => {
+    expect(problemsOf('let y = require("yaml");\n')).toEqual([expect.stringContaining('imports yaml')]);
+  });
+
+  it('fails when it calls fetch', () => {
+    expect(problemsOf('await fetch("http://localhost");\n')).toEqual([expect.stringContaining('calls fetch')]);
+  });
+});
+
 describe('checkTrackedBundles (PAN-6079)', () => {
   it('passes when git tracks no bundle', () => {
     expect(checkTrackedBundles([])).toEqual([]);

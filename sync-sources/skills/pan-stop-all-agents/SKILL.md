@@ -54,10 +54,12 @@ user has already explicitly said "kill all agents".
 
 ```bash
 # Live agents (a live pane on the host backend), grouped by issue
-curl -s http://localhost:3011/api/agents | jq -r '
-  [.[] | select(.hasLiveTmuxSession == true) | select(.id | startswith("conv-") | not)]
-  | group_by(.issueId)[]
-  | "\(.[0].issueId): \([.[].id] | join(", "))"'
+curl -s http://localhost:3011/api/agents | node -e '
+  const byIssue = {};
+  for (const a of JSON.parse(require("fs").readFileSync(0))) {
+    if (a.hasLiveTmuxSession && !a.id.startsWith("conv-")) (byIssue[a.issueId] ??= []).push(a.id);
+  }
+  for (const [issue, ids] of Object.entries(byIssue)) console.log(`${issue}: ${ids.join(", ")}`)'
 ```
 
 `/api/agents` also lists agents stopped within the last hour; the
@@ -74,7 +76,7 @@ database data, are kept.
 
 ```bash
 curl -s http://localhost:3011/api/agents \
-  | jq -r '.[] | select(.hasLiveTmuxSession == true) | select(.id | startswith("conv-") | not) | .issueId' \
+  | node -e 'JSON.parse(require("fs").readFileSync(0)).filter((a) => a.hasLiveTmuxSession && !a.id.startsWith("conv-")).forEach((a) => console.log(a.issueId))' \
   | sort -u \
   | while read -r issue; do
       pan kill "$issue" --force || echo "pan kill $issue FAILED"
@@ -102,14 +104,14 @@ common breakage is a doubled trailing `}` from a partial write.
 
 ```bash
 # pan status probes each agent live (Herdr or tmux); /api/agents caches for ~5s
-pan status --json | jq -r '.[] | select(.alive) | select(.id | startswith("conv-") | not) | .id'
+pan status --json | node -e 'JSON.parse(require("fs").readFileSync(0)).filter((a) => a.alive && !a.id.startsWith("conv-")).forEach((a) => console.log(a.id))'
 # Expect no output. Conversations stay up.
 ```
 
 ### 4. Verify conversations survived
 
 ```bash
-curl -s http://localhost:3011/api/conversations | jq -r '.[] | select(.status == "active") | .tmuxSession'
+curl -s http://localhost:3011/api/conversations | node -e 'JSON.parse(require("fs").readFileSync(0)).filter((c) => c.status === "active").forEach((c) => console.log(c.tmuxSession))'
 ```
 
 ### 5. (Optional) Stop the dashboard

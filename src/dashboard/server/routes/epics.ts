@@ -11,7 +11,7 @@
  * every registered project. `?refresh=1` skips the reader's holds.
  */
 import { Effect, Layer } from 'effect';
-import { HttpRouter, HttpServerRequest } from 'effect/unstable/http';
+import { HttpRouter, HttpServerRequest } from 'effect/http';
 
 import { isIsolatedAgentCredential } from '../../../lib/agent-isolation/config.js';
 import { jsonResponse } from '../http-helpers.js';

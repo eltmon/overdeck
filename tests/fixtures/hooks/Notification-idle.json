@@ -1,0 +1,33 @@
+{
+  "event": "Notification",
+  "env": {
+    "OVERDECK_AGENT_ID": "agent-pan-1"
+  },
+  "files": {
+    "internal-token": "internal-token-1\n"
+  },
+  "stdin": {
+    "session_id": "session-1",
+    "transcript_path": "/work/session-1.jsonl",
+    "cwd": "/work",
+    "hook_event_name": "Notification",
+    "message": "Claude is waiting for your input"
+  },
+  "expect": {
+    "exit": 0,
+    "stdout": "",
+    "requests": [
+      {
+        "path": "/api/agents/agent-pan-1/heartbeat",
+        "auth": "internal internal-token-1",
+        "body": {
+          "kind": "hook_fired",
+          "hookName": "Notification",
+          "tool": "Notification",
+          "timestamp": "{{timestamp}}"
+        }
+      }
+    ],
+    "files": {}
+  }
+}

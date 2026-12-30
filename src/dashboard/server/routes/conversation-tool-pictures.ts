@@ -8,7 +8,7 @@
  * `index` is the place in the row's `pictures`. Everything that is not a picture is 404.
  */
 import { Effect, Layer } from 'effect';
-import { HttpRouter, HttpServerRequest, HttpServerResponse } from 'effect/unstable/http';
+import { HttpRouter, HttpServerRequest, HttpServerResponse } from 'effect/http';
 import { resolveConversationTranscript } from '../../../lib/overdeck/conversation-reads.js';
 import { jsonResponse } from '../http-helpers.js';
 import { conversationReadDependencies } from '../services/conversation-message-door.js';

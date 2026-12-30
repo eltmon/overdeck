@@ -86,7 +86,7 @@ export function ConversationSearchSection({
           <div className="min-w-0">
             <span className="text-sm font-medium text-foreground">{settingsPlaceLabel('conversation-search')}</span>
             <p className="text-xs text-muted-foreground mt-0.5">
-              Index Claude JSONL transcripts for Ctrl+K semantic search. Enabled by default; indexing sends transcript chunks to the configured embedding provider (small per-token cost). Turn off to disable indexing and palette conversation hits.
+              Search the conversations of every harness with Ctrl+K. Enabled by default. Indexing sends the messages and answers of every harness to the embedding provider, for a small cost per token. Turn it off to stop the indexing; Ctrl+K then finds conversations by title only.
             </p>
           </div>
           <button
@@ -202,6 +202,18 @@ export function ConversationSearchSection({
         <p className="mt-2 text-[11px] leading-snug text-muted-foreground/80">
           <span className="text-foreground">Estimate &amp; reindex</span> rebuilds the entire semantic-search index from your conversation transcripts: it shows the one-time embedding-API cost, asks you to confirm, then re-embeds every conversation. Run it after switching the model, or to pick up transcripts created before search was enabled.
         </p>
+
+        {conversationSearchStatus?.harnesses && (
+          <ul aria-label="Harnesses searched" className="mt-3 divide-y divide-border/50 border-t border-border/50 text-[11px]">
+            {conversationSearchStatus.harnesses.map((harness) => (
+              <li key={harness.harness} className="flex flex-wrap items-baseline justify-between gap-x-3 py-1.5">
+                <span className="text-foreground">{harness.name}</span>
+                <span className={harness.missing ? 'text-warning' : 'text-muted-foreground'}>{harness.state}</span>
+                <span className="w-full font-mono text-muted-foreground break-all">{harness.folders.join(', ')}</span>
+              </li>
+            ))}
+          </ul>
+        )}
 
         {conversationSearchReindexPending && reindexProgress && (
           <div className="mt-2">

@@ -7,7 +7,7 @@ import { join } from 'node:path';
 import { promisify } from 'node:util';
 
 import { Effect } from 'effect';
-import { HttpServerRequest } from 'effect/unstable/http';
+import { HttpServerRequest } from 'effect/http';
 import { EFFORT_LEVELS, isEffortLevel, type AgentStatus, type EffortLevel } from '@overdeck/contracts';
 
 import { jsonResponse } from '../../http-helpers.js';

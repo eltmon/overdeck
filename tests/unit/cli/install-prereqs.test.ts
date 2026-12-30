@@ -12,7 +12,6 @@ function passingResults(overrides: Partial<Record<string, Partial<PrereqResult>>
     { name: 'Docker', passed: true, message: 'running' },
     { name: 'tmux', passed: true, message: 'installed' },
     { name: 'mkcert', passed: true, message: 'installed' },
-    { name: 'jq', passed: true, message: 'installed' },
     { name: 'ttyd', passed: true, message: 'installed' },
     { name: 'ast-grep', passed: true, message: 'installed' },
     { name: 'Herdr', passed: true, message: 'installed' },
@@ -78,11 +77,10 @@ describe('evaluatePrereqGate', () => {
     expect(evaluatePrereqGate(results, 'tmux').allPassed).toBe(false);
   });
 
-  it('adds no extra warning line for mkcert, ttyd, jq or Herdr', () => {
+  it('adds no extra warning line for mkcert, ttyd or Herdr', () => {
     const results = passingResults({
       mkcert: { passed: false, message: 'not found (will auto-install)' },
       ttyd: { passed: false, message: 'not found' },
-      jq: { passed: false, message: 'not found' },
       Herdr: { passed: false, message: 'not found (will auto-install)' },
     });
     const { allPassed, warnings } = evaluatePrereqGate(results, 'herdr');

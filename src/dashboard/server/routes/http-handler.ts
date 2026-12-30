@@ -13,7 +13,7 @@
  */
 
 import { Cause, Effect, Option } from 'effect';
-import { HttpServerRequest, HttpServerResponse as HttpServerResponseModule } from 'effect/unstable/http';
+import { HttpServerRequest, HttpServerResponse as HttpServerResponseModule } from 'effect/http';
 
 type HttpServerResponse = HttpServerResponseModule.HttpServerResponse;
 

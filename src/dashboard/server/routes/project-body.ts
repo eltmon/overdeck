@@ -13,7 +13,7 @@
  */
 
 import { Effect } from 'effect';
-import { HttpServerRequest } from 'effect/unstable/http';
+import { HttpServerRequest } from 'effect/http';
 
 export const readProjectJsonBody = Effect.gen(function* () {
   const request = yield* HttpServerRequest.HttpServerRequest;

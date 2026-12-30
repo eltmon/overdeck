@@ -137,7 +137,7 @@ describe('createSetupInstaller jobs (PAN-6557)', () => {
 
 describe('createSetupInstaller without a network (PAN-8103)', () => {
   const OFFLINE = Object.assign(new TypeError('fetch failed'), { cause: { code: 'ENOTFOUND' } });
-  const MISSING = { names: ['Git', 'jq'], bytes: 19_470_817 };
+  const MISSING = { names: ['Git', 'tmux'], bytes: 18_371_605 };
   const at = (ms: number) => new Date(Date.parse(STARTED) + ms).toISOString();
 
   beforeEach(() => {
@@ -244,7 +244,7 @@ describe('the tools of the first start (PAN-8103)', () => {
   /** One command per tool; `/usr/bin/tmux` is the only tool this machine has. */
   function machine(answer: (url: string, bytes: Buffer) => Response): ManagedToolDeps {
     const script = (tool: string) => Buffer.from(`#!/bin/sh\necho ${tool} 99.0.0\n`);
-    const spec = (tool: 'node' | 'git' | 'jq' | 'tmux') => {
+    const spec = (tool: 'node' | 'git' | 'tmux') => {
       const bytes = script(tool);
       const asset: ManagedToolAsset = {
         url: `https://tools.invalid/${tool}`,
@@ -262,25 +262,25 @@ describe('the tools of the first start (PAN-8103)', () => {
       shell: '/bin/false',
       platform: 'linux',
       arch: 'x64',
-      specs: { ...MANAGED_TOOLS, node: spec('node'), git: spec('git'), jq: spec('jq'), tmux: spec('tmux') },
+      specs: { ...MANAGED_TOOLS, node: spec('node'), git: spec('git'), tmux: spec('tmux') },
       fetchImpl: async (url) => answer(String(url), script(String(url).split('/').at(-1)!)),
     };
   }
 
   it('uses the good tool, installs the missing ones and reports the one that failed', async () => {
     mkdirSync(join(home, 'system'));
-    for (const tool of ['tmux', 'node', 'npm']) writeFileSync(join(home, 'system', tool), `#!/bin/sh\necho ${tool} 99.0.0\n`, { mode: 0o755 });
+    writeFileSync(join(home, 'system', 'tmux'), '#!/bin/sh\necho tmux 99.0.0\n', { mode: 0o755 });
     const deps = machine((url, bytes) => (url.endsWith('/git') ? new Response('no', { status: 404 }) : new Response(new Uint8Array(bytes))));
-    expect(await setupInstallMissing('tools', deps)).toEqual({ names: ['Git', 'jq'], bytes: expect.any(Number) });
+    expect(await setupInstallMissing('tools', deps)).toEqual({ names: ['Node.js', 'Git'], bytes: expect.any(Number) });
     const run = defaultSetupInstallRunners(deps);
     await expect(run.tools(() => undefined)).rejects.toThrow('Overdeck could not get Git 2.56.1: HTTP 404 from https://tools.invalid/git');
-    expect(readFileSync(join(home, 'tools', 'bin', 'jq'), 'utf8')).toContain('echo jq');
+    expect(readFileSync(join(home, 'tools', 'bin', 'node'), 'utf8')).toContain('echo node');
     expect(await setupInstallMissing('tools', deps)).toMatchObject({ names: ['Git'] });
   });
 
   it('a lost connection makes the job wait for only what is still missing', async () => {
     const deps = machine((url, bytes) => {
-      if (url.endsWith('/jq')) return new Response(new Uint8Array(bytes));
+      if (url.endsWith('/tmux')) return new Response(new Uint8Array(bytes));
       throw Object.assign(new TypeError('fetch failed'), { cause: { code: 'ENOTFOUND' } });
     });
     let ended!: () => void;
@@ -296,7 +296,7 @@ describe('the tools of the first start (PAN-8103)', () => {
     });
     installer.start('tools', 'boot');
     await settled;
-    expect(installer.report().targets.tools.job).toMatchObject({ state: 'waiting', reason: 'offline', missing: { names: ['Node.js', 'Git', 'tmux'] } });
+    expect(installer.report().targets.tools.job).toMatchObject({ state: 'waiting', reason: 'offline', missing: { names: ['Node.js', 'Git'] } });
   });
 });
 

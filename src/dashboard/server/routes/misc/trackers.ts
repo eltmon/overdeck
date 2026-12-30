@@ -1,5 +1,5 @@
 import { Effect, Layer } from 'effect';
-import { HttpRouter } from 'effect/unstable/http';
+import { HttpRouter } from 'effect/http';
 
 import { loadConfigSync as loadPanConfig } from '../../../../lib/config.js';
 import { loadConfigSync as loadYamlConfig } from '../../../../lib/config-yaml.js';

@@ -20,7 +20,7 @@ const TSX_LOADER = pathToFileURL(join(REPO_ROOT, 'node_modules/tsx/dist/loader.m
 let home: string;
 
 beforeEach(() => {
-  home = mkdtempSync(join(tmpdir(), 'pan-6056-cost-hook-'));
+  home = mkdtempSync(join(tmpdir(), 'overdeck-cost-hook-'));
 });
 
 afterEach(() => {
@@ -59,10 +59,10 @@ function hookEnv(extra: Record<string, string>): NodeJS.ProcessEnv {
   };
 }
 
-function runHook(transcriptPath: string, env: NodeJS.ProcessEnv): Promise<number | null> {
+function runHook(transcriptPath: string, env: NodeJS.ProcessEnv, cwd = home): Promise<number | null> {
   return new Promise((resolvePromise, reject) => {
     const child = spawn(process.execPath, ['--import', TSX_LOADER, HOOK], {
-      cwd: home,
+      cwd,
       env,
       stdio: ['pipe', 'ignore', 'pipe'],
     });
@@ -183,6 +183,42 @@ describe('record-cost-event hook and a transcript that is being written (PAN-717
     await runHook(transcript, hookEnv({}));
     expect(recorded()).toEqual(['req-1', 'req-2']);
     expect(offset()).toBe(Buffer.byteLength(first + second));
+  }, 60_000);
+});
+
+describe('record-cost-event hook and a second run at the same time (PAN-8130)', () => {
+  const lockDir = () => join(home, '.overdeck', 'costs', 'state', 's1.lock.d');
+
+  it('waits for the first run, and the archive holds each request once', async () => {
+    const transcript = writeTranscript('claude-opus-5-5', 'req-0');
+    const line = readFileSync(transcript, 'utf-8');
+    writeFileSync(transcript, Array.from({ length: 40 }, (_, index) => line.replace('req-0', `req-${index}`)).join(''));
+
+    await Promise.all([runHook(transcript, hookEnv({})), runHook(transcript, hookEnv({}))]);
+
+    expect(archiveLines().map((event) => event.requestId)).toEqual(Array.from({ length: 40 }, (_, index) => `req-${index}`));
+    expect(existsSync(lockDir())).toBe(false);
+  }, 60_000);
+
+  it('records nothing while another run holds the lock for longer than its wait, and catches up later', async () => {
+    const transcript = writeTranscript('claude-opus-5-5', 'req-1');
+    mkdirSync(lockDir(), { recursive: true });
+    writeFileSync(join(lockDir(), 'pid'), String(process.pid));
+    await runHook(transcript, hookEnv({ OVERDECK_COST_LOCK_WAIT_SECONDS: '0' }));
+    expect(archiveLines()).toEqual([]);
+
+    rmSync(lockDir(), { recursive: true });
+    await runHook(transcript, hookEnv({ OVERDECK_COST_LOCK_WAIT_SECONDS: '0' }));
+    expect(archiveLines()).toHaveLength(1);
+  }, 60_000);
+});
+
+describe('record-cost-event hook and the issue of a session (PAN-8130)', () => {
+  it('takes it from the folder when neither the environment nor a branch names one', async () => {
+    const workspace = join(home, 'feature-pan-77');
+    mkdirSync(workspace);
+    await runHook(writeTranscript('claude-opus-5-5', 'req-1'), { ...hookEnv({ OVERDECK_ISSUE_ID: '' }), GIT_CEILING_DIRECTORIES: home }, workspace);
+    expect(archiveLines()).toMatchObject([{ issueId: 'PAN-77' }]);
   }, 60_000);
 });
 

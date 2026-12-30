@@ -7,7 +7,7 @@
  * this; it runs on the SPA fallback for extensionless paths only.
  */
 import { Effect } from 'effect';
-import { HttpServerResponse } from 'effect/unstable/http';
+import { HttpServerResponse } from 'effect/http';
 
 import { findProjectByFormerKey } from '../../lib/projects/former-keys.js';
 import { loadProjectsConfig } from '../../lib/projects.js';

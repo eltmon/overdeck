@@ -238,9 +238,8 @@ it is older than 15 minutes. It never requests usage from Anthropic itself: ther
 any kind in the script. While usage access is off, the status line shows no plan-usage line at
 all. A session routed through another gateway may still show its own stdin usage, but only a
 direct Claude Code login reports its rate limits back to the dashboard as a live drop. The
-installed hook (`~/.claude/statusline-command.sh`) is kept in sync with the canonical
-`sync-sources/hooks/statusline.sh` by the existing install/sync distribution; no separate
-deployment step is needed.
+status line is a Node program, `~/.overdeck/bin/statusline.cjs`. `pan install` and `pan sync` keep it
+up to date; no separate deployment step is needed.
 
 A session that sits idle can show its own older percentage in its terminal, because Claude Code
 redraws the status line with the figures of that session's last response. It does not lower the

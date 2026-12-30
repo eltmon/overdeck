@@ -5,7 +5,7 @@
  * PAN-4655 WI-4: GET/PUT /api/conversations/triage/auto-settle — the idle-settle days setting.
  */
 import { Effect, Layer } from 'effect';
-import { HttpRouter, HttpServerRequest } from 'effect/unstable/http';
+import { HttpRouter, HttpServerRequest } from 'effect/http';
 import { jsonResponse } from '../http-helpers.js';
 import { applyTriageUpdate, parseTriageUpdates } from '../../../lib/overdeck/conversation-triage-store.js';
 import {

@@ -180,8 +180,7 @@ describe('conversation search watcher', () => {
     expect(indexFile).toHaveBeenCalledTimes(1);
 
     resolveFirst({ filesScanned: 1, filesIndexed: 1, chunksIndexed: 1, chunksSkipped: 0, sessionsPruned: 0, errors: [], disabled: false });
-    await Promise.resolve();
-    await Promise.resolve();
+    await vi.advanceTimersByTimeAsync(0);
 
     expect(indexFile).toHaveBeenCalledTimes(2);
   });
@@ -241,6 +240,20 @@ describe('conversation search watcher', () => {
     expect(getConversationSearchHealth().lastErrorAt).toBe(healthBefore.lastErrorAt);
     expect(getConversationSearchHealth().lastErrorAt).toBeNull();
     expect(log.warn).not.toHaveBeenCalled();
+  });
+
+  it('indexes a new message while the startup sweep still runs (PAN-2649 D-12)', async () => {
+    let endSweep!: () => void;
+    const { watcher, watchers, indexFile } = restartableWatcher({
+      indexAll: vi.fn(() => new Promise<typeof EMPTY_INDEX_RESULT>((resolve) => { endSweep = () => resolve(EMPTY_INDEX_RESULT); })),
+    });
+    watcher.start();
+    watchers[0]!.emit('change', '/tmp/conversations/new.jsonl');
+    await vi.advanceTimersByTimeAsync(25);
+
+    expect(indexFile).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ filePath: '/tmp/conversations/new.jsonl' }));
+    endSweep();
+    await watcher.stop();
   });
 
   it('aborts and awaits startup indexing when stopped', async () => {

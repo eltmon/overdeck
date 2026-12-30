@@ -5,7 +5,7 @@
  */
 import { basename, dirname, resolve } from 'node:path';
 import type { MemoryIdentity } from '@overdeck/contracts';
-import type { HttpServerRequest } from 'effect/unstable/http';
+import type { HttpServerRequest } from 'effect/http';
 
 import { getAgentState, type AgentState } from '../../../lib/agents/agent-state-read.js';
 import { memoryIdentityForConversation } from '../../../lib/memory/conversation-identity.js';
