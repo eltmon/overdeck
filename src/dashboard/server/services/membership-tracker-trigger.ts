@@ -6,6 +6,7 @@
  */
 import { enableIssueStateCache, invalidateCachedIssueState } from '../../../lib/pipeline-membership-gather.js';
 import { listProjectsSync, resolveProjectFromIssueSync, type ProjectConfig } from '../../../lib/projects.js';
+import { ticketsRepositoryOf } from '../../../lib/projects/issues-repo.js';
 import { enqueueProjectsResourceRefresh } from './project-resource-refresh-queue.js';
 
 interface TrackerIssueLike {
@@ -100,10 +101,8 @@ export function noteTrackerIssues(issues: readonly unknown[]): void {
       // PAN-5261: drop the GraphQL issue-state cache's answer for the
       // identifier that just changed, before the refresh below re-asks it.
       const digits = identifier.match(/-(\d+)$/)?.[1];
-      const repoParts = project?.github_repo?.split('/');
-      if (digits && repoParts?.length === 2) {
-        invalidateCachedIssueState(repoParts[0]!, repoParts[1]!, Number(digits));
-      }
+      const tickets = project && ticketsRepositoryOf(project);
+      if (digits && tickets) invalidateCachedIssueState(tickets.owner, tickets.repo, Number(digits));
     }
     if (projects.size > 0) enqueueProjectsResourceRefresh([...projects.values()], 'tracker:issues-changed');
   } catch (error) {

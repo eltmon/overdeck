@@ -1028,7 +1028,9 @@ Live landmines a change in this repo can step on. Verified 2026-09-26 (Fly, link
   tracker, so `tracker: linear` + `github_repo` with GitHub issues (PAN-2449) still resolves to GitHub.
   The exceptions (`ticketTrackerOutsideGitHub`) are `tracker: jira` (PAN-5152) and Linear or Rally with
   `status_owner: tracker` (PAN-7293): their issues live in that tracker, their PRs in `github_repo`, so a
-  PR-repo lookup must call `resolveGitHubPullRequestRepo`, never `resolveGitHubIssue`. Jira writes go
+  PR-repo lookup must call `resolveGitHubPullRequestRepo`, never `resolveGitHubIssue`. With `issues_repo`
+  (PAN-8020) both answer GitHub, but two different repositories where the same number is two issues, so the
+  wrong one closes somebody else's issue; `LifecycleContext.github` is the ticket. Jira writes go
   through the non-failing seam `src/lib/tracker/jira-lifecycle.ts`; other unknown trackers on write paths
   (`issue-lifecycle.ts`, `close-issue.ts` `closeViaDirect`, `workflows.ts` reset steps,
   `planning-sessions.ts`) still fall through to Linear.

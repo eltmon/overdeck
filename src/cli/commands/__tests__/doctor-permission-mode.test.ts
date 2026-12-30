@@ -51,7 +51,7 @@ describe('checkClaudePermissionMode (PAN-5151)', () => {
 
     expect(result.status).toBe('error');
     expect(result.name).toBe('Claude Permission Mode');
-    expect(result.fix).toContain('pan sync');
+    expect(result.fix).toBe('Run: pan sync');
   });
 
   it('returns error under auto with unparseable settings JSON', () => {

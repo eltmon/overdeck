@@ -10,6 +10,7 @@ import {
 import { getIssueState } from '../github-app.js';
 import { appCoversRepo } from '../github-app-installations.js';
 import { getProjectSync, resolveProjectFromIssueSync } from '../projects.js';
+import { ticketsRepositoryOf } from '../projects/issues-repo.js';
 import { createJiraTrackerForIssue, createTracker } from '../tracker/factory.js';
 import { githubIssueWrite } from '../tracker/github-issue-write.js';
 import { ticketTracker } from '../tracker/ticket-status-owner.js';
@@ -99,13 +100,13 @@ export async function readLiveTrackerIssue(issueId: string): Promise<LiveTracker
   const project = getProjectSync(resolvedProject.projectKey);
   if (!project) throw new Error(`Project ${resolvedProject.projectKey} is not configured`);
 
-  const githubRepo = project.github_repo?.split('/');
+  const tickets = ticketsRepositoryOf(project);
   // Jira is configured per project (PAN-5152), never through the global config.
   const tracker = holder === 'jira' ? createJiraTrackerForIssue(issueId) : createTracker({
     type: holder,
     team: resolvedProject.linearTeam,
-    owner: githubRepo?.[0],
-    repo: githubRepo?.[1],
+    owner: tickets?.owner,
+    repo: tickets?.repo,
     projectId: project.gitlab_repo,
     project: project.rally_project,
   });

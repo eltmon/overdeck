@@ -9,6 +9,7 @@
  * the text is an issue or cannot be a name, where the first row is the answer.
  */
 
+import type { TrackerIssueProject } from '@overdeck/contracts';
 import { useId, useMemo, useState, type RefObject } from 'react';
 import { classifySmartInput, toWorkspaceSlug } from './smartField';
 
@@ -27,6 +28,8 @@ interface SmartWorkspaceFieldProps {
   prefixes: string[];
   /** The selected project's prefix, which turns `#12` into `PAN-12`. */
   projectPrefix: string | null;
+  /** The projects whose tickets are in another repository than the code (PAN-8020). */
+  splitProjects: readonly TrackerIssueProject[];
   branchCandidates: string[];
   onOpenIssue: (id: string) => void;
   onPickBranch: (branch: string) => void;
@@ -45,6 +48,7 @@ export function SmartWorkspaceField({
   inputRef,
   prefixes,
   projectPrefix,
+  splitProjects,
   branchCandidates,
   onOpenIssue,
   onPickBranch,
@@ -54,18 +58,20 @@ export function SmartWorkspaceField({
   const [open, setOpen] = useState(false);
   const [highlight, setHighlight] = useState(-1);
 
-  const classified = useMemo(() => classifySmartInput(value, prefixes), [value, prefixes]);
+  const classified = useMemo(() => classifySmartInput(value, prefixes, splitProjects), [value, prefixes, splitProjects]);
   const rows = useMemo(() => {
     const next: SmartRow[] = [];
     const rawId = classified.kind === 'issue' || classified.kind === 'url' ? classified.id : undefined;
     // A bare #12 needs the selected project's prefix to name an issue.
-    const issueId = rawId?.startsWith('#') ? (projectPrefix ? `${projectPrefix}-${rawId.slice(1)}` : undefined) : rawId;
+    // Its number in a URL of another repository is not a ticket of a split project.
+    const foreign = classified.kind === 'url' && splitProjects.some(({ linearTeam }) => linearTeam === projectPrefix);
+    const issueId = rawId?.startsWith('#') ? (projectPrefix && !foreign ? `${projectPrefix}-${rawId.slice(1)}` : undefined) : rawId;
     if (issueId) next.push({ kind: 'issue', id: issueId });
     for (const branch of branchCandidates) next.push({ kind: 'branch', branch });
     const slug = toWorkspaceSlug(value);
     if (classified.kind === 'text' && slug && slug !== value.trim()) next.push({ kind: 'name', slug });
     return next;
-  }, [branchCandidates, classified, projectPrefix, value]);
+  }, [branchCandidates, classified, projectPrefix, splitProjects, value]);
 
   const showList = open && value.trim().length > 0 && rows.length > 0;
   // An issue, or text that cannot be a name, has one obvious answer; otherwise
