@@ -1016,8 +1016,8 @@ flaky-test issue is opened; the activity feed names the test instead.
    why it waits. Both go on by themselves when `main` is green.
 6. **What still merges.** A pull request that names the run (its number or URL) or
    says "Repairs main" in its title or text, also when nobody touched it for longer
-   than 2 hours, and every merge the operator starts: the Merge button in the
-   project tree, or `pan merge` from the operator's own shell. A merge asked for with an API token counts as an agent's. A held car on
+   than 2 hours, and every merge the operator starts: the Merge button of the
+   issue, or `pan merge` from the operator's own shell. A merge asked for with an API token counts as an agent's. A held car on
    the merge train card offers only **Cancel**. The hold is a rule for the
    pipeline, not an access check. With the merge train on, a repair leaves the
    batch path: the patrol notes the open repairs at every look
@@ -1922,7 +1922,7 @@ and the activity feed names the workspace that was kept, and why.
 | `pan hygiene --fix-safe` | yes | yes |
 | Close-out, approve and close (`teardownWorkspace`) | an answer is enough | yes, also for the branches; close-out finishes and keeps the folder |
 | Clean-up of one workspace by hand (`cleanup-workspace`) | yes | yes; it answers with the reason |
-| "Reap workspace" (`POST /api/workspaces/:issueId/reap`) | no: it is asked for | yes |
+| "Remove workspace" in Test stack (`POST /api/workspaces/:issueId/reap`) | no: it is asked for | yes |
 | Strike completion and its fallback patrol | no, the merged strike branch decides | yes; a commit must be on some branch |
 | Swarm slot clean-up (`deacon-swarm-gc.ts`) | no, the merged slot branch decides | yes; a commit must be on some branch |
 | An operator's reset, cancel, `pan wipe`, `pan workspace destroy` | no | no: it is asked for |

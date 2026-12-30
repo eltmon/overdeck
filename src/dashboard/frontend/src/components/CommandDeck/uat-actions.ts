@@ -1,4 +1,5 @@
 import type { UatStackState } from './UatStackStatus';
+import type { WorkspaceData, WorkspacePendingOperation } from './ZoneCOverviewTabs/queries';
 
 export type UatActionId =
   | 'open-uat'
@@ -31,7 +32,7 @@ const ACTIONS: Record<UatActionId, UatAction> = {
   start: { id: 'start', label: 'Start', icon: 'play', tone: 'primary' },
   'open-state-dir': { id: 'open-state-dir', label: 'Open state dir', icon: 'folder' },
   'copy-stack-name': { id: 'copy-stack-name', label: 'Copy stack name', icon: 'copy' },
-  reap: { id: 'reap', label: 'Reap', icon: 'trash', tone: 'danger' },
+  reap: { id: 'reap', label: 'Remove workspace', icon: 'trash', tone: 'danger' },
 };
 
 function action(id: UatActionId, overrides: Partial<UatAction> = {}): UatAction {
@@ -109,13 +110,13 @@ export function resolveUatActions(
       };
     case 'stale':
       return {
-        inline: [action('reap', { label: 'Reap workspace', tone: 'primary' })],
+        inline: [action('reap', { tone: 'primary' })],
         menu: withReapLast([
           action('logs', { label: 'View logs' }),
           action('start'),
           action('open-state-dir'),
           action('copy-stack-name'),
-          action('reap', { label: 'Reap workspace' }),
+          action('reap'),
         ]),
       };
     case 'absent':
@@ -131,4 +132,32 @@ export function resolveUatActions(
         ]),
       };
   }
+}
+
+/**
+ * Every stack action of a state once, for a view that shows them all as buttons:
+ * the inline ones first, then what only the menu has, "Remove workspace" last.
+ * The addresses of the app and its API are links there, not actions.
+ */
+export function allUatActions(state: UatStackState): UatAction[] {
+  const { inline, menu } = resolveUatActions(state);
+  const inlineIds = new Set(inline.map(item => item.id));
+  return withReapLast([...inline, ...menu.filter(item => !inlineIds.has(item.id))])
+    .filter(item => item.id !== 'open-uat' && item.id !== 'open-api');
+}
+
+const STACK_OPERATIONS: ReadonlySet<WorkspacePendingOperation['type']> = new Set([
+  'containerize',
+  'start',
+  'rebuild-stack',
+  'start-stack',
+  'stop-stack',
+  'restart-stack',
+  'reap-workspace',
+]);
+
+/** True while the server works on the workspace's stack. */
+export function isStackPending(workspace: WorkspaceData | undefined): boolean {
+  const operation = workspace?.pendingOperation;
+  return operation?.status === 'running' && STACK_OPERATIONS.has(operation.type);
 }

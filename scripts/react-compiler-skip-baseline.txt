@@ -14,7 +14,6 @@
 3 src/dashboard/frontend/src/components/CommandDeck/FeatureMetadata/BadgeBar.tsx
 2 src/dashboard/frontend/src/components/CommandDeck/FeatureMetadata/TranscriptUpload.tsx
 1 src/dashboard/frontend/src/components/CommandDeck/SessionView/SessionPanel.tsx
-1 src/dashboard/frontend/src/components/CommandDeck/UatEnvironmentPanel.tsx
 1 src/dashboard/frontend/src/components/CommandDeck/VaultRowSyncMenuItem.tsx
 1 src/dashboard/frontend/src/components/CommandDeck/ZoneBActionStrip.tsx
 1 src/dashboard/frontend/src/components/CommandDeck/ZoneCOverviewTabs/DiscussionsTab.tsx

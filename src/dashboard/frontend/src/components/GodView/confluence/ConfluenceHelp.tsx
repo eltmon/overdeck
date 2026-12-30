@@ -115,7 +115,7 @@ export function ConfluenceHelp({ eventsPerMin, onClose }: ConfluenceHelpProps) {
           </div>
           <div className="h-card">
             <h4 style={{ color: 'var(--gv-blue)' }}>Sidebar</h4>
-            <p>The activity feed narrates events as they fire (dot color = source kind). <b>Hovering a feed row flashes the matching orb</b> on stage and shows the full message; clicking it opens that issue&apos;s rail. The donut is the live role mix; gauges are host CPU/MEM and memory PSI. The donut and role counts include only agents the terminal backend actually hosts.</p>
+            <p>The activity feed narrates events as they fire (dot color = source kind). <b>Hovering a feed row flashes the matching orb</b> on stage and shows the full message; clicking it opens that issue. The donut is the live role mix; gauges are host CPU/MEM and memory PSI. The donut and role counts include only agents the terminal backend actually hosts.</p>
           </div>
           <div className="h-card">
             <h4 style={{ color: 'var(--gv-amber)' }}>Data Honesty</h4>
@@ -123,7 +123,7 @@ export function ConfluenceHelp({ eventsPerMin, onClose }: ConfluenceHelpProps) {
           </div>
           <div className="h-card">
             <h4 style={{ color: 'var(--gv-blue)' }}>Keys &amp; Mouse</h4>
-            <p><kbd>h</kbd> / <kbd>?</kbd> this guide · <kbd>Esc</kbd> close panels · <kbd>f</kbd> fullscreen · <b>hover</b> an orb or feed row for vitals · <b>click</b> either for the issue rail (with live links into the dashboard and tracker).</p>
+            <p><kbd>h</kbd> / <kbd>?</kbd> this guide · <kbd>Esc</kbd> close panels · <kbd>f</kbd> fullscreen · <b>hover</b> an orb or feed row for vitals · <b>click</b> either to open the issue.</p>
           </div>
         </div>
         <div className="h-foot">

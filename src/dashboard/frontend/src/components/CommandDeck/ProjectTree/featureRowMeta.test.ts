@@ -14,6 +14,14 @@ describe('featureRowMetaParts (PAN-5293 F-D16)', () => {
     })).toEqual(['opus-5-5', '2 of 4 items']);
   });
 
+  it('counts the stories of a Rally feature in the place of the items (PAN-8031)', () => {
+    const taskTotals = { total: 4, closed: 2 };
+    expect(featureRowMetaParts({ isRally: true, childCount: 5, completedCount: 2, taskTotals })).toEqual(['2 of 5 stories']);
+    expect(featureRowMetaParts({ isRally: true, childCount: 5 })).toEqual(['0 of 5 stories']);
+    expect(featureRowMetaParts({ isRally: true, childCount: 0, taskTotals })).toEqual(['2 of 4 items']);
+    expect(featureRowMetaParts({ childCount: 5, completedCount: 2, taskTotals })).toEqual(['2 of 4 items']);
+  });
+
   it('says nothing without an active agent and without items', () => {
     expect(featureRowMetaParts({ sessions: [{ presence: 'ended', model: 'm', startedAt: '' }], taskTotals: { total: 0, closed: 0 } })).toEqual([]);
     expect(featureRowMetaParts({ taskTotals: null })).toEqual([]);

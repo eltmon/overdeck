@@ -31,6 +31,7 @@ vi.mock('../CommandDeck/ZoneCOverviewTabs/DiscussionsTab', () => ({ DiscussionsT
 vi.mock('../TasksPanel', () => ({ TasksPanel: () => <div data-testid="mock-tasks-panel" /> }));
 vi.mock('../deft/DeftScopeView', () => ({ DeftScopeView: () => null }));
 vi.mock('../deft/DeftScopeDag', () => ({ DeftScopeDag: () => null }));
+vi.mock('./IssueMergeFacts', () => ({ IssueMergeFacts: ({ issueId }: { issueId: string }) => <p data-testid="mock-merge-facts">{issueId}</p> }));
 vi.mock('./MemberChanges', () => ({ MemberChanges: () => null, useIsSpanningIssue: () => false }));
 
 describe('IssueDetailTabBodies', () => {
@@ -77,6 +78,13 @@ describe('IssueDetailTabBodies', () => {
   it('PAN-6519: Changes mounts the review activity tracker for its issue', () => {
     render(<IssueChangesBody issueId="PAN-7" value="files" onSelect={vi.fn()} />);
     expect(screen.getByTestId('mock-review-activity-tracker').textContent).toBe('PAN-7');
+  });
+
+  it.each(['files', 'checks', 'artifacts', 'acceptance'] as const)('PAN-8031: Changes has the merge facts above its view %s', (value) => {
+    render(<IssueChangesBody issueId="PAN-1" value={value} onSelect={vi.fn()} />);
+    const facts = screen.getByTestId('mock-merge-facts');
+    expect(facts).toHaveTextContent('PAN-1');
+    expect(facts.compareDocumentPosition(screen.getByRole('tablist', { name: 'Change views' })) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   });
 
   it('choosing Checks emits checks', () => {
