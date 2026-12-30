@@ -35,6 +35,7 @@ import { ownRepositoryRows } from '../pr-head-repository.js';
 import { resolveProjectReposForIssue } from '../project-repos.js';
 import { adoptedHomePullRequest, hasRegisteredMembers, reviewBranchFor } from '../workspace-manager/issue-members.js';
 import { branchContentIsMerged } from './branch-content.js';
+import { codeRepositoryFor } from './code-repository.js';
 import { listClosingPullRequests, type ClosingPullRequestRef } from './dod-closing-pr.js';
 import type { LifecycleContext } from './types.js';
 import { throughGitDoor } from '../network/git-network.js';
@@ -80,7 +81,8 @@ export interface CloseOutHoldDeps {
 }
 
 async function defaultRepositories(ctx: LifecycleContext): Promise<IssueRepository[]> {
-  const home = ctx.github ? { slug: `${ctx.github.owner}/${ctx.github.repo}`, path: ctx.projectPath } : null;
+  const code = codeRepositoryFor(ctx);
+  const home = code ? { slug: `${code.owner}/${code.repo}`, path: ctx.projectPath } : null;
   const repos = (resolveProjectReposForIssue(ctx.issueId) ?? []).filter((repo) => repo.forge === 'github');
   if (repos.length <= 1) return home ? [{ ...home, path: repos[0]?.repoPath ?? home.path }] : [];
   const found = await Promise.all(repos.map(async (repo) => ({ slug: await gitHubRepoForListing(repo.repoPath), path: repo.repoPath })));
@@ -216,7 +218,8 @@ async function openPullRequests(ctx: LifecycleContext, repositories: IssueReposi
 /** The closing references GitHub lists from the issue's own repositories; a stranger's repository can name it too. */
 async function closingPullRequests(ctx: LifecycleContext, repositories: IssueRepository[], deps: CloseOutHoldDeps): Promise<ClosingPullRequestRef[]> {
   if (!ctx.github) return [];
-  const own = new Set([`${ctx.github.owner}/${ctx.github.repo}`, ...repositories.map(({ slug }) => slug)].map((slug) => slug.toLowerCase()));
+  const code = codeRepositoryFor(ctx);
+  const own = new Set([...(code ? [`${code.owner}/${code.repo}`] : []), ...repositories.map(({ slug }) => slug)].map((slug) => slug.toLowerCase()));
   return (await deps.listClosingPullRequests(ctx.github)).filter((ref) => own.has(ref.repository.nameWithOwner.toLowerCase()));
 }
 

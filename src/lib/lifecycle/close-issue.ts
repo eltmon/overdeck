@@ -26,6 +26,7 @@ import { TICKET_STATUS_KEPT, trackerOwnsStatus } from '../tracker/status-owner.j
 import { printLines } from '../github-quota/gh-pick.js';
 import { runGh } from '../github-quota/run-gh.js';
 import type { CloseOutFacts } from './close-out-facts.js';
+import { codeRepositoryFor } from './code-repository.js';
 import { writeCloseOut } from './close-out-write.js';
 import { ownRepositoryRows } from '../pr-head-repository.js';
 import { trackerOwnsStatusMessage, trackerOwnsTicketStatus } from '../tracker/ticket-status-owner.js';
@@ -291,6 +292,7 @@ async function closeGitHubDirectImpl(ctx: LifecycleContext, comment?: string): P
     return stepFailed(step, 'GitHub config not provided');
   }
   const { owner, repo, number } = ctx.github;
+  const code = codeRepositoryFor(ctx);
 
   // Refuse to close a GitHub issue when its feature branch still has an open,
   // unmerged PR. PAN-1030 closed the issue while PR #1046 was open with 1152
@@ -299,7 +301,7 @@ async function closeGitHubDirectImpl(ctx: LifecycleContext, comment?: string): P
   // merges the PR first or tells us why the issue should still close.
   const branchName = `feature/${ctx.issueId.toLowerCase()}`;
   try {
-    const pr = await readOwnOpenPr(owner, repo, branchName);
+    const pr = code && await readOwnOpenPr(code.owner, code.repo, branchName);
     if (pr?.number && !pr.mergedAt && !pr.mergeCommit) {
       return stepFailed(
         step,
@@ -313,7 +315,9 @@ async function closeGitHubDirectImpl(ctx: LifecycleContext, comment?: string): P
   try {
     const args = ['issue', 'close', String(number), '--repo', `${owner}/${repo}`];
     // PAN-5702: the close comment carries teardown details (branch names from `git ls-remote`); argv only.
-    if (comment) args.push('--comment', comment);
+    // PAN-8020: the comment names pull requests. In another repository `#44` would link ticket 44.
+    const elsewhere = code && `${code.owner}/${code.repo}`.toLowerCase() !== `${owner}/${repo}`.toLowerCase();
+    if (comment) args.push('--comment', elsewhere ? comment.replace(/(?<![\w/&])#(?=\d)/g, `${code.owner}/${code.repo}#`) : comment);
     await runGh(args, { caller: 'lifecycle', timeout: 0 });
     await markWorkAgentStoppedForIssue(ctx.issueId);
     return stepOk(step, [`Closed GitHub issue #${number} on ${owner}/${repo}`]);
@@ -349,10 +353,11 @@ async function readOwnOpenPr(owner: string, repo: string, branch: string): Promi
 
 async function closeGitHubPrImpl(ctx: LifecycleContext): Promise<StepResult> {
   const step = 'close-issue:close-pr';
-  if (!ctx.github) {
-    return stepSkipped(step, ['Not a GitHub issue']);
+  const code = codeRepositoryFor(ctx);
+  if (!code) {
+    return stepSkipped(step, [ctx.github ? 'No repository has pull requests of this issue' : 'Not a GitHub issue']);
   }
-  const { owner, repo } = ctx.github;
+  const { owner, repo } = code;
   const issueLower = ctx.issueId.toLowerCase();
   const branchName = `feature/${issueLower}`;
 

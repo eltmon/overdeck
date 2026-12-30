@@ -8,6 +8,7 @@ import { listPullRequestsForHead } from '../github-app.js';
 import { appCoversRepo } from '../github-app-installations.js';
 import type { ListBranchPullRequests } from '../github-pr-lookup.js';
 import { runGh } from '../github-quota/run-gh.js';
+import { codeRepositoryFor } from '../lifecycle/code-repository.js';
 import { getMergeSet } from '../merge-set.js';
 import { ownRepositoryRows } from '../pr-head-repository.js';
 import { resolveGitHubIssue } from '../tracker-utils.js';
@@ -205,7 +206,8 @@ export async function verifyMergedBeforeLifecycle(
   }
 
   const ghResolved = resolveGitHubIssue(issueId);
-  if (!ghResolved.isGitHub) {
+  const code = codeRepositoryFor({ issueId, ...(ghResolved.isGitHub ? { github: ghResolved } : {}) });
+  if (!code) {
     try {
       const completeness = await assessMergeCompleteness(issueId);
       const mergedRepos = completeness.repos.filter((repo) => repo.state === 'merged');
@@ -222,7 +224,7 @@ export async function verifyMergedBeforeLifecycle(
     }
   }
 
-  const { owner, repo } = ghResolved;
+  const { owner, repo } = code;
   try {
     const given = options?.listPullRequests;
     if (given || await appCoversRepo(owner, repo)) {

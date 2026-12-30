@@ -79,8 +79,8 @@ export async function getProviderEnvForModel(model: string, harness?: RuntimeNam
     const configuredKey = apiKey || authStatus.hasOpenAIApiKey;
     throw new Error(
       configuredKey
-        ? `OpenAI API-key routing is no longer supported for model "${model}" because api.openai.com does not expose an Anthropic-compatible /v1/messages endpoint. Sign in with a Codex/ChatGPT subscription via \`pan admin specialists codex login\` or Dashboard Settings → Providers → OpenAI.`
-        : `Codex/ChatGPT subscription login required for OpenAI model "${model}". Sign in via \`pan admin specialists codex login\` or Dashboard Settings → Providers → OpenAI.`,
+        ? `OpenAI API-key routing is no longer supported for model "${model}" because api.openai.com does not expose an Anthropic-compatible /v1/messages endpoint. Sign in with a Codex/ChatGPT subscription in Settings → Providers → OpenAI.`
+        : `Codex/ChatGPT subscription login required for OpenAI model "${model}". Sign in under Settings → Providers → OpenAI.`,
     );
   }
 

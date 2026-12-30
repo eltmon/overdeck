@@ -136,6 +136,7 @@ describe('generateLauncherScript', () => {
     });
     expect(normalize(script)).toMatchInlineSnapshot(`
       "#!/bin/bash
+      export PATH='<OVERDECK_HOME>/tools/bin':"$PATH"
       export OVERDECK_HOST_TMUX="$TMUX" OVERDECK_HOST_TMUX_PANE="$TMUX_PANE"
       export OVERDECK_LAUNCH_ID="$$-$RANDOM"
       unset TMUX TMUX_PANE STY
@@ -176,6 +177,7 @@ describe('generateLauncherScript', () => {
     });
     expect(normalize(script)).toMatchInlineSnapshot(`
       "#!/bin/bash
+      export PATH='<OVERDECK_HOME>/tools/bin':"$PATH"
       export OVERDECK_HOST_TMUX="$TMUX" OVERDECK_HOST_TMUX_PANE="$TMUX_PANE"
       export OVERDECK_LAUNCH_ID="$$-$RANDOM"
       unset TMUX TMUX_PANE STY
@@ -221,6 +223,7 @@ describe('generateLauncherScript', () => {
     });
     expect(normalize(script)).toMatchInlineSnapshot(`
       "#!/bin/bash
+      export PATH='<OVERDECK_HOME>/tools/bin':"$PATH"
       export OVERDECK_HOST_TMUX="$TMUX" OVERDECK_HOST_TMUX_PANE="$TMUX_PANE"
       export OVERDECK_LAUNCH_ID="$$-$RANDOM"
       unset TMUX TMUX_PANE STY
@@ -400,6 +403,7 @@ describe('generateLauncherScript', () => {
     });
     expect(normalize(script)).toMatchInlineSnapshot(`
       "#!/bin/bash
+      export PATH='<OVERDECK_HOME>/tools/bin':"$PATH"
       export OVERDECK_HOST_TMUX="$TMUX" OVERDECK_HOST_TMUX_PANE="$TMUX_PANE"
       export OVERDECK_LAUNCH_ID="$$-$RANDOM"
       unset TMUX TMUX_PANE STY
@@ -1293,6 +1297,7 @@ describe('generateLauncherScript', () => {
     });
     expect(normalize(script)).toMatchInlineSnapshot(`
       "#!/bin/bash
+      export PATH='<OVERDECK_HOME>/tools/bin':"$PATH"
       export OVERDECK_HOST_TMUX="$TMUX" OVERDECK_HOST_TMUX_PANE="$TMUX_PANE"
       export OVERDECK_LAUNCH_ID="$$-$RANDOM"
       unset TMUX TMUX_PANE STY
@@ -2295,6 +2300,7 @@ describe('generateLauncherScript', () => {
     });
     expect(normalize(script)).toMatchInlineSnapshot(`
       "#!/bin/bash
+      export PATH='<OVERDECK_HOME>/tools/bin':"$PATH"
       export OVERDECK_HOST_TMUX="$TMUX" OVERDECK_HOST_TMUX_PANE="$TMUX_PANE"
       export OVERDECK_LAUNCH_ID="$$-$RANDOM"
       unset TMUX TMUX_PANE STY
@@ -2352,6 +2358,7 @@ describe('generateLauncherScript', () => {
     });
     expect(normalize(script)).toMatchInlineSnapshot(`
       "#!/bin/bash
+      export PATH='<OVERDECK_HOME>/tools/bin':"$PATH"
       export OVERDECK_HOST_TMUX="$TMUX" OVERDECK_HOST_TMUX_PANE="$TMUX_PANE"
       export OVERDECK_LAUNCH_ID="$$-$RANDOM"
       unset TMUX TMUX_PANE STY
@@ -2402,6 +2409,7 @@ describe('generateLauncherScript', () => {
     });
     expect(normalize(script)).toMatchInlineSnapshot(`
       "#!/bin/bash
+      export PATH='<OVERDECK_HOME>/tools/bin':"$PATH"
       export OVERDECK_HOST_TMUX="$TMUX" OVERDECK_HOST_TMUX_PANE="$TMUX_PANE"
       export OVERDECK_LAUNCH_ID="$$-$RANDOM"
       unset TMUX TMUX_PANE STY
@@ -2476,6 +2484,7 @@ describe('generateLauncherScript', () => {
     });
     expect(normalize(script)).toMatchInlineSnapshot(`
       "#!/bin/bash
+      export PATH='<OVERDECK_HOME>/tools/bin':"$PATH"
       export OVERDECK_HOST_TMUX="$TMUX" OVERDECK_HOST_TMUX_PANE="$TMUX_PANE"
       export OVERDECK_LAUNCH_ID="$$-$RANDOM"
       unset TMUX TMUX_PANE STY
@@ -2570,6 +2579,7 @@ describe('generateLauncherScript', () => {
     });
     expect(normalize(script)).toMatchInlineSnapshot(`
       "#!/bin/bash
+      export PATH='<OVERDECK_HOME>/tools/bin':"$PATH"
       export OVERDECK_HOST_TMUX="$TMUX" OVERDECK_HOST_TMUX_PANE="$TMUX_PANE"
       export OVERDECK_LAUNCH_ID="$$-$RANDOM"
       unset TMUX TMUX_PANE STY
@@ -2611,6 +2621,7 @@ describe('generateLauncherScript', () => {
     });
     expect(normalize(script)).toMatchInlineSnapshot(`
       "#!/bin/bash
+      export PATH='<OVERDECK_HOME>/tools/bin':"$PATH"
       export OVERDECK_HOST_TMUX="$TMUX" OVERDECK_HOST_TMUX_PANE="$TMUX_PANE"
       export OVERDECK_LAUNCH_ID="$$-$RANDOM"
       unset TMUX TMUX_PANE STY
@@ -2670,6 +2681,7 @@ describe('generateLauncherScript', () => {
     });
     expect(normalize(script)).toMatchInlineSnapshot(`
       "#!/bin/bash
+      export PATH='<OVERDECK_HOME>/tools/bin':"$PATH"
       export OVERDECK_HOST_TMUX="$TMUX" OVERDECK_HOST_TMUX_PANE="$TMUX_PANE"
       export OVERDECK_LAUNCH_ID="$$-$RANDOM"
       unset TMUX TMUX_PANE STY
@@ -3042,6 +3054,7 @@ describe('generateLauncherWrapper', () => {
       expect(script).toBe(
         [
           '#!/bin/bash',
+          `export PATH='${tempHome}/tools/bin':"$PATH"`,
           'export OVERDECK_HOST_TMUX="$TMUX" OVERDECK_HOST_TMUX_PANE="$TMUX_PANE"',
           'export OVERDECK_LAUNCH_ID="$$-$RANDOM"',
           'unset TMUX TMUX_PANE STY',

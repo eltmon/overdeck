@@ -32,6 +32,7 @@ const mockResolveTrackerType = vi.fn();
 const mockGetGitHubConfig = vi.fn();
 const mockResolveGitHubPullRequestRepo = vi.fn();
 const mockCreateJiraTrackerForIssue = vi.fn();
+const mockSplitProjectOf = vi.fn();
 
 vi.mock('node:child_process', async (importOriginal) => {
   const actual = await importOriginal<typeof import('node:child_process')>();
@@ -80,6 +81,10 @@ vi.mock('../../../../../src/lib/tracker-utils.js', async (importOriginal) => {
     resolveGitHubPullRequestRepo: (...args: unknown[]) => mockResolveGitHubPullRequestRepo(...args),
   };
 });
+
+vi.mock('../../../../../src/lib/projects/issues-repo.js', async (importOriginal) => ({
+  ...(await importOriginal<object>()), splitProjectOf: (...args: unknown[]) => mockSplitProjectOf(...args),
+}));
 
 vi.mock('../../../../../src/lib/tracker/factory.js', () => ({
   createJiraTrackerForIssue: (...args: unknown[]) => mockCreateJiraTrackerForIssue(...args),
@@ -130,6 +135,7 @@ beforeEach(() => {
   mockResolveTrackerType.mockReturnValue('github');
   mockResolveGitHubIssue.mockReturnValue({ isGitHub: false });
   mockGetGitHubConfig.mockReturnValue(null);
+  mockSplitProjectOf.mockReturnValue(null);
   // Same answer as the real resolver for non-Jira issues: the GitHub issue's repo.
   mockResolveGitHubPullRequestRepo.mockImplementation((id: string) => {
     const resolved = mockResolveGitHubIssue(id);
@@ -307,6 +313,16 @@ describe('fetchIssueDiscussions — GET /api/issues/:id/discussions', () => {
     const [listCmd] = mockExec.mock.calls[0]!;
     expect(listCmd).toContain('gh pr list');
     expect(listCmd).toContain('eltmon/overdeck');
+  });
+
+  it('never looks for a pull request in the tickets repository of a split project (PAN-8020)', async () => {
+    mockResolveGitHubIssue.mockReturnValue({ isGitHub: true, owner: 'o', repo: 'tickets', number: 12 });
+    mockResolveGitHubPullRequestRepo.mockReturnValue(null);
+    mockSplitProjectOf.mockReturnValue({ key: 'app', project: {} });
+    mockGetGitHubConfig.mockReturnValue({ repos: [{ owner: 'o', repo: 'tickets', prefix: 'ABC' }] });
+    mockExec.mockResolvedValue({ stdout: '[]', stderr: '' });
+    expect((await fetchIssueDiscussions('ABC-12', {})).prNumber).toBeNull();
+    expect(ghCalls.map(({ args }) => args.join(' ')).filter((line) => line.startsWith('pr '))).toEqual([]);
   });
 
   it('skips Linear fetch when deps are not provided (no Linear client wired)', async () => {

@@ -1333,9 +1333,14 @@ in local stderr, while PostHog receives only the sanitized category. The bounded
 flush shares the two-second telemetry deadline, then the process exits nonzero.
 Frontend production builds generate hidden source maps: the
 JavaScript bundles contain no `sourceMappingURL` comments. The
-release workflow injects and uploads the exact CI-built bundle when
-`POSTHOG_CLI_API_KEY` is available, then removes the map files before npm
-publishing. A missing key prints a warning and does not block the release.
+release workflow injects and uploads the exact CI-built bundle with `hog` when
+`HOG_PERSONAL_API_KEY` is available, then removes the map files before npm
+publishing. A missing key prints a warning and does not block the release, and
+nothing is uploaded without the repository secrets `HOG_PERSONAL_API_KEY` and
+`HOG_PROJECT_ID`. Both `hog` commands set `--release-mode symbol-set`: the
+default, `event`, writes a release ID into each script, which the browser SDK
+would send with each exception. The commands and the key's scope are in
+[reference/posthog-agents.mdx](../reference/posthog-agents.mdx).
 
 ## Feature flags
 

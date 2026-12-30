@@ -60,6 +60,7 @@ import { runGh } from '../../../lib/github-quota/run-gh.js';
 import { isFlywheelRequireUatBeforeMerge } from '../../../lib/overdeck/control-settings.js';
 import { issueIdFromBranch } from '../../../lib/overdeck/derived-issue-state.js';
 import { getProjectSync, listProjectsSync, resolveProjectFromIssueSync, type ProjectConfig } from '../../../lib/projects.js';
+import { ticketsNameOf } from '../../../lib/projects/issues-repo.js';
 import { projectStaysLocal } from '../../../lib/projects/stays-local.js';
 import { inferProjectForge } from '../../../lib/project-repos.js';
 import { isProjectOurs } from '../../../lib/projects/responsible.js';
@@ -95,7 +96,8 @@ const TELL_WAIT_MS = 20_000;
 
 const execFileAsync = promisify(execFile);
 
-interface WatchedProject { key: string; path: string; repo: string; branch: string; role: 'act' | 'show'; filesIssues: boolean; isOfOthers?: boolean }
+/** `repo` has the branch and its runs; `ticketsRepo` gets the issues of flaky tests (PAN-8020). */
+interface WatchedProject { key: string; path: string; repo: string; ticketsRepo: string | null; branch: string; role: 'act' | 'show'; filesIssues: boolean; isOfOthers?: boolean }
 
 /** What Overdeck may do about a red default branch of this project. */
 export function redMainRole(key: string, config: ProjectConfig, env: NodeJS.ProcessEnv = process.env): 'act' | 'show' | null {
@@ -112,9 +114,10 @@ export function redMainRole(key: string, config: ProjectConfig, env: NodeJS.Proc
 function watched(key: string, config: ProjectConfig | null | undefined): WatchedProject | null {
   const role = config ? redMainRole(key, config) : null;
   if (!config?.github_repo || !role) return null;
+  const ticketsRepo = ticketsNameOf(config);
   return {
-    key, role, path: config.path, repo: config.github_repo, branch: config.workspace?.default_branch ?? 'main',
-    filesIssues: role === 'act' && (config.tracker === undefined || config.tracker === 'github') && resolveTrackerType(`${projectIssuePrefixes(key, config)[0]}-1`) === 'github',
+    key, role, path: config.path, repo: config.github_repo, ticketsRepo, branch: config.workspace?.default_branch ?? 'main',
+    filesIssues: role === 'act' && ticketsRepo !== null && (config.tracker === undefined || config.tracker === 'github') && resolveTrackerType(`${projectIssuePrefixes(key, config)[0]}-1`) === 'github',
   };
 }
 
@@ -364,28 +367,28 @@ const defaultGh: Gh = async (args) => (await runGh(args, { caller: 'ci-repair', 
 /** The issues this process opened, by repository. */
 const created = new Map<string, Array<{ title: string; at: number }>>();
 
-/** One issue per test. Its title is its key. */
-export async function recordFlakyTest(repo: string, run: Pick<MainRun, 'id'>, test: FailedTest, gh: Gh = defaultGh, now = Date.now()): Promise<'written' | 'limit'> {
+/** One issue per test, in `ticketsRepo`. Its title is its key. */
+export async function recordFlakyTest(repo: string, run: Pick<MainRun, 'id'>, test: FailedTest, ticketsRepo: string, gh: Gh = defaultGh, now = Date.now()): Promise<'written' | 'limit'> {
   const title = `Flaky on main: ${testLabel(test)}`.slice(0, 240);
-  const listed = (JSON.parse(await gh(['issue', 'list', '--repo', repo, '--state', 'all', '--search', '"Flaky on main" in:title', '--limit', '200', '--json', 'number,title,body,state,createdAt'])) as Array<{ number: number; title: string; body: string; state: string; createdAt: string }>);
+  const listed = (JSON.parse(await gh(['issue', 'list', '--repo', ticketsRepo, '--state', 'all', '--search', '"Flaky on main" in:title', '--limit', '200', '--json', 'number,title,body,state,createdAt'])) as Array<{ number: number; title: string; body: string; state: string; createdAt: string }>);
   const known = listed.find((issue) => issue.title === title);
   if (!known) {
     // The search answers late, so issues of this process count too.
-    const mine = (created.get(repo) ?? []).filter((issue) => now - issue.at < DAY_MS);
+    const mine = (created.get(ticketsRepo) ?? []).filter((issue) => now - issue.at < DAY_MS);
     const today = new Set([...mine, ...listed.filter((issue) => now - Date.parse(issue.createdAt) < DAY_MS)].map((issue) => issue.title));
     if (today.size >= MAX_NEW_ISSUES_PER_DAY) return 'limit';
     // People name such an issue in their own words, so it is found by the test file, and only pointed at.
     const file = test.file?.split('/').pop()?.replace(/\.(?:test|spec)\.[cm]?[jt]sx?$/, '');
-    const related = file ? (JSON.parse(await gh(['issue', 'list', '--repo', repo, '--state', 'all', '--search', `"${file}" in:title,body`, '--limit', '5', '--json', 'number'])) as Array<{ number: number }>).map((issue) => issue.number) : [];
-    await gh(['issue', 'create', '--repo', repo, '--title', title, '--body', flakyIssueBody(test, repo, [String(run.id)], related)]);
-    created.set(repo, [...mine, { title, at: now }]);
+    const related = file ? (JSON.parse(await gh(['issue', 'list', '--repo', ticketsRepo, '--state', 'all', '--search', `"${file}" in:title,body`, '--limit', '5', '--json', 'number'])) as Array<{ number: number }>).map((issue) => issue.number) : [];
+    await gh(['issue', 'create', '--repo', ticketsRepo, '--title', title, '--body', flakyIssueBody(test, repo, [String(run.id)], related)]);
+    created.set(ticketsRepo, [...mine, { title, at: now }]);
     return 'written';
   }
   const runs = /<!-- overdeck-flaky-main runs=([\d,]*) -->/.exec(known.body)?.[1]?.split(',').filter(Boolean) ?? [];
   if (runs.includes(String(run.id))) return 'written';
   // Opened first: the run in the text says that nothing is left to do.
-  if (known.state.toUpperCase() === 'CLOSED') await gh(['issue', 'reopen', String(known.number), '--repo', repo]);
-  await gh(['issue', 'edit', String(known.number), '--repo', repo, '--body', flakyIssueBody(test, repo, [...runs, String(run.id)], [...known.body.matchAll(/#(\d+)(?=[^\n]*Look there first)/g)].map((match) => Number(match[1])))]);
+  if (known.state.toUpperCase() === 'CLOSED') await gh(['issue', 'reopen', String(known.number), '--repo', ticketsRepo]);
+  await gh(['issue', 'edit', String(known.number), '--repo', ticketsRepo, '--body', flakyIssueBody(test, repo, [...runs, String(run.id)], [...known.body.matchAll(/#(\d+)(?=[^\n]*Look there first)/g)].map((match) => Number(match[1])))]);
   return 'written';
 }
 
@@ -762,10 +765,10 @@ async function watchProject(project: WatchedProject, deps: RedMainTickDeps): Pro
     if (tests.length <= MAX_FLAKY_TESTS_PER_RUN) {
       const unwritten: FailedTest[] = [];
       for (const test of tests) {
-        if (!project.filesIssues || await (deps.recordFlaky ?? recordFlakyTest)(project.repo, run, test) === 'limit') unwritten.push(test);
+        if (!project.filesIssues || !project.ticketsRepo || await (deps.recordFlaky ?? recordFlakyTest)(project.repo, run, test, project.ticketsRepo) === 'limit') unwritten.push(test);
       }
       if (unwritten.length > 0) {
-        const why = project.filesIssues ? `, because ${project.repo} got ${MAX_NEW_ISSUES_PER_DAY} such issues today` : '';
+        const why = project.filesIssues ? `, because ${project.ticketsRepo} got ${MAX_NEW_ISSUES_PER_DAY} such issues today` : '';
         said = await announce(`red-main-flaky:${project.repo}:${run.id}`, `${project.key}: failed on ${project.branch} and passed when it ran again: ${unwritten.map(testLabel).join('; ')}. No issue was opened${why}. ${run.html_url}`, { needsYou: false, link: run.html_url });
       }
     } else said = await announce(`red-main-recovered:${project.repo}:${run.id}`, `${project.key}: ${tests.length} tests failed on ${project.branch} and passed when they ran again. That many point to the run, not to the tests: ${run.html_url}`, { needsYou: false, link: run.html_url });

@@ -3,7 +3,8 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-const { provisionClaudeHooksMock, logAgentLifecycleSyncMock } = vi.hoisted(() => ({
+const { provisionClaudeHooksMock, logAgentLifecycleSyncMock, ensureJqInstalledMock } = vi.hoisted(() => ({
+  ensureJqInstalledMock: vi.fn(),
   provisionClaudeHooksMock: vi.fn(),
   logAgentLifecycleSyncMock: vi.fn(),
 }));
@@ -16,11 +17,17 @@ vi.mock('../../persistent-logger.js', () => ({
   logAgentLifecycle: logAgentLifecycleSyncMock,
 }));
 
+vi.mock('../../prereqs/jq.js', async (original) => ({
+  ...(await original<typeof import('../../prereqs/jq.js')>()),
+  ensureJqInstalled: ensureJqInstalledMock,
+}));
+
 import { ensureAutoApproveHookReady, ensureLifecycleHooksBeforeLaunch } from '../hook-readiness.js';
 
 describe('ensureLifecycleHooksBeforeLaunch', () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    ensureJqInstalledMock.mockResolvedValue({ status: 'present', message: '' });
   });
 
   it('awaits successful Claude hook provisioning and records the result', async () => {
@@ -41,23 +48,27 @@ describe('ensureLifecycleHooksBeforeLaunch', () => {
     );
   });
 
-  it('blocks launch with an actionable error when provisioning fails', async () => {
-    provisionClaudeHooksMock.mockResolvedValue({
-      ok: false,
-      reason: 'jq is not installed',
-      changed: false,
-      binariesSynced: 0,
-      registered: [],
-      pruned: [],
-    });
+  it('says why jq could not be installed, and offers no command and no bypass', async () => {
+    ensureJqInstalledMock.mockResolvedValue({ status: 'failed', message: 'Could not download jq 1.8.1: fetch failed', fix: 'then run pan install again' });
 
-    await expect(ensureLifecycleHooksBeforeLaunch('agent-pan-2', 'claude-code')).rejects.toThrow(
-      'Run `pan up` to install host prerequisites, then `pan sync` and retry.',
+    const error = await ensureLifecycleHooksBeforeLaunch('agent-1', 'claude-code').catch((e: Error) => e);
+
+    expect((error as Error).message).toBe(
+      'Claude Code cannot start yet: Overdeck could not get jq, which its hooks need (Could not download jq 1.8.1: fetch failed). '
+        + 'Overdeck tries again by itself. Start the conversation again when Home shows that setup is done.',
     );
-    expect(logAgentLifecycleSyncMock).toHaveBeenCalledWith(
-      'agent-pan-2',
-      expect.stringContaining('hook provisioning: failed harness=claude-code reason=jq is not installed'),
-    );
+    expect((error as Error).message).not.toMatch(/bypass|\bpan\b/);
+    expect(provisionClaudeHooksMock).not.toHaveBeenCalled();
+    expect(logAgentLifecycleSyncMock).toHaveBeenCalledWith('agent-1', expect.stringContaining('hook provisioning: failed harness=claude-code reason=Could not download jq'));
+  });
+
+  it('starts once jq is there, without a restart of the dashboard', async () => {
+    ensureJqInstalledMock.mockResolvedValueOnce({ status: 'failed', message: 'fetch failed' }).mockResolvedValue({ status: 'installed', message: '' });
+    provisionClaudeHooksMock.mockResolvedValue({ ok: true, changed: true, binariesSynced: 14, registered: [], pruned: [], missingBundles: [] });
+
+    await expect(ensureLifecycleHooksBeforeLaunch('agent-1', 'claude-code')).rejects.toThrow('fetch failed');
+    await expect(ensureLifecycleHooksBeforeLaunch('agent-1', 'claude-code')).resolves.toBeUndefined();
+    expect(provisionClaudeHooksMock).toHaveBeenCalledTimes(1);
   });
 
   it('does not provision hooks for a non-Claude harness', async () => {
@@ -74,6 +85,7 @@ describe('ensureAutoApproveHookReady', () => {
 
   beforeEach(() => {
     vi.clearAllMocks();
+    ensureJqInstalledMock.mockResolvedValue({ status: 'present', message: '' });
     home = mkdtempSync(join(tmpdir(), 'pan-5151-hook-ready-'));
     binDir = join(home, 'bin');
     settingsPath = join(home, 'settings.json');
@@ -101,21 +113,11 @@ describe('ensureAutoApproveHookReady', () => {
     expect(provisionClaudeHooksMock).not.toHaveBeenCalled();
   });
 
-  it('rejects naming pan sync when provisioning fails under auto', async () => {
-    provisionClaudeHooksMock.mockResolvedValue({
-      ok: false,
-      reason: 'jq is not installed',
-      changed: false,
-      binariesSynced: 0,
-      registered: [],
-      pruned: [],
-    });
+  it('names the settings file and the reason when the registration fails', async () => {
+    provisionClaudeHooksMock.mockResolvedValue({ ok: false, reason: 'EACCES', changed: false, binariesSynced: 0, registered: [], pruned: [], missingBundles: [] });
 
     await expect(ensureAutoApproveHookReady({ settingsPath, binDir, mode: 'auto' })).rejects.toThrow(
-      /pan sync/,
-    );
-    await expect(ensureAutoApproveHookReady({ settingsPath, binDir, mode: 'auto' })).rejects.toThrow(
-      /jq is not installed/,
+      `Claude Code cannot start: Overdeck could not register its hooks in ${settingsPath} (EACCES).`,
     );
   });
 

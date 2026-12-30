@@ -27,6 +27,7 @@ const OWN_CHECKS = {
   lint: 'collects lint-group', 'lint-group': 'collected by lint',
   'bare-host-linux': 'the packed package on a bare host', 'bare-host-macos': 'the same on macOS',
   'bare-host-linux-spawner-canary': 'the smoke itself', 'bare-host-macos-known-bad': 'the smoke itself',
+  'clean-machine-linux': 'the first conversation on a clean machine',
   'npx-replace-linux': 'a replaced npx folder', 'clean-install': 'a fresh install and the whole build',
   'flake-lane': 'blocks nothing',
 };

@@ -15,7 +15,7 @@ import { presenceForPaneState, type BackendPane } from '@overdeck/contracts';
 
 import type { Agent, Issue } from '../../types';
 import { cn } from '../../lib/utils';
-import { githubCompareUrl, trackerIssueUrl } from '../../lib/issueLinks';
+import { githubCompareUrl, issueCodeRepository, trackerIssueUrl } from '../../lib/issueLinks';
 import { PHASES, phaseLabel, planSkippedReason, type Phase, type PhaseStepState } from '../../lib/simple/phases';
 import { isEndedAgent } from '../../lib/agentConversation';
 import { useAgentSessionOutcome } from '../../lib/useSessionOutcome';
@@ -275,7 +275,7 @@ export function IssueDrawerDetails({
   const prQuery = usePrQuery(issueId);
   const pr = prQuery.data?.pr ?? null;
   const mergeOid = typeof pr?.mergeCommit === 'string' ? pr.mergeCommit : pr?.mergeCommit?.oid;
-  const createPrHref = githubCompareUrl(trackerIssueUrl(issueId, issue?.url), derived?.branch?.name ?? `feature/${issueId.toLowerCase()}`);
+  const createPrHref = githubCompareUrl(trackerIssueUrl(issueId, issue?.url), derived?.branch?.name ?? `feature/${issueId.toLowerCase()}`, issueCodeRepository(issueId));
   // PAN-5310: a closed issue has nothing left to open a PR for or to release.
   const issueClosed = derived?.state === 'closed' || (issue ? isClosedIssue(issue) : false);
 
