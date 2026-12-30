@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { askDashboard, checkGitHubDelegationRows, testDelivery } from '../doctor-github-delegation.js';
+import { askDashboard, checkGitHubDelegationRows, issuesRepositoryName, testDelivery } from '../doctor-github-delegation.js';
 
 const deps = {
   repositories: ['acme/web'],
@@ -13,6 +13,15 @@ const READY = 'The project and GitHub App are ready for issue delegation.';
 const NOT_ASKED = `${READY} The dashboard was not asked whether it accepts the webhooks.`;
 
 describe('GitHub delegation readiness', () => {
+  it('wants the repository of the tickets, not of the code (PAN-8020)', async () => {
+    const project = { name: 'App', path: '/app', issue_prefix: 'ABC', github_repo: 'acme/code' };
+    expect(issuesRepositoryName(project)).toBe('acme/code');
+    expect(issuesRepositoryName({ ...project, issues_repo: 'acme/tickets' })).toBe('acme/tickets');
+    expect(issuesRepositoryName({ ...project, issues_repo: 'nonsense' })).toBe('');
+    const [row] = await checkGitHubDelegationRows({ ...deps, projectRepos: () => ['acme/tickets'] });
+    expect(row).toMatchObject({ status: 'warn', message: 'No project has its tickets in this repository' });
+  });
+
   it('does no lookup when off', async () => {
     const botLogin = vi.fn();
     const installation = vi.fn();

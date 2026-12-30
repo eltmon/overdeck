@@ -20,6 +20,7 @@ import type { EditWorkspaceCreatePrResult } from '@overdeck/contracts';
 import { hostGitEnv } from '../../../../lib/git/folder-git.js';
 import { adoptPrAndStartReview } from '../../../../lib/cloister/pr-adoption-review.js';
 import { getIssuePrefix } from '../../../../lib/projects.js';
+import { ticketsRepositoryOf } from '../../../../lib/projects/issues-repo.js';
 import { getWorkspacePathForIssue } from '../../workspace-paths.js';
 import { EditWorkspaceError } from './edit-workspace-errors.js';
 import { commitAll, headSha, pushHead } from './edit-workspace-git.js';
@@ -76,6 +77,7 @@ async function sendThroughPipelineLocked(
     throw new EditWorkspaceError('PIPELINE_UNSUPPORTED', 409, support.pipelineSupport.reason ?? 'Pipeline support is unavailable.');
   }
   const repo = support.repo;
+  const tickets = ticketsRepositoryOf(project.config);
   const gh = deps.gh ?? defaultGh;
   const editBranch = row.branchName as string;
 
@@ -89,7 +91,7 @@ async function sendThroughPipelineLocked(
   let issue: { number: number; url: string };
   try {
     issue = await createGitHubIssue(gh, {
-      repo,
+      repo: tickets ? `${tickets.owner}/${tickets.repo}` : repo,
       title: input.title,
       body: `${input.body.trimEnd()}\n\n${PIPELINE_ISSUE_FOOTER}`,
       cwd: root.absPath,

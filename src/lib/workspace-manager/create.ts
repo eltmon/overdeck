@@ -49,6 +49,7 @@ import {
 } from './setup-marker.js';
 import { recordWorkspaceSetupFiles } from '../workspaces/overdeck-written-paths.js';
 import { getProjectByPath, getWorkspaceForIssue } from '../workspaces/resolver.js';
+import { assertTicketNotHeld } from '../projects/separate-tickets-hold.js';
 import { staysLocalUnsupported } from '../projects/stays-local.js';
 import { createWorkspace as createWorkspaceRow, deleteWorkspace, upsertProjectFromConfig } from '../workspaces/writer.js';
 import { storeWorkspaceHome } from '../issue-home.js';
@@ -74,6 +75,7 @@ export async function createWorkspace(options: WorkspaceCreateOptions): Promise<
   const { createMemberPlan } = await import('../orders/book-members.js');
   let members: { members: string[]; steps: string[] };
   try {
+    assertTicketNotHeld(options.featureName.toUpperCase()); // PAN-8020
     members = await createMemberPlan(options.featureName.toUpperCase(), options.memberProjects);
     const unsupported = staysLocalUnsupported(options.featureName.toUpperCase(), members.members); // PAN-8021
     if (unsupported) throw new Error(unsupported);

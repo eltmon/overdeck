@@ -129,7 +129,7 @@ async function claudeWorkerRoleArgs(
 
 /**
  * The same resolution every launcher uses: an unavailable Herdr is a
- * `TerminalBackendUnavailableError` naming `pan install`, not a raw socket error.
+ * `TerminalBackendUnavailableError`, not a raw socket error.
  */
 async function defaultResolveBackend(): Promise<TerminalBackend> {
   return resolveLaunchBackend();

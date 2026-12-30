@@ -17,6 +17,7 @@ import { DesktopWebviewHost } from './components/Stage/panes/browser/native/Desk
 import { useDesktopWebLinks } from './lib/desktopWebLinks';
 import { NO_PROJECT_KEY } from './components/CommandDeck/projectsData';
 import { clearLastProjectKey, isKnownProjectKey } from './lib/lastProject';
+import { setIssueRepositories } from './lib/issueLinks';
 import { fetchRegisteredProjects } from './lib/registeredProjects';
 import { IssueDrawerAvailableContext } from './components/drawer/issueDrawerAvailableContext';
 import { ResumableSessionDialog } from './components/ResumableSessionDialog';
@@ -500,6 +501,7 @@ function DesktopApp() {
     queryFn: fetchRegisteredProjects,
     staleTime: 60_000,
   });
+  useEffect(() => { if (registeredProjectsLoaded) setIssueRepositories(registeredProjects); }, [registeredProjectsLoaded, registeredProjects]);
   // PAN-5335 WI-5: validate a storage-restored project selection exactly once,
   // as soon as the registered-projects list is in. Checks the captured
   // storage-derived key, not whatever is currently selected, and only acts on
