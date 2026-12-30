@@ -6,6 +6,12 @@ import type { GhRunner } from '../edit-workspace-gh.js';
 import { sendThroughPipeline, type EditWorkspacePipelineDeps } from '../edit-workspace-pipeline.js';
 import type { ExplorerRoot } from '../roots.js';
 
+// Until the refusal for private tickets goes away (PAN-8090), the service behind it is tested without it.
+vi.mock('../edit-workspace.js', async (original) => {
+  const actual = await original<typeof import('../edit-workspace.js')>();
+  return { ...actual, editSupport: (config: ProjectConfig) => actual.editSupport({ ...config, issues_repo: undefined }) };
+});
+
 const PATH = '/p/workspaces/scratch-edit-1';
 const INPUT = { title: 'chore: edit README.md', body: 'Some context.\n\n' };
 
@@ -153,5 +159,33 @@ describe('sendThroughPipeline', () => {
     const h = harness({ workspaceExists: true });
     await sendThroughPipeline('w1', INPUT, h.deps);
     expect(h.adopt).not.toHaveBeenCalled();
+  });
+
+  // PAN-8090: the typed title becomes the title of the private ticket.
+  describe('with the tickets in another repository', () => {
+    const config = { github_repo: 'o/r', issues_repo: 'o/hidden-tickets' } as Partial<ProjectConfig>;
+    const answers = (tracked: string[], untracked: string[], subjects: string[] = []): EditWorkspacePipelineDeps['runGit'] => async (_cwd, args) => ({
+      code: 0, stderr: '', timedOut: false, truncated: false,
+      stdout: Buffer.from(args[0] === 'log' ? subjects.join('\n') : (args[0] === 'diff' ? tracked : untracked).map((file) => `${file}\0`).join('')),
+    });
+
+    it.each([
+      [['README.md'], [], 'Edit README.md'],
+      [['src/b.ts', 'src/c.ts'], ['a.md'], 'Edit a.md and 2 more'],
+    ])('names the changed files in the commit: %j %j', async (tracked, untracked, subject) => {
+      const h = harness({ config });
+      await sendThroughPipeline('w1', INPUT, { ...h.deps, runGit: answers(tracked, untracked) });
+      expect(h.commitAll).toHaveBeenCalledWith(PATH, subject, expect.any(String));
+      const create = h.ghCalls.find((args) => args[0] === 'issue') ?? [];
+      expect(create[create.indexOf('--repo') + 1]).toBe('o/hidden-tickets');
+      expect(create[create.indexOf('--title') + 1]).toBe(INPUT.title);
+    });
+
+    it('stops before it makes a ticket when an earlier commit has the title', async () => {
+      const h = harness({ config });
+      h.commitAll.mockResolvedValue({ committed: false });
+      await expect(sendThroughPipeline('w1', INPUT, { ...h.deps, runGit: answers([], [], ['x', INPUT.title]) })).rejects.toMatchObject({ code: 'COMMIT_REFUSED' });
+      expect(h.ghCalls.some((args) => args[0] === 'issue')).toBe(false);
+    });
   });
 });

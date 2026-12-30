@@ -31,7 +31,6 @@ import { cleanupWorkflowLabels } from '../../core/state-mapping.js';
 import { getForgeAdapter, type CreateReviewArtifactResult, type ForgeAdapter } from '../../lib/forge.js';
 import { runGh } from '../../lib/github-quota/run-gh.js';
 import { extractNumber, resolveIssueId } from '../../lib/issue-id.js';
-import { issueReferenceLine } from '../../lib/issue-pr-reference.js';
 import { findWorkspacePath } from '../../lib/lifecycle/archive-planning.js';
 import { buildMergeSetForIssue } from '../../lib/merge-set.js';
 import type { RebaseResult, TargetConflict } from '../../lib/rebase-helper.js';
@@ -48,7 +47,8 @@ import { updateContinueState } from '../../lib/xbrief/continue-state.js';
 import { commitPendingIssueArtifacts, commitPlanArtifacts, planArtifactCommitMessage } from '../../lib/overdeck/plan-artifact-commit.js';
 export { commitPendingIssueArtifacts };
 import { linkCreatedPullRequestToIssueConversations } from '../../lib/overdeck/conversation-pull-requests.js';
-import { formatReviewArtifactTitle, readPlanIssueTitle } from '../../lib/review-artifact-title.js';
+import { splitProjectOf } from '../../lib/projects/issues-repo.js';
+import { buildPullRequestText } from '../../lib/pull-request-text.js';
 import { refuseIfJiraIssueClosed, updateJiraToInReview } from './done-jira.js';
 import { finishForOperatorPush } from './done-operator-push.js';
 import { finishForStaysLocal } from './done-stays-local.js';
@@ -231,24 +231,6 @@ async function refuseIfIssueClosed(issueId: string): Promise<string | null> {
 
 // ─── The PR ──────────────────────────────────────────────────────────────────
 
-/**
- * Acceptance criteria from the plan, so the PR body carries the checklist.
- * `issueRef` replaces the repo-relative `#<n>` (PAN-6944: a member PR links the canonical tracker URL).
- */
-async function buildPrBody(issueId: string, workspacePath: string, issueRef?: string): Promise<string> {
-  const lines = [issueRef ? `**Issue:** ${issueRef}` : issueReferenceLine(issueId), ''];
-  try {
-    const { readWorkspacePlanSync } = await import('../../lib/xbrief/io.js');
-    const items = readWorkspacePlanSync(workspacePath)?.plan.items ?? [];
-    if (items.length > 0) {
-      lines.push('## Acceptance Criteria', '');
-      for (const item of items) lines.push(`- [${item.status === 'completed' ? 'x' : ' '}] ${item.title}`);
-      lines.push('');
-    }
-  } catch { /* body enrichment only */ }
-  return lines.join('\n').trim() || `Automated review artifact for ${issueId}`;
-}
-
 export interface OpenedPr {
   repoKey: string;
   url?: string;
@@ -282,7 +264,9 @@ export async function openOrUpdatePullRequests(
   const repos = resolveProjectReposForIssue(issueId);
   const roots = gitRoots ?? await resolveTrustedWorkspaceRepoRoots(issueId, workspacePath);
   const forgeByKey = new Map((repos ?? []).map((repo) => [repo.repoKey, repo.forge]));
-  const title = formatReviewArtifactTitle(issueId, await readPlanIssueTitle(workspacePath));
+  const textOf = (root: TrustedWorkspaceRepoRoot | undefined, issueRef?: string) => buildPullRequestText(issueId, {
+    workspacePath, dir: root?.dir ?? null, targetBranch: root?.targetBranch ?? 'main', env: root?.gitEnv, issueRef,
+  });
   const announce = async (root: TrustedWorkspaceRepoRoot, adapter: ForgeAdapter, artifact: CreateReviewArtifactResult) => {
     // PAN-3822/PAN-4457: the issue's agent conversations and operator conversations in its workspace show this PR at once.
     linkCreatedPullRequestToIssueConversations(issueId, artifact.url, workspacePath);
@@ -297,19 +281,17 @@ export async function openOrUpdatePullRequests(
   // PAN-6944: a spanning issue opens or reuses one PR per member, all members required.
   if (hasRegisteredMembers(issueId)) {
     const { canonicalIssueUrl, openMemberPullRequests, withoutClosingKeywords } = await import('../../lib/work/member-prs.js');
-    const issueRef = (await canonicalIssueUrl(issueId)) ?? issueId;
-    const body = withoutClosingKeywords(await buildPrBody(issueId, workspacePath, issueRef));
-    return openMemberPullRequests(issueId, roots, { title, body, repos, announce });
+    // PAN-8090: the address of a private ticket is no text for a pull request. The home comes first.
+    const { title, body } = await textOf(roots[0], splitProjectOf(issueId) ? undefined : (await canonicalIssueUrl(issueId)) ?? issueId);
+    return openMemberPullRequests(issueId, roots, { title, body: withoutClosingKeywords(body), repos, announce });
   }
 
-  const body = await buildPrBody(issueId, workspacePath);
   const opened: OpenedPr[] = [];
   for (const root of roots) {
     if (!(await repoHasChanges(root.dir, root.targetBranch, root.gitEnv))) continue;
     const adapter = getForgeAdapter(forgeByKey.get(root.repoKey) ?? 'github');
     const artifact = await adapter.createReviewArtifact({
-      title,
-      body,
+      ...await textOf(root),
       sourceBranch: root.sourceBranch,
       targetBranch: root.targetBranch,
       cwd: root.dir,

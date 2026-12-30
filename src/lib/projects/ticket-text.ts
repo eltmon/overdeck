@@ -32,6 +32,11 @@ export interface TicketFacts {
 /** `message`: what a person or an agent wrote about the work. `added`: lines and names of files that a commit adds. */
 export type TicketTextKind = 'message' | 'added';
 
+/** What the agents of a private ticket read about their own texts. Later comments are not compared, so the rule names them. */
+export const PRIVATE_TICKET_RULE = 'write nothing of it into a commit message, a file, or the name of a file: not its title, no sentence of it or of its comments, '
+  + 'no link to it, not the name of its repository, no `#<number>`, and no closing keyword (a word that makes the forge close an issue) before a number, a link or its ID. '
+  + 'Say in your own words what the code does.';
+
 export class TicketUnreadableError extends Error {
   constructor(issueId: string) {
     super(`The ticket ${issueId.toUpperCase()} could not be read.`);

@@ -219,6 +219,22 @@ describe('strikeCommand', () => {
     expect(prompt.replace(/sync-main/g, '')).not.toMatch(/\bmain\b/);
   });
 
+  // PAN-8090: Overdeck opens the pull request of a private ticket, with a text of its own.
+  it('buildStrikePrompt leaves the pull request of a private ticket to pan task push', async () => {
+    const draft = __testInternals.planStrike('ABC-12', {
+      resolveProject: () => ({ projectKey: 'app', projectName: 'App', projectPath: '/tmp/app' }),
+      getProject: () => ({ name: 'App', path: '/tmp/app', issue_prefix: 'ABC', github_repo: 'o/code', issues_repo: 'o/hidden-tickets' }),
+      resolveGitHubIssue: () => ({ isGitHub: true as const, owner: 'o', repo: 'hidden-tickets', prefix: 'ABC', number: 12 }),
+    });
+    const prompt = __testInternals.buildStrikePrompt(await __testInternals.resolveStrikePlan(draft, async () => null));
+    expect(prompt).toContain('gh issue view 12 --repo o/hidden-tickets');
+    expect(prompt).toContain('pan task push ABC-12');
+    expect(prompt).toContain('7. That push also opened the pull request');
+    expect(prompt).not.toContain('gh pr create');
+    expect(prompt).not.toContain('Closes');
+    expect(prompt).not.toContain('Issue: ABC-12');
+  });
+
   it('buildStrikePrompt targets a non-main default branch', () => {
     const prompt = __testInternals.buildStrikePrompt({ ...basePlan, baseBranch: 'trunk' });
     expect(prompt).toContain('gh pr create --base trunk --head strike/pan-1234');

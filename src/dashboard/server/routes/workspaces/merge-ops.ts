@@ -151,7 +151,7 @@ export async function reconcileGitHubMergeStatus(issueId: string, prUrl: string 
 }
 
 
-export { buildRichPRBody, ensurePRExists } from './ensure-pr.js';
+export { ensurePRExists } from './ensure-pr.js';
 
 // ─── Route: POST /api/issues/:issueId/sync-main ──────────────────────────
 
