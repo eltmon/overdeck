@@ -43,10 +43,10 @@ The test copy has no relay key, so an allowed relay request answers `turn_unavai
 - **A customer cannot change the card in the test portal.** Every card is refused, also the good one ("We couldn't save your
   card"). The page starts the change at `/api/test/customer-portal/…`, but confirms it at `/api/customer-portal/…`, and that
   answers `success: false`. So a real failed renewal could not be made. Whether the live portal can change a card is on the
-  go-live list.
+  go-live list (PAN-8223).
 - **The portal cancels at once.** It says "Your access has ended", while our terms and our page keep the plan until the end
   of the paid time. We apply the terms. Creem's page says that this depends on the store's settings; the setting is on the
-  go-live list.
+  go-live list (PAN-8223).
 - Creem gives each webhook its own event ids. The largest event had 2,777 bytes; the limit is 64 KiB. Every event arrived
   within one second.
 - `past_due` or `unpaid` after the first failed renewal: not seen. Creem's docs name `past_due` for the failed payment and
@@ -334,12 +334,16 @@ payment record again; the hourly cleanup drops such records.
 
 Compared with the code on 2026-12-30. No sentence has to change; only the proof rows P90 and P91 in
 `docs/legal/EVIDENCE.md` got the new columns and the new question to Creem. The part of P90, P91 and T18 that depends on
-Creem's real answers is compared again with the recorded events.
+Creem's real answers was compared again with the recorded events after the run.
+
+**One gap for the operator to decide.** Every event that Creem sends us carries the buyer's name, e-mail address and country.
+No code reads, stores or logs them, so P90 to P92 are true as they stand, but they do not say that we receive this. No event
+carries card data, an address or a phone number. A sentence for P90 is proposed in the rollout issue, PAN-8223; `privacy.md` is unchanged.
 
 | Block | What it says | Proof in the code | Matches |
 | --- | --- | --- | --- |
-| P90 | Creem gets the account id and the checkout id | `billing/actions.ts` sends `overdeck_user_id`, `overdeck_checkout_id`, `request_id`; `checkoutStatus` sends only Creem's own checkout id | yes |
-| P91 | We keep Creem's ids, the plan, its state and dates | Migrations 0004 and 0017; the two new columns are dates | yes |
+| P90 | Creem gets the account id and the checkout id; we get no card data | `billing/actions.ts` sends `overdeck_user_id`, `overdeck_checkout_id`, `request_id`; `checkoutStatus` sends only Creem's own checkout id; the recorded events have no card field | yes; see the gap above |
+| P91 | We keep Creem's ids, the plan, its state and dates | Migrations 0004 and 0017; the two new columns are dates; the row left by case 9 shows every field | yes |
 | P92 | Used to give the plan and to cancel it | `billing/access.ts`, `billing/cancel.ts` | yes |
 | P122 | Kept until the account is deleted; unpaid checkout 7 days; event ids 30 days | `RETENTION` in `maintenance.ts` is unchanged | yes |
 | P126, P127 | Deletion cancels at Creem and tries again every hour | `deletion.ts`, `runPendingCancels` in the hourly run | yes; case 9 shows it |

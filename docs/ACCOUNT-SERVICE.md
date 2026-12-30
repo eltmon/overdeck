@@ -249,7 +249,7 @@ PAN-4294. Creem (`https://api.creem.io`, test mode `https://test-api.creem.io`) 
 | `founding_annual` | &#36;60 a year (founding price) |
 | `founding_annual_relay` | &#36;90 a year with the relay (founding price) |
 
-Adding or removing the relay moves the subscription to the paired key with `proration-charge-immediately`. Switching between monthly and annual is not offered in-app: the user cancels in the Creem portal and subscribes again. The display prices live in `billing/catalog.ts` and must match the Creem products; Creem's checkout shows the binding price.
+Adding or removing the relay moves the subscription to the paired key with `proration-charge-immediately`: adding it charges the difference for the rest of the period at once, and removing it refunds that difference at once (both seen in test mode, PAN-8156). Switching between monthly and annual is not offered in-app: the user cancels in the Creem portal and subscribes again. The display prices live in `billing/catalog.ts` and must match the Creem products; Creem's checkout shows the binding price.
 
 **Founding price.** Annual only, locked while subscribed. A founding checkout is refused when founding subscription rows plus open founding reservations younger than 60 minutes reach 500, or when `FOUNDING_ENDS_AT` is set and has passed. The count and the reservation insert are one SQL statement, so two checkouts cannot both take the 500th place. A reservation that is replaced or fails is expired, never deleted, so a late payment on its Creem link still maps to the user.
 
@@ -283,11 +283,12 @@ What to do when a buyer writes or an alert opens. Two pages are needed: the [adm
 
 | What happened | Where to look | What to press | What to write to the buyer |
 | --- | --- | --- | --- |
-| **They want their money back** | Creem: the subscription's payments | In Creem, refund the payment. Then **End plan** on the admin screen. For a refund of the relay only, do not press **End plan** | "I refunded <amount>. Your Anywhere plan ended today and your account is a free account now. You can buy again at any time." |
+| **They want their money back** | Creem: the subscription's payments | In Creem, refund the payment. A relay that was added later is a payment of its own: refund both. Then **End plan** on the admin screen. For a refund of the relay only, do not press **End plan** | "I refunded <amount>. Your Anywhere plan ended today and your account is a free account now. You can buy again at any time." |
 | **A dispute (chargeback)** | Creem sends you an e-mail and shows the dispute | Answer it in Creem. If you accept it, press **End plan**. Do not refund as well, because the bank already returned the money. **Revoke** only for fraud: it also blocks the account | Nothing while the dispute is open; Creem handles it |
 | **"I paid, but I have no plan"** | Admin screen: **Paid checkouts without a webhook event** and **Webhook events not matched to an account** | In Creem, open the webhook, find the event and send it again. The row goes away and the plan is there | "Your payment arrived, but the message about it did not. Your plan is active now. Connected machines follow within 10 minutes." |
 | **"My plan does not work on my machine"** | **Paid plans** shows the plan. Ask for the output of `pan account status` | Nothing, if `Plan:` is right. If it shows `Free account`, the machine is signed in to another GitHub account: compare the login | "Run `pan account logout` and `pan account login` with the account that bought the plan." |
 | **Their payment fails** | **Paid plans** shows "Past due" | Nothing. The plan works for 7 more days while Creem tries the card again | "Your card was refused. Change it under Manage billing on account.overdeck.ai/account." |
+| **"Creem says my access has ended"** | **Paid plans** shows the plan with "paid through <date>" | Nothing. The Creem portal says this when it cancels at once; our plan still runs to that date | "Your plan keeps working until <date>. Creem's page is about the subscription, which will not renew." |
 | **They cancelled by mistake** | Creem: status `scheduled_cancel` or `canceled` | Nothing | `scheduled_cancel`: "Resume it under Manage billing." `canceled`: "Buy the plan again; the new one starts today." |
 
 **The alert "payment webhooks from Creem are failing".** Go through these in order:
@@ -298,6 +299,8 @@ What to do when a buyer writes or an alert opens. Two pages are needed: the [adm
 4. Send the failed events again from Creem. Creem itself stops after five tries, about 6.6 hours.
 5. A renewal without news: if Creem shows a newer payment, send its event again. If Creem no longer has the subscription, press **End plan**.
 6. The issue closes by itself when the sections are empty. An event no account matched stops counting one day after its last try.
+
+An account that was just deleted can leave one payment record for up to an hour, because Creem's own message about the cancel arrives after the deletion; the hourly job removes it.
 
 **Subscription cancels failing** lists plans that must be cancelled at Creem and are not. Cancel them by hand in the Creem dashboard, otherwise the person is charged again.
 
@@ -519,7 +522,7 @@ Run by the agent for an approved rollout, with `--message` naming the issue and 
 2. Go through the billing cases on the test deployment ("Test deployment" below). The live Worker never uses Creem's test mode: its accounts would get paid plans from test cards.
 3. Create the live products and the webhook with `scripts/anywhere/creem-setup.ts --mode live`, then set `CREEM_API_KEY` and `CREEM_WEBHOOK_SECRET` as secrets and `CREEM_PRODUCTS` (and optionally `FOUNDING_ENDS_AT`) as vars in `wrangler.jsonc`.
 
-A refund issued in the Creem dashboard does not end access by itself: also revoke the account on the admin screen or cancel the subscription in Creem.
+A refund issued in the Creem dashboard does not end access by itself: also press **End plan** on the admin screen ("Running the paid plans" above). Going live step by step, with each approval, is in [PAN-8223](https://github.com/eltmon/overdeck/issues/8223).
 
 **Deleting the records of revoked clients (PAN-7699).** The connect Worker's `/revoke-device` now deletes the client records and answers `forgotten`; this Worker records that answer and retries from the cron. The rows of devices revoked before this change are deleted by the same cron, because their `directory_forgotten_at` starts as NULL. Either Worker order is safe once the migration is applied. It must be live before **2027-02-01**: phones exist since 2026-11-03 and a revoked device row is purged after 90 days, after which its directory record can no longer be found.
 
