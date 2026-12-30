@@ -26,7 +26,6 @@
   "src/dashboard/frontend/src/components/GodView/TopBar.tsx",
   "src/dashboard/frontend/src/components/GodView/confluence/BottomStrip.tsx",
   "src/dashboard/frontend/src/components/GodView/confluence/HookBus.tsx",
-  "src/dashboard/frontend/src/components/GodView/confluence/IssueRail.tsx",
   "src/dashboard/frontend/src/components/GodView/confluence/OrbTooltip.tsx",
   "src/dashboard/frontend/src/components/GodView/confluence/useConfluenceData.ts",
   "src/dashboard/frontend/src/components/IssueActionMenu/useIssueActions.ts",

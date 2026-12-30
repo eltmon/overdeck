@@ -1,6 +1,6 @@
 /**
  * Right pane of the Agents Directory (PAN-3920 W7, FR-5): the entry header,
- * its issue context (D10) and its transcript (D8) with the composer policy of
+ * the line with its issue and its starter, and its transcript (D8) with the composer policy of
  * D9. Workers get a "Message worker" button that reveals the shared tell
  * composer instead of a conversation composer.
  */
@@ -14,11 +14,11 @@ import { useSharedTick } from '../../../lib/useSharedTick';
 import { formatEffortLabel } from '../../chat/effortChip';
 import { conversationMessagesQueryKey } from '../../chat/useConversationMessagesStream';
 import { TellComposer } from '../../issue-view/TellComposer';
-import { DirectoryIssueContext } from './DirectoryIssueContext';
+import { DirectoryIssueLine } from './DirectoryIssueLine';
 import { DirectoryStateBadge } from './DirectoryStateBadge';
 import { displayStateOf, externalSourceLabel, hoursSince, known } from './directory-state';
 import { agentSubagentTranscriptQueryKey, DirectoryTranscript } from './DirectoryTranscript';
-import { isLiveState, parentLabel } from './directory-tree';
+import { isLiveState } from './directory-tree';
 import { Money } from '../../shared/Money';
 
 /**
@@ -64,7 +64,6 @@ function DirectoryDetailBody({ entry, entriesById, onSelectEntry }: { entry: Dir
   const cost = useTranscriptCost(entry);
   const [tellOpen, setTellOpen] = useState(false);
   const parent = entry.parentId ? entriesById.get(entry.parentId) : undefined;
-  const spawnedBy = entry.parentId ? parentLabel(entry.parentId, parent) : null;
   const isWorker = entry.role === 'worker' && entry.kind === 'agent' && entry.source === 'overdeck';
   const attention = useDerivedIssueState(entry.issueId)?.attention;
   const state = displayStateOf(entry, attention);
@@ -84,17 +83,6 @@ function DirectoryDetailBody({ entry, entriesById, onSelectEntry }: { entry: Dir
           {entry.lastActivityAt && <span>· active {formatRelativeTime(entry.lastActivityAt, now)}</span>}
           {cost !== null && <span className="font-mono-ui tabular-nums text-signal-cost">· <Money usd={cost} /></span>}
         </div>
-        {entry.parentId && (
-          <button
-            type="button"
-            onClick={() => parent && onSelectEntry(parent.id)}
-            disabled={!parent}
-            className="mt-1 max-w-full truncate text-left text-[11px] text-muted-foreground hover:text-foreground disabled:cursor-default disabled:hover:text-muted-foreground"
-            title={`Spawned by ${spawnedBy}`}
-          >
-            Spawned by {spawnedBy}
-          </button>
-        )}
         {entry.kind === 'external' && (
           <p className="mt-1 text-[11px] text-muted-foreground" data-component="directory-external-note">
             Launched outside Overdeck as {externalSourceLabel(entry.source)}. Read-only: Overdeck shows it but cannot message, stop or restart it.
@@ -114,7 +102,7 @@ function DirectoryDetailBody({ entry, entriesById, onSelectEntry }: { entry: Dir
           </div>
         )}
       </header>
-      {entry.issueId && <DirectoryIssueContext issueId={entry.issueId} issueTitle={entry.issueTitle} />}
+      <DirectoryIssueLine entry={entry} parent={parent} onSelectEntry={onSelectEntry} />
       <div className="flex min-h-0 flex-1 flex-col">
         <DirectoryTranscript entry={entry} onSelectEntry={onSelectEntry} />
       </div>

@@ -6,6 +6,8 @@
  *
  * PAN-8029: a conversation that only ran in a checkout of the issue is listed too.
  * The bar under the list links another conversation to the issue.
+ *
+ * PAN-8031: an agent's row names its harness and model, and a live one says when it was last active.
  */
 import { useState } from 'react';
 import { Link2 } from 'lucide-react';
@@ -14,6 +16,7 @@ import { agentDisplayName, isEndedAgent, sortIssueAgents, type SessionAgent } fr
 import { formatRelativeTime } from '../../lib/formatRelativeTime';
 import { cn } from '../../lib/utils';
 import { SESSION_TONE_TEXT, type SessionActivityTone, type SessionActivityWords } from '../../lib/sessionActivityWords';
+import { useLastActive } from '../../lib/useLastActive';
 import { useSessionActivityWords } from '../../lib/useSessionActivityWords';
 import type { ActivitySection } from '../CommandDeck/ZoneCOverviewTabs/queries';
 import { toSessionNode } from '../issue-view/useIssueView';
@@ -21,8 +24,8 @@ import { LinkConversationPanel } from '../workspace/LinkConversationPanel';
 import { machineOf, metaLine } from './conversationMeta';
 import { issueConversationName, issueWorkText, wroteIssue, type IssueConversation } from './useIssueConversations';
 
-/** `working` is known here for conversations only; an agent's own section says what it does. */
-interface Row { id: string; name: string; detail: string; meta: string; wrote: boolean; live: boolean; working: boolean; startedAt: string | null }
+/** `working` is known here for conversations only; an agent's own section says what it does. Only an agent has `lastActivity`. */
+interface Row { id: string; name: string; detail: string; meta: string; wrote: boolean; live: boolean; working: boolean; startedAt: string | null; lastActivity?: string | null }
 
 /** Why the conversation is on the issue. */
 function reasonOf(row: IssueConversation, issueId: string): string {
@@ -35,8 +38,8 @@ function rowsOf(agents: readonly SessionAgent[], conversations: readonly IssueCo
   const ids = new Set(agents.map((agent) => agent.id));
   const rows = [
     ...sortIssueAgents(agents).map((agent) => ({ agent, own: conversations.find((row) => row.tmuxSession === agent.id) })).map(({ agent, own }) => ({
-      id: agent.id, name: agentDisplayName(agent), detail: (own?.issueWork && issueWorkText(own.issueWork)) || agent.id, meta: '', wrote: own !== undefined && wroteIssue(own),
-      live: !isEndedAgent(agent), working: false, startedAt: agent.startedAt ?? null,
+      id: agent.id, name: agentDisplayName(agent), detail: (own?.issueWork && issueWorkText(own.issueWork)) || agent.id, meta: metaLine({ harness: agent.harness ?? agent.runtime, model: agent.model }), wrote: own !== undefined && wroteIssue(own),
+      live: !isEndedAgent(agent), working: false, startedAt: agent.startedAt ?? null, lastActivity: agent.lastActivity ?? null,
     })),
     ...conversations.filter((row) => !ids.has(row.tmuxSession)).map((row) => ({
       id: row.name, name: issueConversationName(row), detail: reasonOf(row, issueId), meta: metaLine(row), wrote: wroteIssue(row),
@@ -53,9 +56,17 @@ const DOT_CLASS: Record<SessionActivityTone, string> = {
   attention: 'bg-destructive',
 };
 
+/** A live agent's last activity, with its start as the title; its start while no activity is known. */
+function LastActiveTime({ row, started }: { row: Row; started: string }) {
+  const active = useLastActive(row.id, row.lastActivity);
+  const text = active ?? started;
+  return text ? <span title={active && started ? started : undefined}> · {text}</span> : null;
+}
+
 interface RowProps { row: Row; selected: boolean; now: Date; onSelect: (id: string) => void }
 
 function SessionRow({ row, words, selected, now, onSelect }: RowProps & { words: SessionActivityWords }) {
+  const started = row.startedAt ? `started ${formatRelativeTime(row.startedAt, now)}` : '';
   return (
     <li>
       <button
@@ -72,15 +83,17 @@ function SessionRow({ row, words, selected, now, onSelect }: RowProps & { words:
           <span className="min-w-0 truncate" title={row.detail}>{row.detail}</span>
           {row.meta ? <span className="shrink-0">· {row.meta}</span> : null}
         </span>
-        <span className="shrink-0 text-muted-foreground"><span className={SESSION_TONE_TEXT[words.tone]}>{words.text}</span>{row.startedAt ? ` · started ${formatRelativeTime(row.startedAt, now)}` : ''}</span>
+        <span className="shrink-0 text-muted-foreground"><span className={SESSION_TONE_TEXT[words.tone]}>{words.text}</span>{row.live && row.lastActivity !== undefined
+          ? <LastActiveTime row={row} started={started} />
+          : started && ` · ${started}`}</span>
       </button>
     </li>
   );
 }
 
 /** An agent the server reported a section for: the same words as its row in the left column (PAN-7454). */
-function AgentSessionRow({ section, issueId, ...row }: RowProps & { section: ActivitySection; issueId: string }) {
-  return <SessionRow {...row} words={useSessionActivityWords(toSessionNode(section), issueId)} />;
+function AgentSessionRow({ section, issueId, row, ...props }: RowProps & { section: ActivitySection; issueId: string }) {
+  return <SessionRow {...props} row={{ ...row, live: row.live && section.presence !== 'ended' }} words={useSessionActivityWords(toSessionNode(section), issueId)} />;
 }
 
 /** `conversations` holds the agents' own rows too: they say what each agent did. */

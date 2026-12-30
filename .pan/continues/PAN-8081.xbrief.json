@@ -1,0 +1,39 @@
+{
+  "version": "1",
+  "issueId": "PAN-8081",
+  "created": "2026-12-30T13:15:47.593Z",
+  "updated": "2026-12-30T13:17:32.974Z",
+  "gitState": {},
+  "decisions": [],
+  "hazards": [],
+  "resumePoint": null,
+  "sessionHistory": [],
+  "items": {
+    "ignore-older-live-windows": {
+      "status": "completed",
+      "claimedBy": "agent-pan-8081",
+      "claimedAt": "2026-12-30T13:15:47.593Z",
+      "doneAt": "2026-12-30T13:17:32.974Z"
+    },
+    "ignore-older-live-windows.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-30T13:17:32.974Z"
+    },
+    "ignore-older-live-windows.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-30T13:17:32.974Z"
+    },
+    "ignore-older-live-windows.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-30T13:17:32.974Z"
+    },
+    "ignore-older-live-windows.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-30T13:17:32.974Z"
+    },
+    "ignore-older-live-windows.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-30T13:17:32.974Z"
+    }
+  }
+}

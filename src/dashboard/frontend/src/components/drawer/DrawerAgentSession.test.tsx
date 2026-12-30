@@ -366,6 +366,21 @@ describe('DrawerAgentSession with a linked conversation (PAN-6824)', () => {
     }
   });
 
+  it('PAN-8031: says when a live agent was last active, after its status, and nothing for an ended one', () => {
+    const lastActivity = new Date(Date.now() - 125_000).toISOString();
+    const tab = (overrides: Partial<Agent>) => (
+      <DrawerAgentSession view="conversation" agents={[agent({ id: 'agent-pan-1', role: 'work', lastActivity, ...overrides })]} agentId="agent-pan-1" onSelectAgent={() => {}} layout="conversation-header" />
+    );
+    const { rerender } = render(tab({}));
+    expect(screen.getByTestId('drawer-agent-active')).toHaveTextContent('active 2m ago');
+    expect(screen.getByTestId('drawer-agent-meta')).toHaveTextContent(/^active·active 2m ago·/);
+    rerender(tab({ lastActivity: undefined }));
+    expect(screen.queryByTestId('drawer-agent-active')).toBeNull();
+    expect(screen.getByTestId('drawer-agent-meta')).not.toHaveTextContent('··');
+    rerender(tab({ status: 'stopped' }));
+    expect(screen.queryByTestId('drawer-agent-active')).toBeNull();
+  });
+
   it('keeps conversations in the menu while an agent is shown', () => {
     const onSelectAgent = vi.fn();
     const reviewer = agent({ id: 'agent-pan-1-review', role: 'review' });

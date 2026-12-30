@@ -25,6 +25,13 @@ describe('Confluence field guide text (PAN-5131 FR-10)', () => {
     ]) expect(text).toContain(phrase);
   });
 
+  it('says that a click opens the issue (PAN-8031)', () => {
+    const text = guideText();
+
+    for (const phrase of ['clicking it opens that issue.', 'click either to open the issue.']) expect(text).toContain(phrase);
+    expect(text).not.toContain('issue rail');
+  });
+
   it('states the honesty contract with the live event count', () => {
     const text = guideText();
 

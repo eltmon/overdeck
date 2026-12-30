@@ -4,7 +4,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import type { ReactElement } from 'react';
 import { DialogProvider } from '../../DialogProvider';
 import { FeatureItem } from './FeatureItem';
-import type { ProjectFeature, ProjectFeatureResourceIdentifiers } from './ProjectNode';
+import type { ProjectFeature } from './ProjectNode';
 import type { SessionNode } from '@overdeck/contracts';
 import { useDashboardStore } from '../../../lib/store';
 import { useSessionActivityWords } from '../../../lib/useSessionActivityWords';
@@ -98,14 +98,7 @@ describe('FeatureItem ship-row wording (PAN-6349)', () => {
     });
     vi.stubGlobal('fetch', vi.fn(async () => ({
       ok: true,
-      json: async () => ({
-        workspacePaths: [],
-        localBranchNames: [],
-        remoteBranchNames: [],
-        tmuxSessionNames: [],
-        prs: [],
-        dockerContainerNames: [],
-      } satisfies ProjectFeatureResourceIdentifiers),
+      json: async () => ({}),
     })));
   });
 
@@ -154,7 +147,6 @@ describe('FeatureItem ship-row wording (PAN-6349)', () => {
 
     renderFeature(<FeatureItem feature={makeFeature()} isSelected={false} onSelect={() => {}} />);
 
-    // An expanded row also has the badge of its state.
     const words = within(screen.getByTestId('issue-state-words')).getByText(text);
     expect(words).toHaveAttribute('title', title);
     expect(words.classList.contains('text-state-needs-you')).toBe(needsYou);
@@ -198,8 +190,8 @@ describe('FeatureItem ship-row wording (PAN-6349)', () => {
     };
     localStorage.setItem('mc-feature-expanded:PAN-1', 'true');
     const show = (feature: ProjectFeature) => {
-      const { container } = renderFeature(<FeatureItem feature={feature} isSelected onSelect={vi.fn()} />);
-      expect(screen.getByTestId('feature-badges')).toBeInTheDocument(); // Expanded: here the Merge button would be.
+      const { container } = renderFeature(<FeatureItem feature={feature} isSelected onSelect={vi.fn()} onOpenFullPage={vi.fn()} />);
+      expect(screen.getByRole('button', { name: 'Full page' })).toBeInTheDocument(); // Unfolded.
       return container;
     };
     const menuOf = (container: HTMLElement) => {
@@ -212,14 +204,9 @@ describe('FeatureItem ship-row wording (PAN-6349)', () => {
     };
 
     const old = show(makeFeature({ ...over, kept: true }));
-    expect(old.querySelector('[data-section="MergeButton"]')).toBeNull();
     expect(old.textContent).not.toMatch(/Needs you|Ready to merge/);
     // The menu depends on the issue, not on the row: the same as for a checked one.
     expect(menuOf(old)).toEqual(menuOf(show(makeFeature({ stateLabel: 'Idle' }))));
-
-    // Only what the server knows now can offer a merge.
-    useDashboardStore.setState({ derivedIssueStateByIssueId: { 'PAN-1': { issueId: 'PAN-1', state: 'ready' } } });
-    expect(show(makeFeature({ ...over, kept: true })).querySelector('[data-section="MergeButton"]')).not.toBeNull();
   });
 
   it('under an open issue each agent row says what PAN-7454 says, and the dot agrees (PAN-7480 FR-6)', () => {

@@ -1,6 +1,8 @@
 import type { QueryClient } from '@tanstack/react-query';
 import { toast } from 'sonner';
 
+import { agentDisplayName, isEndedAgent, sortIssueAgents } from '../../../lib/agentConversation';
+import { useDashboardStore } from '../../../lib/store';
 import { dashboardMutationJsonHeaders } from '../../../lib/wsTransport';
 import type { WorkspaceData } from '../ZoneCOverviewTabs/queries';
 import type { UatAction } from '../uat-actions';
@@ -51,6 +53,28 @@ async function requireUatHttpsPrerequisites(): Promise<void> {
   throw new Error(
     `UAT HTTPS setup is incomplete (${detail}). Run pan install in a terminal; if Docker is missing, install/start Docker first, then run pan install again.`,
   );
+}
+
+/**
+ * What `POST /api/workspaces/:id/reap` does, in plain words. The server ends the
+ * agents of the issue first and looks for unsaved work after that
+ * (`teardownWorkspace`), so an agent stops also when the folder is kept.
+ */
+export function removeWorkspaceQuestion(issueId: string, path: string | undefined): string {
+  const folder = path ? `The folder ${path}` : 'The folder of the workspace';
+  const agents = sortIssueAgents(
+    Object.values(useDashboardStore.getState().agentsById)
+      .filter((agent) => agent.issueId?.toLowerCase() === issueId.toLowerCase() && !isEndedAgent(agent)),
+  ).map(agentDisplayName);
+  return [
+    `Remove workspace for ${issueId}?`,
+    `${folder} and its containers are deleted, and everything that runs in it stops.`,
+    agents.length > 0
+      ? `Running now: ${agents.join(', ')}. This stops in any case, also when the folder is kept.`
+      : 'An agent that runs on this issue stops in any case, also when the folder is kept.',
+    'A folder with unsaved work is kept: changes that are not committed or not pushed stay where they are, in the same folder. Activity then says why.',
+    'The issue, its branch, its pull request and its conversations stay.',
+  ].join('\n\n');
 }
 
 export function createUatActionHandler({
@@ -109,15 +133,13 @@ export function createUatActionHandler({
           toast.success(`Stopping UAT stack for ${issueId}`);
           break;
         case 'reap': {
-          const confirmed = window.confirm(
-            `Reap workspace for ${issueId}?\n\nThis tears down the workspace through the standard workspace teardown path. It does not use deep-wipe.`,
-          );
+          const confirmed = window.confirm(removeWorkspaceQuestion(issueId, workspace?.path));
           if (!confirmed) {
-            toast.info('Reap canceled');
+            toast.info('Workspace not removed');
             return;
           }
           await fetchUatAction(`/api/workspaces/${encodeURIComponent(issueId)}/reap`, { method: 'POST' });
-          toast.success(`Reaping workspace for ${issueId}`);
+          toast.success(`Removing workspace for ${issueId}`);
           break;
         }
       }

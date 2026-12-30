@@ -7,7 +7,8 @@ import { render, screen, fireEvent, waitFor, act, cleanup } from '@testing-libra
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
-import { WorkspaceActionBand, rememberRunSession, useRunSession, type WorkspaceGitState } from '../WorkspaceActionBand';
+import { WorkspaceActionBand, rememberRunSession, useRunSession } from '../WorkspaceActionBand';
+import type { WorkspaceGitState } from '../workspaceGitState';
 
 function gitState(overrides: Partial<WorkspaceGitState> = {}): WorkspaceGitState {
   return {

@@ -20,7 +20,7 @@
  * row. `conversation-header` (PAN-5244) is the per-agent conversation
  * surface of both shells (the drawer and the Stage issue tab, PAN-5246): a
  * header row (agent name with a menu of every agent, view toggle, Tools) and
- * a meta row (status, branch chip, model · harness, cost, agent id, start
+ * a meta row (status, last activity of a live agent, branch chip, model · harness, cost, agent id, start
  * time) above the transcript.
  */
 
@@ -39,6 +39,7 @@ import { XTerminal } from '../XTerminal';
 import { OpenConversationButton } from '../XTerminalStatusBanner';
 import { SESSION_TONE_TEXT } from '../../lib/sessionActivityWords';
 import { useKeptTerminal } from '../../lib/useKeptTerminal';
+import { useLastActive } from '../../lib/useLastActive';
 import { useSessionActivityWords } from '../../lib/useSessionActivityWords';
 import type { ActivitySection } from '../CommandDeck/ZoneCOverviewTabs/queries';
 import { toSessionNode } from '../issue-view/useIssueView';
@@ -129,6 +130,12 @@ function conversationStatus(conversation: Conversation): 'working' | 'idle' | 'o
 function SectionStatus({ section, issueId }: { section: ActivitySection; issueId: string | null | undefined }) {
   const words = useSessionActivityWords(toSessionNode(section), issueId);
   return <span data-testid="drawer-agent-status" className={SESSION_TONE_TEXT[words.tone]}>{words.text}</span>;
+}
+
+/** PAN-8031: when a live agent last did something. Its own component, so that the minute does not render the panel. */
+function LastActive({ agent }: { agent: SessionAgent }) {
+  const text = useLastActive(agent.id, agent.lastActivity);
+  return text ? <><span aria-hidden>·</span><span data-testid="drawer-agent-active">{text}</span></> : null;
 }
 
 function agentOptionLabel(agent: SessionAgent): string {
@@ -656,7 +663,7 @@ export function DrawerAgentSession({ view, agents, conversations = NO_CONVERSATI
       </span>
     );
     const metaItems: ReactNode[] = [
-      status,
+      ended || section?.presence === 'ended' ? status : <>{status}<LastActive agent={agent} /></>,
       branchChip,
       agent.model ? <span>{getFriendlyModelName(agent.model)}{harness ? ` · ${harness}` : ''}</span> : null,
       typeof cost === 'number' && cost > 0 ? (
