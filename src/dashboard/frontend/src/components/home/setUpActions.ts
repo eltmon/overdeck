@@ -8,7 +8,6 @@ const page = (url: string): SetUpAction => ({ kind: 'page', url, button: 'openPa
 const TOOL_ACTIONS: Readonly<Record<string, SetUpAction>> = {
   node: install('tools'),
   git: install('tools'),
-  jq: install('tools'),
   tmux: install('tmux'),
   herdr: install('herdr', 'setUp'),
   gh: install('gh'),

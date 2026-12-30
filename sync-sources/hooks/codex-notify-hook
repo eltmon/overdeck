@@ -26,7 +26,8 @@ if (!agentId) process.exit(0); // Not a Overdeck-managed agent
 let eventData = {};
 try {
   // Synchronous stdin read — Codex provides the event before invoking the shim.
-  const raw = readFileSync('/dev/stdin', 'utf8').trim();
+  // Descriptor 0, because Windows has no /dev/stdin.
+  const raw = readFileSync(0, 'utf8').trim();
   if (raw) eventData = JSON.parse(raw);
 } catch {
   // Ignore parse errors — best-effort heartbeat.

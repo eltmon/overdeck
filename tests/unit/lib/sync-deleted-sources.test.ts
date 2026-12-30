@@ -59,11 +59,11 @@ const bin = (name: string) => join(dirs.overdeck, 'bin', name);
 const cacheAgent = (name: string) => join(dirs.overdeck, 'agent-definitions', name);
 const claudeAgent = (name: string) => join(dirs.claude, 'agents', name);
 
-async function runSync() {
+async function runSync(keep: string[] = []) {
   const { refreshCache, executeSync, syncHooks } = await loadSync();
   const cache = refreshCache();
   const claude = executeSync();
-  const hooks = syncHooks();
+  const hooks = syncHooks({ keep });
   return { cache, claude, hooks };
 }
 
@@ -79,8 +79,8 @@ describe('pan sync removes targets whose source was deleted (PAN-3881)', () => {
     rmSync(dirs.base, { recursive: true, force: true });
     write(src('agents', 'keep-agent.md'), 'keep\n');
     write(src('agents', 'gone-agent.md'), 'gone\n');
-    write(src('hooks', 'keep-hook'), '#!/bin/sh\necho keep\n');
-    write(src('hooks', 'gone-hook'), '#!/bin/sh\necho gone\n');
+    write(src('hooks', 'agent-isolation-guard'), '#!/bin/sh\necho keep\n');
+    write(src('hooks', 'codex-notify-hook'), '#!/bin/sh\necho gone\n');
   });
 
   afterAll(() => {
@@ -89,21 +89,21 @@ describe('pan sync removes targets whose source was deleted (PAN-3881)', () => {
 
   it('removes a deleted agent definition and hook from every target on the next sync', async () => {
     await runSync();
-    for (const path of [cacheAgent('gone-agent.md'), claudeAgent('gone-agent.md'), bin('gone-hook')]) {
+    for (const path of [cacheAgent('gone-agent.md'), claudeAgent('gone-agent.md'), bin('codex-notify-hook')]) {
       expect(existsSync(path)).toBe(true);
     }
 
     rmSync(src('agents', 'gone-agent.md'));
-    rmSync(src('hooks', 'gone-hook'));
+    rmSync(src('hooks', 'codex-notify-hook'));
     const second = await runSync();
 
     expect(existsSync(cacheAgent('gone-agent.md'))).toBe(false);
     expect(existsSync(claudeAgent('gone-agent.md'))).toBe(false);
-    expect(existsSync(bin('gone-hook'))).toBe(false);
-    expect(second.hooks.pruned).toEqual(['gone-hook']);
+    expect(existsSync(bin('codex-notify-hook'))).toBe(false);
+    expect(second.hooks.pruned).toEqual(['codex-notify-hook']);
     expect(existsSync(cacheAgent('keep-agent.md'))).toBe(true);
     expect(existsSync(claudeAgent('keep-agent.md'))).toBe(true);
-    expect(existsSync(bin('keep-hook'))).toBe(true);
+    expect(existsSync(bin('agent-isolation-guard'))).toBe(true);
   });
 
   it('never removes files sync did not write, and keeps a synced hook edited on disk', async () => {
@@ -111,15 +111,24 @@ describe('pan sync removes targets whose source was deleted (PAN-3881)', () => {
     write(claudeAgent('my-own-agent.md'), 'user\n');
     await runSync();
 
-    write(bin('gone-hook'), '#!/bin/sh\necho edited by the operator\n');
-    rmSync(src('hooks', 'gone-hook'));
+    write(bin('codex-notify-hook'), '#!/bin/sh\necho edited by the operator\n');
+    rmSync(src('hooks', 'codex-notify-hook'));
     const second = await runSync();
 
     expect(readFileSync(bin('my-own-script'), 'utf-8')).toBe('user\n');
     expect(readFileSync(claudeAgent('my-own-agent.md'), 'utf-8')).toBe('user\n');
-    expect(readFileSync(bin('gone-hook'), 'utf-8')).toContain('edited by the operator');
+    expect(readFileSync(bin('codex-notify-hook'), 'utf-8')).toContain('edited by the operator');
     expect(second.hooks.pruned).toEqual([]);
-    expect(second.hooks.keptModified).toEqual(['gone-hook']);
+    expect(second.hooks.keptModified).toEqual(['codex-notify-hook']);
+  });
+
+  it('keeps a hook without a source while the settings still name it (PAN-8130)', async () => {
+    await runSync();
+    rmSync(src('hooks', 'codex-notify-hook'));
+
+    expect((await runSync(['codex-notify-hook'])).hooks.pruned).toEqual([]);
+    expect(existsSync(bin('codex-notify-hook'))).toBe(true);
+    expect((await runSync()).hooks.pruned).toEqual(['codex-notify-hook']);
   });
 
   it('does not remove a hook left from before the manifest existed', async () => {
@@ -135,7 +144,7 @@ describe('pan sync removes targets whose source was deleted (PAN-3881)', () => {
     rmSync(src('hooks'), { recursive: true, force: true });
     const second = await runSync();
 
-    expect(existsSync(bin('keep-hook'))).toBe(true);
+    expect(existsSync(bin('agent-isolation-guard'))).toBe(true);
     expect(second.hooks.pruned).toEqual([]);
   });
 });

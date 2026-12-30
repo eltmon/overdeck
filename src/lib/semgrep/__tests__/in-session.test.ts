@@ -1,3 +1,8 @@
+import { spawnSync } from 'node:child_process';
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+
 import { describe, expect, it } from 'vitest';
 
 import {
@@ -161,8 +166,23 @@ describe('resolveSemgrepLaunchSettings (PAN-4591 WI-5)', () => {
     expect(settings.claudeHooks).not.toBeNull();
     const hooks = settings.claudeHooks!.PostToolUse as Array<{ matcher: string; hooks: Array<{ command: string; timeout: number }> }>;
     expect(hooks[0]!.matcher).toBe('Edit|Write|MultiEdit');
-    expect(hooks[0]!.hooks[0]!.command).toContain('semgrep-edit-hook');
     expect(hooks[0]!.hooks[0]!.timeout).toBe(40);
+  });
+
+  it('runs the bundle when it is there, and never fails an edit', async () => {
+    const home = mkdtempSync(join(tmpdir(), 'semgrep home '));
+    try {
+      const settings = await resolveSemgrepLaunchSettings({ harness: 'claude-code' }, { loadSemgrepConfig: async () => EDIT_HOOK_CFG, home, platform: 'linux' });
+      const { command } = (settings.claudeHooks!.PostToolUse as Array<{ hooks: Array<{ command: string }> }>)[0]!.hooks[0]!;
+      const run = () => spawnSync('sh', ['-c', command], { input: 'the payload', encoding: 'utf8' });
+      expect(run()).toMatchObject({ status: 0, stdout: '', stderr: '' });
+
+      mkdirSync(join(home, 'bin'));
+      writeFileSync(join(home, 'bin', 'semgrep-edit-hook.js'), "process.stdout.write(require('fs').readFileSync(0)); console.error('x'); process.exitCode = 3;");
+      expect(run()).toMatchObject({ status: 0, stdout: 'the payload', stderr: '' });
+    } finally {
+      rmSync(home, { recursive: true, force: true });
+    }
   });
 
   it('hides the skill and adds no hook when disabled', async () => {

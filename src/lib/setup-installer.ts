@@ -5,7 +5,7 @@
  * poll `report()`. A target Overdeck has no build for has a **block**. State lives in memory only;
  * after a restart the prerequisite checks say what is installed.
  *
- * - `tools` gets every tool of the first start in one job: Node.js, Git, jq and tmux (PAN-8103).
+ * - `tools` gets every tool of the first start in one job: Node.js, Git and tmux (PAN-8103).
  * - `herdr` uses the `pan sync` policy. It can update an existing binary only when the default
  *   home's session server is confirmed stopped.
  * - `tmux` and `gh` are managed tools (`managed-tools/install.ts`).
@@ -209,7 +209,7 @@ async function installHerdr(): Promise<void> {
 }
 
 /** The tools every conversation needs, whatever the coding agent. */
-const FIRST_START_TOOLS: readonly InstallableTool[] = ['node', 'git', 'jq', 'tmux'];
+const FIRST_START_TOOLS: readonly InstallableTool[] = ['node', 'git', 'tmux'];
 /** Got with a button or a feature. A start only checks whether the user has their own by now. */
 const LATER_TOOLS: readonly InstallableTool[] = ['gh', 'glab', 'mkcert', 'ttyd'];
 
