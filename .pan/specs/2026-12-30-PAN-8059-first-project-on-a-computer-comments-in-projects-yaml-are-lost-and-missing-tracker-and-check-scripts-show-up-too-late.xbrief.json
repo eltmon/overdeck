@@ -4,17 +4,17 @@
     "created": "2026-12-30T01:15:00Z",
     "author": "overdeck/0.0.0",
     "description": "Plan for PAN-8059: First project on a computer: comments in projects.yaml are lost, and missing tracker and check scripts show up too late",
-    "updated": "2026-12-30T01:24:12.793Z"
+    "updated": "2026-12-30T01:25:19.048Z"
   },
   "plan": {
     "id": "pan-8059",
     "title": "First project on a computer: comments in projects.yaml are lost, and missing tracker and check scripts show up too late",
-    "status": "proposed",
+    "status": "running",
     "uid": "9a1b30ae-ac73-4f4b-af09-522c4cd866cf",
     "author": "agent:claude-opus-5-6",
-    "sequence": 2,
+    "sequence": 5,
     "created": "2026-12-30T01:15:00Z",
-    "updated": "2026-12-30T01:24:12.793Z",
+    "updated": "2026-12-30T01:25:19.048Z",
     "references": [
       {
         "uri": "https://github.com/eltmon/overdeck/issues/8059",
@@ -721,5 +721,5 @@
       }
     ]
   },
-  "status": "proposed"
+  "status": "active"
 }
