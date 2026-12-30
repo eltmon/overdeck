@@ -1253,6 +1253,35 @@ describe("the owner's first mention in a space (PAN-7895)", () => {
     expect(chatPlaceNotices()).toEqual([TEAM]);
   });
 
+  it('a space where everybody is allowed is stored as done, without a line (PAN-8220)', async () => {
+    const everybodyAllowed = vi.fn(async () => true);
+    handler = open({ places: { offer: offerPlace, everybodyAllowed } });
+    await say({ text: 'krux: why is CI red?' });
+    expect(created).toHaveLength(1);
+    expect(everybodyAllowed.mock.calls).toMatchObject([[{ provider: 'google-chat', installationId: ALICE, place: SPACE }]]);
+    expect(rows()).toMatchObject([{ place: SPACE, label: null, done_at: NOW }]);
+    expect(chatPlaceNotices()).toEqual([]);
+    expect(chat.said()).toEqual([]);
+  });
+
+  it('a space where somebody is left, or the check failed, is offered as before (PAN-8220)', async () => {
+    handler = open({ places: { offer: offerPlace, everybodyAllowed: async () => false } });
+    await say({ text: 'krux: why is CI red?' });
+    expect(chatPlaceNotices()).toEqual([TEAM]);
+    expect(chat.said()).toHaveLength(1);
+  });
+
+  it('the mention does not wait for the check (PAN-8220)', async () => {
+    let answer = (_all: boolean): void => undefined;
+    handler = open({ places: { offer: offerPlace, everybodyAllowed: () => new Promise((resolve) => { answer = resolve; }) } });
+    await say({ text: 'krux: why is CI red?' }, false);
+    await eventually(() => expect(created).toHaveLength(1));
+    expect(rows()).toEqual([]);
+    answer(false);
+    await handler.idle();
+    expect(chatPlaceNotices()).toEqual([TEAM]);
+  });
+
   it('a space where Overdeck already works is stored as done', async () => {
     const before = open();
     handler = before;

@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { formatRelativeTime } from '../formatRelativeTime';
+import { formatRelativeTime, waitingTime } from '../formatRelativeTime';
 
 function makeNow(isoString: string): Date {
   return new Date(isoString);
@@ -84,5 +84,26 @@ describe('formatRelativeTime', () => {
   it('accepts ISO string input in addition to Date objects', () => {
     const isoString = new Date(NOW.getTime() - 5 * 60_000).toISOString(); // 5 min ago
     expect(formatRelativeTime(isoString, NOW)).toBe('5m ago');
+  });
+});
+
+describe('waitingTime (PAN-8220)', () => {
+  const MIN = 60_000;
+  it.each([
+    [-5 * MIN, '1 min'],
+    [0, '1 min'],
+    [5 * MIN + 59_000, '5 min'],
+    [59 * MIN, '59 min'],
+    [60 * MIN, '1 h'],
+    [24 * 60 * MIN - 1, '23 h'],
+    [24 * 60 * MIN, '1 day'],
+    [3 * 24 * 60 * MIN, '3 days'],
+    [40 * 24 * 60 * MIN, '40 days'],
+  ])('%d ms is %s', (ms, text) => {
+    expect(waitingTime(new Date(NOW.getTime() - ms).toISOString(), NOW)).toBe(text);
+  });
+
+  it.each([undefined, null, '', 'not-a-date'])('is empty for %s', (since) => {
+    expect(waitingTime(since, NOW)).toBe('');
   });
 });

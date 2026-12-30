@@ -44,6 +44,7 @@ import { offerPlace } from '../../../lib/overdeck/chat-place-records.js';
 import { NO_MODEL, type Passed, type WrittenMessage } from './approval-gate.js';
 import { ChatDelegation, defaultChatDeps, type ChatAsk, type ChatDelegationDeps, type ChatPort } from './chat-delegation.js';
 import { hasLoadableFile } from './chat-files.js';
+import { everybodyAllowed } from './chat-place-people.js';
 import { approvedQuote, isQuoteAlone, parseProjectChoice, waitingQuote, type ChatRequest } from './chat-request.js';
 import { emptyChatRecord, hasWork } from './chat-threads.js';
 import { defaultStopConversation, type DoorAnswer } from './delegation-conversations.js';
@@ -361,7 +362,7 @@ export function startGoogleChatDelegation({ directory, handlers, installs, chatT
   const store = new GoogleChatThreadStore();
   const api = createGoogleChatApi({ directory });
   const { asks, watch } = createGoogleChatAsks({ api, installs });
-  const handler = createGoogleChatHandler({ store, api, asks, ties: chatTies?.ties, places: { offer: offerPlace } });
+  const handler = createGoogleChatHandler({ store, api, asks, ties: chatTies?.ties, places: { offer: offerPlace, everybodyAllowed } });
   const unregister = handlers.register(handler);
   const relay = startGoogleChatRelay({ store, api, isStarting: handler.isStarting, asks: watch });
   const untie = chatTies?.register('google-chat', googleChatTiePort(api));
