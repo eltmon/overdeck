@@ -247,6 +247,14 @@ The compiler, the types of Node and the tools that read them. Every version was 
 | `@effect/language-service` | 0.84.2 → 0.87.5 | the new rule `lazyPromiseInEffectSync` found one place, in a test fixture; messages are worded differently; `missedPipeableOpportunity` and `runEffectInsideEffect` look at more calls; the patch refuses TypeScript 7 and points to `@effect/tsgo` |
 | `typedoc` | 0.25.13 → 0.28.20 | supports TypeScript 5.0 to 6.0; is an ES module; renders Markdown with `markdown-it`, not `marked`; none of the removed options is in our `typedoc.json` |
 
+## Build and test tools, December 2026 (PAN-7820)
+
+The bundler, the React Compiler and the test matchers. Every version was at least 7 days old on 2026-12-30.
+
+| Package | From → to | What changes for us |
+| --- | --- | --- |
+| `@testing-library/jest-dom` | 6.10.0 → 7.0.1 | 6.10.0 was withdrawn: it was a breaking release with a minor number, and 7.0.0 is the same code with the right one; `@testing-library/dom` is a required peer, which we name already; 7.0.1 names `vitest` as an optional peer; 8 needs Vitest 5 |
+
 ## Taken out, December 2026
 
 No file of ours imported these packages (PAN-7811). 46 packages that only they needed went with them.
