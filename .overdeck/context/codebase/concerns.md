@@ -9,8 +9,8 @@ Live landmines a change in this repo can step on. Verified 2026-09-26 (Fly, link
   for an explicit pick or a non-claude-code provider default (PAN-1871); only an
   Anthropic-native model collapses to `claude-code`. Never bypass, never reorder around it.
 - **Harness resolution is unified in `resolveHarness()`** (PAN-1787, landed
-  3da6c9bc1) — `src/lib/harness-resolve.ts`. Precedence: explicit → roles[role].harness
-  → providerHarnesses[provider] → built-in provider default → claude-code. Any value
+  3da6c9bc1) — `src/lib/harness-resolve.ts`. Precedence: explicit
+  → providerHarnesses[provider] → built-in provider default → claude-code; the role is ignored. Any value
   passed as `explicit` wins the whole chain, so spawn entry points must pass
   `undefined` (not a coalesced `'claude-code'`) when the user made no choice.
   PAN-1826 found `src/cli/commands/start.ts:709` doing `options.harness ?? 'claude-code'`
