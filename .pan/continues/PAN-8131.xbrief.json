@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-8131",
   "created": "2026-12-30T19:12:03.665Z",
-  "updated": "2026-12-30T19:19:47.862Z",
+  "updated": "2026-12-30T19:22:26.719Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -36,9 +36,30 @@
       "doneAt": "2026-12-30T19:19:46.518Z"
     },
     "first-start-windows": {
-      "status": "in_progress",
+      "status": "completed",
       "claimedBy": "agent-pan-8131",
-      "claimedAt": "2026-12-30T19:19:47.861Z"
+      "claimedAt": "2026-12-30T19:19:47.861Z",
+      "doneAt": "2026-12-30T19:22:26.718Z"
+    },
+    "first-start-windows.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-30T19:22:26.718Z"
+    },
+    "first-start-windows.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-30T19:22:26.718Z"
+    },
+    "first-start-windows.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-30T19:22:26.718Z"
+    },
+    "first-start-windows.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-30T19:22:26.718Z"
+    },
+    "first-start-windows.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-30T19:22:26.718Z"
     }
   }
 }
