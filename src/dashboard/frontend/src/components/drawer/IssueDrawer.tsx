@@ -10,7 +10,9 @@ import { IssueDetail, type IssueDetailTabId } from '../issue-detail/IssueDetail'
 import { useDrawerData } from './useDrawerData';
 import { IssueView } from '../issue-view/IssueView';
 import { IssueTitleRow } from '../issue-view/IssueTitleRow';
+import { IssueProjectNotice } from '../issue-view/IssueProjectNotice';
 import { IssueStartProblem } from '../issue-view/IssueStartProblem';
+import { recordStatusBeside, useIssueProject } from '../issue-view/useIssueProject';
 
 function taskBadge(tasks: ReturnType<typeof useDrawerData>['tasks']) {
   if (tasks.length === 0) return '0/0';
@@ -31,6 +33,7 @@ export function IssueDrawer() {
   const setDrawerTab = useDashboardStore((state) => state.setDrawerTab);
   const { issue, issueStatus, agents, derived, tasks } = useDrawerData();
   const openFullPage = useOpenFullPage(drawer.issueId);
+  const { state: projectState } = useIssueProject(drawer.issueId);
 
   const bootstrapped = useDashboardStore(selectIsBootstrapped);
   const resolvePendingDrawerTab = useDashboardStore((state) => state.resolvePendingDrawerTab);
@@ -119,11 +122,16 @@ export function IssueDrawer() {
           <IssueTitleRow
             issueId={drawer.issueId}
             title={issue?.title ?? null}
-            titleStatus={issueStatus}
+            titleStatus={recordStatusBeside(issueStatus, projectState)}
             agents={agents}
             trackerStatus={issue?.status}
             actions={<div data-section="DrawerActionBar"><DrawerActionBar /></div>}
-            notice={issue ? <IssueStartProblem issueId={issue.identifier} /> : null}
+            notice={
+              <>
+                <IssueProjectNotice issueId={drawer.issueId} />
+                {issue ? <IssueStartProblem issueId={issue.identifier} /> : null}
+              </>
+            }
             trailing={
               <span className="flex shrink-0 items-center gap-[10px]">
                 <TrackerButton issueId={drawer.issueId} url={issue?.url ?? drawer.trackerUrl} data-testid="header-tracker-link" />

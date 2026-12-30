@@ -11,6 +11,7 @@ import { parseTrackerIssueUrl, resolveTrackerIssueId } from '@overdeck/contracts
 
 import type { RegisteredProjectLite } from '../components/CommandDeck/projectsData';
 import type { RegisteredProject } from './registeredProjects';
+import { readFailed } from './readAgain';
 import { dashboardMutationJsonHeaders } from './wsTransport';
 
 export interface IssueHomes {
@@ -81,16 +82,24 @@ export function useIssueHomes(projects: readonly PrefixedProject[] | undefined):
   return useIssueHomesRead(projects).homes;
 }
 
-/** The same homes; `settled` says that they are read or failed, or that no prefix is shared. */
-export function useIssueHomesRead(projects: readonly PrefixedProject[] | undefined): { homes: IssueHomes | undefined; settled: boolean } {
+/**
+ * The same homes; `settled` says that they are read or failed, or that no prefix is shared. `failed` says that a read
+ * failed and there are still no homes, `asking` that a first attempt is on its way (PAN-8168).
+ */
+export function useIssueHomesRead(projects: readonly PrefixedProject[] | undefined): { homes: IssueHomes | undefined; settled: boolean; failed: boolean; asking: boolean } {
   const shared = Array.isArray(projects) && listsOnePrefixTwice(projects);
-  const { data, isPending } = useQuery({
+  const { data, isPending, isFetching, failureCount, errorUpdateCount } = useQuery({
     queryKey: ISSUE_HOMES_QUERY_KEY,
     queryFn: () => readHomes<IssueHomes>('/api/issue-homes'),
     enabled: shared,
     refetchInterval: HOMES_INTERVAL_MS,
   });
-  return { homes: data, settled: !shared || !isPending };
+  return {
+    homes: data,
+    settled: !shared || !isPending,
+    failed: shared && readFailed({ data, failureCount, errorUpdateCount }),
+    asking: shared && isFetching && failureCount === 0,
+  };
 }
 
 /** The status and suggestion of these tickets, for a dialog that chooses their homes. */
