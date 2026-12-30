@@ -256,10 +256,15 @@ The bundler, the React Compiler and the test matchers. Every version was at leas
 | --- | --- | --- |
 | `tsdown` | 0.21.10 → 0.23.11 | the build of the CLI, the server, the hooks and the desktop main process needs Node 22.18; `rolldown` 1.0.0-rc.17 is gone, so tsdown and Vite share Rolldown 1.5.1; `unrun` and its override are gone; chunk names end in 8 hex characters and need `hash: 'content'` ([BUILD.md](BUILD.md#chunk-names-follow-the-content)); the path comment in `dist` is `// node_modules/…`, not `//#region node_modules/…`; new: the parser `yuku` with native files, which only writes type declarations and does not ship |
 | `@testing-library/jest-dom` | 6.10.0 → 7.0.1 | 6.10.0 was withdrawn: it was a breaking release with a minor number, and 7.0.0 is the same code with the right one; `@testing-library/dom` is a required peer, which we name already; 7.0.1 names `vitest` as an optional peer; 8 needs Vitest 5 |
+| `oxc-transform-react` | 0.152.0 → 0.163.0 | the React Compiler that `vite build` and Vitest run; it now compiles more (10 baseline rows went down) and reports a wrong dependency list of `useMemo` or `useCallback` as a skip, which six files needed a repair for ([DASHBOARD-ARCHITECTURE.md](DASHBOARD-ARCHITECTURE.md#react-compiler-pan-4561)) |
+| `@vitejs/plugin-react` | 6.3.1 → 6.4.0 | needed for the compiler: 6.3.1 accepts `oxc-transform-react` only below 0.157; the other change in 6.4.0 is an option we do not use |
 
 ### What stays, and why
 
 - `tsdown` 0.23.12 and newer: it wants Rolldown 1.6, and Vite 8.4.5 wants `~1.5.1`, so the lock file would hold two.
+- `oxc-transform-react` 0.164.0: its release notes change the code the compiler writes (captured closures, `use()` in callbacks), so it needs its own comparison of the pages.
+
+`@vitejs/plugin-react` limits the version of `oxc-transform-react` through its peer range (6.4.0: `>=0.152.0 <0.165.0`). Read that range before you raise the compiler, and raise the two together when the new version is outside it.
 
 ## Taken out, December 2026
 

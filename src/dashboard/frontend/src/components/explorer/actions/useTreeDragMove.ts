@@ -92,6 +92,20 @@ function rowPathOf(target: EventTarget | null): string | null {
   return target instanceof Element ? (target.closest('[data-path]')?.getAttribute('data-path') ?? null) : null
 }
 
+/** Which drop the zone accepts for the drag's types, or null when it accepts none. */
+function acceptedKind(types: readonly string[], opts: TreeDropZoneOptions): DragKind {
+  if (hasExplorerMove(types)) return opts.writable ? 'move' : null
+  if (types.includes('Files')) return opts.onFiles ? 'files' : null
+  return null
+}
+
+function targetDir(target: EventTarget | null, opts: TreeDropZoneOptions): { dir: string; hoverFolder: string | null } {
+  const path = rowPathOf(target)
+  const row = path === null ? undefined : opts.getRow(path)
+  const dir = resolveDropDir(path, row?.kind ?? null)
+  return { dir, hoverFolder: row && row.kind === 'dir' && !row.expanded && path !== null ? path : null }
+}
+
 export function useTreeDropZone(opts: TreeDropZoneOptions): TreeDropZone {
   const optsRef = useRef(opts)
   optsRef.current = opts
@@ -108,28 +122,13 @@ export function useTreeDropZone(opts: TreeDropZoneOptions): TreeDropZone {
   }, [clearTimer])
   useEffect(() => clearTimer, [clearTimer])
 
-  /** Which drop this zone accepts for the drag's types, or null when it accepts none. */
-  const acceptedKind = (types: readonly string[]): DragKind => {
-    const o = optsRef.current
-    if (hasExplorerMove(types)) return o.writable ? 'move' : null
-    if (types.includes('Files')) return o.onFiles ? 'files' : null
-    return null
-  }
-
-  const targetDir = (target: EventTarget | null): { dir: string; hoverFolder: string | null } => {
-    const path = rowPathOf(target)
-    const row = path === null ? undefined : optsRef.current.getRow(path)
-    const dir = resolveDropDir(path, row?.kind ?? null)
-    return { dir, hoverFolder: row && row.kind === 'dir' && !row.expanded && path !== null ? path : null }
-  }
-
   const onDragOver = useCallback(
     (event: DragEvent<HTMLElement>) => {
-      const kind = acceptedKind(Array.from(event.dataTransfer.types))
+      const kind = acceptedKind(Array.from(event.dataTransfer.types), optsRef.current)
       if (!kind) return
       event.preventDefault()
       event.dataTransfer.dropEffect = kind === 'move' ? 'move' : 'copy'
-      const { dir, hoverFolder } = targetDir(event.target)
+      const { dir, hoverFolder } = targetDir(event.target, optsRef.current)
       setDropDir(dir)
 
       const expandPath = optsRef.current.changedOnly ? null : hoverFolder
@@ -161,7 +160,6 @@ export function useTreeDropZone(opts: TreeDropZoneOptions): TreeDropZone {
         }
       }
     },
-    // acceptedKind and targetDir read only optsRef, so they need no deps.
     [clearTimer],
   )
 
@@ -176,10 +174,10 @@ export function useTreeDropZone(opts: TreeDropZoneOptions): TreeDropZone {
 
   const onDrop = useCallback(
     (event: DragEvent<HTMLElement>) => {
-      const kind = acceptedKind(Array.from(event.dataTransfer.types))
+      const kind = acceptedKind(Array.from(event.dataTransfer.types), optsRef.current)
       if (!kind) return
       event.preventDefault()
-      const { dir } = targetDir(event.target)
+      const { dir } = targetDir(event.target, optsRef.current)
       reset()
       const o = optsRef.current
       if (kind === 'files') {
@@ -195,7 +193,6 @@ export function useTreeDropZone(opts: TreeDropZoneOptions): TreeDropZone {
       }
       o.onMove(payload.paths, dir)
     },
-    // acceptedKind and targetDir read only optsRef, so they need no deps.
     [reset],
   )
 
