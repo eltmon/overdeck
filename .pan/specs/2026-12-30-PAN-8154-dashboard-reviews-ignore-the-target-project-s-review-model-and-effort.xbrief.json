@@ -1,0 +1,464 @@
+{
+  "xBRIEFInfo": {
+    "version": "0.8",
+    "created": "2026-12-30T17:32:57Z",
+    "author": "overdeck/0.0.0",
+    "description": "Plan for PAN-8154: Dashboard reviews ignore the target project’s review model and effort",
+    "updated": "2026-12-30T17:33:30.189Z"
+  },
+  "plan": {
+    "id": "pan-8154",
+    "title": "Dashboard reviews ignore the target project’s review model and effort",
+    "status": "running",
+    "uid": "ff2b58e6-0d53-41fe-8690-747c10daf49a",
+    "author": "agent:claude-opus-5-6",
+    "sequence": 5,
+    "created": "2026-12-30T17:32:57Z",
+    "updated": "2026-12-30T17:33:30.189Z",
+    "references": [
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/8154",
+        "label": "PAN-8154",
+        "type": "issue"
+      }
+    ],
+    "tags": [
+      "review",
+      "config",
+      "model-routing"
+    ],
+    "narratives": {
+      "Problem": "Reviews started by the dashboard resolve model and effort from the server's working directory, so a project's own review settings are ignored without a word.",
+      "Proposal": "Load the config of the issue's registered project folder and let one function decide each reviewer's model and effort for both the budget reservation and the launch.",
+      "NonGoals": "- Do not change process.cwd(), and do not keep the current project in global state\n- Do not read a .pan.yaml from the issue workspace or from the branch under review\n- Do not change the order of the sources, the built-in defaults, config.yaml or any other project's settings\n- Do not start a fresh parent session because the project config changed; only an explicit model replaces a resumed parent\n- Do not make work, plan, test, ship, strike, worker or standing supervisor (tiered execution) settings follow the project here\n- Do not read provider credentials, harness choice or permission modes from the project for a review; they stay as they are today\n- Do not change GET /api/models/resolve or the Settings page; they show the global defaults and have no issue\n- Do not add a setting, a flag or a dashboard control for project review settings\n- Do not change the model handoff of a stuck agent (service-health.ts, handoff.ts), which starts a work agent"
+    },
+    "autoDecisions": [
+      {
+        "summary": "The project file is read from the registered project folder, not from the issue workspace",
+        "rationale": "PRD D-1"
+      },
+      {
+        "summary": "Review mode, stall time and the shown model split follow the project as well",
+        "rationale": "PRD D-7"
+      },
+      {
+        "summary": "A resumed review parent keeps its saved model and effort",
+        "rationale": "PRD D-6; the issue asks to keep the existing precedence"
+      },
+      {
+        "summary": "An invalid project config refuses the review instead of falling back to the global model",
+        "rationale": "PRD D-8"
+      },
+      {
+        "summary": "An issue without a registered project uses the global layer only",
+        "rationale": "PRD D-2"
+      }
+    ],
+    "metadata": {
+      "sizeJustification": "About 550 lines: 12 source files with small edits, 8 test files and 5 doc files. The budget reservation, the launches and the restarts of a reviewer must change to the same resolver together; with only some of them changed, a review would reserve one model and run another. The subsystem count comes mostly from the folders of the tests and docs.",
+      "expectedBehaviors": [
+        {
+          "id": "project-settings-used",
+          "expected": "A review started by the dashboard runs on the model and effort that the issue's project sets",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "Resolve the project review settings for the target issue and use them for automatic and requested reviews"
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "reviewer-settings",
+            "criterion": "reviewer-settings.ac1"
+          }
+        },
+        {
+          "id": "every-reviewer",
+          "expected": "The settings hold for the parent, every lane, retries and the budget reservation",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "including the parent, sub-reviewers, retries and budget decisions"
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "reviewer-settings"
+          }
+        },
+        {
+          "id": "run-override-wins",
+          "expected": "A model chosen for one run still wins",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "Keep explicit per-run overrides and existing precedence intact"
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "reviewer-settings",
+            "criterion": "reviewer-settings.ac3"
+          }
+        },
+        {
+          "id": "no-override-unchanged",
+          "expected": "A project without review settings is reviewed with the global defaults",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "Its global defaults should remain unchanged."
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "reviewer-settings",
+            "criterion": "reviewer-settings.ac1"
+          }
+        },
+        {
+          "id": "projects-do-not-mix",
+          "expected": "Two projects reviewed at once each keep their own settings",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "Ensure concurrent projects and config caches cannot affect one another."
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "reviewer-settings",
+            "criterion": "reviewer-settings.ac1"
+          }
+        },
+        {
+          "id": "trust-kept",
+          "expected": "A project file still cannot set what only the operator may set",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "Preserve project config trust restrictions."
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "project-config-loader",
+            "criterion": "project-config-loader.ac3"
+          }
+        },
+        {
+          "id": "documented",
+          "expected": "The docs say where to set the review model and effort of a project",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "Document where to set project-level review model and effort."
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "reviewer-settings",
+            "criterion": "reviewer-settings.ac6"
+          }
+        }
+      ],
+      "canonicalFilename": "2026-12-30-PAN-8154-dashboard-reviews-ignore-the-target-project-s-review-model-and-effort.xbrief.json",
+      "promotionIntent": "automatic"
+    },
+    "items": [
+      {
+        "id": "project-config-loader",
+        "title": "Load the merged config of a given project folder",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-30T17:32:57Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "backend",
+          "issueLabel": "pan-8154",
+          "requiresInspection": true,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/config-yaml/load.ts",
+            "src/lib/config-yaml/__tests__/load-project-config.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/lib/config-yaml/__tests__/load-project-config.test.ts src/lib/__tests__/config-yaml-async.test.ts",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "load-project-config.test.ts and config-yaml-async.test.ts pass",
+            "typecheck completes without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-2",
+            "NFR-1"
+          ],
+          "foundationFor": [
+            "reviewer-settings",
+            "review-mode-and-stall"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-1 of .pan/drafts/PAN-8154.md: add loadProjectConfigSync(projectDir) with its own cache per project folder beside the unchanged loadConfigSync()."
+        },
+        "items": [
+          {
+            "id": "project-config-loader.ac1",
+            "title": "Given two project folders with different roles.review settings and a process cwd in a third folder with its own .pan.yaml, when loadProjectConfigSync is called for them alternately, then each call returns the settings of the folder it was given and process.cwd() is unchanged",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "project-config-loader.ac2",
+            "title": "Given a project result is cached, when loadConfigSync() runs afterwards, then it returns the config of the process cwd, and clearConfigCache() makes both loaders read from disk again",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "project-config-loader.ac3",
+            "title": "Given a project .pan.yaml that sets security, mcp.public, agents.isolation, a provider harness and a permissionMode, when it is loaded by folder, then the result keeps the global or default values for those keys",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "project-config-loader.ac4",
+            "title": "Given a null folder, loadProjectConfigSync returns the global layer over the defaults; given a folder without .git that has a .pan.yaml, it returns the values of that file",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "project-config-loader.ac5",
+            "title": "Given a cached project, when its file changes or it switches from .overdeck.yaml to .pan.yaml, then the next call returns the new values",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "reviewer-settings",
+        "title": "Every reviewer, retry and reservation uses the model and effort of the issue's project",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-30T17:32:57Z",
+        "metadata": {
+          "difficulty": "complex",
+          "kind": "backend",
+          "issueLabel": "pan-8154",
+          "requiresInspection": true,
+          "inspectionDepth": "deep",
+          "files_scope": [
+            "src/lib/cloister/review-settings.ts",
+            "src/lib/cloister/review-budget.ts",
+            "src/lib/cloister/review-convoy.ts",
+            "src/lib/cloister/review-agent.ts",
+            "src/lib/cloister/review-synthesis-recovery.ts",
+            "src/lib/agents/relaunch-effort.ts",
+            "src/dashboard/server/routes/specialists/project-routes.ts",
+            "src/lib/cloister/__tests__/review-project-settings.test.ts",
+            "src/lib/cloister/__tests__/review-agent.test.ts",
+            "tests/lib/cloister/review-agent.test.ts",
+            "src/dashboard/server/routes/__tests__/specialists-reviewer-restart.test.ts",
+            "configuration/model-routing.mdx",
+            "configuration/effort.mdx",
+            "docs/CONFIGURATION.md",
+            "changelog.d/pan-8154.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/lib/cloister/__tests__/review-project-settings.test.ts src/lib/cloister/__tests__/review-budget.test.ts src/lib/cloister/__tests__/review-agent.test.ts tests/lib/cloister/review-agent.test.ts src/dashboard/server/routes/__tests__/specialists-reviewer-restart.test.ts",
+            "npm run lint:circular",
+            "npm run lint:docs"
+          ],
+          "expected_outputs": [
+            "review-project-settings.test.ts passes, and its first test fails on the code before this item",
+            "the existing review tests pass",
+            "lint:circular reports no new cycle",
+            "lint:docs passes"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "FR-2",
+            "FR-4",
+            "FR-5",
+            "NFR-1"
+          ],
+          "foundationFor": [
+            "review-mode-and-stall"
+          ],
+          "acJustification": "Dispatch, reservation, precedence, retries, refusal and docs are six separate results of one change that cannot be reverted in parts."
+        },
+        "narrative": {
+          "Action": "Follow WI-2 of .pan/drafts/PAN-8154.md: add review-settings.ts, use reviewerSettings() at every reservation and launch, refuse on an invalid project config, and write the docs."
+        },
+        "items": [
+          {
+            "id": "reviewer-settings.ac1",
+            "title": "Given projects alpha and beta with different review models and efforts, gamma with none, and a server cwd with a fourth pair, when full reviews of all three are dispatched at the same time without a model, then spawnRun receives for each parent and lane the model and effort of its own project, and for gamma those of config.yaml; the alpha case fails before the change",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "reviewer-settings.ac2",
+            "title": "Given budgets are enforced, when a review of alpha is dispatched, then the reserved members name the same model per agent ID that spawnRun receives, also for a weighted roles.review.model list",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "reviewer-settings.ac3",
+            "title": "Given a run with an explicit model, when it is dispatched, then parent and lanes start on that model; given a saved parent session and no explicit model, then the parent is resumed on its saved model",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "reviewer-settings.ac4",
+            "title": "Given a reviewer that is started again (missing lanes, a dead synthesis without a session, a saved reviewer without a recorded effort), when it starts, then it gets the model and effort of the registered project folder, and a different .pan.yaml in the issue workspace is ignored",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "reviewer-settings.ac5",
+            "title": "Given a project config with an invalid review effort, when its review is dispatched or one reviewer is restarted, then the dispatch returns success false and the restart route answers 409, each with a text that names the issue and the config error, no reviewer is stopped or started, and a review of another project still starts",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "reviewer-settings.ac6",
+            "title": "configuration/model-routing.mdx shows a .pan.yaml with a review model and effort for the role and for a lane, names the registered project folder as its place, gives the order of the sources, and says that a resumed review parent keeps its model until a restart with --model",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "review-mode-and-stall",
+        "title": "Review mode, stall time and the shown model split follow the issue's project",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-30T17:32:57Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "backend",
+          "issueLabel": "pan-8154",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/config-yaml/load.ts",
+            "src/lib/cloister/review-settings.ts",
+            "src/lib/cloister/review-route-records.ts",
+            "src/lib/cloister/undispatched-review-recovery.ts",
+            "src/lib/cloister/silent-reviewer-recovery.ts",
+            "src/dashboard/server/services/model-origin-enrich.ts",
+            "src/lib/cloister/__tests__/review-project-settings.test.ts",
+            "src/lib/cloister/__tests__/deacon-lite-recover-undispatched-review.test.ts",
+            "src/lib/cloister/__tests__/deacon-lite-recover-silent-reviewers.test.ts",
+            "src/dashboard/server/services/__tests__/model-origin-enrich.test.ts",
+            "docs/REVIEW-AGENT-ARCHITECTURE.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/lib/cloister/__tests__/review-project-settings.test.ts src/lib/cloister/__tests__/deacon-lite-recover-undispatched-review.test.ts src/lib/cloister/__tests__/deacon-lite-recover-silent-reviewers.test.ts src/lib/cloister/__tests__/silent-reviewer-recovery-doors.test.ts src/dashboard/server/services/__tests__/model-origin-enrich.test.ts",
+            "npm run lint:docs"
+          ],
+          "expected_outputs": [
+            "the five named test files pass",
+            "lint:docs passes"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-3",
+            "FR-4"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-3 of .pan/drafts/PAN-8154.md: read mode, its recorded reason, the stall time and the review model split from the issue's project config."
+        },
+        "items": [
+          {
+            "id": "review-mode-and-stall.ac1",
+            "title": "Given a project that sets roles.review.mode: full and a config.yaml with quick, when its review is dispatched without a requested mode, then four lanes start and the recorded route rule is project-config; a requested mode still wins",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "review-mode-and-stall.ac2",
+            "title": "Given two issues owed a review, the first in a project with an invalid config, when recoverUndispatchedReviews runs, then it logs a skip for the first and requests the review of the second",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "review-mode-and-stall.ac3",
+            "title": "Given two projects with different roles.review.stallMinutes, when recoverSilentReviewers runs, then each reviewer is judged by the stall time of its own project",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "review-mode-and-stall.ac4",
+            "title": "Given a project with a weighted roles.review.model and a config.yaml with a single model, when the session tree is built, then the review node shows the project's split and the work node follows config.yaml",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "review-mode-and-stall.ac5",
+            "title": "docs/REVIEW-AGENT-ARCHITECTURE.md states that the project file is the one in the registered project folder and that an invalid one refuses the review",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      }
+    ],
+    "edges": [
+      {
+        "from": "project-config-loader",
+        "to": "review-mode-and-stall",
+        "type": "blocks"
+      },
+      {
+        "from": "project-config-loader",
+        "to": "reviewer-settings",
+        "type": "blocks"
+      },
+      {
+        "from": "reviewer-settings",
+        "to": "review-mode-and-stall",
+        "type": "blocks"
+      }
+    ]
+  },
+  "status": "active"
+}
