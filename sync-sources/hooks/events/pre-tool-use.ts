@@ -29,7 +29,7 @@ const AUTO_APPROVE_REASON = 'Overdeck autonomous pipeline agent auto-approve: he
  * operator" makes the call a pending question with a dialog in the dashboard. The refusals of
  * `refusal()` hold neither, because nobody has to answer them.
  */
-const SURFACED_REASON = 'Your question has been surfaced to the operator in the Overdeck dashboard (PAN-1520), where they answer it directly. Restate the question and its options to the operator as a short plain-text message and wait for their reply (it arrives as a normal user message).';
+export const SURFACED_REASON = 'Your question has been surfaced to the operator in the Overdeck dashboard (PAN-1520), where they answer it directly. Restate the question and its options to the operator as a short plain-text message and wait for their reply (it arrives as a normal user message).';
 
 const RESTATE = 'Restate the following to the operator as a plain-text message, listing the options as a numbered list, and wait for their normal response. Do not call AskUserQuestion again.';
 
