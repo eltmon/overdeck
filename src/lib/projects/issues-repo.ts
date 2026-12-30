@@ -14,7 +14,7 @@ import { dirname, join } from 'node:path';
 import { extractPrefix, parseIssueId } from '../issue-id.js';
 import { homeWorkspacePath, listNames } from '../issue-home-record.js';
 import { prefixFacts, prefixFactsForIssue, projectIssuePrefixes, ticketTrackerOutsideGitHub, type PrefixFacts } from '../project-tracker-type.js';
-import { resolveProjectFromIssueSync, type ProjectConfig } from '../projects.js';
+import { getIssuePrefix, loadProjectsConfigSync, resolveProjectFromIssueSync, type ProjectConfig } from '../projects.js';
 
 export interface GitHubRepository { owner: string; repo: string }
 
@@ -47,6 +47,24 @@ export function hasOwnTicketsRepository(project: ProjectConfig): boolean {
 export function ticketsRepositoryOf(project: ProjectConfig): GitHubRepository | null {
   if (hasOwnTicketsRepository(project)) return parseIssuesRepo(project.issues_repo);
   return ticketTrackerOutsideGitHub(project) === null ? codeRepositoryOf(project) : null;
+}
+
+/** `owner/repo` of the code and of the tickets, each once: what is read from GitHub for this project. */
+export function repositoryNamesOf(project: ProjectConfig): string[] {
+  const names = [slugOf(codeRepositoryOf(project)), hasOwnTicketsRepository(project) ? slugOf(ticketsRepositoryOf(project)) : undefined];
+  return names.filter((name) => name !== undefined);
+}
+
+/** Both repositories, for a read that must not go on with a wrong one: it throws with what is wrong. */
+export function requireProjectRepositories(project: ProjectConfig): { code: GitHubRepository | null; tickets: GitHubRepository | null } {
+  const code = codeRepositoryOf(project);
+  const tickets = ticketsRepositoryOf(project);
+  if (project.github_repo && !code) throw new Error(`Invalid github_repo for ${project.name}: ${project.github_repo}`);
+  if (hasOwnTicketsRepository(project) && !tickets) throw new Error(`Invalid issues_repo for ${project.name}: ${String(project.issues_repo)}`);
+  const prefix = getIssuePrefix(project);
+  const problem = prefix ? prefixTicketsProblem(loadProjectsConfigSync().projects, prefix) : null;
+  if (problem) throw new Error(`The tickets of ${project.name} are not read: ${problem}`);
+  return { code, tickets };
 }
 
 /** Whether the tickets are kept apart from the code. A wrong `issues_repo` counts as split. */

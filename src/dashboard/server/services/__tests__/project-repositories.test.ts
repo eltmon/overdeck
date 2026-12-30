@@ -23,7 +23,7 @@ vi.mock('../../../../lib/background-exec.js', () => ({
 }));
 
 import type { ProjectConfig } from '../../../../lib/projects.js';
-import { lacksGitHubRepository, projectRepositories } from '../project-repositories.js';
+import { lacksGitHubRepository, projectCodeRepositories, projectRepositories } from '../project-repositories.js';
 
 const single = (key: string, repository?: string) => ({ key, config: { name: key, path: `/work/${key}`, ...(repository ? { github_repo: repository } : {}) } });
 
@@ -52,6 +52,24 @@ describe('projectRepositories (PAN-7680)', () => {
     projects.push(single('broken', 'o/broken'), single('fine', 'o/fine'));
     failing.add('/work/broken');
     expect([...(await projectRepositories()).values()]).toEqual([['o/broken'], ['o/fine']]);
+  });
+});
+
+describe('a project with its tickets in another repository (PAN-8020)', () => {
+  it('has both repositories, and the code only in one', async () => {
+    const { key, config } = single('split', 'o/code');
+    projects.push({ key, config: { ...config, issues_repo: 'o/tickets' } });
+    expect((await projectRepositories()).get('split')).toEqual(['o/code', 'o/tickets']);
+    expect((await projectCodeRepositories()).get('split')).toEqual(['o/code']);
+  });
+
+  it('has the code in its tickets repository too when that is a checkout', async () => {
+    projects.push({ key: 'poly', config: {
+      name: 'poly', path: '/work/poly', github_repo: 'o/api', issues_repo: 'O/Web', workspace: { type: 'polyrepo', repos: [{ name: 'api', path: 'api' }, { name: 'web', path: 'web' }] },
+    } });
+    origins.set('/work/poly/api', 'o/api').set('/work/poly/web', 'o/web');
+    expect((await projectCodeRepositories()).get('poly')).toEqual(['o/api', 'o/web']);
+    expect((await projectRepositories()).get('poly')).toEqual(['o/api', 'o/web']);
   });
 });
 

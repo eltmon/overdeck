@@ -6,6 +6,7 @@
 import { gitHubListingPaths, gitHubRepoForListing } from '../../../lib/overdeck/github-listing-repos.js';
 import { shouldListPullRequests } from '../../../lib/overdeck/pr-cache-policy.js';
 import { listProjectsAsync, type ProjectConfig } from '../../../lib/projects.js';
+import { hasOwnTicketsRepository, ticketsRepositoryOf } from '../../../lib/projects/issues-repo.js';
 import { projectStaysLocal } from '../../../lib/projects/stays-local.js';
 
 /**
@@ -13,7 +14,7 @@ import { projectStaysLocal } from '../../../lib/projects/stays-local.js';
  * and the project's `github_repo`, which its merge gate and CI read. A project
  * without a GitHub repository has an empty list.
  */
-export async function projectRepositories(): Promise<Map<string, string[]>> {
+export async function projectCodeRepositories(): Promise<Map<string, string[]>> {
   const projects = await listProjectsAsync();
   return new Map(await Promise.all(projects.map(async ({ key, config }): Promise<[string, string[]]> => {
     if (projectStaysLocal(config)) return [key, []]; // PAN-8021: nothing asks for its pull requests or CI.
@@ -30,6 +31,21 @@ export async function projectRepositories(): Promise<Map<string, string[]>> {
     }
     return [key, [...names.values()]];
   })));
+}
+
+/**
+ * Those of {@link projectCodeRepositories}, and the repository that has only the tickets of the project (PAN-8020). For
+ * what is about pull requests, checks or the main branch ask the other one: an equal branch name here means nothing.
+ */
+export async function projectRepositories(): Promise<Map<string, string[]>> {
+  const [code, projects] = await Promise.all([projectCodeRepositories(), listProjectsAsync()]);
+  for (const { key, config } of projects) {
+    const tickets = hasOwnTicketsRepository(config) && !projectStaysLocal(config) ? ticketsRepositoryOf(config) : null;
+    const names = code.get(key);
+    const name = tickets && `${tickets.owner}/${tickets.repo}`;
+    if (name && names && !names.some((other) => other.toLowerCase() === name.toLowerCase())) names.push(name);
+  }
+  return code;
 }
 
 /** PAN-7746: every checkout answered and none names a GitHub repository. False when git failed. */

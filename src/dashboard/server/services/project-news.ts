@@ -21,7 +21,7 @@ import { openOrOwn } from '../../../lib/github-state/own-part.js';
 import { listProjectSeen, visitSince, type ProjectSeenRow } from '../../../lib/overdeck/project-seen.js';
 import { listProjectsAsync } from '../../../lib/projects.js';
 import type { SocialPrincipalKey } from '../../../lib/teams/team-social.js';
-import { projectRepositories } from './project-repositories.js';
+import { projectCodeRepositories } from './project-repositories.js';
 import { quietRedMain } from './red-main.js';
 
 /**
@@ -34,7 +34,7 @@ const MAX_LISTED_PULLS = 20;
 const REPOSITORIES_TTL_MS = 60_000;
 
 export interface ProjectNewsDeps {
-  /** Registry key to the `owner/name`s of the project. */
+  /** Registry key to the `owner/name`s that have the code of the project. */
   repositories: () => Promise<ReadonlyMap<string, readonly string[]>>;
   localState: () => Pick<GitHubLocalState, 'finishedPullRequests' | 'openPullRequests' | 'ownPullRequests'> | null;
   seen: (person: SocialPrincipalKey) => ProjectSeenRow[];
@@ -50,7 +50,7 @@ async function registeredRepositories(): Promise<ReadonlyMap<string, readonly st
   const keys = JSON.stringify((await listProjectsAsync()).map(({ key }) => key));
   if (keys !== cachedKeys) cachedRepositories.invalidate(undefined, { includeInFlight: true });
   cachedKeys = keys;
-  return cachedRepositories('all', projectRepositories);
+  return cachedRepositories('all', projectCodeRepositories);
 }
 
 const DEFAULT_DEPS: ProjectNewsDeps = {

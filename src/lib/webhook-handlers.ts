@@ -17,7 +17,7 @@
  * CodeRabbit review's inline findings are routed to the work agent (PAN-4773).
  */
 
-import { webhookRepositories } from '../dashboard/server/services/tracker-config.js';
+import { webhookRepositoryRole } from '../dashboard/server/services/tracker-config.js';
 import { recordCiTestGatePass, relayCiFailureFeedback } from './cloister/ci-failure-feedback.js';
 import { isCiTestCheckName, isCiTestRollupCheck } from './cloister/verification-tests-mode.js';
 import { getPrFacts } from './cloister/pr-facts.js';
@@ -132,9 +132,9 @@ function issueIdForPayloadPr(payload: WebhookPayload, pr: PayloadPr): string | n
 
 // ─── Repository authorization (defense-in-depth) ─────────────────────────────
 
+/** Whether a repository has the code of a project. One that has only its tickets (PAN-8020) sends no event that these handlers use. */
 export function isTrackedRepository(fullName: string | undefined): boolean {
-  if (!fullName) return false;
-  return webhookRepositories().has(fullName.toLowerCase());
+  return webhookRepositoryRole(fullName).code;
 }
 
 /**
@@ -425,6 +425,9 @@ const outsidePrOf = (pr: WebhookPr, repo: string) => ({ repo, number: pr.number!
 async function routeOutsidePr(payload: WebhookPayload, pr: WebhookPr, repo: string): Promise<void> {
   try {
     if (pr.number == null || pr.draft === true || !['opened', 'reopened', 'ready_for_review'].includes(payload.action ?? '')) return;
+    // PAN-8020: nothing is reviewed there yet, so there is no advice to give in a comment either.
+    const held = (await import('./projects.js')).getProjectSync(resolveProjectForRepo(repo)?.projectKey ?? '');
+    if (held && (await import('./projects/issues-repo.js')).isSplitProject(held)) return;
     const { getRequestReviewStarter } = await import('./cloister/request-review-pipeline.js');
     const startReview = getRequestReviewStarter();
     if (startReview) await (await import('./cloister/follow-up-pr.js')).handleOutsidePr(outsidePrOf(pr, repo), { startReview });
