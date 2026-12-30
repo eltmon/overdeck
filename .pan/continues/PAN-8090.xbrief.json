@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-8090",
   "created": "2026-12-30T19:07:16.307Z",
-  "updated": "2026-12-30T19:23:58.152Z",
+  "updated": "2026-12-30T19:24:03.731Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -56,6 +56,11 @@
     "workspace-mark.ac4": {
       "status": "completed",
       "doneAt": "2026-12-30T19:23:58.152Z"
+    },
+    "ticket-text-check": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-8090",
+      "claimedAt": "2026-12-30T19:24:03.730Z"
     }
   }
 }
