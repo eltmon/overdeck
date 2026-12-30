@@ -48,6 +48,7 @@ describe('Issues in the command palette', () => {
     const link = screen.getByRole('link', { name: 'Open ABC-42 in tracker' });
     expect(link).toHaveAttribute('href', closed.url);
     expect(link).toHaveAttribute('target', '_blank');
+    fireEvent.keyDown(link, { key: 'Enter' });
     fireEvent.click(link);
     expect(onClose).not.toHaveBeenCalled();
     expect(useDashboardStore.getState().drawer.issueId).toBeNull();
@@ -83,12 +84,14 @@ describe('Issues in the command palette', () => {
   });
 
   it('does not retry a failed issue list on each keystroke', async () => {
+    useDashboardStore.setState({ issuesRaw: [{ ...open, createdAt: '2026-01-01', updatedAt: '2026-01-01', source: 'jira', state: 'todo' }] });
     const { reads, type } = mount(true);
     type('first');
     await settle();
-    type('second');
+    type('XYZ-22');
     await settle();
     expect(reads).toHaveLength(1);
+    expect(screen.getByText(open.title)).toBeVisible();
     expect(screen.getByText(/Could not load all issues/)).toBeVisible();
   });
 });
