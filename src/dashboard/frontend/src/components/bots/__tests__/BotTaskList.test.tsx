@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { render, screen, within } from '@testing-library/react';
+import { fireEvent, render, screen, within } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 const api = vi.hoisted(() => ({ loadBotTasks: vi.fn() }));
@@ -11,6 +11,7 @@ vi.mock('../botTasksApi', async (importOriginal) => ({
 
 import { BotTaskList } from '../BotTaskList';
 import type { BotTaskRow } from '../botTasksApi';
+import { OWN_ISSUE_URL, renderWithDrawer } from '../../issue-link/__tests__/drawerWindow';
 
 function task(overrides: Partial<BotTaskRow>): BotTaskRow {
   const now = Date.now();
@@ -92,6 +93,13 @@ describe('BotTaskList', () => {
     expect(within(row).getAllByRole('link')).toHaveLength(1);
     const unsafe = within(row).getByText('javascript:alert(1)');
     expect(unsafe.closest('a')).toBeNull();
+  });
+
+  it('PAN-8088 needs-you-links.ac4: opens the drawer from a report link to an own issue', async () => {
+    api.loadBotTasks.mockResolvedValue([task({ status: 'done', report: { text: null, links: [OWN_ISSUE_URL], reason: null } })]);
+    const openIssue = renderWithDrawer(<BotTaskList clientId="odc_0123" id="tasks-1" />);
+    expect(fireEvent.click(await screen.findByRole('link', { name: OWN_ISSUE_URL }))).toBe(false);
+    expect(openIssue).toHaveBeenCalledExactlyOnceWith('PAN-8020', undefined, OWN_ISSUE_URL, undefined);
   });
 
   it('renders the failure reason of a failed task', async () => {
