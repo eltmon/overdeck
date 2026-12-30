@@ -51,6 +51,15 @@ const macGitAsset = (arch: 'x64' | 'arm64', bytes: number, sha256: string): Mana
   links: { git: 'bin/git' },
 });
 
+/** Overdeck's own build (.github/workflows/git-static-build.yml): the ready-made ones need the system's libcurl. */
+const linuxGitAsset = (arch: 'x86_64' | 'aarch64', bytes: number, sha256: string): ManagedToolAsset => ({
+  url: `https://github.com/eltmon/overdeck/releases/download/git-static-v${GIT}-1/git-static-linux-${arch}.tar.gz`,
+  bytes,
+  sha256,
+  archive: 'tar.gz',
+  links: { git: 'bin/git' },
+});
+
 const jqAsset = (platform: JqAssetKey, bytes: number): ManagedToolAsset => ({
   url: jqAssetUrl(JQ_ASSETS[platform].asset),
   bytes,
@@ -142,6 +151,8 @@ export const MANAGED_TOOLS: Readonly<Record<ManagedTool, ManagedToolSpec>> = {
     // `git merge-tree --write-tree`
     minVersion: '2.38.0',
     assets: {
+      'linux-x64': linuxGitAsset('x86_64', 17_215_001, '8cd7307ebe7e259ff7bd6b233e5a155b9fe4be4f9650d8ac6c474ffd3731f431'),
+      'linux-arm64': linuxGitAsset('aarch64', 16_779_460, '77b72dd87ec7fa46da97de08956ef8e49ea5b06d821cf73de29949d38edd8c03'),
       'darwin-x64': macGitAsset('x64', 67_474_483, '4522e2bdcc52c8f205f5fe561d337a24fa0a16d190ac47eb85fcc09a5fdb9da4'),
       'darwin-arm64': macGitAsset('arm64', 63_505_301, '50d3cc0c2370304a137f52083912607b458fd05b2e1fed323379a8d264b5582a'),
     },
