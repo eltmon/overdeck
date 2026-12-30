@@ -2,12 +2,18 @@
   "version": "1",
   "issueId": "PAN-8078",
   "created": "2026-12-30T18:06:00.925Z",
-  "updated": "2026-12-30T18:48:18.760Z",
+  "updated": "2026-12-30T20:41:44.567Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
   "resumePoint": null,
-  "sessionHistory": [],
+  "sessionHistory": [
+    {
+      "reason": "resume",
+      "agentModel": "claude-opus-5-6",
+      "timestamp": "2026-12-30T20:41:44.566Z"
+    }
+  ],
   "items": {
     "start-question": {
       "status": "completed",
@@ -91,5 +97,6 @@
       "status": "completed",
       "doneAt": "2026-12-30T18:48:18.760Z"
     }
-  }
+  },
+  "agentModel": "claude-opus-5-6"
 }
