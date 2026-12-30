@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-8156",
   "created": "2026-12-30T18:43:19.048Z",
-  "updated": "2026-12-30T18:59:20.613Z",
+  "updated": "2026-12-30T19:01:22.123Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -88,9 +88,30 @@
       "doneAt": "2026-12-30T18:59:20.039Z"
     },
     "webhook-alert": {
-      "status": "in_progress",
+      "status": "completed",
       "claimedBy": "agent-pan-8156",
-      "claimedAt": "2026-12-30T18:59:20.613Z"
+      "claimedAt": "2026-12-30T18:59:20.613Z",
+      "doneAt": "2026-12-30T19:01:22.123Z"
+    },
+    "webhook-alert.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-30T19:01:22.123Z"
+    },
+    "webhook-alert.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-30T19:01:22.123Z"
+    },
+    "webhook-alert.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-30T19:01:22.123Z"
+    },
+    "webhook-alert.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-30T19:01:22.123Z"
+    },
+    "webhook-alert.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-30T19:01:22.123Z"
     }
   }
 }
