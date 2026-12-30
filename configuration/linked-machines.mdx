@@ -417,8 +417,8 @@ overdeck.ai account, you can also link them without a pairing link: click **Link
 machine after checking that both screens show the same six-digit code. The full CLI verb
 set is `directory`, `join`, `accept`, `reject`, `approve` and `forget`; see
 [the CLI page](/cli/machines#through-the-overdeck-ai-directory). The directory also adds
-`direct` routes (`rtc://<environment id>`, a peer-to-peer WebRTC path) and, on the relay plan
-(paid plans are invite-only for now), `relay` routes (`rtc+turn://<environment id>`, through a
+`direct` routes (`rtc://<environment id>`, a peer-to-peer WebRTC path) and, on the
+[relay plan](/anywhere#plans), `relay` routes (`rtc+turn://<environment id>`, through a
 TURN relay). The relay tries the TURN server over TLS on port 443 first, so a network that
 blocks UDP can still reach it. This TCP fallback is covered by tests but has not yet connected
 on a live Fly VM. These routes are tried only when
