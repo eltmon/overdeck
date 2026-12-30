@@ -185,6 +185,28 @@ echo "pass stderr diagnostic" >&2
       expect(await status()).toContain(' M package-lock.json');
     }, 60_000);
 
+    it('runs npm install as written below a committed root lock file (gate path)', async () => {
+      const web = join(testDir, 'packages', 'web');
+      mkdirSync(web, { recursive: true });
+      const webManifest = (version: string) => writeFileSync(join(web, 'package.json'), JSON.stringify({ name: 'web', version, private: true }));
+      writeFileSync(join(testDir, 'package.json'), JSON.stringify({ name: 'fixture', version: '1.0.0', private: true, workspaces: ['packages/*'] }));
+      webManifest('1.0.0');
+      await execAsync('npm install', { cwd: testDir });
+      await commitAll();
+      webManifest('1.0.1');
+      const log: string[] = [];
+
+      const [result] = await runQualityGates(
+        { install: { command: 'npm install', path: 'packages/web' } }, testDir, 'pre_push', { onLog: (line) => log.push(line) },
+      );
+
+      expect(result!.passed).toBe(true);
+      expect(log.join('\n')).not.toContain('runs:');
+      // Only a plain install carries the new version into the root lock file.
+      expect(await status()).toContain(' M package-lock.json');
+      expect(existsSync(join(web, 'package-lock.json'))).toBe(false);
+    }, 60_000);
+
     it('runs a command that does more than a plain install as written', async () => {
       await commitAll();
 

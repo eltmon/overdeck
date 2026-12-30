@@ -319,7 +319,9 @@ A host gate whose whole command is a plain install (`npm install`, `pnpm i`,
 `bun install`) runs as the install that Overdeck itself runs, so it writes no new
 lock file either (PAN-8058, see
 [`package_manager`](WORKSPACE-DEPENDENCIES.md#package_manager)). The run log
-names the command that ran. Every other text (`npm ci`, a command with flags,
+names the command that ran. A gate `path` can point into a workspace package: the
+lock file at the workspace root then applies, and an install that writes none runs
+there. Every other text (`npm ci`, a command with flags,
 `cd web && npm install`) runs as written, and so do container and remote gates.
 In a project without a lock file, such a command needs a form that writes none
 (for example `npm install --no-package-lock`), or the new lock file blocks

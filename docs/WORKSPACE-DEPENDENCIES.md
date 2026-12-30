@@ -83,6 +83,9 @@ When there is a `yarn.lock` and no npm lock file, Overdeck runs
 `npm install --no-save`, which takes the versions from `yarn.lock`, and then
 puts `yarn.lock` back as it was.
 
+The Bun and Yarn forms are POSIX shell scripts. On native Windows Overdeck runs
+`bun install` or `npm install` in their place, so a lock file can appear there.
+
 If omitted, Overdeck uses bun when the workspace root has a bun.lock, and npm otherwise.
 
 When the workspace root has no package.json (every polyrepo workspace, or a non-Node project), Overdeck runs no root install and logs "No root package.json; skipped root install".

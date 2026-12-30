@@ -1,5 +1,5 @@
-import { existsSync } from 'fs';
-import { join } from 'path';
+import { existsSync, readFileSync } from 'fs';
+import { dirname, join, relative } from 'path';
 
 export type WorkspacePackageManager = 'bun' | 'npm' | 'pnpm';
 
@@ -55,15 +55,48 @@ export function installCommandFor(
   // projects.yaml can hold a manager outside the type.
   const forms = INSTALL_FORMS[pkgManager] as InstallForms | undefined;
   if (forms && !forms.lockFiles.some((name) => existsSync(join(dir, name)))) {
-    return pkgManager === 'npm' && existsSync(join(dir, 'yarn.lock')) ? NPM_IN_YARN_PROJECT : forms.writesNone;
+    const command = pkgManager === 'npm' && existsSync(join(dir, 'yarn.lock')) ? NPM_IN_YARN_PROJECT : forms.writesNone;
+    // Windows runs installs through cmd.exe, which cannot run a script: there the install stays as below.
+    if (process.platform !== 'win32' || !command.includes(';')) return command;
   }
   const keep = options.keepLockfile ? ` ${forms?.keepFlag ?? '--frozen-lockfile'}` : '';
   return `${pkgManager} install${keep}`;
+}
+
+/** True when `dir` is the root of a workspace of this manager. */
+function declaresWorkspaces(manager: WorkspacePackageManager, dir: string): boolean {
+  if (manager === 'pnpm') return existsSync(join(dir, 'pnpm-workspace.yaml'));
+  try {
+    return Boolean((JSON.parse(readFileSync(join(dir, 'package.json'), 'utf8')) as { workspaces?: unknown }).workspaces);
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * The folder whose lock file applies to an install in `dir`, as the manager sees it: the root of the
+ * workspace that holds the package, else the package folder itself. Never above the repository root.
+ */
+function lockFolder(manager: WorkspacePackageManager, dir: string): string {
+  const folders = [dir];
+  for (let folder = dir; !existsSync(join(folder, '.git')) && dirname(folder) !== folder;) {
+    folder = dirname(folder);
+    folders.push(folder);
+  }
+  const packageAt = folders.findIndex(hasPackageJson);
+  if (packageAt === -1) return dir;
+  return folders.slice(packageAt).find((folder) => declaresWorkspaces(manager, folder)) ?? folders[packageAt]!;
 }
 
 /** `command` as a gate runs it in `dir`: a plain install becomes the one that writes no new lock file (PAN-8058).
  * Any other text runs as written, because Overdeck does not rewrite shell text that it cannot read safely. */
 export function gateInstallCommand(command: string, dir: string): string {
   const manager = /^(npm|pnpm|bun)\s+(?:install|i)$/.exec(command.trim())?.[1] as WorkspacePackageManager | undefined;
-  return manager ? installCommandFor(manager, dir) : command;
+  if (!manager) return command;
+  // A gate `path` can point into a workspace package, whose lock file is at the workspace root.
+  const home = lockFolder(manager, dir);
+  const install = installCommandFor(manager, home);
+  if (home === dir) return install;
+  // From below, a plain install already uses the lock file above. Every other form has to run beside it.
+  return install === `${manager} install` ? command : `cd ${relative(dir, home)} && ${install}`;
 }
