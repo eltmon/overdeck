@@ -36,12 +36,19 @@ export class MachineStore {
   async claim(caller: VaultCaller): Promise<{ max: number } | null> {
     if (this.take(caller)) return null;
     const max = caller.entitlement.vaultMaxMachines!;
-    for (const row of this.rows().slice(0, max)) {
-      const { active } = await this.account.deviceStatus(row.device_id);
+    const active = new Set<string>();
+    for (;;) {
+      // The places that count now: when one was freed, a younger one moves up.
+      const row = this.rows().slice(0, max).find(({ device_id }) => !active.has(device_id));
+      if (row === undefined) return { max };
+      if ((await this.account.deviceStatus(row.device_id)).active) {
+        active.add(row.device_id);
+        continue;
+      }
       // By device as well: the machine may have signed in again while the account service answered.
-      if (!active) this.storage.sql.exec('DELETE FROM vault_machines WHERE holder = ? AND device_id = ?', row.holder, row.device_id);
+      this.storage.sql.exec('DELETE FROM vault_machines WHERE holder = ? AND device_id = ?', row.holder, row.device_id);
+      if (this.take(caller)) return null;
     }
-    return this.take(caller) ? null : { max };
   }
 
   private rows(): PlaceRow[] {

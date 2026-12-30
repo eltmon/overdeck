@@ -76,6 +76,17 @@ describe('machine places', () => {
     expect(await t.save(3)).toBe(201);
   });
 
+  it('one save frees the places of all removed devices before its own', async () => {
+    const t = setup();
+    const save = (n: number) => t.request('PUT', objectPath(100 + n), t.addUser(n, { ...same, entitlement: { ...FREE, vaultMaxMachines: n < 7 ? null : 2 } }), bytes('x'));
+    for (const n of [1, 2, 3, 4, 5]) {
+      expect((await save(n)).status).toBe(201);
+      t.deps.advance(1);
+      t.removed.add(`d-${n}`);
+    }
+    expect((await save(7)).status).toBe(201);
+  });
+
   it('devices without an environment are machines of their own', async () => {
     const t = setup();
     for (const n of [1, 2, 3]) t.addUser(n, { ...same, environmentId: '' });

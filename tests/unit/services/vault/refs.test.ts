@@ -145,6 +145,39 @@ describe('the ref allowance', () => {
   });
 });
 
+describe('a key rotation above the allowance', () => {
+  const small = callerOf();
+  const paid = callerOf({ entitlement: { ...FREE, storageBytesCap: 100 * 1024 * MIB } });
+  const value = (fill: number, size = MIB) => new Uint8Array(size).fill(fill);
+  const header = (fill: number, expected: Uint8Array | null) => ({ name: 'h/header', expected: expected && sha256(expected), value: value(fill, 200) });
+  /** A vault from a paid plan: 70 MiB of refs, above the 64 MiB of the free one. */
+  async function downgraded() {
+    const t = setup();
+    await t.send({ ops: [header(1, null)] }, paid);
+    for (let n = 0; n < 70; n++) expect(await t.send({ ops: [{ name: name(n), expected: null, value: value(1) }] }, paid)).toMatchObject({ status: 'committed' });
+    return t;
+  }
+  /** The batch of rotateVaultKey: every value under a new name, a marker of `size` bytes under the old one, then the header. */
+  async function rotate(t: ReturnType<typeof setup>, size: number, last: RefBatchPart['ops']) {
+    let part = 0;
+    for (let n = 0; n < 70; n++) expect(await t.send({ ops: [{ name: name(1000 + n), expected: null, value: value(2) }], part: part++, commit: false }, small)).toEqual({ status: 'staged' });
+    const markers = Array.from({ length: 70 }, (_, n) => ({ name: name(n), expected: sha256(value(1)), value: value(3, size) }));
+    return t.send({ ops: [...markers, ...last], part }, small);
+  }
+
+  it('works after a downgrade', async () => {
+    const t = await downgraded();
+    expect(await rotate(t, 120, [header(2, value(1, 200))])).toMatchObject({ status: 'committed' });
+  });
+
+  it('may grow by its markers only, and no other batch may grow', async () => {
+    const t = await downgraded();
+    expect(await rotate(t, 1000, [header(2, value(1, 200))])).toEqual({ status: 'ref_limit' });
+    expect(await rotate(t, 120, [])).toEqual({ status: 'ref_limit' });
+    expect(await t.send({ ops: [write(5000, 'x'), { name: 'h/header', expected: sha256(value(1, 200)) }] }, small)).toEqual({ status: 'ref_limit' });
+  });
+});
+
 describe('a pull', () => {
   it('returns exactly the refs that changed since a sequence number', async () => {
     const t = setup();

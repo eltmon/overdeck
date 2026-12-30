@@ -13,6 +13,9 @@ import type { VaultStorage } from './vault-host.ts';
 
 const REF_ALLOWANCE_MIN_BYTES = 64 * 1024 * 1024;
 const REF_ALLOWANCE_SHARE = 64;
+const HEADER_REF = 'h/header';
+/** What a key rotation leaves of each ref that it moves to a new name: an encrypted note of about 100 bytes. */
+const MARKER_MAX_BYTES = 256;
 
 export interface RefWriteOp {
   name: string;
@@ -144,9 +147,12 @@ export class RefStore {
     return this.meta.read()!.ref_bytes;
   }
 
-  /** Whether refs may change by `growth` bytes. A vault above its allowance after a downgrade may still rewrite refs. */
-  private fits(growth: number, allowance: number): boolean {
-    return growth <= 0 || this.refBytes() + growth <= allowance;
+  /**
+   * Whether refs may change by `growth` bytes. A vault above its allowance after a downgrade may still
+   * rewrite refs, and a key rotation, the batch that replaces the header, may add its markers.
+   */
+  private fits(growth: number, allowance: number, rotatedRefs: number): boolean {
+    return growth <= rotatedRefs * MARKER_MAX_BYTES || this.refBytes() + growth <= allowance;
   }
 
   private commitDirect(ops: HashedOp[], allowance: number): RefBatchResult {
@@ -156,7 +162,8 @@ export class RefStore {
       if ((current?.version ?? null) !== op.expected) return { status: 'conflict' };
       if (op.value !== undefined) growth += op.value.length - (current?.size ?? 0);
     }
-    if (!this.fits(growth, allowance)) return { status: 'ref_limit' };
+    const rotates = ops.some((op) => op.name === HEADER_REF && op.expected !== null && op.value !== undefined);
+    if (!this.fits(growth, allowance, rotates ? ops.length : 0)) return { status: 'ref_limit' };
     const prevSeq = this.seq();
     let seq = prevSeq;
     for (const op of ops) {
@@ -190,7 +197,8 @@ export class RefStore {
     const bytes = ops.reduce((sum, op) => sum + (op.value?.length ?? 0), 0);
     const staged = this.first<{ bytes: number }>(`SELECT COALESCE(SUM(bytes), 0) AS bytes FROM vault_ref_parts WHERE name = ''`)!.bytes;
     // At least what is stored, so that a key rotation, which rewrites every ref, also works after a downgrade.
-    if (staged + bytes > Math.max(allowance, this.refBytes())) return 'ref_limit';
+    const markers = (batch.ops + ops.length) * MARKER_MAX_BYTES;
+    if (staged + bytes > Math.max(allowance, this.refBytes() + markers)) return 'ref_limit';
 
     for (const op of ops) {
       if (this.first('SELECT 1 AS found FROM vault_ref_parts WHERE batch_id = ? AND name = ?', input.batchId, op.name) !== null) return 'duplicate';
@@ -202,16 +210,17 @@ export class RefStore {
 
   /** Commits over the staged rows with SQL alone: together they may be larger than the memory. */
   private commitStaged(batchId: string, allowance: number): RefBatchResult {
-    const sums = this.first<{ wrong: number; growth: number; first_id: number | null }>(
+    const sums = this.first<{ wrong: number; growth: number; first_id: number | null; rotated: number }>(
       `SELECT COALESCE(SUM(r.version IS NOT p.expected), 0) AS wrong,
               COALESCE(SUM(CASE WHEN p.value IS NULL THEN 0 ELSE length(p.value) - COALESCE(length(r.value), 0) END), 0) AS growth,
-              MIN(CASE WHEN p.value IS NULL THEN NULL ELSE p.id END) AS first_id
+              MIN(CASE WHEN p.value IS NULL THEN NULL ELSE p.id END) AS first_id,
+              CASE WHEN MAX(p.name = '${HEADER_REF}' AND p.expected IS NOT NULL AND p.value IS NOT NULL) THEN COUNT(*) ELSE 0 END AS rotated
        FROM vault_ref_parts p LEFT JOIN vault_refs r ON r.name = p.name
        WHERE p.batch_id = ? AND p.name <> ''`,
       batchId,
     )!;
     if (sums.wrong > 0) return { status: 'conflict' };
-    if (!this.fits(sums.growth, allowance)) return { status: 'ref_limit' };
+    if (!this.fits(sums.growth, allowance, sums.rotated)) return { status: 'ref_limit' };
     const prevSeq = this.seq();
     if (sums.first_id === null) return { status: 'committed', prevSeq, seq: prevSeq };
     // The staged row ids rise, so they give every ref its own number; gaps between them do no harm.

@@ -76,7 +76,7 @@ All limits that depend on the account are decided in the Durable Object, before 
 | Machines that save | `entitlement.vaultMaxMachines` | 403 `machine_limit` with `max`; reads go on |
 | Request budget | 150,000 units, or 1,000,000 without a machine limit, plus 3 per object, refilled over 30 days | 429 `request_budget`; `Retry-After` is the time until 100 units are back |
 
-Refs do not count as storage. They have their own allowance, so a full vault can still rotate its key or exclude a conversation. Staged parts may use the same amount once more. After a downgrade a vault can hold more refs than its allowance: it may still rewrite them, but they may not grow.
+Refs do not count as storage. They have their own allowance, so a full vault can still rotate its key or exclude a conversation. Staged parts may use the same amount once more. After a downgrade a vault can hold more refs than its allowance: it may still rewrite them, but they may not grow. Only a key rotation, the batch that replaces the header, may add up to 256 bytes per ref for the markers that it leaves, so the key of a lost computer can always be retired.
 
 **Storage.** An object counts with its size, but with at least 8 KiB: 1 GiB of 1-byte objects would cost thousands of dollars in R2 operations. The rule is `quotaDecision` of the account service, over committed and reserved bytes.
 
