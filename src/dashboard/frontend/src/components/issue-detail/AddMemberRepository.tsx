@@ -70,12 +70,17 @@ export function membersStatusPollInterval(data: IssueMembersResponse | null | un
   return waiting ? MEMBERS_STATUS_POLL_MS : false;
 }
 
+/**
+ * Null: the server cannot read the membership record (409). Any other failure
+ * throws, so the query keeps the members it read before (PAN-8029).
+ */
 export function useIssueMembers(issueId: string) {
   return useQuery<IssueMembersResponse | null>({
     queryKey: issueMembersQueryKey(issueId),
     queryFn: async () => {
       const res = await fetch(`/api/issues/${encodeURIComponent(issueId)}/members`);
-      if (!res.ok) return null;
+      if (res.status === 409) return null;
+      if (!res.ok) throw new Error(`Could not read the repositories of ${issueId} (HTTP ${res.status})`);
       return res.json() as Promise<IssueMembersResponse>;
     },
     retry: false,

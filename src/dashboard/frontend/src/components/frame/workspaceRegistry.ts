@@ -1,0 +1,25 @@
+/**
+ * The rows of `GET /api/workspace-registry`. A leaf: the issue view reads them
+ * too, and `useWorkspacesSectionRows` pulls in the epics (PAN-8029).
+ */
+import { useQuery } from '@tanstack/react-query';
+import { usePageStatusPolling } from '../../lib/pageStatusPush';
+import type { WorkspaceRegistryRow } from './workspaceRows';
+
+export async function fetchWorkspaceRegistry(): Promise<WorkspaceRegistryRow[]> {
+  const res = await fetch('/api/workspace-registry');
+  // A failed read is an error, never "no workspaces"; the query keeps its last good rows.
+  if (!res.ok) throw new Error(`Could not read the workspace list (HTTP ${res.status})`);
+  const data = await res.json();
+  return Array.isArray(data?.workspaces) ? data.workspaces : [];
+}
+
+/** Every row of the registry; empty until the first read. */
+export function useWorkspaceRegistry(): WorkspaceRegistryRow[] {
+  const { data } = useQuery({
+    queryKey: ['workspace-registry'],
+    queryFn: fetchWorkspaceRegistry,
+    ...usePageStatusPolling('workspaceRegistry', 10_000),
+  });
+  return Array.isArray(data) ? data : [];
+}

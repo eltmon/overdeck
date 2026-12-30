@@ -1,11 +1,11 @@
-export type IssueTabEntryId = 'session' | 'tasks' | 'plan' | 'changes' | 'activity' | 'decisions' | 'discussion' | 'team' | 'skills' | 'overview';
+export type IssueTabEntryId = 'session' | 'tasks' | 'plan' | 'changes' | 'repositories' | 'activity' | 'decisions' | 'discussion' | 'team' | 'skills' | 'overview';
 /** How the Conversation tab shows a session. */
 export type SessionView = 'conversation' | 'short' | 'terminal';
 export type IssueTabView = SessionView | 'map' | 'prd' | 'files' | 'checks' | 'artifacts' | 'acceptance' | 'feed' | 'history';
 /** Canonical tab values: what onSelectTab emits and what a new link carries. */
 export type IssueTabValue =
   | SessionView | 'tasks' | 'plan' | 'prd' | 'files' | 'checks' | 'artifacts' | 'acceptance'
-  | 'activity' | 'history' | 'decisions' | 'discussion' | 'team' | 'skills' | 'overview';
+  | 'repositories' | 'gather' | 'activity' | 'history' | 'decisions' | 'discussion' | 'team' | 'skills' | 'overview';
 
 // PAN-5253: one tab set. Ids are stable; labels and order are not.
 // PAN-6327 D-8: Overview (formerly Details) comes first.
@@ -15,6 +15,8 @@ export const ISSUE_DETAIL_TABS = [
   { id: 'tasks', label: 'Tasks' },
   { id: 'plan', label: 'Plan' },
   { id: 'changes', label: 'Changes' },
+  // PAN-8029: shown only for an issue over several repositories.
+  { id: 'repositories', label: 'Repositories' },
   { id: 'activity', label: 'Activity' },
   { id: 'decisions', label: 'Decisions' },
   { id: 'discussion', label: 'Discussion' },
@@ -44,6 +46,9 @@ const TAB_TABLE: Record<string, ResolvedIssueTab> = {
   artifacts: at('changes', 'artifacts', 'artifacts'),
   // PAN-6515 FR-5: /work/board?project=<key>&issue=<ID>&tab=acceptance opens Changes → Acceptance.
   acceptance: at('changes', 'acceptance', 'acceptance'),
+  // PAN-8029: `gather` is the same tab with the gather panel open above it.
+  repositories: at('repositories', null, 'repositories'),
+  gather: at('repositories', null, 'gather'),
   activity: at('activity', 'feed', 'activity'),
   timeline: at('activity', 'feed', 'activity'),
   history: at('activity', 'history', 'history'),
@@ -61,6 +66,22 @@ const TAB_TABLE: Record<string, ResolvedIssueTab> = {
 export function resolveIssueTab(raw: string | null | undefined): ResolvedIssueTab | null {
   // Own keys only: a plain lookup would resolve "constructor" or "toString".
   return raw && Object.prototype.hasOwnProperty.call(TAB_TABLE, raw) ? TAB_TABLE[raw]! : null;
+}
+
+/**
+ * What the members read says about the issue's repositories. `unreadable`: the
+ * server cannot read the membership record (409), so nobody knows how many there are.
+ */
+export type RepositoriesState = 'several' | 'one' | 'loading' | 'unreadable';
+
+/**
+ * PAN-8029: the tab that the strip, the body and the message box show. An issue
+ * with one repository has no Repositories tab, so an address that names it shows
+ * Overview. The address keeps its own value.
+ */
+export function shownIssueTab(tab: string, repositories: RepositoriesState): string {
+  if (tab !== 'repositories' && tab !== 'gather') return tab;
+  return repositories === 'one' ? 'overview' : 'repositories';
 }
 
 /** The views of an entry, in order. The first is the entry's default. */

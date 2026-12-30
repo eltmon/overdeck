@@ -649,3 +649,109 @@ describe('linked conversations (PAN-6824)', () => {
     expect(screen.getByTestId('mock-agent-session-conversation')).toHaveAttribute('data-agent-id', '20261219-6193');
   });
 });
+
+describe('the tab Repositories (PAN-8029)', () => {
+  const member = (key: string, isHome = false) => ({ key, isHome, branch: `feature/${key}`, defaultBranch: 'main', targetBranch: 'main', state: 'ready' });
+  const ONE = [member('api', true)];
+  const TWO = [member('api', true), member('web')];
+  let members: () => Response;
+  const answerMembers = (list: unknown[]) => () => Response.json({ issueId: 'PAN-1', home: 'api', members: list });
+
+  beforeEach(() => {
+    members = answerMembers(TWO);
+    vi.stubGlobal('fetch', vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+      const url = String(input);
+      if (url === '/api/issues/PAN-1/members' && !init?.method) return members();
+      if (url === '/api/issues/PAN-1/members') return Response.json({ error: 'web has uncommitted changes' }, { status: 409 });
+      if (url === '/api/registered-projects') return Response.json([{ key: 'api', path: '/p/api', issuePrefixes: ['PAN'] }, { key: 'web', path: '/p/web' }]);
+      if (url === '/api/tickets/PAN-1/work') {
+        const pr = { number: 7, url: 'https://github.com/acme/web/pull/7', title: 'Pay', state: 'open', headRef: 'pan-1', baseRef: 'main', matchedBy: ['branch'] };
+        return Response.json({ key: 'PAN-1', home: { projectKey: 'api' }, projects: [{ projectKey: 'web', repoKey: 'web', forge: 'github', repository: 'acme/web', prs: [pr], branchesWithoutPr: [], truncated: false }] });
+      }
+      return Response.json({});
+    }));
+  });
+
+  const open = (tab: string, density: 'drawer' | 'page' = 'drawer') => {
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    const onSelectTab = vi.fn();
+    renderDetail(<IssueDetail issueId="PAN-1" density={density} agents={AGENTS} tab={tab} onSelectTab={onSelectTab} />, client);
+    return { client, onSelectTab };
+  };
+  const membersRead = (client: QueryClient) => waitFor(() => expect(client.getQueryState(['issue-members', 'PAN-1'])?.fetchStatus).toBe('idle'));
+
+  it.each(['drawer', 'page'] as const)('stands after Changes, under the top band, for an issue in two repositories (%s)', async (density) => {
+    const { onSelectTab } = open('overview', density);
+    const tab = await screen.findByTestId('drawer-tab-repositories');
+    expect(tab.previousElementSibling).toBe(screen.getByTestId('drawer-tab-changes'));
+    expect(screen.getByTestId('mock-top-band').compareDocumentPosition(tab) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    fireEvent.click(tab);
+    expect(onSelectTab).toHaveBeenCalledExactlyOnceWith('repositories');
+  });
+
+  it('shows the repositories under tab=repositories', async () => {
+    open('repositories');
+    expect(await screen.findByTestId('ticket-repo-row-web')).toBeInTheDocument();
+    expect(screen.getByTestId('drawer-tab-repositories')).toHaveAttribute('aria-selected', 'true');
+    expect(screen.queryByTestId('gather-ticket-work')).not.toBeInTheDocument();
+  });
+
+  it.each([['no record', []], ['a gathered record', ONE]])('an issue in one repository (%s) has no such tab, and its address shows Overview', async (_name, list) => {
+    members = answerMembers(list);
+    open('repositories');
+    expect(await screen.findByTestId('drawer-tab-panel-overview')).toBeInTheDocument();
+    expect(screen.queryByTestId('drawer-tab-repositories')).not.toBeInTheDocument();
+    expect(screen.getByTestId('drawer-tab-overview')).toHaveAttribute('aria-selected', 'true');
+  });
+
+  it('tab=gather with one repository opens the panel over Overview, and closing it writes tab=repositories', async () => {
+    members = answerMembers(ONE);
+    const { onSelectTab } = open('gather');
+    const overview = await screen.findByTestId('drawer-tab-panel-overview');
+    const panel = screen.getByTestId('gather-ticket-work');
+    expect(panel.compareDocumentPosition(overview) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    fireEvent.click(within(panel).getByRole('button', { name: 'Close' }));
+    expect(onSelectTab).toHaveBeenCalledExactlyOnceWith('repositories');
+  });
+
+  it('keeps the open panel and its error when one repository becomes two', async () => {
+    members = answerMembers(ONE);
+    const { client } = open('gather');
+    await screen.findByTestId('drawer-tab-panel-overview');
+    fireEvent.click(await screen.findByTestId('gather-pick-web-7'));
+    fireEvent.click(screen.getByTestId('gather-attach'));
+    expect(await screen.findByTestId('gather-error')).toHaveTextContent('web has uncommitted changes');
+    const panel = screen.getByTestId('gather-ticket-work');
+
+    members = answerMembers(TWO);
+    await act(() => client.invalidateQueries({ queryKey: ['issue-members', 'PAN-1'] }));
+
+    expect(await screen.findByTestId('ticket-repo-row-web')).toBeInTheDocument();
+    expect(screen.getByTestId('gather-ticket-work')).toBe(panel);
+    expect(screen.getByTestId('gather-error')).toHaveTextContent('web has uncommitted changes');
+  });
+
+  it('a record that cannot be read (409) keeps the tab, which says so', async () => {
+    members = () => Response.json({ error: 'corrupt' }, { status: 409 });
+    open('repositories');
+    expect(await screen.findByTestId('ticket-members-error')).toHaveTextContent("could not read PAN-1's repositories");
+    expect(screen.getByTestId('drawer-tab-repositories')).toHaveAttribute('aria-selected', 'true');
+  });
+
+  it('another failure after a good read keeps the repositories read before', async () => {
+    const { client } = open('repositories');
+    await screen.findByTestId('ticket-repo-row-web');
+    members = () => Response.json({ error: 'restarting' }, { status: 500 });
+    await act(() => client.invalidateQueries({ queryKey: ['issue-members', 'PAN-1'] }));
+    await waitFor(() => expect(client.getQueryState(['issue-members', 'PAN-1'])?.status).toBe('error'));
+    expect(screen.getByTestId('ticket-repo-row-web')).toBeInTheDocument();
+    expect(screen.queryByTestId('ticket-members-error')).not.toBeInTheDocument();
+  });
+
+  it('a first read that fails does not show the tab on an ordinary issue', async () => {
+    members = () => Response.json({}, { status: 500 });
+    const { client } = open('overview');
+    await membersRead(client);
+    expect(screen.queryByTestId('drawer-tab-repositories')).not.toBeInTheDocument();
+  });
+});
