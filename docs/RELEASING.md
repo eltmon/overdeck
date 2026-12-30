@@ -48,21 +48,26 @@ pan release check
 This verifies:
 - you are on `main`
 - the working tree is clean
+- `bun install --force --frozen-lockfile` passes, so the build uses the versions of `bun.lock` (PAN-8143)
 - `npm run build` passes
 - a clean install of the packed package has no unlisted "deprecated" line and no unlisted critical or high finding ([the list](#the-clean-install-is-refused))
 - CI on `main` is green for these files (PAN-7810)
 - the release command is present in the built CLI
 - the desktop app was built from these files on macOS, Windows and Linux
 
-The test suite never runs on your computer: the green run of `ci.yml` on `main` is the proof. A later change of only
-`.pan`, `.overdeck/memory`, `changelog.d` or `changelog.mdx` needs no new run. The newest finished run decides, and a
-cancelled one is passed over. `pan release stable` and `pan release canary` stop before the build when it is not green.
+The test suite never runs on your computer: the green run of `ci.yml` on `main` is the proof. The newest finished run
+decides, and a cancelled one is passed over. `pan release stable` and `pan release canary` stop before the build when it
+is not green.
+
+Neither this check nor the desktop build check asks for a new run when a later commit changes only `.pan`,
+`.overdeck/memory`, `changelog.d` or `changelog.mdx`. The one list is `NEEDS_NO_NEW_RUN` in
+`src/lib/release/desktop-build-check.ts`.
 
 CI on `main` builds the desktop app only on Linux. So the check looks for a green run of the `desktop-build` workflow
-that was started by hand. When there is none, it starts one on `main` and is red until the run is green, about 30 minutes
-later: then run the check again. The run builds without signing, and publishes nothing. A later change of the changelog
-or of the plans in `.pan` needs no new run. When the run is red, look at it first: a failed run is never started again by
-the check. `pan release stable` and `pan release canary` make no tag without a green one (PAN-7790).
+that was started by hand. When there is none, it prints the files that changed since the last green build, starts one on
+`main` and is red until the run is green, about 30 minutes later: then run the check again. The run builds without
+signing, and publishes nothing. When the run is red, look at it first: a failed run is never started again by the check.
+`pan release stable` and `pan release canary` make no tag without a green one (PAN-7790).
 
 ### 2. Create the release commit and tag
 
@@ -321,6 +326,9 @@ Finish or revert the local changes first. Releases must start from a clean tree 
 ### The build fails during preflight
 
 Fix the underlying issue before releasing. Do not cut a tag around broken verification.
+
+A red `Dependencies` line means that the install failed, so nothing was built. Either `package.json` and `bun.lock` do
+not fit, or the registry did not answer.
 
 ### "Tests on CI" is red
 
