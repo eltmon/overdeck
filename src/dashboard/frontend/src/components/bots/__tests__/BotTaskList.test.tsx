@@ -88,7 +88,7 @@ describe('BotTaskList', () => {
     expect(within(row).getByTestId('bot-task-report').textContent).toBe('Posted.\nSee links.');
     const anchor = within(row).getByRole('link', { name: 'https://youtu.be/x' });
     expect(anchor.getAttribute('href')).toBe('https://youtu.be/x');
-    expect(anchor.getAttribute('rel')).toBe('noopener noreferrer');
+    expect(anchor.getAttribute('rel')).toBe('noreferrer noopener');
     expect(anchor.getAttribute('target')).toBe('_blank');
     expect(within(row).getAllByRole('link')).toHaveLength(1);
     const unsafe = within(row).getByText('javascript:alert(1)');

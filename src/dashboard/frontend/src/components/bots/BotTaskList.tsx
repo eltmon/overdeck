@@ -43,7 +43,7 @@ function TaskReport({ task }: { task: BotTaskRow }) {
             return (
               <li key={`${index}-${link}`} className="break-all">
                 {href ? (
-                  <TrackerIssueLink href={href} className="text-primary underline">
+                  <TrackerIssueLink href={href} rel="noreferrer noopener" className="text-primary underline">
                     {link}
                   </TrackerIssueLink>
                 ) : (
