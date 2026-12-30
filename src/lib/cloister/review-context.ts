@@ -19,6 +19,7 @@ import { externalReviewPlanPath } from '../xbrief/external-review-plan.js';
 import { scanStubUi, type StubUiFinding } from './lint-stub-ui.js';
 import type { ListBranchPullRequests } from '../github-pr-lookup.js';
 import { resolveProjectReposForIssue } from '../project-repos.js';
+import { issueStaysLocal, targetRefOf } from '../projects/stays-local.js';
 import { resolveGitHubPullRequestRepo } from '../tracker-utils.js';
 import { formatAuthorReplies, readAuthorReplies, type AuthorReplies } from './author-replies.js';
 import { fetchCodeRabbitFindings, resolveOwnerRepo, type CodeRabbitFinding } from './coderabbit-ingestion.js';
@@ -146,9 +147,10 @@ async function getCurrentBranch(cwd: string, env?: NodeJS.ProcessEnv): Promise<s
   }
 }
 
-export async function getDiffBase(cwd: string, targetBranch = 'main', env?: NodeJS.ProcessEnv): Promise<string> {
+/** The commit the branch left its target at. `targetRef`: PAN-8021: the ref to compare with (`targetRefOf`); what origin has by default. */
+export async function getDiffBase(cwd: string, targetBranch = 'main', env?: NodeJS.ProcessEnv, targetRef = `origin/${targetBranch}`): Promise<string> {
   try {
-    const { stdout } = await execAsync(`git merge-base origin/${targetBranch} HEAD`, gitOpts(cwd, env));
+    const { stdout } = await execAsync(`git merge-base ${targetRef} HEAD`, gitOpts(cwd, env));
     return stdout.trim();
   } catch {
     try {
@@ -574,7 +576,7 @@ export async function buildReviewContext(opts: BuildReviewContextOpts): Promise<
     const [headSha, branch, diffBase] = await Promise.all([
       getHeadSha(root.dir, root.gitEnv),
       getCurrentBranch(root.dir, root.gitEnv),
-      getDiffBase(root.dir, root.targetBranch, root.gitEnv),
+      getDiffBase(root.dir, root.targetBranch, root.gitEnv, targetRefOf(issueId, root.targetBranch)),
     ]);
     const [changedFiles, diffStat, stubUiFindings] = await Promise.all([
       getChangedFiles(root.dir, diffBase, prefix, root.gitEnv),
@@ -626,17 +628,18 @@ export async function buildReviewContext(opts: BuildReviewContextOpts): Promise<
   }));
 
   const { listPullRequests } = opts;
+  const staysLocal = issueStaysLocal(issueId); // PAN-8021: it has no pull request to read comments from.
   let repositoryRead: ReturnType<typeof repositoryOfCheckout> | undefined;
   const repository = () => (repositoryRead ??= repositoryOfCheckout(issueId, primary.root.dir));
   const [planRequirements, policyNotes, codeRabbitFindings, semgrepFindings, authorReplies] = await Promise.all([
     extractPlanReviewRequirements(workspace, issueId),
     readPolicyNotes(workspace),
-    fetchCodeRabbitFindings({ workspace, branch: currentBranch, repository, listPullRequests }).catch((err) => {
+    staysLocal ? [] : fetchCodeRabbitFindings({ workspace, branch: currentBranch, repository, listPullRequests }).catch((err) => {
       console.warn(`[buildReviewContext] CodeRabbit ingestion failed: ${err instanceof Error ? err.message : String(err)}`);
       return [] as CodeRabbitFinding[];
     }),
     readSemgrepFindings(workspace, new Map(perRepo.map(repo => [repo.root.repoKey, repo.headSha]))),
-    readAuthorReplies(workspace, primary.root.dir, currentBranch, { repository, listPullRequests }),
+    staysLocal ? null : readAuthorReplies(workspace, primary.root.dir, currentBranch, { repository, listPullRequests }),
   ]);
 
   const fileCount = changedFiles.length;

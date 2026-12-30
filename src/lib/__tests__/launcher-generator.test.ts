@@ -583,7 +583,7 @@ describe('generateLauncherScript', () => {
       if [ "\\$_overdeck_git_command" = push ] && [ -n "\\$_OVERDECK_PUSH_OFF" ]; then
         _op_push_common="\\$(_overdeck_common_dir "\\$@")"
         case "\\$_OVERDECK_PUSH_OFF" in
-          all|*":\\$_op_push_common:"*) echo "Overdeck refused git push: push_policy is operator for this repository: only the operator pushes its branch or opens its pull request. Commit locally, close items with pan task done, and finish with pan done <issue>." >&2; exit 1 ;;
+          all|*":\\$_op_push_common:"*) echo "Overdeck refused git push: push_policy does not let agents push this repository. Commit locally, close items with pan task done, and finish with pan done <issue>." >&2; exit 1 ;;
         esac
       fi
       _overdeck_push_refuse() {
@@ -871,7 +871,7 @@ describe('generateLauncherScript', () => {
       if [ "\\$_overdeck_gh_cmd:\\$_overdeck_gh_sub" = "pr:create" ] && [ -n "\\$_OVERDECK_PUSH_OFF" ]; then
         _op_pr_common="\\$(_op_c="\\$("\\$_OVERDECK_REAL_GIT" rev-parse --git-common-dir 2>/dev/null)" && [ -n "\\$_op_c" ] && cd "\\$_op_c" 2>/dev/null && pwd -P)"
         case "\\$_OVERDECK_PUSH_OFF" in
-          all|*":\\$_op_pr_common:"*) echo "Overdeck refused gh pr create: push_policy is operator for this repository: only the operator pushes its branch or opens its pull request. Commit locally, close items with pan task done, and finish with pan done <issue>." >&2; exit 1 ;;
+          all|*":\\$_op_pr_common:"*) echo "Overdeck refused gh pr create: push_policy does not let agents push this repository. Commit locally, close items with pan task done, and finish with pan done <issue>." >&2; exit 1 ;;
         esac
       fi
       _overdeck_gh_api_method() {
@@ -1472,7 +1472,7 @@ describe('generateLauncherScript', () => {
       if [ "\\$_overdeck_git_command" = push ] && [ -n "\\$_OVERDECK_PUSH_OFF" ]; then
         _op_push_common="\\$(_overdeck_common_dir "\\$@")"
         case "\\$_OVERDECK_PUSH_OFF" in
-          all|*":\\$_op_push_common:"*) echo "Overdeck refused git push: push_policy is operator for this repository: only the operator pushes its branch or opens its pull request. Commit locally, close items with pan task done, and finish with pan done <issue>." >&2; exit 1 ;;
+          all|*":\\$_op_push_common:"*) echo "Overdeck refused git push: push_policy does not let agents push this repository. Commit locally, close items with pan task done, and finish with pan done <issue>." >&2; exit 1 ;;
         esac
       fi
       _overdeck_push_refuse() {
@@ -1760,7 +1760,7 @@ describe('generateLauncherScript', () => {
       if [ "\\$_overdeck_gh_cmd:\\$_overdeck_gh_sub" = "pr:create" ] && [ -n "\\$_OVERDECK_PUSH_OFF" ]; then
         _op_pr_common="\\$(_op_c="\\$("\\$_OVERDECK_REAL_GIT" rev-parse --git-common-dir 2>/dev/null)" && [ -n "\\$_op_c" ] && cd "\\$_op_c" 2>/dev/null && pwd -P)"
         case "\\$_OVERDECK_PUSH_OFF" in
-          all|*":\\$_op_pr_common:"*) echo "Overdeck refused gh pr create: push_policy is operator for this repository: only the operator pushes its branch or opens its pull request. Commit locally, close items with pan task done, and finish with pan done <issue>." >&2; exit 1 ;;
+          all|*":\\$_op_pr_common:"*) echo "Overdeck refused gh pr create: push_policy does not let agents push this repository. Commit locally, close items with pan task done, and finish with pan done <issue>." >&2; exit 1 ;;
         esac
       fi
       _overdeck_gh_api_method() {

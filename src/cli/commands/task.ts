@@ -51,6 +51,7 @@ import { taskStateLockPath, withTaskStateLock } from '../../lib/xbrief/task-stat
 import { commitPlanArtifacts, planArtifactCommitMessage } from '../../lib/overdeck/plan-artifact-commit.js';
 import { prepareLocalPlan } from '../../lib/overdeck/local-plan-prepare.js';
 import { issuePushPolicy } from '../../lib/projects/push-policy.js';
+import { issueStaysLocal } from '../../lib/projects/stays-local.js';
 import { isInlineProvisional } from '../../lib/planning/inline-plan.js';
 import { hasLocalPlan } from '../../lib/xbrief/local-plan-store.js';
 import { formatBlockerRef, parseBlockerRefs } from '../../lib/cloister/blocker-refs.js';
@@ -304,7 +305,9 @@ export function issueRepoRoots(
  * wording exactly. Several ids put every missing-trailer id on one line, so a
  * large refusal stays inside the self-job runner's 16 KiB stderr tail.
  */
-function notDoneMessage(itemIds: readonly string[], evidence: IssueEvidenceRoots, error: ItemNotVerifiable): string {
+function notDoneMessage(itemIds: readonly string[], evidence: IssueEvidenceRoots, error: ItemNotVerifiable, staysLocal: boolean): string {
+  const push = staysLocal ? '' : ', push it with `pan task push <issue>`';
+  const noCommitHint = staysLocal ? KIND_HINT : `${KIND_HINT} ${OPERATOR_PUSH_HINT}`;
   if (itemIds.length === 1) {
     const [itemId] = itemIds;
     const reason = error.failures[0]?.reason ?? error.message;
@@ -312,8 +315,8 @@ function notDoneMessage(itemIds: readonly string[], evidence: IssueEvidenceRoots
       return `${itemId} is not done yet: ${reason}.\nNothing was written.`;
     }
     return `${itemId} is not done yet: ${reason}.\n`
-      + `Nothing was written. Commit the work with a body line "Item: ${itemId}", push it with \`pan task push <issue>\`, then run this again.`
-      + (error.failures[0]?.kind === 'missing-trailer' ? ` ${NO_COMMIT_HINT}` : '');
+      + `Nothing was written. Commit the work with a body line "Item: ${itemId}"${push}, then run this again.`
+      + (error.failures[0]?.kind === 'missing-trailer' ? ` ${noCommitHint}` : '');
   }
   const missing = error.failures.filter((failure) => failure.kind === 'missing-trailer').flatMap((failure) => failure.itemIds);
   const others = error.failures.filter((failure) => failure.kind !== 'missing-trailer');
@@ -326,13 +329,14 @@ function notDoneMessage(itemIds: readonly string[], evidence: IssueEvidenceRoots
       : [`  - No commit in ${evidence.roots.join(', ')} carries the line "Item: <id>" for: ${missing.join(', ')}`]),
     ...others.map((failure) => `  - ${failure.reason}`),
     ...(error.failures.length === 0 ? [`  - ${error.message}`] : []),
-    ...(onlyNoBase ? [] : ['Commit the missing work with one body line "Item: <id>" per id, push it with `pan task push <issue>`, then run this again.']),
-    ...(missing.length > 0 ? [NO_COMMIT_HINT] : []),
+    ...(onlyNoBase ? [] : [`Commit the missing work with one body line "Item: <id>" per id${push}, then run this again.`]),
+    ...(missing.length > 0 ? [noCommitHint] : []),
   ].join('\n');
 }
 
-/** PAN-7128: the last sentence of a refusal for an id with no commit. */
-const NO_COMMIT_HINT = 'If this item makes no commit, its kind must be research or decision in the plan. If the operator does the pushing, they set push_policy: operator for this project.';
+/** PAN-7128: the last sentences of a refusal for an id with no commit. */
+const KIND_HINT = 'If this item makes no commit, its kind must be research or decision in the plan.';
+const OPERATOR_PUSH_HINT = 'If the operator does the pushing, they set push_policy: operator for this project.';
 
 export interface TaskDoneOptions extends TaskOptions {
   /** PAN-7128: a document that closes the research or decision ids. */
@@ -422,6 +426,9 @@ export async function runTaskDone(issue: string, itemIds: readonly string[], opt
     repoRoots: evidence.roots,
     targetBranchByRoot: evidence.targetBranchByRoot,
     ...(evidence.rootById ? { rootById: evidence.rootById } : {}),
+    // PAN-8021: a project that stays on this computer has only its local target branch.
+    ...(issueStaysLocal(issueId)
+      ? { baseRefByRoot: new Map([...evidence.targetBranchByRoot].map(([root, branch]) => [root, `refs/heads/${branch}`])) } : {}),
     ...(operatorPush ? { localBranchByRoot: localBranchByRoot(issueId, workspacePath, evidence.roots) } : {}),
     ...(commitless.size > 0 ? { commitless } : {}),
   };
@@ -434,7 +441,7 @@ export async function runTaskDone(issue: string, itemIds: readonly string[], opt
       return result;
     });
   } catch (error) {
-    if (error instanceof ItemNotVerifiable) throw new Error(notDoneMessage(ids, evidence, error));
+    if (error instanceof ItemNotVerifiable) throw new Error(notDoneMessage(ids, evidence, error, issueStaysLocal(issueId)));
     throw error;
   }
   const results = ids.map((itemId) => ({ itemId, ...states[itemId] }));
@@ -517,7 +524,7 @@ export function registerTaskCommands(program: Command): void {
   task.command('done <issue> <items...>').option('--json', 'Print JSON')
     .option('--evidence <path>', 'Close the research or decision ids with this document (a non-empty file)')
     .option('--result <text>', 'Close the research or decision ids with this written result (1 to 4000 characters)')
-    .description('Record one or more items as done in one continue commit. Each id needs a commit carrying "Item: <id>" on a pushed branch (a local one when push_policy is operator); a research or decision id closes with --evidence or --result instead. If any id fails, nothing is written.')
+    .description('Record one or more items as done in one continue commit. Each id needs a commit carrying "Item: <id>" on a pushed branch (a local one when push_policy is operator or never); a research or decision id closes with --evidence or --result instead. If any id fails, nothing is written.')
     .action(async (issue, items, options) => taskAction(() => runTaskDone(issue, items, options)));
   task.command('push <issue>').option('--json', 'Print JSON')
     .description('Push the issue branch of every repository in this workspace to origin (never main, never forced), so pan task done can verify it. An isolated agent runs it on the host, where ssh works.')

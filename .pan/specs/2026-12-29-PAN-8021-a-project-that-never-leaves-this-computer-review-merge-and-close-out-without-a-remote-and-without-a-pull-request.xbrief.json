@@ -1,0 +1,928 @@
+{
+  "xBRIEFInfo": {
+    "version": "0.8",
+    "created": "2026-12-29T21:37:25Z",
+    "author": "overdeck/0.0.0",
+    "description": "Plan for PAN-8021: A project that never leaves this computer: review, merge and close-out without a remote and without a pull request",
+    "updated": "2026-12-29T21:37:53.616Z"
+  },
+  "plan": {
+    "id": "pan-8021",
+    "title": "A project that never leaves this computer: review, merge and close-out without a remote and without a pull request",
+    "status": "running",
+    "uid": "6681513c-b660-46bb-aef5-7bc65ced1b05",
+    "author": "agent:claude-opus-5-6",
+    "sequence": 5,
+    "created": "2026-12-29T21:37:25Z",
+    "updated": "2026-12-29T21:37:53.616Z",
+    "references": [
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/8021",
+        "label": "PAN-8021",
+        "type": "issue"
+      }
+    ],
+    "tags": [
+      "push-policy",
+      "pipeline",
+      "merge",
+      "close-out"
+    ],
+    "narratives": {
+      "Problem": "In a Git repository without a remote an issue ends after `pan done`: there is no review, no merge and no close-out.",
+      "Proposal": "Add `push_policy: never` and take such an issue through local review, a local merge of exactly the reviewed commit, and close-out, without any contact to a remote.",
+      "NonGoals": "- The wording \"Review\" instead of \"Pull request\" on the pages, the local difference in the Changes tab, and rows on the Loop page: the second part of PAN-8021.\n- Polyrepo projects and issues that span projects: refused with a sentence.\n- Issues without a ticket in a tracker: they do not exist in Overdeck.\n- Test and UAT agents, UAT stacks, the merge train, strikes, swarms and remote agents for these issues.\n- A backup of the repository.\n- A settings page control for push_policy after the project was added.\n- Tickets in a private repository with the code elsewhere (PAN-8020)."
+    },
+    "autoDecisions": [
+      {
+        "summary": "never counts as operator at every existing push check, and a second question decides where the issue goes on",
+        "rationale": "PRD D-1. No door can forget the new value, so a mistake waits instead of pushing."
+      },
+      {
+        "summary": "No invented pull request; the state gets its own field and the server's records decide",
+        "rationale": "PRD D-3 and D-4. Agents can write the journal, so it cannot prove an approval."
+      },
+      {
+        "summary": "A real merge commit with the reviewed commit as second parent",
+        "rationale": "PRD D-5. Ancestry then proves the landing for close-out and folder removal."
+      },
+      {
+        "summary": "Untracked files do not count as unsaved changes",
+        "rationale": "PRD D-6. The workspaces folder itself can be untracked in the project folder."
+      },
+      {
+        "summary": "Git itself refuses the remote through a conditional include",
+        "rationale": "PRD D-7. Many fetches bypass the network door; the probe with git 2.43.0 shows no contact."
+      },
+      {
+        "summary": "One repository per issue in this version",
+        "rationale": "PRD D-8. The issue describes one repository; several need one merge across all."
+      },
+      {
+        "summary": "The dialog suggests with a ticked box, the CLI needs --stays-local",
+        "rationale": "PRD D-9. The CLI cannot ask, and a setting nobody saw must not be written."
+      },
+      {
+        "summary": "No test or UAT agent for these issues",
+        "rationale": "PRD D-11. Their results live on a pull request, and the issue asks for local gates only."
+      },
+      {
+        "summary": "An issue that lives only in Overdeck does not exist",
+        "rationale": "PRD D-13. Every issue ID resolves to a tracker; the docs say so, as the issue asks."
+      },
+      {
+        "summary": "The wording \"Review\" instead of \"Pull request\" is the second part",
+        "rationale": "PRD section Expected behavior, eb-10. The issue allows the split."
+      }
+    ],
+    "metadata": {
+      "expectedBehaviors": [
+        {
+          "id": "eb-1",
+          "expected": "With push_policy never nothing in Overdeck pushes, also when a remote exists, and every push door refuses.",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "With `never`, nothing in Overdeck pushes, also when a remote exists"
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "never-policy",
+            "criterion": "never-policy.ac2"
+          }
+        },
+        {
+          "id": "eb-2",
+          "expected": "Adding a Git repository without any remote suggests never.",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "A Git repository without any remote is suggested for it when it is added."
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "never-policy",
+            "criterion": "never-policy.ac5"
+          }
+        },
+        {
+          "id": "eb-3",
+          "expected": "Plan, work, pan done, verification, review, a second round, merge and close-out run without a pull request.",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "The whole way without a pull request"
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "local-close-out",
+            "criterion": "local-close-out.ac4"
+          }
+        },
+        {
+          "id": "eb-4",
+          "expected": "The merge takes exactly the reviewed commit, and refuses when the branch moved or the folder of the target branch has unsaved changes.",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "The merge takes exactly the reviewed commit, and refuses when the branch has moved."
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "local-merge",
+            "criterion": "local-merge.ac2"
+          }
+        },
+        {
+          "id": "eb-5",
+          "expected": "The merge has a button and pan merge, and runs by itself where the project settings allow it.",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "a button and `pan merge`, and by itself where the project's settings allow it"
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "local-auto-merge",
+            "criterion": "local-auto-merge.ac1"
+          }
+        },
+        {
+          "id": "eb-6",
+          "expected": "Only the local gates of the project run, and nothing waits for CI.",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "only the local gates of the project"
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "local-review",
+            "criterion": "local-review.ac1"
+          }
+        },
+        {
+          "id": "eb-7",
+          "expected": "The ticket may be in any tracker, its status changes only if the settings allow it, and no path or link of the repository gets into it.",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "Never put a link or a path of the local repository into a public place."
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "local-close-out",
+            "criterion": "local-close-out.ac3"
+          }
+        },
+        {
+          "id": "eb-8",
+          "expected": "The work folder is removed 3 days after the end when every commit is in the local target branch.",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "\"every commit is on the remote\" has to become \"is in the local target branch\""
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "local-close-out",
+            "criterion": "local-close-out.ac2"
+          }
+        },
+        {
+          "id": "eb-9",
+          "expected": "The project and the issue say \"Stays on this computer\", the project says there is no other copy, and no link leads to a missing GitHub page.",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "\"Stays on this computer\" on the project and the issue"
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "pages-and-docs",
+            "criterion": "pages-and-docs.ac1"
+          }
+        },
+        {
+          "id": "eb-10",
+          "expected": "The pages say \"Review\" where they say \"Pull request\" today.",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "\"Review\" instead of \"Pull request\""
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "excluded",
+            "reason": "Second part. The issue allows it: \"first 1 to 5, so that an issue gets through, then the rest.\" The words are spread over about 20 page files, and no step of the way depends on them. This plan already removes the dead link and names the project and the issue as local."
+          }
+        },
+        {
+          "id": "eb-11",
+          "expected": "Items without a commit work as they do today.",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "Items without a commit (`research`, `decision`) work as they do today."
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "local-done",
+            "criterion": "local-done.ac3"
+          }
+        },
+        {
+          "id": "eb-12",
+          "expected": "After a later change of the policy, finished issues stay finished.",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "finished issues stay finished"
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "local-close-out",
+            "criterion": "local-close-out.ac5"
+          }
+        }
+      ],
+      "sizeJustification": "The issue asks for a first part in which one issue gets through from start to end. Verification, review, state, merge and close-out all read the pull request today, so each needs its local source before a single issue can finish. A smaller part would leave an issue stuck in the middle or could push. Most files get a one-line branch into a few new modules, and the page wording is already split off.",
+      "canonicalFilename": "2026-12-29-PAN-8021-a-project-that-never-leaves-this-computer-review-merge-and-close-out-without-a-remote-and-without-a-pull-request.xbrief.json",
+      "promotionIntent": "automatic"
+    },
+    "items": [
+      {
+        "id": "never-policy",
+        "title": "The value never, the block of the remote, and the suggestion when a project is added",
+        "status": "pending",
+        "priority": "critical",
+        "created": "2026-12-29T21:37:25Z",
+        "metadata": {
+          "difficulty": "complex",
+          "kind": "backend",
+          "issueLabel": "pan-8021",
+          "requiresInspection": true,
+          "inspectionDepth": "deep",
+          "files_scope": [
+            "src/lib/projects/push-policy.ts",
+            "src/lib/launcher-git-guard-operator-push.ts",
+            "src/lib/overdeck/pull-requests.ts",
+            "src/lib/projects/stays-local.ts",
+            "src/lib/git/stays-local-block.ts",
+            "src/dashboard/server/path-env.ts",
+            "src/cli/index.ts",
+            "src/dashboard/server/services/project-sleep.ts",
+            "src/lib/tracker-utils.ts",
+            "src/lib/overdeck/pr-cache-policy.ts",
+            "src/dashboard/server/services/project-repositories.ts",
+            "src/lib/github-quota/run-gh.ts",
+            "src/lib/github-quota/rest-meter.ts",
+            "src/lib/git/private-worktree.ts",
+            "src/lib/workspace-manager/worktree-ops.ts",
+            "src/lib/workspace-manager/create.ts",
+            "src/lib/projects/create.ts",
+            "src/lib/projects/create-perform.ts",
+            "src/lib/project-registration.ts",
+            "src/dashboard/server/routes/project-create-routes.ts",
+            "src/cli/commands/project.ts",
+            "src/dashboard/frontend/src/components/project/new/ProjectCreateForm.tsx",
+            "src/lib/projects/__tests__/push-policy.test.ts",
+            "src/lib/projects/__tests__/stays-local.test.ts",
+            "src/lib/git/__tests__/stays-local-block.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/lib/projects/__tests__/push-policy.test.ts src/lib/projects/__tests__/stays-local.test.ts src/lib/git/__tests__/stays-local-block.test.ts tests/unit/lib/github-quota/run-gh.test.ts tests/unit/lib/projects/create-perform.test.ts tests/unit/dashboard/routes/project-create-routes.test.ts",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "issueStaysLocal, staysLocalUnsupported, targetRefOf and staysLocalRepository exported from src/lib/projects/stays-local.ts"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "FR-2",
+            "FR-3",
+            "NFR-2"
+          ],
+          "foundationFor": [
+            "local-done",
+            "local-review",
+            "local-merge",
+            "local-close-out"
+          ],
+          "parallelSafeReason": "The edges put it after every item whose files or exports it uses; no other item of its wave edits its files."
+        },
+        "narrative": {
+          "Action": "Follow WI-1 of .pan/drafts/PAN-8021.md: accept push_policy never as a strict form of operator, make Git and the forge doors refuse the remote for such a project, and offer the value when a repository has no remote."
+        },
+        "items": [
+          {
+            "id": "never-policy.ac1",
+            "title": "`parsePushPolicy(\"never\")` returns `operator` without a warning, and `operatorPushRefusal` returns a sentence that names `never`, says that nothing pushes, and does not ask anybody to push",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "never-policy.ac2",
+            "title": "Git rejects `fetch`, `ls-remote` and `push` with a non-zero exit in a real repository of a stays-local project whose remote is `marker::x`, in the main folder and in a worktree and the remote helper is never started; it also rejects them with an environment inherited from a running dashboard, and it accepts them in a repository of another project",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "never-policy.ac3",
+            "title": "`runGh` rejects `pr`, `run` and `api repos/<o>/<r>/commits/...` calls for a repository that only stays-local projects name, also when the call names it only by its folder, accepts `issue` calls and `api repos/<o>/<r>/issues/...` calls for it, and accepts all calls for a repository that another project names too",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "never-policy.ac4",
+            "title": "`createWorkspace` creates the branch of a stays-local issue from the local target without a fetch, and rejects a polyrepo project or an issue that spans projects with a sentence before any worktree exists",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "never-policy.ac5",
+            "title": "`pan project add` of a repository without any remote prints the suggestion and writes `push_policy: never` only with `--stays-local`; the Add-project dialog renders the ticked box \"Keep this project on this computer\" for such a repository and none for a repository with a remote",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "local-done",
+        "title": "Closing items and pan done against the local target branch",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-29T21:37:25Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "backend",
+          "issueLabel": "pan-8021",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/xbrief/continue-state.ts",
+            "src/cli/commands/task.ts",
+            "src/lib/work/contract-gates.ts",
+            "src/lib/work/test-requirement-gate.ts",
+            "src/lib/cloister/plan-integrity-run.ts",
+            "src/cli/commands/done.ts",
+            "src/cli/commands/done-operator-push.ts",
+            "src/cli/commands/done-stays-local.ts",
+            "src/lib/cloister/verification-feedback.ts",
+            "src/lib/cloister/work-agent-prompt.ts",
+            "src/lib/cloister/work-agent-prompt-members.ts",
+            "src/lib/cloister/conflict-repair.ts",
+            "src/lib/cloister/conflict-gate.ts",
+            "src/lib/cloister/merge-agent.ts",
+            "src/lib/cloister/prompts/work.md",
+            "src/lib/mcp/agent-instructions.ts",
+            "src/cli/commands/__tests__/done-stays-local.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/cli/commands/__tests__/done-stays-local.test.ts src/cli/commands/__tests__/task-operator-push.test.ts src/cli/commands/__tests__/done-operator-push.test.ts src/lib/work/__tests__/contract-gates.test.ts tests/unit/lib/cloister/plan-integrity-run.test.ts"
+          ],
+          "expected_outputs": [],
+          "readiness": "ready",
+          "traces": [
+            "FR-4"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-2 of .pan/drafts/PAN-8021.md: compare with the local target instead of origin, and let pan done start the review at once."
+        },
+        "items": [
+          {
+            "id": "local-done.ac1",
+            "title": "`pan task done` closes an item whose `Item:` commit exists only on the local branch of a repository without any remote",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "local-done.ac2",
+            "title": "`pan done` starts the review and exits 0 when the branch differs from the local target outside `.pan` and `.overdeck`, and appends no `operator.push-requested` entry",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "local-done.ac3",
+            "title": "`pan done` exits 1 and names the files when the branch conflicts with the local target, and exits 1 when it has no change; `pan sync-main` merges the local target without a fetch; when every item is `research` or `decision` it returns the same \"nothing to push\" result as an operator-push issue",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "local-done.ac4",
+            "title": "`targetRefOf` returns `refs/heads/<target>` for a stays-local issue and `origin/<target>` for every other one, and in a repository without `origin` the contract gates, the test-requirement check and the plan-integrity gate each return a result instead of a skip or an error",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "local-done.ac5",
+            "title": "The work prompt and the verification feedback for a stays-local issue say that nothing is pushed and that `pan done` starts the review, and the prompt forbids paths, branches and commits of the repository in a ticket",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "local-review",
+        "title": "Verification, review, a second round and the state without a pull request",
+        "status": "pending",
+        "priority": "critical",
+        "created": "2026-12-29T21:37:25Z",
+        "metadata": {
+          "difficulty": "complex",
+          "kind": "backend",
+          "issueLabel": "pan-8021",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/overdeck/review-records-schema.ts",
+            "src/lib/cloister/local-pipeline-records.ts",
+            "src/lib/cloister/reviewed-heads.ts",
+            "src/lib/cloister/review-run-head.ts",
+            "src/dashboard/server/routes/workspaces/review-pipeline.ts",
+            "src/lib/cloister/verification-tests-mode.ts",
+            "src/lib/cloister/verification-member.ts",
+            "src/lib/cloister/verification-runner.ts",
+            "src/lib/cloister/review-context.ts",
+            "src/lib/cloister/merge-verification.ts",
+            "src/lib/cloister/review-conflict-check.ts",
+            "src/lib/cloister/review-agent.ts",
+            "src/cli/commands/specialists/done.ts",
+            "src/cli/commands/specialists/done-stays-local.ts",
+            "src/lib/cloister/test-agent-queue.ts",
+            "src/lib/overdeck/derived-local-review.ts",
+            "src/lib/overdeck/derived-issue-state.ts",
+            "packages/contracts/src/derived-issue-state.ts",
+            "src/lib/cloister/__tests__/local-pipeline-records.test.ts",
+            "src/cli/commands/__tests__/specialists-done-stays-local.test.ts",
+            "tests/unit/lib/overdeck/derived-local-review.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/lib/cloister/__tests__/reviewed-heads.test.ts src/lib/cloister/__tests__/reviewed-heads-record.test.ts src/lib/cloister/__tests__/local-pipeline-records.test.ts src/cli/commands/__tests__/specialists-done-stays-local.test.ts tests/unit/lib/overdeck/derived-local-review.test.ts tests/unit/lib/overdeck/derived-issue-state.test.ts src/lib/cloister/__tests__/review-context.test.ts",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "Table local_pipeline_records",
+            "DerivedIssueState.localReview and staysLocal"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-5",
+            "FR-6",
+            "FR-7",
+            "NFR-1",
+            "NFR-2"
+          ],
+          "parallelSafeReason": "The edges put it after every item whose files or exports it uses; no other item of its wave edits its files."
+        },
+        "narrative": {
+          "Action": "Follow WI-3 of .pan/drafts/PAN-8021.md: keep request, verification and verdict in the server's own records and derive the state from them."
+        },
+        "items": [
+          {
+            "id": "local-review.ac1",
+            "title": "A review request writes a `requested` record and starts verification; a pass writes a `verified` record with the full commit only when the branch head did not move during the run, and every gate runs here also with `verification.tests: ci`",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "local-review.ac2",
+            "title": "`pan admin specialists done review` for a stays-local issue records the verdict through the server with the full reviewed commit, runs no `gh` or `glab`, and exits 1 when the server records no proven approval",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "local-review.ac3",
+            "title": "After a rejection the work agent receives the findings and the state API returns `changes-requested`; after the next `pan done` it returns `in-review`, and only the verdict of the newest round counts",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "local-review.ac4",
+            "title": "The derived state is `ready` only when approved commit, verified commit and branch head are the same and the merge has no conflict; after a new commit it returns to `in-review` and `localReview.blockedBy` says that the branch moved",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "local-review.ac5",
+            "title": "For an issue of a project without `never` the loader returns the same state as before and spawns no additional Git process",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "local-merge",
+        "title": "The merge into the local target branch",
+        "status": "pending",
+        "priority": "critical",
+        "created": "2026-12-29T21:37:25Z",
+        "metadata": {
+          "difficulty": "complex",
+          "kind": "backend",
+          "issueLabel": "pan-8021",
+          "requiresInspection": true,
+          "inspectionDepth": "deep",
+          "files_scope": [
+            "src/lib/cloister/local-merge.ts",
+            "src/dashboard/server/routes/workspaces/merge-ops.ts",
+            "src/lib/cloister/merge-agent.ts",
+            "src/lib/cloister/merge-verification.ts",
+            "src/lib/cloister/out-of-band-merge-sweep.ts",
+            "src/lib/overdeck/derived-merge-refusal.ts",
+            "packages/contracts/src/derived-issue-state.ts",
+            "src/lib/cloister/__tests__/local-merge.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/lib/cloister/__tests__/local-merge.test.ts src/dashboard/server/routes/workspaces/__tests__/merge-ops-dirty-gate.test.ts"
+          ],
+          "expected_outputs": [],
+          "readiness": "ready",
+          "traces": [
+            "FR-8"
+          ],
+          "foundationFor": [
+            "local-auto-merge",
+            "local-close-out"
+          ],
+          "parallelSafeReason": "The edges put it after every item whose files or exports it uses; no other item of its wave edits its files."
+        },
+        "narrative": {
+          "Action": "Follow WI-4 of .pan/drafts/PAN-8021.md: merge exactly the reviewed commit into the local target, by button and by pan merge."
+        },
+        "items": [
+          {
+            "id": "local-merge.ac1",
+            "title": "The merge creates a merge commit on the local target whose second parent is exactly the reviewed commit, writes a `merged` record, and starts no `gh`, `glab` or remote Git command",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "local-merge.ac2",
+            "title": "The merge is refused with one plain sentence, and no ref or file changes, when the branch has moved since the review, when no approval is proven, when the commit is not verified, and when it conflicts with the target",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "local-merge.ac3",
+            "title": "With the target checked out in the main folder or in another worktree, a changed or staged tracked file or an unfinished merge or rebase there refuses the merge, names that folder, and shows the refusal in Needs you; an unrelated untracked file does not",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "local-merge.ac4",
+            "title": "A clean folder that has the target checked out holds the merged files afterwards; when no folder has it checked out, only the branch moves",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "local-merge.ac5",
+            "title": "A second merge call after a crash between moving the branch and writing the record writes the missing record and creates no second merge commit",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "local-auto-merge",
+        "title": "Merging by itself where the settings allow it",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-29T21:37:25Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "backend",
+          "issueLabel": "pan-8021",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/server/services/local-auto-merge.ts",
+            "src/dashboard/server/main.ts",
+            "src/dashboard/server/services/__tests__/local-auto-merge.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/dashboard/server/services/__tests__/local-auto-merge.test.ts"
+          ],
+          "expected_outputs": [],
+          "readiness": "ready",
+          "traces": [
+            "FR-9"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-5 of .pan/drafts/PAN-8021.md: a tick merges ready stays-local issues under the existing automatic-merge settings."
+        },
+        "items": [
+          {
+            "id": "local-auto-merge.ac1",
+            "title": "With `auto_merge_default: auto` and no holding label, the tick calls the merge of a ready stays-local issue with the reviewed commit once the approval is five minutes old, and creates no `pending_auto_merges` row",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "local-auto-merge.ac2",
+            "title": "Nothing merges when the project or a label holds for the person, when the labels cannot be read, with a blocker label, when the issue is paused, in a peer dashboard, or with `OVERDECK_DISABLE_AUTO_MERGE=1`",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "local-auto-merge.ac3",
+            "title": "After a refusal the tick calls the merge again only when the branch, the target or the folder changed or ten minutes passed, and returns without a call before that",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "local-auto-merge.ac4",
+            "title": "When an approved branch conflicts because the target moved, the work agent receives the repair instruction once for that pair of commits, also with automatic merging off",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "local-close-out",
+        "title": "Close-out, folder removal, ticket texts, and the whole way in one test",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-29T21:37:25Z",
+        "metadata": {
+          "difficulty": "complex",
+          "kind": "backend",
+          "issueLabel": "pan-8021",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/lifecycle/dod-local.ts",
+            "src/lib/lifecycle/workflows.ts",
+            "src/lib/lifecycle/verify-merged.ts",
+            "src/lib/lifecycle/archive-planning.ts",
+            "src/lib/lifecycle/teardown-workspace.ts",
+            "src/lib/cloister/auto-close-out-deps.ts",
+            "src/lib/lifecycle/__tests__/dod-local.test.ts",
+            "src/lib/cloister/__tests__/finished-folder-removal.test.ts",
+            "tests/integration/stays-local-whole-way.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/lib/lifecycle/__tests__/dod-local.test.ts src/lib/cloister/__tests__/finished-folder-removal.test.ts src/lib/cloister/__tests__/auto-close-out-patrol.test.ts tests/integration/stays-local-whole-way.test.ts"
+          ],
+          "expected_outputs": [],
+          "readiness": "ready",
+          "traces": [
+            "FR-10",
+            "FR-11",
+            "FR-12",
+            "FR-2"
+          ],
+          "parallelSafeReason": "The edges put it after every item whose files or exports it uses; no other item of its wave edits its files."
+        },
+        "narrative": {
+          "Action": "Follow WI-6 of .pan/drafts/PAN-8021.md: judge the end of an issue by the merge record and the local target, and prove the whole way with a real repository."
+        },
+        "items": [
+          {
+            "id": "local-close-out.ac1",
+            "title": "Close-out of a merged stays-local issue, by hand or automatic after the configured delay and with a ticket in any tracker, passes from the records without a forge call or a fetch, and misses the merged row when the merged commit is no longer in the local target",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "local-close-out.ac2",
+            "title": "The work folder of an issue closed three days ago is removed when every commit of the branch is in the local target, and is kept when one commit is not",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "local-close-out.ac3",
+            "title": "A fake tracker receives no comment that holds a path, a branch name, a commit or a repository link, and with `status_owner: tracker` it receives no status write",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "local-close-out.ac4",
+            "title": "`tests/integration/stays-local-whole-way.test.ts` exits 0 for the way from `pan task done` through a rejection, a repair, an approval and the merge to the removed folder, without a remote, and with a remote and a GitHub or GitLab repository in the project while the remote helper, `gh` pull request calls and `glab` are never started",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "local-close-out.ac5",
+            "title": "When the policy changes to `agent` between the merge and the close-out, the state is still `merged`, and close-out and folder removal still pass",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "pages-and-docs",
+        "title": "The project page, the issue page and the documentation",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-29T21:37:25Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "frontend",
+          "issueLabel": "pan-8021",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/server/routes/misc/meta.ts",
+            "src/dashboard/frontend/src/components/Stage/ProjectHome.tsx",
+            "src/dashboard/frontend/src/components/issue-view/IssueHeaderFacts.tsx",
+            "src/dashboard/frontend/src/components/issue-detail/IssueDrawerDetails.tsx",
+            "src/dashboard/frontend/src/components/MergeButton.tsx",
+            "configuration/projects.mdx",
+            "docs/PIPELINE-GATES.md",
+            "docs/MERGE-WORKFLOW.md",
+            "CLAUDE.md",
+            "changelog.d/pan-8021.md",
+            "sync-sources/skills/pan-done/SKILL.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "cd src/dashboard/frontend && npx vitest run --configLoader runner src/components/Stage/ProjectHome.test.tsx src/components/issue-view/IssueHeaderFacts.test.tsx src/components/issue-detail/IssueDrawerDetails.test.tsx",
+            "npm run lint:docs"
+          ],
+          "expected_outputs": [],
+          "readiness": "ready",
+          "traces": [
+            "FR-13"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-7 of .pan/drafts/PAN-8021.md: say plainly that the project stays on this computer, remove the dead link, and document the setting."
+        },
+        "items": [
+          {
+            "id": "pages-and-docs.ac1",
+            "title": "The page of a stays-local project renders \"Stays on this computer. Overdeck never pushes this project, so there is no other copy of it.\", and other projects render nothing new",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "pages-and-docs.ac2",
+            "title": "The issue header renders \"Stays on this computer\" and, when the merge is blocked, the reason from `localReview.blockedBy`",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "pages-and-docs.ac3",
+            "title": "The issue drawer of a stays-local issue renders no \"Create PR\" link, and the merge question names no PR",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "pages-and-docs.ac4",
+            "title": "`configuration/projects.mdx` describes the value `never`, how to set it, what the merge refuses, that no other copy exists, the way out, the limit to one repository, and that an issue needs a ticket in a tracker",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "pages-and-docs.ac5",
+            "title": "`docs/PIPELINE-GATES.md` lists what each push door does for `never` and which records decide, and `docs/MERGE-WORKFLOW.md` describes the local merge",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      }
+    ],
+    "edges": [
+      {
+        "from": "local-done",
+        "to": "local-review",
+        "type": "blocks"
+      },
+      {
+        "from": "local-done",
+        "to": "local-merge",
+        "type": "blocks"
+      },
+      {
+        "from": "never-policy",
+        "to": "local-done",
+        "type": "blocks"
+      },
+      {
+        "from": "never-policy",
+        "to": "local-review",
+        "type": "blocks"
+      },
+      {
+        "from": "never-policy",
+        "to": "local-merge",
+        "type": "blocks"
+      },
+      {
+        "from": "local-review",
+        "to": "local-merge",
+        "type": "blocks"
+      },
+      {
+        "from": "local-merge",
+        "to": "local-auto-merge",
+        "type": "blocks"
+      },
+      {
+        "from": "local-done",
+        "to": "local-close-out",
+        "type": "blocks"
+      },
+      {
+        "from": "local-merge",
+        "to": "local-close-out",
+        "type": "blocks"
+      },
+      {
+        "from": "local-review",
+        "to": "pages-and-docs",
+        "type": "blocks"
+      }
+    ]
+  },
+  "status": "active"
+}

@@ -1,6 +1,6 @@
 /**
  * PAN-7128 WI-18: the agent shims refuse `git push` and `gh pr create` in a
- * repository whose project sets `push_policy: operator`.
+ * repository whose project sets `push_policy: operator` or `never` (PAN-8021).
  *
  * The launcher resolves each operator repository root (`resolveOperatorPushRepos`,
  * polyrepo members included) to its canonical common git dir once, into
@@ -19,7 +19,7 @@
 import { shellQuote } from './shell-quote.js';
 import type { OperatorPushRepos } from './projects/push-policy.js';
 
-const REFUSAL = 'push_policy is operator for this repository: only the operator pushes its branch or opens its pull request. Commit locally, close items with pan task done, and finish with pan done <issue>.';
+const REFUSAL = 'push_policy does not let agents push this repository. Commit locally, close items with pan task done, and finish with pan done <issue>.';
 
 const escape = (lines: readonly string[]): string[] => lines.map((line) => line.replace(/\$/g, '\\$'));
 

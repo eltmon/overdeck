@@ -29,6 +29,7 @@ import type { CloseOutFacts } from './close-out-facts.js';
 import { writeCloseOut } from './close-out-write.js';
 import { ownRepositoryRows } from '../pr-head-repository.js';
 import { trackerOwnsStatusMessage, trackerOwnsTicketStatus } from '../tracker/ticket-status-owner.js';
+import { localLanding } from '../overdeck/derived-local-review.js';
 
 const CLOSED_OUT_LABEL = 'closed-out';
 const CLOSED_OUT_COLOR = '1d4ed8';
@@ -181,8 +182,8 @@ export function closeIssue(
       }
     }
 
-    // Step 2: Close any open PR for the feature branch (GitHub only)
-    if (ctx.github) {
+    // Step 2: Close any open PR for the feature branch (GitHub only; PAN-8021: none was opened for an issue that ends here)
+    if (ctx.github && (yield* Effect.promise(() => localLanding(ctx.issueId))) === null) {
       const prResult = yield* closeGitHubPr(ctx);
       results.push(prResult);
     }

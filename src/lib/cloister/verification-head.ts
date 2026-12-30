@@ -11,6 +11,10 @@
  *   worker is still verifying the head it launched on.
  * - **moved** — the agent committed. The worker's verdict is not for this head.
  *
+ * PAN-8021: for an issue of a project that stays on this computer the worker
+ * merges nothing in, so every new head is `moved`, also the agent's own merge
+ * of the target (`ownSync: false`).
+ *
  * The supervisor's join/adopt decision, the runner's CI-verdict head, and the
  * runner's pre-gate stop check all classify through this module; nothing else
  * may compare a verification launch head with a later head. See
@@ -22,6 +26,7 @@ import { promisify } from 'node:util';
 import { parseCompositeSnapshot } from '../git-utils.js';
 import { resolveTrustedWorkspaceRepoRoots } from '../git/trusted-git-env.js';
 import type { WorkspaceRepoRoot } from '../project-repos.js';
+import { issueStaysLocal } from '../projects/stays-local.js';
 
 const execFileAsync = promisify(execFile);
 
@@ -74,12 +79,14 @@ function anchorHeads(anchor: string, roots: HeadRoot[]): Map<string, string> {
 /**
  * Classify `current` against the head a verification launched on. An
  * unreadable side, or a different set of repos, is `unknown`; callers treat
- * `unknown` like `moved`.
+ * `unknown` like `moved`. `ownSync: false`: the worker never merges the target
+ * in, so no other head is `synced`.
  */
 export async function classifyVerificationHead(
   roots: HeadRoot[],
   launch: string | undefined,
   current: string | undefined,
+  { ownSync = true }: { ownSync?: boolean } = {},
 ): Promise<VerificationHeadRelation> {
   if (!launch || !current) return 'unknown';
   const launchHeads = anchorHeads(launch, roots);
@@ -89,6 +96,7 @@ export async function classifyVerificationHead(
   if (roots.some((candidate) => !launchHeads.has(candidate.repoKey) || !currentHeads.has(candidate.repoKey))) return 'unknown';
   if (launch === current) return 'same';
   if (launchHeads.size === 0 || launchHeads.size !== currentHeads.size) return 'unknown';
+  if (!ownSync) return 'moved';
   let relation: VerificationHeadRelation = 'same';
   for (const [repoKey, launchSha] of launchHeads) {
     const root = roots.find((candidate) => candidate.repoKey === repoKey);
@@ -112,5 +120,5 @@ export async function classifyWorkspaceVerificationHead(
   current: string | undefined,
 ): Promise<VerificationHeadRelation> {
   const roots = await resolveTrustedWorkspaceRepoRoots(issueId, workspacePath).catch(() => null);
-  return roots ? classifyVerificationHead(roots, launch, current) : 'unknown';
+  return roots ? classifyVerificationHead(roots, launch, current, { ownSync: !issueStaysLocal(issueId) }) : 'unknown';
 }

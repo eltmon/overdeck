@@ -14,6 +14,7 @@ import { createSettledTtlPromiseCache } from '../concurrency.js';
 import { resolveGitCommonDir } from '../git/git-dir-fs.js';
 import { RALLY_ID } from '../issue-id-pattern.js';
 import { findProjectByPath } from '../projects.js';
+import { projectStaysLocal } from '../projects/stays-local.js';
 import { tryResolveProjectTrackerType } from '../project-tracker-type.js';
 import { PR_LISTING_ACTIVE_TTL_MS, PR_LISTING_IDLE_TTL_MS, prListingIdleTtlMs } from './pr-freshness.js';
 
@@ -61,6 +62,7 @@ function hasGitRemote(projectPath: string, plainFolderHasNone: boolean): Promise
  */
 export async function shouldListPullRequests(projectPath: string): Promise<boolean> {
   const project = findProjectByPath(projectPath);
+  if (projectStaysLocal(project)) return false; // PAN-8021
   if (project && tryResolveProjectTrackerType(project) === null) return false;
   const namesNoRepository = project !== null && !project.github_repo && !project.gitlab_repo && project.workspace?.type !== 'polyrepo';
   return hasGitRemote(projectPath, namesNoRepository);

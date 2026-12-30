@@ -247,13 +247,14 @@ const defaultDeps: UndeliveredFeedbackDeps = {
   },
   readPr: readPrLocally,
   findAuthor: async (issueId, workspacePath) => {
-    const [{ findAuthorConversation }, { getSyncTargetBranch }, { resolveProjectForIssue }] = await Promise.all([
+    const [{ findAuthorConversation }, { getSyncTargetBranch }, { resolveProjectForIssue }, { targetRefOf }] = await Promise.all([
       import('../overdeck/issue-author-conversation.js'),
       import('./verification-sync.js'),
       import('../overdeck/issue-projects.js'),
+      import('../projects/stays-local.js'),
     ]);
     const branch = getSyncTargetBranch(workspacePath, resolveProjectForIssue(issueId));
-    return findAuthorConversation({ issueId, workspacePath, base: `origin/${branch}` });
+    return findAuthorConversation({ issueId, workspacePath, base: targetRefOf(issueId, branch) });
   },
   hadTurnSince: async (session, sinceMs) =>
     (await import('../overdeck/issue-author-conversation.js')).sessionHadTurnSince(session, sinceMs),

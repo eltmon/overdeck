@@ -392,6 +392,8 @@ if (startUatTrainReconciler({
     runApprovalAtHeadRefreshTick().catch((err) => console.warn('[approval-refresh] tick failed:', err instanceof Error ? err.message : err)),
     // PAN-7272: say which merges made main red, and check it again once.
     import('./services/red-main.js').then(({ runRedMainTick }) => runRedMainTick()).catch((err) => console.warn('[red-main] tick failed:', err instanceof Error ? err.message : err)),
+    // PAN-8021: the same two things for issues of projects that stay on this computer.
+    import('./services/local-auto-merge.js').then(({ runLocalAutoMergeTick }) => runLocalAutoMergeTick()).catch((err) => console.warn('[local-auto-merge] tick failed:', err instanceof Error ? err.message : err)),
     import('./services/strike-review.js').then(({ runStrikeReviewTick }) => runStrikeReviewTick()).catch((err) => console.warn('[strike-review] tick failed:', err instanceof Error ? err.message : err)),
     // PAN-4753 D4: merge a batch whose combined CI is green; drop a failing member.
     import('./routes/specialists.js')

@@ -20,6 +20,7 @@
  */
 import { withCallersOf } from '../call-site.js';
 import { githubGraphqlPartial } from '../github-quota/graphql-partial.js';
+import { staysLocalRepository } from '../projects/stays-local.js';
 import { askOnceMore, limitRefusedUntil } from '../github-quota/second-try.js';
 import { gitHubLocalState } from '../github-state/local-state.js';
 import type { KeptAnswers } from '../kept-answers.js';
@@ -141,7 +142,7 @@ async function askRefusedAgain(): Promise<void> {
 
 /** PR number → unresolved review threads for the repo `owner/name`. Never rejects. */
 export async function listUnresolvedThreadCounts(repoSlug: string): Promise<Counts> {
-  if (!/^[^/]+\/[^/]+$/.test(repoSlug)) return new Map();
+  if (!/^[^/]+\/[^/]+$/.test(repoSlug) || staysLocalRepository(repoSlug)) return new Map();
   const local = gitHubLocalState();
   const key = repoSlug.toLowerCase();
   const open = local?.openPullRequests(repoSlug)?.value;

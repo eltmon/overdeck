@@ -51,8 +51,10 @@ import { linkCreatedPullRequestToIssueConversations } from '../../lib/overdeck/c
 import { formatReviewArtifactTitle, readPlanIssueTitle } from '../../lib/review-artifact-title.js';
 import { refuseIfJiraIssueClosed, updateJiraToInReview } from './done-jira.js';
 import { finishForOperatorPush } from './done-operator-push.js';
+import { finishForStaysLocal } from './done-stays-local.js';
 import { prepareLocalPlan } from '../../lib/overdeck/local-plan-prepare.js';
 import { issuePushPolicy } from '../../lib/projects/push-policy.js';
+import { issueStaysLocal, staysLocalUnsupported } from '../../lib/projects/stays-local.js';
 import { hasLocalPlan } from '../../lib/xbrief/local-plan-store.js';
 import { trackerOwnsStatus } from '../../lib/tracker/status-owner.js';
 import { RALLY_ID } from '../../lib/issue-id-pattern.js';
@@ -395,9 +397,10 @@ export function augmentCommentWithWaiver(comment: string | undefined, waiverReas
 
 /** Name the files that conflict with the target and how to resolve them. `keyed`: the workspace has several repositories. */
 function printConflict(issueId: string, { repoKey, dir, targetBranch, files }: TargetConflict, keyed: boolean, note: string): void {
-  console.error(chalk.red(`\n✖ ${issueId} conflicts with origin/${targetBranch}. ${note}`));
+  const target = issueStaysLocal(issueId) ? targetBranch : `origin/${targetBranch}`;
+  console.error(chalk.red(`\n✖ ${issueId} conflicts with ${target}. ${note}`));
   for (const file of files) console.error(chalk.red(`  - ${keyed ? `${repoKey}/` : ''}${file}`));
-  console.error(`  Run git merge origin/${targetBranch} in ${dir}, resolve the files, commit, then run pan done ${issueId} again.\n`);
+  console.error(`  Run git merge ${target} in ${dir}, resolve the files, commit, then run pan done ${issueId} again.\n`);
 }
 
 function printContractFailures(issueId: string, failures: readonly string[], next: string): void {
@@ -495,9 +498,15 @@ export async function doneCommand(id: string, options: DoneOptions = {}): Promis
   }
 
   const operatorPushes = issuePushPolicy(issueId) === 'operator';
+  const unsupported = operatorPushes ? staysLocalUnsupported(issueId) : null; // PAN-8021
+  if (unsupported) {
+    console.error(chalk.red(`\n✖ ${unsupported}\n`));
+    return exitCli(1);
+  }
+  const staysLocal = operatorPushes && issueStaysLocal(issueId);
   if (!options.force) {
     // PAN-7390: a conflict voids every check, so look for one first. Only the operator updates an operator-push branch.
-    if (!operatorPushes) {
+    if (!operatorPushes || staysLocal) {
       const { probeTargetConflicts } = await import('../../lib/rebase-helper.js');
       const conflicts = await probeTargetConflicts(issueId, gitRoots);
       for (const conflict of conflicts) {
@@ -529,12 +538,15 @@ export async function doneCommand(id: string, options: DoneOptions = {}): Promis
   }
 
   // PAN-7128: only the operator pushes this branch; record what waits for the push and stop.
+  // PAN-8021: nobody pushes the branch of a project that stays on this computer; its review starts here.
   if (operatorPushes) {
     const failures = options.force ? [] : await runContractGateCheck(gitRoots, issueId);
     if (failures.length > 0) {
       printContractFailures(issueId, failures, `Commit the fix, then run pan done ${issueId} again.`);
       return exitCli(1);
     }
+    const [root] = gitRoots;
+    if (staysLocal && root) return exitCli(await finishForStaysLocal(issueId, workspacePath, root, options.comment, { startReview: startReviewPipeline }));
     return exitCli(await finishForOperatorPush(issueId, workspacePath, gitRoots, options.comment, { startReview: startReviewPipeline }));
   }
 

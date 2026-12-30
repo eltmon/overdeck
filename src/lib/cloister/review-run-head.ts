@@ -29,13 +29,14 @@ export async function deriveReviewRunHead8(issueId: string, workspace: string): 
     // the polyrepo wrapper's HEAD never moves, so a wrapper-derived runId would
     // mismatch every live run and kill a healthy convoy on each dispatch.
     const probeDir = resolvePrimaryWorkspaceRepoDir(issueId, workspace);
-    const { stdout } = await execAsync(['git', 'rev-parse', '--short=8', 'HEAD'].join(' '), {
+    const { stdout } = await execAsync(['git', 'rev-parse', 'HEAD'].join(' '), {
       cwd: probeDir,
       env: await hostGitEnv(probeDir),
       encoding: 'utf-8',
       timeout: 10_000,
     });
-    return stdout.trim() || 'unknown';
+    // Cut here: `--short=8` answers more characters when 8 are ambiguous, and the verdict record hashes exactly 8 (PAN-8021).
+    return stdout.trim().slice(0, 8) || 'unknown';
   } catch {
     return 'unknown';
   }

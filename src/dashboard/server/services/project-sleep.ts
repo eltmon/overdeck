@@ -12,6 +12,7 @@ import { stat } from 'node:fs/promises';
 import { SLEEP_BLOCKERS, type SleepBlocker } from '@overdeck/contracts';
 
 import { lastPipelineStep, pipelineJournalPath, tryReadPipelineJournal } from '../../../lib/cloister/pipeline-journal.js';
+import { writeStaysLocalBlock } from '../../../lib/git/stays-local-block.js';
 import { listProjectPersonal } from '../../../lib/overdeck/project-personal.js';
 import { resolveProjectReposForIssue } from '../../../lib/project-repos.js';
 import { issueTrackerOf } from '../../../lib/project-tracker-type.js';
@@ -127,6 +128,7 @@ async function look(deps: ProjectSleepDeps): Promise<void> {
 
 async function safeLook(over: Partial<ProjectSleepDeps>): Promise<void> {
   try {
+    writeStaysLocalBlock(); // PAN-8021: projects.yaml may have been edited by hand.
     await look({ ...defaultDeps, ...over });
     failure = null;
   } catch (error) {
