@@ -4,17 +4,17 @@
     "created": "2026-12-30T18:01:12Z",
     "author": "overdeck/0.0.0",
     "description": "Plan for PAN-8159: A new user's first screen shows no warning: the strip that asks for an OpenAI API key goes",
-    "updated": "2026-12-30T18:07:06.474Z"
+    "updated": "2026-12-30T18:15:17.812Z"
   },
   "plan": {
     "id": "pan-8159",
     "title": "A new user's first screen shows no warning: the strip that asks for an OpenAI API key goes",
-    "status": "proposed",
+    "status": "running",
     "uid": "aea8f058-f2b7-4608-9d5a-bcc6411c32ae",
     "author": "agent:claude-opus-5-6",
-    "sequence": 2,
+    "sequence": 5,
     "created": "2026-12-30T18:01:12Z",
-    "updated": "2026-12-30T18:07:06.474Z",
+    "updated": "2026-12-30T18:15:17.812Z",
     "references": [
       {
         "uri": "https://github.com/eltmon/overdeck/issues/8159",
@@ -698,5 +698,5 @@
       }
     ]
   },
-  "status": "proposed"
+  "status": "active"
 }
