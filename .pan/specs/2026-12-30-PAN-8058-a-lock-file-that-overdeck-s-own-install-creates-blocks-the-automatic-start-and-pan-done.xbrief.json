@@ -1,0 +1,359 @@
+{
+  "xBRIEFInfo": {
+    "version": "0.8",
+    "created": "2026-12-30T00:57:06Z",
+    "author": "overdeck/0.0.0",
+    "description": "Plan for PAN-8058: A lock file that Overdeck's own install creates blocks the automatic start and pan done",
+    "updated": "2026-12-30T01:12:23.565Z"
+  },
+  "plan": {
+    "id": "pan-8058",
+    "title": "A lock file that Overdeck's own install creates blocks the automatic start and pan done",
+    "status": "proposed",
+    "uid": "7ef85d97-a670-4856-8bb9-f8f7fd6ce1b9",
+    "author": "agent:claude-opus-5-6",
+    "sequence": 2,
+    "created": "2026-12-30T00:57:06Z",
+    "updated": "2026-12-30T01:12:23.565Z",
+    "references": [
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/8058",
+        "label": "PAN-8058",
+        "type": "issue"
+      }
+    ],
+    "tags": [
+      "workspace",
+      "verification",
+      "pan-done",
+      "dependencies"
+    ],
+    "narratives": {
+      "Problem": "In a project without a lock file, the install that Overdeck runs writes one, and the start gate, pan done and later checks refuse it as somebody's uncommitted work.",
+      "Proposal": "Every install that Overdeck runs, and every project gate that is only a plain install, uses one helper, which picks a command that writes no lock file when the package manager's own lock file was not on disk before.",
+      "NonGoals": "- No gate, merge check or pre-sync commit learns to ignore a lock file, by name or by record.\n- An untracked lock file that was on disk before the install is not deleted, also not one that an older Overdeck version left in an existing workspace.\n- An install that rewrites a stale lock file that is on disk stays as today; that change still counts as uncommitted.\n- A project's own gate command that is more than a plain install (flags, npm ci, several commands), a gate in a container or on a remote machine, and installs inside containers run as written.\n- No new package_manager value for Yarn, and no change to how a package manager is chosen (verification still defaults to npm).\n- A node_modules folder that the project does not ignore stays visible to git."
+    },
+    "autoDecisions": [
+      {
+        "summary": "Keep the install from creating the lock file instead of exempting it in the gates.",
+        "rationale": "PRD D-1"
+      },
+      {
+        "summary": "Decide by whether the manager's own lock file is on disk before the install.",
+        "rationale": "PRD D-2"
+      },
+      {
+        "summary": "In a Yarn project npm keeps installing the yarn.lock versions, and yarn.lock is put back as it was.",
+        "rationale": "PRD D-4"
+      },
+      {
+        "summary": "A project gate that is only a plain install runs through the same helper; other gate text runs as written.",
+        "rationale": "PRD D-5"
+      }
+    ],
+    "metadata": {
+      "expectedBehaviors": [
+        {
+          "id": "auto-start",
+          "expected": "The automatic start after planning is not refused because of a file that Overdeck's install made.",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "A file that Overdeck's own install creates never counts as somebody's uncommitted work, neither at the automatic start nor in `pan done`."
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "install-without-lockfile",
+            "criterion": "install-without-lockfile.ac3"
+          }
+        },
+        {
+          "id": "pan-done",
+          "expected": "pan done is not refused because of a file that Overdeck's install made.",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "A file that Overdeck's own install creates never counts as somebody's uncommitted work, neither at the automatic start nor in `pan done`."
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "plain-install-gate",
+            "criterion": "plain-install-gate.ac1"
+          }
+        },
+        {
+          "id": "changed-lock",
+          "expected": "A lock file that the agent changed still stops pan done.",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "A lock file that the agent changed on purpose still counts."
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "install-without-lockfile",
+            "criterion": "install-without-lockfile.ac4"
+          }
+        },
+        {
+          "id": "real-file",
+          "expected": "A real uncommitted file is still refused.",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "one shows that a real uncommitted file is still refused"
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "install-without-lockfile",
+            "criterion": "install-without-lockfile.ac4"
+          }
+        },
+        {
+          "id": "no-hands",
+          "expected": "Nobody has to touch the file from plan to merge.",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "A new npm project without a lock file goes from plan to work, review and merge without a person touching the file."
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "install-without-lockfile",
+            "criterion": "install-without-lockfile.ac1"
+          }
+        },
+        {
+          "id": "other-managers",
+          "expected": "pnpm, Yarn and Bun projects do not have the same problem.",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "The same for pnpm, Yarn and Bun lock files should be checked."
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "install-without-lockfile",
+            "criterion": "install-without-lockfile.ac1"
+          }
+        },
+        {
+          "id": "automatic-start",
+          "expected": "The work agent starts automatically after planning when an Overdeck install created the only uncommitted lock file.",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "A file that Overdeck's own install creates never counts as somebody's uncommitted work, neither at the automatic start nor in `pan done`."
+          },
+          "foundBy": "critic",
+          "decision": {
+            "type": "covered",
+            "item": "install-without-lockfile",
+            "criterion": "install-without-lockfile.ac3"
+          }
+        },
+        {
+          "id": "intentional-lock-change",
+          "expected": "A lock file deliberately changed by the agent still counts as uncommitted work.",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "A lock file that the agent changed on purpose still counts."
+          },
+          "foundBy": "critic",
+          "decision": {
+            "type": "covered",
+            "item": "install-without-lockfile",
+            "criterion": "install-without-lockfile.ac4"
+          }
+        },
+        {
+          "id": "other-package-managers",
+          "expected": "Install-created pnpm, Yarn, and Bun lock files receive the same treatment as npm lock files.",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "The same for pnpm, Yarn and Bun lock files should be checked."
+          },
+          "foundBy": "critic",
+          "decision": {
+            "type": "covered",
+            "item": "install-without-lockfile",
+            "criterion": "install-without-lockfile.ac1"
+          }
+        }
+      ],
+      "sizeJustification": "One helper gets a new signature, so its five callers and the tests that match the old command text must change together. Most of the files are tests and docs; each caller changes by a few lines. Sibling issues would leave some installs still writing the lock file.",
+      "canonicalFilename": "2026-12-30-PAN-8058-a-lock-file-that-overdeck-s-own-install-creates-blocks-the-automatic-start-and-pan-done.xbrief.json",
+      "promotionIntent": "automatic"
+    },
+    "items": [
+      {
+        "id": "install-without-lockfile",
+        "title": "Every install that Overdeck runs leaves no new lock file",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-30T00:57:06Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "backend",
+          "issueLabel": "pan-8058",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/workspace-manager/dependency-install.ts",
+            "src/lib/workspace-manager/create.ts",
+            "src/lib/workspace-manager/member-attach.ts",
+            "src/cli/commands/workspace-create.ts",
+            "src/lib/cloister/verification-member.ts",
+            "src/lib/workspace-manager/__tests__/dependency-install.test.ts",
+            "src/dashboard/server/routes/__tests__/spawn-issue-route.test.ts",
+            "src/lib/work/__tests__/done-preflight-own-install.test.ts",
+            "tests/lib/workspace-manager.test.ts",
+            "tests/unit/lib/workspace-manager/create-disk-floor.test.ts",
+            "tests/unit/lib/workspace-manager/create-resume-setup.test.ts",
+            "tests/unit/lib/workspace-manager/create-workspace-row.test.ts",
+            "tests/unit/lib/member-attach-provision.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/lib/workspace-manager/__tests__/dependency-install.test.ts src/dashboard/server/routes/__tests__/spawn-issue-route.test.ts src/lib/work/__tests__/done-preflight-own-install.test.ts tests/unit/lib/member-attach-provision.test.ts",
+            "npx vitest run tests/lib/workspace-manager.test.ts tests/unit/lib/workspace-manager/create-disk-floor.test.ts tests/unit/lib/workspace-manager/create-resume-setup.test.ts tests/unit/lib/workspace-manager/create-workspace-row.test.ts"
+          ],
+          "expected_outputs": [
+            "dependency-install, spawn-issue-route, done-preflight-own-install and member-attach-provision test files pass",
+            "workspace-manager, create-disk-floor, create-resume-setup and create-workspace-row test files pass"
+          ],
+          "readiness": "ready",
+          "owns": [
+            "choose the install command by the lock file on disk"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-1 of .pan/drafts/PAN-8058.md: make installCommandFor choose the command by the lock file on disk, use it in all five install sites, and prove both gates with real git and npm."
+        },
+        "items": [
+          {
+            "id": "install-without-lockfile.ac1",
+            "title": "Given a folder with a package.json and no lock file, installCommandFor returns `npm install --no-package-lock`, `pnpm install --no-lockfile` or the Bun form that removes bun.lock and bun.lockb and exits with the install's code; workspace creation (root and per-repo), member attach, `pan workspace create` and installWorkspaceDependencies all run that command, and a real npm run leaves `git status --porcelain --untracked-files=all` empty",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "install-without-lockfile.ac2",
+            "title": "Given the manager's own lock file on disk, installCommandFor returns the same command as before this change, with and without keepLockfile; given keepLockfile and no lock file, it returns the form that writes none, so pnpm no longer fails there",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "install-without-lockfile.ac3",
+            "title": "Given a workspace whose install ran through the helper without a lock file, the automatic start request (planning-auto-handoff) returns 200 and spawns once; given a lock file that was untracked on disk before the install, the same request returns 409 WORKSPACE_DIRTY and spawns nothing",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "install-without-lockfile.ac4",
+            "title": "Given installWorkspaceDependencies ran in a repository without a lock file, runPreflightChecks returns no 'Uncommitted changes' line; it returns one that names the file for a committed lock file that was edited, for a lock file that was untracked before the install, and for an untracked notes.txt",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "install-without-lockfile.ac5",
+            "title": "Given a yarn.lock that pins an older version than the newest allowed one and no npm lock file, the npm install installs the pinned version, leaves yarn.lock byte for byte the same and creates no package-lock.json",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "plain-install-gate",
+        "title": "A project gate that is only a plain install writes no lock file, and the docs say how installs run",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-30T00:57:06Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "backend",
+          "issueLabel": "pan-8058",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/cloister/validation.ts",
+            "src/lib/workspace-manager/dependency-install.ts",
+            "tests/unit/lib/cloister/validation.test.ts",
+            "src/lib/work/__tests__/done-preflight-own-install.test.ts",
+            "docs/WORKSPACE-DEPENDENCIES.md",
+            "docs/PIPELINE-GATES.md",
+            "changelog.d/pan-8058.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run tests/unit/lib/cloister/validation.test.ts src/lib/work/__tests__/done-preflight-own-install.test.ts",
+            "npm run lint:docs"
+          ],
+          "expected_outputs": [
+            "validation.test.ts and done-preflight-own-install.test.ts pass",
+            "lint:docs exits 0"
+          ],
+          "readiness": "ready",
+          "owns": [
+            "run a plain install gate through the helper"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-2 of .pan/drafts/PAN-8058.md: pass host-run gate commands through gateInstallCommand, prove it through pan done, and write the docs and the changelog entry."
+        },
+        "items": [
+          {
+            "id": "plain-install-gate.ac1",
+            "title": "Given a repository without a lock file and an install gate `npm install`, installWorkspaceDependencies followed by runQualityGates passes the gate, creates no package-lock.json, and runPreflightChecks returns no 'Uncommitted changes' line",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "plain-install-gate.ac2",
+            "title": "Given a committed package-lock.json, the gate `npm install` runs unchanged; the gate commands `npm ci` and `npm install && true`, container gates and remote gates run as written in every project",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "plain-install-gate.ac3",
+            "title": "docs/WORKSPACE-DEPENDENCIES.md names the command that each package manager gets without a lock file and says that a Yarn project keeps the yarn.lock versions; docs/PIPELINE-GATES.md says which gate commands Overdeck runs as written; `npm run lint:docs` accepts changelog.d/pan-8058.md",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      }
+    ],
+    "edges": [
+      {
+        "from": "install-without-lockfile",
+        "to": "plain-install-gate",
+        "type": "blocks"
+      }
+    ]
+  },
+  "status": "proposed"
+}
