@@ -9,7 +9,7 @@
  * Densities:
  * - **drawer** and **page** (PAN-5244, PAN-5253, PAN-5246) — one
  *   composition in two shells: the compact pipeline strip (phase buttons,
- *   checks chip, pickup strip) + top band (sentence, one button or the
+ *   checks chip) + top band (sentence, one button or the
  *   question card; PAN-8026) + tab strip with views + a full-width tab body. The Conversation tab uses
  *   DrawerAgentSession's conversation-header layout; Details (`overview`) is
  *   IssueDrawerDetails; Skills is IssueSkillsTabPanel. The drawer
@@ -30,28 +30,31 @@ import { DrawerAgentSession, pickDefaultSessionId } from '../drawer/DrawerAgentS
 import { useIssueTasksBadge } from '../drawer/useDrawerData';
 import { IssueActionMenu } from '../IssueActionMenu';
 import { IssueDetailShell } from './IssueDetailShell';
-import { openIssueOnTracker } from './IssueDetailSections';
 import { IssueDrawerDetails } from './IssueDrawerDetails';
 import { IssueSessionList } from './IssueSessionList';
 import { useActivityQuery } from '../CommandDeck/ZoneCOverviewTabs/queries';
 import { SpecialistStrip } from './SpecialistStrip';
 import { deriveSpecialistChips } from './deriveSpecialists';
 import { useIssueConversations } from './useIssueConversations';
+import { useIssueRepositories } from './useIssueRepositories';
 import { useReviewSessions } from './useReviewSessions';
 import { IssueSkillsTabPanel } from '../skills/SkillOverridesSections';
 import { useIssueSkillOverrideCount } from '../skills/useIssueSkillOverrideCount';
 import { IssuePipelineStrip } from '../issue-view/IssuePipelineStrip';
 import { IssueChecksChip } from '../issue-view/IssueChecksChip';
-import { PickupGateControls, pickupStageFor } from '../backlog/PickupGateControls';
 import { useDeftIssueSummary } from '../deft/queries';
 import { DeftDecisionsTab } from '../deft/DeftDecisionsTab';
 import { IssueTopBand } from '../issue-view/IssueTopBand';
 import { IssueMessageDock } from '../issue-view/IssueMessageDock';
 import { shownSession } from '../issue-view/shownSession';
-import { ISSUE_DETAIL_TABS, entryClickValue, resolveIssueTab, type IssueTabValue, type SessionView } from './issueTabs';
+import { ISSUE_DETAIL_TABS, entryClickValue, resolveIssueTab, shownIssueTab, type FolderState, type IssueTabValue, type SessionView } from './issueTabs';
+import { issueWorkspaceRows, useWorkspaceRegistryRead } from '../frame/workspaceRegistry';
+import { FolderTab } from './FolderTab';
 import { useProjectResolver } from '../../lib/selectors/projectOf';
 import { TaskNotesPanel } from '../team-social/TaskNotesPanel';
 import { useSharedProjects } from '../team-social/teamSocialApi';
+import { GatherTicketWork } from '../workspace/GatherTicketWork';
+import { RepositoriesTab } from './RepositoriesTab';
 import {
   IssueActivityBody,
   IssueChangesBody,
@@ -92,6 +95,11 @@ export interface IssueDetailProps {
 function isAgentOfIssue(agentId: string, issueId: string): boolean {
   const issue = issueId.toLowerCase();
   return ['planning', 'agent', 'strike'].some((prefix) => `${agentId}-`.startsWith(`${prefix}-${issue}-`));
+}
+
+/** The panel is the first thing in the scrolling body, and the button that opens it can be far down (PAN-8029). */
+function showFromTheTop(panel: HTMLDivElement | null) {
+  panel?.parentElement?.scrollTo({ top: 0 });
 }
 
 function tabLabel(tab: string) {
@@ -217,17 +225,32 @@ export function IssueDetail({ issueId, density, agents, derived, tab, onSelectTa
   const reviewSessions = useReviewSessions(issueId);
   const activity = useActivityQuery(issueId);
   // PAN-6521: the issue's project, and whether it is shared with a team (from GET /api/team/me).
-  const teamProject = useProjectResolver().issue(issueId) ?? null;
+  const projects = useProjectResolver();
+  const teamProject = projects.issue(issueId) ?? null;
   const sharedProjects = useSharedProjects();
   const teamShared = sharedProjects.keys.has(teamProject ?? '');
+  // PAN-8029: every view of the tab below reads `shownTab`; only the gather panel reads the address's own value.
+  const repositories = useIssueRepositories(issueId);
+  // PAN-8030: only the full page has the tab Folder. An issue without a registered project has no full page, so there the drawer has it.
+  const folders = useWorkspaceRegistryRead();
+  const hasFolderTab = density === 'page' || (projects.settled && teamProject === null);
+  const folderRow = hasFolderTab ? issueWorkspaceRows(folders.rows, issueId)[0] ?? null : null;
+  const folderState: FolderState = folderRow ? 'here' : !hasFolderTab || folders.state === 'ready' ? 'none' : folders.state;
+  const shownTab = shownIssueTab(tab, repositories.state, folderState);
+  const showFolder = folderRow !== null || shownTab === 'folder';
+  const showRepositories = repositories.state === 'several'
+    || (repositories.state === 'unreadable' && teamProject !== null)
+    || shownTab === 'repositories';
   const hiddenTabIds = useMemo(() => {
     const hidden = new Set<string>();
     if (skillsUnavailable) hidden.add('skills');
     if (!isDeft) hidden.add('decisions');
     // PAN-6521: the Team tab exists only for a project shared with a team.
     if (!teamShared) hidden.add('team');
+    if (!showRepositories) hidden.add('repositories');
+    if (!showFolder) hidden.add('folder');
     return hidden;
-  }, [skillsUnavailable, isDeft, teamShared]);
+  }, [skillsUnavailable, isDeft, teamShared, showRepositories, showFolder]);
 
   // Drawer and page density: the reviewers row under the conversation
   // header, only while a review agent is selected (D-8). Rail density never
@@ -269,7 +292,7 @@ export function IssueDetail({ issueId, density, agents, derived, tab, onSelectTa
     // drawer conversation could not scroll (clipped by the drawer aside).
     // PAN-6327 D-9: the Active agent card left Overview; its marker and the
     // drawer's #active-agent scroll target now live on the Conversation tab.
-    <div id={density === 'drawer' ? 'active-agent' : undefined} data-section="DrawerAgentSession" className="flex min-h-0 flex-1 flex-col"><div data-section="DrawerActiveAgent" className="contents"><DrawerAgentSession
+    <div id={density === 'drawer' ? 'active-agent' : undefined} data-section="DrawerAgentSession" className={cn('flex min-h-0 flex-1 flex-col', drawerLayout && 'max-sm:min-h-[400px]')}><div data-section="DrawerActiveAgent" className="contents"><DrawerAgentSession
       view={view}
       agents={sessionAgents}
       conversations={conversations}
@@ -285,7 +308,7 @@ export function IssueDetail({ issueId, density, agents, derived, tab, onSelectTa
   const conversationPane = sessionPane('conversation');
   const session = shownSession(sessionAgents, conversations, effectiveAgentId);
 
-  const resolved = resolveIssueTab(tab);
+  const resolved = resolveIssueTab(shownTab);
   const entry = resolved?.entry ?? null;
 
   if (density === 'rail') {
@@ -313,17 +336,16 @@ export function IssueDetail({ issueId, density, agents, derived, tab, onSelectTa
             onOpenAgentConversation={openAgentConversation}
           >
             <IssueChecksChip issueId={issueId} checks={derived?.pr?.checks} />
-            <PickupGateControls issueId={issueId} variant="strip" stage={pickupStageFor(derived?.state)} onOpenIssueBrowser={openIssueOnTracker} onReadPlan={() => onSelectTab('plan')} />
           </IssuePipelineStrip>
         </div>
       </div>
-      <IssueTopBand issueId={issueId} agents={agents} onOpenAgentConversation={openAgentConversation} />
+      <IssueTopBand issueId={issueId} agents={agents} onOpenAgentConversation={openAgentConversation} onOpenOverview={() => onSelectTab('overview')} />
       {showTabs && (
         <div data-section="Detail Tabs" className="contents">
           <div data-section="DrawerTabs">
             <IssueDetailTabs
               issueId={issueId}
-              tab={tab}
+              tab={shownTab}
               onSelectTab={onSelectTab}
               tasksBadge={tasksBadge}
               skillsBadge={skillsCount}
@@ -332,7 +354,22 @@ export function IssueDetail({ issueId, density, agents, derived, tab, onSelectTa
           </div>
         </div>
       )}
-      <div className={cn('flex min-h-0 min-w-0 flex-1 flex-col', !sessionTab && 'overflow-auto px-[22px] py-[18px]')}>
+      {/* PAN-8029: a narrow window has no height left under the list of conversations, so there the tab scrolls to the composer. */}
+      {/* PAN-8030: on a narrow window the shell scrolls the folder, so that the wheel over a long question reaches the notes.
+          Without a live session the message box stays in the window, and the tab keeps a height of its own above it. */}
+      <div
+        className={cn(
+          'flex min-h-0 min-w-0 flex-1 flex-col',
+          sessionTab ? 'max-sm:overflow-y-auto' : 'overflow-auto px-[22px] py-[18px]',
+          entry === 'folder' && (session?.conversation.sessionAlive ? 'max-sm:flex-none max-sm:overflow-visible' : 'max-sm:min-h-[420px]'),
+        )}
+      >
+        {/* Before the tab's own body, so that it stays mounted when an attach turns one repository into several. */}
+        {tab === 'gather' ? (
+          <div ref={showFromTheTop} data-section="Gather panel" className="mb-[18px]">
+            <GatherTicketWork key={issueId} issueId={issueId} members={repositories.members} onClose={() => onSelectTab('repositories')} />
+          </div>
+        ) : null}
         {entry === 'session' ? (
             <div data-section="Session tab" className="contents">
               <IssueSessionList issueId={issueId} sections={activity.data?.sections} agents={sessionAgents} conversations={everyConversation} selectedId={effectiveAgentId} onSelect={setSelectedAgentId} />
@@ -352,6 +389,20 @@ export function IssueDetail({ issueId, density, agents, derived, tab, onSelectTa
           : entry === 'changes' ? (
             <div data-section="Changes tab" className="contents">
               <IssueChangesBody issueId={issueId} value={resolved!.value} onSelect={onSelectTab} />
+            </div>
+          )
+          : entry === 'repositories' ? (
+            <div data-section="Repositories tab" className="contents">
+              <RepositoriesTab issueId={issueId} onOpenTab={onSelectTab} />
+            </div>
+          )
+          : entry === 'folder' ? (
+            <div data-section="Folder tab" className="contents">
+              <FolderTab
+                folder={folderRow ?? (folderState === 'failed' ? 'failed' : 'loading')}
+                onRetry={folders.refetch}
+                terminal={session ? sessionPane('terminal') : listsLoaded ? null : <p className="text-[13px] text-muted-foreground">Loading the sessions…</p>}
+              />
             </div>
           )
           : entry === 'activity' ? (

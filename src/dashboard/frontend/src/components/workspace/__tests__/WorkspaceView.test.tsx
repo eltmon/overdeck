@@ -28,10 +28,6 @@ vi.mock('../../chat/ConversationPanel', () => ({
   ),
 }));
 
-vi.mock('../../issue-view/VerificationGates', () => ({
-  VerificationGates: ({ issueId }: { issueId: string }) => <div data-testid="verification-gates" data-issue={issueId} />,
-}));
-
 vi.mock('../../CommandDeck/FolderPicker', () => ({
   FolderPicker: ({ onSelect }: { onSelect: (path: string) => void }) => (
     <button type="button" data-testid="mock-folder-picker" onClick={() => onSelect('/picked/dir')}>Pick</button>
@@ -44,13 +40,6 @@ vi.mock('../../../lib/apiFetch', () => ({
 
 vi.mock('../../../lib/wsTransport', () => ({
   dashboardMutationJsonHeaders: async () => ({ 'Content-Type': 'application/json' }),
-}));
-
-const openXbriefViewer = vi.hoisted(() => vi.fn());
-vi.mock('../../../lib/store', () => ({
-  useDashboardStore: (selector: (state: Record<string, unknown>) => unknown) =>
-    selector({ agentsById: { 'agent-1': { id: 'agent-1', issueId: 'PAN-9001', status: 'running' } }, openXbriefViewer }),
-  selectAgents: (state: { agentsById: Record<string, unknown> }) => Object.values(state.agentsById),
 }));
 
 import { DialogProvider } from '../../DialogProvider';
@@ -68,22 +57,20 @@ function renderWorkspaceView(options: {
   workspaceId?: string;
   workspace?: Record<string, unknown> | null;
   memory?: Record<string, unknown> | null;
-  plan?: Record<string, unknown>;
 } = {}) {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } });
   const workspaceId = options.workspaceId ?? 'ws-1';
   const workspace = options.workspace !== undefined ? options.workspace : {
     id: workspaceId,
     projectId: 'overdeck',
-    kind: 'issue',
-    name: 'feature-pan-9001',
+    kind: 'scratch',
+    name: 'notes',
     path: '/repo/workspaces/feature-pan-9001',
-    issueId: 'PAN-9001',
+    issueId: null,
     layoutConfig: null,
     title: null,
     pipeline: null,
   };
-  const plan = options.plan ?? null;
   const memory = options.memory !== undefined ? options.memory : {
     headline: 'Building the workspace view.',
     status: { headline: 'Building the workspace view.', summary: 'summary', phase: 'building', confidence: 0.9, nextSteps: ['Ship it'] },
@@ -95,7 +82,6 @@ function renderWorkspaceView(options: {
     if (url === `/api/workspace-registry/${workspaceId}`) return Response.json(workspace);
     if (url === `/api/workspace-registry/${workspaceId}/memory`) return Response.json(memory);
     if (url === '/api/conversations') return Response.json(CONVERSATIONS);
-    if (url.startsWith('/api/workspaces/') && url.endsWith('/plan')) return plan ? Response.json(plan) : Response.json({}, { status: 404 });
     if (url === `/api/workspace-registry/${workspaceId}/layout` && init?.method === 'PUT') return Response.json({});
     return Response.json({});
   });
@@ -115,10 +101,10 @@ function renderWorkspaceView(options: {
 }
 
 describe('WorkspaceView (ac1)', () => {
-  it('renders the terminal, workspace-filtered conversations, and the memory surface', async () => {
+  it('renders the terminal panel, workspace-filtered conversations, and the memory surface', async () => {
     renderWorkspaceView();
 
-    expect(await screen.findByTestId('xterm')).toHaveAttribute('data-session', 'agent-1');
+    expect(await screen.findByTestId('workspace-view-no-terminal')).toBeInTheDocument();
     expect(await screen.findByTestId('conversation-list')).toHaveAttribute('data-include-ids', '1');
     expect(await screen.findByTestId('workspace-view-memory-status')).toHaveTextContent('Building the workspace view.');
     expect(await screen.findByTestId('workspace-view-observation-timeline')).toHaveTextContent('did a thing');
@@ -136,41 +122,28 @@ describe('WorkspaceView (ac1)', () => {
   it('omits the phase header for a workspace with no memory status', async () => {
     renderWorkspaceView({ memory: { headline: '', status: null, observations: [] } });
 
-    expect(await screen.findByTestId('xterm')).toBeInTheDocument();
+    expect(await screen.findByText('No memory status yet.')).toBeInTheDocument();
     expect(screen.queryByTestId('workspace-view-memory-phase')).toBeNull();
   });
 });
 
-describe('WorkspaceView (ac2)', () => {
-  it('renders the pipeline status and how far the plan is for an issue-kind workspace, and opens the plan', async () => {
-    renderWorkspaceView({
-      plan: { plan: { id: 'pan-9001', title: 'The plan', status: 'running', items: [{ id: 'a', title: 'A', status: 'completed' }, { id: 'b', title: 'B', status: 'in_progress' }], edges: [] } },
-    });
+describe('WorkspaceView reads that failed (PAN-8030)', () => {
+  it('says that the workspace could not be read, and Try again asks once more', async () => {
+    const { fetchMock } = renderWorkspaceView({ workspace: null });
+    expect(await screen.findByTestId('workspace-view-failed')).toHaveTextContent('Could not read this workspace.');
+    expect(screen.queryByTestId('workspace-view-loading')).toBeNull();
 
-    expect(await screen.findByTestId('verification-gates')).toHaveAttribute('data-issue', 'PAN-9001');
-    expect(await screen.findByRole('heading', { name: 'The plan' })).toBeInTheDocument();
-    expect(screen.getByRole('group', { name: 'Plan progress' })).toHaveTextContent('1 of 2 items complete');
-    fireEvent.click(screen.getByRole('button', { name: 'Open plan' }));
-    expect(openXbriefViewer).toHaveBeenCalledWith('PAN-9001');
+    const details = () => fetchMock.mock.calls.filter(([url]) => String(url) === '/api/workspace-registry/ws-1').length;
+    expect(details()).toBe(1);
+    fireEvent.click(screen.getByTestId('workspace-view-retry'));
+    await waitFor(() => expect(details()).toBe(2));
+    expect(screen.getByTestId('workspace-view-failed')).toBeInTheDocument();
   });
 
-  it('says that an issue has no plan', async () => {
-    renderWorkspaceView();
-    expect(await screen.findByText('This issue has no plan.')).toBeInTheDocument();
-  });
-
-  it('omits the plan and pipeline gates for a scratch-kind workspace', async () => {
-    renderWorkspaceView({
-      workspace: {
-        id: 'ws-scratch', projectId: 'overdeck', kind: 'scratch', name: 'scratch-notes',
-        path: '/repo/scratch', issueId: null, layoutConfig: null, title: null, pipeline: null,
-      },
-    });
-
-    await screen.findByTestId('conversation-list');
-    expect(screen.queryByTestId('verification-gates')).not.toBeInTheDocument();
-    expect(screen.queryByTestId('issue-plan-summary')).not.toBeInTheDocument();
-    expect(await screen.findByTestId('workspace-view-no-terminal')).toBeInTheDocument();
+  it('says that the notes could not be read', async () => {
+    renderWorkspaceView({ memory: null });
+    expect(await screen.findByTestId('workspace-view-memory-failed')).toHaveTextContent('Could not read the notes.');
+    expect(screen.queryByText('No memory status yet.')).toBeNull();
   });
 });
 
@@ -285,9 +258,9 @@ describe('WorkspaceView management actions (PAN-3330 WI-5)', () => {
   });
 
   it('renders none of them for an issue workspace, which the pipeline owns', async () => {
-    renderWorkspaceView();
+    renderWorkspaceView({ workspace: { ...scratch(), kind: 'issue' } });
 
-    expect(await screen.findByTestId('xterm')).toBeInTheDocument();
+    expect(await screen.findByTestId('workspace-view')).toBeInTheDocument();
     expect(screen.queryByTestId('workspace-view-actions')).toBeNull();
     expect(screen.queryByTestId('workspace-view-archive')).toBeNull();
   });

@@ -175,10 +175,11 @@ describe('ISSUE_ACTIONS', () => {
     }
   });
 
-  it('exports every action group once in the fixed four-group order (PAN-4198)', () => {
+  it('exports every action group once in the fixed order (PAN-4198, PAN-8032)', () => {
     expect(GROUP_ORDER).toEqual([
       'communicate',
       'lifecycle',
+      'planAhead',
       'inspect',
       'danger',
     ]);

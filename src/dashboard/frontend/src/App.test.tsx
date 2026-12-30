@@ -730,6 +730,15 @@ describe('App primary routing', () => {
     expect(await screen.findByText('Open issue')).toBeInTheDocument();
   });
 
+  it('opens the drawer of a ticket of no project over All workspaces after its old workspace address (PAN-8029)', async () => {
+    window.localStorage.setItem('overdeck:last-tab', 'workspace');
+    window.history.replaceState(null, '', '/issues/ABC-123?tab=repositories');
+    renderApp();
+
+    await waitFor(() => expect(mockOpenIssueFromRoute).toHaveBeenCalledWith('ABC-123', '/workspaces', '/issues/ABC-123'));
+    expect(window.localStorage.getItem('overdeck:last-tab')).toBe('workspaces');
+  });
+
   it('handles browser back/forward to /issues/:id', async () => {
     window.history.replaceState(null, '', '/pipeline');
     renderApp();

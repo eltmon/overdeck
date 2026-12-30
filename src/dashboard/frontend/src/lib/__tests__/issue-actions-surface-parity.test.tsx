@@ -3,7 +3,6 @@ import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import type { ReactNode } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { BacklogIssueActions } from '../../components/backlog/BacklogIssueActions';
 import { BacklogRowContextMenu } from '../../components/backlog/BacklogRowContextMenu';
 import { ZoneBActionStrip } from '../../components/CommandDeck/ZoneBActionStrip';
 import { DialogProvider } from '../../components/DialogProvider';
@@ -70,10 +69,6 @@ vi.mock('../../components/CommandDeck/ZoneCOverviewTabs/queries', () => ({
   useWorkspaceQuery: () => cockpitQueryMocks.workspace,
 }));
 
-vi.mock('../../components/MergeButton', () => ({
-  MergeButton: () => <button type="button">Merge</button>,
-}));
-
 vi.mock('../../components/AutoMergeToggle', () => ({
   AutoMergeToggle: () => <span>Auto merge</span>,
 }));
@@ -91,7 +86,6 @@ vi.mock('../../components/CommandDeck/ZoneCOverviewTabs/PrDiffTab', () => ({
 vi.mock('../../components/CommandDeck/SessionView/SessionPanel', () => ({ SessionPanel: () => <div>Session</div> }));
 vi.mock('../../components/Stage/cockpit/ChangedFilesView', () => ({ ChangedFilesView: () => <div>Changed files</div> }));
 vi.mock('../../components/Stage/cockpit/IssueBlockerSpotlight', () => ({ IssueBlockerSpotlight: () => <div>Blocker</div> }));
-vi.mock('../../components/Stage/cockpit/PickupGateCard', () => ({ PickupGateCard: () => <div>Pickup gate</div> }));
 // This file proves action parity across surfaces; the ONE IssueDetail's
 // anatomy (and its data chain) is covered by its own tests.
 vi.mock('../../components/issue-detail/IssueDetail', () => ({
@@ -103,7 +97,7 @@ vi.mock('../../components/Stage/cockpit/TasksRail', () => ({
   useTasksQuery: () => ({ data: { tasks: [] }, isLoading: false, error: null }),
 }));
 
-type Surface = 'cockpit' | 'rail' | 'board' | 'drawer' | 'pipeline' | 'zone-b' | 'backlog-panel' | 'backlog-row';
+type Surface = 'cockpit' | 'rail' | 'board' | 'drawer' | 'pipeline' | 'zone-b' | 'backlog-row';
 type FixtureName = 'unplanned' | 'planned' | 'working' | 'paused' | 'ready_to_merge' | 'merged';
 type ActionRegistry = {
   issue: readonly IssueActionEntry[];
@@ -240,7 +234,7 @@ const STATE_FIXTURES: readonly StateFixture[] = [
   },
 ];
 
-const SURFACES: readonly Surface[] = ['cockpit', 'rail', 'board', 'drawer', 'pipeline', 'zone-b', 'backlog-panel', 'backlog-row'];
+const SURFACES: readonly Surface[] = ['cockpit', 'rail', 'board', 'drawer', 'pipeline', 'zone-b', 'backlog-row'];
 
 function issueId(key: string) {
   return `issue:${key}`;
@@ -317,6 +311,8 @@ function surfaceContexts(sessionPresence: StateFixture['sessionPresence']): Surf
 // only, each also listed in the Actions menu) instead of the primary strip, so
 // only the board still renders gated primaries inline.
 const STRIP_SURFACES = new Set<Surface>(['board']);
+// PAN-8032: only the menus of the open issue plan its pickup ahead, until it is finished. The group holds no registry actions.
+const PLAN_AHEAD_SURFACES = new Set<Surface>(['cockpit', 'drawer']);
 
 export function expectedActions(
   registry: ActionRegistry,
@@ -353,9 +349,10 @@ export function expectedActions(
       .filter((action) => action.ownerSurface === 'FeatureItem' && action.scope === 'session-artifact')
       .filter((action) => action.enabledWhen(context.rail))
     : [];
+  const planAhead = PLAN_AHEAD_SURFACES.has(surface) && !state.isMerged;
   const normalGroups = GROUP_ORDER
     .filter((group) => group !== 'danger')
-    .filter((group) => grouped.some((view) => view.action.group === group));
+    .filter((group) => (group === 'planAhead' ? planAhead : grouped.some((view) => view.action.group === group)));
   const phaseSection = (surface !== 'zone-b') && enabledPrimaryKeys.size > 0 ? ['phase'] : [];
   const sessionSection = railExtras.length > 0 ? ['session'] : [];
   // FR-4: Danger renders only when something in it is enabled.
@@ -475,13 +472,11 @@ function renderSurface(surface: Surface, fixture: StateFixture, context: Surface
   hookState.current = actions;
   const { issue, agent } = prepareStore(fixture);
 
-  if (surface === 'backlog-panel' || surface === 'backlog-row') {
+  if (surface === 'backlog-row') {
     hookState.current = { ...actions, issue };
   }
 
-  if (surface === 'backlog-panel') {
-    renderWithProviders(<BacklogIssueActions issueId="PAN-1610" />);
-  } else if (surface === 'backlog-row') {
+  if (surface === 'backlog-row') {
     renderWithProviders(
       <ContextMenuRoot>
         <ContextMenuTrigger>Open backlog row actions</ContextMenuTrigger>
@@ -594,7 +589,6 @@ const CONTROL_TEST_IDS = new Set([
   'issue-action-pin-spacer',
   'issue-action-explain-toggle',
   'issue-action-debug-toggle',
-  'issue-action-inline-body',
 ]);
 
 function observeSurface(surface: Surface): SurfaceExpectation {

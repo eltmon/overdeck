@@ -18,30 +18,7 @@ import { useCallback, useRef, useState, useSyncExternalStore } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useNow } from '../../hooks/useNow';
 import { lastSeenText } from '../chat/conversationMachineState';
-
-export interface RemoteCommit {
-  sha: string;
-  subject: string;
-  author: string;
-  date: string;
-}
-
-export interface WorkspaceGitState {
-  branch: string | null;
-  detached: boolean;
-  /** null when git could not read the status — not the same as zero. */
-  dirtyFiles: number | null;
-  /** null when the ahead/behind probe failed — not the same as zero. */
-  ahead: number | null;
-  behind: number | null;
-  hasUpstream: boolean;
-  upstreamRef: string | null;
-  recentRemoteCommits: RemoteCommit[];
-  /** When the remote was last read, or GitHub last confirmed that nothing changed; null when neither is known. */
-  fetchedAt: number | null;
-  /** A requested fetch did not succeed, so the counts are not freshly confirmed. */
-  fetchFailed: boolean;
-}
+import { readWorkspaceGitState, targetText, workspaceGitKey, WorkspaceGitRefused } from './workspaceGitState';
 
 export interface WorkspaceActionBandProps {
   workspaceId: string;
@@ -55,6 +32,8 @@ export interface WorkspaceActionBandProps {
   /** The live run session, lifted so WorkspaceView can host its terminal in the panel area. */
   runSessionName: string | null;
   onRunSessionChange: (sessionName: string | null) => void;
+  /** The padding and the line under the row; a host with its own frame passes an empty string. */
+  className?: string;
 }
 
 /**
@@ -71,10 +50,17 @@ export interface WorkspaceActionBandProps {
  */
 const runSessionsByWorkspace = new Map<string, string>();
 const runSessionListeners = new Set<() => void>();
+/** Workspaces whose app was just asked for and whose terminal nobody has shown yet (PAN-8030). */
+const runsToShow = new Set<string>();
 
 export function rememberRunSession(workspaceId: string, sessionName: string | null): void {
-  if (sessionName) runSessionsByWorkspace.set(workspaceId, sessionName);
-  else runSessionsByWorkspace.delete(workspaceId);
+  if (sessionName) {
+    runSessionsByWorkspace.set(workspaceId, sessionName);
+    runsToShow.add(workspaceId);
+  } else {
+    runSessionsByWorkspace.delete(workspaceId);
+    runsToShow.delete(workspaceId);
+  }
   for (const listener of runSessionListeners) listener();
 }
 
@@ -82,7 +68,12 @@ export function recallRunSession(workspaceId: string): string | null {
   return runSessionsByWorkspace.get(workspaceId) ?? null;
 }
 
-function subscribeRunSessions(listener: () => void): () => void {
+/** True once for each run that was asked for: its terminal then comes into view. */
+export function takeRunToShow(workspaceId: string): boolean {
+  return runsToShow.delete(workspaceId);
+}
+
+export function subscribeRunSessions(listener: () => void): () => void {
   runSessionListeners.add(listener);
   return () => { runSessionListeners.delete(listener); };
 }
@@ -96,7 +87,7 @@ export function useRunSession(workspaceId: string): string | null {
   );
 }
 
-const CARD = 'rounded-sm border border-border bg-card px-3 py-2 flex flex-col gap-1.5 min-w-0';
+const CARD = 'rounded-sm border border-border bg-card px-3 py-2 flex flex-col gap-1.5 min-w-0 basis-[260px]';
 const LABEL = 'text-[10px] font-medium uppercase tracking-widest text-muted-foreground';
 const ACTION = 'text-[11px] text-muted-foreground hover:text-foreground disabled:opacity-50';
 const PRIMARY_ACTION = 'text-[11px] text-primary hover:text-primary/80 disabled:opacity-50';
@@ -119,6 +110,7 @@ export function WorkspaceActionBand({
   openInEditorConfigured,
   runSessionName,
   onRunSessionChange,
+  className = 'px-4 py-2 border-b border-border',
 }: WorkspaceActionBandProps) {
   const queryClient = useQueryClient();
   // Only an explicit refresh asks the server to hit the network (PAN-7440).
@@ -130,23 +122,27 @@ export function WorkspaceActionBand({
   const [runMessage, setRunMessage] = useState<string | null>(null);
   const [openMessage, setOpenMessage] = useState<string | null>(null);
 
-  const { data: git } = useQuery({
-    queryKey: ['workspace-registry', workspaceId, 'git'],
-    queryFn: async (): Promise<WorkspaceGitState | null> => {
+  const { data: git, errorUpdateCount } = useQuery({
+    queryKey: workspaceGitKey(workspaceId),
+    queryFn: () => {
       const mode = fetchModeRef.current;
       fetchModeRef.current = '0';
-      const res = await fetch(`/api/workspace-registry/${workspaceId}/git?fetch=${mode}`);
-      if (!res.ok) return null;
-      const body = await res.json() as { git: WorkspaceGitState | null };
-      return body.git;
+      return readWorkspaceGitState(workspaceId, mode).catch((error: unknown) => {
+        if (error instanceof WorkspaceGitRefused) return null;
+        throw error;
+      });
     },
     enabled: isGitRepository,
     refetchInterval: 30000,
     staleTime: 25000,
+    // The next poll is the next try.
+    retry: false,
   });
+  const gitFailed = git === null || (git === undefined && errorUpdateCount > 0);
+  const target = git?.target ?? null;
 
   const invalidateGit = useCallback(() => {
-    void queryClient.invalidateQueries({ queryKey: ['workspace-registry', workspaceId, 'git'] });
+    void queryClient.invalidateQueries({ queryKey: workspaceGitKey(workspaceId) });
   }, [queryClient, workspaceId]);
 
   const refresh = useCallback(() => {
@@ -276,11 +272,11 @@ export function WorkspaceActionBand({
 
   return (
     <div
-      className="flex items-start gap-3 px-4 py-2 border-b border-border shrink-0 overflow-x-auto"
+      className={`flex flex-wrap items-start gap-3 shrink-0 ${className}`}
       data-testid="workspace-action-band"
     >
       {isGitRepository && (
-        <section className={`${CARD} flex-1 max-w-md`} data-testid="workspace-band-git">
+        <section className={`${CARD} grow max-w-md`} data-testid="workspace-band-git">
           <div className="flex items-center gap-2 min-w-0">
             <span className={LABEL}>Git</span>
             {git?.detached ? (
@@ -290,12 +286,25 @@ export function WorkspaceActionBand({
               >
                 detached HEAD
               </span>
-            ) : (
+            ) : gitFailed ? null : (
               <span className="font-mono text-xs text-foreground truncate" data-testid="workspace-band-git-branch">
                 {git?.branch ?? '—'}
               </span>
             )}
           </div>
+
+          {gitFailed && (
+            <p className="text-[11px] text-muted-foreground" data-testid="workspace-band-git-read-failed">Could not read the git state.</p>
+          )}
+
+          {target && (
+            <p
+              className={`text-[11px] [overflow-wrap:anywhere] ${target.behind ? 'text-warning-foreground' : 'text-muted-foreground'}`}
+              data-testid="workspace-band-git-target"
+            >
+              {targetText(target)}
+            </p>
+          )}
 
           {/* whitespace-nowrap so a narrow band wraps between the counts rather
               than mid-phrase ("↑1 / ahead"). */}
@@ -304,7 +313,7 @@ export function WorkspaceActionBand({
               <>
                 {/* Same rule as the dirty count: a failed rev-list probe is
                     unknown, and 0/0 would render as "up to date". */}
-                <span className="whitespace-nowrap" data-testid="workspace-band-git-counts">
+                <span className={target ? 'min-w-0 [overflow-wrap:anywhere]' : 'whitespace-nowrap'} data-testid="workspace-band-git-counts">
                   {git.ahead === null || git.behind === null ? (
                     <span data-testid="workspace-band-git-counts-unknown">sync state unknown</span>
                   ) : (
@@ -317,6 +326,8 @@ export function WorkspaceActionBand({
                       {git.behind > 0 && git.ahead > 0 && ' · '}
                       {git.ahead > 0 && <span data-testid="workspace-band-git-ahead">↑{git.ahead} ahead</span>}
                       {git.behind === 0 && git.ahead === 0 && <span data-testid="workspace-band-git-even">up to date</span>}
+                      {/* Beside the target, the counts have to say what they compare with. */}
+                      {target && git.upstreamRef && `${git.behind === 0 && git.ahead === 0 ? ' with' : git.ahead > 0 ? ' of' : ''} ${git.upstreamRef}`}
                     </>
                   )}
                 </span>
@@ -346,7 +357,7 @@ export function WorkspaceActionBand({
           )}
 
           <div className="flex items-center gap-2 text-[10px] text-muted-foreground/70 min-w-0">
-            {git && (
+            {git && !(target && git.hasUpstream && git.ahead !== null && git.behind !== null) && (
               <span className="font-mono truncate" data-testid="workspace-band-git-upstream">
                 {git.upstreamRef
                   ? git.hasUpstream ? git.upstreamRef : `${git.upstreamRef} (no upstream — comparing default branch)`
@@ -364,7 +375,9 @@ export function WorkspaceActionBand({
                 disabled={pull.isPending}
                 onClick={() => pull.mutate()}
               >
-                {pull.isPending ? 'Pulling…' : kind === 'issue' ? 'Sync main' : 'Pull'}
+                {kind === 'issue'
+                  ? pull.isPending ? 'Updating…' : `Update from ${target?.branch ?? 'the target branch'}`
+                  : pull.isPending ? 'Pulling…' : 'Pull'}
               </button>
             )}
             <button type="button" className={ACTION} data-testid="workspace-band-git-refresh" onClick={refresh}>
@@ -399,7 +412,7 @@ export function WorkspaceActionBand({
         </section>
       )}
 
-      <section className={`${CARD} flex-1 max-w-md`} data-testid="workspace-band-run">
+      <section className={`${CARD} grow max-w-md`} data-testid="workspace-band-run">
         <span className={LABEL}>Run</span>
         {editingCommand === null ? (
           <span className="font-mono text-xs text-foreground truncate" data-testid="workspace-band-run-command">
@@ -487,7 +500,7 @@ export function WorkspaceActionBand({
         )}
       </section>
 
-      <section className={CARD} data-testid="workspace-band-open">
+      <section className={`${CARD} max-sm:grow`} data-testid="workspace-band-open">
         <span className={LABEL}>Open</span>
         <div className="flex items-center gap-3">
           <button

@@ -9,7 +9,7 @@ export interface DockSession {
 }
 
 /**
- * - `none`: the tab has its own input (the transcript's message box, the terminal).
+ * - `none`: the tab has its own input (the transcript's message box, the terminal; also the live terminal in Folder).
  * - `session`: the message box of the shown session.
  * - `first`: a message starts a new conversation about the issue.
  * - `elsewhere`: a line that says where the session runs.
@@ -20,5 +20,6 @@ export function dockMode(entry: IssueTabEntryId | null, view: IssueTabView | nul
   if (!session) return 'first';
   if (entry === 'session' && (view === 'conversation' || view === 'terminal')) return 'none';
   if (session.elsewhere) return 'elsewhere';
+  if (entry === 'folder' && session.live) return 'none';
   return session.live ? 'session' : 'first';
 }

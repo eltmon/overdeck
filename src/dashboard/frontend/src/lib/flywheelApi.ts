@@ -49,7 +49,7 @@ export function claimFlywheelTranscriptCache(queryClient: QueryClient, identity:
 
 export type FlywheelAction = 'start' | 'pause' | 'resume' | 'stop' | 'abort' | 'report';
 
-async function fetchFlywheelStatus(): Promise<FlywheelDerivedStatus> {
+export async function fetchFlywheelStatus(): Promise<FlywheelDerivedStatus> {
   const res = await fetch('/api/flywheel/status');
   // A failed read is "can't reach the server", never "idle".
   if (!res.ok) throw new Error(`GET /api/flywheel/status → ${res.status}`);

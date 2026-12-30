@@ -50,6 +50,8 @@ export function getLastTab(): Tab | null {
   if (typeof window === 'undefined') return null;
   try {
     const value = window.localStorage.getItem(LAST_TAB_STORAGE_KEY) as Tab | null;
+    // PAN-8029: `/workspace` without an id is an empty page, so that tab comes back as the list of workspaces.
+    if (value === 'workspace') return 'workspaces';
     if (value && value in TAB_PATHS) return value;
   } catch {
     // ignore
@@ -81,11 +83,14 @@ export function getTabFromPath(): Tab {
 
 /**
  * What a page load of /issues/:id opens (PAN-8027): the full page. A click inside the dashboard opens the drawer and
- * never comes here. Simple mode keeps the simple issue page until PAN-8033, except for a link to one agent's session
- * (`?agent=`, PAN-6014): the simple page has no terminal.
+ * never comes here. Simple mode keeps the simple issue page until PAN-8033, except for what that page does not have:
+ * the session of one agent (`?agent=`, PAN-6014), the repositories and their gather panel (PAN-8029), and the folder
+ * (PAN-8030).
  */
 export function issueRouteSurface(mode: 'simple' | 'advanced', search = window.location.search): 'simple-page' | 'full-page' {
-  return mode === 'simple' && !new URLSearchParams(search).has('agent') ? 'simple-page' : 'full-page';
+  const params = new URLSearchParams(search);
+  const onlyOnFullPage = params.has('agent') || ['repositories', 'gather', 'folder'].includes(params.get('tab') ?? '');
+  return mode === 'simple' && !onlyOnFullPage ? 'simple-page' : 'full-page';
 }
 
 /**
@@ -250,6 +255,12 @@ export function normalizeCurrentRoute() {
   const target = LEGACY_REDIRECTS[pathname];
   if (target) {
     window.history.replaceState(window.history.state, '', target);
+    return;
+  }
+  // PAN-8029: the page of a ticket by its key is now the issue with its gather panel open.
+  const ticket = getWorkspaceRouteFromPath(pathname)?.match(/^ticket:(.+)$/)?.[1];
+  if (ticket) {
+    window.history.replaceState(window.history.state, '', `/issues/${encodeURIComponent(ticket.toUpperCase())}?tab=gather`);
     return;
   }
   // PAN-6510: the old Board, Pipeline, Loop and Metrics paths now live under /work/<view>.

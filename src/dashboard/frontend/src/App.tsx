@@ -30,7 +30,6 @@ import { useShortcut } from './lib/shortcuts/registry';
 
 import { useCodexAutoRetry } from './hooks/useCodexAutoRetry';
 import { CostWarningStyles } from './components/shared/costWarning';
-import { Issue } from './types';
 import { useDashboardStore } from './lib/store';
 import { registerDrawerHost } from './lib/openIssue';
 import { usePanesStore } from './lib/panesStore';
@@ -218,7 +217,7 @@ function DesktopApp() {
   } = useDeckHistory(setActiveTabState);
   const [workspaceRouteId, setWorkspaceRouteId] = useState<string | null>(() => getWorkspaceRouteFromPath());
   const [epicRouteKey, setEpicRouteKey] = useState<string | null>(() => getEpicRouteFromPath());
-  // PAN-6979: bumped when a workspace row is picked again, so its route remounts on the ticket page.
+  // PAN-6979: bumped when a workspace row is picked again, so its route remounts and reads the address again.
   const [workspaceVisit, setWorkspaceVisit] = useState(0);
 
   const handleNewProject = useCallback(() => useAddProjectDialog.getState().show(), []);
@@ -518,48 +517,6 @@ function DesktopApp() {
       setSelectedProjectKey(null);
     }
   }, [registeredProjectsLoaded, registeredProjectsErrored, registeredProjects, selectedProjectKey]);
-  const resolveDeckKey = useCallback((issueId: string): string | null => {
-    const issue = (useDashboardStore.getState().issuesRaw as Issue[]).find((i) => i.identifier === issueId);
-    const repo = issue?.sourceRepo || issue?.project?.name || '';
-    const repoName = repo.includes('/') ? repo.split('/').pop()! : repo;
-    const rp = registeredProjects.find(
-      (p) => p.key === repoName || p.name === repoName || p.key === repo || p.name === repo,
-    );
-    return rp ? (rp.name ?? rp.key) : (selectedProjectKey ?? null);
-  }, [registeredProjects, selectedProjectKey]);
-
-  // PAN-2005: three ways to open an issue from the backlog detail drawer.
-  //   browser → the tracker (GitHub) issue page in a new tab
-  //   modal   → the right-side issue overlay (IssueDrawer; already URL-synced via ?issue=)
-  //   panel   → the full cockpit tab in the project's deck (deep-linked /command-deck/<proj>/<issue>)
-  const handleBacklogIssueAction = useCallback((issueId: string, mode: 'browser' | 'modal' | 'panel') => {
-    const issue = (useDashboardStore.getState().issuesRaw as Issue[]).find((i) => i.identifier === issueId);
-    if (mode === 'browser') {
-      // Prefer the tracker's canonical URL; fall back to deriving from the
-      // project's owner/repo (project.name is "owner/repo" for GitHub projects).
-      const num = issueId.replace(/^[A-Za-z]+-/, '');
-      const repo = issue?.project?.name;
-      const url = issue?.url
-        || (repo && repo.includes('/') ? `https://github.com/${repo}/issues/${num}` : null);
-      if (!url) { openIssue(issueId); return; }
-      window.open(url, '_blank', 'noopener,noreferrer');
-      return;
-    }
-    if (mode === 'modal') {
-      openIssue(issueId);
-      return;
-    }
-    // panel: resolve the issue's dashboard deck key (NOT the tracker repo) so the
-    // cockpit opens in the deck whose conversations/tree match; fall back to the
-    // overlay if we can't resolve a project key.
-    const projectKey = resolveDeckKey(issueId);
-    if (!projectKey) {
-      openIssue(issueId);
-      return;
-    }
-    openInDeck({ projectKey, issueId });
-  }, [openIssue, resolveDeckKey, openInDeck]);
-
   return (
     <IssueDrawerAvailableContext.Provider value>
     <div className="h-[var(--app-height,100dvh)] flex flex-col overflow-hidden bg-background pt-[env(safe-area-inset-top)]">
@@ -632,7 +589,6 @@ function DesktopApp() {
             onTabChange={setActiveTab}
             onOpenIssue={openIssue}
             onSelectAgent={setSelectedAgent}
-            onBacklogIssueAction={handleBacklogIssueAction}
             keyboardShortcutsDisabled={isSearchOpen || isPaletteOpen}
           />
           </ConversationLinkOpenerProvider>
@@ -682,6 +638,7 @@ function DesktopApp() {
 
       {/* Command Palette — Cmd+K / Ctrl+K */}
       {isPaletteOpen && (
+        <DeckNavigationProvider value={deckNavigation}>
         <CommandPaletteHost
           initialScope={paletteInitialScope}
           onClose={() => setIsPaletteOpen(false)}
@@ -693,6 +650,7 @@ function DesktopApp() {
           onSelectWorkspace={onSelectWorkspace}
           onNewWorkspace={() => onNewWorkspace()}
         />
+        </DeckNavigationProvider>
       )}
 
       {/* Emergency STOP hotkey (Cmd/Ctrl+Shift+.) — kills all agents, freezes auto-resume */}

@@ -25,10 +25,6 @@ vi.mock('../TasksPanel', () => ({
 }));
 vi.mock('../issue-view/VerificationGates', () => ({ VerificationGates: () => <div /> }));
 vi.mock('../issue-view/ActiveAgentPanel', () => ({ ActiveAgentPanel: () => <div /> }));
-vi.mock('../backlog/PickupGateControls', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('../backlog/PickupGateControls')>()),
-  PickupGateControls: () => <div />,
-}));
 vi.mock('../issue-view/IssuePipelineStrip', () => ({ IssuePipelineStrip: () => <div /> }));
 vi.mock('../issue-view/IssueChecksChip', () => ({ IssueChecksChip: () => null }));
 vi.mock('./IssueDrawerDetails', () => ({ IssueDrawerDetails: () => <div data-testid="drawer-tab-panel-overview" /> }));
@@ -152,11 +148,13 @@ describe('issue session tab no-loss audit', () => {
       'tasks',
       'plan',
       'changes',
+      'repositories',
       'activity',
       'decisions',
       'discussion',
       'team',
       'skills',
+      'folder',
     ]);
   });
 });

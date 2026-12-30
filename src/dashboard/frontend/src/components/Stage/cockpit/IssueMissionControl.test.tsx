@@ -62,7 +62,7 @@ beforeEach(() => {
     if (method === 'GET' && (url === '/api/conversations' || url === '/api/registered-projects' || url.startsWith('/api/issues/resource-allocated'))) return Response.json([])
     if (url.includes('/api/dashboard/session')) return Response.json({ csrfToken: 'test-csrf' })
     // PAN-6327: before pickup (an open-stage issue) the header's next step reads
-    // the pickup state, shared with the Pickup chip.
+    // the pickup state, shared with the group "Plan ahead".
     if (method === 'GET' && url.startsWith('/api/backlog/issue-state?issueId=')) {
       const issueId = new URL(url, 'http://localhost').searchParams.get('issueId')
       return Response.json({
@@ -99,10 +99,11 @@ vi.mock('../../../lib/issueActions', () => ({
   GROUP_LABELS: {
     communicate: 'Communicate',
     lifecycle: 'Actions',
+    planAhead: 'Plan ahead',
     inspect: 'Inspect',
     danger: 'Danger',
   },
-  GROUP_ORDER: ['communicate', 'lifecycle', 'inspect', 'danger'],
+  GROUP_ORDER: ['communicate', 'lifecycle', 'planAhead', 'inspect', 'danger'],
   ISSUE_ACTIONS: [
     { key: 'plan', label: 'Plan', description: 'Plan this issue.', group: 'lifecycle', kind: 'dialog', placement: 'menu' },
     { key: 'startAgent', label: 'Start agent', description: 'Start work on this issue.', group: 'lifecycle', kind: 'dialog', placement: 'menu' },
@@ -482,6 +483,27 @@ describe('IssueMissionControl (Stage frame, PAN-5246)', () => {
       renderMissionControl()
       expect(screen.getByTestId('issue-detail-page-mock')).not.toHaveAttribute('data-tab', 'terminal')
       expect(screen.getByTestId('issue-detail-page-mock')).not.toHaveAttribute('data-focus-agent', 'agent-pan-2')
+    })
+
+    it.each(['overdeck:issue-address', 'popstate'])('an open page takes its new tab and agent from its address on %s (PAN-8030)', (event) => {
+      const shown = () => screen.getByTestId('issue-detail-page-mock')
+      const visit = (address: string) => act(() => {
+        window.history.replaceState(null, '', address)
+        window.dispatchEvent(new Event(event))
+      })
+      window.history.replaceState(null, '', '/command-deck/overdeck/PAN-1661?tab=overview')
+      renderMissionControl()
+      expect(shown()).toHaveAttribute('data-tab', 'overview')
+
+      visit('/command-deck/overdeck/pan-1661?tab=folder&agent=agent-pan-1661')
+      expect(shown()).toHaveAttribute('data-tab', 'folder')
+      expect(shown()).toHaveAttribute('data-focus-agent', 'agent-pan-1661')
+
+      // Another issue's page, another issue's plain address, the drawer's issue, and an address without a known tab.
+      for (const other of ['/command-deck/overdeck/PAN-2?tab=files', '/issues/PAN-2?tab=files', '/command-deck/overdeck/PAN-1661?issue=PAN-2&tab=files', '/command-deck/overdeck/PAN-1661', '/command-deck/overdeck/PAN-1661?tab=nonsense']) {
+        visit(other)
+        expect(shown()).toHaveAttribute('data-tab', 'folder')
+      }
     })
 
     it('writes a tab click to the URL and keeps the other query parameters', () => {

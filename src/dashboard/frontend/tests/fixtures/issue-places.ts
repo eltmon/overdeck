@@ -64,7 +64,8 @@ const WORKSPACES = ISSUES.filter(({ id }) => /^PAN-1\d\d$/.test(id)).map(({ id, 
 const LEFT_ISSUES = ISSUES.filter(({ id }) => /^PAN-1\d\d$/.test(id)).map(({ id, title }) => ({
   issueId: id, title, projectName: 'overdeck', branch: `feature/${id.toLowerCase()}`, status: 'open', stateLabel: 'Todo', agentStatus: null,
   hasPlanning: false, hasPrd: false, hasState: false, isShadow: false, sessions: [], createdAt: minutesAgo(600), resourceSources: ['workspace'],
-  resourceDetails: { hasWorkspace: true, localBranchCount: 1, remoteBranchCount: 0, tmuxSessionCount: 0, prs: [], hasXbrief: false, hasTasks: false, dockerContainerCount: 0 },
+  resourceDetails: { hasWorkspace: true, localBranchCount: 1, remoteBranchCount: 0, tmuxSessionCount: 0, prs: [], hasXbrief: false, hasTasks: false, dockerContainerCount: 0,
+    conversations: id === 'PAN-101' ? [{ id: 8031, name: 'about-101', title: 'How the list is stored', status: 'active' }] : [] },
 }));
 
 const COMMITS = Array.from({ length: 40 }, (_, index) => ({
@@ -158,6 +159,32 @@ const MESSAGES = {
   workLog: [], subagents: [], streaming: false, window: { cursor: null, hasOlder: false, transcript: '1:8027' },
 };
 
+/** The Backlog page: thirty issues in pickup order, of which the first twenty are in the forecast. */
+const RANKED = ISSUES.slice(7, 37).map(({ id, title }, index) => ({
+  issueId: id, title, rank: index + 1, place: index + 1, line: index + 1, wait: null, frees: [], blockers: [], heldZones: [], size: 'M', importance: 'medium', score: 90 - index, condition: 'ok',
+  dependsOn: [], effectiveZones: [], suggestedZones: [], why: 'Small and useful.', gate: 'auto', planning: 'planned', isEpic: false, inPipeline: false, hasPrd: false, ready: true,
+  state: { ready: true, planned: true, parked: false, vetoed: false, blocksMain: false, inPipeline: false, released: true, objection: false, epic: false, gate: 'auto' },
+}));
+const SEQUENCE = { nodes: RANKED, edges: [], zones: [], unranked: [], project: 'overdeck', autoPickupBacklog: false, slots: { inUse: 4, free: 1 } };
+const planned = RANKED.slice(0, 20).map(({ issueId, title }) => ({ issue: issueId, title, size: 'M' }));
+const FORECAST = {
+  n: 5, inFlight: [], waves: [0, 5, 10, 15].map((from) => planned.slice(from, from + 5)),
+  lanes: { makespan: 12, blocks: planned.map((node, index) => ({ ...node, lane: index % 5, start: Math.floor(index / 5) * 3, end: Math.floor(index / 5) * 3 + 3 })) },
+};
+
+/** The Agents page: one agent of an issue that another agent started, and the news of God View (PAN-8031). */
+const directoryEntry = (id: string, issueId: string, over: object = {}) => ({
+  id, kind: 'agent', label: `work · ${issueId}`, location: 'local', projectKey: 'overdeck', issueId, issueTitle: titleOf(issueId), parentId: null, role: 'work', harness: 'claude-code', model: MODEL,
+  state: 'working', startedAt: minutesAgo(40), lastActivityAt: minutesAgo(1), costUsd: 1.2, source: 'overdeck', transcript: { route: 'agent', agentId: id }, ...over,
+});
+const DIRECTORY = {
+  generatedAt: minutesAgo(0), windowHours: 24,
+  entries: [directoryEntry('agent-pan-101', 'PAN-101', { parentId: 'agent-pan-102' }), directoryEntry('agent-pan-102', 'PAN-102')],
+};
+const NEWS = ['PAN-101', 'PAN-102', 'PAN-120'].map((issueId, index) => ({
+  id: `news-${index}`, timestamp: minutesAgo(3 + index), source: 'work', level: 'info', message: `Work started on: ${titleOf(issueId)}`, issueId, agentId: null,
+}));
+
 /** The environment of a dashboard whose Usage page has costs, and the plan limits for the store. */
 export function usageHome(): { scratch: string; env: Record<string, string>; planUsage: unknown } {
   const scratch = mkdtempSync(path.join(tmpdir(), 'pan-8027-'));
@@ -176,18 +203,21 @@ export function usageHome(): { scratch: string; env: Record<string, string>; pla
 }
 
 /** Before the first `goto`. */
-export async function seedIssuePlaces(page: Page, { mode = 'advanced', leftColumn = false, liveTab = false, planUsage }: { mode?: 'simple' | 'advanced'; leftColumn?: boolean; liveTab?: boolean; planUsage?: unknown } = {}): Promise<void> {
-  const entry = snapshotEntry(ISSUES);
-  await page.addInitScript(({ entry, uiMode, collapsed, live }) => {
+export async function seedIssuePlaces(page: Page, { mode = 'advanced', leftColumn = false, liveTab = false, backlog = false, planUsage, theme = 'light', issues = [] }: { mode?: 'simple' | 'advanced'; leftColumn?: boolean; liveTab?: boolean; backlog?: boolean; planUsage?: unknown; theme?: 'light' | 'dark';
+  /** In the place of the seeded issue with the same number. */
+  issues?: readonly SeededIssue[];
+} = {}): Promise<void> {
+  const entry = snapshotEntry(ISSUES.map((issue) => issues.find(({ id }) => id === issue.id) ?? issue));
+  await page.addInitScript(({ entry, uiMode, collapsed, live, look }) => {
     localStorage.setItem('pan-snapshot-cache-v1', JSON.stringify(entry));
     localStorage.setItem('overdeck:ui-mode', uiMode);
-    localStorage.setItem('overdeck.ui.theme', 'light');
+    localStorage.setItem('overdeck.ui.theme', look);
     localStorage.setItem('overdeck.ui.leftColumnCollapsed', String(collapsed));
     localStorage.setItem('overdeck.ui.sessionFeedSidebarOpen', 'false');
     localStorage.setItem('overdeck:bots-hint-seen', '1');
     if (live) localStorage.setItem('overdeck:convo-dock', JSON.stringify({ items: [{ issueId: 'PAN-101', addedAt: 1 }], expanded: true }));
     sessionStorage.setItem('overdeck.logoSting.played', '1');
-  }, { entry: { ...entry, data: { ...entry.data, ...(planUsage ? { planUsage } : {}) } }, uiMode: mode, collapsed: !leftColumn, live: liveTab });
+  }, { entry: { ...entry, data: { ...entry.data, ...(planUsage ? { planUsage } : {}) } }, uiMode: mode, collapsed: !leftColumn, live: liveTab, look: theme });
   await openOnIssues(page, ['', '__all-projects__', 'overdeck'], { workspacesOpen: true });
   await page.routeWebSocket(/\/ws\/rpc/, (ws) => ws.close());
   await pollStatusRoutes(page);
@@ -225,6 +255,12 @@ export async function seedIssuePlaces(page: Page, { mode = 'advanced', leftColum
     ['**/api/activity/feed*', { rows: FEED }],
     [/\/api\/orders(\?.*)?$/, { books: BOOKS, project: 'overdeck' }],
     ['**/api/flywheel/status', FLYWHEEL],
+    ['**/api/agent-directory?*', DIRECTORY],
+    ['**/api/activity?*', NEWS],
+    // Only for the Backlog page, because the project home has a list of it too.
+    ...(backlog ? [
+      ['**/api/backlog/sequence*', SEQUENCE], ['**/api/backlog/forecast*', FORECAST], ['**/api/backlog/sequencer-status*', { running: false, total: 0, processed: 0, startedAt: null }],
+    ] as const : []),
   ];
   for (const [url, json] of answers) await page.route(url, (route) => (route.request().method() === 'GET' ? route.fulfill({ json }) : route.fallback()));
 }

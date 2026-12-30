@@ -20,7 +20,7 @@
  * row. `conversation-header` (PAN-5244) is the per-agent conversation
  * surface of both shells (the drawer and the Stage issue tab, PAN-5246): a
  * header row (agent name with a menu of every agent, view toggle, Tools) and
- * a meta row (status, branch chip, model · harness, cost, agent id, start
+ * a meta row (status, last activity of a live agent, branch chip, model · harness, cost, agent id, start
  * time) above the transcript.
  */
 
@@ -39,6 +39,7 @@ import { XTerminal } from '../XTerminal';
 import { OpenConversationButton } from '../XTerminalStatusBanner';
 import { SESSION_TONE_TEXT } from '../../lib/sessionActivityWords';
 import { useKeptTerminal } from '../../lib/useKeptTerminal';
+import { useLastActive } from '../../lib/useLastActive';
 import { useSessionActivityWords } from '../../lib/useSessionActivityWords';
 import type { ActivitySection } from '../CommandDeck/ZoneCOverviewTabs/queries';
 import { toSessionNode } from '../issue-view/useIssueView';
@@ -52,6 +53,7 @@ import { useAgentSessionOutcome } from '../../lib/useSessionOutcome';
 import { SESSION_ENDED_FALLBACK } from '../../lib/sessionOutcome';
 import { ViewToggle } from '../shared/ViewToggle';
 import { MenuItemButton, MenuOverlay, MenuSurface } from '../shared/ContextMenu';
+import { LinkedMachineNotice } from '../issue-detail/LinkedMachineNotice';
 import { issueConversationName, wroteIssue, type IssueConversation, type IssueConversationsState } from '../issue-detail/useIssueConversations';
 import { NoAgentPrNotice } from './NoAgentPrNotice';
 import { noAgentPrNotice } from './deriveNoAgentPrNotice';
@@ -96,9 +98,12 @@ export function pickDefaultDrawerAgent(agents: readonly SessionAgent[]): Session
  * `conversations` is ordered by `linkedIssueConversations` (PAN-6824). One that
  * neither is linked to this issue nor wrote its commits only visited it, so it
  * never displaces an agent. One that wrote them goes before an agent that did
- * not work on the issue, such as its reviewer (PAN-7324).
+ * not work on the issue, such as its reviewer (PAN-7324). One that only ran in a
+ * checkout of the issue is never chosen: the message box would write to a
+ * conversation that has nothing to do with the issue (PAN-8029).
  */
-export function pickDefaultSessionId(agents: readonly SessionAgent[], conversations: readonly IssueConversation[], issueId: string): string | null {
+export function pickDefaultSessionId(agents: readonly SessionAgent[], listed: readonly IssueConversation[], issueId: string): string | null {
+  const conversations = listed.filter((conversation) => conversation.checkout === undefined);
   const agent = pickDefaultDrawerAgent(agents);
   if (agent?.role === 'work' && !isEndedAgent(agent)) return agent.id;
   const live = conversations.find((conversation) => conversation.sessionAlive && (ownsWork(conversation, issueId) || !agent));
@@ -125,6 +130,12 @@ function conversationStatus(conversation: Conversation): 'working' | 'idle' | 'o
 function SectionStatus({ section, issueId }: { section: ActivitySection; issueId: string | null | undefined }) {
   const words = useSessionActivityWords(toSessionNode(section), issueId);
   return <span data-testid="drawer-agent-status" className={SESSION_TONE_TEXT[words.tone]}>{words.text}</span>;
+}
+
+/** PAN-8031: when a live agent last did something. Its own component, so that the minute does not render the panel. */
+function LastActive({ agent }: { agent: SessionAgent }) {
+  const text = useLastActive(agent.id, agent.lastActivity);
+  return text ? <><span aria-hidden>·</span><span data-testid="drawer-agent-active">{text}</span></> : null;
 }
 
 function agentOptionLabel(agent: SessionAgent): string {
@@ -317,6 +328,7 @@ function LinkedConversationSession({ conversation, section, issueId, view, layou
     return (
       <div data-testid={`drawer-tab-panel-${view}`} className="flex min-h-0 flex-1 flex-col gap-[10px]">
         <div className="flex shrink-0 items-center gap-[8px]">{viewToggle}{picker}{toolsButton}</div>
+        <LinkedMachineNotice conversation={conversation} />
         {notice}
         <div className="min-h-0 flex-1 overflow-hidden rounded-[var(--radius)] border border-border">{panel}</div>
       </div>
@@ -347,6 +359,7 @@ function LinkedConversationSession({ conversation, section, issueId, view, layou
         {toolsButton}
       </div>
       <AgentMetaRow items={metaItems} />
+      <LinkedMachineNotice conversation={conversation} />
       {notice && <div className="shrink-0 border-b border-border px-[20px] py-[10px] empty:hidden">{notice}</div>}
       <div data-section="SessionPanel" className="contents">
         <div className="min-h-0 flex-1 overflow-hidden">{panel}</div>
@@ -650,7 +663,7 @@ export function DrawerAgentSession({ view, agents, conversations = NO_CONVERSATI
       </span>
     );
     const metaItems: ReactNode[] = [
-      status,
+      ended || section?.presence === 'ended' ? status : <>{status}<LastActive agent={agent} /></>,
       branchChip,
       agent.model ? <span>{getFriendlyModelName(agent.model)}{harness ? ` · ${harness}` : ''}</span> : null,
       typeof cost === 'number' && cost > 0 ? (

@@ -7,7 +7,8 @@ import { render, screen, fireEvent, waitFor, act, cleanup } from '@testing-libra
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
-import { WorkspaceActionBand, rememberRunSession, useRunSession, type WorkspaceGitState } from '../WorkspaceActionBand';
+import { WorkspaceActionBand, rememberRunSession, useRunSession } from '../WorkspaceActionBand';
+import type { WorkspaceGitState } from '../workspaceGitState';
 
 function gitState(overrides: Partial<WorkspaceGitState> = {}): WorkspaceGitState {
   return {
@@ -205,6 +206,65 @@ describe('git card (ac1)', () => {
       const gitCalls = fetchMock.mock.calls.map((call) => String(call[0])).filter((url) => url.includes('/git'));
       expect(gitCalls.at(-1)).toBe('/api/workspace-registry/ws-1/git?fetch=refresh');
     });
+  });
+});
+
+describe('the target branch of an issue (PAN-8030)', () => {
+  const issue = { kind: 'issue' as const, issueId: 'PAN-9001' };
+  const upstream = { branch: 'feature/x', upstreamRef: 'origin/feature/x' };
+
+  it.each([
+    [3, '3 commits behind main'],
+    [1, '1 commit behind main'],
+    [0, 'up to date with main'],
+    [null, 'State against main unknown'],
+  ])('says how far the branch is behind it (%s)', async (behind, text) => {
+    renderBand({ ...issue, git: gitState({ ...upstream, target: { branch: 'main', behind } }) });
+
+    expect((await screen.findByTestId('workspace-band-git-target')).textContent).toBe(text);
+    expect(screen.getByTestId('workspace-band-git-pull')).toHaveTextContent('Update from main');
+  });
+
+  it.each([
+    [{ ahead: 2, behind: 0 }, '↑2 ahead of origin/feature/x'],
+    [{ ahead: 0, behind: 4 }, '↓4 behind origin/feature/x'],
+    [{ ahead: 2, behind: 4 }, '↓4 behind · ↑2 ahead of origin/feature/x'],
+    [{ ahead: 0, behind: 0 }, 'up to date with origin/feature/x'],
+    [{ ahead: null, behind: null }, 'sync state unknown'],
+  ])('names the upstream in its counts (%o)', async (counts, text) => {
+    renderBand({ ...issue, git: gitState({ ...upstream, ...counts, target: { branch: 'main', behind: 3 } }) });
+    expect((await screen.findByTestId('workspace-band-git-counts')).textContent).toBe(text);
+  });
+
+  it('without a known target the button does not name a branch', async () => {
+    renderBand({ ...issue, git: gitState({ ...upstream, target: null }) });
+    await screen.findByTestId('workspace-band-git-dirty');
+    expect(screen.queryByTestId('workspace-band-git-target')).toBeNull();
+    expect(screen.getByTestId('workspace-band-git-pull')).toHaveTextContent('Update from the target branch');
+  });
+
+  it('says Updating… while the update runs', async () => {
+    const { fetchMock } = renderBand({ ...issue, git: gitState({ target: { branch: 'main', behind: 3 } }) });
+    await screen.findByTestId('workspace-band-git-target');
+    fetchMock.mockImplementation(() => new Promise<Response>(() => {}));
+    fireEvent.click(screen.getByTestId('workspace-band-git-pull'));
+    await waitFor(() => expect(screen.getByTestId('workspace-band-git-pull')).toHaveTextContent('Updating…'));
+  });
+
+  it('a folder without an issue still says Pull', async () => {
+    renderBand({ kind: 'scratch', git: gitState({ target: null }) });
+    await screen.findByTestId('workspace-band-git-dirty');
+    expect(screen.getByTestId('workspace-band-git-pull').textContent).toBe('Pull');
+  });
+});
+
+describe('a git read that failed (PAN-8030)', () => {
+  it('says so, shows no dash, and still offers Refresh', async () => {
+    renderBand({ responses: { 'GET /api/workspace-registry/ws-1/git': { status: 500, body: { error: 'boom' } } } });
+
+    expect(await screen.findByTestId('workspace-band-git-read-failed')).toHaveTextContent('Could not read the git state.');
+    expect(screen.getByTestId('workspace-band-git')).not.toHaveTextContent('—');
+    expect(screen.getByTestId('workspace-band-git-refresh')).toBeInTheDocument();
   });
 });
 

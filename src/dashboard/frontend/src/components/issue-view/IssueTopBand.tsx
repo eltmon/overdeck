@@ -1,19 +1,27 @@
 /**
  * PAN-8026 (WI-3) — the top of every issue, the same in the drawer and on the
- * full page: one plain sentence, then the question that waits, or the one button
- * that comes next. A muted line says why an agent or the merge does not go on.
+ * full page: one plain sentence with the one button that comes next, and below
+ * them the cards of what waits. A muted line says why an agent or the merge does
+ * not go on.
+ *
+ * PAN-8089: the button comes only from the state of the issue. A card never
+ * takes it away, and only the card of an agent of the issue changes the sentence.
  *
  * It took over the status sentence of the pipeline strip, the Flywheel's asks,
  * the needs-you banner, the paused banner and the header's next-step buttons.
  */
 import { useEffect, type ReactNode } from 'react';
+import { useQueryClient } from '@tanstack/react-query';
 import { ExternalLink } from 'lucide-react';
 
 import type { Agent } from '../../types';
+import { closeStaleIssue } from '../../lib/closeStaleIssue';
 import { isWriteBlockedPhase, OFFLINE_ACTION_REASON, useConnectionPhase } from '../../lib/connectionState';
-import { hasLiveAgent } from '../../lib/issueActions';
+import { deriveIssueActionPhase, hasLiveAgent } from '../../lib/issueActions';
+import { isSamePage, trackerIssueUrl } from '../../lib/issueLinks';
 import { NOTHING_NEEDS_YOU } from '../../lib/issueStateWords';
 import { itemsOfIssue, withPutAside } from '../../lib/needsYou/itemsOfIssue';
+import { useNeedsYouPush } from '../../lib/needsYouPush';
 import { targetHostLabel } from '../../lib/needsYouTarget';
 import { useNeedsYou, type NeedsYouItem } from '../../lib/selectors/needsYou';
 import { FIX_FINDINGS_LABEL, FIX_FINDINGS_MESSAGE } from '../../lib/simple/strings';
@@ -21,8 +29,10 @@ import { useSimpleActions } from '../../lib/simple/useSimpleActions';
 import { useBackendPanes, useDerivedIssueState } from '../../lib/store';
 import { useSharedTick } from '../../lib/useSharedTick';
 import { cn } from '../../lib/utils';
-import { pickupStageFor, pickupStatus } from '../backlog/pickupStatus';
+import { pickupStageFor, pickupStatusKey, waitSentence, type PickupConstraint } from '../backlog/pickupStatus';
 import { usePickupState } from '../backlog/usePickupState';
+import { useWordFor } from '../backlog/useWordFor';
+import { useConfirm } from '../DialogProvider';
 import { RowButton } from '../home/sheet/RowButton';
 import { IssueActionMenu } from '../IssueActionMenu/IssueActionMenu';
 import { useIssueActions } from '../IssueActionMenu/useIssueActions';
@@ -30,10 +40,11 @@ import { AcceptRecommendations } from '../needsYou/AgentQuestionCard';
 import { isAnsweredOnCard } from '../needsYou/DecisionAnswer';
 import { QuestionCard } from '../needsYou/QuestionCard';
 import { useIssueNarrative } from '../Stage/cockpit/StatusNarrative';
-import { bandSteps, type AgentStep, type BandStep } from './bandSteps';
+import { bandSteps, type AgentStep, type BandQuestion, type BandStep } from './bandSteps';
 import { NO_SPECIFIC_REASON } from './derivations';
 import { forgetFixFindings, pressFixFindings, useFixFindingsPresses } from './fixFindingsPress';
 import { waitsForStart } from './issueNextSteps';
+import { useIssueRecord } from './useIssueRecord';
 import { useIssueView } from './useIssueView';
 import { useSentAnswer } from './useSentAnswer';
 import { usePublishSentAnswer } from '../../lib/sentAnswerStore';
@@ -52,12 +63,12 @@ const AGENT_STEP_LABEL: Record<AgentStep['kind'], string> = {
 };
 
 /** What a card does not say itself: the title of a question, and what the Flywheel asks about. */
-function cardHeading({ decision, flywheel }: NeedsYouItem): ReactNode {
+function cardHeading({ decision, flywheel }: NeedsYouItem, ownPage: string | null): ReactNode {
   if (flywheel) {
     return (
       <>
         The Flywheel asks{flywheel.context ? null : <span className="font-normal text-body-foreground">: {flywheel.label}</span>}
-        {flywheel.target ? (
+        {flywheel.target && !isSamePage(flywheel.target, ownPage) ? (
           <a href={flywheel.target} target="_blank" rel="noopener noreferrer" className="ml-2 inline-flex items-center gap-1 font-normal underline-offset-2 hover:underline">
             {targetHostLabel(flywheel.target)}
             <ExternalLink size={12} aria-hidden="true" />
@@ -70,29 +81,43 @@ function cardHeading({ decision, flywheel }: NeedsYouItem): ReactNode {
   return question ? <>{question.title} <span className="font-normal text-muted-foreground">· {question.askerLabel}</span></> : null;
 }
 
-export function IssueTopBand({ issueId, agents, onOpenAgentConversation }: {
+/** A component of its own: it reads the words of other issues, and most issues wait for none. */
+function WaitSentence({ constraint }: { constraint: PickupConstraint }) {
+  const wordFor = useWordFor();
+  return waitSentence(constraint, wordFor);
+}
+
+export function IssueTopBand({ issueId, agents, onOpenAgentConversation, onOpenOverview }: {
   issueId: string;
   agents: Agent[];
   onOpenAgentConversation: (agentId: string) => void;
+  /** Opens the Overview, which has "Why it waits". */
+  onOpenOverview: () => void;
 }) {
   const derived = useDerivedIssueState(issueId);
   const workRunning = agents.some((agent) => agent.role === 'work' && (agent.status === 'running' || agent.status === 'starting'))
     || (derived?.state === 'working' && derived.agentLive === true);
   const cards = itemsOfIssue(withPutAside(useNeedsYou()), issueId).filter(isAnsweredOnCard);
-  const stateWords = useIssueNarrative(issueId, workRunning, cards.length > 0);
+  // PAN-8089: every other card only names the issue.
+  const agentCard = cards.some(({ subjects }) => subjects?.some(({ source }) => source === 'agent'));
+  const stateWords = useIssueNarrative(issueId, workRunning, agentCard);
   const needs = useIssueView(issueId).operator.needsYouItems;
   const actions = useIssueActions(issueId);
   const agentActions = useSimpleActions();
   const panes = useBackendPanes(issueId);
   const now = useSharedTick();
+  const record = useIssueRecord(issueId);
   const offline = isWriteBlockedPhase(useConnectionPhase());
 
   const stage = pickupStageFor(derived?.state);
-  // It shares its key with the pickup chip beside the steps, so the two cost one request.
-  const pickup = usePickupState(issueId, stage === 'open');
-  const pickupKey = stage === 'open' && pickup.loaded
-    ? pickupStatus(pickup.facts, { stage, rank: pickup.rank, autoPickupBacklog: pickup.autoPickupBacklog, activeBookMember: pickup.activeBookMember }).key
-    : null;
+  // It shares its key with "Why it waits" and "Plan ahead", so they cost one request.
+  const pickup = usePickupState(issueId, stage !== 'finished');
+  const queryClient = useQueryClient();
+  const confirm = useConfirm();
+  // After a failed read the key stays null, which gives Start work.
+  const pickupKey = stage !== 'open' ? null
+    : !pickup.answered ? 'reading' as const
+      : pickup.loaded ? pickupStatusKey(pickup.facts, pickup) : null;
 
   // A need names an agent, or on Herdr its pane (PAN-7454). A live pane also answers for an agent that is not recorded yet.
   const agentIdOf = (sessionId: string | undefined): string | undefined => {
@@ -100,7 +125,8 @@ export function IssueTopBand({ issueId, agents, onOpenAgentConversation }: {
     return panes.find((pane) => pane.agentId && (pane.id === sessionId || pane.agentId === sessionId))?.agentId;
   };
   const paused = agents.filter((agent) => agent.paused === true);
-  const top = needs[0];
+  const inputNeed = needs.find(({ kind }) => kind === 'awaiting_input');
+  const top = needs.find(({ kind }) => kind !== 'awaiting_input');
   // A stopped agent can be recovered by its session alone; a conversation opens only for an agent that is known.
   const topAgentId = agentIdOf(top?.sessionId) ?? (top?.kind === 'stopped' ? top.sessionId : undefined);
 
@@ -110,13 +136,32 @@ export function IssueTopBand({ issueId, agents, onOpenAgentConversation }: {
     otherAgentWaits: (answeredIds) => needs.some(({ kind, sessionId }) => kind === 'stopped'
       || (kind === 'awaiting_input' && !answeredIds.includes(agentIdOf(sessionId) ?? ''))),
   });
-  // While another question waits, the badge keeps the word of the state.
-  usePublishSentAnswer(issueId, cards.length > 0 ? null : sentAnswer);
+  // While another question waits, the badge keeps the word of the state. A request of the Flywheel is none.
+  const otherQuestion = cards.some(({ flywheel }) => !flywheel);
+  usePublishSentAnswer(issueId, otherQuestion ? null : sentAnswer);
   const words = sentAnswer === null ? stateWords : {
     headline: sentAnswer === 'sending' ? 'Sending your answer…' : 'Your answer was sent',
-    next: cards.length > 0 ? 'Another question is waiting for you.' : NOTHING_NEEDS_YOU,
+    next: otherQuestion ? 'Another question is waiting for you.' : NOTHING_NEEDS_YOU,
     needsYou: false,
   };
+  // Above a card, "Nothing needs you." keeps its space and does not show: without the text, the button would move up.
+  const next = cards.length > 0 && words.next.endsWith(NOTHING_NEEDS_YOU) ? (
+    <>
+      {words.next.slice(0, -NOTHING_NEEDS_YOU.length)}
+      <span aria-hidden="true" className="invisible">{NOTHING_NEEDS_YOU}</span>
+    </>
+  ) : words.next;
+
+  // PAN-8089: what an agent of this issue asks, first match wins. Until the list of "Needs you" is read,
+  // nobody knows whether a card will show the question, so no button stands there that the card would take away.
+  const readingNeeds = useNeedsYouPush((state) => state.firstAnswers?.state === 'reading');
+  const waitingAgentId = agentIdOf(inputNeed?.sessionId) ?? (actions.phase === 'INPUT' ? actions.agent?.id : undefined);
+  const question: BandQuestion = !agentCard && !inputNeed && actions.phase !== 'INPUT' ? 'none'
+    : agentCard || sentAnswer !== null ? 'beside'
+      : readingNeeds ? 'reading'
+        : waitingAgentId ? { openAgentId: waitingAgentId } : 'beside';
+  // A question hides what the issue could do, so the steps come from the phase without it.
+  const phase = question === 'none' ? actions.phase : deriveIssueActionPhase({ ...actions.state, hasPendingInput: false });
 
   // One press for each review: a message that is on its way or has arrived is not sent again.
   const reviews = derived?.times?.spans.filter((span) => span.step === 'review').length ?? 0;
@@ -127,25 +172,27 @@ export function IssueTopBand({ issueId, agents, onOpenAgentConversation }: {
     if (findingsGone && workAgentId) forgetFixFindings(workAgentId);
   }, [findingsGone, workAgentId]);
 
+  // PAN-7425: an issue that may have a merged pull request is not offered a plan or a start.
+  const known = words.headline !== '' && !((derived === undefined || derived.prUnknown === true) && waitsForStart(phase));
   const steps = bandSteps({
-    cardOpen: cards.length > 0,
-    // PAN-7425: an issue that may have a merged pull request is not offered a plan or a start.
-    known: words.headline !== '' && !((derived === undefined || derived.prUnknown === true) && waitsForStart(actions.phase)),
+    question,
+    known,
     state: derived?.state,
     // The registry already says that a closed issue's one next move is Reopen.
     closed: actions.primary.length === 1 && actions.primary[0]?.action.key === 'reopen',
     pausedAgentId: paused[0]?.id,
     top: top && { kind: top.kind, agentId: topAgentId },
-    phase: actions.phase,
+    phase,
     liveWorkAgentId: actions.agent?.role === 'work' && hasLiveAgent(actions.state) ? actions.agent.id : undefined,
     pickup: pickupKey,
     closeOut: derived?.closeOut,
     now: now.getTime(),
   });
-  const step = steps.find((candidate) => (candidate.kind === 'action'
-    ? actions.all.some((view) => view.action.key === candidate.key && (view.enabled || view.blockedOffline))
-    // The question is answered: there is nothing to do in the conversation.
-    : candidate.kind !== 'conversation' || sentAnswer === null));
+  const step = steps.find((candidate) => candidate.kind !== 'action'
+    || actions.all.some((view) => view.action.key === candidate.key && (view.enabled || view.blockedOffline)));
+
+  // Nothing acts on an agent beside a question, nor before it is known whether a card will show one (PAN-8089).
+  const agentsWait = question === 'beside' || question === 'reading';
 
   const agentStepOf = ({ kind, agentId }: AgentStep) => {
     switch (kind) {
@@ -166,8 +213,15 @@ export function IssueTopBand({ issueId, agents, onOpenAgentConversation }: {
     if (!own || own.kind === 'action') return null;
     if (own.kind === 'release') {
       return (
-        <button type="button" data-testid="issue-next-release" disabled={pickup.busy} title="Let the Flywheel pick this issue up in its turn." onClick={() => void pickup.toggleLabel('released', true)} className={cn(BUTTON_CLASS, STYLE_CLASS[own.style])}>
+        <button type="button" data-testid="issue-next-release" disabled={pickup.busy} title="Let the Flywheel pick this issue up in its turn." onClick={() => void pickup.write({ released: true })} className={cn(BUTTON_CLASS, STYLE_CLASS[own.style])}>
           Release for pickup
+        </button>
+      );
+    }
+    if (own.kind === 'unpark') {
+      return (
+        <button type="button" data-testid="issue-next-unpark" disabled={pickup.busy || offline} title={offline ? OFFLINE_ACTION_REASON : undefined} onClick={() => void pickup.write({ parked: false })} className={cn(BUTTON_CLASS, STYLE_CLASS[own.style])}>
+          Unpark
         </button>
       );
     }
@@ -183,9 +237,21 @@ export function IssueTopBand({ issueId, agents, onOpenAgentConversation }: {
     );
   };
 
+  // The button of a planned issue waits for its pickup state. Its place keeps the size of the button, or the
+  // sentence would wrap anew on a narrow screen when it comes (PAN-8089).
+  const buttonPlace = !step && known && phase === 'PLANNED_IDLE' && pickupKey === 'reading'
+    ? <span data-testid="issue-band-button-place" aria-hidden="true" className={cn(BUTTON_CLASS, 'invisible')}>Start work</span>
+    : null;
+
+  // The server sends no state for such a ticket, so "checking" would stand there for good (PAN-8029).
+  const noTracker = record.status === 'not-found';
   const unsaid = (text: string) => !words.headline.includes(text) && !words.next.includes(text);
   const reason = needs.find(({ kind }) => kind === 'stuck' || kind === 'blocker')?.reason;
   const stopped = top?.kind === 'stopped' && derived?.state !== 'working';
+  // PAN-8032: on every tab, because a planned issue opens on its plan.
+  const waits = stage !== 'open' || !pickup.loaded ? null
+    : pickup.facts.objection ? 'The planner objected to it and waits for your decision.'
+      : pickup.constraint && <WaitSentence constraint={pickup.constraint} />;
 
   return (
     <section
@@ -197,12 +263,12 @@ export function IssueTopBand({ issueId, agents, onOpenAgentConversation }: {
       <div className="flex flex-wrap items-center gap-x-[16px] gap-y-[8px]">
         <div data-section="StatusNarrative" aria-live="polite" className="min-w-[200px] flex-1">
           {words.headline ? (
-            <h3 data-testid="status-narrative" className={cn('text-[15px] font-medium leading-[1.35]', words.needsYou && cards.length === 0 ? 'text-state-needs-you' : 'text-foreground')}>
+            <h3 data-testid="status-narrative" className={cn('text-[15px] font-medium leading-[1.35]', words.needsYou && !agentCard ? 'text-state-needs-you' : 'text-foreground')}>
               {words.headline}
             </h3>
           ) : null}
           <p data-testid="status-narrative-next" className="mt-[2px] text-[12.5px] text-body-foreground">
-            {words.headline ? words.next : 'Checking where this issue stands.'}
+            {words.headline ? next : noTracker ? `No tracker knows ${issueId}, so Overdeck cannot say where it stands.` : 'Checking where this issue stands.'}
           </p>
         </div>
         {/* It stays mounted without a step, so that a dialog that it opened survives a change of the state. */}
@@ -211,7 +277,7 @@ export function IssueTopBand({ issueId, agents, onOpenAgentConversation }: {
           mode="next-step"
           trigger={false}
           steps={step?.kind === 'action' ? [step] : []}
-          leading={ownButton(step)}
+          leading={buttonPlace ?? ownButton(step)}
           className="flex shrink-0 items-center empty:hidden"
         />
       </div>
@@ -219,7 +285,7 @@ export function IssueTopBand({ issueId, agents, onOpenAgentConversation }: {
         {paused.map((agent) => (
           <div key={agent.id} className="flex flex-wrap items-center gap-x-[8px] gap-y-[4px]">
             <span className="min-w-0 break-words">{agent.id} is paused{agent.pausedReason && unsaid(agent.pausedReason) ? `: ${agent.pausedReason}` : '.'}</span>
-            {(step?.kind === 'continue' && step.agentId === agent.id) || derived?.state === 'parked' ? null : (
+            {(step?.kind === 'continue' && step.agentId === agent.id) || derived?.state === 'parked' || agentsWait ? null : (
               <RowButton label={`Let ${agent.id} continue`} disabled={agentActions.unpause.isPending || offline} onClick={() => agentActions.unpause.mutate({ agentId: agent.id })}>
                 Let it continue
               </RowButton>
@@ -227,13 +293,26 @@ export function IssueTopBand({ issueId, agents, onOpenAgentConversation }: {
           </div>
         ))}
         {stopped ? <p>The work agent is stopped.</p> : null}
+        {waits ? (
+          <div data-testid="issue-band-waits" className="flex flex-wrap items-center gap-x-[8px] gap-y-[4px]">
+            <span className="min-w-0 break-words">{waits}</span>
+            <RowButton onClick={onOpenOverview}>Why it waits</RowButton>
+          </div>
+        ) : null}
+        {stage === 'open' && pickup.condition === 'stale' ? (
+          <div data-testid="issue-band-stale" className="flex flex-wrap items-center gap-x-[8px] gap-y-[4px]">
+            <span className="min-w-0 break-words">The sequencer thinks this issue is out of date.</span>
+            <RowButton disabled={offline} onClick={() => void closeStaleIssue({ queryClient, confirm }, issueId)}>Close issue…</RowButton>
+          </div>
+        ) : null}
+        {stage !== 'finished' && pickup.facts.blocksMain ? <p>Its pull request merges on its own, without waiting for a batch.</p> : null}
         {reason && reason !== NO_SPECIFIC_REASON && unsaid(reason) ? <p data-section="IssueBlockerSpotlight">{reason}</p> : null}
       </div>
       <div data-section="NeedsYouSlot">
         {cards.length > 0 ? (
           <div className="mt-[10px] max-h-[50vh] space-y-[8px] overflow-y-auto">
             <AcceptRecommendations questions={cards.flatMap(({ decision }) => decision?.agentQuestion ?? [])} />
-            {cards.map((item) => <QuestionCard key={item.key} item={item} heading={cardHeading(item)} />)}
+            {cards.map((item) => <QuestionCard key={item.key} item={item} heading={cardHeading(item, trackerIssueUrl(issueId, actions.issue?.url))} />)}
           </div>
         ) : null}
       </div>

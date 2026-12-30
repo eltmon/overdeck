@@ -44,12 +44,7 @@ vi.mock('./ChangedFilesView', () => ({ ChangedFilesView: () => <div data-testid=
 vi.mock('../../CommandDeck/ZoneCOverviewTabs/ActivityTab', () => ({ ActivityTab: () => <div data-testid="activity-tab" /> }))
 vi.mock('../../CommandDeck/ZoneCOverviewTabs/DiscussionsTab', () => ({ DiscussionsTab: () => <div data-testid="discussions-tab" /> }))
 vi.mock('../../CommandDeck/ZoneCOverviewTabs/CostsTab', () => ({ CostsTab: () => <div data-testid="costs-tab" /> }))
-vi.mock('../../backlog/PickupGateControls', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('../../backlog/PickupGateControls')>()),
-  PickupGateControls: () => <div data-testid="pickup-gate-controls" />,
-}))
 vi.mock('../../PanOpenInPicker', () => ({ PanOpenInPicker: () => <div data-testid="pan-open-picker" /> }))
-vi.mock('../../CommandDeck/UatEnvironmentPanel', () => ({ UatEnvironmentPanel: () => <div data-testid="uat-environment-panel" /> }))
 vi.mock('../../CommandDeck/UatStackStatus', () => ({
   UatStackStatus: () => <div data-testid="uat-stack-status" />,
   getUatStackSummary: () => null,
@@ -67,7 +62,7 @@ vi.mock('../../deft/DeftScopeView', () => ({ DeftScopeView: () => null }))
 vi.mock('../../deft/DeftScopeDag', () => ({ DeftScopeDag: () => null }))
 vi.mock('../../deft/DeftGatesPanel', () => ({ DeftGatesPanel: () => null }))
 vi.mock('../../deft/DeftReviewCyclePanel', () => ({ DeftReviewCyclePanel: () => null }))
-vi.mock('../../deft/DeftBadges', () => ({ DeftDeliveryChip: () => null }))
+vi.mock('../../deft/DeftBadges', () => ({ DeftDeliveryChip: () => null, DeftDriftBadges: () => null }))
 vi.mock('../../deft/DeftSubagentRows', () => ({ DeftSubagentRows: () => null }))
 
 import { useDashboardStore } from '../../../lib/store'
@@ -110,7 +105,7 @@ function mockFetch() {
       })
     }
     if (url.includes('/api/workspaces/') && !url.endsWith('/plan')) {
-      return Response.json({ exists: true, issueId: 'PAN-1661', hasDocker: false, path: '/tmp/pan-1661' })
+      return Response.json({ exists: true, issueId: 'PAN-1661', hasDocker: false, path: '/tmp/pan-1661', frontendUrl: 'https://feature-pan-1661.localhost' })
     }
     if (url.endsWith('/plan')) return Response.json(null)
     if (url.endsWith('/api/issues/PAN-1661/costs')) return Response.json({ issueId: 'PAN-1661', totalCost: 0, totalTokens: 0, byModel: {}, sessions: [] })

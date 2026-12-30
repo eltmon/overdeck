@@ -11,6 +11,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { devices, expect, test, type Locator, type Page } from '@playwright/test';
 import { startIsolatedDashboard, type IsolatedDashboard } from './fixtures/isolated-dashboard.js';
+import { pressOrb } from './fixtures/god-view.js';
 import { CONVERSATION, EPIC, FLYWHEEL_CARD, FLYWHEEL_SHIPPED, seedIssuePlaces, titleOf, usageHome } from './fixtures/issue-places.js';
 
 test.setTimeout(120_000);
@@ -51,10 +52,22 @@ interface Place {
   mode?: 'simple';
   /** The place has no hover card. */
   noCard?: true;
+  /** What to do in the place of a click on the target. */
+  press?: (page: Page) => Promise<void>;
 }
 
 const filter = (label: string | RegExp, text: string) => async (page: Page) => { await page.getByPlaceholder(label).fill(text); };
 const main = (page: Page) => page.locator('main');
+
+const BACKLOG = '/backlog?project=overdeck';
+const backlogRow = (page: Page, issue: string) => page.locator(`[data-testid="backlog-row"][data-issue-id="${issue}"]`);
+const laneRow = (page: Page, issue: string) => page.getByTestId('pipeline-lanes').getByTestId('pipeline-row').filter({ hasText: issue });
+const forecastBlock = (page: Page, issue: string) => page.locator(`[data-testid="forecast-box"][data-issue-id="${issue}"]`);
+const openForecast = async (page: Page) => { await page.getByRole('button', { name: 'Forecast', exact: true }).click(); };
+
+const newsRow = (page: Page, issue: string) => page.locator(`.god-view [data-issue="${issue}"]`);
+const agentLine = (page: Page) => page.locator('[data-component="directory-issue-line"]');
+const pickAgent = async (page: Page) => { if (!await agentLine(page).isVisible()) await page.locator('[data-component="directory-row"][data-entry-id="agent-pan-101"]').click(); };
 
 const PLACES: Place[] = [
   { name: 'left-column-issues', path: '/command-deck/overdeck', issue: 'PAN-125', leftColumn: true, wide: true, target: (page) => page.getByTestId('left-issues').getByText('PAN-125', { exact: true }).first() },
@@ -111,6 +124,12 @@ const PLACES: Place[] = [
   },
   { name: 'board', path: '/work/board', issue: 'PAN-106', target: (page) => page.getByTestId('issue-card-PAN-106').getByText(titleOf('PAN-106')).first() },
   { name: 'order-book', path: '/orders?project=overdeck', issue: 'PAN-120', target: (page) => page.locator('[data-issue="PAN-120"]').getByRole('link', { name: 'PAN-120', exact: true }) },
+  { name: 'backlog-row', path: BACKLOG, issue: 'PAN-128', noCard: true, target: (page) => backlogRow(page, 'PAN-128').getByText(titleOf('PAN-128')) },
+  { name: 'backlog-lane-row', path: BACKLOG, issue: 'PAN-102', short: true, noCard: true, target: (page) => laneRow(page, 'PAN-102').getByText(titleOf('PAN-102')) },
+  { name: 'backlog-forecast', path: BACKLOG, issue: 'PAN-128', short: true, noCard: true, before: openForecast, target: (page) => forecastBlock(page, 'PAN-128').getByText(titleOf('PAN-128')) },
+  { name: 'god-view-orb', path: '/god-view', issue: 'PAN-101', short: true, noCard: true, wide: true, target: (page) => page.getByTestId('confluence-river-canvas'), press: (page) => pressOrb(page, 'PAN-101') },
+  { name: 'god-view-feed', path: '/god-view', issue: 'PAN-120', short: true, noCard: true, wide: true, target: (page) => newsRow(page, 'PAN-120').getByText(titleOf('PAN-120')) },
+  { name: 'agents-line', path: '/agents?view=history', issue: 'PAN-101', short: true, noCard: true, before: pickAgent, target: (page) => agentLine(page).getByRole('button', { name: titleOf('PAN-101') }) },
   { name: 'conversation', path: `/conv/${CONVERSATION.id}`, issue: 'PAN-106', noCard: true, target: (page) => main(page).getByRole('link', { name: 'PAN-106', exact: true }) },
   { name: 'conversation-code', path: `/conv/${CONVERSATION.id}`, issue: 'PAN-111', noCard: true, target: (page) => main(page).getByRole('link', { name: 'PAN-111', exact: true }) },
 ];
@@ -147,7 +166,7 @@ async function settled(page: Page): Promise<void> {
 }
 
 async function open(page: Page, place: Pick<Place, 'path' | 'mode' | 'leftColumn'> & { liveTab?: boolean }, width: Width): Promise<void> {
-  await seedIssuePlaces(page, { ...place, ...(place.path.includes('limits') ? { planUsage: usage.planUsage } : {}) });
+  await seedIssuePlaces(page, { ...place, backlog: place.path.startsWith('/backlog'), ...(place.path.includes('limits') ? { planUsage: usage.planUsage } : {}) });
   await page.setViewportSize(WINDOWS[width]);
   await page.goto(`${dashboard.baseUrl}${place.path}`, { waitUntil: 'domcontentloaded' });
 }
@@ -183,7 +202,7 @@ for (const width of [1440, 390] as const) {
           await cardIsWhole(hoverCard(page));
           await picture(page, `${place.name}-hover`);
         }
-        await target.click();
+        await (place.press ? place.press(page) : target.click());
         await expect(drawer(page)).toBeVisible();
         await expect(drawer(page)).toHaveAccessibleName(`Issue ${place.issue}`);
         await expect(hoverCard(page)).toHaveCount(0);
@@ -250,6 +269,24 @@ for (const { name, path: address, mode, issue, row, oneButton } of ROWS) {
       await expect(drawer(page)).toHaveCount(0);
     }
     expect(pathOf(page)).toBe(address);
+  });
+}
+
+for (const [name, issue, row, before] of [
+  ['a row of the Backlog', 'PAN-112', backlogRow], ['a lane row of the Backlog', 'PAN-102', laneRow], ['a block of the Forecast', 'PAN-112', forecastBlock, openForecast],
+] as const) {
+  test(`${name}: the number and the title open the drawer`, async ({ page }) => {
+    await open(page, { path: BACKLOG }, 1440);
+    await expect(backlogRow(page, 'PAN-112')).toBeVisible({ timeout: 30_000 });
+    await before?.(page);
+    await settled(page);
+    for (const text of [issue, titleOf(issue)]) {
+      await row(page, issue).getByText(text, { exact: text === issue }).click();
+      await expect(drawer(page)).toHaveAccessibleName(`Issue ${issue}`);
+      await page.keyboard.press('Escape');
+      await expect(drawer(page)).toHaveCount(0);
+      expect(pathOf(page)).toBe(BACKLOG);
+    }
   });
 }
 

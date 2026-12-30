@@ -44,9 +44,15 @@ The Flywheel and automatic work dispatch start an issue only when nothing holds 
 - `Not startable yet: PAN-H is working in <zone title>. It starts when PAN-H lands.`
 - `Not startable yet: every agent slot is in use.`
 
-Run `pan backlog next` to see what may start now and why each other issue waits. The issue header's pickup chip shows the same wait as **Waiting for PAN-A** or **Waiting: same area**.
+Run `pan backlog next` to see what may start now and why each other issue waits. The top of the issue says the same, for example `It waits for PAN-A (Building).` Press **Why it waits** there for the whole answer: what holds the issue back, who can start when it lands, and what you can [correct](#correct-the-sequencer).
 
 An issue holds its zones only while its work is in flight: a work agent or an open pull request exists and the work has not landed. Planning creates a workspace too, but a planned issue that no work agent has touched holds no zone, so it never blocks another issue in its area.
+
+When you press **Start** on a planned issue that waits, Overdeck names each issue that it waits for and asks:
+
+- **Start anyway** starts an agent now.
+- **Start when that has landed** releases the issue, and the Flywheel starts it in its turn. When the Flywheel does not run, the message says so.
+- **Cancel** changes nothing.
 
 `pan start` overrides both waits. On a planned issue it prints a warning and starts the work agent anyway. On an unplanned issue it prints a warning and plans it; when planning finishes the work agent does not start on its own while the wait holds, so run `pan start` again after planning to start it anyway.
 
@@ -77,22 +83,22 @@ A new book runs one issue at a time. To run more at once, raise its parallel lim
 
 ## Read the map
 
-Open an issue on the Backlog page to see the map around it. It runs from top to bottom and fits its width. It never shows the whole backlog.
+Open an issue and press **Show on the map** under **Why it waits**. The Backlog page then draws the whole chain around that issue, from top to bottom and as wide as the page. It never shows the whole backlog. The address of the page keeps the map, so you can reload it or send the link to yourself.
 
 - An arrow runs from an issue that must land first to the issue that waits for it. Blockers are above the issue, dependents below.
 - A dashed line marked **Guess** is a dependency the sequencer is less than 70% sure of. It holds nothing back until you confirm it.
 - A grey band holds the issues that share a code area. Only one of them runs at a time, in no fixed order.
 - A frame holds the open children of an epic.
 
-Click a box to open that issue; the arrow at the top of the panel goes back. **Full map** draws the whole chain in place of the list, or the whole epic when the issue belongs to one.
+Click a box to open that issue over the map. When the issue belongs to an epic, the map shows the whole epic; **Only PAN-A** shows the chain of the issue alone. **Back to the list** closes the map.
 
 ## Correct the sequencer
 
-The panel of an issue on the Backlog page has your corrections. Each one takes effect at once, and a later pass keeps it. One exception: after you delete a code area, the sequencer may propose it again.
+Open an issue, from the Backlog page or from any other list. **Why it waits** in its Overview has your corrections. Each one takes effect at once, and a later pass keeps it. One exception: after you delete a code area, the sequencer may propose it again.
 
-- **Must land first:** **Not needed** removes a dependency. **Confirm** or **Dismiss** settles a guess. The picker below adds an issue that must land first. A dependency that would close a circle is refused, and the message names the circle. A dependency marked as belonging to the whole epic is removed for the whole epic.
-- **Code areas:** **Remove** takes the issue out of an area, and the picker adds it to one.
-- **Edit code areas…**, in the page's menu, changes the names and paths of the areas, adds one or deletes one. Paths are globs, separated by commas.
+- **Must land first:** **Not needed** removes a dependency. **Confirm** or **Dismiss** settles a guess. **Add something it waits for** adds an issue that must land first. A dependency that would close a circle is refused, and the message names the circle. A dependency marked as belonging to the whole epic is removed for the whole epic.
+- **Code areas:** **Remove** takes the issue out of an area, and **Add a code area** adds it to one.
+- **Edit code areas…**, in the menu of the Backlog page, changes the names and paths of the areas, adds one or deletes one. Paths are globs, separated by commas.
 
 Corrections need the dashboard; an agent states a dependency in the issue body instead.
 

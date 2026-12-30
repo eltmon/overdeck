@@ -1,6 +1,5 @@
 {
   "tests/activity-feed.spec.ts": 11.7,
-  "tests/command-deck-resource-strip.spec.ts": 12.6,
   "tests/event-log.spec.ts": 0.1,
   "tests/next-response.spec.ts": 0.7,
   "tests/one-frame-boxes.spec.ts": 0.3,

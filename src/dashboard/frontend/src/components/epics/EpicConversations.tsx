@@ -1,8 +1,8 @@
 /**
  * The epic page's conversations: the epic's own and those of its tickets
  * (PAN-7139). One without a ticket is attached here, by its link to the epic's
- * key. A linked machine's row is read-only: it opens the drawer of the ticket
- * page, and nothing here writes to it.
+ * key. A linked machine's row is read-only: it opens `PeekDrawer`,
+ * and nothing here writes to it.
  */
 import { useState } from 'react';
 import type { EpicReadResponse } from '@overdeck/contracts';
@@ -16,8 +16,9 @@ import { openConversationRoute } from '../chat/ConversationMachineBanner';
 import { canLinkConversationToIssue, linkConversationToIssue } from '../chat/LinkIssueDialog';
 import type { EpicConversation } from '../issue-detail/useIssueConversations';
 import { LinkConversationPanel } from '../workspace/LinkConversationPanel';
-import { machineOf, metaLine, PeekDrawer } from '../workspace/TicketConversationsPanel';
+import { machineOf, metaLine } from '../issue-detail/conversationMeta';
 import { BUTTON, ICON_BUTTON, StateDot } from './EpicParts';
+import { PeekDrawer } from './PeekDrawer';
 import { useEpicActions } from './useEpic';
 
 /** Linked to the epic's own key, by the operator: an agent's or a lane's row cannot be. */

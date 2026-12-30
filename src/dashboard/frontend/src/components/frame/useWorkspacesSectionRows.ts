@@ -6,30 +6,14 @@
 import { useQuery } from '@tanstack/react-query';
 import { ALL_PROJECTS_KEY } from '../../lib/deckKeys';
 import { isHomedElsewhere, useIssueHomes } from '../../lib/issueHomes';
-import { usePageStatusPolling } from '../../lib/pageStatusPush';
 import { fetchRegisteredProjects, findRegisteredProject } from '../CommandDeck/UnknownProjectState';
 import { useEpicOpened } from '../epics/epicOpened';
 import { useEpicList } from '../epics/useEpicList';
 import { groupTicketWorkspaces, isTicketWorkspace, nestEpics, spansOrGathered, type SectionRows, type TicketWorkspaceGroups } from './ticketWorkspaces';
+import { useWorkspaceRegistry } from './workspaceRegistry';
 import { isRailWorkspace, isUserFacingWorkspace, sortWorkspaces, type WorkspaceRegistryRow } from './workspaceRows';
 
-export async function fetchWorkspaceRegistry(): Promise<WorkspaceRegistryRow[]> {
-  const res = await fetch('/api/workspace-registry');
-  // A failed read is an error, never "no workspaces"; the query keeps its last good rows.
-  if (!res.ok) throw new Error(`Could not read the workspace list (HTTP ${res.status})`);
-  const data = await res.json();
-  return Array.isArray(data?.workspaces) ? data.workspaces : [];
-}
-
-/** Every row of the registry; empty until the first read. */
-export function useWorkspaceRegistry(): WorkspaceRegistryRow[] {
-  const { data } = useQuery({
-    queryKey: ['workspace-registry'],
-    queryFn: fetchWorkspaceRegistry,
-    ...usePageStatusPolling('workspaceRegistry', 10_000),
-  });
-  return Array.isArray(data) ? data : [];
-}
+export { fetchWorkspaceRegistry, useWorkspaceRegistry } from './workspaceRegistry';
 
 export interface WorkspacesSectionRows {
   /** The selected project's registry key; undefined with no project, in All projects, or while unresolved. */

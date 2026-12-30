@@ -1,11 +1,11 @@
 /**
  * PAN-5244 · the issue drawer's Details tab body (tab id `overview`).
  *
- * Left column: the issue's text, the latest of its work story (PAN-8026), its
- * time, the pipeline as a table (one row per phase, with its agent and
- * outcome), the reviewers, and live activity. Right column: pickup controls,
- * verification gates, the workspace with its containers, the UAT environment,
- * the active agent card, and a link to the Skills tab.
+ * Left column: the assignee and the epics, the issue's text, why it waits (PAN-8032), the latest of its work
+ * story (PAN-8026), its time, the pipeline as a table (one row per phase, with its agent and
+ * outcome), the reviewers, and live activity. Right column:
+ * verification gates, the workspace, the test stack with the app and every stack
+ * action (PAN-8031), and a link to the Skills tab.
  *
  * It must not import `drawer/DrawerAgentSession` or `IssueDetailShell`.
  */
@@ -35,7 +35,7 @@ import { LinkedConversations } from '../Stage/cockpit/LinkedConversations';
 import { DeftSubagentRows } from '../deft/DeftSubagentRows';
 import { DeftGatesPanel } from '../deft/DeftGatesPanel';
 import { DeftReviewCyclePanel } from '../deft/DeftReviewCyclePanel';
-import { DeftDeliveryChip } from '../deft/DeftBadges';
+import { DeftDeliveryChip, DeftDriftBadges } from '../deft/DeftBadges';
 import { deriveShip } from '../issue-view/derivations';
 import { IssueTimes } from '../issue-times/IssueTimes';
 import { useIssueTimes } from '../issue-times/useIssueTimes';
@@ -47,10 +47,16 @@ import { StackDrawer } from '../issue-view/StackDrawer';
 import { ROLE_TO_PHASE, pickPhaseAgent } from './IssuePhaseRail';
 import { deriveSpecialistChips } from './deriveSpecialists';
 import { useReviewSessions } from './useReviewSessions';
-import { PickupSection, WorkspaceSection, useDrawerWorkspace } from './IssueDetailSections';
+import { WorkspaceSection, openIssueOnTracker, useDrawerWorkspace } from './IssueDetailSections';
 import { RemovedFolderNote } from './RemovedFolderNote';
-import { navigateToGatherPrs } from '../workspace/openMainWorkspace';
+import { AddMemberRepository } from './AddMemberRepository';
+import { PartOfEpics } from './PartOfEpics';
+import { useIssueRepositories } from './useIssueRepositories';
+import { issueWorkspaceRows, useWorkspaceRegistry } from '../frame/workspaceRegistry';
+import { useOpenIssueFolder } from '../issue-link/useOpenIssueFolder';
+import { memberMergeState, mergeFootnote, trackerName, trackerOwnsStatus } from '../workspace/ticketWorkspaceText';
 import { pickupStageFor } from '../backlog/pickupStatus';
+import { WhyItWaits } from '../backlog/WhyItWaits';
 import { AcceptancePanel } from '../factory-results';
 
 export interface IssueDrawerDetailsProps {
@@ -61,7 +67,7 @@ export interface IssueDrawerDetailsProps {
   session: ShownSession | null;
   /** False until the issue's sessions are known. */
   listsLoaded: boolean;
-  onOpenTab: (tab: 'short' | 'activity' | 'skills' | 'plan' | 'checks' | 'acceptance') => void;
+  onOpenTab: (tab: 'short' | 'activity' | 'skills' | 'plan' | 'checks' | 'acceptance' | 'gather') => void;
   /** False once the Skills panel reported the issue has no project. */
   skillsAvailable: boolean;
   skillsCount: number | null;
@@ -197,6 +203,41 @@ function TimeSection({ issueId, issue }: { issueId: string; issue: Issue | null 
   );
 }
 
+/**
+ * What the tab Repositories says of a gathered issue, for one that has a single
+ * repository and so no such tab (PAN-8029).
+ */
+function GatheredNote({ issueId, issue }: { issueId: string; issue: Issue | null }) {
+  const { state, members, response } = useIssueRepositories(issueId);
+  const member = members[0];
+  if (state !== 'one' || member?.adopted !== true) return null;
+  return (
+    <div data-testid="issue-gathered-note" className="mt-[8px] text-[12px] text-muted-foreground">
+      <p className="[overflow-wrap:anywhere]">Gathered from an existing PR · branch <span className="font-mono-ui text-foreground">{member.branch}</span></p>
+      <p className="mt-[2px]">
+        {mergeFootnote({
+          issueId,
+          tracker: trackerName(issue?.source),
+          allMerged: memberMergeState(member).kind === 'merged',
+          ownsStatus: response.trackerOwnsStatus ?? trackerOwnsStatus(issue?.source, members),
+          gathered: true,
+        })}
+      </p>
+    </div>
+  );
+}
+
+function FolderButton({ issueId }: { issueId: string }) {
+  const openFolder = useOpenIssueFolder(issueId);
+  const workspace = issueWorkspaceRows(useWorkspaceRegistry(), issueId)[0];
+  if (!workspace) return null;
+  return (
+    <button type="button" data-testid="issue-open-folder" className={OPEN_BUTTON_CLASS} onClick={openFolder}>
+      Folder
+    </button>
+  );
+}
+
 export function IssueDrawerDetails({
   issueId,
   agents,
@@ -245,10 +286,19 @@ export function IssueDrawerDetails({
         className="grid grid-cols-1 gap-x-[36px] gap-y-[22px] @[900px]:grid-cols-[minmax(0,1.25fr)_minmax(0,1fr)]"
       >
       <div className="min-w-0 space-y-[22px]">
+        <div data-testid="drawer-details-belongs" className="flex flex-wrap gap-x-3 text-[12px] text-muted-foreground">
+          <span>Assignee: <span className="text-foreground">{issue?.assignee?.name ?? 'Unassigned'}</span></span>
+          <PartOfEpics issueId={issueId} />
+        </div>
+
         <section data-testid="drawer-details-issue-text">
           <h3 className={HEADING_CLASS}>The issue</h3>
           <IssueText key={issueId} issueId={issueId} fold />
         </section>
+
+        {!issueClosed ? (
+          <WhyItWaits key={issueId} issueId={issueId} stage={pickupStageFor(derived?.state)} onReadObjection={() => openIssueOnTracker(issueId, issue?.url)} />
+        ) : null}
 
         <section data-testid="drawer-details-latest">
           <h3 className={HEADING_CLASS}>Latest</h3>
@@ -372,7 +422,7 @@ export function IssueDrawerDetails({
           ) : createPrHref && !issueClosed && !prQuery.isError && !derived?.staysLocal ? (
             <a data-testid="drawer-details-create-pr" href={createPrHref} target="_blank" rel="noreferrer" className="mt-[6px] inline-block text-[12px] text-primary-ink hover:underline">Create PR</a>
           ) : null}
-          <DeftDeliveryChip issueId={issueId} />
+          <div className="flex flex-wrap gap-x-1.5"><DeftDeliveryChip issueId={issueId} /><DeftDriftBadges issueId={issueId} /></div>
         </section>
 
         {derived?.pr?.url ? (
@@ -394,17 +444,6 @@ export function IssueDrawerDetails({
       </div>
 
       <div data-section="Awareness rail" className="min-w-0 space-y-[22px]">
-        {/* PAN-6327 D-10: three sections (Pickup, Verification, Workspace), then the Skills link. */}
-        {!issueClosed ? (
-          <section data-testid="drawer-details-pickup">
-            <h3 className={HEADING_CLASS}>Pickup</h3>
-            <div data-section="PickupGateCard" className="contents">
-              <div data-section="DrawerPickupSection / PickupGateControls">
-                <PickupSection issueId={issueId} stage={pickupStageFor(derived?.state)} onReadPlan={() => onOpenTab('plan')} />
-              </div>
-            </div>
-          </section>
-        ) : null}
         <section data-section="DrawerVerificationGates" data-testid="drawer-details-verification">
           <h3 className={HEADING_CLASS}>Verification</h3>
           <VerificationGates issueId={issueId} variant="rows" />
@@ -421,22 +460,22 @@ export function IssueDrawerDetails({
         <section data-section="DrawerWorkspaceSection" data-testid="drawer-details-workspace">
           <h3 className={HEADING_CLASS}>Workspace</h3>
           <WorkspaceSection issueId={issueId} bare />
-          <div data-section="UatEnvironmentPanel"><UatEnvironmentPanel issueId={issueId} bare /></div>
           {workspace?.exists !== true ? (
             <p data-testid="drawer-details-no-workspace" className="text-[12px] text-muted-foreground">
               {workspace?.removed ? <RemovedFolderNote removed={workspace.removed} /> : 'No workspace yet. Overdeck creates it when the first agent starts.'}
             </p>
           ) : null}
-          <button
-            type="button"
-            data-testid="issue-gather-prs"
-            className={cn(OPEN_BUTTON_CLASS, 'mt-[6px]')}
-            onClick={() => navigateToGatherPrs(issueId)}
-          >
-            Gather PRs from other projects
-          </button>
+          <GatheredNote issueId={issueId} issue={issue} />
+          <AddMemberRepository issueId={issueId} />
+          <div className="mt-[6px] flex flex-wrap gap-x-3">
+            <button type="button" data-testid="issue-gather-prs" className={OPEN_BUTTON_CLASS} onClick={() => onOpenTab('gather')}>
+              Gather PRs from other projects
+            </button>
+            <FolderButton issueId={issueId} />
+          </div>
           <StackDrawer issueId={issueId} branch={derived?.branch?.name ?? `feature/${issueId.toLowerCase()}`} />
         </section>
+        <UatEnvironmentPanel issueId={issueId} />
         {skillsAvailable ? (
           <button
             type="button"

@@ -14,21 +14,18 @@ import styles from './backlogPage.module.css';
 export interface BacklogFocusMapProps {
   index: BacklogIndex;
   focus: string;
-  /** The issue the panel shows. */
+  /** The issue the map was opened for. */
   selected: string;
-  /** Follow blockers of blockers and dependents of dependents. */
-  deep: boolean;
   titleOf: (issueId: string) => string;
   statusOf: (issueId: string) => RowStatus;
+  /** A guess opens the issue that waits, where it can be confirmed or dismissed. */
   onSelect: (issueId: string) => void;
-  /** Opens the dependent issue, where the guess can be confirmed or dismissed. */
-  onGuess: (dependent: string) => void;
 }
 
-export function BacklogFocusMap({ index, focus, selected, deep, titleOf, statusOf, onSelect, onGuess }: BacklogFocusMapProps) {
+export function BacklogFocusMap({ index, focus, selected, titleOf, statusOf, onSelect }: BacklogFocusMapProps) {
   const { hostRef, hostWidth: width } = useHostWidth();
   const epic = index.isEpic(focus);
-  const graph = epic ? epicFocusGraph(index, focus) : issueFocusGraph(index, focus, { deep, boxesPerRow: boxesPerRow(width) });
+  const graph = epic ? epicFocusGraph(index, focus) : issueFocusGraph(index, focus, boxesPerRow(width));
   const box = (id: string) => {
     if (graph.more[id] !== undefined) return <span className={styles.boxMore}>and {graph.more[id]} more in this area</span>;
     const status = statusOf(id);
@@ -78,7 +75,7 @@ export function BacklogFocusMap({ index, focus, selected, deep, titleOf, statusO
                 type="button"
                 className={styles.guess}
                 title={`The sequencer is not sure that ${edge.to} must wait for ${edge.from}. Open ${edge.to} to confirm or dismiss it.`}
-                onClick={() => onGuess(edge.to)}
+                onClick={() => onSelect(edge.to)}
               >
                 Guess
               </button>

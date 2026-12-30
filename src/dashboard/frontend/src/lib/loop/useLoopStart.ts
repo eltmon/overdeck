@@ -3,16 +3,15 @@
  * that was pressed last says "Starting…" until its start is through, and no other row starts in that time.
  */
 import { useState } from 'react';
-import { useIsMutating, useQueryClient } from '@tanstack/react-query';
+import { useQueryClient } from '@tanstack/react-query';
 import { useConfirm } from '../../components/DialogProvider';
-import { requestIssueStart, startIssueKey } from '../issueStart';
+import { requestIssueStart, useStartSending } from '../issueStart';
 
 export function useLoopStart(): { start(issueId: string): void; pendingIssueId: string | null } {
   const queryClient = useQueryClient();
   const confirm = useConfirm();
   const [pressed, setPressed] = useState<string | null>(null);
-  const sending = useIsMutating({ mutationKey: startIssueKey(pressed ?? ''), exact: true }) > 0;
-  const pendingIssueId = sending ? pressed : null;
+  const pendingIssueId = useStartSending(pressed ?? '') ? pressed : null;
 
   const start = (issueId: string) => {
     if (pendingIssueId) return;

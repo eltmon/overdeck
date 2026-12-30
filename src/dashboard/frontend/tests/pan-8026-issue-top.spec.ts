@@ -5,9 +5,13 @@
  * popup covers the card. A question that was put aside is still in its issue, a narrow window scrolls to the message box
  * under a long question, and a press or an answer says that it was sent.
  *
+ * PAN-8089: the button comes only from the state of the issue. A request of the Flywheel stands below it, also when it
+ * arrives late or not at all, and the labels of every animation frame show that no button appears and then goes away.
+ *
  * On an isolated dashboard with a seeded store, in the browser context of the test; no answer, message or start reaches
- * the server. `npm run build` first. Pictures go to docs/screenshots/pan-8026/.
+ * the server. `npm run build` first. Pictures go to docs/screenshots/pan-8026/ and docs/screenshots/pan-8089/.
  */
+import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { expect, test, type Locator, type Page } from '@playwright/test';
@@ -15,11 +19,14 @@ import { WS_METHODS } from '@overdeck/contracts';
 import { contrast } from './fixtures/contrast.js';
 import { startIsolatedDashboard, type IsolatedDashboard } from './fixtures/isolated-dashboard.js';
 import { pollNeedsYouRoutes } from './fixtures/needs-you-feeds.js';
+import { boxesInOneFrame } from './fixtures/one-frame-boxes.js';
 import { minutesAgo, seedSimplePage, snapshotEntry, type SeededIssue } from './fixtures/simple-issue.js';
 
 test.setTimeout(120_000);
 
-const PICTURES = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../../../docs/screenshots/pan-8026');
+const HERE = path.dirname(fileURLToPath(import.meta.url));
+const PICTURES = path.resolve(HERE, '../../../../docs/screenshots/pan-8026');
+const CARD_PICTURES = path.resolve(HERE, '../../../../docs/screenshots/pan-8089');
 const TITLE = 'Remember the last open project';
 const DESCRIPTION = 'When Overdeck opens, it shows the first project of the list. It should open the project that was open last, also after a restart.';
 
@@ -47,7 +54,7 @@ const STATES: State[] = [
   { name: 'question', seed: { issue: { state: 'in_progress' }, agents: [asking], derived: { state: 'working', agentLive: true, attention: 'needs-you' } }, sentence: 'The agent has a question', button: null },
   { name: 'changes-requested', seed: { issue: { state: 'in_review' }, agents: [agent()], derived: { state: 'changes-requested', agentLive: true, pr: { ...PR, reviewState: 'changes-requested' } } }, sentence: 'The review found problems', button: 'Tell the agent to fix them' },
   { name: 'ready', seed: { issue: { state: 'in_review' }, agents: stopped, derived: { state: 'ready', pr: { ...PR, reviewState: 'approved', approvedAtHead: true } } }, sentence: 'Ready to merge', button: 'Merge to main' },
-  { name: 'parked', seed: { issue: { hasPlan: true, labels: ['parked'] }, derived: { state: 'parked', planWritten: true } }, sentence: 'Parked', button: null },
+  { name: 'parked', seed: { issue: { hasPlan: true, labels: ['parked'] }, derived: { state: 'parked', planWritten: true } }, sentence: 'Parked', button: 'Unpark' },
   { name: 'merged', seed: { issue: { state: 'in_review' }, agents: stopped, derived: { state: 'merged', pr: { ...PR, state: 'merged', reviewState: 'approved' } } }, sentence: 'Merged', button: 'Close out' },
 ];
 const stateOf = (name: string) => STATES.find((state) => state.name === name)!;
@@ -93,7 +100,8 @@ async function answerStream(page: Page, issues: SeededIssue[]): Promise<void> {
 type Size = 'drawer' | 'page';
 const urlOf = (size: Size, tab?: string) => (size === 'drawer' ? `/work/board?issue=PAN-1${tab ? `&tab=${tab}` : ''}` : `/command-deck/overdeck/PAN-1${tab ? `?tab=${tab}` : ''}`);
 
-async function open(page: Page, url: string, issues: SeededIssue[], width: number): Promise<void> {
+/** `routes` adds what one test fakes of its own, just before the page loads, so that it wins over the routes here. */
+async function open(page: Page, url: string, issues: SeededIssue[], width: number, routes?: () => Promise<void>): Promise<void> {
   await seedSimplePage(page, issues);
   await answerStream(page, issues);
   await page.route('**/api/agents/*/conversation?*', (route) => route.fulfill({ json: MESSAGES }));
@@ -118,6 +126,7 @@ async function open(page: Page, url: string, issues: SeededIssue[], width: numbe
   // The real transcripts of the machine would put its spending into the pictures.
   await page.route('**/api/metrics/summary', (route) => route.fulfill({ json: { today: { totalCost: 0, agentCount: 1, activeCount: 1, stuckCount: 0, warningCount: 0 }, topSpenders: { agents: [], issues: [] } } }));
   await page.setViewportSize({ width, height: width === 390 ? 844 : 1000 });
+  await routes?.();
   await page.goto(`${dashboard.baseUrl}${url}`, { waitUntil: 'domcontentloaded' });
 }
 
@@ -149,14 +158,14 @@ async function messageBox(page: Page, size: Size): Promise<void> {
   expect(await box.evaluate((element) => element.contains(document.activeElement)), 'opening the issue leaves the focus where it was').toBe(false);
 }
 
-async function picture(page: Page, name: string, themes: readonly ('light' | 'dark')[]): Promise<void> {
+async function picture(page: Page, name: string, themes: readonly ('light' | 'dark')[], folder = PICTURES): Promise<void> {
   await page.evaluate(() => document.fonts.ready);
   for (const theme of themes) {
     await page.evaluate((dark) => {
       document.documentElement.classList.add('no-transitions');
       document.documentElement.classList.toggle('dark', dark);
     }, theme === 'dark');
-    await page.screenshot({ path: path.join(PICTURES, `${name}-${theme}.png`), animations: 'disabled' });
+    await page.screenshot({ path: path.join(folder, `${name}-${theme}.png`), animations: 'disabled' });
   }
 }
 
@@ -351,3 +360,221 @@ test('a press and an answer say that they were sent, and the press goes out once
   await expect(band(page, 'drawer').getByRole('button')).toHaveCount(0);
   await picture(page, 'answer-sent-drawer-1440', ['light', 'dark']);
 });
+
+// PAN-8089: the button comes only from the state of the issue; cards stand below it.
+
+/** It names PAN-1, and its link leads to the page of that issue, so the card shows no link. */
+const REQUEST = 'PAN-1 changes the release script, say whether it may <https://github.com/acme/demo/issues/1>';
+const SENT = 'Sent, the Flywheel answers in its next look';
+const FLYWHEEL = JSON.parse(readFileSync(path.join(HERE, 'fixtures', 'flywheel-board-status.json'), 'utf8')) as { conversation: object };
+const CONVERSATION = { id: 42, name: 'conv-flywheel', title: 'Flywheel', tmuxSession: 'conv-flywheel', status: 'active', cwd: '/repos/overdeck', createdAt: minutesAgo(90), sessionAlive: true };
+const WIDTHS = [1440, 390];
+
+/** An answer that the test lets arrive when it wants to. */
+function held(): { arrived: Promise<void>; arrive: () => void } {
+  let arrive = () => {};
+  const arrived = new Promise<void>((resolve) => { arrive = resolve; });
+  return { arrived, arrive };
+}
+
+interface FlywheelFake {
+  /** Holds every read of the status until it resolves. */
+  after?: Promise<void>;
+  fail?: boolean;
+}
+
+/** The Flywheel asks one thing about PAN-1. Returns what the page sent to its conversation. */
+async function fakeFlywheel(page: Page, { after, fail }: FlywheelFake = {}): Promise<string[]> {
+  const sent: string[] = [];
+  let answer: { text: string; at: string } | null = null;
+  await page.route('**/api/flywheel/status', async (route) => {
+    await after;
+    if (fail) return route.fulfill({ status: 500, json: { error: 'not now' } });
+    return route.fulfill({ json: {
+      ...FLYWHEEL,
+      inFlight: [],
+      lastTick: {
+        tick: 12, pick: null, phase: 'watch', inFlight: [], needsYou: REQUEST, at: minutesAgo(2), messageId: 'm12',
+        needsYouItems: [{ text: REQUEST, firstRaisedTick: 11, firstRaisedAt: minutesAgo(20), context: 'The plan touches the release script. May it?', ...(answer ? { answer } : {}) }],
+      },
+    } });
+  });
+  await page.route(/\/api\/conversations(\?.*)?$/, (route) => route.fulfill({ json: [CONVERSATION] }));
+  await page.route('**/api/conversations/conv-flywheel/**', (route) => route.fulfill({ status: 404, json: { error: 'not mocked' } }));
+  await page.route(/\/api\/conversations\/conv-flywheel\/messages(\?.*)?$/, (route) => route.fulfill({ json: { messages: [], workLog: [], streaming: false } }));
+  await page.route('**/api/conversations/conv-flywheel/message', (route) => {
+    const { message } = route.request().postDataJSON() as { message: string };
+    sent.push(message);
+    answer = { text: message.split('\nAnswer: ')[1] ?? '', at: new Date().toISOString() };
+    return route.fulfill({ json: { ok: true } });
+  });
+  await page.route('**/api/conversations/conv-flywheel', (route) => route.fulfill({ json: CONVERSATION }));
+  return sent;
+}
+
+/** Every start and merge is faked. Returns the bodies of the starts. */
+async function fakeWrites(page: Page): Promise<unknown[]> {
+  const starts: unknown[] = [];
+  await page.route('**/api/agents', (route) => {
+    if (route.request().method() !== 'POST') return route.fallback();
+    starts.push(route.request().postDataJSON());
+    return route.fulfill({ json: { success: true } });
+  });
+  await page.route('**/api/issues/PAN-1/merge', (route) => route.fulfill({ json: { success: true } }));
+  return starts;
+}
+
+interface BandFrame { step: string[]; all: string[] }
+
+/** Notes the buttons of the band on every animation frame, one entry per change: the one beside the sentence, and all. */
+function noteBandButtons(): void {
+  const frames: BandFrame[] = [];
+  (window as unknown as { __bandFrames: BandFrame[] }).__bandFrames = frames;
+  const note = () => {
+    const root = document.querySelector('[data-testid="issue-drawer"] [data-testid="issue-top-band"]');
+    if (root) {
+      const buttons = [...root.querySelectorAll('button')].filter((button) => button.checkVisibility({ visibilityProperty: true }));
+      const labelOf = (button: Element) => button.getAttribute('aria-label') ?? button.textContent!.trim();
+      const next = { step: buttons.filter((button) => !button.closest('[data-section="NeedsYouSlot"]')).map(labelOf), all: buttons.map(labelOf) };
+      if (JSON.stringify(next) !== JSON.stringify(frames.at(-1))) frames.push(next);
+    }
+    requestAnimationFrame(note);
+  };
+  requestAnimationFrame(note);
+}
+
+/** Two more frames are painted, so that what the last answer changed is noted. */
+const painted = (page: Page) => page.evaluate(() => new Promise<void>((resolve) => { requestAnimationFrame(() => requestAnimationFrame(() => resolve())); }));
+
+/**
+ * From the first frame to now, the band went from no button to `button` at most: nothing showed and then went away
+ * or was replaced, neither beside the sentence nor on a card.
+ */
+async function onlyEverShowed(page: Page, button: string): Promise<void> {
+  await painted(page);
+  const frames = await page.evaluate(() => (window as unknown as { __bandFrames: BandFrame[] }).__bandFrames);
+  const steps = frames.map(({ step }) => JSON.stringify(step)).filter((step, index, list) => step !== list[index - 1]);
+  const said = JSON.stringify(frames);
+  expect(steps.at(-1), said).toBe(JSON.stringify([button]));
+  expect(steps.slice(0, -1).filter((step) => step !== '[]'), said).toEqual([]);
+  frames.slice(1).forEach((next, index) => expect(next.all, said).toEqual(expect.arrayContaining(frames[index]!.all)));
+}
+
+const stepButton = (page: Page, name: string) => band(page, 'drawer').getByRole('button', { name, exact: true });
+const request = (page: Page) => band(page, 'drawer').getByTestId('question-card');
+
+/** Where the button stands inside its band, and the point of the window that is its middle. */
+async function placeOf(page: Page, name: string) {
+  // The drawer scales in as it opens; at full size the button is 28 px high.
+  await expect.poll(async () => (await stepButton(page, name).boundingBox())?.height).toBe(28);
+  const boxes = await boxesInOneFrame(page, { band: band(page, 'drawer'), button: stepButton(page, name) });
+  const { x, y, width, height } = boxes.button;
+  return {
+    inBand: { x: x - boxes.band.x, y: y - boxes.band.y, width, height },
+    point: { x: x + width / 2, y: y + height / 2 },
+  };
+}
+const buttonAt = (page: Page, point: { x: number; y: number }) => page.evaluate(({ x, y }) => document.elementFromPoint(x, y)?.closest('button')?.textContent?.trim() ?? null, point);
+
+for (const width of WIDTHS) {
+  test(`a planned issue with a request of the Flywheel keeps Start work, and one press starts once, at ${width} px`, async ({ page }) => {
+    let starts: unknown[] = [];
+    await open(page, urlOf('drawer', 'overview'), [issueOf(stateOf('planned'))], width, async () => {
+      await fakeFlywheel(page);
+      starts = await fakeWrites(page);
+    });
+    await expect(request(page)).toContainText('The Flywheel asks', { timeout: 30_000 });
+    await expect(stepButton(page, 'Start work')).toBeEnabled();
+    await expect(request(page).getByRole('link', { name: /Open github/ })).toHaveCount(0);
+    await fits(page, 'drawer', `request-planned-${width}`);
+    await picture(page, `planned-drawer-${width}`, ['light', 'dark'], CARD_PICTURES);
+
+    await stepButton(page, 'Start work').click();
+    await expect.poll(() => starts.length).toBe(1);
+    await painted(page);
+    expect(starts).toEqual([expect.objectContaining({ issueId: 'PAN-1' })]);
+  });
+
+  for (const [state, button] of [['planned', 'Start work'], ['ready', 'Merge to main']] as const) {
+    test(`a request that arrives late does not move ${button}, at ${width} px`, async ({ page }) => {
+      const late = held();
+      let starts: unknown[] = [];
+      await page.addInitScript(noteBandButtons);
+      await open(page, urlOf('drawer', 'overview'), [issueOf(stateOf(state))], width, async () => {
+        await fakeFlywheel(page, { after: late.arrived });
+        starts = await fakeWrites(page);
+      });
+      await expect(stepButton(page, button)).toBeEnabled({ timeout: 30_000 });
+      await expect(request(page)).toHaveCount(0);
+      // The fonts and the rest of the page are there, so only the card can still move something.
+      await page.evaluate(() => document.fonts.ready);
+      await expect(frame(page, 'drawer').getByTestId('drawer-details-issue-text')).toContainText(DESCRIPTION);
+      const before = await placeOf(page, button);
+      expect(await buttonAt(page, before.point)).toBe(button);
+
+      late.arrive();
+      await expect(request(page)).toBeVisible();
+      await onlyEverShowed(page, button);
+      expect((await placeOf(page, button)).inBand).toEqual(before.inBand);
+      expect(await buttonAt(page, before.point)).toBe(button);
+      await fits(page, 'drawer', `late-${state}-${width}`);
+      if (state === 'ready') await picture(page, `ready-drawer-${width}`, ['light', 'dark'], CARD_PICTURES);
+
+      await page.mouse.click(before.point.x, before.point.y);
+      if (state === 'ready') await expect(page.getByRole('alertdialog')).toBeVisible();
+      else await expect.poll(() => starts.length).toBe(1);
+    });
+  }
+
+  test(`a failed read of the Flywheel changes no button, at ${width} px`, async ({ page }) => {
+    const late = held();
+    await page.addInitScript(noteBandButtons);
+    await open(page, urlOf('drawer', 'overview'), [issueOf(stateOf('planned'))], width, async () => {
+      await fakeFlywheel(page, { after: late.arrived, fail: true });
+    });
+    await expect(stepButton(page, 'Start work')).toBeEnabled({ timeout: 30_000 });
+    const failed = page.waitForResponse(/\/api\/flywheel\/status/);
+    late.arrive();
+    expect((await failed).status()).toBe(500);
+    await onlyEverShowed(page, 'Start work');
+    await expect(request(page)).toHaveCount(0);
+  });
+
+  for (const answer of ['late', 'failed'] as const) {
+    const button = answer === 'late' ? 'Release for pickup' : 'Start work';
+    test(`a ${answer} pickup state never swaps the button of a planned issue, at ${width} px`, async ({ page }) => {
+      const late = held();
+      await page.addInitScript(noteBandButtons);
+      await open(page, urlOf('drawer', 'overview'), [issueOf(stateOf('planned'))], width, async () => {
+        await page.route('**/api/backlog/issue-state?*', async (route) => {
+          await late.arrived;
+          if (answer === 'failed') return route.fulfill({ status: 500, json: { error: 'not now' } });
+          return route.fulfill({ json: {
+            issueId: 'PAN-1', gate: 'auto', planning: 'planned', inSequence: true, constraint: null,
+            state: { ready: true, planned: true, parked: false, vetoed: false, blocksMain: false, inPipeline: false, released: false, objection: false, gate: 'auto' },
+          } });
+        });
+      });
+      await expect(band(page, 'drawer').getByTestId('status-narrative')).toContainText('Planned, not started', { timeout: 30_000 });
+      await expect(band(page, 'drawer').getByTestId('issue-band-button-place')).toBeAttached();
+      await expect(band(page, 'drawer').getByRole('button')).toHaveCount(0);
+      late.arrive();
+      await expect(stepButton(page, button)).toBeEnabled();
+      await onlyEverShowed(page, button);
+    });
+  }
+
+  test(`an answer to the Flywheel stays on its card, and Start work stays, at ${width} px`, async ({ page }) => {
+    let sent: string[] = [];
+    await open(page, urlOf('drawer', 'overview'), [issueOf(stateOf('planned'))], width, async () => {
+      sent = await fakeFlywheel(page);
+    });
+    await request(page).getByLabel('Your answer to the Flywheel').fill('Yes, it may', { timeout: 30_000 });
+    const before = await placeOf(page, 'Start work');
+    await request(page).getByRole('button', { name: 'Send', exact: true }).click();
+    await expect(request(page).getByRole('status')).toHaveText(SENT);
+    await expect(stepButton(page, 'Start work')).toBeEnabled();
+    expect((await placeOf(page, 'Start work')).inBand).toEqual(before.inBand);
+    expect(sent).toHaveLength(1);
+  });
+}

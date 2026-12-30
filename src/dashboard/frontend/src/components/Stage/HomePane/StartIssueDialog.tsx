@@ -133,7 +133,7 @@ export function StartIssueDialog({
   const start = (issueId: string) => {
     onClose()
     void requestIssueStart({ queryClient, confirm }, issueId).then((outcome) => {
-      if (['started', 'running', 'planning', 'asks-how-to-plan'].includes(outcome)) finish()
+      if (['started', 'running', 'planning', 'asks-how-to-plan', 'waits'].includes(outcome)) finish()
     })
   }
 

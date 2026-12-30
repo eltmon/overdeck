@@ -104,7 +104,7 @@ describe('LinkIssueDialog (ac2-ac4)', () => {
     renderHost();
     const dialog = await screen.findByRole('dialog', { name: 'Link to ticket' });
     expect(dialog).toHaveTextContent(
-      "A linked conversation shows on the ticket's page. Review feedback for the ticket may be delivered to this conversation when no work agent for the ticket is running, and while this conversation is live the Flywheel treats the ticket as busy. Its task and done tools act on this ticket.",
+      "A linked conversation shows in the ticket's Conversation tab. Review feedback for the ticket may be delivered to this conversation when no work agent for the ticket is running, and while this conversation is live the Flywheel treats the ticket as busy. Its task and done tools act on this ticket.",
     );
   });
 });

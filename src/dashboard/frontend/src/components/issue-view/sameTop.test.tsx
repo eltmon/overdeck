@@ -39,7 +39,7 @@ interface Scene { state: string; derived?: Record<string, unknown>; agents?: Age
 
 const PER_STATE: Record<(typeof ISSUE_STATES)[number], Omit<Scene, 'state'>> = {
   backlog: { button: 'Plan and start…' },
-  parked: { button: null },
+  parked: { button: 'Unpark' },
   planned: { button: 'Release for pickup' },
   working: { agents: [agent()], button: null },
   'in-review': { derived: { pr: PR }, button: 'Open pull request' },

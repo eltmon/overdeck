@@ -53,7 +53,7 @@ describe('TicketWorkspacesPage (PAN-6979)', () => {
     expect(screen.queryByTestId('ticket-workspaces-row-acme-1482')).toBeNull();
   });
 
-  it('filters by project key, opens the drawer of a row, and its workspace page from the button', () => {
+  it('filters by project key, opens the drawer of a row, and its folder from the button', () => {
     const unregister = registerDrawerHost();
     const drawer = () => useDashboardStore.getState().drawer.issueId;
     const close = () => act(() => useDashboardStore.getState().closeIssue());
@@ -67,11 +67,13 @@ describe('TicketWorkspacesPage (PAN-6979)', () => {
       close();
     }
     expect(onSelectWorkspace).not.toHaveBeenCalled();
-    const page = within(row).getByRole('button', { name: 'Open the workspace page of ACME-1482' });
+    const page = within(row).getByRole('button', { name: 'Open the folder of ACME-1482' });
     fireEvent.keyDown(page, { key: 'Enter' });
     fireEvent.click(page);
-    expect(onSelectWorkspace).toHaveBeenCalledExactlyOnceWith('acme-1482');
-    expect(drawer()).toBeNull();
+    // No registered project owns ACME here, so the folder is a tab of the drawer (PAN-8030).
+    expect(useDashboardStore.getState().drawer).toMatchObject({ issueId: 'ACME-1482', tab: 'folder' });
+    expect(onSelectWorkspace).not.toHaveBeenCalled();
+    close();
     unregister();
   });
 

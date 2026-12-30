@@ -31,7 +31,6 @@ vi.mock('../../CommandDeck/ZoneCOverviewTabs/queries', () => ({
 vi.mock('../../../lib/useSharedTick', () => ({ useSharedTick: () => new Date('2026-10-19T00:05:00Z') }))
 vi.mock('../../../lib/simple/useSimpleActions', () => ({ useSimpleActions: () => ({}) }))
 vi.mock('../../IssueActionMenu/useIssueActions', () => ({ useIssueActions: () => queryMocks.actions }))
-vi.mock('../../MergeButton', () => ({ MergeButton: () => <div /> }))
 vi.mock('../../issue-view/StartAgentCta', () => ({ StartAgentCta: () => <div /> }))
 vi.mock('../../drawer/DrawerReviewSpecialists', () => ({ default: () => <div /> }))
 vi.mock('../../drawer/DrawerArtifactsPanel', () => ({ default: () => <div /> }))
@@ -57,7 +56,6 @@ vi.mock('./TasksRail', async () => {
   const actual = await vi.importActual<typeof import('./TasksRail')>('./TasksRail')
   return { ...actual, TasksRail: () => <div /> }
 })
-vi.mock('./PickupGateCard', () => ({ PickupGateCard: () => <div /> }))
 vi.mock('./ChangedFilesView', () => ({ ChangedFilesView: () => <div /> }))
 vi.mock('../../issue-detail/IssueDetail', () => ({
   IssueDetail: () => <div data-testid="issue-detail-agents" />,

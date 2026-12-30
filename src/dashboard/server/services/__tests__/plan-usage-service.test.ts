@@ -5,6 +5,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import type { PlanUsageAccount, PlanUsageSnapshot } from '@overdeck/contracts';
 import type { PoolSnapshot } from '../../../../lib/cliproxy-pool.js';
+import { planUsageAlertDecisions } from '@overdeck/contracts';
 import {
   PLAN_USAGE_TICK_MS,
   getPlanUsageAccountEmails,
@@ -688,7 +689,7 @@ describe('sources', () => {
       observedAt: new Date(T0 + 90_000).toISOString(),
       reading: {
         windows: [
-          { id: 'session', kind: 'session' as const, label: '5-hour', shortLabel: '5h', usedPercent: 5, resetsAt: new Date(resetsAt * 1000).toISOString(), windowMinutes: 300, modelScope: null, limitReached: false },
+          { id: 'session', kind: 'session' as const, label: '5-hour', shortLabel: '5h', usedPercent: 65, resetsAt: new Date(resetsAt * 1000).toISOString(), windowMinutes: 300, modelScope: null, limitReached: false },
           { id: 'weekly', kind: 'weekly' as const, label: 'Weekly', shortLabel: 'Wk', usedPercent: 70, resetsAt: new Date(resetsAt * 1000).toISOString(), windowMinutes: 10080, modelScope: null, limitReached: false },
         ],
         credits: null,
@@ -703,7 +704,131 @@ describe('sources', () => {
     const codex = account(getPlanUsageSnapshot(), 'codex:native');
     expect(codex.source).toBe('rollout');
     expect(codex.plan).toBe('Plus');
-    expect(codex.windows.map((w) => [w.id, w.usedPercent])).toEqual([['session', 5], ['weekly', 70]]);
+    expect(codex.windows.map((w) => [w.id, w.usedPercent])).toEqual([['session', 65], ['weekly', 70]]);
+  });
+});
+
+// PAN-8081: an idle session redraws the percentages of its last response. A live
+// reading not later than checkedAt is skipped before mergeLive, so every drop
+// and rollout here is written one tick after the reading it has to beat.
+describe('older live windows', () => {
+  const DIRECT_RESET = '2026-12-12T11:59:59.786Z';
+  const EPOCH = Date.parse('2026-12-12T12:00:00.000Z') / 1000;
+  const WEEK_S = 7 * 24 * 60 * 60;
+
+  const directClaude = (weekly: number) => ({
+    five_hour: { utilization: 40, resets_at: DIRECT_RESET },
+    seven_day: { utilization: weekly, resets_at: DIRECT_RESET },
+  });
+  const weeklyDrop = (used: number, resetsAt = EPOCH) =>
+    ({ seven_day: { used_percentage: used, resets_at: resetsAt } });
+  const weeklyOf = (key: string) =>
+    account(getPlanUsageSnapshot(), key).windows.find((window) => window.id === 'weekly')!.usedPercent;
+  const alerts = () => planUsageAlertDecisions(getPlanUsageSnapshot()!, 80, new Set()).map((row) => row.label);
+
+  async function tickAndDrop(name: string, payload: unknown): Promise<void> {
+    await vi.advanceTimersByTimeAsync(PLAN_USAGE_TICK_MS);
+    writeDrop(name, payload);
+    await vi.advanceTimersByTimeAsync(PLAN_USAGE_TICK_MS);
+  }
+
+  it('keeps 87 % and the Needs-you row when an idle session redraws 69 %', async () => {
+    const h = harness({ fetchClaude: vi.fn(async () => ok(directClaude(87))) });
+    startPlanUsageService(h.deps);
+    await vi.advanceTimersByTimeAsync(0);
+    const before = account(getPlanUsageSnapshot(), 'claude:native');
+    const emits = h.emitted.length;
+
+    await tickAndDrop('claude-statusline.json', weeklyDrop(69));
+
+    expect(weeklyOf('claude:native')).toBe(87);
+    expect(alerts()).toContain('Claude weekly at 87%');
+    expect(account(getPlanUsageSnapshot(), 'claude:native')).toMatchObject({ source: 'oauth', checkedAt: before.checkedAt });
+    expect(h.emitted.length).toBe(emits);
+
+    await tickAndDrop('claude-statusline.json', weeklyDrop(3, EPOCH + WEEK_S));
+
+    expect(weeklyOf('claude:native')).toBe(3);
+    expect(alerts()).toEqual([]);
+  });
+
+  it('gives routing the kept value', async () => {
+    const usage = { windows: [], credits: null, breakdown: [] };
+    const pool: PoolSnapshot = {
+      checkedAt: new Date(T0).toISOString(),
+      managementAvailable: true,
+      accounts: [{
+        name: 'claude.json', authIndex: 'c1', provider: 'claude', email: 'someone@example.com', plan: 'max',
+        disabled: false, priority: 10, windows: [], weeklyResetsAt: null, exhausted: false, usage, error: null, usageRead: true,
+      }],
+    };
+    const stored: PoolSnapshot[] = [];
+    const h = harness({
+      fetchClaude: vi.fn(async () => ok(directClaude(87))),
+      readPool: vi.fn(async () => pool),
+      setPoolSnapshot: (snapshot) => { stored.push(snapshot); },
+    });
+    startPlanUsageService(h.deps);
+    await vi.advanceTimersByTimeAsync(0);
+
+    await tickAndDrop('claude-statusline.json', weeklyDrop(69));
+    await refreshPoolNow();
+
+    const routed = stored.at(-1)!.accounts[0]!.usage!.windows.find((window) => window.id === 'weekly')!;
+    expect(routed.usedPercent).toBe(87);
+  });
+
+  it('keeps the higher Codex value for an older app-server drop and an older rollout, and takes a reset-credit drop', async () => {
+    const resetsAt = Date.parse(FAR) / 1000;
+    let rollout: Awaited<ReturnType<PlanUsageServiceDeps['readLiveRollouts']>> = null;
+    const h = harness({ readLiveRollouts: async () => rollout });
+    startPlanUsageService(h.deps);
+    await vi.advanceTimersByTimeAsync(0);
+    const primary = (used: number) => ({ primary: { usedPercent: used, windowDurationMins: 300, resetsAt } });
+    const session = () => account(getPlanUsageSnapshot(), 'codex:native').windows.find((window) => window.id === 'session')!.usedPercent;
+
+    await tickAndDrop('codex-agent-1.json', primary(20));
+    expect(session()).toBe(61);
+
+    await vi.advanceTimersByTimeAsync(75_000);
+    rollout = {
+      observedAt: new Date(Date.now()).toISOString(),
+      reading: {
+        windows: [{ id: 'session', kind: 'session', label: '5-hour', shortLabel: '5h', usedPercent: 10, resetsAt: FAR, windowMinutes: 300, modelScope: null, limitReached: false }],
+        credits: null,
+        plan: 'Team',
+        limitReached: false,
+      },
+    };
+    await vi.advanceTimersByTimeAsync(75_000);
+    // The plan shows the rollout was read.
+    expect(account(getPlanUsageSnapshot(), 'codex:native').plan).toBe('Team');
+    expect(session()).toBe(61);
+    rollout = null;
+
+    await tickAndDrop('codex-reset-credit.json', primary(0));
+    expect(session()).toBe(0);
+  });
+
+  it('takes a lower value from the next direct read', async () => {
+    let weekly = 87;
+    const h = harness({
+      fetchClaude: vi.fn(async () => ok(directClaude(weekly))),
+      fetchCodex: vi.fn(async () => ok({
+        ...CODEX_BODY,
+        rate_limit: {
+          ...CODEX_BODY.rate_limit,
+          secondary_window: { ...CODEX_BODY.rate_limit.secondary_window, used_percent: weekly },
+        },
+      })),
+    });
+    startPlanUsageService(h.deps);
+    await vi.advanceTimersByTimeAsync(0);
+    expect([weeklyOf('claude:native'), weeklyOf('codex:native')]).toEqual([87, 87]);
+
+    weekly = 12;
+    await vi.advanceTimersByTimeAsync(5 * MIN);
+    expect([weeklyOf('claude:native'), weeklyOf('codex:native')]).toEqual([12, 12]);
   });
 });
 

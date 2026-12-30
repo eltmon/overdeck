@@ -26,7 +26,7 @@ const byKey = new Map(ISSUE_ACTIONS.map((a) => [a.key, a]));
 
 describe('C-ACTIONS · four groups', () => {
   it('has exactly four groups in fixed order', () => {
-    expect(GROUP_ORDER).toEqual(['communicate', 'lifecycle', 'inspect', 'danger']);
+    expect(GROUP_ORDER).toEqual(['communicate', 'lifecycle', 'planAhead', 'inspect', 'danger']);
     expect(Object.keys(GROUP_LABELS)).toEqual(GROUP_ORDER);
   });
 

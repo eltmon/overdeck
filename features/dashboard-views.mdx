@@ -40,7 +40,7 @@ once [Experimental features](#experimental-features) is turned on.
 | Browse an organization | `/projects/browse` | The repositories of a [GitHub organization](/configuration/projects#browse-an-organization), before you download one. Open it from the project switcher or **Add a project**. |
 | Flywheel | `/flywheel` | The [Flywheel](/features/flywheel) loop: its lane board, Needs-you items, switches and conversation. |
 | Order books | `/orders` | [Order books](/configuration/order-books): curated campaigns the Flywheel works through. |
-| Backlog | `/backlog` | The [backlog sequencer](/features/flywheel): every open issue in pickup order, why each one is not running, a map of what it waits for, and the pickup forecast. |
+| Backlog | `/backlog` | The [backlog sequencer](/features/flywheel): every open issue in pickup order, why each one is not running, a map of what an issue waits for, and the pickup forecast. A click opens the issue over the list. |
 | Awaiting Merge | `/awaiting-merge` | Issues that are approved, green and ready to merge. |
 | Agents | `/agents` | Experimental. Running agents, what needs you, and the pipeline queue. |
 | AutoPreso | `/autopreso` | Experimental. A voice-driven drawing canvas with a live transcript. |
@@ -242,7 +242,7 @@ Type part of a title or an issue ID. The list shows the project's open issues wi
 - A planned issue goes into the field. Press Enter again, or **Start**, to start its agent.
 - An issue without a plan goes into the field. Press Enter again, or **Plan and start…**, to choose how to plan it.
 
-The dialog closes when you press Start, and a message says what happened. Every Start in Overdeck answers the same way: the message says that an agent is on it, or why the issue did not start and what to do, with **Start again**. When Overdeck has a warning, such as little free memory, it asks first, and **Start anyway** starts the issue.
+The dialog closes when you press Start, and a message says what happened. Every Start in Overdeck answers the same way: the message says that an agent is on it, or why the issue did not start and what to do, with **Start again**. When Overdeck has a warning, such as little free memory, it asks first, and **Start anyway** starts the issue. It also asks when a planned issue [waits for another one](/features/backlog-sequencing#why-an-issue-is-waiting): you can start it anyway, or let it start when that one has landed.
 
 An exact ID works even when the issue is not in the list.
 
@@ -961,17 +961,26 @@ A narrow window on a computer counts as a computer.
 
 The top is the same for every issue. The header has the issue id, its state, the cost, an **Actions**
 menu with every action, and a link to the tracker issue; the title has its own row. Below it, a row of
-steps shows Plan, Work, Review, Test, Ship, Done, with the **Pickup** chip beside it. Then one plain
+steps shows Plan, Work, Review, Test, Ship, Done. Then one plain
 sentence says where the issue stands and what happens next, with the one button that comes next at its
-right, such as **Start work** or **Merge to main**. There is no button while an agent works.
+right, such as **Start work** or **Merge to main**. There is no button while an agent works. When the issue
+waits for another one, a line below names it, and **Why it waits** opens the reasons and your
+[corrections](/features/backlog-sequencing#correct-the-sequencer) in the Overview.
 
-When an agent, the Flywheel or a conversation asks you something about the issue, the question stands
-there instead of the button. Pick an option or type your answer, and press **Send**. If the answer does
-not reach the agent, the card keeps it and says why, so you can send it again.
+When an agent, the Flywheel or a conversation asks you something about the issue, a card with the
+question stands below the sentence. The button stays where it is, so it does not move under your pointer.
+Pick an option or type your answer, and press **Send**. If the answer does not reach the agent, the card
+keeps it and says why, so you can send it again. While an agent of the issue waits for your answer, the
+sentence says so, and only a step of the issue itself, such as **Merge to main**, keeps a button, outlined.
 
-Ten tabs follow: Overview, Conversation, Tasks,
-Plan, Changes, Activity, Decisions, Discussion, Team, Skills. Decisions shows
-only for Deft issues, and Skills hides when the issue has no project. **Team** shows only when the
+Twelve tabs follow: Overview, Conversation, Tasks,
+Plan, Changes, Repositories, Activity, Decisions, Discussion, Team, Skills, Folder. **Folder** shows only on the
+full page, when the issue has a workspace: it has the git state, the app, the terminals, the notes and the
+timelapse (see [Finding a workspace](/features/workspaces#finding-a-workspace)). **Repositories** shows only
+when the issue spans several repositories: it lists each repository's branch, pull request, checks and
+review, and what can merge now (see
+[Gather a ticket's work across repositories](/features/workspaces#gather-a-tickets-work-across-repositories)).
+Decisions shows only for Deft issues, and Skills hides when the issue has no project. **Team** shows only when the
 issue's project is shared with a team: it holds the task's team notes, Follow, Pin and Snooze, and
 who else has the task open (`/work/board?project=<key>&issue=<ID>&tab=team` opens it; see
 [Notes, mentions and presence](/configuration/shared-sessions#notes-mentions-and-presence)). Conversation splits into
@@ -986,9 +995,23 @@ one.
 **Overview** starts with the text of the issue, whatever its state, and with **Latest**: the five newest
 things that happened. **The whole story** opens Short.
 
-The **message box** is at the bottom of every tab. The line above it says who gets your message: the agent
+**Test stack**, in the Overview, is the running copy of the issue's app. It has the link to the app, or
+**Start and open the app** while it is stopped, the state of each service with the reason when one is
+broken, and the buttons for logs, start, restart, rebuild and stop. The part shows
+only when the issue has a stack. **Remove workspace** asks first and names the agents that run now: they
+stop in any case. It deletes the folder and its containers, but a folder with unsaved work stays where it is.
+The issue, its branch and its pull request stay.
+
+**Changes** starts with one line: whether the pull request can merge, its link, the branch, whether it
+is pushed, how many commits it is ahead of and behind its target, and its
+[merge batch](/features/merge-batches). What Overdeck does not know is not there.
+
+**Conversation** lists the agents and conversations of the issue with their model. For an agent that
+runs, the row also says when it last did something, for example "active 4m ago".
+
+The **message box** is at the bottom of the tabs. The line above it says who gets your message: the agent
 or conversation that the Conversation tab shows. When none works on the issue, your message starts a
-conversation about it. The conversation itself and the terminal have their own input.
+conversation about it. The conversation itself and the terminal have their own input, also in **Folder** while an agent runs.
 
 **Full page** opens the same content at `/command-deck/<project>/<issue>`, as a Command Deck tab
 with a breadcrumb and a **Tracker** link. See [Command Deck](/features/mission-control).

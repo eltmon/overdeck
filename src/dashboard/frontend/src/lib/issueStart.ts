@@ -8,14 +8,19 @@
 import { MutationObserver, useIsMutating, type Mutation, type QueryClient } from '@tanstack/react-query';
 import type { Harness } from '@overdeck/contracts';
 import { toast } from 'sonner';
+import { listIssues, type PickupConstraint } from '../components/backlog/pickupStatus';
+import { writePickupLabels } from '../components/backlog/pickupWrites';
+import { pickupStateQuery } from '../components/backlog/usePickupState';
 import type { useConfirm } from '../components/DialogProvider';
 import { startIssueAgent } from '../components/Stage/HomePane/startIssue';
 import type { DerivedIssueState } from '../types';
+import { fetchFlywheelStatus } from './flywheelApi';
 import { findIssueRow, openIssuePlanDialog } from './planDialogStore';
 import { refreshDashboardState } from './refresh-dashboard-state';
 import { isPlanned } from './simple/derive';
 import { startPlanning, type PlanningStreamEvent, type PlanOptions } from './simple/startPlanning';
 import { NO_PLAN, recordedStartFailure, StartFailure, startProblem, type StartProblem } from './simple/startProblem';
+import { askStartWait } from './startWaitStore';
 import { selectDerivedIssueState, useDashboardStore, useDerivedIssueState } from './store';
 
 export type { PlanOptions };
@@ -24,8 +29,9 @@ export type StartRequest =
   | { step: 'work'; model?: string; harness?: Harness }
   | { step: 'plan'; auto: boolean; autoStart: boolean; options?: PlanOptions };
 
+/** `waits`: it was released, and starts after the issue that it waits for (PAN-8032). */
 export type StartOutcome =
-  'started' | 'planning' | 'asks-how-to-plan' | 'running' | 'recovery' | 'declined' | 'failed';
+  'started' | 'waits' | 'planning' | 'asks-how-to-plan' | 'running' | 'recovery' | 'declined' | 'failed';
 
 /** The events of the planning stream, and one `error` for whatever made the start fail. */
 export type PlanningEvent = PlanningStreamEvent | { type: 'error'; problem: StartProblem };
@@ -41,10 +47,19 @@ export interface StartAttempt {
 
 export const startIssueKey = (issueId: string) => ['start-issue', issueId.toUpperCase()] as const;
 
-/** A start of the issue runs: sent from this tab, or known to the server. */
+/** The part of a start before it sends: it reads what the issue waits for, and perhaps asks (PAN-8032). */
+const askingKey = (issueId: string) => ['start-issue-asking', issueId.toUpperCase()] as const;
+
+/** This tab starts the issue: it reads or asks what the issue waits for, or it has sent the start. */
+export function useStartSending(issueId: string): boolean {
+  const asking = useIsMutating({ mutationKey: askingKey(issueId), exact: true }) > 0;
+  return useIsMutating({ mutationKey: startIssueKey(issueId), exact: true }) > 0 || asking;
+}
+
+/** A start of the issue runs: from this tab, or known to the server. */
 export function useStartPending(issueId: string): boolean {
   const preparing = useDerivedIssueState(issueId)?.start?.phase === 'preparing';
-  return useIsMutating({ mutationKey: startIssueKey(issueId), exact: true }) > 0 || preparing;
+  return useStartSending(issueId) || preparing;
 }
 
 export function startAttempt({ state }: Pick<Mutation, 'state'>): StartAttempt {
@@ -178,9 +193,41 @@ export async function runIssueStart(
   }
 }
 
+/** How long a start waits for a read that only adds to it. */
+const READ_LIMIT_MS = 3_000;
+
+/** The answer of a read, or null when it fails or takes too long. */
+async function readInTime<T>(read: Promise<T>): Promise<T | null> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const late = new Promise<null>((resolve) => { timer = setTimeout(() => resolve(null), READ_LIMIT_MS); });
+  return Promise.race([read.catch(() => null), late]).finally(() => clearTimeout(timer));
+}
+
+/** The start counts as pending until `start` ends, so its button says "Starting…" from the press on, without a gap before the send. */
+async function whileAsking(queryClient: QueryClient, issueId: string, start: () => Promise<StartOutcome>): Promise<StartOutcome> {
+  const observer = new MutationObserver<StartOutcome>(queryClient, {
+    mutationKey: askingKey(issueId), mutationFn: start, networkMode: 'always', retry: false, gcTime: 0,
+  });
+  try {
+    return await observer.mutate();
+  } finally {
+    observer.reset();
+  }
+}
+
+/** Releases the issue: the Flywheel starts it in its turn, which is after what it waits for. */
+async function startLater(queryClient: QueryClient, issueId: string, constraint: PickupConstraint): Promise<StartOutcome> {
+  const flywheel = await readInTime(fetchFlywheelStatus());
+  const others = constraint.kind === 'zone-busy' ? [constraint.holder] : constraint.blockers;
+  const text = `${issueId} starts when ${listIssues(others)} ${others.length > 1 ? 'have' : 'has'} landed.`;
+  const paused = flywheel && flywheel.run !== 'running' ? ' The Flywheel does not run now. It starts the issue when it runs again.' : '';
+  return await writePickupLabels(queryClient, issueId, { ready: true, released: true }, text + paused) ? 'waits' : 'failed';
+}
+
 /**
  * What a Start button calls. It reads the issue at the press, not at the render: a row can be minutes old. In this order:
- * a start that runs, a parked issue, a plan, a planning that failed in this tab, and else the question how to plan.
+ * a start that runs, a parked issue, a plan, a planning that failed in this tab, and else the question how to plan. A
+ * planned issue that waits for another one asks first (PAN-8032).
  */
 export async function requestIssueStart(
   deps: StartDeps, issueId: string, work: { model?: string; harness?: Harness } = {},
@@ -203,7 +250,19 @@ export async function requestIssueStart(
   const mutation = queryClient.getMutationCache().findAll(filters).at(-1);
   const last = mutation && startAttempt(mutation);
   if (isPlanned(findIssueRow(issueId), derived) && !foundNoPlan(lastStartFailure(last, derived))) {
-    return runIssueStart(deps, issueId, { step: 'work', ...work });
+    return whileAsking(queryClient, issueId, async () => {
+      const { queryKey, queryFn } = pickupStateQuery(issueId);
+      const pickup = await readInTime(queryClient.fetchQuery({ queryKey, queryFn, staleTime: 0, retry: false }));
+      if (pickup?.constraint) {
+        const { constraint, state } = pickup;
+        const answer = await askStartWait({ issueId, constraint, canWait: !(state.parked || state.vetoed || state.objection || state.epic) });
+        if (answer === 'cancel') return 'declined';
+        if (answer === 'later') return startLater(queryClient, issueId, constraint);
+      }
+      // The read and the question took time: another press can have started it.
+      if (queryClient.isMutating(filters) > 0) return 'running';
+      return runIssueStart(deps, issueId, { step: 'work', ...work });
+    });
   }
   if (last?.failure && last.request?.step === 'plan') return runIssueStart(deps, issueId, last.request);
   openIssuePlanDialog(issueId);
