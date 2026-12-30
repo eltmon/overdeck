@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-4297",
   "created": "2026-12-30T17:52:57.455Z",
-  "updated": "2026-12-30T18:26:44.684Z",
+  "updated": "2026-12-30T18:26:45.942Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -112,6 +112,11 @@
     "refused-saves.ac5": {
       "status": "completed",
       "doneAt": "2026-12-30T18:26:44.684Z"
+    },
+    "hosted-store": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-4297",
+      "claimedAt": "2026-12-30T18:26:45.942Z"
     }
   }
 }
