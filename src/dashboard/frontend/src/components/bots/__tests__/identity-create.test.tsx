@@ -28,11 +28,13 @@ let writes: Array<{ method: string; path: string; body: Record<string, unknown> 
 /** Answers a write before the fake server does. */
 let intercept: ((path: string) => Response | Error | null) | null;
 let directoryDown: boolean;
+let refusePreview: ((bot: ManagedBotInput) => object | null) | null;
 
 const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } });
 const hostOf = (id?: string) => id === 'env-laptop' ? { id, label: 'Laptop', local: false } : { id: 'env-desk', label: 'Desk', local: true };
 const handleOf = (bot: ManagedBotInput) => bot.handle ?? bot.name.toLowerCase().replace(/[^a-z0-9]+/g, '-');
-const runtimeOf = (bot: ManagedBotInput) => ({ harness: bot.harness ?? 'claude-code' as const, model: bot.model ?? 'claude-sonnet-5-6', effort: bot.effort ?? 'high' as const });
+/** Like the server, the default harness follows the model's provider. */
+const runtimeOf = (bot: ManagedBotInput) => ({ harness: bot.harness ?? (bot.model?.startsWith('gpt') ? 'codex' as const : 'claude-code' as const), model: bot.model ?? 'claude-sonnet-5-6', effort: bot.effort ?? 'high' as const });
 
 async function server(input: RequestInfo | URL, init?: RequestInit): Promise<Response> {
   const path = String(input);
@@ -43,8 +45,14 @@ async function server(input: RequestInfo | URL, init?: RequestInit): Promise<Res
   }
   if (path === '/api/machines') return json({ self: { environmentId: 'env-desk', label: 'Desk' }, links: [{ id: 'l1', environmentId: 'env-laptop', label: 'Laptop', state: 'offline' }], inbound: [] });
   if (path === '/api/fleet/projects') return json({ combine: true, projects: [{ gitOrigin: null, name: 'overdeck', local: { key: 'overdeck' }, machines: [] }] });
+  if (path === '/api/settings/available-models') return json({
+    anthropic: [{ id: 'claude-sonnet-5-6', name: 'Claude Sonnet 5.6', costPer1MTokens: 6 }],
+    openai: [{ id: 'gpt-5.5', name: 'GPT-5.5', costPer1MTokens: 10 }],
+  });
   if (path === '/api/managed-bots/preview') {
     const { bot } = JSON.parse(String(init?.body)) as { bot: ManagedBotInput };
+    const refused = refusePreview?.(bot);
+    if (refused) return json(refused, 400);
     return json({ preview: { host: hostOf(bot.hostId), handle: handleOf(bot), runtime: runtimeOf(bot), projects: bot.projects, skills: bot.skills } });
   }
   if (method === 'GET') return json({ error: `no route ${path}` }, 404);
@@ -65,7 +73,10 @@ async function server(input: RequestInfo | URL, init?: RequestInit): Promise<Res
   const bot = bots.find((candidate) => candidate.id === id)!;
   if (bot.revision !== body['revision']) return json({ code: 'stale-revision', error: 'the bot changed since you loaded it; load it again', revision: bot.revision }, 409);
   const status = { pause: 'paused', resume: 'active', archive: 'archived', restore: 'active' } as const;
-  const changed = { ...bot, ...(body['changes'] as object | undefined), revision: bot.revision + 1, ...(body['action'] ? { status: status[body['action'] as keyof typeof status] } : {}) };
+  // Like the server, a runtime field the edit does not name stays.
+  const { harness, model, effort, ...fields } = (body['changes'] ?? {}) as ManagedBotInput;
+  const runtime = { harness: harness ?? bot.runtime.harness, model: model ?? bot.runtime.model, effort: effort ?? bot.runtime.effort };
+  const changed = { ...bot, ...fields, runtime, revision: bot.revision + 1, ...(body['action'] ? { status: status[body['action'] as keyof typeof status] } : {}) };
   bots = bots.map((candidate) => candidate.id === id ? changed : candidate);
   return json({ bot: changed, replayed: false });
 }
@@ -80,7 +91,9 @@ async function openCreate() {
   const create = screen.getByRole('button', { name: 'Create a bot' });
   await waitFor(() => expect(create).toBeEnabled());
   fireEvent.click(create);
-  return screen.findByRole('form', { name: 'Create a bot' });
+  const form = await screen.findByRole('form', { name: 'Create a bot' });
+  await waitFor(() => expect(within(form).getByRole('button', { name: 'Create bot' })).toBeEnabled());
+  return form;
 }
 
 beforeEach(() => {
@@ -89,6 +102,7 @@ beforeEach(() => {
   writes = [];
   intercept = null;
   directoryDown = false;
+  refusePreview = null;
   onConnect.mockClear();
   vi.stubGlobal('fetch', vi.fn(server));
 });
@@ -135,8 +149,8 @@ describe('create.ac1', () => {
     const shown = /Release Echo@release-echo.*Laptop · Claude Code · claude-sonnet-5-6 · low · no projects/;
     await waitFor(() => expect(rows()[0]).toHaveTextContent(shown));
     expect(writes).toHaveLength(1);
-    // Only what the person chose is sent; the server fills in the rest.
-    expect(writes[0]!.body['bot']).toEqual({ hostId: 'env-laptop', name: 'Release Echo', purpose: '', avatar: 'bot', effort: 'low', projects: [], skills: [] });
+    // The runtime is sent as the preview showed it, defaults included.
+    expect(writes[0]!.body['bot']).toEqual({ hostId: 'env-laptop', name: 'Release Echo', purpose: '', avatar: 'bot', harness: 'claude-code', model: 'claude-sonnet-5-6', effort: 'low', projects: [], skills: [] });
 
     cleanup();
     renderBots();
@@ -223,6 +237,50 @@ describe('create.ac2', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Save changes' }));
     await waitFor(() => expect(rows()[0]).toHaveTextContent('Night shift@ops'));
     expect(writes.at(-1)!.body).toMatchObject({ changes: { name: 'Night shift' }, revision: 2 });
+  });
+
+  it('saves the harness it shows when an edit changes only the model to another provider', async () => {
+    bots = [entry()];
+    renderBots();
+    fireEvent.click(await screen.findByRole('button', { name: 'Edit Ops' }));
+    const form = await screen.findByRole('form', { name: 'Edit Ops' });
+    const preview = within(form).getByTestId('managed-bot-preview');
+    const save = within(form).getByRole('button', { name: 'Save changes' });
+    expect(preview).toHaveTextContent('HarnessClaude CodeModelclaude-sonnet-5-6');
+    fireEvent.click(within(form).getByRole('button', { name: /^Model / }));
+    fireEvent.click(within(form).getAllByRole('button', { name: /^GPT-/ })[0]!);
+    // Until the preview fits the new model there is nothing to agree to.
+    expect(preview).toHaveTextContent('Checking…');
+    expect(save).toBeDisabled();
+    await waitFor(() => expect(preview).toHaveTextContent(/HarnessCodex.*Modelgpt-/));
+    expect(within(form).getByRole('button', { name: /^Harness Codex/ })).toBeInTheDocument();
+    fireEvent.click(save);
+    await waitFor(() => expect(screen.queryByRole('form')).toBeNull());
+
+    const { changes } = writes[0]!.body as { changes: { model: string } };
+    expect(changes).toEqual({ model: expect.stringMatching(/^gpt-/), harness: 'codex' });
+    expect(preview).toHaveTextContent(`Model${changes.model}`);
+    expect(bots[0]!.runtime).toEqual({ harness: 'codex', model: changes.model, effort: 'high' });
+    await waitFor(() => expect(rows()[0]).toHaveTextContent(`Codex · ${changes.model}`));
+  });
+
+  it('focuses the picker a refused runtime is about, and lets the person choose another harness', async () => {
+    refusePreview = (bot) => bot.harness === 'codex' ? null : { code: 'invalid-field', field: 'harness', error: 'sign in to Claude Code first' };
+    renderBots();
+    const form = await openCreate();
+    const harness = within(form).getByRole('group', { name: 'Harness' });
+    fireEvent.change(within(form).getByLabelText('Name'), { target: { value: 'Ops' } });
+    fireEvent.click(within(form).getByRole('button', { name: 'Create bot' }));
+    await waitFor(() => expect(within(harness).getByRole('button')).toHaveFocus());
+    expect(harness).toHaveAccessibleDescription('sign in to Claude Code first');
+    expect(writes).toEqual([]);
+
+    fireEvent.click(within(harness).getByRole('button'));
+    fireEvent.click(within(harness).getByRole('button', { name: /^Codex/ }));
+    await waitFor(() => expect(within(form).getByTestId('managed-bot-preview')).toHaveTextContent('HarnessCodex'));
+    fireEvent.click(within(form).getByRole('button', { name: 'Create bot' }));
+    await waitFor(() => expect(rows()).toHaveLength(1));
+    expect(bots[0]!.runtime.harness).toBe('codex');
   });
 
   it('says when Overdeck does not answer, and when a computer is away', async () => {

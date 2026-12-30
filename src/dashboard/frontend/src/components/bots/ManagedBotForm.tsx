@@ -1,8 +1,10 @@
 /**
  * PAN-8186 WI-3: the form that creates or edits a managed bot. It starts blank, and a field the
  * person leaves alone stays unset: the server fills it in, and "What will be saved" shows the
- * computer, agent, model, effort, projects and access it answers. Nothing is written before the
- * save, and saving starts no session.
+ * computer, agent, model, effort, projects and access it answers. The save sends the harness, model
+ * and effort shown there, never an unset one, so the server cannot store another runtime than the
+ * person saw; Save waits while the shown runtime does not fit the choices yet. A new model takes its
+ * provider's harness, also in an edit. Nothing is written before the save, and saving starts no session.
  *
  * A bot stays on its computer, so an edit cannot change that field. An edit sends only what changed,
  * with the revision it was opened from; when the bot changed meanwhile, the form says so and offers
@@ -21,6 +23,7 @@ import {
   type ManagedBotEdit,
   type ManagedBotEntry,
   type ManagedBotField,
+  type ManagedBotRuntime,
   type RuntimeName,
 } from '@overdeck/contracts';
 
@@ -55,20 +58,24 @@ function stateOf(bot: ManagedBotEntry | null): FormState {
 const skillsOf = (text: string): string[] => [...new Set(text.split(',').map((skill) => skill.trim()).filter((skill) => skill !== ''))].sort();
 const same = (a: readonly string[], b: readonly string[]): boolean => a.length === b.length && [...a].sort().every((entry, index) => entry === [...b].sort()[index]);
 
-function changesOf(bot: ManagedBotEntry, form: FormState): ManagedBotEdit {
+function changesOf(bot: ManagedBotEntry, form: FormState, runtime: ManagedBotRuntime): ManagedBotEdit {
   const skills = skillsOf(form.skills);
   return {
     ...(form.name.trim() === bot.name ? {} : { name: form.name.trim() }),
     ...(form.handle.trim() === bot.handle ? {} : { handle: form.handle.trim() }),
     ...(form.purpose.trim() === bot.purpose ? {} : { purpose: form.purpose.trim() }),
     ...(form.avatar === bot.avatar ? {} : { avatar: form.avatar }),
-    ...(form.model === bot.runtime.model ? {} : { model: form.model }),
-    ...(form.harness === bot.runtime.harness ? {} : { harness: form.harness }),
-    ...(form.effort === bot.runtime.effort ? {} : { effort: form.effort }),
+    ...(runtime.model === bot.runtime.model ? {} : { model: runtime.model }),
+    ...(runtime.harness === bot.runtime.harness ? {} : { harness: runtime.harness }),
+    ...(runtime.effort === bot.runtime.effort ? {} : { effort: runtime.effort }),
     ...(same(form.projects, bot.projects) ? {} : { projects: form.projects }),
     ...(same(skills, bot.skills) ? {} : { skills }),
   };
 }
+
+/** The choices a runtime is resolved from: a preview is current while these are the same. */
+const runtimeKey = (choice: { hostId?: string } & Partial<ManagedBotRuntime>): string =>
+  JSON.stringify([choice.hostId ?? '', choice.model ?? null, choice.harness ?? null, choice.effort ?? null]);
 
 /** `value` once it has stayed the same for `ms`. */
 function useSettled<T>(value: T, ms: number): T {
@@ -129,21 +136,28 @@ export function ManagedBotForm({ bot, onClose, onSaved, onReload }: ManagedBotFo
   };
   // The runtime shows before there is a name. Projects a bot already has stay valid while its computer is offline.
   const asked = useSettled({ ...input, name: input.name || 'bot', projects: form.projects.filter((key) => !bot?.projects.includes(key)) }, 250);
+  // An edit that leaves the runtime alone keeps it as it is, also when it could not be chosen today.
+  const keepsRuntime = bot !== null && form.model === bot.runtime.model && form.harness === bot.runtime.harness && form.effort === bot.runtime.effort;
   const preview = useQuery({
     queryKey: ['managed-bot-preview', asked],
-    queryFn: () => previewManagedBot(asked),
+    queryFn: async () => ({ runtime: runtimeKey(asked), answer: await previewManagedBot(asked) }),
+    enabled: !keepsRuntime,
     placeholderData: (previous) => previous,
     staleTime: 0,
     gcTime: 0,
     retry: false,
     networkMode: 'always',
   });
-  const answer = preview.data;
-  const planned = answer?.ok ? answer.value : null;
+  const answer = !keepsRuntime && preview.data?.runtime === runtimeKey(input) ? preview.data.answer : undefined;
+  const planned = keepsRuntime
+    ? { host: { label: link?.label ?? bot.hostLabel, local: bot.hostId === selfId }, handle: bot.handle, runtime: bot.runtime }
+    : answer?.ok ? answer.value : null;
+  const checking = !keepsRuntime && answer === undefined;
   const previewFailure = answer && !answer.ok ? answer.failure : null;
   const shown = failure ?? previewFailure;
   const model = form.model ?? planned?.runtime.model ?? '';
-  const harness = form.harness ?? planned?.runtime.harness;
+  // A refused default still needs a control to choose another harness with.
+  const harness = form.harness ?? planned?.runtime.harness ?? (previewFailure?.field === 'harness' ? bot?.runtime.harness ?? 'claude-code' : undefined);
   const efforts = (model === '' ? undefined : pickerEffortLevels(model)) ?? EFFORT_LEVELS;
 
   const update = (patch: Partial<FormState>) => {
@@ -155,24 +169,32 @@ export function ManagedBotForm({ bot, onClose, onSaved, onReload }: ManagedBotFo
     formRef.current?.querySelector<HTMLInputElement>('input')?.focus();
   }, []);
   useEffect(() => {
-    if (failure?.field) formRef.current?.querySelector<HTMLElement>('[aria-invalid="true"]')?.focus();
+    if (!failure?.field) return;
+    // The model and harness pickers are buttons inside a group; every other field is marked itself.
+    (formRef.current?.querySelector<HTMLElement>('[aria-invalid="true"]') ?? formRef.current?.querySelector<HTMLElement>(`[data-field="${failure.field}"] button`))?.focus();
   }, [failure]);
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (saving) return;
+    if (saving || checking) return;
     if (input.name === '') {
       setFailure({ code: 'invalid-field', field: 'name', error: 'Give the bot a name.' });
       return;
     }
-    const changes = bot === null ? null : changesOf(bot, form);
+    if (planned === null) {
+      // Ask again: Overdeck may answer now. Only a runtime the person has seen is saved.
+      const again = (await preview.refetch()).data?.answer;
+      if (again && !again.ok) setFailure(again.failure);
+      return;
+    }
+    const changes = bot === null ? null : changesOf(bot, form, planned.runtime);
     if (changes !== null && Object.keys(changes).length === 0) {
       onClose();
       return;
     }
     setSaving(true);
     setFailure(null);
-    const result = bot === null || changes === null ? await createManagedBot(input) : await editManagedBot(bot, changes);
+    const result = bot === null || changes === null ? await createManagedBot({ ...input, ...planned.runtime }) : await editManagedBot(bot, changes);
     setSaving(false);
     if (result.ok) onSaved(result.value);
     else setFailure(result.failure);
@@ -255,18 +277,18 @@ export function ManagedBotForm({ bot, onClose, onSaved, onReload }: ManagedBotFo
         </div>
 
         <div className="grid gap-4 sm:grid-cols-2">
-          <div className={formStyles.field}>
+          <fieldset className={formStyles.field} disabled={saving} data-field="model" aria-labelledby={`${id}-model`} aria-describedby={fieldError('model') === null ? undefined : `${id}-model-error`}>
             <span id={`${id}-model`} className={formStyles.label}>Model</span>
             <ModelSelect labelId={`${id}-model`} label="Model" groups={groups} value={model} selectedHarness={harness as Harness | undefined} onChange={(next, row) => update({ model: next, harness: row?.harness })} />
             {errorLine('model')}
-          </div>
-          <div className={formStyles.field}>
+          </fieldset>
+          <fieldset className={formStyles.field} disabled={saving} data-field="harness" aria-labelledby={`${id}-harness`} aria-describedby={fieldError('harness') === null ? undefined : `${id}-harness-error`}>
             <span id={`${id}-harness`} className={formStyles.label}>Harness</span>
             {harness === undefined
               ? <p className={formStyles.hint}>Set by the model.</p>
-              : <HarnessSelect labelId={`${id}-harness`} value={harness as Harness} modelId={model} harnessPolicy={harnessPolicy} onChange={(next) => { if (next !== harness) update({ harness: next }); }} />}
+              : <HarnessSelect labelId={`${id}-harness`} value={harness as Harness} modelId={model} harnessPolicy={harnessPolicy} onChange={(next) => { if (next !== harness || planned === null) update({ harness: next }); }} />}
             {errorLine('harness')}
-          </div>
+          </fieldset>
           <div className={formStyles.field}>
             <label className={formStyles.label} htmlFor={`${id}-effort`}>Effort</label>
             <select id={`${id}-effort`} className={formStyles.select} disabled={saving} value={form.effort ?? ''} {...invalid('effort')} onChange={(event) => update({ effort: event.target.value === '' ? undefined : event.target.value as EffortLevel })}>
@@ -299,7 +321,7 @@ export function ManagedBotForm({ bot, onClose, onSaved, onReload }: ManagedBotFo
           {errorLine('projects')}
         </fieldset>
 
-        <section aria-label="What will be saved" aria-busy={preview.isFetching} data-testid="managed-bot-preview" className="rounded-md border border-border bg-background px-3 py-2 text-sm">
+        <section aria-label="What will be saved" aria-busy={checking} data-testid="managed-bot-preview" className="rounded-md border border-border bg-background px-3 py-2 text-sm">
           <h3 className="font-medium text-foreground">What will be saved</h3>
           {planned === null ? (
             <p className="mt-1 text-muted-foreground">{previewFailure ? (previewFailure.field ? 'Correct the marked field to see it.' : previewFailure.error) : 'Checking…'}</p>
@@ -325,7 +347,7 @@ export function ManagedBotForm({ bot, onClose, onSaved, onReload }: ManagedBotFo
         <div className="flex flex-wrap items-center justify-end gap-2">
           <p className="mr-auto text-sm text-muted-foreground">Saving starts no session.</p>
           <button type="button" className={formStyles.button} disabled={saving} onClick={onClose}>Cancel</button>
-          <button type="submit" className={formStyles.primaryButton} disabled={saving}>{saving ? 'Saving…' : bot === null ? 'Create bot' : 'Save changes'}</button>
+          <button type="submit" className={formStyles.primaryButton} disabled={saving || checking}>{saving ? 'Saving…' : bot === null ? 'Create bot' : 'Save changes'}</button>
         </div>
       </div>
     </form>

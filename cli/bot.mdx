@@ -195,7 +195,8 @@ pan bot edit <bot> [--name <name>] [the flags of create, without --host] [--clea
 ```
 
 Changes only what you name. `--project` and `--skill` replace the whole list; `--clear-projects` and
-`--clear-skills` empty it. A new name keeps the handle. If the bot changed between the read and the
+`--clear-skills` empty it. A new name keeps the handle, and a
+new `--model` keeps the harness: add `--harness` when the model needs another one. If the bot changed between the read and the
 write, the command fails with `stale-revision` and changes nothing; run it again.
 
 ## pause, resume, archive and restore

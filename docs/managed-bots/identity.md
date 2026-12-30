@@ -34,6 +34,8 @@ Rules the store keeps:
 - **Identity:** a rename changes the name only. The host never changes.
 - **Runtime:** stored resolved. A later change of a default leaves a saved bot alone. With no default
   model configured and none given, a create fails with `no-default-model`.
+- **What is shown is saved:** the Bots page sends the harness, model and effort its preview shows, so a
+  new model in an edit also changes the harness there. `pan bot edit --model` changes the model only.
 - **Edits:** compare and swap on `revision`; a stale one gets `stale-revision` with the current number.
 - **Retries:** every change carries an operation id. The same id with the same request returns the
   saved bot; with another request it fails with `operation-reused`. A retry is answered before the
@@ -60,7 +62,7 @@ as the operator's. That is the trust model of the whole CLI ([Agent isolation](.
 operator may approve a sensitive effect. No profile field grants an approval, and none may be read as
 one: not the purpose text, the owner, a task's sender, a schedule, a relay identity or a parent agent.
 
-**Secrets.** The store has no field for one. A name or purpose that looks like a credential is refused,
+**Secrets.** The store has no field for one. A name, purpose, handle, model or skill that looks like a credential is refused,
 unknown fields are refused, and an error names the field but never repeats its value. Telemetry sees
 the route template and the command name only.
 
