@@ -125,7 +125,6 @@ export function IssueDrawer() {
             actions={<div data-section="DrawerActionBar"><DrawerActionBar /></div>}
             notice={issue ? <IssueStartProblem issueId={issue.identifier} /> : null}
             trailing={
-              // One group, so that a narrow drawer does not leave the close button alone on a second line.
               <span className="flex shrink-0 items-center gap-[10px]">
                 <TrackerButton issueId={drawer.issueId} url={issue?.url ?? drawer.trackerUrl} data-testid="header-tracker-link" />
                 {openFullPage && (
@@ -146,16 +145,18 @@ export function IssueDrawer() {
                     <span aria-hidden className="hidden @[640px]:inline">Full page</span>
                   </button>
                 )}
-                <button
-                  type="button"
-                  aria-label="Close issue drawer"
-                  className="inline-flex h-[26px] w-[26px] shrink-0 items-center justify-center rounded-[var(--radius)] text-muted-foreground transition-colors hover:bg-accent hover:text-foreground"
-                  onClick={closeIssue}
-                >
-                  <X aria-hidden className="h-[14px] w-[14px]" />
-                </button>
               </span>
             }
+            close={(
+              <button
+                type="button"
+                aria-label="Close issue drawer"
+                className="inline-flex h-[26px] w-[26px] shrink-0 items-center justify-center rounded-[var(--radius)] text-muted-foreground transition-colors hover:bg-accent hover:text-foreground"
+                onClick={closeIssue}
+              >
+                <X aria-hidden className="h-[14px] w-[14px]" />
+              </button>
+            )}
           />
         </header>
         <IssueDetail

@@ -41,8 +41,6 @@ interface Place {
   path: string;
   issue: string;
   target: (page: Page) => Locator;
-  /** What to rest on for the hover card, when it is not on the button. */
-  rest?: (page: Page) => Locator;
   /** Before each click: opens the panel or sets the filter that the issue is found with. */
   before?: (page: Page) => Promise<void>;
   /** The page is short, or the list is in a panel that closes, so nothing has to be scrolled. */
@@ -65,14 +63,14 @@ const PLACES: Place[] = [
   { name: 'home-simple', path: '/', issue: 'PAN-106', mode: 'simple', target: (page) => main(page).getByText(titleOf('PAN-106')).first() },
   { name: 'home-advanced', path: '/', issue: 'PAN-106', target: (page) => main(page).getByText(titleOf('PAN-106')).first() },
   { name: 'project-home-changes', path: '/command-deck/overdeck', issue: 'PAN-113', target: (page) => page.locator('[data-testid="recent-change-row"]').filter({ hasText: 'PAN-113' }).first() },
-  { name: 'project-home-needs-you', path: '/command-deck/overdeck', issue: 'PAN-105', short: true, target: (page) => page.getByTestId('project-home').getByTestId('needs-you-row').filter({ hasText: 'PAN-105' }).getByRole('button', { name: 'Open' }) },
+  { name: 'project-home-needs-you', path: '/command-deck/overdeck', issue: 'PAN-105', short: true, target: (page) => page.getByTestId('project-home').getByTestId('needs-you-row').filter({ hasText: 'PAN-105' }).getByRole('button', { name: titleOf('PAN-105') }) },
   {
     name: 'needs-you-panel', path: '/orders?project=overdeck', issue: 'PAN-105', short: true,
     before: async (page) => { await page.getByTestId('flywheel-needs-you-indicator').click(); },
     target: (page) => page.getByTestId('needs-you-panel').getByTestId('needs-you-row').filter({ hasText: titleOf('PAN-105') }),
   },
   { name: 'loop-issues', path: '/work/loop', issue: 'PAN-120', wide: true, target: (page) => page.getByTestId('loop-col-0').getByRole('button', { name: titleOf('PAN-120') }) },
-  { name: 'loop-queue', path: '/work/loop', issue: 'PAN-105', wide: true, short: true, rest: (page) => page.getByTestId('loop-col-1').getByText(titleOf('PAN-105')).first(), target: (page) => page.getByTestId('loop-col-1').getByTestId('loop-queue-row').filter({ hasText: titleOf('PAN-105') }).getByRole('button', { name: 'Open' }) },
+  { name: 'loop-queue', path: '/work/loop', issue: 'PAN-105', wide: true, short: true, target: (page) => page.getByTestId('loop-col-1').getByTestId('loop-queue-row').getByRole('button', { name: titleOf('PAN-105') }) },
   { name: 'loop-pull-requests', path: '/work/loop', issue: 'PAN-102', wide: true, short: true, target: (page) => page.getByTestId('loop-col-2').getByRole('button', { name: titleOf('PAN-102') }) },
   { name: 'resources-held', path: '/resources', issue: 'PAN-112', before: filter('Filter resources', 'pan-1'), target: (page) => main(page).getByRole('button', { name: 'PAN-112', exact: true }) },
   { name: 'resources-paid', path: '/resources', issue: 'PAN-102', short: true, target: (page) => main(page).getByRole('region', { name: "What you're paying for" }).getByRole('button', { name: 'PAN-102', exact: true }) },
@@ -90,13 +88,11 @@ const PLACES: Place[] = [
   { name: 'usage-sessions', path: '/usage?metric=cost', issue: 'PAN-102', target: (page) => page.getByTitle('Open PAN-102').first() },
   { name: 'usage-limits', path: '/usage?metric=limits', issue: 'PAN-101', short: true, target: (page) => page.getByTestId('limits-section-claude').getByRole('button', { name: 'PAN-101', exact: true }).first() },
   { name: 'epic', path: `/epics/${EPIC.toLowerCase()}`, issue: 'PAN-118', target: (page) => page.getByTestId('epic-row-PAN-118').getByText(titleOf('PAN-118')).first() },
-  { name: 'awaiting-merge', path: '/awaiting-merge', issue: 'PAN-103', short: true, target: (page) => main(page).getByRole('button', { name: titleOf('PAN-103'), exact: true }) },
-  { name: 'awaiting-merge-blocked', path: '/awaiting-merge', issue: 'PAN-104', short: true, target: (page) => main(page).getByRole('button', { name: titleOf('PAN-104'), exact: true }) },
+  { name: 'awaiting-merge', path: '/awaiting-merge', issue: 'PAN-103', short: true, target: (page) => page.getByTestId('merge-row-PAN-103').getByRole('button', { name: titleOf('PAN-103') }) },
+  { name: 'awaiting-merge-blocked', path: '/awaiting-merge', issue: 'PAN-104', short: true, target: (page) => main(page).getByRole('button', { name: titleOf('PAN-104'), exact: true }).last() },
   {
     name: 'merge-train', path: '/awaiting-merge', issue: 'PAN-103', short: true,
-    before: async (page) => { await page.getByRole('button', { name: 'Expand PAN-103' }).click({ timeout: 2_000 }).catch(() => undefined); },
-    rest: (page) => page.getByTestId('train-car-PAN-103').getByText(titleOf('PAN-103')).first(),
-    target: (page) => page.getByTestId('train-car-PAN-103').getByRole('button', { name: 'Open issue' }),
+    target: (page) => page.getByTestId('train-car-PAN-103').getByRole('button', { name: titleOf('PAN-103') }),
   },
   {
     name: 'to-approve', path: '/orders?project=overdeck', issue: 'PAN-106', short: true,
@@ -181,7 +177,7 @@ for (const width of [1440, 390] as const) {
 
         if (leave === 'Escape' && width === 1440 && !place.noCard) {
           await page.mouse.move(0, 0);
-          await (place.rest?.(page) ?? target).hover();
+          await target.hover();
           await expect(hoverCard(page)).toBeVisible();
           await expect(hoverCard(page)).toContainText(place.issue);
           await cardIsWhole(hoverCard(page));
@@ -223,6 +219,56 @@ test('the search window opens a result over the page that is on screen', async (
   await page.keyboard.press('Escape');
   await expect(drawer(page)).toHaveCount(0);
   expect(pathOf(page)).toBe('/resources');
+});
+
+/** Rows in which the number and the title are two buttons, or in which only a button of the row opened the issue. */
+const ROWS: { name: string; path: string; mode?: 'simple'; issue: string; row: (page: Page) => Locator; /** The number is a part of the title. */ oneButton?: true }[] = [
+  { name: 'project home, Needs you', path: '/command-deck/overdeck', issue: 'PAN-105', row: (page) => page.getByTestId('project-home').getByTestId('needs-you-row') },
+  { name: 'Loop, Queue', path: '/work/loop', issue: 'PAN-105', row: (page) => page.getByTestId('loop-queue-row') },
+  { name: 'Loop, Issues', path: '/work/loop', issue: 'PAN-105', row: (page) => page.getByTestId('loop-issue-row') },
+  { name: 'Loop, PRs', path: '/work/loop', issue: 'PAN-102', row: (page) => page.getByTestId('loop-col-2').locator('[data-row-key]') },
+  { name: 'merge train on Awaiting merge', path: '/awaiting-merge', issue: 'PAN-103', row: (page) => page.getByTestId('train-car-PAN-103') },
+  { name: 'merge train on Flywheel', path: '/flywheel', issue: 'PAN-103', row: (page) => page.getByTestId('train-car-PAN-103') },
+  { name: 'Merge policy', path: '/awaiting-merge', issue: 'PAN-102', row: (page) => page.getByRole('region', { name: 'Merge policy' }).getByRole('listitem') },
+  { name: 'Board strip, waiting', path: '/work/board', issue: 'PAN-105', oneButton: true, row: (page) => page.getByTestId('needs-you-strip-row') },
+  { name: 'Board strip, planned', path: '/work/board', issue: 'PAN-106', row: (page) => page.locator('[data-needs-you="PAN-106"]') },
+  { name: 'Resources, held', path: '/resources', issue: 'PAN-112', row: (page) => page.locator('[data-row-id="issue:PAN-112"]') },
+  { name: 'Home, Simple', path: '/', mode: 'simple', issue: 'PAN-105', row: (page) => page.getByTestId('simple-needs-you-card') },
+  { name: 'Home, Advanced', path: '/', issue: 'PAN-105', row: (page) => page.getByTestId('advanced-needs-you-row') },
+];
+for (const { name, path: address, mode, issue, row, oneButton } of ROWS) {
+  test(`${name}: the number and the title open the drawer`, async ({ page }) => {
+    await open(page, { path: address, ...(mode ? { mode } : {}) }, 1440);
+    if (issue === 'PAN-112') await page.getByPlaceholder('Filter resources').fill('pan-112', { timeout: 30_000 });
+    const one = row(page).filter({ hasText: titleOf(issue) }).first();
+    await expect(one).toBeVisible({ timeout: 30_000 });
+    await settled(page);
+    for (const button of [...(oneButton ? [] : [one.getByRole('button', { name: issue, exact: true })]), one.getByRole('button', { name: titleOf(issue) }).last()]) {
+      await button.click();
+      await expect(drawer(page)).toHaveAccessibleName(`Issue ${issue}`);
+      await page.keyboard.press('Escape');
+      await expect(drawer(page)).toHaveCount(0);
+    }
+    expect(pathOf(page)).toBe(address);
+  });
+}
+
+test('the arrow of a merge-train row unfolds it, and opens nothing', async ({ page }) => {
+  await open(page, { path: '/awaiting-merge' }, 1440);
+  await page.getByRole('button', { name: 'Expand PAN-103' }).click({ timeout: 30_000 });
+  await expect(page.getByTestId('train-car-detail-PAN-103')).toBeVisible();
+  await expect(drawer(page)).toHaveCount(0);
+});
+
+test('at 390 px the close button stays at the top right of the drawer in each state', async ({ page }) => {
+  for (const issue of ['PAN-101', 'PAN-102', 'PAN-103', 'PAN-105', 'PAN-106', 'PAN-107']) {
+    await open(page, { path: `/work/board?issue=${issue}` }, 390);
+    await expect(drawer(page)).toHaveAccessibleName(`Issue ${issue}`, { timeout: 30_000 });
+    await expect(drawer(page).getByRole('button', { name: 'Full page' })).toBeVisible({ timeout: 30_000 });
+    const [box, close] = await Promise.all([drawer(page).boundingBox(), drawer(page).getByRole('button', { name: 'Close issue drawer' }).boundingBox()]);
+    expect(box!.x + box!.width - close!.x - close!.width, `${issue}: from the right edge`).toBeLessThanOrEqual(20);
+    expect(close!.y - box!.y, `${issue}: from the top`).toBeLessThanOrEqual(14);
+  }
 });
 
 test('"pop into dock" on the hover card docks the issue and opens nothing', async ({ page }) => {

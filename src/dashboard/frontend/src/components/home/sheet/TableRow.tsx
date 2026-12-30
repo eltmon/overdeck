@@ -6,6 +6,7 @@
 import type { HTMLAttributes, ReactNode } from 'react';
 import { cn } from '../../../lib/utils';
 import { IssuePeek } from '../../issue-detail/IssuePeek';
+import { IssueOpener } from '../../issue-link/IssueOpener';
 
 const GRID = 'grid grid-cols-[14px_minmax(0,1fr)] gap-x-3 px-3.5 @[760px]/home:grid-cols-[14px_72px_minmax(150px,1fr)_168px_64px_auto]';
 /** Below 760 px of page width every cell after the lead stacks in the second column. */
@@ -57,7 +58,9 @@ export function TableRow({ lead, id, title, onOpen, peekIssueId, sub, who, when,
   return (
     <div className={cn(GRID, 'list-row items-start py-2.5 text-[13px] @[760px]/home:items-center', className)} {...rest}>
       <span className="row-span-4 flex justify-center pt-1.5 @[760px]/home:row-span-1 @[760px]/home:pt-0">{lead}</span>
-      <span className={cn(CELL, 'font-mono-ui text-[11.5px] text-muted-foreground')}>{id}</span>
+      <div className={cn(CELL, 'font-mono-ui text-[11.5px] text-muted-foreground')}>
+        {peekIssueId && id === peekIssueId ? <IssueOpener issueId={peekIssueId} /> : id}
+      </div>
       <div className={CELL} data-testid="home-row-title">
         {peekIssueId ? <IssuePeek issueId={peekIssueId} className="block">{text}</IssuePeek> : text}
         {children}

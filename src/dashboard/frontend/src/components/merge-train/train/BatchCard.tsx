@@ -23,6 +23,7 @@ import { useMutation } from '@tanstack/react-query';
 import { Loader2 } from 'lucide-react';
 import { toast } from 'sonner';
 import { useConfirm } from '../../DialogProvider';
+import { IssueOpener } from '../../issue-link/IssueOpener';
 import { MergeTrainRequestError, NO_ANSWER_REASON, generationParam, postJson } from '../mergeTrainApi';
 import { promoteFailureCopy } from '../mergeTrainCopy';
 import type { UatGenerationPayload } from './boardTypes';
@@ -421,8 +422,8 @@ export function BatchCard({ gen, projectKey, projectName, hero = false, mergeEna
                 return (
                   <div key={member.issueId} className="space-y-0.5">
                     <div className="flex min-w-0 items-center gap-1.5">
-                      <span className="shrink-0 rounded bg-muted px-1.5 py-0.5 font-mono text-[11px] text-foreground">{member.issueId}</span>
-                      <span className="min-w-0 truncate text-[12px] font-medium text-foreground">{member.title}</span>
+                      <IssueOpener issueId={member.issueId} className="shrink-0 rounded bg-muted px-1.5 py-0.5 font-mono text-[11px] text-foreground" />
+                      <IssueOpener issueId={member.issueId} className="min-w-0 truncate text-[12px] font-medium text-foreground">{member.title}</IssueOpener>
                     </div>
                     <ul className="space-y-0.5 pl-1">
                       {member.planResolved === false ? (

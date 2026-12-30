@@ -22,6 +22,8 @@ import { useSharedTick } from '../../lib/useSharedTick';
 import { DecisionAnswer, queueItemKind, type LoopQueueItemKind } from '../needsYou/DecisionAnswer';
 import { GapLine } from '../needsYou/GapLine';
 import { type IssueStateGaps, needsYouCount, needsYouGapLine, NO_ISSUE_STATE_GAPS } from '../../lib/needsYouPush';
+import { openIssueFromClick } from '../../lib/openIssue';
+import { IssueButton } from '../issue-link/IssueOpener';
 import { LoopColumn, LoopEmpty, LoopRow } from './LoopColumn';
 
 export { queueItemKind };
@@ -86,6 +88,7 @@ interface QueueRowProps {
 
 function QueueRow({ item, decisions, selected, onSelect, now, pick, replyNonce, approveNonce, sendNonce }: QueueRowProps) {
   const kind = queueItemKind(item);
+  const { issueId } = item;
   const age = formatRelativeTime(item.since, now);
   return (
     <LoopRow
@@ -98,12 +101,13 @@ function QueueRow({ item, decisions, selected, onSelect, now, pick, replyNonce, 
       kind={(
         <>
           <span className="font-medium text-state-needs-you">{wordFor(item, kind)}</span>
-          {item.issueId ? <><span aria-hidden>·</span><span className="font-mono-ui text-[11px] text-body-foreground">{item.issueId}</span></> : null}
+          {item.issueId ? <><span aria-hidden>·</span><IssueButton issueId={item.issueId} className="font-mono-ui text-[11px] text-body-foreground" /></> : null}
           {age ? <><span aria-hidden>·</span><span>{age}</span></> : null}
         </>
       )}
       title={rowTitle(item)}
-      peekIssueId={item.issueId}
+      onOpen={issueId ? () => openIssueFromClick(issueId) : undefined}
+      peekIssueId={issueId}
       body={(
         <DecisionAnswer
           item={item}

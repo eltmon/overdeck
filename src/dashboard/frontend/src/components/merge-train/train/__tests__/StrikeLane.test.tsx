@@ -5,6 +5,8 @@
  */
 import { fireEvent, screen, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { registerDrawerHost } from '../../../../lib/openIssue';
+import { useDashboardStore } from '../../../../lib/store';
 import { StrikeLane } from '../StrikeLane';
 import type { TrainStrike } from '../boardTypes';
 import { callsTo, mockFetch, renderWithClient, strike } from './fixtures';
@@ -98,6 +100,12 @@ describe('StrikeLane', () => {
     mockFetch({});
     renderLane([strike({ state: 'flagged', reviewSummary: 'The health probe is still referenced by the deacon.' })]);
     expect(screen.queryByTestId('strike-merge-PAN-9')).toBeNull();
+    // The number opens the drawer, the arrow unfolds (PAN-8027).
+    const unregister = registerDrawerHost();
+    fireEvent.click(screen.getByRole('button', { name: 'PAN-9' }));
+    expect(useDashboardStore.getState().drawer.issueId).toBe('PAN-9');
+    useDashboardStore.setState({ drawer: { issueId: null, tab: 'overview' } });
+    unregister();
     fireEvent.click(screen.getByRole('button', { name: 'Expand PAN-9' }));
     expect(screen.getByTestId('strike-review-summary-PAN-9').textContent).toContain('still referenced by the deacon');
   });

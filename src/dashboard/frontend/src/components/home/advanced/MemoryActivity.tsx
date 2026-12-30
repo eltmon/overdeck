@@ -8,6 +8,7 @@ import { useQuery } from '@tanstack/react-query';
 import type { MemoryObservation } from '@overdeck/contracts';
 import { ActionStatusChip } from '../../ActionStatusChip';
 import { formatRelativeTime } from '../../../lib/formatRelativeTime';
+import { IssueOpener } from '../../issue-link/IssueOpener';
 import { FEATURE_REGISTRY_QUERY_KEY, fetchFeatureRegistry } from '../../knowledge/FeatureRegistrySection';
 import { HomeSection } from '../sheet/HomeSection';
 import { ShowMore } from '../sheet/ShowMore';
@@ -33,7 +34,7 @@ function ObservationRow({ observation, now }: { observation: ActionObservation; 
         <span className="min-w-0 flex-1 break-words font-medium text-foreground">{observation.summary}</span>
       </div>
       <div className="mt-0.5 text-xs text-muted-foreground">
-        <span className="font-mono-ui text-[11px]">{observation.issueId}</span>
+        {observation.issueId && <IssueOpener issueId={observation.issueId} className="font-mono-ui text-[11px]" />}
         {' · '}
         <span className="font-mono-ui text-[11px]">{observation.workspaceId}</span>
         {' · '}

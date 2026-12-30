@@ -7,6 +7,7 @@
 import type { HTMLAttributes, ReactNode } from 'react';
 import { cn } from '../../../lib/utils';
 import { IssuePeek } from '../../issue-detail/IssuePeek';
+import { IssueButton } from '../../issue-link/IssueOpener';
 
 export type RowTone = 'needs-you' | 'live' | 'stuck' | 'waiting' | 'done' | 'none';
 
@@ -38,7 +39,7 @@ export function RowKind({ word, wordTone, id, extra }: { word?: ReactNode; wordT
           {word}
         </span>
       )}
-      {id && <span className="font-mono-ui text-[11px]">{id}</span>}
+      {id && <IssueButton issueId={id} className="font-mono-ui text-[11px]" />}
       {extra}
     </div>
   );

@@ -16,6 +16,7 @@ import { HomeSubgroup } from '../home/sheet/HomeSubgroup';
 import { HomeRow, RowMeta } from '../home/sheet/HomeRow';
 import { RowButton } from '../home/sheet/RowButton';
 import { StartProblemLine } from '../home/sheet/StartProblemLine';
+import { IssueOpener } from '../issue-link/IssueOpener';
 import { SimpleShowMore } from './SimpleShowMore';
 
 const S = SIMPLE_STRINGS.home;
@@ -30,7 +31,7 @@ function formatAge(iso?: string, now = Date.now()): string {
 }
 
 function IssueId({ id }: { id: string }) {
-  return <span className="font-mono-ui text-[11px]">{id}</span>;
+  return <IssueOpener issueId={id} className="font-mono-ui text-[11px]" />;
 }
 
 interface RowProps {

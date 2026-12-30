@@ -5,6 +5,7 @@ import { AcceptRecommendations, AgentQuestionCard } from '../../needsYou/AgentQu
 import { FlywheelRequest } from '../../needsYou/FlywheelRequest'
 import { NeedsYouRowActions } from '../../needsYou/NeedsYouRowActions'
 import { IssuePeek } from '../../issue-detail/IssuePeek'
+import { IssueButton } from '../../issue-link/IssueOpener'
 import styles from './home.module.css'
 
 const TAG: Record<NeedsYouKind, string> = {
@@ -21,10 +22,6 @@ const ACTION: Record<NeedsYouKind, string> = {
   flywheel: 'Open Flywheel',
   decision: 'Decide',
   system: 'Open',
-}
-
-function itemId(item: NeedsYouItem): string {
-  return item.issueId ?? ''
 }
 
 /** The hover card on a row of an issue (PAN-8027). */
@@ -66,8 +63,19 @@ export const HomeNeedsYou = forwardRef<HTMLElement, HomeNeedsYouProps>(function 
                 // PAN-6977: home.module.css lays the row out, so the action button shows in full at every pane width.
                 className={`${styles.needsRow} border-border`}
               >
-                <span className={`${styles.needsId} truncate font-mono text-[12px] text-muted-foreground`}>{itemId(item)}</span>
-                <span className={`${styles.needsTitle} text-[13px] text-foreground`} title={item.title}>{item.title}</span>
+                {item.issueId ? (
+                  <>
+                    <IssueButton issueId={item.issueId} className={`${styles.needsId} truncate font-mono text-[12px] text-muted-foreground`} />
+                    <IssueButton issueId={item.issueId} title={item.title} className={`${styles.needsTitleButton} text-[13px] text-foreground`}>
+                      <span className={styles.needsTitle}>{item.title}</span>
+                    </IssueButton>
+                  </>
+                ) : (
+                  <>
+                    <span className={styles.needsId} />
+                    <span className={`${styles.needsTitle} text-[13px] text-foreground`} title={item.title}>{item.title}</span>
+                  </>
+                )}
                 <span className={styles.needsTag}>
                   <span className="inline-block max-w-full truncate rounded-md border badge-bg-state-needs-you badge-border-state-needs-you px-2 py-0.5 text-[11px] text-state-needs-you">
                     {TAG[item.kind]}

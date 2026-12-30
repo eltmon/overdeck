@@ -172,6 +172,7 @@ Every click on an issue opens the drawer over the current page, in both modes. N
 | Use | For |
 | --- | --- |
 | `IssueOpener` (`components/issue-link/`) | an ID or a title as a button, with the hover card |
+| `IssueButton` (same file) | the same button in a row that has the hover card itself |
 | `navigateToIssue` (`AgentPillPopoverRow.tsx`) | a row that has its own click handler; wrap it in `IssuePeek` |
 | `openPath`, `navigateToDecisionSubject` | a path that can name an issue; both ask `openIssueAddress(path)` first |
 | `IssueNumberLink` (`chat/TranscriptIssueLink.tsx`) | an issue number in a conversation |
