@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-8087",
   "created": "2026-12-30T13:34:34.248Z",
-  "updated": "2026-12-30T13:36:19.070Z",
+  "updated": "2026-12-30T13:41:08.602Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -42,9 +42,30 @@
       "doneAt": "2026-12-30T13:36:18.541Z"
     },
     "closed-issue-rule": {
-      "status": "in_progress",
+      "status": "completed",
       "claimedBy": "agent-pan-8087",
-      "claimedAt": "2026-12-30T13:36:19.069Z"
+      "claimedAt": "2026-12-30T13:36:19.069Z",
+      "doneAt": "2026-12-30T13:41:08.602Z"
+    },
+    "closed-issue-rule.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-30T13:41:08.602Z"
+    },
+    "closed-issue-rule.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-30T13:41:08.602Z"
+    },
+    "closed-issue-rule.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-30T13:41:08.602Z"
+    },
+    "closed-issue-rule.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-30T13:41:08.602Z"
+    },
+    "closed-issue-rule.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-30T13:41:08.602Z"
     }
   }
 }
