@@ -1,5 +1,5 @@
 import { Effect, Layer } from 'effect';
-import { HttpRouter, HttpServerRequest } from 'effect/unstable/http';
+import { HttpRouter, HttpServerRequest } from 'effect/http';
 import { homedir } from 'node:os';
 import { randomUUID } from 'node:crypto';
 import { readFile, stat } from 'node:fs/promises';

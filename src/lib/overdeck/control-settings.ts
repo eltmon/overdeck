@@ -46,7 +46,7 @@ export const ProjectConfig = Schema.Struct({
 });
 export type ProjectConfig = typeof ProjectConfig.Type;
 
-export class ProjectNotFound extends Schema.TaggedErrorClass<ProjectNotFound>()(
+export class ProjectNotFound extends Schema.TaggedError<ProjectNotFound>()(
   'ProjectNotFound',
   { key: ProjectKey },
 ) {}

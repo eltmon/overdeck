@@ -20,7 +20,7 @@
  * Modeled on `routes/backend-restart-recovery.ts` (PAN-5091).
  */
 import { Effect, Layer } from 'effect';
-import { HttpRouter, HttpServerRequest } from 'effect/unstable/http';
+import { HttpRouter, HttpServerRequest } from 'effect/http';
 
 import { jsonResponse } from '../http-helpers.js';
 import {

@@ -15,7 +15,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { expect, test, type Browser, type Page, type Route } from '@playwright/test';
 import { Effect } from 'effect';
-import { HttpRouter, HttpServerRequest, HttpServerResponse } from 'effect/unstable/http';
+import { HttpRouter, HttpServerRequest, HttpServerResponse } from 'effect/http';
 
 import { createConversation } from '../../../lib/overdeck/conversations.js';
 import { closeOverdeckDatabase } from '../../../lib/overdeck/infra.js';

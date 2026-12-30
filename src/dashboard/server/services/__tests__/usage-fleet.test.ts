@@ -1,6 +1,6 @@
 import { rmSync } from 'node:fs';
 import { Effect } from 'effect';
-import { HttpRouter, HttpServerRequest } from 'effect/unstable/http';
+import { HttpRouter, HttpServerRequest } from 'effect/http';
 import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 const { home } = await vi.hoisted(async () => {

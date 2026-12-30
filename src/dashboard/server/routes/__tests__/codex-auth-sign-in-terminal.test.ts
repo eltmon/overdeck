@@ -4,7 +4,7 @@
  * never adopts one as its own login session.
  */
 import { Effect } from 'effect';
-import { HttpRouter, HttpServerRequest } from 'effect/unstable/http';
+import { HttpRouter, HttpServerRequest } from 'effect/http';
 import { describe, expect, it, vi } from 'vitest';
 
 import * as gitBash from '../../../../lib/windows/git-bash.js';

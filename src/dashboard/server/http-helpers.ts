@@ -1,12 +1,10 @@
 /**
- * Workaround for Effect 4.0.0-beta.45 bug where HttpServerResponse.json()
- * creates a response without a proper body._tag, causing NodeHttpServer to crash
- * with "undefined is not an object (evaluating 'body._tag')".
- * 
- * HttpServerResponse.text() works fine, so we use it with manual JSON.stringify.
- * Remove this workaround when Effect stabilizes HttpServerResponse.json().
+ * JSON answers for the dashboard routes, as `HttpServerResponse.text` with the JSON content type.
+ *
+ * This began as a way around a bug of Effect 4.0.0-beta.45, where `HttpServerResponse.json()` made a
+ * response without `body._tag`. The bug is gone (4.2.2); the helper stays because the routes use it.
  */
-import { HttpServerResponse } from 'effect/unstable/http';
+import { HttpServerResponse } from 'effect/http';
 
 export function jsonResponse(
   data: unknown,

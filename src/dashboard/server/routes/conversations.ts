@@ -101,7 +101,7 @@ import {
   handleConversationSummaryFork,
 } from '../../../lib/overdeck/conversation-forks.js';
 import { Effect, Layer } from 'effect';
-import { HttpRouter, HttpServerRequest, HttpServerResponse } from 'effect/unstable/http';
+import { HttpRouter, HttpServerRequest, HttpServerResponse } from 'effect/http';
 import {
   getConversationByName,
   getConversationById,

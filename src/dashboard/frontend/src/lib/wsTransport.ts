@@ -4,9 +4,10 @@
  * Connects to /ws/rpc using the PanRpcGroup contract.
  * Provides request (unary), requestStream (stream to completion), and
  * subscribe (persistent stream with auto-reconnect) operations.
- * subscribe() also re-issues every in-flight stream after a silent socket
- * reconnect, such as a ping timeout (PAN-5767, see ./socketGenerations).
- * A busy server does not count as a ping timeout (PAN-7155, see ./busyServerSocket).
+ * subscribe() also re-issues every in-flight stream after a reconnect that did
+ * not fail it (PAN-5767, see ./socketGenerations). A ping timeout fails open
+ * calls since Effect 4.2.2, so it takes the same path as a server close.
+ * A busy server does not count as a ping timeout (PAN-7155, see BUSY_SERVER_GRACE_MS).
  * Console logging for every retry across every subscription floods the
  * console after a sleep/wake; each per-subscription warning instead reports
  * to the pool's WsOutageLog, which logs one line per outage (PAN-6720).
@@ -18,11 +19,11 @@
  */
 
 import { Deferred, Duration, Effect, Exit, Layer, ManagedRuntime, Scope, Stream } from 'effect'
-import { RpcClient, RpcSerialization } from 'effect/unstable/rpc'
-import * as Socket from 'effect/unstable/socket/Socket'
+import { RpcClient, RpcSerialization } from 'effect/rpc'
+import { RequestId } from 'effect/rpc/RpcMessage'
+import * as Socket from 'effect/socket/Socket'
 import { PanRpcGroup } from '@overdeck/contracts'
 import { useConnectionState } from './connectionState'
-import { tolerateBusyServer } from './busyServerSocket'
 import { DashboardSessionUnauthorizedError } from './dashboardSessionError'
 import { markSessionMinted, noteSessionMint } from './firstVisitSession'
 import { isNativeShell } from './nativeShell'
@@ -32,7 +33,16 @@ import { WsOutageLog } from './wsOutageLog'
 
 // ─── Protocol setup ───────────────────────────────────────────────────────────
 
-export const makePanRpcClient = RpcClient.make(PanRpcGroup)
+let nextRequestId = 0
+
+/**
+ * Request ids are strings. Effect would send numbers, and a server on Effect 4.0.0-beta.73 answers a number
+ * with a `Defect`, which ends every call of the page. A page meets such a server on a linked machine, and
+ * while an update waits for its restart. Remove this when no supported version runs beta.73 (PAN-4551).
+ */
+export const makePanRpcClient = RpcClient.make(PanRpcGroup, {
+  generateRequestId: () => RequestId(String(nextRequestId++)),
+})
 
 type RpcClientFactory = typeof makePanRpcClient
 export type PanRpcProtocolClient = RpcClientFactory extends Effect.Effect<infer C, any, any>
@@ -189,21 +199,28 @@ export async function dashboardMutationJsonHeaders(url?: string): Promise<Record
   }
 }
 
+/**
+ * How long the server may stay silent before the page gives up the socket (PAN-7155). The dashboard answers
+ * pings on its main thread. A busy main thread must not cost every page its socket, because each one then
+ * subscribes again and makes the server busier. Any frame of the server counts as a sign of life.
+ */
+export const BUSY_SERVER_GRACE_MS = 20_000
+
 function createPanRpcProtocolLayer(tracker: SocketGenerationTracker, outageLog: WsOutageLog, url?: string) {
   const resolvedUrl = resolveRpcUrl(url)
 
-  const socketLayer = Layer.effect(Socket.Socket)(Effect.map(Socket.makeWebSocket(resolvedUrl), tolerateBusyServer)).pipe(
+  const socketLayer = Layer.effect(Socket.Socket)(Socket.makeWebSocket(resolvedUrl)).pipe(
     Layer.provide(Socket.layerWebSocketConstructorGlobal),
   )
 
-  // PAN-5767: retryTransientErrors reconnects silently after a ping timeout;
+  // PAN-5767: retryTransientErrors reconnects silently after a failed open;
   // the hooks let subscribe() re-issue the streams the old socket orphaned.
   const hooksLayer = Layer.succeed(RpcClient.ConnectionHooks)({
     onConnect: Effect.sync(() => outageLog.recordConnected(tracker.onConnect())),
     onDisconnect: Effect.sync(() => tracker.onDisconnect()),
   })
 
-  return RpcClient.layerProtocolSocket({ retryTransientErrors: true }).pipe(
+  return RpcClient.layerProtocolSocket({ retryTransientErrors: true, pingTimeout: BUSY_SERVER_GRACE_MS }).pipe(
     Layer.provide(Layer.mergeAll(socketLayer, RpcSerialization.layerJson, hooksLayer)),
   )
 }

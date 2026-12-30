@@ -1,6 +1,6 @@
 /** PAN-8132: on Windows the terminal routes open Herdr panes. Every tmux call throws here. */
 import { Effect, Layer } from 'effect';
-import { HttpRouter, HttpServerRequest } from 'effect/unstable/http';
+import { HttpRouter, HttpServerRequest } from 'effect/http';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 const FOLDER = 'C:\\work';

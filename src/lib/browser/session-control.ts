@@ -8,7 +8,7 @@
  * `BrowserControlInterrupted` instead of acting for the previous owner.
  *
  * Adaptations: `PreviewAutomationControlReason` (t3code contracts) is the local
- * `BrowserControlReason` union; `Schema.TaggedError` is `Schema.TaggedErrorClass`. Overdeck
+ * `BrowserControlReason` union; `Schema.TaggedError` is `Schema.TaggedError`. Overdeck
  * changes: the agent is assigned after the tab opens (`setAgent`, used by P6's
  * `claimForAgent`) and carries a label for the viewer strip; `take` lets a viewer take control
  * from another viewer (PRD D-6, last taker wins), where t3code refuses.
@@ -27,7 +27,7 @@ export const BrowserControlReason = Schema.Literals([
 ]);
 export type BrowserControlReason = typeof BrowserControlReason.Type;
 
-export class BrowserControlInterrupted extends Schema.TaggedErrorClass<BrowserControlInterrupted>()(
+export class BrowserControlInterrupted extends Schema.TaggedError<BrowserControlInterrupted>()(
   'BrowserControlInterrupted',
   {
     message: Schema.String.pipe(

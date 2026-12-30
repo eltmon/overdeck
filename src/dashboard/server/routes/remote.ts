@@ -20,7 +20,7 @@ import { join } from 'node:path';
 
 import * as yaml from 'yaml';
 import { Effect, Layer, Option } from 'effect';
-import { HttpRouter, HttpServerRequest } from 'effect/unstable/http';
+import { HttpRouter, HttpServerRequest } from 'effect/http';
 
 import {
   createFlyProviderFromConfig,

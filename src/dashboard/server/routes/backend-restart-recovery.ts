@@ -26,7 +26,7 @@
  * A changed offer wakes the Needs-you watch, so other browsers hear of it at once.
  */
 import { Effect, Layer } from 'effect';
-import { HttpRouter, HttpServerRequest } from 'effect/unstable/http';
+import { HttpRouter, HttpServerRequest } from 'effect/http';
 
 import { jsonResponse } from '../http-helpers.js';
 import {

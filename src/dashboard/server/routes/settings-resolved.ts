@@ -4,7 +4,7 @@
  * only as set or not set, for a linked machine's Compare settings.
  */
 import { Effect, Layer } from 'effect';
-import { HttpRouter, HttpServerRequest } from 'effect/unstable/http';
+import { HttpRouter, HttpServerRequest } from 'effect/http';
 
 import { readResolvedSettings } from '../../../lib/settings-resolved.js';
 import { jsonResponse } from '../http-helpers.js';

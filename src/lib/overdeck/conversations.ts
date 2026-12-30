@@ -126,15 +126,15 @@ export type Transcript = typeof Transcript.Type;
 
 // ── Error types ───────────────────────────────────────────────────────────────
 
-class ConversationNotFound extends Schema.TaggedErrorClass<ConversationNotFound>()(
+class ConversationNotFound extends Schema.TaggedError<ConversationNotFound>()(
   'ConversationNotFound', { name: ConversationName },
 ) {}
 
-class AlreadyArchived extends Schema.TaggedErrorClass<AlreadyArchived>()(
+class AlreadyArchived extends Schema.TaggedError<AlreadyArchived>()(
   'AlreadyArchived', { name: ConversationName },
 ) {}
 
-class NotArchived extends Schema.TaggedErrorClass<NotArchived>()(
+class NotArchived extends Schema.TaggedError<NotArchived>()(
   'NotArchived', { name: ConversationName },
 ) {}
 

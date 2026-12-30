@@ -204,7 +204,6 @@
 8 tests/unit/dashboard/routes/project-create-jobs.test.ts
 1 tests/unit/dashboard/routes/resources-disk-breakdown-service.test.ts
 1 tests/unit/dashboard/routes/resources-snapshot-cadence.test.ts
-1 tests/unit/dashboard/server-bind.test.ts
 1 tests/unit/dashboard/server-boot-telemetry.test.ts
 1 tests/unit/dashboard/server/routes/conversations-fork-pipeline.test.ts
 1 tests/unit/dashboard/server/services/conversation/background-tasks.test.ts
