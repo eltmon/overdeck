@@ -27,6 +27,7 @@ import {
 import { buildClassifyLookups } from '../../../lib/backlog/lookups.js';
 import { unparkIssue } from '../../../lib/backlog/parked-list-remove.js';
 import { BookNotFoundError, buildPickupContext, loadStartSelectionInput, pickupConstraintForIssue, readSequenceCached, sequenceCache } from '../../../lib/backlog/pickup-input.js';
+import { sliceSequenceForIssue, type SequenceBody } from '../../../lib/backlog/issue-slice.js';
 import { getProjectPanPaths } from '../../../lib/pan-dir/paths.js';
 import { listProjectsSync, resolveProjectFromIssue, resolveProjectFromIssueSync, resolveProjectPath } from '../../../lib/projects.js';
 import { isFlywheelAutoPickupBacklog } from '../../../lib/overdeck/control-settings.js';
@@ -101,11 +102,16 @@ const getBacklogSequenceRoute = HttpRouter.add(
   '/api/backlog/sequence',
   httpHandler(Effect.gen(function* () {
     const request = yield* HttpServerRequest.HttpServerRequest;
-    const projectParam = new URL(request.url, 'http://localhost').searchParams.get('project') || undefined;
+    const params = new URL(request.url, 'http://localhost').searchParams;
+    const projectParam = params.get('project') || undefined;
+    // PAN-8032: the answer for one issue, or only the ranked issues to choose from.
+    const issueParam = params.get('issue')?.trim() || undefined;
+    const choicesOnly = params.get('choices') === '1';
+    const answer = (body: SequenceBody) => jsonResponse(issueParam ? sliceSequenceForIssue(body, issueParam) : body);
     return yield* Effect.tryPromise({
       try: async () => {
         // PAN-1999 FR-13: the project's own plan-home sequence; no key is the dashboard project.
-        const project = await resolveBacklogProject(projectParam);
+        const project = issueParam ? await resolveBacklogProjectForIssue(issueParam) : await resolveBacklogProject(projectParam);
         if (!project.ok) return jsonResponse({ error: project.error }, { status: project.status });
         const { key, root: projectRoot } = project;
 
@@ -129,13 +135,18 @@ const getBacklogSequenceRoute = HttpRouter.add(
           if (id && title) titleByIssue.set(id, title);
         }
 
+        if (choicesOnly && !issueParam) {
+          return jsonResponse({ choices: cachedNodes.map(({ issueId }) => ({ issueId, title: titleByIssue.get(issueId.toUpperCase()) ?? '' })) });
+        }
+
         const rankedIds = new Set(cachedNodes.map((node) => node.issueId.toUpperCase()));
         const openUnranked = openProjectIssues(rawIssues, key).filter((issue) => !rankedIds.has(issue.ref.toUpperCase()));
 
         if (cachedNodes.length === 0 && openUnranked.length === 0) {
           // The catalog can be non-empty even with zero nodes; only an absent
           // or invalid file gives readBacklogSequence an empty zones array.
-          return jsonResponse({ nodes: [], edges: [], zones, unranked: [], autoPickupBacklog: isFlywheelAutoPickupBacklog(), project: key });
+          const empty = { nodes: [], edges: [], zones, unranked: [], autoPickupBacklog: isFlywheelAutoPickupBacklog(), project: key };
+          return answer(empty);
         }
 
         // Enrich cached rows with live per-issue status (not stored in the cache).
@@ -215,10 +226,11 @@ const getBacklogSequenceRoute = HttpRouter.add(
           })
           .sort((a, b) => issueNumber(b.issueId) - issueNumber(a.issueId));
 
-        return jsonResponse({
+        const whole = {
           nodes, edges, zones, unranked, autoPickupBacklog: isFlywheelAutoPickupBacklog(), project: key,
           slots: { inUse: pickup.inFlight, free: pickup.slots },
-        });
+        };
+        return answer(whole);
       },
       catch: (err) => new Error(String(err)),
     });
@@ -756,18 +768,19 @@ const getBacklogIssueStateRoute = HttpRouter.add(
         let planning: string | null = null;
         let inSequence = false;
         let rank: number | null = null;
+        let condition: string | null = null;
         // PAN-1999 FR-14: the issue's own project sequence (plan-home aware).
         const read = await readSequenceCached(sequenceMdPath(classifyRoot));
         if (read.kind === 'ok') {
           const node = read.doc.nodes.find((n) => n.issue.toUpperCase() === issueId.toUpperCase());
-          if (node) { gate = node.gate; planning = node.planning; inSequence = true; rank = node.rank; }
+          if (node) { gate = node.gate; planning = node.planning; inSequence = true; rank = node.rank; condition = node.condition; }
         }
 
         const state = classifyIssue({ issue: issueId, gate } as unknown as Parameters<typeof classifyIssue>[0], lookups);
         // PAN-6395: the dependency or zone wait `pan start` warns about and the header chip shows.
         const constraint = await pickupConstraintForIssue(issueId, classifyRoot).catch(() => null);
         return jsonResponse({
-          issueId, state, gate, planning, inSequence, rank, autoPickupBacklog: isFlywheelAutoPickupBacklog(), activeBookMember,
+          issueId, state, gate, planning, inSequence, rank, condition, autoPickupBacklog: isFlywheelAutoPickupBacklog(), activeBookMember,
           constraint, constraintSentence: constraint ? describeWaitReason(constraint) : null,
         });
       },

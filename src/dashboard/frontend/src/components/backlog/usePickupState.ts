@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { toast } from 'sonner';
 import { dashboardMutationJsonHeaders } from '../../lib/wsTransport';
+import { pauseAfterFailure } from '../../lib/readAgain';
 import { postPickupLabels } from './pickupLabelAnswer';
 import type { PickupConstraint, PickupFacts } from './pickupStatus';
 
@@ -25,9 +26,11 @@ export interface IssueStateResponse {
   rank: number | null; autoPickupBacklog: boolean; activeBookMember: boolean;
   /** PAN-6395: the dependency or zone wait; null when none, or from a server that sends none. */
   constraint: PickupConstraint | null;
+  /** PAN-8032: the sequencer's condition, for example "stale"; null when the issue is not ranked. */
+  condition: string | null;
 }
 
-function isIssueStateBody(value: unknown): value is Omit<IssueStateResponse, 'rank' | 'autoPickupBacklog' | 'activeBookMember' | 'constraint'> & Partial<IssueStateResponse> {
+function isIssueStateBody(value: unknown): value is Omit<IssueStateResponse, 'rank' | 'autoPickupBacklog' | 'activeBookMember' | 'constraint' | 'condition'> & Partial<IssueStateResponse> {
   if (!value || typeof value !== 'object') return false;
   const candidate = value as Partial<IssueStateResponse>;
   return (
@@ -58,7 +61,8 @@ function parseConstraint(value: unknown): PickupConstraint | null {
 /**
  * Validates the response. A server older than PAN-6327 (seen during a rolling
  * restart) lacks rank, autoPickupBacklog and activeBookMember: default them.
- * One older than PAN-6395 sends no constraint: null.
+ * One older than PAN-6395 sends no constraint, and one older than PAN-8032 no
+ * condition: null.
  */
 export function parseIssueStateResponse(value: unknown): IssueStateResponse | null {
   if (!isIssueStateBody(value)) return null;
@@ -68,6 +72,7 @@ export function parseIssueStateResponse(value: unknown): IssueStateResponse | nu
     autoPickupBacklog: value.autoPickupBacklog === true,
     activeBookMember: value.activeBookMember === true,
     constraint: parseConstraint(value.constraint),
+    condition: typeof value.condition === 'string' ? value.condition : null,
   };
 }
 
@@ -84,6 +89,7 @@ export interface PickupStateHook {
   inSequence: boolean; rank: number | null; autoPickupBacklog: boolean; activeBookMember: boolean;
   /** PAN-6395: why pickup holds the issue back, or null. */
   constraint: PickupConstraint | null;
+  condition: string | null;
   busy: boolean;
   toggleLabel(field: PickupLabelField, value: boolean): Promise<void>;
   setGate(gate: 'auto' | 'promote' | 'vetoed'): Promise<void>;
@@ -91,11 +97,11 @@ export interface PickupStateHook {
   parkOnObjection(): Promise<void>;
 }
 
-export function usePickupState(issueId: string, enabled = true): PickupStateHook {
-  const qc = useQueryClient();
-  const { data, isLoading, error } = useQuery<IssueStateResponse>({
+/** The read of one issue's pickup state. A failed one waits before it asks again (PAN-8032). */
+export function pickupStateQuery(issueId: string) {
+  return {
     queryKey: ['backlog-issue-state', issueId],
-    queryFn: async () => {
+    queryFn: async (): Promise<IssueStateResponse> => {
       const r = await fetch(`/api/backlog/issue-state?issueId=${encodeURIComponent(issueId)}`);
       if (!r.ok) throw new Error(`HTTP ${r.status}`);
       const parsed = parseIssueStateResponse(await r.json());
@@ -103,8 +109,13 @@ export function usePickupState(issueId: string, enabled = true): PickupStateHook
       return parsed;
     },
     staleTime: 10_000,
-    enabled,
-  });
+    ...pauseAfterFailure(false),
+  };
+}
+
+export function usePickupState(issueId: string, enabled = true): PickupStateHook {
+  const qc = useQueryClient();
+  const { data, isLoading, error } = useQuery<IssueStateResponse>({ ...pickupStateQuery(issueId), enabled });
 
   const [busy, setBusy] = useState(false);
   // Optimistic labels and gate. A patch belongs to the server response it was
@@ -184,6 +195,7 @@ export function usePickupState(issueId: string, enabled = true): PickupStateHook
     autoPickupBacklog: data?.autoPickupBacklog === true,
     activeBookMember: data?.activeBookMember === true,
     constraint: data?.constraint ?? null,
+    condition: data?.condition ?? null,
     busy,
     toggleLabel,
     setGate,
