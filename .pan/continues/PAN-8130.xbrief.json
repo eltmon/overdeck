@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-8130",
   "created": "2026-12-30T16:46:17.264Z",
-  "updated": "2026-12-30T17:45:15.940Z",
+  "updated": "2026-12-30T17:45:16.526Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -144,6 +144,11 @@
       "claimedBy": "agent-pan-8130",
       "claimedAt": "2026-12-30T17:39:38.473Z",
       "doneAt": "2026-12-30T17:45:15.940Z"
+    },
+    "windows-job": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-8130",
+      "claimedAt": "2026-12-30T17:45:16.526Z"
     }
   }
 }
