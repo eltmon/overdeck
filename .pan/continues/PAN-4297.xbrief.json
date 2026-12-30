@@ -1,0 +1,18 @@
+{
+  "version": "1",
+  "issueId": "PAN-4297",
+  "created": "2026-12-30T17:52:57.455Z",
+  "updated": "2026-12-30T17:52:57.455Z",
+  "gitState": {},
+  "decisions": [],
+  "hazards": [],
+  "resumePoint": null,
+  "sessionHistory": [],
+  "items": {
+    "vault-worker-refs": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-4297",
+      "claimedAt": "2026-12-30T17:52:57.455Z"
+    }
+  }
+}
