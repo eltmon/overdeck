@@ -63,6 +63,7 @@ class FieldError extends Error {
 const NO_SITE = new FieldError(422, 'site', 'site_invalid', 'Enter the address of your Jira site, for example https://acme.atlassian.net.');
 const NO_EMAIL = new FieldError(422, 'email', 'email_missing', 'Enter the e-mail address of the Atlassian account that made the token.');
 const NO_TOKEN = new FieldError(422, 'token', 'token_missing', 'Enter the API token for this site.');
+const TOKEN_CHANGED = new FieldError(422, 'token', 'token_changed', 'The saved token changed during the check. Nothing was saved. Try again.');
 
 /** Exactly the four fields, trimmed; an empty token is no token, not the saved one. */
 function tokenRequestOf(body: unknown): TokenRequest | null {
@@ -77,11 +78,20 @@ function tokenRequestOf(body: unknown): TokenRequest | null {
 function siteUrlOf(site: string): URL | null {
   try {
     const url = new URL(/^[a-z][a-z0-9+.-]*:\/\//i.test(site) ? site : `https://${site}`);
-    const usable = (url.protocol === 'https:' || url.protocol === 'http:') && url.username === '' && url.password === '';
+    // Atlassian's own hosts all answer https, so a token never goes to one of them in the clear.
+    const secure = url.protocol === 'https:' || (url.protocol === 'http:' && !isCloudJiraSite(url.origin));
+    const usable = secure && url.username === '' && url.password === '';
     return usable ? url : null;
   } catch {
     return null;
   }
+}
+
+const pathOf = (url: URL): string => url.pathname.replace(/\/+$/, '');
+
+/** The path that a configured address gives this host, for a person who names only the host. */
+function configuredPath(addresses: readonly string[]): string {
+  return addresses.map((address) => pathOf(new URL(address))).find((path) => path !== '') ?? '';
 }
 
 /** Refuses when the site's sign-in is not the one the caller saw, or when only the primary may forget it. */
@@ -143,28 +153,36 @@ async function checkAndSave({ site: typedSite, email, token: typedToken, expecte
   const projects = (await findJiraProjectsAsync()).flatMap(({ config: { jira } }) => (jira?.site && canonicalJiraSite(jira.site) === origin ? [jira] : []));
   const deployment = projects.find((jira) => jira.deployment !== undefined)?.deployment;
   const cloud = deployment === undefined ? isCloudJiraSite(origin) : deployment === 'cloud';
-  const site = cloud ? origin : origin + url.pathname.replace(/\/+$/, '');
+  const saved = (await loadConfigNoMigration()).config.trackerKeys;
+  const savedAddress = saved?.jiraBaseUrl && canonicalJiraSite(saved.jiraBaseUrl) === origin ? [saved.jiraBaseUrl] : [];
+  const declared = projects.flatMap((jira) => jira.site ?? []);
+  const site = cloud ? origin : origin + (pathOf(url) || configuredPath(declared.length > 0 ? declared : savedAddress));
 
   if (bindingToForget(origin, expectedPreviousId) && isPeerDashboardProcess()) {
     return json({ error: 'Change this on the main dashboard', code: 'offline' }, 503);
   }
   if (cloud && !email) throw NO_EMAIL;
-  const saved = (await loadConfigNoMigration()).config.trackerKeys;
-  const siteGetsSaved = projects.length > 0 || (!!saved?.jiraBaseUrl && canonicalJiraSite(saved.jiraBaseUrl) === origin);
-  const token = usableToken(typedToken, saved?.jira, siteGetsSaved);
+  const token = usableToken(typedToken, saved?.jira, projects.length > 0 || savedAddress.length > 0);
 
   const name = await accountName(site, token, email, deployment);
 
   // The check can take 30 s; a sign-in made meanwhile wins, and then nothing is saved.
   const forget = bindingToForget(origin, expectedPreviousId);
   if (forget && isPeerDashboardProcess()) throw new JiraBindingConflictError(origin);
+  // Jira accepted this e-mail with the token that was saved then, so it must not go beside another one.
+  if (typedToken === null && (await loadConfigNoMigration()).config.trackerKeys?.jira !== token) throw TOKEN_CHANGED;
   const written = {
     ...(typedToken === null ? {} : { jira: token }),
     ...(email ? { jira_email: email } : {}),
     ...(projects.length > 0 ? {} : { jira_base_url: site }),
   };
   await saveJiraToken(written);
-  if (forget) await clearBinding(origin, expectedPreviousId);
+  if (forget) {
+    await clearBinding(origin, expectedPreviousId).catch((error: unknown) => {
+      // A sign-in made during the write keeps its site; the token is saved for the others.
+      if (!(error instanceof JiraBindingConflictError)) throw error;
+    });
+  }
   jiraBindingChanged(expectedPreviousId);
   wakePageStatus('trackerStatus');
   return json({ site, name, keys: { ...written, ...(written.jira ? { jira: maskSecret(written.jira) } : {}) } } satisfies JiraTokenResponse);

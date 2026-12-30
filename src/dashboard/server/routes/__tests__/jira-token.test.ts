@@ -19,7 +19,17 @@ const mocks = vi.hoisted(() => ({
   peer: false,
   projects: [] as Array<{ key: string; config: { jira?: unknown } }>,
   invalidateTracker: vi.fn(async (_tracker: string) => undefined),
+  /** Runs right after the token is written. */
+  afterSave: async (): Promise<unknown> => undefined,
 }));
+vi.mock('../../../../lib/projects.js', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../../../../lib/projects.js')>()),
+  listProjectsSync: () => mocks.projects.map(({ key, config }) => ({ key, config: { ...config, tracker: 'jira' } })),
+}));
+vi.mock('../../../../lib/settings-api.js', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('../../../../lib/settings-api.js')>();
+  return { ...actual, saveJiraToken: (keys: Parameters<typeof actual.saveJiraToken>[0]) => actual.saveJiraToken(keys).then(() => mocks.afterSave()) };
+});
 vi.mock('../../../../lib/boot-gates.js', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../../../../lib/boot-gates.js')>()),
   isPeerDashboardProcess: () => mocks.peer,
@@ -38,6 +48,7 @@ const { _resetInternalTokenCacheForTests, INTERNAL_TOKEN_HEADER } = await import
 const { clearConfigCache, getGlobalConfigPath } = await import('../../../../lib/config-yaml.js');
 const { clearJiraBindingsSnapshot, jiraBindingsPath, jiraBindingsSnapshot, markDisconnected, selectBinding } = await import('../../../../lib/tracker/jira-bindings.js');
 const { setPageStatusWake } = await import('../../services/page-status-wake.js');
+const { trackerStatus } = await import('../misc/trackers.js');
 const { JIRA_TOKEN_CHECK_LIMIT_MS, jiraTokenRouteLayer } = await import('../jira-token.js');
 
 // Built at runtime so push protection never sees a token-shaped literal.
@@ -88,6 +99,7 @@ beforeEach(async () => {
   _resetInternalTokenCacheForTests();
   mocks.channelOfRequest.mockReturnValue(null);
   mocks.peer = false;
+  mocks.afterSave = async () => undefined;
   mocks.projects = [cloud()];
   mocks.invalidateTracker.mockClear();
   wake.mockReset();
@@ -166,6 +178,25 @@ describe('a token that Jira accepts', () => {
     expect(requests).toEqual([{ url: '/jira/rest/api/2/myself', authorization: `Bearer ${TOKEN}` }]);
   });
 
+  it('works from the address of the status row for a site with a path, and from its host alone', async () => {
+    answer = (request, response) => send(request.url === '/jira/rest/api/2/myself' ? 200 : 404, { displayName: 'Ada' })(request, response);
+    const rowOf = () => trackerStatus().configured.find(({ type }) => type === 'jira')?.jiraSites?.[0];
+    const accepted = { status: 200, body: { site: `${SITE}/jira`, name: 'Ada' } };
+
+    mocks.projects = [project({ site: `${SITE}/jira`, deployment: 'datacenter' })];
+    expect(rowOf()).toMatchObject({ site: SITE, address: `${SITE}/jira`, repair: 'token' });
+    expect(await post({ site: rowOf()?.address, email: '' })).toMatchObject(accepted);
+    expect(await post({ email: '' })).toMatchObject(accepted);
+
+    // The project names no site, and Settings holds an address with a path.
+    mocks.projects = [project({ deployment: 'datacenter' })];
+    await writeConfig({ tracker_keys: { jira_base_url: `${SITE}/jira` } });
+    expect(rowOf()).toMatchObject({ site: SITE, address: `${SITE}/jira`, repair: 'token' });
+    answer = (request, response) => send(request.url?.startsWith('/jira/rest/api/2/') ? 200 : 404, { deploymentType: 'Server', displayName: 'Ada' })(request, response);
+    expect(await post({ email: '' })).toMatchObject(accepted);
+    expect((await trackerKeys()).jira_base_url).toBe(`${SITE}/jira`);
+  });
+
   it('shows a cleaned name of at most 100 characters, or none', async () => {
     answer = send(200, { displayName: `\u001b[31m${'é'.repeat(200)}` });
     expect((await post()).body.name).toBe(`[31m${'é'.repeat(96)}`);
@@ -179,7 +210,7 @@ describe('a failure names its field and writes nothing', () => {
   const NO_TOKEN = 'Enter the API token for this site.';
 
   it('refuses an address, e-mail or token it cannot use, without a request', async () => {
-    for (const site of ['', '   ', 'ftp://acme.atlassian.net', 'https://user:pw@acme.atlassian.net', 'https://', 'mailto:a@b.c', 'a b']) {
+    for (const site of ['', '   ', 'ftp://acme.atlassian.net', 'http://acme.atlassian.net', 'https://user:pw@acme.atlassian.net', 'https://', 'mailto:a@b.c', 'a b']) {
       expect(await writesNothing(() => post({ site })), site).toMatchObject({ status: 422, body: { field: 'site', error: NO_SITE } });
     }
     expect(await writesNothing(() => post({ email: ' ' }))).toMatchObject({ status: 422, body: { field: 'email', error: 'Enter the e-mail address of the Atlassian account that made the token.' } });
@@ -258,6 +289,13 @@ describe('the saved token', () => {
     expect(requests.at(-1)?.authorization).toBe(basic(EMAIL, SAVED));
   });
 
+  it('that changed during the check is not mixed with the e-mail that was checked', async () => {
+    const other = { tracker_keys: { jira: TOKEN, jira_email: 'other@example.com' } };
+    answer = (request, response) => { void writeConfig(other).then(() => send(200, { displayName: 'Ada' })(request, response)); };
+    expect(await post({ token: null })).toMatchObject({ status: 422, body: { field: 'token', code: 'token_changed' } });
+    expect(await trackerKeys()).toEqual(other.tracker_keys);
+  });
+
   it('is never sent to another host', async () => {
     mocks.projects = [project({ site: 'https://other.atlassian.net' })];
     expect(await writesNothing(() => post({ token: null }))).toMatchObject({ status: 422, body: { field: 'token' } });
@@ -299,6 +337,16 @@ describe('the sign-in of the site', () => {
     expect(await post()).toMatchObject({ status: 409, body: { code: 'binding_changed' } });
     expect(await configText()).toBe(before);
     expect(jiraBindingsSnapshot().sites[SITE]).toMatchObject({ workspaceId: GRANT });
+  });
+
+  it('that is made while the token is written keeps the site, and the token stays saved', async () => {
+    await connect();
+    await markDisconnected(GRANT);
+    mocks.afterSave = () => connect('cd'.repeat(32));
+    expect((await post()).status).toBe(200);
+    expect((await trackerKeys()).jira).toBe(TOKEN);
+    expect(jiraBindingsSnapshot().sites[SITE]).toMatchObject({ workspaceId: 'cd'.repeat(32) });
+    expect(wake).toHaveBeenCalledWith('trackerStatus');
   });
 
   it('can only be forgotten by the main dashboard; a peer saves a token for a site without one', async () => {

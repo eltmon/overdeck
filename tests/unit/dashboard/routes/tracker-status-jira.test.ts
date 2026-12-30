@@ -203,7 +203,7 @@ describe('GET /api/tracker-status per Jira site (PAN-6924)', () => {
   });
 
   it('gives a project without any site one row without a site (PAN-8217)', async () => {
-    const none = { site: null, state: 'missing', message: 'No Jira site is set up yet', repair: 'token' };
+    const none = { site: null, address: null, state: 'missing', message: 'No Jira site is set up yet', repair: 'token' };
     await rm(jiraBindingsPath());
     const status = await jira(project(), project());
     expect(status.rows).toEqual([none]);
@@ -214,8 +214,8 @@ describe('GET /api/tracker-status per Jira site (PAN-6924)', () => {
     mocks.loadYamlConfig.mockReturnValue({ config: { trackerKeys: { jira: fakeToken } } });
     const status = await jira(project('https://c.atlassian.net'), project(DC, 'datacenter'));
     expect(status.rows).toEqual([
-      { site: 'https://c.atlassian.net', state: 'missing', message: 'The saved API token needs the e-mail address of its account', repair: 'token' },
-      { site: DC, state: 'token', message: 'Uses an API token', repair: null },
+      { site: 'https://c.atlassian.net', address: 'https://c.atlassian.net', state: 'missing', message: 'The saved API token needs the e-mail address of its account', repair: 'token' },
+      { site: DC, address: DC, state: 'token', message: 'Uses an API token', repair: null },
     ]);
     expect(status.hasKey).toBe(false);
   });

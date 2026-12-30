@@ -51,6 +51,8 @@ const postTrackersRefreshRoute = HttpRouter.add(
 export interface JiraSiteStatus {
   /** Null for Jira projects without a site anywhere. */
   readonly site: string | null;
+  /** The configured address of `site`, with its path: what the token form needs for `https://host/jira`. */
+  readonly address: string | null;
   readonly state: 'connected' | 'needs_reconnect' | 'no_permission' | 'unavailable' | 'signed_out' | 'disconnected' | 'token' | 'missing';
   readonly message: string;
   /**
@@ -106,7 +108,7 @@ function jiraSiteRows(projects: ReadonlyArray<{ jira?: JiraProjectConfig }>, key
       if (!disconnected && error instanceof Error) message = error.message;
     }
     const site = named ? canonicalJiraSite(named) ?? named : null;
-    if (!rows.has(site)) rows.set(site, { site, state, message: message ?? JIRA_SITE_MESSAGES[state], repair: jiraRepairOf(state, site, jira?.deployment) });
+    if (!rows.has(site)) rows.set(site, { site, address: named ?? null, state, message: message ?? JIRA_SITE_MESSAGES[state], repair: jiraRepairOf(state, site, jira?.deployment) });
   }
   return [...rows.values()];
 }
