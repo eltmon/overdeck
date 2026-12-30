@@ -1,0 +1,500 @@
+{
+  "xBRIEFInfo": {
+    "version": "0.8",
+    "created": "2026-12-30T16:01:29Z",
+    "author": "overdeck/0.0.0",
+    "description": "Plan for PAN-8111: A keyed tmux delivery retry can submit the operator’s own text with a second Enter",
+    "updated": "2026-12-30T16:01:32.176Z"
+  },
+  "plan": {
+    "id": "pan-8111",
+    "title": "A keyed tmux delivery retry can submit the operator’s own text with a second Enter",
+    "status": "proposed",
+    "uid": "29e7f713-0b29-4fb1-96fc-02fb4332e108",
+    "author": "agent:claude-opus-5-6",
+    "sequence": 2,
+    "created": "2026-12-30T16:01:29Z",
+    "updated": "2026-12-30T16:01:32.176Z",
+    "references": [
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/8111",
+        "label": "PAN-8111",
+        "type": "issue"
+      }
+    ],
+    "tags": [
+      "delivery",
+      "tmux",
+      "reliability"
+    ],
+    "narratives": {
+      "Problem": "A retry of a keyed tmux delivery can undo another caller's submit and press Enter again, which submits text that the operator typed.",
+      "Proposal": "Press Enter at most once per paste, evaluate every guard inside the tmux server, and let a recovering caller confirm or roll back a submit only while it still owns the observed claim.",
+      "NonGoals": "- No change to src/lib/remote/remote-keyed-delivery.ts; it has the same defects and needs its own issue\n- No change to the Herdr backend, the PTY supervisor or activeComposerPayloadPresence\n- No change to the Blood model in native/, the evidence files, scenarios.mjs or docs/research/blood-delivery.md, and no Blood runtime\n- No CI workflow and no advisory report for the recorded traces; that is #8104\n- No claim of exactly-once delivery; a menu that opens, or text that is typed, between the look at the screen and the Enter stays a documented boundary\n- No feature flag, setting or environment variable for the new policy\n- No lock across panes and no longer settle delay\n- No second Enter for an attempted claim, even when only the payload is visible\n- No change to the signatures of sendKeysDedup and completeKeyedSubmit or to the exported marker names"
+    },
+    "autoDecisions": [
+      {
+        "summary": "A submitted payload that stays visible waits instead of getting a second Enter",
+        "rationale": "PRD D-1; a slow harness cannot be told from a swallowed Enter, and the issue asks to fail closed."
+      },
+      {
+        "summary": "The shell guards become if-shell -F guards in this issue",
+        "rationale": "PRD D-2; four concurrent completers sent an extra Enter in 16 of 20 rounds on real tmux, which FR-1 forbids."
+      },
+      {
+        "summary": "A recovering caller confirms a surviving submit instead of repairing it",
+        "rationale": "PRD D-4; it uses the same evidence as the submitter plus proof that the payload left the composer."
+      },
+      {
+        "summary": "Reusing another attempt's paste needs a composer that holds only the payload",
+        "rationale": "PRD D-6; the issue text requires it. Seven recorded traces then wait until the operator's text is gone."
+      },
+      {
+        "summary": "The caller that pasted refuses only on positive evidence of other text",
+        "rationale": "PRD D-8; ten recorded traces, where the text arrives after the look or the look failed, still send one Enter. Refusing without evidence would break fresh sends to a busy harness."
+      },
+      {
+        "summary": "The order of the tmux calls stays as it is",
+        "rationale": "PRD D-7; 17 of 18 recorded scenarios stay comparable, which #8104 also needs."
+      },
+      {
+        "summary": "The deterministic schedules go into a new test file",
+        "rationale": "vi.mock applies to a whole file, and tmux-dedup.test.ts needs the real tmux. That file gets the real-tmux regressions the issue asks for."
+      },
+      {
+        "summary": "Remote keyed delivery and the Blood model stay out of scope",
+        "rationale": "The issue names src/lib/tmux-dedup.ts and asks for independence from the Blood runtime."
+      }
+    ],
+    "metadata": {
+      "sizeJustification": "One module changes (src/lib/tmux-dedup.ts with its composer helper). The other folders hold its tests, its in-memory terminal, its docs and the changelog entry, which cannot ship without it.",
+      "expectedBehaviors": [
+        {
+          "id": "no-second-enter",
+          "expected": "A recovery that races a live submit, or follows an interrupted verification, presses no second Enter, and the operator's typed text stays in the composer",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "Prevent a second submit of unrelated text when recovery races a live submit, including after an interrupted verification."
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "claim-ownership",
+            "criterion": "claim-ownership.ac1"
+          }
+        },
+        {
+          "id": "marker-not-evidence",
+          "expected": "No caller reports success, or presses Enter, because of a temporary completion marker alone",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "A temporary completion marker alone is not evidence of success or authority for another Enter."
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "claim-ownership",
+            "criterion": "claim-ownership.ac3"
+          }
+        },
+        {
+          "id": "recovery-preserved",
+          "expected": "A replaced pane gets the message again, a surviving pane never gets it twice, and a menu still gets no Enter",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "Preserve safe recovery on a genuine replacement, no duplicate delivery on a surviving target, and menu refusal."
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "claim-ownership",
+            "criterion": "claim-ownership.ac4"
+          }
+        },
+        {
+          "id": "uncertain-stays-recoverable",
+          "expected": "When the outcome is unclear, the delivery fails with a retryable error and changes nothing in the composer",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "On uncertainty keep a recoverable outcome without silently claiming success, erasing operator text or retrying unkeyed."
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "claim-ownership",
+            "criterion": "claim-ownership.ac5"
+          }
+        },
+        {
+          "id": "confirmed-stays-confirmed",
+          "expected": "A late repair by another caller does not undo a confirmed delivery",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "a verified key remains terminal"
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "claim-ownership",
+            "criterion": "claim-ownership.ac2"
+          }
+        },
+        {
+          "id": "unreadable-no-repaste",
+          "expected": "A pane whose process ID cannot be read gets no second copy of the message",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "an unreadable target does not cause a blind repaste"
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "claim-ownership",
+            "criterion": "claim-ownership.ac4"
+          }
+        },
+        {
+          "id": "fresh-send-works",
+          "expected": "A normal first delivery still pastes and submits once",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "a valid fresh send still succeeds"
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "atomic-guards",
+            "criterion": "atomic-guards.ac3"
+          }
+        },
+        {
+          "id": "operator-only-not-submitted",
+          "expected": "A composer that visibly holds only the operator's text gets no Enter, also from the caller that just pasted",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "Prove an operator-only payload is not submitted"
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "claim-ownership",
+            "criterion": "claim-ownership.ac6"
+          }
+        },
+        {
+          "id": "replay-reported",
+          "expected": "The PR and the docs say what each recorded schedule does now",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "Replay the 18 existing scenarios and 11 minimal cases, reporting changed outcomes separately."
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "schedules-and-policy",
+            "criterion": "schedules-and-policy.ac3"
+          }
+        },
+        {
+          "id": "guard-gap-closed",
+          "expected": "Two callers that pass the same check at the same moment do not both press Enter",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "Explicitly analyze the gap between a shell guard and its tmux command list."
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "atomic-guards",
+            "criterion": "atomic-guards.ac1"
+          }
+        }
+      ],
+      "canonicalFilename": "2026-12-30-PAN-8111-a-keyed-tmux-delivery-retry-can-submit-the-operator-s-own-text-with-a-second-enter.xbrief.json",
+      "promotionIntent": "automatic"
+    },
+    "items": [
+      {
+        "id": "atomic-guards",
+        "title": "Evaluate the paste, re-paste and Enter guards inside the tmux server",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-30T16:01:29Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "backend",
+          "issueLabel": "pan-8111",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope_confidence": "high",
+          "readiness": "ready",
+          "files_scope": [
+            "src/lib/tmux-dedup.ts",
+            "src/lib/__tests__/tmux-dedup.test.ts",
+            "src/lib/__tests__/tmux-dedup-paste-text.test.ts",
+            "benchmarks/blood/delivery/fake-tmux.ts"
+          ],
+          "verify_commands": [
+            "npx vitest run src/lib/__tests__/tmux-dedup.test.ts src/lib/__tests__/tmux-dedup-paste-text.test.ts",
+            "VITEST_INCLUDE_SLOW=1 npx vitest run tests/bench/blood-delivery-replay.slow.test.ts"
+          ],
+          "expected_outputs": [
+            "tmux-dedup.test.ts and tmux-dedup-paste-text.test.ts pass, including the concurrent completers test",
+            "the slow replay reports 18 passed scenarios"
+          ],
+          "traces": [
+            "FR-1",
+            "NFR-1"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-1 of .pan/drafts/PAN-8111.md: change the three guards to `if-shell -F` formats that also require the observed claim, and teach the in-memory terminal to evaluate them."
+        },
+        "items": [
+          {
+            "id": "atomic-guards.ac1",
+            "title": "Given four concurrent completeKeyedSubmit calls for one pasted key on a real tmux server, each of eight rounds submits the payload once and creates no blank line in the pane; the same test fails on origin/main",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "atomic-guards.ac2",
+            "title": "Every if-shell command that sendKeysDedup and completeKeyedSubmit send to tmux carries -F, and the Enter list runs only when the pending marker equals the claim read just before it",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "atomic-guards.ac3",
+            "title": "Given a key that contains ':', '_' and '-', a first delivery on a real tmux server pastes once, submits once and sets the terminal marker",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "atomic-guards.ac4",
+            "title": "The in-memory terminal rejects an unknown format or option in an if-shell -F guard with UnhandledTmuxCommand before any marker or pane changes, and still accepts the shell form",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "claim-ownership",
+        "title": "Press Enter once per paste and settle attempted submits by claim ownership",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-30T16:01:29Z",
+        "metadata": {
+          "difficulty": "complex",
+          "kind": "backend",
+          "issueLabel": "pan-8111",
+          "requiresInspection": true,
+          "inspectionDepth": "deep",
+          "files_scope_confidence": "high",
+          "readiness": "sequential",
+          "foundationFor": [
+            "schedules-and-policy"
+          ],
+          "acJustification": "Six behaviors of one state machine that cannot be reverted separately.",
+          "files_scope": [
+            "src/lib/tmux-dedup.ts",
+            "src/lib/pane-composer.ts",
+            "src/lib/agents/delivery.ts",
+            "src/lib/__tests__/tmux-dedup.test.ts",
+            "tests/lib/pane-composer.test.ts",
+            "benchmarks/blood/delivery/fake-tmux.ts"
+          ],
+          "verify_commands": [
+            "npx vitest run src/lib/__tests__/tmux-dedup.test.ts src/lib/__tests__/tmux-dedup-paste-text.test.ts tests/lib/pane-composer.test.ts",
+            "npx vitest run src/lib/__tests__/deliver-agent-message.test.ts src/lib/__tests__/linear-mcp-auth-wake.test.ts src/lib/remote/__tests__/remote-keyed-delivery.test.ts"
+          ],
+          "expected_outputs": [
+            "the four new race and refusal tests in tmux-dedup.test.ts pass",
+            "the caller tests and the remote keyed delivery tests pass unchanged"
+          ],
+          "traces": [
+            "FR-1",
+            "FR-2",
+            "NFR-1"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-2 of .pan/drafts/PAN-8111.md: replace the unconditional repair and rollback with guarded confirm and rollback, and require proof of the composer before a reused claim gets its Enter."
+        },
+        "items": [
+          {
+            "id": "claim-ownership.ac1",
+            "title": "Given caller A has pressed Enter and still verifies, when caller B retries the key and the operator types, then B returns 'deduplicated', no second Enter is sent and the operator's text remains in the composer",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "claim-ownership.ac2",
+            "title": "Given caller A confirms its delivery after caller B read the poison marker, when B continues, then the terminal marker stays '1', B returns 'deduplicated' and no Enter is sent",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "claim-ownership.ac3",
+            "title": "Given a submitted payload that is still visible, or hidden by a menu or shown as '[Pasted text #', sendKeysDedup rejects with KeyedMarkerVerificationError without a paste or an Enter, the error names the way to settle it, and a later call returns 'deduplicated' once the payload has left the composer",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "claim-ownership.ac4",
+            "title": "Given a pane pid that cannot be read, the call rejects with a retryable keyed error and pastes nothing; given a readable, different pid, recovery pastes and submits the message once in the new pane; given a visible choice menu, no Enter is sent; no case gives a surviving pane a second copy",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "claim-ownership.ac5",
+            "title": "Given operator text next to an unverified payload that another attempt pasted, sendKeysDedup rejects without an Enter; given only the payload, it returns 'submit-pending'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "claim-ownership.ac6",
+            "title": "Given a rule-bounded composer that visibly holds only operator text after a paste, completeKeyedSubmit rejects without an Enter and the text remains; given an unreadable screen or an empty composer, a fresh delivery still submits once",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "schedules-and-policy",
+        "title": "Replay the recorded schedules and document the recovery policy",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-30T16:01:29Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "test",
+          "issueLabel": "pan-8111",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope_confidence": "high",
+          "readiness": "ready",
+          "acJustification": "The issue asks for the 18 scenarios, the 11 cases, the policy text and the preserved evidence as separate proofs.",
+          "files_scope": [
+            "src/lib/__tests__/tmux-dedup-schedules.test.ts",
+            "benchmarks/blood/delivery/fake-tmux.ts",
+            "tests/bench/blood-delivery-replay.slow.test.ts",
+            "docs/TESTING.md",
+            "docs/LINEAR-MCP-AUTH.md",
+            "changelog.d/pan-8111.md"
+          ],
+          "verify_commands": [
+            "npx vitest run src/lib/__tests__/tmux-dedup-schedules.test.ts",
+            "VITEST_INCLUDE_SLOW=1 npx vitest run tests/bench/blood-delivery-replay.slow.test.ts",
+            "node --import tsx benchmarks/blood/delivery/run.mjs verify",
+            "node --import tsx --test benchmarks/blood/delivery/replay.check.mjs benchmarks/blood/delivery/inventory.check.mjs",
+            "npm run lint:docs"
+          ],
+          "expected_outputs": [
+            "tmux-dedup-schedules.test.ts passes",
+            "the slow replay passes with 18 scenarios and 11 minimal cases",
+            "verify prints verified true",
+            "the check files pass"
+          ],
+          "traces": [
+            "FR-1",
+            "FR-2",
+            "NFR-1"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-3 of .pan/drafts/PAN-8111.md: add the deterministic schedule tests, record what the 18 scenarios and 11 minimal cases do now, and write the policy and its boundary into docs/TESTING.md."
+        },
+        "items": [
+          {
+            "id": "schedules-and-policy.ac1",
+            "title": "Given the default test suite on a host without tmux, tmux-dedup-schedules.test.ts replays every schedule named in WI-3, and each replay returns the expected number of Enters and accepted copies, preserves the operator text, and reports whether later fault-free callers deliver",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "schedules-and-policy.ac2",
+            "title": "Given the 18 recorded scenarios, the slow replay returns the recorded events and end state for 17 of them, and returns no Enter for failed-pre-submit-target-read, which the test names as changed together with the ID of its replacement schedule",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "schedules-and-policy.ac3",
+            "title": "The slow replay asserts one explicit outcome for each of the 11 minimal cases, shows a stopped schedule as stopped and never as fixed, and accepts a broken rule only for enter-into-unobserved-menu-163 (which also reports recovers false) and false-success-250",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "schedules-and-policy.ac4",
+            "title": "docs/TESTING.md shows the recovery policy table, the assumptions, the remaining boundary, the replay commands and the outcomes of the 18 and 11 schedules, and states that the baseline and compare modes refuse this revision; docs/LINEAR-MCP-AUTH.md describes confirm and guarded rollback in place of the unconditional repair, and changelog.d/pan-8111.md names the fixed behavior",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "schedules-and-policy.ac5",
+            "title": "run.mjs verify returns verified true, and git diff against origin/main shows no change in the evidence JSON files, traces.jsonl.gz, native/, scenarios.mjs or docs/research/blood-delivery.md",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      }
+    ],
+    "edges": [
+      {
+        "from": "atomic-guards",
+        "to": "claim-ownership",
+        "type": "blocks"
+      },
+      {
+        "from": "claim-ownership",
+        "to": "schedules-and-policy",
+        "type": "blocks"
+      },
+      {
+        "from": "atomic-guards",
+        "to": "schedules-and-policy",
+        "type": "blocks"
+      }
+    ]
+  },
+  "status": "proposed"
+}
