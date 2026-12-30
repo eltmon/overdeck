@@ -6,6 +6,8 @@ import { DialogProvider } from '../../DialogProvider';
 import { TrackerKeysSection } from './TrackerKeysSection';
 import type { SettingsConfig } from '../types';
 
+vi.mock('../../../lib/wsTransport', () => ({ dashboardMutationJsonHeaders: vi.fn(async () => ({ 'Content-Type': 'application/json' })) }));
+
 /** What GET /api/anywhere/integrations answers; null answers 503. */
 let integrations: Record<string, unknown> | null = null;
 const answer = (over: Record<string, unknown> = {}) => ({
