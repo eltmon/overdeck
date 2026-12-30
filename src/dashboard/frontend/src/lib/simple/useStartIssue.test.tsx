@@ -9,6 +9,7 @@ import { DialogProvider } from '../../components/DialogProvider';
 import type { DerivedIssueState, Issue } from '../../types';
 import { usePlanDialog } from '../planDialogStore';
 import { useResumeRecovery } from '../resumeRecovery';
+import { useStartWait } from '../startWaitStore';
 import { useDashboardStore } from '../store';
 import { useStartIssue } from './useStartIssue';
 
@@ -77,6 +78,27 @@ describe('useStartIssue', () => {
     expect(result.current.one.needsPlan).toBe(true);
     act(() => result.current.one.start());
     expect(usePlanDialog.getState().planDialogIssue?.identifier).toBe('PAN-1');
+    expect(posts()).toEqual([]);
+  });
+
+  it('is pending from the press, also while it asks about the wait; Cancel ends that (PAN-8032)', async () => {
+    let read: (response: Response) => void = () => {};
+    vi.stubGlobal('fetch', (url: string, init?: RequestInit) => (
+      url.startsWith('/api/backlog/issue-state') ? new Promise<Response>((resolve) => { read = resolve; }) : fetchMock(url, init)));
+    const result = hooks();
+    act(() => result.current.one.start());
+    await waitFor(() => expect(result.current.one.pending).toBe(true));
+    expect(result.current.two.pending).toBe(false);
+    await act(async () => {
+      read(Response.json({
+        issueId: 'PAN-1', gate: 'auto', planning: null, inSequence: true, constraint: { kind: 'blocked-by', blockers: ['PAN-2'] },
+        state: { ready: true, planned: true, parked: false, vetoed: false, blocksMain: false, inPipeline: false, released: true, objection: false, gate: 'auto' },
+      }));
+    });
+    await waitFor(() => expect(useStartWait.getState().question?.issueId).toBe('PAN-1'));
+    expect(result.current.one.pending).toBe(true);
+    act(() => useStartWait.getState().answer('cancel'));
+    await waitFor(() => expect(result.current.one.pending).toBe(false));
     expect(posts()).toEqual([]);
   });
 

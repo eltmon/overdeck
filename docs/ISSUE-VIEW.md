@@ -689,7 +689,7 @@ Every button that starts or plans an issue goes through `lib/issueStart.ts`, so 
 - **Start when that has landed** writes `ready` and `released`, and starts no agent: the Flywheel starts a released issue in its turn, which is after its blocker. The message says so, and also when the Flywheel does not run. The outcome is `waits`. It is not offered for a parked, ruled out or objected issue or an epic, because a release alone starts none of them.
 - **Cancel** or Escape sends nothing.
 
-There is no question when nothing holds the issue back, when the read fails, and when it takes over 3 seconds. A second question answers the first one with Cancel. `runIssueStart` never asks, so **Start again** and the plan window do not ask twice.
+The button says "Starting…" from the press on, also during the read and the question (`useStartPending`); Cancel gives it back. There is no question when nothing holds the issue back, when the read fails, and when it takes over 3 seconds. A second question answers the first one with Cancel. `runIssueStart` never asks, so **Start again** and the plan window do not ask twice.
 
 `runIssueStart(deps, issueId, request)` sends exactly one request, `{ step: 'work' }` or `{ step: 'plan', auto, autoStart }`. The plan window and **Start again** use it. A start is a mutation under `['start-issue', <ID>]`, run without a hook, so its pending state and its failure outlive the button and never show on another issue. `useStartIssue(issueId)` reads them for a component.
 

@@ -47,10 +47,19 @@ export interface StartAttempt {
 
 export const startIssueKey = (issueId: string) => ['start-issue', issueId.toUpperCase()] as const;
 
-/** A start of the issue runs: sent from this tab, or known to the server. */
+/** The part of a start before it sends: it reads what the issue waits for, and perhaps asks (PAN-8032). */
+const askingKey = (issueId: string) => ['start-issue-asking', issueId.toUpperCase()] as const;
+
+/** This tab starts the issue: it reads or asks what the issue waits for, or it has sent the start. */
+export function useStartSending(issueId: string): boolean {
+  const asking = useIsMutating({ mutationKey: askingKey(issueId), exact: true }) > 0;
+  return useIsMutating({ mutationKey: startIssueKey(issueId), exact: true }) > 0 || asking;
+}
+
+/** A start of the issue runs: from this tab, or known to the server. */
 export function useStartPending(issueId: string): boolean {
   const preparing = useDerivedIssueState(issueId)?.start?.phase === 'preparing';
-  return useIsMutating({ mutationKey: startIssueKey(issueId), exact: true }) > 0 || preparing;
+  return useStartSending(issueId) || preparing;
 }
 
 export function startAttempt({ state }: Pick<Mutation, 'state'>): StartAttempt {
@@ -194,6 +203,18 @@ async function readInTime<T>(read: Promise<T>): Promise<T | null> {
   return Promise.race([read.catch(() => null), late]).finally(() => clearTimeout(timer));
 }
 
+/** The start counts as pending until `start` ends, so its button says "Starting…" from the press on, without a gap before the send. */
+async function whileAsking(queryClient: QueryClient, issueId: string, start: () => Promise<StartOutcome>): Promise<StartOutcome> {
+  const observer = new MutationObserver<StartOutcome>(queryClient, {
+    mutationKey: askingKey(issueId), mutationFn: start, networkMode: 'always', retry: false, gcTime: 0,
+  });
+  try {
+    return await observer.mutate();
+  } finally {
+    observer.reset();
+  }
+}
+
 /** Releases the issue: the Flywheel starts it in its turn, which is after what it waits for. */
 async function startLater(queryClient: QueryClient, issueId: string, constraint: PickupConstraint): Promise<StartOutcome> {
   const flywheel = await readInTime(fetchFlywheelStatus());
@@ -229,17 +250,19 @@ export async function requestIssueStart(
   const mutation = queryClient.getMutationCache().findAll(filters).at(-1);
   const last = mutation && startAttempt(mutation);
   if (isPlanned(findIssueRow(issueId), derived) && !foundNoPlan(lastStartFailure(last, derived))) {
-    const { queryKey, queryFn } = pickupStateQuery(issueId);
-    const pickup = await readInTime(queryClient.fetchQuery({ queryKey, queryFn, staleTime: 0, retry: false }));
-    if (pickup?.constraint) {
-      const { constraint, state } = pickup;
-      const answer = await askStartWait({ issueId, constraint, canWait: !(state.parked || state.vetoed || state.objection || state.epic) });
-      if (answer === 'cancel') return 'declined';
-      if (answer === 'later') return startLater(queryClient, issueId, constraint);
-    }
-    // The read and the question took time: another press can have started it.
-    if (queryClient.isMutating(filters) > 0) return 'running';
-    return runIssueStart(deps, issueId, { step: 'work', ...work });
+    return whileAsking(queryClient, issueId, async () => {
+      const { queryKey, queryFn } = pickupStateQuery(issueId);
+      const pickup = await readInTime(queryClient.fetchQuery({ queryKey, queryFn, staleTime: 0, retry: false }));
+      if (pickup?.constraint) {
+        const { constraint, state } = pickup;
+        const answer = await askStartWait({ issueId, constraint, canWait: !(state.parked || state.vetoed || state.objection || state.epic) });
+        if (answer === 'cancel') return 'declined';
+        if (answer === 'later') return startLater(queryClient, issueId, constraint);
+      }
+      // The read and the question took time: another press can have started it.
+      if (queryClient.isMutating(filters) > 0) return 'running';
+      return runIssueStart(deps, issueId, { step: 'work', ...work });
+    });
   }
   if (last?.failure && last.request?.step === 'plan') return runIssueStart(deps, issueId, last.request);
   openIssuePlanDialog(issueId);

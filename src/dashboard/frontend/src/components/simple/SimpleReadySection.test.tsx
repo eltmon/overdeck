@@ -59,13 +59,19 @@ describe('SimpleReadySection', () => {
 
   it('a pending start blocks its own row only, and a refusal shows there (PAN-7978)', async () => {
     let refuse: (response: Response) => void = () => {};
-    // Before the start, the row reads what the issue waits for (PAN-8032).
-    fetchMock.mockImplementation((url) => (
-      url === '/api/agents' ? new Promise((resolve) => { refuse = resolve; }) : Promise.resolve(Response.json({}))));
+    let sayWhyItWaits: (response: Response) => void = () => {};
+    fetchMock.mockImplementation((url) => new Promise((resolve) => {
+      if (url === '/api/agents') refuse = resolve;
+      else sayWhyItWaits = resolve;
+    }));
     render(<SimpleReadySection ready={[]} readyToStart={['PAN-2', 'PAN-3'].map((id) => d(id, { issue: { hasPlan: true } }))} filed={[]} onOpenIssue={vi.fn()} />);
     fireEvent.click(screen.getAllByRole('button', { name: 'Start work' })[0]!);
     expect(await screen.findByRole('button', { name: 'Starting…' })).toBeDisabled();
     expect(screen.getByRole('button', { name: 'Start work' })).toBeEnabled();
+    // Pending already while it reads what the issue waits for (PAN-8032).
+    expect(fetchMock.mock.calls.map(([url]) => url)).toEqual(['/api/backlog/issue-state?issueId=PAN-2']);
+    await act(async () => { sayWhyItWaits(Response.json({}, { status: 500 })); });
+    expect(screen.getByRole('button', { name: 'Starting…' })).toBeDisabled();
     await waitFor(() => expect(fetchMock).toHaveBeenCalledWith('/api/agents', expect.objectContaining({ body: JSON.stringify({ issueId: 'PAN-2' }) })));
     await act(async () => { refuse(Response.json({ error: 'Workspace creation failed' }, { status: 500 })); });
     expect(await screen.findByRole('alert')).toHaveTextContent('The start failed: Overdeck could not prepare the code.');
