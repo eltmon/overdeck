@@ -6,10 +6,11 @@
  */
 import { useState, type ReactNode } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { ExternalLink } from 'lucide-react';
+import { ExternalLink, Waypoints } from 'lucide-react';
 import { pauseAfterFailure } from '../../lib/readAgain';
 import { useWordsOf } from '../issue-times/useWordsOf';
 import type { OrderBookView } from '../orders/types';
+import { navigateToBacklogMap } from './backlogMapAddress';
 import { listedStateOf } from './list/backlogRows';
 import { backlogRowStatus } from './list/rowStatus';
 import { fetchOrderBooks } from './list/useProjectBacklog';
@@ -92,6 +93,15 @@ function IssueLinks({ ids, index }: { ids: readonly string[]; index: BacklogInde
   ));
 }
 
+/** The full map around the issue, on the Backlog page. Only a ranked issue has a place on it. */
+function ShowOnMap({ issueId, project }: { issueId: string; project: string | null }) {
+  return (
+    <div className={styles.buttons}>
+      <button type="button" className={styles.button} onClick={() => navigateToBacklogMap(project, issueId)}><Waypoints aria-hidden size={12} />Show on the map</button>
+    </div>
+  );
+}
+
 function Answer({ own, index, data, books, objection }: Known & { books: readonly OrderBookView[]; objection: ReactNode }) {
   const issueId = own.issueId;
   const project = data.project ?? null;
@@ -126,6 +136,7 @@ function Answer({ own, index, data, books, objection }: Known & { books: readonl
           {others.length > 0 && <><IssueLinks ids={others} index={index} /> {frees.length > 0 ? 'also ' : ''}{others.length > 1 ? 'wait' : 'waits'} for it.</>}
         </p>
       )}
+      {!own.unranked && <ShowOnMap issueId={issueId} project={project} />}
       {!own.unranked && <Dependencies issueId={issueId} index={index} project={project} edits={edits} />}
       {!own.unranked && !epic && <CodeAreas issueId={issueId} index={index} zones={data.zones ?? []} edits={edits} />}
       {!epic && <OrderBooks issueId={issueId} project={project} books={books} />}
@@ -143,8 +154,14 @@ function Answer({ own, index, data, books, objection }: Known & { books: readonl
 }
 
 function AreasInFlight({ own, index, data }: Known) {
-  const edits = useSequenceEdits(data.project ?? null);
-  return <CodeAreas issueId={own.issueId} index={index} zones={data.zones ?? []} edits={edits} title="" />;
+  const project = data.project ?? null;
+  const edits = useSequenceEdits(project);
+  return (
+    <>
+      <CodeAreas issueId={own.issueId} index={index} zones={data.zones ?? []} edits={edits} title="" />
+      <ShowOnMap issueId={own.issueId} project={project} />
+    </>
+  );
 }
 
 export function WhyItWaits({ issueId, stage, onReadObjection }: WhyItWaitsProps) {

@@ -3,7 +3,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { toast } from 'sonner';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { registerDrawerHost } from '../../../lib/openIssue';
+import { openIssueFromClick, registerDrawerHost } from '../../../lib/openIssue';
 import { READ_AGAIN_MS } from '../../../lib/readAgain';
 import { useDashboardStore } from '../../../lib/store';
 import { child, guess, inZones, needs, node, ZONES } from '../page/__tests__/fixture';
@@ -155,6 +155,21 @@ describe('WhyItWaits: what it says', () => {
     finished.unmount();
     const unknown = show('A-99');
     await waitFor(() => expect(unknown.container).toBeEmptyDOMElement());
+  });
+});
+
+describe('WhyItWaits: the map', () => {
+  it.each<[string, PickupStage]>([['A-2', 'open'], ['A-1', 'picked-up']])('"Show on the map" of %s closes the drawer and goes to the map in its own project', async (issueId, stage) => {
+    window.history.replaceState({}, '', '/pipeline');
+    openIssueFromClick(issueId);
+    show(issueId, stage);
+    fireEvent.click(await screen.findByRole('button', { name: 'Show on the map' }));
+    expect(useDashboardStore.getState().drawer.issueId).toBeNull();
+    expect(window.location.pathname + window.location.search).toBe(`/backlog?project=demo&map=${issueId}`);
+  });
+
+  it('has no place for an issue that is not ranked', async () => {
+    expect((await opened('A-50')).queryByRole('button', { name: 'Show on the map' })).toBeNull();
   });
 });
 

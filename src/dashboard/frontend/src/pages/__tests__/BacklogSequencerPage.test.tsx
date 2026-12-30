@@ -3,10 +3,15 @@ import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testi
 import { toast } from 'sonner';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
+import { navigateToBacklogMap } from '../../components/backlog/backlogMapAddress';
 import { DialogProvider } from '../../components/DialogProvider';
+import { useStartIssueDialogStore } from '../../components/Stage/HomePane/startIssueDialogStore';
 import { child, guess, inZones, needs, node, ZONES } from '../../components/backlog/page/__tests__/fixture';
 import { LIVE_DERIVED } from '../../components/backlog/page/__tests__/liveShapes';
 import type { SequenceResponse } from '../../components/backlog/sequence';
+import { PLAN_AND_START } from '../../lib/issueStateWords';
+import { registerDrawerHost } from '../../lib/openIssue';
+import { usePlanDialog } from '../../lib/planDialogStore';
 import { useDashboardStore } from '../../lib/store';
 import { BacklogSequencerPage } from '../BacklogSequencerPage';
 
@@ -14,8 +19,6 @@ vi.mock('../../lib/wsTransport', () => ({
   dashboardMutationJsonHeaders: vi.fn(async () => ({ 'content-type': 'application/json', 'x-overdeck-csrf-token': 'test' })),
 }));
 vi.mock('sonner', () => ({ toast: { success: vi.fn(), warning: vi.fn(), error: vi.fn() } }));
-// Both have their own tests and queries.
-vi.mock('../../components/backlog/BacklogIssueActions', () => ({ BacklogIssueActions: () => null }));
 // happy-dom lays nothing out: give the page and the map a desktop width.
 vi.mock('../../components/frame/sidePanelFit', () => ({ useHostWidth: () => ({ hostRef: () => undefined, hostWidth: 1180, panelRef: { current: null } }) }));
 
@@ -38,32 +41,37 @@ const SEQUENCE: SequenceResponse = {
   slots: { inUse: 4, free: 0 },
 };
 
+const FORECAST = {
+  n: 2,
+  inFlight: [{ issue: 'A-1', title: 'Title A-1', size: 'M' }],
+  waves: [[{ issue: 'A-4', title: 'Title A-4', size: 'M' }]],
+  lanes: { makespan: 2, blocks: [{ issue: 'A-4', title: 'Title A-4', size: 'M', lane: 0, start: 0, end: 2 }] },
+};
+
 let posts: Array<{ url: string; body: Record<string, unknown> }>;
 let sequence: SequenceResponse;
 let reads: string[];
 
-function mount(onIssueAction = vi.fn(), client = new QueryClient({ defaultOptions: { queries: { retry: false } } })) {
+let unregister: () => void;
+
+function mount(client = new QueryClient({ defaultOptions: { queries: { retry: false } } })) {
   render(
     <QueryClientProvider client={client}>
-      <DialogProvider><BacklogSequencerPage onIssueAction={onIssueAction} /></DialogProvider>
+      <DialogProvider><BacklogSequencerPage /></DialogProvider>
     </QueryClientProvider>,
   );
-  return onIssueAction;
 }
 const row = (issueId: string) => document.querySelector<HTMLElement>(`[data-testid$="-row"][data-issue-id="${issueId}"]`)!;
-const panel = () => screen.getByTestId('backlog-issue-panel');
-async function openRow(issueId: string) {
-  await waitFor(() => expect(row(issueId)).not.toBeNull());
-  fireEvent.click(row(issueId));
-  return panel();
-}
+const drawer = () => useDashboardStore.getState().drawer;
 
 beforeEach(() => {
+  window.history.replaceState({}, '', '/backlog');
+  unregister = registerDrawerHost();
   posts = [];
   reads = [];
   sequence = SEQUENCE;
   useDashboardStore.setState({
-    issuesRaw: [], agentsById: {}, backendPanesById: {}, bootstrapComplete: true,
+    issuesRaw: [], agentsById: {}, backendPanesById: {}, bootstrapComplete: true, drawer: { issueId: null, tab: 'overview' },
     derivedIssueStateByIssueId: { 'A-1': LIVE_DERIVED['A-1'] },
   } as unknown as Parameters<typeof useDashboardStore.setState>[0]);
   vi.stubGlobal('fetch', vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
@@ -75,9 +83,9 @@ beforeEach(() => {
     reads.push(url);
     if (url.startsWith('/api/backlog/sequencer-status')) return Response.json({ running: false, total: 0, processed: 0, startedAt: null });
     if (url.startsWith('/api/backlog/sequence')) return Response.json(sequence);
-    if (url.startsWith('/api/backlog/forecast')) return Response.json({ n: 5, inFlight: [], waves: [], lanes: { blocks: [], makespan: 0 } });
+    if (url.startsWith('/api/backlog/forecast')) return Response.json(FORECAST);
     if (url.startsWith('/api/orders')) return Response.json({ books: [] });
-    if (url.startsWith('/api/registered-projects')) return Response.json([{ key: 'demo', name: 'Demo', path: '/demo', issuePrefixes: ['A'] }]);
+    if (url.startsWith('/api/registered-projects')) return Response.json([{ key: 'demo', name: 'Demo', path: '/demo', issuePrefixes: ['A'] }, { key: 'other', name: 'Other', path: '/other', issuePrefixes: ['B'] }]);
     if (url.startsWith('/api/session-trees')) return Response.json({ trees: [] });
     if (url.startsWith('/api/issues/resource-allocated')) {
       return Response.json([{ issueId: 'A-1', title: 'Title A-1', branch: 'feature/a-1', status: 'in_progress', stateLabel: 'In Progress', agentStatus: 'running', projectName: 'Demo', projectPath: '/demo' }]);
@@ -87,6 +95,7 @@ beforeEach(() => {
 });
 
 afterEach(() => {
+  unregister();
   vi.unstubAllGlobals();
   vi.clearAllMocks();
   localStorage.clear();
@@ -248,45 +257,121 @@ describe('Backlog page: what is running, while the server warms up', () => {
   });
 });
 
-describe('Backlog page: the issue panel', () => {
-  it('explains the wait and draws the map of the neighbourhood only', async () => {
+describe('Backlog page: a click opens the drawer (PAN-8032)', () => {
+  const filter = () => screen.getByLabelText('Filter issues by id or title');
+  const press = (name: string) => fireEvent.click(screen.getByRole('button', { name }));
+  const inRow = (issueId: string) => async (part: string) => row(issueId).querySelector<HTMLElement>(`[data-cell="${part}"]`)!;
+  /** The number is a part of the title line of a box. */
+  const inBox = (box: HTMLElement, issueId: string, part: string) => {
+    const number = within(box).getByText(issueId);
+    return part === 'id' ? number : number.parentElement!;
+  };
+  const inForecast = (shape: string) => async (part: string) => {
+    press('Forecast');
+    fireEvent.click(await screen.findByRole('button', { name: shape }));
+    const place = shape === 'Waves' ? screen.getByRole('region', { name: 'Wave 1' }) : screen.getByTestId('forecast-lanes');
+    return inBox(within(place).getByRole('button'), 'A-4', part);
+  };
+  const inMap = async (part: string) => {
+    act(() => navigateToBacklogMap('demo', 'A-2'));
+    return inBox((await screen.findAllByTestId('map-box')).find((box) => box.dataset.issueId === 'A-1')!, 'A-1', part);
+  };
+  const places: Array<[string, string, (part: string) => Promise<HTMLElement>]> = [
+    ['a backlog row', 'A-2', inRow('A-2')],
+    ['a lane row', 'A-1', inRow('A-1')],
+    ['a block of the Waves', 'A-4', inForecast('Waves')],
+    ['a block of the Lanes', 'A-4', inForecast('Lanes')],
+    ['a box of the map', 'A-1', inMap],
+  ];
+
+  it.each(places.flatMap(([place, issueId, find]) => ['title', 'id'].map((part) => [place, part, issueId, find] as const)))('%s, pressed on its %s; the page keeps its filter', async (place, part, issueId, find) => {
     mount();
-    const aside = await openRow('A-2');
-    expect(within(aside).getByTestId('backlog-why')).toHaveTextContent('A-1 (Building) must land first.');
-    expect(within(aside).getAllByTestId('map-box').map((box) => box.dataset.issueId).sort()).toEqual(['A-1', 'A-2', 'A-4']);
-    expect(aside.querySelectorAll('[data-edge]')).toHaveLength(2);
-    expect(aside.querySelector('[data-soft]')).toHaveAttribute('data-edge', 'A-4->A-2');
+    await waitFor(() => expect(row('A-1')).not.toBeNull());
+    fireEvent.change(filter(), { target: { value: 'title a' } });
+    fireEvent.click(await find(part));
+    expect(drawer().issueId).toBe(issueId);
+    expect(screen.queryByRole('complementary')).toBeNull();
+    if (place === 'a box of the map') press('Back to the list');
+    else press('List');
+    expect(filter()).toHaveValue('title a');
   });
 
-  it('follows a map box, goes back, opens the whole epic and closes', async () => {
-    const onIssueAction = mount();
-    fireEvent.click(within(await openRow('A-2')).getAllByTestId('map-box').find((box) => box.dataset.issueId === 'A-4')!);
-    expect(panel()).toHaveAttribute('aria-label', 'A-4 details');
-    fireEvent.click(within(panel()).getByRole('button', { name: 'Back to A-2' }));
-    fireEvent.click(within(panel()).getByRole('button', { name: 'Full map' }));
-    const map = screen.getByTestId('backlog-full-map');
-    expect(map).toHaveTextContent('A-9 Title A-9');
-    fireEvent.click(within(map).getByRole('button', { name: 'Only A-2' }));
-    expect(map).toHaveTextContent('Around A-2');
-    fireEvent.click(within(map).getByRole('button', { name: 'Back to the list' }));
-    fireEvent.click(within(panel()).getByRole('button', { name: 'Open issue' }));
-    expect(onIssueAction).toHaveBeenCalledWith('A-2', 'modal');
-    fireEvent.click(within(panel()).getByRole('button', { name: 'Close' }));
-    expect(screen.queryByTestId('backlog-issue-panel')).toBeNull();
+  it('"Decide" opens the Overview, where the objection stands; the other row buttons leave the drawer closed', async () => {
+    sequence = { ...SEQUENCE, nodes: [...SEQUENCE.nodes, node('A-7', { state: { objection: true } }), node('A-8', { state: { parked: true } })] };
+    mount();
+    await waitFor(() => expect(row('A-7')).not.toBeNull());
+    fireEvent.click(within(row('A-5')).getByRole('button', { name: 'Start' }));
+    expect(useStartIssueDialogStore.getState()).toMatchObject({ open: true, query: 'A-5' });
+    fireEvent.click(within(row('A-6')).getByRole('button', { name: PLAN_AND_START }));
+    expect(usePlanDialog.getState().planDialogIssue?.identifier).toBe('A-6');
+    fireEvent.click(within(row('A-8')).getByRole('button', { name: 'Unpark' }));
+    await waitFor(() => expect(posts).toEqual([{ url: '/api/backlog/sequence/labels', body: { issueId: 'A-8', parked: false } }]));
+    expect(drawer().issueId).toBeNull();
+    fireEvent.click(within(row('A-7')).getByRole('button', { name: 'Decide' }));
+    expect(drawer()).toMatchObject({ issueId: 'A-7', tab: 'overview' });
+  });
+});
+
+describe('Backlog page: the full map by its address (PAN-8032)', () => {
+  const map = () => screen.findByTestId('backlog-full-map');
+  const boxes = () => screen.getAllByTestId('map-box').map((box) => box.dataset.issueId).sort();
+  const go = (address: string) => window.history.replaceState({}, '', address);
+
+  it('shows the whole epic, only the issue, and the list again', async () => {
+    go('/backlog?project=demo&map=a-2');
+    mount();
+    expect(await map()).toHaveTextContent('The whole epic');
+    expect(boxes()).toEqual(['A-1', 'A-2']);
+    fireEvent.click(screen.getByRole('button', { name: 'Only A-2' }));
+    expect(await map()).toHaveTextContent('Around A-2');
+    expect(boxes()).toEqual(['A-1', 'A-2', 'A-4']);
+    fireEvent.click(screen.getByRole('button', { name: 'Whole epic' }));
+    expect(boxes()).toEqual(['A-1', 'A-2']);
+    fireEvent.click(screen.getByRole('button', { name: 'Back to the list' }));
+    expect(row('A-2')).not.toBeNull();
+    expect(window.location.search).toBe('?project=demo');
   });
 
-  it('closes an issue that could be closed, after a confirmation', async () => {
+  it('opens the issue that waits from a guess', async () => {
+    go('/backlog?map=A-2');
     mount();
-    fireEvent.click(within(await openRow('A-6')).getByRole('button', { name: 'Close issue…' }));
-    expect(posts).toEqual([]);
-    fireEvent.click(await screen.findByRole('button', { name: 'Close the issue' }));
-    await waitFor(() => expect(posts.map((post) => post.url)).toEqual(['/api/issues/A-6/close']));
+    await map();
+    fireEvent.click(screen.getByRole('button', { name: 'Only A-2' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Guess' }));
+    expect(drawer().issueId).toBe('A-2');
   });
 
-  it('releases a planned issue', async () => {
+  it.each(['A-50', 'A-99'])('shows the list for %s, which is not ranked', async (issueId) => {
+    go(`/backlog?map=${issueId}`);
     mount();
-    fireEvent.click(within(await openRow('A-5')).getByRole('button', { name: 'Release, start in its turn' }));
-    await waitFor(() => expect(posts).toEqual([{ url: '/api/backlog/sequence/labels', body: { issueId: 'A-5', ready: true, released: true } }]));
+    await waitFor(() => expect(row('A-2')).not.toBeNull());
+    expect(screen.queryByTestId('backlog-full-map')).toBeNull();
+  });
+
+  it('comes from the drawer over the Forecast, and Back leaves it', async () => {
+    mount();
+    await waitFor(() => expect(row('A-2')).not.toBeNull());
+    fireEvent.click(screen.getByRole('button', { name: 'Forecast' }));
+    act(() => navigateToBacklogMap('demo', 'A-2'));
+    expect(await map()).toBeInTheDocument();
+    go('/backlog');
+    act(() => { window.dispatchEvent(new PopStateEvent('popstate')); });
+    expect(screen.queryByTestId('backlog-full-map')).toBeNull();
+    expect(row('A-2')).not.toBeNull();
+  });
+
+  it.each<[string, () => void]>([
+    ['the Forecast', () => fireEvent.click(screen.getByRole('button', { name: 'Forecast' }))],
+    ['a fact', () => fireEvent.click(screen.getByTestId('backlog-facts').querySelector('[data-fact="waiting"]')!)],
+    ['another project', () => fireEvent.change(screen.getByLabelText('Project'), { target: { value: 'other' } })],
+  ])('%s clears it', async (_name, leave) => {
+    go('/backlog?map=A-2');
+    mount();
+    await map();
+    await screen.findByRole('option', { name: 'Other' });
+    leave();
+    expect(screen.queryByTestId('backlog-full-map')).toBeNull();
+    expect(new URLSearchParams(window.location.search).get('map')).toBeNull();
   });
 });
 
@@ -335,7 +420,7 @@ describe('Backlog page: the read after a pass (PAN-7920)', () => {
   const advance = (ms: number) => act(async () => { await vi.advanceTimersByTimeAsync(ms); });
 
   async function open(client: QueryClient) {
-    mount(vi.fn(), client);
+    mount(client);
     await advance(10);
   }
 

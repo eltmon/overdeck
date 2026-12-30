@@ -3,7 +3,6 @@ import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import type { ReactNode } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { BacklogIssueActions } from '../../components/backlog/BacklogIssueActions';
 import { BacklogRowContextMenu } from '../../components/backlog/BacklogRowContextMenu';
 import { ZoneBActionStrip } from '../../components/CommandDeck/ZoneBActionStrip';
 import { DialogProvider } from '../../components/DialogProvider';
@@ -102,7 +101,7 @@ vi.mock('../../components/Stage/cockpit/TasksRail', () => ({
   useTasksQuery: () => ({ data: { tasks: [] }, isLoading: false, error: null }),
 }));
 
-type Surface = 'cockpit' | 'rail' | 'board' | 'drawer' | 'pipeline' | 'zone-b' | 'backlog-panel' | 'backlog-row';
+type Surface = 'cockpit' | 'rail' | 'board' | 'drawer' | 'pipeline' | 'zone-b' | 'backlog-row';
 type FixtureName = 'unplanned' | 'planned' | 'working' | 'paused' | 'ready_to_merge' | 'merged';
 type ActionRegistry = {
   issue: readonly IssueActionEntry[];
@@ -239,7 +238,7 @@ const STATE_FIXTURES: readonly StateFixture[] = [
   },
 ];
 
-const SURFACES: readonly Surface[] = ['cockpit', 'rail', 'board', 'drawer', 'pipeline', 'zone-b', 'backlog-panel', 'backlog-row'];
+const SURFACES: readonly Surface[] = ['cockpit', 'rail', 'board', 'drawer', 'pipeline', 'zone-b', 'backlog-row'];
 
 function issueId(key: string) {
   return `issue:${key}`;
@@ -477,13 +476,11 @@ function renderSurface(surface: Surface, fixture: StateFixture, context: Surface
   hookState.current = actions;
   const { issue, agent } = prepareStore(fixture);
 
-  if (surface === 'backlog-panel' || surface === 'backlog-row') {
+  if (surface === 'backlog-row') {
     hookState.current = { ...actions, issue };
   }
 
-  if (surface === 'backlog-panel') {
-    renderWithProviders(<BacklogIssueActions issueId="PAN-1610" />);
-  } else if (surface === 'backlog-row') {
+  if (surface === 'backlog-row') {
     renderWithProviders(
       <ContextMenuRoot>
         <ContextMenuTrigger>Open backlog row actions</ContextMenuTrigger>
@@ -596,7 +593,6 @@ const CONTROL_TEST_IDS = new Set([
   'issue-action-pin-spacer',
   'issue-action-explain-toggle',
   'issue-action-debug-toggle',
-  'issue-action-inline-body',
 ]);
 
 function observeSurface(surface: Surface): SurfaceExpectation {
