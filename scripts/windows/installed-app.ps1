@@ -5,6 +5,7 @@
 # from the environment of a new sign-in, not from that of the CI job.
 param([Parameter(Mandatory)] [string] $Subject, [Parameter(Mandatory)] [string] $Out)
 $ErrorActionPreference = 'Stop'
+[Console]::OutputEncoding = [Text.UTF8Encoding]::new()
 
 $windows = 'ALLUSERSPROFILE|CommonProgram.*|COMPUTERNAME|ComSpec|DriverData|NUMBER_OF_PROCESSORS|OS|PATHEXT|PROCESSOR_.*|Program(Data|Files.*|W6432)|PUBLIC|SystemDrive|SystemRoot|windir'
 Get-ChildItem env: | Where-Object Name -notmatch "^($windows)$" | ForEach-Object { Remove-Item -LiteralPath "env:$($_.Name)" }
