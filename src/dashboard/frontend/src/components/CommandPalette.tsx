@@ -1,9 +1,9 @@
-import { currentPlatform } from '../lib/shortcuts/keys';
 /**
  * One list for Ctrl+K and /. Ctrl+J opens Conversations. The eager frame
  * owns the input while these providers load. Search across providers in All
  * or narrow to a scope for filters, sorting and the full list.
  */
+import { currentPlatform } from '../lib/shortcuts/keys';
 import styles from './CommandPalette.module.css';
 import { useRecentConversations } from './palette/recentConversations';
 import { useEffect, useMemo, useState, useCallback } from 'react';
@@ -62,7 +62,7 @@ import {
   type ConversationPaletteOpenRequest,
   type PaletteConversationHit,
 } from './palette-conversation-hits';
-import { TicketsBeingRead } from './tickets-being-read/TicketsBeingRead';
+import { NoTickets, TicketsBeingRead } from './tickets-being-read/TicketsBeingRead';
 
 export type { ConversationPaletteOpenRequest } from './palette-conversation-hits';
 
@@ -272,7 +272,6 @@ async function fetchPaletteSearch(query: string, signal: AbortSignal, newestFirs
       observations: data.observations ?? [],
       summaries: data.summaries ?? [],
       conversations: data.conversations ?? [],
-      conversationSemantic: data.conversationSemantic,
     };
   } catch (err) {
     if (signal.aborted) return EMPTY_SEARCH;
@@ -374,6 +373,7 @@ export function CommandPalette({ isOpen, query, onQueryChange, onSearchingChange
   const [expanded, setExpanded] = useState(false);
   const [pageSize, setPageSize] = useState(50);
   const chooseSort = (next: ConversationSort) => {
+    setExpanded(false);
     setSort(next);
     try { localStorage.setItem(PALETTE_CONVERSATIONS_NEWEST_FIRST_KEY, next === 'name' ? next : String(next === 'recent')); } catch { /* ignore */ }
   };
@@ -382,6 +382,7 @@ export function CommandPalette({ isOpen, query, onQueryChange, onSearchingChange
     return stored === 'mine' || stored === 'agents' ? stored : 'all';
   });
   const chooseConversationsOrigin = (next: ConversationOriginFilter) => {
+    setExpanded(false);
     setConversationsOrigin(next);
     try { localStorage.setItem(PALETTE_CONVERSATIONS_ORIGIN_KEY, next); } catch { /* ignore */ }
   };
@@ -405,7 +406,7 @@ export function CommandPalette({ isOpen, query, onQueryChange, onSearchingChange
   const recent = useRecentConversations(empty && (scope === 'all' || scope === 'conversations'), conversationsOrigin, onOpenConversationHit);
   const searchScope = scope === 'all' || scope === 'conversations' || scope === 'memory';
   const ready = searchScope && query === debouncedQuery && query.trim().length >= 2;
-  useEffect(() => { setExpanded(false); }, [query, conversationsOrigin, sort]);
+  useEffect(() => { setExpanded(false); }, [query]);
   useEffect(() => { setPageSize(50); }, [scope, query]);
 
   // Fan out to the unified search endpoint as the user types.
@@ -435,7 +436,7 @@ export function CommandPalette({ isOpen, query, onQueryChange, onSearchingChange
         if (controller.signal.aborted) return;
         // Anything reaching here is a real failure (non-OK status, network
         // error) and must not read as "zero results" (PAN-3975).
-        setSearchResults(EMPTY_SEARCH);
+        if (!expanded) setSearchResults(EMPTY_SEARCH);
         setSearchError(err instanceof Error ? err.message : 'request failed');
       })
       .finally(() => {
@@ -803,7 +804,7 @@ export function CommandPalette({ isOpen, query, onQueryChange, onSearchingChange
   // ─── Filter + group ───────────────────────────────────────────────────────
 
   const fleetActions = useFleetSearchActions(isOpen && ready, debouncedQuery, conversationsOrigin); // PAN-4651: hits from linked machines, "On <label>"
-  const fileActions = useFileProviderActions(isOpen, debouncedQuery); // PAN-5289: files of the mounted work dock's root
+  const fileActions = useFileProviderActions(isOpen && (scope === 'all' || scope === 'files'), debouncedQuery); // PAN-5289: files of the mounted work dock's root
   const browserActions = useBrowserPaletteActions(onNavigate);
   const moduleActions = useModulePaletteActions(onNavigate); // PAN-6264 D-14
   const allActions = useMemo<PaletteAction[]>(() => [
@@ -895,7 +896,7 @@ export function CommandPalette({ isOpen, query, onQueryChange, onSearchingChange
       <Command.List className={styles.list}>
         {issueSearch.failed && <p role="status" className={styles.status}>Could not load all issues. Showing available results.</p>}
         {issueSearch.loading && <p role="status" className={styles.status}>Reading issues…</p>}
-        {showIssues && <TicketsBeingRead className={styles.status} />}
+        {showIssues && <TicketsBeingRead prefix={issueSearch.prefix ?? undefined} className={styles.status} />}
         {busy && <p role="status" className={styles.status}>
           {scope === 'conversations' ? 'Searching conversations…' : 'Searching conversations & memory…'}
         </p>}
@@ -907,6 +908,7 @@ export function CommandPalette({ isOpen, query, onQueryChange, onSearchingChange
           <Command.Empty className={styles.status}>
             {empty ? (scope === 'conversations' ? 'Type to search conversations…' : 'Start typing…')
               : searchScope && text.length < 2 ? 'Type at least two characters to search conversations and memory.'
+                : showIssues ? <NoTickets prefix={issueSearch.prefix ?? undefined}>{`No results for "${query}"`}</NoTickets>
                 : `No results for "${query}"`}
           </Command.Empty>
         )}
@@ -920,6 +922,7 @@ export function CommandPalette({ isOpen, query, onQueryChange, onSearchingChange
           const capped = localHits && searchResults.conversationsTotalCapped;
           const more = localHits && (searchResults.conversationsHasMore ?? (total !== undefined ? total > actions.length : actions.length >= 15));
           const count = total ?? actions.length;
+          const remaining = Math.min(total ?? 50, 50) - actions.length;
           const limit = scope === 'all' ? 3 : pageSize;
           const seeAll = scope === 'all' && (start || actions.length > limit || conversations);
           const visible = actions.sort((a, b) => {
@@ -973,10 +976,10 @@ export function CommandPalette({ isOpen, query, onQueryChange, onSearchingChange
                 </Command.Item>
               )}
               {scope === 'conversations' && more && !busy && (
-                expanded ? <p className={styles.status}>Narrow your search to see other conversations.</p> :
+                expanded ? !searchError && <p className={styles.status}>Narrow your search to see other conversations.</p> :
                   <Command.Item className={styles.item} value="more-conversations" onSelect={() => setExpanded(true)}>
-                    {total !== undefined && !capped && total > actions.length
-                      ? `Show ${Math.min(50, total) - actions.length} more conversations` : 'Show more conversations'}
+                    {total !== undefined && !capped && remaining > 0
+                      ? `Show ${remaining} more conversations` : 'Show more conversations'}
                   </Command.Item>
               )}
             </Command.Group>
