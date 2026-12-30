@@ -1,0 +1,18 @@
+{
+  "version": "1",
+  "issueId": "PAN-8132",
+  "created": "2026-12-30T19:30:28.789Z",
+  "updated": "2026-12-30T19:30:28.790Z",
+  "gitState": {},
+  "decisions": [],
+  "hazards": [],
+  "resumePoint": null,
+  "sessionHistory": [],
+  "items": {
+    "claude-launch": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-8132",
+      "claimedAt": "2026-12-30T19:30:28.789Z"
+    }
+  }
+}
