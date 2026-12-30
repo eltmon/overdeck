@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-8131",
   "created": "2026-12-30T19:12:03.665Z",
-  "updated": "2026-12-30T19:23:19.967Z",
+  "updated": "2026-12-30T19:23:20.682Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -78,6 +78,11 @@
     "packed-shell-lf.ac3": {
       "status": "completed",
       "doneAt": "2026-12-30T19:23:19.966Z"
+    },
+    "cliproxy-on-demand": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-8131",
+      "claimedAt": "2026-12-30T19:23:20.682Z"
     }
   }
 }
