@@ -4,7 +4,7 @@ import type { Decision } from '../lib/useDecisions';
 /** What a decision of its own carries; one without any of it is an agent or a conversation that waits. */
 const OWN_PAYLOADS = [
   'agentRequest', 'mcpSignIn', 'diskAlert', 'unreachableMachine', 'harnessUpdate', 'planHomeDrift', 'githubApp', 'backendRestart', 'usageLimitHold',
-  'planUsageAlert', 'connectorNotice', 'connectorRequest', 'budgetHold', 'agentQuestion', 'operatorPush',
+  'planUsageAlert', 'connectorNotice', 'connectorRequest', 'chatPlace', 'budgetHold', 'agentQuestion', 'operatorPush',
 ] as const satisfies ReadonlyArray<keyof Decision>;
 
 /** A decision as the Needs-you list holds it: one that waits on this machine arrives as the item's subject. */

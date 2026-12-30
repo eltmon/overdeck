@@ -26,6 +26,8 @@
  * PAN-7990: the answer to a mention that opens its thread is posted in the space when a tied conversation gives
  * it. Google folds the replies of a thread away, so nobody would see it there.
  *
+ * PAN-7895: the owner's first mention in a space offers it to them, so that they can allow its people.
+ *
  * The request is read without the space's default project first, because the default must not decide
  * which work a message belongs to.
  *
@@ -38,6 +40,7 @@ import { chatFileFacts, type ChatQuoteFacts, type DelegationCommand } from '@ove
 
 import { loadConfigNoMigration } from '../../../lib/config-yaml.js';
 import type { NormalizedIntegrationsConfig } from '../../../lib/config-yaml/integrations.js';
+import { offerPlace } from '../../../lib/overdeck/chat-place-records.js';
 import { NO_MODEL, type Passed, type WrittenMessage } from './approval-gate.js';
 import { ChatDelegation, defaultChatDeps, type ChatAsk, type ChatDelegationDeps, type ChatPort } from './chat-delegation.js';
 import { hasLoadableFile } from './chat-files.js';
@@ -276,6 +279,9 @@ export function createGoogleChatHandler(overrides: Partial<GoogleChatHandlerDeps
       if (ask === null) return { kind: 'failed', reason: 'no_thread' };
       switch (command.action) {
         case 'start':
+          await noteMention(ask);
+          await chat.firstMention(ask, { known: async () => (await store.find(inSameSpace(ask))).length > 0, label: async () => command.placeName ?? null });
+          return message(ask, command.action);
         case 'steer':
         case 'stop':
           await noteMention(ask);
@@ -355,7 +361,7 @@ export function startGoogleChatDelegation({ directory, handlers, installs, chatT
   const store = new GoogleChatThreadStore();
   const api = createGoogleChatApi({ directory });
   const { asks, watch } = createGoogleChatAsks({ api, installs });
-  const handler = createGoogleChatHandler({ store, api, asks, ties: chatTies?.ties });
+  const handler = createGoogleChatHandler({ store, api, asks, ties: chatTies?.ties, places: { offer: offerPlace } });
   const unregister = handlers.register(handler);
   const relay = startGoogleChatRelay({ store, api, isStarting: handler.isStarting, asks: watch });
   const untie = chatTies?.register('google-chat', googleChatTiePort(api));

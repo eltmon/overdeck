@@ -1591,7 +1591,9 @@ door that does not exist; a real record read door would be a separate change.
   - `components/chat/uploadsBeforeSend.ts` lets Send wait. The wait belongs to the
     `composerStore` slice (`waitingForUploads`), so it survives a conversation switch.
     The text stays in the editor, locked by `ComposerPromptEditor`'s `locked` prop
-    (`disabled` only dims it), and so in the saved draft. A failed upload blocks the send
+    (`disabled` only dims it), and so in the saved draft. While locked, the box keeps
+    `role="textbox"`, its hint and a tab stop, which Lexical takes from a locked box
+    without a label (PAN-7816). A failed upload blocks the send
     and `ComposerUploadNotice` offers **Send without it**.
 - Composer citations (PAN-4642): `lib/citationFormat.ts` is the exact serializer
   (`formatCitationBlock`/`composePromptWithCitations`) — client-side only, identical
@@ -1789,10 +1791,10 @@ The dashboard store is a Zustand 5 store, so a `useDashboardStore(selector)` cal
 - **Live-store consumers of the shell live in `AppLiveStoreHost`.** The pending-input dialogs, desktop activity notifications and the "Rebuild stack for" workspace invalidation follow agent, issue and activity changes. They render in `App/AppLiveStoreHost.tsx`, a sibling of the routed tree, so those changes do not re-render `App` and everything below it.
 - **Aggregate chrome is the exception.** `AgentsMenu`, `StoppedAgentsBanner`, `SystemHealthPill`, `NeedsYouIndicator`, `LeftColumn` and `ConversationDock` show cross-issue totals, so they may re-render when any agent or issue entry changes.
 - **The page's files are kept and compressed (PAN-7177).** `server/static-file.ts` sends everything under `/assets/` with `Cache-Control: immutable`, because those names change with the content, and `index.html` with `no-store`. `vite build` writes a gzip copy beside each script and stylesheet of 1 KB or more (`frontend/compressAssets.ts`), and the server sends that copy to a client that accepts it. No file is compressed per request. API answers are compressed only inside a link-mode secure channel, for a linked machine or a paired phone that asks for gzip (`server/channel-compression-layer.ts`, PAN-7186); every other caller gets them plain, because Node's `fetch` can lose a gzip answer when a time limit fires (PAN-7164). The scripts and stylesheets that `index.html` names are read into memory before the server binds (`keepFirstPageFiles`, about 1.4 MB) and answered from there in one step, because every step of an answer waits while the main thread is busy after a start (PAN-7369). Another compressed file is one read, not a stream of 64 KB pieces. `index.html` itself is read for every request, so a rebuilt page is served at once. All of this happens inside the route `GET *`, behind the same checks as every request.
-- **"Needs you" is pushed, not polled (PAN-7177).** Eleven feeds stand behind it: `conversations/pending-input`, `agent-requests`, `questions`, `mcp-oauth/approvals`, `connectors/access-requests`, `connectors/notices`, `budgets/holds`, `usage-limit-hold`, `connection-breaks`, `backend-restart-recovery` and `fleet/needs-you`.
+- **"Needs you" is pushed, not polled (PAN-7177).** Twelve feeds stand behind it: `conversations/pending-input`, `agent-requests`, `questions`, `mcp-oauth/approvals`, `connectors/access-requests`, `connectors/notices`, `anywhere/chat-places`, `budgets/holds`, `usage-limit-hold`, `connection-breaks`, `backend-restart-recovery` and `fleet/needs-you`. The same read carries `to-approve`, which is a list of its own.
   - **Server.** `services/needs-you-state.ts` (on `services/watched-reads.ts`, which it shares with the status answers below) checks the sources every 5 s while at least one page holds `subscribeDomainEvents` with `needsYou: true`, once for all pages, and 0.5 s after a hook that reports a question or a permission prompt. When an answer differs, it raises the revision and emits `needs_you.changed` (in memory only). A source that fails, or gives no answer for 20 s, never delays another. The answer names it in `unanswered` and leaves its rows out; the page then polls the feeds' own routes until it is back. Free memory in the restart offer does not count as a change; its pressure band does.
   - **Older pages.** Only a page that subscribes with `needsYou: true` gets the event. A page cannot decode an event type that it does not know, so for a tab left open across an update, or an older phone app, each change would end its event stream.
-  - **Route.** `GET /api/needs-you/feeds?revision=N` serves the answers that the check already computed. Without `revision`, or with one from before this server run (revisions start at the run's start time), it reads the sources again and waits 3 s for them at most. It leaves out what the caller may not read on the feed's own route: four feeds need the operator's session or the internal token, and `fleet` is refused to linked machines.
+  - **Route.** `GET /api/needs-you/feeds?revision=N` serves the answers that the check already computed. Without `revision`, or with one from before this server run (revisions start at the run's start time), it reads the sources again and waits 3 s for them at most. It leaves out what the caller may not read on the feed's own route: five feeds need the operator's session or the internal token, and `fleet` is refused to linked machines.
   - **Page.** `NeedsYouSync` (`components/NeedsYouSync.tsx`, mounted in `main.tsx` and, for the phone app, in `apps/mobile/src/shell/MachineView.tsx`) reads the route when the stream goes live, on each event, when the tab is shown, and every 60 s in a visible tab, in case an event was lost. It writes each answer into the feed's own query key.
   - **Readers.** A query on one of these keys takes its polling options from `useNeedsYouPolling()` (`lib/needsYouPush.ts`), never a fixed `refetchInterval`: one fixed interval brings the poll back for everyone. While the stream is down, after a failed read, and against an older server without the route, a page reads `conversations/pending-input` every 4 s and the other feed routes every 5 s, as before. Two readers still poll while they need more than changes: the open restart dialog (live free memory) and `useHeldMessageRelease` while a message is held.
   - **A new feed** needs a source in `needs-you-state.ts`, a row in `NEEDS_YOU_FEEDS` (`lib/watchedFeedKeys.ts`), its decisions in `feedDecisions()` (`packages/contracts/src/needs-you-decisions.ts`), a line in `build()` of `services/needs-you-list.ts`, and an entry in `ROOT_FEEDS` (`services/needs-you-access.ts`) when only the operator may read it. The 5 s check then finds its changes; `wakeNeedsYouWatch('<feed>')` after a write announces one within about half a second.
@@ -1820,6 +1822,7 @@ The dashboard store is a Zustand 5 store, so a `useDashboardStore(selector)` cal
     | Question, permission, plan, menu, secret, machine link, sign-in, bot, push, held handoff, budget | answers it | yes |
     | An agent's turn ended (`agentTurnEnded`) | answers the agent | yes, but not while its own subagents run. Only a real turn end counts, recorded as `turnEndedAt` in the runtime snapshot; a session start and a compaction report `idle` too and do not count (PAN-7710) |
     | Bot connected; plan near its limit | removes an unknown bot; switches the account or pauses work | yes |
+    | The owner's first mention in a Slack channel or Google Chat space (`chatPlace`, PAN-7895) | opens **Add people** with the people of that place, or chooses Not now | yes, once for each place, and only for the root session. The title does not name the place, because agents can read it; the card does |
     | Coding agent update failed | runs the update command | yes; a failure that passes by itself is left out |
     | Planning files that no longer reach their upstream (`planHomeDrift`) | presses Repair | yes |
     | Disk, memory; a machine out of reach; GitHub App incomplete | frees it; checks the machine; adds the permissions | yes |
@@ -2828,9 +2831,10 @@ dismisses it.
   check works on Herdr and tmux. A throw inside the claimed section never leaves the row in
   `sending`: before the paste it returns to `pending`, after it the row becomes `unknown`.
 - The delivery door `handleConversationMessage` is called directly (not through the HTTP
-  receipt cache). 2xx → `sent`; 409 → back to `pending`; other 4xx → `failed`. A 5xx whose body
-  says `deliveryUnknown: false` (the terminal refused the paste, e.g. 502 `not-delivered`)
-  returns to `pending` and counts an attempt; any other 5xx or a thrown error → `unknown`. An
+  receipt cache). 2xx → `sent`; 409 → back to `pending`; other 4xx → `failed`. A 5xx that certainly
+  typed nothing (`knownNotTyped` in `src/lib/overdeck/door-answer.ts`: `deliveryUnknown: false` without
+  `mayHaveTyped: true`, e.g. a dialog refused the paste) returns to `pending` and counts an attempt; any
+  other 5xx, a text that was pasted and not submitted, or a thrown error → `unknown`. An
   `unknown` row is never pasted again automatically.
 - A `sent` row's outcome is read from the transcript: a newer assistant reply → `delivered`; a
   newer usage-limit error → re-armed to the new reset with `attempts + 1`; no newer assistant
@@ -7853,9 +7857,14 @@ folder** opens content search scoped to that folder.
 
 A `'code'` pane shows one file of an explorer root in Monaco. The Stage renders
 it through `components/explorer/code/CodePaneSlot.tsx`, which lazy-loads
-`CodePane` and with it Monaco's all-language bundle (`editor.main.js`), so no
-other page pays for it; `lib/monaco-setup.ts` gives every Monaco editor its
-local web workers and never loads from a CDN. The slot keys the pane by root
+`CodePane` and with it Monaco's all-language bundle (the `monaco-editor` package
+entry), so no other page pays for it; `lib/monaco-setup.ts` gives every Monaco
+editor its local web workers and never loads from a CDN. The Context page
+(`components/context/ContextEditor.tsx`) registers Markdown alone, which brings no
+editor features, so it imports `monaco-editor/features/register.all` for find,
+links, the right-click menu and folding (PAN-7816). `lib/monaco-sizes.css` defines
+the sizes and shadows that Monaco's styles read from variables only VS Code sets;
+without them its boxes lose shadow, corners and edge. The slot keys the pane by root
 and path, so a retargeted preview tab mounts a fresh pane. The language comes
 from the path against Monaco's own language list (`monaco-language.ts`), not
 from the server's Shiki id. A `project` root opens editable under the editor

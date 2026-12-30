@@ -19,9 +19,11 @@ import { eventually } from '../../../../../tests/helpers/eventually.js';
 import { testGate } from '../../../../../tests/helpers/test-approval-gate.js';
 import { sealTo } from '../../../../../services/connect/src/seal.ts';
 import type { MachineKeyPair } from '../../../../lib/anywhere/machine-key.js';
+import { offerPlace } from '../../../../lib/overdeck/chat-place-records.js';
 import type { AskAnswer, AskResult, PendingAsk } from '../chat-ask-sources.js';
 import { chatFileDoors } from '../chat-file-delivery.js';
 import { ChatFiles } from '../chat-files.js';
+import { chatPlaceNotices } from '../chat-places.js';
 import { TIE_TEXT } from '../chat-tie-text.js';
 import { ChatTies, ChatTieStore } from '../chat-ties.js';
 import type { WorkAgentAction } from '../delegation-agents.js';
@@ -1130,6 +1132,13 @@ describe('a space that is tied to a conversation (PAN-7880)', () => {
     expect(await ties.needsHint(tie.id)).toBe(false);
   });
 
+  it('notes also the mention that starts a thread (PAN-8019)', async () => {
+    const { tie } = await connect();
+    await say({ text: 'why is CI red?' });
+    await say({ text: 'and on main?', user: BOB, thread: 't2' });
+    expect(await ties.needsHint(tie.id)).toBe(false);
+  });
+
   it('a mention with a file: the number goes along, and files without a text only get the line', async () => {
     await connect();
     await say({ text: 'use this header', files: 2 });
@@ -1205,6 +1214,95 @@ describe('a space that is tied to a conversation (PAN-7880)', () => {
   });
 });
 
+describe("the owner's first mention in a space (PAN-7895)", () => {
+  let db: OverdeckTestDb;
+  const TEAM = { provider: 'google-chat', workspaceId: ALICE, place: SPACE, label: 'Team', offeredAt: new Date(NOW).toISOString() };
+  const rows = () => (db.raw().prepare("SELECT count(*) AS n FROM sqlite_master WHERE name = 'chat_places'").get() as { n: number }).n === 0 ? [] : db.raw().prepare('SELECT * FROM chat_places').all();
+  beforeEach(() => {
+    db = setupOverdeckTestDb();
+    handler = open({ places: { offer: offerPlace } });
+  });
+  afterEach(() => teardownOverdeckTestDb(db));
+
+  it('two mentions in a new space make one open notice with its name', async () => {
+    await say({ text: `krux: ${SECRET_WORDS}` });
+    await say({ text: 'krux: and this', thread: 't2' });
+    expect(created).toHaveLength(2);
+    expect(chatPlaceNotices()).toEqual([TEAM]);
+    expect(rows()).toHaveLength(1);
+    expect(JSON.stringify(rows())).not.toContain(SECRET_WORDS);
+  });
+
+  it('tells the connected person once, in the thread and to nobody else, where to allow people', async () => {
+    await say({ text: 'krux: why is CI red?' });
+    await say({ text: 'krux: and this', thread: 't2' });
+    expect(chat.said()).toEqual([`${ALICE}@t1: People in this space can use Overdeck once you allow them. In Overdeck, "Needs you" has an "Add people" button for this space.`]);
+    expect(chat.posts[0]!.post.what).toMatch(/:allow_people$/);
+  });
+
+  it('a line that Google refuses changes nothing: the work starts and the notice stays', async () => {
+    chat.failure = new GoogleChatPostError('unknown_message');
+    await say({ text: 'krux: why is CI red?' });
+    expect(created).toHaveLength(1);
+    expect(chatPlaceNotices()).toEqual([TEAM]);
+  });
+
+  it('two mentions at the same moment still leave the notice open', async () => {
+    await Promise.all([say({ text: 'krux: one' }, false), say({ text: 'krux: two', thread: 't2' }, false)]);
+    await handler.idle();
+    expect(chatPlaceNotices()).toEqual([TEAM]);
+  });
+
+  it('a space where Overdeck already works is stored as done', async () => {
+    const before = open();
+    handler = before;
+    await say({ text: 'krux: before the update' });
+    handler = open({ places: { offer: offerPlace } });
+    await say({ text: 'krux: after it', thread: 't2' });
+    expect(chatPlaceNotices()).toEqual([]);
+    expect(rows()).toMatchObject([{ place: SPACE, done_at: NOW }]);
+    expect(chat.said()).toEqual([]);
+  });
+
+  it('so is a space that is connected to a conversation', async () => {
+    const ties = new ChatTies({
+      store: new ChatTieStore(() => join(dir, 'ties.json')), installs: { get: async () => null }, files: { forget: async () => undefined },
+      queued: () => undefined, now: () => clock, newId: randomUUID,
+    });
+    await ties.connect({ provider: 'google-chat', installationId: ALICE, place: SPACE, placeLabel: 'Team', conversation: 'badger' });
+    handler = open({ ties, places: { offer: offerPlace } });
+    await say({ text: 'why is CI red?' });
+    expect(rows()).toMatchObject([{ place: SPACE, done_at: NOW }]);
+  });
+
+  it('a mention in a thread that other people opened counts too', async () => {
+    await say({ text: 'krux: can you answer this?', reply: true });
+    expect(chatPlaceNotices()).toEqual([TEAM]);
+  });
+
+  it("a direct message, a stop and a colleague's approved mention store nothing", async () => {
+    await tell('krux: why is CI red?');
+    await say({ text: 'stop' });
+    await send(messageBody({ text: 'krux: from Bob', user: BOB }), true, passedByApproval('m-1'));
+    expect(rows()).toEqual([]);
+    expect(chat.said().join()).not.toContain('Add people');
+  });
+
+  it('when the place cannot be stored, or the records cannot be read for it, the mention works as before', async () => {
+    handler = open({ places: { offer: () => { throw new Error(`disk full: ${SECRET_WORDS}`); } } });
+    await say({ text: 'krux: why is CI red?' });
+    expect(created).toHaveLength(1);
+    expect(logs.filter((line) => line.endsWith(' place_not_offered'))).toHaveLength(1);
+
+    const unreadable = { get: store.get.bind(store), update: store.update.bind(store), find: async () => { throw new Error(SECRET_WORDS); } };
+    handler = open({ store: unreadable, places: { offer: offerPlace } });
+    await say({ text: 'krux: again', thread: 't2' });
+    expect(created).toHaveLength(2);
+    expect(logs.filter((line) => line.endsWith(' place_not_offered'))).toHaveLength(2);
+    expect(rows()).toEqual([]);
+  });
+});
+
 describe('startGoogleChatDelegation', () => {
   afterEach(() => {
     vi.useRealTimers();
@@ -1271,6 +1369,18 @@ describe('through the intake', () => {
     await deliver(messageBody({ text: 'fix PAN-123', id: 'm1' }));
     expect(launches).toHaveLength(1);
     expect(messages).toHaveLength(1);
+  });
+
+  it('a refused person offers no space, and the owner does (PAN-7895)', async () => {
+    const places = { offer: vi.fn(() => true) };
+    handler = open({ places });
+    const handlers = new IntegrationHandlerRegistry();
+    handlers.register(handler);
+    deps = { ...deps, handlers };
+    await deliver(messageBody({ text: 'krux: why is CI red?', user: BOB }));
+    expect([created, places.offer.mock.calls]).toEqual([[], []]);
+    await deliver(messageBody({ text: 'krux: why is CI red?' }));
+    expect(places.offer.mock.calls).toEqual([[{ provider: 'google-chat', installationId: ALICE, place: SPACE, label: 'Team', done: false, now: NOW }]]);
   });
 
   it('with the opt-in off the thread is told and nothing runs', async () => {

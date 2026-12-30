@@ -2,6 +2,7 @@
 import { QueryClient } from '@tanstack/react-query';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { ANYWHERE_STATUS_QUERY_KEY, MCP_OAUTH_APPROVALS_QUERY_KEY } from '../../components/Settings/anywhere/anywhereApi';
+import { CHAT_PLACES_QUERY_KEY } from '../../components/Settings/anywhere/integrationsApi';
 import { NOTHING_SETTLED, settleAgentPendingInput, useAgentPendingInputGate } from '../agentPendingInputGate';
 import { AGENT_QUESTIONS_QUERY_KEY } from '../agentQuestions';
 import { BUDGET_HOLDS_QUERY_KEY } from '../budgetHolds';
@@ -56,8 +57,8 @@ describe('missingSources', () => {
 
   it('names the sign-ins of a root viewer once', async () => {
     viewer('root-session');
-    expect(missingSources(client)).toEqual({ reading: ['sign-ins and bots', 'budgets'], failed: [] });
-    answer(BUDGET_HOLDS_QUERY_KEY);
+    expect(missingSources(client)).toEqual({ reading: ['sign-ins and bots', 'Slack and Google Chat', 'budgets'], failed: [] });
+    answer(CHAT_PLACES_QUERY_KEY, BUDGET_HOLDS_QUERY_KEY);
     await fail(MCP_OAUTH_APPROVALS_QUERY_KEY);
     await fail(MCP_OAUTH_APPROVALS_QUERY_KEY);
     expect(missingSources(client)).toEqual({ reading: ['sign-ins and bots'], failed: [] });

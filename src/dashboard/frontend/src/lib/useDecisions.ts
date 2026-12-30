@@ -65,6 +65,7 @@ import {
   fetchConnectorAccessRequests,
   fetchConnectorNotices,
 } from '../components/Settings/anywhere/botsApi';
+import { CHAT_PLACES_QUERY_KEY, fetchChatPlaces } from '../components/Settings/anywhere/integrationsApi';
 
 // PAN-7283: what a decision is, and how each feed becomes one, is shared with the server.
 export {
@@ -72,6 +73,7 @@ export {
   agentRequestDecisions,
   backendRestartDecisions,
   budgetHoldDecisions,
+  chatPlaceDecisions,
   connectorNoticeDecisions,
   connectorRequestDecisions,
   diskAlertDecisions,
@@ -341,6 +343,13 @@ export function useDecisions(): Decision[] {
     ...polling,
     enabled: canSeeMcpSignIns,
   });
+  // PAN-7895 — the places whose people the owner has not looked at, root only as well.
+  const { data: chatPlaces = [] } = useQuery({
+    queryKey: CHAT_PLACES_QUERY_KEY,
+    queryFn: ({ signal }) => fetchChatPlaces(signal),
+    ...polling,
+    enabled: canSeeMcpSignIns,
+  });
 
   // PAN-6517 — budget holds, root only: both budget routes refuse every other credential.
   const { data: budgetHolds = [] } = useQuery({
@@ -372,7 +381,7 @@ export function useDecisions(): Decision[] {
         // PAN-4946 review — a disabled query still returns its last cached rows
         // (`enabled: false` only stops refetching), so a viewer that just dropped
         // from root to device could otherwise still see a stale approval's detail.
-        ...(canSeeMcpSignIns ? { mcpSignIns: mcpSignInApprovals, connectorRequests: connectorAccessRequests, connectorNotices, budgetHolds } : {}),
+        ...(canSeeMcpSignIns ? { mcpSignIns: mcpSignInApprovals, connectorRequests: connectorAccessRequests, connectorNotices, chatPlaces, budgetHolds } : {}),
       }, titleByIssueId).filter((decision) => !dismissedAlerts.has(decision.id)),
     ];
 
@@ -384,7 +393,7 @@ export function useDecisions(): Decision[] {
       return a.since.localeCompare(b.since);
     });
     return out;
-  }, [agentSubjects, convRows, fleet, agentRequestRows, questions, mcpSignInApprovals, connectorAccessRequests, connectorNotices, budgetHolds, canSeeMcpSignIns, titleByIssueId, diskAlert, harnessAutoUpdate, githubApp, backendRestart, usageLimitHold, connectionBreaks, planUsage, warnPercent, dismissedAlerts, derivedIssueStates]);
+  }, [agentSubjects, convRows, fleet, agentRequestRows, questions, mcpSignInApprovals, connectorAccessRequests, connectorNotices, chatPlaces, budgetHolds, canSeeMcpSignIns, titleByIssueId, diskAlert, harnessAutoUpdate, githubApp, backendRestart, usageLimitHold, connectionBreaks, planUsage, warnPercent, dismissedAlerts, derivedIssueStates]);
 }
 
 /** PAN-6220 FR-2: whether the decision feeds have answered, so a phone screen can tell loading from empty. */

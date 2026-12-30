@@ -597,9 +597,12 @@ describe('rule 3: a delivery of unknown result is never made again', () => {
     expect(delivered).toHaveLength(1);
   });
 
-  it('is lost without its marker after 5 minutes, and the next one goes on', async () => {
+  it.each([
+    ['a broken connection', new Error('the connection broke')],
+    ['a text that may stand in the composer (PAN-8045)', { status: 502, body: { deliveryUnknown: false, mayHaveTyped: true } }],
+  ])('after %s nobody can confirm it without its marker after 5 minutes, and the next one goes on', async (_name, answered) => {
     await tie();
-    door = new Error('the connection broke');
+    door = answered;
     await say('hello');
     await say('next');
     await passes(3);
@@ -608,7 +611,7 @@ describe('rule 3: a delivery of unknown result is never made again', () => {
     door = { status: 200, body: {} };
     clock += TIE_CONFIRM_MS;
     await passes(1);
-    expect(posts).toEqual([line('busy'), line('lost')]);
+    expect(posts).toEqual([line('busy'), line('unconfirmed')]);
     expect(delivered.map(({ message }) => /hello|next/.exec(message)![0])).toEqual(['hello', 'next']);
   });
 });
@@ -964,6 +967,16 @@ describe('a message that quotes another one (PAN-8023)', () => {
     finishTurn('Which export?');
     await passes(2);
     expect(offered).toEqual([[['m-1'], id, `Bob asked: "please answer"\n\n${NOTICE}\n\nWhich export?`]]);
+  });
+
+  it('says nothing of it when nobody can confirm that the message arrived (PAN-8045)', async () => {
+    await tie('google-chat');
+    door = { status: 502, body: { deliveryUnknown: false, mayHaveTyped: true } };
+    await ask(MISSING);
+    await passes(1);
+    clock += TIE_CONFIRM_MS;
+    await passes(1);
+    expect(posts).toEqual([`google-chat null: Olive asked: "please answer"\n\n${tieText('unconfirmed', 'space')}`]);
   });
 
   it('says nothing of it when the message never arrived, or when the thread heard it before the update', async () => {

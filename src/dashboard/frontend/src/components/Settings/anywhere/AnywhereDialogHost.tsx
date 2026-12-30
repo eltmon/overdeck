@@ -9,7 +9,8 @@
  *
  * PAN-5801: loading `/settings?connect-bot=<platform>` opens Connect a bot with
  * that bot selected (an unknown id selects Hermes) and removes the parameter
- * from the address bar.
+ * from the address bar. PAN-7895: the add-people address (`addPeopleLink.ts`) is
+ * read the same way; its picker is on the Settings page that the hash opens.
  */
 import { lazy, Suspense, useEffect, useRef, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
@@ -22,6 +23,7 @@ import { AddSshMachineDialog } from './AddSshMachineDialog';
 import { SetUpPhoneDialog } from './SetUpPhoneDialog';
 import { PairDeviceDialog } from './PairDeviceDialog';
 import { ConnectBotDialog } from './ConnectBotDialog';
+import { readAddPeopleLink, stripAddPeopleLink, useAddPeopleStore } from './addPeopleLink';
 import { isBotPlatform, type BotPlatform } from './botSnippets';
 
 const TailscaleSetupDialog = lazy(() => import('./TailscaleSetupDialog').then((m) => ({ default: m.TailscaleSetupDialog })));
@@ -54,7 +56,9 @@ export function AnywhereDialogHost() {
   const platform = useAnywhereDialogStore((s) => s.platform);
   // Captured during the first render, before any mount effect (App's included) can touch the URL.
   const [connectBotLink] = useState(readConnectBotLink);
+  const [addPeopleLink] = useState(readAddPeopleLink);
   const handledLink = useRef(false);
+  const handledAddPeople = useRef(false);
   const wantsTailscale = dialog === 'tailscale-setup';
   const { data: status, isError } = useQuery({
     queryKey: ANYWHERE_STATUS_QUERY_KEY,
@@ -77,6 +81,13 @@ export function AnywhereDialogHost() {
     openAnywhereDialog('connect-bot', connectBotLink.platform ? { platform: connectBotLink.platform } : undefined);
     stripConnectBotParam();
   }, [connectBotLink]);
+
+  useEffect(() => {
+    if (!addPeopleLink || handledAddPeople.current) return;
+    handledAddPeople.current = true;
+    useAddPeopleStore.getState().open(addPeopleLink);
+    stripAddPeopleLink();
+  }, [addPeopleLink]);
 
   return (
     <>
