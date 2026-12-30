@@ -45,7 +45,7 @@ describe('BacklogRollup', () => {
     render(<BacklogRollup issues={issues} renderCard={renderCard} onOpenIssue={() => {}} />);
 
     // top 3 collapsed rows, no cards yet
-    expect(screen.getAllByRole('button', { name: /PAN-/ })).toHaveLength(3);
+    expect(screen.getAllByRole('link', { name: /PAN-/ })).toHaveLength(3);
     expect(screen.queryByTestId('card-PAN-4')).toBeNull();
 
     fireEvent.click(screen.getByText('Show all 5 →'));
@@ -65,7 +65,9 @@ describe('BacklogRollup', () => {
         onOpenIssue={(id) => opened.push(id)}
       />,
     );
-    fireEvent.click(screen.getByRole('button', { name: /PAN-9/ }));
+    const link = screen.getByRole('link', { name: /PAN-9/ });
+    expect(link).toHaveAttribute('href', '/issues/PAN-9');
+    fireEvent.click(link);
     expect(opened).toEqual(['PAN-9']);
   });
 });

@@ -11,7 +11,7 @@ const PRIORITY_CLASSES = {
   low: 'before:bg-transparent',
 } satisfies Record<IssueRowPriority, string>;
 
-function renderIssueRow(priority: IssueRowPriority = 'high') {
+function renderIssueRow({ priority = 'high', onContextMenu }: { priority?: IssueRowPriority; onContextMenu?: () => void } = {}) {
   const onOpen = vi.fn();
   render(
     <IssueRow
@@ -26,6 +26,7 @@ function renderIssueRow(priority: IssueRowPriority = 'high') {
       ledger={{ runtime: '18m', cost: '$1.42' }}
       assignee={{ name: 'Jane Doe' }}
       onOpen={onOpen}
+      onContextMenu={onContextMenu}
     />,
   );
   return { onOpen, row: screen.getByText('PAN-123').closest('[data-component="issue-row"]') as HTMLElement };
@@ -74,6 +75,25 @@ describe('IssueRow', () => {
     expect(tracker).toHaveAttribute('target', '_blank');
     fireEvent.click(tracker);
     expect(onOpen).toHaveBeenCalledTimes(1);
+  });
+
+  it('the ID and the title are links to the issue and no tab stops; only the title has the row menu (PAN-8072)', () => {
+    const onContextMenu = vi.fn();
+    const { onOpen } = renderIssueRow({ onContextMenu });
+    const links = ['PAN-123', 'Ship dashboard redesign'].map((name) => screen.getByRole('link', { name }));
+    for (const link of links) {
+      expect(link).toHaveAttribute('href', '/issues/PAN-123');
+      expect(link).toHaveAttribute('tabindex', '-1');
+      fireEvent.click(link, { ctrlKey: true });
+    }
+    expect(onOpen).not.toHaveBeenCalled();
+    links.forEach((link) => fireEvent.click(link));
+    expect(onOpen).toHaveBeenCalledTimes(2);
+
+    expect(fireEvent.contextMenu(links[0]!)).toBe(true);
+    expect(onContextMenu).not.toHaveBeenCalled();
+    expect(fireEvent.contextMenu(links[1]!)).toBe(false);
+    expect(onContextMenu).toHaveBeenCalledTimes(1);
   });
 
   it('renders command-deck density and empty ledger state', () => {

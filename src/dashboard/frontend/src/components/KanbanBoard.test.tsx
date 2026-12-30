@@ -528,9 +528,8 @@ describe('ListIssueRow', () => {
       />
     );
 
-    // The identifier is shown as a span; the ExternalLink icon button links to the tracker
-    const identifier = screen.getByText('TEST-123');
-    expect(identifier.tagName).toBe('SPAN');
+    // The identifier leads to the issue in Overdeck; the ExternalLink icon links to the tracker
+    expect(screen.getByRole('link', { name: 'TEST-123' })).toHaveAttribute('href', '/issues/TEST-123');
 
     const links = screen.getAllByRole('link');
     const trackerLink = links.find(l => l.getAttribute('href') === 'https://github.com/test/repo/issues/123');
