@@ -1,4 +1,4 @@
-import { act, fireEvent, render as testingRender, screen, waitFor } from '@testing-library/react';
+import { act, createEvent, fireEvent, render as testingRender, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { toast } from 'sonner';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
@@ -146,6 +146,34 @@ describe('CommandPalette issue results', () => {
 
     expect(useDashboardStore.getState().drawer).toEqual({ issueId: 'PAN-42', tab: 'conversation', tabSource: 'pending' });
     expect(window.location.search).toBe('?issue=PAN-42');
+  });
+
+  it('leaves a Ctrl click on an issue to the browser and stays open; Enter and a plain click open the drawer and close it (PAN-8072)', () => {
+    const { onClose } = renderPalette();
+    const field = screen.getByPlaceholderText('Search commands, issues, conversations, memory…');
+    fireEvent.change(field, { target: { value: 'Alpha command' } });
+    const option = getOptionByValue('issue-PAN-42');
+    const links = within(option).getAllByRole('link');
+    for (const link of links) {
+      expect(link).toHaveAttribute('href', '/issues/PAN-42');
+      expect(link).toHaveAttribute('tabindex', '-1');
+      const ctrl = createEvent.click(link, { ctrlKey: true });
+      fireEvent(link, ctrl);
+      expect(ctrl.defaultPrevented).toBe(false);
+    }
+    act(() => { vi.advanceTimersByTime(50); });
+    expect(onClose).not.toHaveBeenCalled();
+    expect(useDashboardStore.getState().drawer.issueId).toBeNull();
+
+    selectPaletteResult(links[0]!);
+    expect(onClose).toHaveBeenCalledTimes(1);
+    expect(useDashboardStore.getState().drawer.issueId).toBe('PAN-42');
+
+    act(() => useDashboardStore.setState({ drawer: { issueId: null, tab: 'overview' } }));
+    fireEvent.keyDown(field, { key: 'Enter' });
+    act(() => { vi.advanceTimersByTime(50); });
+    expect(onClose).toHaveBeenCalledTimes(2);
+    expect(useDashboardStore.getState().drawer.issueId).toBe('PAN-42');
   });
 
   it('opens the drawer from a branch search result for the owning issue', () => {

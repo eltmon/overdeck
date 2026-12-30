@@ -104,6 +104,18 @@ function openItem(item: NeedsYouListItem): void {
   else if (item.issueId) navigateToIssue(item.issueId)
 }
 
+/** The issue whose drawer `open()` of the item leads to; undefined when it opens anything else. Follows `openItem`. */
+export function issueOpenedBy(item: NeedsYouListItem): string | undefined {
+  const { decision, subjects } = item
+  const subject = subjects?.[0]
+  if (subject) return subject.source === 'conversation' ? undefined : subject.issueId
+  if (decision) {
+    const elsewhere = decision.agentRequest || decision.agentQuestion || decision.backendRestart || decision.usageLimitHold || decision.planUsageAlert
+    return elsewhere || decision.source === 'conversation' ? undefined : decision.issueId
+  }
+  return item.kind === 'flywheel' || item.entry ? undefined : item.issueId
+}
+
 /** The reset time in the hold's label is in the reader's own time zone, not the server's. */
 function inLocalTime(item: NeedsYouListItem): NeedsYouListItem {
   const hold = item.decision?.usageLimitHold

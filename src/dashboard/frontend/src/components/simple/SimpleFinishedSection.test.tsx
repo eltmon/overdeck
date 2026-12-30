@@ -20,7 +20,7 @@ describe('SimpleFinishedSection', () => {
   it('opens the issue when its title is clicked', () => {
     const onOpenIssue = vi.fn();
     render(<SimpleFinishedSection finished={[d('PAN-1')]} onOpenIssue={onOpenIssue} />);
-    fireEvent.click(screen.getByRole('button', { name: 'Title PAN-1' }));
+    fireEvent.click(screen.getByRole('link', { name: 'Title PAN-1' }));
     expect(onOpenIssue).toHaveBeenCalledWith('PAN-1');
   });
 

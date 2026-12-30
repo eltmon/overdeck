@@ -1,6 +1,7 @@
 import { Command } from 'cmdk';
 import { ExternalLink, Circle } from 'lucide-react';
 import { SearchResult } from '../../hooks/useSearch';
+import { IssueAnchor } from '../issue-link/IssueAnchor';
 import { useWordsOf } from '../issue-times/useWordsOf';
 import { GitHubIcon } from '../shared/branding';
 
@@ -43,6 +44,8 @@ export function SearchResults({ groupedResults, onSelect, onExternalLink }: Sear
         <Command.Group key={source} heading={SOURCE_LABELS[source] || source}>
           {groupedResults[source].map((result) => {
             const { issue, matchType } = result;
+            // The search field keeps the focus and Enter belongs to the list, so the links are no tab stops.
+            const link = { issueId: issue.identifier, onOpen: () => onSelect(issue.identifier), tabIndex: -1 };
 
             return (
               <Command.Item
@@ -69,7 +72,7 @@ export function SearchResults({ groupedResults, onSelect, onExternalLink }: Sear
                         {issue.source === 'github' && (
                           <GitHubIcon className="w-3 h-3 text-muted-foreground" aria-hidden="true" />
                         )}
-                        <span className="text-muted-foreground">{issue.identifier}</span>
+                        <IssueAnchor {...link} className="text-muted-foreground" />
                       </span>
 
                       <span data-testid="search-issue-state" className="text-xs text-muted-foreground">{wordsOf(issue.identifier).text}</span>
@@ -92,7 +95,7 @@ export function SearchResults({ groupedResults, onSelect, onExternalLink }: Sear
                     </div>
 
                     {/* Title */}
-                    <p className="text-sm text-foreground mt-1 line-clamp-2">{issue.title}</p>
+                    <p className="text-sm text-foreground mt-1 line-clamp-2"><IssueAnchor {...link}>{issue.title}</IssueAnchor></p>
 
                     {/* Labels */}
                     {issue.labels.length > 0 && (

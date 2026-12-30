@@ -48,6 +48,7 @@ import { gatherPrsAction } from './palette/gatherPrsAction';
 import { anywherePaletteActions, ANYWHERE_PALETTE_GROUP } from './palette-anywhere-actions';
 import { useModulePaletteActions } from './palette-module-actions';
 import { useBrowserPaletteActions } from './palette-browser-actions';
+import { IssueAnchor } from './issue-link/IssueAnchor';
 import { useOpenIssueFolder } from './issue-link/useOpenIssueFolder';
 import { rememberRunSession } from './workspace/WorkspaceActionBand';
 import { isAgentRunningStatus } from '../lib/pipeline-state';
@@ -81,6 +82,8 @@ export interface PaletteAction {
   group: string;
   keywords?: string[];
   onSelect: () => void;
+  /** The issue that `onSelect` opens: the label and the description are links to it (PAN-8072). */
+  issueId?: string;
   destructive?: boolean;
   // Optional rich excerpt rendering (memory/observation results).
   excerptSegments?: ExcerptSegment[];
@@ -382,6 +385,12 @@ function Highlighted({ text, terms }: HighlightedProps) {
   );
 }
 
+/** The label or the description of a row. The search field keeps the focus and Enter belongs to the list, so a link is no tab stop. */
+function RowText({ action, onSelect, ...text }: HighlightedProps & { action: PaletteAction; onSelect: (action: PaletteAction) => void }) {
+  if (!action.issueId) return <Highlighted {...text} />;
+  return <IssueAnchor issueId={action.issueId} onOpen={() => onSelect(action)} tabIndex={-1}><Highlighted {...text} /></IssueAnchor>;
+}
+
 // ─── Hooks ────────────────────────────────────────────────────────────────────
 
 function useDebouncedValue<T>(value: T, delayMs: number): T {
@@ -648,6 +657,7 @@ export function CommandPalette({ isOpen, query, onQueryChange, onSearchingChange
         icon: FolderOpen,
         group: active ? 'Active Workspaces' : 'Issues',
         keywords: [issue.id, issue.identifier, issue.title, branch ?? '', issue.workspacePath ?? ''].filter(Boolean),
+        issueId: issue.identifier,
         onSelect: () => {
           openIssue(issue.identifier);
         },
@@ -661,6 +671,7 @@ export function CommandPalette({ isOpen, query, onQueryChange, onSearchingChange
       icon: User,
       group: 'Running Agents',
       keywords: [agent.id, agent.issueId ?? '', agent.git?.branch ?? '', agent.status],
+      issueId: agent.issueId,
       onSelect: () => {
         if (agent.issueId) openIssue(agent.issueId);
         else onNavigate('agents');
@@ -1012,7 +1023,7 @@ export function CommandPalette({ isOpen, query, onQueryChange, onSearchingChange
                       <p className={`text-sm font-medium truncate ${
                         action.destructive ? 'text-destructive' : 'text-foreground'
                       }`}>
-                        <Highlighted text={action.label} terms={highlightTerms} />
+                        <RowText action={action} onSelect={handleSelect} text={action.label} terms={highlightTerms} />
                       </p>
                       {action.meta && action.meta.length > 0 ? (
                         <div className="flex items-center gap-1.5 mt-1 flex-wrap">
@@ -1032,7 +1043,7 @@ export function CommandPalette({ isOpen, query, onQueryChange, onSearchingChange
                         </div>
                       ) : action.description ? (
                         <p className="text-xs text-muted-foreground truncate">
-                          <Highlighted text={action.description} terms={highlightTerms} />
+                          <RowText action={action} onSelect={handleSelect} text={action.description} terms={highlightTerms} />
                         </p>
                       ) : null}
                       {action.excerptSegments && action.excerptSegments.length > 0 && (

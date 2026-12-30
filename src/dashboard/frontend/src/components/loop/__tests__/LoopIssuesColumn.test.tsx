@@ -106,7 +106,7 @@ describe('LoopIssuesColumn', () => {
 
   it('opens the issue when its title is clicked', () => {
     const { onOpen } = renderColumn({ groups: groups({ backlog: [row('PAN-5', 'backlog')] }) });
-    fireEvent.click(screen.getByRole('button', { name: 'Title of PAN-5' }));
+    fireEvent.click(screen.getByRole('link', { name: 'Title of PAN-5' }));
     expect(onOpen).toHaveBeenCalledWith('PAN-5');
   });
 
