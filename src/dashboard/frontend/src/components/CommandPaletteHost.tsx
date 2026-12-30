@@ -39,7 +39,8 @@ export function CommandPaletteFrame({ query, onQueryChange, searching, onClose, 
               ref={inputRef}
               value={query}
               onValueChange={onQueryChange}
-              placeholder="Search commands, issues, conversations, memory…"
+              placeholder={window.matchMedia?.('(max-width: 600px)').matches
+                ? 'Search Overdeck' : 'Search commands, issues, conversations, memory…'}
               autoFocus
             />
             {searching && <Loader2 size={14} aria-label="Searching" className="animate-spin" />}

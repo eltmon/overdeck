@@ -106,7 +106,7 @@
 }
 .title { font-weight: 500; }
 .detail { font-size: 13px; color: var(--body-foreground, var(--foreground)); }
-.meta { flex-wrap: wrap; gap: 0; margin-top: 3px; overflow-wrap: anywhere; }
+.meta { display: block; margin-top: 3px; overflow-wrap: anywhere; }
 .meta > :not(:first-child)::before { content: '·'; padding-inline: 4px; }
 .date { padding-top: 2px; white-space: nowrap; }
 .meta time { display: none; }
@@ -124,6 +124,7 @@
   .scopes { padding-inline: 5px; gap: 0; justify-content: space-between; flex-wrap: wrap; }
   .scopes :is(button, select) { padding-inline: 5px; font-size: 12px; }
   .scopes select { max-width: 68px; }
+  .scopes select[data-active=true] { max-width: 108px; }
   .filters { padding-inline: 10px; gap: 6px; }
   .filters label { flex-direction: column; gap: 2px; align-items: start; }
   .filters label:has(input) { flex-direction: row; gap: 6px; align-items: center; min-height: 32px; }
