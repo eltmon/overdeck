@@ -31,9 +31,9 @@ describe('useIssueNarrative', () => {
     expect(vi.mocked(fetch).mock.calls.map(([url]) => String(url)).filter((url) => url.endsWith('/activity'))).toEqual([]);
   });
 
-  it('does not say nothing needs you while a question waits (#5661)', () => {
+  it('does not say nothing needs you while an agent has a question (#5661, PAN-8089)', () => {
     expect(narrative({ state: 'working' }, { workRunning: true }).next).toBe('Nothing needs you.');
-    expect(narrative({ state: 'working' }, { workRunning: true, asked: true }).next).toBe('A question is waiting for you.');
+    expect(narrative({ state: 'working' }, { workRunning: true, asked: true })).toMatchObject({ headline: 'The agent has a question', next: 'Work waits until you answer.' });
   });
 
   it('knows an issue id typed in lower case (PAN-7434)', () => {
