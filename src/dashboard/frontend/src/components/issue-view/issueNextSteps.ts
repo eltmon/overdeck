@@ -10,7 +10,7 @@ import type { PickupStatusKey } from '../backlog/pickupStatus';
 
 export type NextStep =
   | { kind: 'action'; key: IssueActionKey; style: 'fill' | 'outline' }
-  | { kind: 'release'; style: 'fill' };
+  | { kind: 'release'; style: 'fill' | 'outline' };
 
 const fill = (key: IssueActionKey): NextStep => ({ kind: 'action', key, style: 'fill' });
 const outline = (key: IssueActionKey): NextStep => ({ kind: 'action', key, style: 'outline' });
@@ -36,7 +36,7 @@ export function issueNextSteps(phase: PipelinePhase, pickup: PickupStatusKey | n
     case 'PLANNING': return [fill('donePlanning')];
     case 'PLANNED_IDLE': return plannedIdleSteps(pickup);
     case 'WORK_RUNNING': return [];
-    // The question card on the band is the next step.
+    // A question says nothing about the next step; the band asks with the phase the issue has without it (PAN-8089).
     case 'INPUT': return [];
     case 'REVIEW_RUNNING': return [outline('viewPr')];
     case 'CHANGES_REQUESTED': return [fill('resumeSession'), outline('restartAgent')];

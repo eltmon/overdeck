@@ -7,6 +7,8 @@ import { terminalHandle, type AgentQuestion } from '@overdeck/contracts';
 import { AGENT_QUESTIONS_QUERY_KEY } from '../../lib/agentQuestions';
 import { useAskUserQuestionUiStore } from '../../lib/askUserQuestionUiStore';
 import { useConnectionState } from '../../lib/connectionState';
+import { FLYWHEEL_STATUS_QUERY_KEY } from '../../lib/flywheelApi';
+import { useNeedsYouPush } from '../../lib/needsYouPush';
 import { useSentAnswerOf } from '../../lib/sentAnswerStore';
 import { useDashboardStore } from '../../lib/store';
 import type { Agent, BackendPane, Issue } from '../../types';
@@ -31,7 +33,7 @@ const asking = (over: Partial<Agent> = {}) => agent({
   ...over,
 } as Partial<Agent>);
 
-interface Scene { issue?: Partial<Issue>; agents?: Agent[]; derived?: Record<string, unknown> | null; panes?: BackendPane[]; pickup?: Record<string, boolean>; constraint?: unknown; condition?: string; questions?: Partial<AgentQuestion>[]; others?: Record<string, unknown>; sections?: unknown[] }
+interface Scene { issue?: Partial<Issue>; agents?: Agent[]; derived?: Record<string, unknown> | null; panes?: BackendPane[]; pickup?: Record<string, boolean>; constraint?: unknown; condition?: string; questions?: Partial<AgentQuestion>[]; others?: Record<string, unknown>; sections?: unknown[]; flywheel?: string[] }
 
 let calls: Array<{ url: string; body: unknown }> = [];
 /** What the server answers to a POST; a promise holds the answer back. */
@@ -39,8 +41,15 @@ let answerPost: (url: string) => Response | Promise<Response> = () => Response.j
 const openConversation = vi.fn();
 const openOverview = vi.fn();
 
-function show({ issue: over, agents = [], derived = {}, panes = [], pickup = {}, constraint, condition, questions = [], sections, others = {} }: Scene) {
+function show({ issue: over, agents = [], derived = {}, panes = [], pickup = {}, constraint, condition, questions = [], sections, others = {}, flywheel = [] }: Scene) {
   const planned = over?.hasPlan ?? true;
+  // What the Flywheel asks, as the last tick of its run says it.
+  const flywheelStatus = flywheel.length === 0 ? {} : {
+    lastTick: {
+      tick: 4, pick: null, phase: 'watch', inFlight: [], at: AT, messageId: 'msg-4', needsYou: flywheel.join('; '),
+      needsYouItems: flywheel.map((text) => ({ text, firstRaisedTick: 3, firstRaisedAt: AT, context: 'Say which way.' })),
+    },
+  };
   vi.stubGlobal('fetch', vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
     const url = String(input);
     if (url.includes('/api/dashboard/session')) return Response.json({ csrfToken: 'test-csrf-token' });
@@ -59,6 +68,7 @@ function show({ issue: over, agents = [], derived = {}, panes = [], pickup = {},
     }
     if (url.endsWith('/costs')) return Response.json({ sessions: [] });
     if (url === '/api/questions') return Response.json({ questions, endedIds: [] });
+    if (url === '/api/flywheel/status') return Response.json(flywheelStatus);
     if (url.includes('/planning-state')) return Response.json({ hasPlan: planned, hasTasks: planned, tasksCount: planned ? 2 : 0, planningComplete: planned });
     if (url.includes('/api/workspaces/')) return Response.json({ exists: true, issueId: 'PAN-1', path: '/tmp/pan-1' });
     if (url.includes('/has-session')) return Response.json({ lifecycle: { canResumeSession: false } });
@@ -73,6 +83,7 @@ function show({ issue: over, agents = [], derived = {}, panes = [], pickup = {},
   } as unknown as Parameters<typeof useDashboardStore.setState>[0]);
   const client = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } });
   if (questions.length > 0) client.setQueryData(AGENT_QUESTIONS_QUERY_KEY, { questions, endedIds: [] });
+  if (flywheel.length > 0) client.setQueryData(FLYWHEEL_STATUS_QUERY_KEY, flywheelStatus);
   render(
     <QueryClientProvider client={client}>
       <DialogProvider><IssueTopBand issueId="PAN-1" agents={agents} onOpenAgentConversation={openConversation} onOpenOverview={openOverview} /></DialogProvider>
@@ -89,6 +100,7 @@ beforeEach(() => {
   calls = [];
   answerPost = () => Response.json({ success: true });
   useFixFindingsPresses.setState({ byAgent: {} });
+  useNeedsYouPush.setState({ firstAnswers: null });
   openConversation.mockReset();
   openOverview.mockReset();
   useConnectionState.setState({ serverReachable: true, streamLive: true, liveSnapshot: true, hasSnapshot: true, restarting: false, sessionAuthFailed: false });
@@ -136,13 +148,15 @@ describe('IssueTopBand: a question', () => {
     await waitFor(() => expect(posted('/api/agents/agent-pan-1/answer-question')).toEqual([expect.objectContaining({ body: { answers: ['Right'], toolUseId: 'tool-1' } })]));
   });
 
-  it('shows a question that only names the issue, with its title, and says so in the sentence (#5661)', async () => {
+  it('shows a question that only names the issue, with its title, and leaves the sentence alone (PAN-8089)', async () => {
     const band = show({
       agents: [agent()], derived: { agentLive: true },
       questions: [{ id: 'q-1', issueId: null, title: 'Which tier for PAN-1?', context: 'Two tiers fit.', status: 'open', askerLabel: 'Pricing', askerKind: 'conversation', askerId: 'conv-1', choices: [{ label: 'Small' }, { label: 'Large' }], createdAt: AT } as unknown as AgentQuestion],
     });
     expect(await band.findByText('Which tier for PAN-1?')).toBeInTheDocument();
-    expect(band.getByTestId('status-narrative-next')).toHaveTextContent('A question is waiting for you.');
+    expect(band.getByRole('heading', { name: 'An agent writes the code' })).toBeInTheDocument();
+    expect(band.getByTestId('status-narrative-next').textContent).not.toMatch(/question/i);
+    expect(within(band.getByTestId('status-narrative-next')).getByText('Nothing needs you.')).toHaveClass('invisible');
   });
 
   it('still shows a question whose window was closed without an answer', async () => {
@@ -224,6 +238,108 @@ describe('IssueTopBand: a question', () => {
     });
     fireEvent.click(await band.findByRole('button', { name: 'Open conversation' }));
     expect(openConversation).toHaveBeenCalledWith(id);
+  });
+});
+
+// PAN-8089: the button comes only from the state of the issue; cards stand below it.
+describe('IssueTopBand: cards never decide the button', () => {
+  const REQUEST = 'PAN-1 waits for a decision';
+  const READY_ISSUE = { state: 'ready', pr: PR };
+  const PLANNED = { issue: { status: 'Todo', state: 'todo' }, derived: { state: 'planned' } };
+  const buttonOf = (key: string) => screen.queryByTestId(`issue-action-${key}`);
+  const sentence = () => [screen.getByTestId('status-narrative').textContent, screen.getByTestId('status-narrative-next').textContent];
+
+  it.each<[string, Scene, string]>([
+    ['a planned issue', PLANNED, 'startAgent'],
+    ['a ready issue', { derived: READY_ISSUE }, 'merge'],
+  ])('keeps the button and the sentence of %s beside a request of the Flywheel', async (_name, scene, key) => {
+    show(scene);
+    await waitFor(() => expect(buttonOf(key)).toBeInTheDocument());
+    const without = { emphasis: buttonOf(key)!.getAttribute('data-emphasis'), sentence: sentence() };
+    cleanup();
+
+    const band = show({ ...scene, flywheel: [REQUEST] });
+    expect(await band.findByTestId('question-card')).toHaveTextContent('The Flywheel asks');
+    await waitFor(() => expect(buttonOf(key)).toHaveAttribute('data-emphasis', without.emphasis));
+    expect(sentence()).toEqual(without.sentence);
+  });
+
+  it('keeps the text of "Nothing needs you." in its place above a card, without showing it', async () => {
+    const band = show({ derived: { state: 'in-review', pr: PR }, flywheel: [REQUEST] });
+    await band.findByTestId('question-card');
+    expect(band.getByTestId('status-narrative-next').textContent).toBe('Nothing needs you.');
+    const phrase = within(band.getByTestId('status-narrative-next')).getByText('Nothing needs you.');
+    expect(phrase).toHaveClass('invisible');
+    expect(phrase).toHaveAttribute('aria-hidden', 'true');
+  });
+
+  it('says that the agent has a question, with the step of the issue outlined beside it', async () => {
+    const band = show({ agents: [asking()], derived: READY_ISSUE });
+    await band.findByTestId('question-card');
+    expect(band.getByRole('heading', { name: 'The agent has a question' })).not.toHaveClass('text-state-needs-you');
+    expect(band.getByTestId('status-narrative-next')).toHaveTextContent('Work waits until you answer.');
+    await waitFor(() => expect(buttonOf('merge')).toHaveAttribute('data-emphasis', 'outline'));
+    expect(band.queryByRole('button', { name: /Open conversation|Recover agent|Let agent continue|Restart agent/ })).toBeNull();
+  });
+
+  it('offers nothing that acts on the agent beside its question', async () => {
+    const band = show({ agents: [asking()], derived: { state: 'changes-requested', pr: { ...PR, reviewState: 'changes-requested' } } });
+    await band.findByTestId('question-card');
+    await waitFor(() => expect(fetch).toHaveBeenCalled());
+    expect(band.queryByRole('button', { name: /Tell the agent|Resume|Restart agent/ })).toBeNull();
+  });
+
+  const paused = () => agent({ id: 'agent-pan-1-review', role: 'review', paused: true });
+
+  it('names a paused agent beside a question, without a button that lets it continue', async () => {
+    const band = show({ agents: [asking(), paused()], derived: READY_ISSUE });
+    await band.findByTestId('question-card');
+    expect(band.getByText('agent-pan-1-review is paused.')).toBeInTheDocument();
+    expect(band.queryByRole('button', { name: /continue/i })).toBeNull();
+  });
+
+  it('has no button for a paused agent while the list of Needs you is read', async () => {
+    useNeedsYouPush.setState({ firstAnswers: { state: 'reading', reading: [], failed: [] } });
+    const band = show({ agents: [asking(), paused()], derived: READY_ISSUE });
+    await waitFor(() => expect(fetch).toHaveBeenCalled());
+    expect(band.getByText('agent-pan-1-review is paused.')).toBeInTheDocument();
+    expect(band.queryByRole('button', { name: /continue|Merge|Open conversation/i })).toBeNull();
+  });
+
+  // An agent that waits without a card: it is known by its pane only.
+  const waiting: Scene = {
+    derived: { state: 'ready', pr: PR },
+    sections: [{ type: 'review', sessionId: 'agent-pan-1-review', model: 'opus', status: 'running', startedAt: AT, awaitingInput: true, awaitingInputPrompt: 'Which storage path?' }],
+    panes: [{ id: 'w1:p2', agentId: 'agent-pan-1-review', issue: 'PAN-1', role: 'review', harness: 'claude-code', model: 'claude-opus-5', state: 'blocked', terminalId: terminalHandle('term_66390d8e1e6bbb2') }],
+  };
+
+  it.each<[string, ReturnType<typeof useNeedsYouPush.getState>['firstAnswers']]>([
+    ['is known', null], ['could not be read', { state: 'partial', reading: [], failed: ['the questions'] }],
+  ])('shows "Open conversation" only after the list of Needs you %s', async (_name, after) => {
+    useNeedsYouPush.setState({ firstAnswers: { state: 'reading', reading: [], failed: [] } });
+    const band = show(waiting);
+    // Merge stands there until the activity of the issue says that its agent waits.
+    await waitFor(() => expect(names()).toEqual([]));
+
+    act(() => useNeedsYouPush.setState({ firstAnswers: after }));
+    expect(await band.findByRole('button', { name: 'Open conversation' })).toBeInTheDocument();
+    expect(names()).toEqual(['Open conversation']);
+  });
+
+  it.each([
+    'https://example.test/PAN-1', 'https://example.test/PAN-1#issuecomment-5',
+  ])('has no link to the page of its own issue (%s)', async (target) => {
+    const band = show({ ...PLANNED, flywheel: [`${REQUEST} <${target}>`] });
+    const card = await band.findByTestId('question-card');
+    expect(within(card).queryByRole('link', { name: /Open example.test/ })).toBeNull();
+  });
+
+  it.each([
+    'https://example.test/pull/7', 'https://example.test/PAN-2',
+  ])('keeps a link to another page (%s)', async (target) => {
+    const band = show({ ...PLANNED, flywheel: [`${REQUEST} <${target}>`] });
+    const card = await band.findByTestId('question-card');
+    expect(within(card).getByRole('link', { name: /Open example.test/ })).toHaveAttribute('href', target);
   });
 });
 
