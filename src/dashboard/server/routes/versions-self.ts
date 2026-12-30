@@ -15,7 +15,7 @@
  * or command (NFR-3).
  */
 import { Effect, Layer } from 'effect';
-import { HttpRouter, HttpServerRequest, type HttpServerResponse } from 'effect/unstable/http';
+import { HttpRouter, HttpServerRequest, type HttpServerResponse } from 'effect/http';
 import { type FleetUpdateJob, type FleetUpdateMode, type HarnessVersionView, LINK_PROTOCOL_VERSION, type MachineVersionsReport } from '@overdeck/contracts';
 
 import { listActiveRecordsOfKind, scopeSatisfies } from '../../../lib/access-tokens.js';

@@ -483,7 +483,7 @@ export function ConversationPanel({
           ) : (
             <ConversationView
               conversation={conversation}
-              onResume={!acceptsInput(conversation) || conversation.startWait ? undefined : onEmbeddedResume ?? (!embedded && !showTerminal && !isSpawningHeader ? handleResume : undefined)}
+              onResume={!acceptsInput(conversation) || conversation.startWait ? undefined : onEmbeddedResume ?? (!embedded && !hideComposer && !showTerminal && !isSpawningHeader ? handleResume : undefined)}
               onArchive={!embedded && !native ? handleArchive : undefined}
               archivePending={archivePending}
               resumePending={resumeMutation.isPending}

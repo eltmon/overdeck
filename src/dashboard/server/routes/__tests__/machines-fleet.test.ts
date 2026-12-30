@@ -2,7 +2,7 @@
  * PAN-4654 WI-7: the fleet table and the Update all fan-out. Links, link
  * status, peers and this machine's job service are injected; no channels.
  */
-import { HttpServerResponse } from 'effect/unstable/http';
+import { HttpServerResponse } from 'effect/http';
 import { describe, expect, it, vi } from 'vitest';
 import type { FleetUpdateJob, LinkState, MachineVersionsReport } from '@overdeck/contracts';
 

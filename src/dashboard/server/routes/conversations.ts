@@ -101,7 +101,7 @@ import {
   handleConversationSummaryFork,
 } from '../../../lib/overdeck/conversation-forks.js';
 import { Effect, Layer } from 'effect';
-import { HttpRouter, HttpServerRequest, HttpServerResponse } from 'effect/unstable/http';
+import { HttpRouter, HttpServerRequest, HttpServerResponse } from 'effect/http';
 import {
   getConversationByName,
   getConversationById,
@@ -545,7 +545,7 @@ const getConversationMessageLocatorRoute = HttpRouter.add(
       return jsonResponse({ error: 'byteOffset must be a non-negative integer' }, { status: 400 });
     }
     return yield* Effect.promise(async () => {
-      const response = await getConversationMessageLocator(name, byteOffset, conversationReadDependencies, url.searchParams.get('agentId') ?? undefined);
+      const response = await getConversationMessageLocator(name, byteOffset, conversationReadDependencies, url.searchParams.get('agentId') ?? undefined, url.searchParams.get('session') ?? undefined);
       return conversationReadJson(response);
     });
   }),

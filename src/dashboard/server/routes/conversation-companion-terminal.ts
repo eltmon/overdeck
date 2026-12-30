@@ -17,7 +17,7 @@
  * other terminal. Opening never touches the owner conversation.
  */
 import { Effect, Layer } from 'effect';
-import { HttpRouter, HttpServerRequest } from 'effect/unstable/http';
+import { HttpRouter, HttpServerRequest } from 'effect/http';
 import {
   COMPANION_TERMINAL_CLOSE_BODY_KEYS,
   COMPANION_TERMINAL_OPEN_BODY_KEYS,

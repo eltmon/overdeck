@@ -26,7 +26,7 @@ import {
   startAuthorization,
 } from '@modelcontextprotocol/sdk/client/auth.js';
 import { Context, Effect, Exit, Layer, Scope } from 'effect';
-import { HttpRouter, HttpServer } from 'effect/unstable/http';
+import { HttpRouter, HttpServer } from 'effect/http';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 
 import { signRelayTicket } from '../../../packages/contracts/src/mcp-relay.ts';
@@ -196,7 +196,7 @@ async function bootMachine(): Promise<number> {
   const served = HttpRouter.serve(app, { disableLogger: true }).pipe(Layer.provideMerge(serverLayer));
   const context = await Effect.runPromise(Layer.build(served).pipe(Effect.provideService(Scope.Scope, scope)));
   const address = Context.get(context, HttpServer.HttpServer).address;
-  if (address._tag !== 'TcpAddress') throw new Error('expected a TCP address');
+  if (!('port' in address)) throw new Error('expected a TCP address');
   return address.port;
 }
 

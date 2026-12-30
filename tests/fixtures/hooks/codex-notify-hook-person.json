@@ -1,0 +1,14 @@
+{
+  "program": "codex-notify-hook",
+  "stdin": {
+    "type": "agent-turn-complete"
+  },
+  "expect": {
+    "exit": 0,
+    "stdout": "",
+    "requests": [],
+    "files": {
+      "heartbeats": null
+    }
+  }
+}

@@ -1,0 +1,1150 @@
+{
+  "xBRIEFInfo": {
+    "version": "0.8",
+    "created": "2026-12-29T15:26:41Z",
+    "author": "overdeck/0.0.0",
+    "description": "Plan for PAN-4551: Upgrade Effect from 4.0.0-beta.73 to stable 4.2.2 across workspaces and language-service to 0.87.5",
+    "updated": "2026-12-29T15:40:27.894Z"
+  },
+  "plan": {
+    "id": "pan-4551",
+    "title": "Upgrade Effect from 4.0.0-beta.73 to stable 4.2.2 across workspaces and language-service to 0.87.5",
+    "status": "running",
+    "uid": "3d472a82-5544-426f-8797-0dc36983810f",
+    "author": "agent:claude-opus-5-6",
+    "sequence": 5,
+    "created": "2026-12-29T15:26:41Z",
+    "updated": "2026-12-29T15:40:27.894Z",
+    "references": [
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/4551",
+        "label": "PAN-4551",
+        "type": "issue"
+      }
+    ],
+    "tags": [
+      "dependencies",
+      "effect",
+      "vitest",
+      "rpc"
+    ],
+    "narratives": {
+      "Problem": "Overdeck is pinned to a pre-release of Effect, whose stable version renames modules, replaces the socket API and changes the RPC request ids.",
+      "Proposal": "Raise Effect to 4.2.2 together with the Vitest 5, Vite and Redis peers that it needs, port the call sites, and keep pages and servers of different versions working together.",
+      "NonGoals": "- No tsdown, oxc-transform-react or @testing-library/jest-dom update (#7820), no TypeScript, typedoc or @types/node update (#7819), no ESLint update (#7818).\n- No use of new Effect features beyond pingTimeout and generateRequestId, and no new facades.\n- No Redis feature, and no import of @effect/platform-node through its main file.\n- No higher minimum Node version and no change to what npm installs for a user.\n- No Vitest update in integrations/openclaw, which has its own lock file.\n- No raised ratchet baseline, no file-size allowlist change, no suppressed diagnostics or peer warnings.\n- No change to stored data or to the ENVIRONMENT_PROTOCOL_VERSION of linked machines.\n- No copy of upstream effect-acp code.\n- No Blood work and no other migration follow-up.\n- No rewrite of the old records in docs/overdeck-remodel, docs/prds and docs/research/t3code-drift-plan.md."
+    },
+    "autoDecisions": [
+      {
+        "summary": "Vitest 5.1.2 and its coverage package are part of this issue.",
+        "rationale": "PRD D-1; the supervising conversation asked for the peer to be resolved, not suppressed."
+      },
+      {
+        "summary": "#7820 keeps jest-dom, tsdown and oxc-transform-react; only the language service is taken from #7819.",
+        "rationale": "PRD D-2."
+      },
+      {
+        "summary": "Redis 6.4.0 is a root devDependency and never a runtime dependency.",
+        "rationale": "PRD D-3."
+      },
+      {
+        "summary": "Mock history and the module cache behave as on Vitest 4.",
+        "rationale": "PRD D-5; the change of defaults would touch 278 test files for no gain here."
+      },
+      {
+        "summary": "The page keeps string request ids although 4.2.2 uses numbers.",
+        "rationale": "PRD D-6; measured against both servers."
+      },
+      {
+        "summary": "The busy-server wrapper is replaced by the pingTimeout of the library.",
+        "rationale": "PRD D-7."
+      },
+      {
+        "summary": "effect-acp is ported by hand and not copied from upstream.",
+        "rationale": "PRD D-8; copying needs an operator decision."
+      },
+      {
+        "summary": "The lint rules of #7803 are replaced by a test.",
+        "rationale": "PRD D-9; both flaws were checked on 4.2.2."
+      },
+      {
+        "summary": "The minimum Node stays 22.16.",
+        "rationale": "PRD D-10; clean-install on CI proves it."
+      },
+      {
+        "summary": "One issue and one PR.",
+        "rationale": "PRD D-11."
+      },
+      {
+        "summary": "Only the lock file change to Effect 4.2.2 waits for 2026-12-30T11:42Z; vitest-5, pin-behavior, Redis and all edits can start before.",
+        "rationale": "PRD WI-2 and NFR-3; the 7-day rule of docs/DEPENDENCIES.md."
+      },
+      {
+        "summary": "The tests for sockets and RPC are written on beta.73 before the upgrade.",
+        "rationale": "PRD WI-8; they use the waiting time and show that behavior did not change."
+      }
+    ],
+    "metadata": {
+      "sizeJustification": "The version change breaks imports in about 720 files at once (507 type errors in the root lane alone), so manifests, imports and call sites compile only together. @effect/vitest 4.2.2 needs Vitest 5 and beta.73 needs Vitest 3 or 4, so the test tools cannot land in a sibling issue either. About 90 percent of the files change only an import path.",
+      "expectedBehaviors": [
+        {
+          "id": "effect-versions",
+          "expected": "Every Effect package has the one target version in every manifest and in the lock file.",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "Every `effect` and `@effect/*` version in every `package.json` and the catalog is `4.2.2`"
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "effect-422",
+            "criterion": "effect-422.ac1"
+          }
+        },
+        {
+          "id": "one-runtime",
+          "expected": "All workspaces load the same single copy of Effect, and every declared peer is met.",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "Confirm peer ranges and one physical Effect runtime across the workspaces."
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "effect-422",
+            "criterion": "effect-422.ac2"
+          }
+        },
+        {
+          "id": "gates-pass",
+          "expected": "Type check, lint and build end without an error.",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "`npm run typecheck`, `npm run lint` and `npm run build` pass"
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "docs-record",
+            "criterion": "docs-record.ac2"
+          }
+        },
+        {
+          "id": "ratchets-hold",
+          "expected": "The façade and the diagnostics counts do not grow.",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "`lint:effect-facades` and the diagnostics ratchet do not regress"
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "docs-record",
+            "criterion": "docs-record.ac1"
+          }
+        },
+        {
+          "id": "ci-green",
+          "expected": "Every CI check of the pull request is green.",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "CI is fully green on the PR."
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "docs-record",
+            "criterion": "docs-record.ac2"
+          }
+        },
+        {
+          "id": "clean-npx",
+          "expected": "The packed package starts in an empty folder and prints its version.",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "A clean `npx` of the packed tarball prints the package version."
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "docs-record",
+            "criterion": "docs-record.ac3"
+          }
+        },
+        {
+          "id": "node22-start",
+          "expected": "The packed CLI and the bundled dashboard start on Node 22.",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "Exercise the packed CLI and bundled dashboard under Node 22"
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "docs-record",
+            "criterion": "docs-record.ac3"
+          }
+        },
+        {
+          "id": "protections-kept",
+          "expected": "The protections of #7803 stay, except where the flaw itself is gone.",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "Preserve protections unless the reason has gone away."
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "flaw-guards",
+            "criterion": "flaw-guards.ac1"
+          }
+        },
+        {
+          "id": "breaks-listed",
+          "expected": "The pull request names each breaking change and what we did about it.",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "The PR lists the breaking changes found and how each was handled."
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "docs-record",
+            "criterion": "docs-record.ac4"
+          }
+        },
+        {
+          "id": "peers-resolved",
+          "expected": "The Vitest and Redis peers are met by real packages, and real test runs prove it.",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "real Vitest test runs across affected projects, not suppressed peer warnings"
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "effect-422",
+            "criterion": "effect-422.ac5"
+          }
+        },
+        {
+          "id": "old-and-new-rpc",
+          "expected": "An old page works with a new server, and a new page works with an old server.",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "Include old-client/new-server and new-client/old-server RPC handling given numeric IDs."
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "rpc-versions",
+            "criterion": "rpc-versions.ac1"
+          }
+        },
+        {
+          "id": "stable-single-pins",
+          "expected": "Every workspace uses the exact stable targets for all seven named packages, with matching catalog entries and an updated bun.lock; SQL stays catalog-only unless already used.",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "Bump all seven packages together, keeping single-version pinning: one exact version per package across every workspace, catalog entries updated, `bun install` then commit `bun.lock`."
+          },
+          "foundBy": "critic",
+          "decision": {
+            "type": "covered",
+            "item": "effect-422",
+            "criterion": "effect-422.ac1"
+          }
+        },
+        {
+          "id": "install-runtime-consistency",
+          "expected": "A frozen Bun install succeeds, peer ranges are compatible, and the workspaces share one physical Effect runtime.",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "Confirm peer ranges and one physical Effect runtime across the workspaces."
+          },
+          "foundBy": "critic",
+          "decision": {
+            "type": "covered",
+            "item": "effect-422",
+            "criterion": "effect-422.ac2"
+          }
+        },
+        {
+          "id": "effect-api-compatibility",
+          "expected": "Effect APIs used by Overdeck work after the upgrade across contracts, ACP, server, strict frontend, platform, HTTP/RPC, and Schema code.",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "Fix the breaks in one PR."
+          },
+          "foundBy": "critic",
+          "decision": {
+            "type": "covered",
+            "item": "effect-422"
+          }
+        },
+        {
+          "id": "effect-facade-conventions",
+          "expected": "The upgrade adds no forbidden Effect façades and the façade lint check does not regress.",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "Keep the repo's Effect conventions: `docs/EFFECT-BRIDGING.md` (no new façades; `npm run lint:effect-facades` must not regress)"
+          },
+          "foundBy": "critic",
+          "decision": {
+            "type": "covered",
+            "item": "docs-record",
+            "criterion": "docs-record.ac1"
+          }
+        },
+        {
+          "id": "language-service-diagnostics",
+          "expected": "New language-service diagnostics are fixed or recorded under the existing ratchet, without wholesale suppression.",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "Any new diagnostics the newer language service reports are fixed or ratchet-recorded per that doc, never silenced wholesale."
+          },
+          "foundBy": "critic",
+          "decision": {
+            "type": "covered",
+            "item": "docs-record",
+            "criterion": "docs-record.ac1"
+          }
+        },
+        {
+          "id": "green-verification",
+          "expected": "Typecheck, lint, build, touched tests, and the full PR CI suite pass for the upgraded code.",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "`npm run typecheck`, `npm run lint` and `npm run build` pass; `lint:effect-facades` and the diagnostics ratchet do not regress."
+          },
+          "foundBy": "critic",
+          "decision": {
+            "type": "covered",
+            "item": "docs-record",
+            "criterion": "docs-record.ac2"
+          }
+        },
+        {
+          "id": "packed-cli-and-dashboard",
+          "expected": "The packed CLI runs through a clean npx and prints its version, while the bundled dashboard runs under Node 22 without leaked Effect external imports.",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "Exercise the packed CLI and bundled dashboard under Node 22 via admitted gates or CI"
+          },
+          "foundBy": "critic",
+          "decision": {
+            "type": "covered",
+            "item": "docs-record",
+            "criterion": "docs-record.ac3"
+          }
+        },
+        {
+          "id": "upgrade-docs-and-changelog",
+          "expected": "Effect bridging and diagnostics documentation reflects changed APIs or counts, and the upgrade has a changelog fragment.",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "update `docs/EFFECT-BRIDGING.md` and `docs/EFFECT-DIAGNOSTICS.md` where APIs or ratchet counts change, and add a changelog fragment using the current repository convention."
+          },
+          "foundBy": "critic",
+          "decision": {
+            "type": "covered",
+            "item": "docs-record"
+          }
+        },
+        {
+          "id": "beta-lint-protections",
+          "expected": "Beta-specific lint restrictions are checked against stable Effect and retained when their reason still applies.",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "Check the beta-specific lint restrictions from #7803 against the new release. Preserve protections unless the reason has gone away."
+          },
+          "foundBy": "critic",
+          "decision": {
+            "type": "covered",
+            "item": "flaw-guards"
+          }
+        },
+        {
+          "id": "upgrade-scope",
+          "expected": "The Effect upgrade stays in one PR, with Blood and migration follow-ups kept separate.",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "Keep Blood and migration follow-ups separate."
+          },
+          "foundBy": "critic",
+          "decision": {
+            "type": "excluded",
+            "reason": "NonGoal: No Blood work and no other migration follow-up."
+          }
+        }
+      ],
+      "canonicalFilename": "2026-12-29-PAN-4551-upgrade-effect-from-4-0-0-beta-73-to-stable-4-2-2-across-workspaces-and-language-service-to-0-87-5.xbrief.json",
+      "promotionIntent": "automatic"
+    },
+    "items": [
+      {
+        "id": "vitest-5",
+        "title": "Vitest 5.1.2 with coverage, Vite and evalite in every project",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-29T15:26:41Z",
+        "metadata": {
+          "difficulty": "complex",
+          "kind": "test",
+          "issueLabel": "pan-4551",
+          "requiresInspection": true,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "package.json",
+            "bun.lock",
+            "vitest.config.ts",
+            "vitest.workspace.ts",
+            "src/dashboard/frontend/package.json",
+            "src/dashboard/frontend/vitest.config.ts",
+            "apps/mobile/package.json",
+            "apps/mobile/vitest.config.ts",
+            "apps/desktop/package.json",
+            "apps/desktop/vitest.config.ts",
+            "packages/contracts/vitest.config.ts",
+            "packages/pi-extension/package.json",
+            "packages/pi-extension/vitest.config.ts",
+            "packages/ohmypi-extension/package.json",
+            "packages/ohmypi-extension/vitest.config.ts",
+            "packages/effect-acp/vitest.config.ts",
+            "evals/vitest.config.ts",
+            "src/dashboard/server/services/resource-discovery.bench.ts",
+            "tests/unit/evals/evalite-vitest5.test.ts",
+            "tests/setup/runner.ts",
+            "tests/reporters/*.ts",
+            "scripts/lib/test-import-graph.mjs"
+          ],
+          "files_scope_confidence": "medium",
+          "verify_commands": [
+            "npx vitest run tests/unit/evals/evalite-vitest5.test.ts tests/unit/reporters/timeout-headroom.test.ts tests/unit/reporters/unfinished-files.test.ts tests/unit/scripts/test-related.test.ts",
+            "VITEST_INCLUDE_BENCH=1 npx vitest run src/dashboard/server/services/resource-discovery.bench.ts",
+            "npx vitest run --coverage tests/unit/scripts/check-effect-versions.test.ts",
+            "bun install --frozen-lockfile --dry-run --ignore-scripts"
+          ],
+          "expected_outputs": [
+            "The four named test files pass on Vitest 5.1.2",
+            "The benchmark file reports one passed test and one benchmark result",
+            "The coverage report lists files below src/",
+            "The frozen install check exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-2",
+            "FR-3",
+            "NFR-3",
+            "NFR-4"
+          ],
+          "foundationFor": [
+            "effect-422",
+            "rpc-versions",
+            "effect-acp-port"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-1 of .pan/drafts/pan-4551.md: raise Vitest and coverage to 5.1.2, declare Vite beside them, and keep the test behavior in each config."
+        },
+        "items": [
+          {
+            "id": "vitest-5.ac1",
+            "title": "Given the committed manifests and bun.lock, every package.json of the root lock file that declares vitest or @vitest/coverage-v8 contains exactly 5.1.2, and each of them also declares vite.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "vitest-5.ac2",
+            "title": "Given a frozen install, root and @effect/vitest resolve vitest to the same real path, and that package.json says 5.1.2.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "vitest-5.ac3",
+            "title": "A run of at least one named test file without @effect/vitest exits 0 on Vitest 5.1.2 in each of root, frontend, mobile, desktop, contracts, pi-extension and ohmypi-extension, and one run with --coverage produces a report with files below src/; the PR shows these runs.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "vitest-5.ac4",
+            "title": "Given the evalite command and a fixture eval without a model, evalite-vitest5.test.ts sees exit code 0 and one stored result.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "vitest-5.ac5",
+            "title": "Every Vitest config of the root lock file contains clearMocks: false, and the benchmark step of CI runs the rewritten bench file and exits 0.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "pin-behavior",
+        "title": "Tests that pin today's socket and RPC behavior, green on beta.73",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-29T15:26:41Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "test",
+          "issueLabel": "pan-4551",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/server/__tests__/browser-extension-surface-route.test.ts",
+            "src/dashboard/server/__tests__/browser-stream-route.test.ts",
+            "src/dashboard/server/__tests__/ws-rpc-version-skew.test.ts",
+            "src/dashboard/frontend/src/lib/__tests__/wsTransport-old-server.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/dashboard/server/__tests__/browser-extension-surface-route.test.ts src/dashboard/server/__tests__/browser-stream-route.test.ts src/dashboard/server/__tests__/ws-rpc-version-skew.test.ts",
+            "cd src/dashboard/frontend && npx vitest run --configLoader runner src/lib/__tests__/wsTransport-old-server.test.ts"
+          ],
+          "expected_outputs": [
+            "The four test files pass while bun.lock still has effect 4.0.0-beta.73"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-5",
+            "FR-6"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-8 of .pan/drafts/pan-4551.md: write the four tests on beta.73 and commit them before the Effect version changes."
+        },
+        "items": [
+          {
+            "id": "pin-behavior.ac1",
+            "title": "Given effect 4.0.0-beta.73, browser-extension-surface-route.test.ts passes: the client receives frames, sends ack, sees the \"gone\" close code when the surface closes, and an unknown surface closes at once.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "pin-behavior.ac2",
+            "title": "Given effect 4.0.0-beta.73 and a viewer of /ws/browser that stops reading, the server closes its connection once the waiting bytes pass MAX_SOCKET_BUFFER_BYTES.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "pin-behavior.ac3",
+            "title": "Given effect 4.0.0-beta.73 and the frames of a beta.73 page, the server returns answers with the same string id, and an Interrupt stops the stream on the server.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "pin-behavior.ac4",
+            "title": "Given effect 4.0.0-beta.73 and a fake server that refuses ids that are not strings, wsTransport-old-server.test.ts passes for a call, a stream and a cancelled stream.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "effect-422",
+        "title": "Effect 4.2.2 in all manifests, with the new import paths and names",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-29T15:26:41Z",
+        "metadata": {
+          "difficulty": "complex",
+          "kind": "refactor",
+          "issueLabel": "pan-4551",
+          "requiresInspection": true,
+          "inspectionDepth": "deep",
+          "files_scope": [
+            "package.json",
+            "bun.lock",
+            "packages/contracts/package.json",
+            "packages/contracts/src/*.ts",
+            "scripts/check-effect-versions.mjs",
+            "tests/unit/scripts/check-effect-versions.test.ts",
+            "scripts/verify-effect-api.mjs",
+            "src/dashboard/server/*.ts",
+            "src/dashboard/server/*/*.ts",
+            "src/dashboard/server/*/*/*.ts",
+            "src/dashboard/server/*/*/*/*.ts",
+            "src/lib/*.ts",
+            "src/lib/*/*.ts",
+            "src/lib/*/*/*.ts",
+            "src/lib/*/*/*/*.ts",
+            "src/cli/*/*.ts",
+            "src/dashboard/frontend/src/lib/wsTransport.ts",
+            "src/dashboard/frontend/src/components/explorer/viewers/office/engine/worker-rpc.ts",
+            "apps/desktop/src/*.ts",
+            "evals/lib/*.ts",
+            "tests/*/*.ts",
+            "tests/*/*/*.ts",
+            "tests/*/*/*/*.ts"
+          ],
+          "files_scope_confidence": "medium",
+          "verify_commands": [
+            "npm run lint:effect",
+            "node scripts/verify-effect-api.mjs",
+            "bun install --frozen-lockfile --dry-run --ignore-scripts",
+            "npm run typecheck:contracts",
+            "npx vitest run tests/unit/scripts/check-effect-versions.test.ts src/lib/browser/__tests__/tab-manager.test.ts src/lib/browser/cookie-import/__tests__/chromium-keys.test.ts src/lib/pan-dir/__tests__/pan-dir.test.ts src/lib/cloister/__tests__/prompts.test.ts src/dashboard/server/__tests__/request-path-agreement.test.ts"
+          ],
+          "expected_outputs": [
+            "lint:effect and the frozen install check exit 0",
+            "verify-effect-api prints effect@4.2.2",
+            "The named test files pass",
+            "typecheck:contracts exits 0; other lanes name only files of browser-sockets, rpc-versions and effect-acp-port"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "FR-2",
+            "FR-3",
+            "FR-4",
+            "NFR-3",
+            "NFR-4"
+          ],
+          "foundationFor": [
+            "browser-sockets",
+            "rpc-versions",
+            "effect-acp-port",
+            "flaw-guards"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-2 of .pan/drafts/pan-4551.md: raise all pins, add Redis as a devDependency, and apply the import and name changes outside effect-acp and the sockets."
+        },
+        "items": [
+          {
+            "id": "effect-422.ac1",
+            "title": "Given all 20 manifests of the root lock file, npm run lint:effect exits 0 with 4.2.2 as the only Effect version, @effect/language-service is 0.87.5, and @effect/sql-sqlite-bun appears only in the catalog.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "effect-422.ac2",
+            "title": "Given a frozen install, effect resolves to one real path from root, contracts, effect-acp, server and frontend, and @effect/platform-node resolves redis 6.4.0; bun.lock contains no ioredis.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "effect-422.ac3",
+            "title": "Given redis in root dependencies, optionalDependencies or peerDependencies, scripts/check-effect-versions.mjs exits 1 and names it; given it in devDependencies, it exits 0.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "effect-422.ac4",
+            "title": "A search for \"effect/unstable\" in tracked code files outside .pan and packages/effect-acp returns only the lint selectors and their test, which flaw-guards removes.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "effect-422.ac5",
+            "title": "Given Vitest 5.1.2 and @effect/vitest 4.2.2 from the frozen install, tab-manager.test.ts, chromium-keys.test.ts, pan-dir.test.ts and prompts.test.ts, which use @effect/vitest, exit 0; the diff contains no new @ts-expect-error, @ts-ignore or effect-diagnostics comment.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "browser-sockets",
+        "title": "The browser stream, DevTools and extension sockets on the new Socket API",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-29T15:26:41Z",
+        "metadata": {
+          "difficulty": "complex",
+          "kind": "backend",
+          "issueLabel": "pan-4551",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/server/routes/browser-socket-loop.ts",
+            "src/dashboard/server/routes/browser-stream.ts",
+            "src/dashboard/server/routes/browser-devtools.ts",
+            "src/dashboard/server/routes/browser-extension-surface.ts",
+            "src/dashboard/server/__tests__/browser-stream-route.test.ts",
+            "src/dashboard/server/__tests__/browser-devtools-route.test.ts",
+            "src/dashboard/server/__tests__/browser-extension-surface-route.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/dashboard/server/__tests__/browser-stream-route.test.ts src/dashboard/server/__tests__/browser-devtools-route.test.ts src/dashboard/server/__tests__/browser-extension-surface-route.test.ts"
+          ],
+          "expected_outputs": [
+            "All three route test files pass"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-6"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-3 of .pan/drafts/pan-4551.md: move the three routes to one shared read loop and keep close codes and the slow-viewer limit."
+        },
+        "items": [
+          {
+            "id": "browser-sockets.ac1",
+            "title": "Given the assertions of browser-stream-route.test.ts, browser-devtools-route.test.ts and browser-extension-surface-route.test.ts from before the Effect change, all three files pass with only import paths changed: close codes, frame order and acks survive.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "browser-sockets.ac2",
+            "title": "When a viewer of /ws/browser stops reading and the waiting bytes pass MAX_SOCKET_BUFFER_BYTES, the server closes its connection, also when write waits for the transport.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "browser-sockets.ac3",
+            "title": "The three routes share one read loop from browser-socket-loop.ts, which calls the receiver once per frame in the order of arrival, also when one pull returns several frames.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "browser-sockets.ac4",
+            "title": "When a client closes normally, the route ends and logs no error.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "rpc-versions",
+        "title": "Pages and servers of different versions work together on /ws/rpc",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-29T15:26:41Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "api",
+          "issueLabel": "pan-4551",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/lib/wsTransport.ts",
+            "src/dashboard/frontend/src/lib/busyServerSocket.ts",
+            "src/dashboard/frontend/src/lib/__tests__/busyServerSocket.test.ts",
+            "src/dashboard/frontend/src/lib/__tests__/wsTransport-old-server.test.ts",
+            "src/dashboard/server/__tests__/ws-rpc-version-skew.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "cd src/dashboard/frontend && npx vitest run --configLoader runner src/lib/__tests__/wsTransport-old-server.test.ts src/lib/__tests__/busyServerSocket.test.ts src/lib/__tests__/wsTransport-silent-reconnect.test.ts src/lib/__tests__/wsTransport-flapping-link.test.ts src/lib/__tests__/wsTransport.test.ts",
+            "npx vitest run src/dashboard/server/__tests__/ws-rpc-version-skew.test.ts src/dashboard/server/__tests__/ws-rpc-revoke.test.ts src/dashboard/server/__tests__/ws-rpc-message.test.ts"
+          ],
+          "expected_outputs": [
+            "The five frontend transport test files pass",
+            "The three server RPC test files pass"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-5"
+          ],
+          "owns": [
+            "string request ids on /ws/rpc"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-4 of .pan/drafts/pan-4551.md: send string request ids, replace the busy-server wrapper by pingTimeout, and test both directions."
+        },
+        "items": [
+          {
+            "id": "rpc-versions.ac1",
+            "title": "Given a server that refuses ids that are not strings, as beta.73 does, a call, a stream and a cancelled stream of the new page succeed, and Request, Ack and Interrupt frames contain string ids.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "rpc-versions.ac2",
+            "title": "Given the frames of a beta.73 page, the new server returns answers with the same string id, and an Interrupt stops the stream on the server.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "rpc-versions.ac3",
+            "title": "Given a request with a number id, the new server returns that number; given an unknown method, only that request fails and another stream on the same socket receives its next value.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "rpc-versions.ac4",
+            "title": "Given a server that is silent for 15 s, the page keeps its socket and subscription; when it stays silent for 40 s, the page opens a new socket. busyServerSocket.test.ts proves it with unchanged assertions, and busyServerSocket.ts no longer exists.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "effect-acp-port",
+        "title": "effect-acp on Effect 4.2.2 with the same messages for agents",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-29T15:26:41Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "backend",
+          "issueLabel": "pan-4551",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "packages/effect-acp/src/*.ts",
+            "packages/effect-acp/src/_internal/*.ts",
+            "packages/effect-acp/scripts/generate.ts",
+            "packages/effect-acp/VENDORING.md",
+            "packages/effect-acp/vitest.config.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "cd packages/effect-acp && npx vitest run",
+            "npx vitest run src/lib/acp/__tests__/session-runtime.test.ts src/lib/acp/__tests__/host.test.ts src/lib/acp/__tests__/host-replay.test.ts src/lib/acp/__tests__/grok.test.ts src/lib/acp/__tests__/kimi.test.ts src/lib/protocol-capture/__tests__/replay.test.ts",
+            "npm run typecheck:acp"
+          ],
+          "expected_outputs": [
+            "The five test files of the package pass with its own config",
+            "The six named root test files pass",
+            "typecheck:acp exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "FR-7",
+            "FR-3"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-5 of .pan/drafts/pan-4551.md: port the vendored package by hand and keep numeric ids for our requests and the own ids of agents."
+        },
+        "items": [
+          {
+            "id": "effect-acp-port.ac1",
+            "title": "Given an RPC call and an extension request of ours, both go out as JSON with different numeric ids and no bigint, and the answers resolve the right request.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "effect-acp-port.ac2",
+            "title": "Given agent requests with the ids 0 and \"abc\", the answers contain 0 and \"abc\" with the same type.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "effect-acp-port.ac3",
+            "title": "Given the recorded agent sessions, host-replay.test.ts passes with unchanged recordings, and session-runtime.test.ts and host.test.ts pass with ids from SecureRandom.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "effect-acp-port.ac4",
+            "title": "VENDORING.md names Effect 4.2.2 and lists each remaining difference from upstream; it contains no beta.73 section.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "effect-acp-port.ac5",
+            "title": "A run of vitest inside packages/effect-acp uses its own config and passes its five test files on Vitest 5.1.2 with @effect/vitest 4.2.2.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "flaw-guards",
+        "title": "The two flaws of #7803 are closed by the library and covered by a test",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-29T15:26:41Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "test",
+          "issueLabel": "pan-4551",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            ".eslintrc.cjs",
+            "scripts/clean-install-exceptions.json",
+            "tests/unit/eslint/effect-flaw-selectors.test.ts",
+            "tests/unit/lib/effect-flaws.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run tests/unit/lib/effect-flaws.test.ts tests/unit/clean-install-check.test.ts",
+            "npx eslint src/dashboard/server/routes/pairing.ts"
+          ],
+          "expected_outputs": [
+            "Both test files pass",
+            "ESLint loads the config and reports no error for the named file"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-8"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-6 of .pan/drafts/pan-4551.md: replace the beta.73 lint rules and exceptions by a test of the repaired library."
+        },
+        "items": [
+          {
+            "id": "flaw-guards.ac1",
+            "title": "Given a cookie name, domain or path with \"; Secure\" or \"; HttpOnly\" in it, Cookies.makeCookie returns a failure and HttpServerResponse.setCookieUnsafe throws.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "flaw-guards.ac2",
+            "title": "Given TOML with __proto__ as table, nested table and dotted key, Toml.parse of effect leaves Object.prototype without a new property.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "flaw-guards.ac3",
+            "title": "clean-install-exceptions.json contains no row for the package toml, and the clean-install check of CI passes without a STALE report.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "flaw-guards.ac4",
+            "title": ".eslintrc.cjs contains no EFFECT_FLAW_SELECTORS, still loads, and still rejects new Octokit(...) as before.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "docs-record",
+        "title": "Docs, ratchet baselines, changelog and the evidence in the pull request",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-29T15:26:41Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "docs",
+          "issueLabel": "pan-4551",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "docs/DEPENDENCIES.md",
+            "docs/DEPENDENCY-MAJORS-2026-12-28.md",
+            "docs/EFFECT-BRIDGING.md",
+            "docs/EFFECT-DIAGNOSTICS.md",
+            "docs/WORKSPACE-DEPENDENCIES.md",
+            "docs/BUILD.md",
+            "docs/TESTING.md",
+            "docs/BROWSER-ARCHITECTURE.md",
+            "docs/DASHBOARD-ARCHITECTURE.md",
+            "docs/research/browser/UPSTREAM.md",
+            "src/dashboard/server/http-helpers.ts",
+            ".overdeck/context/codebase/concerns.md",
+            ".overdeck/context/codebase/stack.md",
+            "changelog.d/pan-4551.md",
+            "scripts/effect-diagnostics-baseline.txt",
+            "scripts/effect-facades-baseline.txt",
+            "scripts/dashboard-types-baseline.txt",
+            ".github/workflows/ci.yml"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npm run lint:docs",
+            "npm run lint:effect-diagnostics",
+            "npm run lint:effect-facades",
+            "npx vitest run tests/unit/ci-workflow.test.ts"
+          ],
+          "expected_outputs": [
+            "All four commands exit 0",
+            "The diagnostics baseline has at most 215 findings and the dashboard baseline says at most 11"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-4",
+            "FR-9",
+            "NFR-1",
+            "NFR-2",
+            "NFR-4"
+          ],
+          "reviews": [
+            "string request ids on /ws/rpc"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-7 of .pan/drafts/pan-4551.md: write the baselines, the docs and the PR record after the last code change."
+        },
+        "items": [
+          {
+            "id": "docs-record.ac1",
+            "title": "npm run typecheck, lint:effect-diagnostics and lint:effect-facades exit 0; the diagnostics baseline contains at most 215 findings, the dashboard baseline at most 11, and no other ratchet baseline grew against main. A search for \"effect/unstable\" in tracked code files outside .pan returns nothing.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs-record.ac2",
+            "title": "Given the PR head, every CI check passes, including lint, build, the four root test shards, the browser shards, and the desktop builds for macOS, Windows and Linux.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs-record.ac3",
+            "title": "The clean-install job of CI passes: a new step runs the packed tarball through npx in an empty folder and prints the version of package.json, the package installs without EBADENGINE and starts the dashboard on Node 22.16.0, and dist/THIRD-PARTY-LICENSES.txt contains neither redis nor undici 8.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs-record.ac4",
+            "title": "The PR text contains one row for each breaking change and each silent change of the PRD with what was found and done, one line per raised or new package, the test runs per project, and the resolved paths that show one effect and one vitest.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs-record.ac5",
+            "title": "docs/DEPENDENCIES.md shows effect 4.2.2, vitest 5.1.2 and redis 6.4.0 with the reason for each, and DASHBOARD-ARCHITECTURE.md contains the rule that the page sends string request ids and why.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      }
+    ],
+    "edges": [
+      {
+        "from": "vitest-5",
+        "to": "effect-422",
+        "type": "blocks"
+      },
+      {
+        "from": "pin-behavior",
+        "to": "effect-422",
+        "type": "blocks"
+      },
+      {
+        "from": "effect-422",
+        "to": "browser-sockets",
+        "type": "blocks"
+      },
+      {
+        "from": "effect-422",
+        "to": "rpc-versions",
+        "type": "blocks"
+      },
+      {
+        "from": "effect-422",
+        "to": "effect-acp-port",
+        "type": "blocks"
+      },
+      {
+        "from": "effect-422",
+        "to": "flaw-guards",
+        "type": "blocks"
+      },
+      {
+        "from": "browser-sockets",
+        "to": "docs-record",
+        "type": "blocks"
+      },
+      {
+        "from": "rpc-versions",
+        "to": "docs-record",
+        "type": "blocks"
+      },
+      {
+        "from": "effect-acp-port",
+        "to": "docs-record",
+        "type": "blocks"
+      },
+      {
+        "from": "flaw-guards",
+        "to": "docs-record",
+        "type": "blocks"
+      }
+    ]
+  },
+  "status": "active"
+}

@@ -16,7 +16,7 @@
 import { randomUUID } from 'node:crypto';
 
 import { Effect } from 'effect';
-import { HttpRouter, HttpServerRequest } from 'effect/unstable/http';
+import { HttpRouter, HttpServerRequest } from 'effect/http';
 
 import { tryReadPipelineJournal } from '../../../../lib/cloister/pipeline-journal.js';
 import { findWorkspacePath } from '../../../../lib/lifecycle/archive-planning.js';

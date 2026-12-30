@@ -40,9 +40,9 @@ Overdeck keeps its machine-wide runtime state in `~/.overdeck/`:
   commands/             # Slash commands
   agent-definitions/    # Subagent templates (.md files)
   rules/                # Rules distributed by pan sync
-  bin/                  # Hook scripts (synced via pan sync)
-    heartbeat-hook      # Activity hook run after each tool call
-    subagent-stop-hook  # Records a finished subagent's cost events
+  bin/                  # Hook programs (synced via pan sync)
+    overdeck-hook.cjs     # Answers every Claude Code hook event
+    record-cost-event.js  # Records the cost of a session's requests
 
   agents/               # Per-agent runtime state
     agent-min-123/

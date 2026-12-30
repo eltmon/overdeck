@@ -98,7 +98,7 @@ it.effect("effect-acp agent handles core agent requests and outbound client requ
         },
         options: [{ optionId: "allow", name: "Allow", kind: "allow_once" }],
       });
-      assert.deepEqual(permissionRequest.headers, []);
+      assert.isUndefined(permissionRequest.headers);
 
       yield* Queue.offer(
         input,

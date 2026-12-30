@@ -77,6 +77,7 @@ import { memberGuardDispatchLines, memberGuardReadOnlyScopeLines, type GuardedRo
 import { issuesRepoLauncherLines, issuesRepoShimLines, resolveSplitCheckouts } from './launcher-git-guard-issues-repo.js';
 import { operatorPrShimLines, operatorPushLauncherLines, operatorPushShimLines } from './launcher-git-guard-operator-push.js';
 import { resolveOperatorPushRepos } from './projects/push-policy.js';
+import { bashPathEntry } from './windows/git-bash.js';
 
 function shellQuote(value: string): string {
   return `'${value.replace(/'/g, `'\\''`)}'`;
@@ -788,7 +789,7 @@ function conversationGuardDir(conversationId: string): string {
 }
 
 function prependPathLine(dir: string): string {
-  return `export PATH="${dir.replace(/([\\"$`])/g, '\\$1')}:$PATH"`;
+  return `export PATH="${bashPathEntry(dir).replace(/([\\"$`])/g, '\\$1')}:$PATH"`;
 }
 
 /** Launcher lines that remove every `…/git-guard` dir from PATH. */

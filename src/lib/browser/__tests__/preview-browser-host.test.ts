@@ -2,7 +2,7 @@
 // upstream: apps/server/src/preview/PreviewBrowserHost.test.ts @ c60c07ab2a1
 import { describe, expect, it } from '@effect/vitest';
 import { Effect, FileSystem, Sink, Stream } from 'effect';
-import * as ChildProcessSpawner from 'effect/unstable/process/ChildProcessSpawner';
+import * as ChildProcessSpawner from 'effect/process/ChildProcessSpawner';
 import * as PlatformError from 'effect/PlatformError';
 
 import * as HostProcess from '../host-process.js';

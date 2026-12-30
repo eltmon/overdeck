@@ -6,7 +6,7 @@
  * the transcript's own `cwd` records and checking the encode round-trips.
  *
  * Leaf module: imports only `node:*`, `encodeClaudeProjectDir` (a storage
- * leaf) and `parentSessionIdFromPath` (zero imports beyond `node:path`), so
+ * leaf) and `parentSessionIdFromPath` (imports storage leaves only), so
  * `lint:circular` stays green.
  */
 import { dirname, join } from 'node:path';

@@ -88,9 +88,6 @@ export interface PaletteAction {
   meta?: Array<{ icon?: React.ElementType; text: string; pill?: boolean }>;
   // Sort hint within group: lower = earlier.
   rank?: number;
-  sortTs?: string | null;
-  /** Conversation match-tier band (title < text < path); newest-first sorts by this first (PAN-4358). */
-  tier?: number;
   /**
    * Run the action without closing the palette. For in-palette affordances that
    * change what is listed rather than navigating away — e.g. expanding the
@@ -154,6 +151,8 @@ interface PaletteSearchResponse {
   conversations: PaletteConversationHit[];
   /** PAN-5850: whether meaning-based conversation search ran for this query. */
   conversationSemantic?: { state: 'ok' } | { state: 'dropped'; reason: 'timed-out' | 'embed-failed' } | { state: 'building'; progressPercent: number } | { state: 'off' };
+  /** PAN-2649: names each harness that is not fully searched, with the reason. */
+  conversationCoverage?: { text: string };
 }
 
 const EMPTY_AGENTS: Agent[] = [];
@@ -179,26 +178,6 @@ function conversationChipMeta(chip: ConversationHitChip): NonNullable<PaletteAct
   if (chip.kind === 'issue') return { text: chip.text, pill: true };
   if (chip.kind === 'date') return { icon: Clock, text: chip.text };
   return { text: chip.text };
-}
-
-/**
- * Order conversation actions newest first while preserving search rank for
- * timestamp ties (PAN-3704). Tier (title < text < path) sorts first so title
- * matches and prose stay above path/tool-output noise even in newest-first
- * order (PAN-4358 D14).
- */
-export function compareConversationActionsNewestFirst(a: PaletteAction, b: PaletteAction): number {
-  const tierDiff = (a.tier ?? 0) - (b.tier ?? 0);
-  if (tierDiff !== 0) return tierDiff;
-
-  const aTs = a.sortTs ? Date.parse(a.sortTs) : Number.NaN;
-  const bTs = b.sortTs ? Date.parse(b.sortTs) : Number.NaN;
-  const aValid = !Number.isNaN(aTs);
-  const bValid = !Number.isNaN(bTs);
-
-  if (aValid && bValid && aTs !== bTs) return bTs - aTs;
-  if (aValid !== bValid) return aValid ? -1 : 1;
-  return (a.rank ?? 0) - (b.rank ?? 0);
 }
 
 // ─── Result-type scoping (filter chips) ─────────────────────────────────────────
@@ -308,6 +287,7 @@ async function fetchPaletteSearch(query: string, signal: AbortSignal, newestFirs
       summaries: data.summaries ?? [],
       conversations: data.conversations ?? [],
       conversationSemantic: data.conversationSemantic,
+      conversationCoverage: data.conversationCoverage,
     };
   } catch (err) {
     if (signal.aborted) return EMPTY_SEARCH;
@@ -813,8 +793,6 @@ export function CommandPalette({ isOpen, query, onQueryChange, onSearchingChange
         icon: described.subagentId ? MessagesSquare : MessageCircle,
         group: 'Conversations',
         rank: hit.rank,
-        sortTs: hit.lastMatchAt ?? hit.ts,
-        tier: described.tier,
         excerptSegments: hit.excerptSegments.map((seg) => ({
           kind: seg.match ? 'match' : 'text',
           value: seg.text,
@@ -971,6 +949,11 @@ export function CommandPalette({ isOpen, query, onQueryChange, onSearchingChange
             {semanticNoticeText(searchResults.conversationSemantic)}
           </div>
         )}
+        {!isSearchLoading && query.trim().length >= 2 && (scope === 'all' || scope === 'conversations') && searchResults.conversationCoverage && (
+          <div role="status" data-testid="palette-coverage-notice" className="text-xs text-muted-foreground px-4 py-2">
+            {searchResults.conversationCoverage.text}
+          </div>
+        )}
         {scope !== 'conversations' && query.trim().length >= 2 && <TicketsBeingRead className="block px-4 py-2" />}
         {visibleGroups.length === 0 ? (
           (isSearchLoading && query.trim().length >= 2) || searchTimedOut ? null : (
@@ -991,9 +974,7 @@ export function CommandPalette({ isOpen, query, onQueryChange, onSearchingChange
             >
               {filtered
                 .filter((a) => a.group === group && inScope(a))
-                .sort(group === 'Conversations' && conversationsNewestFirst
-                  ? compareConversationActionsNewestFirst
-                  : (a, b) => (a.rank ?? 0) - (b.rank ?? 0))
+                .sort((a, b) => (a.rank ?? 0) - (b.rank ?? 0))
                 .map((action) => {
                   const accent = accentForGroup(action.group);
                   return (

@@ -2,7 +2,7 @@ import { rm } from 'node:fs/promises';
 import { join, resolve } from 'node:path';
 
 import { Effect } from 'effect';
-import { HttpRouter } from 'effect/unstable/http';
+import { HttpRouter } from 'effect/http';
 
 import { loadIssueStatesForIssues } from '../../services/derived-issue-state.js';
 import { isIssueFinishedNow } from '../../services/issue-state-for-decision.js';

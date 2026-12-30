@@ -205,7 +205,7 @@ export type CostReconcileExtraRoot =
 
 // ── Errors ────────────────────────────────────────────────────────────────────
 
-class CostIngestError extends Schema.TaggedErrorClass<CostIngestError>()(
+class CostIngestError extends Schema.TaggedError<CostIngestError>()(
   'CostIngestError',
   { reason: Schema.String },
 ) {
@@ -215,7 +215,7 @@ class CostIngestError extends Schema.TaggedErrorClass<CostIngestError>()(
   }
 }
 
-class BudgetNotFound extends Schema.TaggedErrorClass<BudgetNotFound>()(
+class BudgetNotFound extends Schema.TaggedError<BudgetNotFound>()(
   'BudgetNotFound',
   { id: Schema.String },
 ) {}

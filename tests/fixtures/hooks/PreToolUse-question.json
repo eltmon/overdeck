@@ -1,0 +1,86 @@
+{
+  "event": "PreToolUse",
+  "env": {
+    "OVERDECK_AGENT_ID": "agent-pan-1"
+  },
+  "files": {
+    "internal-token": "internal-token-1\n"
+  },
+  "stdin": {
+    "session_id": "session-1",
+    "transcript_path": "/work/session-1.jsonl",
+    "cwd": "/work",
+    "hook_event_name": "PreToolUse",
+    "tool_name": "AskUserQuestion",
+    "tool_input": {
+      "questions": [
+        {
+          "question": "Which rollout should we use?",
+          "header": "Rollout",
+          "multiSelect": false,
+          "options": [
+            {
+              "label": "Fast",
+              "description": "Skip the deep scan."
+            },
+            {
+              "label": "Safe",
+              "description": "Scan first."
+            }
+          ]
+        }
+      ]
+    }
+  },
+  "expect": {
+    "exit": 0,
+    "stdout": {
+      "hookSpecificOutput": {
+        "hookEventName": "PreToolUse",
+        "permissionDecision": "deny",
+        "permissionDecisionReason": "Your question has been surfaced to the operator in the Overdeck dashboard (PAN-1520), where they answer it directly. Restate the question and its options to the operator as a short plain-text message and wait for their reply (it arrives as a normal user message).",
+        "additionalContext": "Restate the following to the operator as a plain-text message, listing the options as a numbered list, and wait for their normal response. Do not call AskUserQuestion again.\n\nQuestion: Which rollout should we use?\nHeader: Rollout\nOptions:\n  - Fast: Skip the deep scan.\n  - Safe: Scan first."
+      }
+    },
+    "requests": [
+      {
+        "path": "/api/agents/agent-pan-1/heartbeat",
+        "auth": "internal internal-token-1",
+        "body": {
+          "kind": "activity",
+          "activity": "working",
+          "tool": "AskUserQuestion",
+          "toolDescription": "",
+          "hookName": "PreToolUse",
+          "timestamp": "{{timestamp}}"
+        }
+      },
+      {
+        "path": "/api/agents/agent-pan-1/heartbeat",
+        "auth": "internal internal-token-1",
+        "body": {
+          "kind": "ask_user_question_blocked",
+          "timestamp": "{{timestamp}}",
+          "questions": [
+            {
+              "question": "Which rollout should we use?",
+              "header": "Rollout",
+              "multiSelect": false,
+              "options": [
+                {
+                  "label": "Fast",
+                  "description": "Skip the deep scan."
+                },
+                {
+                  "label": "Safe",
+                  "description": "Scan first."
+                }
+              ]
+            }
+          ]
+        }
+      }
+    ],
+    "files": {}
+  }
+}

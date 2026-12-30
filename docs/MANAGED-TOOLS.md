@@ -36,7 +36,7 @@ installer window, so Overdeck never runs it in that state.
 
 Install jobs run in the dashboard server (`src/lib/setup-installer.ts`):
 
-- **At the first start:** Node.js, Git, jq and tmux as one job, then Herdr when it is the terminal backend.
+- **At the first start:** Node.js, Git and tmux as one job, then Herdr when it is the terminal backend.
   This runs only in the default home, as a user other than root, outside `CI`, Vitest and peer dashboards
   (`automaticInstallAllowed`).
 - **With a button on Home:** GitHub CLI, socat ([MANAGED-SOCAT.md](MANAGED-SOCAT.md)), Claude Code, Codex, Pi and
@@ -49,13 +49,6 @@ Install jobs run in the dashboard server (`src/lib/setup-installer.ts`):
 
 Without a network the job waits and tries again after 15 s, 30 s, 60 s and then every 5 minutes. On a
 metered connection an automatic install waits, and a button starts it at once.
-
-## Not covered yet
-
-Some Claude Code hooks send their events with `curl`, which not every Linux has. macOS has it. Without it a
-conversation starts and gets its messages, but the dashboard does not hear from the hooks whether the agent
-works or waits. [PAN-8130](https://github.com/eltmon/overdeck/issues/8130) turns the hooks into Node.js
-programs, which need neither `curl` nor `jq`.
 
 ## The table
 
@@ -71,10 +64,6 @@ programs, which need neither `curl` nor `jq`.
 | Git | 2.56.1 | GPL-2.0 | linux-arm64 | 16,779,460 | `77b72dd87ec7fa46da97de08956ef8e49ea5b06d821cf73de29949d38edd8c03` | [file](https://github.com/eltmon/overdeck/releases/download/git-static-v2.56.1-1/git-static-linux-aarch64.tar.gz) |
 | Git | 2.56.1 | GPL-2.0 | darwin-x64 | 67,474,483 | `4522e2bdcc52c8f205f5fe561d337a24fa0a16d190ac47eb85fcc09a5fdb9da4` | [file](https://github.com/desktop/dugite-native/releases/download/v2.56.1-1/dugite-native-v2.56.1-43cd244-macOS-x64.tar.gz) |
 | Git | 2.56.1 | GPL-2.0 | darwin-arm64 | 63,505,301 | `50d3cc0c2370304a137f52083912607b458fd05b2e1fed323379a8d264b5582a` | [file](https://github.com/desktop/dugite-native/releases/download/v2.56.1-1/dugite-native-v2.56.1-43cd244-macOS-arm64.tar.gz) |
-| jq | 1.8.1 | MIT | linux-x64 | 2,255,816 | `020468de7539ce70ef1bceaf7cde2e8c4f2ca6c3afb84642aabc5c97d9fc2a0d` | [file](https://github.com/jqlang/jq/releases/download/jq-1.8.1/jq-linux-amd64) |
-| jq | 1.8.1 | MIT | linux-arm64 | 1,797,872 | `6bc62f25981328edd3cfcfe6fe51b073f2d7e7710d7ef7fcdac28d4e384fc3d4` | [file](https://github.com/jqlang/jq/releases/download/jq-1.8.1/jq-linux-arm64) |
-| jq | 1.8.1 | MIT | darwin-x64 | 855,272 | `e80dbe0d2a2597e3c11c404f03337b981d74b4a8504b70586c354b7697a7c27f` | [file](https://github.com/jqlang/jq/releases/download/jq-1.8.1/jq-macos-amd64) |
-| jq | 1.8.1 | MIT | darwin-arm64 | 841,408 | `a9fe3ea2f86dfc72f6728417521ec9067b343277152b114f4e98d8cb0e263603` | [file](https://github.com/jqlang/jq/releases/download/jq-1.8.1/jq-macos-arm64) |
 | tmux | 3.8a | ISC | linux-x64 | 1,156,604 | `246a351ab97115f5ed73b76e34cf483e7fdfbee36ba0b1d2ccac6b3210b59c20` | [file](https://github.com/tmux/tmux-builds/releases/download/v3.8a/tmux-3.8a-linux-x86_64.tar.gz) |
 | tmux | 3.8a | ISC | linux-arm64 | 1,153,154 | `8ded7724c932105d36caa6a3ba841f9dd4f31ae825c4c5e1edce8fd9a30ecca2` | [file](https://github.com/tmux/tmux-builds/releases/download/v3.8a/tmux-3.8a-linux-arm64.tar.gz) |
 | tmux | 3.8a | ISC | darwin-x64 | 762,723 | `d672f75b75151c27554ba0bd2ed18077db3d4117546381ec38ae5e669b2a2aba` | [file](https://github.com/tmux/tmux-builds/releases/download/v3.8a/tmux-3.8a-macos-x86_64.tar.gz) |
@@ -116,9 +105,8 @@ Coding agents have no row: npm checks the integrity of the packages it downloads
    download every file, and compare the size and the hash.
 2. Change the rows of the table above.
 3. Run `npx vitest run tests/unit/lib/managed-tools/pins.test.ts tests/unit/lib/managed-tools/install.test.ts`.
-4. For jq, change `src/lib/prereqs/jq.ts` and `scripts/install.sh` together.
 
-A computer that has the old Node.js, Git, jq or tmux gets the new one at the next dashboard start. The old
+A computer that has the old Node.js, Git or tmux gets the new one at the next dashboard start. The old
 folder stays. The Herdr pin is only for a first install; later updates are `herdr update`.
 
 ## Publish a new Git for Linux

@@ -2,11 +2,11 @@
  * The terminal backend at dashboard start: name it once, and say loudly when the default cannot
  * serve (PAN-3956; a tmux fallback used to happen here in silence).
  *
- * PAN-8103: the same start gets the missing tools (`tools`: Node.js, Git, jq, tmux) and, when Herdr
+ * PAN-8103: the same start gets the missing tools (`tools`: Node.js, Git, tmux) and, when Herdr
  * is the backend, a missing Herdr (PAN-6557), once per process and only when `automaticInstallAllowed`.
  * A metered link holds the download until the operator says so (PAN-7396). No network does not: a try
  * costs nothing then, the page says what is missing, and the job tries again by itself. The desktop
- * app then registers the Claude Code hooks, which need jq (PAN-2595).
+ * app then registers the Claude Code hooks, which need Node.js (PAN-2595).
  *
  * PAN-7052: an installed Herdr whose session server is gone is started again, under the same rule.
  * A host reboot leaves the socket file behind with nothing listening on it, and macOS has no unit
@@ -100,7 +100,7 @@ function installUnlessMetered(id: string, label: string, install: () => void): b
   return false;
 }
 
-/** The desktop app never runs `pan install`, so its start registers the hooks, after jq had its chance. */
+/** The desktop app never runs `pan install`, so its start registers the hooks, after Node.js had its chance. */
 function startToolInstall(allowed: boolean, deps: TerminalBackendBootDeps): void {
   const provisionHooks = async (): Promise<void> => {
     if (deps.env.OVERDECK_MODE === 'desktop') await deps.provisionHooks();

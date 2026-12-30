@@ -32,7 +32,7 @@
  */
 import type { EditWorkspaceCreatePrInput } from '@overdeck/contracts';
 import { Effect, Layer } from 'effect';
-import { HttpRouter, HttpServerRequest, type HttpServerResponse } from 'effect/unstable/http';
+import { HttpRouter, HttpServerRequest, type HttpServerResponse } from 'effect/http';
 
 import { jsonResponse } from '../http-helpers.js';
 import { EditWorkspaceError } from '../services/explorer/edit-workspace-errors.js';

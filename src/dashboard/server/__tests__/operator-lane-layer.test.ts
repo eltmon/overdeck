@@ -1,6 +1,6 @@
 /** PAN-7396: an operator's action runs in the foreground lane; polling, webhooks and hooks do not. */
 import { Effect, Layer } from 'effect';
-import { HttpRouter } from 'effect/unstable/http';
+import { HttpRouter } from 'effect/http';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 const credential = vi.hoisted(() => ({ kind: null as string | null }));

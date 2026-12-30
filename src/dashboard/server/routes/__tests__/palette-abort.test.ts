@@ -3,7 +3,7 @@
  * the client disconnects) must abort the signal the palette search receives.
  */
 import { Effect, Fiber } from 'effect';
-import { HttpRouter, HttpServerRequest, HttpServerResponse } from 'effect/unstable/http';
+import { HttpRouter, HttpServerRequest, HttpServerResponse } from 'effect/http';
 import { describe, expect, it, vi } from 'vitest';
 
 const captured = vi.hoisted(() => ({ signal: undefined as AbortSignal | undefined }));
@@ -63,6 +63,7 @@ describe('GET /api/palette/search semantic status (PAN-5850)', () => {
     vi.mocked(searchConversationChunks).mockImplementationOnce(async () => ({
       hits: [],
       semantic: { state: 'dropped', reason: 'timed-out' },
+      capped: true,
     }));
 
     const body = await get('http://localhost/api/palette/search?q=needle');

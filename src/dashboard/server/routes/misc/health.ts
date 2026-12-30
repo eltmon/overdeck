@@ -10,7 +10,7 @@ import {
   type SystemHealthSnapshot as SystemHealthSnapshotType,
 } from '@overdeck/contracts';
 import { Data, Effect, Layer, Schema } from 'effect';
-import { HttpRouter } from 'effect/unstable/http';
+import { HttpRouter } from 'effect/http';
 
 import {
   classifyAgentHealth,

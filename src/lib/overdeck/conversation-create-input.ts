@@ -3,6 +3,7 @@ import { realpath, stat } from 'node:fs/promises';
 import { listProjectsAsync, type ProjectConfig } from '../projects.js';
 import { isCoreSkill } from '../skill-overrides/resolve.js';
 import type { ConversationLaunchContext } from './conversation-launch-context.js';
+import { isAbsoluteCwd, isInsideFolder } from './cwd-containment.js';
 
 /** A malformed create request; the route answers 400. */
 export class ConversationCreateInputError extends Error {}
@@ -93,9 +94,9 @@ export async function resolveConversationCreateTarget(
   if ('error' in resolved) throw new ConversationCreateInputError(resolved.error);
   if (!cwd) return { cwd: resolved.cwd, projectKey: resolved.key };
   const outside = new ConversationCreateInputError(`Invalid cwd: must be inside project ${resolved.key}`);
-  if (!cwd.startsWith('/')) throw outside;
+  if (!isAbsoluteCwd(cwd)) throw outside;
   const [realCwd, realProject] = await Promise.all([realpath(cwd).catch(() => null), realpath(resolved.cwd)]);
   if (realCwd === null || !(await stat(realCwd)).isDirectory()) throw outside;
-  if (realCwd !== realProject && !realCwd.startsWith(`${realProject}/`)) throw outside;
+  if (!isInsideFolder(realProject, realCwd)) throw outside;
   return { cwd: realCwd, projectKey: resolved.key };
 }

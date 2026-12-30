@@ -512,6 +512,19 @@ describe('ConversationPanel rename flow', () => {
     await waitFor(() => expect(screen.getByText('Stop')).toBeInTheDocument());
   });
 
+  it('offers to resume an ended conversation, but not one that is shown read-only (PAN-2649)', async () => {
+    const ended = { ...mockConversation, status: 'ended' as const, sessionAlive: false };
+    const messages = { messages: [{ id: 'u-1', role: 'user', text: 'A question', createdAt: '2026-12-29T10:00:00.000Z' }], workLog: [], streaming: false };
+    const view = renderPanel(ended, {}, messages);
+    expect(await screen.findByRole('button', { name: 'Resume Session' })).toBeInTheDocument();
+    view.unmount();
+    timelineMock.props.mockClear();
+    renderPanel(ended, { hideComposer: true }, messages);
+    await waitFor(() => expect(timelineMock.props).toHaveBeenCalledWith(expect.objectContaining({ messages: [expect.objectContaining({ id: 'u-1' })] })));
+    expect(screen.queryByRole('button', { name: 'Resume Session' })).toBeNull();
+    expect(screen.queryByTestId('composer-footer')).toBeNull();
+  });
+
   it('closes the About drawer when switching conversations', () => {
     fetchControl = installStrictFetchMock(({ method, url }) => {
       if (method === 'GET' && [

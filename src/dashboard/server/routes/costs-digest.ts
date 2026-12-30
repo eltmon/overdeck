@@ -4,7 +4,7 @@
  * linked machine's fleet usage counts a request recorded here and there once.
  */
 import { Effect, Layer } from 'effect';
-import { HttpRouter } from 'effect/unstable/http';
+import { HttpRouter } from 'effect/http';
 
 import { readRequestDigest } from '../../../lib/costs/request-digest.js';
 import { jsonResponse } from '../http-helpers.js';

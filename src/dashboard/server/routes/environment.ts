@@ -13,7 +13,7 @@
 import { arch, platform } from 'node:os';
 
 import { Effect, Schema } from 'effect';
-import { HttpRouter } from 'effect/unstable/http';
+import { HttpRouter } from 'effect/http';
 import { ENVIRONMENT_PROTOCOL_VERSION, EnvironmentDescriptor, LINK_PROTOCOL_VERSION } from '@overdeck/contracts';
 
 import { currentAdvertisedEndpoints } from '../../../lib/anywhere/endpoints.js';

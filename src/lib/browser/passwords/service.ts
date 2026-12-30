@@ -39,7 +39,7 @@ import { siteToBrowserPasswordOrigin } from './vault-store.js';
 import { defaultPasswordVaults, type BrowserPasswordVaults } from './vaults.js';
 
 /** One failure, ready for its HTTP answer: `{ error: code, message, ...extra }` with `status`. */
-export class BrowserPasswordsError extends Schema.TaggedErrorClass<BrowserPasswordsError>()('BrowserPasswordsError', {
+export class BrowserPasswordsError extends Schema.TaggedError<BrowserPasswordsError>()('BrowserPasswordsError', {
   status: Schema.Int,
   code: Schema.String,
   detail: Schema.String,

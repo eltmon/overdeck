@@ -1,6 +1,6 @@
 /** PAN-6522: the customer feedback routes (D-18 and the response table). */
 import { describe, expect, it, vi } from 'vitest';
-import { HttpServerResponse } from 'effect/unstable/http';
+import { HttpServerResponse } from 'effect/http';
 
 import { requiredScopeFor } from '../route-scopes.js';
 import {

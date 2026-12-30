@@ -13,7 +13,7 @@
  *   renders a small HTML page (D-15).
  */
 import { Effect, Layer } from 'effect';
-import { HttpRouter, HttpServerRequest, HttpServerResponse } from 'effect/unstable/http';
+import { HttpRouter, HttpServerRequest, HttpServerResponse } from 'effect/http';
 
 import { escapeHtml } from '../../../lib/mcp/oauth-flow.js';
 import { channelOfRequest } from '../channel-peer.js';

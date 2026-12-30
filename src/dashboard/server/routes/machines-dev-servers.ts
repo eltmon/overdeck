@@ -14,7 +14,7 @@
  */
 import { BrowserStopDevServerInput, type BrowserStopDevServerError, type BrowserTabOwner } from '@overdeck/contracts';
 import { Effect, Layer, Option, Schema } from 'effect';
-import { HttpRouter, HttpServerRequest, HttpServerResponse } from 'effect/unstable/http';
+import { HttpRouter, HttpServerRequest, HttpServerResponse } from 'effect/http';
 
 import type { DevServers } from '../../../lib/browser/dev-servers/dev-servers.js';
 import { DevServerStopError, stopDevServer } from '../../../lib/browser/dev-servers/stop-server.js';
