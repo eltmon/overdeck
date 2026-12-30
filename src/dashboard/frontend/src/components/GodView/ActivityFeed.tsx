@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { AnimatePresence, domAnimation, LazyMotion, m } from 'framer-motion';
 import { Info, AlertTriangle, CheckCircle2, XCircle } from 'lucide-react';
@@ -59,7 +59,7 @@ export function ActivityFeed({ issueId, onIssueHover, onIssueSelect }: ActivityF
     staleTime: 5_000,
   });
 
-  const events = useMemo<GodViewActivityEvent[]>(() => {
+  const latest = useMemo<GodViewActivityEvent[]>(() => {
     const byId = new Map<string, GodViewActivityEvent>();
     for (const event of [...recentActivity, ...restActivity]) {
       if (!issueId || isActivityForIssue(event, issueId)) byId.set(event.id, event);
@@ -68,6 +68,32 @@ export function ActivityFeed({ issueId, onIssueHover, onIssueSelect }: ActivityF
       (a, b) => new Date(b.timestamp).getTime() - new Date(a.timestamp).getTime(),
     );
   }, [issueId, recentActivity, restActivity]);
+
+  // New events can move a keyed row between pointerdown and click. Keep reading both feeds
+  // while the pointer is down, but display the rows the user pressed.
+  const [press, setPress] = useState<{ pointerId: number; events: GodViewActivityEvent[] } | null>(null);
+  const events = press?.events ?? latest;
+  useEffect(() => {
+    if (!press) return;
+    let frame: number | undefined;
+    const release = () => setPress(null);
+    const cancel = (event: PointerEvent) => {
+      if (event.pointerId === press.pointerId) release();
+    };
+    const up = (event: PointerEvent) => {
+      // Let the browser target the native click first, including when the pointer left the row.
+      if (event.pointerId === press.pointerId) frame = requestAnimationFrame(release);
+    };
+    window.addEventListener('pointerup', up, true);
+    window.addEventListener('pointercancel', cancel, true);
+    window.addEventListener('blur', release);
+    return () => {
+      if (frame !== undefined) cancelAnimationFrame(frame);
+      window.removeEventListener('pointerup', up, true);
+      window.removeEventListener('pointercancel', cancel, true);
+      window.removeEventListener('blur', release);
+    };
+  }, [press]);
 
   return (
     <div className="flex flex-col gap-1 overflow-y-auto flex-1">
@@ -99,6 +125,9 @@ export function ActivityFeed({ issueId, onIssueHover, onIssueSelect }: ActivityF
                     exit={{ opacity: 0, x: -20 }}
                     transition={{ duration: 0.2 }}
                     data-issue={event.issueId ?? ''}
+                    onPointerDown={({ pointerId, isPrimary, button }) => {
+                      if (event.issueId && isPrimary && button === 0 && !press) setPress({ pointerId, events });
+                    }}
                     onMouseEnter={({ currentTarget }) => {
                       if (!event.issueId) return;
                       const rect = currentTarget.getBoundingClientRect();

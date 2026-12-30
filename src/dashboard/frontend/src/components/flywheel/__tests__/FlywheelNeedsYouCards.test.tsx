@@ -8,10 +8,12 @@ import { useDashboardStore } from '../../../lib/store';
 import { FlywheelNeedsYouCards } from '../FlywheelNeedsYouCards';
 import { LONG_TICK_ITEM, LONG_TICK_OLD_CONTEXT } from '../../../../tests/fixtures/flywheel-long-tick';
 import { DialogProvider } from '../../DialogProvider';
+import { StartWaitDialogHost } from '../../StartWaitDialogHost';
+import { pickupStateAnswer } from '../../../test-utils/pickupStateAnswer';
 import { renderWithQuery as renderBare, stubFetch } from './fixtures';
 import { OWN_ISSUE_URL, renderWithDrawer } from '../../issue-link/__tests__/drawerWindow';
 
-const renderWithQuery = (ui: ReactElement) => renderBare(<DialogProvider>{ui}</DialogProvider>);
+const renderWithQuery = (ui: ReactElement) => renderBare(<DialogProvider>{ui}<StartWaitDialogHost /></DialogProvider>);
 
 vi.mock('../../../lib/wsTransport', () => ({
   dashboardMutationJsonHeaders: async () => ({ 'Content-Type': 'application/json', 'X-CSRF-Token': 'test' }),
@@ -217,6 +219,22 @@ describe('FlywheelNeedsYouCards (PAN-5283 FR-8)', () => {
     expect(fetchMock.mock.calls.filter(([url]) => String(url) === '/api/agents')).toHaveLength(1);
     await waitFor(() => expect(screen.getByTestId('flywheel-needs-you-start')).toHaveTextContent('Start PAN-5300'));
     expect(screen.queryByText('Start requested')).toBeNull();
+  });
+
+  it('asks once before it starts a parked issue, and Cancel sends nothing (PAN-8078)', async () => {
+    const fetchMock = stubFetch((url) => (url.startsWith('/api/backlog/issue-state') ? pickupStateAnswer({}, { parked: true }) : undefined));
+    seedPlanned();
+    renderWithQuery(
+      <FlywheelNeedsYouCards tick={tick([{ text: 'Start PAN-5300', firstRaisedTick: 40, firstRaisedAt: raisedAt }])} inFlight={[row('PAN-5300', 'start-issue')]} nowMs={NOW} />,
+    );
+    fireEvent.click(screen.getByTestId('flywheel-needs-you-start'));
+    fireEvent.click(screen.getByTestId('flywheel-needs-you-start'));
+    const question = await screen.findByRole('alertdialog', { name: 'Start PAN-5300?' });
+    expect(question).toHaveTextContent('It was set aside, so nothing starts it by itself. It keeps that mark.');
+    fireEvent.click(within(question).getByRole('button', { name: 'Cancel' }));
+    await waitFor(() => expect(screen.getByTestId('flywheel-needs-you-start')).toHaveTextContent('Start PAN-5300'));
+    expect(screen.queryByRole('alertdialog')).toBeNull();
+    expect(fetchMock.mock.calls.filter(([url]) => String(url) === '/api/agents')).toEqual([]);
   });
 
   it('waiver action renders the test-removal waiver control', async () => {

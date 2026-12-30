@@ -3,7 +3,7 @@
  * where the native Kimi CLI keeps its sessions —
  * `~/.kimi-code/sessions/<work-dir key>/<session-id>/agents/main/wire.jsonl`.
  *
- * Leaf module: imports only `node:*`, so any layer can import it without
+ * Leaf module: imports only `node:*` and `access-denied.ts`, so any layer can import it without
  * creating a cycle. `npm run lint:harness-storage` keeps these paths from being
  * rebuilt anywhere else.
  *
@@ -20,6 +20,8 @@ import { readdir, stat } from 'node:fs/promises';
 import { homedir } from 'node:os';
 import { basename, join } from 'node:path';
 
+import { reportDenied } from './access-denied.js';
+
 /** Kimi Code's home directory: `~/.kimi-code`. */
 export function kimiHomeDefault(): string {
   return join(homedir(), '.kimi-code');
@@ -33,6 +35,24 @@ export function kimiWirePath(kimiHome: string, workDir: string, sessionId: strin
 /** True for a native Kimi CLI transcript path (`.../agents/main/wire.jsonl`). */
 export function isKimiWirePath(path: string): boolean {
   return path.endsWith('/agents/main/wire.jsonl');
+}
+
+/**
+ * The main transcript of every session below `sessionsRoot` (`<kimiHome>/sessions`), without
+ * those of subagents. Throws when `sessionsRoot` cannot be listed; a folder below it that may not
+ * be read goes to `onDenied`.
+ */
+export async function listKimiWirePaths(sessionsRoot: string, onDenied?: (folder: string) => void): Promise<string[]> {
+  const paths: string[] = [];
+  for (const bucket of await readdir(sessionsRoot)) {
+    const bucketDir = join(sessionsRoot, bucket);
+    for (const session of await readdir(bucketDir).catch(reportDenied<string[]>(bucketDir, [], onDenied))) {
+      const path = join(bucketDir, session, 'agents', 'main', 'wire.jsonl');
+      const info = await stat(path).catch(reportDenied(join(bucketDir, session), null, onDenied));
+      if (info?.isFile()) paths.push(path);
+    }
+  }
+  return paths;
 }
 
 /**

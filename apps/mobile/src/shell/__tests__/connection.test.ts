@@ -138,7 +138,7 @@ describe('dialRaw', () => {
     const error = await rejection(createConnection({ directory: f.directory, meter }).dialRaw(MACHINE.environmentId, 'desk'));
     expect(error).toBeInstanceOf(ConnectionError);
     expect(error.kind).toBe('no-path');
-    expect(error.message).toBe('No direct path to desk. Install Tailscale on it or use the relay plan.');
+    expect(error.message).toBe('No direct path to desk. Install Tailscale on it and on this phone.');
     expect(f.dials.map((d) => d.relay)).toEqual([false]);
   });
 

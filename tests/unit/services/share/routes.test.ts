@@ -199,8 +199,21 @@ describe('POST /v1/rooms (PAN-658 share-rooms-http)', () => {
       dataOwner: body.snapshot.dataOwner,
       hostTokenHash: await sha256Hex(body.hostToken),
       createdAt: NOW,
+      relay: false,
     });
     expect(rooms.calls[0]?.body).not.toContain(body.hostToken);
+  });
+
+  it('passes the relay right of the host to the room, and never to the identity others see (PAN-8155)', async () => {
+    const cases: Array<[{ relay: boolean } | undefined, boolean]> = [[{ relay: true }, true], [{ relay: false }, false], [undefined, false]];
+    for (const [entitlement, relay] of cases) {
+      const rooms = fakeRooms(defaultRoom);
+      const account = fakeAccount({ ...OWNER_OK, entitlement } as AccountVerifyResult);
+      expect((await call('POST', '/v1/rooms', makeEnv({ ROOMS: rooms.ns, ACCOUNT: account.binding }), createBody())).status).toBe(201);
+      const init = JSON.parse(rooms.calls[0]?.body ?? '') as RoomInitBody;
+      expect(init.relay).toBe(relay);
+      expect(Object.keys(init.dataOwner).sort()).toEqual(['avatarUrl', 'githubId', 'login']);
+    }
   });
 
   it('a header without the odd_ prefix is 401 invalid_token and never calls verifyDevice', async () => {

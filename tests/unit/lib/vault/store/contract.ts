@@ -11,7 +11,7 @@ const ID_A = 'a'.repeat(40);
 const ID_B = 'b'.repeat(40);
 const ID_C = '0123456789abcdef0123456789abcdef01234567';
 
-export function runVaultStoreContract(backend: 'dir' | 'git', makeStore: () => Promise<VaultStore>): void {
+export function runVaultStoreContract(backend: 'dir' | 'git' | 'hosted', makeStore: () => Promise<VaultStore>): void {
   describe('VaultStore contract', () => {
     it('putObjects stores bytes and getObject returns them; missing ids are null', async () => {
       const store = await makeStore();

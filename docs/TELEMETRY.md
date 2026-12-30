@@ -1213,8 +1213,8 @@ ORDER BY installs DESC
 
 ## Hosted services
 
-The overdeck.ai account, directory and share Workers (`services/account`,
-`services/connect` and `services/share`) send no telemetry to PostHog. They keep
+The overdeck.ai account, directory, share and vault Workers (`services/account`,
+`services/connect`, `services/share` and `services/vault`) send no telemetry to PostHog. They keep
 only Cloudflare's own request metrics. The events above already measure the
 link, pairing and relay funnel from the machines. Both the account and
 directory Workers hold GitHub account ids and device ids by design, so any

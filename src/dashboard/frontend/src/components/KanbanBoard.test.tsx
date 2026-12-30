@@ -400,6 +400,13 @@ describe('ListIssueRow', () => {
     expect(screen.getByText('Urgent')).toBeDefined();
   });
 
+  it.each([[0, 'an epic', { labels: ['epic'] }], [1, 'any other issue', {}]] as const)('has %i plan buttons on %s (PAN-8078)', (count, _name, over) => {
+    render(
+      <ListIssueRow issue={createMockIssue(over as Partial<Issue>)} agents={[]} specialists={[]} issueCosts={{}} selectedIssue={null} onSelectIssue={vi.fn()} onPlan={vi.fn()} />
+    );
+    expect(screen.queryAllByTestId('list-plan-TEST-123')).toHaveLength(count);
+  });
+
   it('should show high priority for priority 2', () => {
     const issue = createMockIssue({ priority: 2 });
     render(

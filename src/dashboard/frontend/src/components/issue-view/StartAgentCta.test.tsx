@@ -3,6 +3,7 @@ import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { useResumeRecovery } from '../../lib/resumeRecovery';
 import { useDashboardStore } from '../../lib/store';
+import { pickupStateAnswer } from '../../test-utils/pickupStateAnswer';
 import { DialogProvider } from '../DialogProvider';
 import { StartAgentCta } from './StartAgentCta';
 
@@ -20,6 +21,10 @@ vi.mock('../shared/ModelPicker', () => ({
 }));
 vi.mock('../../lib/wsTransport', () => ({ dashboardMutationJsonHeaders: () => Promise.resolve({ 'content-type': 'application/json' }) }));
 vi.mock('../../lib/refresh-dashboard-state', () => ({ refreshDashboardState: (...args: unknown[]) => refreshDashboardState(...args) }));
+
+/** Every request gets this answer; the read before a start says that nothing holds the issue back. */
+const answerWith = (answer: (init?: RequestInit) => Response) => vi.spyOn(globalThis, 'fetch').mockImplementation(async (url, init) => (
+  String(url).startsWith('/api/backlog/issue-state') ? pickupStateAnswer() : answer(init)));
 
 const action = (key: string, enabled: boolean) => ({ action: { key }, enabled, isPending: false, invoke: vi.fn() });
 
@@ -64,7 +69,7 @@ describe('StartAgentCta', () => {
 
   it('starts a plain stopped issue without clearGates', async () => {
     setState({ start: true });
-    const fetchMock = vi.spyOn(globalThis, 'fetch').mockResolvedValue(new Response('{}'));
+    const fetchMock = answerWith(() => new Response('{}'));
     renderCta();
     fireEvent.click(screen.getByRole('button', { name: 'Start work agent' }));
     await waitFor(() => expect(starts(fetchMock)).toEqual([{ issueId: 'PAN-2499' }]));
@@ -89,7 +94,7 @@ describe('StartAgentCta', () => {
 
   it('hands a 409 resumable-session block to the recovery dialog instead of showing CLI text', async () => {
     setState({ start: true });
-    vi.spyOn(globalThis, 'fetch').mockResolvedValue(new Response(
+    answerWith(() => new Response(
       JSON.stringify({
         error: "Agent agent-pan-2499 has a resumable Claude session. Use 'pan resume agent-pan-2499' to continue it, or 'pan start agent-pan-2499 --fresh' to start a new session.",
         lifecycle: { agentId: 'agent-pan-2499', canResumeSession: true },
@@ -138,7 +143,7 @@ describe('StartAgentCta', () => {
 
   it('says a failed start in the shared toast (PAN-8025)', async () => {
     setState({ start: true });
-    vi.spyOn(globalThis, 'fetch').mockResolvedValue(new Response(JSON.stringify({ error: 'Spawn failed' }), { status: 500 }));
+    answerWith(() => new Response(JSON.stringify({ error: 'Spawn failed' }), { status: 500 }));
     renderCta();
     fireEvent.click(screen.getByRole('button', { name: 'Start work agent' }));
     await waitFor(() => expect(toastError).toHaveBeenCalledWith(expect.stringContaining('PAN-2499 did not start: '), expect.objectContaining({ id: 'start-PAN-2499' })));
@@ -147,7 +152,7 @@ describe('StartAgentCta', () => {
 
   it('sends the harness of the picked row, and none without a pick (PAN-7431)', async () => {
     setState({ start: true });
-    const fetchMock = vi.spyOn(globalThis, 'fetch').mockImplementation(async () => new Response('{}'));
+    const fetchMock = answerWith(() => new Response('{}'));
     renderCta();
     fireEvent.click(screen.getByRole('button', { name: 'Overrides' }));
     fireEvent.click(screen.getByRole('checkbox', { name: 'Override default harness and model' }));
@@ -163,7 +168,7 @@ describe('StartAgentCta', () => {
 
   it('"Start anyway" sends the chosen model and harness again with the acknowledgement (PAN-8025)', async () => {
     setState({ start: true });
-    const fetchMock = vi.spyOn(globalThis, 'fetch').mockImplementation(async (_url, init) => (
+    const fetchMock = answerWith((init) => (
       starts(fetchMock).length === 1 && init?.method === 'POST'
         ? Response.json({ requiresAcknowledgement: true, guardrails: { warnings: [{ message: 'Little memory is free' }] } }, { status: 409 })
         : Response.json({ success: true })));

@@ -3,6 +3,7 @@
  * search lists, what each row says, and what choosing it does. Pure, so every
  * rule is tested without rendering.
  */
+import { isEpicIssue } from '../../../lib/epicIssue'
 import { issueMatches } from '../../../lib/issueSearch'
 import type { DerivedIssueState, Issue } from '../../../types'
 import type { ProjectFeature } from '../../CommandDeck/ProjectTree/feature-types'
@@ -88,17 +89,21 @@ export function buildIssueOptions({ query, prefixes, issues, features, derivedBy
   /** A ticket that another project is the home of: listed only for its exact ID (PAN-7807). */
   isElsewhere?: (issueId: string) => boolean
 }): { options: IssueOption[]; hidden: number } {
-  const classifyId = (issueId: string, issue: Issue | undefined) => classify(
-    (derivedById[issueId] ?? derivedById[issueId.toUpperCase()] ?? derivedById[issueId.toLowerCase()])?.state,
-    issue,
-    activeIssueIds.has(issueId.toUpperCase()),
-  )
+  const classifyId = (issueId: string, issue: Issue | undefined, title = issue?.title): Classified => {
+    const classified = classify(
+      (derivedById[issueId] ?? derivedById[issueId.toUpperCase()] ?? derivedById[issueId.toLowerCase()])?.state,
+      issue,
+      activeIssueIds.has(issueId.toUpperCase()),
+    )
+    // An epic is never started, its child issues are (PAN-8078).
+    return classified.outcome !== 'open' && isEpicIssue(title, issue?.labels) ? { ...classified, outcome: 'open', startable: false } : classified
+  }
 
   const candidates = new Map<string, Candidate>()
   const add = (issueId: string, title: string, issue?: Issue) => {
     const key = keyOf(issueId)
     if (candidates.has(key) || parseProjectIssueId(issueId, prefixes) === null) return
-    candidates.set(key, { issueId, title, createdAt: Date.parse(issue?.createdAt ?? '') || 0, classified: classifyId(issueId, issue) })
+    candidates.set(key, { issueId, title, createdAt: Date.parse(issue?.createdAt ?? '') || 0, classified: classifyId(issueId, issue, title) })
   }
   for (const issue of issues) add(issue.identifier, issue.title, issue)
   for (const feature of features) add(feature.issueId, feature.title)
