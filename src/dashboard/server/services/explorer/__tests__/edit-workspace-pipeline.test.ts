@@ -175,10 +175,14 @@ describe('sendThroughPipeline', () => {
       expect(create[create.indexOf('--title') + 1]).toBe(INPUT.title);
     });
 
-    it('stops before it makes a ticket when an earlier commit has the title', async () => {
+    it.each([
+      ['without new changes', [], INPUT.title, ['x', INPUT.title]],
+      ['with new changes', ['src/b.ts'], INPUT.title, ['x', INPUT.title]],
+      ['when the new commit would get it', ['README.md'], 'Edit README.md', []],
+    ])('stops before it commits or makes a ticket when a commit has the title: %s', async (_name, tracked, title, subjects) => {
       const h = harness({ config });
-      h.commitAll.mockResolvedValue({ committed: false });
-      await expect(sendThroughPipeline('w1', INPUT, { ...h.deps, runGit: answers([], [], ['x', INPUT.title]) })).rejects.toMatchObject({ code: 'COMMIT_REFUSED' });
+      await expect(sendThroughPipeline('w1', { ...INPUT, title }, { ...h.deps, runGit: answers(tracked, [], subjects) })).rejects.toMatchObject({ code: 'COMMIT_REFUSED' });
+      expect(h.commitAll).not.toHaveBeenCalled();
       expect(h.ghCalls.some((args) => args[0] === 'issue')).toBe(false);
     });
   });

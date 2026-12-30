@@ -102,11 +102,12 @@ async function sendThroughPipelineLocked(
 
   const isPrivate = isSplitProject(project.config);
   const baseRef = baseRefFor(root.defaultBranch);
-  const { committed } = await (deps.commitAll ?? commitAll)(root.absPath, isPrivate ? await publicSubject(root.absPath, deps) : input.title, baseRef);
+  const subject = isPrivate ? await publicSubject(root.absPath, deps) : input.title;
   // PAN-8090: a failed direct pull request can have left a commit with the title that now becomes the one of the ticket.
-  if (isPrivate && !committed && (await linesOf(root.absPath, ['log', '--format=%s', `${baseRef}..HEAD`], deps)).includes(input.title.trim())) {
-    throw new EditWorkspaceError('COMMIT_REFUSED', 409, 'An earlier commit of this workspace already has this title, and the title of the ticket stays out of the code repository. Use another title.');
+  if (isPrivate && [subject, ...await linesOf(root.absPath, ['log', '--format=%s', `${baseRef}..HEAD`], deps)].includes(input.title.trim())) {
+    throw new EditWorkspaceError('COMMIT_REFUSED', 409, 'A commit of this workspace has this title, and the title of the ticket stays out of the code repository. Use another title.');
   }
+  await (deps.commitAll ?? commitAll)(root.absPath, subject, baseRef);
 
   let issue: { number: number; url: string };
   try {
