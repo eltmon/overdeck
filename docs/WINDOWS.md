@@ -1,0 +1,75 @@
+# Overdeck on Windows
+
+What is proved on native Windows, by which run, and what is still missing.
+WSL2 is not the subject: inside WSL2 Overdeck runs as on Linux.
+
+## How Overdeck reaches Herdr
+
+The job `terminal` in `.github/workflows/windows-conversation.yml` starts a real
+Herdr 0.9.5 server on `windows-latest` and asks it seven questions through
+Overdeck's own Herdr modules. Every answer below comes from
+[run 52795817773](https://github.com/eltmon/overdeck/actions/runs/52795817773) of
+2026-12-30. No fallback of the plan was needed.
+
+| # | Question | Answer | The way that works |
+| --- | --- | --- | --- |
+| 1 | Does Node connect to Herdr's pipe and get an answer to `ping`? | yes | The address is `\\.\pipe\` followed by the whole socket path, with backslashes: `\\.\pipe\C:\Users\<user>\AppData\Roaming\herdr\sessions\<session>\herdr.sock` |
+| 2 | Does `default_shell` from a file in `HERDR_CONFIG_PATH` start Git Bash? | yes | `default_shell = "C:\\Program Files\\Git\\bin\\bash.exe"` under `[terminal]`. The pane has `MSYSTEM` set and finds `/usr/bin/bash`, although the server's own environment has neither |
+| 3 | Does Herdr detect the stand-in as `claude` when a bash script starts it after `set -m`? | yes | The launch command stays `bash '<launcher>'`, and the launcher keeps `set -m`, as on Linux |
+| 4 | Does `pane.read` return the `❯` of the stand-in? | yes | As it is, without `chcp.com 65001` |
+| 5 | Does the server live on after the process that started it ends? | yes | Node's `spawn` with `detached: true` and `windowsHide: true`. The probe kills the starter, and the server still answers |
+| 6 | Do `terminal session observe` and `control` print the frames that `herdr-stream.ts` reads? | yes | Unchanged: a snapshot first, and input typed 1 s after the attach came back 4 of 4 times. Input typed at once did not always: see below |
+| 7 | Does closing the pane end the stand-in? | yes | `pane.close`, without `taskkill` |
+
+The same run also showed:
+
+- The file `herdr.sock` is only a marker. Node reports `ENOENT` for a pipe
+  without a server, so `ENOENT` means that no server runs.
+- Herdr removes the marker file when it stops in order. A crash was not tried;
+  Herdr's source expects a stale file then, so do not take the file as proof of
+  a server.
+- **Input can get lost while a pane is resized.** An attach with `control`
+  resizes the pane. Input typed in that moment came back 3 of 4 times here, and
+  not at all the one time it was tried in
+  [run 52794766338](https://github.com/eltmon/overdeck/actions/runs/52794766338).
+  That fits a resize that drops input, but the cause is not proved. Overdeck
+  also resizes a new pane just before it types the launch command
+  (`openAgentTab`). All six launches with the settings above (two in each of
+  three runs) arrived. If a launch on Windows ever ends with "herdr detected no
+  agent", look here first.
+- A message that Overdeck submits reaches the stand-in, and `--resume`
+  continues the same transcript.
+
+## The stand-in for Claude Code
+
+`scripts/windows/stand-in-claude.ts` is compiled to one `claude.exe` with
+`bun build --compile`. It behaves like Claude Code as far as Overdeck looks:
+
+- `--version` prints a Claude Code version; any other subcommand exits 0.
+- `--session-id <id>` creates `%USERPROFILE%\.claude\projects\<folder>\<id>.jsonl`,
+  and `--resume <id>` continues it.
+- Each line it reads gets the answer `fake-reply:<text>`, on the screen and in
+  the transcript.
+- With `STAND_IN_LOG=<file>` it appends its pid and its arguments to that file.
+
+It proves the way to an agent. It does not prove Claude Code itself.
+
+## Run the check on a branch
+
+A push to a `feature/**` branch that changes the workflow or `scripts/windows/`
+starts it. A pull request also starts it for the sources that it proves. The job
+prints one line for each question, writes the table to the job summary, and
+uploads the server log as `terminal-probe`. It is red when a question fails and
+its fallback fails too.
+
+The probe removes `MSYSTEM`, `SHELL` and Git's own tool folders from its
+environment first. The desktop app has none of them, and a probe that hands them
+on would prove too much.
+
+The probe also runs on Linux and macOS, to work on the probe itself. There it
+uses a throwaway home and its own Herdr session:
+
+```bash
+bun build --compile --outfile <folder>/claude scripts/windows/stand-in-claude.ts
+node --import tsx scripts/windows/terminal-probe.mjs "$(command -v herdr)" <folder>/claude <output folder>
+```
