@@ -269,6 +269,8 @@ A dashboard that starts in low-data mode resumes no agents and rebuilds no works
 | Low-data mode | 15 min |
 | No dashboard page open and no agent running | 30 min |
 
+**Whether you can push (PAN-8099).** The pulse also asks each repository for `viewerPermission`, which GitHub answers for the `gh` user, at no extra price. `ADMIN`, `MAINTAIN` and `WRITE` can push, `TRIAGE` and `READ` cannot. It is kept with the default branch (`canPush`), so it is saved, copied to the deacon and known right after a restart. When GitHub did not say, the field is absent, and that counts as your own. `isProjectOfOthers` (`project-repositories.ts`) is true for a project when you cannot push to any of its repositories.
+
 A repository somebody waits on, without webhooks, is asked about every 60 s all the same, or every 2 min in low-data mode. While GitHub is not reachable nothing is asked; the breaker probes instead.
 
 | Name | Which repositories | What it does |
