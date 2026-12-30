@@ -6,7 +6,7 @@
 import type { Entitlement } from './entitlement.ts';
 
 export type { Entitlement, Lapse } from './entitlement.ts';
-export { quotaDecision, DEFAULT_STORAGE_CAP_BYTES } from './entitlement.ts';
+export { quotaDecision, DEFAULT_STORAGE_CAP_BYTES, FREE_STORAGE_CAP_BYTES } from './entitlement.ts';
 export type { AccountDataHolder } from './env.ts';
 
 export type VerifyError = 'invalid_token' | 'device_revoked' | 'grant_expired' | 'account_deleted';
@@ -57,3 +57,9 @@ export type SignOutResult = { ok: true } | { ok: false; error: VerifyError };
 export type DeviceStatusResult =
   | { active: true; tokenHash?: string; entitlement?: Pick<Entitlement, 'plan' | 'relay' | 'maxDevices'> }
   | { active: false; reason: 'unknown_device' | 'device_revoked' | 'account_deleted' };
+
+/**
+ * AccountRpc.vaultEntitlement (PAN-4297): the entitlement of an account by its user id, for the vault's
+ * lapse check, which no device token starts. `account_deleted` also stands for an unknown account.
+ */
+export type VaultEntitlementResult = { ok: true; entitlement: Entitlement } | { ok: false; error: 'account_deleted' | 'no_access' };

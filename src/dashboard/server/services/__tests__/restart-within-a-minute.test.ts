@@ -46,7 +46,7 @@ describe('a restart within a minute (PAN-7440)', () => {
   let team: ReturnType<typeof createTeamMembership>;
 
   const report = (over: Partial<SyncReport> = {}): SyncReport => ({
-    offline: false, settled: [], records: 7, skipped: 0, retired: 0, unreadable: 0, errors: [],
+    offline: false, settled: [], records: 7, skipped: 0, retired: 0, unreadable: 0, errors: [], refused: null,
     machines: [{ v: 1, type: 'machine', environmentId: 'other', label: 'laptop', updatedAt: '2026-12-26T11:00:00.000Z' }],
     ...over,
   });

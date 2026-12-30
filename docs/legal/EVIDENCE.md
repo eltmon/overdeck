@@ -282,6 +282,13 @@ Every table of the hosted services and the blocks that describe it. A new table 
 | `chat_spaces` | Install Durable Object, `services/connect/src/integrations/google-chat-install.ts` | P144, P156 |
 | `chat_people` | Install Durable Object, `services/connect/src/integrations/google-chat-install.ts` | P144, P156 |
 | `room` | Room Durable Object, key `room` in `services/share/src/room.ts` (not an SQL table) | P84 |
+| `vault_meta` | Vault Durable Object, `services/vault/src/schema.ts` | None yet: the vault is not open. The words are in #8162. |
+| `vault_refs` | Vault Durable Object, `services/vault/src/schema.ts` | None yet: the vault is not open. The words are in #8162. |
+| `vault_ref_parts` | Vault Durable Object, `services/vault/src/schema.ts` | None yet: the vault is not open. The words are in #8162. |
+| `vault_slots` | Vault Durable Object, `services/vault/src/schema.ts` | None yet: the vault is not open. The words are in #8162. |
+| `vault_objects` | Vault Durable Object, `services/vault/src/schema.ts`; the bodies in the R2 bucket `overdeck-vault` | None yet: the vault is not open. The words are in #8162. |
+| `vault_uploads` | Vault Durable Object, `services/vault/src/schema.ts` | None yet: the vault is not open. The words are in #8162. |
+| `vault_machines` | Vault Durable Object, `services/vault/src/schema.ts` | None yet: the vault is not open. The words are in #8162. |
 
 ## Findings
 

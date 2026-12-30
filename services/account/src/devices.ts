@@ -5,7 +5,7 @@
  * only in mintDevice()'s return value. Revocation is a column write, and verification is one D1 lookup
  * with no cache in front of it, so a revoked token is refused on the very next request (FR-5).
  */
-import type { DeviceStatusResult, SignOutResult, VerifyError, VerifyResult } from './contract.ts';
+import type { DeviceStatusResult, SignOutResult, VaultEntitlementResult, VerifyError, VerifyResult } from './contract.ts';
 import { forgetInDirectory } from './directory-forget.ts';
 import { randomHex, sha256Hex } from './crypto.ts';
 import { billingStateFor, type SubscriptionAccessRow } from './billing/access.ts';
@@ -191,9 +191,10 @@ export async function mintDevice(
   return { ok: true, token, deviceId, label };
 }
 
-/** The columns accessOf reads, selected by ACCESS_COLUMNS_SQL. */
+/** What decides an account's entitlement, read with ACCESS_COLUMNS. */
 interface AccessRow {
   github_id: number;
+  deleted_at: number | null;
   grant_github_id: number | null;
   storage_cap_bytes: number | null;
   grant_entitlement: string | null;
@@ -202,29 +203,27 @@ interface AccessRow {
   subscriptions_json: string;
 }
 
-/** Needs `devices d`, `users u` and `LEFT JOIN grants g` in the statement. */
-const ACCESS_COLUMNS_SQL = `u.github_id,
+/** The columns of an AccessRow; needs `users u` and `grants g` in the statement. */
+const ACCESS_COLUMNS = `u.github_id, u.deleted_at,
             g.github_id AS grant_github_id, g.storage_cap_bytes, g.entitlement AS grant_entitlement, g.expires_at AS grant_expires_at,
             (SELECT json_group_array(json_object('subscription_id', s.subscription_id, 'product_key', s.product_key,
                      'status', s.status, 'paid_through', s.paid_through, 'founding', s.founding, 'revoked_at', s.revoked_at,
                      'ended_at', s.ended_at))
-               FROM subscriptions s WHERE s.user_id = d.user_id) AS subscriptions_json`;
+               FROM subscriptions s WHERE s.user_id = u.user_id) AS subscriptions_json`;
 
 /**
- * What an account may do now. verifyDevice and deviceStatus both use it: with two computations the directory would
- * close a socket for a plan change that its reconnect does not see, again and again (PAN-8156).
+ * The entitlement of an account, and whether its access has ended (D-15). verifyDevice and deviceStatus both use it:
+ * with two computations the directory would close a socket for a plan change that its reconnect does not see, again
+ * and again (PAN-8156).
  */
-function accessOf(rc: DeviceContext, row: AccessRow, now: number): { entitlement: Entitlement; grantExpired: boolean; owner: boolean } {
+function accessOf(rc: DeviceContext, row: AccessRow): { entitlement: Entitlement; owner: boolean; grantExpired: boolean } {
+  const now = rc.deps.now();
   const owner = isOwner(rc, row.github_id);
   const grantActive = row.grant_github_id !== null && (row.grant_expires_at === null || row.grant_expires_at > now);
   const billing = billingStateFor(JSON.parse(row.subscriptions_json) as SubscriptionAccessRow[], now);
   const grantPick = grantActive ? { storage_cap_bytes: row.storage_cap_bytes, entitlement: row.grant_entitlement ?? 'tester' } : null;
-  return {
-    entitlement: entitlementFor(grantPick, billing, owner),
-    // A subscriber stays allowed without a grant, so a lapsed one can always read and export (PAN-4294 FR-7).
-    grantExpired: !owner && !grantActive && !billing.hasLiveRow,
-    owner,
-  };
+  // A subscriber stays allowed without a grant, so a lapsed one can always read and export (PAN-4294 FR-7).
+  return { entitlement: entitlementFor(grantPick, billing, owner), owner, grantExpired: !owner && !grantActive && !billing.hasLiveRow };
 }
 
 interface LookupRow extends AccessRow {
@@ -235,7 +234,6 @@ interface LookupRow extends AccessRow {
   revoked_at: number | null;
   last_used_at: number | null;
   github_login: string;
-  deleted_at: number | null;
 }
 
 /** Everything a request handler needs about an authenticated device. */
@@ -260,7 +258,7 @@ export async function lookupDevice(rc: DeviceContext, token: string): Promise<De
   const now = rc.deps.now();
   const row = await rc.env.DB.prepare(
     `SELECT d.device_id, d.user_id, d.environment_id, d.environment_bound, d.revoked_at, d.last_used_at,
-            u.github_login, u.deleted_at, ${ACCESS_COLUMNS_SQL}
+            u.github_login, ${ACCESS_COLUMNS}
      FROM devices d
      JOIN users u ON u.user_id = d.user_id
      LEFT JOIN grants g ON g.github_id = u.github_id
@@ -272,7 +270,7 @@ export async function lookupDevice(rc: DeviceContext, token: string): Promise<De
   if (row.deleted_at !== null) return { ok: false, error: 'account_deleted' };
   if (row.revoked_at !== null) return { ok: false, error: 'device_revoked' };
 
-  const { entitlement, grantExpired, owner } = accessOf(rc, row, now);
+  const { entitlement, owner, grantExpired } = accessOf(rc, row);
 
   if (row.last_used_at === null || row.last_used_at < now - LAST_USED_THROTTLE_MS) {
     await rc.env.DB.prepare('UPDATE devices SET last_used_at = ? WHERE device_id = ? AND (last_used_at IS NULL OR last_used_at < ?)')
@@ -375,7 +373,7 @@ export async function revokeDevice(rc: DeviceContext, userId: string, deviceId: 
 /** PAN-5701 (AccountRpc.deviceStatus): whether a device id may still hold open sockets, and on which plan (PAN-8156). */
 export async function deviceStatus(rc: DeviceContext, deviceId: string): Promise<DeviceStatusResult> {
   const row = await rc.env.DB.prepare(
-    `SELECT d.revoked_at, d.token_hash, u.deleted_at, ${ACCESS_COLUMNS_SQL}
+    `SELECT d.revoked_at, d.token_hash, ${ACCESS_COLUMNS}
      FROM devices d
      JOIN users u ON u.user_id = d.user_id
      LEFT JOIN grants g ON g.github_id = u.github_id
@@ -386,7 +384,7 @@ export async function deviceStatus(rc: DeviceContext, deviceId: string): Promise
   if (!row) return { active: false, reason: 'unknown_device' };
   if (row.deleted_at !== null) return { active: false, reason: 'account_deleted' };
   if (row.revoked_at !== null) return { active: false, reason: 'device_revoked' };
-  const { entitlement, grantExpired } = accessOf(rc, row, rc.deps.now());
+  const { entitlement, grantExpired } = accessOf(rc, row);
   return {
     active: true,
     // PAN-6231: the device's current token hash, so a caller can drop a socket opened on a rotated-away token.
@@ -394,6 +392,16 @@ export async function deviceStatus(rc: DeviceContext, deviceId: string): Promise
     // Without access entitlementFor answers its default `tester`, which is no plan of this account.
     ...(grantExpired ? {} : { entitlement: { plan: entitlement.plan, relay: entitlement.relay, maxDevices: entitlement.maxDevices } }),
   };
+}
+
+/** AccountRpc.vaultEntitlement (PAN-4297): the same rule as for a device token, by user id. */
+export async function vaultEntitlement(rc: DeviceContext, userId: string): Promise<VaultEntitlementResult> {
+  const row = await rc.env.DB.prepare(`SELECT ${ACCESS_COLUMNS} FROM users u LEFT JOIN grants g ON g.github_id = u.github_id WHERE u.user_id = ?`)
+    .bind(userId)
+    .first<AccessRow>();
+  if (!row || row.deleted_at !== null) return { ok: false, error: 'account_deleted' };
+  const { entitlement, grantExpired } = accessOf(rc, row);
+  return grantExpired ? { ok: false, error: 'no_access' } : { ok: true, entitlement };
 }
 
 /** Revokes every active device of a user at once (operator revoke and account deletion). */
