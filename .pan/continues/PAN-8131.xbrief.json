@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-8131",
   "created": "2026-12-30T19:12:03.665Z",
-  "updated": "2026-12-30T19:23:20.682Z",
+  "updated": "2026-12-30T19:26:45.611Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -80,9 +80,26 @@
       "doneAt": "2026-12-30T19:23:19.966Z"
     },
     "cliproxy-on-demand": {
-      "status": "in_progress",
+      "status": "completed",
       "claimedBy": "agent-pan-8131",
-      "claimedAt": "2026-12-30T19:23:20.682Z"
+      "claimedAt": "2026-12-30T19:23:20.682Z",
+      "doneAt": "2026-12-30T19:26:45.611Z"
+    },
+    "cliproxy-on-demand.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-30T19:26:45.611Z"
+    },
+    "cliproxy-on-demand.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-30T19:26:45.611Z"
+    },
+    "cliproxy-on-demand.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-30T19:26:45.611Z"
+    },
+    "cliproxy-on-demand.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-30T19:26:45.611Z"
     }
   }
 }
