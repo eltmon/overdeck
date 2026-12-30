@@ -140,9 +140,9 @@ describe('vault sync: syncOnce', () => {
     });
 
     it('one object as too large: an error of that transcript, and the others are settled', async () => {
-      vi.spyOn(store, 'putObjects').mockRejectedValueOnce(refusal({ code: 'object-too-large' }));
+      vi.spyOn(store, 'putObjects').mockRejectedValueOnce(refusal({ code: 'object-too-large', maxBytes: 90 * 2 ** 20 }));
       const report = await syncOnce({ store, keys, config });
-      expect(report.errors).toEqual([{ nativePath: paths[0], message: refusal({ code: 'object-too-large' }).message }]);
+      expect(report.errors).toEqual([{ nativePath: paths[0], message: refusal({ code: 'object-too-large', maxBytes: 90 * 2 ** 20 }).message }]);
       expect(report.settled.map((entry) => entry.nativePath)).toEqual([paths[1]]);
       expect(report.refused).toBeNull();
     });

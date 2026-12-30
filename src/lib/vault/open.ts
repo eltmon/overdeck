@@ -14,6 +14,7 @@ import { loadVaultKey, type VaultSubkeys } from './identity.js';
 import { VaultKeyMismatchError, openKeyring } from './keyring.js';
 import { DirVaultStore } from './store/dir.js';
 import { GitVaultStore, gitVaultCloneDir } from './store/git.js';
+import { HostedVaultStore, isHostedBackend } from './store/hosted.js';
 import type { VaultStore } from './store/types.js';
 
 export interface OpenVault {
@@ -43,11 +44,12 @@ async function rotationPending(): Promise<boolean> {
   }
 }
 
-/** Backends prefixed `dir:` are local directories (tests, NAS); anything else is a git remote. */
+/** `dir:<path>` is a local directory (tests, NAS), `overdeck://vault` the vault on overdeck.ai; anything else is a git remote. */
 export const DIR_BACKEND_PREFIX = 'dir:';
 
 export async function storeForBackend(backend: string, cloneDir = gitVaultCloneDir()): Promise<VaultStore> {
   if (backend.startsWith(DIR_BACKEND_PREFIX)) return DirVaultStore.open(backend.slice(DIR_BACKEND_PREFIX.length));
+  if (isHostedBackend(backend)) return HostedVaultStore.open();
   return GitVaultStore.open(cloneDir);
 }
 

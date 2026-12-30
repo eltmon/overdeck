@@ -140,11 +140,11 @@ describe('pan vault save / sync', () => {
   });
 
   it('save --all goes on after an object that is too large', async () => {
-    vi.spyOn(GitVaultStore.prototype, 'putObjects').mockRejectedValueOnce(refusal({ code: 'object-too-large' }));
+    vi.spyOn(GitVaultStore.prototype, 'putObjects').mockRejectedValueOnce(refusal({ code: 'object-too-large', maxBytes: 90 * 2 ** 20 }));
     const io = captureIo();
     expect(await runCli(() => saveCommand(undefined, { all: true }, io, { discover: async () => discovered }))).toBe(1);
     expect(io.stdout).toHaveLength(3);
-    expect(io.stdout[0]).toContain(`error: ${refusal({ code: 'object-too-large' }).message}`);
+    expect(io.stdout[0]).toContain(`error: ${refusal({ code: 'object-too-large', maxBytes: 90 * 2 ** 20 }).message}`);
     expect(io.stdout.slice(1).join()).toMatch(/appended 1 line.*appended 1 line/);
   });
 

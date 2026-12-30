@@ -2,11 +2,12 @@
  * What a vault on overdeck.ai says when it refuses (PAN-4297 WI-4). The texts are here, and not in the
  * commands, because a refusal also reaches the dashboard and the record of a skipped code snapshot.
  */
-import { HOSTED_VAULT_BACKEND, OBJECT_MAX_BYTES } from './hosted-wire.js';
+import { HOSTED_VAULT_BACKEND } from './hosted-wire.js';
 import { VaultRefusedError } from './types.js';
 
 export type Refusal =
-  | { code: 'signed-out' | 'access-ended' | 'ref-limit' | 'object-too-large' | 'vault-gone' }
+  | { code: 'signed-out' | 'access-ended' | 'ref-limit' | 'vault-gone' }
+  | { code: 'object-too-large'; maxBytes: number }
   | { code: 'quota'; usedBytes: number; capBytes: number }
   | { code: 'machine-limit'; max: number }
   | { code: 'request-limit'; retryAfterS: number };
@@ -39,7 +40,7 @@ function textOf(refused: Refusal): string {
     case 'ref-limit':
       return 'This vault holds too many conversations for its plan. Nothing was deleted, and new conversations stay only on this computer.';
     case 'object-too-large':
-      return `A part of this conversation is larger than overdeck.ai takes (${formatBytes(OBJECT_MAX_BYTES)}). What is new in it stays only on this computer.`;
+      return `A part of this conversation is larger than overdeck.ai takes (${formatBytes(refused.maxBytes)}). What is new in it stays only on this computer.`;
     case 'signed-out':
       return 'This computer is not signed in to overdeck.ai. Run: pan account login';
     case 'access-ended':

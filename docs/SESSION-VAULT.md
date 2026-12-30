@@ -12,7 +12,7 @@ projects (NFR-7). `pan vault` sends no telemetry (P-12).
 | Term | Meaning |
 | --- | --- |
 | **Vault** | One user's encrypted store of conversations, keyed by one 32-byte vault key. Lives in a git remote the user owns (`pan vault setup <git-url>`); a `dir:<path>` backend exists for tests and NAS mounts. |
-| **Backend** | An immutable object store plus compare-and-swap refs (`src/lib/vault/store/types.ts`). Layout on both backends: `VAULT-FORMAT` marker, `objects/<id[0:2]>/<id>`, `refs/<name>`. Ref names are keyed HMACs, so the backend cannot link records to conversations. One object name is reserved rather than content-addressed: `objects/keywrap/v1`, the scrypt-wrapped vault key for the optional passphrase, written and deleted only through `putSlot`, which publishes immediately (PAN-4328). `putObjects` rejects it. `casRefs(ops)` is an all-or-nothing CAS over several distinct refs (an op without a value only asserts a version), and `casRef` is its single-op form; `discardUnpublished()` drops objects no ref write has published (PAN-4333). A hosted store (PAN-4297) must pass the shared contract suite (`tests/unit/lib/vault/store/contract.ts`), which covers both. |
+| **Backend** | An immutable object store plus compare-and-swap refs (`src/lib/vault/store/types.ts`). Layout on `git` and `dir`: `VAULT-FORMAT` marker, `objects/<id[0:2]>/<id>`, `refs/<name>`. Ref names are keyed HMACs, so the backend cannot link records to conversations. One object name is reserved rather than content-addressed: `objects/keywrap/v1`, the scrypt-wrapped vault key for the optional passphrase, written and deleted only through `putSlot`, which publishes immediately (PAN-4328). `putObjects` rejects it. `casRefs(ops)` is an all-or-nothing CAS over several distinct refs (an op without a value only asserts a version), and `casRef` is its single-op form; `discardUnpublished()` drops objects no ref write has published (PAN-4333). The third backend is `overdeck://vault` on overdeck.ai (see [The vault on overdeck.ai](#the-vault-on-overdeckai)). All three pass the shared contract suite (`tests/unit/lib/vault/store/contract.ts`). |
 | **Record** | One saved conversation: an encrypted ref value (`r/<hmac>`) holding owner, harness, title, cwd, the LOG, the VIEW pointer, segments, settlements and lineage (`SessionRecord` in `src/lib/vault/format.ts`). |
 | **Chunk** | The lines one settlement added, stored as `{ v, codec: "zstd", lineHashes, lines }`, compressed and sealed with AES-256-GCM. The chunk id is `HMAC-SHA256(K_id, plaintext)[:40]` and is the associated data, so a chunk cannot be swapped under another id. |
 | **LOG** | The ordered chunk ids of a record: every native line ever saved, byte for byte. |
@@ -468,13 +468,35 @@ works the same way against the same on-disk vault.
   the receiving machine, a browse row's menu offers **Check for new conversations**, which runs
   `POST /api/vault/sync`.
 
+## The vault on overdeck.ai
+
+`overdeck://vault` keeps the vault in the overdeck.ai account that this computer is signed in to
+([PAN-4297](https://github.com/eltmon/overdeck/issues/4297)). There is one vault per account, so this is the only
+address; any other `overdeck://…` is refused. The service is described in [VAULT-SERVICE.md](VAULT-SERVICE.md). It is
+not open yet ([#8162](https://github.com/eltmon/overdeck/issues/8162)).
+
+- **Where the sign-in goes.** Requests carry the device token of `account.json`. They go to `https://vault.overdeck.ai`,
+  or to `OVERDECK_VAULT_URL` for tests, never to a host from the backend string or a redirect. When this computer is
+  signed in at another account service and `OVERDECK_VAULT_URL` is unset, nothing is sent.
+- **The mirror.** `syncOnce` reads every ref one by one, so the store keeps a local copy of all refs, still encrypted, and
+  pulls only what changed since the last sequence number. An idle sync of any size sends two requests. `readRef` and
+  `listRefs` never use the network. Opening the store pulls only when there is no usable `state.json`.
+- **Writes.** A batch goes in parts of at most 500 refs and 4 MiB; the last one commits all of them. When nobody else wrote
+  in between, the store enters its own values into the mirror, otherwise it pulls. After a conflict it pulls before it
+  answers, so the caller reads the winning value. If the mirror then still shows what the service refused, the mirror is
+  wrong and is pulled from zero.
+- **Lost answers.** A commit is never sent twice. When its answer is lost, the store throws `VaultOfflineError`; the next
+  sync sees whether it landed.
+- **Another vault.** Signing in with another account, or a vault that was emptied, replaces the mirror. `refresh()` then
+  throws `vault-gone` once if the old mirror had a header.
+
 ## Configuration
 
 `${OVERDECK_HOME}/vault/config.json` (mode 0600):
 
 | Key | Default | Meaning |
 | --- | --- | --- |
-| `backend` | absent | Git remote URL (or `dir:<path>`). Absent means the vault is off. |
+| `backend` | absent | Git remote URL, `dir:<path>` or `overdeck://vault`. Absent means the vault is off. |
 | `exclude` | `{ paths: [], origins: [], sessions: [] }` | Exclusions. |
 | `syncIntervalSec` | 300 | Sync loop interval (Overdeck mode). |
 | `debounceSec` | 30 | Settle this long after the last transcript growth (Overdeck mode). |
@@ -498,8 +520,9 @@ works the same way against the same on-disk vault.
 | `${OVERDECK_HOME}/vault/eviction-batch.json` | Pending-deletion batch and declines. |
 | `${OVERDECK_HOME}/vault/browse/<vaultId>.jsonl`, `${OVERDECK_HOME}/vault/browse/rollout-<vaultId>.jsonl` | Decrypted browse copies of records another machine owns (Claude Code, Codex), 0600. Rebuilt from the vault; safe to lose. |
 | `${OVERDECK_HOME}/vault/browse/manifest.json` | Per browse copy: LOG chunks and bytes cached, plus the record metadata, so a refresh appends only new chunks. 0600. |
+| `${OVERDECK_HOME}/vault/hosted/refs/`, `hosted/state.json` | Only with `overdeck://vault`: the encrypted refs, and whose they are and how new (`{ githubId, vaultId, seq }`). A derived copy; without `state.json` everything is pulled again. |
 | `${OVERDECK_HOME}/environment-id.json` | Machine identity shared with PAN-3762. |
-| `${OVERDECK_HOME}/vault/git.lock`, `index.json.lock`, `allowed-secrets.json.lock`, `eviction-batch.json.lock` | Cross-process lock files (O_EXCL, reclaimed after 30 s if a holder crashed). Every `pan vault` process shares the clone, the index, the allow-list and the batch, so each read-modify-write runs under its lock. |
+| `${OVERDECK_HOME}/vault/git.lock`, `index.json.lock`, `allowed-secrets.json.lock`, `eviction-batch.json.lock` | Cross-process lock files (O_EXCL, reclaimed after 30 s if a holder crashed). `hosted/lock` is the same for the mirror, reclaimed after 150 s. Every `pan vault` process shares the clone, the index, the allow-list and the batch, so each read-modify-write runs under its lock. |
 
 ## Troubleshooting
 
@@ -564,6 +587,10 @@ src/lib/vault/turns.ts            human-turn filter (FR-18); Codex injected pref
 src/lib/vault/secrets.ts          pre-settlement secret scan and allow list
 src/lib/vault/cwd-state.ts        bounded git summary and drift comparison
 src/lib/vault/store/{types,dir,git}.ts   VaultStore contract and backends
+src/lib/vault/store/hosted.ts     overdeck://vault: the store on overdeck.ai
+src/lib/vault/store/hosted-mirror.ts   its local copy of all refs
+src/lib/vault/store/hosted-client.ts   its HTTP client: address, token, time limits, refusals
+src/lib/vault/store/hosted-wire.ts     routes, error codes and limits, shared with services/vault
 src/lib/vault/store/refusals.ts   the text of each refusal of the vault on overdeck.ai
 src/lib/vault/local-index.ts      owned tails and list cache
 src/lib/vault/exclude.ts          exclusions

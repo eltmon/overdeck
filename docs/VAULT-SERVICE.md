@@ -97,7 +97,7 @@ Refs do not count as storage. They have their own allowance, so a full vault can
 ```bash
 npm --prefix services/vault run build:dry   # bundles the Worker and checks its config, without credentials
 npx vitest run tests/unit/services/vault/{refs,routes,objects,limits,deletion,lapse}.test.ts
-npx vitest run tests/integration/services/vault/{refs,limits,deletion}.test.ts   # the real bundle on workerd
+npx vitest run tests/integration/services/vault/{refs,limits,deletion,store-contract,mirror}.test.ts   # the real bundle on workerd
 ```
 
 `services/vault/wrangler.jsonc` has no `routes` and `workers_dev: false`, so a deploy would not give the Worker an address. Agents do not deploy it before #8162.

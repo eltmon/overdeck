@@ -32,7 +32,7 @@ describe('refusal', () => {
   });
 
   it('is not an offline error, which would be tried again without a word', () => {
-    const error = refusal({ code: 'object-too-large' });
+    const error = refusal({ code: 'object-too-large', maxBytes: 90 * 2 ** 20 });
     expect(error).toBeInstanceOf(VaultRefusedError);
     expect(error).not.toBeInstanceOf(VaultOfflineError);
     expect(error.code).toBe('object-too-large');
