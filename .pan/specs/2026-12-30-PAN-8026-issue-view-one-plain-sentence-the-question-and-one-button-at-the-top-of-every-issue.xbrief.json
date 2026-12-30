@@ -4,17 +4,17 @@
     "created": "2026-12-30T01:30:06Z",
     "author": "overdeck/0.0.0",
     "description": "Plan for PAN-8026: Issue view: one plain sentence, the question and one button at the top of every issue",
-    "updated": "2026-12-30T01:30:19.988Z"
+    "updated": "2026-12-30T01:30:48.506Z"
   },
   "plan": {
     "id": "pan-8026",
     "title": "Issue view: one plain sentence, the question and one button at the top of every issue",
-    "status": "proposed",
+    "status": "running",
     "uid": "b09db03f-0cb4-433e-9e42-66fa090ad9fb",
     "author": "agent:claude-opus-5-6",
-    "sequence": 2,
+    "sequence": 5,
     "created": "2026-12-30T01:30:06Z",
-    "updated": "2026-12-30T01:30:19.988Z",
+    "updated": "2026-12-30T01:30:48.506Z",
     "references": [
       {
         "uri": "https://github.com/eltmon/overdeck/issues/8026",
@@ -1010,5 +1010,5 @@
       }
     ]
   },
-  "status": "proposed"
+  "status": "active"
 }
