@@ -4,17 +4,17 @@
     "created": "2026-12-30T04:42:11.000Z",
     "author": "overdeck/0.0.0",
     "description": "Plan for PAN-8027: A click on an issue opens the side drawer, wherever the issue is shown",
-    "updated": "2026-12-30T04:46:33.073Z"
+    "updated": "2026-12-30T04:46:57.846Z"
   },
   "plan": {
     "id": "pan-8027",
     "title": "A click on an issue opens the side drawer, wherever the issue is shown",
-    "status": "proposed",
+    "status": "running",
     "uid": "65fc841c-098c-4ebf-bb82-f93ec9ba044a",
     "author": "agent:claude-opus-5-6",
-    "sequence": 2,
+    "sequence": 5,
     "created": "2026-12-30T04:42:11.000Z",
-    "updated": "2026-12-30T04:46:33.073Z",
+    "updated": "2026-12-30T04:46:57.846Z",
     "references": [
       {
         "uri": "https://github.com/eltmon/overdeck/issues/8027",
@@ -993,5 +993,5 @@
       }
     ]
   },
-  "status": "proposed"
+  "status": "active"
 }
