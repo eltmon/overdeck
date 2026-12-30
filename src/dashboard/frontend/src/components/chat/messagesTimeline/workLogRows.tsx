@@ -3,6 +3,7 @@ import { ChevronDown, ChevronRight, Circle, Wrench } from 'lucide-react';
 import { hasToolResult } from '@overdeck/contracts';
 import type { SubagentSummary, WorkLogEntry } from '../chat-types';
 import { ChatMarkdown } from '../ChatMarkdown';
+import { TrackerIssueLink } from '../../issue-link/TrackerIssueLink';
 import styles from '../../CommandDeck/styles/command-deck.module.css';
 import { BackgroundTaskLiveTail, BackgroundTaskOutputBlock, WorkEntryRevealContext, backgroundTaskStatusText, useBackgroundTask } from './backgroundTaskOutput';
 import { formatResultSize, MAX_VISIBLE_WORK_LOG_ENTRIES } from './helpers';
@@ -205,7 +206,7 @@ function ToolUseExpanded({
         <div className={styles.workLogResult}>
           {url && (
             <div>
-              <a href={url} target="_blank" rel="noopener noreferrer">{url}</a>
+              <TrackerIssueLink href={url}>{url}</TrackerIssueLink>
             </div>
           )}
           {prompt && <div>{prompt}</div>}

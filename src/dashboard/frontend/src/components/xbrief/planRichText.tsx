@@ -9,13 +9,14 @@
 import type { ReactNode } from 'react';
 import ReactMarkdown, { type Components } from 'react-markdown';
 import remarkGfm from 'remark-gfm';
+import { TrackerIssueLink } from '../issue-link/TrackerIssueLink';
 
 function PlanLink({ uri, children }: { uri: string | undefined; children: ReactNode }) {
   if (!uri || !/^https?:\/\//i.test(uri)) return <>{children}</>;
   return (
-    <a href={uri} title={uri} target="_blank" rel="noopener noreferrer">
+    <TrackerIssueLink href={uri} title={uri}>
       {children}
-    </a>
+    </TrackerIssueLink>
   );
 }
 

@@ -9,7 +9,7 @@
  * then what the message names, then how long ago the person last wrote. A message that reaches the wrong
  * agent is lost silently, while a new conversation at least answers, so the last rule holds for 2 hours.
  */
-import { googleChatWords, parseTrackerIssueUrl } from '@overdeck/contracts';
+import { googleChatWords, parseTrackerIssueMention } from '@overdeck/contracts';
 
 import { CHAT_ASK_TEXT } from './chat-ask-message.js';
 import { CHAT_TEXT, readChatRequest, type ChatName, type ChatRequest, type ChatRequestLookups } from './chat-request.js';
@@ -57,7 +57,7 @@ export function readGoogleChatRequest(text: string, lookups: ChatRequestLookups)
   const links: { readonly tracker: string; readonly ref: string }[] = [];
   const words = text.replace(/\S+/g, (piece) => {
     const [word = ''] = googleChatWords(piece);
-    const link = parseTrackerIssueUrl(word);
+    const link = parseTrackerIssueMention(word);
     if (link !== null) links.push({ tracker: link.tracker, ref: link.tracker === 'github' ? `${link.repository}#${link.number}` : link.identifier });
     return link !== null || word.includes('://') ? ' ' : piece;
   });
