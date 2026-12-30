@@ -711,6 +711,54 @@ describe('IssueActionMenu', () => {
       });
     });
 
+    describe('a parked issue (PAN-8026)', () => {
+      const parked = (planWritten?: true) => ({ 'PAN-1': { issueId: 'PAN-1', state: 'parked', ...(planWritten ? { planWritten } : {}) } });
+      const openMenu = () => {
+        renderMenu(<IssueActionMenu issueId="PAN-1" mode="next-step" steps={[]} />);
+        fireEvent.click(screen.getByTestId('issue-action-overflow-button'));
+        return within(screen.getByTestId('issue-action-overflow-menu'));
+      };
+      const posted = () => vi.mocked(fetch).mock.calls.filter(([, init]) => init?.method === 'POST').map(([url]) => String(url));
+
+      it('with a written plan offers Start, asks once, and then starts', async () => {
+        mockStore({ currentIssue: issue({ hasPlan: false, labels: ['parked'] }), derived: parked(true) });
+        const menu = openMenu();
+        expect(menu.queryByTestId('issue-action-plan')).not.toBeInTheDocument();
+        fireEvent.click(menu.getByTestId('issue-action-startAgent'));
+
+        const yes = await screen.findByRole('button', { name: 'Start anyway' });
+        expect(posted()).not.toContain('/api/agents');
+        fireEvent.click(yes);
+        await waitFor(() => expect(posted()).toContain('/api/agents'));
+        expect(screen.queryByRole('button', { name: 'Start anyway' })).not.toBeInTheDocument();
+      });
+
+      it('without a plan offers Plan and start, and no Start', () => {
+        mockStore({ currentIssue: issue({ hasPlan: false, labels: ['parked'] }), derived: parked() });
+        const menu = openMenu();
+        expect(menu.getByTestId('issue-action-plan')).toHaveTextContent('Plan and start…');
+        expect(menu.queryByTestId('issue-action-startAgent')).not.toBeInTheDocument();
+      });
+    });
+
+    describe('Get help (PAN-8026)', () => {
+      it('opens a new request about the issue in its tracker', () => {
+        const open = vi.fn();
+        vi.stubGlobal('open', open);
+        mockStore({ currentIssue: issue({ url: 'https://github.com/eltmon/overdeck/issues/1' }) });
+        renderMenu(<IssueActionMenu issueId="PAN-1" mode="next-step" steps={[]} />);
+        fireEvent.click(screen.getByTestId('issue-action-overflow-button'));
+        fireEvent.click(screen.getByTestId('issue-action-getHelp'));
+        expect(open).toHaveBeenCalledWith(expect.stringMatching(/^https:\/\/github\.com\/eltmon\/overdeck\/issues\/new\?title=/), '_blank', 'noopener,noreferrer');
+      });
+
+      it('is not in the menu when the tracker has no page for it', () => {
+        renderMenu(<IssueActionMenu issueId="PAN-1" mode="next-step" steps={[]} />);
+        fireEvent.click(screen.getByTestId('issue-action-overflow-button'));
+        expect(screen.queryByTestId('issue-action-getHelp')).not.toBeInTheDocument();
+      });
+    });
+
     it('labels the menu button Actions', () => {
       renderMenu(<IssueActionMenu issueId="PAN-1" mode="next-step" steps={[]} />);
 

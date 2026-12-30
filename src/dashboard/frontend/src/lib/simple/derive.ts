@@ -178,9 +178,9 @@ export function isPlanReadyToStart(
   return isBareTurnEnd(pendingInputAgent);
 }
 
-/** PAN-8025: a plan is written, so a start starts the work. A plan can be on its branch only, or its work never began. */
+/** PAN-8025: a plan is written, so a start starts the work. A plan can be on its branch only, its issue can be parked, or its work never began. */
 export function isPlanned(issue: Issue | undefined, derived: DerivedIssueState | undefined): boolean {
-  return issue?.hasPlan === true || derived?.state === 'planned' || derived?.attention === 'work-not-started';
+  return issue?.hasPlan === true || derived?.state === 'planned' || derived?.planWritten === true || derived?.attention === 'work-not-started';
 }
 
 /** What the open page knows beyond the read model: `useStartIssue` and `useStartHold`. */
