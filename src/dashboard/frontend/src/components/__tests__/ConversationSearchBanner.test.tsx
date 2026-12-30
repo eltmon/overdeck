@@ -26,7 +26,7 @@ function answer(overrides: Partial<ConversationSearchStatus> | undefined): void 
     indexedFileCount: 2,
     lastIndexedAt: null,
     apiKeySource: { kind: 'settings' },
-    health: { lastErrorAt: null, lastErrorReason: null, lastSuccessAt: null },
+    health: { lastErrorAt: null, lastErrorReason: null, lastSuccessAt: null, lastEmbedSuccessAt: null },
     ...overrides,
   };
   vi.mocked(useConversationSearchStatus).mockReturnValue({ data } as ReturnType<typeof useConversationSearchStatus>);
@@ -36,7 +36,8 @@ const failed = (
   lastErrorReason: string,
   lastErrorAt = '2026-12-18T12:00:00.000Z',
   lastSuccessAt: string | null = null,
-): { health: ConversationSearchHealthState } => ({ health: { lastErrorAt, lastErrorReason, lastSuccessAt } });
+  lastEmbedSuccessAt = lastSuccessAt,
+): { health: ConversationSearchHealthState } => ({ health: { lastErrorAt, lastErrorReason, lastSuccessAt, lastEmbedSuccessAt } });
 
 const strip = () => screen.queryByTestId('conversation-search-banner');
 const dismiss = () => fireEvent.click(screen.getByRole('button', { name: 'Dismiss' }));
@@ -49,7 +50,7 @@ beforeEach(() => {
 describe('ConversationSearchBanner', () => {
   const watcher = (state: 'restarting' | 'failed') => ({
     health: {
-      lastErrorAt: null, lastErrorReason: null, lastSuccessAt: '2026-12-18T12:00:00.000Z',
+      lastErrorAt: null, lastErrorReason: null, lastSuccessAt: '2026-12-18T12:00:00.000Z', lastEmbedSuccessAt: '2026-12-18T12:00:00.000Z',
       watcher: { state, restarts: 5, lastErrorAt: '2026-12-18T12:05:00.000Z', lastErrorReason: 'ENOSPC', nextRestartAt: null },
     },
   });
@@ -60,6 +61,7 @@ describe('ConversationSearchBanner', () => {
     ['no key is set', { available: false, unavailableKind: 'no-key', unavailableReason: 'OpenAI API key not found.', chunkCount: 0, apiKeySource: undefined }],
     ['the provider is unavailable', { available: false, unavailableReason: 'embedding provider misconfigured' }],
     ['the key never worked', { chunkCount: 0, ...failed(REJECTED) }],
+    ['the key never worked and an indexing run had nothing to embed', { chunkCount: 0, ...failed(REJECTED, '2026-12-18T12:00:00.000Z', '2026-12-18T02:00:00.000Z', null) }],
     ['the network fails', failed('fetch failed: ECONNREFUSED')],
     ['OpenAI limits the rate', failed(RATE_LIMIT)],
     ['the watcher restarts', watcher('restarting')],
@@ -108,7 +110,7 @@ describe('ConversationSearchBanner', () => {
       .toHaveAttribute('href', 'https://platform.openai.com/settings/organization/billing/');
   });
 
-  it('knows from the last success that the key worked, before anything is indexed', () => {
+  it('knows from the last embedding that the key worked, before anything is indexed', () => {
     answer({ chunkCount: 0, ...failed(EXPIRED, '2026-12-18T12:00:00.000Z', '2026-12-18T02:00:00.000Z') });
     render(<ConversationSearchBanner />);
     expect(strip()).toBeInTheDocument();
@@ -125,6 +127,17 @@ describe('ConversationSearchBanner', () => {
     expect(strip()).not.toBeInTheDocument();
     first.unmount();
     render(<ConversationSearchBanner />);
+    expect(strip()).not.toBeInTheDocument();
+  });
+
+  it('stays away after Dismiss when an indexing run had nothing to embed', () => {
+    answer(failed(EXPIRED));
+    const { rerender } = render(<ConversationSearchBanner />);
+    dismiss();
+    answer(failed(EXPIRED, '2026-12-18T12:00:00.000Z', '2026-12-19T12:00:00.000Z', null));
+    rerender(<ConversationSearchBanner />);
+    answer(failed(EXPIRED, '2026-12-20T12:00:00.000Z', '2026-12-19T12:00:00.000Z', null));
+    rerender(<ConversationSearchBanner />);
     expect(strip()).not.toBeInTheDocument();
   });
 

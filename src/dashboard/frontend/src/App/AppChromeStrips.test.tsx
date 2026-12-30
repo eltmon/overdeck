@@ -43,7 +43,7 @@ const LATER = '2099-01-01T00:00:00.000Z';
 const NO_SEARCH_KEY = {
   enabled: true, available: false, unavailableKind: 'no-key', unavailableReason: 'OpenAI API key not found.',
   dbPath: '', chunkCount: 0, indexedFileCount: 0, lastIndexedAt: null,
-  health: { lastErrorAt: null, lastErrorReason: null, lastSuccessAt: null, watcher: null },
+  health: { lastErrorAt: null, lastErrorReason: null, lastSuccessAt: null, lastEmbedSuccessAt: null, watcher: null },
 };
 const IDLE = { block: null, job: { state: 'idle' } };
 const INSTALLS = { tools: IDLE, herdr: IDLE, tmux: IDLE, gh: IDLE, socat: IDLE, claude: IDLE, codex: IDLE, pi: IDLE, opencode: IDLE };
@@ -109,7 +109,7 @@ const STRIPS: Record<string, Strip> = {
     says: 'Conversation search: OpenAI API key expired',
     answers: { '/api/settings/conversation-search/status': {
       ...NO_SEARCH_KEY, available: true, unavailableKind: undefined, unavailableReason: undefined, chunkCount: 10, apiKeySource: { kind: 'settings' },
-      health: { lastErrorAt: AT, lastErrorReason: 'Your API key has expired.', lastSuccessAt: null, watcher: null },
+      health: { lastErrorAt: AT, lastErrorReason: 'Your API key has expired.', lastSuccessAt: null, lastEmbedSuccessAt: null, watcher: null },
     } },
   },
   InotifyPressureBanner: {

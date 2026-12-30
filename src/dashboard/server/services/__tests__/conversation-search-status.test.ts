@@ -31,7 +31,7 @@ describe('conversation search status response no-loss audit', () => {
       enabled: true, dbPath: settings.dbPath, ...counters,
       provider: 'openai', apiKeySource: { kind: 'settings' }, health: getConversationSearchHealth(),
     });
-    recordConversationSearchSuccess();
+    recordConversationSearchSuccess({ embedded: true });
     expect((await getConversationSearchStatus()).health).toEqual(getConversationSearchHealth());
     expect(stats).toHaveBeenCalledWith(settings);
   });

@@ -35,16 +35,16 @@ export function conversationSearchTrouble(status: ConversationSearchStatus | und
 /**
  * The failure of a key that worked before and stopped, for the strip above the app. Search is on by
  * default, so a key that never worked says nothing about what the user wants. Chunks in the index
- * survive a restart; the last success does not.
+ * survive a restart; the last embedding does not.
  */
 export function stoppedKey(status: ConversationSearchStatus | undefined): EmbeddingKeyFailure | null {
   const trouble = conversationSearchTrouble(status);
   if (!status || trouble?.kind !== 'key') return null;
-  return status.chunkCount > 0 || status.health?.lastSuccessAt ? trouble.failure : null;
+  return status.chunkCount > 0 || status.health?.lastEmbedSuccessAt ? trouble.failure : null;
 }
 
-/** A search or an indexing run succeeded after the last failure. */
+/** OpenAI embedded text after the last failure, so the key works. An indexing run with nothing to embed does not count. */
 export function searchWorksAgain(status: ConversationSearchStatus | undefined): boolean {
   const health = status?.health;
-  return Boolean(health?.lastSuccessAt && (!health.lastErrorAt || health.lastSuccessAt >= health.lastErrorAt));
+  return Boolean(health?.lastEmbedSuccessAt && (!health.lastErrorAt || health.lastEmbedSuccessAt >= health.lastErrorAt));
 }

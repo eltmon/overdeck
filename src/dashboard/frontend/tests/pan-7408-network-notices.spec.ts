@@ -87,7 +87,7 @@ const MACHINE: Record<string, unknown> = {
   'settings/conversation-search/status': {
     // A key that worked before and expired: the only reason for this strip (PAN-8159).
     enabled: true, available: true, dbPath: '', chunkCount: 10, indexedFileCount: 2, lastIndexedAt: null, apiKeySource: { kind: 'settings' },
-    health: { lastErrorAt: '2026-12-26T11:00:00Z', lastErrorReason: 'Your API key has expired.', lastSuccessAt: null, watcher: null },
+    health: { lastErrorAt: '2026-12-26T11:00:00Z', lastErrorReason: 'Your API key has expired.', lastSuccessAt: null, lastEmbedSuccessAt: null, watcher: null },
   },
   'tracker-status': { configured: [{ type: 'linear', name: 'Linear', envVar: 'LINEAR_API_KEY', hasKey: false }] },
   'cliproxy/status': { running: false, needed: true },

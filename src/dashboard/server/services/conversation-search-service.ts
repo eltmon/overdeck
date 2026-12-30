@@ -206,9 +206,9 @@ export async function searchConversationChunks(input: {
       provider: handle.provider,
       signal,
       // PAN-3771: a failed query embedding must not read as "no results"; the
-      // banner shows the reason while BM25 + title rows still return.
+      // banner or the Settings card shows the reason while BM25 + title rows still return.
       onEmbedFailure: recordConversationSearchFailure,
-      onEmbedSuccess: recordConversationSearchSuccess,
+      onEmbedSuccess: () => recordConversationSearchSuccess({ embedded: true }),
     });
 
     const recentLeg: Promise<RankedChunkRow[]> = input.sort === 'recent'
@@ -230,7 +230,7 @@ export async function searchConversationChunks(input: {
   } catch (error) {
     if (signal?.aborted) throw signal.reason;
     if (error instanceof EmbeddingsDbUnavailable) return { hits: [], semantic: SEMANTIC_OFF };
-    // PAN-3771: record any other failure so the dashboard banner can surface it.
+    // PAN-3771: record any other failure so the dashboard can show it.
     recordConversationSearchFailure(error);
     console.error('[conversation-search] service search failed:', error);
     return { hits: [], semantic: SEMANTIC_OFF };

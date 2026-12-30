@@ -25,7 +25,7 @@ function show(status: Partial<ConversationSearchStatus>, props: Partial<Props> =
     conversationSearchStatus: {
       enabled: true, available: true, dbPath: '/tmp/embeddings.db', chunkCount: 10, indexedFileCount: 2, lastIndexedAt: null,
       apiKeySource: { kind: 'settings' },
-      health: { lastErrorAt: null, lastErrorReason: null, lastSuccessAt: WORKED },
+      health: { lastErrorAt: null, lastErrorReason: null, lastSuccessAt: WORKED, lastEmbedSuccessAt: WORKED },
       ...status,
     },
     convConfig: { embeddings: true, embeddingProvider: 'openai', embeddingModel: 'text-embedding-3-small', embeddingAutoOnDeep: false },
@@ -91,9 +91,9 @@ describe('ConversationSearchSection', () => {
   });
 
   it.each<[string, Partial<ConversationSearchStatus>, string]>([
-    ['a key that never worked', { chunkCount: 0, health: { lastErrorAt: FAILED, lastErrorReason: 'invalid_api_key', lastSuccessAt: null } }, 'OpenAI API key rejected'],
-    ['a key without credit', { health: { lastErrorAt: FAILED, lastErrorReason: 'insufficient_quota', lastSuccessAt: WORKED } }, 'no credit left on the OpenAI API key'],
-    ['a network error', { health: { lastErrorAt: FAILED, lastErrorReason: 'fetch failed: ECONNREFUSED', lastSuccessAt: WORKED } }, 'fetch failed: ECONNREFUSED'],
+    ['a key that never worked', { chunkCount: 0, health: { lastErrorAt: FAILED, lastErrorReason: 'invalid_api_key', lastSuccessAt: null, lastEmbedSuccessAt: null } }, 'OpenAI API key rejected'],
+    ['a key without credit', { health: { lastErrorAt: FAILED, lastErrorReason: 'insufficient_quota', lastSuccessAt: WORKED, lastEmbedSuccessAt: WORKED } }, 'no credit left on the OpenAI API key'],
+    ['a network error', { health: { lastErrorAt: FAILED, lastErrorReason: 'fetch failed: ECONNREFUSED', lastSuccessAt: WORKED, lastEmbedSuccessAt: WORKED } }, 'fetch failed: ECONNREFUSED'],
     ['another reason', { available: false, unavailableReason: 'database is locked' }, 'database is locked'],
   ])('shows %s', (_, status, text) => {
     show(status);
@@ -106,7 +106,7 @@ describe('ConversationSearchSection', () => {
     ['restarting', 'New transcripts are not indexed until the watcher is back.'],
   ] as const)('shows a watcher that is %s, with the error (PAN-3915)', (state, text) => {
     show({ health: {
-      lastErrorAt: null, lastErrorReason: null, lastSuccessAt: WORKED,
+      lastErrorAt: null, lastErrorReason: null, lastSuccessAt: WORKED, lastEmbedSuccessAt: WORKED,
       watcher: { state, restarts: 5, lastErrorAt: FAILED, lastErrorReason: 'ENOSPC: raise fs.inotify.max_user_watches', nextRestartAt: null },
     } });
     expect(trouble()).toHaveTextContent('raise fs.inotify.max_user_watches');

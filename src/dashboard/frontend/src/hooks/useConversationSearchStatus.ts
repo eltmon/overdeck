@@ -15,6 +15,8 @@ export interface ConversationSearchHealthState {
   lastErrorAt: string | null;
   lastErrorReason: string | null;
   lastSuccessAt: string | null;
+  /** The last call that did embed text; `lastSuccessAt` also moves when there was nothing to embed (PAN-8159). */
+  lastEmbedSuccessAt: string | null;
   /** Transcript watcher state (PAN-3915); null while no watcher runs. */
   watcher?: ConversationSearchWatcherHealthState | null;
 }
