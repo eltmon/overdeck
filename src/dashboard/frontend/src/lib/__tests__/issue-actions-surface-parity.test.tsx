@@ -316,6 +316,8 @@ function surfaceContexts(sessionPresence: StateFixture['sessionPresence']): Surf
 // only, each also listed in the Actions menu) instead of the primary strip, so
 // only the board still renders gated primaries inline.
 const STRIP_SURFACES = new Set<Surface>(['board']);
+// PAN-8032: only the menus of the open issue plan its pickup ahead, until it is finished. The group holds no registry actions.
+const PLAN_AHEAD_SURFACES = new Set<Surface>(['cockpit', 'drawer']);
 
 export function expectedActions(
   registry: ActionRegistry,
@@ -352,9 +354,10 @@ export function expectedActions(
       .filter((action) => action.ownerSurface === 'FeatureItem' && action.scope === 'session-artifact')
       .filter((action) => action.enabledWhen(context.rail))
     : [];
+  const planAhead = PLAN_AHEAD_SURFACES.has(surface) && !state.isMerged;
   const normalGroups = GROUP_ORDER
     .filter((group) => group !== 'danger')
-    .filter((group) => grouped.some((view) => view.action.group === group));
+    .filter((group) => (group === 'planAhead' ? planAhead : grouped.some((view) => view.action.group === group)));
   const phaseSection = (surface !== 'zone-b') && enabledPrimaryKeys.size > 0 ? ['phase'] : [];
   const sessionSection = railExtras.length > 0 ? ['session'] : [];
   // FR-4: Danger renders only when something in it is enabled.
