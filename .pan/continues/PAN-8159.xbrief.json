@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-8159",
   "created": "2026-12-30T18:15:24.907Z",
-  "updated": "2026-12-30T18:18:18.468Z",
+  "updated": "2026-12-30T18:18:24.864Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -34,6 +34,11 @@
     "search-strip.ac5": {
       "status": "completed",
       "doneAt": "2026-12-30T18:18:18.468Z"
+    },
+    "search-line": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-8159",
+      "claimedAt": "2026-12-30T18:18:24.864Z"
     }
   }
 }
