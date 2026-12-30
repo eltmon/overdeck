@@ -198,11 +198,6 @@ export function BotsPage() {
             <span aria-hidden="true" data-testid="bots-status-dot" data-tone={item.tone} className={`h-2 w-2 shrink-0 rounded-full ${DOT_CLASS[item.tone]}`} />
             <span>{item.text}</span>
             {item.id === 'signin' && item.tone !== 'ok' && !facts.signedIn && account.data && <SignInArea account={account.data} />}
-            {item.id === 'addon' && !forbidden && facts.relayAddon === 'no' && facts.manageUrl && (
-              <a href={facts.manageUrl} target="_blank" rel="noreferrer" className="text-sm text-primary underline-offset-2 hover:underline">
-                See the add-on
-              </a>
-            )}
             {item.id === 'address' && item.host && item.url && (
               <>
                 <code className="font-mono text-xs text-foreground">{item.host}</code>

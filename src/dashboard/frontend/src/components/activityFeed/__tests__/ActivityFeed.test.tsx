@@ -8,6 +8,7 @@ import { useAskUserQuestionUiStore } from '../../../lib/askUserQuestionUiStore';
 import { useConnectionState } from '../../../lib/connectionState';
 import { registerDrawerHost } from '../../../lib/openIssue';
 import { useDashboardStore } from '../../../lib/store';
+import { pickupStateAnswer } from '../../../test-utils/pickupStateAnswer';
 import * as useDecisionsModule from '../../../lib/useDecisions';
 import type { Decision } from '../../../lib/useDecisions';
 import { useNewConversationDialogStore } from '../../newConversation/newConversationDialogStore';
@@ -88,6 +89,7 @@ beforeEach(() => {
     if (url === '/api/conversations') return Response.json(conversations);
     if (url.startsWith('/api/issues/') && url.endsWith('/activity')) return Response.json(timeline);
     if (url === '/api/orders') return Response.json({ books: [] });
+    if (url.startsWith('/api/backlog/issue-state')) return pickupStateAnswer();
     return Response.json({});
   });
   vi.stubGlobal('fetch', fetchMock);
