@@ -14,7 +14,7 @@ import type { SequenceDoc, SequenceEdge, SequenceNode, SequenceZone } from '../.
 import {
   applyIssueVetoedLabel, removeIssueVetoedLabel,
   applyIssueReadyLabel, removeIssueReadyLabel,
-  applyIssueParkedLabel, removeIssueParkedLabel,
+  applyIssueParkedLabel,
   applyIssueBlocksMainLabel, removeIssueBlocksMainLabel,
   applyIssueReleasedLabel, removeIssueReleasedLabel,
   applyIssueObjectionLabel, removeIssueObjectionLabel,
@@ -25,6 +25,7 @@ import {
   type ForecastNode, type LaneBlock,
 } from '../../../lib/backlog/pickup.js';
 import { buildClassifyLookups } from '../../../lib/backlog/lookups.js';
+import { unparkIssue } from '../../../lib/backlog/parked-list-remove.js';
 import { BookNotFoundError, buildPickupContext, loadStartSelectionInput, pickupConstraintForIssue, readSequenceCached, sequenceCache } from '../../../lib/backlog/pickup-input.js';
 import { getProjectPanPaths } from '../../../lib/pan-dir/paths.js';
 import { listProjectsSync, resolveProjectFromIssue, resolveProjectFromIssueSync, resolveProjectPath } from '../../../lib/projects.js';
@@ -694,14 +695,25 @@ const postBacklogLabelsRoute = HttpRouter.add(
     if (!issueId) return yield* Effect.fail(new Error('issueId is required') as never);
 
     return yield* Effect.promise(async () => {
+      // PAN-7962: first, so that a refusal changes nothing else.
+      let note: string | null = null;
+      if (body['parked'] === false) {
+        const issue = (getSharedIssueService().getIssues() as Array<Record<string, unknown>>)
+          .find((candidate) => String(candidate['identifier'] ?? '').toUpperCase() === issueId.toUpperCase());
+        const labels = (Array.isArray(issue?.['labels']) ? issue['labels'] as unknown[] : [])
+          .map((label) => (typeof label === 'string' ? label : String((label as { name?: string } | null)?.name ?? '')));
+        const result = await unparkIssue(issueId, labels);
+        if (!result.unparked) return jsonResponse({ error: result.reason }, { status: 409 });
+        note = result.note;
+      }
       if (typeof body['ready'] === 'boolean') await (body['ready'] ? applyIssueReadyLabel : removeIssueReadyLabel)(issueId);
-      if (typeof body['parked'] === 'boolean') await (body['parked'] ? applyIssueParkedLabel : removeIssueParkedLabel)(issueId);
+      if (body['parked'] === true) await applyIssueParkedLabel(issueId);
       if (typeof body['blocksMain'] === 'boolean') await (body['blocksMain'] ? applyIssueBlocksMainLabel : removeIssueBlocksMainLabel)(issueId);
       // PAN-2059 pickup-gate toggles. Release (operator's "go" after reviewing the plan)
       // and Objection override/clear both flow through here.
       if (typeof body['released'] === 'boolean') await (body['released'] ? applyIssueReleasedLabel : removeIssueReleasedLabel)(issueId);
       if (typeof body['objection'] === 'boolean') await (body['objection'] ? applyIssueObjectionLabel : removeIssueObjectionLabel)(issueId);
-      return jsonResponse({ status: 'ok', issueId });
+      return jsonResponse({ status: 'ok', issueId, ...(note ? { note } : {}) });
     });
   })),
 );

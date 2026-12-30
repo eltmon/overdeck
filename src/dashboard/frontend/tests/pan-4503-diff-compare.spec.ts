@@ -106,7 +106,7 @@ test('compare popout restores refs, renders patches and refetches without whites
 
     await fileButton(page, 'b.txt').click();
     await expect(page.getByText('there', { exact: true }).first()).toBeVisible();
-    expect(page.url()).toContain('diffFilePath=b.txt');
+    await expect.poll(() => page.url()).toContain('diffFilePath=b.txt');
     expect(page.url()).toContain('diffBase=v1');
 
     await page.getByRole('button', { name: 'Ignore whitespace changes' }).click();

@@ -1,6 +1,8 @@
 import { useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { toast } from 'sonner';
 import { dashboardMutationJsonHeaders } from '../../lib/wsTransport';
+import { postPickupLabels } from './pickupLabelAnswer';
 import type { PickupConstraint, PickupFacts } from './pickupStatus';
 
 // PAN-6327: the pickup state of ONE issue and its mutations, in one hook.
@@ -131,10 +133,11 @@ export function usePickupState(issueId: string, enabled = true): PickupStateHook
   async function toggleLabel(field: PickupLabelField, value: boolean) {
     applyPatch({ [field]: value });
     await whileBusy(async () => {
-      await fetch('/api/backlog/sequence/labels', {
-        method: 'POST', headers: await dashboardMutationJsonHeaders(),
-        body: JSON.stringify({ issueId, [field]: value }),
-      });
+      const answer = await postPickupLabels(issueId, { [field]: value });
+      if (!answer.ok) {
+        toast.error(answer.error);
+        setOptimistic({ base: undefined, patch: {} });
+      } else if (answer.note) toast.info(answer.note);
       invalidate();
     });
   }

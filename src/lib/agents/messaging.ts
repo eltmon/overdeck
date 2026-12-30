@@ -10,6 +10,7 @@ import { generateLauncherScript } from '../launcher-generator.js';
 import { prepareCodexOverdeckMcp, prepareAgentLaunchAccess } from '../mcp/agent-injection.js';
 import { prepareHarnessLaunch } from '../harness-binary.js';
 import { appendOperatorInterventionEvent } from '../operator-interventions.js';
+import { launchModelId } from '../model-validation.js';
 import { logAgentLifecycle } from '../persistent-logger.js';
 import { resolveRelaunchEffort } from './relaunch-effort.js';
 import { relaunchGitGuardMode } from './worker/git-guard-mode.js';
@@ -475,7 +476,7 @@ async function messageAgentNow(
     const resumeRole: Role = agentState.role ?? 'work';
     // PAN-4145: no recorded model → the routed role model, never a literal.
     const { resolveRoutedSpawnModel } = await import('../agents.js');
-    const resumeModel = agentState.model || resolveRoutedSpawnModel({
+    const resumeModel = agentState.model ? launchModelId(agentState.model) : resolveRoutedSpawnModel({
       role: resumeRole,
       issueId: agentState.issueId || normalizedId.replace(/^(agent|planning)-/, '').toUpperCase(),
       workspace: agentState.workspace,

@@ -172,7 +172,8 @@ This mirrors `isAutoPickable()` in `src/lib/backlog/pickup.ts`. The gates:
 - **released** — operator's "go" after reviewing the plan (`released`, PAN-2059). Required to
   auto-start when `auto_pickup_backlog` is OFF unless the issue belongs to the active order book;
   when ON, the toggle is the blanket release. Operator-only — never add the label yourself.
-- **parked** (`parked`/`needs-design`/`needs-discussion`) — held for a human decision; skip.
+- **parked** — held for a human decision; skip. Either record is enough: a label
+  (`parked`/`needs-design`/`needs-discussion`) or a line in `.pan/parked.md` (Phase 5).
 - **vetoed** — absolute operator hard-stop (see below).
 - **objection** — you raised a written relevance objection; halts pickup until override.
 - **inPipeline** — already has live work/review/test.
@@ -209,9 +210,10 @@ still applies: never start a `vetoed`, objected or `epic` item.
 
 Every startable item you do not start this tick needs a reason in the tick's
 `needs-you`, as a plain sentence that names it, for example `PAN-6395 not
-started: vetoed`. To hold a book item for good, add the tracker's `parked`
-label: that takes it off the list, and a `.pan/parked.md` entry alone does not. An item that missed only because
-the lane filled needs no reason. An empty list means
+started: vetoed`. To hold a book item for good, park it (Phase 5): that takes
+it off the list. A parked item counts as finished in its book, so the items
+that wait for it may start. An item that missed only because the lane filled
+needs no reason. An empty list means
 no book item may start. When `.orderBook.startable` is absent, the dashboard
 did not answer, so read the book with `pan orders show`. The Deacon tells you
 about an item that stays startable for 30 minutes with no workspace, agent or
@@ -233,9 +235,8 @@ prerequisite has not landed or a release prerequisite's tag is not verified,
 for example `Waiting for library tag v2.4.0`. Keep a book running while it
 holds waiting items. Never start an agent only because a tag appeared: the
 next tick picks the item once the server reports it eligible. Leave a paused
-or drained book alone. Skip an issue listed in `.pan/parked.md` even when the
-command lists it: "Parked" means the tracker issue carries the `parked` label
-or is listed in `.pan/parked.md` — skip it silently, it was parked on purpose.
+or drained book alone. The command and `.orderBook.startable` leave out every
+parked issue; skip it silently, it was parked on purpose.
 If the command fails, start nothing from the backlog this tick and keep
 draining in-flight work; when it fails on two ticks in a row, add
 `pan backlog next failing: <first line of its error>` to `needs-you`.
@@ -455,10 +456,25 @@ pan ask --title "Close epic PAN-5848?" \
 
 Some calls are the operator's: ambiguous scope, a design tradeoff with no
 clear default, anything destructive, anything outside the issue's stated
-acceptance criteria. For those, write the issue to `.pan/parked.md` with a
-one-line reason and move to the next pickable item. Do not block the loop on
-an operator decision — park it, ask about it with `pan ask` when a choice
-would release it, and keep going.
+acceptance criteria. Park those with both records, then move to the next
+pickable item:
+
+1. The label: `gh issue edit <number> --add-label parked`. When the tracker
+   takes no labels from you, the line alone parks the issue.
+2. The reason, as one line in `.pan/parked.md` of the issue's own project:
+
+   ```
+   - PAN-123: the operator chooses between the two storage formats
+   ```
+
+   The line starts with `- ` and the issue. Only the issues at its start are
+   parked, not the ones that the reason names. Commit the file at once
+   (`chore(workspace): park PAN-123`) and push it, as with the state file:
+   Unpark in the dashboard refuses a file with uncommitted changes.
+
+Unpark only when the operator says so, and remove both records. Do not block
+the loop on an operator decision — park it, ask about it with `pan ask` when a
+choice would release it, and keep going.
 
 ## Stop conditions
 

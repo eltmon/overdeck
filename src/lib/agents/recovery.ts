@@ -14,7 +14,7 @@ import { resolveHarness } from '../harness-resolve.js';
 import { prepareHarnessLaunch } from '../harness-binary.js';
 import { GeminiHarnessError } from '../harness-policy.js';
 import { geminiRelaunchRefusal } from './gemini-relaunch-refusal.js';
-import { normalizeModelOverride, requireModelOverride } from '../model-validation.js';
+import { launchModelId, normalizeModelOverride, requireModelOverride } from '../model-validation.js';
 import { logAgentLifecycle } from '../persistent-logger.js';
 import { resolveRelaunchEffort } from './relaunch-effort.js';
 import { relaunchGitGuardMode } from './worker/git-guard-mode.js';
@@ -135,9 +135,10 @@ function prepareRestartSessionIdentity(
   agentId: string,
   harness: RuntimeName,
   state: AgentState,
+  model: string,
   allocate: typeof createFreshSessionIdentity = createFreshSessionIdentity,
 ): string | undefined {
-  const sessionId = allocate(agentId, harness, state.model, state.effort);
+  const sessionId = allocate(agentId, harness, model, state.effort);
   if (sessionId) state.sessionId = sessionId;
   else delete state.sessionId;
   return sessionId;
@@ -338,6 +339,7 @@ export async function restartAgent(
       normalizedId,
       effectiveHarness,
       agentState,
+      effectiveModel,
       deps.allocateSessionIdentity ?? createFreshSessionIdentity,
     );
     saveAgentStateSync(agentState);
@@ -553,6 +555,8 @@ export async function recoverAgent(
     return null;
   }
 
+  // PAN-8044: a retired model runs on its successor; state.json keeps the stored id.
+  const launchModel = launchModelId(state.model);
   const recoveryRole: Role = state.role
     ?? (normalizedId.startsWith('planning-') ? 'plan' : 'work');
   try {
@@ -585,9 +589,9 @@ export async function recoverAgent(
     return { action: 'already-running', state };
   }
   // PAN-6517: a refusal throws BudgetPausedError before the pane is closed or relaunched.
-  await admitAgentRelaunch({ state: { ...state, id: normalizedId, role: recoveryRole }, issueId: state.issueId || normalizedId.replace(/^agent-/, '').toUpperCase(), model: state.model });
+  await admitAgentRelaunch({ state: { ...state, id: normalizedId, role: recoveryRole }, issueId: state.issueId || normalizedId.replace(/^agent-/, '').toUpperCase(), model: launchModel });
   // PAN-7431: like the budget refusal, thrown before the pane is closed or the recovery is counted.
-  const geminiRefusal = geminiRelaunchRefusal(state.issueId || normalizedId.replace(/^agent-/, '').toUpperCase(), normalizeHarness(state.harness ?? null) ?? undefined, state.model);
+  const geminiRefusal = geminiRelaunchRefusal(state.issueId || normalizedId.replace(/^agent-/, '').toUpperCase(), normalizeHarness(state.harness ?? null) ?? undefined, launchModel);
   if (geminiRefusal) {
     logAgentLifecycle(normalizedId, `recoverAgent BLOCKED: ${geminiRefusal}`);
     throw new GeminiHarnessError(geminiRefusal);
@@ -612,12 +616,12 @@ export async function recoverAgent(
 
   // Get provider env for the agent's model (reads latest API key from settings)
   const recoveryHarness: RuntimeName = normalizeHarness(state.harness ?? null) ?? 'claude-code';
-  const providerEnv = state.model ? await getProviderEnvForModel(state.model, recoveryHarness) : {};
+  const providerEnv = launchModel ? await getProviderEnvForModel(launchModel, recoveryHarness) : {};
 
   // For credential-file providers, ensure apiKeyHelper is configured.
   // For all other providers, clear stale apiKeyHelper from previous runs.
-  if (state.model) {
-    const provider = getProviderForModel(state.model as ModelId);
+  if (launchModel) {
+    const provider = getProviderForModel(launchModel as ModelId);
     if (provider.authType === 'credential-file') {
       setupCredentialFileAuth(provider, state.workspace);
     } else {
@@ -629,9 +633,9 @@ export async function recoverAgent(
   // the saved AgentState (or the session-id heuristic for legacy planning-* IDs)
   // and route through getRoleRuntimeBaseCommand so review/test/ship don't get
   // resurrected as work agents.
-  const harnessLaunch = await prepareHarnessLaunch(recoveryHarness, { model: state.model });
-  const recoverySupervisorLaunch = await prepareSupervisorForRelaunch(normalizedId, state, state.model, recoveryHarness);
-  const relaunchEffort = resolveRelaunchEffort(state, { model: state.model, harness: recoveryHarness });
+  const harnessLaunch = await prepareHarnessLaunch(recoveryHarness, { model: launchModel });
+  const recoverySupervisorLaunch = await prepareSupervisorForRelaunch(normalizedId, state, launchModel, recoveryHarness);
+  const relaunchEffort = resolveRelaunchEffort(state, { model: launchModel, harness: recoveryHarness });
   if (relaunchEffort.warning) logAgentLifecycle(normalizedId, `relaunch effort: ${relaunchEffort.warning}`);
   state.effort = relaunchEffort.effort;
   state.effortSource = relaunchEffort.source;
@@ -645,7 +649,7 @@ export async function recoverAgent(
     // the recovery prompt through the FIFO once omp reports ready.
     const { launcherContent, providerEnv: piProviderEnv } = await buildAgentLaunchConfig({
       agentId: normalizedId,
-      model: state.model,
+      model: launchModel,
       workspace: state.workspace,
       role: recoveryRole,
       isPlanning: recoveryRole === 'plan',
@@ -661,7 +665,7 @@ export async function recoverAgent(
       state,
       role: recoveryRole,
       harness: recoveryHarness,
-      model: state.model,
+      model: launchModel,
       launcherScript,
       env: {
         ...BLANKED_PROVIDER_ENV,
@@ -688,7 +692,7 @@ export async function recoverAgent(
     const resumeSessionId = resolveRecoveryResumeSessionId(normalizedId, recoveryHarness);
     const { launcherContent, providerEnv: acpProviderEnv } = await buildAgentLaunchConfig({
       agentId: normalizedId,
-      model: state.model,
+      model: launchModel,
       workspace: state.workspace,
       role: recoveryRole,
       isPlanning: recoveryRole === 'plan',
@@ -707,7 +711,7 @@ export async function recoverAgent(
       state,
       role: recoveryRole,
       harness: recoveryHarness,
-      model: state.model,
+      model: launchModel,
       launcherScript,
       env: {
         ...BLANKED_PROVIDER_ENV,
@@ -748,7 +752,7 @@ export async function recoverAgent(
     const resumeSessionId = resolveRecoveryResumeSessionId(normalizedId, recoveryHarness);
     const { launcherContent, providerEnv: kimiProviderEnv } = await buildAgentLaunchConfig({
       agentId: normalizedId,
-      model: state.model,
+      model: launchModel,
       workspace: state.workspace,
       role: recoveryRole,
       isPlanning: recoveryRole === 'plan',
@@ -787,7 +791,7 @@ export async function recoverAgent(
         state,
         role: recoveryRole,
         harness: 'kimi-code',
-        model: state.model,
+        model: launchModel,
         launcherScript,
         env: {
           ...BLANKED_PROVIDER_ENV,
@@ -848,18 +852,18 @@ export async function recoverAgent(
   }
 
   const recoveryCodexFields = recoveryHarness === 'codex'
-    ? getCodexLauncherFields(normalizedId, state.model, state.workspace, recoveryRole, relaunchEffort.effort, await prepareCodexOverdeckMcp({ agentId: normalizedId, agentKind: 'agent', role: recoveryRole, harness: recoveryHarness, cwd: state.workspace, issueId: state.issueId }))
+    ? getCodexLauncherFields(normalizedId, launchModel, state.workspace, recoveryRole, relaunchEffort.effort, await prepareCodexOverdeckMcp({ agentId: normalizedId, agentKind: 'agent', role: recoveryRole, harness: recoveryHarness, cwd: state.workspace, issueId: state.issueId }))
     : {};
   const recoveryLauncherContent = generateLauncherScript({
     role: recoveryRole,
     workingDir: state.workspace,
     changeDir: false,
     setTerminalEnv: true,
-    providerExports: (await getProviderExportsForModel(state.model, recoveryHarness)).trimEnd(),
+    providerExports: (await getProviderExportsForModel(launchModel, recoveryHarness)).trimEnd(),
     overdeckEnv: { agentId: normalizedId, issueId: state.issueId, sessionType: recoveryRole },
     gitGuardMode: relaunchGitGuardMode(normalizedId, recoveryRole),
     extraEnvExports: [harnessLaunch.pathExport],
-    baseCommand: await getRoleRuntimeBaseCommand(state.model, normalizedId, recoveryRole, recoveryHarness, undefined, relaunchEffort.effort),
+    baseCommand: await getRoleRuntimeBaseCommand(launchModel, normalizedId, recoveryRole, recoveryHarness, undefined, relaunchEffort.effort),
     appendSystemPromptFiles: await claudeSystemPromptFiles(state.workspace, recoveryHarness),
     ...(recoveryHarness === 'codex' ? {} : { promptInline: recoveryPrompt }),
     resumeSessionId: resolveRecoveryResumeSessionId(normalizedId, recoveryHarness),
@@ -875,7 +879,7 @@ export async function recoverAgent(
     state,
     role: recoveryRole,
     harness: recoveryHarness,
-    model: state.model,
+    model: launchModel,
     launcherScript,
     env: {
       ...BLANKED_PROVIDER_ENV,

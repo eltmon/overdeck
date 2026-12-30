@@ -738,3 +738,19 @@ describe('HomeComposer', () => {
     });
   });
 });
+
+describe('HomeComposer on a default model that is no longer offered (PAN-8044)', () => {
+  it('sends the successor of gpt-5.5 and says why', async () => {
+    applyDefaultConversationModel('gpt-5.5');
+    const answer = vi.mocked(fetch).getMockImplementation()!;
+    vi.mocked(fetch).mockImplementation(async (input, init) =>
+      String(input) === '/api/settings' ? Response.json({ models: { default_conversation_model: 'gpt-5.5' } }) : answer(input, init));
+    renderWithProviders(<HomeComposer mode="advanced" />);
+    expect(await screen.findByTestId('retired-model-notice')).toHaveTextContent(/is no longer offered in Overdeck/);
+    fireEvent.change(screen.getByTestId('home-composer-input'), { target: { value: 'hello' } });
+    act(() => editorState.props!.onCommandKeyDown('Enter'));
+    await waitFor(() => expect(vi.mocked(fetch).mock.calls.some(([, init]) => init?.method === 'POST')).toBe(true));
+    const post = vi.mocked(fetch).mock.calls.find(([url, init]) => String(url) === '/api/conversations' && init?.method === 'POST');
+    expect(JSON.parse(String(post![1]!.body)).model).toBe('gpt-6.2-sol');
+  });
+});

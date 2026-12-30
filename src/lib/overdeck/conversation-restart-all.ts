@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { existsSync } from 'node:fs';
 import { jsonResponse } from '../../dashboard/server/http-helpers.js';
 import { markRespawnPending } from '../../dashboard/server/services/pending-respawn.js';
+import { launchModelId } from '../model-validation.js';
 import type { RuntimeName } from '../runtimes/types.js';
 import { sessionOwners } from './conversation-clear-chain.js';
 import { resolveConversationDeliveryMethod } from './conversation-delivery.js';
@@ -30,8 +31,9 @@ export async function restartConversationSession(
 ): Promise<'restarted' | 'failed'> {
   // PAN-7431: resolved before the pane closes, so a refused harness leaves the live session alone.
   let harness: RuntimeName;
+  const model = conv.model ? launchModelId(conv.model) : undefined; // PAN-8044: the row keeps its stored id
   try {
-    harness = await resolveAllowedHarness(conv.harness, conv.model);
+    harness = await resolveAllowedHarness(conv.harness, model);
   } catch (err: unknown) {
     console.error(`[conversations] Not restarting ${conv.name}; its session keeps running:`, err instanceof Error ? err.message : String(err));
     return 'failed';
@@ -42,7 +44,7 @@ export async function restartConversationSession(
     const oldSessionId = conv.claudeSessionId;
     const sessionFileForResume = await deps.resolveSessionFile(conv);
     const canResume = !!oldSessionId && !!sessionFileForResume && existsSync(sessionFileForResume);
-    await spawnConversationSession(conv.tmuxSession, conv.cwd, oldSessionId ?? randomUUID(), conv.model ?? undefined, conv.effort ?? undefined, conv.issueId ?? undefined, canResume, harness, false, conversationLaunchContext(conv));
+    await spawnConversationSession(conv.tmuxSession, conv.cwd, oldSessionId ?? randomUUID(), model, conv.effort ?? undefined, conv.issueId ?? undefined, canResume, harness, false, conversationLaunchContext(conv));
     if (harness === 'acp' || harness === 'opencode' || harness === 'grok' || harness === 'antigravity' || harness === 'kimi-code' || harness === 'muse' || harness === 'prime-agent') {
       await waitForConversationRuntimeReady(conv.tmuxSession, harness, 'respawn');
     }

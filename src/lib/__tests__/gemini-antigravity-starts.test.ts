@@ -10,7 +10,7 @@ import { delimiter, join } from 'node:path';
 import { Effect } from 'effect';
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 
-const MODEL = 'gemini-4-argon';
+const MODEL = 'gemini-4-carbon';
 const { launched } = vi.hoisted(() => ({ launched: [] as Array<{ agentId: string; harness: string; model: string }> }));
 
 vi.mock('../terminal-backends/launch.js', async (importOriginal) => ({

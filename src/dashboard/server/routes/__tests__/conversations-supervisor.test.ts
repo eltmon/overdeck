@@ -484,7 +484,8 @@ describe('spawnConversationSession PTY supervisor wiring', () => {
     expect(launcher).not.toContain('pty-supervisor.js');
     expect(launcher).not.toContain('--mcp-config');
     expect(launcher).not.toContain('--session-id');
-    expect(launcher).not.toContain('--effort');
+    // The retired kimi-k2.7-code runs as K3.1 Pro, which has effort levels (PAN-8044).
+    expect(launcher).toMatch(/--model 'k3\.1-pro' .*--effort 'high'/);
     expect(launcher).not.toContain('claude-shaped-session-id');
     expect(readFileSync(join(agentDir, 'acp-session-id'), 'utf8').trim()).toBe('fresh-acp-session');
     expect(existsSync(join(agentDir, 'pty-token'))).toBe(false);

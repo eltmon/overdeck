@@ -73,7 +73,7 @@ test('pairs a fresh browser, then revocation cuts it off', async ({ browser }) =
     await expect(page.locator(FIRST_LOAD)).toHaveCount(0, { timeout: 30_000 });
     await expect(connectionSign(page, 'unauthorized')).toHaveCount(0);
 
-    expect(new URL(page.url()).hash).toBe('');
+    await expect.poll(() => new URL(page.url()).hash).toBe('');
     const cookies = await context.cookies();
     const deviceCookie = cookies.find((c) => c.name === 'overdeck_device');
     expect(deviceCookie?.value).toMatch(/^odk_[0-9a-f]{64}$/);

@@ -172,7 +172,7 @@ describe('model-fallback', () => {
       expect(models).toContain('gemini-3-pro-preview'); // legacy
       expect(models).toContain('gemini-2.5-pro'); // legacy
       expect(models).toContain('gemini-2.5-flash'); // legacy
-      expect(models).toHaveLength(14);
+      expect(models).toHaveLength(15);
     });
 
     it('should return all Nous Portal models', () => {
@@ -446,6 +446,7 @@ describe('model-fallback', () => {
       const enabled = new Set<ModelProvider>(['anthropic', 'google']);
       const models = getAvailableModels(enabled);
 
+      expect(models).not.toContain('gemini-4-argon');
       expect(models).toContain('gemini-4-neon');
       expect(models).toContain('gemini-4-carbon');
       expect(models).toContain('gemini-4-hydrogen');

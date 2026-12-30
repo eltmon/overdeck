@@ -117,9 +117,9 @@ describe('judgeMergeLanding', () => {
 
 describe('orderIssueStateOf', () => {
   it('marks parked, epic and closed-out from the labels and title, and leaves false flags out', () => {
-    expect(orderIssueStateOf({ issue: 'PAN-1', open: true, labels: ['Parked', 'Closed-Out'], title: '[EPIC] x' }))
+    expect(orderIssueStateOf({ issue: 'PAN-1', open: true, labels: ['Parked', 'Closed-Out'], parkedListed: false, title: '[EPIC] x' }))
       .toEqual({ issue: 'PAN-1', open: true, parked: true, epic: true, closedOut: true });
-    expect(orderIssueStateOf({ issue: 'PAN-2', open: false, labels: [], title: 'x' }))
+    expect(orderIssueStateOf({ issue: 'PAN-2', open: false, labels: [], parkedListed: false, title: 'x' }))
       .toEqual({ issue: 'PAN-2', open: false, parked: false });
   });
 });

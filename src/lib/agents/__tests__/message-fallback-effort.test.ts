@@ -126,7 +126,7 @@ describe('messageAgent fresh-launch fallback re-applies the persisted effort (PA
 
     await messageAgent(agentId, 'feedback for the stopped agent');
 
-    expect(mocks.prepareHarnessLaunch).toHaveBeenCalledWith('antigravity', { model: 'gemini-4-argon' });
+    expect(mocks.prepareHarnessLaunch).toHaveBeenCalledWith('antigravity', { model: 'gemini-4-carbon' });
     expect(mocks.launchAgentPane).toHaveBeenCalledTimes(1);
     expect(readLauncher(agentId)).toContain('unset GEMINI_API_KEY');
   });

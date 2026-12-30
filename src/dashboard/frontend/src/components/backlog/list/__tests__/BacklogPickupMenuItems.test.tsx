@@ -99,6 +99,19 @@ describe('BacklogPickupMenuItems', () => {
     expect(invalidate).toHaveBeenCalledWith({ queryKey: ['backlog-issue-state', 'PAN-7'] });
   });
 
+  it('shows why an issue stays parked, and what is not complete after Unpark (PAN-7962)', async () => {
+    fetchMock.mockImplementation(async () => new Response(JSON.stringify({ error: 'PAN-7 stays parked: why' }), { status: 409 }));
+    openMenu('held', { parked: true });
+    fireEvent.click(screen.getByTestId('pickup-unpark'));
+    await waitFor(() => expect(toastMock.error).toHaveBeenCalledWith('PAN-7 stays parked: why'));
+    expect(toastMock.success).not.toHaveBeenCalled();
+
+    fetchMock.mockImplementation(async () => new Response(JSON.stringify({ status: 'ok', note: 'not committed' })));
+    fireEvent.contextMenu(screen.getByText('Row'));
+    fireEvent.click(await screen.findByTestId('pickup-unpark'));
+    await waitFor(() => expect(toastMock.success).toHaveBeenCalledWith('PAN-7 is no longer parked', { description: 'not committed' }));
+  });
+
   it('toasts the HTTP status when the write is refused', async () => {
     fetchMock.mockImplementation(async () => new Response('{}', { status: 403 }));
     openMenu('notReleased');

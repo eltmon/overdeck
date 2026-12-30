@@ -1,6 +1,7 @@
 import { EFFORT_LEVELS, type EffortLevel } from '@overdeck/contracts';
 import { useMoneyFormat } from '../../../lib/displayCurrency';
-import { findModelDef, MODELS_BY_PROVIDER } from '../modelCatalog';
+import { RetiredModelNotice, storedModelName } from '../../shared/RetiredModelNotice';
+import { MODELS_BY_PROVIDER } from '../modelCatalog';
 import { sessionModels } from '../sessionModels';
 import type { TierFitnessWarning } from '../../../../../../lib/agents/tier-fitness.js';
 import type { Harness, SettingsConfig, WorkhorsesConfig } from '../types';
@@ -28,7 +29,7 @@ export function WorkhorseOptions({ workhorses }: { workhorses: WorkhorsesConfig 
 export function SessionModelOptions({ value }: { value: string }) {
   const offered = Object.keys(MODELS_BY_PROVIDER).some((id) => sessionModels(id).some((model) => model.id === value));
   return <>
-    {!offered && !isWorkhorseModelRef(value) && <option value={value}>{findModelDef(value)?.name ?? value}</option>}
+    {!offered && !isWorkhorseModelRef(value) && <option value={value}>{storedModelName(value)}</option>}
     {Object.entries(MODELS_BY_PROVIDER).map(([id, provider]) => <optgroup key={id} label={provider.name}>{sessionModels(id).map((model) => <option key={model.id} value={model.id}>{model.name}</option>)}</optgroup>)}
   </>;
 }
@@ -43,10 +44,12 @@ export function HarnessOptions({ model, value, workhorses }: { model: string; va
 }
 
 export function ModelSelect({ value, onChange, workhorses, label = 'Model' }: { value: string; onChange: (value: string) => void; workhorses: WorkhorsesConfig | undefined; label?: string }) {
-  return <label className="space-y-1.5"><span className="text-xs font-medium text-foreground">{label}</span><select aria-label={label} value={value} title={isWorkhorseModelRef(value) ? `${value} = ${resolveWorkhorseModel(value, workhorses)}` : undefined} onChange={(event) => onChange(event.target.value)} className="w-full rounded-md border border-border bg-background px-2 py-1.5 text-xs text-foreground">
+  return <div className="space-y-1.5"><label className="block space-y-1.5"><span className="text-xs font-medium text-foreground">{label}</span><select aria-label={label} value={value} title={isWorkhorseModelRef(value) ? `${value} = ${resolveWorkhorseModel(value, workhorses)}` : undefined} onChange={(event) => onChange(event.target.value)} className="w-full rounded-md border border-border bg-background px-2 py-1.5 text-xs text-foreground">
     <WorkhorseOptions workhorses={workhorses} />
     <SessionModelOptions value={value} />
-  </select></label>;
+  </select></label>
+    <RetiredModelNotice modelId={value} onUse={onChange} />
+  </div>;
 }
 
 function HarnessSelect({ model, value, settings, onChange, label = 'Harness' }: { model: string; value: Harness; settings: SettingsConfig; onChange: (value: Harness) => void; label?: string }) {

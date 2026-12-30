@@ -16,6 +16,8 @@ import {
   getDefaultConversationModel,
   ensureDefaultConversationModel,
 } from './defaultConversationModel';
+import { MODEL_STORAGE_KEY } from './retiredChoice';
+import { launchModelId } from '../../../../../lib/model-retirements.js';
 import { useFloatingPickerPosition } from './useFloatingPickerPosition';
 import { shortModelLabel } from '../../lib/model-names';
 import { readAvailableModels, readHarnessPolicy, readOpenRouterModels } from '../../lib/modelCatalogRead';
@@ -110,7 +112,7 @@ const PROVIDER_LABELS: Record<string, string> = {
   grok: 'Grok Build',
 };
 
-const FALLBACK_GROUPS: ModelGroup[] = [
+export const FALLBACK_GROUPS: ModelGroup[] = [
   {
     provider: 'anthropic',
     label: 'Anthropic',
@@ -146,21 +148,22 @@ const FALLBACK_GROUPS: ModelGroup[] = [
       { id: 'gpt-6-luna', label: 'GPT-6 Luna (272K context)', provider: 'openai', costDisplay: formatCost(0.3), costPer1MTokens: 0.3, effortLevels: EFFORT_LEVELS },
       { id: 'gpt-6-astra-law', label: 'GPT-6 Astra for Law (272K context)', provider: 'openai', costDisplay: formatCost(30), costPer1MTokens: 30, effortLevels: EFFORT_LEVELS },
       { id: 'gpt-6-rosalind', label: 'GPT-6 Rosalind (272K context)', provider: 'openai', costDisplay: formatCost(45), costPer1MTokens: 45, effortLevels: EFFORT_LEVELS },
-      { id: 'gpt-5.6-sol', label: 'GPT-5.6 Sol (272K context)', provider: 'openai', costDisplay: formatCost(12), costPer1MTokens: 12, effortLevels: EFFORT_LEVELS },
-      { id: 'gpt-5.6-sol[372k]', label: 'GPT-5.6 Sol (372K context)', provider: 'openai', costDisplay: formatCost(12), costPer1MTokens: 12, effortLevels: EFFORT_LEVELS },
-      { id: 'gpt-5.6-terra', label: 'GPT-5.6 Terra (272K context)', provider: 'openai', costDisplay: formatCost(7), costPer1MTokens: 7, effortLevels: EFFORT_LEVELS },
-      { id: 'gpt-5.6-terra[372k]', label: 'GPT-5.6 Terra (372K context)', provider: 'openai', costDisplay: formatCost(7), costPer1MTokens: 7, effortLevels: EFFORT_LEVELS },
+      { id: 'gpt-5.6-sol', label: 'GPT-5.6 Sol, API key only (272K context)', provider: 'openai', costDisplay: formatCost(17.5), costPer1MTokens: 17.5, effortLevels: EFFORT_LEVELS },
+      { id: 'gpt-5.6-sol[372k]', label: 'GPT-5.6 Sol, API key only (372K context)', provider: 'openai', costDisplay: formatCost(17.5), costPer1MTokens: 17.5, effortLevels: EFFORT_LEVELS },
+      { id: 'gpt-5.6-terra', label: 'GPT-5.6 Terra, API key only (272K context)', provider: 'openai', costDisplay: formatCost(7), costPer1MTokens: 7, effortLevels: EFFORT_LEVELS },
+      { id: 'gpt-5.6-terra[372k]', label: 'GPT-5.6 Terra, API key only (372K context)', provider: 'openai', costDisplay: formatCost(7), costPer1MTokens: 7, effortLevels: EFFORT_LEVELS },
       { id: 'gpt-5.6-luna', label: 'GPT-5.6 Luna (272K context)', provider: 'openai', costDisplay: formatCost(0.7), costPer1MTokens: 0.7, effortLevels: EFFORT_LEVELS },
       { id: 'gpt-5.6-luna[372k]', label: 'GPT-5.6 Luna (372K context)', provider: 'openai', costDisplay: formatCost(0.7), costPer1MTokens: 0.7, effortLevels: EFFORT_LEVELS },
     ],
   },
 ];
 
-const MODEL_STORAGE_KEY = 'conv-composer-model';
 const HARNESS_STORAGE_KEY = 'conv-composer-harness';
 const LIVE_HARNESS_SWITCH_WARNING = 'Experimental: converts the transcript to the new harness format. May lose fidelity; falls back to a fresh session on failure.';
 export const FALLBACK_DEFAULT_MODEL = FALLBACK_DEFAULT_CONVERSATION_MODEL;
 
+/** False until a real catalog has loaded; until then only the FALLBACK ids are known. */
+let catalogLoaded = false;
 let knownModelIds = new Set(FALLBACK_GROUPS.flatMap((g) => g.models.map((m) => m.id)));
 
 function isKnownModel(modelId: string): boolean {
@@ -185,6 +188,7 @@ export function onKnownModelsSync(listener: KnownModelsListener): () => void {
 
 function syncKnownModels(groups: readonly ModelGroup[]): void {
   knownModelIds = new Set(groups.flatMap((g) => g.models.map((m) => m.id)));
+  catalogLoaded = groups !== FALLBACK_GROUPS;
   for (const listener of knownModelsListeners) listener();
 }
 
@@ -193,7 +197,11 @@ function syncKnownModels(groups: readonly ModelGroup[]): void {
 export function loadStoredModel(resolvedDefault = getDefaultConversationModel()): string {
   try {
     const stored = localStorage.getItem(MODEL_STORAGE_KEY);
-    if (stored && isKnownModel(stored)) return stored;
+    if (stored) {
+      // PAN-8044: a retired pick continues on its successor, also before the catalog that lists it has loaded.
+      const model = launchModelId(stored);
+      if (isKnownModel(model) || (model !== stored && !catalogLoaded)) return model;
+    }
   } catch { /* ignore */ }
   return resolvedDefault || FALLBACK_DEFAULT_MODEL;
 }

@@ -7,8 +7,10 @@
  * setting cannot bypass the rule.
  *
  * Rules:
- *   1. gpt-5.5 and the gpt-5.6 family require ChatGPT subscription auth — OpenAI
- *      does not expose them via the standard API-key endpoint. (PAN-1067)
+ *   1. gpt-5.5 and gpt-5.6-luna require ChatGPT subscription auth — OpenAI does
+ *      not expose them via the standard API-key endpoint. (PAN-1067) GPT-5.6 Sol
+ *      and Terra are the opposite: OpenAI took them out of the ChatGPT sign-in on
+ *      2026-12-02, so they need an API key. (PAN-8044)
  *   2. pi or ohmypi running an Anthropic model under Anthropic *subscription*
  *      auth is blocked (Claude Code subscription terms forbid using the
  *      Anthropic subscription with non-Anthropic harnesses). pi is a
@@ -29,7 +31,10 @@
  *      same text. The launch preflight (harness-binary.ts) applies it again
  *      through googleHarnessRefusal(), for relaunches on a stored harness.
  *
- * Allowed cells (modulo rules 1 and 6):
+ *   7. kimi-code and acp do not run Kimi K3.2 Flash: the installed Kimi CLI does
+ *      not list it (PAN-8044, CP-1 in docs/MODEL-CONTEXT-AUDIT.md).
+ *
+ * Allowed cells (modulo rules 1, 6 and 7):
  *   - claude-code + any provider + any authMode -> allowed
  *   - pi/ohmypi + non-Anthropic provider + any authMode -> allowed
  *   - pi/ohmypi + Anthropic provider + api-key -> allowed
@@ -137,6 +142,12 @@ const KIMI_NATIVE_ID_FOREIGN_HARNESS_BLOCK: HarnessPolicyDecision = {
     'Pick a "— Kimi Code CLI" or "— ACP (Kimi Code)" row for this model, or switch to a bare Kimi id (e.g. k3), which every Kimi route accepts.',
 }
 
+/** Kimi Code CLI 2.11.1, `kimi provider list --json`, checked 2026-12-29 (PAN-8044 CP-1). */
+const KIMI_CLI_WITHOUT_K32_FLASH_BLOCK: HarnessPolicyDecision = {
+  allowed: false,
+  reason: 'The installed Kimi Code CLI does not list K3.2 Flash. Use the Claude Code harness or K3.1 Pro.',
+}
+
 const SUBSCRIPTION_ONLY_MODEL_BLOCK: HarnessPolicyDecision = {
   allowed: false,
   reason:
@@ -145,7 +156,22 @@ const SUBSCRIPTION_ONLY_MODEL_BLOCK: HarnessPolicyDecision = {
 }
 
 /** Models that are gated to ChatGPT subscription auth only (no API-key path). */
-const SUBSCRIPTION_ONLY_OPENAI_MODELS = new Set(['gpt-5.5', 'gpt-5.6-sol', 'gpt-5.6-terra', 'gpt-5.6-luna', 'gpt-5.6-sol[372k]', 'gpt-5.6-terra[372k]', 'gpt-5.6-luna[372k]'])
+const SUBSCRIPTION_ONLY_OPENAI_MODELS = new Set(['gpt-5.5', 'gpt-5.6-luna', 'gpt-5.6-luna[372k]'])
+
+const apiKeyOnly = (name: string, successor: string): HarnessPolicyDecision => ({
+  allowed: false,
+  reason: `OpenAI no longer serves ${name} with a ChatGPT sign-in (since 2026-12-02). Use ${successor}, or an OpenAI API key.`,
+})
+const GPT_56_SOL_BLOCK = apiKeyOnly('GPT-5.6 Sol', 'GPT-6.2 Sol')
+const GPT_56_TERRA_BLOCK = apiKeyOnly('GPT-5.6 Terra', 'GPT-6.1 Terra')
+
+/** Models OpenAI refuses under a ChatGPT sign-in (PAN-8044). */
+const API_KEY_ONLY_OPENAI_MODELS: ReadonlyMap<string, HarnessPolicyDecision> = new Map([
+  ['gpt-5.6-sol', GPT_56_SOL_BLOCK],
+  ['gpt-5.6-sol[372k]', GPT_56_SOL_BLOCK],
+  ['gpt-5.6-terra', GPT_56_TERRA_BLOCK],
+  ['gpt-5.6-terra[372k]', GPT_56_TERRA_BLOCK],
+])
 
 /**
  * Check whether a (model, authMode) pair is allowed, independent of harness.
@@ -159,6 +185,7 @@ export function canUseModelWithAuth(
   if (provider.name === 'openai' && SUBSCRIPTION_ONLY_OPENAI_MODELS.has(model) && authMode === 'api-key') {
     return SUBSCRIPTION_ONLY_MODEL_BLOCK
   }
+  if (authMode === 'subscription') return API_KEY_ONLY_OPENAI_MODELS.get(model) ?? ALLOWED
   return ALLOWED
 }
 
@@ -268,6 +295,11 @@ export function canUseHarness(
 
   if (harness === 'codex') {
     return codexModelFloorDecision(model, authMode, context)
+  }
+
+  // The kimi binary behind kimi-code and acp serves only the models of its own list.
+  if (model === 'k3.2-flash' && (harness === 'kimi-code' || harness === 'acp')) {
+    return KIMI_CLI_WITHOUT_K32_FLASH_BLOCK
   }
 
   if (harness === 'acp') {

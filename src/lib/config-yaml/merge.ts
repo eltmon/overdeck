@@ -452,6 +452,7 @@ export function mergeConfigs(...configs: (YamlConfig | null)[]): { config: Norma
     // Merge conversation configuration
     if (config.conversations?.compaction_model) {
       result.conversations.compactionModel = resolveModelId(config.conversations.compaction_model);
+      result.chosenModels = { ...result.chosenModels, compactionModel: config.conversations.compaction_model };
     }
     if (config.conversations?.manual_compact_mode) {
       result.conversations.manualCompactMode = config.conversations.manual_compact_mode;
@@ -461,12 +462,14 @@ export function mergeConfigs(...configs: (YamlConfig | null)[]): { config: Norma
     }
     if (config.conversations?.title_model) {
       result.conversations.titleModel = resolveModelId(config.conversations.title_model);
+      result.chosenModels = { ...result.chosenModels, titleModel: config.conversations.title_model };
     }
     if (config.conversations?.fork_summary_model) {
       result.conversations.forkSummaryModel = resolveModelId(config.conversations.fork_summary_model);
     }
     if (config.conversations?.handoff_author_model) {
       result.conversations.handoffAuthorModel = resolveModelId(config.conversations.handoff_author_model);
+      result.chosenModels = { ...result.chosenModels, handoffAuthorModel: config.conversations.handoff_author_model };
     }
     if (config.conversations?.watch_dirs) {
       result.conversations.watchDirs = config.conversations.watch_dirs;
