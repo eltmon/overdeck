@@ -172,6 +172,18 @@ describe('route auth policy (PAN-5687)', () => {
     expect(wrong.map((route) => route.surface)).toEqual([]);
   });
 
+  it('reaches every fixed path by its own route, beside parameters and wildcards (PAN-4551)', () => {
+    const router = makeFindMyWay<string>();
+    for (const { method, path, surface } of routes) {
+      if (method === '*') router.all(path, surface);
+      else router.on(method as 'GET', path, surface);
+    }
+    const fixed = routes.filter(({ path }) => !/[:*]/.test(path));
+    expect(fixed.length).toBeGreaterThan(100);
+    const wrong = fixed.filter(({ method, path, surface }) => router.find(method === '*' ? 'GET' : method as 'GET', path)?.handler !== surface);
+    expect(wrong).toEqual([]);
+  });
+
   it('serves makeRoutesLayer with the gate in front of the routes', async () => {
     // Probe POSTs go to an unregistered path: if the gate ever regresses, no route handler runs on the host.
     expect(await serve('POST', '/api/pan-5687-unregistered', { origin: 'https://evil.example', 'content-type': 'text/plain' }))
