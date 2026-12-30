@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-8132",
   "created": "2026-12-30T19:30:28.789Z",
-  "updated": "2026-12-30T19:43:05.267Z",
+  "updated": "2026-12-30T19:43:06.223Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -83,6 +83,11 @@
     "install-claude.ac4": {
       "status": "completed",
       "doneAt": "2026-12-30T19:43:05.266Z"
+    },
+    "herdr-terminals": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-8132",
+      "claimedAt": "2026-12-30T19:43:06.223Z"
     }
   }
 }
