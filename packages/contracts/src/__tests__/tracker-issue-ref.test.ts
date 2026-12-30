@@ -63,6 +63,10 @@ describe('parseTrackerIssueMention', () => {
     expect(parseTrackerIssueMention('https://linear.app/mindyournow/issue/MIN-663#comment-1')).toEqual({ tracker: 'linear', identifier: 'MIN-663' });
     expect(parseTrackerIssueMention('https://acme.atlassian.net/browse/ABC-12')).toBeNull();
   });
+
+  it('reads no Linear key with a digit, which the chat readers cannot claim', () => {
+    expect(parseTrackerIssueMention('https://linear.app/acme/issue/T2OOSDP-4')).toBeNull();
+  });
 });
 
 describe('resolveTrackerIssueId', () => {

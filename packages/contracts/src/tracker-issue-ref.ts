@@ -73,10 +73,15 @@ export function parseTrackerIssueUrl(input: string): TrackerIssueUrlRef | null {
   return address && !address.comment ? address.ref : null;
 }
 
-/** The issue a chat message speaks of with this link: GitHub or Linear, also by the address of one of its comments. */
+/**
+ * The issue a chat message speaks of with this link: GitHub or Linear, also by the address of one of its
+ * comments. A Linear key with a digit is not read: the chat readers claim an issue through `parseIssueId`,
+ * which knows letters only, and would refuse the whole request.
+ */
 export function parseTrackerIssueMention(input: string): TrackerIssueMention | null {
   const ref = readIssueAddress(input)?.ref;
-  return ref && ref.tracker !== 'jira' ? ref : null;
+  if (!ref || ref.tracker === 'jira') return null;
+  return ref.tracker === 'linear' && !/^[A-Z]+-\d+$/.test(ref.identifier) ? null : ref;
 }
 
 /**
