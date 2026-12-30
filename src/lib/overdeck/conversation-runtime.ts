@@ -1152,7 +1152,6 @@ export async function handleConversationResume(
       clearConversationStop(name); // PAN-5673: resumed, so no longer stopped on purpose
       return jsonResponse({ ...conv, status: 'active', reattached: true, ...(requestedName !== name ? { redirectedFrom: requestedName } : {}) });
     }
-    const setup = await setupRefusal(conv); if (setup) return setup; // PAN-8132
     const oldSessionId = conv.claudeSessionId, resumeCause = deps.resumeCause ?? (conv.status === 'ended' ? 'operator' : 'system'), sendResumeContract = body['sendResumeContract'] !== false && !conv.bareContext;
     const harness: RuntimeName = conv.harness ?? 'claude-code';
     const googleRefusal = model ? googleHarnessRefusal(harness, model) : null; // PAN-7431
@@ -1161,6 +1160,7 @@ export async function handleConversationResume(
     const refusedCwd = await cwdRefusal(conv.cwd);
     if (refusedCwd) return jsonResponse({ error: refusedCwd }, { status: 400 });
     if (model && modelChanged && !SAFE_MODEL_PATTERN.test(model)) return jsonResponse({ error: 'Invalid model' }, { status: 400 });
+    const setup = await setupRefusal(conv); if (setup) return setup; // PAN-8132: after every refusal that no setup removes
     if (chosen && modelChanged) setConversationModel(name, chosen);
     const bodyEffort = typeof body['effort'] === 'string' && body['effort'].trim() ? body['effort'].trim() : undefined;
     if (bodyEffort && !isValidConversationEffort(bodyEffort, harness)) return jsonResponse({ error: 'Invalid effort' }, { status: 400 });
