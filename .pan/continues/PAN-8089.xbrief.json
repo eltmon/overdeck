@@ -2,12 +2,18 @@
   "version": "1",
   "issueId": "PAN-8089",
   "created": "2026-12-30T13:42:59.432Z",
-  "updated": "2026-12-30T13:53:24.083Z",
+  "updated": "2026-12-30T14:18:56.613Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
   "resumePoint": null,
-  "sessionHistory": [],
+  "sessionHistory": [
+    {
+      "reason": "feedback",
+      "note": "[2026-12-30T14:18Z] ci-monitor → FAILED — seq 1",
+      "timestamp": "2026-12-30T14:18:56.613Z"
+    }
+  ],
   "items": {
     "state-decides-button": {
       "status": "completed",
@@ -75,5 +81,14 @@
       "status": "completed",
       "doneAt": "2026-12-30T13:53:24.083Z"
     }
-  }
+  },
+  "feedback": [
+    {
+      "seq": 1,
+      "specialist": "ci-monitor",
+      "outcome": "failed",
+      "timestamp": "2026-12-30T14:18:56Z",
+      "markdownBody": "# CI Failure Feedback for PAN-8089\n\nPull request: https://github.com/eltmon/overdeck/pull/8095 (head `e041b9ac`)\n\nSource: check_run:test-e2e-shard (1/4)\n\n## Failing checks (1)\n\n### test-e2e-shard (1/4)\n\nJob log: `gh api repos/eltmon/overdeck/actions/jobs/163318282598/logs`  \nCheck: https://github.com/eltmon/overdeck/actions/runs/52765697511/job/163318282598  \n```\n-action id=__d82941e3-15c5-4ad2-9e02-bc6b2ae147a1.__actions_cache;outcome=skipped;conclusion=skipped;duration_ms=0]\nPost job cleanup.\n[command]/usr/bin/git version\ngit version 2.56.1\nTemporarily overriding HOME='/home/runner/work/_temp/53de0508-53c3-4938-afb7-3b36150742e6' before making global git config changes\nAdding repository directory to the temporary git global config as a safe directory\n[command]/usr/bin/git config --global --add safe.directory /home/runner/work/overdeck/overdeck\n[command]/usr/bin/git config --local --name-only --get-regexp core\\.sshCommand\n[command]/usr/bin/git submodule foreach --recursive sh -c \"git config --local --name-only --get-regexp 'core\\.sshCommand' && git config --local --unset-all 'core.sshCommand' || :\"\n[command]/usr/bin/git config --local --name-only --get-regexp http\\.https\\:\\/\\/github\\.com\\/\\.extraheader\nhttp.https://github.com/.extraheader\n[command]/usr/bin/git config --local --unset-all http.https://github.com/.extraheader\n[command]/usr/bin/git submodule foreach --recursive sh -c \"git config --local --name-only --get-regexp 'http\\.https\\:\\/\\/github\\.com\\/\\.extraheader' && git config --local --unset-all 'http.https://github.com/.extraheader' || :\"\n[command]/usr/bin/git config --local --name-only --get-regexp ^includeIf\\.gitdir:\n[command]/usr/bin/git submodule foreach --recursive git config --local --show-origin --name-only --get-regexp remote.origin.url\nCleaning up orphan processes\nTerminate orphan process: pid (3130) (node)\nTerminate orphan process: pid (3143) (overdeck-spawn-helper)\nTerminate orphan process: pid (3237) (node)\nTerminate orphan process: pid (3746) (cliproxy)\n##[warning]Node.js 20 is deprecated. The following actions target Node.js 20 but are being forced to run on Node.js 24: actions/cache@v4, actions/checkout@v4, actions/download-artifact@v4, actions/setup-node@v4, actions/upload-artifact@v4. For more information see: https://github.blog/changelog/2025-09-19-deprecation-of-node-20-on-github-actions-runners/\n```\n\n## Required action\n\nFix the failing checks, commit the fixes, and push an update. If a failure is marked [INHERITED FROM MAIN], it is not caused by your PR and does not need to be fixed in this branch.\n"
+    }
+  ]
 }
