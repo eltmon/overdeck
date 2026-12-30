@@ -45,7 +45,6 @@ vi.mock('../../CommandDeck/ZoneCOverviewTabs/ActivityTab', () => ({ ActivityTab:
 vi.mock('../../CommandDeck/ZoneCOverviewTabs/DiscussionsTab', () => ({ DiscussionsTab: () => <div data-testid="discussions-tab" /> }))
 vi.mock('../../CommandDeck/ZoneCOverviewTabs/CostsTab', () => ({ CostsTab: () => <div data-testid="costs-tab" /> }))
 vi.mock('../../PanOpenInPicker', () => ({ PanOpenInPicker: () => <div data-testid="pan-open-picker" /> }))
-vi.mock('../../CommandDeck/UatEnvironmentPanel', () => ({ UatEnvironmentPanel: () => <div data-testid="uat-environment-panel" /> }))
 vi.mock('../../CommandDeck/UatStackStatus', () => ({
   UatStackStatus: () => <div data-testid="uat-stack-status" />,
   getUatStackSummary: () => null,
@@ -106,7 +105,7 @@ function mockFetch() {
       })
     }
     if (url.includes('/api/workspaces/') && !url.endsWith('/plan')) {
-      return Response.json({ exists: true, issueId: 'PAN-1661', hasDocker: false, path: '/tmp/pan-1661' })
+      return Response.json({ exists: true, issueId: 'PAN-1661', hasDocker: false, path: '/tmp/pan-1661', frontendUrl: 'https://feature-pan-1661.localhost' })
     }
     if (url.endsWith('/plan')) return Response.json(null)
     if (url.endsWith('/api/issues/PAN-1661/costs')) return Response.json({ issueId: 'PAN-1661', totalCost: 0, totalTokens: 0, byModel: {}, sessions: [] })
