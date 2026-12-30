@@ -22,8 +22,6 @@ Every text block ends with an id in a comment, such as `<!-- P12 -->`. An id is 
 4. Run `node scripts/render-legal.mjs docs/legal/privacy.md` and put the output into `site/privacy/index.html` of `eltmon/overdeck-landing` (terms: `site/terms/index.html`).
 5. After the deploy, `node scripts/render-legal.mjs --check https://overdeck.ai/privacy docs/legal/privacy.md` must print `ok`.
 
-**Not online yet:** the section "Session Vault on overdeck.ai" (P168 to P173). It goes online with [#8162](https://github.com/eltmon/overdeck/issues/8162), which opens the vault. Leave it out of a publication before that.
-
 ## Privacy policy
 
 | Id | Kind | Where it is proved | What a removal does |
@@ -195,12 +193,6 @@ Every text block ends with an id in a comment, such as `<!-- P12 -->`. An id is 
 | P165 | code | `services/connect/src/integrations/slack-api.ts` `SLACK_BOT_SCOPES`, `src/dashboard/server/services/slack-web-api.ts` `file`, `loadSlackFile`, `packages/contracts/src/chat-files.ts` `slackFileFacts`, `src/dashboard/server/services/approval-gate.ts` `approve` (`withFiles`) | Uninstall the connection, which removes the bot and its rights. On your computer: see P164. |
 | P166 | code | `services/connect/src/integrations/google-chat-install.ts` `answerCall` (`file`), `services/connect/src/integrations/google-chat-rest.ts` `downloadPiece`, `packages/contracts/src/google-chat.ts` `filesOf` (a file of Google Drive gets no ref), `services/connect/src/log.ts` `logFrame` | Never stored on overdeck.ai. |
 | P167 | code | `src/dashboard/server/services/approval-gate.ts` `admit`, `EXPIRES_AFTER_MS`, `KEPT_AFTER_END_MS`, `holdAnswer`, `holdMixed`, table `foreign_messages` in `src/lib/overdeck/foreign-message-records.ts`; the quoted message and its writer: `src/dashboard/server/services/chat-request.ts` `waitingQuote`; a stop does not wait: `src/dashboard/server/services/factory-google-chat.ts` `written`; a comment that waits or was declined stays out of prompts: `src/lib/tracker/foreign-comments.ts` `commentsForPrompt`, `holdBack`, table `foreign_message_comments` in `src/lib/overdeck/foreign-message-records.ts`; words that a model can see earlier: `src/lib/cloister/work-agent-prompt.ts` `getTrackerContext`, `src/dashboard/server/services/factory-slack.ts` `earlierMessages`, `src/dashboard/server/services/factory-google-chat.ts` `quoteOf`; the words of this block approved by the operator on 2026-12-29 (PAN-7939) | Not on overdeck.ai, so nothing to remove. |
-| P168 | code | `src/lib/vault/keyring.ts`, `src/lib/vault/keywrap.ts`, `src/lib/vault/store/hosted-wire.ts` | Nothing to remove. |
-| P169 | code | `services/vault/src/schema.ts` `VAULT_SCHEMA`; the bodies and their upload times are in the R2 bucket `overdeck-vault`, `services/vault/src/objects.ts` `ObjectStore` | See P173. |
-| P170 | code | `services/vault/src/objects.ts` `reserve`, `services/vault/src/machines.ts` `MachineStore`, `services/vault/src/request-budget.ts` | Nothing to remove. |
-| P171 | code | `services/vault/src/routes.ts` (a token reaches only the vault of its account), `services/vault/wrangler.jsonc` | Nothing to remove. |
-| P172 | code | `src/lib/vault/store/hosted-wire.ts` `UPLOAD_TTL_MS`, `BATCH_TTL_MS`, `services/vault/src/lapse.ts` `decideLapse`, `services/account/src/billing/access.ts` `billingStateFor`; https://developers.cloudflare.com/durable-objects/api/sqlite-storage-api/ (PITR API) | An alarm deletes it. |
-| P173 | code | `services/vault/src/vault-host.ts` `deleteAccountData`, `services/vault/src/wipe.ts` `wipeObjects`, `CLOSED_MARK_MS` | Deletes the R2 objects and every table; the mark goes with `deleteAll`. |
 
 ## Terms of service
 
@@ -290,13 +282,13 @@ Every table of the hosted services and the blocks that describe it. A new table 
 | `chat_spaces` | Install Durable Object, `services/connect/src/integrations/google-chat-install.ts` | P144, P156 |
 | `chat_people` | Install Durable Object, `services/connect/src/integrations/google-chat-install.ts` | P144, P156 |
 | `room` | Room Durable Object, key `room` in `services/share/src/room.ts` (not an SQL table) | P84 |
-| `vault_meta` | Vault Durable Object, `services/vault/src/schema.ts` | P169, P173 |
-| `vault_refs` | Vault Durable Object, `services/vault/src/schema.ts` | P168, P169 |
-| `vault_ref_parts` | Vault Durable Object, `services/vault/src/schema.ts` | P169, P172 |
-| `vault_slots` | Vault Durable Object, `services/vault/src/schema.ts` | P169 |
-| `vault_objects` | Vault Durable Object, `services/vault/src/schema.ts`; the bodies in the R2 bucket `overdeck-vault` | P168, P169 |
-| `vault_uploads` | Vault Durable Object, `services/vault/src/schema.ts` | P169, P172 |
-| `vault_machines` | Vault Durable Object, `services/vault/src/schema.ts` | P169 |
+| `vault_meta` | Vault Durable Object, `services/vault/src/schema.ts` | None yet: the vault is not open. The words are in #8162. |
+| `vault_refs` | Vault Durable Object, `services/vault/src/schema.ts` | None yet: the vault is not open. The words are in #8162. |
+| `vault_ref_parts` | Vault Durable Object, `services/vault/src/schema.ts` | None yet: the vault is not open. The words are in #8162. |
+| `vault_slots` | Vault Durable Object, `services/vault/src/schema.ts` | None yet: the vault is not open. The words are in #8162. |
+| `vault_objects` | Vault Durable Object, `services/vault/src/schema.ts`; the bodies in the R2 bucket `overdeck-vault` | None yet: the vault is not open. The words are in #8162. |
+| `vault_uploads` | Vault Durable Object, `services/vault/src/schema.ts` | None yet: the vault is not open. The words are in #8162. |
+| `vault_machines` | Vault Durable Object, `services/vault/src/schema.ts` | None yet: the vault is not open. The words are in #8162. |
 
 ## Findings
 

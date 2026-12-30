@@ -252,20 +252,6 @@ To limit abuse, the shared address counts requests per IP address. These counts 
 
 **How to delete it.** The host ends the session. <!-- P89 -->
 
-## Session Vault on overdeck.ai
-
-If you keep your Session Vault on overdeck.ai, your computer encrypts everything before it sends it. We do not get the key, your passphrase or your recovery phrase, so we cannot read your conversations. If you lose all of them, we cannot help you to open the vault. <!-- P168 -->
-
-**What we keep.** The encrypted contents of the vault, and its key encrypted with your passphrase if you set one. Next to them: the id of your account, the ids of the computers that save to the vault and of their sign-ins, with the time each of them started, the number and sizes of the entries, the time and order in which they arrived, and a count of requests. <!-- P169 -->
-
-**What for.** To give your computers the same vault, to apply the storage and the number of computers of your plan, and to limit abuse. <!-- P170 -->
-
-**Who sees it.** The computers that are signed in to your account can load the encrypted contents. The people who run overdeck.ai, and Cloudflare, which hosts the service, can see the encrypted contents and the facts listed above. <!-- P171 -->
-
-**How long.** Until you delete your account. An upload that did not finish is deleted after about 1 hour. If your plan ended and the vault holds more than the free 1 GB, the whole vault is deleted 60 days after the end. The restore history described under "How long we keep it" also covers the encrypted key and the list of entries. <!-- P172 -->
-
-**How to delete it.** Delete your account, as described under "How to delete it". A large vault can take several hours. For one hour after that, a note that the vault is closed stays with the id of your account. You cannot delete a single conversation from the vault. <!-- P173 -->
-
 ## Payment
 
 Creem sells the paid plans and handles the payment. Creem receives your payment details and your email address; its own privacy policy applies. We send Creem the id of your overdeck.ai account and of the checkout. We do not receive your card data. <!-- P90 -->
