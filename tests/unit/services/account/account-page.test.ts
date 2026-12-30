@@ -641,6 +641,12 @@ describe('account page billing states (PAN-4294 WI-6)', () => {
     expect(billing).not.toContain(MANAGE_BILLING_BUTTON);
   });
 
+  it('one founding place left: the singular', async () => {
+    const { client, env } = await billed();
+    for (let i = 0; i < 499; i++) await seedSubscription(env, { subscriptionId: `sub_${i}`, userId: `other${i}`, productKey: 'founding_annual', founding: 1, paidThrough: PAID_THROUGH });
+    expect(billingPart(await (await client.get()).text())).toContain('1 founding place left');
+  });
+
   it('founding sold out: the founding option is gone', async () => {
     const { client, env } = await billed();
     for (let i = 0; i < 500; i++) await seedSubscription(env, { subscriptionId: `sub_${i}`, userId: `other${i}`, productKey: 'founding_annual', founding: 1, paidThrough: PAID_THROUGH });

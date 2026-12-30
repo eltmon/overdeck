@@ -45,7 +45,7 @@ export function endsOnResumableText(paidThrough: number): string {
 }
 
 export function foundingPlacesText(placesLeft: number): string {
-  return `${placesLeft} founding places left`;
+  return placesLeft === 1 ? '1 founding place left' : `${placesLeft} founding places left`;
 }
 
 /** The lapse while no hosted vault exists: there is no hosted data to keep or delete. */

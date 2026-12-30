@@ -54,6 +54,8 @@
         "PUBLIC_BASE_URL": "https://account-test.overdeck.ai",
         "CONNECT_BASE_URL": "https://connect-test.overdeck.ai",
         "CREEM_API_BASE": "https://test-api.creem.io",
+        // Test products of the Creem store "Overdeck", printed by scripts/anywhere/creem-setup.ts --mode test.
+        "CREEM_PRODUCTS": "{\"anywhere_monthly\":\"prod_6cFANZraDl7SbmM1YNIqP6\",\"anywhere_monthly_relay\":\"prod_3yupOPlIXtuajyRm28aAIs\",\"anywhere_annual\":\"prod_5uPU3owr4Mjf5uF9OQNuc1\",\"anywhere_annual_relay\":\"prod_5Z0CKe7vxkh8BcWsnKgJlt\",\"founding_annual\":\"prod_gvnQshl9t9b7wyw9IQCln\",\"founding_annual_relay\":\"prod_41J8O4yikapxjnBIzM0VQa\"}",
         // As it will be live; otherwise no account here could be Free.
         "SIGNUP_MODE": "open",
         // Nobody signs in with GitHub here: scripts/anywhere/billing-live-check.ts writes the accounts and sessions.
