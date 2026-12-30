@@ -4,17 +4,17 @@
     "created": "2026-12-30T17:43:16Z",
     "author": "overdeck/0.0.0",
     "description": "Plan for PAN-8155: Open overdeck.ai sign-up to everyone",
-    "updated": "2026-12-30T17:43:18.539Z"
+    "updated": "2026-12-30T17:44:03.168Z"
   },
   "plan": {
     "id": "pan-8155",
     "title": "Open overdeck.ai sign-up to everyone: switch it on, check a stranger's first sign-in, correct every text that says invite-only",
-    "status": "proposed",
+    "status": "running",
     "uid": "0c04a217-ac25-4e87-9ac5-c78120b4cfb0",
     "author": "agent:claude-opus-5-6",
-    "sequence": 2,
+    "sequence": 5,
     "created": "2026-12-30T17:43:16Z",
-    "updated": "2026-12-30T17:43:18.539Z",
+    "updated": "2026-12-30T17:44:03.168Z",
     "references": [
       {
         "uri": "https://github.com/eltmon/overdeck/issues/8155",
@@ -939,5 +939,5 @@
       }
     ]
   },
-  "status": "proposed"
+  "status": "active"
 }
