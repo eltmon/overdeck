@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-8169",
   "created": "2026-12-30T19:30:18.637Z",
-  "updated": "2026-12-30T19:55:23.243Z",
+  "updated": "2026-12-30T19:55:24.697Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -60,6 +60,11 @@
     "start-readiness.ac5": {
       "status": "completed",
       "doneAt": "2026-12-30T19:55:23.242Z"
+    },
+    "start-driver": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-8169",
+      "claimedAt": "2026-12-30T19:55:24.697Z"
     }
   }
 }
