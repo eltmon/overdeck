@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-8032",
   "created": "2026-12-30T09:04:42.444Z",
-  "updated": "2026-12-30T09:13:46.169Z",
+  "updated": "2026-12-30T09:13:47.113Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -56,6 +56,11 @@
     "why-it-waits.ac5": {
       "status": "completed",
       "doneAt": "2026-12-30T09:13:46.168Z"
+    },
+    "plan-ahead": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-8032",
+      "claimedAt": "2026-12-30T09:13:47.113Z"
     }
   }
 }
