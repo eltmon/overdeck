@@ -529,6 +529,18 @@ describe('CommandPalette conversation controls (PAN-3704)', () => {
     expect(localStorage.getItem(PALETTE_CONVERSATIONS_NEWEST_FIRST_KEY)).toBe('name');
   });
 
+  it('keeps the selected issue when a conversation arrives above it', async () => {
+    useDashboardStore.setState({ issuesRaw: [issue({ identifier: 'ABC-42', title: 'Seaside survey' })] });
+    installConversationResults([conversation('Seaside plan', 1, null)]);
+    renderCommandPalette();
+    const input = screen.getByLabelText('Search Overdeck');
+    fireEvent.change(input, { target: { value: 'seaside' } });
+    expect(getOptionByValue('issue-ABC-42')).toHaveAttribute('aria-selected', 'true');
+    await act(async () => { await vi.advanceTimersByTimeAsync(120); });
+    expect(document.querySelector('[cmdk-item]')).toHaveAttribute('data-value', 'conv-Seaside plan-1');
+    expect(getOptionByValue('issue-ABC-42')).toHaveAttribute('aria-selected', 'true');
+  });
+
   it.each([20, 60])('sorts up to 50 of %i matches before paging and selects the first new name on Enter', async total => {
     const limits: number[] = [];
     fetchControl = installPaletteFetchMock(({ url }) => {
