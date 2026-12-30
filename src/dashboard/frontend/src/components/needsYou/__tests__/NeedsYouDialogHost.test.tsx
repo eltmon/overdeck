@@ -121,8 +121,8 @@ describe('NeedsYouDialogHost', () => {
   it('goes on with a chat place after its item left the list', () => {
     press({ decisions: FEED_DECISIONS.chatPlace });
     list({});
-    expect(screen.getByRole('dialog', { name: 'People to allow' })).toBeInTheDocument();
-    fireEvent.click(screen.getByRole('button', { name: 'Close' }));
+    expect(screen.getByRole('dialog', { name: 'People to allow in “#team”' })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Close dialog' }));
     gone();
   });
 

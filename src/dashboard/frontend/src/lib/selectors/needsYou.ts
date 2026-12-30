@@ -12,6 +12,7 @@ import { useShallow } from 'zustand/react/shallow'
 import {
   countNeedsYou,
   buildNeedsYouList,
+  type ChatPlaceNoticeRow,
   dismissedNeedsYouItems,
   type FeedRow,
   needsYouTick,
@@ -129,13 +130,25 @@ function inLocalTime(item: NeedsYouListItem): NeedsYouListItem {
   return { ...item, title: label, decision: { ...item.decision, label } }
 }
 
+/** The title of a "People to allow" item. It names the place, so it is for the operator's own lists only. */
+export function chatPlaceTitle({ provider, label }: ChatPlaceNoticeRow): string {
+  if (label) return `People to allow in “${label}”`
+  return `People to allow in a ${provider === 'slack' ? 'Slack channel' : 'Google Chat space'}`
+}
+
+/** The shared list leaves the name of a chat place out, because agents read it; `decision.label` stays as it is (PAN-8220). */
+function withPlaceName(item: NeedsYouListItem): NeedsYouListItem {
+  const place = item.decision?.chatPlace
+  return place ? { ...item, title: chatPlaceTitle(place) } : item
+}
+
 function openable(item: NeedsYouListItem): NeedsYouItem {
   return { ...item, ...(item.subjects ? { subject: item.subjects[0] } : {}), open: () => openItem(item) }
 }
 
 /** The shared list as this tab shows it: without what it answered or dismissed, and each item openable. */
 export function shownNeedsYouItems(list: readonly NeedsYouListItem[], resolution: NeedsYouResolution): NeedsYouItem[] {
-  return openNeedsYouItems(list, resolution).map((item) => openable(inLocalTime(item)))
+  return openNeedsYouItems(list, resolution).map((item) => openable(withPlaceName(inLocalTime(item))))
 }
 
 /** The list from this page's own feeds, by the same rules as the server's. */

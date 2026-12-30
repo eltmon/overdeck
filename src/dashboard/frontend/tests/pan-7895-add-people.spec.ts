@@ -106,6 +106,51 @@ const cards = (page: Page) => page.getByTestId('chat-place-card');
 const card = (page: Page) => page.getByTestId('activity-feed-tab').getByTestId('chat-place-card');
 const picker = (page: Page) => page.getByTestId('integration-member-picker');
 
+const dialog = (page: Page) => page.getByRole('dialog', { name: 'People to allow in “Team”' });
+
+/** Checks Bo, allows him, and reads what the dialog says after it. */
+async function allowBo(page: Page, backend: Backend): Promise<void> {
+  await expect(dialog(page).getByRole('checkbox')).toHaveCount(1, { timeout: 30_000 });
+  await expect(dialog(page)).toContainText('1 person is allowed already.');
+  await expect(dialog(page)).not.toContainText(CY.name);
+  await expect(dialog(page).getByRole('button', { name: 'Add people' })).toBeDisabled();
+  await dialog(page).getByRole('checkbox', { name: BO.name }).check();
+  await page.screenshot({ path: 'test-results/pan-7895/add-people.png' });
+  await dialog(page).getByRole('button', { name: 'Add people' }).click();
+  await expect(dialog(page)).toContainText('Bo Diddley can use Overdeck there now.');
+  expect(backend.edits).toEqual([{ add: [BO], remove: [] }]);
+  await expect.poll(() => backend.open).toBe(false);
+}
+
+async function expectNoNotice(page: Page): Promise<void> {
+  // The page has its first answers when the number in the top bar is a plain one.
+  await expect(page.getByTestId('needs-you-count')).toHaveText(/^\d+$/, { timeout: 30_000 });
+  await expect(cards(page)).toHaveCount(0);
+}
+
+test('opens the people of the space from the top bar, and stays after the item left the list (PAN-8220)', async ({ browser }) => {
+  const backend = new Backend();
+  const page = await openPage(browser, backend, '/activity');
+  const menu = page.getByTestId('needs-you-panel');
+  const row = menu.getByTestId('needs-you-row').filter({ hasText: 'People to allow in “Team”' });
+  await expect(cards(page).first()).toBeVisible({ timeout: 30_000 });
+  await page.getByTestId('flywheel-needs-you-indicator').click();
+  await expect(row).toContainText(/waiting for \d+ (min|h|days?)/);
+  await row.click();
+  await expect(menu).toHaveCount(0);
+
+  await allowBo(page, backend);
+  await expect(cards(page)).toHaveCount(0);
+  await expect(dialog(page)).toBeVisible();
+  await page.screenshot({ path: 'test-results/pan-7895/added.png' });
+  await dialog(page).getByRole('button', { name: 'Done' }).click();
+  await expect(dialog(page)).toHaveCount(0);
+  await page.getByTestId('flywheel-needs-you-indicator').click();
+  await expect(menu).toBeVisible();
+  await expect(row).toHaveCount(0);
+  expect(backend.unexpected).toEqual([]);
+});
+
 test('opens the people of the space from the notice, allows one of them, and the notice is gone after a reload', async ({ browser }) => {
   const backend = new Backend();
   const page = await openPage(browser, backend, '/activity');
@@ -113,20 +158,10 @@ test('opens the people of the space from the notice, allows one of them, and the
   await expect(card(page).getByRole('link', { name: 'Add people' })).toHaveAttribute('href', LINK);
 
   await card(page).getByRole('link', { name: 'Add people' }).click();
-  await expect(picker(page).getByRole('heading', { name: 'People of “Team”' })).toBeInViewport({ timeout: 30_000 });
-  await expect(picker(page).getByRole('listitem')).toHaveCount(2);
-  await expect(picker(page)).not.toContainText(CY.name);
-  await picker(page).getByRole('button', { name: 'Allow Bo Diddley' }).click();
-  await expect(page.getByRole('button', { name: 'Remove Bo Diddley' })).toBeVisible();
-  expect(backend.edits).toEqual([{ add: [BO], remove: [] }]);
-  await expect.poll(() => backend.open).toBe(false);
-  await page.screenshot({ path: 'test-results/pan-7895/add-people.png' });
-
-  await page.goto(`${dashboard.baseUrl}/activity`, { waitUntil: 'domcontentloaded' });
+  await allowBo(page, backend);
+  await dialog(page).getByRole('button', { name: 'Done' }).click();
   await page.reload({ waitUntil: 'domcontentloaded' });
-  // The page has its first answers when the number in the top bar is a plain one.
-  await expect(page.getByTestId('needs-you-count')).toHaveText(/^\d+$/, { timeout: 30_000 });
-  await expect(cards(page)).toHaveCount(0);
+  await expectNoNotice(page);
   expect(backend.unexpected).toEqual([]);
 });
 
@@ -147,6 +182,9 @@ test('keeps the notice when the people do not load, and Not now ends it', async 
   backend.membersFail = true;
   const page = await openPage(browser, backend, '/activity');
   await card(page).getByRole('link', { name: 'Add people' }).click({ timeout: 30_000 });
+  await expect(dialog(page)).toContainText('Google Chat did not answer. Try again.', { timeout: 30_000 });
+  await dialog(page).getByRole('link', { name: 'Open in Settings' }).click();
+  await expect(dialog(page)).toHaveCount(0);
   await expect(picker(page)).toContainText('Could not load members: Google Chat did not answer. Try again.', { timeout: 30_000 });
   expect(backend.open).toBe(true);
 
@@ -155,6 +193,5 @@ test('keeps the notice when the people do not load, and Not now ends it', async 
   await expect(cards(page)).toHaveCount(0);
   expect(backend.open).toBe(false);
   await page.reload({ waitUntil: 'domcontentloaded' });
-  await expect(page.getByTestId('needs-you-count')).toHaveText(/^\d+$/, { timeout: 30_000 });
-  await expect(cards(page)).toHaveCount(0);
+  await expectNoNotice(page);
 });

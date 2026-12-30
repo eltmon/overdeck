@@ -1836,7 +1836,7 @@ The dashboard store is a Zustand 5 store, so a `useDashboardStore(selector)` cal
     | Question, permission, plan, menu, secret, machine link, sign-in, bot, push, held handoff, budget | answers it | yes |
     | An agent's turn ended (`agentTurnEnded`) | answers the agent | yes, but not while its own subagents run. Only a real turn end counts, recorded as `turnEndedAt` in the runtime snapshot; a session start and a compaction report `idle` too and do not count (PAN-7710) |
     | Bot connected; plan near its limit | removes an unknown bot; switches the account or pauses work | yes |
-    | The owner's first mention in a Slack channel or Google Chat space (`chatPlace`, PAN-7895) | opens **Add people** with the people of that place, or chooses Not now | yes, once for each place, and only for the root session. The title does not name the place, because agents can read it; the card does |
+    | The owner's first mention in a Slack channel or Google Chat space (`chatPlace`, PAN-7895) | allows people of that place in the dialog (`components/ChatPlaceDialog.tsx`), or chooses Not now | yes, once for each place, and only for the root session; not when everybody there is allowed already (PAN-8220). The shared title does not name the place, because agents can read it; only the browser's title (`chatPlaceTitle`) and the card do |
     | Coding agent update failed | runs the update command | yes; a failure that passes by itself is left out |
     | Planning files that no longer reach their upstream (`planHomeDrift`) | presses Repair | yes |
     | Disk, memory; a machine out of reach; GitHub App incomplete | frees it; checks the machine; adds the permissions | yes |

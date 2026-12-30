@@ -15,6 +15,7 @@ import { useDashboardStore } from '../../lib/store';
 import type { Decision } from '../../lib/useDecisions';
 import { FRAMELESS } from '../activityFeed/NeedsYouSection';
 import { navigateToIssue } from '../AgentPillPopoverRow';
+import { ChatPlaceDialog } from '../ChatPlaceDialog';
 import { DecisionCard } from '../DecisionCard';
 import { RowButton } from '../home/sheet/RowButton';
 import { Modal } from '../shared/Modal';
@@ -58,6 +59,7 @@ function NeedsYouDialog({ opened, close }: { opened: NeedsYouDialogItem; close: 
   }, [close]);
 
   if (gone) return null;
+  if (decision?.chatPlace) return <ChatPlaceDialog notice={decision.chatPlace} onClose={close} />;
   const issueId = decision?.budgetHold || decision?.operatorPush ? decision.issueId : undefined;
   return (
     <Modal title={item?.title ?? decision?.label ?? ''} onClose={close}>
