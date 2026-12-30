@@ -67,6 +67,8 @@ export function billingEnv(overrides: Partial<Env> = {}): Partial<Env> {
 export interface CreemRequest {
   method: string;
   path: string;
+  /** The query string without `?`; absent when there is none. */
+  query?: string;
   headers: Record<string, string>;
   body: unknown;
 }
@@ -86,7 +88,7 @@ export function fakeCreem(routes: Record<string, CreemRoute> = {}) {
       headers[k] = v;
     });
     const raw = typeof init?.body === 'string' ? init.body : '';
-    const req: CreemRequest = { method: init?.method ?? 'GET', path: url.pathname, headers, body: raw === '' ? null : JSON.parse(raw) };
+    const req: CreemRequest = { method: init?.method ?? 'GET', path: url.pathname, ...(url.search ? { query: url.search.slice(1) } : {}), headers, body: raw === '' ? null : JSON.parse(raw) };
     requests.push(req);
     const route = routes[`${req.method} ${req.path}`];
     const answer = route ? await route(req) : { status: 500, body: { error: `unrouted ${req.method} ${req.path}` } };
