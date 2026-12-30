@@ -72,9 +72,15 @@ vi.mock('../backlog/PickupGateControls', async (importOriginal) => ({
     </div>
   ),
 }));
-vi.mock('./IssueDrawerDetails', () => ({
-  IssueDrawerDetails: (props: { footer?: React.ReactNode }) => <div data-testid="drawer-tab-panel-overview">{props.footer}</div>,
-}));
+// The Overview's own reader of the repositories stays real: it mounts and unmounts with the tab (PAN-8029).
+vi.mock('./IssueDrawerDetails', async () => {
+  const { AddMemberRepository } = await import('./AddMemberRepository');
+  return {
+    IssueDrawerDetails: (props: { issueId: string; footer?: React.ReactNode }) => (
+      <div data-testid="drawer-tab-panel-overview"><AddMemberRepository issueId={props.issueId} />{props.footer}</div>
+    ),
+  };
+});
 vi.mock('../skills/SkillOverridesSections', () => ({
   IssueSkillsSection: () => <div data-testid="mock-issue-skills-section" />,
   IssueSkillsTabPanel: (props: { onUnavailable: () => void }) => (
@@ -731,10 +737,13 @@ describe('the tab Repositories (PAN-8029)', () => {
     expect(screen.getByTestId('gather-error')).toHaveTextContent('web has uncommitted changes');
   });
 
-  it('a record that cannot be read (409) keeps the tab, which says so', async () => {
-    members = () => Response.json({ error: 'corrupt' }, { status: 409 });
+  it('a record that cannot be read (409) keeps the tab, which says so after one request', async () => {
+    let reads = 0;
+    members = () => { reads += 1; return Response.json({ error: 'corrupt' }, { status: 409 }); };
     open('repositories');
     expect(await screen.findByTestId('ticket-members-error')).toHaveTextContent("could not read PAN-1's repositories");
+    expect(screen.queryByTestId('ticket-members-retry')).not.toBeInTheDocument();
+    expect(reads).toBe(1);
     expect(screen.getByTestId('drawer-tab-repositories')).toHaveAttribute('aria-selected', 'true');
   });
 
@@ -746,6 +755,46 @@ describe('the tab Repositories (PAN-8029)', () => {
     await waitFor(() => expect(client.getQueryState(['issue-members', 'PAN-1'])?.status).toBe('error'));
     expect(screen.getByTestId('ticket-repo-row-web')).toBeInTheDocument();
     expect(screen.queryByTestId('ticket-members-error')).not.toBeInTheDocument();
+  });
+
+  it.each(['repositories', 'gather', 'overview'])('a first read that fails is asked once under tab=%s', async (tab) => {
+    let reads = 0;
+    // A page that asks without a pause never lets the test go on, so the server stops answering after 20 reads.
+    members = () => { reads += 1; return reads > 20 ? new Promise<Response>(() => {}) as never : Response.json({}, { status: 500 }); };
+    vi.useFakeTimers();
+    try {
+      open(tab);
+      await act(() => vi.advanceTimersByTimeAsync(5_000));
+      expect(reads).toBe(1);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it.each(['repositories', 'gather'])('says that the read failed, and asks again only after a pause or a press (tab=%s)', async (tab) => {
+    let reads = 0;
+    let answers = false;
+    members = () => { reads += 1; return answers ? answerMembers(TWO)() : Response.json({}, { status: 502 }); };
+    vi.useFakeTimers();
+    try {
+      open(tab);
+      await act(() => vi.advanceTimersByTimeAsync(1_000));
+      expect(screen.getByTestId('ticket-members-error')).toHaveTextContent("Overdeck could not read PAN-1's repositories, so its PRs and merge status are not shown.");
+      expect(screen.getByTestId('drawer-tab-repositories')).toHaveAttribute('aria-selected', 'true');
+      await act(() => vi.advanceTimersByTimeAsync(28_000));
+      expect(reads).toBe(1);
+      await act(() => vi.advanceTimersByTimeAsync(2_000));
+      expect(reads).toBe(2);
+      expect(screen.getByTestId('ticket-members-error')).toBeInTheDocument();
+      answers = true;
+      fireEvent.click(screen.getByTestId('ticket-members-retry'));
+      await act(() => vi.advanceTimersByTimeAsync(1_000));
+      expect(reads).toBe(3);
+      expect(screen.getByTestId('ticket-repo-row-web')).toBeInTheDocument();
+      expect(screen.queryByTestId('ticket-members-error')).not.toBeInTheDocument();
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it('a first read that fails does not show the tab on an ordinary issue', async () => {

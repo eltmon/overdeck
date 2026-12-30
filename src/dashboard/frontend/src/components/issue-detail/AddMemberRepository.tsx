@@ -58,6 +58,9 @@ async function postMembers(issueId: string, projects: string[], dryRun: boolean)
 /** The server's release-evidence cache TTL (`MEMBERS_STATUS_POLL_MS`): release waits and PR states refresh on this cadence. */
 const MEMBERS_STATUS_POLL_MS = 60_000;
 
+/** How long a page waits before it asks again after a first read that failed. */
+export const MEMBERS_RETRY_MS = 30_000;
+
 type MemberStatusFields = { blockers?: unknown[]; members?: Array<{ blockers?: unknown[]; pr?: { state?: string } | null }> };
 
 /** Poll while anything can still change without a push: a blocker, or a member PR that is open or unread. */
@@ -73,6 +76,11 @@ export function membersStatusPollInterval(data: IssueMembersResponse | null | un
 /**
  * Null: the server cannot read the membership record (409). Any other failure
  * throws, so the query keeps the members it read before (PAN-8029).
+ *
+ * After a failed first read only the pause or a press asks again, never a part
+ * of the page that mounts: React Query sets a query without data back to
+ * "pending" for it, and a page that shows other parts while it waits then
+ * mounts and asks without end.
  */
 export function useIssueMembers(issueId: string) {
   return useQuery<IssueMembersResponse | null>({
@@ -84,7 +92,10 @@ export function useIssueMembers(issueId: string) {
       return res.json() as Promise<IssueMembersResponse>;
     },
     retry: false,
-    refetchInterval: (query) => membersStatusPollInterval(query.state.data),
+    retryOnMount: false,
+    refetchInterval: (query) => query.state.data === undefined && query.state.errorUpdateCount > 0
+      ? MEMBERS_RETRY_MS
+      : membersStatusPollInterval(query.state.data),
   });
 }
 

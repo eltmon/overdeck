@@ -25,7 +25,7 @@ import { useEpicList } from '../epics/useEpicList';
 import { SIGNAL_DOT_CLASSES } from '../frame/ticketWorkspaces';
 import { TicketRepositoryTable } from '../workspace/TicketRepositoryTable';
 import { attentionRows, memberMergeState, mergeFootnote, trackerName, trackerOwnsStatus, type AttentionRow } from '../workspace/ticketWorkspaceText';
-import { AddRepositoryPanel } from './AddMemberRepository';
+import { AddRepositoryPanel, MEMBERS_RETRY_MS } from './AddMemberRepository';
 import type { MemberChangesResponse, MemberChangesRow } from './MemberChanges';
 import { PartOfEpics } from './PartOfEpics';
 import { useIssueRepositories } from './useIssueRepositories';
@@ -126,7 +126,7 @@ function FactsPanel({ rows }: { rows: Array<{ label: string; value: ReactNode; t
 }
 
 export function RepositoriesTab({ issueId, onOpenTab }: { issueId: string; onOpenTab: (tab: 'gather') => void }) {
-  const { state, members, response } = useIssueRepositories(issueId);
+  const { state, members, response, refetch } = useIssueRepositories(issueId);
   const issue = useDashboardStore((store) => issueByIdentifier(store.issuesRaw, issueId));
   // PAN-7108: the tracker's own status. `issue.status` can be Overdeck's "Verifying" for a merged, open ticket.
   const trackerStatus = useDerivedIssueState(issueId)?.ticket?.status ?? issue?.rawTrackerState ?? issue?.status;
@@ -135,11 +135,15 @@ export function RepositoriesTab({ issueId, onOpenTab }: { issueId: string; onOpe
   const [adding, setAdding] = useState(false);
 
   if (state === 'loading') return <p className="text-[13px] text-muted-foreground">Loading repositories…</p>;
-  if (state === 'unreadable') {
+  if (state === 'unreadable' || state === 'failed') {
     return (
-      <p data-testid="ticket-members-error" role="alert" className="rounded-md border border-border bg-card px-4 py-3 text-[13px] text-destructive-foreground">
-        Overdeck could not read {issueId}'s repositories, so its PRs and merge status are not shown. If its membership record is damaged, an operator repairs it; then reload this page.
-      </p>
+      <div role="alert" className="flex flex-wrap items-center gap-x-4 gap-y-2 rounded-md border border-border bg-card px-4 py-3">
+        <p data-testid="ticket-members-error" className="min-w-[200px] flex-1 text-[13px] text-destructive-foreground">
+          Overdeck could not read {issueId}'s repositories, so its PRs and merge status are not shown.{' '}
+          {state === 'failed' ? `This page asks again every ${MEMBERS_RETRY_MS / 1000} seconds.` : 'If its membership record is damaged, an operator repairs it; then reload this page.'}
+        </p>
+        {state === 'failed' ? <ChipButton testId="ticket-members-retry" onClick={refetch}>Try again</ChipButton> : null}
+      </div>
     );
   }
 

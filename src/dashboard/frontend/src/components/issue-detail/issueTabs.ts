@@ -71,8 +71,9 @@ export function resolveIssueTab(raw: string | null | undefined): ResolvedIssueTa
 /**
  * What the members read says about the issue's repositories. `unreadable`: the
  * server cannot read the membership record (409), so nobody knows how many there are.
+ * `failed`: no read has answered yet and the last one failed; it stays so while the page asks again.
  */
-export type RepositoriesState = 'several' | 'one' | 'loading' | 'unreadable';
+export type RepositoriesState = 'several' | 'one' | 'loading' | 'unreadable' | 'failed';
 
 /**
  * PAN-8029: the tab that the strip, the body and the message box show. An issue

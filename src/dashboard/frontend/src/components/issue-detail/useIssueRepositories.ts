@@ -13,10 +13,12 @@ export interface IssueRepositories {
   state: RepositoriesState;
   members: MemberChangesRow[];
   response: MemberChangesResponse;
+  /** Asks the server now. */
+  refetch: () => void;
 }
 
 export function useIssueRepositories(issueId: string): IssueRepositories {
-  const { data, isPending } = useIssueMembers(issueId);
+  const { data, errorUpdateCount, refetch } = useIssueMembers(issueId);
   const derived = useDerivedIssueState(issueId);
   const workspacePath = useDashboardStore((state) => issueByIdentifier(state.issuesRaw, issueId)?.workspacePath);
   const response: MemberChangesResponse = data ?? { issueId, home: null };
@@ -29,7 +31,7 @@ export function useIssueRepositories(issueId: string): IssueRepositories {
     ...(workspacePath ? { path: workspacePath } : {}),
     pr: derived?.pr ?? null,
   });
-  // A first read that failed for another reason than a damaged record says nothing about several repositories.
-  const state = isPending ? 'loading' : data === null ? 'unreadable' : listed.length > 1 ? 'several' : 'one';
-  return { state, members, response };
+  // Not `isPending`: React Query sets it again for every new try.
+  const state = data === undefined ? (errorUpdateCount > 0 ? 'failed' : 'loading') : data === null ? 'unreadable' : listed.length > 1 ? 'several' : 'one';
+  return { state, members, response, refetch: () => void refetch() };
 }
