@@ -5,12 +5,17 @@
  * work", a branch match into the parent branch, and text into a name.
  */
 
+import { parseTrackerIssueUrl, resolveTrackerIssueId, type TrackerIssueProject } from '@overdeck/contracts';
+
 export type SmartInput = { kind: 'issue'; id: string } | { kind: 'url'; id?: string; url: string } | { kind: 'text' };
 
-const GITHUB_ISSUE_URL = /^https?:\/\/github\.com\/[^/]+\/[^/]+\/(issues|pull)\/(\d+)/;
+const GITHUB_ISSUE_URL = /^https?:\/\/github\.com\/([^/]+\/[^/]+)\/(issues|pull)\/(\d+)/;
 
-/** `prefixes` are the registered issue prefixes, e.g. `['PAN', 'MIN']`. */
-export function classifySmartInput(text: string, prefixes: string[]): SmartInput {
+/**
+ * `prefixes` are the registered issue prefixes, e.g. `['PAN', 'MIN']`. `split` are the projects whose tickets are
+ * apart from the code (PAN-8020): a URL of their tickets names the issue, and one of their code is only a URL.
+ */
+export function classifySmartInput(text: string, prefixes: string[], split: readonly TrackerIssueProject[] = []): SmartInput {
   const value = text.trim();
 
   const hash = /^#(\d+)$/.exec(value);
@@ -25,7 +30,13 @@ export function classifySmartInput(text: string, prefixes: string[]): SmartInput
   }
 
   const github = GITHUB_ISSUE_URL.exec(value);
-  if (github) return { kind: 'url', id: `#${github[2]}`, url: value };
+  if (github) {
+    const ref = parseTrackerIssueUrl(value);
+    const ticket = ref && resolveTrackerIssueId(ref, split);
+    if (ticket) return { kind: 'url', id: ticket, url: value };
+    if (split.some(({ githubRepo }) => githubRepo?.toLowerCase() === github[1]!.toLowerCase())) return { kind: 'url', url: value };
+    return { kind: 'url', id: `#${github[3]}`, url: value };
+  }
   if (/^https?:\/\//.test(value)) return { kind: 'url', url: value };
 
   return { kind: 'text' };

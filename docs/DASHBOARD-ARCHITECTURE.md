@@ -5200,6 +5200,15 @@ page opening and does not wake the GitHub reader. It is for display only; no dec
 `src/dashboard/server/services/project-news.ts` answers both reads and reads each source once, also for 500
 projects. The shape is `ProjectNews` in `packages/contracts/src/project-news.ts`.
 
+**Projects of others (PAN-8099).** `ofOthers` is true when GitHub said for every repository of the project that
+the `gh` user cannot push ([GITHUB-STATE.md](GITHUB-STATE.md), "The pulse"). The server sends only that, and
+absent means own. The browser judges the star (`useQuietNews` in `frontend/src/lib/projectNews.ts`), from the
+stars it already has, so a click works at once; until they are loaded no project has one. Of others and without a
+star, a list says only the reviews, the project page starts with the owner and says a failing branch in the
+neutral colour, the CI word in the header is neutral, the facts line hides a failed CI, and the page Projects
+counts neither a failing main nor new merges. With a star everything is as for an own project. The entries of the
+red-main patrol are ignored for a project of others, because the patrol only shows it.
+
 **Two clocks.** `project_seen` in `overdeck.db` (`src/lib/overdeck/project-seen.ts`, the only door to the
 table) holds one row for each person and registry key. `looked_at` is the server time of the look and decides
 what one visit is. `seen_to` says up to when the answer on the screen was complete, and merges are counted

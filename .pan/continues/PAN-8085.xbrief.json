@@ -1,0 +1,65 @@
+{
+  "version": "1",
+  "issueId": "PAN-8085",
+  "created": "2026-12-30T16:41:19.811Z",
+  "updated": "2026-12-30T17:20:22.484Z",
+  "gitState": {},
+  "decisions": [],
+  "hazards": [],
+  "resumePoint": null,
+  "sessionHistory": [],
+  "items": {
+    "server-looks-first": {
+      "status": "completed",
+      "claimedBy": "agent-pan-8085",
+      "claimedAt": "2026-12-30T16:41:19.811Z",
+      "doneAt": "2026-12-30T16:52:43.436Z"
+    },
+    "server-looks-first.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-30T16:52:43.436Z"
+    },
+    "server-looks-first.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-30T16:52:43.436Z"
+    },
+    "server-looks-first.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-30T16:52:43.436Z"
+    },
+    "server-looks-first.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-30T16:52:43.436Z"
+    },
+    "server-looks-first.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-30T16:52:43.436Z"
+    },
+    "question-and-answer": {
+      "status": "completed",
+      "claimedBy": "agent-pan-8085",
+      "claimedAt": "2026-12-30T16:52:48.303Z",
+      "doneAt": "2026-12-30T17:20:22.483Z"
+    },
+    "question-and-answer.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-30T17:20:22.483Z"
+    },
+    "question-and-answer.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-30T17:20:22.483Z"
+    },
+    "question-and-answer.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-30T17:20:22.483Z"
+    },
+    "question-and-answer.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-30T17:20:22.483Z"
+    },
+    "question-and-answer.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-30T17:20:22.483Z"
+    }
+  }
+}

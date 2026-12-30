@@ -49,6 +49,13 @@ beforeEach(() => {
 });
 
 describe('membership tracker trigger (PAN-5224)', () => {
+  it('forgets the state of the ticket in the tickets repository, not of the same number in the code repository (PAN-8020)', () => {
+    mocks.listProjectsSync.mockReturnValue([{ key: 'overdeck', config: { ...PAN_PROJECT, issues_repo: 'eltmon/tickets' } }]);
+    seedTrackerIssues([{ identifier: 'PAN-12', state: 'open', labels: [] }]);
+    noteTrackerIssues([{ identifier: 'PAN-12', state: 'closed', labels: [] }]);
+    expect(mocks.invalidateCachedIssueState.mock.calls).toEqual([['eltmon', 'tickets', 12]]);
+  });
+
   it('a label change on a seeded issue enqueues its project once (ac1)', () => {
     seedTrackerIssues([{ identifier: 'PAN-7', state: 'open', labels: ['a'] }]);
 

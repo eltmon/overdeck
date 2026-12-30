@@ -7,6 +7,7 @@
  */
 
 import { deriveProjectCi } from '@overdeck/contracts';
+import { useProjectNews, useQuietNews } from '../../lib/projectNews';
 import { selectProjectCi, selectProjectDeploy, useDashboardStore } from '../../lib/store';
 import { ProjectCiChip } from '../CommandDeck/ProjectCiChip';
 import { ProjectDeployChip } from '../CommandDeck/ProjectDeployChip';
@@ -30,7 +31,11 @@ export function ProjectFactsLine({ projectKey, onlyNews = false, scan, keptAt, c
   const deploying = useDashboardStore((state) => selectProjectDeploy(projectKey)(state) !== undefined);
   const identity = findProjectIdentity(useGitHubIdentities().data, projectKey)?.project.mode ?? null;
 
-  const showCi = ci !== null && !(onlyNews && ci === 'success');
+  // PAN-8099: a failure that the user cannot repair is not shown, so the news is asked for only then.
+  const news = useProjectNews(ci === 'failure').byKey.get(projectKey);
+  const isQuietFailure = useQuietNews(news?.ofOthers === true)(news) && ci === 'failure';
+
+  const showCi = ci !== null && !(onlyNews && ci === 'success') && !isQuietFailure;
   const showIdentity = identity !== null && !(onlyNews && identity !== 'none');
   const kept = scan && keptAt ? { scan, keptAt } : null;
   const isReading = useTicketsBeingRead({ projectKey }).length > 0;
