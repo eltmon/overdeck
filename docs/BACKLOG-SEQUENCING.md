@@ -105,6 +105,17 @@ A wrong hold costs a wait that the page shows; a missed one starts work that som
 
 **In an order book a parked item is terminal.** The book can finish, and an item that waits for it as an ordinary prerequisite may start, although the work is not done. A blocker in the backlog sequence is different: a parked blocker still holds its dependents.
 
+**Park** (`parkIssue` in `parked-list-add.ts`, through the same route) writes one of the two records. `githubIssueWrite` decides which:
+
+| Answer | Park |
+|---|---|
+| refused as `elsewhere` or `unknown` | refused with that reason: another dashboard acts on the issue, or the check failed and can work later |
+| refused as `kept` or `other` | the line: Overdeck never labels this ticket |
+| may write, a GitHub issue | the `parked` label; a failed `gh` command refuses Park, and no line takes the label's place |
+| may write, not a GitHub issue | the line |
+
+The line is `- <ID>: parked in the dashboard on <date>`, appended to the file. It is committed and pushed by `commit_project_artifacts`. A file with uncommitted changes gets the line too, because a missed hold starts work that somebody set aside, but then nothing is committed. A `note` in the answer names the file and says why the change is not committed or not pushed. A refused Park answers 409 before any other label of the request is written, so an objection stays.
+
 **Unpark** (`unparkIssue` in `parked-list-remove.ts`, through `POST /api/backlog/sequence/labels`) removes the `parked` label and then the line, and commits by the project's `commit_project_artifacts`. It answers 409 with the reason, and the issue stays parked, when an older label is there, the file has uncommitted changes or changed meanwhile, or the label cannot be removed. A `note` in the answer says that the change is not committed or not pushed.
 
 ## Enforcement points

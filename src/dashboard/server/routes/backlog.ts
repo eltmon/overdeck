@@ -14,7 +14,6 @@ import type { SequenceDoc, SequenceEdge, SequenceNode, SequenceZone } from '../.
 import {
   applyIssueVetoedLabel, removeIssueVetoedLabel,
   applyIssueReadyLabel, removeIssueReadyLabel,
-  applyIssueParkedLabel,
   applyIssueBlocksMainLabel, removeIssueBlocksMainLabel,
   applyIssueReleasedLabel, removeIssueReleasedLabel,
   applyIssueObjectionLabel, removeIssueObjectionLabel,
@@ -26,6 +25,7 @@ import {
   type ForecastNode, type LaneBlock,
 } from '../../../lib/backlog/pickup.js';
 import { buildClassifyLookups } from '../../../lib/backlog/lookups.js';
+import { parkIssue } from '../../../lib/backlog/parked-list-add.js';
 import { unparkIssue } from '../../../lib/backlog/parked-list-remove.js';
 import { BookNotFoundError, buildPickupContext, loadStartSelectionInput, pickupConstraintForIssue, readSequenceCached, sequenceCache } from '../../../lib/backlog/pickup-input.js';
 import { sliceSequenceForIssue, type SequenceBody } from '../../../lib/backlog/issue-slice.js';
@@ -731,16 +731,24 @@ const postBacklogLabelsRoute = HttpRouter.add(
         if (!result.unparked) return jsonResponse({ error: result.reason }, { status: 409 });
         note = result.note;
       }
+      const written = body['parked'] === false ? [{ label: PARKED_LABEL, on: false }] : [];
+      // PAN-8053: first too, so that a refused Park does not dismiss the objection that holds the issue.
+      if (body['parked'] === true) {
+        const result = await parkIssue(issueId);
+        if (!result.parked) return jsonResponse({ error: result.reason }, { status: 409 });
+        note = result.note;
+        if (result.label) written.push({ label: PARKED_LABEL, on: true });
+        // A line adds no label to the cached row, and the state of the issue must still follow.
+        else getSharedIssueService().scheduleDerivedStateRefreshForIssues([{ identifier: issueId }]);
+      }
       // PAN-2059 pickup-gate toggles: Release (the operator's "go" after reviewing the plan)
       // and the override of an objection flow through here too.
       const writes: Array<{ label: string; on: boolean; write: (id: string) => Promise<string | null> }> = [];
       if (typeof body['ready'] === 'boolean') writes.push({ label: READY_LABEL, on: body['ready'], write: body['ready'] ? applyIssueReadyLabel : removeIssueReadyLabel });
-      if (body['parked'] === true) writes.push({ label: PARKED_LABEL, on: true, write: applyIssueParkedLabel });
       if (typeof body['blocksMain'] === 'boolean') writes.push({ label: BLOCKS_MAIN_LABEL, on: body['blocksMain'], write: body['blocksMain'] ? applyIssueBlocksMainLabel : removeIssueBlocksMainLabel });
       if (typeof body['released'] === 'boolean') writes.push({ label: RELEASED_LABEL, on: body['released'], write: body['released'] ? applyIssueReleasedLabel : removeIssueReleasedLabel });
       if (typeof body['objection'] === 'boolean') writes.push({ label: OBJECTION_LABEL, on: body['objection'], write: body['objection'] ? applyIssueObjectionLabel : removeIssueObjectionLabel });
 
-      const written = body['parked'] === false ? [{ label: PARKED_LABEL, on: false }] : [];
       const refused: string[] = [];
       for (const { label, on, write } of writes) {
         const refusal = await write(issueId);
@@ -748,7 +756,10 @@ const postBacklogLabelsRoute = HttpRouter.add(
         else refused.push(refusal);
       }
       patchCachedLabels(issueId, written);
-      if (refused.length > 0) return jsonResponse({ error: `${issueId} was not changed as asked: ${[...new Set(refused)].join('; ')}` }, { status: 409 });
+      if (refused.length > 0) {
+        const failed = body['parked'] === true ? 'is parked, but not everything was changed as asked' : 'was not changed as asked';
+        return jsonResponse({ error: `${issueId} ${failed}: ${[...new Set(refused)].join('; ')}` }, { status: 409 });
+      }
       return jsonResponse({ status: 'ok', issueId, ...(note ? { note } : {}) });
     });
   })),
