@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-8031",
   "created": "2026-12-30T11:57:23.964Z",
-  "updated": "2026-12-30T12:07:30.152Z",
+  "updated": "2026-12-30T12:07:30.748Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -100,6 +100,11 @@
     "god-view.ac4": {
       "status": "completed",
       "doneAt": "2026-12-30T12:07:30.152Z"
+    },
+    "agents-page": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-8031",
+      "claimedAt": "2026-12-30T12:07:30.747Z"
     }
   }
 }
