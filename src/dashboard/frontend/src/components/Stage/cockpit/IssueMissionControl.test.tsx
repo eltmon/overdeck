@@ -62,7 +62,7 @@ beforeEach(() => {
     if (method === 'GET' && (url === '/api/conversations' || url === '/api/registered-projects' || url.startsWith('/api/issues/resource-allocated'))) return Response.json([])
     if (url.includes('/api/dashboard/session')) return Response.json({ csrfToken: 'test-csrf' })
     // PAN-6327: before pickup (an open-stage issue) the header's next step reads
-    // the pickup state, shared with the Pickup chip.
+    // the pickup state, shared with the group "Plan ahead".
     if (method === 'GET' && url.startsWith('/api/backlog/issue-state?issueId=')) {
       const issueId = new URL(url, 'http://localhost').searchParams.get('issueId')
       return Response.json({
@@ -99,10 +99,11 @@ vi.mock('../../../lib/issueActions', () => ({
   GROUP_LABELS: {
     communicate: 'Communicate',
     lifecycle: 'Actions',
+    planAhead: 'Plan ahead',
     inspect: 'Inspect',
     danger: 'Danger',
   },
-  GROUP_ORDER: ['communicate', 'lifecycle', 'inspect', 'danger'],
+  GROUP_ORDER: ['communicate', 'lifecycle', 'planAhead', 'inspect', 'danger'],
   ISSUE_ACTIONS: [
     { key: 'plan', label: 'Plan', description: 'Plan this issue.', group: 'lifecycle', kind: 'dialog', placement: 'menu' },
     { key: 'startAgent', label: 'Start agent', description: 'Start work on this issue.', group: 'lifecycle', kind: 'dialog', placement: 'menu' },

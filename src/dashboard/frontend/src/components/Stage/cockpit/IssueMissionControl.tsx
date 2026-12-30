@@ -114,7 +114,7 @@ export function IssueMissionControl({ issueId, title, projectName, launcher, age
               {projectName ? <>{projectName} / </> : null}Issues /
             </span>
           )}
-          actions={<IssueActionMenu issueId={issueId} mode="next-step" />}
+          actions={<IssueActionMenu issueId={issueId} mode="next-step" planAhead />}
           notice={<IssueStartProblem issueId={issueId} />}
           trailing={trackerHref ? (
             <a

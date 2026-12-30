@@ -31,7 +31,7 @@ const asking = (over: Partial<Agent> = {}) => agent({
   ...over,
 } as Partial<Agent>);
 
-interface Scene { issue?: Partial<Issue>; agents?: Agent[]; derived?: Record<string, unknown> | null; panes?: BackendPane[]; pickup?: Record<string, boolean>; constraint?: unknown; questions?: Partial<AgentQuestion>[]; others?: Record<string, unknown>; sections?: unknown[] }
+interface Scene { issue?: Partial<Issue>; agents?: Agent[]; derived?: Record<string, unknown> | null; panes?: BackendPane[]; pickup?: Record<string, boolean>; constraint?: unknown; condition?: string; questions?: Partial<AgentQuestion>[]; others?: Record<string, unknown>; sections?: unknown[] }
 
 let calls: Array<{ url: string; body: unknown }> = [];
 /** What the server answers to a POST; a promise holds the answer back. */
@@ -39,7 +39,7 @@ let answerPost: (url: string) => Response | Promise<Response> = () => Response.j
 const openConversation = vi.fn();
 const openOverview = vi.fn();
 
-function show({ issue: over, agents = [], derived = {}, panes = [], pickup = {}, constraint, questions = [], sections, others = {} }: Scene) {
+function show({ issue: over, agents = [], derived = {}, panes = [], pickup = {}, constraint, condition, questions = [], sections, others = {} }: Scene) {
   const planned = over?.hasPlan ?? true;
   vi.stubGlobal('fetch', vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
     const url = String(input);
@@ -53,7 +53,7 @@ function show({ issue: over, agents = [], derived = {}, panes = [], pickup = {},
     }
     if (url.startsWith('/api/backlog/issue-state')) {
       return Response.json({
-        issueId: 'PAN-1', gate: 'auto', planning: null, inSequence: true, constraint,
+        issueId: 'PAN-1', gate: 'auto', planning: null, inSequence: true, constraint, condition,
         state: { ready: true, planned, parked: false, vetoed: false, blocksMain: false, inPipeline: false, released: true, objection: false, gate: 'auto', ...pickup },
       });
     }
@@ -372,6 +372,37 @@ describe('IssueTopBand: the next step', () => {
     show({ agents: [agent()], derived: { agentLive: true }, constraint });
     await waitFor(() => expect(fetch).toHaveBeenCalled());
     expect(screen.queryByTestId('issue-band-waits')).toBeNull();
+  });
+
+  it('lets a parked issue go on (PAN-8032)', async () => {
+    const band = show({ issue: { status: 'Todo', state: 'todo' }, derived: { state: 'parked' }, pickup: { parked: true } });
+    const unpark = band.getByTestId('issue-next-unpark');
+    expect(names()).toEqual(['Unpark']);
+    fireEvent.click(unpark);
+    await waitFor(() => expect(posted('/api/backlog/sequence/labels')).toEqual([expect.objectContaining({ body: { issueId: 'PAN-1', parked: false } })]));
+  });
+
+  it('closes an issue that is out of date only after the question (PAN-8032)', async () => {
+    const band = show({ issue: { status: 'Todo', state: 'todo' }, derived: { state: 'planned' }, condition: 'stale' });
+    expect(await band.findByText('The sequencer thinks this issue is out of date.')).toBeInTheDocument();
+    fireEvent.click(band.getByRole('button', { name: 'Close issue…' }));
+    fireEvent.click(within(await screen.findByRole('alertdialog')).getByRole('button', { name: 'Cancel' }));
+    await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull());
+    expect(calls).toEqual([]);
+    fireEvent.click(band.getByRole('button', { name: 'Close issue…' }));
+    fireEvent.click(within(await screen.findByRole('alertdialog')).getByRole('button', { name: 'Close the issue' }));
+    await waitFor(() => expect(posted('/api/issues/PAN-1/close')).toHaveLength(1));
+  });
+
+  it('says that an issue blocks main, until it is merged (PAN-8032)', async () => {
+    const text = 'Its pull request merges on its own, without waiting for a batch.';
+    const band = show({ agents: [agent()], derived: { agentLive: true }, pickup: { blocksMain: true }, condition: 'stale' });
+    expect(await band.findByText(text)).toBeInTheDocument();
+    expect(band.queryByText(/out of date/)).toBeNull();
+    cleanup();
+    show({ derived: { state: 'merged', pr: { ...PR, merged: true } }, pickup: { blocksMain: true } });
+    await waitFor(() => expect(fetch).toHaveBeenCalled());
+    expect(screen.queryByText(text)).toBeNull();
   });
 
   it('leaves the reason of a failed start to the line under the title (PAN-8025)', async () => {

@@ -15,7 +15,10 @@ export interface AgentStep {
   style: 'fill' | 'outline';
 }
 
-export type BandStep = NextStep | AgentStep;
+/** A parked issue goes on only after the operator lets it. */
+export interface UnparkStep { kind: 'unpark'; style: 'fill' }
+
+export type BandStep = NextStep | AgentStep | UnparkStep;
 
 export interface BandStepsInput {
   /** A question card is open on the band, and it has its own Send. */
@@ -39,7 +42,8 @@ const action = (key: IssueActionKey, style: 'fill' | 'outline' = 'fill'): BandSt
 
 export function bandSteps(input: BandStepsInput): BandStep[] {
   const { state, top, phase, liveWorkAgentId } = input;
-  if (input.cardOpen || !input.known || state === 'parked') return [];
+  if (input.cardOpen || !input.known) return [];
+  if (state === 'parked') return [{ kind: 'unpark', style: 'fill' }];
   if (input.closed) return [action('reopen', 'outline')];
   if (input.pausedAgentId) return [{ kind: 'continue', agentId: input.pausedAgentId, style: 'fill' }];
   // No card shows what it asks, for example a prompt on the screen of an agent that is not recorded yet.

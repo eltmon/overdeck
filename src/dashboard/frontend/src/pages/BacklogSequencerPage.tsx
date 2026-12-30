@@ -11,7 +11,7 @@ import { ArrowLeft, MoreHorizontal } from 'lucide-react';
 import { BacklogForecast } from '../components/backlog/BacklogForecast';
 import { BacklogProjectPicker, readBacklogProjectParam } from '../components/backlog/BacklogProjectPicker';
 import { BacklogPanel } from '../components/backlog/list/BacklogPanel';
-import { writePickupLabels } from '../components/backlog/list/BacklogPickupMenuItems';
+import { writePickupLabels } from '../components/backlog/pickupWrites';
 import { PICKUP_ORDER, nextIssueSort, type BacklogRow, type BacklogSectionKey } from '../components/backlog/list/backlogRows';
 import { IssueTableHead } from '../components/backlog/list/IssueTableHead';
 import { type BacklogGroupKey, type RowAction, type RowStatus } from '../components/backlog/list/rowStatus';

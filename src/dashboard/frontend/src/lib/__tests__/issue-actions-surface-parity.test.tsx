@@ -91,7 +91,6 @@ vi.mock('../../components/CommandDeck/ZoneCOverviewTabs/PrDiffTab', () => ({
 vi.mock('../../components/CommandDeck/SessionView/SessionPanel', () => ({ SessionPanel: () => <div>Session</div> }));
 vi.mock('../../components/Stage/cockpit/ChangedFilesView', () => ({ ChangedFilesView: () => <div>Changed files</div> }));
 vi.mock('../../components/Stage/cockpit/IssueBlockerSpotlight', () => ({ IssueBlockerSpotlight: () => <div>Blocker</div> }));
-vi.mock('../../components/Stage/cockpit/PickupGateCard', () => ({ PickupGateCard: () => <div>Pickup gate</div> }));
 // This file proves action parity across surfaces; the ONE IssueDetail's
 // anatomy (and its data chain) is covered by its own tests.
 vi.mock('../../components/issue-detail/IssueDetail', () => ({

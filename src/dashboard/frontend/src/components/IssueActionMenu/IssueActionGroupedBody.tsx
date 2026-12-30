@@ -9,6 +9,9 @@ import {
   type PipelinePhase,
 } from '../../lib/issueActions';
 import { useBusyText } from '../../lib/useBusyText';
+import { useDerivedIssueState } from '../../lib/store';
+import { pickupStageFor } from '../backlog/pickupStatus';
+import { PlanAheadItems } from './PlanAheadItems';
 import type { IssueActionView, UseIssueActionsResult } from './useIssueActions';
 
 const EXPLAIN_PREFERENCE_KEY = 'overdeck.issueActions.explain';
@@ -51,6 +54,8 @@ export type IssueActionGroupedBodyProps = {
    * because their card owns them.
    */
   ignorePlacement?: boolean;
+  /** PAN-8032: the issue whose pickup settings the group "Plan ahead" has. Omitted: only what the registry gives. */
+  planAheadIssueId?: string;
 };
 
 function phaseLabel(phase: PipelinePhase) {
@@ -185,8 +190,10 @@ export function IssueActionGroupedBody({
   nonIssueActions = [],
   defaultExplain = false,
   ignorePlacement = false,
+  planAheadIssueId,
 }: IssueActionGroupedBodyProps) {
   const { Item, Label, Separator } = primitives;
+  const planAheadStage = pickupStageFor(useDerivedIssueState(planAheadIssueId)?.state);
   const [dangerOpen, setDangerOpen] = useState(false);
   const [debugOpen, setDebugOpen] = useState(false);
   const [explain, setExplain] = useState(() => {
@@ -237,10 +244,14 @@ export function IssueActionGroupedBody({
 
       {GROUP_ORDER.filter((group) => group !== 'danger').map((group) => {
         const rows = groupedActions.filter((view) => view.action.group === group);
-        if (rows.length === 0) return null;
+        const planAhead = group === 'planAhead' && planAheadIssueId && planAheadStage !== 'finished'
+          ? <PlanAheadItems issueId={planAheadIssueId} stage={planAheadStage} primitives={primitives} />
+          : null;
+        if (rows.length === 0 && !planAhead) return null;
         return (
           <div key={group} data-issue-action-section={group}>
             <Label>{GROUP_LABELS[group]}</Label>
+            {planAhead}
             {rows.map((view) => (
               <ActionRow key={view.action.key} view={view} explain={explain} primitives={primitives} />
             ))}

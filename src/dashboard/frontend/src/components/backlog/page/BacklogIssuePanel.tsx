@@ -4,18 +4,16 @@
  * dependencies and code areas.
  */
 import type { ReactNode } from 'react';
-import { toast } from 'sonner';
 import { ArrowLeft, Maximize2, X } from 'lucide-react';
 import { useQueryClient } from '@tanstack/react-query';
-import { dashboardMutationJsonHeaders } from '../../../lib/wsTransport';
+import { closeStaleIssue } from '../../../lib/closeStaleIssue';
 import { useConfirm } from '../../DialogProvider';
 import type { OrderBookView } from '../../orders/types';
 import { openStartIssueDialog } from '../../Stage/HomePane/startIssueDialogStore';
 import { PLAN_AND_START } from '../../../lib/issueStateWords';
 import { openIssuePlanDialog } from '../../../lib/planDialogStore';
 import { BacklogIssueActions } from '../BacklogIssueActions';
-import { PickupGateControls } from '../PickupGateControls';
-import { writePickupLabels } from '../list/BacklogPickupMenuItems';
+import { writePickupLabels } from '../pickupWrites';
 import type { BacklogRow } from '../list/backlogRows';
 import type { RowStatus } from '../list/rowStatus';
 import { RowStatusRest } from '../list/RowStatusRest';
@@ -53,14 +51,6 @@ export interface BacklogIssuePanelProps {
 function Buttons({ issueId, index, row, projectKey, onOpenIssue }: Pick<BacklogIssuePanelProps, 'issueId' | 'index' | 'row' | 'projectKey' | 'onOpenIssue'>) {
   const queryClient = useQueryClient();
   const confirm = useConfirm();
-  const closeStale = async () => {
-    const sure = await confirm({ title: `Close ${issueId}?`, message: 'The sequencer thinks this issue is out of date. Closing it closes the issue in the tracker.', confirmLabel: 'Close the issue', variant: 'destructive' });
-    if (!sure) return;
-    const res = await fetch(`/api/issues/${encodeURIComponent(issueId)}/close`, { method: 'POST', headers: await dashboardMutationJsonHeaders(), body: '{}' }).catch(() => null);
-    if (res?.ok) toast.success(`${issueId} closed`);
-    else toast.error(res ? `${issueId} was not closed: HTTP ${res.status}` : 'The server did not answer. Check the issue before you try again.');
-    void queryClient.invalidateQueries({ queryKey: ['backlog-sequence'] });
-  };
   const facts = row?.facts;
   const write = (body: Parameters<typeof writePickupLabels>[2]) => { void writePickupLabels(queryClient, issueId, body); };
   const strong = `${styles.button} ${styles.strong}`;
@@ -71,7 +61,7 @@ function Buttons({ issueId, index, row, projectKey, onOpenIssue }: Pick<BacklogI
         <button type="button" className={styles.button} onClick={() => openStartIssueDialog({ projectKey: projectKey ?? undefined, query: issueId })}>Start now…</button>
       )}
       {row && (row.group === 'needsPlan' || (row.group === 'queued' && !facts?.planned)) && <button type="button" className={strong} onClick={() => openIssuePlanDialog(issueId)}>{PLAN_AND_START}</button>}
-      {row && index.node(issueId)?.condition === 'stale' && <button type="button" className={styles.button} onClick={() => { void closeStale(); }}>Close issue…</button>}
+      {row && index.node(issueId)?.condition === 'stale' && <button type="button" className={styles.button} onClick={() => { void closeStaleIssue({ queryClient, confirm }, issueId); }}>Close issue…</button>}
       {facts?.parked && !facts.vetoed && <button type="button" className={strong} onClick={() => write({ parked: false })}>Unpark</button>}
       {onOpenIssue && (
         <button type="button" className={facts?.objection ? strong : styles.button} onClick={() => onOpenIssue(issueId, 'modal')}>{facts?.objection ? 'Decide' : 'Open issue'}</button>
@@ -131,14 +121,13 @@ export function BacklogIssuePanel(props: BacklogIssuePanelProps) {
       )}
       {row && !epic && <OrderBooks {...props} project={props.projectKey} />}
       <details className={styles.more}>
-        <summary>All actions and pickup settings</summary>
+        <summary>All actions</summary>
         {onOpenIssue && (
           <div className={styles.buttons}>
             <button type="button" className={styles.button} onClick={() => onOpenIssue(issueId, 'panel')}>Open in its project</button>
             <button type="button" className={styles.button} onClick={() => onOpenIssue(issueId, 'browser')}>Open in the tracker</button>
           </div>
         )}
-        <PickupGateControls issueId={issueId} host="backlog" onOpenIssueBrowser={onOpenIssue ? (id) => onOpenIssue(id, 'browser') : undefined} />
         <BacklogIssueActions key={issueId} issueId={issueId} />
       </details>
     </aside>

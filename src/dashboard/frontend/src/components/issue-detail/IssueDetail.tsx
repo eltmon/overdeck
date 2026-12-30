@@ -9,7 +9,7 @@
  * Densities:
  * - **drawer** and **page** (PAN-5244, PAN-5253, PAN-5246) — one
  *   composition in two shells: the compact pipeline strip (phase buttons,
- *   checks chip, pickup strip) + top band (sentence, one button or the
+ *   checks chip) + top band (sentence, one button or the
  *   question card; PAN-8026) + tab strip with views + a full-width tab body. The Conversation tab uses
  *   DrawerAgentSession's conversation-header layout; Details (`overview`) is
  *   IssueDrawerDetails; Skills is IssueSkillsTabPanel. The drawer
@@ -30,7 +30,6 @@ import { DrawerAgentSession, pickDefaultSessionId } from '../drawer/DrawerAgentS
 import { useIssueTasksBadge } from '../drawer/useDrawerData';
 import { IssueActionMenu } from '../IssueActionMenu';
 import { IssueDetailShell } from './IssueDetailShell';
-import { openIssueOnTracker } from './IssueDetailSections';
 import { IssueDrawerDetails } from './IssueDrawerDetails';
 import { IssueSessionList } from './IssueSessionList';
 import { useActivityQuery } from '../CommandDeck/ZoneCOverviewTabs/queries';
@@ -43,7 +42,6 @@ import { IssueSkillsTabPanel } from '../skills/SkillOverridesSections';
 import { useIssueSkillOverrideCount } from '../skills/useIssueSkillOverrideCount';
 import { IssuePipelineStrip } from '../issue-view/IssuePipelineStrip';
 import { IssueChecksChip } from '../issue-view/IssueChecksChip';
-import { PickupGateControls, pickupStageFor } from '../backlog/PickupGateControls';
 import { useDeftIssueSummary } from '../deft/queries';
 import { DeftDecisionsTab } from '../deft/DeftDecisionsTab';
 import { IssueTopBand } from '../issue-view/IssueTopBand';
@@ -328,7 +326,6 @@ export function IssueDetail({ issueId, density, agents, derived, tab, onSelectTa
             onOpenAgentConversation={openAgentConversation}
           >
             <IssueChecksChip issueId={issueId} checks={derived?.pr?.checks} />
-            <PickupGateControls issueId={issueId} variant="strip" stage={pickupStageFor(derived?.state)} onOpenIssueBrowser={openIssueOnTracker} onReadPlan={() => onSelectTab('plan')} />
           </IssuePipelineStrip>
         </div>
       </div>

@@ -16,7 +16,6 @@ vi.mock('../../lib/wsTransport', () => ({
 vi.mock('sonner', () => ({ toast: { success: vi.fn(), warning: vi.fn(), error: vi.fn() } }));
 // Both have their own tests and queries.
 vi.mock('../../components/backlog/BacklogIssueActions', () => ({ BacklogIssueActions: () => null }));
-vi.mock('../../components/backlog/PickupGateControls', () => ({ PickupGateControls: () => null }));
 // happy-dom lays nothing out: give the page and the map a desktop width.
 vi.mock('../../components/frame/sidePanelFit', () => ({ useHostWidth: () => ({ hostRef: () => undefined, hostWidth: 1180, panelRef: { current: null } }) }));
 
