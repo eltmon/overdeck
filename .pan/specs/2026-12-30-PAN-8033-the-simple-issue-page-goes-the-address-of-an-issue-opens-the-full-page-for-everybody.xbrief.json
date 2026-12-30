@@ -4,17 +4,17 @@
     "created": "2026-12-30T16:46:30Z",
     "author": "overdeck/0.0.0",
     "description": "Plan for PAN-8033: The Simple issue page goes; the address of an issue opens the full page for everybody",
-    "updated": "2026-12-30T16:46:35.188Z"
+    "updated": "2026-12-30T16:48:37.781Z"
   },
   "plan": {
     "id": "pan-8033",
     "title": "The Simple issue page goes; the address of an issue opens the full page for everybody",
-    "status": "proposed",
+    "status": "running",
     "uid": "74b5f5b8-1a27-4478-8c95-766e247f70bb",
     "author": "agent:claude-opus-5-6",
-    "sequence": 2,
+    "sequence": 5,
     "created": "2026-12-30T16:46:30Z",
-    "updated": "2026-12-30T16:46:35.188Z",
+    "updated": "2026-12-30T16:48:37.781Z",
     "references": [
       {
         "uri": "https://github.com/eltmon/overdeck/issues/8033",
@@ -706,5 +706,5 @@
       }
     ]
   },
-  "status": "proposed"
+  "status": "active"
 }
