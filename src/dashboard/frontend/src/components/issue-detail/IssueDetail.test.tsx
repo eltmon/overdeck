@@ -75,7 +75,7 @@ vi.mock('../backlog/PickupGateControls', async (importOriginal) => ({
 }));
 vi.mock('../Stage/cockpit/StatusNarrative', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../Stage/cockpit/StatusNarrative')>()),
-  StatusNarrative: (props: { part?: string }) => <span data-testid="status-narrative" data-part={props.part ?? 'headline'}>The crew is writing code</span>,
+  StatusNarrative: (props: { part?: string }) => <span data-testid="status-narrative" data-part={props.part ?? 'headline'}>An agent writes the code</span>,
 }));
 vi.mock('./IssueDrawerDetails', () => ({
   IssueDrawerDetails: (props: { footer?: React.ReactNode }) => <div data-testid="drawer-tab-panel-overview">{props.footer}</div>,
@@ -547,7 +547,7 @@ describe('IssueDetail (C-DETAIL one component)', () => {
     );
     const narrative = within(screen.getByTestId('pipeline-narrative')).getByTestId('status-narrative');
     expect(narrative).toHaveAttribute('data-part', 'headline');
-    expect(narrative).toHaveTextContent('The crew is writing code');
+    expect(narrative).toHaveTextContent('An agent writes the code');
   });
 
   it('opens the Plan tab from the header pickup chip', () => {

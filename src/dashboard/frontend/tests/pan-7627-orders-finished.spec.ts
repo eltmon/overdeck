@@ -89,7 +89,9 @@ const CASES: Case[] = [
     landed: ALL.slice(0, 2),
     abandoned: ['PAN-303'],
     check: async (page) => {
-      await expect(page.locator('[data-issue="PAN-303"]').getByText('Closed, not done')).toBeVisible();
+      const closed = page.locator('[data-issue="PAN-303"]');
+      await expect(closed.getByText('Closed', { exact: true })).toBeVisible();
+      await expect(closed.getByText('not done')).toBeVisible();
       await expect(page.getByRole('button', { name: /Show 2 landed/ })).toBeVisible();
       const problems = page.locator('[data-notice="problems"]');
       await expect(problems.getByText('PAN-303 was closed without its work being done. Remove it from the book, or reopen it.')).toBeVisible();

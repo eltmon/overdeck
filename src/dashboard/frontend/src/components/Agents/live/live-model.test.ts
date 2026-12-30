@@ -58,7 +58,7 @@ describe('classifyEntry — one case per precedence row', () => {
     ['4 stuck', entry({ id: 'a', state: 'idle' }), { derived: derived({ attention: 'stuck' }) },
       { kind: 'stuck', section: 'needs-you', tone: 'stuck', label: 'stuck · idle 3h' }],
     ['5 ready to merge', entry({ id: 'a', state: 'stopped' }), { derived: derived({ state: 'ready' }) },
-      { kind: 'ready-to-merge', section: 'needs-you', tone: 'needs-you', label: 'ready to merge' }],
+      { kind: 'ready-to-merge', section: 'needs-you', tone: 'needs-you', label: 'Approved, waits for the merge' }],
     ['6 working', entry({ id: 'a', state: 'working' }), { runtime: { currentTool: 'Bash', currentToolDescription: 'Commit WI-7' } },
       { kind: 'working', section: 'live', tone: 'live', label: 'Bash', detail: 'Commit WI-7' }],
     ['7 remote', entry({ id: 'a', state: 'unknown', location: 'remote' }), {},
@@ -66,13 +66,13 @@ describe('classifyEntry — one case per precedence row', () => {
     ['8 held', entry({ id: 'a', state: 'stopped', pause: { by: 'scheduler', reason: 'yielded', since: null } }), {},
       { kind: 'held', section: 'waiting', tone: 'waiting', label: 'held by Overdeck', detail: 'yielded' }],
     ['9 ci failed', entry({ id: 'a', state: 'stopped' }), { derived: derived({ state: 'in-review', pr: pr('red') }) },
-      { kind: 'ci-failed', section: 'waiting', tone: 'stuck', label: 'CI failed' }],
+      { kind: 'ci-failed', section: 'waiting', tone: 'stuck', label: 'In review, a test failed', detail: null }],
     ['10 changes requested', entry({ id: 'a', state: 'stopped' }), { derived: derived({ state: 'changes-requested' }) },
-      { kind: 'changes-requested', section: 'waiting', tone: 'waiting', label: 'changes requested' }],
+      { kind: 'changes-requested', section: 'waiting', tone: 'waiting', label: 'Changes requested' }],
     ['11 in review', entry({ id: 'a', state: 'stopped' }), { derived: derived({ state: 'in-review' }) },
-      { kind: 'in-review', section: 'waiting', tone: 'waiting', label: 'in review' }],
-    ['12 ci running', entry({ id: 'a', state: 'stopped' }), { derived: derived({ state: 'working', pr: pr('pending') }) },
-      { kind: 'ci-running', section: 'waiting', tone: 'waiting', label: 'CI running' }],
+      { kind: 'in-review', section: 'waiting', tone: 'waiting', label: 'In review' }],
+    ['12 ci running', entry({ id: 'a', state: 'stopped' }), { derived: derived({ state: 'working', pr: pr('pending') }), words: 'Building' },
+      { kind: 'ci-running', section: 'waiting', tone: 'waiting', label: 'Building', detail: 'CI running' }],
     ['13 idle', entry({ id: 'a', state: 'idle' }), {},
       { kind: 'idle', section: 'idle', tone: 'waiting', label: 'idle — no known blocker' }],
     ['14 stopped', entry({ id: 'a', state: 'stopped' }), {},
@@ -81,6 +81,13 @@ describe('classifyEntry — one case per precedence row', () => {
 
   it.each(cases)('row %s', (_name, subject, facts, expected) => {
     expect(classifyEntry(subject, facts, NOW)).toMatchObject(expected);
+  });
+
+  it('a reason that is the state of the issue has the word of the table, and the red CI stands after it (PAN-8028)', () => {
+    const stopped = entry({ id: 'a', state: 'stopped' });
+    expect(classifyEntry(stopped, { derived: derived({ state: 'in-review' }), words: 'In review again' }, NOW)).toMatchObject({ kind: 'in-review', label: 'In review again' });
+    expect(classifyEntry(stopped, { derived: derived({ state: 'changes-requested', pr: pr('red') }), words: 'Changes requested' }, NOW))
+      .toMatchObject({ kind: 'ci-failed', label: 'Changes requested', detail: 'CI failed' });
   });
 
   it('states a stuck idle age in minutes under an hour and days past two days', () => {

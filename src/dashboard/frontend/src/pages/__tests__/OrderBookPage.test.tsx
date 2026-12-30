@@ -4,7 +4,9 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { OrderBookStatus } from '@overdeck/contracts';
 
 import type { OrderBookFindingView, OrderBookView } from '../../components/orders/types';
+import { issueStateWords } from '../../lib/issueStateWords';
 import { SETTINGS_SECTION_INTENT_KEY } from '../../lib/settingsSection';
+import { useDashboardStore } from '../../lib/store';
 import { OrderBookPage } from '../OrderBookPage';
 
 vi.mock('../../lib/wsTransport', () => ({
@@ -783,6 +785,26 @@ describe('OrderBookPage', () => {
     });
   });
 
+  it('shows the word of each issue, and what the word does not say as a note (PAN-8028)', async () => {
+    const states = { 'PAN-1': 'working', 'PAN-2': 'merged', 'PAN-3': 'closed' } as const;
+    useDashboardStore.setState({
+      derivedIssueStateByIssueId: Object.fromEntries(Object.entries(states).map(([issueId, state]) => [issueId, { issueId, state }])),
+    });
+    try {
+      fakeServer([{ id: 'active', name: 'Active book', status: 'ready', issues: ['PAN-1', 'PAN-2', 'PAN-3'], abandoned: ['PAN-3'] }]);
+      render(<OrderBookPage />);
+      expect(await screen.findByText('1 of 3 landed · 1 in progress · 1 closed, not done')).toBeInTheDocument();
+      const row = (issue: string) => within(document.querySelector(`[data-issue="${issue}"]`) as HTMLElement);
+      expect(row('PAN-1').getByText('Building')).toBeInTheDocument();
+      expect(row('PAN-3').getByText('Closed')).toBeInTheDocument();
+      expect(row('PAN-3').getByText('not done')).toBeInTheDocument();
+      fireEvent.click(screen.getByRole('button', { name: '▸ Show 1 landed' }));
+      expect(row('PAN-2').getByText(issueStateWords({ derived: { issueId: 'PAN-2', state: 'merged' }, standing: null, now: 0 }).text)).toBeInTheDocument();
+    } finally {
+      useDashboardStore.setState({ derivedIssueStateByIssueId: {} });
+    }
+  });
+
   it('names a dependency prereq in the waiting row from the backlog sequence (PAN-6398)', async () => {
     const books: FixtureBook[] = [{ id: 'active', name: 'Active book', status: 'ready', issues: ['PAN-1', 'PAN-2'], prereqs: { 'PAN-2': ['PAN-1'] } }];
     fakeServer(books, {
@@ -796,7 +818,7 @@ describe('OrderBookPage', () => {
     });
     render(<OrderBookPage />);
 
-    await waitFor(() => expect(document.querySelector('[data-issue="PAN-2"]')).toHaveTextContent('after PAN-1 (dependency)'));
+    await waitFor(() => expect(document.querySelector('[data-issue="PAN-2"]')).toHaveTextContent('Waiting for PAN-1 (dependency)'));
   });
 
   it('keeps the plain prereq note when the backlog sequence request fails (PAN-6398)', async () => {
@@ -807,7 +829,7 @@ describe('OrderBookPage', () => {
     render(<OrderBookPage />);
 
     await waitFor(() => expect(fetchMock).toHaveBeenCalledWith('/api/backlog/sequence'));
-    await waitFor(() => expect(document.querySelector('[data-issue="PAN-2"]')).toHaveTextContent('after PAN-1'));
+    await waitFor(() => expect(document.querySelector('[data-issue="PAN-2"]')).toHaveTextContent('Waiting for PAN-1'));
     expect(document.querySelector('[data-issue="PAN-2"]')).not.toHaveTextContent('(dependency)');
   });
 

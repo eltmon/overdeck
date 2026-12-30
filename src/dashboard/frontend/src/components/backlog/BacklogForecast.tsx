@@ -47,11 +47,13 @@ export function forecastReason(reason: ForecastNode['waitReason']): string | nul
 
 /**
  * A block with no reason of its own. The model counts running work as landed at
- * its start, so an issue that waits for running work keeps the page's words.
+ * its start, so an issue that waits for running work keeps the page's reason.
  */
 function turnWords(block: LaneBlock, status: RowStatus): string {
   if (block.start > 0) return 'In its turn';
-  return status.headline.startsWith('Waiting') ? `${status.headline}${status.rest}` : 'When a slot opens';
+  if (!status.waits) return 'When a slot opens';
+  const reason = status.rest.slice(2);
+  return reason.charAt(0).toUpperCase() + reason.slice(1);
 }
 
 /** Pixels per effort unit: a one-unit block still fits an issue id. */

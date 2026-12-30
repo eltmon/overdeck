@@ -295,7 +295,7 @@ describe('createWorkspace: aborted setup steps report failure (PAN-3905)', () =>
   const cases = [
     {
       step: 'dependency install',
-      failsOn: (command: string, _installed: boolean) => command === 'npm install',
+      failsOn: (command: string, _installed: boolean) => command === 'npm install --no-package-lock',
       error: 'Dependency install failed (npm)',
       extraConfig: {},
     },
@@ -331,7 +331,7 @@ describe('createWorkspace: aborted setup steps report failure (PAN-3905)', () =>
         // execFile argv calls (`git rev-parse --git-path hooks`, #6110) match as one command line.
         const commandLine = Array.isArray(args) ? [command, ...args].join(' ') : String(command);
         if (failsOn(commandLine, installed)) throw new Error(`${step} exploded`);
-        if (command === 'npm install') installed = true;
+        if (command === 'npm install --no-package-lock') installed = true;
         return { stdout: '', stderr: '' };
       });
 

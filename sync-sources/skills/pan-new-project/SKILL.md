@@ -91,7 +91,7 @@ manual, and skipping them causes real failures:
 | Missing config | Symptom |
 |----------------|---------|
 | Test config | Specialist test agents can't run tests |
-| Quality gates | Verification cannot tell a green branch from a red one |
+| Quality gates | The default gates run `npm run typecheck` and `npm run lint`, so every issue fails when those scripts do not exist |
 | `issue_prefix` and `github_repo` (GitHub projects) | Issues don't appear on the dashboard kanban board |
 | Deliberate overrides (prefix, tracker, default branch) | Detection's proposal ships instead of the operator's choice |
 
@@ -170,8 +170,19 @@ Registration has already written `name`, `path`, `tracker`,
 `github_repo`/`gitlab_repo`, `issue_prefix` and `workspace.default_branch`.
 Read the entry first — `pan project show <key>` — and only add what is missing.
 
-Tests and quality gates are **not** auto-discovered; they are the main reason to
-edit `~/.overdeck/projects.yaml` by hand. Override a detected value only when
+Registration prints what is still missing: a tracker, and default gates that
+cannot pass. When `package.json` has a `typecheck`, `lint` or `test` script, it
+offers those as gates. Show the offer to the operator, and write the gates only
+when they accept:
+
+```bash
+pan project finish-setup <key> --script-gates
+```
+
+It never changes `quality_gates` that are already set. When no script fits, or the
+project is not an npm project, add `quality_gates` to `~/.overdeck/projects.yaml` by
+hand. The test config (`tests:`) is **not** auto-discovered. Comments in that file
+stay when Overdeck changes it. Override a detected value only when
 the operator wants something different from what the remote says.
 
 ```yaml

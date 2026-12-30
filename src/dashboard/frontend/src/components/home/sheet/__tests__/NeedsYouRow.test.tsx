@@ -25,7 +25,7 @@ vi.mock('../../../../lib/wsTransport', () => ({
 function derivation(over: Partial<SimpleIssueDerivation> = {}): SimpleIssueDerivation {
   return {
     issue: { identifier: 'PAN-1', title: 'Wire up analytics' },
-    display: { state: 'needs-you', title: 'Waiting on you', sentence: 'It needs you.', primaryAction: null },
+    display: { state: 'needs-you', title: 'Needs you', sentence: 'It needs you.', primaryAction: null },
     primaryAgent: { id: 'agent-pan-1', issueId: 'PAN-1', status: 'running', role: 'work' },
     pendingInputAgent: undefined,
     ...over,
@@ -215,7 +215,7 @@ describe('NeedsYouRow', () => {
 });
 
 describe('NeedsYouRow with cards built by simpleNeedsYouCards (FR-7)', () => {
-  const waiting = derivation({ display: { state: 'needs-you', title: 'Waiting on you', sentence: 'It needs you.', primaryAction: null, needsYouReason: 'question' } } as never);
+  const waiting = derivation({ display: { state: 'needs-you', title: 'Needs you', sentence: 'It needs you.', primaryAction: null, needsYouReason: 'question' } } as never);
   const byIdentifier = new Map([['pan-1', waiting]]);
 
   it('offers Allow once for an issue agent waiting on one Channels request', async () => {

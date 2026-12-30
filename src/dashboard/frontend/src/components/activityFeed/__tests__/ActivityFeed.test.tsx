@@ -122,6 +122,19 @@ describe('ActivityFeed rows', () => {
     expect(screen.getByText('From the issue list')).toBeInTheDocument();
   });
 
+  it('shows the word of now, and the past in its timeline (PAN-8028)', async () => {
+    timeline = { issueId: 'PAN-1', title: null, trail: [{ stage: 'planned', at: at(3) }], items: [] };
+    useDashboardStore.setState({ derivedIssueStateByIssueId: { 'PAN-1': { issueId: 'PAN-1', state: 'in-review' } } });
+    setRows(issueRow('PAN-1', 3, { stage: 'planned' }), issueRow('PAN-2', 4, { stage: 'planned' }));
+    renderFeed();
+    const badge = (id: string) => within(screen.getByTestId(`feed-row-${id}`)).getByTestId('feed-badge');
+    expect(badge('PAN-1')).toHaveTextContent(/^In review$/);
+    // The store has no state of this one: its newest event is all that is known.
+    expect(badge('PAN-2')).toHaveTextContent(/^Planned, not started$/);
+    fireEvent.click(within(screen.getByTestId('feed-row-PAN-1')).getByRole('button'));
+    expect(await screen.findByTestId('stage-trail')).toHaveTextContent('Planned, not started');
+  });
+
   it('expands to the timeline', async () => {
     timeline = {
       issueId: 'PAN-1', title: null,
@@ -143,7 +156,7 @@ describe('ActivityFeed rows', () => {
     fireEvent.click(button);
     expect(button).toHaveAttribute('aria-expanded', 'true');
 
-    expect(await screen.findByTestId('stage-trail')).toHaveTextContent(/Working.*→.*In review/);
+    expect(await screen.findByTestId('stage-trail')).toHaveTextContent(/Building.*→.*In review/);
     const lines = within(screen.getByTestId('issue-timeline')).getAllByRole('listitem');
     expect(lines.map((line) => line.textContent)).toEqual([
       expect.stringContaining('PR #12 opened, review requested.'),

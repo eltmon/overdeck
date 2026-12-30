@@ -75,7 +75,7 @@ function renderIssueCard(derived: DerivedIssueState | undefined, issue: Issue = 
   return render(
     <QueryClientProvider client={queryClient}>
       <DialogProvider>
-        <IssueCard issue={issue} isSelected={false} onSelect={() => {}} />
+        <IssueCard issue={issue} standing={null} isSelected={false} onSelect={() => {}} />
       </DialogProvider>
     </QueryClientProvider>,
   );

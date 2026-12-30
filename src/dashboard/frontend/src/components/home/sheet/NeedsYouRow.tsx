@@ -73,7 +73,9 @@ export function NeedsYouRow({
     return <AgentQuestionCard question={item.decision.agentQuestion} className="rounded-none border-0 border-b px-4 last:border-b-0" />;
   }
 
-  let word: string | undefined;
+  // The word of the issue, then what kind of answer the row asks for.
+  let word = derivation?.display.title;
+  let kind: string | undefined;
   let tone: 'needs-you' | 'stuck' = 'needs-you';
   let body: string | undefined = item.ask === title ? undefined : item.ask;
   let primary: ReactNode = null;
@@ -90,14 +92,14 @@ export function NeedsYouRow({
   // pending AskUserQuestion payload keeps the inline answer instead (FR-7).
   const signIns = item.decision?.agentRequest?.kind === 'sign-in' ? item.decision.agentRequest : null;
   if (signIns) {
-    word = 'Sign-in';
+    kind = 'Sign-in';
     // Each site and its reason stand in the request itself.
     body = undefined;
     answer = <div className="mt-2 max-w-[560px]"><SignInRequest group={signIns} /></div>;
   } else if (item.flywheel) {
     answer = <div className="mt-2 max-w-[560px]"><FlywheelRequest row={item.flywheel} /></div>;
   } else if (allow && !subject?.pendingAskUserQuestion) {
-    word = 'Permission';
+    kind = 'Permission';
     primary = allowButton;
   } else if (card.card === 'question' && derivation) {
     const subjectAgentId = subject?.agentId;
@@ -107,7 +109,7 @@ export function NeedsYouRow({
       const trimmed = text.trim();
       if (trimmed && agentId && !actions.answer.isPending) actions.answer.mutate({ agentId, text: trimmed, isConversation });
     };
-    word = 'Question';
+    kind = 'Question';
     // Several agents that ask are named in the item's own text.
     body = (item.subjects?.length ?? 0) > 1 ? item.ask : subject?.pendingAskUserQuestion?.questions?.[0]?.question ?? derivation.display.sentence;
     answer = (
@@ -126,10 +128,10 @@ export function NeedsYouRow({
       </div>
     );
   } else if (allow) {
-    word = 'Permission';
+    kind = 'Permission';
     primary = allowButton;
   } else if (derivation && card.card === 'start-work') {
-    word = startProblem ? undefined : derivation.display.title;
+    if (startProblem) word = undefined;
     body = startProblem ? undefined : derivation.display.sentence;
     if (startProblem) tone = 'stuck';
     answer = <StartProblemLine problem={startProblem} />;
@@ -139,7 +141,6 @@ export function NeedsYouRow({
       </RowButton>
     );
   } else if (derivation && card.card === 'stuck') {
-    word = 'Stuck';
     tone = 'stuck';
     body = derivation.display.sentence;
     primary = (
@@ -148,7 +149,6 @@ export function NeedsYouRow({
       </RowButton>
     );
   } else if (derivation && card.card === 'problems') {
-    word = 'Problems found';
     body = derivation.display.sentence;
     primary = (
       <RowButton disabled={busy || !agent} onClick={() => { if (agent) actions.tell.mutate({ agentId: agent.id, message: FIX_MESSAGE }); }}>
@@ -156,6 +156,9 @@ export function NeedsYouRow({
       </RowButton>
     );
   }
+
+  const lead = word ?? kind;
+  const second = word && kind;
 
   const rowActions = (
     <>
@@ -187,7 +190,9 @@ export function NeedsYouRow({
         onOpen={open}
         sub={(
           <>
-            {word && <span className={tone === 'stuck' ? 'text-state-stuck' : 'text-state-needs-you'}>{body ? `${word}: ` : word}</span>}
+            {lead && <span className={tone === 'stuck' ? 'text-state-stuck' : 'text-state-needs-you'}>{lead}</span>}
+            {second && ` · ${second}`}
+            {lead && body ? ': ' : null}
             {body}
           </>
         )}
@@ -205,7 +210,7 @@ export function NeedsYouRow({
       data-testid="simple-needs-you-card"
       data-needs-you-key={item.key}
       tone={tone}
-      kind={<RowKind word={word} wordTone={tone} id={issueId} />}
+      kind={<RowKind word={lead} wordTone={tone} id={issueId} extra={second && <span>{second}</span>} />}
       title={title}
       onOpen={open}
       body={body}

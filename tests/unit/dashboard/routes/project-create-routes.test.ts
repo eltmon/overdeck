@@ -704,6 +704,25 @@ describe('project-create routes', () => {
       expect(routeMocks.performProjectCreate).toHaveBeenCalledTimes(1);
     });
 
+    it('returns the setup gaps, also when a settled operation replays its result', async () => {
+      const setupGaps = { tracker: 'No tracker.', gates: null };
+      routeMocks.resolveProjectCreateIntent.mockResolvedValue(makeResolvedIntent('existing'));
+      routeMocks.performProjectCreate.mockResolvedValue({
+        key: 'test-proj',
+        name: 'Test Project',
+        path: '/home/user/Projects/test-proj',
+        setupGaps,
+      });
+
+      const body = JSON.stringify({ mode: 'existing', path: '/home/user/proj', operationId: 'op-gaps' });
+      const first = await requestProjectsRoute('/api/projects', { method: 'POST', body });
+      const second = await requestProjectsRoute('/api/projects', { method: 'POST', body });
+
+      expect(first.body).toMatchObject({ setupGaps });
+      expect(second.body).toMatchObject({ setupGaps });
+      expect(routeMocks.performProjectCreate).toHaveBeenCalledTimes(1);
+    });
+
     it('AC2.5: a failed synchronous create releases the destination', async () => {
       const intent = makeResolvedIntent('existing');
       routeMocks.resolveProjectCreateIntent.mockResolvedValue(intent);
@@ -882,6 +901,21 @@ describe('POST /api/projects/:projectKey/finish-setup', () => {
     expect(status).toBe(200);
     expect(body).toMatchObject({ key: 'test-proj', mainWorkspaceId: 'ws-1' });
     expect(routeMocks.performProjectCreate).not.toHaveBeenCalled();
+  });
+
+  it.each([[true, true], ['true', false], [undefined, false]])('scriptGates %s asks for the checks: %s', async (sent, asked) => {
+    routeMocks.finishProjectSetup.mockResolvedValue({ key: 'test-proj' });
+
+    await requestProjectsRoute('/api/projects/test-proj/finish-setup', {
+      method: 'POST',
+      body: JSON.stringify({ expectedPath: '/home/user/Projects/test-proj', scriptGates: sent }),
+    });
+
+    expect(routeMocks.finishProjectSetup).toHaveBeenCalledWith({
+      key: 'test-proj',
+      expectedPath: '/home/user/Projects/test-proj',
+      scriptGates: asked,
+    });
   });
 
   it('returns 409 when the repair target does not match the registration', async () => {

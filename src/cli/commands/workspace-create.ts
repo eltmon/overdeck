@@ -458,7 +458,7 @@ export async function createCommand(issueId: string, options: CreateOptions): Pr
     // ancestor, fail, and leave a stray lockfile there.
     if (hasPackageJson(workspacePath)) {
       const pkgManager = projectConfig?.package_manager || (existsSync(join(workspacePath, 'bun.lock')) ? 'bun' : 'npm');
-      const installCmd = installCommandFor(pkgManager);
+      const installCmd = installCommandFor(pkgManager, workspacePath);
       spinner.text = `Installing dependencies (${pkgManager})...`;
       try {
         execSync(installCmd, { cwd: workspacePath, encoding: 'utf-8', timeout: 60000, stdio: 'pipe' });

@@ -22,6 +22,8 @@ vi.mock('../../hooks/useSearch', () => ({
   useSearch: (...args: unknown[]) => mockUseSearch(...args),
 }));
 
+vi.mock('../issue-times/useWordsOf', () => ({ useWordsOf: () => (id: string) => ({ text: `The word of ${id}` }) }));
+
 const searchResult: SearchResult = {
   issue: {
     id: '1',
@@ -106,6 +108,9 @@ describe('SearchModal', () => {
       target: { value: 'PAN' },
     });
 
+    // PAN-8028: the word of the issue, not the tracker's status.
+    expect(await screen.findByTestId('search-issue-state')).toHaveTextContent('The word of PAN-123');
+    expect(screen.queryByText('In Progress')).toBeNull();
     fireEvent.click(await screen.findByText('Fix dashboard search bug'));
 
     await waitFor(() => {

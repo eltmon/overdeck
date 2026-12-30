@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import type { ResourceStack } from '../../types';
 import type { MachineRoomGroupBy } from './MachineRoomTopbar';
+import { useWordsOf } from '../issue-times/useWordsOf';
 import { StackCard } from './StackCard';
 import type { ServiceAction, StackAction } from './StackActions';
 
@@ -28,6 +29,7 @@ export function StacksSection({
   onTeardown,
 }: StacksSectionProps) {
   const [expanded, setExpanded] = useState<Set<string>>(() => new Set());
+  const wordsOf = useWordsOf();
   const filtered = stacks.filter((stack) => matchesStack(stack, filter));
   const groups = groupStacks(filtered, groupBy);
 
@@ -43,6 +45,7 @@ export function StacksSection({
               <StackCard
                 key={stack.id}
                 stack={stack}
+                word={stack.issueId ? wordsOf(stack.issueId, stack.state ?? undefined).text : 'no issue'}
                 expanded={expanded.has(stack.id)}
                 busyKeys={busyKeys}
                 onStackAction={onStackAction}

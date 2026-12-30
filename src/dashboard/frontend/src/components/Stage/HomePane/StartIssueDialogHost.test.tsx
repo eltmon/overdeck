@@ -7,7 +7,7 @@ import { StartIssueDialogHost } from './StartIssueDialog'
 import { openStartIssueDialog, useStartIssueDialogStore } from './startIssueDialogStore'
 
 vi.mock('../../frame/deck/useDeckProjects', () => ({
-  useDeckProjects: () => ({ projects: [{ key: 'alpha', name: 'Alpha', path: '/a', features: [{ issueId: 'ALP-1', title: 'Alpha issue' }] }] }),
+  useDeckProjects: () => ({ projects: [{ key: 'alpha', name: 'Alpha', path: '/a', features: [{ issueId: 'ALP-1', title: 'Alpha issue' }] }], projectsWithSessions: [] }),
 }))
 
 function renderHost() {

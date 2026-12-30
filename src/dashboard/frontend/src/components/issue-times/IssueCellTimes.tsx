@@ -5,7 +5,7 @@ import { useIssueTimes } from './useIssueTimes';
 
 /** How long the issue is in its state; nothing when it is in no step, or nobody knows since when. `since`: the moment of the row's own words. */
 export function IssueStateTime({ issueId, since }: { issueId: string; since?: number | null }) {
-  const { derived, now, closed } = useIssueTimes(issueId);
+  const { derived, now, closed } = useIssueTimes(issueId, null);
   const time = closed ? undefined : stateTime(derived, now, since);
   return time ? <StateTimeText time={time} /> : null;
 }

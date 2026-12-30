@@ -8,6 +8,7 @@
  */
 import type { AgentSnapshot } from '@overdeck/contracts';
 import type { BackendPane, DerivedIssueState, Issue } from '../../types';
+import { agentBuildsWords, agentStoppedReason, type IssueStateWords } from '../issueStateWords';
 import { derivePipelineState, hasLivePane, type PipelineState } from '../issuePipelineState';
 import { isAgentProblemStatus } from '../pipeline-state';
 import { phaseRailState, type PhaseRailState } from './phases';
@@ -27,6 +28,8 @@ export interface SimpleIssueDerivation {
   agentStuck: boolean;
   /** The derived issue state raised an attention signal (stuck / api-error). */
   reviewStuck: boolean;
+  /** Why the agent does not go on, for a list to say after the word; null when nothing is stuck. */
+  stuckReason: string | null;
   agents: AgentSnapshot[];
   taskProgress: { completed: number; total: number } | null;
   costSoFar: number | null;
@@ -202,8 +205,10 @@ function startHold(issue: Issue, derived: DerivedIssueState | undefined, fromPag
 /** States that a planner at work outranks: nothing was built yet. */
 const BEFORE_WORK: ReadonlySet<PipelineState> = new Set<PipelineState>(['generic', 'planning_done_awaiting_work', 'in_progress_work_idle']);
 
+/** `words`: what every list calls the state of the issue (`issueStateWords`). */
 export function deriveSimpleIssue(
   issue: Issue,
+  words: IssueStateWords,
   agents: AgentSnapshot[],
   derived?: DerivedIssueState | undefined,
   panes: readonly BackendPane[] = [],
@@ -212,7 +217,7 @@ export function deriveSimpleIssue(
   const primaryAgent = pickPrimaryAgent(agents);
   const agentStuck = agents.some((a) => isAgentProblemStatus(a.status));
   const reviewStuck = derived?.attention === 'stuck' || derived?.attention === 'api-error';
-  const stuck = agentStuck || reviewStuck;
+  const stuck = derived?.attention === 'api-error' ? 'api-error' : agentStuck || reviewStuck;
 
   const fromState = simplePipelineState(
     derivePipelineState({
@@ -260,6 +265,8 @@ export function deriveSimpleIssue(
     pipelineState,
     rail: phaseRailState(pipelineState, derived?.plan),
     display: userFacingDisplay({
+      // The work agent is live, and the state may not say so yet. The word stays, and so does what the state asks for (PAN-8028).
+      words: pipelineState === 'in_progress_work_running' && !derived?.attention ? { ...words, ...agentBuildsWords(issue) } : words,
       pipelineState,
       pendingInput: !!pendingInputAgent,
       planReadyToStart,
@@ -273,6 +280,7 @@ export function deriveSimpleIssue(
     pendingInputAgent,
     agentStuck,
     reviewStuck,
+    stuckReason: stuck ? agentStoppedReason(stuck === 'api-error' ? 'api-error' : 'stuck') : null,
     agents,
     taskProgress: issue.taskCounts ?? null,
     costSoFar: costs.length > 0 ? costs.reduce((a, b) => a + b, 0) : null,
