@@ -9,6 +9,7 @@
  * screen has no hover, so nothing pops up there (PAN-8027).
  */
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { createPortal } from 'react-dom';
 import { useDashboardStore, selectBackendPanes, selectMemoryObservations, selectDerivedIssueState } from '../../lib/store';
 import type { Issue } from '../../types';
 import type { AgentSnapshot } from '@overdeck/contracts';
@@ -21,6 +22,8 @@ import { PhaseDots } from '../issue-detail/PhaseDots';
 import { cn } from '../../lib/utils';
 
 const INTENT_DELAY_MS = 350;
+/** Room that the card needs below the pointer; with less it opens above. */
+const CARD_ROOM = 320;
 
 function lastSaid(observations: { narrative?: string; summary?: string; timestamp: string }[]): string | null {
   const latest = [...observations].sort((a, b) => b.timestamp.localeCompare(a.timestamp))[0];
@@ -67,12 +70,16 @@ function PeekCard({ issueId, x, y, onPin, pinned, onDock }: {
   return (
     <div
       data-component="issue-peek"
-      // The rows around it cut their text off, or are set in the mono face.
-      className="fixed z-[90] w-[380px] cursor-default overflow-hidden whitespace-normal rounded-2xl border border-input bg-popover text-left font-body font-normal text-popover-foreground shadow-2xl"
-      style={{ left: Math.min(x, window.innerWidth - 400), top: Math.min(y, window.innerHeight - 320) }}
+      // Above a dialog (100), because a list of issues can stand in one.
+      className="fixed z-[110] w-[380px] overflow-hidden rounded-2xl border border-input bg-popover font-body text-popover-foreground shadow-2xl"
+      // Wholly below the pointer or wholly above it: a card over the pointer would take the click on the row (PAN-8027).
+      style={{
+        left: Math.max(8, Math.min(x + 14, window.innerWidth - 400)),
+        ...(y + CARD_ROOM > window.innerHeight ? { bottom: window.innerHeight - y + 12 } : { top: y + 12 }),
+      }}
       onMouseEnter={() => onPin(true)}
       onMouseLeave={() => onPin(false)}
-      // The card is inside the row: a press on it is not one on the row, nor on a <summary> around it.
+      // For React the card is inside the row: a press on it is not one on the row.
       onMouseDown={(event) => event.stopPropagation()}
       onClick={(event) => {
         event.stopPropagation();
@@ -152,7 +159,7 @@ export function IssuePeek({ issueId, children, onDock, className }: {
         const { clientX, clientY } = event;
         if (timer.current) clearTimeout(timer.current);
         timer.current = setTimeout(() => {
-          setPos({ x: clientX + 14, y: clientY + 12 });
+          setPos({ x: clientX, y: clientY });
           setVisible(true);
         }, INTENT_DELAY_MS);
       }}
@@ -163,7 +170,8 @@ export function IssuePeek({ issueId, children, onDock, className }: {
       }}
     >
       {children}
-      {show && (
+      {/* In the body: a list that moves its rows with a transform would place and cover a fixed child wrongly. */}
+      {show && createPortal(
         <PeekCard
           issueId={issueId}
           x={pos.x}
@@ -171,7 +179,8 @@ export function IssuePeek({ issueId, children, onDock, className }: {
           pinned={pinned}
           onPin={(value) => { setPinned(value); if (!value) setVisible(false); }}
           onDock={onDock}
-        />
+        />,
+        document.body,
       )}
     </div>
   );

@@ -73,6 +73,18 @@ describe('IssuePeek (C-CONVO)', () => {
     vi.useRealTimers();
   });
 
+  it.each([
+    ['below the pointer', 100, { top: '112px', bottom: '' }],
+    ['above it near the bottom of the window', window.innerHeight - 40, { top: '', bottom: '52px' }],
+  ])('opens %s, so that a click still reaches the row (PAN-8027)', (_where, clientY, place) => {
+    render(<IssuePeek issueId="PAN-1"><div data-testid="row">row</div></IssuePeek>);
+    fireEvent.mouseEnter(screen.getByTestId('row'), { clientX: window.innerWidth - 10, clientY });
+    act(() => { vi.advanceTimersByTime(400); });
+    const { top, bottom, left } = document.querySelector<HTMLElement>('[data-component="issue-peek"]')!.style;
+    expect({ top, bottom }).toEqual(place);
+    expect(left).toBe(`${window.innerWidth - 400}px`);
+  });
+
   it('shows the glance card after hover intent with phase dots and the last-said line', () => {
     render(<IssuePeek issueId="PAN-1"><div data-testid="row">row</div></IssuePeek>);
     expect(document.querySelector('[data-component="issue-peek"]')).toBeNull();
