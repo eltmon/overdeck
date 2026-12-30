@@ -78,7 +78,8 @@ describe('ensureCliproxyClientKey', () => {
   it('rejects without writing config when the binary is not current', async () => {
     const deps = stubDeps({ binaryCurrent: vi.fn(async () => false) });
     const error = await rejection(ensureCliproxyClientKey(deps));
-    expect(error.message).toContain('pan restart --cliproxy');
+    expect(error.message).toContain('Overdeck gets it by itself. Try again in a few minutes.');
+    expect(error.message).not.toMatch(/\bpan\b/);
     expect(deps.writeConfig).not.toHaveBeenCalled();
   });
 

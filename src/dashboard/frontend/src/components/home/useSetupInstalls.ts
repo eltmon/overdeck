@@ -9,13 +9,22 @@ import { dashboardMutationJsonHeaders } from '../../lib/wsTransport';
  * own start began shows here too. The types mirror that file.
  */
 
-export type SetupInstallTarget = 'herdr' | 'tmux' | 'gh' | 'socat';
-export type SetupInstallBlock = 'needs-homebrew' | 'needs-admin' | 'unsupported-platform';
+export type SetupInstallTarget = 'tools' | 'herdr' | 'tmux' | 'gh' | 'socat' | 'claude' | 'codex' | 'pi' | 'opencode';
+export type SetupInstallBlock = 'unsupported-platform';
+export interface SetupInstallMissing {
+  names: string[];
+  bytes: number;
+}
+interface SetupInstallAttempt {
+  trigger: 'button' | 'boot';
+  startedAt: string;
+}
 export type SetupInstallJob =
   | { state: 'idle' }
-  | { state: 'running'; trigger: 'button' | 'boot'; startedAt: string; detail: string | null }
-  | { state: 'succeeded'; trigger: 'button' | 'boot'; startedAt: string; finishedAt: string }
-  | { state: 'failed'; trigger: 'button' | 'boot'; startedAt: string; finishedAt: string; message: string };
+  | (SetupInstallAttempt & { state: 'running'; detail: string | null; missing: SetupInstallMissing | null })
+  | (SetupInstallAttempt & { state: 'waiting'; reason: 'offline' | 'low-data'; retryAt: string; missing: SetupInstallMissing | null })
+  | (SetupInstallAttempt & { state: 'succeeded'; finishedAt: string })
+  | (SetupInstallAttempt & { state: 'failed'; finishedAt: string; message: string });
 export interface SetupInstallStatus {
   block: SetupInstallBlock | null;
   job: SetupInstallJob;
@@ -23,8 +32,10 @@ export interface SetupInstallStatus {
 export type SetupInstallTargets = Record<SetupInstallTarget, SetupInstallStatus>;
 
 interface SetupInstallsData {
+  /** The dashboard has not decided yet what it installs by itself (PAN-8103). */
+  starting: boolean;
   targets: SetupInstallTargets;
-  /** A job was seen running; it stays true, so Home keeps the card with its finished rows. */
+  /** A job was seen working; it stays true, so Home keeps the card with its finished rows. */
   ranThisVisit: boolean;
 }
 
@@ -43,6 +54,13 @@ const POLL_MS = 2000;
 const runningTargets = (targets: SetupInstallTargets) =>
   (Object.keys(targets) as SetupInstallTarget[]).filter((target) => targets[target].job.state === 'running');
 
+/** A job that installs something, or will. The start of the dashboard also checks tools that are all there. */
+const isAtWork = ({ job }: SetupInstallStatus): boolean =>
+  job.state === 'waiting' || (job.state === 'running' && (job.trigger === 'button' || job.missing !== null));
+
+const needsPolling = ({ starting, targets }: SetupInstallsData): boolean =>
+  starting || Object.values(targets).some(({ job }) => job.state === 'running' || job.state === 'waiting');
+
 /**
  * Reads the jobs. A target that was running in the cached value and is not any more has new check
  * results, so the report is refetched here: once, however many components use the hook.
@@ -50,7 +68,7 @@ const runningTargets = (targets: SetupInstallTargets) =>
 async function fetchInstalls(queryClient: QueryClient): Promise<SetupInstallsData> {
   const res = await fetch('/api/prereqs/installs');
   if (!res.ok) throw new Error('Failed to read the install status');
-  const { targets } = (await res.json()) as { targets?: SetupInstallTargets };
+  const { targets, starting = false } = (await res.json()) as { targets?: SetupInstallTargets; starting?: boolean };
   if (!targets) throw new Error('The install status has no targets');
   const previous = queryClient.getQueryData<SetupInstallsData>(QUERY_KEY);
   const running = runningTargets(targets);
@@ -60,7 +78,7 @@ async function fetchInstalls(queryClient: QueryClient): Promise<SetupInstallsDat
     await queryClient.cancelQueries(report);
     void queryClient.invalidateQueries(report);
   }
-  return { targets, ranThisVisit: running.length > 0 || previous?.ranThisVisit === true };
+  return { starting, targets, ranThisVisit: Object.values(targets).some(isAtWork) || previous?.ranThisVisit === true };
 }
 
 async function requestInstall(target: SetupInstallTarget): Promise<SetupInstallStatus> {
@@ -76,8 +94,7 @@ export function useSetupInstalls(): SetupInstalls {
   const { data } = useQuery({
     queryKey: QUERY_KEY,
     queryFn: () => fetchInstalls(queryClient),
-    refetchInterval: (query) =>
-      query.state.data && runningTargets(query.state.data.targets).length > 0 ? POLL_MS : false,
+    refetchInterval: (query) => (query.state.data && needsPolling(query.state.data) ? POLL_MS : false),
     retry: false,
   });
 
@@ -89,7 +106,7 @@ export function useSetupInstalls(): SetupInstalls {
           // Cache the running job now: one that ends before the next read would otherwise never be
           // seen running, and the report would not be refetched.
           queryClient.setQueryData<SetupInstallsData>(QUERY_KEY, (previous) =>
-            previous && { targets: { ...previous.targets, [target]: status }, ranThisVisit: true });
+            previous && { ...previous, targets: { ...previous.targets, [target]: status }, ranThisVisit: true });
         },
         (error: unknown) => {
           const message = error instanceof Error && error.message ? error.message : 'Overdeck could not start it.';
