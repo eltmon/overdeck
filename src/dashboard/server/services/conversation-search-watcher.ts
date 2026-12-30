@@ -343,7 +343,7 @@ export class ConversationSearchWatcher {
           const prunedNote = result.sessionsPruned > 0 ? `, pruned ${result.sessionsPruned} stale session${result.sessionsPruned === 1 ? '' : 's'}` : '';
           this.log.warn(`[conversation-search] ${label} indexed with ${result.errors.length} error${result.errors.length === 1 ? '' : 's'} across ${result.filesScanned} file${result.filesScanned === 1 ? '' : 's'}${prunedNote}: ${result.errors[0]?.message}`);
         } else {
-          recordConversationSearchSuccess();
+          recordConversationSearchSuccess({ embedded: result.chunksIndexed > 0 });
           const prunedNote = result.sessionsPruned > 0 ? `, pruned ${result.sessionsPruned} stale session${result.sessionsPruned === 1 ? '' : 's'}` : '';
           this.log.log(`[conversation-search] ${label} indexed ${result.chunksIndexed} chunk${result.chunksIndexed === 1 ? '' : 's'} across ${result.filesScanned} file${result.filesScanned === 1 ? '' : 's'}${prunedNote}`);
         }
@@ -594,7 +594,7 @@ export class ConversationSearchWatcher {
             recordConversationSearchFailure(firstError.message);
             if (!this.stopped) this.activity.recordIncrementalError(firstError.message);
           } else {
-            recordConversationSearchSuccess();
+            recordConversationSearchSuccess({ embedded: result.chunksIndexed > 0 });
           }
         }, (error) => {
           if (isMissingFileError(error)) {

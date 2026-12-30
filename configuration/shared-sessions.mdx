@@ -40,8 +40,8 @@ Shared sessions shipped in v0.74.0. What they cover:
   `pan account login`), without installing it with `npx @overdeck/core join <CODE>`
   (Node 22 or newer), or from a browser (see [Join in a browser](#join-in-a-browser)).
   Every way signs the viewer in, so the host sees who is asking to join.
-- overdeck.ai accounts are invite-only. A viewer must be on the allowlist before they can
-  sign in.
+- An overdeck.ai account is free. Host and viewer sign in with any GitHub account; the first
+  sign-in creates the overdeck.ai account.
 
 ## Share a conversation
 
@@ -115,8 +115,7 @@ Node 22 or newer. See [`pan share and pan join`](/cli/share).
 
 ## Join in a browser
 
-You do not need Overdeck installed to join. You need a browser and a GitHub account that is
-on the overdeck.ai allowlist.
+You do not need Overdeck installed to join. You need a browser and a GitHub account.
 
 1. Open the link. Below the Overdeck instructions, the page shows **Join in this browser**.
 2. Click **Sign in with GitHub** and approve the sign-in on GitHub. You come back to the
@@ -125,11 +124,8 @@ on the overdeck.ai allowlist.
    GitHub name and avatar before letting you in.
 4. Wait in the lobby until the host admits you. The conversation then appears on the page.
 
-overdeck.ai is invite-only. If your GitHub account is not on the allowlist yet, the sign-in
-page tells you so; ask the person who shared the link to get you added, then sign in again.
-
-When overdeck.ai sign-up is open, the sign-in can end on two other pages. **Account blocked**
-means this GitHub account cannot use overdeck.ai, so it cannot join. **Sign-up paused** means
+The first sign-in creates your free overdeck.ai account. Two pages can end the sign-in instead.
+**Account blocked** means this GitHub account cannot use overdeck.ai, so it cannot join. **Sign-up paused** means
 too many overdeck.ai accounts were created recently; try again tomorrow, then sign in again.
 Your own Overdeck and `pan join` show the same two reasons.
 
@@ -211,6 +207,8 @@ prompts run on your machine, with your agent's permissions.
 - **Connection to the host was lost.**: the direct connection to the host dropped. Overdeck
   tries to reconnect on its own, up to three times. If that does not work, click
   **Reconnect**.
+- **No direct connection to the host.**: the two machines never got a direct connection. See
+  [Networks and privacy](#networks-and-privacy).
 - **Removed by host**: the host kicked you, and you can ask to join again, or the host
   revoked you, and you cannot.
 - **This share has ended.**: the host ended the share.
@@ -502,9 +500,16 @@ as corrupt and accepts no token at all until you remove those records.
 
 ## Networks and privacy
 
-The two machines connect directly when they can. When a firewall or a strict NAT blocks a
-direct connection, Cloudflare's TURN service relays the encrypted packets, and it cannot read
-them. The share service only introduces the machines and checks who may join. An automated test
+The two machines connect directly when they can. A firewall or a strict NAT can block a direct
+connection. What happens then depends on the host's plan:
+
+- **The host's plan includes the relay:** Cloudflare's TURN service relays the encrypted
+  packets, and it cannot read them.
+- **The host has a free account:** there is no relay, so that viewer cannot connect. The share
+  dialog and `pan share` say so next to the link, and the viewer sees **No direct connection to
+  the host.** Another network can help.
+
+The share service only introduces the machines and checks who may join. An automated test
 checks on every build that no conversation text, prompt, draft or terminal output passes
 through it.
 

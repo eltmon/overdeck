@@ -10,6 +10,7 @@ vi.mock('../../lib/wsTransport', () => ({
 }));
 
 import { useDashboardStore } from '../../lib/store';
+import { pickupStateAnswer } from '../../test-utils/pickupStateAnswer';
 import type { Issue } from '../../types';
 import { DialogProvider } from '../DialogProvider';
 import { UatEnvironmentPanel } from './UatEnvironmentPanel';
@@ -83,6 +84,7 @@ beforeEach(() => {
   vi.stubGlobal('fetch', vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
     const url = String(input);
     if (url === '/api/workspaces/PAN-1') return Response.json(workspace);
+    if (url.startsWith('/api/backlog/issue-state')) return pickupStateAnswer();
     if (ACTION_LIST_READS.includes(url)) return Response.json({});
     sent.push(`${init?.method ?? 'GET'} ${url}`);
     return answer(url);

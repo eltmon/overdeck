@@ -176,7 +176,7 @@ Each machine runs its own Overdeck, and you link them over an end-to-end encrypt
 - **Phone and push.** Install the dashboard on your phone, get an encrypted push from your own machine when an agent needs you, and answer in three taps. Native iPhone and Android apps are in testing.
 - **Desktop app.** Linux, macOS and Windows, with a tray and native notifications. Agents can't start on Windows yet; there the app shows another computer's dashboard.
 - **Session Vault.** An encrypted backup of your conversations to a git remote you own, so another machine can continue them.
-- **Shared sessions.** Share a live conversation by link, and hand a viewer control when you choose. Early; sharing needs an overdeck.ai account, which is invite-only for now.
+- **Shared sessions.** Share a live conversation by link, and hand a viewer control when you choose. Early; sharing needs a free overdeck.ai account, and any GitHub account can sign in.
 
 Docs: [Overdeck Anywhere](https://docs.overdeck.ai/anywhere) · [Linked machines](https://docs.overdeck.ai/configuration/linked-machines) · [Phone](https://docs.overdeck.ai/configuration/phone) · [Desktop app](https://docs.overdeck.ai/features/desktop-app) · [Session Vault](https://docs.overdeck.ai/configuration/session-vault)
 

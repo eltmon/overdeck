@@ -56,6 +56,7 @@ import { randomBytes } from 'node:crypto';
 import { stat } from 'node:fs/promises';
 import { hostname } from 'node:os';
 
+import { grokPickup } from './grok-pickup.js';
 import { knownMcpClient } from '@overdeck/contracts';
 
 import { type EmitActivityOptions, emitActivityEntry } from '../../../lib/activity-logger.js';
@@ -130,6 +131,7 @@ export interface BotTaskResult {
 }
 
 export interface BotTaskServiceDeps {
+  notifyGrok?: (id: string) => void;
   now: () => number;
   listSignIns: () => Promise<SignInView[]>;
   /** D-8: the origin file links use, or null when no public address is up. */
@@ -758,6 +760,7 @@ export function createBotTaskService(deps: BotTaskServiceDeps): BotTaskService {
         : { status: 507, body: { error: 'open bot tasks already hold 4 GiB of files', code: 'storage-full' } };
     }
     const task = getBotTask(id)!;
+    if (task.botName === 'Grok Bot') deps.notifyGrok?.(task.botClientId);
     deps.emitActivity({
       source: 'dashboard',
       level: 'info',
@@ -833,6 +836,7 @@ export function defaultBotTaskService(): BotTaskService {
   shared ??= createBotTaskService({
     now: () => Date.now(),
     listSignIns: () => mcpOAuthService.listSignIns(),
+    notifyGrok: id => { void grokPickup.notify(id); },
     publicBase: botTaskPublicBase,
     overdeckHome: getOverdeckHome,
     emitActivity: emitActivityEntry,

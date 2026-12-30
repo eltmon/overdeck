@@ -18,7 +18,7 @@ import type { MachineFacts } from '../botModel';
 import { BotTaskDialog } from '../BotTaskDialog';
 import type { BotTaskRow } from '../botTasksApi';
 
-const FACTS: MachineFacts = { signedIn: true, canSignIn: true, manageUrl: null, relayAddon: 'yes', publicMcp: null, relay: null, shared: false };
+const FACTS: MachineFacts = { signedIn: true, canSignIn: true, relayAddon: 'yes', publicMcp: null, relay: null, shared: false };
 const ONLINE_FACTS: MachineFacts = {
   ...FACTS,
   relay: { state: 'online', url: 'https://abc.mcp.overdeck.ai/mcp', hostname: 'abc.mcp.overdeck.ai' } as MachineFacts['relay'],
