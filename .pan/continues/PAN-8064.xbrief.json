@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-8064",
   "created": "2026-12-30T03:21:44.808Z",
-  "updated": "2026-12-30T03:26:12.463Z",
+  "updated": "2026-12-30T03:26:53.766Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -34,6 +34,11 @@
     "stop-copying.ac5": {
       "status": "completed",
       "doneAt": "2026-12-30T03:26:12.463Z"
+    },
+    "remove-existing-copies": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-8064",
+      "claimedAt": "2026-12-30T03:26:53.766Z"
     }
   }
 }
