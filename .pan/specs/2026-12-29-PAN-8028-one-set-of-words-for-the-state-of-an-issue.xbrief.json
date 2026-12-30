@@ -4,17 +4,17 @@
     "created": "2026-12-29T22:50:05.000Z",
     "author": "overdeck/0.0.0",
     "description": "Plan for PAN-8028: One set of words for the state of an issue",
-    "updated": "2026-12-29T22:50:07.226Z"
+    "updated": "2026-12-29T22:50:42.446Z"
   },
   "plan": {
     "id": "pan-8028",
     "title": "One set of words for the state of an issue",
-    "status": "proposed",
+    "status": "running",
     "uid": "c2533408-23c5-4002-ad1a-dad939fe2855",
     "author": "agent:claude-opus-5-6",
-    "sequence": 2,
+    "sequence": 5,
     "created": "2026-12-29T22:50:05.000Z",
-    "updated": "2026-12-29T22:50:07.226Z",
+    "updated": "2026-12-29T22:50:42.446Z",
     "references": [
       {
         "uri": "https://github.com/eltmon/overdeck/issues/8028",
@@ -965,5 +965,5 @@
       }
     ]
   },
-  "status": "proposed"
+  "status": "active"
 }
