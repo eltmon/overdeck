@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-8059",
   "created": "2026-12-30T01:25:26.644Z",
-  "updated": "2026-12-30T01:30:01.296Z",
+  "updated": "2026-12-30T01:30:01.731Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -60,6 +60,11 @@
     "small-path-policy.ac5": {
       "status": "completed",
       "doneAt": "2026-12-30T01:30:01.295Z"
+    },
+    "setup-gaps": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-8059",
+      "claimedAt": "2026-12-30T01:30:01.730Z"
     }
   }
 }
