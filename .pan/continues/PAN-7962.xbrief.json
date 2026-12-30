@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-7962",
   "created": "2026-12-29T23:43:09Z",
-  "updated": "2026-12-29T23:43:09Z",
+  "updated": "2026-12-30T00:12:52.101Z",
   "gitState": {
     "branch": "feature/pan-7962",
     "sha": "b84d035f3c9",
@@ -33,5 +33,63 @@
     }
   ],
   "tasksMapping": {},
-  "agentModel": "agent:claude-opus-5-6"
+  "agentModel": "agent:claude-opus-5-6",
+  "items": {
+    "one-parked-answer": {
+      "status": "completed",
+      "doneAt": "2026-12-30T00:12:52.100Z"
+    },
+    "one-parked-answer.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-30T00:12:52.100Z"
+    },
+    "one-parked-answer.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-30T00:12:52.100Z"
+    },
+    "one-parked-answer.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-30T00:12:52.100Z"
+    },
+    "one-parked-answer.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-30T00:12:52.100Z"
+    },
+    "unpark-both": {
+      "status": "completed",
+      "doneAt": "2026-12-30T00:12:52.100Z"
+    },
+    "unpark-both.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-30T00:12:52.100Z"
+    },
+    "unpark-both.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-30T00:12:52.100Z"
+    },
+    "unpark-both.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-30T00:12:52.100Z"
+    },
+    "unpark-both.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-30T00:12:52.100Z"
+    },
+    "unpark-both.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-30T00:12:52.100Z"
+    },
+    "same-words": {
+      "status": "completed",
+      "doneAt": "2026-12-30T00:12:52.100Z"
+    },
+    "same-words.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-30T00:12:52.100Z"
+    },
+    "same-words.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-30T00:12:52.100Z"
+    }
+  }
 }
