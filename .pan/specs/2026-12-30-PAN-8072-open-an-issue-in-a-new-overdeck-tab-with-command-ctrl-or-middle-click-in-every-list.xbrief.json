@@ -4,17 +4,17 @@
     "created": "2026-12-30T17:55:00.000Z",
     "author": "overdeck/0.0.0",
     "description": "Plan for PAN-8072: Open an issue in a new Overdeck tab with Command, Ctrl or middle click, in every list",
-    "updated": "2026-12-30T17:53:11.439Z"
+    "updated": "2026-12-30T18:00:56.901Z"
   },
   "plan": {
     "id": "pan-8072",
     "title": "Open an issue in a new Overdeck tab with Command, Ctrl or middle click, in every list",
-    "status": "proposed",
+    "status": "running",
     "uid": "d76d3e8a-3045-45d2-aa6a-300dd2a9a70d",
     "author": "agent:claude-opus-5-6",
-    "sequence": 2,
+    "sequence": 5,
     "created": "2026-12-30T17:55:00.000Z",
-    "updated": "2026-12-30T17:53:11.439Z",
+    "updated": "2026-12-30T18:00:56.901Z",
     "references": [
       {
         "uri": "https://github.com/eltmon/overdeck/issues/8072",
@@ -770,5 +770,5 @@
       }
     ]
   },
-  "status": "proposed"
+  "status": "active"
 }
