@@ -69,7 +69,7 @@ const discoverySources: DiscoverySource[] = [
   {
     harness: 'agent-dirs',
     roots: () => [join(homedir(), '.overdeck', 'agents')],
-    collect: collectAgentDirFiles,
+    collect: (root, warnings) => collectAgentDirFiles(root, warnings),
   },
 ];
 
