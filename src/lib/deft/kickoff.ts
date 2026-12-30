@@ -15,6 +15,8 @@ import { promisify } from 'node:util';
 import { Effect } from 'effect';
 import { hostGitEnv } from '../git/folder-git.js';
 import { renderPrompt } from '../cloister/prompts.js';
+import { splitProjectOf } from '../projects/issues-repo.js';
+import { PRIVATE_TICKET_RULE } from '../projects/ticket-text.js';
 import { isNativeDirectiveProject } from './archive.js';
 import { readDeftSnapshot } from './install-snapshot.js';
 
@@ -51,6 +53,7 @@ export async function buildDeftWorkAgentPrompt(ctx: { issueId: string; workspace
       ISSUE_ID_LOWER: issueIdLower,
       WORKSPACE_PATH: ctx.workspacePath,
       BRANCH_NAME: await currentBranch(ctx.workspacePath, issueIdLower),
+      PRIVATE_TICKET: splitProjectOf(issueId) ? PRIVATE_TICKET_RULE : '',
       HIDDEN_PATHS: hidden.length > 0 ? hidden.join(', ') : 'none',
     },
   }));

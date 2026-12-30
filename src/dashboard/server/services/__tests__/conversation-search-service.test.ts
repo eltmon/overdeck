@@ -177,6 +177,19 @@ describe('searchConversationChunks (PAN-5447)', () => {
       .resolves.toEqual({ hits: [], semantic: { state: 'off' }, capped: true });
   });
 
+  it('reports a missing key, and nothing more for search that is off or another fault (PAN-8159)', async () => {
+    const search = () => searchConversationChunks({ rawQuery: 'needle', matchQuery: 'needle', limit: 5 });
+    const unavailable = { ...provider(okEmbed), enabled: false, unavailableReason: 'reason' };
+
+    vi.mocked(createConversationEmbeddingProvider).mockReturnValue({ ...unavailable, unavailableKind: 'no-key' });
+    await expect(search()).resolves.toEqual({ hits: [], semantic: { state: 'off', reason: 'no-key' }, capped: false });
+    vi.mocked(createConversationEmbeddingProvider).mockReturnValue(unavailable);
+    await expect(search()).resolves.toEqual({ hits: [], semantic: { state: 'off' }, capped: false });
+    vi.mocked(getConversationSearchConfig).mockReturnValue({ ...config, enabled: false });
+    await expect(search()).resolves.toEqual({ hits: [], semantic: { state: 'off' }, capped: false });
+    expect(runDashboardDbJob).not.toHaveBeenCalled();
+  });
+
   it('an aborted request rejects with the abort reason and records no health outcome', async () => {
     answerJobs({ filterLiveConversationSessions: liveAll });
     vi.mocked(createConversationEmbeddingProvider).mockReturnValue(provider((_texts, options) => new Promise((_resolve, reject) => {

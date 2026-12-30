@@ -99,15 +99,16 @@ An unfolded row has only the issue's agents and conversations, and **Full page**
 | Waiting: &lt;conversation&gt;; Stalled: no agent since &lt;date&gt; | Nobody works on it now | why the conversation waits, or since when nobody works |
 | Planning | An agent plans it | The plan comes before any code. Nothing needs you. |
 | Building | An agent writes the code. Without one: The work has stopped | N of M tasks are done. Without an agent: It was started, but no agent works on it now. |
-| Planned, not started | the word | The plan is ready. No agent works on it. |
+| Planned, not started | the word | The plan is ready. No agent works on it. When the ticket is in progress or in review: Linear says it is in progress. |
 | Parked | the word | Nothing starts it until you unpark it. |
+| In progress in &lt;tracker&gt;; In review in &lt;tracker&gt; | the word | No Overdeck agent works on it. Ask who does before you start one. |
 | Not started | the word | It has no plan yet. An agent plans it first. |
 
 - An agent that is stuck, cannot reach its model or did not start changes the headline and the sentence. The word stays the state. A list has no headline, so Home, Backlog and Loop say the reason after the word (`agentStoppedReason`): "Building: the agent got stuck", "Building: the agent cannot go on".
 - An open epic with a merged part has the headline "One part is merged (#N)".
 - "Needs you" comes from `derived.attention`, and no surface sets it. A merged or closed issue keeps its own words. The hover text of "Needs you" is the state.
 - A group name (a lane, a column, a tab, a chip) is no state of an issue and has its own name. A reason ("not released", "waits for PAN-12") stands after the word.
-- An issue of which nobody knows a state reads "Not started".
+- An issue in the state `backlog`, or of which Overdeck knows no state, reads what its ticket says when that is in progress or in review: "In progress in Linear" (PAN-8035). Somebody works on it without Overdeck. Every other such issue reads "Not started". `progressElsewhere` (`lib/trackerState.ts`) decides it, for the word and for the order in Work.
 
 **`standing` is required.** It names who builds the issue ("Building: Fix login") or since when nobody does, so a list that forgets it does not compile. A list calls `useWordsOf()` or `useStandingOf()` (`components/issue-times/useWordsOf.ts`) once and hands the answer to its rows. A view of one issue calls `useIssueTimes(id, useIssueStanding(id))`. The phone passes `null`. `agentLive` is for a surface that knows its agents itself; it never changes the word. A planned issue that nobody started is never Stalled, however old it is (PAN-8011). `issueStanding` (`CommandDeck/pipeline-helpers.ts`) decides the standing (PAN-7562, PAN-7582): it replaces the words before the review, never those of an issue in review, ready, merged or closed. The badge cuts the conversation's name at 28 characters and links to it.
 
@@ -127,6 +128,45 @@ The bar has three tones: work (planned, built, reviewed), wait, and the present 
 **A time that nobody knows (PAN-7647).** A row leaves the time out: `Planned, not started · open 264d 5h`. The dot stands before the open time only when no time in the state does. It never begins a wrapped line, nor does the one before the model (`.clip` in `issueTimes.module.css`). The hover card and the issue page name it: `IssueTimes` says `not known` once and that Overdeck did not record when the present step began. The open time of a row comes from the store's issue, else from `record`, else from `opened`, which is the row of the list itself: `/api/issues/resource-allocated` sends `createdAt` for the left list and Home, so both have the open time without a live connection. While nothing has read the issue, a card leaves the open time out (`hasRecord`); an issue without a date reads `Open: not known.`
 
 **The time belongs to the words (PAN-7647).** `issueStateWords` also returns `since` when its words do not hold from the begin of the present step: a waiting conversation's last turn (`IssueBuilder.sinceMs`), a stalled issue's last activity, or `null` when nobody knows (`standingSince`). Home's rows carry the same as `RowStatus.since`, there also for a parent that is ready to close (`epic.lastChildClosedAt`). `stateTime` and `issueMoments` both take `since`, so "Longest in this state" follows the times that the rows show. The left list decides its standing with `listRowStanding` for the row and for its order.
+
+### Work: one selection, two layouts (PAN-8035)
+
+Board (`/work/board`) and List (`/work/list`) are two layouts of one page. `WorkIssues` (`components/work/WorkIssues.tsx`) stays mounted while the layout changes. It calls `selectWorkIssues` (`lib/work/workIssues.ts`) once and hands the groups to `KanbanBoard` or `PipelineView`, which pick no issue themselves. So a filter shows the same issues in both, and a new filter goes into `selectWorkIssues`, never into a layout.
+
+**The group of an issue.** The derived state decides, like the word on each row. Where Overdeck knows nothing of the issue, the tracker decides only whether it is done or canceled. An issue that only its ticket calls in progress or in review stands under Planned or Not started, because no agent of Overdeck builds or reviews it. Its row says "In progress in Linear", and with the sort **Priority** it comes first in its group. The first line that fits wins:
+
+| Fact | Group |
+| --- | --- |
+| canceled in the tracker | none; only **Canceled** shows it |
+| membership `post_merge_limbo`; derived `merged` or `closed` | Done |
+| derived `ready`, `in-review`, `changes-requested` | Review and merge |
+| derived `working`, and the only live agents of the issue have the role `plan` | Planned |
+| derived `working` | Building |
+| derived `planned` | Planned |
+| derived `parked` | Not started |
+| derived `backlog` or none, and tracker done or the label `merged` | Done |
+| derived `backlog` or none, `hasPlan` | Planned |
+| everything else | Not started |
+
+An issue with the label `closed-out` shows only with **Include closed-out**. Done shows 12 issues and **Show all**; merged issues that still wait for their close-out come first and are never cut off. The Board has the groups in the order of the work; the List starts with Building and Review and merge (`listOrder`). The phone keeps `groupPipelineIssues`.
+
+**The address has every filter** (`lib/work/workFilters.ts`), so a change of the layout, a reload and Back keep them. An unknown value counts as absent, so it never hides work.
+
+| Parameter | Values | Control |
+| --- | --- | --- |
+| `show` | none, `flywheel`, `canceled` | **Show**: Current, Flywheel, Canceled |
+| `phase` | `not-started`, `planned`, `building`, `review`, `done` | the group buttons with their counts |
+| `blocked`, `noPr`, `ready` | `1` | **Blocked**, **Not ready to merge**, **Ready to start** |
+| `closedOut` | `1` | **Include closed-out** |
+| `done` | `all` | **Show all** under Done |
+| `sort` | `state`, `open`, `newest` | **Sort** |
+| `group` | `project`, `label` | **Group**, in the List only: it changes the order of the rows, never which issues show |
+
+Old values of `phase` still work: `ship` gives `review`, `work` gives `building`, `plan` gives `planned`, `ready` gives `not-started` with `ready`. The next change of a filter writes the new form.
+
+**Canceled** asks the server (`GET /api/issues?cycle=canceled&includeCompleted=true`), because the store has no canceled issues. **Flywheel** shows the seven steps of `GET /api/flywheel/status` (`components/work/FlywheelSteps.tsx`), not issues of the store: a card can name an issue that the store does not have, and Deploy and Done today are merges. Only project and search apply to it; the other controls are hidden and keep their values. The status covers one project, so a filter for another project says so and shows no card. Every read of the page that failed is asked again after 30 seconds (`lib/readAgain.ts`), never because a layout mounts.
+
+Tests: `lib/work/workIssues.test.ts` (a case for each line of the table), `components/work/WorkIssues.test.tsx` (the same issues in both layouts for each filter) and the browser check `tests/pan-8035-work-layouts.spec.ts`.
 
 ### What a session row says
 
@@ -664,7 +704,7 @@ The title is the word of `issueStateWords`, except for a start, which answers a 
 
 | State | Title | Main button |
 |---|---|---|
-| Not started | Not started | Plan and start…; Start work when it has a plan |
+| Not started | Not started; In progress in Linear, when only the ticket says so | Plan and start…; Start work when it has a plan |
 | Start sent or accepted | Getting ready | none |
 | Start refused or failed | The start failed | Start again |
 | Planning | Planning | none |

@@ -15,12 +15,18 @@ function lastReadFailed({ state }: ReadState): boolean {
   return state.status === 'error' || (state.data === undefined && state.errorUpdateCount > 0);
 }
 
+/** `refetchInterval`: the pause after a failed read, else `interval`. */
+export function readAgainInterval(interval: number | false) {
+  return (query: ReadState) => (lastReadFailed(query) ? READ_AGAIN_MS : interval);
+}
+
+/** Query options: a part of the page that mounts does not ask again after a failed read. */
+export const NO_READ_ON_MOUNT_AFTER_FAILURE = {
+  retryOnMount: false,
+  refetchOnMount: (query: ReadState) => !lastReadFailed(query),
+};
+
 /** Query options: the pause after a failed read, else `interval`. */
 export function pauseAfterFailure(interval: number | false) {
-  return {
-    retry: false as const,
-    retryOnMount: false,
-    refetchOnMount: (query: ReadState) => !lastReadFailed(query),
-    refetchInterval: (query: ReadState) => (lastReadFailed(query) ? READ_AGAIN_MS : interval),
-  };
+  return { retry: false as const, ...NO_READ_ON_MOUNT_AFTER_FAILURE, refetchInterval: readAgainInterval(interval) };
 }

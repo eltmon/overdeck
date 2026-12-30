@@ -8,10 +8,10 @@ import { describe, expect, it, vi } from 'vitest';
 import { BoardColumnNav } from '../BoardColumnNav';
 
 const COLUMNS = [
-  { key: 'backlog', title: 'Backlog', count: 3 },
-  { key: 'plan', title: 'Plan', count: 1 },
-  { key: 'in_progress', title: 'Work', count: 2 },
-  { key: 'in_review', title: 'Review', count: 0 },
+  { key: 'not-started', title: 'Not started', count: 3 },
+  { key: 'planned', title: 'Planned', count: 1 },
+  { key: 'building', title: 'Building', count: 2 },
+  { key: 'review', title: 'Review and merge', count: 0 },
   { key: 'done', title: 'Done', count: 5 },
 ];
 
@@ -38,7 +38,7 @@ describe('BoardColumnNav', () => {
     const nav = screen.getByTestId('board-column-nav');
     const buttons = within(nav).getAllByRole('button');
     expect(buttons).toHaveLength(5);
-    expect(buttons[0]).toHaveTextContent('Backlog');
+    expect(buttons[0]).toHaveTextContent('Not started');
     expect(buttons[0]).toHaveTextContent('3');
     expect(buttons[4]).toHaveTextContent('Done');
     expect(buttons[4]).toHaveTextContent('5');
@@ -47,7 +47,7 @@ describe('BoardColumnNav', () => {
   it('scrolls the board by the difference between the column and board left edges on click', () => {
     const { boardRef } = renderWithBoard();
     const board = boardRef.current!;
-    const column = screen.getByTestId('droppable-column-in_review');
+    const column = screen.getByTestId('droppable-column-review');
     vi.spyOn(board, 'getBoundingClientRect').mockReturnValue({ left: 100, top: 0, width: 500, height: 100, right: 600, bottom: 100, x: 100, y: 0, toJSON: () => ({}) });
     vi.spyOn(column, 'getBoundingClientRect').mockReturnValue({ left: 340, top: 0, width: 220, height: 100, right: 560, bottom: 100, x: 340, y: 0, toJSON: () => ({}) });
     const scrollBy = vi.fn();
@@ -79,5 +79,22 @@ describe('BoardColumnNav', () => {
     renderWithBoard();
     const nav = screen.getByTestId('board-column-nav');
     expect(nav.className).toContain('@[1164px]:hidden');
+  });
+
+  it('PAN-8035: with the seven steps of the Flywheel hides from 1636px, and finds a step by its own test id', () => {
+    const boardRef = createRef<HTMLDivElement>();
+    const steps = ['plan', 'build', 'checks', 'review', 'merge', 'deploy', 'done'].map((key) => ({ key, title: key, count: 0 }));
+    render(
+      <div>
+        <div ref={boardRef}><section data-testid="flywheel-lane-merge" /></div>
+        <BoardColumnNav boardRef={boardRef} columns={steps} testIdOf={(key) => `flywheel-lane-${key}`} />
+      </div>,
+    );
+    expect(screen.getByTestId('board-column-nav')).toHaveClass('@[1636px]:hidden');
+    expect(screen.getByTestId('board-column-nav')).not.toHaveClass('@[1164px]:hidden');
+    const scrollBy = vi.fn();
+    boardRef.current!.scrollBy = scrollBy;
+    screen.getByRole('button', { name: /merge/ }).click();
+    expect(scrollBy).toHaveBeenCalledTimes(1);
   });
 });

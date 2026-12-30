@@ -1169,7 +1169,7 @@ describe('App global lens chord shortcuts', () => {
     renderApp();
     fireEvent.keyDown(document, { key: 'g' });
     fireEvent.keyDown(document, { key: 'b' });
-    expect(`${window.location.pathname}${window.location.search}`).toBe('/work/board?project=a&q=x&issue=PAN-1');
+    expect(`${window.location.pathname}${window.location.search}`).toBe('/work/board?project=a&q=x&issue=PAN-1&phase=review');
   });
 
   it('navigates to Board with g b', () => {

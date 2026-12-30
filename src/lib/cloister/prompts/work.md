@@ -21,6 +21,7 @@ optional:
   - USES_VITEST
   - OPERATOR_PUSH
   - STAYS_LOCAL
+  - PRIVATE_TICKET
   - INLINE_PLAN
 ---
 # Working on Issue: {{ISSUE_ID}}
@@ -69,6 +70,17 @@ It MUST return `{{BRANCH_NAME}}`. If it returns anything else — `main`, a diff
 | Permitted git operations | Forbidden git operations |
 | --- | --- |
 | `git add`, `git commit`, `git status`, `git fetch`, `git push` | `git rebase`, `git reset --hard`, `git stash` |
+
+{{#PRIVATE_TICKET}}
+## The ticket is private
+
+People can read the code repository who may not read this ticket. About the ticket, {{PRIVATE_TICKET}}
+
+- `{{ISSUE_ID}}` itself and the `Item:` lines may stand in a commit message. Plans and status stay outside git: never add a file under `.pan/` or `.overdeck/` (`.overdeck/memory/` is part of the code).
+- Publish only with `pan task push {{ISSUE_ID}}`. It checks every commit first and publishes nothing when one has text of the ticket. `git push` is refused, wherever these instructions name it.
+- Overdeck opens the pull request and writes its text. Do not open, edit or comment on it yourself. Say what you have to say with `pan ask {{ISSUE_ID}}`.
+- **The one exception to the rule against rewriting history:** when `pan task push`, `pan done` or `pan sync-main` refuses commits for the text of the ticket, run the `git reset --soft <commit>` that it prints, make one commit per plan item again with its `Item:` lines, and push. Those commits are only on this computer. Never reset to another commit.
+{{/PRIVATE_TICKET}}
 
 {{#POLYREPO_CONTEXT}}
 {{POLYREPO_CONTEXT}}

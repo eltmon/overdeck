@@ -82,6 +82,18 @@ describe('conversation embedding provider', () => {
     await expect(missingKey.embed(['hello'])).rejects.toThrow(/OpenAI API key not found/);
   });
 
+  it('reports a missing key as a fact, in words without an environment variable name (PAN-8159)', () => {
+    const missingKey = createConversationEmbeddingProvider({ config: config(), env: {} });
+    expect(missingKey.unavailableKind).toBe('no-key');
+    // The reindex dialog and its toast show this reason word for word.
+    expect(missingKey.unavailableReason).toBe('OpenAI API key not found. Add it under Settings → Providers → OpenAI.');
+
+    const off = createConversationEmbeddingProvider({ config: config({ enabled: false }), env: {} });
+    const unsupported = createConversationEmbeddingProvider({ config: config({ provider: 'other' as 'openai' }), env: {} });
+    const ready = createConversationEmbeddingProvider({ config: config(), env: { OPENAI_API_KEY: 'sk-test' } });
+    for (const provider of [off, unsupported, ready]) expect(provider).not.toHaveProperty('unavailableKind');
+  });
+
   it('never echoes a mis-saved literal key from apiKeyRef into the unavailable reason', () => {
     // Regression for the dashboard leak: an older UI let users paste a raw key into
     // apiKeyRef (a field meant to hold an env-var *name*). The status string must not

@@ -8,6 +8,8 @@ import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
 import { MainDivergedError, gitPush } from '../../../../lib/git/operations.js';
 import { fetchAgain } from '../../../../lib/git/fetch-again.js';
+import { operatorPushRefusal } from '../../../../lib/projects/push-policy.js';
+import { ticketTextRefusal } from '../../../../lib/work/ticket-text-check.js';
 
 const execFileAsync = promisify(execFile);
 
@@ -43,6 +45,22 @@ export async function isBranchAlreadyRebased(
     console.warn(`[merge] Could not determine whether ${branchName} contains origin/${targetBranch}: ${error instanceof Error ? error.message : String(error)}`);
     return { alreadyRebased: false };
   }
+}
+
+/**
+ * The approve route's push of the feature branch. Answers why nothing may be published (PAN-8090), and then the route
+ * starts no review of those commits. A push that fails is only noted.
+ */
+export async function pushApprovedBranch(issueId: string, workspacePath: string, branchName: string, env: NodeJS.ProcessEnv): Promise<string | null> {
+  const refusal = await ticketTextRefusal(issueId, workspacePath, env, `refs/heads/${branchName}`);
+  // PAN-7128: only the operator pushes an operator-push branch.
+  if (refusal || operatorPushRefusal(issueId)) return refusal;
+  try {
+    await execFileAsync('git', ['push', 'origin', branchName], { cwd: workspacePath, encoding: 'utf-8', env });
+  } catch (error) {
+    console.log(`Feature branch push note: ${error instanceof Error ? error.message : String(error)}`);
+  }
+  return null;
 }
 
 export interface ApprovePushResult {

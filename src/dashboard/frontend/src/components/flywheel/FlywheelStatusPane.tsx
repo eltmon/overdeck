@@ -1,8 +1,8 @@
 /**
  * Status tab of the Flywheel rail (PAN-3964 FR-9, PAN-5283 WI-16). Renders
  * the derived status only, top to bottom: the health strip, the last tick the
- * loop printed and its freshness, the Needs-you action cards, the lane board
- * of in-flight and shipped-today cards, and the shipped-today timeline.
+ * loop printed and its freshness, the Needs-you action cards, how many issues are
+ * in flight with the link to their steps in Work (PAN-8035), and the shipped-today timeline.
  */
 import type { FlywheelDerivedStatus, FlywheelFreshness } from '@overdeck/contracts';
 import { needsYouTick, shippedCardCount } from '@overdeck/contracts';
@@ -10,9 +10,10 @@ import { useState } from 'react';
 
 import type { AgentQuestionFeed } from '../../lib/agentQuestions';
 import { formatAge } from '../../lib/flywheelApi';
+import { workLink } from '../../lib/work/workRoute';
+import { AppLink } from '../analytics/AppLink';
 import { Tooltip, TooltipBody, TooltipProvider } from '../shared/Tooltip';
 import { clockTime, FlywheelHealthStrip } from './FlywheelHealthStrip';
-import { FlywheelLaneBoard } from './FlywheelLaneBoard';
 import { FlywheelNeedsYouCards, type NeedsYouJump } from './FlywheelNeedsYouCards';
 import type { NeedsYouCard } from '../../lib/flywheelNeedsYou';
 import { FlywheelShippedToday } from './FlywheelShippedToday';
@@ -68,7 +69,7 @@ export function FreshnessBadge({ freshness, at, nowMs }: { freshness: FlywheelFr
 }
 
 /**
- * The board heading and the page header (D17): every in-flight card, then the
+ * The heading of this section and the page header (D17): every in-flight card, then the
  * Deploy and Done-today cards. The owner chip on each card says which ones the
  * loop drives.
  */
@@ -179,7 +180,9 @@ export function FlywheelStatusPane({ status, unreachable, nowMs, onNavigateIssue
         {status.inFlight.length === 0 && !status.shipped?.merges.length && (
           <p className="mb-2 text-xs text-muted-foreground">No feature workspaces in this project.</p>
         )}
-        <FlywheelLaneBoard status={status} nowMs={nowMs} onNavigateIssue={onNavigateIssue} />
+        <AppLink href={workLink('board', { show: 'flywheel' })} data-testid="flywheel-work-link" className="text-xs font-medium text-foreground underline decoration-muted-foreground/60 underline-offset-2 hover:decoration-foreground">
+          Show the steps in Work
+        </AppLink>
       </section>
 
       {status.shipped && <FlywheelShippedToday events={status.shipped.events} />}
