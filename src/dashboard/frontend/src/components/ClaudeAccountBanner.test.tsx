@@ -59,7 +59,7 @@ describe('ClaudeAccountBanner (ac1)', () => {
 });
 
 describe('ClaudeAccountBanner (ac2)', () => {
-  it("renders the passive count message and a secondary 'Move all now' button for two stranded sessions", async () => {
+  it("renders the passive count message for two stranded sessions", async () => {
     vi.stubGlobal('fetch', vi.fn().mockResolvedValue({
       ok: true,
       json: async () => status([session({ key: 'a' }), session({ key: 'b', label: 'PAN-2', issueId: 'PAN-2' })]),
@@ -69,7 +69,19 @@ describe('ClaudeAccountBanner (ac2)', () => {
     await openChip();
 
     expect(await screen.findByText('2 sessions are on the old account. Each moves the next time it is used.')).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Move all now' })).toBeInTheDocument();
+  });
+
+  it.each(['pill', 'section'] as const)('shows no Move all button, only one Move now per row (%s)', async (variant) => {
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue({
+      ok: true,
+      json: async () => status([session({ key: 'a' }), session({ key: 'b', label: 'PAN-2', issueId: 'PAN-2' })]),
+    }));
+
+    renderBanner(variant);
+    if (variant === 'pill') await openChip();
+
+    expect(await screen.findAllByRole('button', { name: 'Move now' })).toHaveLength(2);
+    expect(screen.queryByRole('button', { name: /move all/i })).toBeNull();
   });
 
   it('uses singular phrasing for one stranded session', async () => {
@@ -93,9 +105,13 @@ describe('ClaudeAccountBanner (ac3)', () => {
     renderBanner();
     await openChip();
 
-    fireEvent.click(await screen.findByRole('button', { name: 'Move all now' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Move now' }));
 
-    await waitFor(() => expect(fetchMock).toHaveBeenCalledWith('/api/plan-usage/accounts/move-stranded', { method: 'POST' }));
+    await waitFor(() => expect(fetchMock).toHaveBeenCalledWith('/api/plan-usage/accounts/move-stranded', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ keys: ['agent-pan-1'] }),
+    }));
     await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(3));
     expect(fetchMock.mock.calls[2]?.[0]).toBe('/api/plan-usage/accounts/stranded');
   });
@@ -374,7 +390,7 @@ describe('ClaudeAccountBanner section (PAN-6362)', () => {
     expect(screen.queryByTestId('claude-account-section')).toBeNull();
   });
 
-  it('lists the rows as links with the move actions, always expanded', async () => {
+  it('lists the rows as links with the move action, always expanded', async () => {
     vi.stubGlobal('fetch', vi.fn().mockResolvedValue({ ok: true, json: async () => status([session()]) }));
 
     renderBanner('section');
@@ -382,7 +398,6 @@ describe('ClaudeAccountBanner section (PAN-6362)', () => {
     const region = await screen.findByRole('region', { name: 'Old Claude account' });
     expect(within(region).getByRole('link', { name: 'PAN-1 · work · PAN-1' })).toHaveAttribute('href', '/issues/PAN-1');
     expect(within(region).getByRole('button', { name: 'Move now' })).toBeInTheDocument();
-    expect(within(region).getByRole('button', { name: 'Move all now' })).toBeInTheDocument();
     expect(screen.queryByTestId('claude-account-chip')).toBeNull();
   });
 });

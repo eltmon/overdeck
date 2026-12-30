@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type MouseEvent } from 'react';
 import { useQuery } from '@tanstack/react-query';
-import { AlertTriangle, Loader2 } from 'lucide-react';
+import { AlertTriangle } from 'lucide-react';
 import { toast } from 'sonner';
 import { decisionSubjectPath, navigateToDecisionSubject, type DecisionSubjectTarget } from '../lib/navigateToDecision';
 import { usePageStatusPolling } from '../lib/pageStatusPush';
@@ -101,7 +101,7 @@ function moveResultMessage(result: MoveStrandedResult): string {
 /**
  * PAN-6360: the banner is passive. Each session moves the next time it is
  * used (a composer send, a `pan tell`, a resume, or a refusal). "Move now"
- * moves one row and "Move all now" is a secondary action.
+ * moves one row; nothing here moves several sessions at once (PAN-8182).
  */
 function bannerText(count: number): string {
   return count === 1
@@ -110,7 +110,7 @@ function bannerText(count: number): string {
 }
 
 function useStrandedSessions() {
-  /** `'all'`, one row's key, or null when no move is running. */
+  /** The key of the row being moved, or null when no move is running. */
   const [moving, setMoving] = useState<string | null>(null);
 
   const { data: status, refetch } = useQuery({
@@ -125,36 +125,37 @@ function useStrandedSessions() {
 
   const sessions = status?.sessions ?? [];
 
-  const move = async (key: string | null) => {
+  const moveOne = async (key: string) => {
     // No try/finally: the React Compiler cannot lower a TryStatement with a
     // finally clause, so moving/refetch run unconditionally after try/catch instead.
-    setMoving(key ?? 'all');
+    setMoving(key);
     try {
-      const res = await fetch('/api/plan-usage/accounts/move-stranded', key === null
-        ? { method: 'POST' }
-        : { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ keys: [key] }) });
+      const res = await fetch('/api/plan-usage/accounts/move-stranded', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ keys: [key] }),
+      });
       const body = await res.json().catch(() => ({})) as Partial<MoveStrandedResult> & { error?: string };
       if (res.status === 409) {
         toast.error(body.error ?? 'A move is already running');
       } else if (!res.ok) {
-        toast.error(body.error ?? `Could not move stranded sessions (${res.status})`);
+        toast.error(body.error ?? `Could not move the session (${res.status})`);
       } else {
         toast.success(moveResultMessage(body as MoveStrandedResult));
       }
     } catch {
-      toast.error('Could not move stranded sessions');
+      toast.error('Could not move the session');
     }
     setMoving(null);
     await refetch();
   };
 
-  return { sessions, moving, moveAll: () => move(null), moveOne: (key: string) => move(key) };
+  return { sessions, moving, moveOne };
 }
 
-function StrandedSessionList({ sessions, moving, onMoveAll, onMoveOne, onNavigate }: {
+function StrandedSessionList({ sessions, moving, onMoveOne, onNavigate }: {
   sessions: StrandedSession[];
   moving: string | null;
-  onMoveAll: () => void;
   onMoveOne: (key: string) => void;
   onNavigate: () => void;
 }) {
@@ -165,7 +166,7 @@ function StrandedSessionList({ sessions, moving, onMoveAll, onMoveOne, onNavigat
         <AlertTriangle className="mt-px h-3.5 w-3.5 shrink-0" aria-hidden="true" />
         <span>{bannerText(count)}</span>
       </p>
-      <ul className="mb-3 flex max-h-64 flex-col gap-1 overflow-y-auto text-xs">
+      <ul className="flex max-h-64 flex-col gap-1 overflow-y-auto text-xs">
         {sessions.map((session) => {
           const rowStatus = sessionRowStatus(session);
           return (
@@ -192,21 +193,12 @@ function StrandedSessionList({ sessions, moving, onMoveAll, onMoveOne, onNavigat
           );
         })}
       </ul>
-      <button
-        type="button"
-        onClick={onMoveAll}
-        disabled={moving !== null}
-        className="flex w-full items-center justify-center gap-1.5 rounded-md border badge-bg-warning badge-border-warning px-2 py-1.5 text-xs font-medium text-warning-foreground transition-colors hover:border-warning disabled:opacity-50"
-      >
-        {moving === 'all' && <Loader2 className="h-3 w-3 animate-spin" aria-hidden="true" />}
-        {moving === 'all' ? 'Moving…' : 'Move all now'}
-      </button>
     </>
   );
 }
 
 export function ClaudeAccountBanner({ variant }: { variant: 'pill' | 'section' }) {
-  const { sessions, moving, moveAll, moveOne } = useStrandedSessions();
+  const { sessions, moving, moveOne } = useStrandedSessions();
   const [open, setOpen] = useState(false);
   const wrapperRef = useRef<HTMLDivElement>(null);
 
@@ -235,7 +227,7 @@ export function ClaudeAccountBanner({ variant }: { variant: 'pill' | 'section' }
   if (sessions.length === 0) return null;
   const count = sessions.length;
   const list = (onNavigate: () => void) => (
-    <StrandedSessionList sessions={sessions} moving={moving} onMoveAll={() => void moveAll()} onMoveOne={(key) => void moveOne(key)} onNavigate={onNavigate} />
+    <StrandedSessionList sessions={sessions} moving={moving} onMoveOne={(key) => void moveOne(key)} onNavigate={onNavigate} />
   );
 
   if (variant === 'section') {

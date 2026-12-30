@@ -4449,7 +4449,7 @@ After the version, left to right, the bar holds:
    origin/main; its title names `pan reload`), **Old account · N**
    (`ClaudeAccountBanner variant="pill"`, PAN-6362, while sessions are still
    on the old Claude account; click for a popover that lists each session as
-   a link with **Move now** and **Move all**), and **Indexing N/M**
+   a link with **Move now**), and **Indexing N/M**
    (`ConversationSearchIndexingIndicator`, while conversation search is
    indexing; hover for a summary, click for details and a link to Settings).
 7. **Health dot** (`components/SystemHealthPill.tsx`): a 9 px dot whose color
@@ -4860,8 +4860,8 @@ with `CLAUDE_CODE_DISABLE_ACCOUNT_DIALOG=1` (`claudeLaunchEnv` in
      is re-driven by `resumeAgent`'s continue prompt. A key refused again
      within 30 minutes of an automatic move becomes a failure, not a loop.
 - **Routes.** `GET /api/plan-usage/accounts/stranded`,
-  `POST /api/plan-usage/accounts/move-stranded` (`{ keys?: string[] }`,
-  1–100 entries; `null` moves every row) and
+  `POST /api/plan-usage/accounts/move-stranded` (`{ keys: [string] }`,
+  exactly one key; anything else answers 400, PAN-8182) and
   `POST /api/plan-usage/accounts/move-for-use` (`{ key, trigger }` →
   `{ outcome, error? }`, PAN-6360) are all admin-only — deliberately
   absent from `ROUTE_SCOPES` — and need a trusted Origin or the internal
@@ -4870,8 +4870,7 @@ with `CLAUDE_CODE_DISABLE_ACCOUNT_DIALOG=1` (`claudeLaunchEnv` in
 - **Chip (PAN-6362).** `ClaudeAccountBanner.tsx` polls the GET every 15 s and,
   while any session is listed, renders the app bar's **Old account · N**
   exception chip; its popover holds the sentence "N sessions are on the old
-  account. Each moves the next time it is used.", a secondary **Move all
-  now** button, and one row per session (the PAN-6359 link, the busy/error
+  account. Each moves the next time it is used." and one row per session (the PAN-6359 link, the busy/error
   note, and a per-row **Move now** posting `{ keys: [key] }`, PAN-6360). The
   same list renders as the **Old Claude account** section of the health
   popover, so phones (where the chips are hidden) still see it. There is no

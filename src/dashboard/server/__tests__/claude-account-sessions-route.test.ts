@@ -102,31 +102,33 @@ describe('POST /api/plan-usage/accounts/move-stranded (ac2)', () => {
     expect(result.status).toBe(200);
   });
 
-  it('answers 400 for keys that are not a 1-100 non-empty string array', async () => {
+  it('answers 400 for keys that are not exactly one non-empty string', async () => {
     const empty = await post('/api/plan-usage/accounts/move-stranded', { keys: [] });
     expect(empty.status).toBe(400);
 
-    const notStrings = await post('/api/plan-usage/accounts/move-stranded', { keys: [1, 2] });
+    const notStrings = await post('/api/plan-usage/accounts/move-stranded', { keys: [1] });
     expect(notStrings.status).toBe(400);
 
     const emptyString = await post('/api/plan-usage/accounts/move-stranded', { keys: [''] });
     expect(emptyString.status).toBe(400);
 
-    const tooMany = await post('/api/plan-usage/accounts/move-stranded', { keys: Array.from({ length: 101 }, (_, i) => `k${i}`) });
-    expect(tooMany.status).toBe(400);
+    const two = await post('/api/plan-usage/accounts/move-stranded', { keys: ['agent-pan-1', 'agent-pan-2'] });
+    expect(two.status).toBe(400);
+    expect(two.body).toEqual({ error: 'Expected { keys: [string] } with exactly one session key' });
 
     expect(service.moveStrandedSessions).not.toHaveBeenCalled();
   });
 
-  it('moves every row when keys is absent, passing null', async () => {
-    const result = await post('/api/plan-usage/accounts/move-stranded');
-    expect(result.status).toBe(200);
-    expect(result.body).toEqual({ moved: ['agent-pan-1'], busy: [], gone: [], failed: [] });
-    expect(service.moveStrandedSessions).toHaveBeenCalledWith(null);
+  it.each([[undefined], [{}], [null], [['agent-pan-1']]])('answers 400 and moves nothing when keys is absent (body %j)', async (body) => {
+    const result = await post('/api/plan-usage/accounts/move-stranded', body);
+    expect(result.status).toBe(400);
+    expect(service.moveStrandedSessions).not.toHaveBeenCalled();
   });
 
-  it('moves only the given keys', async () => {
-    await post('/api/plan-usage/accounts/move-stranded', { keys: ['agent-pan-1'] });
+  it('moves only the given key', async () => {
+    const result = await post('/api/plan-usage/accounts/move-stranded', { keys: ['agent-pan-1'] });
+    expect(result.status).toBe(200);
+    expect(result.body).toEqual({ moved: ['agent-pan-1'], busy: [], gone: [], failed: [] });
     expect(service.moveStrandedSessions).toHaveBeenCalledWith(['agent-pan-1']);
   });
 
