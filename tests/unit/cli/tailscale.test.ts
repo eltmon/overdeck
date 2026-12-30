@@ -240,10 +240,11 @@ describe('pan tailscale setup', () => {
 
   it('prints the manual plan and exits 1', async () => {
     const { deps } = setupDeps([NOT_INSTALLED_STATE], {
-      resolvePlan: vi.fn(async () => ({ kind: 'manual' as const, message: 'Install Tailscale for Windows.', url: 'https://tailscale.com/download/windows', command: 'winget install tailscale.tailscale' })),
+      resolvePlan: vi.fn(async () => ({ kind: 'manual' as const, message: 'Install Tailscale for Windows.', url: 'https://tailscale.com/download/windows' })),
     });
     await expect(runTailscaleSetup({}, deps)).rejects.toThrow('exit 1');
-    expect(stdout.join('\n')).toContain('winget install tailscale.tailscale');
+    expect(stdout.join('\n')).toContain('https://tailscale.com/download/windows');
+    expect(stdout.join('\n')).not.toContain('winget');
     expect(spawn).not.toHaveBeenCalled();
   });
 });

@@ -18,6 +18,17 @@ export interface PrereqResult {
   fix?: string;
 }
 
+/** The tmux line. None on Windows, where Overdeck does not use tmux (PAN-8131). */
+export function tmuxPrereq(hasTmux: boolean, platform: NodeJS.Platform = process.platform): PrereqResult[] {
+  if (platform === 'win32') return [];
+  return [{
+    name: 'tmux',
+    passed: hasTmux,
+    message: hasTmux ? 'installed' : 'not found',
+    fix: 'apt install tmux / brew install tmux',
+  }];
+}
+
 /**
  * Prerequisites whose failure warns instead of failing the gate. `mkcert`,
  * `ttyd` and `Herdr` are auto-installed later in `pan install` and already

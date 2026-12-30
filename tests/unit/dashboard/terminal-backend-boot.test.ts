@@ -39,6 +39,7 @@ function boot(overrides: Partial<TerminalBackendBootDeps> = {}) {
     probeServer: async () => ({ state: 'listening', detail: 'accepts connections' }),
     startServer,
     uid: 501,
+    platform: 'linux',
     env: {},
     ...overrides,
   };
@@ -167,6 +168,18 @@ describe('a Herdr session server that is not running (PAN-7052)', () => {
     expect(start).not.toHaveBeenCalledWith('herdr', 'boot');
     expect(log).toHaveBeenCalledWith(expect.stringContaining('is running again'));
     expect(error).not.toHaveBeenCalled();
+  });
+
+  it('waits for the tools on Windows, because the server needs Git Bash (PAN-8131)', async () => {
+    const startServer = vi.fn(async () => report({ running: true }));
+    const { startDecided, settleTools, run } = withServer('dead', { startServer, platform: 'win32' });
+    const done = run();
+    await eventually(() => expect(startDecided).toHaveBeenCalled());
+    await new Promise((resolve) => setImmediate(resolve));
+    expect(startServer).not.toHaveBeenCalled();
+    settleTools();
+    await done;
+    expect(startServer).toHaveBeenCalledTimes(1);
   });
 
   it.each<HerdrServerState>(['listening', 'process-only', 'unknown'])('starts nothing while the server is %s', async (state) => {
