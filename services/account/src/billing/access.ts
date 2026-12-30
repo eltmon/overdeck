@@ -34,7 +34,7 @@ export interface SubscriptionRow {
   cancel_done_at: number | null;
   cancel_attempts: number;
   cancel_error: string | null;
-  /** When the operator ended this plan (migration 0016); no event clears it. */
+  /** When the operator ended this plan (migration 0017); no event clears it. */
   ended_at: number | null;
 }
 
