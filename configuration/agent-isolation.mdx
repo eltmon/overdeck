@@ -232,6 +232,42 @@ project settings, whichever directory of the workspace it starts in:
 Overdeck's hooks, permission rules, bundled skills and MCP server load as before. Agents that are not isolated, and your own
 conversations, load project settings as they always did.
 
+## What a workspace contains
+
+A workspace is a git worktree of your project, so it holds the files of the branch. Setup adds:
+
+| In the workspace | What it is |
+| --- | --- |
+| `.claude/skills/`, `.claude/agents/` | The skills and agent definitions that Overdeck ships, and your project's skills from `.pan/skills/` |
+| `.claude/settings.json` | Only Overdeck's own hooks, added to what the file already has |
+| `.overdeck/`, `.pan/` | The plan, the progress and the feedback of the issue |
+| `.env`, `.devcontainer/`, `.hume-config`, and the files of the agent template | Only when the `workspace` section of your project in `projects.yaml` asks for them. Overdeck writes them as your project defines them, so a key you put in such a template is in the workspace too. |
+
+Overdeck never copies your own settings there. No provider key, tracker token or MCP header of yours is in a workspace,
+and no list of your other projects. An agent gets its model and its hooks from the launch, and Claude Code reads
+`~/.claude/settings.json` itself.
+
+**A workspace of Overdeck itself** gets a `.overdeck/config.yaml` and a `.overdeck/projects.yaml` for tests. The first
+holds settings such as models and roles, without keys, tokens, `env`, headers and MCP servers. It also leaves out
+`user_access`, so a test dashboard that starts from it gets no access to your tokens. The second names only the
+project itself.
+
+**Old copies.** Workspaces that an older Overdeck made hold copies of `config.yaml`, `projects.yaml` and `settings.json`
+in `.overdeck/` and of `mcp.json` in `.claude/`. The dashboard removes them at each start:
+
+- **What goes:** a copy that equals your file of today, or that setup wrote. In `.claude/settings.json`, the `env`
+  entries that have the same name and value as in your `~/.claude/settings.json`.
+- **What stays:** a file that git tracks, a file from your project's template, a link, and every file that somebody
+  changed or put there.
+- **What you see:** `pan doctor` shows the row `Workspace settings copies`. It warns with the path of each file that
+  stays and may hold keys, and never shows what is in it. Look at the file, and delete it if you do not need it.
+
+`pan workspace use-config <id>` does the same for one workspace at once.
+
+This is no wall. An agent runs as your user and can still read `~/.overdeck/config.yaml` itself: see R-8 in
+[Residual risks](#residual-risks). But a workspace gets committed, mounted into containers and searched, and your keys
+are no longer in it.
+
 ## Waiting on GitHub
 
 Every agent and conversation, isolated or not, runs `gh` through an Overdeck shim that refuses to poll GitHub,
