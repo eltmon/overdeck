@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-8026",
   "created": "2026-12-30T01:31:00.454Z",
-  "updated": "2026-12-30T02:33:25.160Z",
+  "updated": "2026-12-30T02:33:26.095Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -56,6 +56,11 @@
     "question-card.ac5": {
       "status": "completed",
       "doneAt": "2026-12-30T02:33:25.160Z"
+    },
+    "top-bar-answer": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-8026",
+      "claimedAt": "2026-12-30T02:33:26.095Z"
     }
   }
 }
