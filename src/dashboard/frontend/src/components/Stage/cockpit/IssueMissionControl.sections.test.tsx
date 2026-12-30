@@ -44,10 +44,6 @@ vi.mock('./ChangedFilesView', () => ({ ChangedFilesView: () => <div data-testid=
 vi.mock('../../CommandDeck/ZoneCOverviewTabs/ActivityTab', () => ({ ActivityTab: () => <div data-testid="activity-tab" /> }))
 vi.mock('../../CommandDeck/ZoneCOverviewTabs/DiscussionsTab', () => ({ DiscussionsTab: () => <div data-testid="discussions-tab" /> }))
 vi.mock('../../CommandDeck/ZoneCOverviewTabs/CostsTab', () => ({ CostsTab: () => <div data-testid="costs-tab" /> }))
-vi.mock('../../backlog/PickupGateControls', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('../../backlog/PickupGateControls')>()),
-  PickupGateControls: () => <div data-testid="pickup-gate-controls" />,
-}))
 vi.mock('../../PanOpenInPicker', () => ({ PanOpenInPicker: () => <div data-testid="pan-open-picker" /> }))
 vi.mock('../../CommandDeck/UatEnvironmentPanel', () => ({ UatEnvironmentPanel: () => <div data-testid="uat-environment-panel" /> }))
 vi.mock('../../CommandDeck/UatStackStatus', () => ({

@@ -6,7 +6,6 @@ import { UatEnvironmentPanel } from '../../CommandDeck/UatEnvironmentPanel'
 import { useDerivedIssueState } from '../../../lib/store'
 import type { DerivedIssueState } from '../../../types'
 import { IssueBlockerSpotlight } from './IssueBlockerSpotlight'
-import { PickupGateCard } from './PickupGateCard'
 import { CrewStage } from './CrewStage'
 import { HappenedFeed } from './HappenedFeed'
 import { PlanMapCard } from './PlanMapCard'
@@ -115,7 +114,6 @@ export function OverviewTab({ issueId, onTab, onOpenAgent, sessions, onSelectSes
       <PlanMapCard issueId={issueId} />
       <IssueBlockerSpotlight issueId={issueId} />
       <NowPanel issueId={issueId} onTab={onTab} onOpenAgent={onOpenAgent} />
-      <PickupGateCard issueId={issueId} />
     </div>
   )
 }

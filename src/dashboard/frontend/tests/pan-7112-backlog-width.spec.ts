@@ -1,6 +1,6 @@
 /**
- * PAN-7112 WI-4: Backlog fits its page (FR-1): the list, an open issue panel, the full map and the
- * Waves forecast. The Lanes forecast is a timeline in a box that scrolls sideways by design (D-5),
+ * PAN-7112 WI-4: Backlog fits its page (FR-1): the list, the full map and the Waves
+ * forecast. The Lanes forecast is a timeline in a box that scrolls sideways by design (D-5),
  * so only the box is checked there.
  *
  * Seeded as in tests/pan-6981-backlog-sort.spec.ts. `npm run build` first.
@@ -77,9 +77,8 @@ test.afterEach(async ({ page }) => {
 });
 
 const row = (page: Page, issueId: string) => page.locator(`[data-testid="backlog-row"][data-issue-id="${issueId}"]`);
-const panel = (page: Page) => page.getByTestId('backlog-issue-panel');
 
-async function openBacklog(page: Page): Promise<void> {
+async function openBacklog(page: Page, address = '/backlog'): Promise<void> {
   await seedEmptySnapshot(page);
   await page.addInitScript(() => {
     localStorage.setItem('overdeck:ui-mode', 'advanced');
@@ -93,52 +92,23 @@ async function openBacklog(page: Page): Promise<void> {
   await page.route('**/api/registered-projects', (route) => route.fulfill({ json: [] }));
   await page.route('**/api/conversations', (route) => route.fulfill({ json: [] }));
   await page.routeWebSocket(/\/ws\/rpc/, (ws) => ws.close());
-  await page.goto(`${dashboard.baseUrl}/backlog`, { waitUntil: 'domcontentloaded' });
+  await page.goto(`${dashboard.baseUrl}${address}`, { waitUntil: 'domcontentloaded' });
   await setPageWidth(page, 1656);
-  await expect(page.getByTestId('backlog-row')).toHaveCount(6, { timeout: 30_000 });
-}
-
-async function openPanel(page: Page): Promise<void> {
-  await row(page, 'PAN-7302').click();
-  await expect(panel(page)).toContainText('PAN-7302');
-  await expect(panel(page).getByTestId('map-box').first()).toBeVisible();
 }
 
 test('the list sweeps clean', async ({ page }) => {
   await openBacklog(page);
+  await expect(page.getByTestId('backlog-row')).toHaveCount(6, { timeout: 30_000 });
   await expect(row(page, 'PAN-7301')).toBeVisible();
   await expect(row(page, 'PAN-7380')).toBeVisible();
   expect(await sweepPage(page)).toEqual([]);
 });
 
-test('an open issue panel sweeps clean, and covers the page at 736 px and below', async ({ page }) => {
-  await openBacklog(page);
-  await openPanel(page);
-  expect(await sweepPage(page)).toEqual([]);
-
-  for (const width of [736, 480, 375, 360]) {
-    await setPageWidth(page, width);
-    const boxes = await panel(page).evaluate((el) => {
-      const box = (target: Element) => { const r = target.getBoundingClientRect(); return [r.left, r.top, r.right, r.bottom].map(Math.round); };
-      return { panel: box(el), page: box(document.querySelector('[data-testid="backlog-page"]')!) };
-    });
-    // PAN-6396: the panel covers the whole Backlog page, its header too.
-    expect(boxes.panel, `${width} px`).toEqual(boxes.page);
-  }
-});
-
-test('the full map sweeps clean', async ({ page }) => {
-  await openBacklog(page);
-  await openPanel(page);
-  await panel(page).getByRole('button', { name: 'Full map' }).click();
+test('the full map sweeps clean at its address', async ({ page }) => {
+  await openBacklog(page, '/backlog?map=PAN-7302');
   const box = (issueId: string) => page.getByTestId('backlog-full-map').locator(`[data-testid="map-box"][data-issue-id="${issueId}"]`);
-  await expect(box('PAN-7301')).toBeVisible();
+  await expect(box('PAN-7301')).toBeVisible({ timeout: 30_000 });
   await expect(box('PAN-7303')).toBeVisible();
-  expect(await sweepPage(page)).toEqual([]);
-
-  await panel(page).getByRole('button', { name: 'Close' }).click();
-  await expect(panel(page)).toHaveCount(0);
-  await expect(box('PAN-7301')).toBeVisible();
   expect(await sweepPage(page)).toEqual([]);
 });
 

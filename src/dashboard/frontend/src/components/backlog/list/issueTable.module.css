@@ -155,10 +155,6 @@
   background: var(--accent);
 }
 
-.row[aria-current='true'] {
-  background: color-mix(in srgb, var(--foreground) 9%, transparent);
-}
-
 .num {
   font-size: 12px;
   white-space: nowrap;

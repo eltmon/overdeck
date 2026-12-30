@@ -33,8 +33,6 @@ export interface BacklogPanelProps {
   onChip?: (chip: BacklogGroupKey | 'all') => void;
   /** A short sentence at the right end of a section's header. */
   sectionNotes?: Partial<Record<BacklogSectionKey, string>>;
-  /** The issue the page's side panel shows. */
-  selectedIssueId?: string | null;
 }
 
 const GROUP_ROW_HEIGHT = 28;
@@ -57,7 +55,7 @@ function itemKey(item: RegionItem): string {
 
 export function BacklogPanel({
   rows, filter, onClearFilter, sort, onOpenIssue, onRowAction, onOpenBacklogPage,
-  variant = 'home', chip: chipProp, onChip, sectionNotes, selectedIssueId = null,
+  variant = 'home', chip: chipProp, onChip, sectionNotes,
 }: BacklogPanelProps) {
   const [ownChip, setOwnChip] = useState<BacklogGroupKey | 'all'>('all');
   const chip = chipProp ?? ownChip;
@@ -185,7 +183,6 @@ export function BacklogPanel({
                           status={item.row.status}
                           filter={text}
                           testId="backlog-row"
-                          selected={item.row.issueId === selectedIssueId}
                           tooltip={item.row.why || undefined}
                           dataAttrs={{ 'data-issue-id': item.row.issueId, 'data-group': item.row.group, 'data-menu-open': String(menuOpen && menuRow?.issueId === item.row.issueId) }}
                           onOpen={onOpenIssue}

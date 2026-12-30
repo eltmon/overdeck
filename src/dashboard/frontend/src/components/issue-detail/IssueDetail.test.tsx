@@ -64,14 +64,6 @@ vi.mock('../issue-view/IssuePipelineStrip', () => ({
   ),
 }));
 vi.mock('../issue-view/IssueChecksChip', () => ({ IssueChecksChip: () => null }));
-vi.mock('../backlog/PickupGateControls', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('../backlog/PickupGateControls')>()),
-  PickupGateControls: (props: { variant?: string; stage?: string; onReadPlan?: () => void }) => (
-    <div data-testid={`mock-pickup-${props.variant ?? 'full'}`} data-stage={props.stage ?? 'open'}>
-      {props.onReadPlan ? <button type="button" data-testid={`mock-pickup-${props.variant ?? 'full'}-read-plan`} onClick={props.onReadPlan} /> : null}
-    </div>
-  ),
-}));
 // The Overview's own reader of the repositories stays real: it mounts and unmounts with the tab (PAN-8029).
 vi.mock('./IssueDrawerDetails', async () => {
   const { AddMemberRepository } = await import('./AddMemberRepository');
@@ -418,18 +410,6 @@ describe('IssueDetail (C-DETAIL one component)', () => {
     expect(screen.getByTestId('mock-pipeline-strip')).toHaveAttribute('data-active-agent', '');
   });
 
-  it.each([
-    ['merged', 'finished'],
-    ['working', 'picked-up'],
-    [undefined, 'open'],
-  ] as const)('the pickup strip stage follows the derived state (%s -> %s)', (state, stage) => {
-    const derived = state ? ({ issueId: 'PAN-1', state } as DerivedIssueState) : undefined;
-    renderDetail(
-      <IssueDetail issueId="PAN-1" density="drawer" agents={AGENTS} derived={derived} tab="conversation" onSelectTab={() => {}} />,
-    );
-    expect(screen.getByTestId('mock-pickup-strip')).toHaveAttribute('data-stage', stage);
-  });
-
   it('the Skills tab hides itself and falls back to Conversation when the panel reports the issue has no project', () => {
     const onTab = vi.fn();
     renderDetail(<ControlledTabDetail initialTab="conversation" onTab={onTab} />);
@@ -530,15 +510,6 @@ describe('IssueDetail (C-DETAIL one component)', () => {
     const band = screen.getByTestId('mock-top-band');
     expect(screen.getByTestId('mock-pipeline-strip').compareDocumentPosition(band) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     expect(band.compareDocumentPosition(screen.getByTestId('drawer-tabs')) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
-  });
-
-  it('opens the Plan tab from the header pickup chip', () => {
-    const onSelectTab = vi.fn();
-    renderDetail(
-      <IssueDetail issueId="PAN-1" density="drawer" agents={AGENTS} tab="conversation" onSelectTab={onSelectTab} />,
-    );
-    fireEvent.click(screen.getByTestId('mock-pickup-strip-read-plan'));
-    expect(onSelectTab).toHaveBeenCalledWith('plan');
   });
 
   it('puts Overview first in the tab row', () => {

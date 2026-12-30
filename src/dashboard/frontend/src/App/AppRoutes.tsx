@@ -81,7 +81,6 @@ interface AppRoutesProps {
   onTabChange: (tab: Tab) => void;
   onOpenIssue: (issueId: string) => void;
   onSelectAgent: (agentId: string | null) => void;
-  onBacklogIssueAction: (issueId: string, mode: 'browser' | 'modal' | 'panel') => void;
   /** PAN-1234: suppress j/k/Enter shortcuts in Pipeline/Board while search/command palette is open. */
   keyboardShortcutsDisabled?: boolean;
 }
@@ -125,7 +124,6 @@ export function AppRoutes({
   onTabChange,
   onOpenIssue,
   onSelectAgent,
-  onBacklogIssueAction,
   keyboardShortcutsDisabled = false,
 }: AppRoutesProps) {
   return (
@@ -285,7 +283,7 @@ export function AppRoutes({
       )}
       {activeTab === 'backlog' && (
         <div className="w-full h-full overflow-hidden">
-          <BacklogSequencerPage onIssueAction={onBacklogIssueAction} />
+          <BacklogSequencerPage />
         </div>
       )}
       {activeTab === 'settings' && (

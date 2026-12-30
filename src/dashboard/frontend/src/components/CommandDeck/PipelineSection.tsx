@@ -67,8 +67,6 @@ export interface PipelineSectionProps {
   onOpenIssue: (issueId: string) => void;
   /** Opens the Start an issue dialog from the empty line. */
   onStartIssue?: () => void;
-  /** The issue the page's side panel shows (the Backlog page). */
-  selectedIssueId?: string | null;
 }
 
 interface LaneRow {
@@ -95,7 +93,6 @@ export function PipelineSection({
   nodeById,
   onOpenIssue,
   onStartIssue,
-  selectedIssueId = null,
 }: PipelineSectionProps) {
   const { formatCost } = useMoneyFormat();
   const now = useNow(60_000).getTime();
@@ -209,7 +206,6 @@ export function PipelineSection({
                     status={status}
                     filter={text}
                     testId="pipeline-row"
-                    selected={feature.issueId === selectedIssueId}
                     tooltip={tooltip}
                     opened={feature}
                     dataAttrs={{

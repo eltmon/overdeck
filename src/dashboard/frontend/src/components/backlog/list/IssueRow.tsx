@@ -29,8 +29,6 @@ export interface IssueRowProps {
   tooltip?: string;
   /** The row of the list, for the open time while the store has no such issue (PAN-7647). */
   opened?: Opened;
-  /** The page's side panel shows this issue. */
-  selected?: boolean;
   onOpen: (issueId: string) => void;
   onAction?: (action: RowAction) => void;
   onContextMenuOpen: (issueId: string) => void;
@@ -59,7 +57,7 @@ export function highlightMatch(text: string, filter: string): ReactNode {
 }
 
 export function IssueRow({
-  issueId, title, rank, size, status, filter, testId, dataAttrs, tooltip, opened, selected, onOpen, onAction, onContextMenuOpen,
+  issueId, title, rank, size, status, filter, testId, dataAttrs, tooltip, opened, onOpen, onAction, onContextMenuOpen,
 }: IssueRowProps) {
   const sentence = `${status.headline}${status.rest}`;
   const action = onAction ? status.action : undefined;
@@ -93,7 +91,6 @@ export function IssueRow({
       aria-label={`${issueId} ${title}: ${sentence}`}
       aria-describedby={`${timesId}-state ${timesId}-open`}
       title={tooltip}
-      aria-current={selected ? 'true' : undefined}
       data-testid={testId}
       className={`${styles.cols} ${styles.row}`}
       {...dataAttrs}

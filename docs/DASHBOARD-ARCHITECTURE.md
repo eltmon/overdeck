@@ -1706,6 +1706,10 @@ door that does not exist; a real record read door would be a separate change.
   `/forecast` and `/sequencer-status`, body `project` on `POST /api/backlog/sequence/regenerate`,
   `/clear` and `/zones`. An unknown key answers 404; no key is the dashboard project, at the
   dashboard's directory. `GET /api/backlog/sequence` and `/sequencer-status` return `project`.
+  `GET /api/backlog/sequence?issue=<ID>` takes the project of that issue and answers only the
+  issue and its neighbours; `?project=<key>&choices=1` answers only the numbers and titles of
+  the ranked issues (PAN-8032). `GET /api/backlog/issue-state` also returns the sequencer's
+  `condition` of the issue, or null.
   Gate, planning, dependency and zone-membership edits and `GET /api/backlog/issue-state`
   resolve the issue's own project; a dependency across two projects answers 400. Regenerate
   answers 409 `sequencer_already_running` while that project's pass runs, 409 `tickets_not_read`

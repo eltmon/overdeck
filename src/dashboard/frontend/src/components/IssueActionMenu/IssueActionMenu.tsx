@@ -58,6 +58,8 @@ export interface IssueActionMenuProps {
   trigger?: boolean;
   /** The drawer: its menu is another one than that of the card of the same issue behind it (PAN-8027). */
   menuScope?: 'drawer';
+  /** 'next-step' only: the menu has the pickup settings in the group "Plan ahead", and reads them when it opens (PAN-8032). */
+  planAhead?: boolean;
 }
 
 const AGENT_SCOPE_ACTION_KEYS = new Set<IssueActionKey>([
@@ -213,9 +215,11 @@ function OverflowMenu({
   onClose,
   returnFocusRef,
   ignorePlacement,
+  planAheadIssueId,
 }: {
   actions: Pick<UseIssueActionsResult, 'all' | 'primary' | 'phase'>;
   ignorePlacement?: boolean;
+  planAheadIssueId?: string;
   onClose: () => void;
   returnFocusRef?: RefObject<HTMLButtonElement | null>;
 }) {
@@ -229,7 +233,7 @@ function OverflowMenu({
         data-testid="issue-action-overflow-menu"
         className="absolute right-0 top-full z-[1000] mt-1 w-[320px]"
       >
-        <IssueActionGroupedBody actions={actions} primitives={popoverMenuPrimitives(onClose)} ignorePlacement={ignorePlacement} />
+        <IssueActionGroupedBody actions={actions} primitives={popoverMenuPrimitives(onClose)} ignorePlacement={ignorePlacement} planAheadIssueId={planAheadIssueId} />
       </MenuSurface>
     </>
   );
@@ -321,11 +325,13 @@ function OverflowButton({
   count,
   menuKey,
   ignorePlacement,
+  planAheadIssueId,
   label,
   iconOnly = false,
 }: {
   actions: Pick<UseIssueActionsResult, 'all' | 'primary' | 'phase'>;
   ignorePlacement?: boolean;
+  planAheadIssueId?: string;
   triggerRef?: RefObject<HTMLButtonElement | null>;
   openSignal?: number;
   count?: number;
@@ -374,7 +380,7 @@ function OverflowButton({
           </>
         )}
       </button>
-      {open ? <OverflowMenu actions={actions} onClose={() => setOpenMenu(null)} returnFocusRef={triggerRef} ignorePlacement={ignorePlacement} /> : null}
+      {open ? <OverflowMenu actions={actions} onClose={() => setOpenMenu(null)} returnFocusRef={triggerRef} ignorePlacement={ignorePlacement} planAheadIssueId={planAheadIssueId} /> : null}
     </div>
   );
 }
@@ -535,6 +541,7 @@ function IssueActionMenuLoaded({
   leading,
   trigger = true,
   menuScope,
+  planAhead = false,
 }: IssueActionMenuProps) {
   const actions = useIssueActions(issueId);
   const overflowTriggerRef = useRef<HTMLButtonElement>(null);
@@ -602,6 +609,7 @@ function IssueActionMenuLoaded({
             openSignal={openSignal}
             menuKey={menuKeyOf({ issueId, menuScope })}
             ignorePlacement={agentScopeOnly}
+            planAheadIssueId={planAhead ? issueId : undefined}
           />
         ) : null}
         <IssueActionDialogHost issueId={issueId} actions={actions} onAfterClose={restoreOverflowFocus} />
