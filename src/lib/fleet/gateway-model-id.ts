@@ -27,6 +27,18 @@ export function gatewayModelId(gateway: string, modelId: string): string {
   return `${GATEWAY_MODEL_PREFIX}${gateway}/${modelId}`;
 }
 
+/** The gateway as a provider in a harness registry, a transcript and the cost ledger. No built-in provider id starts with `custom-`. */
+export function gatewayProviderId(gateway: string): string {
+  return `custom-${gateway}`;
+}
+
+/** The gateway of a provider id that `gatewayProviderId` made, or null. */
+export function gatewayOfProviderId(providerId: string): string | null {
+  if (!providerId.startsWith('custom-')) return null;
+  const name = providerId.slice('custom-'.length);
+  return name.length <= GATEWAY_NAME_MAX_LENGTH && GATEWAY_NAME_PATTERN.test(name) ? name : null;
+}
+
 /** The gateway and its own model id, or null when `model` is no well-formed gateway model id. */
 export function parseGatewayModel(model: string): GatewayModelRef | null {
   if (!isGatewayModel(model)) return null;

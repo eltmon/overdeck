@@ -10,7 +10,7 @@ import { join } from 'path';
 import { GROK_BUILD_MODELS, type ModelId, type GrokModel } from './settings.js';
 import type { RuntimeName } from './runtimes/types.js';
 import { getPiFamilyProfile } from './runtimes/pi-family.js';
-import { isGatewayModel } from './fleet/gateway-model-id.js';
+import { gatewayProviderId, isGatewayModel, parseGatewayModel } from './fleet/gateway-model-id.js';
 import { getOpenAICompatibleProxyBaseUrl } from './openai-compatible-proxy.js';
 import { MODEL_DEPRECATIONS } from './model-capabilities.js';
 import { launchModelId } from './model-retirements.js';
@@ -792,6 +792,8 @@ export function qualifyPiModel(modelId: string, harness?: string): string {
   // segment that pi and omp would read as the provider (verified: bare
   // `openai/gpt-oss-20b` binds groq on both, PAN-5212), so every id gets its
   // pi provider in front.
+  const gateway = parseGatewayModel(modelId);
+  if (gateway) return `${gatewayProviderId(gateway.gateway)}/${gateway.modelId}`;
   const piProvider = piFamilyProviderForModel(modelId, harness);
   return piProvider ? `${piProvider}/${modelId}` : modelId;
 }

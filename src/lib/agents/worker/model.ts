@@ -13,7 +13,9 @@ import {
 import { canUseHarness, googleHarnessRefusal, type HarnessPolicyDecision } from '../../harness-policy.js';
 import { resolveCodexPolicyContext } from '../../codex/policy-context.js';
 import { normalizeModelOverride } from '../../model-validation.js';
-import { getProviderForModel } from '../../providers.js';
+import { getBuiltInDefaultHarness, getProviderForModel } from '../../providers.js';
+import { launchGateway } from '../../fleet/gateway-launch.js';
+import { isGatewayModel } from '../../fleet/gateway-model-id.js';
 import { getHarnessBehavior } from '../../runtimes/behavior.js';
 import type { RuntimeName } from '../../runtimes/types.js';
 
@@ -64,6 +66,21 @@ async function unfit(
   const decision = await policy(harness, model);
   if (decision.allowed) return null;
   return `${model} cannot run on ${getHarnessBehavior(harness).displayName}: ${decision.reason}`;
+}
+
+/**
+ * PAN-8204: refuses a worker on a custom gateway's model that cannot start (harness, gateway, model or key).
+ * `startWorker` calls it before it takes an id or makes a worktree; the launch checks again.
+ */
+export async function checkWorkerGateway(
+  input: { issueId: string; harness?: RuntimeName; model?: string },
+  deps: { config?: Pick<NormalizedConfig, 'roles' | 'workhorses' | 'providerHarnesses'> } = {},
+): Promise<void> {
+  const config = deps.config ?? loadConfigSync().config;
+  const model = normalizeModelOverride(input.model) ?? resolveModel('worker', undefined, config, `worker:${input.issueId}`);
+  if (!isGatewayModel(model)) return;
+  const harness = input.harness ?? config.providerHarnesses?.custom ?? getBuiltInDefaultHarness('custom');
+  await launchGateway(model, harness);
 }
 
 export async function resolveWorkerModel(
