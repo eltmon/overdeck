@@ -7,8 +7,6 @@
 name: gh-shim-macos
 
 on:
-  push:
-    branches: [feature/pan-8210] # temporary: the Mac run before the pull request opens
   pull_request:
     paths:
       - src/lib/launcher-g*
