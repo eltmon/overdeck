@@ -2,7 +2,7 @@
  * useIssueSessionActions — the deck's issue and session handlers (PAN-5293
  * WI-4, moved from CommandDeck/index.tsx): select an issue or session, open
  * its terminal or transcript, stop/pause/resume/unpause/restart a session,
- * deep wipe, clean up orphaned resources, and open the Plan dialog.
+ * deep wipe, and open the Plan dialog.
  *
  * Selection writes go to `useCommandDeckSelection`. Every pane-opening
  * handler opens the pane through `panesStore`, then calls `openInDeck`, so
@@ -16,7 +16,6 @@ import { useQueryClient } from '@tanstack/react-query';
 import { DASHBOARD_RESUME_NOTE } from '@overdeck/contracts';
 import type { Agent, StartAgentResponse } from '../../../types';
 import type { Harness } from '../../shared/ModelPicker';
-import { cleanupWorkspace } from '../../../lib/cleanupWorkspace';
 import { useDashboardStore } from '../../../lib/store';
 import { usePanesStore } from '../../../lib/panesStore';
 import { useCommandDeckSelection } from '../../../lib/commandDeckSelection';
@@ -122,19 +121,6 @@ export function useIssueSessionActions(deckKey: string | null) {
       await refreshDashboardState(queryClient);
     } catch (err) {
       toast.error(err instanceof Error ? err.message : 'Failed to stop session');
-    }
-  }, [queryClient]);
-
-  const handleCleanupOrphanedResources = useCallback(async (issueId: string) => {
-    if (!window.confirm(`Clean up orphaned resources for ${issueId}? This removes leftover local workspace state for a closed issue.`)) {
-      return;
-    }
-    try {
-      await cleanupWorkspace(issueId);
-      await queryClient.invalidateQueries({ queryKey: ['command-deck-projects'] });
-      await refreshDashboardState(queryClient);
-    } catch (err) {
-      toast.error(err instanceof Error ? err.message : 'Failed to clean up resources');
     }
   }, [queryClient]);
 
@@ -448,7 +434,6 @@ export function useIssueSessionActions(deckKey: string | null) {
     handleOpenIssueTab,
     handleSelectSession,
     handleStopSession,
-    handleCleanupOrphanedResources,
     handleViewTerminal,
     handlePauseSession,
     handleResumeSession,
@@ -458,7 +443,7 @@ export function useIssueSessionActions(deckKey: string | null) {
     handleOpenStateDir,
     handleOpenPlanDialog: openIssuePlanDialog,
     handleViewJsonl,
-  }), [handleSelectFeature, handleOpenIssueTab, handleSelectSession, handleStopSession, handleCleanupOrphanedResources, handleViewTerminal, handlePauseSession, handleResumeSession, handleUnpauseSession, handleRestartSession, handleDeepWipe, handleOpenStateDir, handleViewJsonl]);
+  }), [handleSelectFeature, handleOpenIssueTab, handleSelectSession, handleStopSession, handleViewTerminal, handlePauseSession, handleResumeSession, handleUnpauseSession, handleRestartSession, handleDeepWipe, handleOpenStateDir, handleViewJsonl]);
 }
 
 export type IssueSessionActions = ReturnType<typeof useIssueSessionActions>;

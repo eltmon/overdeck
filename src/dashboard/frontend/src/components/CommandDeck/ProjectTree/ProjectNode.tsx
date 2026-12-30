@@ -29,7 +29,6 @@ import type { ProjectFeature } from './feature-types';
 export type {
   ResourceSource,
   ProjectFeatureResourceDetails,
-  ProjectFeatureResourceIdentifiers,
   ProjectFeature,
 } from './feature-types';
 
@@ -61,11 +60,9 @@ interface ProjectNodeProps {
   onDeepWipe?: (issueId: string) => void;
   onOpenStateDir?: (sessionId: string) => void;
   onViewJsonl?: (sessionId: string) => void;
-  onCleanupOrphanedResources?: (issueId: string) => void;
   onOpenPlanDialog?: (issueId: string) => void;
   /** PAN-7562: the agents are not read yet, so no row says that nobody works on it. */
   agentsPending?: boolean;
-  containerStats?: Record<string, { id: string; name: string; cpuPercent: number; memoryUsage: number; status: 'running' | 'stopped' | 'unhealthy' | 'restarting' }>;
   /** PAN-7251: `features` may miss issues, so an empty list is not "none". */
   scan?: ProjectScanGap;
   /** With `scan`: when the rows from before the server's start were read. */

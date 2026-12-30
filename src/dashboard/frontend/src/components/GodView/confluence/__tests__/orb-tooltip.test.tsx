@@ -99,7 +99,7 @@ describe('OrbTooltip', () => {
     for (const text of [
       'PAN-3447', 'God View Confluence', 'In review', 'review', 'overdeck',
       'claude-opus-5', 'claude-code', '17 ev/m', '42', '47m', 'yield: review admission',
-      'verification pending', 'security · synthesis', 'click for issue rail →',
+      'verification pending', 'security · synthesis', 'click to open the issue →',
     ]) expect(screen.getByText(text)).toBeInTheDocument();
     for (const old of ['REVIEW', 'stale']) expect(screen.queryByText(old)).toBeNull();
     expect(screen.getByText(/Frost/).parentElement).toHaveTextContent('100%');

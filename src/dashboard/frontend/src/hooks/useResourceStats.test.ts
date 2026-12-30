@@ -33,7 +33,6 @@ describe('useResourceStats', () => {
 
     const cached = queryClient.getQueryData(['resources']);
     expect(cached).toEqual(resources);
-    expect(queryClient.getQueryData(['resources', 'containers'])).toEqual({ containers: resources.containers });
   });
 
   it('does not set cache when resources is null', () => {

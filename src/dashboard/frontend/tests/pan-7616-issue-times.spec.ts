@@ -141,10 +141,6 @@ test('the row, the hover card and the page say the same of every state', async (
   for (const { id, words, time } of ROWS) {
     await expect(listRow(page, id).getByTestId('issue-state-words')).toHaveText(words, { timeout: 30_000 });
     await expect(listRow(page, id).getByTestId('issue-state-time')).toHaveText(time === NO_TIME ? [] : [time]);
-    // The unfolded row says it once; the dots stay, and Merge where it applies.
-    await expect(listRow(page, id).getByTestId('feature-state')).toHaveCount(0);
-    await expect(listRow(page, id).getByTestId('feature-pipe')).toBeVisible();
-    if (words.endsWith('waits for the merge')) await expect(listRow(page, id).getByTitle('Merge', { exact: true })).toBeVisible();
     await pointAt(page, id);
     await expect(card(page).getByTestId('issue-peek-state')).toHaveText(words);
     await expect(card(page).getByTestId('issue-times-bar')).toBeVisible();

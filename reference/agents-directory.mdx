@@ -77,8 +77,11 @@ it continues, so a live successor never hides under an ended predecessor,
 except a `pan handoff --fresh` successor, which has no parent link and shows
 no `continues ←` at all.
 
-Click a row to preview it: the right pane shows its header, its issue and PR,
-and its live transcript, and the list stays in view. Use `↑` / `↓` to move the
+Click a row to preview it: the right pane shows its header, one line with its issue,
+and its live transcript, and the list stays in view. The line has the issue's ID, title and
+state, and the agent that started this one. Click the ID or the title to open the
+[issue drawer](/features/dashboard-views#issue-drawer-and-full-issue-view), where the pull
+request, the checks and all actions are. Use `↑` / `↓` to move the
 selection. **Open** (on the row you hover or select), `Enter` or a
 double-click goes to the agent's live session in its project's Command Deck, or
 to the conversation. Drag the divider to resize the panes; the sizes are
@@ -118,7 +121,7 @@ left pane closed to hide it. **Live** in the top bar goes back.
 | --- | --- |
 | **Locations** (left) | **Local** and, when an agent runs on Fly, **Remote (Fly)**. Under each: your projects, then each issue (newest number first) and one **Conversations** group for work that has no issue. The numbers on the right are live agents of all shown (hover for the words). |
 | **Agents** (middle) | Every entry under the selected place. A subagent or worker sits indented under the agent or conversation that spawned it. When its parent lives somewhere else, the row says **spawned by** that parent instead. Each row shows the id, role, harness, model and (for Overdeck agents) reasoning effort with its source (for example `xhigh (role)`), last activity and age. |
-| **Detail** (right) | The entry's header (id, harness, model, effort, state, when it started and was last active, cost when known, and a **Spawned by** link), the issue's state, PR, checks and branch with the issue's actions, and the transcript. |
+| **Detail** (right) | The entry's header (id, harness, model, effort, state, when it started and was last active, and cost when known), one line with the issue, its state and a **Spawned by** link to the agent that started it, and the transcript. Click the issue to open its drawer. |
 
 Lanes nest under the conversation that launched them, and handoff and fork
 successors nest under their predecessor; a lane shows `<role letter> <lane key>

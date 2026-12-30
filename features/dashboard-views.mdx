@@ -993,6 +993,20 @@ one.
 **Overview** starts with the text of the issue, whatever its state, and with **Latest**: the five newest
 things that happened. **The whole story** opens Short.
 
+**Test stack**, in the Overview, is the running copy of the issue's app. It has the link to the app, or
+**Start and open the app** while it is stopped, the state of each service with the reason when one is
+broken, and the buttons for logs, start, restart, rebuild and stop. The part shows
+only when the issue has a stack. **Remove workspace** asks first and names the agents that run now: they
+stop in any case. It deletes the folder and its containers, but a folder with unsaved work stays where it is.
+The issue, its branch and its pull request stay.
+
+**Changes** starts with one line: whether the pull request can merge, its link, the branch, whether it
+is pushed, how many commits it is ahead of and behind its target, and its
+[merge batch](/features/merge-batches). What Overdeck does not know is not there.
+
+**Conversation** lists the agents and conversations of the issue with their model. For an agent that
+runs, the row also says when it last did something, for example "active 4m ago".
+
 The **message box** is at the bottom of the tabs. The line above it says who gets your message: the agent
 or conversation that the Conversation tab shows. When none works on the issue, your message starts a
 conversation about it. The conversation itself and the terminal have their own input, also in **Folder** while an agent runs.

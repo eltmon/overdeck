@@ -8,6 +8,8 @@ export function machineOf(row: Pick<Conversation, 'machineLabel'>): string {
   return chipMachineLabel(row.machineLabel ?? 'a linked machine');
 }
 
-export function metaLine(row: Pick<Conversation, 'harness' | 'model'>): string {
-  return [row.harness ? HARNESS_BRANDS[row.harness].label : null, row.model ? compactModelName(row.model) : null].filter(Boolean).join(' · ');
+/** A harness that has no brand here, for example one of a newer server, is left out. */
+export function metaLine(row: { harness?: string | null | undefined; model?: string | null | undefined }): string {
+  const brand = row.harness && Object.hasOwn(HARNESS_BRANDS, row.harness) ? HARNESS_BRANDS[row.harness as keyof typeof HARNESS_BRANDS] : null;
+  return [brand?.label, row.model ? compactModelName(row.model) : null].filter(Boolean).join(' · ');
 }
