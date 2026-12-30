@@ -56,7 +56,7 @@ function start(): void {
   // Set before the session check so the probe never navigates away during a reload rejoin.
   if (rejoinOnLoad) document.documentElement.dataset['hostedJoin'] = 'started';
 
-  let model: ViewerModel = { session: 'checking', join: null, peerPhase: 'waiting', hasHistory: false, messages: [], presence: null, notices: [], code };
+  let model: ViewerModel = { session: 'checking', join: null, peerPhase: 'waiting', connectedOnce: false, hasHistory: false, messages: [], presence: null, notices: [], code };
   let join: BrowserJoin | null = null;
   let viewer: WebRtcViewer | null = null;
 
@@ -92,7 +92,7 @@ function start(): void {
           if (viewer === created) update({ presence });
         },
         onPhase: (peerPhase) => {
-          if (viewer === created) update({ peerPhase });
+          if (viewer === created) update({ peerPhase, connectedOnce: model.connectedOnce || peerPhase === 'connected' });
         },
         onNotice: (notice) => {
           if (viewer === created && !model.notices.some((n) => sameNotice(n, notice))) update({ notices: [...model.notices, notice] });
@@ -129,6 +129,7 @@ function start(): void {
     writeMarker(true);
     join?.close();
     resetContent();
+    update({ connectedOnce: false });
     const scheme = location.protocol === 'https:' ? 'wss://' : 'ws://'; // ws: only for `wrangler dev --local`
     join = new BrowserJoin(
       {

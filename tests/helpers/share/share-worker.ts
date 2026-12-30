@@ -26,6 +26,8 @@ type Miniflare = InstanceType<MiniflareModule['Miniflare']>;
 export interface ShareTestUser {
   readonly id: number;
   readonly login: string;
+  /** The entitlement's `relay` (PAN-8155); true unless set to false. */
+  readonly relay?: boolean;
 }
 
 /** The device token the account stub maps to `githubId`. */
@@ -56,7 +58,7 @@ export interface ShareWorker {
 
 /** Account RPC stub: accepts `tokenFor(id)` for each user and answers with that identity. */
 function accountStub(users: readonly ShareTestUser[], revokedDeviceIds: readonly string[] = []): string {
-  const byToken = Object.fromEntries(users.map((u) => [tokenFor(u.id), { githubId: u.id, githubLogin: u.login }]));
+  const byToken = Object.fromEntries(users.map((u) => [tokenFor(u.id), { githubId: u.id, githubLogin: u.login, relay: u.relay !== false }]));
   return `
 import { WorkerEntrypoint } from 'cloudflare:workers';
 const USERS = ${JSON.stringify(byToken)};
@@ -64,7 +66,7 @@ export class AccountRpc extends WorkerEntrypoint {
   async verifyDevice(token) {
     const user = USERS[token];
     if (!user) return { ok: false, error: 'invalid_token' };
-    return { ok: true, userId: 'u' + user.githubId, githubId: user.githubId, githubLogin: user.githubLogin, deviceId: 'd' + user.githubId };
+    return { ok: true, userId: 'u' + user.githubId, githubId: user.githubId, githubLogin: user.githubLogin, deviceId: 'd' + user.githubId, entitlement: { relay: user.relay } };
   }
   async deviceStatus(deviceId) {
     return { active: !${JSON.stringify(revokedDeviceIds)}.includes(deviceId) };

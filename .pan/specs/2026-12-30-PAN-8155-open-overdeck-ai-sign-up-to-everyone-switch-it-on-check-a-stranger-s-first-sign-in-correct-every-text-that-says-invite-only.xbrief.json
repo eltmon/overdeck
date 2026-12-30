@@ -1,0 +1,943 @@
+{
+  "xBRIEFInfo": {
+    "version": "0.8",
+    "created": "2026-12-30T17:43:16Z",
+    "author": "overdeck/0.0.0",
+    "description": "Plan for PAN-8155: Open overdeck.ai sign-up to everyone",
+    "updated": "2026-12-30T17:44:03.168Z"
+  },
+  "plan": {
+    "id": "pan-8155",
+    "title": "Open overdeck.ai sign-up to everyone: switch it on, check a stranger's first sign-in, correct every text that says invite-only",
+    "status": "running",
+    "uid": "0c04a217-ac25-4e87-9ac5-c78120b4cfb0",
+    "author": "agent:claude-opus-5-6",
+    "sequence": 5,
+    "created": "2026-12-30T17:43:16Z",
+    "updated": "2026-12-30T17:44:03.168Z",
+    "references": [
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/8155",
+        "label": "PAN-8155",
+        "type": "issue"
+      }
+    ],
+    "tags": [
+      "overdeck.ai",
+      "account-service",
+      "sign-up",
+      "anywhere",
+      "docs"
+    ],
+    "narratives": {
+      "Problem": "Only GitHub accounts on a list can sign in to overdeck.ai, and opening sign-up today would leave relay traffic without a limit and texts and screens that are wrong for a stranger.",
+      "Proposal": "Switch the account service to open sign-up, close the cost gaps first, let every screen say what a free account lacks before the set-up, and correct all texts in one draft that waits for the operator's go.",
+      "NonGoals": "- Selling the paid plans or changing the Billing section (PAN-8156)\n- The hosted vault (PAN-4297)\n- Deploying a Worker, setting a secret, applying a remote migration or marking the pull request ready: the Flywheel does this after the operator's go\n- A plan check on Linear, Slack, Google Chat, Jira or GitHub\n- Changing the sign-up limits of 5 per IP and 200 a day, or what a free account includes\n- Deleting the invite mode or the texts that answer the reason invite_only\n- A limit on plain HTTP requests or on relay traffic of hosts whose plan includes the relay\n- Rewriting released changelog entries or dated blog posts\n- Changing blocks P13 and P14 of the privacy policy, or the terms\n- A new flag, environment variable or setting besides SIGNUP_MODE"
+    },
+    "autoDecisions": [
+      {
+        "summary": "Shared sessions of a free host get no relay traffic, only a direct connection",
+        "rationale": "PRD D-1. Money against reach: without this one free account can cause unlimited traffic at $0.05 per GB; with it a free share fails on some strict networks, and both sides are told. The operator can overrule it at the go."
+      },
+      {
+        "summary": "Directory messages are limited to 1,500 and room messages to 3,000 a minute, and team changes to 500 a day",
+        "rationale": "PRD D-3 and D-4, and the cost table"
+      },
+      {
+        "summary": "Linear, Slack, Google Chat and Jira stay free on every plan",
+        "rationale": "PRD surface table; the issue assumes that they need the inbox, but PAN-6140 D-6140-18 decided against a plan check"
+      },
+      {
+        "summary": "The texts that answer the reason invite_only stay in the code",
+        "rationale": "PRD D-5; they are right again after a way back"
+      },
+      {
+        "summary": "The local check uses Miniflare instead of wrangler dev",
+        "rationale": "PRD D-9; the same runtime, and it needs no second GitHub account"
+      },
+      {
+        "summary": "Two sentences of the privacy policy change and wait for the operator",
+        "rationale": "PRD D-8 and WI-6"
+      },
+      {
+        "summary": "Browser join is switched on with this rollout by setting WEB_SESSION_KEY",
+        "rationale": "PRD WI-4 step 2; production says web false today, and the documentation already promises it"
+      }
+    ],
+    "metadata": {
+      "sizeJustification": "All of it opens with one go of the operator: the limits must be live before sign-up opens, and the texts and notices are wrong before and needed right after. Split tickets could be merged and deployed in the wrong order. About half of the files are tests and docs, most with one changed sentence.",
+      "integrationChecks": [
+        {
+          "interface": "RoomSnapshot.relay",
+          "owner": "share-free-host",
+          "check": "A room created with a free account token returns a snapshot with relay false, its host and viewer receive only the STUN entry, and the share dialog shows the note for that snapshot; the same with a tester token returns relay true, TURN servers and no note"
+        }
+      ],
+      "expectedBehaviors": [
+        {
+          "id": "anyone-signs-in",
+          "expected": "Every GitHub account gets a free account through each sign-in flow",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "a new GitHub id gets a `free` account through each flow"
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "open-signup",
+            "criterion": "open-signup.ac2"
+          }
+        },
+        {
+          "id": "limits-in-words",
+          "expected": "The sixth new account of one IP and the 201st of the day see an understandable message",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "the sixth new account of one IP and the 201st of the day see an understandable message"
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "stranger-walk",
+            "criterion": "stranger-walk.ac1"
+          }
+        },
+        {
+          "id": "blocked-stays-out",
+          "expected": "A blocked account cannot sign in",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "a blocked account stays out"
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "open-signup",
+            "criterion": "open-signup.ac3"
+          }
+        },
+        {
+          "id": "tester-stays",
+          "expected": "An account on the list keeps the tester plan",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "an account on the list keeps `tester`"
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "open-signup",
+            "criterion": "open-signup.ac3"
+          }
+        },
+        {
+          "id": "told-before-setup",
+          "expected": "A place that needs the relay or the inbox says so before the set-up work",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "check that it says so before the user has done the set-up work, not after"
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "stranger-walk",
+            "criterion": "stranger-walk.ac2"
+          }
+        },
+        {
+          "id": "cost-has-a-limit",
+          "expected": "Nothing a free account can cause at Cloudflare is without a limit",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "close a gap if one of them has no limit"
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "share-free-host",
+            "criterion": "share-free-host.ac1"
+          }
+        },
+        {
+          "id": "no-invite-text",
+          "expected": "No page, screen or command says that accounts are invite-only",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "correct every text that says invite-only"
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "public-texts",
+            "criterion": "public-texts.ac2"
+          }
+        },
+        {
+          "id": "paid-not-for-sale",
+          "expected": "Paid plans are described as not yet for sale",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "stay described as not yet for sale until the billing ticket is live"
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "public-texts",
+            "criterion": "public-texts.ac3"
+          }
+        },
+        {
+          "id": "landing-corrected",
+          "expected": "The landing site no longer says invite-only",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "as its own draft PR, linked here"
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "landing-draft",
+            "criterion": "landing-draft.ac1"
+          }
+        },
+        {
+          "id": "legal-words-approved",
+          "expected": "Changed words of the policy wait for the operator",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "If words must change, propose them; the operator approves the words."
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "policy-words",
+            "criterion": "policy-words.ac3"
+          }
+        },
+        {
+          "id": "draft-until-go",
+          "expected": "The pull request stays a draft until the operator says go",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "The pull request stays a **draft** after approval."
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "open-signup",
+            "criterion": "open-signup.ac5"
+          }
+        },
+        {
+          "id": "way-back",
+          "expected": "The docs say how to close sign-up again",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "becomes what was done and how to close it again"
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "open-signup",
+            "criterion": "open-signup.ac4"
+          }
+        }
+      ],
+      "canonicalFilename": "2026-12-30-PAN-8155-open-overdeck-ai-sign-up-to-everyone-switch-it-on-check-a-stranger-s-first-sign-in-correct-every-text-that-says-invite-only.xbrief.json",
+      "promotionIntent": "automatic"
+    },
+    "items": [
+      {
+        "id": "share-free-host",
+        "title": "A free host's shared session uses no relay, has a message limit, and says so",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-30T17:43:16Z",
+        "metadata": {
+          "difficulty": "complex",
+          "kind": "backend",
+          "issueLabel": "pan-8155",
+          "requiresInspection": true,
+          "inspectionDepth": "deep",
+          "foundationFor": [
+            "policy-words",
+            "stranger-walk"
+          ],
+          "files_scope": [
+            "services/share/src/account.ts",
+            "services/share/src/routes.ts",
+            "services/share/src/env.ts",
+            "services/share/src/room-state.ts",
+            "services/share/src/room.ts",
+            "services/share/src/turn.ts",
+            "services/share/src/frame-limit.ts",
+            "services/share/src/web-auth.ts",
+            "services/share/web/view.ts",
+            "services/share/web/main.ts",
+            "services/share/wrangler.jsonc",
+            "packages/contracts/src/sharing.ts",
+            "src/cli/commands/sharing/share.ts",
+            "src/dashboard/frontend/src/components/chat/sharing/ShareDialog.tsx",
+            "src/dashboard/frontend/src/components/chat/sharing/SharedConversationView.tsx",
+            "src/dashboard/frontend/src/components/chat/sharing/useSharedJoin.ts",
+            "tests/unit/cli/sharing/share.test.ts",
+            "tests/unit/services/share/room-ice.test.ts",
+            "tests/unit/services/share/frame-limit.test.ts",
+            "tests/unit/services/share/room-state.test.ts",
+            "tests/unit/services/share/routes.test.ts",
+            "tests/unit/services/share/web-auth.test.ts",
+            "tests/unit/services/share/web/view.test.ts",
+            "src/dashboard/frontend/src/components/chat/sharing/__tests__/ShareDialog.test.tsx",
+            "src/dashboard/frontend/src/components/chat/sharing/__tests__/SharedConversationView.test.tsx",
+            "docs/SHARED-SESSIONS.md",
+            "configuration/shared-sessions.mdx"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run tests/unit/services/share/room-ice.test.ts tests/unit/services/share/frame-limit.test.ts tests/unit/services/share/room-state.test.ts tests/unit/services/share/routes.test.ts tests/unit/services/share/web-auth.test.ts tests/unit/services/share/web/view.test.ts",
+            "npx vitest run src/dashboard/frontend/src/components/chat/sharing/__tests__/ShareDialog.test.tsx src/dashboard/frontend/src/components/chat/sharing/__tests__/SharedConversationView.test.tsx",
+            "npx vitest run tests/unit/cli/sharing/share.test.ts",
+            "npm run typecheck:share"
+          ],
+          "expected_outputs": [
+            "the named test files report no failed test",
+            "typecheck:share exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-2",
+            "FR-3",
+            "FR-4",
+            "FR-5"
+          ],
+          "interfaces": [
+            {
+              "name": "RoomSnapshot.relay",
+              "expects": "false only for a room whose host's entitlement had relay false at creation; true or absent means the room may use TURN"
+            }
+          ],
+          "parallelSafeReason": "Parallel-safe: no other item of the first wave touches services/share, the sharing components or packages/contracts/src/sharing.ts; the item that shares a documentation page waits for it by an edge."
+        },
+        "narrative": {
+          "Action": "Follow WI-1 of .pan/drafts/PAN-8155.md: give rooms of a host without the relay STUN only, limit room messages, and tell the host and the viewer. Answer STUN, never turn_unavailable, or the peers lose STUN too."
+        },
+        "items": [
+          {
+            "id": "share-free-host.ac1",
+            "title": "Given a room whose host's entitlement has relay false, when the host or an admitted viewer asks for ICE servers, then each receives exactly the STUN entry, no request goes to rtc.live.cloudflare.com and no mint is counted; a room of a relay host and a stored room without the field still mint TURN",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "share-free-host.ac2",
+            "title": "Given one GitHub id over 3,000 room messages in a minute, when its next message arrives, then its socket closes with 1008 while messages before it keep their order and a viewer's messages never count for the host; a host that sends 2,000 candidates at once stays connected",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "share-free-host.ac3",
+            "title": "Given a share with snapshot.relay false, when the share dialog or pan share shows the link, then it also shows the sentence that a viewer on a strict network may not get through; with relay true or absent it does not",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "share-free-host.ac4",
+            "title": "Given an admitted viewer whose peer fails before it was ever connected, when the page or the dashboard view renders, then it shows 'No direct connection to the host.' with the reason and Reconnect; after an earlier connection it still shows 'Connection to the host was lost.'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "share-free-host.ac5",
+            "title": "The signed-out share page renders no sentence about an invite list or allowlist, a redeem error access_denied renders the page 'Sign-in refused' with 403, and docs/SHARED-SESSIONS.md and configuration/shared-sessions.mdx state that the relay carries a session only when the host's plan includes it",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "account-limits",
+        "title": "Directory messages and team changes of one account have a limit",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-30T17:43:16Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "backend",
+          "issueLabel": "pan-8155",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "services/connect/src/frame-limit.ts",
+            "services/connect/src/directory.ts",
+            "services/connect/src/env.ts",
+            "services/connect/wrangler.jsonc",
+            "services/account/migrations/0016_org_events_actor.sql",
+            "services/account/src/factory-teams.ts",
+            "services/account/src/teams-api.ts",
+            "src/dashboard/frontend/src/components/project/team/useProjectTeam.ts",
+            "tests/unit/services/connect/frame-limit.test.ts",
+            "tests/unit/services/account/factory-teams.test.ts",
+            "tests/unit/services/account/schema.test.ts",
+            "docs/ACCOUNT-SERVICE.md",
+            "docs/CONNECT-SERVICE.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run tests/unit/services/connect/frame-limit.test.ts tests/unit/services/account/factory-teams.test.ts tests/unit/services/account/schema.test.ts",
+            "npm run typecheck:account"
+          ],
+          "expected_outputs": [
+            "the named test files report no failed test",
+            "typecheck:account exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-4"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-2 of .pan/drafts/PAN-8155.md: add the message limit to the directory and a daily limit to team changes, with migration 0016. Taking access away is never limited."
+        },
+        "items": [
+          {
+            "id": "account-limits.ac1",
+            "title": "Given one device over 1,500 directory messages in a minute, when its next message arrives, then the directory closes that socket with 1008; a machine that sends 1,100 messages at once stays connected and they are handled in order",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "account-limits.ac2",
+            "title": "Given an account with 500 team changes in the last 24 hours, when it creates a team, project or invitation, accepts one, changes a role or gives access, then the service returns 429 rate_limited with Retry-After and writes no row",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "account-limits.ac3",
+            "title": "Given the same account, when it removes a member, revokes an invitation or removes access, then the change succeeds; 24 hours after the counted changes new ones succeed again",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "account-limits.ac4",
+            "title": "Given the answer rate_limited, when the Team dialog shows it, then it renders 'Too many team changes in the last 24 hours. Try again later.' and no error code",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "account-limits.ac5",
+            "title": "Given docs/ACCOUNT-SERVICE.md and docs/CONNECT-SERVICE.md, when a reader opens their limits sections, then each shows the new limit with its number, key and answer, and CONNECT-SERVICE.md contains no 'invited testers'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "free-account-notices",
+        "title": "The dashboard says what a free account lacks before the set-up work",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-30T17:43:16Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "frontend",
+          "issueLabel": "pan-8155",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/components/Settings/anywhere/AccountCard.tsx",
+            "src/dashboard/frontend/src/components/Settings/anywhere/AddTriggerDialog.tsx",
+            "src/dashboard/frontend/src/components/Settings/anywhere/PublicMcpRelayPanel.tsx",
+            "src/dashboard/frontend/src/components/Settings/anywhere/SetUpPhoneAppPanel.tsx",
+            "src/dashboard/frontend/src/components/bots/BotConnectDialog.tsx",
+            "src/dashboard/frontend/src/components/bots/BotsPage.tsx",
+            "configuration/mcp.mdx",
+            "packages/contracts/src/mcp-relay.ts",
+            "src/dashboard/server/services/account-sign-in.ts",
+            "apps/mobile/src/shell/connection.ts",
+            "apps/mobile/src/shell/__tests__/connection.test.ts",
+            "apps/mobile/src/shell/__tests__/ShellApp.test.tsx",
+            "src/dashboard/frontend/src/components/Settings/anywhere/__tests__/AccountCard.test.tsx",
+            "src/dashboard/frontend/src/components/Settings/anywhere/__tests__/AddTriggerDialog.test.tsx",
+            "src/dashboard/frontend/src/components/Settings/anywhere/__tests__/PublicMcpRelayPanel.test.tsx",
+            "src/dashboard/frontend/src/components/Settings/anywhere/__tests__/SetUpPhoneAppPanel.test.tsx",
+            "src/dashboard/frontend/src/components/bots/__tests__/BotConnectDialog.test.tsx",
+            "src/dashboard/frontend/src/components/bots/__tests__/BotsPage.test.tsx",
+            "src/dashboard/server/services/__tests__/account-sign-in.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/dashboard/frontend/src/components/Settings/anywhere/__tests__/AccountCard.test.tsx src/dashboard/frontend/src/components/Settings/anywhere/__tests__/AddTriggerDialog.test.tsx src/dashboard/frontend/src/components/Settings/anywhere/__tests__/PublicMcpRelayPanel.test.tsx src/dashboard/frontend/src/components/Settings/anywhere/__tests__/SetUpPhoneAppPanel.test.tsx src/dashboard/frontend/src/components/bots/__tests__/BotConnectDialog.test.tsx src/dashboard/frontend/src/components/bots/__tests__/BotsPage.test.tsx",
+            "npx vitest run src/dashboard/server/services/__tests__/account-sign-in.test.ts",
+            "npm --prefix apps/mobile test -- src/shell/__tests__/connection.test.ts src/shell/__tests__/ShellApp.test.tsx"
+          ],
+          "expected_outputs": [
+            "the named test files report no failed test"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-2",
+            "FR-3",
+            "FR-5"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-3 of .pan/drafts/PAN-8155.md: add the notices and correct the texts that point to a plan nobody can buy yet."
+        },
+        "items": [
+          {
+            "id": "free-account-notices.ac1",
+            "title": "Given plan free, when the Account card renders, then it shows the 3 machines, no relay and no webhook inbox, and 'Paid plans are not available yet.'; with plan tester only the last sentence shows",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "free-account-notices.ac2",
+            "title": "Given the directory online and plan free, when Add trigger opens, then it shows that holding events needs the Anywhere plan, which is not available yet, in place of the checkbox; with plan tester the checkbox shows",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "free-account-notices.ac3",
+            "title": "Given plan free and the relay off, when the Public MCP panel renders, then the switch is disabled and the text names Tailscale Funnel; a relay that is already on can be switched off",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "free-account-notices.ac4",
+            "title": "Given plan free, when Set up a phone opens, then the need for a direct path shows above step 1, and the phone app without a path shows 'Install Tailscale on it and on this phone.'; the bots page and its dialog for a public address say that the add-on is not available yet, or name it without a link to buy it",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "free-account-notices.ac5",
+            "title": "Given a sign-in whose code exchange answers access_denied, when it fails, then the Account card shows 'This GitHub account cannot sign in to overdeck.ai right now.'; the callback reason invite_only still shows the invite-list sentence",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "open-signup",
+        "title": "Sign-up is open in the committed configuration, proved on the real Worker, with a runbook to open and close it",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-30T17:43:16Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "infra",
+          "issueLabel": "pan-8155",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "services/account/wrangler.jsonc",
+            "services/account/package.json",
+            "services/share/package.json",
+            "services/account/src/admin/session.ts",
+            "services/account/src/admin/screen.ts",
+            "tests/integration/services/account/open-signup-miniflare.test.ts",
+            "tests/integration/services/account/miniflare.test.ts",
+            "tests/helpers/account/account-worker.ts",
+            "tests/unit/services/account/admin-session.test.ts",
+            "tests/unit/services/account/admin-grants.test.ts",
+            "docs/ACCOUNT-SERVICE.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run tests/integration/services/account/open-signup-miniflare.test.ts tests/integration/services/account/miniflare.test.ts tests/unit/services/account/admin-session.test.ts tests/unit/services/account/admin-grants.test.ts",
+            "npm --prefix services/account run build:dry"
+          ],
+          "expected_outputs": [
+            "the named test files report no failed test",
+            "build:dry lists SIGNUP_MODE as open"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "FR-2",
+            "FR-6"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-4 of .pan/drafts/PAN-8155.md: add SIGNUP_MODE open, the open-mode test on workerd and the runbook, and keep the pull request a draft with the deploy order in its body."
+        },
+        "items": [
+          {
+            "id": "open-signup.ac1",
+            "title": "Given the committed wrangler.jsonc, when npm --prefix services/account run build:dry runs, then it prints SIGNUP_MODE with the value open",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "open-signup.ac2",
+            "title": "Given the real Worker in Miniflare with sign-up open, when a new GitHub id signs in by PKCE with the dashboard, share or phone redirect, by the device flow or on the account page, then GET /v1/me or the account page returns plan free",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "open-signup.ac3",
+            "title": "Given the same Worker, when a sixth new id of one IP or the 201st new id of the day signs in, then it is refused with signup_limited or the Sign-up paused page with 429; a blocked id is refused with account_blocked; an id on the list returns plan tester",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "open-signup.ac4",
+            "title": "docs/ACCOUNT-SERVICE.md contains 'Sign-up is open' with the deploy order, the check on /admin, and how to close sign-up again; the operator's admin sign-in page shows the heading 'Overdeck accounts'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "open-signup.ac5",
+            "title": "The pull request is a draft, stays one after approval, and its body shows '## Deploy order' with the five steps of the PRD, among them that nothing is deployed or merged before the operator's go",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "public-texts",
+        "title": "No public text says that accounts are invite-only",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-30T17:43:16Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "docs",
+          "issueLabel": "pan-8155",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "README.md",
+            "anywhere.mdx",
+            "introduction.mdx",
+            "configuration/linear-agent.mdx",
+            "configuration/linked-machines.mdx",
+            "configuration/phone-app.mdx",
+            "configuration/remote-access.mdx",
+            "configuration/shared-sessions.mdx",
+            "cli/share.mdx",
+            "cli/account.mdx",
+            "sync-sources/skills/pan-join/SKILL.md",
+            "changelog.d/pan-8155.md",
+            "CLAUDE.md",
+            ".overdeck/context/codebase/architecture.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npm run lint:docs"
+          ],
+          "expected_outputs": [
+            "lint:docs exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-5"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-5 of .pan/drafts/PAN-8155.md: correct the README, the documentation pages and the pan-join skill, and add the changelog entry."
+        },
+        "items": [
+          {
+            "id": "public-texts.ac1",
+            "title": "Given README.md and the pages listed in WI-5, when a reader opens them, then anywhere.mdx shows that any GitHub account can sign in for free with 3 machines, no relay and no webhook inbox, and no page contains a claim that needs an invite",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "public-texts.ac2",
+            "title": "The git grep of WI-5 returns only the closed-mode texts of PRD D-5, the admin and docs text about closed mode, and the sentence about rooms in room-state.ts",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "public-texts.ac3",
+            "title": "anywhere.mdx shows every paid plan as not available yet and contains no sentence that invited accounts can subscribe",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "public-texts.ac4",
+            "title": "changelog.d/pan-8155.md exists with one New and one Improved section, and npm run lint:docs exits 0; changelog.mdx and the blog are unchanged",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "policy-words",
+        "title": "Two sentences of the privacy policy match the rule for the relay, for the operator to approve",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-30T17:43:16Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "docs",
+          "issueLabel": "pan-8155",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "docs/legal/privacy.md",
+            "docs/legal/EVIDENCE.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run tests/unit/docs/legal-pages.test.ts"
+          ],
+          "expected_outputs": [
+            "legal-pages.test.ts reports no failed test"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "NFR-1"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-6 of .pan/drafts/PAN-8155.md: change P84 and P86 in a commit of their own and put the old and new words into the pull request."
+        },
+        "items": [
+          {
+            "id": "policy-words.ac1",
+            "title": "docs/legal/privacy.md contains the two sentences of WI-6 word for word, and no other block than P1, P84 and P86 differs from main",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "policy-words.ac2",
+            "title": "docs/legal/EVIDENCE.md contains, in the rows P84 and P86, the file and function that make each new sentence true, and legal-pages.test.ts exits 0",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "policy-words.ac3",
+            "title": "The change is one commit, and the pull request body shows the old and new words under '## Words for the operator' and says that they go online only after the operator's yes",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "landing-draft",
+        "title": "A draft pull request corrects the landing site",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-30T17:43:16Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "research",
+          "issueLabel": "pan-8155",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "gh pr view <landing pull request> --json isDraft,files"
+          ],
+          "expected_outputs": [
+            "isDraft is true and the files are site/features/index.html and site/privacy/index.html"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-5",
+            "NFR-1"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-7 of .pan/drafts/PAN-8155.md: open a draft pull request in eltmon/overdeck-landing from a new worktree. It makes no commit here: close it with pan task done and --result <pull request URL>."
+        },
+        "items": [
+          {
+            "id": "landing-draft.ac1",
+            "title": "The draft pull request in eltmon/overdeck-landing changes site/features/index.html so that it names no invite and shows that any GitHub account can sign in, and changes no blog post",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "landing-draft.ac2",
+            "title": "Given the output of node scripts/render-legal.mjs docs/legal/privacy.md on this branch, when it is compared with site/privacy/index.html of the landing branch, then the page contains exactly that output, with the new sentences of P84 and P86",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "landing-draft.ac3",
+            "title": "PAN-8155 shows a comment with the link, and the pull request says that it is merged only after the pull request of PAN-8155",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "stranger-walk",
+        "title": "The whole way of a stranger is walked in a local stack and written down",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-30T17:43:16Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "research",
+          "issueLabel": "pan-8155",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "gh issue view 8155 --comments"
+          ],
+          "expected_outputs": [
+            "the comment with the complete table is shown"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "FR-2",
+            "FR-3"
+          ],
+          "interfaces": [
+            {
+              "name": "RoomSnapshot.relay",
+              "expects": "false only for a room whose host's entitlement had relay false at creation; true or absent means the room may use TURN"
+            }
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-8 of .pan/drafts/PAN-8155.md: run the local stack with sign-up open and record the exact words of each surface. It makes no commit: close it with pan task done and --result <comment URL>. A silent failure or raw code found here is fixed first, in the item that owns the surface."
+        },
+        "items": [
+          {
+            "id": "stranger-walk.ac1",
+            "title": "PAN-8155 shows a comment with a table that names, for the Account card, pan account login, share page, account page and phone redirect, the exact words for a new, a sixth, a 201st, a blocked and a listed account",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "stranger-walk.ac2",
+            "title": "The same comment shows for every row of the surface table in the PRD what a free account sees before the set-up work, and none of the entries is empty or a bare error code",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "stranger-walk.ac3",
+            "title": "The comment shows screenshots of the Account card, Add trigger, Public MCP, Set up a phone and the share dialog with plan free, and contains a mark on each row that was checked by component test instead",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      }
+    ],
+    "edges": [
+      {
+        "from": "share-free-host",
+        "to": "public-texts",
+        "type": "blocks"
+      },
+      {
+        "from": "share-free-host",
+        "to": "policy-words",
+        "type": "blocks"
+      },
+      {
+        "from": "account-limits",
+        "to": "open-signup",
+        "type": "blocks"
+      },
+      {
+        "from": "policy-words",
+        "to": "landing-draft",
+        "type": "blocks"
+      },
+      {
+        "from": "share-free-host",
+        "to": "stranger-walk",
+        "type": "blocks"
+      },
+      {
+        "from": "free-account-notices",
+        "to": "stranger-walk",
+        "type": "blocks"
+      },
+      {
+        "from": "open-signup",
+        "to": "stranger-walk",
+        "type": "blocks"
+      }
+    ]
+  },
+  "status": "active"
+}

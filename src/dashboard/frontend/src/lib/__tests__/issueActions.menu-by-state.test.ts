@@ -207,6 +207,7 @@ describe('an open epic with a merged slice', () => {
     hasTasks: true,
     workspace,
     issueCanonicalState: 'in_progress',
+    isEpic: true,
     // The membership bucket alone must not turn Close out on.
     isMerged: true,
   });
@@ -217,8 +218,12 @@ describe('an open epic with a merged slice', () => {
     expect(deriveIssueActionPhase(epic)).not.toBe('MERGED');
   });
 
-  it('leaves the next slice startable', () => {
-    expect(getMenuActions(epic).map((action) => action.key)).toContain('startAgent');
+  it('offers no start: its child issues are built instead (PAN-8078)', () => {
+    const keys = (state: typeof epic) => getEnabledActions(state).map((action) => action.key);
+    for (const key of ['startAgent', 'plan', 'rebuildAndStart']) {
+      expect(keys(epic)).not.toContain(key);
+      expect(keys({ ...epic, hasPlan: false, hasTasks: false })).not.toContain(key);
+    }
   });
 
   it('still offers Close out for a merged non-epic issue', () => {

@@ -8,6 +8,7 @@
  */
 import type { AgentSnapshot } from '@overdeck/contracts';
 import type { BackendPane, DerivedIssueState, Issue } from '../../types';
+import { isEpicIssue } from '../epicIssue';
 import { agentBuildsWords, agentStoppedReason, type IssueStateWords } from '../issueStateWords';
 import { derivePipelineState, hasLivePane, type PipelineState } from '../issuePipelineState';
 import { isAgentProblemStatus } from '../pipeline-state';
@@ -185,7 +186,7 @@ export function isPlanned(issue: Issue | undefined, derived: DerivedIssueState |
 function startHold(issue: Issue, derived: DerivedIssueState | undefined): StartHold | undefined {
   const labels = issue.labels ?? [];
   if (labels.includes('vetoed')) return 'vetoed';
-  if (labels.includes('epic')) return 'epic';
+  if (isEpicIssue(issue.title, labels)) return 'epic';
   return derived?.state === 'parked' || labels.includes('parked') ? 'parked' : undefined;
 }
 
