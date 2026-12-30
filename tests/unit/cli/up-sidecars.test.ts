@@ -12,6 +12,7 @@ const {
   ensureCurrentDeploymentMock,
   ensurePanCommandForLaunchMock,
   startCliproxyMock,
+  cliproxyWaitsForModelMock,
   startSmeeProcessMock,
   loadConfigSyncMock,
   startTtsDaemonMock,
@@ -24,6 +25,7 @@ const {
   isSupervisorAgentLoadedMock: vi.fn(),
   ensurePanCommandForLaunchMock: vi.fn(async () => {}),
   startCliproxyMock: vi.fn(async () => {}),
+  cliproxyWaitsForModelMock: vi.fn(() => false),
   startSmeeProcessMock: vi.fn(),
   loadConfigSyncMock: vi.fn(() => ({ config: { tts: { daemonAutoStart: false } } })),
   startTtsDaemonMock: vi.fn(),
@@ -36,6 +38,7 @@ vi.mock('../../../src/cli/pan-path-step.js', () => ({
 
 vi.mock('../../../src/lib/cliproxy.js', () => ({
   startCliproxy: startCliproxyMock,
+  cliproxyWaitsForModel: cliproxyWaitsForModelMock,
   CLIPROXY_PORT: 8317,
 }));
 
@@ -273,6 +276,15 @@ describe('startSupervisorSidecar creates the stable deployment link first (PAN-5
 });
 
 describe('startPostLaunchSidecars calls ensurePanCommandForLaunch first (PAN-7056)', () => {
+  it('neither starts nor mentions a CLIProxy that no model has needed yet (PAN-8131)', async () => {
+    const log = vi.spyOn(console, 'log').mockImplementation(() => undefined);
+    cliproxyWaitsForModelMock.mockReturnValueOnce(true);
+    await startPostLaunchSidecars({ selfCli: '/fake/cli.js', projectRoot: '/fake/root' });
+    expect(startCliproxyMock).not.toHaveBeenCalled();
+    expect(log.mock.calls.flat().join('\n')).not.toMatch(/cliproxy/i);
+    log.mockRestore();
+  });
+
   it('calls ensurePanCommandForLaunch exactly once, before startCliproxy', async () => {
     vi.spyOn(console, 'log').mockImplementation(() => undefined);
     const order: string[] = [];

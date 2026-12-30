@@ -168,14 +168,17 @@ export async function installTool(tool: PrereqTool): Promise<InstallResult> {
 export interface EnsureHostToolsDeps {
   /** Test seam; production reads the host backend. */
   readonly backend?: TerminalBackendName;
+  readonly platform?: NodeJS.Platform;
 }
 
 /**
  * Boot-time host-tool step for `pan up`. tmux is required only under the tmux backend: there a failed
  * install exits the process. Under Herdr only plain terminals and sign-in need it, and the dashboard
- * installs it when it starts (PAN-8103), so nothing is downloaded here.
+ * installs it when it starts (PAN-8103), so nothing is downloaded here. Windows
+ * does not use tmux (PAN-8131).
  */
 export async function ensureHostTools(deps: EnsureHostToolsDeps = {}): Promise<void> {
+  if ((deps.platform ?? process.platform) === "win32") return;
   const backend = deps.backend ?? (await hostTerminalBackendName());
   if (backend !== "tmux" || (await isToolInstalled("tmux"))) return;
   console.log(chalk.yellow("  tmux not found. Installing..."));

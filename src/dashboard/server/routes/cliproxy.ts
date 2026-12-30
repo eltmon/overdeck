@@ -11,6 +11,7 @@ import {
   restartCliproxy,
   stopCliproxy,
   startCliproxy,
+  cliproxyWaitsForModel,
   readPidFile,
   CliproxyError,
 } from '../../../lib/cliproxy.js';
@@ -67,7 +68,7 @@ export async function refreshStatus(): Promise<CliproxyStatus> {
 const INSTALL_RETRY_COOLDOWN_MS = 5 * 60_000;
 
 /** Start a background interval that checks CLIProxy health every 30s and
- *  auto-restarts it if it went down. */
+ *  auto-restarts it if it went down. On Windows one that no model has needed yet is not down. */
 export function startCliproxyWatchdog(): void {
   const intervalMs = 30_000;
   let lastInstallAttemptAt = 0;
@@ -80,7 +81,7 @@ export function startCliproxyWatchdog(): void {
     tickInFlight = true;
     try {
       await refreshStatus();
-      if (!lastStatus?.running) {
+      if (!lastStatus?.running && !cliproxyWaitsForModel()) {
         const now = Date.now();
         // PAN-7396: a start of a missing or outdated CLIProxy downloads it first.
         if (!isDownloadAllowed && !(await isCliproxyUpToDate())
@@ -196,9 +197,9 @@ const postCliproxyRestartRoute = HttpRouter.add(
         // because the old binary is still on disk.
         yield* cliproxyStep('stopCliproxy', () => stopCliproxy());
         yield* cliproxyStep('installCliproxy', () => installCliproxy(true));
-        yield* cliproxyStep('startCliproxy', () => startCliproxy());
+        yield* cliproxyStep('startCliproxy', () => startCliproxy({ download: true }));
       } else {
-        yield* cliproxyStep('restartCliproxy', () => restartCliproxy());
+        yield* cliproxyStep('restartCliproxy', () => restartCliproxy({ download: true }));
       }
 
       yield* Effect.promise(() => refreshStatus());

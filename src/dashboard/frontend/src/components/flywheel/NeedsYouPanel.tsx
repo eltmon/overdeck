@@ -11,7 +11,7 @@ import { useQuery } from '@tanstack/react-query';
 import { needsYouGapLine, type IssueStateGaps } from '../../lib/needsYouPush';
 import type { NeedsYouItem } from '../../lib/selectors/needsYou';
 import { openActivityFeed } from '../../lib/activityFeedRoute';
-import { formatRelativeTime } from '../../lib/formatRelativeTime';
+import { waitingTime } from '../../lib/formatRelativeTime';
 import { useNow } from '../../hooks/useNow';
 import { fetchRegisteredProjects } from '../CommandDeck/UnknownProjectState';
 import { RowButton } from '../home/sheet/RowButton';
@@ -45,14 +45,14 @@ function groupByProject(items: readonly NeedsYouItem[], projectName: ReadonlyMap
   }));
 }
 
-/** PAN-5293 F-D23: "<ask> · waiting <relative>" when the item knows since when it waits. */
+/** PAN-5293 F-D23: "<ask> · waiting for <time>" when the item knows since when it waits. */
 function NeedsYouRowSubline({ item }: { item: NeedsYouItem }) {
   const now = useNow(60_000);
-  const waiting = item.since ? formatRelativeTime(item.since, now) : '';
+  const waiting = waitingTime(item.since, now);
   return (
     <span className="block truncate text-[11.5px] text-muted-foreground" data-testid="needs-you-row-subline">
       {item.ask}
-      {waiting && ` · waiting ${waiting}`}
+      {waiting && ` · waiting for ${waiting}`}
     </span>
   );
 }

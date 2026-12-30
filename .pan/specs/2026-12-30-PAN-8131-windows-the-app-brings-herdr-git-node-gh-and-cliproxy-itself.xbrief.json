@@ -1,0 +1,738 @@
+{
+  "xBRIEFInfo": {
+    "version": "0.8",
+    "created": "2026-12-30T19:10:52Z",
+    "author": "overdeck/0.0.0",
+    "description": "Plan for PAN-8131: Windows: the app brings Herdr, Git, Node, gh and CLIProxy itself",
+    "updated": "2026-12-30T19:11:44.848Z"
+  },
+  "plan": {
+    "id": "pan-8131",
+    "title": "Windows: the app brings Herdr, Git, Node, gh and CLIProxy itself",
+    "status": "running",
+    "uid": "676f370d-c7f2-4e00-9d64-649661015880",
+    "author": "agent:claude-opus-5-6",
+    "sequence": 5,
+    "created": "2026-12-30T19:10:52Z",
+    "updated": "2026-12-30T19:11:44.848Z",
+    "references": [
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/8131",
+        "label": "PAN-8131",
+        "type": "issue"
+      }
+    ],
+    "tags": [
+      "windows",
+      "setup",
+      "managed-tools",
+      "desktop"
+    ],
+    "narratives": {
+      "Problem": "On Windows nobody installs Herdr, Git and Node.js, so no agent can start in the app.",
+      "Proposal": "Extend the managed tools of #8103 to Windows with junction folders on PATH, load Git, Node.js and Herdr at the first start and CLIProxy on demand, and prove it with the real installer in CI.",
+      "NonGoals": "- No native build for Windows on ARM; its x64 emulation is not tested here.\n- No jq, tmux, socat, glab, mkcert or ttyd for Windows.\n- No install, sign-in or test of the real Claude Code, and no change of CLAUDE_CODE_GIT_BASH_PATH (#8132).\n- No change to the text of the Windows notice, the first-start dialog or the \"CLIProxy is down\" banner (#8132).\n- No change to the hooks, hook-readiness.ts, claude-hooks-provision.ts or prereqs/jq.ts (#8130).\n- No change of what Linux and macOS install, link or put on PATH.\n- Nothing writes the user's PATH or registry; Overdeck runs no winget and no `herdr update` on Windows.\n- No feature flag or setting for any of this.\n- No signing of Herdr or of the installer."
+    },
+    "autoDecisions": [
+      {
+        "summary": "PATH folders with junctions, not links or .cmd files",
+        "rationale": "PRD D-1: proved on Windows 11 with a space, an umlaut and CJK letters in the path."
+      },
+      {
+        "summary": "A Git without Git Bash is not good enough",
+        "rationale": "PRD D-2: the launcher and Claude Code need bash.exe."
+      },
+      {
+        "summary": "Herdr is a managed copy on Windows and never runs `herdr update`",
+        "rationale": "PRD D-3: that command writes the user's PATH in the registry."
+      },
+      {
+        "summary": "CLIProxy on demand only on Windows",
+        "rationale": "PRD D-5: elsewhere \"CLIProxy is down\" would show on every fresh install until #8132."
+      },
+      {
+        "summary": "The Windows notice text stays; the first-start line shows before it",
+        "rationale": "PRD D-6: the notice belongs to #8132."
+      },
+      {
+        "summary": "The source offer is SOURCE.txt beside LICENSE.txt",
+        "rationale": "PRD D-7: the unchanged upstream file is passed on; the address for questions is the public issue tracker."
+      },
+      {
+        "summary": "No jq.exe as a bridge; the branch takes in #8130",
+        "rationale": "PRD D-8 and the order of branches: a bridge would be deleted within days."
+      },
+      {
+        "summary": "gh is in this pull request, behind the existing gh target, not in the first start",
+        "rationale": "One pin row and one line; the comment allows it if it costs nothing."
+      }
+    ],
+    "metadata": {
+      "expectedBehaviors": [
+        {
+          "id": "tools-come-by-themselves",
+          "expected": "A Windows account without Git, Node and Herdr gets them at the first start, sees one line with names and size, and is not asked for administrator rights",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "the app loads them at its first start, shows one line with what it loads and how large it is, and asks for no administrator rights"
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "first-start-windows",
+            "criterion": "first-start-windows.ac1"
+          }
+        },
+        {
+          "id": "own-tools-stay",
+          "expected": "A good Git or Node of the user is used, and the user's PATH and registry stay as they are",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "A good Git or Node that the user has is used, and nothing changes in the user's PATH or the registry."
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "managed-tools-windows",
+            "criterion": "managed-tools-windows.ac3"
+          }
+        },
+        {
+          "id": "real-installer-proof",
+          "expected": "The real installer, in mode auto and without the runner's tools, leads to a conversation that answers",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "The proof** runs the real `Setup.exe`, not the unpacked folder, with the default permission mode `auto`"
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "setup-exe-proof",
+            "criterion": "setup-exe-proof.ac2"
+          }
+        },
+        {
+          "id": "cliproxy-on-demand",
+          "expected": "CLIProxy is not loaded at the first start; the first model that needs it loads it",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "Only a model that needs it loads it, at that moment."
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "cliproxy-on-demand",
+            "criterion": "cliproxy-on-demand.ac2"
+          }
+        },
+        {
+          "id": "no-manual-install-texts",
+          "expected": "No text sends a Windows user to tmux, WSL2, winget or jq",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "No text tells a Windows user to install tmux, WSL2, winget packages or jq."
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "first-start-windows",
+            "criterion": "first-start-windows.ac4"
+          }
+        },
+        {
+          "id": "packed-shell-files-lf",
+          "expected": "Packed shell files have LF line endings, and the Windows build stops at one that has not",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "Add the rule, and let the Windows build stop when a packed shell file contains a carriage return."
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "packed-shell-lf",
+            "criterion": "packed-shell-lf.ac2"
+          }
+        },
+        {
+          "id": "portablegit-licence",
+          "expected": "PortableGit arrives with its licence text and an offer of its source",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "PortableGit is under the GPL: its licence text and an offer of the source come with it."
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "managed-tools-windows",
+            "criterion": "managed-tools-windows.ac4"
+          }
+        },
+        {
+          "id": "github-cli-available",
+          "expected": "Overdeck can get the GitHub CLI on Windows",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "gh may come in the same one if it costs nothing."
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "first-start-windows",
+            "criterion": "first-start-windows.ac5"
+          }
+        }
+      ],
+      "sizeJustification": "One first start on Windows needs all parts together: without the pins, the install job, the on-demand CLIProxy or the proof, an agent does not start or nobody knows it. The operator asked for one pull request as soon as possible; half of the files are tests, docs and CI.",
+      "integrationChecks": [
+        {
+          "interface": "managed tool folders",
+          "owner": "setup-exe-proof",
+          "check": "On a Windows runner without Git, Node.js and Herdr, the installed app gets all three, Herdr starts with tools\\bin\\git\\bin\\bash.exe, and a conversation answers."
+        }
+      ],
+      "canonicalFilename": "2026-12-30-PAN-8131-windows-the-app-brings-herdr-git-node-gh-and-cliproxy-itself.xbrief.json",
+      "promotionIntent": "automatic"
+    },
+    "items": [
+      {
+        "id": "managed-tools-windows",
+        "title": "Managed tools unpack, link and are found on Windows",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-30T19:10:52Z",
+        "metadata": {
+          "difficulty": "complex",
+          "kind": "backend",
+          "issueLabel": "pan-8131",
+          "requiresInspection": true,
+          "inspectionDepth": "fast",
+          "files_scope_confidence": "high",
+          "readiness": "ready",
+          "foundationFor": [
+            "first-start-windows",
+            "cliproxy-on-demand"
+          ],
+          "files_scope": [
+            "src/lib/managed-tools/pins.ts",
+            "src/lib/managed-tools/download.ts",
+            "src/lib/managed-tools/install.ts",
+            "src/lib/managed-tools/path.ts",
+            "tests/unit/lib/managed-tools/pins.test.ts",
+            "tests/unit/lib/managed-tools/install.test.ts",
+            "tests/unit/lib/managed-tools/path.test.ts",
+            "tests/unit/lib/managed-tools/download.test.ts"
+          ],
+          "verify_commands": [
+            "npx vitest run tests/unit/lib/managed-tools/pins.test.ts tests/unit/lib/managed-tools/install.test.ts tests/unit/lib/managed-tools/path.test.ts tests/unit/lib/managed-tools/download.test.ts",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "the four test files pass",
+            "typecheck exits 0"
+          ],
+          "traces": [
+            "FR-1",
+            "FR-3",
+            "FR-8",
+            "NFR-1",
+            "NFR-2"
+          ],
+          "owns": [
+            "unpack and link a pinned tool on Windows"
+          ],
+          "interfaces": [
+            {
+              "name": "managed tool folders",
+              "expects": "tools\\bin\\git is a junction to the root of Git for Windows and tools\\bin\\git\\cmd, tools\\bin\\node, tools\\bin\\herdr and tools\\bin\\gh are on PATH, each with its .exe"
+            }
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-1 of .pan/drafts/PAN-8131.md: add the Windows pins, both unpack ways, the junctions and the PATH folders, after the branch order in \"Where this starts\"."
+        },
+        "items": [
+          {
+            "id": "managed-tools-windows.ac1",
+            "title": "Given platform win32 and x64, the pin table returns an https URL, size and sha256 for node, git, herdr, gh and cliproxy that equal the table of issue #8131",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "managed-tools-windows.ac2",
+            "title": "Given a Windows home without tools, ensureManagedTool creates tools\\bin\\<tool> as a junction to a complete version folder; when PortableGit leaves out bash.exe or keeps post-install.bat, it returns failed and no version folder remains",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "managed-tools-windows.ac3",
+            "title": "Given a good Git with Git Bash, or a Node.js from 22.16.0 with npm.cmd, of the user, ensureManagedTool returns its path and downloads nothing; a Git without Git Bash is not accepted",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "managed-tools-windows.ac4",
+            "title": "The unpacked PortableGit folder contains LICENSE.txt and a SOURCE.txt that names the release v2.56.1.windows.2, its source address and where to ask for it",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "managed-tools-windows.ac5",
+            "title": "The Windows launcher and process PATH contain the four tool folders behind an agent's git-guard folder, and on Linux and macOS the launcher line, links and PATH stay the same, which the existing path and install tests show when they pass unchanged",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "first-start-windows",
+        "title": "The first start on Windows gets Git, Node.js and Herdr and says so",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-30T19:10:52Z",
+        "metadata": {
+          "difficulty": "complex",
+          "kind": "backend",
+          "issueLabel": "pan-8131",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope_confidence": "high",
+          "readiness": "ready",
+          "files_scope": [
+            "src/lib/setup-installer.ts",
+            "src/dashboard/server/services/terminal-backend-boot.ts",
+            "src/lib/herdr-setup/binary.ts",
+            "src/lib/herdr-setup/ensure.ts",
+            "src/lib/windows/git-bash.ts",
+            "src/lib/system-prerequisites.ts",
+            "src/lib/prereqs/registry.ts",
+            "src/cli/commands/doctor-first-run.ts",
+            "src/cli/commands/install-prereqs.ts",
+            "src/cli/commands/install.ts",
+            "src/lib/tailscale/installer.ts",
+            "tests/unit/lib/tailscale/installer.test.ts",
+            "tests/unit/cli/tailscale.test.ts",
+            "src/dashboard/frontend/src/components/home/FirstStartLine.tsx",
+            "src/dashboard/frontend/src/components/SetupChecklistBanner.tsx",
+            "src/lib/__tests__/setup-installer.test.ts",
+            "tests/unit/dashboard/terminal-backend-boot.test.ts",
+            "tests/unit/lib/herdr-setup/binary.test.ts",
+            "tests/unit/lib/herdr-setup/ensure.test.ts",
+            "src/lib/__tests__/system-prerequisites.test.ts",
+            "src/dashboard/frontend/src/components/home/__tests__/FirstStartLine.test.tsx",
+            "src/dashboard/frontend/src/components/WindowsNotice.test.tsx"
+          ],
+          "verify_commands": [
+            "npx vitest run src/lib/__tests__/setup-installer.test.ts tests/unit/dashboard/terminal-backend-boot.test.ts tests/unit/lib/herdr-setup/binary.test.ts tests/unit/lib/herdr-setup/ensure.test.ts src/lib/__tests__/system-prerequisites.test.ts tests/unit/lib/tailscale/installer.test.ts tests/unit/cli/tailscale.test.ts",
+            "cd src/dashboard/frontend && npx vitest run src/components/home/__tests__/FirstStartLine.test.tsx src/components/WindowsNotice.test.tsx"
+          ],
+          "expected_outputs": [
+            "the seven root test files pass",
+            "the two frontend test files pass"
+          ],
+          "traces": [
+            "FR-2",
+            "FR-3",
+            "FR-4",
+            "FR-6",
+            "NFR-1",
+            "NFR-2"
+          ],
+          "owns": [
+            "decide which tools the first start of Windows gets"
+          ],
+          "excludes": [
+            "unpack and link a pinned tool on Windows"
+          ],
+          "interfaces": [
+            {
+              "name": "managed tool folders",
+              "expects": "tools\\bin\\git is a junction to the root of Git for Windows and tools\\bin\\git\\cmd, tools\\bin\\node, tools\\bin\\herdr and tools\\bin\\gh are on PATH, each with its .exe"
+            }
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-2 of .pan/drafts/PAN-8131.md: open the install jobs on Windows, order Herdr behind Git, show the first-start line and replace the wrong install texts."
+        },
+        "items": [
+          {
+            "id": "first-start-windows.ac1",
+            "title": "Given a win32 dashboard start without tools, the setup report shows running jobs that name Node.js, Git and Herdr with 117 MB together, and the page renders that line in place of the Windows notice until the jobs end",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "first-start-windows.ac2",
+            "title": "When the herdr job runs on win32, it starts the Herdr server only after ensureManagedTool for git has ended, and a boot with a dead server waits until the tools job has settled",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "first-start-windows.ac3",
+            "title": "On win32 ensureHerdr never spawns `herdr update` and creates no request for its release manifest; a managed Herdr older than the pin updates to the pinned folder only when its server is confirmed stopped",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "first-start-windows.ac4",
+            "title": "On win32 the prerequisite report contains no tmux and no jq row, no Windows hint of it matches winget, WSL, tmux or jq; `pan up`, `pan doctor` and `pan install` print no tmux or jq line, and the Tailscale plan returns the download page without a winget command",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "first-start-windows.ac5",
+            "title": "On win32 the gh target accepts a start and installs the pinned GitHub CLI, while tmux and socat still return the block unsupported-platform",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "cliproxy-on-demand",
+        "title": "CLIProxy is loaded on Windows when a model needs it",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-30T19:10:52Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "backend",
+          "issueLabel": "pan-8131",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope_confidence": "high",
+          "readiness": "ready",
+          "files_scope": [
+            "src/lib/cliproxy.ts",
+            "src/lib/agents/cliproxy-readiness.ts",
+            "src/lib/agents/spawn.ts",
+            "src/dashboard/server/routes/cliproxy.ts",
+            "src/cli/up-sidecars.ts",
+            "src/cli/commands/dev.ts",
+            "src/cli/commands/restart.ts",
+            "tests/lib/cliproxy-install.test.ts",
+            "tests/lib/cliproxy-on-demand.test.ts",
+            "tests/lib/cliproxy-platform-asset.test.ts",
+            "src/dashboard/server/routes/__tests__/cliproxy-watchdog.test.ts"
+          ],
+          "verify_commands": [
+            "npx vitest run tests/lib/cliproxy-install.test.ts tests/lib/cliproxy-on-demand.test.ts src/dashboard/server/routes/__tests__/cliproxy-watchdog.test.ts tests/lib/cliproxy-start-plan.test.ts"
+          ],
+          "expected_outputs": [
+            "the four test files pass"
+          ],
+          "traces": [
+            "FR-5",
+            "NFR-2"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-3 of .pan/drafts/PAN-8131.md: use the pin on Windows, keep every start from downloading it, and load it in the launch of a model that needs it."
+        },
+        "items": [
+          {
+            "id": "cliproxy-on-demand.ac1",
+            "title": "Given Windows without CLIProxy, a dashboard start, `pan up` and a full `pan restart` download nothing, start nothing and exit without a CLIProxy error",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "cliproxy-on-demand.ac2",
+            "title": "Given Windows without CLIProxy, a launch of a model that uses the ChatGPT sign-in downloads the pinned file, starts it and then goes on; two launches at the same time download it once",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "cliproxy-on-demand.ac3",
+            "title": "When that download fails, the launch throws \"CLIProxy, which connects this model to your ChatGPT sign-in, could not be loaded:\" with the reason, and names no command",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "cliproxy-on-demand.ac4",
+            "title": "When Windows upgrades a running CLIProxy, the old program is renamed aside before the new one takes its place, and on Linux and macOS the watchdog still downloads and starts a missing CLIProxy",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "packed-shell-lf",
+        "title": "Packed shell files have LF line endings, and the Windows build checks it",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-30T19:10:52Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "infra",
+          "issueLabel": "pan-8131",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope_confidence": "high",
+          "readiness": "ready",
+          "files_scope": [
+            ".gitattributes",
+            "apps/desktop/scripts/check-shell-line-endings.mjs",
+            "apps/desktop/package.json",
+            "tests/unit/scripts/check-shell-line-endings.test.ts"
+          ],
+          "verify_commands": [
+            "npx vitest run tests/unit/scripts/check-shell-line-endings.test.ts"
+          ],
+          "expected_outputs": [
+            "check-shell-line-endings.test.ts passes"
+          ],
+          "traces": [
+            "FR-7"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-4 of .pan/drafts/PAN-8131.md: add the two .gitattributes rules and the check that dist:win runs before electron-builder."
+        },
+        "items": [
+          {
+            "id": "packed-shell-lf.ac1",
+            "title": "On a checkout with core.autocrlf=true, every *.sh file and every shell file below sync-sources/ contains no carriage return, and `git status` shows no changed file after the rules are added",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "packed-shell-lf.ac2",
+            "title": "Given a staged folder with a shell file that has a carriage return, by name or by its first line, dist:win exits 1 before electron-builder starts and prints the path of that file",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "packed-shell-lf.ac3",
+            "title": "Given only LF shell files, and files with CRLF below node_modules or that are no shell files, the check exits 0",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "setup-exe-proof",
+        "title": "The packed-app job installs the real Setup.exe on a computer without the tools",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-30T19:10:52Z",
+        "metadata": {
+          "difficulty": "complex",
+          "kind": "infra",
+          "issueLabel": "pan-8131",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope_confidence": "medium",
+          "readiness": "ready",
+          "files_scope": [
+            ".github/workflows/windows-conversation.yml",
+            "scripts/windows/first-conversation.mjs",
+            "tests/unit/scripts/workflow-downloads.test.ts"
+          ],
+          "verify_commands": [
+            "npx vitest run tests/unit/ci-workflow.test.ts tests/unit/scripts/workflow-downloads.test.ts"
+          ],
+          "expected_outputs": [
+            "both test files pass",
+            "both packed-app matrix runs of windows-conversation.yml are green on the pushed branch"
+          ],
+          "traces": [
+            "FR-2",
+            "FR-8",
+            "FR-9",
+            "NFR-1"
+          ],
+          "reviews": [
+            "unpack and link a pinned tool on Windows",
+            "decide which tools the first start of Windows gets"
+          ],
+          "interfaces": [
+            {
+              "name": "managed tool folders",
+              "expects": "tools\\bin\\git is a junction to the root of Git for Windows and tools\\bin\\git\\cmd, tools\\bin\\node, tools\\bin\\herdr and tools\\bin\\gh are on PATH, each with its .exe"
+            }
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-5 of .pan/drafts/PAN-8131.md: build the installer once, run it as two users without the runner's tools, and check what the first start did."
+        },
+        "items": [
+          {
+            "id": "setup-exe-proof.ac1",
+            "title": "The packed-app job installs the built Setup.exe silently, and the app starts with no git, node or herdr on its PATH and with C:\\Program Files\\Git and C:\\Program Files\\nodejs renamed; Defender's real-time protection reads as on, or the job prints why it cannot be",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "setup-exe-proof.ac2",
+            "title": "Given mode auto, with no permissionMode in config.yaml, a new conversation answers its first and second message, and stop and resume pass, in both matrix runs",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "setup-exe-proof.ac3",
+            "title": "One matrix run uses the user name `Jörg Test`, a standard user without administrator rights, or the fallback of checkpoint (b), which the job then prints",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "setup-exe-proof.ac4",
+            "title": "The job fails when the user's or the machine's Environment registry key differs after the first start, when CLIProxy is on the disk, or when a program below tools shows a window, except an extraction window that checkpoint (a) allows and the job then prints",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "setup-exe-proof.ac5",
+            "title": "The job records the names and the size that the first-start jobs reported, and fails when LICENSE.txt or SOURCE.txt is missing in the Git folder",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "windows-tools-docs",
+        "title": "The docs say how the tools come on Windows and what is proved",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-30T19:10:52Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "docs",
+          "issueLabel": "pan-8131",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope_confidence": "high",
+          "readiness": "ready",
+          "files_scope": [
+            "docs/MANAGED-TOOLS.md",
+            "docs/WINDOWS.md",
+            "docs/BUILD.md",
+            "docs/DESKTOP-APP.md",
+            "configuration/tailscale.mdx",
+            "CLAUDE.md",
+            "changelog.d/pan-8131.md"
+          ],
+          "verify_commands": [
+            "npm run lint:docs"
+          ],
+          "expected_outputs": [
+            "lint:docs exits 0"
+          ],
+          "traces": [
+            "FR-1",
+            "FR-3",
+            "FR-8",
+            "FR-9"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-6 of .pan/drafts/PAN-8131.md: update the pages with the Windows rows, the proof and its run numbers, and add the changelog entry."
+        },
+        "items": [
+          {
+            "id": "windows-tools-docs.ac1",
+            "title": "docs/MANAGED-TOOLS.md contains the five Windows rows with size and sha256, the four PATH folders, the Windows rule for a good Git, and the steps that raise PortableGit",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "windows-tools-docs.ac2",
+            "title": "docs/WINDOWS.md records the run numbers of both packed-app runs and what each one proves, and its \"What is missing\" table contains no row for #8131 and no line about CRLF hooks",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "windows-tools-docs.ac3",
+            "title": "changelog.d/pan-8131.md contains an entry for users, and `npm run lint:docs` exits 0",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      }
+    ],
+    "edges": [
+      {
+        "from": "managed-tools-windows",
+        "to": "first-start-windows",
+        "type": "blocks"
+      },
+      {
+        "from": "managed-tools-windows",
+        "to": "cliproxy-on-demand",
+        "type": "blocks"
+      },
+      {
+        "from": "first-start-windows",
+        "to": "setup-exe-proof",
+        "type": "blocks"
+      },
+      {
+        "from": "cliproxy-on-demand",
+        "to": "windows-tools-docs",
+        "type": "blocks"
+      },
+      {
+        "from": "setup-exe-proof",
+        "to": "windows-tools-docs",
+        "type": "blocks"
+      }
+    ]
+  },
+  "status": "active"
+}

@@ -287,7 +287,7 @@ test's `EXCEPTIONS`. These are the exceptions:
 | The pinned okf release | `pin` in `okf-vendor-pin.yml` | runs only when the vendored skill changes; tried again, and the next step compares every file with the repository |
 | npm 11 | `npm` in `release.yml` | npm tries again itself and checks the integrity hash |
 | Claude Code (npm) | `windows` in `windows-smoke.yml` | npm tries again itself and checks the integrity hash |
-| Herdr for Windows | `terminal` and `packed-app` in `windows-conversation.yml` | runs only when the Windows path changes; tried again and checked by sha256 in the same step |
+| Herdr for Windows | `terminal` in `windows-conversation.yml` | runs only when the Windows path changes; tried again and checked by sha256 in the same step |
 | curl and xz (apt) | `wsl` in `computer-use-windows.yml` | apt tries again itself and checks signatures |
 | Node | `wsl` in `computer-use-windows.yml` | a fresh WSL home has no cache; tried again and checked against `SHASUMS256.txt` |
 | The packed `@overdeck/core` (npm) | `wsl` in `computer-use-windows.yml` | that install is what the job tests |
@@ -476,6 +476,8 @@ The `apps/desktop` workspace builds the native Electron app using tsdown (for ma
 | `npm run dev` | Parallel: tsdown watch + Electron launcher |
 
 Run all commands from `apps/desktop/` (or use workspace syntax: `bun run --cwd apps/desktop ...`).
+
+`dist:win` first runs `scripts/check-shell-line-endings.mjs` over the files it packs. It fails when a shell file has CRLF line ends, because bash cannot run such a file. `.gitattributes` keeps `*.sh` and `sync-sources/` on LF in every checkout, also with `core.autocrlf=true`.
 
 Each `dist:*` command also stamps the generated `latest*.yml`/`beta*.yml` manifest with the dashboard and agent protocol versions. The release workflow uploads those manifests, native packages, ZIP, and blockmaps together; missing manifests fail the packaging command before a release can be created.
 

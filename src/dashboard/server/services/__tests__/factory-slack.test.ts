@@ -999,6 +999,38 @@ describe("the installer's first mention in a channel (PAN-7895)", () => {
     expect(slack.whispers.map(({ text }) => text)).not.toContain(SLACK_TEXT.allowPeople('channel'));
   });
 
+  it('a channel where everybody is allowed is stored as done, without its name and without a line (PAN-8220)', async () => {
+    const name = vi.fn(async () => 'dev');
+    slack.name = name;
+    const everybodyAllowed = vi.fn(async () => true);
+    handler = open({ places: { offer: offerPlace, everybodyAllowed } });
+    await say({ text: 'krux: why is CI red?' });
+    expect(created).toHaveLength(1);
+    expect(everybodyAllowed.mock.calls).toMatchObject([[{ provider: 'slack', installationId: TEAM, place: 'C1' }]]);
+    expect(rows()).toMatchObject([{ place: 'C1', label: null, done_at: NOW }]);
+    expect(chatPlaceNotices()).toEqual([]);
+    expect(slack.whispers).toEqual([]);
+    expect(name).not.toHaveBeenCalled();
+  });
+
+  it('a channel where somebody is left, or the check failed, is offered as before (PAN-8220)', async () => {
+    handler = open({ places: { offer: offerPlace, everybodyAllowed: async () => false } });
+    await say({ text: 'krux: why is CI red?' });
+    expect(chatPlaceNotices()).toEqual([notice('#dev')]);
+    expect(slack.whispers).toHaveLength(1);
+  });
+
+  it('the mention does not wait for the check (PAN-8220)', async () => {
+    let answer = (_all: boolean): void => undefined;
+    handler = open({ places: { offer: offerPlace, everybodyAllowed: () => new Promise((resolve) => { answer = resolve; }) } });
+    await say({ text: 'krux: why is CI red?' }, false);
+    await eventually(() => expect(created).toHaveLength(1));
+    expect(rows()).toEqual([]);
+    answer(false);
+    await handler.idle();
+    expect(chatPlaceNotices()).toEqual([notice('#dev')]);
+  });
+
   it('a channel where Overdeck already works is stored as done', async () => {
     handler = open();
     await say({ text: 'krux: before the update' });

@@ -768,7 +768,7 @@ async function runRestart(options: RestartOptions, scope: 'dashboard' | 'cliprox
         const cliproxy = await import('../../lib/cliproxy.js');
         await restartCliproxy({
           stopCliproxy: cliproxy.stopCliproxy,
-          startCliproxy: cliproxy.startCliproxy,
+          startCliproxy: () => cliproxy.startCliproxy({ download: true }),
           isCliproxyRunning: cliproxy.isCliproxyRunning,
           installCliproxy: cliproxy.installCliproxy,
         }, { force: options.force === true });
@@ -862,13 +862,16 @@ async function runFullRestart(
   }
 
   // restartCliproxy handles stop-sleep-start-verify in one shot.
+  // Windows without one: there is nothing to restart until a model needs it (PAN-8131).
   const cliproxy = await import('../../lib/cliproxy.js');
-  await runRestartStage('Restarting CLIProxy', 'cliproxy', FULL_RESTART_STAGE_LIMIT_MS.cliproxy, () => restartCliproxy({
-    stopCliproxy: cliproxy.stopCliproxy,
-    startCliproxy: cliproxy.startCliproxy,
-    isCliproxyRunning: cliproxy.isCliproxyRunning,
-    installCliproxy: cliproxy.installCliproxy,
-  }));
+  if (!cliproxy.cliproxyWaitsForModel()) {
+    await runRestartStage('Restarting CLIProxy', 'cliproxy', FULL_RESTART_STAGE_LIMIT_MS.cliproxy, () => restartCliproxy({
+      stopCliproxy: cliproxy.stopCliproxy,
+      startCliproxy: cliproxy.startCliproxy,
+      isCliproxyRunning: cliproxy.isCliproxyRunning,
+      installCliproxy: cliproxy.installCliproxy,
+    }));
+  }
 
   console.log(chalk.dim('  Starting the dashboard and waiting for its health check…'));
   const spawnedDashboard = spawnDashboardDetached(config, opts.bootGateOptions);
