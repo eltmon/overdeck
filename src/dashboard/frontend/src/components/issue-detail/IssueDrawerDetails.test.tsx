@@ -75,6 +75,7 @@ vi.mock('../issue-view/StackDrawer', () => ({
 
 import type { Agent } from '../../types';
 import { useDashboardStore } from '../../lib/store';
+import { summary } from '../epics/__tests__/epicFixtures';
 import { resetDrawerIssueSubscriptionForTest } from '../drawer/useDrawerData';
 import { shownSession } from '../issue-view/shownSession';
 import { IssueDrawerDetails, type IssueDrawerDetailsProps } from './IssueDrawerDetails';
@@ -578,11 +579,11 @@ describe('IssueDrawerDetails', () => {
 
   it('shows the no-workspace line when the workspace does not exist', async () => {
     stubWorkspace(null, false);
-    renderDetails();
+    const { onOpenTab } = renderDetails();
     expect(await screen.findByTestId('drawer-details-no-workspace')).toHaveTextContent('No workspace yet.');
     // PAN-7144: gathering a ticket's PRs starts here, also before it has a workspace.
     fireEvent.click(screen.getByRole('button', { name: 'Gather PRs from other projects' }));
-    expect(decodeURIComponent(window.location.pathname)).toBe('/workspace/ticket:PAN-1');
+    expect(onOpenTab).toHaveBeenCalledExactlyOnceWith('gather');
   });
 
   it.each([
@@ -597,5 +598,86 @@ describe('IssueDrawerDetails', () => {
   it('hides the no-workspace line when the workspace exists', async () => {
     renderDetails();
     await waitFor(() => expect(screen.queryByTestId('drawer-details-no-workspace')).toBeNull());
+  });
+});
+
+describe('what every issue needs (PAN-8029)', () => {
+  const API = { key: 'api', isHome: true, branch: 'fix-tax', defaultBranch: 'main', targetBranch: 'main', state: 'ready' };
+  const row = (over: Record<string, unknown>) => ({ id: 'ws-1', projectId: 'api', kind: 'issue', issueId: 'pan-1', title: null, isArchived: false, ...over });
+  let answers: Record<string, unknown>;
+
+  beforeEach(() => {
+    answers = { '/api/issues/PAN-1/members': { issueId: 'PAN-1', home: 'api', members: [] } };
+    vi.stubGlobal('fetch', vi.fn(async (input: RequestInfo | URL) => {
+      const answer = answers[String(input)];
+      return answer ? Response.json(answer) : Response.json({}, { status: 404 });
+    }));
+  });
+  afterEach(() => {
+    useDashboardStore.setState({ issuesRaw: [] });
+    window.history.replaceState(null, '', '/');
+  });
+  const setIssue = (over: Record<string, unknown>) => useDashboardStore.setState({
+    issuesRaw: [{ id: 'PAN-1', identifier: 'PAN-1', title: 'Fix tax', status: 'In Progress', priority: 2, labels: [], url: '', createdAt: '', updatedAt: '', ...over }],
+  } as unknown as Parameters<typeof useDashboardStore.setState>[0]);
+
+  it('names the assignee, or says that there is none', () => {
+    const { unmount } = renderDetails();
+    expect(screen.getByTestId('drawer-details-belongs')).toHaveTextContent(/^Assignee: Unassigned$/);
+    unmount();
+    setIssue({ assignee: { name: 'Ada Lovelace', email: 'ada@example.com' } });
+    renderDetails();
+    expect(screen.getByTestId('drawer-details-belongs')).toHaveTextContent(/^Assignee: Ada Lovelace$/);
+  });
+
+  it('has a button for each epic that lists the issue', async () => {
+    answers['/api/epics'] = { epics: [summary('PAN-900', { ticketKeys: ['pan-1'] }), summary('PAN-901', { ticketKeys: ['PAN-2'] })] };
+    renderDetails();
+    fireEvent.click(await screen.findByRole('button', { name: 'Part of PAN-900' }));
+    expect(screen.queryByRole('button', { name: 'Part of PAN-901' })).toBeNull();
+    expect(window.location.pathname).toBe('/epics/PAN-900');
+  });
+
+  it('offers "Add repository" without a workspace', async () => {
+    renderDetails();
+    const section = screen.getByTestId('drawer-details-workspace');
+    expect(await within(section).findByRole('button', { name: 'Add repository' })).toBeInTheDocument();
+    expect(within(section).getByTestId('drawer-details-no-workspace')).toBeInTheDocument();
+  });
+
+  it('says that an issue with one repository was gathered, and what happens when it merges', async () => {
+    setIssue({ source: 'github' });
+    answers['/api/issues/PAN-1/members'] = { issueId: 'PAN-1', home: 'api', members: [{ ...API, adopted: true }] };
+    renderDetails();
+    const note = await screen.findByTestId('issue-gathered-note');
+    expect(note).toHaveTextContent('Gathered from an existing PR · branch fix-tax');
+    expect(note).toHaveTextContent('When the last one merges, PAN-1 moves to merged, verifying on main, and Overdeck closes it after its close-out checks.');
+  });
+
+  it.each([
+    ['was not gathered', [API]],
+    ['has several repositories', [{ ...API, adopted: true }, { ...API, key: 'web', isHome: false, adopted: true }]],
+  ])('has no such note when the issue %s', async (_name, members) => {
+    answers['/api/issues/PAN-1/members'] = { issueId: 'PAN-1', home: 'api', members };
+    renderDetails();
+    await screen.findByTestId('issue-member-api');
+    expect(screen.queryByTestId('issue-gathered-note')).toBeNull();
+  });
+
+  it('"Terminal and plan" opens the tools of the issue\'s workspace', async () => {
+    answers['/api/workspace-registry'] = { workspaces: [row({ id: 'ws-main', kind: 'main', issueId: null }), row({ id: 'ws-2', issueId: 'PAN-2' }), row({})] };
+    window.history.replaceState(null, '', '/work/board?issue=PAN-1');
+    renderDetails();
+    fireEvent.click(await screen.findByTestId('issue-terminal-and-plan'));
+    expect(window.location.pathname + window.location.search).toBe('/workspace/ws-1?view=tools');
+  });
+
+  it('has no "Terminal and plan" without a workspace of the issue', async () => {
+    answers['/api/workspace-registry'] = { workspaces: [row({ id: 'ws-2', issueId: 'PAN-2' })] };
+    renderDetails();
+    await screen.findByRole('button', { name: 'Add repository' });
+    await waitFor(() => expect(vi.mocked(fetch).mock.calls.some(([url]) => url === '/api/workspace-registry')).toBe(true));
+    expect(screen.queryByTestId('issue-terminal-and-plan')).toBeNull();
+    expect(screen.getByTestId('issue-gather-prs')).toBeInTheDocument();
   });
 });

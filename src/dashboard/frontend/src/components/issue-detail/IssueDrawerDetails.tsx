@@ -1,11 +1,11 @@
 /**
  * PAN-5244 · the issue drawer's Details tab body (tab id `overview`).
  *
- * Left column: the issue's text, the latest of its work story (PAN-8026), its
+ * Left column: the assignee and the epics, the issue's text, the latest of its work story (PAN-8026), its
  * time, the pipeline as a table (one row per phase, with its agent and
  * outcome), the reviewers, and live activity. Right column: pickup controls,
- * verification gates, the workspace with its containers, the UAT environment,
- * the active agent card, and a link to the Skills tab.
+ * verification gates, the workspace with its containers, the UAT environment
+ * and the issue's repositories, and a link to the Skills tab.
  *
  * It must not import `drawer/DrawerAgentSession` or `IssueDetailShell`.
  */
@@ -49,7 +49,12 @@ import { deriveSpecialistChips } from './deriveSpecialists';
 import { useReviewSessions } from './useReviewSessions';
 import { PickupSection, WorkspaceSection, useDrawerWorkspace } from './IssueDetailSections';
 import { RemovedFolderNote } from './RemovedFolderNote';
-import { navigateToGatherPrs } from '../workspace/openMainWorkspace';
+import { AddMemberRepository } from './AddMemberRepository';
+import { PartOfEpics } from './PartOfEpics';
+import { useIssueRepositories } from './useIssueRepositories';
+import { issueWorkspaceRows, useWorkspaceRegistry } from '../frame/workspaceRegistry';
+import { navigateToWorkspaceTools } from '../workspace/openMainWorkspace';
+import { memberMergeState, mergeFootnote, trackerName, trackerOwnsStatus } from '../workspace/ticketWorkspaceText';
 import { pickupStageFor } from '../backlog/pickupStatus';
 import { AcceptancePanel } from '../factory-results';
 
@@ -61,7 +66,7 @@ export interface IssueDrawerDetailsProps {
   session: ShownSession | null;
   /** False until the issue's sessions are known. */
   listsLoaded: boolean;
-  onOpenTab: (tab: 'short' | 'activity' | 'skills' | 'plan' | 'checks' | 'acceptance') => void;
+  onOpenTab: (tab: 'short' | 'activity' | 'skills' | 'plan' | 'checks' | 'acceptance' | 'gather') => void;
   /** False once the Skills panel reported the issue has no project. */
   skillsAvailable: boolean;
   skillsCount: number | null;
@@ -197,6 +202,40 @@ function TimeSection({ issueId, issue }: { issueId: string; issue: Issue | null 
   );
 }
 
+/**
+ * What the tab Repositories says of a gathered issue, for one that has a single
+ * repository and so no such tab (PAN-8029).
+ */
+function GatheredNote({ issueId, issue }: { issueId: string; issue: Issue | null }) {
+  const { state, members, response } = useIssueRepositories(issueId);
+  const member = members[0];
+  if (state !== 'one' || member?.adopted !== true) return null;
+  return (
+    <div data-testid="issue-gathered-note" className="mt-[8px] text-[12px] text-muted-foreground">
+      <p className="[overflow-wrap:anywhere]">Gathered from an existing PR · branch <span className="font-mono-ui text-foreground">{member.branch}</span></p>
+      <p className="mt-[2px]">
+        {mergeFootnote({
+          issueId,
+          tracker: trackerName(issue?.source),
+          allMerged: memberMergeState(member).kind === 'merged',
+          ownsStatus: response.trackerOwnsStatus ?? trackerOwnsStatus(issue?.source, members),
+          gathered: true,
+        })}
+      </p>
+    </div>
+  );
+}
+
+function TerminalAndPlanButton({ issueId }: { issueId: string }) {
+  const workspace = issueWorkspaceRows(useWorkspaceRegistry(), issueId)[0];
+  if (!workspace) return null;
+  return (
+    <button type="button" data-testid="issue-terminal-and-plan" className={OPEN_BUTTON_CLASS} onClick={() => navigateToWorkspaceTools(workspace.id)}>
+      Terminal and plan
+    </button>
+  );
+}
+
 export function IssueDrawerDetails({
   issueId,
   agents,
@@ -245,6 +284,11 @@ export function IssueDrawerDetails({
         className="grid grid-cols-1 gap-x-[36px] gap-y-[22px] @[900px]:grid-cols-[minmax(0,1.25fr)_minmax(0,1fr)]"
       >
       <div className="min-w-0 space-y-[22px]">
+        <div data-testid="drawer-details-belongs" className="flex flex-wrap gap-x-3 text-[12px] text-muted-foreground">
+          <span>Assignee: <span className="text-foreground">{issue?.assignee?.name ?? 'Unassigned'}</span></span>
+          <PartOfEpics issueId={issueId} />
+        </div>
+
         <section data-testid="drawer-details-issue-text">
           <h3 className={HEADING_CLASS}>The issue</h3>
           <IssueText key={issueId} issueId={issueId} fold />
@@ -427,14 +471,14 @@ export function IssueDrawerDetails({
               {workspace?.removed ? <RemovedFolderNote removed={workspace.removed} /> : 'No workspace yet. Overdeck creates it when the first agent starts.'}
             </p>
           ) : null}
-          <button
-            type="button"
-            data-testid="issue-gather-prs"
-            className={cn(OPEN_BUTTON_CLASS, 'mt-[6px]')}
-            onClick={() => navigateToGatherPrs(issueId)}
-          >
-            Gather PRs from other projects
-          </button>
+          <GatheredNote issueId={issueId} issue={issue} />
+          <AddMemberRepository issueId={issueId} />
+          <div className="mt-[6px] flex flex-wrap gap-x-3">
+            <button type="button" data-testid="issue-gather-prs" className={OPEN_BUTTON_CLASS} onClick={() => onOpenTab('gather')}>
+              Gather PRs from other projects
+            </button>
+            <TerminalAndPlanButton issueId={issueId} />
+          </div>
           <StackDrawer issueId={issueId} branch={derived?.branch?.name ?? `feature/${issueId.toLowerCase()}`} />
         </section>
         {skillsAvailable ? (

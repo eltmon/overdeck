@@ -23,3 +23,8 @@ export function useWorkspaceRegistry(): WorkspaceRegistryRow[] {
   });
   return Array.isArray(data) ? data : [];
 }
+
+/** The workspace rows of an issue. */
+export function issueWorkspaceRows(rows: readonly WorkspaceRegistryRow[], issueId: string): WorkspaceRegistryRow[] {
+  return rows.filter((row) => row.kind === 'issue' && row.issueId?.toUpperCase() === issueId.toUpperCase());
+}
