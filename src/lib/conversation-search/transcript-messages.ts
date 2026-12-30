@@ -197,7 +197,7 @@ export async function* readHarnessMessages(
  * `processTranscriptEntry`. An answer nothing has ended yet can still grow.
  */
 async function* readAcpMessages(lines: AsyncGenerator<JsonlLine>): AsyncGenerator<HarnessMessage> {
-  let answer: { ts: string; text: string; lineOffset: number; endOffset: number } | null = null;
+  let answer = null as { ts: string; text: string; lineOffset: number; endOffset: number } | null;
   const endAnswer = (): HarnessMessage | null => {
     const ended = answer;
     answer = null;
