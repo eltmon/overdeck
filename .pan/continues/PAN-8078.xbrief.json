@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-8078",
   "created": "2026-12-30T18:06:00.925Z",
-  "updated": "2026-12-30T18:46:47.669Z",
+  "updated": "2026-12-30T18:47:36.565Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -44,9 +44,30 @@
       "doneAt": "2026-12-30T18:46:46.296Z"
     },
     "no-start-on-epic": {
-      "status": "in_progress",
+      "status": "completed",
       "claimedBy": "agent-pan-8078",
-      "claimedAt": "2026-12-30T18:46:47.669Z"
+      "claimedAt": "2026-12-30T18:46:47.669Z",
+      "doneAt": "2026-12-30T18:47:36.565Z"
+    },
+    "no-start-on-epic.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-30T18:47:36.565Z"
+    },
+    "no-start-on-epic.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-30T18:47:36.565Z"
+    },
+    "no-start-on-epic.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-30T18:47:36.565Z"
+    },
+    "no-start-on-epic.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-30T18:47:36.565Z"
+    },
+    "no-start-on-epic.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-30T18:47:36.565Z"
     }
   }
 }
