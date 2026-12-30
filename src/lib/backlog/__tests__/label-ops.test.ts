@@ -10,9 +10,14 @@ vi.mock('../../github-quota/run-gh.js', () => ({
   runGh: vi.fn(),
 }));
 
-import { applyIssueParkedLabel, removeIssueReleasedLabel, removeParkedLabelOrSay, PARKED_LABEL } from '../label-ops.js';
+vi.mock('../../tracker/github-issue-write.js', () => ({
+  githubIssueWriteRefusal: vi.fn(),
+}));
+
+import { applyIssueParkedLabel, applyIssueReleasedLabel, removeIssueReleasedLabel, removeParkedLabelOrSay, PARKED_LABEL } from '../label-ops.js';
 import { resolveGitHubIssue } from '../../tracker-utils.js';
 import { runGh } from '../../github-quota/run-gh.js';
+import { githubIssueWriteRefusal } from '../../tracker/github-issue-write.js';
 
 const mockRunGh = vi.mocked(runGh);
 const mockResolve = vi.mocked(resolveGitHubIssue);
@@ -20,6 +25,7 @@ const mockResolve = vi.mocked(resolveGitHubIssue);
 beforeEach(() => {
   vi.clearAllMocks();
   mockRunGh.mockResolvedValue({ stdout: '' });
+  vi.mocked(githubIssueWriteRefusal).mockResolvedValue(null);
 });
 
 describe('applyIssueParkedLabel – FR-15 parked label on gate=blocked', () => {
@@ -97,6 +103,25 @@ describe('removeParkedLabelOrSay (PAN-7962)', () => {
     mockResolve.mockReturnValue({ isGitHub: false });
     expect(await removeParkedLabelOrSay('MIN-9', [])).toBeNull();
     expect(await removeParkedLabelOrSay('MIN-9', ['Parked'])).toContain('cannot change labels in its tracker');
+    expect(mockRunGh).not.toHaveBeenCalled();
+  });
+});
+
+describe('Release (PAN-8053)', () => {
+  it('says that another tracker takes no label', async () => {
+    mockResolve.mockReturnValue({ isGitHub: false });
+
+    expect(await applyIssueReleasedLabel('MIN-9')).toBe('Overdeck cannot change labels in its tracker.');
+
+    expect(mockRunGh).not.toHaveBeenCalled();
+  });
+
+  it('says why a write was refused', async () => {
+    mockResolve.mockReturnValue({ isGitHub: true, owner: 'eltmon', repo: 'overdeck', prefix: 'PAN', number: 1866 });
+    vi.mocked(githubIssueWriteRefusal).mockResolvedValue('another dashboard acts on it');
+
+    expect(await applyIssueReleasedLabel('PAN-1866')).toBe('another dashboard acts on it');
+
     expect(mockRunGh).not.toHaveBeenCalled();
   });
 });
