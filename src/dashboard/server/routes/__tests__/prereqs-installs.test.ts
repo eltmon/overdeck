@@ -4,6 +4,23 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { Effect } from 'effect';
 import { HttpRouter, HttpServerRequest } from 'effect/unstable/http';
 
+const terminal = vi.hoisted(() => ({ commands: [] as string[], binaries: {} as Record<string, string | null> }));
+vi.mock('../../../../lib/tmux.js', async (original) => {
+  const { Effect: E } = await import('effect');
+  return {
+    ...(await original<typeof import('../../../../lib/tmux.js')>()),
+    createSession: (_name: string, _cwd: string, command: string) => E.sync(() => { terminal.commands.push(command); }),
+  };
+});
+vi.mock('../../../../lib/harness-binary.js', async (original) => ({
+  ...(await original<typeof import('../../../../lib/harness-binary.js')>()),
+  resolveExecutable: async (binary: string) => terminal.binaries[binary] ?? null,
+}));
+vi.mock('../../../../lib/isolation-prereqs/bubblewrap.js', async (original) => ({
+  ...(await original<typeof import('../../../../lib/isolation-prereqs/bubblewrap.js')>()),
+  bubblewrapInstallCommand: async () => 'sudo apt-get update && sudo apt-get install -y bubblewrap',
+}));
+
 import { _setSetupInstallerForTests, prereqsRouteLayer } from '../prereqs.js';
 import { createSetupInstaller, defaultSetupInstallRunners, type SetupInstallerDeps } from '../../../../lib/setup-installer.js';
 import * as herdr from '../../../../lib/herdr-setup/ensure.js';
@@ -22,7 +39,7 @@ const IDLE = { block: null, job: { state: 'idle' } };
 /** The real job rules on a macOS host, with installs that never end. */
 function useInstaller(overrides: Partial<SetupInstallerDeps> = {}) {
   const never = () => vi.fn(() => new Promise<void>(() => {}));
-  const run = { tools: never(), herdr: never(), tmux: never(), gh: never(), socat: never() };
+  const run = { tools: never(), herdr: never(), tmux: never(), gh: never(), socat: never(), claude: never(), codex: never(), pi: never(), opencode: never() };
   _setSetupInstallerForTests(
     createSetupInstaller({
       platform: 'darwin',
@@ -81,7 +98,8 @@ describe('GET /api/prereqs/installs (PAN-6557)', () => {
     useInstaller();
     expect(await call('GET', '/api/prereqs/installs')).toEqual({
       status: 200,
-      body: { starting: true, targets: { tools: IDLE, herdr: IDLE, tmux: IDLE, gh: IDLE, socat: { block: 'unsupported-platform', job: { state: 'idle' } } } },
+      body: { starting: true, targets: { tools: IDLE, herdr: IDLE, tmux: IDLE, gh: IDLE, socat: { block: 'unsupported-platform', job: { state: 'idle' } },
+        claude: IDLE, codex: IDLE, pi: IDLE, opencode: IDLE } },
     });
   });
 });
@@ -146,5 +164,39 @@ describe('POST /api/prereqs/installs/:target (PAN-6557)', () => {
     const res = await call('POST', '/api/prereqs/installs/tmux', AUTHED);
     expect(res).toEqual({ status: 409, body: { error: 'not_installable', block: 'unsupported-platform' } });
     expect(run.tmux).not.toHaveBeenCalled();
+  });
+});
+
+describe('POST /api/prereqs/terminals/:id (PAN-8103)', () => {
+  beforeEach(() => {
+    terminal.commands.length = 0;
+    terminal.binaries = { claude: "/home/o'p/.local/bin/claude", gh: '/home/op/.overdeck/tools/bin/gh' };
+  });
+
+  it('opens the sign-in command of the table and answers its session', async () => {
+    const res = await call('POST', '/api/prereqs/terminals/claude', AUTHED);
+    expect(res).toEqual({ status: 200, body: { sessionName: expect.stringMatching(/^reauth-/) } });
+    expect(terminal.commands).toHaveLength(1);
+    // What a shell makes of the quoting is what counts, so let one print the words.
+    const { execFileSync } = await import('node:child_process');
+    const script = execFileSync('sh', ['-c', `set -- ${terminal.commands[0]}; printf %s "$3"`], { encoding: 'utf8' });
+    const words = execFileSync('sh', ['-c', `set -- ${script.slice(2, script.indexOf('; }'))}; printf '%s\n' "$@"`], { encoding: 'utf8' });
+    expect(words.trim().split('\n')).toEqual(["/home/o'p/.local/bin/claude", 'auth', 'login', '--claudeai']);
+  });
+
+  it('bubblewrap runs the command of the package manager', async () => {
+    expect((await call('POST', '/api/prereqs/terminals/bubblewrap', AUTHED)).status).toBe(200);
+    expect(terminal.commands[0]).toContain('{ sudo apt-get update && sudo apt-get install -y bubblewrap; }');
+  });
+
+  it('answers 409 for a tool that is not installed, and 400 for an unknown id', async () => {
+    expect(await call('POST', '/api/prereqs/terminals/codex', AUTHED)).toEqual({ status: 409, body: { error: 'codex is not installed' } });
+    expect((await call('POST', '/api/prereqs/terminals/rm', AUTHED)).status).toBe(400);
+    expect(terminal.commands).toEqual([]);
+  });
+
+  it('refuses a request without the dashboard session and opens nothing', async () => {
+    expect((await call('POST', '/api/prereqs/terminals/claude')).status).toBe(401);
+    expect(terminal.commands).toEqual([]);
   });
 });

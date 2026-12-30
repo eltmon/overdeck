@@ -10,12 +10,15 @@
  *   home's session server is confirmed stopped.
  * - `tmux` and `gh` are managed tools (`managed-tools/install.ts`).
  * - `socat` is the managed build agent isolation uses on Linux (PAN-6073).
+ * - `claude`, `codex`, `pi` and `opencode` come from npm, only when the user presses the button
+ *   (`coding-agent-install.ts`).
  *
  * Nothing here runs `sudo`, Homebrew or `curl`. A job starts from a button (`button`) or when the
  * dashboard starts (`boot`, only when `automaticInstallAllowed`). Without a network a job waits and
  * tries again by itself; every other failure ends it, and the page offers Try again.
  */
 import { isPeerDashboardProcess } from './boot-gates.js';
+import { CODING_AGENT_PACKAGES, installCodingAgent, type InstallableCodingAgent } from './coding-agent-install.js';
 import { ensureHerdr, isHerdrSetupSkipped } from './herdr-setup/ensure.js';
 import { installHerdrBinary } from './herdr-setup/binary.js';
 import { ensureSocatInstalled, formatSocatInstallOutcome } from './isolation-prereqs/socat.js';
@@ -25,7 +28,7 @@ import { isConnectionFailure } from './network/failure.js';
 import { setupOutputTracker } from './piped-run.js';
 import { DEFAULT_HERDR_SESSION_NAME, probeHerdrAvailability } from './terminal-backends/select.js';
 
-export const SETUP_INSTALL_TARGETS = ['tools', 'herdr', 'tmux', 'gh', 'socat'] as const;
+export const SETUP_INSTALL_TARGETS = ['tools', 'herdr', 'tmux', 'gh', 'socat', 'claude', 'codex', 'pi', 'opencode'] as const;
 export type SetupInstallTarget = (typeof SETUP_INSTALL_TARGETS)[number];
 export type SetupInstallTrigger = 'button' | 'boot';
 /** Why Overdeck cannot install a target on this machine. */
@@ -231,12 +234,18 @@ export function defaultSetupInstallRunners(managed: ManagedToolDeps = {}): Setup
     tmux: () => installManaged(['tmux'], managed),
     gh: () => installManaged(['gh'], managed),
     socat: installSocat,
+    claude: (onLine) => installCodingAgent('claude', onLine),
+    codex: (onLine) => installCodingAgent('codex', onLine),
+    pi: (onLine) => installCodingAgent('pi', onLine),
+    opencode: (onLine) => installCodingAgent('opencode', onLine),
   };
 }
 
-/** What the real installs would download now. */
+const isCodingAgent = (target: SetupInstallTarget): target is InstallableCodingAgent => target in CODING_AGENT_PACKAGES;
+
+/** What the real installs would download now; null when nothing, or when the size is not known before. */
 export async function setupInstallMissing(target: SetupInstallTarget, managed: ManagedToolDeps = {}): Promise<SetupInstallMissing | null> {
-  if (target === 'socat') return null;
+  if (target === 'socat' || isCodingAgent(target)) return null;
   if (target === 'herdr') {
     const asset = managedToolAsset(MANAGED_TOOLS.herdr);
     if (!asset || (await probeHerdrAvailability()).binary !== null) return null;

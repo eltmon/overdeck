@@ -17,7 +17,8 @@ const FAILED: SetupInstallJob = { ...SUCCEEDED, state: 'failed', message: 'no ne
 
 function targets(jobs: Partial<Record<keyof SetupInstallTargets, SetupInstallJob>> = {}): SetupInstallTargets {
   const status = (job: SetupInstallJob = { state: 'idle' }) => ({ block: null, job });
-  return { tools: status(jobs.tools), herdr: status(jobs.herdr), tmux: status(jobs.tmux), gh: status(jobs.gh), socat: status(jobs.socat) };
+  const names = ['tools', 'herdr', 'tmux', 'gh', 'socat', 'claude', 'codex', 'pi', 'opencode'] as const;
+  return Object.fromEntries(names.map((name) => [name, status(jobs[name])])) as unknown as SetupInstallTargets;
 }
 
 /** What each API answers; a test changes it between polls. */

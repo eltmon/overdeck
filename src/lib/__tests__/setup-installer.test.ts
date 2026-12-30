@@ -51,7 +51,8 @@ function harness(overrides: Partial<SetupInstallerDeps> = {}) {
           pending.set(target, { onLine, resolve, reject });
         }),
     );
-  const run = { tools: runner('tools'), herdr: runner('herdr'), tmux: runner('tmux'), gh: runner('gh'), socat: runner('socat') };
+  const run = { tools: runner('tools'), herdr: runner('herdr'), tmux: runner('tmux'), gh: runner('gh'), socat: runner('socat'),
+    claude: runner('claude'), codex: runner('codex'), pi: runner('pi'), opencode: runner('opencode') };
   const onSettled = vi.fn();
   const warn = vi.fn();
   const installer = createSetupInstaller({
@@ -210,7 +211,7 @@ describe('createSetupInstaller without a network (PAN-8103)', () => {
 
 describe('createSetupInstaller blocks (PAN-6557)', () => {
   it('Linux and macOS need neither Homebrew nor an administrator', () => {
-    const none = { tools: null, herdr: null, tmux: null, gh: null, socat: null };
+    const none = { tools: null, herdr: null, tmux: null, gh: null, socat: null, claude: null, codex: null, pi: null, opencode: null };
     expect(harness({ platform: 'linux' }).blocks()).toEqual(none);
     expect(harness().blocks()).toEqual({ ...none, socat: 'unsupported-platform' });
   });
