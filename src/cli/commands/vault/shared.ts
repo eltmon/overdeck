@@ -15,7 +15,7 @@ import { exitCli } from '../../exit.js';
 import { VAULT_OFF_MESSAGE } from '../../../lib/vault/config.js';
 import { checkPassphraseStrength, generatePassphrase } from '../../../lib/vault/keywrap.js';
 import { DIR_BACKEND_PREFIX, openVaultContext, storeForBackend, type OpenVault } from '../../../lib/vault/open.js';
-import { formatBytes } from '../../../lib/vault/store/refusals.js';
+import { formatBytes, refusal } from '../../../lib/vault/store/refusals.js';
 
 export { DIR_BACKEND_PREFIX, formatBytes, storeForBackend, type OpenVault };
 
@@ -69,6 +69,11 @@ export async function openVault(io: CliIo, options: { quiet?: boolean } = {}): P
       return null;
     case 'key-mismatch':
       if (options.quiet) return null;
+      if (opened.empty) {
+        io.err(refusal({ code: 'vault-gone' }).message);
+        io.err('If you signed in with another account, sign in again with pan account login.');
+        return io.exit(1);
+      }
       io.err(`This machine's vault key does not open ${opened.backend}. If the key was rotated on another machine, run: pan vault join ${opened.backend}`);
       return io.exit(1);
   }

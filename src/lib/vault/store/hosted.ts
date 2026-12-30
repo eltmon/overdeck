@@ -12,7 +12,7 @@ import { vaultDir } from '../config.js';
 import { HEADER_REF_NAME } from '../format.js';
 import { HostedVaultClient } from './hosted-client.js';
 import { HostedMirror, refVersion } from './hosted-mirror.js';
-import { HOSTED_VAULT_BACKEND, OBJECT_MAX_BYTES, REF_VALUE_MAX_BYTES, type HostedBatchRequest, type HostedRefOp, type HostedVaultInfo } from './hosted-wire.js';
+import { HOSTED_VAULT_BACKEND, OBJECT_MAX_BYTES, REF_VALUE_MAX_BYTES, type HostedBatchRequest, type HostedRefOp } from './hosted-wire.js';
 import { refusal } from './refusals.js';
 import {
   KEYWRAP_OBJECT_NAME,
@@ -45,6 +45,11 @@ export function isHostedBackend(backend: string): boolean {
 /** `${OVERDECK_HOME}/vault/hosted`. */
 export function hostedVaultDir(): string {
   return join(vaultDir(), 'hosted');
+}
+
+/** Whether this computer has a usable mirror, of whichever account. */
+export async function hostedMirrorExists(): Promise<boolean> {
+  return (await new HostedMirror(hostedVaultDir()).readState()) !== null;
 }
 
 /** For tests; production uses the defaults. */
@@ -107,11 +112,6 @@ export class HostedVaultStore implements VaultStore {
     const store = new HostedVaultStore(new HostedMirror(options.root ?? hostedVaultDir()), client, account?.githubId ?? null, account !== null);
     if ((await store.mirrorState()) === null) await store.mirror.lock(() => store.pull());
     return store;
-  }
-
-  /** Storage, machine places and lapse dates, for `pan vault status`. */
-  info(): Promise<HostedVaultInfo> {
-    return this.client.info();
   }
 
   readRef(name: string): Promise<VaultRef | null> {

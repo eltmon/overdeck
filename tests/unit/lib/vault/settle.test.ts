@@ -155,6 +155,15 @@ describe('vault settle', () => {
     expect((await getOwned(nativePath))!.tail.lineCount).toBe(3);
   });
 
+  it('saves the whole conversation again when the backend has no record of it, as after a vault was emptied', async () => {
+    const first = await settle({ nativePath, harness: 'claude-code', store, keys, config });
+    if (first.verdict !== 'append') throw new Error('expected append');
+    store = await DirVaultStore.open(join(root, 'empty-backend'));
+    const idle = await settle({ nativePath, harness: 'claude-code', store, keys, config });
+    expect(idle).toMatchObject({ verdict: 'append', vaultId: first.vaultId, lines: 3, version: 1 });
+    expect(await settle({ nativePath, harness: 'claude-code', store, keys, config })).toMatchObject({ verdict: 'noop' });
+  });
+
   it('ac4: when another machine owns the record, new lines become a fork owned here', async () => {
     const first = await settle({ nativePath, harness: 'claude-code', store, keys, config });
     if (first.verdict !== 'append') throw new Error('expected append');

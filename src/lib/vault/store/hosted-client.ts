@@ -103,8 +103,9 @@ export class HostedVaultClient {
     private readonly doFetch: typeof fetch = fetch,
   ) {}
 
-  async info(): Promise<HostedVaultInfo> {
-    return this.json(await this.send('GET', '/v1/vault'));
+  /** `limitMs`: the time for the whole request, for a caller that does not need the answer. */
+  async info(limitMs?: number): Promise<HostedVaultInfo> {
+    return this.json(await this.send('GET', '/v1/vault', undefined, [], limitMs));
   }
 
   async pull(since: number, vaultId: string | null): Promise<HostedRefsPage> {
@@ -150,12 +151,12 @@ export class HostedVaultClient {
   }
 
   /** `expected`: the statuses besides 2xx that the caller handles. */
-  private async send(method: string, path: string, body?: Body, expected: readonly number[] = []): Promise<Answer> {
+  private async send(method: string, path: string, body?: Body, expected: readonly number[] = [], limitMs?: number): Promise<Answer> {
     if (this.account === null) throw refusal({ code: 'signed-out' });
     const baseUrl = vaultBaseUrl(this.account, this.env);
     const token = this.account.accessToken;
     const abort = new AbortController();
-    const allow = (bytes: number) => setTimeout(() => abort.abort(new Error('the time limit was reached')), BASE_TIMEOUT_MS + bytes / SLOWEST_BYTES_PER_MS);
+    const allow = (bytes: number) => setTimeout(() => abort.abort(new Error('the time limit was reached')), limitMs ?? BASE_TIMEOUT_MS + bytes / SLOWEST_BYTES_PER_MS);
     let timer = allow(body?.length ?? 0);
     let answer: Answer;
     try {
@@ -166,8 +167,10 @@ export class HostedVaultClient {
         redirect: 'error',
         signal: abort.signal,
       });
-      clearTimeout(timer);
-      timer = allow(Number(res.headers.get('Content-Length') ?? 0));
+      if (limitMs === undefined) {
+        clearTimeout(timer);
+        timer = allow(Number(res.headers.get('Content-Length') ?? 0));
+      }
       answer = { status: res.status, headers: res.headers, bytes: Buffer.from(await res.arrayBuffer()) };
     } catch (error) {
       // Without the cause, which can hold the header.

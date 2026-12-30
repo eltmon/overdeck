@@ -223,7 +223,7 @@ optionally filtered by `--since` and `--harness`. Each settlement prints one ver
 | `excluded` | The session matches an exclusion. |
 | `offline` | The backend is unreachable; the local index did not advance. |
 
-`sync` settles every owned transcript that grew, registers this machine, pulls every record
+`sync` settles every owned transcript that grew or has no record in the vault, registers this machine, pulls every record
 ref and refreshes the list cache. `pan vault setup --hooks` registers one Claude Code `Stop`
 hook that runs `pan vault save --hook` after every turn.
 
@@ -489,6 +489,17 @@ not open yet ([#8162](https://github.com/eltmon/overdeck/issues/8162)).
   sync sees whether it landed.
 - **Another vault.** Signing in with another account, or a vault that was emptied, replaces the mirror. `refresh()` then
   throws `vault-gone` once if the old mirror had a header.
+- **An emptied vault.** While the vault holds nothing, `openVaultContext()` answers `key-mismatch` with `empty: true`, and
+  asks the service each time whether another computer has set it up again. `pan vault setup overdeck://vault` creates it
+  with the key of this computer; the recovery phrase stays the same and is not shown again. `sync` then saves every
+  conversation of this computer from its first line, because its record is missing. The other computers need no setup.
+- **Setup and join.** `openOrInitBackend()` (`src/lib/vault/backend.ts`) opens the backend for both and undoes what it made
+  when they fail. A computer beyond the plan's number of saving computers can still join and read; `join` prints the
+  reason. When the answer to the first write is lost, setup keeps the new key, because the vault may exist with it.
+- **Status.** `pan vault status` asks the service for `Storage:` and `Saving machines:`, and after the end of a plan for the
+  day on which a vault above the free cap is deleted; `--json` has the whole answer in `hosted`, or null.
+- **Sign-in.** `pan account login` asks for at most 5 seconds whether the account has a vault and, when the vault is off on
+  this computer, prints the `pan vault join` command. A failure prints nothing.
 
 ## Configuration
 
@@ -537,6 +548,8 @@ not open yet ([#8162](https://github.com/eltmon/overdeck/issues/8162)).
 - **`Your vault on overdeck.ai is full …`, `… computers already save to this vault …`, `This vault has used up its
   requests …`, `This vault holds too many conversations …`** — overdeck.ai refused the save. Nothing in the vault was
   deleted and reading still works. Do what the text says; the next `pan vault sync` saves the rest.
+- **`The vault on overdeck.ai is empty now. …`** — the vault was deleted after a plan ended, or this computer is signed in
+  with another account. Run `pan vault setup overdeck://vault`, or sign in with the right account.
 - **A transcript never becomes eligible for eviction** — eviction requires that restore would
   reproduce the file byte for byte and that the LOG holds exactly this machine's lines. A file
   with blank lines or no final newline, or a record whose LOG was appended twice, is kept on disk.
@@ -586,6 +599,7 @@ src/lib/vault/continuity.ts       line hashes, noop/append/diverged
 src/lib/vault/turns.ts            human-turn filter (FR-18); Codex injected prefixes: <environment_context>, <recommended_plugins>, # AGENTS.md instructions, <turn_aborted>, <subagent_notification>
 src/lib/vault/secrets.ts          pre-settlement secret scan and allow list
 src/lib/vault/cwd-state.ts        bounded git summary and drift comparison
+src/lib/vault/backend.ts          opens or creates the backend for setup and join
 src/lib/vault/store/{types,dir,git}.ts   VaultStore contract and backends
 src/lib/vault/store/hosted.ts     overdeck://vault: the store on overdeck.ai
 src/lib/vault/store/hosted-mirror.ts   its local copy of all refs

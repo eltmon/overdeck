@@ -31,7 +31,7 @@ import { readFile } from 'node:fs/promises';
 import { basename, extname } from 'node:path';
 import { ensureEnvironmentIdentity } from '../environment-identity.js';
 import { readVaultConfig, type VaultConfig } from './config.js';
-import { checkContinuity, splitSettleableLines, tailOf, type Tail } from './continuity.js';
+import { EMPTY_TAIL, checkContinuity, splitSettleableLines, tailOf, type Tail } from './continuity.js';
 import { readCwdState } from './cwd-state.js';
 import { isExcluded } from './exclude.js';
 import {
@@ -238,7 +238,9 @@ export async function settle(options: SettleOptions): Promise<SettleResult> {
     return { verdict: 'excluded', vaultId: owned?.vaultId ?? null };
   }
 
-  const tail: Tail = owned?.tail ?? { lineCount: 0, byteOffset: 0, lastHashes: [] };
+  // Without a record there is nothing to append to: the vault was emptied, perhaps by another computer.
+  const hasRecord = owned !== null && (await store.readRef(refName('record', vaultId, keys.K_ref))) !== null;
+  const tail: Tail = hasRecord ? owned.tail : EMPTY_TAIL;
   if (tail.byteOffset > bytes.length) {
     return { verdict: 'diverged', vaultId, reason: `live file is ${bytes.length} bytes but ${tail.byteOffset} were settled` };
   }

@@ -10,12 +10,13 @@
 import { stat } from 'node:fs/promises';
 import { join } from 'node:path';
 import { readVaultConfig, vaultDir, type VaultConfig } from './config.js';
+import { HEADER_REF_NAME } from './format.js';
 import { loadVaultKey, type VaultSubkeys } from './identity.js';
 import { VaultKeyMismatchError, openKeyring } from './keyring.js';
 import { DirVaultStore } from './store/dir.js';
 import { GitVaultStore, gitVaultCloneDir } from './store/git.js';
 import { HostedVaultStore, isHostedBackend } from './store/hosted.js';
-import type { VaultStore } from './store/types.js';
+import { VaultOfflineError, type VaultStore } from './store/types.js';
 
 export interface OpenVault {
   config: VaultConfig;
@@ -31,7 +32,8 @@ export type VaultOpenResult =
   | { status: 'off' }
   | { status: 'rotation-pending'; backend: string }
   | { status: 'key-missing'; backend: string }
-  | { status: 'key-mismatch'; backend: string }
+  /** `empty`: the vault on overdeck.ai holds nothing, not even a header, so no key can open it. */
+  | { status: 'key-mismatch'; backend: string; empty?: true }
   | { status: 'open'; vault: OpenVault };
 
 async function rotationPending(): Promise<boolean> {
@@ -53,9 +55,20 @@ export async function storeForBackend(backend: string, cloneDir = gitVaultCloneD
   return GitVaultStore.open(cloneDir);
 }
 
+/** Asks the service when the mirror has no header, because another computer may have set the vault up again. */
+async function hostedVaultIsEmpty(store: VaultStore): Promise<boolean> {
+  if ((await store.readRef(HEADER_REF_NAME)) !== null) return false;
+  try {
+    await store.refresh();
+  } catch (error) {
+    if (!(error instanceof VaultOfflineError)) throw error;
+  }
+  return (await store.readRef(HEADER_REF_NAME)) === null;
+}
+
 /**
- * Resolve config, key and store into a tagged result. Prints nothing and
- * throws nothing but `VaultKeyMismatchError`, which becomes `key-mismatch`.
+ * Resolve config, key and store into a tagged result, and print nothing. A key that does not open the
+ * header becomes `key-mismatch`; a backend that cannot be opened throws.
  */
 export async function openVaultContext(): Promise<VaultOpenResult> {
   const config = await readVaultConfig();
@@ -64,6 +77,9 @@ export async function openVaultContext(): Promise<VaultOpenResult> {
   const key = await loadVaultKey();
   if (!key) return { status: 'key-missing', backend: config.backend };
   const store = await storeForBackend(config.backend);
+  if (isHostedBackend(config.backend) && (await hostedVaultIsEmpty(store))) {
+    return { status: 'key-mismatch', backend: config.backend, empty: true };
+  }
   try {
     const opened = await openKeyring(store, key, { backend: config.backend });
     return { status: 'open', vault: { config, keys: opened.keys, store: opened.store, rotatedAt: opened.rotatedAt } };

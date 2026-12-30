@@ -110,6 +110,7 @@ export async function syncOnce(options: SyncOptions): Promise<SyncReport> {
 
   // 2. Settle owned transcripts that grew.
   const owned = await listOwned();
+  const saved = new Set((await store.listRefs('r/')).map(({ name }) => name));
   for (const [nativePath, entry] of Object.entries(owned)) {
     let size: number;
     try {
@@ -117,7 +118,8 @@ export async function syncOnce(options: SyncOptions): Promise<SyncReport> {
     } catch {
       continue; // gone (evicted or moved); eviction handles its own bookkeeping
     }
-    if (size <= entry.tail.byteOffset) continue;
+    // One without a record is saved again, also when it did not grow.
+    if (size <= entry.tail.byteOffset && saved.has(refName('record', entry.vaultId, keys.K_ref))) continue;
     let result: SettleResult;
     try {
       result = await settle({ nativePath, harness: entry.harness, store, keys, config, now });
