@@ -458,6 +458,11 @@ async function continueWithNextPr(pr: WebhookPr, repo: string, settled: Promise<
 
 /** Start the pipeline for the pull request on `feature/<issue>`, and adopt its branch when it has no workspace. */
 async function startOwnPrReview(issueId: string, pr: { number: number | undefined; headRef: string; headSha: string | undefined }, repo: string, why: string): Promise<void> {
+  // PAN-8020: quietly. A refused adoption would be a comment on the pull request of a person.
+  if ((await import('./projects/separate-tickets-hold.js')).separateTicketsHold(issueId)) {
+    console.log(`[webhook] Review not started for ${issueId}: its tickets are kept apart from the code`);
+    return;
+  }
   const { getRequestReviewStarter } = await import('./cloister/request-review-pipeline.js');
   const startReview = getRequestReviewStarter();
   if (!startReview) {

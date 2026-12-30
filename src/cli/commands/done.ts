@@ -54,6 +54,7 @@ import { finishForOperatorPush } from './done-operator-push.js';
 import { finishForStaysLocal } from './done-stays-local.js';
 import { prepareLocalPlan } from '../../lib/overdeck/local-plan-prepare.js';
 import { issuePushPolicy } from '../../lib/projects/push-policy.js';
+import { separateTicketsHold } from '../../lib/projects/separate-tickets-hold.js';
 import { issueStaysLocal, staysLocalUnsupported } from '../../lib/projects/stays-local.js';
 import { hasLocalPlan } from '../../lib/xbrief/local-plan-store.js';
 import { trackerOwnsStatus } from '../../lib/tracker/status-owner.js';
@@ -120,20 +121,8 @@ export async function updateLinearToInReview(apiKey: string, issueIdentifier: st
   }
 }
 
-function getGitHubConfig(): { token: string; repos: { owner: string; repo: string; prefix: string }[] } | null {
-  const content = readOverdeckEnvText();
-  if (content === null) return null;
-  const tokenMatch = content.match(/GITHUB_TOKEN=(.+)/);
-  if (!tokenMatch) return null;
-  const reposMatch = content.match(/GITHUB_REPOS=(.+)/);
-  if (!reposMatch) return null;
-  const repos = reposMatch[1].trim().split(',').map((r) => {
-    const [repoPath, prefix] = r.trim().split(':');
-    const [owner, repo] = repoPath.split('/');
-    return { owner, repo, prefix };
-  }).filter((r) => r.owner && r.repo);
-  if (repos.length === 0) return null;
-  return { token: tokenMatch[1].trim(), repos };
+function gitHubToken(): string | null {
+  return readOverdeckEnvText()?.match(/GITHUB_TOKEN=(.+)/)?.[1]?.trim() || null;
 }
 
 /**
@@ -154,16 +143,18 @@ async function ignoringGitHubErrorStatus(request: () => Promise<unknown>): Promi
   }
 }
 
-async function updateGitHubToInReview(issueId: string, comment?: string): Promise<boolean> {
+/** PAN-8020: the ticket's own repository, for every prefix. False for an issue that is not on GitHub. */
+export async function updateGitHubToInReview(issueId: string, comment?: string): Promise<boolean> {
   try {
-    const ghConfig = getGitHubConfig();
-    if (!ghConfig) return false;
-    const number = extractNumber(issueId);
-    if (number === null) return false;
-    const { owner, repo } = ghConfig.repos.find((r) => r.prefix === 'PAN') ?? ghConfig.repos[0];
+    const token = gitHubToken();
+    if (!token) return false;
+    const { resolveGitHubIssue } = await import('../../lib/tracker-utils.js');
+    const ticket = resolveGitHubIssue(issueId);
+    if (!ticket.isGitHub) return false;
+    const { owner, repo, number } = ticket;
     // PAN-6698: the metered Octokit door, loaded on demand so `@octokit/rest` stays out of CLI startup.
     const { createMeteredOctokit } = await import('../../lib/github-quota/octokit-meter.js');
-    const octokit = createMeteredOctokit({ auth: ghConfig.token }, 'cli');
+    const octokit = createMeteredOctokit({ auth: token }, 'cli');
     const issue = { owner, repo, issue_number: number };
 
     // A label read that GitHub answers with an error status counts as "no labels".
@@ -456,6 +447,13 @@ export async function doneCommand(id: string, options: DoneOptions = {}): Promis
     return;
   }
 
+  // PAN-8020: before anything is asked, committed or pushed. --force does not skip this.
+  const held = separateTicketsHold(issueId);
+  if (held) {
+    console.error(chalk.red(`\n✖ ${held}\n`));
+    return exitCli(1);
+  }
+
   if (!options.force) {
     const refusal = await refuseIfIssueClosed(issueId);
     if (refusal) {
@@ -623,13 +621,15 @@ export async function doneCommand(id: string, options: DoneOptions = {}): Promis
     // the state write itself (done-gate.ac3).
     spinner.text = 'Updating the tracker...';
     const { resolveTrackerType } = await import('../../lib/tracker-utils.js');
+    const { prefixFactsForIssue, trackerConflict } = await import('../../lib/project-tracker-type.js');
     const { trackerOwnsTicketStatus, trackerOwnsStatusMessage } = await import('../../lib/tracker/ticket-status-owner.js');
     const gathered = trackerOwnsTicketStatus(issueId);
     const trackerUpdated = gathered || resolveTrackerType(issueId) === 'rally'
       ? false
       : resolveTrackerType(issueId) === 'jira'
       ? await updateJiraToInReview(issueId, opened.flatMap((pr) => (pr.url ? [pr.url] : [])), options.comment)
-      : issueId.startsWith('PAN-')
+      // A project that names Linear or Rally but is read from GitHub keeps asking Linear, as before.
+      : resolveTrackerType(issueId) === 'github' && !trackerConflict(prefixFactsForIssue(issueId)?.project ?? { name: '', path: '' })
       ? await updateGitHubToInReview(issueId, options.comment)
       : await (async () => {
         const apiKey = await Effect.runPromise(getLinearApiKey());
