@@ -32,6 +32,7 @@ export interface RefBatchPart {
 export type RefBatchResult =
   | { status: 'staged' }
   | { status: 'committed'; prevSeq: number; seq: number }
+  | { status: 'closed' }
   | { status: 'conflict' | 'duplicate' | 'expired' | 'too_many_ops' | 'ref_limit' };
 
 export interface RefsPage {
@@ -76,6 +77,7 @@ export class RefStore {
     const allowance = refAllowance(capBytes);
     const direct = input.commit && input.part === 0;
     const result = this.storage.transactionSync((): RefBatchResult => {
+      if (this.meta.isClosed()) return { status: 'closed' };
       if (direct) return this.commitDirect(ops, allowance);
       const refusal = this.stage(input, ops, allowance);
       if (refusal !== null) return { status: refusal };

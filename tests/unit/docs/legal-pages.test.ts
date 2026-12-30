@@ -13,6 +13,7 @@ import {
 } from '../../../packages/contracts/src/connect.ts';
 import { DRAFT_LINE, checkLegal, parseLegal, renderLegal } from '../../../scripts/render-legal.mjs';
 import { ACCOUNT_SESSION_TTL_MS } from '../../../services/account/src/account-page/session.ts';
+import { EXPORT_WINDOW_MS, GRACE_MS } from '../../../services/account/src/billing/access.ts';
 import { DEVICE_GRANT_TTL_MS } from '../../../services/account/src/device-flow.ts';
 import { RETENTION } from '../../../services/account/src/maintenance.ts';
 import { GATEWAY_CODE_TTL_MS } from '../../../services/account/src/mcp-gateway.ts';
@@ -29,6 +30,9 @@ import { TURN_MINT_WINDOW_MS } from '../../../services/connect/src/turn-mints.ts
 import { FLOW_TTL_MS } from '../../../services/mcp-relay/src/gateway/flows.ts';
 import { HOST_RECONNECT_WINDOW_MS } from '../../../services/share/src/room-state.ts';
 import { ENV_MAX_AGE_S, SESSION_MAX_AGE_S } from '../../../services/share/src/web-auth.ts';
+import { VAULT_SCHEMA } from '../../../services/vault/src/schema.ts';
+import { CLOSED_MARK_MS } from '../../../services/vault/src/wipe.ts';
+import { UPLOAD_TTL_MS } from '../../../src/lib/vault/store/hosted-wire.ts';
 
 const root = join(__dirname, '../../..');
 const read = (path: string): string => readFileSync(join(root, path), 'utf8');
@@ -71,7 +75,7 @@ describe('docs/legal', () => {
 
   it('every stored table has a proof row', () => {
     const migrations = readdirSync(join(root, 'services/account/migrations')).filter((name) => name.endsWith('.sql')).map((name) => read(`services/account/migrations/${name}`));
-    const sql = [...migrations, ...SCHEMA, ...INBOX_SCHEMA, ...INTEGRATION_SCHEMA, ...INSTALL_SCHEMA, SLACK_THREADS_SCHEMA, JIRA_META_SCHEMA, ...GOOGLE_CHAT_SCHEMA, GOOGLE_CHAT_ROUTE_SCHEMA].join('\n');
+    const sql = [...migrations, ...SCHEMA, ...INBOX_SCHEMA, ...INTEGRATION_SCHEMA, ...INSTALL_SCHEMA, SLACK_THREADS_SCHEMA, JIRA_META_SCHEMA, ...GOOGLE_CHAT_SCHEMA, GOOGLE_CHAT_ROUTE_SCHEMA, ...VAULT_SCHEMA].join('\n');
     const tables = [...new Set([...sql.matchAll(/CREATE TABLE (?:IF NOT EXISTS )?(\w+)/g)].map((m) => m[1]!))].filter((name) => !name.endsWith('_new'));
     expect(tables.length).toBeGreaterThan(40);
     expect(tables.filter((name) => !tableRows.has(name)), 'tables without a row in docs/legal/EVIDENCE.md').toEqual([]);
@@ -110,7 +114,10 @@ describe('docs/legal', () => {
       SLACK_THREADS_MAX: `(at most ${SLACK_THREADS_MAX.toLocaleString('en-US')})`,
       HOST_RECONNECT_WINDOW_MS: `or ${minutes(HOST_RECONNECT_WINDOW_MS)} after the host is gone`,
       SESSION_MAX_AGE_S: `joining a shared session in the browser works for ${days(SESSION_MAX_AGE_S * 1000)}.`,
+      UPLOAD_TTL_MS: `An upload that did not finish is deleted after about ${UPLOAD_TTL_MS / HOUR} hour.`,
+      'GRACE_MS + EXPORT_WINDOW_MS': `the whole vault is deleted ${days(GRACE_MS + EXPORT_WINDOW_MS)} after the end.`,
     };
+    expect(CLOSED_MARK_MS, 'the text says "For one hour after that"').toBe(HOUR);
     expect(RETENTION.billingUnresolvedMs, 'the text gives one time for both kinds of message ids').toBe(RETENTION.billingEventsMs);
     const wrong = Object.entries(phrases).filter(([, phrase]) => !privacy.includes(phrase)).map(([name, phrase]) => `${name}: ${phrase}`);
     expect(wrong, 'limits that docs/legal/privacy.md does not state').toEqual([]);

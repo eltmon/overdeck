@@ -51,6 +51,8 @@ export interface VaultWorker {
   setUser(n: number, change?: Partial<VaultTestUser>): Promise<string>;
   /** Removes a device as the account page does: its token stops working and its machine place frees. */
   removeDevice(deviceId: string): Promise<void>;
+  /** Asks the vault, as the account service's deletion job does, to delete an account's data: 200 or 503 with the error. */
+  deleteAccount(userId: string): Promise<{ status: number; body: string }>;
   dispose(): Promise<void>;
 }
 
@@ -65,9 +67,20 @@ export class AccountRpc extends WorkerEntrypoint {
   async deviceStatus(deviceId) {
     return Object.values(users).some((user) => user.deviceId === deviceId) ? { active: true } : { active: false, reason: 'device_revoked' };
   }
+  async vaultEntitlement(userId) {
+    const user = Object.values(users).find((candidate) => candidate.userId === userId);
+    return user ? { ok: true, entitlement: user.entitlement } : { ok: false, error: 'account_deleted' };
+  }
 }
 export default {
-  async fetch(req) {
+  async fetch(req, env) {
+    if (new URL(req.url).pathname === '/delete') {
+      try {
+        return Response.json(await env.VAULT.deleteAccountData(await req.text()));
+      } catch (error) {
+        return new Response(error.message, { status: 503 });
+      }
+    }
     users = await req.json();
     return new Response(null, { status: 204 });
   },
@@ -104,6 +117,7 @@ export async function startVaultWorker(): Promise<VaultWorker> {
             name: 'account-stub',
             compatibilityDate: '2026-09-01',
             manifest: { mainModule: 'stub.js', modules: { 'stub.js': { type: 'esm', contents: ACCOUNT_STUB } } },
+            env: { VAULT: { type: 'worker', worker: 'overdeck-vault', exportName: 'VaultRpc' } },
           },
         },
       ],
@@ -129,6 +143,10 @@ export async function startVaultWorker(): Promise<VaultWorker> {
       async removeDevice(deviceId) {
         for (const [token, user] of Object.entries(users)) if (user.deviceId === deviceId) delete users[token];
         await publish();
+      },
+      async deleteAccount(userId) {
+        const res = await (await mf.getWorker('account-stub')).fetch('http://stub/delete', { method: 'POST', body: userId });
+        return { status: res.status, body: await res.text() };
       },
       async dispose() {
         try {

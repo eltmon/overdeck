@@ -138,5 +138,7 @@ export type HostedErrorCode =
   | 'quota_exceeded'
   | 'machine_limit'
   | 'request_budget'
+  /** 503: the vault is being deleted. After a lapse it opens again, empty. */
+  | 'vault_closed'
   | 'not_configured'
   | 'internal_error';

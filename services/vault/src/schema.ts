@@ -5,6 +5,8 @@
 export const VAULT_SCHEMA = [
   // One row, made at the first request. The counts are kept here so that no request adds up a table.
   // `vault_id` is null until the first write. The budget columns are a BudgetState (request-budget.ts).
+  // `closing` is set while the vault is being deleted ('account' or 'lapse'), `emptied_at` when an
+  // account's vault is gone, and `check_at` is the next lapse check of a vault above the free cap.
   `CREATE TABLE IF NOT EXISTS vault_meta (
     id INTEGER PRIMARY KEY CHECK (id = 1),
     user_id TEXT NOT NULL,
@@ -15,7 +17,10 @@ export const VAULT_SCHEMA = [
     reserved_bytes INTEGER NOT NULL DEFAULT 0,
     budget_spent REAL NOT NULL DEFAULT 0,
     budget_at INTEGER NOT NULL DEFAULT 0,
-    budget_base INTEGER NOT NULL DEFAULT 0
+    budget_base INTEGER NOT NULL DEFAULT 0,
+    closing TEXT,
+    emptied_at INTEGER,
+    check_at INTEGER
   )`,
   // `seq` is the row id, so a pull reads one range. A write gives its ref a new one.
   `CREATE TABLE IF NOT EXISTS vault_refs (

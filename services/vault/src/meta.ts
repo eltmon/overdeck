@@ -12,6 +12,9 @@ export interface MetaRow {
   budget_spent: number;
   budget_at: number;
   budget_base: number;
+  closing: 'account' | 'lapse' | null;
+  emptied_at: number | null;
+  check_at: number | null;
   [column: string]: SqlStorageValue;
 }
 
@@ -31,6 +34,28 @@ export class VaultMeta {
   open(userId: string): MetaRow {
     this.storage.sql.exec('INSERT OR IGNORE INTO vault_meta (id, user_id) VALUES (1, ?)', userId);
     return this.read()!;
+  }
+
+  /** Whether the vault is being deleted. Every write asks again in its transaction, because it may have waited. */
+  isClosed(): boolean {
+    return (this.read()?.closing ?? null) !== null;
+  }
+
+  /** An account's deletion wins over a lapse, whose vault would open again. */
+  close(reason: 'account' | 'lapse'): void {
+    this.storage.sql.exec(`UPDATE vault_meta SET closing = ? WHERE closing IS NOT 'account'`, reason);
+  }
+
+  setCheck(at: number | null): void {
+    this.storage.sql.exec('UPDATE vault_meta SET check_at = ?', at);
+  }
+
+  /** The vault is empty. After a lapse it opens again; for a deleted account only the mark stays. */
+  finishClosing(now: number): void {
+    const { user_id, closing } = this.read()!;
+    this.storage.sql.exec('DELETE FROM vault_meta');
+    this.open(user_id);
+    if (closing === 'account') this.storage.sql.exec(`UPDATE vault_meta SET closing = 'account', emptied_at = ?`, now);
   }
 
   /** Gives the vault its random id at the first write. */

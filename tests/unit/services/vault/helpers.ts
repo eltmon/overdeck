@@ -1,7 +1,7 @@
 /** Test doubles for the vault Worker (PAN-4297): Durable Object storage over node:sqlite and an account stub. */
 import { createHash } from 'node:crypto';
 import { DatabaseSync } from 'node:sqlite';
-import type { DeviceStatusResult, Entitlement, VerifyResult } from '../../../../services/account/src/contract.ts';
+import type { DeviceStatusResult, Entitlement, VaultEntitlementResult, VerifyResult } from '../../../../services/account/src/contract.ts';
 import type { AccountBinding, Env, VaultDeps } from '../../../../services/vault/src/env.ts';
 import { handle } from '../../../../services/vault/src/routes.ts';
 import { VaultHost, type VaultCaller, type VaultStorage } from '../../../../services/vault/src/vault-host.ts';
@@ -44,6 +44,10 @@ export function fakeStorage(): FakeStorage {
         db.exec('RELEASE t');
         throw error;
       }
+    },
+    async deleteAll() {
+      for (const { name } of db.prepare(`SELECT name FROM sqlite_master WHERE type = 'table'`).all()) db.exec(`DROP TABLE ${name as string}`);
+      storage.alarmAt = null;
     },
     async getAlarm() {
       return storage.alarmAt;
@@ -99,6 +103,15 @@ export function fakeBucket(): FakeBucket {
         const value = objects.get(key);
         return value ? { key, size: value.length, body: new Response(value as BodyInit).body } : null;
       },
+      async list({ prefix = '', limit = 1000 }: R2ListOptions) {
+        calls.push(`list ${prefix}`);
+        const keys: string[] = [];
+        for (const key of objects.keys()) {
+          if (keys.length === limit) break;
+          if (key.startsWith(prefix)) keys.push(key);
+        }
+        return { objects: keys.map((key) => ({ key, size: objects.get(key)!.length })) };
+      },
       async delete(keys: string | string[]) {
         for (const key of [keys].flat()) {
           calls.push(`delete ${key}`);
@@ -114,6 +127,7 @@ export function fakeBucket(): FakeBucket {
 export const noAccount: AccountBinding = {
   verifyDevice: async () => ({ ok: false, error: 'invalid_token' }),
   deviceStatus: async () => ({ active: false, reason: 'unknown_device' }),
+  vaultEntitlement: async () => ({ ok: false, error: 'account_deleted' }),
 };
 
 /** One vault without the Worker in front of it. */
@@ -155,6 +169,10 @@ export function testWorker() {
       async deviceStatus(deviceId: string): Promise<DeviceStatusResult> {
         return removed.has(deviceId) ? { active: false, reason: 'device_revoked' } : { active: true };
       },
+      async vaultEntitlement(userId: string): Promise<VaultEntitlementResult> {
+        const user = [...users.values()].find((candidate) => candidate.userId === userId);
+        return user ? { ok: true, entitlement: user.entitlement } : { ok: false, error: 'account_deleted' };
+      },
     },
     VAULTS: {
       idFromName: (name: string) => name as unknown as DurableObjectId,
@@ -188,5 +206,13 @@ export function testWorker() {
     storages.get(userId)!.alarmAt = null;
     return hosts.get(userId)!.alarm();
   };
-  return { deps, env, users, storages, files, removed, verified, opened, addUser, request, sleep, alarm };
+  /** What the account service's deletion job calls. */
+  const deleteAccount = (userId: string): Promise<{ deleted: true }> => env.VAULTS.get(env.VAULTS.idFromName(userId)).deleteAccountData(userId);
+  /** Rows per table, without the empty ones. */
+  const rows = (userId: string): Record<string, number> => {
+    const { db } = storages.get(userId)!;
+    const tables = db.prepare(`SELECT name FROM sqlite_master WHERE type = 'table'`).all().map((row) => row['name'] as string);
+    return Object.fromEntries(tables.map((name) => [name, db.prepare(`SELECT COUNT(*) AS n FROM ${name}`).get()!['n'] as number]).filter(([, n]) => n !== 0));
+  };
+  return { deps, env, users, storages, files, removed, verified, opened, addUser, request, sleep, alarm, deleteAccount, rows };
 }

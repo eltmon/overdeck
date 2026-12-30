@@ -3,6 +3,7 @@
  * downgrade the oldest places count. A place is free again when its device was removed on the account page.
  */
 import type { AccountBinding } from './env.ts';
+import type { VaultMeta } from './meta.ts';
 import type { VaultCaller, VaultStorage } from './vault-host.ts';
 
 export interface MachinePlaces {
@@ -20,6 +21,7 @@ interface PlaceRow {
 export class MachineStore {
   constructor(
     private readonly storage: VaultStorage,
+    private readonly meta: VaultMeta,
     private readonly account: AccountBinding,
     private readonly now: () => number,
   ) {}
@@ -47,7 +49,7 @@ export class MachineStore {
   }
 
   private take(caller: VaultCaller): boolean {
-    if (!this.places(caller).mayWrite) return false;
+    if (this.meta.isClosed() || !this.places(caller).mayWrite) return false;
     // Writes only when something is new: a machine saves thousands of times.
     this.storage.sql.exec(
       `INSERT INTO vault_machines (holder, device_id, since) VALUES (?, ?, ?)

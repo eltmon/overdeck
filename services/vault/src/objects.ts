@@ -5,8 +5,9 @@
  * cannot pass the cap together.
  */
 import { OBJECT_MIN_CHARGE_BYTES, UPLOAD_TTL_MS } from '../../../src/lib/vault/store/hosted-wire.ts';
-import { quotaDecision, type Entitlement } from '../../account/src/contract.ts';
+import { FREE_STORAGE_CAP_BYTES, quotaDecision, type Entitlement } from '../../account/src/contract.ts';
 import type { VaultDeps } from './env.ts';
+import { LAPSE_CHECK_MS } from './lapse.ts';
 import type { VaultMeta } from './meta.ts';
 import type { VaultStorage } from './vault-host.ts';
 
@@ -60,12 +61,14 @@ export class ObjectStore {
   commit(uploadId: string, size: number): CommitResult {
     const upload = this.upload(uploadId);
     // By time and not only by row: the alarm may be deleting the key at this moment.
-    if (upload === null || upload.created_at <= this.deps.now() - UPLOAD_TTL_MS || chargedBytes(size) > upload.bytes) return 'expired';
+    if (this.meta.isClosed() || upload === null || upload.created_at <= this.deps.now() - UPLOAD_TTL_MS || chargedBytes(size) > upload.bytes) return 'expired';
     this.release(upload);
     if (this.find(upload.object_id) !== null) return 'exists';
     this.storage.sql.exec('INSERT INTO vault_objects (object_id, upload_id, size) VALUES (?, ?, ?)', upload.object_id, uploadId, size);
     this.meta.add({ objects: 1, object_bytes: chargedBytes(size) });
     this.meta.markWritten();
+    const { object_bytes, check_at } = this.meta.read()!;
+    if (check_at === null && object_bytes > FREE_STORAGE_CAP_BYTES) this.meta.setCheck(this.deps.now() + LAPSE_CHECK_MS);
     return 'committed';
   }
 

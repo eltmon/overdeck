@@ -45,6 +45,7 @@ const VERSION_RE = /^[0-9a-f]{64}$/;
 const SEQ_RE = /^\d{1,15}$/;
 
 function limited(refusal: WriteRefusal): Response {
+  if (refusal.status === 'closed') return refuse(503, 'vault_closed', { 'Retry-After': '60' });
   if (refusal.status === 'request_budget') return refuse(429, 'request_budget', { 'Retry-After': String(refusal.retryAfterS) });
   return json({ error: 'machine_limit', max: refusal.max } satisfies HostedMachineRefusal, 403);
 }
@@ -116,6 +117,7 @@ const batchRefs: Handler = async (req, { vault, caller }) => {
   if (typeof part === 'string') return refuse(part === 'ref_too_large' ? 413 : 400, part);
   const result = await vault.batchRefs(caller, part);
   switch (result.status) {
+    case 'closed':
     case 'request_budget':
     case 'machine_limit':
       return limited(result);

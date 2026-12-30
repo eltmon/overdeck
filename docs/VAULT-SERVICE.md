@@ -12,13 +12,14 @@ The hosted Session Vault ([PAN-4297](https://github.com/eltmon/overdeck/issues/4
 
 | File | Role |
 | --- | --- |
-| `src/index.ts` | Worker entry and the class `Vault`, whose RPC methods call `VaultHost` |
+| `src/index.ts` | Worker entry, the class `Vault`, whose RPC methods call `VaultHost`, and `VaultRpc` for the account service |
 | `src/routes.ts`, `src/http.ts` | Sign-in, the checks of each request and the answers |
 | `src/vault-host.ts` | One vault without `cloudflare:workers`, so unit tests run it over `node:sqlite` |
 | `src/refs.ts` | Ref batches, their staged parts, and pulls |
 | `src/objects.ts` | The object table: reserve, commit, and the release of uploads that never commit |
 | `src/machines.ts` | The places of the machines that save |
 | `src/request-budget.ts` | The request budget, pure |
+| `src/wipe.ts`, `src/lapse.ts` | The paged deletion of the R2 objects, and the decision at the end of a lapse, pure |
 | `src/meta.ts` | The one row of counts, budget and ids |
 | `src/schema.ts` | `VAULT_SCHEMA`, the seven tables |
 | `src/log.ts` | The only logger: route pattern and error type, never a token, id or size |
@@ -83,12 +84,20 @@ Refs do not count as storage. They have their own allowance, so a full vault can
 
 **Request budget.** It bounds what one account can cost, whatever it does. A request costs 1 unit; each ref or keywrap it writes 2 more; each op it stages 2 more; each started MiB of ref data after the first 1 more. An object upload costs 10 and gets 9 back when it commits. The Durable Object stores a block of at least 5 units as spent before it does the work, and uses it up from memory. A count stored afterwards would never charge a client that pauses until the object has left memory. After a change of plan the used share of the budget stays the same, so an ended plan does not lock its vault.
 
+## Deletion and lapse
+
+**A deleted account.** The account service's deletion job calls `VaultRpc.deleteAccountData(userId)`. The vault first marks itself closed: every request then answers 503 `vault_closed`, and a running upload cannot commit. It deletes the R2 prefix `<userId>/` in pages of 1,000, at most 20 pages a call, and throws `vault deletion in progress` until nothing is left. The job keeps a holder that throws and asks again every hour; the vault's own alarm goes on at once. Then it empties every table. The closed mark stays for one hour, longer than any upload may run; after that an alarm looks at R2 once more and removes the rest with `deleteAll()`. A repeated call answers `{ deleted: true }`.
+
+**The end of a lapse.** An idle vault gets no request, so it checks itself. While it holds more than 1 GiB of objects, it asks `AccountRpc.vaultEntitlement(userId)` once a week, and at `lapse.deletesAt` when there is one. It deletes itself only when that fresh answer has `deletesAt` in the past and the vault is above the account's storage cap. No answer means no deletion and another try in an hour. The deletion is the same as above, but the vault then opens again, empty; the next write gives it a new `vaultId`, by which the machines notice.
+
+**One alarm.** A Durable Object has one alarm. `armAlarm` in `src/vault-host.ts` sets it to the earliest of: expired batch parts, expired uploads, the next step of a deletion, and the lapse check. `alarm()` catches its errors and tries again after a minute, because Cloudflare gives up after six failures.
+
 ## Local development
 
 ```bash
 npm --prefix services/vault run build:dry   # bundles the Worker and checks its config, without credentials
-npx vitest run tests/unit/services/vault/{refs,routes,objects,limits}.test.ts
-npx vitest run tests/integration/services/vault/{refs,limits}.test.ts   # the real bundle on workerd
+npx vitest run tests/unit/services/vault/{refs,routes,objects,limits,deletion,lapse}.test.ts
+npx vitest run tests/integration/services/vault/{refs,limits,deletion}.test.ts   # the real bundle on workerd
 ```
 
 `services/vault/wrangler.jsonc` has no `routes` and `workers_dev: false`, so a deploy would not give the Worker an address. Agents do not deploy it before #8162.
