@@ -4,6 +4,8 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
+import { eventually } from '../helpers/eventually.js';
+
 let home: string;
 let cliproxy: typeof import('../../src/lib/cliproxy.js');
 const on = (platform: NodeJS.Platform) => vi.spyOn(process, 'platform', 'get').mockReturnValue(platform);
@@ -57,7 +59,7 @@ describe('ensureCliproxyForModel', () => {
     const deps = machine({ start: () => new Promise((resolve) => { downloaded = resolve; }) });
     const ready = vi.fn();
     const launches = [cliproxy.ensureCliproxyForModel(deps), cliproxy.ensureCliproxyForModel(deps)].map((launch) => launch.then(ready));
-    await vi.waitFor(() => expect(deps.start).toHaveBeenCalled());
+    await eventually(() => expect(deps.start).toHaveBeenCalled());
     expect(ready).not.toHaveBeenCalled();
     downloaded();
     await Promise.all(launches);
