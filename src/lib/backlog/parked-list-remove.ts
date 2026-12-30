@@ -9,7 +9,7 @@ import { dirname } from 'node:path';
 import { hostGitEnv } from '../git/folder-git.js';
 import { issueProjectConfig, issueProjectPath } from '../issue-project-path.js';
 import { commitPlanArtifacts, pushPlanArtifacts } from '../overdeck/plan-artifact-commit.js';
-import { decideProjectArtifactCommit, keptLocalMessage } from '../overdeck/project-artifact-policy.js';
+import { decideProjectArtifactCommit, keptLocalMessage, type ProjectArtifactCommitDecision } from '../overdeck/project-artifact-policy.js';
 import { getProjectPanPaths } from '../pan-dir/paths.js';
 import { execFileRead } from '../spawn-helper/client.js';
 import { removeParkedLabelOrSay } from './label-ops.js';
@@ -36,15 +36,27 @@ export function withoutParkedIssue(text: string, issueId: string): string {
   }).join('\n');
 }
 
-const readList = (path: string): Promise<string> =>
+export const readList = (path: string): Promise<string> =>
   readFile(path, 'utf8').catch((error: NodeJS.ErrnoException) => {
     if (error.code === 'ENOENT') return '';
     throw error;
   });
 
-async function hasOwnChanges(planHome: string, path: string): Promise<boolean> {
+export async function hasOwnChanges(planHome: string, path: string): Promise<boolean> {
   const { stdout } = await execFileRead('git', ['status', '--porcelain', '--', path], { cwd: planHome, env: await hostGitEnv(planHome) });
   return stdout.trim() !== '';
+}
+
+/**
+ * Commits and pushes the written list by the project's setting, for Unpark and Park (`parked-list-add.ts`).
+ * Null when both are done, else what stayed undone, after `written`, which names the change.
+ */
+export async function commitParkedList(planHome: string, path: string, decision: ProjectArtifactCommitDecision, message: string, written: string): Promise<string | null> {
+  if (!decision.commit) return keptLocalMessage('The parked list', path, decision);
+  const commit = await commitPlanArtifacts({ cwd: planHome, paths: [path], message });
+  if (!commit.committed) return `${written}, but the change is not committed: ${commit.reason}`;
+  const push = await pushPlanArtifacts(planHome);
+  return push.pushed ? null : `${written} and committed, but not pushed: ${push.reason}`;
 }
 
 /** Takes the issue out of parking. `labels` are the ones that the issue has now. */
@@ -73,10 +85,6 @@ export async function unparkIssue(issueId: string, labels: readonly string[]): P
     return stays(`its label is gone, but ${path} changed at the same moment, and its line is still there. Unpark it again.`);
   }
   await writeFile(path!, withoutParkedIssue(before, id), 'utf8');
-  if (!decision.commit) return { unparked: true, note: keptLocalMessage('The parked list', path!, decision) };
-
-  const commit = await commitPlanArtifacts({ cwd: planHome!, paths: [path!], message: `chore(workspace): unpark ${id}` });
-  if (!commit.committed) return { unparked: true, note: `Its line is gone from ${path}, but the change is not committed: ${commit.reason}` };
-  const push = await pushPlanArtifacts(planHome!);
-  return { unparked: true, note: push.pushed ? null : `Its line is gone from ${path} and committed, but not pushed: ${push.reason}` };
+  const note = await commitParkedList(planHome!, path!, decision, `chore(workspace): unpark ${id}`, `Its line is gone from ${path}`);
+  return { unparked: true, note };
 }
