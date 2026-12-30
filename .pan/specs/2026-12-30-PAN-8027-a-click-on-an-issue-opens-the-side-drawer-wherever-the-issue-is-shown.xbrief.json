@@ -1,0 +1,997 @@
+{
+  "xBRIEFInfo": {
+    "version": "0.8",
+    "created": "2026-12-30T04:42:11.000Z",
+    "author": "overdeck/0.0.0",
+    "description": "Plan for PAN-8027: A click on an issue opens the side drawer, wherever the issue is shown",
+    "updated": "2026-12-30T04:46:33.073Z"
+  },
+  "plan": {
+    "id": "pan-8027",
+    "title": "A click on an issue opens the side drawer, wherever the issue is shown",
+    "status": "proposed",
+    "uid": "65fc841c-098c-4ebf-bb82-f93ec9ba044a",
+    "author": "agent:claude-opus-5-6",
+    "sequence": 2,
+    "created": "2026-12-30T04:42:11.000Z",
+    "updated": "2026-12-30T04:46:33.073Z",
+    "references": [
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/8027",
+        "label": "PAN-8027",
+        "type": "issue"
+      }
+    ],
+    "tags": [
+      "dashboard",
+      "issue-view",
+      "navigation"
+    ],
+    "narratives": {
+      "Problem": "A click on an issue opens the drawer in some places and the Simple page, the project tab, a workspace page, the tracker or nothing in others, and Back from the drawer leaves the page.",
+      "Proposal": "One door opens the drawer in place with its own history entry, every listed place uses it, and the address of an issue opens the full page on a desktop and the phone screen on a phone.",
+      "NonGoals": "- No new design of the phone screens (#7941). The phone page keeps its own issue sheet and its tracker links.\n- No removal of the Simple issue page, and no change of what `/issues/<ID>` without `?agent=` opens in Simple mode (#8033).\n- No change to the panels that the Backlog (#8032), God View and the Agents page (#8031) have of their own, and no hover card there. A link in them that calls `navigateToIssue` opens the drawer like everywhere.\n- No removal of the ticket page, the workspace page, Loop, Awaiting merge or the second Home. Later tickets of #8024 do that.\n- No link for a bare `#123` in a conversation, and no links in previews of files.\n- Agent rows and conversation rows below an issue in the left column still open their own pane, and an epic row still opens the epic page.\n- No new setting, flag or environment variable that turns the new click on or off.\n- No change to the content of the drawer beyond the \"Full page\" button and the two repairs.\n- No change to the mockup files."
+    },
+    "autoDecisions": [
+      {
+        "summary": "In Simple mode the address of an issue keeps opening the Simple page until #8033; clicks open the drawer now.",
+        "rationale": "PRD D-5: #8033 owns the change \"whatever mode the browser remembers\" and guards the functions of the page."
+      },
+      {
+        "summary": "Opening the drawer adds one history entry, and closing it replaces that entry.",
+        "rationale": "PRD D-3."
+      },
+      {
+        "summary": "A phone is a coarse pointer with a short screen side under 600 px.",
+        "rationale": "PRD D-6: a narrow desktop window has to stay on the desktop."
+      },
+      {
+        "summary": "A click on a row of the left column no longer unfolds it; the arrow does.",
+        "rationale": "PRD D-7: the issue asks for this rule in Activity, and one rule for all rows is easier to learn."
+      },
+      {
+        "summary": "Workspace rows get a small button for their page.",
+        "rationale": "PRD D-8: the page has no other way in from the left column, and no function may get lost."
+      },
+      {
+        "summary": "Only `PAN-123` and Rally `US123` become links, not `#123`.",
+        "rationale": "PRD D-9."
+      },
+      {
+        "summary": "An epic ticket without a project here opens the tracker.",
+        "rationale": "PRD D-10: the drawer has nothing to show for it."
+      },
+      {
+        "summary": "Order books get the hover card too.",
+        "rationale": "The issue asks for it on every issue list, and their click opens the drawer already."
+      }
+    ],
+    "metadata": {
+      "expectedBehaviors": [
+        {
+          "id": "click-opens-drawer",
+          "expected": "A click on an issue opens the side drawer in every listed place.",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "On the desktop a click on an issue opens the side drawer over the current page."
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "walk-through",
+            "criterion": "walk-through.ac1"
+          }
+        },
+        {
+          "id": "page-behind-stays",
+          "expected": "The page behind the drawer keeps its scroll position and its filters.",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "The page, its scroll position and its filters stay."
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "walk-through",
+            "criterion": "walk-through.ac1"
+          }
+        },
+        {
+          "id": "escape-or-back-returns",
+          "expected": "Escape or Back leaves the person where they were.",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "Given the open drawer, when Escape or Back is pressed, then the person is where they were."
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "issue-door",
+            "criterion": "issue-door.ac3"
+          }
+        },
+        {
+          "id": "full-page-button",
+          "expected": "One button in the drawer opens the full page; in the left column it opens the project tab.",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "One button in the drawer opens the same view as the full page. In the left column \"Full page\" opens the project tab."
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "issue-door",
+            "criterion": "issue-door.ac5"
+          }
+        },
+        {
+          "id": "activity-arrow-unfolds",
+          "expected": "In Activity the arrow unfolds a row and a click opens the issue.",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "Activity (the arrow unfolds, a click opens)"
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "page-places",
+            "criterion": "page-places.ac4"
+          }
+        },
+        {
+          "id": "search-keeps-page",
+          "expected": "A search result opens the drawer and the page stays.",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "the search window (without a move to the Board)"
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "walk-through",
+            "criterion": "walk-through.ac2"
+          }
+        },
+        {
+          "id": "dock-live-link",
+          "expected": "The Live tab of the dock leads to the issue.",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "The Live tab of the dock gets a link to the issue."
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "conversation-links",
+            "criterion": "conversation-links.ac4"
+          }
+        },
+        {
+          "id": "issue-numbers-are-links",
+          "expected": "An issue number of a known project in a conversation opens the drawer.",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "every issue number of a known project is a link that opens the drawer."
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "conversation-links",
+            "criterion": "conversation-links.ac1"
+          }
+        },
+        {
+          "id": "tracker-own-button",
+          "expected": "The tracker opens from its own button.",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "The tracker stays reachable with its own button."
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "page-places",
+            "criterion": "page-places.ac2"
+          }
+        },
+        {
+          "id": "hover-card-everywhere",
+          "expected": "Every issue list shows the hover card with the plain sentence.",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "The hover card shows on every issue list, with the plain sentence."
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "list-places",
+            "criterion": "list-places.ac5"
+          }
+        },
+        {
+          "id": "outside-link",
+          "expected": "An address from outside opens the full page on a desktop and the phone screen on a phone.",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "A link from outside opens the full page on a desktop, and the phone screen on a phone."
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "issue-address",
+            "criterion": "issue-address.ac1"
+          }
+        },
+        {
+          "id": "outside-link-simple-mode",
+          "expected": "In Simple mode the address opens the full page too.",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "A link from outside opens the full page on a desktop"
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "excluded",
+            "reason": "#8033 waits for this issue and owns exactly this: \"/issues/<ID> opens the full page, whatever mode the browser remembers\". It first checks that no function of the Simple page is lost. Until then the address in Simple mode opens the Simple page; every click inside the dashboard opens the drawer (PRD D-5)."
+          }
+        },
+        {
+          "id": "mockup-on-main",
+          "expected": "The mockup folder is on main, unchanged.",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "This ticket also brings the mockup to main, unchanged"
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "walk-through",
+            "criterion": "walk-through.ac5"
+          }
+        }
+      ],
+      "sizeJustification": "The issue asks for one rule in about 20 places, \"One browser test walks through all places\" and the documents \"in the same pull request\". Split into sibling issues, the dashboard would have two click rules at a time and the walk could not pass. Most files change by a few lines, because the behavior is in one door.",
+      "integrationChecks": [
+        {
+          "interface": "issue door",
+          "owner": "walk-through",
+          "check": "In the browser, a click in each place of both tables and on an issue number in a conversation opens the drawer, and the path of the page stays the same"
+        }
+      ],
+      "canonicalFilename": "2026-12-30-PAN-8027-a-click-on-an-issue-opens-the-side-drawer-wherever-the-issue-is-shown.xbrief.json",
+      "promotionIntent": "automatic"
+    },
+    "items": [
+      {
+        "id": "issue-door",
+        "title": "One door opens the drawer in place, with its own history entry and a \"Full page\" button",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-30T04:42:11.000Z",
+        "metadata": {
+          "difficulty": "complex",
+          "kind": "frontend",
+          "issueLabel": "pan-8027",
+          "requiresInspection": true,
+          "files_scope": [
+            "src/dashboard/frontend/src/lib/drawerHistory.ts",
+            "src/dashboard/frontend/src/lib/openIssue.ts",
+            "src/dashboard/frontend/src/lib/store.ts",
+            "src/dashboard/frontend/src/lib/navigateToDecision.ts",
+            "src/dashboard/frontend/src/App.tsx",
+            "src/dashboard/frontend/src/App/useDeckHistory.ts",
+            "src/dashboard/frontend/src/components/AgentPillPopoverRow.tsx",
+            "src/dashboard/frontend/src/components/home/advanced/homeLinks.ts",
+            "src/dashboard/frontend/src/components/LinearMcpAuthBanner.tsx",
+            "src/dashboard/frontend/src/pages/NewWorkspacePage.tsx",
+            "src/dashboard/frontend/src/components/frame/deck/deckNavigation.tsx",
+            "src/dashboard/frontend/src/components/Stage/cockpit/IssueMissionControl.tsx",
+            "src/dashboard/frontend/src/components/drawer/IssueDrawer.tsx",
+            "src/dashboard/frontend/src/components/drawer/IssueDrawer.test.tsx",
+            "src/dashboard/frontend/src/components/issue-link/IssueOpener.tsx",
+            "src/dashboard/frontend/src/components/issue-link/TrackerButton.tsx",
+            "src/dashboard/frontend/src/components/issue-link/useOpenFullPage.ts",
+            "src/dashboard/frontend/src/components/issue-detail/IssuePeek.tsx",
+            "src/dashboard/frontend/src/components/issue-detail/IssuePeek.test.tsx",
+            "src/dashboard/frontend/src/lib/__tests__/drawerHistory.test.ts",
+            "src/dashboard/frontend/src/lib/__tests__/openIssue.test.ts",
+            "src/dashboard/frontend/src/App/deckHistory.test.tsx",
+            "src/dashboard/frontend/src/App.test.tsx"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "cd src/dashboard/frontend && npx vitest run --configLoader runner src/lib/__tests__/drawerHistory.test.ts src/lib/__tests__/openIssue.test.ts src/lib/__tests__/navigateToDecision.test.ts src/App/deckHistory.test.tsx src/App.test.tsx src/components/drawer/IssueDrawer.test.tsx src/components/issue-detail/IssuePeek.test.tsx",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "the seven named test files pass",
+            "typecheck ends without an error"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-2",
+            "FR-3",
+            "NFR-1",
+            "NFR-2"
+          ],
+          "inspectionDepth": "deep",
+          "foundationFor": [
+            "issue-address",
+            "list-places",
+            "page-places",
+            "conversation-links",
+            "walk-through"
+          ],
+          "parallelSafeReason": "It is the first item, and issue-repairs, the only other item without a blocker, edits other files.",
+          "owns": [
+            "open an issue from a click",
+            "write the history entry of the drawer"
+          ],
+          "interfaces": [
+            {
+              "name": "issue door",
+              "expects": "navigateToIssue(issueId) opens the drawer in the main window without an address change of the page"
+            }
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-1 of .pan/drafts/PAN-8027.md: build the door, the drawer history entry, the \"Full page\" button and the shared IssueOpener, and send every in-app issue path through the door."
+        },
+        "items": [
+          {
+            "id": "issue-door.ac1",
+            "title": "Given the main dashboard on any page, when `navigateToIssue`, `openPath` or `navigateToDecisionSubject` names an issue, then the drawer opens, the path of the page is unchanged and no `popstate` event is sent; a terminal target keeps its tab and agent.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "issue-door.ac2",
+            "title": "Given a window without the issue drawer (phone page, pop-out, pane window), when the same functions are called, then the window pushes `/issues/<ID>` as before this change.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "issue-door.ac3",
+            "title": "Given a deck with a conversation pane on screen and the drawer opened over it, when Back is pressed, then the drawer closes and the same pane and address are there; Forward opens the drawer again.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "issue-door.ac4",
+            "title": "Given the drawer was closed with Escape and the address did not change since, when another issue is opened, then `history.length` stays the same; after a filter changed the address, the open adds one entry.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "issue-door.ac5",
+            "title": "Given an issue of a registered project whose name differs from its key, when \"Full page\" is pressed in the drawer, then the drawer closes and the project tab of that issue opens on the same tab; for an issue without a project the drawer renders no \"Full page\" button.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "issue-address",
+        "title": "The address of an issue opens the full page on a desktop and the phone screen on a phone",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-30T04:42:11.000Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "frontend",
+          "issueLabel": "pan-8027",
+          "requiresInspection": false,
+          "files_scope": [
+            "src/dashboard/frontend/src/App/routes.ts",
+            "src/dashboard/frontend/src/main.tsx",
+            "src/dashboard/frontend/src/App.tsx",
+            "src/dashboard/frontend/src/lib/selectors/projectOf.ts",
+            "src/dashboard/frontend/src/App.test.tsx",
+            "src/dashboard/frontend/src/App/routes.issueAddress.test.ts",
+            "src/dashboard/frontend/src/__tests__/issue-route.test.ts",
+            "src/dashboard/frontend/tests/pan-7060-issue-tab-width.spec.ts",
+            "src/dashboard/frontend/tests/freshness.spec.ts",
+            "src/dashboard/frontend/tests/theme-conformance.spec.ts",
+            "src/dashboard/frontend/tests/fixtures/theme-pages.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "cd src/dashboard/frontend && npx vitest run --configLoader runner src/App.test.tsx src/App/routes.issueAddress.test.ts src/__tests__/issue-route.test.ts src/lib/__tests__/bootRequests.test.ts"
+          ],
+          "expected_outputs": [
+            "the four named test files pass"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-4"
+          ],
+          "parallelSafeReason": "It starts only after issue-door has landed, and no other open item edits its files."
+        },
+        "narrative": {
+          "Action": "Follow WI-2 of .pan/drafts/PAN-8027.md: route a page load of /issues/<ID> to the full page once the project is known, and to the phone screen on a phone."
+        },
+        "items": [
+          {
+            "id": "issue-address.ac1",
+            "title": "Given a desktop in Advanced mode, when `/issues/<ID>` is loaded, then the project tab of the issue opens, also when the project list arrives after the first render, and Back leaves the dashboard instead of opening the issue again.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "issue-address.ac2",
+            "title": "Given `/issues/<ID>?tab=terminal&agent=<agent>`, when it is loaded in either mode, then the full page shows the Terminal tab of that agent; when the address also has `?issue=`, then the page behind opens with the drawer over it.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "issue-address.ac3",
+            "title": "Given a coarse pointer and a short screen side under 600 px, when `/issues/<ID>` is loaded, then the browser opens `/m/pipeline?issue=<ID>` in the phone theme from the first paint; a desktop window 390 px wide opens the full page.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "issue-address.ac4",
+            "title": "Given an issue that no registered project owns, when its address is loaded, then the drawer opens over the last surface as today.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "list-places",
+        "title": "A click opens the drawer in the left column, Workspaces, Home, project home, Loop and the top bar",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-30T04:42:11.000Z",
+        "metadata": {
+          "difficulty": "complex",
+          "kind": "frontend",
+          "issueLabel": "pan-8027",
+          "requiresInspection": false,
+          "files_scope": [
+            "src/dashboard/frontend/src/components/CommandDeck/ProjectTree/FeatureItem.tsx",
+            "src/dashboard/frontend/src/components/CommandDeck/ProjectTree/ProjectNode.tsx",
+            "src/dashboard/frontend/src/components/CommandDeck/ProjectTree/FeatureItem.test.tsx",
+            "src/dashboard/frontend/src/components/frame/IssuesSection.tsx",
+            "src/dashboard/frontend/src/components/frame/deck/useIssueSessionActions.ts",
+            "src/dashboard/frontend/src/components/frame/deck/__tests__/useIssueSessionActions.test.tsx",
+            "src/dashboard/frontend/src/components/frame/WorkspacesSection.tsx",
+            "src/dashboard/frontend/src/components/frame/__tests__/WorkspacesSection.test.tsx",
+            "src/dashboard/frontend/src/components/frame/TicketWorkspacesList.tsx",
+            "src/dashboard/frontend/src/components/frame/TicketWorkspacesList.test.tsx",
+            "src/dashboard/frontend/src/components/workspace/TicketWorkspacesPage.tsx",
+            "src/dashboard/frontend/src/components/workspace/TicketWorkspacesPage.test.tsx",
+            "src/dashboard/frontend/src/components/simple/SimpleHomePage.tsx",
+            "src/dashboard/frontend/src/components/simple/simple-pages.test.tsx",
+            "src/dashboard/frontend/src/components/simple/SimpleNeedsYouSection.tsx",
+            "src/dashboard/frontend/src/components/simple/SimpleReadySection.tsx",
+            "src/dashboard/frontend/src/components/simple/SimpleWorkingSection.tsx",
+            "src/dashboard/frontend/src/components/simple/SimpleFinishedSection.tsx",
+            "src/dashboard/frontend/src/components/home/sheet/HomeRow.tsx",
+            "src/dashboard/frontend/src/components/home/sheet/TableRow.tsx",
+            "src/dashboard/frontend/src/components/home/sheet/NeedsYouRow.tsx",
+            "src/dashboard/frontend/src/components/home/advanced/AdvancedNeedsYouSection.tsx",
+            "src/dashboard/frontend/src/components/home/advanced/AdvancedReadySection.tsx",
+            "src/dashboard/frontend/src/components/home/advanced/AdvancedWorkingSection.tsx",
+            "src/dashboard/frontend/src/components/home/advanced/AdvancedFinishedSection.tsx",
+            "src/dashboard/frontend/src/components/Stage/HomePane/RecentChanges.tsx",
+            "src/dashboard/frontend/src/components/Stage/HomePane/RecentChanges.test.tsx",
+            "src/dashboard/frontend/src/components/Stage/HomePane/HomeNeedsYou.tsx",
+            "src/dashboard/frontend/src/components/Stage/HomePane/StartIssueDialog.tsx",
+            "src/dashboard/frontend/src/components/Stage/paneWindows/PaneWindowInbox.tsx",
+            "src/dashboard/frontend/src/components/flywheel/NeedsYouPanel.tsx",
+            "src/dashboard/frontend/src/components/loop/LoopIssuesColumn.tsx",
+            "src/dashboard/frontend/src/components/loop/LoopQueueColumn.tsx",
+            "src/dashboard/frontend/src/components/loop/LoopPrsColumn.tsx",
+            "src/dashboard/frontend/tests/pan-5293-left-column.spec.ts",
+            "src/dashboard/frontend/tests/pan-7493-first-message-files.spec.ts",
+            "src/dashboard/frontend/tests/pan-7978-simple-issue-flows.spec.ts"
+          ],
+          "files_scope_confidence": "medium",
+          "verify_commands": [
+            "cd src/dashboard/frontend && npx vitest run --configLoader runner src/components/frame/deck/__tests__/useIssueSessionActions.test.tsx src/components/CommandDeck/ProjectTree/FeatureItem.test.tsx src/components/frame/TicketWorkspacesList.test.tsx src/components/workspace/TicketWorkspacesPage.test.tsx src/components/frame/__tests__/WorkspacesSection.test.tsx src/components/Stage/HomePane/RecentChanges.test.tsx src/components/simple/simple-pages.test.tsx src/components/loop/__tests__/LoopPage.test.tsx"
+          ],
+          "expected_outputs": [
+            "the eight named test files pass"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "FR-3",
+            "FR-7"
+          ],
+          "parallelSafeReason": "It starts only after issue-door has landed, and no other open item edits its files.",
+          "interfaces": [
+            {
+              "name": "issue door",
+              "expects": "navigateToIssue(issueId) opens the drawer in the main window without an address change of the page"
+            }
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-3 of .pan/drafts/PAN-8027.md: change every row of the WI-3 table and give each list the hover card."
+        },
+        "items": [
+          {
+            "id": "list-places.ac1",
+            "title": "Given the left column, when an issue row is clicked, then the drawer opens, the row does not unfold and the open project tab stays; the arrow unfolds the row, and \"Full page\" in the unfolded row opens the project tab of the issue.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "list-places.ac2",
+            "title": "Given a row of a ticket in Workspaces (left column or All workspaces page), when it is clicked, then the drawer opens; its button \"Open the workspace page\" opens the page that the click opened before.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "list-places.ac3",
+            "title": "Given Home in Simple or in Advanced mode, when an issue row is clicked or an issue is chosen in the message box, then the drawer opens over Home and the Simple page does not open.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "list-places.ac4",
+            "title": "Given Recent changes or Needs you on the project home, the \"Start an issue\" window, the top bar's \"Needs you\" or a Loop column, when an issue is opened there, then the drawer opens over the same page, and the window or panel closes.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "list-places.ac5",
+            "title": "Given one of these lists, when the pointer rests on an issue row, then the hover card opens with the plain sentence of that issue; when the row is then clicked, the card closes; on a device without hover no card opens.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "page-places",
+        "title": "A click opens the drawer on Resources, Usage, Epic, Awaiting merge, To approve, Flywheel, Activity and the List",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-30T04:42:11.000Z",
+        "metadata": {
+          "difficulty": "complex",
+          "kind": "frontend",
+          "issueLabel": "pan-8027",
+          "requiresInspection": false,
+          "files_scope": [
+            "src/dashboard/frontend/src/components/resources/HeldByIssueSection.tsx",
+            "src/dashboard/frontend/src/components/resources/PaidResourcesSection.tsx",
+            "src/dashboard/frontend/src/components/resources/AgentGroupsSection.tsx",
+            "src/dashboard/frontend/src/components/resources/StackCard.tsx",
+            "src/dashboard/frontend/src/components/resources/StackCard.test.tsx",
+            "src/dashboard/frontend/src/components/usage/spend/Breakdown.tsx",
+            "src/dashboard/frontend/src/components/usage/spend/BudgetReservationsSection.tsx",
+            "src/dashboard/frontend/src/components/usage/spend/RecentSessions.tsx",
+            "src/dashboard/frontend/src/components/usage/limits/LimitCard.tsx",
+            "src/dashboard/frontend/src/components/epics/useEpic.ts",
+            "src/dashboard/frontend/src/components/epics/EpicWorkList.tsx",
+            "src/dashboard/frontend/src/components/epics/EpicNext.tsx",
+            "src/dashboard/frontend/src/components/epics/__tests__/EpicPage.test.tsx",
+            "src/dashboard/frontend/src/components/AwaitingMergePage.tsx",
+            "src/dashboard/frontend/src/components/AwaitingMergePage.test.tsx",
+            "src/dashboard/frontend/src/components/merge-train/MergeTrainSection.tsx",
+            "src/dashboard/frontend/src/components/merge-train/train/TrainCarRow.tsx",
+            "src/dashboard/frontend/src/components/toApprove/ToApproveCard.tsx",
+            "src/dashboard/frontend/src/components/toApprove/__tests__/ToApproveCard.test.tsx",
+            "src/dashboard/frontend/src/components/flywheel/FlywheelShippedToday.tsx",
+            "src/dashboard/frontend/src/components/flywheel/__tests__/FlywheelShippedToday.test.tsx",
+            "src/dashboard/frontend/src/components/flywheel/FlywheelLaneBoard.tsx",
+            "src/dashboard/frontend/src/components/flywheel/__tests__/FlywheelLaneBoard.test.tsx",
+            "src/dashboard/frontend/src/components/activityFeed/FeedRow.tsx",
+            "src/dashboard/frontend/src/components/activityFeed/IssueFeedRow.tsx",
+            "src/dashboard/frontend/src/components/activityFeed/GroupFeedRow.tsx",
+            "src/dashboard/frontend/src/components/activityFeed/NeedsYouSection.tsx",
+            "src/dashboard/frontend/src/components/activityFeed/__tests__/ActivityFeed.test.tsx",
+            "src/dashboard/frontend/src/components/primitives/IssueRow.tsx",
+            "src/dashboard/frontend/src/components/primitives/IssueRow.test.tsx",
+            "src/dashboard/frontend/src/components/orders/IssueRow.tsx",
+            "src/dashboard/frontend/tests/pan-6056-usage-page.spec.ts",
+            "src/dashboard/frontend/tests/timelapse-pane.spec.ts",
+            "src/dashboard/frontend/tests/activity-feed.spec.ts"
+          ],
+          "files_scope_confidence": "medium",
+          "verify_commands": [
+            "cd src/dashboard/frontend && npx vitest run --configLoader runner src/components/resources/StackCard.test.tsx src/components/resources/HeldByIssueSection.test.tsx src/components/usage/spend/__tests__/Breakdown.test.tsx src/components/epics/__tests__/EpicPage.test.tsx src/components/AwaitingMergePage.test.tsx src/components/toApprove/__tests__/ToApproveCard.test.tsx src/components/flywheel/__tests__/FlywheelShippedToday.test.tsx src/components/flywheel/__tests__/FlywheelLaneBoard.test.tsx src/components/activityFeed/__tests__/ActivityFeed.test.tsx src/components/primitives/IssueRow.test.tsx"
+          ],
+          "expected_outputs": [
+            "the ten named test files pass"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "FR-6",
+            "FR-7"
+          ],
+          "parallelSafeReason": "It starts only after issue-door has landed, and no other open item edits its files.",
+          "interfaces": [
+            {
+              "name": "issue door",
+              "expects": "navigateToIssue(issueId) opens the drawer in the main window without an address change of the page"
+            }
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-4 of .pan/drafts/PAN-8027.md: change every row of the WI-4 table, with the tracker button and the hover card where the table names them."
+        },
+        "items": [
+          {
+            "id": "page-places.ac1",
+            "title": "Given Resources, Usage or an epic page, when an issue is clicked, then the drawer opens over that page; on a stack card the ID and title open it and the arrow unfolds the card; an epic ticket that no project here owns opens its tracker page.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "page-places.ac2",
+            "title": "Given Awaiting merge, To approve or the List, when the issue ID is clicked, then the drawer opens, and a separate button named \"Open <ID> on its tracker\" opens the tracker in a new tab.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "page-places.ac3",
+            "title": "Given \"Shipped today\" or the shipped lane of the Flywheel page, when the issue is clicked, then the drawer opens, and the pull request keeps its own link.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "page-places.ac4",
+            "title": "Given an issue row in Activity, when it is clicked, then the drawer opens; the arrow, a button of its own with `aria-expanded`, unfolds the row; a row without an issue unfolds on a click as before.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "page-places.ac5",
+            "title": "Given To approve on the phone page, when the issue is tapped, then the tracker link opens as before; on the desktop each list of the WI-4 table shows the hover card with the plain sentence.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "conversation-links",
+        "title": "Issue numbers in conversations and the Live tab of the dock open the drawer",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-30T04:42:11.000Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "frontend",
+          "issueLabel": "pan-8027",
+          "requiresInspection": false,
+          "files_scope": [
+            "src/dashboard/frontend/src/components/chat/remarkIssueReferences.ts",
+            "src/dashboard/frontend/src/components/chat/__tests__/remarkIssueReferences.test.ts",
+            "src/dashboard/frontend/src/components/chat/ChatMarkdown.tsx",
+            "src/dashboard/frontend/src/components/chat/TranscriptIssueLink.tsx",
+            "src/dashboard/frontend/src/components/chat/__tests__/ChatMarkdown.issue-links.test.tsx",
+            "src/dashboard/frontend/src/components/dock/ConversationDock.tsx",
+            "src/dashboard/frontend/src/components/dock/__tests__/ConversationDock.test.tsx"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "cd src/dashboard/frontend && npx vitest run --configLoader runner src/components/chat/__tests__/remarkIssueReferences.test.ts src/components/chat/__tests__/ChatMarkdown.issue-links.test.tsx src/components/chat/__tests__/ChatMarkdown.conversation-links.test.tsx src/components/dock/__tests__/ConversationDock.test.tsx"
+          ],
+          "expected_outputs": [
+            "the four named test files pass"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-5"
+          ],
+          "interfaces": [
+            {
+              "name": "issue door",
+              "expects": "navigateToIssue(issueId) opens the drawer in the main window without an address change of the page"
+            }
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-5 of .pan/drafts/PAN-8027.md: link the issue numbers of known projects in conversation text and make the issue line of the Live tab an opener."
+        },
+        "items": [
+          {
+            "id": "conversation-links.ac1",
+            "title": "Given a message with `PAN-123` as text or as inline code and a registered project with the prefix PAN, when the number is clicked, then the drawer opens over the conversation; a click with Ctrl or Cmd opens the address in a new tab.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "conversation-links.ac2",
+            "title": "Given a message with `UTF-8`, `#123`, an unknown prefix, a code block, a file name or a URL with such a number, when it is shown, then it renders without a new link.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "conversation-links.ac3",
+            "title": "Given a message that was rendered before the project list was read, when the list arrives, then the numbers of that message become links without a reload.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "conversation-links.ac4",
+            "title": "Given an issue or a conversation in the Live tab of the dock, when its line with the issue ID is clicked, then the drawer opens for that issue.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "issue-repairs",
+        "title": "\"Actions\" opens one menu, and the badge stops saying \"Needs you\" after an answer",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-30T04:42:11.000Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "frontend",
+          "issueLabel": "pan-8027",
+          "requiresInspection": false,
+          "files_scope": [
+            "src/dashboard/frontend/src/components/IssueActionMenu/IssueActionMenu.tsx",
+            "src/dashboard/frontend/src/components/IssueActionMenu/IssueActionMenu.test.tsx",
+            "src/dashboard/frontend/src/components/drawer/DrawerActionBar.tsx",
+            "src/dashboard/frontend/src/lib/sentAnswerStore.ts",
+            "src/dashboard/frontend/src/components/issue-view/IssueTopBand.tsx",
+            "src/dashboard/frontend/src/components/issue-view/IssueHeaderFacts.tsx",
+            "src/dashboard/frontend/src/components/issue-view/IssueHeaderFacts.test.tsx",
+            "packages/contracts/src/issue-words.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "cd src/dashboard/frontend && npx vitest run --configLoader runner src/components/IssueActionMenu/IssueActionMenu.test.tsx src/components/issue-view/IssueHeaderFacts.test.tsx src/components/issue-view/IssueTopBand.test.tsx"
+          ],
+          "expected_outputs": [
+            "the three named test files pass"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-8",
+            "FR-9"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-6 of .pan/drafts/PAN-8027.md: give the menu of the drawer its own key and let the badge read the answer that was sent."
+        },
+        "items": [
+          {
+            "id": "issue-repairs.ac1",
+            "title": "Given the Board with an issue card and the drawer of the same issue, when \"Actions\" in the drawer is pressed, then exactly one menu opens, the one in the drawer, and it stays open when the drawer renders again.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "issue-repairs.ac2",
+            "title": "Given an answer that is on its way, when the drawer or the full page shows the issue, then the badge beside the number shows \"Sending your answer\", then \"Answer sent\", and not \"Needs you\".",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "issue-repairs.ac3",
+            "title": "Given the badge shows \"Answer sent\", when the new state of the issue arrives or another question waits, then the badge shows the word of the state again.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "walk-through",
+        "title": "One browser test walks through all places; documents, changelog and mockup",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-30T04:42:11.000Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "test",
+          "issueLabel": "pan-8027",
+          "requiresInspection": false,
+          "files_scope": [
+            "src/dashboard/frontend/tests/pan-8027-issue-drawer.spec.ts",
+            "docs/screenshots/pan-8027/*.png",
+            "docs/ISSUE-VIEW.md",
+            "docs/DASHBOARD-ARCHITECTURE.md",
+            "features/dashboard-views.mdx",
+            "features/mission-control.mdx",
+            "features/conversations.mdx",
+            "features/workspaces.mdx",
+            "configuration/to-approve.mdx",
+            "CLAUDE.md",
+            "changelog.d/pan-8027.md",
+            "docs/design/pan-8024/FUNCTIONS.md",
+            "docs/design/pan-8024/README.md",
+            "docs/design/pan-8024/fonts/DMSans-Variable.woff2",
+            "docs/design/pan-8024/fonts/GeistMono-Variable.woff2",
+            "docs/design/pan-8024/fonts/SpaceGrotesk-Variable.woff2",
+            "docs/design/pan-8024/moves.js",
+            "docs/design/pan-8024/proposals.css",
+            "docs/design/pan-8024/proposals.html",
+            "docs/design/pan-8024/proposals.js",
+            "docs/design/pan-8024/site.css"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npm run build",
+            "cd src/dashboard/frontend && npx playwright test tests/pan-8027-issue-drawer.spec.ts tests/pan-6610-navigation-history.spec.ts",
+            "npm run lint:docs",
+            "git diff --exit-code origin/design/pan-8024-mockup -- docs/design/pan-8024"
+          ],
+          "expected_outputs": [
+            "both browser specs pass",
+            "lint:docs reports no error",
+            "the mockup diff is empty"
+          ],
+          "readiness": "sequential",
+          "traces": [
+            "FR-1",
+            "FR-2",
+            "FR-7"
+          ],
+          "interfaces": [
+            {
+              "name": "issue door",
+              "expects": "navigateToIssue(issueId) opens the drawer in the main window without an address change of the page"
+            }
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-7 of .pan/drafts/PAN-8027.md: write the browser walk, look at its pictures, update the named documents and bring the mockup folder to the branch unchanged."
+        },
+        "items": [
+          {
+            "id": "walk-through.ac1",
+            "title": "Given each place that the issue lists, when `pan-8027-issue-drawer.spec.ts` clicks an issue there in an isolated browser context, then the spec fails unless the drawer shows that issue and the path, the scroll position and the filter behind it are unchanged, once after Escape and once after Back.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "walk-through.ac2",
+            "title": "Given the search window, opened over a page other than the Board, when a result is chosen, then the spec proves that the drawer opens and the page stays.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "walk-through.ac3",
+            "title": "Given the widths 1440 and 390, when the spec runs, then it saves pictures of the drawer over each page to `docs/screenshots/pan-8027/`, and the pull request shows pictures of both widths beside proposal A of the mockup, for the comparison that the design conversation makes before the merge.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "walk-through.ac4",
+            "title": "Given `docs/ISSUE-VIEW.md` and the five user pages, when a person reads about opening an issue, then they state that a click opens the drawer in every mode, what \"Full page\" does, and what `/issues/<ID>` opens on a desktop, on a phone and in Simple mode; no page still states that a click opens the Simple issue page.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "walk-through.ac5",
+            "title": "Given the branch, when `git diff origin/design/pan-8024-mockup -- docs/design/pan-8024` runs, then it prints nothing, and `changelog.d/pan-8027.md` contains entries for users.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      }
+    ],
+    "edges": [
+      {
+        "from": "issue-door",
+        "to": "issue-address",
+        "type": "blocks"
+      },
+      {
+        "from": "issue-door",
+        "to": "list-places",
+        "type": "blocks"
+      },
+      {
+        "from": "issue-door",
+        "to": "page-places",
+        "type": "blocks"
+      },
+      {
+        "from": "issue-door",
+        "to": "conversation-links",
+        "type": "blocks"
+      },
+      {
+        "from": "issue-address",
+        "to": "walk-through",
+        "type": "blocks"
+      },
+      {
+        "from": "list-places",
+        "to": "walk-through",
+        "type": "blocks"
+      },
+      {
+        "from": "page-places",
+        "to": "walk-through",
+        "type": "blocks"
+      },
+      {
+        "from": "conversation-links",
+        "to": "walk-through",
+        "type": "blocks"
+      },
+      {
+        "from": "issue-repairs",
+        "to": "walk-through",
+        "type": "blocks"
+      }
+    ]
+  },
+  "status": "proposed"
+}
