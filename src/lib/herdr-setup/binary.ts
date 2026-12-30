@@ -7,16 +7,21 @@
  * else (brew, mise, nix) is someone else's to manage: Overdeck verifies it but
  * never changes its channel.
  *
+ * On Windows Herdr is a managed tool in `<OVERDECK_HOME>/tools` (PAN-8131), and Overdeck never runs
+ * `herdr update` there: that installs to another folder and writes the user's PATH in the registry.
+ *
  * Nothing here restarts the session server: `herdr update` replaces the binary
  * only; a running server keeps serving until an operator restarts it.
  */
 
 import { randomBytes } from 'node:crypto';
-import { rename, rm } from 'node:fs/promises';
+import { realpath, rename, rm } from 'node:fs/promises';
 import { homedir } from 'node:os';
 import { join, resolve, sep } from 'node:path';
 
 import { fetchPinned } from '../managed-tools/download.js';
+import { ensureManagedTool, managedToolUsable, type ManagedToolDeps } from '../managed-tools/install.js';
+import { managedToolsDir } from '../managed-tools/path.js';
 import { MANAGED_TOOLS, managedToolAsset, type ManagedToolAsset } from '../managed-tools/pins.js';
 import { defaultHerdrExec, type HerdrExec, type HerdrStatus } from './status.js';
 
@@ -90,11 +95,20 @@ export async function fetchLatestStableVersion(
   }
 }
 
-/** Download the pinned Herdr, check it and put it at `~/.local/bin/herdr` in one step. Throws when it fails. */
+/**
+ * Download the pinned Herdr, check it and put it at `~/.local/bin/herdr` in one step, on Windows into the
+ * managed tools. Throws when it fails.
+ */
 export async function installHerdrBinary(
   home: string = homedir(),
-  deps: { asset?: ManagedToolAsset | null; fetchImpl?: typeof fetch } = {},
+  deps: { asset?: ManagedToolAsset | null; fetchImpl?: typeof fetch; managed?: ManagedToolDeps } = {},
 ): Promise<{ binary: string }> {
+  if ((deps.managed?.platform ?? process.platform) === 'win32') {
+    const result = await ensureManagedTool('herdr', deps.managed);
+    if (managedToolUsable(result)) return { binary: result.path };
+    // The error itself, so `isConnectionFailure` knows a lost network.
+    throw result.status === 'failed' ? result.error : new Error(result.message);
+  }
   const asset = deps.asset ?? managedToolAsset(MANAGED_TOOLS.herdr);
   if (!asset) throw new Error(`Overdeck has no Herdr build for ${process.platform}-${process.arch}.`);
   const binary = join(herdrInstallDir(home), 'herdr');
@@ -106,6 +120,16 @@ export async function installHerdrBinary(
     await rm(staging, { recursive: true, force: true });
   }
   return { binary };
+}
+
+/** Windows: `binary` is the copy that Overdeck unpacked, not the user's own behind the same junction. */
+export async function isManagedHerdr(binary: string, home?: string): Promise<boolean> {
+  try {
+    const [real, managed] = await Promise.all([realpath(binary), realpath(join(managedToolsDir(home), 'herdr'))]);
+    return real.startsWith(managed + sep);
+  } catch {
+    return false;
+  }
 }
 
 /** `herdr update` (never `--handoff`). Replaces the binary; restarts nothing. */

@@ -183,9 +183,9 @@ const postCliproxyRestartRoute = HttpRouter.add(
         // because the old binary is still on disk.
         yield* cliproxyStep('stopCliproxy', () => stopCliproxy());
         yield* cliproxyStep('installCliproxy', () => installCliproxy(true));
-        yield* cliproxyStep('startCliproxy', () => startCliproxy());
+        yield* cliproxyStep('startCliproxy', () => startCliproxy({ download: true }));
       } else {
-        yield* cliproxyStep('restartCliproxy', () => restartCliproxy());
+        yield* cliproxyStep('restartCliproxy', () => restartCliproxy({ download: true }));
       }
 
       yield* Effect.promise(() => refreshStatus());

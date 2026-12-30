@@ -1,0 +1,110 @@
+{
+  "version": "1",
+  "issueId": "PAN-8131",
+  "created": "2026-12-30T19:12:03.665Z",
+  "updated": "2026-12-30T19:26:46.249Z",
+  "gitState": {},
+  "decisions": [],
+  "hazards": [],
+  "resumePoint": null,
+  "sessionHistory": [],
+  "items": {
+    "managed-tools-windows": {
+      "status": "completed",
+      "claimedBy": "agent-pan-8131",
+      "claimedAt": "2026-12-30T19:12:03.665Z",
+      "doneAt": "2026-12-30T19:19:46.518Z"
+    },
+    "managed-tools-windows.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-30T19:19:46.518Z"
+    },
+    "managed-tools-windows.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-30T19:19:46.518Z"
+    },
+    "managed-tools-windows.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-30T19:19:46.518Z"
+    },
+    "managed-tools-windows.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-30T19:19:46.518Z"
+    },
+    "managed-tools-windows.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-30T19:19:46.518Z"
+    },
+    "first-start-windows": {
+      "status": "completed",
+      "claimedBy": "agent-pan-8131",
+      "claimedAt": "2026-12-30T19:19:47.861Z",
+      "doneAt": "2026-12-30T19:22:26.718Z"
+    },
+    "first-start-windows.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-30T19:22:26.718Z"
+    },
+    "first-start-windows.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-30T19:22:26.718Z"
+    },
+    "first-start-windows.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-30T19:22:26.718Z"
+    },
+    "first-start-windows.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-30T19:22:26.718Z"
+    },
+    "first-start-windows.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-30T19:22:26.718Z"
+    },
+    "packed-shell-lf": {
+      "status": "completed",
+      "claimedBy": "agent-pan-8131",
+      "claimedAt": "2026-12-30T19:22:28.084Z",
+      "doneAt": "2026-12-30T19:23:19.966Z"
+    },
+    "packed-shell-lf.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-30T19:23:19.966Z"
+    },
+    "packed-shell-lf.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-30T19:23:19.966Z"
+    },
+    "packed-shell-lf.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-30T19:23:19.966Z"
+    },
+    "cliproxy-on-demand": {
+      "status": "completed",
+      "claimedBy": "agent-pan-8131",
+      "claimedAt": "2026-12-30T19:23:20.682Z",
+      "doneAt": "2026-12-30T19:26:45.611Z"
+    },
+    "cliproxy-on-demand.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-30T19:26:45.611Z"
+    },
+    "cliproxy-on-demand.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-30T19:26:45.611Z"
+    },
+    "cliproxy-on-demand.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-30T19:26:45.611Z"
+    },
+    "cliproxy-on-demand.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-30T19:26:45.611Z"
+    },
+    "setup-exe-proof": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-8131",
+      "claimedAt": "2026-12-30T19:26:46.249Z"
+    }
+  }
+}

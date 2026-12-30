@@ -49,6 +49,21 @@ it('restarts an installed, current CLIProxy in low-data mode: that needs no netw
   expect(heldStart()!.items).toEqual([]);
 });
 
+it('leaves a CLIProxy alone that no model on Windows has needed yet, and then supervises it (PAN-8131)', async () => {
+  setDataModeState({ setting: 'auto', low: false, reason: null });
+  cliproxy.isCliproxyInstalled.mockReturnValue(false);
+  need.cliproxyNeeded.mockResolvedValue(false);
+  startCliproxyWatchdog();
+  await vi.advanceTimersByTimeAsync(10 * 60_000);
+  expect(cliproxy.restartCliproxy).not.toHaveBeenCalled();
+  expect(console.log).not.toHaveBeenCalled();
+  expect(console.error).not.toHaveBeenCalled();
+
+  cliproxy.isCliproxyInstalled.mockReturnValue(true);
+  await vi.advanceTimersByTimeAsync(30_000);
+  expect(cliproxy.restartCliproxy).toHaveBeenCalledTimes(1);
+});
+
 it.each([
   ['installs a missing CLIProxy that a model needs', { installed: false, needed: true }, 1],
   ['leaves a missing CLIProxy alone that no model needs', { installed: false, needed: false }, 0],

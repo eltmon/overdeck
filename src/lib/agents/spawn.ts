@@ -22,6 +22,7 @@ import { getProviderForModel, setupCredentialFileAuth, clearCredentialFileAuth }
 import { resolveHarness } from '../harness-resolve.js';
 import { prepareHarnessLaunch } from '../harness-binary.js';
 import { assertCodexNativeAuthForSpawn } from '../codex-auth.js';
+import { assertCliproxyReadyForModel } from './cliproxy-readiness.js';
 import type { ModelId } from '../settings.js';
 import type { RuntimeName } from '../runtimes/types.js';
 import { getHarnessBehavior } from '../runtimes/behavior.js';
@@ -219,19 +220,7 @@ async function spawnRunWithoutConsentClaim(
   // PAN-2285/PAN-5633: reject fresh Codex launches when native auth would wedge in a 401 loop.
   await assertCodexNativeAuthForSpawn(resolvedHarness, () => import('../codex/auth-failure-scan.js').then((scan) => scan.scanCodexAuthFailures()));
   await ensureLifecycleHooksBeforeLaunch(agentId, resolvedHarness);
-  if (
-    getProviderForModel(selectedModel).name === 'openai'
-    && (await getProviderAuthMode(selectedModel)) === 'subscription'
-  ) {
-    const { isCliproxyRunning } = await import('../cliproxy.js');
-    if (!(await isCliproxyRunning())) {
-      throw new Error(
-        'CLIProxyAPI sidecar is not running. GPT subscription role runs route through '
-        + 'a local cliproxy process managed by `pan up`. Run `pan up` (or restart the '
-        + 'dashboard) before spawning a GPT role run.',
-      );
-    }
-  }
+  await assertCliproxyReadyForModel(selectedModel, 'role run');
 
   const state: AgentState = {
     id: agentId,
@@ -685,24 +674,7 @@ async function spawnClaimedAgent(options: SpawnOptions, role: 'work' | 'strike' 
   // PAN-3842: plan-max fitness; log against the FINAL selected model so explicit overrides still warn.
   logTierFitnessAtSpawn(agentId, { tierName: singleTierParams.tierName ?? 'default', model: selectedModel, harness: singleTierParams.harness }, singleTierParams.planDifficulties ?? [], singleTierParams.planItems ?? []);
 
-  // When routing a GPT agent through ChatGPT subscription auth, the local
-  // CLIProxyAPI sidecar MUST already be running. We only check — never
-  // install/start from here, because spawnAgent is reachable from dashboard
-  // route handlers where blocking on curl/tar would freeze the event loop
-  // (see PAN-70 / PAN-446 — no blocking I/O in server code).
-  if (
-    getProviderForModel(selectedModel).name === 'openai'
-    && (await getProviderAuthMode(selectedModel)) === 'subscription'
-  ) {
-    const { isCliproxyRunning } = await import('../cliproxy.js');
-    if (!(await isCliproxyRunning())) {
-      throw new Error(
-        'CLIProxyAPI sidecar is not running. GPT subscription agents route through '
-        + 'a local cliproxy process managed by `pan up`. Run `pan up` (or restart the '
-        + 'dashboard) before spawning a GPT agent.',
-      );
-    }
-  }
+  await assertCliproxyReadyForModel(selectedModel, 'agent');
 
   const resolvedHarness: RuntimeName = await resolveHarness({
     explicit: options.harness ?? singleTierParams.harness,
