@@ -37,12 +37,17 @@ export {
 
 /** The edit could not be made safely; nothing was written. */
 export class HerdrConfigEditError extends Error {
+  /** The message without the `pan` command, for a page (PAN-8103). */
+  readonly problem: string;
+
   constructor(
     readonly path: string,
     readonly reason: string,
     readonly hint: string,
   ) {
-    super(`Cannot safely edit ${path}: ${reason}. By hand: ${hint} in ${path}, then run \`pan sync\``);
+    const problem = `Cannot safely edit ${path}: ${reason}. By hand: ${hint} in ${path}`;
+    super(`${problem}, then run \`pan sync\``);
+    this.problem = problem;
     this.name = 'HerdrConfigEditError';
   }
 }

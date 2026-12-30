@@ -963,6 +963,7 @@ setting for it:
 | --- | --- |
 | Overdeck merges by itself (GitHub, not polyrepo, not held for UAT, `OVERDECK_DISABLE_AUTO_MERGE` unset) and no tracker owns the ticket status (`status_owner: tracker`, PAN-7108) | Everything below |
 | Any other project with a GitHub repository | One activity entry with the merges since the last green commit, from the dashboard's own CI record and the local git log. No GitHub read, no write, no hold, no message |
+| A project where the `gh` user cannot push to any repository (PAN-8099), also where Overdeck merges by itself | The patrol treats it as the row above, with or without a star, and clears the entries that it wrote there before. The hold stays: a merge that the GitHub App makes still waits for a green `main` |
 
 In a project of the first kind that names another tracker than GitHub, no
 flaky-test issue is opened; the activity feed names the test instead.
@@ -1918,14 +1919,22 @@ and the activity feed names the workspace that was kept, and why.
 | --- | --- | --- |
 | Closed-issue reaper (`reap-issue-residue.ts`) | yes | yes |
 | The removal 3 days after the close (`finished-folder-removal.ts`) | yes, for at least 3 days | yes; and nobody uses it, and git agrees |
+| The scratch folders of an issue's agents (`agent-tmp-sweep.ts`) | yes, for at least one day | no: work in a scratch folder is not looked at; but nobody uses it |
 | "Clean up now" (`cleanupClosedIssueWorkspaces`) | yes | yes |
 | `pan hygiene --fix-safe` | yes | yes |
 | Close-out, approve and close (`teardownWorkspace`) | an answer is enough | yes, also for the branches; close-out finishes and keeps the folder |
 | Clean-up of one workspace by hand (`cleanup-workspace`) | yes | yes; it answers with the reason |
-| "Remove workspace" in Test stack (`POST /api/workspaces/:issueId/reap`) | no: it is asked for | yes |
+| "Remove workspace" in Test stack (`POST /api/workspaces/:issueId/reap`) | no: it is asked for | yes, before any agent ends and once more after |
 | Strike completion and its fallback patrol | no, the merged strike branch decides | yes; a commit must be on some branch |
 | Swarm slot clean-up (`deacon-swarm-gc.ts`) | no, the merged slot branch decides | yes; a commit must be on some branch |
 | An operator's reset, cancel, `pan wipe`, `pan workspace destroy` | no | no: it is asked for |
+
+**"Remove workspace" looks, ends the agents, looks once more, and then removes** (PAN-8085). The route first asks
+`whyRemovalIsRefused` (`src/lib/lifecycle/teardown-gate.ts`). A reason to keep the folder is answered with 409 and the
+whole text for the person: the reason, and what to do next. Nothing is ended and nothing is deleted. Without one,
+`teardownWorkspace` ends the agents and asks the same checks again (`checkTeardown`), so a file that an agent wrote
+while it ended keeps the folder; the removal then counts as failed and Activity has the reason. Approve, close and
+close-out have no first look: they end the agents of a finished issue also when its folder stays.
 
 **The folder of a finished ticket goes 3 days after the close (PAN-7991).** Most
 folders go right after the close. `removeFinishedFolders`
@@ -1966,6 +1975,33 @@ delete every file, Overdeck deletes the rest. After the folder go its Docker sta
 with the caches (databases stay 7 days, see below), its DNS names, tunnel entries,
 Hume config and ports. The branch stays, and the feed says so. Each reason is one
 entry in the feed. A removal that fails after step 5 is tried again after 24 hours.
+
+**The scratch folders of its agents go one day after the close (PAN-8087).** These are
+the folders under `~/.overdeck/tmp/claude-<uid>/`, not the work folder. Work in them is
+not looked at: they hold temporary files. `sweepAgentTmpDirs`
+(`src/lib/cloister/agent-tmp-sweep.ts`) runs every hour and asks in this order, with
+the questions about the issue in `closed-issue-scratch.ts`:
+
+1. Is an agent of the session running? Then the folder stays.
+2. Whose folder is it? A session belongs to every agent whose `sessions.json` names it.
+   The rule applies only when all of them have the same issue in `state.json`. A
+   conversation has none, so a folder that it owns or shares follows the 3 and 14 idle
+   days. The name of an agent proves nothing.
+3. Does the dashboard hold the issue as closed? This only chooses candidates and costs
+   no request.
+4. Does a process use the folder (`pathsInUseUnder`: working directory, program file or
+   open file)? Then it stays, also when it is over 500 MB. The scan compares paths, never
+   inodes, because packages are hard links. It does not see processes of other users.
+5. Does the tracker say that the issue was closed at least one day ago? The date is the
+   one of `readLiveTrackerIssue`, so a reopened issue starts anew. A young close is not
+   asked about again before its day is over; "open", no date and an unclear answer are
+   asked again after a day; the answer that a close is due counts for 10 minutes. A pass
+   asks at most 50 times, and stops after the first question without an answer.
+6. The processes and the running agents again, right before the removal.
+
+When the held states, a `sessions.json` or the processes cannot be read, the one-day
+rule is off for that pass, and the 3 and 14 days apply. A removal that fails is tried
+again after a day. The rule has no setting; a paused Deacon stops the whole sweep.
 
 **Deleted without a question**, because it can be made again or nobody can tell:
 

@@ -1,0 +1,57 @@
+{
+  "version": "1",
+  "issueId": "PAN-8143",
+  "created": "2026-12-30T16:44:00.879Z",
+  "updated": "2026-12-30T16:49:35.588Z",
+  "gitState": {},
+  "decisions": [],
+  "hazards": [],
+  "resumePoint": null,
+  "sessionHistory": [],
+  "items": {
+    "one-ignore-list": {
+      "status": "completed",
+      "claimedBy": "agent-pan-8143",
+      "claimedAt": "2026-12-30T16:44:00.879Z",
+      "doneAt": "2026-12-30T16:46:18.660Z"
+    },
+    "one-ignore-list.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-30T16:46:18.660Z"
+    },
+    "one-ignore-list.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-30T16:46:18.660Z"
+    },
+    "one-ignore-list.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-30T16:46:18.660Z"
+    },
+    "one-ignore-list.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-30T16:46:18.660Z"
+    },
+    "one-ignore-list.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-30T16:46:18.660Z"
+    },
+    "install-from-lock": {
+      "status": "completed",
+      "claimedBy": "agent-pan-8143",
+      "claimedAt": "2026-12-30T16:46:20.220Z",
+      "doneAt": "2026-12-30T16:49:35.588Z"
+    },
+    "install-from-lock.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-30T16:49:35.588Z"
+    },
+    "install-from-lock.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-30T16:49:35.588Z"
+    },
+    "install-from-lock.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-30T16:49:35.588Z"
+    }
+  }
+}

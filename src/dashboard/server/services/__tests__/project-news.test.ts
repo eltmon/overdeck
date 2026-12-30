@@ -1,9 +1,26 @@
 /** PAN-7685 WI-2: what the news of a project counts, and what it says it does not know. Every source is a fake. */
 import { describe, expect, it, vi } from 'vitest';
 
-import type { GitHubLocalState, LocalAnswer, LocalPullRequest } from '../../../../lib/github-state/local-state.js';
+const { registry, origins } = vi.hoisted(() => ({ registry: [] as Array<{ key: string; config: Record<string, unknown> }>, origins: new Map<string, string>() }));
+vi.mock('../../../../lib/projects.js', async (original) => ({
+  ...await original<object>(),
+  listProjectsAsync: async () => registry,
+  findProjectByPath: (path: string) => registry.find(({ config }) => path === config.path || path.startsWith(`${String(config.path)}/`))?.config ?? null,
+}));
+vi.mock('../../../../lib/overdeck/pr-cache-policy.js', () => ({ shouldListPullRequests: async () => true }));
+vi.mock('../../../../lib/background-exec.js', () => ({
+  backgroundExecFile: async (_file: string, _args: string[], { cwd }: { cwd: string }) => {
+    const origin = origins.get(cwd);
+    if (!origin) throw Object.assign(new Error('none'), { code: 2 });
+    return { stdout: `https://github.com/${origin}.git\n`, stderr: '' };
+  },
+}));
+
+import { gitHubLocalStateForDisplay, setGitHubLocalState, type GitHubLocalState, type LocalAnswer, type LocalPullRequest } from '../../../../lib/github-state/local-state.js';
+import { asRestored, localStateFrom } from '../../../../lib/github-state/local-view.js';
 import type { ProjectSeenRow } from '../../../../lib/overdeck/project-seen.js';
 import { readProjectNews, type ProjectNewsDeps } from '../project-news.js';
+import { isProjectOfOthers, projectRepositories } from '../project-repositories.js';
 
 const MINUTE = 60_000;
 const HOUR = 60 * MINUTE;
@@ -30,9 +47,10 @@ interface World {
   seen?: ProjectSeenRow[];
   recorded?: Array<{ repository: string; prNumber: number; mergedAt: number }>;
   quiet?: string[];
+  ofOthers?: string[];
 }
 
-function world({ repositories = { p: ['o/r'] }, finished = { 'o/r': answer([]) }, open = { 'o/r': answer([]) }, seen = [], recorded = [], quiet = [] }: World) {
+function world({ repositories = { p: ['o/r'] }, finished = { 'o/r': answer([]) }, open = { 'o/r': answer([]) }, seen = [], recorded = [], quiet = [], ofOthers = [] }: World) {
   const asked = { refresh: vi.fn(), hold: vi.fn(), readChecks: vi.fn() };
   const state = {
     finishedPullRequests: vi.fn((repository: string) => finished[repository] ?? null),
@@ -45,6 +63,7 @@ function world({ repositories = { p: ['o/r'] }, finished = { 'o/r': answer([]) }
     seen: vi.fn(() => seen),
     mergesSince: vi.fn((sinceMs: number) => recorded.filter(({ mergedAt }) => mergedAt > sinceMs)),
     quietMain: vi.fn((key: string) => quiet.includes(key)),
+    ofOthers: vi.fn((key: string) => ofOthers.includes(key)),
   } satisfies ProjectNewsDeps;
   return { deps, state, asked };
 }
@@ -53,6 +72,37 @@ async function one(facts: World, options: { project?: string; nowMs?: number } =
   const body = await readProjectNews({ person: 'operator', nowMs: NOW, ...options }, deps);
   return { news: body.projects[0]!, deps };
 }
+
+describe('a project of others (PAN-8099)', () => {
+  it('is said of others and not of own, and nothing more is asked', async () => {
+    const { deps, asked } = world({ repositories: { p: ['them/app'], q: ['o/r'] }, ofOthers: ['p'] });
+    const { projects } = await readProjectNews({ person: 'operator', nowMs: NOW }, deps);
+    expect(projects.map((news) => [news.key, 'ofOthers' in news ? news.ofOthers : 'absent'])).toEqual([['p', true], ['q', 'absent']]);
+    for (const ask of Object.values(asked)) expect(ask).not.toHaveBeenCalled();
+  });
+
+  it('knows it from the state saved before the last start, unless one repository of the project is the user\'s own', async () => {
+    registry.push(
+      { key: 'theirs', config: { name: 'theirs', path: '/work/theirs', github_repo: 'them/app' } },
+      { key: 'mixed', config: { name: 'mixed', path: '/work/mixed', workspace: { type: 'polyrepo', repos: [{ name: 'api', path: 'api' }, { name: 'web', path: 'web' }] } } },
+    );
+    origins.set('/work/mixed/api', 'them/api').set('/work/mixed/web', 'me/web');
+    const withdraw = setGitHubLocalState(localStateFrom(
+      (repository) => asRestored({
+        open: null, finished: null, issuesChangedAt: null,
+        defaultBranch: { value: { sha: 'main-1', checks: 'failure', canPush: repository.startsWith('me/') }, confirmedAt: 1, restored: false },
+      }),
+      { current: () => false, refresh: async () => {}, hold: () => () => {}, onChange: () => () => {} },
+    ));
+    try {
+      const { deps } = world({});
+      const body = await readProjectNews({ person: 'operator', nowMs: NOW }, { ...deps, repositories: projectRepositories, localState: gitHubLocalStateForDisplay, ofOthers: isProjectOfOthers });
+      expect(body.projects.map((news) => [news.key, news.ofOthers])).toEqual([['theirs', true], ['mixed', undefined]]);
+    } finally {
+      withdraw();
+    }
+  });
+});
 
 describe('merges since the look', () => {
   it('counts what merged after the look, not closed ones, and is complete without asking the history', async () => {

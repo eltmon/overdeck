@@ -219,8 +219,8 @@ const OPENAI: ModelPreset = {
   label: 'OpenAI defaults',
   provider: 'openai',
   harness: 'codex',
-  version: 2,
-  date: '2026-12-29',
+  version: 3,
+  date: '2026-12-30',
   pilot: false,
   evidence: {
     status: 'research',
@@ -228,7 +228,7 @@ const OPENAI: ModelPreset = {
     summary: 'Research-backed placements; not yet run through Overdeck evals (E2/E6 pending for GPT).',
   },
   values: {
-    'workhorses.expensive': { set: 'gpt-6-astra' },
+    'workhorses.expensive': { set: 'gpt-6.3-astra' },
     'workhorses.mid': { set: 'gpt-6.2-sol' },
     'workhorses.cheap': { set: 'gpt-6-luna' },
     ...roleValues(WORKHORSE.mid),

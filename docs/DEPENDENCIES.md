@@ -23,7 +23,7 @@ Do not delete the lines of a package from `bun.lock`: Bun then resolves everythi
 2. Add the exact versions of all packages of this step to `overrides` in the root `package.json`, then run `bun install --lockfile-only --minimum-release-age=604800` (7 days in seconds).
 3. Take these overrides out again and run the same command. The versions stay. Without steps 2 and 3, a range such as `^8.70.1` takes the newest version, not the one you chose.
 4. A package with several majors in the lock file, such as `undici`, cannot use an override. The same is true when another package pins an exact version, such as Miniflare with `ws`. If the package has no dependencies, change the version and the `sha512` in its lock lines; `npm view undici@6.29.2 dist.integrity` prints the hash. Never do this for a package with dependencies: Bun does not check the ranges and accepts a wrong tree without a word.
-5. Run `bun install --force --frozen-lockfile`. It must pass. `--force` matters: without it, Bun keeps the folder of each package whose own version did not change, and its links still point to the old versions. Your tests and your build would then use the old code.
+5. Run `bun install --force --frozen-lockfile`. It must pass. `--force` matters: without it, Bun keeps the folder of each package whose own version did not change, and its links still point to the old versions. Your tests and your build would then use the old code. `pan release` runs this command itself before it builds.
 6. `git diff bun.lock` names only the packages you expect.
 
 Traps:
@@ -265,6 +265,14 @@ The bundler, the React Compiler and the test matchers. Every version was at leas
 - `oxc-transform-react` 0.164.0: its release notes change the code the compiler writes (captured closures, `use()` in callbacks), so it needs its own comparison of the pages.
 
 `@vitejs/plugin-react` limits the version of `oxc-transform-react` through its peer range (6.4.0: `>=0.152.0 <0.165.0`). Read that range before you raise the compiler, and raise the two together when the new version is outside it.
+
+## PostHog's command line tool, December 2026 (PAN-7822)
+
+PostHog retired the tool that uploaded our source maps. `pan release sourcemaps` now uploads with `hog` ([reference/posthog-agents.mdx](../reference/posthog-agents.mdx)).
+
+| Package | What changed for us |
+| --- | --- |
+| `@posthog/cli` 0.8.4 to `hog` 1.3.4 | The release runs `hog error-tracking inject` and `upload` with `--release-mode symbol-set`, which is what the old tool did; the default, `event`, writes a release ID into each script. The key is `HOG_PERSONAL_API_KEY` (scope `error_tracking:write`), the project is `HOG_PROJECT_ID`, and nothing is uploaded without these two repository secrets. Same publisher, new package name: eight native packages `@posthog/hog-*`, no install script, about 240 MB in `node_modules` on Linux. |
 
 ## Taken out, December 2026
 

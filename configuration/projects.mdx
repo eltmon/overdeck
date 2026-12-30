@@ -319,7 +319,8 @@ projects:
 | `path` | Yes | Absolute path to project root |
 | `issue_prefix` | Yes* | Issue prefix for standard format IDs (e.g., "MIN", "PAN"). Proposed during registration from the project key's letters (up to 10). 1 to 10 uppercase letters; digits are rejected because issue IDs must match `LETTERS-NUMBER`. Several Jira, Linear or Rally projects can share one prefix; each ticket then has a [home project](/configuration/issue-trackers#several-projects-one-jira-project). |
 | `tracker` | No | Issue tracker type: `linear`, `github`, `gitlab`, `rally`, `jira`. Set it explicitly when the code host and issue tracker differ. |
-| `github_repo` | No | GitHub repository slug (`owner/repo`) where Overdeck reads pull requests. Registration detects it from the remote. |
+| `github_repo` | No | GitHub repository slug (`owner/repo`) where Overdeck reads pull requests, and issues too unless `issues_repo` or another tracker has them. Registration detects it from the remote. |
+| `issues_repo` | No | GitHub repository slug (`owner/repo`) that has the issues, when they are not in `github_repo`. Agents do not start on such tickets yet. Set it by hand. See [Issues and code in two GitHub repositories](/configuration/issue-trackers#issues-and-code-in-two-github-repositories). |
 | `gitlab_repo` | No | GitLab project slug (`group/repo`) where Overdeck reads merge requests. Registration detects it from the remote. |
 | `owner` | No | The label of the owner group this project shows under in the dashboard's project switcher. Display only: it never changes which account acts on the repository. See [Owner groups](#owner-groups). |
 | `jira` | No | Jira settings for a `tracker: jira` project: `site` (Jira site URL), `deployment` (`cloud` or `datacenter`), and `status_map` (Jira status name per Overdeck state). See [Issue Tracker Integration](/configuration/issue-trackers#jira-integration). |
@@ -424,6 +425,14 @@ Under each project, the switcher says what is new there. [Home](/features/dashbo
 | `main is failing` | The last CI run of the default branch failed. It shows as long as that is true. `main was failing before the restart` means that GitHub has not answered since Overdeck started. | The failing run |
 | `3 merges since you were here` | Pull requests that merged after you last looked at the project page | The pull request, or a search on GitHub for several |
 | `at least 34 merges since you were here` | More can have merged than Overdeck knows | The same |
+
+**Projects of others.** Where GitHub says that you cannot push to any repository of a project, nobody asks you to repair its default branch, so Overdeck says less about it:
+
+- The switcher and Home say only `2 pull requests to review`, because there somebody asked for something.
+- Its project page still says the merges and a failing default branch, in the neutral colour. The line starts with whose repository it is, such as `Repository of stablyai`, and links to it. The CI word in the header of the page is neutral too.
+- The switcher and the **Issues** pane hide its failed CI, and the page Projects does not count it under **Main failing** or **New since**.
+
+Star the project to see its news as for your own, in the same places and colours. A project is yours when you can push to at least one of its repositories, such as your fork beside the original, and also when GitHub did not say. Overdeck reads the CI runs of the default branch of such a project only while its page is open or it has a star, and it never re-runs a job or opens an issue there.
 
 **What counts as a look:** you click, press a key or scroll while the top of the project page (**Project home**) is on your screen, or at most 5 seconds before it appears. After that the project goes quiet in the lists, and the project page keeps its news until your visit ends, 30 minutes after your last look. Reading a list, working in a conversation of the project, a page that an agent opens for you and a page that nobody touches do not count. A project that you never looked at shows no merges.
 
@@ -775,6 +784,19 @@ projects:
 ```
 
 Keep both credentials available: Overdeck uses the Linear API for issue state and authenticated GitHub access for pull-request evidence. Do not remove `github_repo` to force Linear routing, because that would also remove the project's GitHub pull-request lens.
+
+GitHub can also have both in two repositories. `issues_repo` names the one with the tickets, and `github_repo` keeps the code, the pull requests and the checks:
+
+```yaml
+projects:
+  web:
+    path: /home/user/projects/web
+    issue_prefix: WEB
+    issues_repo: acme/web-private
+    github_repo: acme/web
+```
+
+Agents do not start on such tickets yet. [Issues and code in two GitHub repositories](/configuration/issue-trackers#issues-and-code-in-two-github-repositories) has the limits, and what to do with issues that are in the code repository now.
 
 See [Issue Tracker Integration](/configuration/issue-trackers#tracker-and-code-host-can-differ) for troubleshooting and additional examples.
 
