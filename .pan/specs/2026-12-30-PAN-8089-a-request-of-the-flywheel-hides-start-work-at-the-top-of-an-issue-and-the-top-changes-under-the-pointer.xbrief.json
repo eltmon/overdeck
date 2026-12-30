@@ -1,0 +1,454 @@
+{
+  "xBRIEFInfo": {
+    "version": "0.8",
+    "created": "2026-12-30T13:42:10.000Z",
+    "author": "overdeck/0.0.0",
+    "description": "Plan for PAN-8089: A request of the Flywheel hides \"Start work\" at the top of an issue, and the top changes under the pointer",
+    "updated": "2026-12-30T13:42:19.685Z"
+  },
+  "plan": {
+    "id": "pan-8089",
+    "title": "A request of the Flywheel hides \"Start work\" at the top of an issue, and the top changes under the pointer",
+    "status": "proposed",
+    "uid": "ee980e16-badb-4777-94b5-e300f391343a",
+    "author": "agent:claude-opus-5-6",
+    "sequence": 2,
+    "created": "2026-12-30T13:42:10.000Z",
+    "updated": "2026-12-30T13:42:19.685Z",
+    "references": [
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/8089",
+        "label": "PAN-8089",
+        "type": "issue"
+      }
+    ],
+    "tags": [
+      "dashboard",
+      "issue-view"
+    ],
+    "narratives": {
+      "Problem": "A card at the top of an issue, or a late read, hides or replaces the button that a person is about to press.",
+      "Proposal": "The button comes only from the state of the issue and keeps its place at the end of the sentence; cards stand below it.",
+      "NonGoals": "- No change of the drawer layout at 390 px, no smaller card and no hidden button there: that is #8083.\n- No fix of the change from \"Start work\" to \"Recover agent\" when the sessions arrive: that is #8092.\n- No button inside a card or below it.\n- No waiting for the list of \"Needs you\" before \"Start work\" or \"Merge to main\" shows, when no agent of the issue waits.\n- No flag, setting or environment variable for the old behavior.\n- No change of the cards or their links on other pages: the top bar, Home, the Board and the Simple issue page (IssueFlywheelAsks).\n- No change of what the server sends."
+    },
+    "autoDecisions": [
+      {
+        "summary": "The rule of the design conversation wins over point 2 of \"Wanted\": Start and Merge show at once.",
+        "rationale": "The Flywheel confirmed it on 2026-12-30; it is newer and gives the same result (PRD, Expected behavior)."
+      },
+      {
+        "summary": "Only a subject with source \"agent\" counts as an agent that waits; conversations and sign-ins only name the issue.",
+        "rationale": "PRD D-1: the comment puts a question of another conversation in the first kind."
+      },
+      {
+        "summary": "\"Nothing needs you.\" stays as invisible text above a card.",
+        "rationale": "PRD D-6: removing it would move the button at 390 px."
+      },
+      {
+        "summary": "A link to a comment on the same issue page counts as the same page.",
+        "rationale": "PRD D-7."
+      },
+      {
+        "summary": "The change to \"Recover agent\" went into #8092.",
+        "rationale": "The Flywheel asked for a ticket of its own for anything beyond the comment (PRD D-8)."
+      }
+    ],
+    "metadata": {
+      "expectedBehaviors": [
+        {
+          "id": "flywheel-keeps-button",
+          "expected": "A request of the Flywheel leaves the button of the issue as it is.",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "A request of the Flywheel never takes the button away."
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "state-decides-button",
+            "criterion": "state-decides-button.ac1"
+          }
+        },
+        {
+          "id": "agent-question-keeps-possible-step",
+          "expected": "Beside the question of an agent, a step that is still possible has its button.",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "if a next step is still possible then (for example Start on a planned issue, or Merge), its button stays too"
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "state-decides-button",
+            "criterion": "state-decides-button.ac2"
+          }
+        },
+        {
+          "id": "nothing-jumps",
+          "expected": "With a late or a failed \"Needs you\" answer, no button appears and disappears.",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "no button appears and disappears."
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "browser-walk",
+            "criterion": "browser-walk.ac3"
+          }
+        },
+        {
+          "id": "late-card-below",
+          "expected": "A late card stands below the sentence, and the button keeps its spot.",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "A card that arrives later is added below the sentence and does not replace what a person is about to press."
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "browser-walk",
+            "criterion": "browser-walk.ac2"
+          }
+        },
+        {
+          "id": "no-swap-to-release",
+          "expected": "\"Start work\" does not turn into \"Release for pickup\".",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "Until that answer is there or has failed, keep the place of the button empty; after a failure show \"Start work\"."
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "no-release-swap",
+            "criterion": "no-release-swap.ac1"
+          }
+        },
+        {
+          "id": "sentence-fits",
+          "expected": "A card that only names the issue does not change its sentence.",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "not \"A question is waiting for you\" as if the issue waited"
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "state-decides-button",
+            "criterion": "state-decides-button.ac1"
+          }
+        },
+        {
+          "id": "no-link-to-itself",
+          "expected": "The card shows no link to the page of its own issue.",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "does not show when it leads to the page of this same issue"
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "state-decides-button",
+            "criterion": "state-decides-button.ac4"
+          }
+        },
+        {
+          "id": "start-once",
+          "expected": "One press on Start starts the issue once.",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "a press on Start starts once"
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "browser-walk",
+            "criterion": "browser-walk.ac1"
+          }
+        },
+        {
+          "id": "docs-say-it",
+          "expected": "docs/ISSUE-VIEW.md states the new rule.",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "`docs/ISSUE-VIEW.md` says the new rule."
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "state-decides-button",
+            "criterion": "state-decides-button.ac5"
+          }
+        }
+      ],
+      "canonicalFilename": "2026-12-30-PAN-8089-a-request-of-the-flywheel-hides-start-work-at-the-top-of-an-issue-and-the-top-changes-under-the-pointer.xbrief.json",
+      "promotionIntent": "automatic"
+    },
+    "items": [
+      {
+        "id": "state-decides-button",
+        "title": "Cards of the top band never decide its button, and stand below it",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-30T13:42:10.000Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "frontend",
+          "issueLabel": "pan-8089",
+          "requiresInspection": true,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/components/issue-view/bandSteps.ts",
+            "src/dashboard/frontend/src/components/issue-view/bandSteps.test.ts",
+            "src/dashboard/frontend/src/components/issue-view/IssueTopBand.tsx",
+            "src/dashboard/frontend/src/components/issue-view/IssueTopBand.test.tsx",
+            "src/dashboard/frontend/src/components/issue-view/issueNextSteps.ts",
+            "src/dashboard/frontend/src/components/Stage/cockpit/StatusNarrative.tsx",
+            "src/dashboard/frontend/src/components/Stage/cockpit/StatusNarrative.test.ts",
+            "src/dashboard/frontend/src/components/Stage/cockpit/useIssueNarrative.test.tsx",
+            "src/dashboard/frontend/src/lib/issueLinks.ts",
+            "src/dashboard/frontend/src/lib/__tests__/issueLinks.test.ts",
+            "docs/ISSUE-VIEW.md",
+            "features/dashboard-views.mdx",
+            "changelog.d/pan-8089.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "cd src/dashboard/frontend && npx vitest run --configLoader runner src/components/issue-view/bandSteps.test.ts src/components/issue-view/IssueTopBand.test.tsx src/components/issue-view/sameTop.test.tsx src/components/Stage/cockpit/StatusNarrative.test.ts src/components/Stage/cockpit/useIssueNarrative.test.tsx src/lib/__tests__/issueLinks.test.ts",
+            "npm run lint:docs"
+          ],
+          "expected_outputs": [
+            "the six named test files pass",
+            "lint:docs ends without an error"
+          ],
+          "readiness": "ready",
+          "foundationFor": [
+            "no-release-swap",
+            "browser-walk"
+          ],
+          "traces": [
+            "FR-1",
+            "FR-2",
+            "FR-3",
+            "FR-4",
+            "FR-6",
+            "NFR-1"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-1 of .pan/drafts/PAN-8089.md: replace cardOpen by the question of an agent, let every other card leave the button and the sentence alone, and drop the link to the own page."
+        },
+        "items": [
+          {
+            "id": "state-decides-button.ac1",
+            "title": "Given a request of the Flywheel, or a question that only names the issue, when its card shows on a planned or a ready issue, then the band shows the same button in the same style as without the card, and the same sentence: no \"A question is waiting for you\", and no visible \"Nothing needs you.\"",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "state-decides-button.ac2",
+            "title": "Given an agent of the issue that waits for an answer, when its card shows, then the sentence is \"The agent has a question\" with \"Work waits until you answer.\" (a state that already says what a person has to do, such as a refused merge, keeps its words), a step of the issue that is still possible (Start work, Merge to main, Open pull request) shows outlined, and no button that acts on an agent shows, \"Open conversation\" and \"Tell the agent to fix them\" included.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "state-decides-button.ac3",
+            "title": "Given an agent that waits and no card that shows its question, then \"Open conversation\" shows only after the list of \"Needs you\" is known or could not be read; while that list is read, the band of that issue shows no button except Unpark or Reopen.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "state-decides-button.ac4",
+            "title": "Given a request of the Flywheel whose link leads to the tracker page of the same issue, also with a comment fragment, then its card shows no link; a link to a pull request or to another issue still shows.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "state-decides-button.ac5",
+            "title": "docs/ISSUE-VIEW.md contains the rule that the button comes only from the state of the issue and that cards stand below it, with the table of the two kinds of cards, and features/dashboard-views.mdx no longer says that a question stands instead of the button.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "no-release-swap",
+        "title": "Start work never turns into \"Release for pickup\"",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-30T13:42:10.000Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "frontend",
+          "issueLabel": "pan-8089",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/components/issue-view/issueNextSteps.ts",
+            "src/dashboard/frontend/src/components/issue-view/issueNextSteps.test.ts",
+            "src/dashboard/frontend/src/components/issue-view/bandSteps.ts",
+            "src/dashboard/frontend/src/components/issue-view/IssueTopBand.tsx",
+            "src/dashboard/frontend/src/components/issue-view/IssueTopBand.test.tsx",
+            "src/dashboard/frontend/src/components/backlog/usePickupState.ts",
+            "src/dashboard/frontend/src/components/backlog/__tests__/usePickupState.test.tsx",
+            "src/dashboard/frontend/src/components/drawer/IssueDrawer.test.tsx",
+            "src/dashboard/frontend/src/components/drawer/IssueDrawer.tracker-fallback.test.tsx",
+            "src/dashboard/frontend/src/components/Stage/cockpit/IssueMissionControl.test.tsx",
+            "docs/ISSUE-VIEW.md",
+            "changelog.d/pan-8089.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "cd src/dashboard/frontend && npx vitest run --configLoader runner src/components/issue-view/issueNextSteps.test.ts src/components/issue-view/bandSteps.test.ts src/components/issue-view/IssueTopBand.test.tsx src/components/backlog/__tests__/usePickupState.test.tsx src/components/issue-view/sameTop.test.tsx src/components/drawer/IssueDrawer.test.tsx src/components/drawer/IssueDrawer.tracker-fallback.test.tsx src/components/Stage/cockpit/IssueMissionControl.test.tsx"
+          ],
+          "expected_outputs": [
+            "the eight named test files pass"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-5",
+            "NFR-1"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-2 of .pan/drafts/PAN-8089.md: keep the place of the button of a planned issue empty until its pickup state is read or the read has failed."
+        },
+        "items": [
+          {
+            "id": "no-release-swap.ac1",
+            "title": "Given a planned issue that waits for its release, when GET /api/backlog/issue-state answers late, then the band shows no button before the answer and \"Release for pickup\" after it, and never \"Start work\".",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "no-release-swap.ac2",
+            "title": "Given that this read fails, then \"Start work\" shows and stays while the read is tried again.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "browser-walk",
+        "title": "A browser walk proves that the button keeps its spot, wide and narrow",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-30T13:42:10.000Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "test",
+          "issueLabel": "pan-8089",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/tests/pan-8026-issue-top.spec.ts",
+            "docs/screenshots/pan-8089/*.png"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npm run build",
+            "cd src/dashboard/frontend && npx playwright test tests/pan-8026-issue-top.spec.ts tests/pan-8025-start-and-merge.spec.ts tests/pan-8032-why-it-waits.spec.ts"
+          ],
+          "expected_outputs": [
+            "the three named browser specs pass",
+            "docs/screenshots/pan-8089 has the pictures of both widths in light and dark"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "FR-3",
+            "FR-4",
+            "FR-5"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-3 of .pan/drafts/PAN-8089.md: extend the browser test of the top of an issue with late and failed answers, and record every label that the band shows."
+        },
+        "items": [
+          {
+            "id": "browser-walk.ac1",
+            "title": "Given an isolated dashboard with a browser context of its own, at 1440 and 390 px, when a planned issue has a request of the Flywheel, then \"Start work\" and the card both show, and one press on \"Start work\" sends exactly one POST to /api/agents.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "browser-walk.ac2",
+            "title": "Given a request of the Flywheel that arrives late, at 1440 and 390 px, then \"Start work\" on a planned issue and \"Merge to main\" on a ready issue keep their box inside the band, and a press at the same spot reaches the same button before and after the card.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "browser-walk.ac3",
+            "title": "Given a late and a failed /api/flywheel/status, and a late and a failed /api/backlog/issue-state, when the page loads, then the labels recorded on every animation frame show no button that appears and then goes away or is replaced.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "browser-walk.ac4",
+            "title": "Given an answer to the Flywheel on its card, when it was sent, then the card shows \"Sent\" in its place and \"Start work\" stays.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "browser-walk.ac5",
+            "title": "docs/screenshots/pan-8089 contains pictures of the band with the button and a card below it, for a planned and a ready issue, at 1440 and 390 px in light and dark.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      }
+    ],
+    "edges": [
+      {
+        "from": "state-decides-button",
+        "to": "no-release-swap",
+        "type": "blocks"
+      },
+      {
+        "from": "state-decides-button",
+        "to": "browser-walk",
+        "type": "blocks"
+      },
+      {
+        "from": "no-release-swap",
+        "to": "browser-walk",
+        "type": "blocks"
+      }
+    ]
+  },
+  "status": "proposed"
+}
