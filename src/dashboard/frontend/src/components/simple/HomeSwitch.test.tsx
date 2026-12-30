@@ -8,6 +8,7 @@ import { DialogProvider } from '../DialogProvider';
 import { useDashboardStore } from '../../lib/store';
 import { useUiMode } from '../../lib/simple/uiMode';
 import { useComposerDrafts } from '../../lib/simple/composerDrafts';
+import { pickupStateAnswer } from '../../test-utils/pickupStateAnswer';
 import { HomeSwitch } from './HomeSwitch';
 
 vi.mock('../../lib/wsTransport', async (importOriginal) => ({
@@ -48,7 +49,7 @@ describe('the simple issue page belongs to one issue', () => {
     useUiMode.setState({ mode: 'simple', simpleIssueId: 'PAN-1' });
     vi.stubGlobal('fetch', vi.fn((input: RequestInfo | URL, init?: RequestInit) => (init?.method === 'POST'
       ? new Promise<Response>((answer) => { posts.push({ url: String(input), answer }); })
-      : Promise.resolve(Response.json({})))));
+      : Promise.resolve(String(input).startsWith('/api/backlog/issue-state') ? pickupStateAnswer() : Response.json({})))));
   });
   afterEach(() => { vi.unstubAllGlobals(); });
 
