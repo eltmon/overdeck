@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-8020",
   "created": "2026-12-30T13:27:24.750Z",
-  "updated": "2026-12-30T13:48:53.130Z",
+  "updated": "2026-12-30T13:48:53.705Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -116,6 +116,11 @@
     "code-side.ac5": {
       "status": "completed",
       "doneAt": "2026-12-30T13:48:53.130Z"
+    },
+    "direct-calls": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-8020",
+      "claimedAt": "2026-12-30T13:48:53.705Z"
     }
   }
 }
