@@ -1,19 +1,32 @@
-/** PAN-7978: the one request that plans an issue, for the Loop page, the simple page and Home. */
+/** PAN-7978, PAN-8025: the one request that plans an issue. `lib/issueStart.ts` sends it and says what it answered. */
+import type { EffortLevel, Harness } from '@overdeck/contracts';
 import { dashboardMutationJsonHeaders } from '../wsTransport';
+import { StartFailure } from './startProblem';
 
-interface PlanningEvent {
-  type?: string;
-  error?: string;
+/** What the plan window's "More options" set. */
+export interface PlanOptions {
+  startDocker: boolean;
+  workspaceLocation: 'local' | 'remote';
+  shadowMode: boolean;
+  model?: string;
+  harness?: Harness;
+  effort: EffortLevel;
 }
 
+/** What the server says while it prepares a planning session. */
+export type PlanningStreamEvent =
+  | { type: 'started'; sessionName?: string }
+  | { type: 'progress'; step: number; total: number; label: string; detail: string; status: 'active' | 'complete' | 'error' }
+  | { type: 'complete'; sessionName?: string };
+
 /**
- * POST start-planning, then read the server-sent-event stream until it completes.
- * Throws on a non-OK response or a stream `error` event.
+ * POST start-planning, then read the server-sent-event stream until it completes. Throws a `StartFailure` on a refusal,
+ * on an `error` event, and when nothing answered or the stream ended before the planner was there.
  */
 export async function startPlanning(
   issueId: string,
-  body: { auto?: boolean; autoStart?: boolean },
-  onStarted?: () => void,
+  body: { auto: boolean; autoStart: boolean } & Partial<PlanOptions>,
+  onEvent?: (event: PlanningStreamEvent) => void,
 ): Promise<void> {
   const res = await fetch(`/api/issues/${encodeURIComponent(issueId)}/start-planning`, {
     method: 'POST',
@@ -22,30 +35,26 @@ export async function startPlanning(
     body: JSON.stringify(body),
   });
   if (!res.ok) {
-    const json = (await res.json().catch(() => ({}))) as { error?: string };
-    throw new Error(json.error ?? 'Failed to start planning');
+    const json = (await res.json().catch(() => ({}))) as { error?: string; hint?: string };
+    throw new StartFailure(json.error ?? `Request failed (${res.status})`, json.hint);
   }
   const reader = res.body?.getReader();
-  if (!reader) return;
+  if (!reader) throw new StartFailure(null);
 
   const decoder = new TextDecoder();
   let buffer = '';
+  /** True when the planner is there. */
   const handle = (line: string): boolean => {
     if (!line.startsWith('data: ')) return false;
-    let event: PlanningEvent;
+    let event: PlanningStreamEvent | { type: 'error'; error?: string; hint?: string };
     try {
-      event = JSON.parse(line.slice(6)) as PlanningEvent;
+      event = JSON.parse(line.slice(6));
     } catch {
       return false;
     }
-    if (event.type === 'started') {
-      onStarted?.();
-    } else if (event.type === 'error') {
-      throw new Error(event.error ?? 'Failed to start planning');
-    } else if (event.type === 'complete') {
-      return true;
-    }
-    return false;
+    if (event.type === 'error') throw new StartFailure(event.error ?? '', event.hint);
+    onEvent?.(event);
+    return event.type === 'complete';
   };
 
   while (true) {
@@ -61,5 +70,5 @@ export async function startPlanning(
       }
     }
   }
-  handle(buffer);
+  if (!handle(buffer)) throw new StartFailure(null);
 }

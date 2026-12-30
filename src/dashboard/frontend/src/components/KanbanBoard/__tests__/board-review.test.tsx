@@ -10,6 +10,9 @@ import { useDashboardStore } from '../../../lib/store';
 import { DialogProvider } from '../../DialogProvider';
 import { IssueCard, KanbanBoard } from '../../KanbanBoard';
 
+const toastError = vi.hoisted(() => vi.fn());
+vi.mock('sonner', () => ({ toast: { error: toastError, success: vi.fn(), loading: vi.fn(), info: vi.fn(), dismiss: vi.fn() } }));
+
 const READY_DERIVED: DerivedIssueState = {
   issueId: 'TEST-123',
   state: 'ready',
@@ -72,7 +75,7 @@ function renderIssueCard(derived: DerivedIssueState | undefined, issue: Issue = 
   return render(
     <QueryClientProvider client={queryClient}>
       <DialogProvider>
-        <IssueCard issue={issue} isSelected={false} onSelect={() => {}} />
+        <IssueCard issue={issue} standing={null} isSelected={false} onSelect={() => {}} />
       </DialogProvider>
     </QueryClientProvider>,
   );
@@ -139,7 +142,7 @@ describe('Board card Review changes (PAN-6511)', () => {
     fireEvent.click(await screen.findByTestId('issue-action-merge'));
     fireEvent.click(within(await screen.findByRole('alertdialog')).getByRole('button', { name: 'Merge to main' }));
 
-    expect(await screen.findByText(message)).toBeInTheDocument();
+    await waitFor(() => expect(toastError).toHaveBeenCalledWith('TEST-123 was not merged', expect.objectContaining({ description: message })));
     expect(screen.getByTestId('issue-action-merge')).toBeInTheDocument();
   });
 

@@ -6,6 +6,8 @@
 import { fireEvent, screen, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { toast } from 'sonner';
+import { registerDrawerHost } from '../../../../lib/openIssue';
+import { useDashboardStore } from '../../../../lib/store';
 import { TrainCarRow } from '../TrainCarRow';
 import { callsTo, car, mockFetch, renderWithClient } from './fixtures';
 
@@ -38,6 +40,23 @@ describe('TrainCarRow', () => {
     mockFetch({});
     renderRow({ state, mergeAt: state === 'cooldown' ? new Date(Date.now() + 60_000).toISOString() : null });
     expect(screen.getByTestId('car-pill-PAN-1').textContent).toContain(text);
+  });
+
+  it('opens the drawer on the number and the title, and only the arrow unfolds the row (PAN-8027)', () => {
+    mockFetch({});
+    const unregister = registerDrawerHost();
+    renderRow({ state: 'ready', title: 'Sort the projects' });
+    for (const name of ['PAN-1', 'Sort the projects']) {
+      useDashboardStore.setState({ drawer: { issueId: null, tab: 'overview' } });
+      fireEvent.click(screen.getByRole('button', { name }));
+      expect(useDashboardStore.getState().drawer.issueId).toBe('PAN-1');
+      expect(screen.queryByTestId('train-car-detail-PAN-1')).toBeNull();
+    }
+    useDashboardStore.setState({ drawer: { issueId: null, tab: 'overview' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Expand PAN-1' }));
+    expect(screen.getByTestId('train-car-detail-PAN-1')).toBeInTheDocument();
+    expect(useDashboardStore.getState().drawer.issueId).toBeNull();
+    unregister();
   });
 
   it('Cancel during the cooldown deletes the auto-merge row', async () => {

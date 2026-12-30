@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { render, screen } from '@testing-library/react'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
+import { DialogProvider } from '../../DialogProvider'
 import type { DomainEvent } from '@overdeck/contracts'
 import {
   applyStoreEvents,
@@ -68,7 +69,6 @@ vi.mock('./TasksRail', async () => {
   const actual = await vi.importActual<typeof import('./TasksRail')>('./TasksRail')
   return { ...actual, TasksRail: () => <div /> }
 })
-vi.mock('./PickupGateCard', () => ({ PickupGateCard: () => <div /> }))
 vi.mock('./ChangedFilesView', () => ({ ChangedFilesView: () => <div /> }))
 vi.mock('../../issue-detail/IssueDetail', () => ({
   IssueDetail: ({ agents }: { agents?: Array<{ id: string; status: string }> }) => (
@@ -88,7 +88,7 @@ function renderCockpit() {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
   const counter = createRenderCounter()
   render(
-    <QueryClientProvider client={client}>
+    <QueryClientProvider client={client}><DialogProvider>
       <counter.Probe id="cockpit">
         <IssueMissionControl
           issueId="PAN-1"
@@ -100,7 +100,7 @@ function renderCockpit() {
           timeline={<div />}
         />
       </counter.Probe>
-    </QueryClientProvider>,
+    </DialogProvider></QueryClientProvider>,
   )
   counter.reset()
   return counter

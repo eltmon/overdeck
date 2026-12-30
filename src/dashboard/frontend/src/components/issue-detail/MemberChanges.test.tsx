@@ -158,12 +158,12 @@ describe('IssueChangesBody member switch', () => {
     expect(screen.queryByTestId('member-changes')).toBeNull();
   });
 
-  it('renders ChangedFilesView when the members route fails', async () => {
-    vi.stubGlobal('fetch', vi.fn(async () => json({ error: 'nope' }, 500)));
+  it.each([[409, 'success'], [500, 'error']])('renders ChangedFilesView when the members route answers %i', async (status, readStatus) => {
+    vi.stubGlobal('fetch', vi.fn(async () => json({ error: 'nope' }, status)));
     const { client } = renderWithQuery(<IssueChangesBody issueId="PAN-1" value="files" onSelect={vi.fn()} />);
 
-    await waitFor(() => expect(client.getQueryState(['issue-members', 'PAN-1'])?.status).toBe('success'));
-    expect(client.getQueryData(['issue-members', 'PAN-1'])).toBeNull();
+    await waitFor(() => expect(client.getQueryState(['issue-members', 'PAN-1'])?.status).toBe(readStatus));
+    expect(client.getQueryData(['issue-members', 'PAN-1']) ?? null).toBeNull();
     expect(screen.getByTestId('mock-changed-files-view')).toBeInTheDocument();
   });
 

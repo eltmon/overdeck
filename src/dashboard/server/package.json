@@ -20,8 +20,8 @@
   },
   "devDependencies": {
     "@types/bun": "catalog:",
-    "@types/node": "^20.19.43",
-    "tsdown": "^0.21.10",
+    "@types/node": "^22.20.8",
+    "tsdown": "^0.23.11",
     "tsx": "^4.23.16",
     "typescript": "catalog:"
   }

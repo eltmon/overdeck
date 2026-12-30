@@ -17,6 +17,23 @@ export function isStale(isoString: string, thresholdMinutes = 30): boolean {
   return Date.now() - new Date(isoString).getTime() > thresholdMinutes * 60 * 1000;
 }
 
+/** Names for exact ids of the other providers; an optional `provider/` prefix is ignored (PAN-8044). */
+const FRIENDLY_MODEL_NAMES: Readonly<Record<string, string>> = {
+  'k3.2-flash': 'Kimi K3.2 Flash',
+  'glm-5.4': 'GLM 5.4',
+  'MiniMax-M4': 'MiniMax M4',
+  'MiniMax-M4-Highspeed': 'MiniMax M4 Highspeed',
+  'qwen4-max': 'Qwen4 Max',
+  'mistral-5-flash': 'Mistral 5 Flash',
+  'mistral-5-nano': 'Mistral 5 Nano',
+  'muse-ember-1.1': 'Muse Ember 1.1',
+  'grok-4.6': 'Grok 4.6',
+  'grok-4.5': 'Grok 4.5',
+  'qwen3.8-27b': 'Qwen3.8 27B',
+  'qwen-3.8-27b': 'Qwen 3.8 27B',
+  'inkling-2-small': 'Inkling 2 Small',
+};
+
 export function getFriendlyModelName(fullModel: string | undefined | null): string {
   if (!fullModel) return 'Unknown';
 
@@ -88,6 +105,7 @@ export function getFriendlyModelName(fullModel: string | undefined | null): stri
   if (backingModel.includes('gemini-4-carbon')) return 'Gemini 4 Carbon';
   if (backingModel.includes('gemini-4-hydrogen')) return 'Gemini 4 Hydrogen';
   if (backingModel.includes('gemini-4')) return 'Gemini 4';
+  if (backingModel.includes('gemini-helium')) return 'Gemini Helium';
   if (backingModel.includes('gemini-3.1-pro-preview') || backingModel.includes('gemini-3.1-pro')) return 'Gemini 3.1 Pro';
   if (backingModel.includes('gemini-3.5-flash-lite')) return 'Gemini 3.5 Flash Lite';
   if (backingModel.includes('gemini-3.5-flash')) return 'Gemini 3.5 Flash';
@@ -98,5 +116,5 @@ export function getFriendlyModelName(fullModel: string | undefined | null): stri
   if (backingModel.includes('gemini-2.5')) return 'Gemini 2.5';
   if (backingModel.includes('gemini')) return 'Gemini';
 
-  return fullModel;
+  return FRIENDLY_MODEL_NAMES[backingModel.slice(backingModel.lastIndexOf('/') + 1)] ?? fullModel;
 }

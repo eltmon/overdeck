@@ -17,22 +17,22 @@ import { getAgentRuntimeBaseCommand, getRoleRuntimeBaseCommand } from '../agents
 import { generateLauncherScript } from '../launcher-generator.js';
 import { KIMI_CODING_BASE_URL, KIMI_PLATFORM_BASE_URL, PROVIDERS, getProviderEnv, resolveKimiModelForEndpoint } from '../providers.js';
 
-describe('Claude Code K2.7 endpoint routing', () => {
+describe('Claude Code routing of a retired K2 id (PAN-8044)', () => {
   beforeEach(() => {
     delete process.env.OVERDECK_TEST_HARNESS_COMMAND;
   });
 
   it.each([
-    ['sk-kimi-test', 'kimi-for-coding', KIMI_CODING_BASE_URL],
-    ['sk-platform-test', 'kimi-k2.7-code', KIMI_PLATFORM_BASE_URL],
-  ])('uses the correct main and tier IDs for %s', async (apiKey, wireModel, endpoint) => {
+    ['sk-kimi-test', 'k3.1-pro', 'k3.2-flash', KIMI_CODING_BASE_URL],
+    ['sk-platform-test', 'kimi-k3.1-pro', 'kimi-k3.2-flash', KIMI_PLATFORM_BASE_URL],
+  ])('uses the correct main and tier IDs for %s', async (apiKey, wireModel, smallModel, endpoint) => {
     routing.apiKey = apiKey;
     const env = getProviderEnv(PROVIDERS.kimi, apiKey, 'claude-code');
     expect(env.ANTHROPIC_BASE_URL).toBe(endpoint);
-    expect(env.ANTHROPIC_DEFAULT_SONNET_MODEL).toBe(endpoint === KIMI_CODING_BASE_URL ? 'k3-256k' : 'k3');
-    expect(env.ANTHROPIC_DEFAULT_OPUS_MODEL).toBe('k3[1m]');
+    expect(env.ANTHROPIC_DEFAULT_SONNET_MODEL).toBe(wireModel);
+    expect(env.ANTHROPIC_DEFAULT_OPUS_MODEL).toBe(wireModel);
     for (const key of ['ANTHROPIC_DEFAULT_HAIKU_MODEL', 'ANTHROPIC_SMALL_FAST_MODEL', 'CLAUDE_CODE_SUBAGENT_MODEL']) {
-      expect(env[key]).toBe(wireModel);
+      expect(env[key]).toBe(smallModel);
     }
     const baseCommand = await getAgentRuntimeBaseCommand('kimi-k2.7-code');
     expect(baseCommand).toContain(`--model '${wireModel}'`);
@@ -50,24 +50,24 @@ describe('Claude Code K2.7 endpoint routing', () => {
   });
 
   it('does not translate other model IDs or unrelated endpoints', () => {
-    expect(resolveKimiModelForEndpoint('kimi-k2.7-code', `${KIMI_CODING_BASE_URL}/`)).toBe('kimi-for-coding');
-    expect(resolveKimiModelForEndpoint('kimi-k2.7-code', 'https://another.example/coding')).toBe('kimi-k2.7-code');
+    expect(resolveKimiModelForEndpoint('k3', `${KIMI_CODING_BASE_URL}/`)).toBe('k3-256k');
+    expect(resolveKimiModelForEndpoint('k3', 'https://another.example/coding')).toBe('k3');
     expect(resolveKimiModelForEndpoint('kimi-for-coding', KIMI_CODING_BASE_URL)).toBe('kimi-for-coding');
   });
 
   it('keeps non-Claude harness IDs in their own catalog', async () => {
     routing.apiKey = 'sk-kimi-test';
     expect(await getAgentRuntimeBaseCommand('kimi-k2.7-code', undefined, undefined, 'ohmypi'))
-      .toContain("--model 'kimi-k2.7-code'");
+      .toContain("--model 'k3.1-pro'");
     const script = generateLauncherScript({
       role: 'work', workingDir: '/workspace', harness: 'kimi-code',
       kimiCodeModel: 'kimi-k2.7-code',
     });
-    expect(script).toContain("kimi -m 'kimi-code/kimi-for-coding'");
+    expect(script).toContain("kimi -m 'kimi-code/k3.1-pro'");
   });
 });
 
-describe('Claude Code K3.1 endpoint routing', () => {
+describe('Claude Code K3.1 and K3.2 endpoint routing', () => {
   beforeEach(() => {
     delete process.env.OVERDECK_TEST_HARNESS_COMMAND;
   });
@@ -77,6 +77,8 @@ describe('Claude Code K3.1 endpoint routing', () => {
     ['sk-platform-test', 'k3.1-pro', 'kimi-k3.1-pro'],
     ['sk-kimi-test', 'k3.1-pro-highspeed', 'k3.1-pro-highspeed'],
     ['sk-platform-test', 'k3.1-pro-highspeed', 'kimi-k3.1-pro-highspeed'],
+    ['sk-kimi-test', 'k3.2-flash', 'k3.2-flash'],
+    ['sk-platform-test', 'k3.2-flash', 'kimi-k3.2-flash'],
   ])('resolves %s + %s to the wire id %s', async (apiKey, canonical, wire) => {
     routing.apiKey = apiKey;
     const baseCommand = await getAgentRuntimeBaseCommand(canonical);

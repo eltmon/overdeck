@@ -42,6 +42,8 @@ SCAN_FILES=(
   src/lib/projects/rename-key/registry.ts
   src/lib/overdeck/config.ts
   src/dashboard/server/services/linear-project-choice.ts
+  # It copies the field of one project, found by its path, and looks up no ticket.
+  src/lib/workspace-manager/overdeck-test-config.ts
   # They list the prefixes of one project, or all projects of a prefix, and then ask for each ticket's home.
   src/lib/tickets/ticket-work-search.ts
   src/dashboard/server/services/delivery-attempts.ts

@@ -1,7 +1,7 @@
 /**
  * One issue list per order book (PAN-5597 WI-6): the parallel lane and the
- * one-at-a-time lane, stacked full width. Each row shows the full title and
- * one status; landed issues collapse behind "Show n landed". `readOnly` (the
+ * one-at-a-time lane, stacked full width. Each row shows the full title, the
+ * word of the issue, and why it waits first in the notes; landed issues collapse behind "Show n landed". `readOnly` (the
  * Flywheel card) renders no grips, actions, stepper buttons or drop targets.
  *
  * Drag and drop: rows move within and between lanes (`PATCH …/items/:issue`
@@ -14,10 +14,11 @@
 import { useRef, useState, type DragEvent } from 'react';
 import type { OrderBookItem, OrderBookLane } from '@overdeck/contracts';
 
+import { useWordsOf } from '../issue-times/useWordsOf';
 import { selectIssues, useDashboardStore } from '../../lib/store';
 import type { Issue } from '../../types';
 import { prereqLabel, type PrereqReasoner } from '../../../../../lib/orders/prereq-reason.js';
-import { isLanded, itemStatus, orderBookContext, unmetPrerequisites, type OrderBookContext } from './itemStatus';
+import { isLanded, itemStatus, orderBookContext, RE_CHECK_FIRST, unmetPrerequisites, type ItemStatus, type OrderBookContext } from './itemStatus';
 import { IssueRow, type IssueRequirements } from './IssueRow';
 import { bookPath, errorMessage, orderBookRequest, type OrderBookEditorProps } from './orderBookApi';
 import type { OrderBookView } from './types';
@@ -40,14 +41,18 @@ interface BookIssueListProps extends OrderBookEditorProps {
 function rowNotes(
   context: OrderBookContext,
   item: OrderBookItem,
+  status: ItemStatus,
   book: OrderBookView,
   prereqReasoner: PrereqReasoner | null | undefined,
 ): string[] {
   const unmet = unmetPrerequisites(context, item);
   const labels = unmet.map((prereq) => prereqLabel(prereq, prereqReasoner?.(prereq, item.issue) ?? null));
+  // The reason may be one of the notes already. Then it stands once, with why each prerequisite is one.
+  const waitsForPrereqs = unmet.length > 0 && status.reason === `Waiting for ${unmet.join(', ')}`;
   return [
-    unmet.length > 0 ? `after ${labels.join(', ')}` : '',
-    item.reVerify ? 're-check PRD first' : '',
+    waitsForPrereqs ? `Waiting for ${labels.join(', ')}` : status.reason ?? '',
+    unmet.length > 0 && !waitsForPrereqs ? `after ${labels.join(', ')}` : '',
+    item.reVerify && status.reason !== RE_CHECK_FIRST ? 're-check PRD first' : '',
     item.planAtPickup ? 'plan when it starts' : '',
     book.itemReadiness?.[item.issue]?.hasPrd === false ? 'no PRD' : '',
   ].filter(Boolean);
@@ -70,7 +75,7 @@ export function BookIssueList({
   const [pendingConcurrency, setPendingConcurrency] = useState<number | null>(null);
   const concurrencyTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
 
-  const context = orderBookContext(book, derivedById, flywheelRunning);
+  const context = orderBookContext(book, derivedById, flywheelRunning, useWordsOf());
   const titles = new Map(issues.map((issue) => [issue.identifier.toUpperCase(), issue.title]));
   const concurrency = pendingConcurrency ?? book.settings.laneAConcurrency;
 
@@ -174,22 +179,25 @@ export function BookIssueList({
               )}
               <span className="ml-auto rounded-md border border-border px-1.5 py-0.5 font-mono text-[10px] text-muted-foreground">Lane {lane}</span>
             </div>
-            {visible.map((item) => (
-              <IssueRow
-                key={item.issue}
-                item={item}
-                title={titles.get(item.issue.toUpperCase())}
-                status={itemStatus(context, item)}
-                notes={rowNotes(context, item, book, prereqReasoner)}
-                readOnly={readOnly}
-                onDragStart={setDraggedIssue}
-                onDrop={drop}
-                onSwapLane={swapLane}
-                onRemove={(issueId) => void mutate(itemPath(issueId), 'DELETE').catch(() => undefined)}
-                onSaveOptions={saveOptions}
-                onOpenIssue={(issueId) => openIssue(issueId)}
-              />
-            ))}
+            {visible.map((item) => {
+              const status = itemStatus(context, item);
+              return (
+                <IssueRow
+                  key={item.issue}
+                  item={item}
+                  title={titles.get(item.issue.toUpperCase())}
+                  status={status}
+                  notes={rowNotes(context, item, status, book, prereqReasoner)}
+                  readOnly={readOnly}
+                  onDragStart={setDraggedIssue}
+                  onDrop={drop}
+                  onSwapLane={swapLane}
+                  onRemove={(issueId) => void mutate(itemPath(issueId), 'DELETE').catch(() => undefined)}
+                  onSaveOptions={saveOptions}
+                  onOpenIssue={(issueId) => openIssue(issueId)}
+                />
+              );
+            })}
             {items.length === 0 && <p className="px-3 py-4 text-xs text-muted-foreground">{empty}</p>}
             {!onlyLanded && landed.length > 0 && (
               <button

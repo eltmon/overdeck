@@ -21,7 +21,7 @@ vi.mock('node:fs', async (original) => {
 });
 
 const { CLI_ENTRIES, SERVER_ENTRIES, bundledPackages, wrongCopies } = await import('../../../scripts/bundled-packages.mjs');
-const EFFECT = '//#region node_modules/.bun/effect@4.0.0-beta.73/node_modules/effect/dist/Effect.js\nconst x = 1;\n//#endregion\n';
+const EFFECT = '// node_modules/.bun/effect@4.0.0-beta.73/node_modules/effect/dist/Effect.js\nconst x = 1;\n';
 
 let dist: string;
 const write = (path: string, text: string) => {

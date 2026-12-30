@@ -132,6 +132,8 @@ vi.mock('../pending-decision-gate.js', () => ({
 import { resumeAgent } from '../resume.js';
 import { registerTerminalBackend } from '../../terminal-backends/registry.js';
 import { getAgentDir, getAgentState, saveAgentStateSync } from '../agent-state.js';
+import { clearConfigCache } from '../../config-yaml.js';
+import { saveAgentRuntimeState } from '../runtime-state.js';
 import { appendSessionIdToHistory } from '../../session-history.js';
 import { sessionFilePath } from '../../runtimes/storage/claude-code.js';
 
@@ -165,6 +167,9 @@ beforeEach(() => {
 });
 
 afterEach(() => {
+  vi.unstubAllEnvs();
+  vi.unstubAllGlobals();
+  clearConfigCache();
   if (prevHome === undefined) delete process.env.HOME;
   else process.env.HOME = prevHome;
   if (prevOverdeckHome === undefined) delete process.env.OVERDECK_HOME;
@@ -211,8 +216,23 @@ describe('resumeAgent keeps a Gemini agent on Antigravity (PAN-7431)', () => {
     const result = await resumeAgent(agentId, 'feedback');
 
     expect(result).toMatchObject({ success: true, messageDelivered: true });
-    expect(mocks.prepareHarnessLaunch).toHaveBeenCalledWith('antigravity', { model: 'gemini-4-argon' });
-    expect(readLauncher(agentId)).toContain('gemini-4-argon');
+    expect(mocks.prepareHarnessLaunch).toHaveBeenCalledWith('antigravity', { model: 'gemini-4-carbon' });
+    expect(readLauncher(agentId)).toContain('gemini-4-carbon');
+    expect(readLauncher(agentId)).not.toContain('gemini-4-argon');
+  });
+
+  it('goes on with the saved session of an agent whose model was retired (PAN-8044)', async () => {
+    const agentId = 'agent-pan-8044-resume-grok';
+    vi.stubEnv('XAI_API_KEY', 'xai-test-key');
+    vi.stubGlobal('fetch', vi.fn(async () => new Response('{}', { status: 200 }))); // the key check before a direct provider's launch
+    clearConfigCache();
+    writeStoppedAgent(agentId, { model: 'grok-build-0.1' });
+    await saveAgentRuntimeState(agentId, { claudeSessionId: `${agentId}-session`, sessionModel: 'grok-build-0.1', sessionHarness: 'claude-code' });
+
+    expect((await resumeAgent(agentId, 'feedback')).error).toBeUndefined();
+    expect(readLauncher(agentId)).toContain('grok-4.7');
+    expect(readLauncher(agentId)).toContain(`${agentId}-session`);
+    expect(getAgentState(agentId)?.model).toBe('grok-build-0.1');
   });
 });
 

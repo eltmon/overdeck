@@ -93,7 +93,7 @@ describe('LoopPrsColumn', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Merge' }));
 
     await waitFor(() => expect(fetch).toHaveBeenCalledWith('/api/issues/PAN-1/merge', expect.objectContaining({ method: 'POST' })));
-    expect(confirmMock).toHaveBeenCalledWith(expect.objectContaining({ title: 'Merge #1 into main?', confirmLabel: 'Merge' }));
+    expect(confirmMock).toHaveBeenCalledWith(expect.objectContaining({ title: 'Merge PAN-1 to main?', confirmLabel: 'Merge to main' }));
   });
 
   it('sends no merge request when the confirm is cancelled', async () => {

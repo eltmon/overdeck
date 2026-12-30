@@ -91,7 +91,7 @@ describe('Permission-mode leak prevention — DSP must NEVER appear under Auto',
   it('Kimi direct + Auto: no DSP, --permission-mode default', async () => {
     const cmd = await getAgentRuntimeBaseCommand('kimi-k2.6')
     expect(cmd).toMatch(/^claude /)
-    expect(cmd).toMatch(/--model 'kimi-k2\.6'/)
+    expect(cmd).toMatch(/--model 'k3\.1-pro'/)
     expect(cmd).toMatch(/--permission-mode default/)
     expect(cmd).not.toMatch(/--dangerously-skip-permissions/)
     expect(cmd).not.toMatch(/bypassPermissions/)
@@ -139,7 +139,7 @@ describe('Permission-mode leak prevention — DSP must NEVER appear under Auto',
     process.env.PAN_YOLO = 'true'
     const cmd = await getAgentRuntimeBaseCommand('kimi-k2.6')
     expect(cmd).toMatch(/^claude /)
-    expect(cmd).toMatch(/--model 'kimi-k2\.6'/)
+    expect(cmd).toMatch(/--model 'k3\.1-pro'/)
     // DSP was removed (2026-05-30); bypass is expressed via --permission-mode only.
     expect(cmd).not.toMatch(/--dangerously-skip-permissions/)
     expect(cmd).toMatch(/bypassPermissions/)

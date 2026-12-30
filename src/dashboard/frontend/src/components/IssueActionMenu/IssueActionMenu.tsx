@@ -1,4 +1,4 @@
-import { lazy, Suspense, useEffect, useMemo, useRef, useState, type FormEvent, type ReactNode, type RefObject } from 'react';
+import { useEffect, useMemo, useRef, useState, type FormEvent, type ReactNode, type RefObject } from 'react';
 import { ChevronDown, ChevronRight, MoreHorizontal } from 'lucide-react';
 import { useMenuOpen } from '../../lib/menuOpenState';
 
@@ -33,11 +33,8 @@ import { RestartAgentDialog } from './RestartAgentDialog';
 import type { IssueActionView, UseIssueActionsResult } from './useIssueActions';
 import { useIssueActions } from './useIssueActions';
 
-const PlanDialog = lazy(() => import('../PlanDialog').then((m) => ({ default: m.PlanDialog })));
-
-// PAN-6327: 'next-step' is the issue header: the next step as at most one
-// filled button and one outlined alternative (`steps`), then an "Actions" menu
-// listing every action.
+// PAN-6327, PAN-8026: 'next-step' is the top of an issue. The header shows only
+// the "Actions" menu with every action; the band under it shows only `steps`.
 export type IssueActionMenuMode = 'inline' | 'overflow-only' | 'primary-strip' | 'next-step';
 
 export type IssueActionPinnedComponent = {
@@ -53,10 +50,16 @@ export interface IssueActionMenuProps {
   className?: string;
   agentScopeOnly?: boolean;
   openSignal?: number;
-  /** 'next-step' only: the header's buttons, from issueNextSteps. */
+  /** 'next-step' only: the buttons of the band at the top of an issue, from bandSteps. */
   steps?: NextStep[];
-  /** 'next-step' only: rendered before the action buttons (the header's Release button). */
+  /** 'next-step' only: rendered before the action buttons (a button that is no registry action). */
   leading?: ReactNode;
+  /** 'next-step' only: false leaves out the "Actions" menu, which the header already has. */
+  trigger?: boolean;
+  /** The drawer: its menu is another one than that of the card of the same issue behind it (PAN-8027). */
+  menuScope?: 'drawer';
+  /** 'next-step' only: the menu has the pickup settings in the group "Plan ahead", and reads them when it opens (PAN-8032). */
+  planAhead?: boolean;
 }
 
 const AGENT_SCOPE_ACTION_KEYS = new Set<IssueActionKey>([
@@ -77,7 +80,7 @@ function actionButtonClass(view: IssueActionView, inline: boolean) {
   return `${base} text-foreground hover:bg-accent hover:text-accent-foreground`;
 }
 
-/** PAN-6327: the header's next-step button classes. A destructive action keeps the outline. */
+/** PAN-6327: the next-step button classes. A destructive action keeps the outline. */
 const EMPHASIS_BASE = 'inline-flex h-[28px] shrink-0 items-center gap-[6px] whitespace-nowrap rounded-[var(--radius)] px-[10px] text-[12.5px] font-medium transition-colors';
 const EMPHASIS_OUTLINE = 'border border-border text-body-foreground hover:bg-accent hover:text-foreground';
 function emphasisButtonClass(view: IssueActionView, emphasis: 'fill' | 'outline') {
@@ -91,7 +94,7 @@ function emphasisButtonClass(view: IssueActionView, emphasis: 'fill' | 'outline'
 function ActionButton({ view, inline = false, emphasis, onInvoked }: {
   view: IssueActionView;
   inline?: boolean;
-  /** PAN-6327 next-step mode: a filled or outlined header button. An outlined one hides in a pane under 560px. */
+  /** PAN-6327 next-step mode: a filled or outlined button. */
   emphasis?: 'fill' | 'outline';
   onInvoked?: () => void;
 }) {
@@ -101,7 +104,7 @@ function ActionButton({ view, inline = false, emphasis, onInvoked }: {
   const label = useBusyText(view.isPending, view.isPending ? `${view.action.label}…` : view.action.label);
 
   return (
-    <span className={emphasis === 'outline' ? 'relative hidden @[560px]:inline-flex' : 'relative inline-flex'}>
+    <span className="relative inline-flex">
       <button
         ref={submenuTriggerRef}
         type="button"
@@ -212,9 +215,11 @@ function OverflowMenu({
   onClose,
   returnFocusRef,
   ignorePlacement,
+  planAheadIssueId,
 }: {
   actions: Pick<UseIssueActionsResult, 'all' | 'primary' | 'phase'>;
   ignorePlacement?: boolean;
+  planAheadIssueId?: string;
   onClose: () => void;
   returnFocusRef?: RefObject<HTMLButtonElement | null>;
 }) {
@@ -228,7 +233,7 @@ function OverflowMenu({
         data-testid="issue-action-overflow-menu"
         className="absolute right-0 top-full z-[1000] mt-1 w-[320px]"
       >
-        <IssueActionGroupedBody actions={actions} primitives={popoverMenuPrimitives(onClose)} ignorePlacement={ignorePlacement} />
+        <IssueActionGroupedBody actions={actions} primitives={popoverMenuPrimitives(onClose)} ignorePlacement={ignorePlacement} planAheadIssueId={planAheadIssueId} />
       </MenuSurface>
     </>
   );
@@ -320,11 +325,13 @@ function OverflowButton({
   count,
   menuKey,
   ignorePlacement,
+  planAheadIssueId,
   label,
   iconOnly = false,
 }: {
   actions: Pick<UseIssueActionsResult, 'all' | 'primary' | 'phase'>;
   ignorePlacement?: boolean;
+  planAheadIssueId?: string;
   triggerRef?: RefObject<HTMLButtonElement | null>;
   openSignal?: number;
   count?: number;
@@ -373,7 +380,7 @@ function OverflowButton({
           </>
         )}
       </button>
-      {open ? <OverflowMenu actions={actions} onClose={() => setOpenMenu(null)} returnFocusRef={triggerRef} ignorePlacement={ignorePlacement} /> : null}
+      {open ? <OverflowMenu actions={actions} onClose={() => setOpenMenu(null)} returnFocusRef={triggerRef} ignorePlacement={ignorePlacement} planAheadIssueId={planAheadIssueId} /> : null}
     </div>
   );
 }
@@ -423,19 +430,6 @@ export function IssueActionDialogHost({ actions, onAfterClose }: { issueId?: str
   };
 
   if (!activeDialog) return null;
-
-  if (activeDialog.key === 'plan' && issue) {
-    return (
-      <Suspense fallback={null}>
-        <PlanDialog
-          issue={issue}
-          isOpen
-          onClose={handleClose}
-          onComplete={handleClose}
-        />
-      </Suspense>
-    );
-  }
 
   if (activeDialog.key === 'open' && workspace?.path) {
     return <IssueOpenInDialog cwd={workspace.path} onClose={handleClose} />;
@@ -491,6 +485,11 @@ export function IssueActionDialogHost({ actions, onAfterClose }: { issueId?: str
   );
 }
 
+/** Names the open menu in the store. No `useId`: the open state survives a new mount (PAN-2937). */
+function menuKeyOf({ issueId, menuScope }: Pick<IssueActionMenuProps, 'issueId' | 'menuScope'>): string {
+  return menuScope ? `issue-action:${menuScope}:${issueId}` : `issue-action:${issueId}`;
+}
+
 /**
  * PAN-6446: an `overflow-only` menu with no pins renders a button-only shell
  * until it is first opened (click, an open menu key, or `openSignal`), so a
@@ -499,7 +498,7 @@ export function IssueActionDialogHost({ actions, onAfterClose }: { issueId?: str
  * activated, the full menu stays mounted so dialogs opened from it survive.
  */
 export function IssueActionMenu(props: IssueActionMenuProps) {
-  const menuKey = `issue-action:${props.issueId}`;
+  const menuKey = menuKeyOf(props);
   const isOpen = useMenuOpen((s) => s.openMenuKey === menuKey);
   const setOpenMenu = useMenuOpen((s) => s.setOpenMenu);
   const [clickedOpen, setClickedOpen] = useState(false);
@@ -540,6 +539,9 @@ function IssueActionMenuLoaded({
   openSignal,
   steps = [],
   leading,
+  trigger = true,
+  menuScope,
+  planAhead = false,
 }: IssueActionMenuProps) {
   const actions = useIssueActions(issueId);
   const overflowTriggerRef = useRef<HTMLButtonElement>(null);
@@ -585,7 +587,7 @@ function IssueActionMenuLoaded({
   const hasPins = registryPins.length > 0 || pinned.length > 0;
 
   if (mode === 'next-step') {
-    // PAN-6327 D-3: the next step, then one menu with every scoped action. A
+    // PAN-6327 D-3: the given steps, then one menu with every scoped action. A
     // step whose action is not enabled (or blocked offline) is skipped, as the
     // strip's pins are.
     const stepViews = steps.flatMap((step) => {
@@ -599,14 +601,17 @@ function IssueActionMenuLoaded({
         {stepViews.map(({ view, style }) => (
           <ActionButton key={view.action.key} view={view} emphasis={style} />
         ))}
-        <OverflowButton
-          actions={{ all: scopedAll, primary: scopedPrimary, phase: actions.phase }}
-          label="Actions"
-          triggerRef={overflowTriggerRef}
-          openSignal={openSignal}
-          menuKey={`issue-action:${issueId}`}
-          ignorePlacement={agentScopeOnly}
-        />
+        {trigger ? (
+          <OverflowButton
+            actions={{ all: scopedAll, primary: scopedPrimary, phase: actions.phase }}
+            label="Actions"
+            triggerRef={overflowTriggerRef}
+            openSignal={openSignal}
+            menuKey={menuKeyOf({ issueId, menuScope })}
+            ignorePlacement={agentScopeOnly}
+            planAheadIssueId={planAhead ? issueId : undefined}
+          />
+        ) : null}
         <IssueActionDialogHost issueId={issueId} actions={actions} onAfterClose={restoreOverflowFocus} />
       </div>
     );
@@ -623,7 +628,7 @@ function IssueActionMenuLoaded({
           count={overflowCount}
           triggerRef={overflowTriggerRef}
           openSignal={openSignal}
-          menuKey={`issue-action:${issueId}`}
+          menuKey={menuKeyOf({ issueId, menuScope })}
           ignorePlacement={agentScopeOnly}
           iconOnly={mode === 'overflow-only' && !hasPins}
         />

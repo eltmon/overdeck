@@ -18,6 +18,7 @@ import { isRealProjectKey } from '../CommandDeck/projectsData';
 import { useProjectScope } from '../frame/deck/useProjectScope';
 import { openPath } from '../home/advanced/homeLinks';
 import { ConversationFeedCard } from '../sessionFeed/ConversationFeedCard';
+import { useStandingOf, type StandingOf } from '../issue-times/useWordsOf';
 import { GauntletRunFeedCard } from '../sessionFeed/GauntletRunFeedCard';
 import type { ConversationSessionFeedEntry, GauntletRunSessionFeedEntry } from '../sessionFeed/types';
 import { useConversationFeed } from '../sessionFeed/useConversationFeed';
@@ -42,8 +43,8 @@ function showsClientRow(entry: ClientRow, now: number): boolean {
   return now - Date.parse(entry.timestamp) <= ACTIVITY_FEED_WINDOW_MS || (entry.kind === 'gauntlet_run' && entry.anyAlive);
 }
 
-function TimedFeedRow({ item, now }: { item: TimedRow; now: Date }) {
-  if (item.row) return item.row.kind === 'group' ? <GroupFeedRow group={item.row} now={now} /> : <IssueFeedRow row={item.row} now={now} />;
+function TimedFeedRow({ item, now, standingOf }: { item: TimedRow; now: Date; standingOf: StandingOf }) {
+  if (item.row) return item.row.kind === 'group' ? <GroupFeedRow group={item.row} now={now} /> : <IssueFeedRow row={item.row} now={now} standing={standingOf(item.row.issueId)} />;
   const entry = item.client;
   if (entry.kind === 'conversation') {
     return <ConversationFeedCard entry={entry} now={now} onSelect={() => openPath(`/conv/${encodeURIComponent(entry.conversationName)}`)} />;
@@ -56,6 +57,7 @@ export function ActivityFeed({ selectedProjectKey }: { selectedProjectKey: strin
   const now = useSharedTick(TICK_MS);
   const rowsByKey = useDashboardStore((state) => state.activityFeedByKey);
   const needsYou = useNeedsYou();
+  const standingOf = useStandingOf();
   const { entries } = useConversationFeed();
   // No project and the All projects deck both show every project (PAN-5343 H-D17).
   const scoped = isRealProjectKey(selectedProjectKey);
@@ -94,7 +96,7 @@ export function ActivityFeed({ selectedProjectKey }: { selectedProjectKey: strin
           const items = timed.filter((item) => feedSection(item.at, now) === section);
           return (
             <FeedSectionList key={section} title={section} count={items.length} testId={section.toLowerCase().replaceAll(' ', '-')}>
-              {items.map((item) => <li key={item.key}><TimedFeedRow item={item} now={now} /></li>)}
+              {items.map((item) => <li key={item.key}><TimedFeedRow item={item} now={now} standingOf={standingOf} /></li>)}
             </FeedSectionList>
           );
         })}

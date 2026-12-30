@@ -7,7 +7,7 @@ import { BLANKED_PROVIDER_ENV } from '../child-env.js';
 import { buildCompactRecoverySeedMessage } from '../context-overflow.js';
 import { resolveHarness } from '../harness-resolve.js';
 import { prepareHarnessLaunch } from '../harness-binary.js';
-import { normalizeModelOverride, requireModelOverride } from '../model-validation.js';
+import { launchModelId, normalizeModelOverride, requireModelOverride } from '../model-validation.js';
 import { claudeSessionTranscriptExists, sessionFilePath } from '../runtimes/storage/claude-code.js';
 import { logAgentLifecycle } from '../persistent-logger.js';
 import { resolveRelaunchEffort } from './relaunch-effort.js';
@@ -278,7 +278,7 @@ async function resumeAgentWithinLifecycle(normalizedId: string, message?: string
   const geminiRefusal = geminiRelaunchRefusal(
     agentState.issueId || normalizedId.replace(/^agent-/, '').toUpperCase(),
     opts?.harness ?? agentState.harness,
-    requestedModel ?? agentState.model,
+    requestedModel ?? (agentState.model && launchModelId(agentState.model)),
   );
   if (geminiRefusal) {
     logAgentLifecycle(normalizedId, `resumeAgent BLOCKED: ${geminiRefusal}`);
@@ -400,7 +400,12 @@ async function resumeAgentWithinLifecycle(normalizedId: string, message?: string
     agentState.harness = effectiveHarness;
     const supervisorLaunch = await prepareSupervisorForRelaunch(normalizedId, agentState, model, effectiveHarness);
     saveAgentStateSync(agentState);
-    const resumeDriftReasons = sessionResumeDriftReasons(runtimeState, model, effectiveHarness);
+    // PAN-8044: a session that began on a retired model goes on with its successor. That is
+    // no drift; counted as drift, the resume would be refused (PAN-1980).
+    const sessionOrigin = runtimeState?.sessionModel
+      ? { ...runtimeState, sessionModel: launchModelId(runtimeState.sessionModel) }
+      : runtimeState;
+    const resumeDriftReasons = sessionResumeDriftReasons(sessionOrigin, model, effectiveHarness);
     if (legacyHarnessMigrated) {
       // PAN-1797: force a fresh session so the re-defaulted harness takes effect;
       // never reuse a session across a harness change.

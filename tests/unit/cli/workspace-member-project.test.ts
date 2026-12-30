@@ -61,8 +61,9 @@ vi.mock('../../../src/lib/workspace-manager.js', () => ({
   createWorkspace: mocks.createWorkspace,
   addReposToWorkspace: mocks.addReposToWorkspace,
   addNewRepoToWorkspace: mocks.addNewRepoToWorkspace,
-  copyOverdeckSettingsToWorkspace: vi.fn(),
 }));
+
+vi.mock('../../../src/lib/workspace-manager/settings-copies.js', () => ({ isOverdeckWorkspace: vi.fn(), refreshSettingsCopies: vi.fn() }));
 
 vi.mock('../../../src/lib/config.js', () => ({ loadConfigSync: () => ({}) }));
 

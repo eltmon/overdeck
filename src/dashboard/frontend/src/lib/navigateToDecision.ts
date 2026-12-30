@@ -3,11 +3,10 @@
  * operator to whatever is waiting on them.
  *
  * A pending decision lives in one of two planes and each has its own route: an
- * agent is reached through its issue (`/issues/:id`, which opens the issue view
- * with the agent tree and its terminal), a conversation through `/conv/:name`.
- * Navigation goes through the URL door — pushState plus a synthetic popstate,
- * which App's onPopState already owns — so any surface can call this without
- * threading callbacks down from App.
+ * agent is reached through its issue (`/issues/:id`, which `openIssueAddress`
+ * opens in the issue drawer), a conversation through `/conv/:name`, with
+ * pushState plus a synthetic popstate, which App's onPopState already owns. So
+ * any surface can call this without threading callbacks down from App.
  *
  * PAN-3276: this used to live inside DecisionsIndicator, so only the decisions
  * popover could navigate. The "Needs you" list in the session-feed sidebar just
@@ -24,6 +23,7 @@
  */
 import { useAskUserQuestionUiStore } from './askUserQuestionUiStore';
 import { useConversationViewRequest } from './conversationViewRequest';
+import { openIssueAddress } from './openIssue';
 import { useTerminalFocusRequest } from './terminalFocusRequest';
 import type { PermissionPromptView } from './permissionPromptView';
 import type { PendingInputSource } from './store';
@@ -63,6 +63,7 @@ export function navigateToDecisionSubject(target: DecisionSubjectTarget): void {
   if (target.source === 'conversation' && target.permissionView === 'inline' && target.view !== 'terminal') {
     useConversationViewRequest.getState().request(target.id);
   }
+  if (openIssueAddress(path)) return;
   if (window.location.pathname + window.location.search !== path) window.history.pushState({}, '', path);
   window.dispatchEvent(new PopStateEvent('popstate'));
 }

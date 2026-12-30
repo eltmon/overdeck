@@ -3,6 +3,7 @@ import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { needsYouAnswerMessage } from '@overdeck/contracts';
 import { describe, expect, it } from 'vitest';
+import { parkedIssuesIn } from '../../../src/lib/backlog/parked-list.js';
 
 const ROOT = fileURLToPath(new URL('../../../', import.meta.url));
 const read = (path: string) => readFileSync(`${ROOT}${path}`, 'utf8');
@@ -57,5 +58,21 @@ describe('sync-sources/skills/pan-flywheel/SKILL.md tick marker (PAN-7710)', () 
     const [header] = needsYouAnswerMessage('x', 'y').split('\n');
     expect(section).toContain(`a message that starts \`${header}\` and names the item`);
     expect(section).toContain('Act on it, and drop the item from the next tick, or word it anew');
+  });
+});
+
+describe('sync-sources/skills/pan-flywheel/SKILL.md parking (PAN-7962)', () => {
+  const text = read('sync-sources/skills/pan-flywheel/SKILL.md');
+  const phase = text.slice(text.indexOf('## Phase 5'), text.indexOf('## Stop conditions'));
+
+  it('writes the label and a line that Overdeck reads', () => {
+    expect(phase).toContain('--add-label parked');
+    const example = /```\n([\s\S]*?)```/.exec(phase)![1]!.replace(/^ {3}/gm, '');
+    expect([...parkedIssuesIn(example)]).toEqual(['PAN-123']);
+  });
+
+  it('says that either record parks an issue', () => {
+    expect(text).toContain('Either record is enough');
+    expect(text).not.toContain('entry alone does not');
   });
 });

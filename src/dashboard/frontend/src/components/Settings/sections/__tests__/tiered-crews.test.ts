@@ -61,7 +61,7 @@ describe('tiered crews mapping', () => {
 
   it('labels crews and blends only catalogued costs', () => {
     const imported = importCrews(liveConfig);
-    expect(crewLabel(imported.crews[0])).toBe('Kimi K2.7 Code (256K context)');
+    expect(crewLabel(imported.crews[0])).toBe('Kimi K3.1 Pro (1M context)');
     expect(crewLabel(imported.crews[1])).toBe('4-model mix');
     // Catalog weights: (3×10 + 6×40 + 7×30 + 7×20) / 100 = 6.2.
     expect(blendedCost(imported.crews[1])).toBeCloseTo(6.2);

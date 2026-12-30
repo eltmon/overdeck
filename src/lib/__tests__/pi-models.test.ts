@@ -9,6 +9,8 @@ import { join } from 'node:path'
 import { findPiCatalogDataDir, provisionPiProviderForModel } from '../pi-models.js'
 import { qualifyPiModel } from '../providers.js'
 
+const XAI = ['grok-4.7', 'grok-4.6', 'grok-4.5', 'grok-4.3']
+
 let dir: string
 beforeEach(() => { dir = mkdtempSync(join(tmpdir(), 'pan-pi-models-')) })
 afterEach(() => rmSync(dir, { recursive: true, force: true }))
@@ -28,10 +30,10 @@ function catalog(provider: string, models: string[]): string {
 
 describe('provisionPiProviderForModel', () => {
   it('adds missing xai ids under the built-in provider without touching its config', () => {
-    provisionPiProviderForModel('grok-build-0.1', { agentDir: dir, catalogDir: null })
+    provisionPiProviderForModel('grok-4.7', { agentDir: dir, catalogDir: null })
     const xai = read().providers.xai
-    expect(ids(xai)).toEqual(['grok-build-0.1', 'grok-4.7', 'grok-4.3'])
-    expect(xai.models[0]).toMatchObject({ api: 'openai-responses', reasoning: true, contextWindow: 256000 })
+    expect(ids(xai)).toEqual(XAI)
+    expect(xai.models[0]).toMatchObject({ api: 'openai-responses', reasoning: true, contextWindow: 500000 })
     expect(xai).not.toHaveProperty('baseUrl')
     expect(xai).not.toHaveProperty('apiKey')
   })
@@ -43,23 +45,23 @@ describe('provisionPiProviderForModel', () => {
   })
 
   it('writes only the ids the installed pi does not ship (an entry would replace a built-in)', () => {
-    provisionPiProviderForModel('grok-build-0.1', { agentDir: dir, catalogDir: catalog('xai', ['grok-4.3', 'grok-4.7']) })
-    expect(ids(read().providers.xai)).toEqual(['grok-build-0.1'])
+    provisionPiProviderForModel('grok-4.7', { agentDir: dir, catalogDir: catalog('xai', XAI.slice(1)) })
+    expect(ids(read().providers.xai)).toEqual(['grok-4.7'])
   })
 
   it('removes an Overdeck entry once pi ships the id, but keeps a hand-edited one', () => {
     provisionPiProviderForModel('grok-4.7', { agentDir: dir, catalogDir: null })
     const written = read()
     written.providers.xai.models.push({ id: 'my-grok' })
-    written.providers.xai.models[0].name = 'Grok Build (mine)'
+    written.providers.xai.models[0].name = 'Grok 4.7 (mine)'
     writeFileSync(join(dir, 'models.json'), JSON.stringify(written))
 
-    provisionPiProviderForModel('grok-4.7', { agentDir: dir, catalogDir: catalog('xai', ['grok-4.7', 'grok-4.3', 'grok-build-0.1']) })
-    expect(ids(read().providers.xai)).toEqual(['grok-build-0.1', 'my-grok'])
+    provisionPiProviderForModel('grok-4.7', { agentDir: dir, catalogDir: catalog('xai', XAI) })
+    expect(ids(read().providers.xai)).toEqual(['grok-4.7', 'my-grok'])
   })
 
   it('does not create models.json when the installed pi ships every planned id', () => {
-    provisionPiProviderForModel('grok-4.7', { agentDir: dir, catalogDir: catalog('xai', ['grok-4.7', 'grok-4.3', 'grok-build-0.1']) })
+    provisionPiProviderForModel('grok-4.7', { agentDir: dir, catalogDir: catalog('xai', XAI) })
     expect(() => read()).toThrow()
   })
 
@@ -86,28 +88,46 @@ describe('provisionPiProviderForModel', () => {
     provisionPiProviderForModel('grok-4.7', { agentDir: dir, catalogDir: null })
     const registry = read()
     expect(registry.providers.ollama.models).toEqual([{ id: 'llama3.1:8b' }])
-    expect(ids(registry.providers.xai)).toEqual(['my-grok', 'grok-build-0.1', 'grok-4.7', 'grok-4.3'])
+    expect(ids(registry.providers.xai)).toEqual(['my-grok', ...XAI])
   })
 
   it('is a no-op for providers pi already covers and for unknown models', () => {
-    provisionPiProviderForModel('openai/gpt-oss-20b', { agentDir: dir, catalogDir: null })
-    provisionPiProviderForModel('gpt-oss-120b', { agentDir: dir, catalogDir: null })
+    provisionPiProviderForModel('k3.1-pro', { agentDir: dir, catalogDir: null })
     provisionPiProviderForModel('totally-unknown-model', { agentDir: dir, catalogDir: null })
     expect(() => read()).toThrow()
   })
 
-  it('provisions Gemini 4 Neon, Carbon and Hydrogen alongside Argon (PAN-5586)', () => {
+  it.each([
+    ['grok-4.6', 'xai', 'openai-responses'],
+    ['grok-4.5', 'xai', 'openai-responses'],
+    ['glm-5.4', 'zai', 'openai-completions'],
+    ['MiniMax-M4', 'minimax', 'anthropic-messages'],
+    ['MiniMax-M4-Highspeed', 'minimax', 'anthropic-messages'],
+    ['mistral-5-flash', 'mistral', 'mistral-conversations'],
+    ['mistral-5-nano', 'mistral', 'mistral-conversations'],
+    ['qwen4-max', 'dashscope', 'openai-completions'],
+    ['qwen/qwen3.8-27b', 'groq', 'openai-completions'],
+    ['qwen-3.8-27b', 'cerebras', 'openai-completions'],
+    ['inkling-2-small', 'cerebras', 'openai-completions'],
+  ])('writes %s under %s for a pi that does not ship it (PAN-8044)', (id, provider, api) => {
+    provisionPiProviderForModel(id, { agentDir: dir, catalogDir: null })
+    const entry = read().providers[provider].models.find((m: { id: string }) => m.id === id)
+    expect(entry).toMatchObject({ api, input: ['text', 'image'] })
+    expect(qualifyPiModel(id)).toBe(`${provider}/${id}`)
+  })
+
+  it('provisions Gemini 4 Neon, Carbon, Hydrogen and Helium (PAN-5586, PAN-8044)', () => {
     provisionPiProviderForModel('gemini-4-hydrogen', { agentDir: dir, catalogDir: null })
     const google = read().providers.google
-    expect(ids(google)).toEqual(['gemini-4-argon', 'gemini-4-neon', 'gemini-4-carbon', 'gemini-4-hydrogen'])
+    expect(ids(google)).toEqual(['gemini-4-neon', 'gemini-4-carbon', 'gemini-4-hydrogen', 'gemini-helium'])
     const hydrogen = google.models.find((m: { id: string }) => m.id === 'gemini-4-hydrogen')
     expect(hydrogen).toMatchObject({ api: 'google-generative-ai', contextWindow: 1048576, input: ['text', 'image'] })
     expect(google).not.toHaveProperty('baseUrl')
     expect(google).not.toHaveProperty('apiKey')
   })
 
-  it('does not create models.json when the installed pi already ships all four Gemini 4 ids (PAN-5586)', () => {
-    provisionPiProviderForModel('gemini-4-neon', { agentDir: dir, catalogDir: catalog('google', ['gemini-4-argon', 'gemini-4-neon', 'gemini-4-carbon', 'gemini-4-hydrogen']) })
+  it('does not create models.json when the installed pi already ships every planned Google id (PAN-5586)', () => {
+    provisionPiProviderForModel('gemini-4-neon', { agentDir: dir, catalogDir: catalog('google', ['gemini-4-neon', 'gemini-4-carbon', 'gemini-4-hydrogen', 'gemini-helium']) })
     expect(() => read()).toThrow()
   })
 

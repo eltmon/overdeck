@@ -1,0 +1,37 @@
+{
+  "version": "1",
+  "issueId": "PAN-8067",
+  "created": "2026-12-30T03:49:23.113Z",
+  "updated": "2026-12-30T03:58:07.503Z",
+  "gitState": {},
+  "decisions": [
+    {
+      "id": "D-test-waived",
+      "summary": "Test gate waived: False positive: 'test' matched the CI job name 'server smoke test'. The change is data rows only. The expiry of an 'until' row and the real list are already covered by tests/unit/clean-install-check.test.ts (b0a881cc273), which passes.",
+      "recordedAt": "2026-12-30T03:58:07.503Z"
+    }
+  ],
+  "hazards": [],
+  "resumePoint": null,
+  "sessionHistory": [],
+  "items": {
+    "forge-rows": {
+      "status": "completed",
+      "claimedBy": "agent-pan-8067",
+      "claimedAt": "2026-12-30T03:49:23.113Z",
+      "doneAt": "2026-12-30T03:53:03.671Z"
+    },
+    "forge-rows.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-30T03:53:03.671Z"
+    },
+    "forge-rows.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-30T03:53:03.671Z"
+    },
+    "forge-rows.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-30T03:53:03.671Z"
+    }
+  }
+}

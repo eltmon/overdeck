@@ -2,7 +2,7 @@
  * PAN-6033 — one Needs-you row, shared by Simple (a HomeRow) and Advanced (a
  * TableRow). One row per `SimpleNeedsYouCard`, so Home lists exactly what the
  * top bar counts (PAN-5371). Each row keeps one action:
- *  - a question answers inline;
+ *  - a question, or a plan to approve, answers in the shared `QuestionCard` (PAN-8026);
  *  - one structured Channels permission request offers Allow once (D-1), ahead
  *    of the question branch unless an AskUserQuestion payload is pending;
  *  - start-work, stuck and problems keep today's nudge buttons;
@@ -13,17 +13,18 @@
  * Open on a Flywheel row lands on its card on the Flywheel page; the row's
  * external target, when it has one, is a secondary link beside it.
  */
-import { useState, type ReactNode } from 'react';
+import type { ReactNode } from 'react';
 import type { SimpleNeedsYouCard } from '../../../lib/simple/needsYouCards';
 import { allowOnceTarget } from '../../../lib/simple/needsYouCards';
-import { SIMPLE_STRINGS } from '../../../lib/simple/strings';
+import { FIX_FINDINGS_MESSAGE, SIMPLE_STRINGS } from '../../../lib/simple/strings';
 import { useSimpleActions } from '../../../lib/simple/useSimpleActions';
 import { useStartIssue } from '../../../lib/simple/useStartIssue';
-import { useDashboardStore } from '../../../lib/store';
 import { targetHostLabel } from '../../../lib/needsYouTarget';
 import { FlywheelRequest } from '../../needsYou/FlywheelRequest';
 import { AgentQuestionCard } from '../../needsYou/AgentQuestionCard';
+import { queueItemKind, type LoopQueueItemKind } from '../../needsYou/DecisionAnswer';
 import { NeedsYouRowActions } from '../../needsYou/NeedsYouRowActions';
+import { QuestionCard } from '../../needsYou/QuestionCard';
 import { SignInRequest } from '../../signIn/SignInRequest';
 import { HomeRow, RowDot, RowKind } from './HomeRow';
 import { RowButton } from './RowButton';
@@ -31,7 +32,8 @@ import { StartProblemLine } from './StartProblemLine';
 import { TableRow } from './TableRow';
 
 const S = SIMPLE_STRINGS.home;
-const FIX_MESSAGE = 'Please address the review findings and get this back to green.';
+
+const ANSWER_KIND: Record<LoopQueueItemKind, string> = { question: 'Question', plan: 'Plan approval', permission: 'Permission', open: 'Question' };
 
 export type NeedsYouRowVariant = 'simple' | 'advanced';
 
@@ -49,8 +51,6 @@ export function NeedsYouRow({
   waiting?: string;
 }) {
   const actions = useSimpleActions();
-  const agentsById = useDashboardStore((s) => s.agentsById);
-  const [text, setText] = useState('');
   const { item, derivation } = card;
   const subject = item.subject;
 
@@ -73,73 +73,53 @@ export function NeedsYouRow({
     return <AgentQuestionCard question={item.decision.agentQuestion} className="rounded-none border-0 border-b px-4 last:border-b-0" />;
   }
 
-  let word: string | undefined;
+  // The word of the issue, then what kind of answer the row asks for.
+  let word = derivation?.display.title;
+  let kind: string | undefined;
   let tone: 'needs-you' | 'stuck' = 'needs-you';
   let body: string | undefined = item.ask === title ? undefined : item.ask;
   let primary: ReactNode = null;
   let answer: ReactNode = null;
+  let cardShown = false;
 
-  const allowButton = allow ? (
-    <RowButton disabled={busy} onClick={() => actions.allowOnce.mutate(allow)}>
-      {S.allowOnce}
-    </RowButton>
-  ) : null;
+  const several = (item.subjects?.length ?? 0) > 1;
+  const asksHere = subject !== undefined && (several || card.card === 'question' || queueItemKind(item) !== 'open');
 
   // A Channels permission request on an issue's agent gets card kind
   // 'question' (simpleNeedsYouCards), so Allow once is checked first; only a
   // pending AskUserQuestion payload keeps the inline answer instead (FR-7).
   const signIns = item.decision?.agentRequest?.kind === 'sign-in' ? item.decision.agentRequest : null;
   if (signIns) {
-    word = 'Sign-in';
+    kind = 'Sign-in';
     // Each site and its reason stand in the request itself.
     body = undefined;
     answer = <div className="mt-2 max-w-[560px]"><SignInRequest group={signIns} /></div>;
   } else if (item.flywheel) {
     answer = <div className="mt-2 max-w-[560px]"><FlywheelRequest row={item.flywheel} /></div>;
-  } else if (allow && !subject?.pendingAskUserQuestion) {
-    word = 'Permission';
-    primary = allowButton;
-  } else if (card.card === 'question' && derivation) {
-    const subjectAgentId = subject?.agentId;
-    const isConversation = !!(subjectAgentId && !agentsById?.[subjectAgentId]);
-    const agentId = subjectAgentId ?? derivation.pendingInputAgent?.id;
-    const send = () => {
-      const trimmed = text.trim();
-      if (trimmed && agentId && !actions.answer.isPending) actions.answer.mutate({ agentId, text: trimmed, isConversation });
-    };
-    word = 'Question';
-    // Several agents that ask are named in the item's own text.
-    body = (item.subjects?.length ?? 0) > 1 ? item.ask : subject?.pendingAskUserQuestion?.questions?.[0]?.question ?? derivation.display.sentence;
-    answer = (
-      <div className="mt-2.5 flex max-w-[560px] flex-col gap-2 @[640px]/home:flex-row">
-        <input
-          value={text}
-          onChange={(e) => setText(e.target.value)}
-          onKeyDown={(e) => { if (e.key === 'Enter') send(); }}
-          placeholder={SIMPLE_STRINGS.issue.answerPlaceholder}
-          aria-label="Your answer"
-          className="h-8 min-w-0 flex-none @[640px]/home:flex-1 rounded-md border border-input bg-background px-2.5 text-[13px] text-foreground outline-none focus:border-ring"
-        />
-        <RowButton variant="primary" disabled={!text.trim() || !agentId || actions.answer.isPending} onClick={send}>
-          {derivation.display.primaryAction ?? 'Answer'}
-        </RowButton>
-      </div>
+  } else if (allow && !subject?.pendingAskUserQuestion && !several) {
+    kind = 'Permission';
+    primary = (
+      <RowButton disabled={busy} onClick={() => actions.allowOnce.mutate(allow)}>
+        {S.allowOnce}
+      </RowButton>
     );
-  } else if (allow) {
-    word = 'Permission';
-    primary = allowButton;
+  } else if (asksHere) {
+    kind = ANSWER_KIND[queueItemKind(item)];
+    // The card itself quotes what is asked.
+    cardShown = true;
+    body = undefined;
+    answer = <QuestionCard item={item} className="mt-2 max-w-[560px]" />;
   } else if (derivation && card.card === 'start-work') {
-    word = startProblem ? undefined : derivation.display.title;
+    if (startProblem) word = undefined;
     body = startProblem ? undefined : derivation.display.sentence;
     if (startProblem) tone = 'stuck';
     answer = <StartProblemLine problem={startProblem} />;
     primary = (
-      <RowButton disabled={starting} onClick={() => start(derivation)}>
+      <RowButton disabled={starting} onClick={start}>
         {starting ? S.starting : startProblem ? S.startAgain : derivation.display.primaryAction ?? 'Start work'}
       </RowButton>
     );
   } else if (derivation && card.card === 'stuck') {
-    word = 'Stuck';
     tone = 'stuck';
     body = derivation.display.sentence;
     primary = (
@@ -148,19 +128,22 @@ export function NeedsYouRow({
       </RowButton>
     );
   } else if (derivation && card.card === 'problems') {
-    word = 'Problems found';
     body = derivation.display.sentence;
     primary = (
-      <RowButton disabled={busy || !agent} onClick={() => { if (agent) actions.tell.mutate({ agentId: agent.id, message: FIX_MESSAGE }); }}>
+      <RowButton disabled={busy || !agent} onClick={() => { if (agent) actions.tell.mutate({ agentId: agent.id, message: FIX_FINDINGS_MESSAGE }); }}>
         {S.fixThem}
       </RowButton>
     );
   }
 
+  const lead = word ?? kind;
+  const second = word && kind;
+
   const rowActions = (
     <>
       {primary}
-      <NeedsYouRowActions item={item} />
+      {/* The card has these itself. */}
+      {!cardShown && <NeedsYouRowActions item={item} />}
       {item.target && (
         <a
           href={item.target}
@@ -185,9 +168,12 @@ export function NeedsYouRow({
         id={issueId ?? '—'}
         title={title}
         onOpen={open}
+        peekIssueId={issueId}
         sub={(
           <>
-            {word && <span className={tone === 'stuck' ? 'text-state-stuck' : 'text-state-needs-you'}>{body ? `${word}: ` : word}</span>}
+            {lead && <span className={tone === 'stuck' ? 'text-state-stuck' : 'text-state-needs-you'}>{lead}</span>}
+            {second && ` · ${second}`}
+            {lead && body ? ': ' : null}
             {body}
           </>
         )}
@@ -205,9 +191,10 @@ export function NeedsYouRow({
       data-testid="simple-needs-you-card"
       data-needs-you-key={item.key}
       tone={tone}
-      kind={<RowKind word={word} wordTone={tone} id={issueId} />}
+      kind={<RowKind word={lead} wordTone={tone} id={issueId} extra={second && <span>{second}</span>} />}
       title={title}
       onOpen={open}
+      peekIssueId={issueId}
       body={body}
       actions={rowActions}
     >

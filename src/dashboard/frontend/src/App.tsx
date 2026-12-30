@@ -30,8 +30,8 @@ import { useShortcut } from './lib/shortcuts/registry';
 
 import { useCodexAutoRetry } from './hooks/useCodexAutoRetry';
 import { CostWarningStyles } from './components/shared/costWarning';
-import { Issue } from './types';
 import { useDashboardStore } from './lib/store';
+import { registerDrawerHost } from './lib/openIssue';
 import { usePanesStore } from './lib/panesStore';
 import { fetchExperimentalFeaturesEnabled } from './lib/experimentalFeatures';
 import { bouncesWhenExperimentalOff, isWorkTab, workUrlForTab } from './lib/work/workRoute';
@@ -70,6 +70,7 @@ import {
   XBriefViewerHost,
 } from './App/LazyHosts';
 import { AppRoutes, type PendingConversationTarget } from './App/AppRoutes';
+import { IssueAddressRoute } from './App/IssueAddressRoute';
 import { CommandPaletteHost } from './components/CommandPaletteHost';
 import { discardUnclaimedEarlySearch } from './lib/earlySearch';
 import { useAppShortcuts } from './App/hooks/useAppShortcuts';
@@ -216,7 +217,7 @@ function DesktopApp() {
   } = useDeckHistory(setActiveTabState);
   const [workspaceRouteId, setWorkspaceRouteId] = useState<string | null>(() => getWorkspaceRouteFromPath());
   const [epicRouteKey, setEpicRouteKey] = useState<string | null>(() => getEpicRouteFromPath());
-  // PAN-6979: bumped when a workspace row is picked again, so its route remounts on the ticket page.
+  // PAN-6979: bumped when a workspace row is picked again, so its route remounts and reads the address again.
   const [workspaceVisit, setWorkspaceVisit] = useState(0);
 
   const handleNewProject = useCallback(() => useAddProjectDialog.getState().show(), []);
@@ -237,7 +238,6 @@ function DesktopApp() {
     usePanesStore.getState().ensureHome(project.key);
     requestLauncherFocusAfterCreate(target.tab, project.key);
   }, [queryClient, setConversationRoute, setSelectedProjectKey, commandDeckPathRef]);
-  const [_planDialogIssueId, setPlanDialogIssueId] = useState<string | null>(null);
   const [isSearchOpen, setIsSearchOpen] = useState(false);
   const [isUpdateDialogOpen, setIsUpdateDialogOpen] = useState(false);
   // Issue prefix of the deck's selected project, reported by CommandDeck — scopes
@@ -258,6 +258,7 @@ function DesktopApp() {
   const drawerIssueId = useDashboardStore((state) => state.drawer.issueId);
   const drawerOpen = drawerIssueId !== null;
   const openIssue = useDashboardStore((state) => state.openIssue);
+  useEffect(() => registerDrawerHost(), []);
   const openIssueFromRoute = useDashboardStore((state) => state.openIssueFromRoute);
 
   // `data` is undefined while the settings query is loading (or errored) and
@@ -313,34 +314,34 @@ function DesktopApp() {
     }
   }, [activeTab]);
 
-  // PAN-1234: /issues/:id opens the drawer without rewriting the URL.
-  // PAN-2908: in simple mode the same URL opens the simple issue page instead.
-  // PAN-6014: except a link to one agent's session (`?agent=`, what a Needs-you
-  // permission row opens): that is the agent's conversation view, the drawer's
-  // Conversation | Terminal session, in either mode — the simple page has no
-  // terminal and could not answer the prompt.
+  // PAN-8027: the address of an issue opens the full page (`issueRouteSurface`), once its project is known.
+  const [issueAddress, setIssueAddress] = useState<string | null>(null);
+  const forgetIssueAddress = useCallback(() => setIssueAddress(null), []);
+  // PAN-1234: the last surface under the drawer of an issue without a project. The URL stays as it is.
+  const showLastSurface = useCallback((): Tab => {
+    // Initial load may resolve it from getTabFromPath, but popstate can arrive with any tab.
+    const targetTab = useUiMode.getState().mode === 'simple' ? 'home' : getLastTab() ?? 'pipeline';
+    if (activeTab !== targetTab) setActiveTabState(targetTab);
+    return targetTab;
+  }, [activeTab]);
+  const openIssueWithoutProject = useCallback((issueId: string) => {
+    openIssueFromRoute(issueId, TAB_PATHS[showLastSurface()], window.location.pathname);
+  }, [openIssueFromRoute, showLastSurface]);
   const applyIssueRoute = useCallback(() => {
     const issueId = getIssueIdFromPath();
     if (!issueId) return;
-    if (issueRouteSurface(useUiMode.getState().mode) === 'simple-page') {
-      if (activeTab !== 'home') {
-        setActiveTabState('home');
-      }
+    // An address that also has ?issue= is a page with an open drawer: syncDrawerFromUrl opens the drawer.
+    const drawerIsOpen = new URLSearchParams(window.location.search).has('issue');
+    const simple = useUiMode.getState().mode === 'simple';
+    if (drawerIsOpen ? simple : issueRouteSurface(useUiMode.getState().mode) === 'simple-page') {
+      if (activeTab !== 'home') setActiveTabState('home');
       useUiMode.getState().openSimpleIssue(issueId);
-      return;
-    }
-    // Ensure the parent surface is active (initial load may resolve it from
-    // getTabFromPath, but popstate can arrive with any tab).
-    // In simple mode the agent session opens over the simple home it came from.
-    const targetTab = useUiMode.getState().mode === 'simple' ? 'home' : getLastTab() ?? 'pipeline';
-    if (activeTab !== targetTab) {
-      setActiveTabState(targetTab);
-    }
-    openIssueFromRoute(issueId, TAB_PATHS[targetTab], window.location.pathname);
-  }, [activeTab, openIssueFromRoute]);
+    } else if (drawerIsOpen) showLastSurface();
+    else setIssueAddress(issueId);
+  }, [activeTab, showLastSurface]);
 
   // PAN-1234: handle direct navigation to /issues/:id on initial load and on
-  // browser back/forward. Keep the URL unchanged (no ?issue= rewrite).
+  // browser back/forward.
   useEffect(() => {
     applyIssueRoute();
   }, [applyIssueRoute]);
@@ -446,8 +447,7 @@ function DesktopApp() {
       setWorkspaceRouteId(getWorkspaceRouteFromPath());
       setEpicRouteKey(getEpicRouteFromPath());
       useDashboardStore.getState().syncDrawerFromUrl();
-      // PAN-1234: /issues/:id must open the drawer even though the URL carries no
-      // ?issue= query param. This runs after syncDrawerFromUrl so it wins.
+      // This runs after syncDrawerFromUrl, so the address of an issue wins over it.
       applyIssueRoute();
       if (!getIssueIdFromPath()) useUiMode.getState().closeSimpleIssue(); // PAN-7978: Back from the simple issue page
     };
@@ -475,7 +475,6 @@ function DesktopApp() {
         setActiveTab('settings');
       } else if (action.startsWith('open-workspace:')) {
         const issueId = action.slice('open-workspace:'.length);
-        setActiveTab('kanban');
         if (issueId) openIssue(issueId);
       } else if (action.startsWith('auto-start-nag:')) {
         // Format: auto-start-nag:<count>:<max>
@@ -490,11 +489,6 @@ function DesktopApp() {
       }
     });
     return unsub;
-  }, [openIssue, setActiveTab]);
-
-  const handleSelectIssueFromSearch = useCallback((issueId: string) => {
-    setActiveTab('kanban');
-    openIssue(issueId);
   }, [openIssue, setActiveTab]);
 
   // Registered projects (deck keys) — shared cache with CommandDeck. Used to map an
@@ -523,48 +517,6 @@ function DesktopApp() {
       setSelectedProjectKey(null);
     }
   }, [registeredProjectsLoaded, registeredProjectsErrored, registeredProjects, selectedProjectKey]);
-  const resolveDeckKey = useCallback((issueId: string): string | null => {
-    const issue = (useDashboardStore.getState().issuesRaw as Issue[]).find((i) => i.identifier === issueId);
-    const repo = issue?.sourceRepo || issue?.project?.name || '';
-    const repoName = repo.includes('/') ? repo.split('/').pop()! : repo;
-    const rp = registeredProjects.find(
-      (p) => p.key === repoName || p.name === repoName || p.key === repo || p.name === repo,
-    );
-    return rp ? (rp.name ?? rp.key) : (selectedProjectKey ?? null);
-  }, [registeredProjects, selectedProjectKey]);
-
-  // PAN-2005: three ways to open an issue from the backlog detail drawer.
-  //   browser → the tracker (GitHub) issue page in a new tab
-  //   modal   → the right-side issue overlay (IssueDrawer; already URL-synced via ?issue=)
-  //   panel   → the full cockpit tab in the project's deck (deep-linked /command-deck/<proj>/<issue>)
-  const handleBacklogIssueAction = useCallback((issueId: string, mode: 'browser' | 'modal' | 'panel') => {
-    const issue = (useDashboardStore.getState().issuesRaw as Issue[]).find((i) => i.identifier === issueId);
-    if (mode === 'browser') {
-      // Prefer the tracker's canonical URL; fall back to deriving from the
-      // project's owner/repo (project.name is "owner/repo" for GitHub projects).
-      const num = issueId.replace(/^[A-Za-z]+-/, '');
-      const repo = issue?.project?.name;
-      const url = issue?.url
-        || (repo && repo.includes('/') ? `https://github.com/${repo}/issues/${num}` : null);
-      if (!url) { openIssue(issueId); return; }
-      window.open(url, '_blank', 'noopener,noreferrer');
-      return;
-    }
-    if (mode === 'modal') {
-      openIssue(issueId);
-      return;
-    }
-    // panel: resolve the issue's dashboard deck key (NOT the tracker repo) so the
-    // cockpit opens in the deck whose conversations/tree match; fall back to the
-    // overlay if we can't resolve a project key.
-    const projectKey = resolveDeckKey(issueId);
-    if (!projectKey) {
-      openIssue(issueId);
-      return;
-    }
-    openInDeck({ projectKey, issueId });
-  }, [openIssue, resolveDeckKey, openInDeck]);
-
   return (
     <IssueDrawerAvailableContext.Provider value>
     <div className="h-[var(--app-height,100dvh)] flex flex-col overflow-hidden bg-background pt-[env(safe-area-inset-top)]">
@@ -592,6 +544,7 @@ function DesktopApp() {
 
       <div className="min-h-0 flex flex-1 overflow-hidden">
         <DeckNavigationProvider value={deckNavigation}>
+        {issueAddress && <IssueAddressRoute issueId={issueAddress} onNoProject={openIssueWithoutProject} onDone={forgetIssueAddress} />}
         <PaneWindowInbox />
         <LeftColumn
           activeTab={activeTab}
@@ -635,9 +588,7 @@ function DesktopApp() {
             onSearchOpen={() => setIsSearchOpen(true)}
             onTabChange={setActiveTab}
             onOpenIssue={openIssue}
-            onPlanDialogChange={setPlanDialogIssueId}
             onSelectAgent={setSelectedAgent}
-            onBacklogIssueAction={handleBacklogIssueAction}
             keyboardShortcutsDisabled={isSearchOpen || isPaletteOpen}
           />
           </ConversationLinkOpenerProvider>
@@ -650,7 +601,11 @@ function DesktopApp() {
         </DeckNavigationProvider>
       </div>
 
-      {drawerOpen && <Suspense fallback={null}><IssueDrawer /></Suspense>}
+      {drawerOpen && (
+        <DeckNavigationProvider value={deckNavigation}>
+          <Suspense fallback={null}><IssueDrawer /></Suspense>
+        </DeckNavigationProvider>
+      )}
       <XBriefViewerHost />
       <TasksViewerHost />
       <PrdViewerHost />
@@ -667,7 +622,7 @@ function DesktopApp() {
         <SearchModal
           isOpen
           onClose={() => setIsSearchOpen(false)}
-          onSelectIssue={handleSelectIssueFromSearch}
+          onSelectIssue={openIssue}
           cycleFilter="current"
           includeCompletedFilter={false}
           projectPrefix={activeTab === 'command-deck' ? searchProjectPrefix : null}
@@ -683,17 +638,19 @@ function DesktopApp() {
 
       {/* Command Palette — Cmd+K / Ctrl+K */}
       {isPaletteOpen && (
+        <DeckNavigationProvider value={deckNavigation}>
         <CommandPaletteHost
           initialScope={paletteInitialScope}
           onClose={() => setIsPaletteOpen(false)}
           onNavigate={(tab, issueId) => {
-            setActiveTab(tab as Tab);
             if (issueId) openIssue(issueId);
+            else setActiveTab(tab as Tab);
           }}
           onOpenConversationHit={handleOpenConversationHit}
           onSelectWorkspace={onSelectWorkspace}
           onNewWorkspace={() => onNewWorkspace()}
         />
+        </DeckNavigationProvider>
       )}
 
       {/* Emergency STOP hotkey (Cmd/Ctrl+Shift+.) — kills all agents, freezes auto-resume */}

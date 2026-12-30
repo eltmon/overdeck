@@ -85,6 +85,21 @@ describe('planned or working (PAN-8011)', () => {
   });
 });
 
+describe('a parked issue says whether its plan is written (PAN-8026)', () => {
+  const branch = { name: 'feature/pan-3917', aheadOfMain: 2, pushed: true };
+  it.each([
+    ['parked by its label, with a spec', { labels: ['parked'], specExists: true }, 'parked', true],
+    ['parked in the list, with a spec on its branch only', { parkedListed: true, specExists: true, branch, onlyPlanning: true }, 'parked', true],
+    ['parked without a spec', { labels: ['parked'] }, 'parked', undefined],
+    ['planned: the state says it', { specExists: true }, 'planned', undefined],
+    ['parked label on work that goes on', { labels: ['parked'], specExists: true, branch, onlyPlanning: false }, 'working', undefined],
+  ] as const)('%s', (_, over, state, planWritten) => {
+    const derived = deriveIssueState(facts(over));
+    expect(derived.state).toBe(state);
+    expect(derived.planWritten).toBe(planWritten);
+  });
+});
+
 describe('the tracker owns closed', () => {
   it('a closed issue is closed even with an open pull request', async () => {
     const derived = await getDerivedIssueState('PAN-3917', {

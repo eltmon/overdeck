@@ -100,7 +100,7 @@ test('menus under the top bar keep the page colors', async ({ browser }) => {
     await page.setViewportSize({ width: 1920, height: 1000 });
     const menus = {
       'agents-menu-trigger': '[data-testid="agents-menu"]',
-      'flywheel-needs-you-indicator': '[data-testid="needs-you-menu"]',
+      'flywheel-needs-you-indicator': '[data-testid="needs-you-panel"]',
       'stopped-agents-pill': '[data-testid="stopped-agents-popover"]',
       'claude-account-chip': '[data-testid="claude-account-popover"]',
       'conversation-search-indexing-indicator': '[data-testid="conversation-search-indexing-popover"]',

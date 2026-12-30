@@ -2,8 +2,10 @@
  * Where one ticket of an epic stands (PAN-7137), and one loose pull request
  * (PAN-7138). Pure: the operator's marks and waits, the tracker, the live agent
  * and the counting pull requests decide, first match wins. A found pull request
- * or a mention decides nothing, so the input has no field for one.
+ * or a mention decides nothing, so the input has no field for one. The words for
+ * a state are `ISSUE_WORDS`; the others name what Overdeck has no state for.
  */
+import { ISSUE_WORDS } from '@overdeck/contracts';
 import type { EpicCounts, EpicPullRequest, EpicSignal, EpicTicketStateName, IssueAttention } from '@overdeck/contracts';
 
 interface State { state: EpicTicketStateName; text: string }
@@ -32,14 +34,13 @@ export function isReadyToMerge(pr: EpicStatePullRequest, overdeckReady: boolean)
 
 /** What open pull requests ask of the operator. */
 function pullRequestsNeed(open: readonly EpicStatePullRequest[], overdeckReady: boolean): State | null {
-  if (open.some((pr) => pr.checks === 'failing')) return { state: 'needs-you', text: 'Checks failing' };
-  if (open.some((pr) => pr.review === 'changes-requested')) return { state: 'needs-you', text: 'Changes requested' };
-  if (open.some((pr) => isReadyToMerge(pr, overdeckReady))) return { state: 'needs-you', text: 'Ready to merge' };
+  if (open.some((pr) => pr.checks === 'failing')) return { state: 'needs-you', text: ISSUE_WORDS.inReviewTestFailed };
+  if (open.some((pr) => pr.review === 'changes-requested')) return { state: 'needs-you', text: ISSUE_WORDS.changesRequested };
+  if (open.some((pr) => isReadyToMerge(pr, overdeckReady))) return { state: 'needs-you', text: ISSUE_WORDS.ready };
   return null;
 }
 
-const openProgress = (open: readonly EpicStatePullRequest[]): State =>
-  ({ state: 'in-progress', text: open.some((pr) => pr.checks === 'running') ? 'Checks running' : 'Pull request open' });
+const OPEN_PROGRESS: State = { state: 'in-progress', text: ISSUE_WORDS.inReview };
 
 export function epicTicketState(input: EpicTicketStateInput): State {
   const { tracker, trackerName, attention } = input;
@@ -49,29 +50,29 @@ export function epicTicketState(input: EpicTicketStateInput): State {
 
   if (input.replacedBy) return { state: 'finished', text: `Replaced by ${input.replacedBy}` };
   if (!tracker) return { state: 'unknown', text: `Status unknown: ${trackerName} did not answer` };
-  if (tracker.done && open.length === 0) return { state: 'finished', text: tracker.cancelled ? 'Closed' : 'Finished' };
+  if (tracker.done && open.length === 0) return { state: 'finished', text: ISSUE_WORDS.closed };
   if (open.some((pr) => pr.waiting)) return { state: 'blocked', text: 'Blocked' };
 
-  if (attention === 'needs-you') return { state: 'needs-you', text: 'Needs you' };
+  if (attention === 'needs-you') return { state: 'needs-you', text: ISSUE_WORDS.needsYou };
   const need = pullRequestsNeed(open, input.overdeckReady);
   if (need) return need;
-  if (attention === 'awaiting-push') return { state: 'needs-you', text: 'Waiting for your push' };
-  if (attention === 'work-not-started') return { state: 'needs-you', text: 'Work not started' };
+  if (attention === 'awaiting-push') return { state: 'needs-you', text: ISSUE_WORDS.awaitingPush };
+  if (attention === 'work-not-started') return { state: 'needs-you', text: ISSUE_WORDS.plannedNotStarted };
 
-  if (input.agentLive) return { state: 'in-progress', text: 'Agent working' };
-  if (open.length > 0) return openProgress(open);
+  if (input.agentLive) return { state: 'in-progress', text: ISSUE_WORDS.building };
+  if (open.length > 0) return OPEN_PROGRESS;
   if (merged) return { state: 'merged-not-finished', text: `Merged, ${tracker.status ?? 'not finished'}` };
   if (tracker.started) return { state: 'in-progress', text: `${tracker.status ?? 'In progress'} in ${trackerName}` };
-  return { state: 'not-started', text: 'Not started' };
+  return { state: 'not-started', text: ISSUE_WORDS.notStarted };
 }
 
 /** Where a pull request stands that belongs to the epic but to no ticket. */
 export function loosePullRequestState(pr: EpicStatePullRequest): State {
   if (pr.state === 'unknown') return { state: 'unknown', text: 'Could not be read' };
-  if (pr.state === 'merged') return { state: 'finished', text: 'Merged' };
+  if (pr.state === 'merged') return { state: 'finished', text: ISSUE_WORDS.merged };
   if (pr.state === 'closed') return { state: 'finished', text: 'Closed without merging' };
   if (pr.waiting) return { state: 'blocked', text: 'Blocked' };
-  return pullRequestsNeed([pr], false) ?? openProgress([pr]);
+  return pullRequestsNeed([pr], false) ?? OPEN_PROGRESS;
 }
 
 export function epicCounts(states: readonly EpicTicketStateName[]): EpicCounts {

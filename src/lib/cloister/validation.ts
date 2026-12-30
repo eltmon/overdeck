@@ -22,6 +22,7 @@ import {
 import { admittedAloneMessage, cpuBypassedMessage, describeMemoryWait, describeWait } from './gate-admission-run.js';
 import { startPeakRssSampler, type PeakRssSampler } from '../system-health/process-tree-rss.js';
 import { ensureGateContainerRunning } from './container-gate-readiness.js';
+import { gateInstallCommand } from '../workspace-manager/dependency-install.js';
 
 const execAsync = promisify(exec);
 const DASHBOARD_RUNTIME_ENV_KEYS = ['API_PORT', 'PORT', 'DASHBOARD_URL'] as const;
@@ -297,6 +298,22 @@ export const DEFAULT_GATES: Record<string, QualityGateConfig> = {
 };
 
 /**
+ * The shell text of a host gate. Built after admission, because the install form depends on the
+ * files on disk (PAN-8058). Wrapped in `nice -n 19 sh -c '<cmd>'` so a CPU-bound build
+ * (tsdown/vite) can't starve the dashboard process that is its parent — when it does, the
+ * event-loop tick check reports 600ms+ "stalls" that are really just scheduler delay.
+ */
+function hostGateCommand(name: string, command: string, cwd: string, onLog?: (line: string) => void): string {
+  const toRun = gateInstallCommand(command, cwd);
+  if (toRun !== command) {
+    console.log(`[quality-gate] "${name}" runs: ${toRun}`);
+    onLog?.(`${name} runs: ${toRun}`);
+  }
+  if (process.platform === 'win32') return toRun;
+  return `nice -n 19 sh -c '${toRun.replace(/'/g, `'\\''`)}'`;
+}
+
+/**
  * Run the configured quality gates for a phase. Per-gate failures are
  * aggregated into the returned array; it rejects only on invalid remote
  * options (missing or unsafe `vmName`/`projectPath`).
@@ -431,17 +448,10 @@ export async function runQualityGates(
       resolvedCommand = `docker exec ${envFlags} -w "${containerWorkdir}" "${containerName}" ${command}`;
       console.log(`[quality-gate] Running in container: ${containerName} (workdir: ${containerWorkdir})`);
     } else {
-      // Wrap the local gate in `nice -n 19 sh -c '<cmd>'` so a CPU-bound
-      // build (tsdown/vite) can't starve the dashboard process that is
-      // its parent — when it does, the event-loop tick check reports
-      // 600ms+ "stalls" that are really just scheduler delay.
-      if (process.platform === 'win32') {
-        resolvedCommand = command;
-      } else {
-        const escaped = command.replace(/'/g, `'\\''`);
-        resolvedCommand = `nice -n 19 sh -c '${escaped}'`;
-      }
+      resolvedCommand = command; // PAN-8058: `hostGateCommand` builds it directly before it runs.
     }
+    // When running in container, don't set host cwd (irrelevant)
+    const useHostCwd = !isRemote && !(gate.container && gate.container_name);
 
     projectEnv ??= await gateProjectEnv(opts.issueId, projectPath);
 
@@ -515,13 +525,11 @@ export async function runQualityGates(
           });
         }
 
-        // When running in container, don't set host cwd (irrelevant)
-        const useHostCwd = !isRemote && !(gate.container && gate.container_name);
         // PAN-5062/PAN-5061: workspaceEnv and the project secrets merge into host
         // gates only — container (-e flags, computed above) and remote (fly ssh) gates never see them.
         const env = buildQualityGateEnv(gateEnv, useHostCwd ? opts.workspaceEnv : undefined, useHostCwd ? projectEnv : undefined);
         if (admission) env.OVERDECK_GATE_ADMITTED = '1';
-        const execPromise = execAsync(resolvedCommand, {
+        const execPromise = execAsync(useHostCwd ? hostGateCommand(name, command, cwd, opts.onLog) : resolvedCommand, {
           cwd: useHostCwd ? cwd : undefined,
           env,
           maxBuffer: 10 * 1024 * 1024, // 10MB

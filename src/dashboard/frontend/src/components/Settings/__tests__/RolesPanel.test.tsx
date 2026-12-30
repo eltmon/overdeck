@@ -428,3 +428,50 @@ describe('RolesPanel — review pipeline controls (PAN-1862 FR-10/FR-17)', () =>
     expect(screen.queryByLabelText('Review Synthesis model')).toBeNull();
   });
 });
+
+describe('RolesPanel on a retired model (PAN-8044)', () => {
+  const puts = () => vi.mocked(global.fetch).mock.calls.filter(([, init]) => init?.method === 'PUT').map(([, init]) => JSON.parse(String(init!.body)));
+  const settings = structuredClone(settingsPayload);
+  settings.roles.review.model = 'grok-build-0.1';
+  settings.roles.review.sub.security.model = 'gemini-4-argon';
+  (settings.roles.work as { model: unknown }).model = [{ model: 'kimi-k2.6', weight: 60 }, { model: 'claude-opus-4-7', weight: 40 }];
+
+  it('says so on the row, keeps the stored model selected, and saves the successor only on a click', async () => {
+    const user = userEvent.setup();
+    installFetchMock({ settings });
+    renderPanel();
+
+    const select = await screen.findByLabelText<HTMLSelectElement>('Review model');
+    expect(select).toHaveValue('grok-build-0.1');
+    expect(select.selectedOptions[0]).toHaveTextContent(/\(no longer offered\)$/);
+    const card = screen.getAllByTestId('role-card')[3]!;
+    expect(within(card).getByTestId('retired-model-notice')).toHaveTextContent('is no longer offered by xAI since 2026-11-19');
+    expect(within(card).getByTestId('retired-model-notice').closest('label')).toBeNull();
+    expect(within(card).getByText('Resolved: grok-4.7')).toBeInTheDocument();
+    expect(puts()).toEqual([]);
+
+    await user.click(within(card).getByRole('button', { name: 'Use Grok 4.7' }));
+    await waitFor(() => expect(within(card).queryByTestId('retired-model-notice')).toBeNull());
+    expect(puts()).toHaveLength(1);
+    expect(puts()[0].roles.review.model).toBe('grok-4.7');
+  });
+
+  it('says so on a sub-role and on a weighted entry, and nowhere else', async () => {
+    const user = userEvent.setup();
+    installFetchMock({ settings });
+    renderPanel();
+
+    const cards = await screen.findAllByTestId('role-card');
+    await user.click(within(cards[3]!).getByRole('button', { name: 'Show sub-roles' }));
+    expect(within(cards[3]!).getAllByTestId('retired-model-notice').map((notice) => notice.textContent)).toEqual([
+      expect.stringContaining('xAI'), expect.stringContaining('since 2026-12-15'),
+    ]);
+    expect(within(cards[1]!).getAllByTestId('retired-model-notice')).toHaveLength(1);
+    // The other five roles hold a workhorse or a live model.
+    expect(screen.getAllByTestId('retired-model-notice')).toHaveLength(3);
+
+    await user.click(within(cards[1]!).getByRole('button', { name: 'Use Kimi K3.1 Pro' }));
+    expect(screen.getByLabelText('Entry 1 model')).toHaveValue('k3.1-pro');
+    expect(puts()).toEqual([]);
+  });
+});

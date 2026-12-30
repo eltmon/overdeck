@@ -23,27 +23,26 @@ vi.mock('../../lib/useDecisions', () => ({ useDecisions: () => [] }));
 // for these cases, which only exercise the main items list filter.
 vi.mock('../../lib/selectors/projectOf', () => ({ useProjectResolver: () => ({ issue: () => undefined, conversation: () => undefined }) }));
 
+// PAN-8028: the words come from the project list and the conversations, whose reads are out of scope here.
+vi.mock('../issue-times/useWordsOf', () => ({ useWordsOf: () => () => ({ text: 'Building', headline: 'An agent writes the code', sentence: 'Nothing needs you.' }) }));
+
 const mockUseNeedsYouItems = vi.fn();
 vi.mock('../../lib/selectors/needsYou', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../../lib/selectors/needsYou')>()),
   useNeedsYouItems: () => mockUseNeedsYouItems(),
 }));
 
-// PAN-6511 (strip-routing.ac6): a controllable `busy` for NeedsYouRow's
-// free-text Enter guard, without a real pending mutation.
-const mockAnswerMutate = vi.fn();
-let mockAnswerPending = false;
 vi.mock('../../lib/simple/useSimpleActions', () => ({
   useSimpleActions: () => ({
     tell: { mutate: vi.fn(), isPending: false },
     recover: { mutate: vi.fn(), isPending: false },
     unstick: { mutate: vi.fn(), isPending: false },
-    answer: { mutate: mockAnswerMutate, isPending: mockAnswerPending },
   }),
 }));
 
 import { NeedsYouRow, NeedsYouStrip } from './NeedsYouStrip';
 import { deriveSimpleIssue } from '../../lib/simple/derive';
+import { issueStateWords } from '../../lib/issueStateWords';
 import { seedDashboardStore } from '../../test-utils/renderCounter';
 import { useDashboardStore } from '../../lib/store';
 import type { NeedsYouItem } from '../../lib/selectors/needsYou';
@@ -67,9 +66,11 @@ function makeIssue(overrides: Partial<Issue> = {}): Issue {
   } as Issue;
 }
 
+const wordsFor = (derived: DerivedIssueState) => issueStateWords({ derived, issue: makeIssue(), standing: null, now: Date.now() });
+
 function renderRow(derived: DerivedIssueState) {
   seedDashboardStore({ ...INITIAL_READ_MODEL_STATE, derivedIssueStateByIssueId: { [derived.issueId]: derived } } as Parameters<typeof seedDashboardStore>[0]);
-  const item = deriveSimpleIssue(makeIssue(), [], derived, []);
+  const item = deriveSimpleIssue(makeIssue(), wordsFor(derived), [], derived, []);
   const qc = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } });
   render(
     <QueryClientProvider client={qc}>
@@ -88,7 +89,7 @@ describe('NeedsYouRow — work-not-started (PAN-4399)', () => {
     });
 
     expect(screen.getByText('The start failed')).toBeInTheDocument();
-    expect(screen.getByText(/Something went wrong while starting\./)).toHaveAttribute('title', 'spawn guardrails still refused the work agent');
+    expect(screen.getByText(/spawn guardrails still refused the work agent/)).toHaveAttribute('title', 'spawn guardrails still refused the work agent');
     expect(screen.getByRole('button', { name: 'Start again' })).toBeEnabled();
   });
 
@@ -155,7 +156,6 @@ describe('NeedsYouStrip — board decisions and the board hold (PAN-6511)', () =
     useDashboardStore.setState({ ...INITIAL_READ_MODEL_STATE });
     useLoopPopupHold.getState().setBoard(false);
     useAskUserQuestionUiStore.setState({ answeredToolUseIds: new Set(), resolvedPlanToolUseIds: new Set() });
-    mockAnswerPending = false;
     vi.clearAllMocks();
   });
 
@@ -267,21 +267,31 @@ describe('NeedsYouStrip — board decisions and the board hold (PAN-6511)', () =
     expect(useLoopPopupHold.getState().board).toBe(false);
   });
 
-  it('strip-routing.ac6: NeedsYouRow\'s free-text Enter sends nothing while a send is pending', () => {
-    mockAnswerPending = true;
-    const pendingAgent = { id: 'agent-pending', issueId: 'PAN-4399', status: 'running' as const, pendingAskUserQuestion: { questions: [{ question: 'Which way?' }] } } as any;
-    const derivation = deriveSimpleIssue(makeIssue(), [pendingAgent], { issueId: 'PAN-4399', state: 'working', attention: 'needs-you' } as DerivedIssueState, []);
-    const qc = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } });
-    render(
-      <QueryClientProvider client={qc}>
-        <NeedsYouRow item={derivation} kind="question" question="Which way?" onOpen={vi.fn()} />
-      </QueryClientProvider>,
-    );
-
-    fireEvent.change(screen.getByPlaceholderText('Type your answer…'), { target: { value: 'anything' } });
-    fireEvent.keyDown(screen.getByPlaceholderText('Type your answer…'), { key: 'Enter' });
-
-    expect(mockAnswerMutate).not.toHaveBeenCalled();
+  it('an agent waiting at a menu that cannot be quoted gets its terminal, and no text box that would type into it (PAN-8026)', async () => {
+    vi.stubGlobal('fetch', vi.fn(async (input: RequestInfo | URL) => Response.json(String(input).includes('/output') ? { output: 'Pick one:\n1. Yes' } : [])));
+    try {
+      const asking: NeedsYouItem = {
+        key: 'issue:PAN-4399', kind: 'pending-input', title: 'PAN-4399', ask: 'Waiting at a menu', issueId: 'PAN-4399', open: vi.fn(),
+        subject: { agentId: 'agent-pan-4399', source: 'agent', issueId: 'PAN-4399', kinds: ['paneQuestion'], permissionRequestIds: [], since: '' },
+      };
+      mockUseNeedsYouItems.mockReturnValue([asking]);
+      seedDashboardStore({
+        ...INITIAL_READ_MODEL_STATE,
+        issuesRaw: [makeIssue()],
+        derivedIssueStateByIssueId: { 'PAN-4399': { issueId: 'PAN-4399', state: 'working', attention: 'needs-you' } as DerivedIssueState },
+      } as Parameters<typeof seedDashboardStore>[0]);
+      const qc = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } });
+      render(
+        <QueryClientProvider client={qc}>
+          <NeedsYouStrip onOpenIssue={vi.fn()} />
+        </QueryClientProvider>,
+      );
+      expect(await screen.findByText(/Pick one:/)).toBeInTheDocument();
+      expect(screen.getByRole('button', { name: 'Open the terminal' })).toBeInTheDocument();
+      expect(screen.queryByRole('textbox')).toBeNull();
+    } finally {
+      vi.unstubAllGlobals();
+    }
   });
 
   it('strip-routing.ac6: the more button reads "+N more in Loop" and navigates to /work/loop', () => {

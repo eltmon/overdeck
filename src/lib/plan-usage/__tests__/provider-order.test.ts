@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { orderUsageProviders, routedUsageProviders } from '../provider-order.js';
+import { orderUsageProviders, routedUsageProviders, usageProviderOf } from '../provider-order.js';
 import { PLAN_USAGE_PROVIDER_TABLE } from '../providers.js';
 
 // PAN-6055 WI-18: routed providers first (D-9).
@@ -48,5 +48,13 @@ describe('orderUsageProviders', () => {
     expect(ordered[0]).toBe('muse');
     expect(ordered.slice(-2)).toEqual(['http:abc', 'http:def']);
     expect(ordered).toHaveLength(14);
+  });
+});
+
+describe('usageProviderOf', () => {
+  it('counts the native Kimi Code ids against the Kimi plan, not as OpenRouter ids (PAN-8044)', () => {
+    expect(usageProviderOf('kimi-code/k3.1-pro')).toBe('kimi');
+    expect(usageProviderOf('k3.1-pro')).toBe('kimi');
+    expect(usageProviderOf('moonshotai/kimi-k3')).toBeNull();
   });
 });

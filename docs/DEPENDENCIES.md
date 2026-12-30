@@ -31,6 +31,10 @@ Traps:
 - `--frozen-lockfile` together with `--lockfile-only` checks nothing: it writes the file. To check without an install, use `bun install --frozen-lockfile --dry-run`.
 - `esbuild` is in the lock several times: give it no override.
 - `@types/bun` needs `bun-types` in the overrides, at the same version.
+- TypeScript loads no `@types` package unless `types` names it. A new `tsconfig.json` must name its `types`: `["node"]` for code that runs on Node, `["vite/client"]` for a page, `[]` where the code needs none.
+- TypeScript and `@effect/language-service` move in one commit. The service patches the compiler, and the patch writes through hard links into Bun's cache, which all checkouts on the computer share. A new compiler with the old service would be patched wrong for each of them ([EFFECT-DIAGNOSTICS.md](EFFECT-DIAGNOSTICS.md#patching-typescript)).
+- `madge` brings `detective-typescript`, which would keep an older `@typescript-eslint/typescript-estree` beside the new parser. For the first lock run, put `typescript-estree`, `types`, `visitor-keys`, `project-service` and `tsconfig-utils` (all `@typescript-eslint/`) into `overrides` too, at the version of the parser.
+- `tsdown` and `vite` both bring `rolldown`. Raise them so that both ranges take the same version: `bun.lock` must hold one `rolldown`, and `tsdown` must not ask for a newer minor than Vite.
 - The types of `inquirer` accept an unknown prompt `type`, such as `list`, which then throws at runtime. Ask through `src/cli/prompt.ts`, which names the types we use.
 - `inquirer` throws `ExitPromptError` on Ctrl+C, Ctrl+D and closed input. `src/cli/prompt.ts` ends the command with 130.
 - `electron-builder-squirrel-windows` does not follow an override. For one lock run add it to the `devDependencies` of `apps/desktop`, then take it out and lock again.
@@ -39,6 +43,7 @@ Traps:
 - Before you raise a package, search for every file of ours that imports it, and run the tests of all of them. `useVirtualList.ts` repeats a rule of `@tanstack/react-virtual` and must be compared with each new version.
 - An optional peer that is missing gives no error. `@pierre/theming` imports `shiki/core` but names `shiki` only as an optional peer, so our page names it. Without it Vite writes a chunk that throws `Could not resolve`, and the page reloads again and again. Look at the built page, not only at the build.
 - Monaco drops things without an error. With each new version, compare the features of the Context page (find, links, right-click menu, folding), because a language import brings none of them, and look for new size variables: search the `.css` and `.js` files of its `esm/vs` for `var(--vscode-` and add what is new to `src/dashboard/frontend/src/lib/monaco-sizes.css`.
+- The type-check does not see a new script name or a new rule for column widths in `@betteroffice/*`. With each new version, open a Word file with Thai text and drag a column of an Excel file whose standard font is not Calibri; `tests/pan-7817-office-files.spec.ts` of the page does both.
 
 `integrations/openclaw` has its own npm lock file. Put the exact version into `overrides` of its `package.json`, run `npm install --package-lock-only --before=<today - 7 days>`, take the override out, and run it again.
 
@@ -150,11 +155,9 @@ Seven groups, one commit each (PAN-7805). Every version was at least 7 days old 
 - `sharp` 0.35.5: Miniflare pins it. A newer one would be there twice.
 - `electron-updater` 6.8.12: it has only the npm tag `v26`, not `latest`. Its repair is about credentials, which our updater does not send.
 - `http_ece` 1.2.1: `web-push` 4 pins it, and a newer one would be there twice.
-- `@typescript-eslint/*`: PAN-7818.
 - `effect`, `@effect/*`: a real jump (PAN-4551).
-- `@types/node`: the tickets of the major versions (PAN-7811 to PAN-7822).
 - Capacitor with its plugins, `vitest`, `@vitest/coverage-v8`, `js-yaml`, `posthog-node`, `@fontsource/*`: "later" in PAN-7806.
-- `node-forge` 1.4.5, which repaired three findings of 2026-12-29 (PAN-7816): 1.5.0 repairs two more and is 7 days old on 2027-01-03 (PAN-7857).
+- `node-forge` 1.4.5, which repaired three findings of 2026-12-29 (PAN-7816): 1.5.0 repairs two more and is 7 days old on 2027-01-03 (PAN-7857). Four more came out later (PAN-8067); 1.5.0 repairs them too, and all six are listed until then.
 - Every version that came out after 2026-12-21, such as Vite 8.4.6, `chart.js` 4.6.4, `react-resizable-panels` 4.28.2 or `sodium-native` 5.3.0: too young.
 - What is still in `bun outdated --filter "*"` after that is a jump. PAN-7806 decides those.
 
@@ -211,6 +214,57 @@ The code editor and the message box of the dashboard page. Every version was at 
 | --- | --- | --- |
 | `monaco-editor` | 0.55.1 → 0.58.0 | a hover no longer loads remote images and shows an empty frame; menu lines are 24 px high, not 26; the find box stands 4 px lower; corners are rounder; import paths lose `esm/vs/`; the Context page imports the editor features itself, and `monaco-sizes.css` defines the sizes that only VS Code sets; after a right click Monaco 0.58 opens no hover until the next click, which `keepHoversAfterMenu` in `monaco-setup.ts` repairs; brings `@vscode/diff` 0.0.2-145, a new package of the same Microsoft account without provenance |
 | `lexical`, `@lexical/react` | 0.41.0 → 0.54.0 | repairs, among them for input methods; `ComposerPromptEditor.tsx` now keeps the triple click inside one paragraph and names the role and tab stop of the locked box, because Lexical no longer does; the start files grow by about 27 KB compressed; published now by a GitHub release job of the project, with provenance; brings `@lexical/a11y`, `@lexical/code-core` and `@lexical/internal`, and takes out `@lexical/code`, `@lexical/offset`, `yjs`, `lib0`, `isomorphic.js`, `prismjs` and `react-error-boundary` |
+
+## Page: office files, December 2026 (PAN-7817)
+
+The engines that draw Word, PowerPoint and Excel files in the file viewer. Every version was at least 7 days old on 2026-12-29. The release notes stand in `packages/<name>/CHANGELOG.md` of `openooxml/betteroffice`; same npm maintainer, published by its GitHub release job with provenance, as before.
+
+| Package | From → to | What changes for us |
+| --- | --- | --- |
+| `@betteroffice/docx`, `@betteroffice/pptx`, `@betteroffice/xlsx` | 0.5.1 → 0.7.1 | equations in Word files are drawn; Excel shows conditional colors, and its columns follow the standard font of the workbook, so most are a little narrower; charts and rotated groups on slides are closer to PowerPoint; lines may move by a few pixels; three repairs of ours are needed with it: `word-document.ts` drops the script names we have no faces for and gives equal columns their own widths, and `spreadsheet.worker.ts` measures the pixels of a column |
+| `@betteroffice/fonts`, `@betteroffice/fonts-cjk` | 0.4.0 → 0.6.0 | Arabic, Segoe UI and Aptos use other faces, and bold Calibri Light is bold; the faces are packed as `.zst`; the packed npm package of Overdeck grows by about 33 MB, mostly in parts of the Asian faces; `fonts.ts` switches the font server off; brings `@betteroffice/fonts-latin` 0.6.0, a new package of the same publisher that holds the Latin faces, always at the version of `fonts` |
+
+## Lint, December 2026 (PAN-7818)
+
+The linter of `src/` and the check of commit messages. The configuration of the linter moved from `.eslintrc.cjs` to `eslint.config.js`, with the same rules for each file. Every version was at least 7 days old on 2026-12-30.
+
+| Package | From → to | What changes for us |
+| --- | --- | --- |
+| `eslint` | 8.57.1 → 10.17.0 | it reads only `eslint.config.js` and has no `--ext`; the configuration names the file types itself; it needs Node `^20.19.0`, `^22.13.0` or 24 and newer; same publisher as before |
+| `@typescript-eslint/parser` | 8.70.1 → 8.77.0 | nothing that we see: we use the parser only, and the range is `^` now, as for the plugin; published by its GitHub release job with provenance, as before |
+| `@typescript-eslint/eslint-plugin` | 8.70.1 → 8.77.0 | nothing that we see: we use only `no-explicit-any` |
+| `@commitlint/cli`, `@commitlint/config-conventional` | 20.5.3 → 21.3.0 | the hook accepts and refuses the same messages; it shows the message below `--- input ---`, and it reads `PAN-123:` as a type, so for such a header it names `type-enum`, `type-case` and, with a capital after it, `subject-case` where it named `type-empty` and `subject-empty`; it needs Node 22.12 or newer; same publisher as before |
+
+A workspace from before this change can stop its lint with `Invalid option '--ext'`: its `package.json` still passes the flag, and its ESLint 8 finds the `eslint.config.js` of the primary checkout in a folder above. `pan sync-main <ID>` repairs it, also before `bun install`.
+
+## TypeScript, December 2026 (PAN-7819)
+
+The compiler, the types of Node and the tools that read them. Every version was at least 7 days old on 2026-12-29.
+
+| Package | From → to | What changes for us |
+| --- | --- | --- |
+| `@types/node` | 20.19.43 and 22.20.4 → 22.20.8 | the types are those of the Node we run; all type checks report what they reported before; one copy of major 22 in the lock file and none of 20 (the copies of 18 and 24 belong to other packages) |
+| `typescript` | 5.9.3 → 6.0.3 | `types` is empty unless a `tsconfig.json` names it; `baseUrl` and `moduleResolution: "Node"` are errors; file names beside a `tsconfig.json` need `--ignoreConfig` (TS5112); the check for always-nullish expressions is stricter (TS2871) and wrong in one place of ours; the phone app may only send bytes over a WebSocket whose buffer type is known; the built JavaScript is the same; `madge` keeps a copy of 5.9.3, which three packages below it demand |
+| `@effect/language-service` | 0.84.2 → 0.87.5 | the new rule `lazyPromiseInEffectSync` found one place, in a test fixture; messages are worded differently; `missedPipeableOpportunity` and `runEffectInsideEffect` look at more calls; the patch refuses TypeScript 7 and points to `@effect/tsgo` |
+| `typedoc` | 0.25.13 → 0.28.20 | supports TypeScript 5.0 to 6.0; is an ES module; renders Markdown with `markdown-it`, not `marked`; none of the removed options is in our `typedoc.json` |
+
+## Build and test tools, December 2026 (PAN-7820)
+
+The bundler, the React Compiler and the test matchers. Every version was at least 7 days old on 2026-12-30.
+
+| Package | From → to | What changes for us |
+| --- | --- | --- |
+| `tsdown` | 0.21.10 → 0.23.11 | the build of the CLI, the server, the hooks and the desktop main process needs Node 22.18; `rolldown` 1.0.0-rc.17 is gone, so tsdown and Vite share Rolldown 1.5.1; `unrun` and its override are gone; chunk names end in 8 hex characters and need `hash: 'content'` ([BUILD.md](BUILD.md#chunk-names-follow-the-content)); the path comment in `dist` is `// node_modules/…`, not `//#region node_modules/…`; new: the parser `yuku` with native files, which only writes type declarations and does not ship |
+| `@testing-library/jest-dom` | 6.10.0 → 7.0.1 | 6.10.0 was withdrawn: it was a breaking release with a minor number, and 7.0.0 is the same code with the right one; `@testing-library/dom` is a required peer, which we name already; 7.0.1 names `vitest` as an optional peer; 8 needs Vitest 5 |
+| `oxc-transform-react` | 0.152.0 → 0.163.0 | the React Compiler that `vite build` and Vitest run; it now compiles more (10 baseline rows went down) and reports a wrong dependency list of `useMemo` or `useCallback` as a skip, which six files needed a repair for ([DASHBOARD-ARCHITECTURE.md](DASHBOARD-ARCHITECTURE.md#react-compiler-pan-4561)); it also caches more calls, so a call that reads the clock or module state needs that input as an argument (`useRenderClock`, one object per visit in `AwayLine`), and it reads a called method such as `refs?.branches.map` as a dependency on every render, so a missing `branches` throws where the old cache skipped the line |
+| `@vitejs/plugin-react` | 6.3.1 → 6.4.0 | needed for the compiler: 6.3.1 accepts `oxc-transform-react` only below 0.157; the other change in 6.4.0 is an option we do not use |
+
+### What stays, and why
+
+- `tsdown` 0.23.12 and newer: it wants Rolldown 1.6, and Vite 8.4.5 wants `~1.5.1`, so the lock file would hold two.
+- `oxc-transform-react` 0.164.0: its release notes change the code the compiler writes (captured closures, `use()` in callbacks), so it needs its own comparison of the pages.
+
+`@vitejs/plugin-react` limits the version of `oxc-transform-react` through its peer range (6.4.0: `>=0.152.0 <0.165.0`). Read that range before you raise the compiler, and raise the two together when the new version is outside it.
 
 ## Taken out, December 2026
 

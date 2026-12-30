@@ -7,6 +7,7 @@ import type { SessionAgent } from '../../lib/agentConversation';
 import type { Conversation } from '../CommandDeck/conversation-types';
 import type { ProjectFeature } from '../CommandDeck/ProjectTree/feature-types';
 import { useDashboardStore } from '../../lib/store';
+import { usePublishSentAnswer, type SentAnswer } from '../../lib/sentAnswerStore';
 import { IssueCostChip, IssueStateBadge } from './IssueHeaderFacts';
 
 function seedDerived(state: DerivedIssueState['state'] | null, extra: Partial<DerivedIssueState> = {}) {
@@ -41,18 +42,17 @@ afterEach(() => {
 
 describe('IssueStateBadge', () => {
   it.each([
-    ['working', 'Working', 'badge-bg-info'],
+    ['working', 'Building', 'badge-bg-info'],
     ['merged', 'Merged', 'badge-bg-success'],
   ] as const)('IssueStateBadge shows the derived state with its tone class (%s)', (state, label, toneClass) => {
-    // PAN-7130: "working" needs a live agent to read as "Working".
-    seedDerived(state, state === 'working' ? { agentLive: true } : {});
+    seedDerived(state);
     renderBadge();
     const badge = screen.getByTestId('drawer-state-badge');
     expect(badge).toHaveTextContent(label);
     expect(badge).toHaveClass(toneClass);
   });
 
-  it('has the words of the rows and the time in the state, from the review on (PAN-7616)', () => {
+  it('has the words of the rows and the time in the state, (PAN-7616)', () => {
     const since = (minutes: number) => ({ times: { spans: [{ step: 'tests' as const, from: Date.now() - minutes * 60_000 - 5_000 }], usual: { tests: 5 * 60_000 } } });
     const pr = { url: 'u', number: 8, reviewState: 'approved', checks: 'pending', mergeable: true, approvedAtHead: true, checksLeft: 2 } as const;
     seedDerived('in-review', { pr, ...since(12) });
@@ -82,24 +82,66 @@ describe('IssueStateBadge', () => {
     expect(screen.queryByTestId('stays-local')).toBeNull();
   });
 
+  it('says that the answer is on its way and was sent, not "Needs you", until a band no longer says so (PAN-8027)', () => {
+    const Band = ({ answer }: { answer: SentAnswer | null }) => { usePublishSentAnswer('pan-1', answer); return null; };
+    seedDerived('working', { attention: 'needs-you' });
+    renderBadge();
+    const badge = () => screen.getByTestId('drawer-state-badge');
+    expect(badge()).toHaveTextContent(/^Needs you/);
+
+    const page = render(<Band answer="sending" />);
+    expect(badge()).toHaveTextContent(/^Sending your answer$/);
+    expect(badge()).toHaveClass('badge-bg-muted');
+    page.rerender(<Band answer="sent" />);
+    expect(badge()).toHaveTextContent(/^Answer sent$/);
+
+    // The drawer closes over the full page of the same issue: the page still says that the answer was sent.
+    render(<Band answer="sent" />).unmount();
+    expect(badge()).toHaveTextContent(/^Answer sent$/);
+
+    // Another question waits, or the new state arrived: the word of the state is back.
+    page.rerender(<Band answer={null} />);
+    expect(badge()).toHaveTextContent(/^Needs you/);
+  });
+
   it('IssueStateBadge renders nothing without a state or a tracker status', () => {
     const { container } = renderBadge();
     expect(container.innerHTML).toBe('');
   });
 
-  // PAN-7130 (correctness regression): "working" with no live agent is unmerged
-  // commits, never "Working" — and a running work agent in the agents prop
-  // (not yet reflected in the store's derived state) still reads "Working".
-  it('shows Unmerged commits for "working" with no live agent', () => {
+  // PAN-8028: the word is the state; a fact that it does not say stands beside it.
+  it('notes unmerged commits beside Building while no agent is live, also one that the derived state does not know of', () => {
     seedDerived('working');
     renderBadge();
-    expect(screen.getByTestId('drawer-state-badge')).toHaveTextContent('Unmerged commits');
+    expect(screen.getByTestId('drawer-state-badge')).toHaveTextContent(/^Building$/);
+    expect(screen.getByTestId('issue-state-note')).toHaveTextContent('Unmerged commits');
+    cleanup();
+    renderBadge([{ id: 'agent-pan-1', role: 'work', status: 'running' }]);
+    expect(screen.getByTestId('drawer-state-badge')).toHaveTextContent(/^Building$/);
+    expect(screen.queryByTestId('issue-state-note')).toBeNull();
   });
 
-  it('shows Working for "working" with a running work agent, even before the derived state catches up', () => {
-    seedDerived('working');
-    renderBadge([{ id: 'agent-pan-1', role: 'work', status: 'running' }]);
-    expect(screen.getByTestId('drawer-state-badge')).toHaveTextContent('Working');
+  it('keeps the word of a planned issue whose accepted start has no agent, with a muted note', () => {
+    seedDerived('planned', { workStart: { status: 'not-started', at: '' } });
+    renderBadge();
+    expect(screen.getByTestId('drawer-state-badge')).toHaveTextContent(/^Planned, not started$/);
+    expect(screen.getByTestId('issue-state-note')).toHaveTextContent('Work agent not started');
+    expect(screen.getByTestId('issue-state-note')).toHaveClass('text-muted-foreground');
+  });
+
+  it('says Needs you for a question, with the state as its hover text', () => {
+    seedDerived('in-review', { attention: 'needs-you' });
+    renderBadge();
+    expect(screen.getByTestId('drawer-state-badge')).toHaveTextContent(/^Needs you$/);
+    expect(screen.getByTestId('drawer-state-badge')).toHaveAttribute('title', 'In review');
+  });
+
+  it('says Closed from the tracker alone', () => {
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false, staleTime: Infinity } } });
+    client.setQueryData(['command-deck-projects'], []);
+    client.setQueryData(['conversations'], []);
+    render(<QueryClientProvider client={client}><IssueStateBadge issueId="PAN-1" agents={[]} trackerStatus="Done" /></QueryClientProvider>);
+    expect(screen.getByTestId('drawer-state-badge')).toHaveTextContent(/^Closed$/);
   });
 
   describe('who builds the issue (PAN-7562)', () => {
@@ -133,10 +175,11 @@ describe('IssueStateBadge', () => {
       expect(screen.getByRole('link')).toHaveAttribute('href', '/conv/41');
     });
 
-    it('says since when nobody works on it, in place of Unmerged commits', () => {
+    it('says since when nobody works on it, without a note of unmerged commits', () => {
       seedDerived('working', { branch: { name: 'feature/pan-1', aheadOfMain: 2, pushed: true, committedAt: '2020-03-05T12:00:00.000' } });
       renderBadge([], { features: [started] });
       expect(badge()).toHaveTextContent('Stalled: no agent since Mar 5, 2020');
+      expect(screen.queryByTestId('issue-state-note')).toBeNull();
     });
 
     it('names only a builder for an issue that is not in the project list', () => {
@@ -145,26 +188,26 @@ describe('IssueStateBadge', () => {
       expect(badge()).toHaveTextContent('Building: Fix login');
       cleanup();
       renderBadge();
-      expect(badge()).toHaveTextContent('Unmerged commits');
+      expect(badge()).toHaveTextContent(/^Building$/);
     });
 
     it.each([
-      ['an agent of its own', 'working', { agentLive: true }, 'Working'],
+      ['an agent of its own', 'working', { agentLive: true }, 'Building'],
       ['a review', 'in-review', {}, 'In review'],
       ['an approval', 'ready', {}, 'Approved, waits for the merge'],
       ['a merge', 'merged', {}, 'Merged'],
     ] as const)('keeps the badge of an issue with %s', (_name, state, extra, label) => {
       seedDerived(state, extra);
       renderBadge([], { features: [started], conversations: [conversation()] });
-      // From the review on, the badge has the time in the state too. Nobody knows it here, so it is left out.
+      // Nobody knows the time in the state here, so it is left out.
       expect(badge().textContent).toBe(label);
       expect(screen.queryByRole('link')).toBeNull();
     });
 
-    it('keeps Working for a running work agent that the project list does not have yet', () => {
+    it('says what the rows say while the project list does not have the running work agent yet (PAN-8028)', () => {
       seedDerived('working');
-      renderBadge([{ id: 'agent-pan-1', role: 'work', status: 'running' }], { features: [started], conversations: [conversation()] });
-      expect(badge().textContent).toBe('Working');
+      renderBadge([{ id: 'agent-pan-1', role: 'work', status: 'running' }], { features: [started], conversations: [conversation({ title: 'Fix login' })] });
+      expect(badge().textContent).toBe('Building: Fix login');
     });
   });
 

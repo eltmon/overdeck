@@ -16,6 +16,7 @@ import { formatRelativeTime } from '../../../lib/formatRelativeTime';
 import { BG_FEATURE_COST_SOURCE } from '../settingsPageConstants';
 import { JevSettingsPanel } from './JevSettingsPanel';
 import { Money } from '../../shared/Money';
+import { RetiredModelOption } from '../../shared/RetiredModelNotice';
 import { nextSecretInput, settingsPlaceLabel } from '@overdeck/contracts';
 import { settingsPlaceProps } from '../settingsPlace';
 
@@ -101,6 +102,7 @@ export function BackgroundAiSection({
         return (
           <select value={formData.conversations?.title_model || 'claude-haiku-5-5'}
             onChange={(e) => setConv({ title_model: e.target.value as ModelId })} className={`${bgSelectClass} max-w-[180px]`}>
+            <RetiredModelOption value={formData.conversations?.title_model} />
             {chatModelOptionEls}
           </select>
         );
@@ -108,6 +110,7 @@ export function BackgroundAiSection({
         return (
           <select value={formData.conversations?.compaction_model || 'claude-haiku-5-5'}
             onChange={(e) => setConv({ compaction_model: e.target.value as ModelId })} className={`${bgSelectClass} max-w-[180px]`}>
+            <RetiredModelOption value={formData.conversations?.compaction_model} />
             {chatModelOptionEls}
           </select>
         );
@@ -117,6 +120,7 @@ export function BackgroundAiSection({
             onChange={(e) => setConv({ enrichment: { ...formData.conversations?.enrichment, quick_model: e.target.value || null } })}
             className={`${bgSelectClass} max-w-[180px]`}>
             <option value="">Auto (tier default)</option>
+            <RetiredModelOption value={formData.conversations?.enrichment?.quick_model} />
             {chatModelOptionEls}
           </select>
         );
@@ -163,6 +167,7 @@ export function BackgroundAiSection({
           <select value={formData.tts_summarizer?.model || 'gpt-5.4-mini'}
             onChange={(e) => applyBackgroundModelPatch({ ...formData, tts_summarizer: { ...formData.tts_summarizer, model: e.target.value as ModelId } })}
             className={`${bgSelectClass} max-w-[180px]`}>
+            <RetiredModelOption value={formData.tts_summarizer?.model} />
             {chatModelOptionEls}
           </select>
         );

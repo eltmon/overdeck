@@ -1,11 +1,12 @@
 /**
  * The Shipped-today timeline (PAN-5283 FR-10): today's PR merges on the
  * default branch, successful `pan reload` deploys and release tags, newest
- * first, each linked to its PR or release. The status route derives the list
+ * first, each linked to its issue, PR or release. The status route derives the list
  * (`src/lib/flywheel/health.ts`); this component only renders it.
  */
 import type { FlywheelShippedEvent } from '@overdeck/contracts';
 
+import { IssueOpener } from '../issue-link/IssueOpener';
 import { clockTime } from './FlywheelHealthStrip';
 
 const LINK_CLASS = 'text-foreground underline decoration-muted-foreground/60 underline-offset-2 hover:decoration-foreground';
@@ -14,23 +15,24 @@ function EventText({ event }: { event: FlywheelShippedEvent }) {
   switch (event.kind) {
     case 'merge': {
       const { merge } = event;
-      const name = merge.issueId ?? `PR #${merge.prNumber}`;
+      const name = `PR #${merge.prNumber}`;
       return (
         <>
           merged{' '}
+          {merge.issueId && <><IssueOpener issueId={merge.issueId} className={`font-mono ${LINK_CLASS}`} /> {merge.title ?? merge.subject}{' '}</>}
           {merge.prUrl ? (
             <a href={merge.prUrl} target="_blank" rel="noreferrer noopener" className={`font-mono ${LINK_CLASS}`} data-testid="flywheel-shipped-merge-link">
               {name}
             </a>
           ) : (
             <span className="font-mono text-foreground">{name}</span>
-          )}{' '}
-          {merge.title ?? merge.subject}
+          )}
+          {!merge.issueId && <> {merge.title ?? merge.subject}</>}
         </>
       );
     }
     case 'deploy':
-      return <>deployed ({event.trigger}){event.issueId ? <> for <span className="font-mono">{event.issueId}</span></> : null}</>;
+      return <>deployed ({event.trigger}){event.issueId ? <> for <IssueOpener issueId={event.issueId} className={`font-mono ${LINK_CLASS}`} /></> : null}</>;
     case 'release':
       return (
         <>

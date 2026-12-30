@@ -9,7 +9,7 @@ import {
   type IssueCostBreakdown,
   bucketFeaturePhase,
   groupPipelineEntries,
-  laneByIssue,
+  laneIssueIds,
 } from './pipeline-helpers';
 import { PipelineSection } from './PipelineSection';
 import { keptWords, scanTime, SCAN_WORDS, type ProjectScanGap } from './projectScan';
@@ -19,14 +19,15 @@ import { useAcceptanceProject } from '../factory-results';
 import { useFeedbackEnabledProjects } from '../feedback/feedbackApi';
 import { MergeTrainLine } from '../merge-train/train/MergeTrainLine';
 import { BacklogPanel } from '../backlog/list/BacklogPanel';
-import { writePickupLabels } from '../backlog/list/BacklogPickupMenuItems';
+import { writePickupLabels } from '../backlog/pickupWrites';
 import { IssueTableHead } from '../backlog/list/IssueTableHead';
 import { PICKUP_ORDER, nextIssueSort, type BacklogRow, type IssueSort } from '../backlog/list/backlogRows';
 import type { RowAction } from '../backlog/list/rowStatus';
 import { useProjectBacklog, type ProjectBacklog } from '../backlog/list/useProjectBacklog';
 import tableStyles from '../backlog/list/issueTable.module.css';
 import { openStartIssueDialog } from '../Stage/HomePane/startIssueDialogStore';
-import { openIssuePlanDialog } from '../Stage/HomePane/startIssue';
+import { useWordsOf } from '../issue-times/useWordsOf';
+import { openIssuePlanDialog } from '../../lib/planDialogStore';
 import { NoTickets } from '../tickets-being-read/TicketsBeingRead';
 
 export type { IssueCostBreakdown };
@@ -201,8 +202,8 @@ export function ProjectOverview({
     return { feature, derived, phase: bucketFeaturePhase(feature, derived), builder: builders[feature.issueId.toUpperCase()] };
   });
   const groups = groupPipelineEntries(bucketedFeatures, { agentsPending });
-  const laneOf = laneByIssue(groups, { agentsPending });
-  const backlog = useProjectBacklog({ projectKey: projectKey ?? null, prefixes: issuePrefixes, isElsewhere, laneIssueIds: new Set(laneOf.keys()), laneOf });
+  const wordsOf = useWordsOf();
+  const backlog = useProjectBacklog({ projectKey: projectKey ?? null, prefixes: issuePrefixes, isElsewhere, laneIssueIds: laneIssueIds(groups), wordsOf });
 
   const onRowAction = (row: BacklogRow, action: RowAction) => {
     if (action === 'start') openStartIssueDialog({ projectKey, query: row.issueId });

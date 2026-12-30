@@ -282,7 +282,7 @@ paused) is in [PIPELINE-GATES.md](PIPELINE-GATES.md#github-quota-policy-pan-4264
   which checks the pause gate and writes the ledger line: `runGh` (the `gh`
   CLI, user pool, or the App pool when given an App `GH_TOKEN`), the App REST
   door in `github-app.ts` and `rest-meter.ts`, the PAT client `ghFetch`, and
-  `createMeteredOctokit`. ESLint (`RAW_GITHUB_SELECTORS` in `.eslintrc.cjs`)
+  `createMeteredOctokit`. ESLint (`RAW_GITHUB_SELECTORS` in `eslint.config.js`)
   rejects a raw `gh` exec, a raw `api.github.com` fetch and `new Octokit`
   outside the door files.
 - **Callers.** Every call names the subsystem that made it. PAN-6698 added

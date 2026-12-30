@@ -1,9 +1,9 @@
 /**
  * PAN-2908 · C-SIMPLE — one issue, simple mode.
- * PAN-3090 — narrative feed + rich question card.
+ * PAN-3090 — narrative feed.
  *
  * Composition: status card (one plain sentence + ONE primary action) — or the
- * rich question card when the agent is blocked on a single-select question —
+ * shared question card (PAN-8026) when an agent waits for an answer —
  * the four-step progress track (amber "waiting on you" when blocked), the
  * narrative "What it's doing" feed (kickoff prompt collapsed to a system
  * line, prose clamped, tool calls as one-line actions) with a steering
@@ -13,14 +13,17 @@
 import { useMemo, useRef, useState } from 'react';
 import { ArrowLeft } from 'lucide-react';
 import { hasDetectedToolPermission, useDashboardStore } from '../../lib/store';
-import { navigateToDecisionSubject } from '../../lib/navigateToDecision';
+import { useAskUserQuestionUiStore } from '../../lib/askUserQuestionUiStore';
+import { useNeedsYouItems } from '../../lib/selectors/needsYou';
 import type { Issue } from '../../types';
 import type { AgentSnapshot } from '@overdeck/contracts';
+import { useMergeIssue } from '../../lib/issueMerge';
+import { PLAN_AND_START } from '../../lib/issueStateWords';
 import { useOpenClaim } from '../../lib/openProjects';
 import { useComposerDrafts } from '../../lib/simple/composerDrafts';
 import { deriveSimpleIssue } from '../../lib/simple/derive';
 import { getHelpUrl } from '../../lib/simple/helpUrl';
-import { SIMPLE_STRINGS } from '../../lib/simple/strings';
+import { FIX_FINDINGS_LABEL, FIX_FINDINGS_MESSAGE, SIMPLE_STRINGS } from '../../lib/simple/strings';
 import { useSimpleActions } from '../../lib/simple/useSimpleActions';
 import { useStartHold } from '../../lib/simple/useStartHold';
 import { useStartIssue } from '../../lib/simple/useStartIssue';
@@ -28,11 +31,13 @@ import { isEndedAgent } from '../../lib/agentConversation';
 import { isWriteBlockedPhase, OFFLINE_ACTION_REASON, useConnectionPhase, useConnectionState } from '../../lib/connectionState';
 import { useBusyText } from '../../lib/useBusyText';
 import { useUiMode, syncSimpleIssueUrl } from '../../lib/simple/uiMode';
+import { useWordsOf } from '../issue-times/useWordsOf';
 import { IssueFlywheelAsks } from '../issue-view/IssueFlywheelAsks';
+import { queueItemKind } from '../needsYou/DecisionAnswer';
+import { QuestionCard } from '../needsYou/QuestionCard';
 import { SimpleActivityFeed } from './SimpleActivityFeed';
 import { SimpleBrowserTabs } from './SimpleBrowserTabs';
-import { isRichQuestion, SimpleQuestionCard } from './SimpleQuestionCard';
-import { SimpleTerminalExcerpt } from './SimpleTerminalExcerpt';
+import { StartReport } from './StartReport';
 import { cn } from '../../lib/utils';
 import { DISABLED_FILL, ModeToggle, PRIMARY_FILL, PrimaryButton, QuietButton, StatusCard, StepsTrack } from './parts';
 
@@ -44,10 +49,13 @@ export function SimpleIssuePage({ issueId }: { issueId: string }) {
   const agentsById = useDashboardStore((s) => s.agentsById);
   const derivedByIssueId = useDashboardStore((s) => s.derivedIssueStateByIssueId);
   const panesById = useDashboardStore((s) => s.backendPanesById);
+  const wordsOf = useWordsOf();
   const openDrawer = useDashboardStore((s) => s.openIssue);
   const openSimpleIssue = useUiMode((s) => s.openSimpleIssue);
   const actions = useSimpleActions();
-  const mergeLabel = useBusyText(actions.merge.isPending, 'Merge to main');
+  const needsYou = useNeedsYouItems();
+  const { merge, pending: merging } = useMergeIssue(issueId);
+  const mergeLabel = useBusyText(merging, 'Merge to main');
   const composerRef = useRef<HTMLInputElement>(null);
   const cardRef = useRef<HTMLDivElement>(null);
   const composerText = useComposerDrafts((s) => s.byIssue[issueId.toUpperCase()] ?? '');
@@ -69,45 +77,37 @@ export function SimpleIssuePage({ issueId }: { issueId: string }) {
     };
   }, [issuesRaw, agentsById, derivedByIssueId, panesById, issueId]);
   const starting = useStartIssue(issueId);
-  const hold = useStartHold(issueId, !!read?.derived && deriveSimpleIssue(read.issue, read.agents, read.derived, read.panes).startable);
+  const hold = useStartHold(issueId, !!read?.derived && deriveSimpleIssue(read.issue, wordsOf(issueId), read.agents, read.derived, read.panes).startable);
   const offline = isWriteBlockedPhase(useConnectionPhase()) ? OFFLINE_ACTION_REASON : undefined;
 
   if (!read) return <NoIssue />;
   const { issue, agents, derived, panes } = read;
-  const d = deriveSimpleIssue(issue, agents, derived, panes, { ...starting, hold });
+  const d = deriveSimpleIssue(issue, wordsOf(issueId), agents, derived, panes, { ...starting, hold });
   const agent = d.primaryAgent;
-  // Only a real open decision turns the composer into an answer box. A plan
-  // agent that merely ended its turn has nothing to answer, and its session is
-  // gone — routing an "answer" there sends into the void.
-  const asking = d.display.needsYouReason === 'question' ? d.pendingInputAgent : undefined;
-  // PAN-6014: an agent parked on a Claude Code permission prompt. The prompt takes
-  // keystrokes, not a typed answer, so the card sends the operator to the terminal.
-  // It is the page's one card, unless another agent asks a question first.
-  const parkedAgent = d.agents.find((a) => hasDetectedToolPermission(a));
-  const permissionAgent = asking && asking.id !== parkedAgent?.id ? undefined : parkedAgent;
-  const questionAgent = permissionAgent ? undefined : asking;
+  // A plan agent that merely ended its turn has nothing to answer, so only a
+  // real open decision, or a permission prompt (PAN-6014), counts as asking.
+  const asking = d.display.needsYouReason === 'question' || d.agents.some((a) => hasDetectedToolPermission(a));
+  const asks = needsYou.filter((item) => item.subject && item.issueId?.toUpperCase() === issue.identifier.toUpperCase()
+    && (asking || queueItemKind(item) !== 'open'));
+  // The cards say it all, with their own Send: no status card and no second text box.
+  const answersAbove = asking && asks.length > 0;
   // The feed's switcher owns this selection; the composer below always talks
   // to the agent you're looking at.
   const selectedAgent = d.agents.find((a) => a.id === selectedAgentId) ?? agent;
-  // Rich path (PAN-3090 FR-2): the card quotes the question and hosts
-  // answering. Anything more complex keeps the generic card + composer.
-  const richQuestion = questionAgent != null && isRichQuestion(questionAgent);
   const helpUrl = getHelpUrl(d.issue);
-  const busy = actions.tell.isPending || actions.answer.isPending || actions.recover.isPending || actions.merge.isPending || !!offline;
+  const busy = actions.tell.isPending || actions.recover.isPending || merging || !!offline;
   // PAN-7978: a message needs an agent, and an issue that somebody started and nobody finished.
   const closed = ['merged', 'done', 'canceled'].includes(d.pipelineState);
-  const notStarted = d.display.step === null || d.display.title === 'Getting ready';
-  const showComposer = !richQuestion && !!selectedAgent && !closed && (!notStarted || (d.pipelineState === 'generic' && !isEndedAgent(selectedAgent)));
+  const notStarted = d.display.step === null || d.display.start === 'preparing';
+  const showComposer = !answersAbove && !!selectedAgent && !closed && (!notStarted || (d.pipelineState === 'generic' && !isEndedAgent(selectedAgent)));
   const asleep = !!selectedAgent && (isEndedAgent(selectedAgent) || (d.pipelineState === 'in_progress_work_idle' && selectedAgent.role === 'work'));
 
-  const failure = d.display.title === 'The start failed' ? starting.problem : null;
+  const failure = d.display.start === 'failed' ? starting.problem : null;
 
   const sendComposer = () => {
     const text = composerText.trim();
     if (!text) return;
-    const sent = questionAgent
-      ? actions.answer.mutateAsync({ agentId: questionAgent.id, text })
-      : selectedAgent && actions.tell.mutateAsync({ agentId: selectedAgent.id, message: text });
+    const sent = selectedAgent && actions.tell.mutateAsync({ agentId: selectedAgent.id, message: text });
     // The text stays until it arrived. A failure is shown by the action itself.
     sent?.then(() => clearSent(issueId, text), () => {});
   };
@@ -115,17 +115,18 @@ export function SimpleIssuePage({ issueId }: { issueId: string }) {
   // Start goes away when it is pressed, so the focus moves to the card that says what happens.
   const begin = () => {
     cardRef.current?.focus();
-    starting.start(d);
+    starting.start();
   };
 
-  const cannotSend = !composerText.trim() || (!selectedAgent && !questionAgent) || busy;
+  const cannotSend = !composerText.trim() || !selectedAgent || busy;
 
   const primary = () => {
     const label = d.display.primaryAction;
     if (!label) return null;
     switch (label) {
       case 'Merge to main':
-        return <PrimaryButton tone="success" disabled={busy} onClick={() => actions.merge.mutate({ issueId: d.issue.identifier })}>{mergeLabel}</PrimaryButton>;
+        return <PrimaryButton tone="success" disabled={busy} onClick={() => void merge()}>{mergeLabel}</PrimaryButton>;
+      case PLAN_AND_START:
       case 'Start work':
       case 'Start again':
       case 'Start anyway':
@@ -142,16 +143,17 @@ export function SimpleIssuePage({ issueId }: { issueId: string }) {
             {label}
           </PrimaryButton>
         );
-      case 'Tell the agent to fix them':
+      case FIX_FINDINGS_LABEL:
         return (
-          <PrimaryButton disabled={!agent || busy} onClick={() => agent && actions.tell.mutate({ agentId: agent.id, message: 'Please address the review findings and get this back to green.' })}>
+          <PrimaryButton disabled={!agent || busy} onClick={() => agent && actions.tell.mutate({ agentId: agent.id, message: FIX_FINDINGS_MESSAGE })}>
             {label}
           </PrimaryButton>
         );
       case 'See what changed':
         return d.prUrl ? <PrimaryButton onClick={() => window.open(d.prUrl!, '_blank', 'noopener')}>{label}</PrimaryButton> : null;
       case 'Answer':
-        return <PrimaryButton disabled={busy} onClick={() => composerRef.current?.focus()}>{label}</PrimaryButton>;
+        // The question was closed without an answer in this tab: asking for it again brings its card back.
+        return <PrimaryButton disabled={busy || !d.pendingInputAgent} onClick={() => { if (d.pendingInputAgent) useAskUserQuestionUiStore.getState().requestReopen(d.pendingInputAgent.id); }}>{label}</PrimaryButton>;
       default:
         return null;
     }
@@ -178,39 +180,14 @@ export function SimpleIssuePage({ issueId }: { issueId: string }) {
 
         <StepsTrack display={d.display} />
 
-        {/* PAN-6014: a permission prompt is answered in the agent's terminal, in its session view. */}
-        {permissionAgent && (
-          <div data-testid="simple-permission-card" className="mt-4 rounded-2xl border-l-[3px] border-warning bg-card p-4 shadow-[0_1px_2px_rgb(0_0_0/0.05),0_4px_16px_rgb(0_0_0/0.05)] dark:border dark:border-border">
-            <div className="text-[15px] font-medium">{S.permissionTitle}</div>
-            <div className="mt-0.5 text-xs text-muted-foreground">{S.permissionSub}</div>
-            <div className="mt-3">
-              <PrimaryButton
-                onClick={() => navigateToDecisionSubject({ id: permissionAgent.id, source: 'agent', issueId: d.issue.identifier, view: 'terminal' })}
-              >
-                {S.permissionOpen}
-              </PrimaryButton>
-            </div>
-          </div>
-        )}
+        {asks.map((item) => <QuestionCard key={item.key} item={item} className="mt-4" />)}
 
-        {richQuestion ? (
-          <SimpleQuestionCard
-            key={questionAgent.pendingAskUserQuestion?.toolUseId}
-            agent={questionAgent}
-            sending={actions.answer.isPending}
-            blockedReason={offline}
-            onSend={(text, onSuccess) => actions.answer.mutate({ agentId: questionAgent.id, text }, { onSuccess })}
-          />
-        ) : permissionAgent ? null : (
+        {answersAbove ? null : (
           <StatusCard ref={cardRef} display={d.display}>
             {failure && <p className="w-full text-[13px]">{failure.todo}</p>}
             {typeof d.hold === 'object' && d.display.state === 'not-started' && d.hold?.blockers.map((blocker) => (
               <QuietButton key={blocker} onClick={() => { openSimpleIssue(blocker); syncSimpleIssueUrl(blocker); }}>{blocker}</QuietButton>
             ))}
-            {/* A question the rich card can't quote (pane-detected, or a payload
-                shape it declines) still sits on the agent's screen — show that
-                screen so the decision is visible next to the answer box. */}
-            {questionAgent && <SimpleTerminalExcerpt agentId={questionAgent.id} />}
             {d.expectation && d.display.state === 'working' && !notStarted && <span className="w-full text-xs text-muted-foreground">{d.expectation}</span>}
             {primary()}
             {d.display.secondaryActions.map((label) =>
@@ -220,12 +197,7 @@ export function SimpleIssuePage({ issueId }: { issueId: string }) {
                 <QuietButton key={label} onClick={() => composerRef.current?.focus()}>{label}</QuietButton>
               ) : null,
             )}
-            {failure?.raw && (
-              <details className="w-full text-xs text-muted-foreground">
-                <summary className="cursor-pointer">{S.readReport}</summary>
-                <pre className="mt-2 max-h-60 overflow-auto whitespace-pre-wrap break-words rounded-lg bg-accent p-3 font-mono text-[11.5px]">{failure.raw}</pre>
-              </details>
-            )}
+            <StartReport raw={failure?.raw ?? null} />
             {offline && d.display.primaryAction && <p className="w-full text-xs text-muted-foreground">{offline}</p>}
           </StatusCard>
         )}
@@ -257,8 +229,8 @@ export function SimpleIssuePage({ issueId }: { issueId: string }) {
                   onChange={(e) => setDraft(issueId, e.target.value)}
                   onKeyDown={(e) => { if (e.key === 'Enter' && !busy) sendComposer(); }}
                   disabled={!!offline}
-                  aria-label={questionAgent ? S.answerLabel : S.messageLabel}
-                  placeholder={questionAgent ? S.answerPlaceholder : S.composerPlaceholder}
+                  aria-label={S.messageLabel}
+                  placeholder={S.composerPlaceholder}
                   className="min-w-0 flex-1 bg-transparent text-[13.5px] text-foreground outline-none"
                 />
                 <button
@@ -271,7 +243,7 @@ export function SimpleIssuePage({ issueId }: { issueId: string }) {
                   ➤
                 </button>
               </div>
-              <div className="mt-1.5 pl-1 text-[11px] text-muted-foreground">{offline ?? (questionAgent ? S.answerHint : asleep ? S.composerWakes : S.composerHint)}</div>
+              <div className="mt-1.5 pl-1 text-[11px] text-muted-foreground">{offline ?? (asleep ? S.composerWakes : S.composerHint)}</div>
             </>
           )}
         </section>

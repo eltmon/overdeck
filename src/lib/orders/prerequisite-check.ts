@@ -4,6 +4,7 @@
  * door; the merge is read only for an ordinary issue the tracker still reports
  * open. A read that fails or gives no answer releases nothing.
  */
+import { isListedAsParked } from '../backlog/parked-list.js';
 import { orderIssueStateOf, readMergeLanding, type MergeLanding } from './merge-landing.js';
 import type { OrderIssueState } from './types.js';
 
@@ -45,6 +46,7 @@ async function readIssueFromTracker(issueId: string): Promise<OrderIssueState | 
     issue: issueId,
     open: issue.state !== 'closed',
     labels: issue.labels ?? [],
+    parkedListed: isListedAsParked(issueId),
     title: issue.title ?? '',
   }) : null;
 }

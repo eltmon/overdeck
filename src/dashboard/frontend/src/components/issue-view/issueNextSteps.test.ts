@@ -85,7 +85,7 @@ describe('issueNextSteps', () => {
 
   it('never returns more than one filled step', () => {
     const phases: PipelinePhase[] = ['QUEUED_FOR_PLAN', 'PLANNING', 'PLANNED_IDLE', 'WORK_RUNNING', 'INPUT', 'REVIEW_RUNNING', 'CHANGES_REQUESTED', 'STUCK', 'READY_TO_MERGE', 'MERGED'];
-    const keys: Array<PickupStatusKey | null> = [null, 'done', 'flight', 'vetoed', 'parked', 'objection', 'notready', 'needsplan', 'needsrelease', 'pickable'];
+    const keys: Array<PickupStatusKey | null> = [null, 'vetoed', 'parked', 'objection', 'notready', 'needsplan', 'needsrelease', 'pickable'];
     for (const phase of phases) {
       for (const key of keys) {
         expect(issueNextSteps(phase, key).filter((step) => step.style === 'fill').length).toBeLessThanOrEqual(1);

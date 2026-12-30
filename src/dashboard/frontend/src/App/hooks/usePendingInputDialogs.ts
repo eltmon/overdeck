@@ -8,6 +8,7 @@ import type { AskUserQuestionSubject } from '../../components/AskUserQuestionDia
 import type { PlanApprovalSubject } from '../../components/PlanApprovalDialog';
 import { usePermissionNotifications } from './usePermissionNotifications';
 import { useHeldMessageRelease } from './useHeldMessageRelease';
+import { useAgentPendingInputGate } from '../../lib/agentPendingInputGate';
 import { useLivePendingAgentInputs } from './useLivePendingAgentInputs';
 import { usePendingInputAnnouncements, type ConvAskUserQuestionRow } from './usePendingInputAnnouncements';
 import { useDashboardStore, hasDetectedToolPermission, selectChannelPermissionRequests } from '../../lib/store';
@@ -30,11 +31,14 @@ export function usePendingInputDialogs() {
   const channelPermissionRequests = useDashboardStore(selectChannelPermissionRequests);
   const agentsById = useDashboardStore((s) => s.agentsById);
   const boardHold = useLoopPopupHold((s) => s.board);
+  // PAN-8026 (D-6): subjects that a mounted QuestionCard answers itself.
+  const heldByCard = useLoopPopupHold((s) => s.held);
   const { agentsWithAskUserQuestion, agentsWithProposedPlan } = useLivePendingAgentInputs();
   const resolvedPlanToolUseIds = useAskUserQuestionUiStore((s) => s.resolvedPlanToolUseIds);
   const dismissedPlanSubjectIds = useAskUserQuestionUiStore((s) => s.dismissedPlanSubjectIds);
   const markPlanResolved = useAskUserQuestionUiStore((s) => s.markPlanResolved);
   const unmarkPlanResolved = useAskUserQuestionUiStore((s) => s.unmarkPlanResolved);
+  const answerArrived = useAskUserQuestionUiStore((s) => s.answerArrived);
   const markPlanDismissed = useAskUserQuestionUiStore((s) => s.markPlanDismissed);
   const undismissPlan = useAskUserQuestionUiStore((s) => s.undismissPlan);
   const reconcilePlanResolved = useAskUserQuestionUiStore((s) => s.reconcilePlanResolved);
@@ -151,6 +155,10 @@ export function usePendingInputDialogs() {
       const agentRequestCount = channelPermissionRequests.filter((r) => r.agentId === request.agentId).length;
       if (agentRequestCount === 1) return false;
     }
+    // A card shows a pending question or plan before the permission, so only then does it answer the request.
+    const agent = agentsById[request.agentId];
+    if (heldByCard[request.agentId] && agent && !agent.pendingAskUserQuestion && !agent.pendingProposedPlan
+      && channelPermissionRequests.filter((r) => r.agentId === request.agentId).length === 1) return false;
     return true;
   });
   const currentChannelPermissionRequest = visibleChannelPermissionRequests[0] ?? null;
@@ -227,6 +235,8 @@ export function usePendingInputDialogs() {
     if (!toolUseId) return false;
     // PAN-6511 — the Board strip answers plan approvals inline on its card.
     if (boardHold) return false;
+    // "Read the plan" on a card opens this window: a card cannot hold a whole plan.
+    if (heldByCard[s.id] && focusedPlanSubjectId !== s.id) return false;
     if (permissionBlocked(s)) return false;
     if (resolvedPlanToolUseIds.has(toolUseId)) return false;
     if (dismissedPlanSubjectIds.has(s.id)) return false;
@@ -268,6 +278,7 @@ export function usePendingInputDialogs() {
     if (!toolUseId) return false;
     // PAN-6511 — the Board strip answers AskUserQuestion inline on its card.
     if (boardHold && (s.pendingAskUserQuestion?.questions?.length ?? 0) > 0) return false;
+    if (heldByCard[s.id] && (s.pendingAskUserQuestion?.questions?.length ?? 0) > 0) return false;
     if (permissionBlocked(s)) return false;
     if (optimisticallyAnsweredAskUserQuestionIds.has(toolUseId)) return false;
     if (dismissedAskUserQuestionAgentIds.has(s.id)) return false;
@@ -337,7 +348,8 @@ export function usePendingInputDialogs() {
       }
       return { subjectId: variables.id, toolUseId };
     },
-    onSuccess: (_data, variables) => {
+    onSuccess: (_data, variables, context) => {
+      if (context.toolUseId) answerArrived(context.toolUseId);
       showDeliveredToast(`Answer delivered to ${variables.label?.trim() || variables.id}`, variables);
     },
     onError: (error: Error, _variables, context) => {
@@ -359,6 +371,7 @@ export function usePendingInputDialogs() {
       return { toolUseId };
     },
     onSuccess: (data, variables) => {
+      if (variables.toolUseId) answerArrived(variables.toolUseId);
       showDeliveredToast(`Approval sent to ${variables.label?.trim() || variables.id}`, variables);
       // PAN-6975: Codex hook trust applied to the conversation, but ~/.codex/config.toml could not record it.
       const operatorConfigError = (data as { operatorConfigError?: unknown } | null)?.operatorConfigError;
@@ -425,6 +438,7 @@ export function usePendingInputDialogs() {
       return { toolUseId };
     },
     onSuccess: (_data, variables) => {
+      if (variables.toolUseId) answerArrived(variables.toolUseId);
       showDeliveredToast(
         variables.action === 'approve-manual'
           ? `Plan approved for ${variables.label?.trim() || variables.id}`
@@ -467,11 +481,15 @@ export function usePendingInputDialogs() {
 
   const handleDismissPlanApproval = useCallback(() => {
     if (!currentPlanApprovalSubject) return;
-    markPlanDismissed(currentPlanApprovalSubject.id);
+    // Back to the card that opened it; a dismissal would take the plan off the page.
+    if (!useLoopPopupHold.getState().held[currentPlanApprovalSubject.id]) markPlanDismissed(currentPlanApprovalSubject.id);
     setFocusedPlanSubjectId((prev) => (prev === currentPlanApprovalSubject.id ? null : prev));
   }, [currentPlanApprovalSubject, markPlanDismissed]);
 
+  const listsHeld = useAgentPendingInputGate((s) => s.held !== null);
   useEffect(() => {
+    // PAN-8026: held lists do not say what is live, so an answer sent before the connection settles keeps its mark.
+    if (listsHeld) return;
     const liveAgentToolUseIds = agentsWithAskUserQuestion
       .map((a) => a.pendingAskUserQuestion?.toolUseId)
       .filter((id): id is string => typeof id === 'string');
@@ -506,7 +524,7 @@ export function usePendingInputDialogs() {
     ]);
     reconcilePlanDismissed(livePlanSubjectIds);
     setFocusedPlanSubjectId((prev) => (prev && livePlanSubjectIds.has(prev) ? prev : null));
-  }, [agentsWithAskUserQuestion, agentsWithProposedPlan, convAskUserQuestionRows, reconcileAnsweredAskUserQuestions, reconcileDismissedAskUserQuestions, reconcilePlanResolved, reconcilePlanDismissed]);
+  }, [listsHeld, agentsWithAskUserQuestion, agentsWithProposedPlan, convAskUserQuestionRows, reconcileAnsweredAskUserQuestions, reconcileDismissedAskUserQuestions, reconcilePlanResolved, reconcilePlanDismissed]);
 
   const channelPermissionResponseMutation = useMutation({
     mutationFn: ({

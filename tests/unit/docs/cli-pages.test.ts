@@ -29,7 +29,6 @@ const KNOWN_GAPS = [
   'ohmypi-auth status',
   'artifacts create', 'artifacts publish', 'artifacts unshare', 'artifacts share', 'artifacts validate',
   'artifacts status', 'artifacts list', 'artifacts url', 'artifacts open',
-  'project init',
   'resources delete-venv', 'resources prune-images', 'resources prune-build-cache', 'resources clean-npm-cache',
   'resources clean-bun-cache', 'resources clean-uv-cache',
 ];

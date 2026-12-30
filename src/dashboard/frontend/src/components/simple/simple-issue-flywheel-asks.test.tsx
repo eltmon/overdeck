@@ -23,6 +23,15 @@ vi.mock('./SimpleActivityFeed', () => ({
 // It reads the browser's tabs and has its own suite.
 vi.mock('./SimpleBrowserTabs', () => ({ SimpleBrowserTabs: () => null }));
 
+// PAN-8028: the words come from the project list and the conversations, whose reads are out of scope here.
+vi.mock('../issue-times/useWordsOf', () => ({ useWordsOf: () => () => ({ text: 'Building', headline: 'An agent writes the code', sentence: 'Nothing needs you.' }) }));
+
+// The page's question cards read the Needs-you list, whose feeds are out of scope here.
+vi.mock('../../lib/selectors/needsYou', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../../lib/selectors/needsYou')>()),
+  useNeedsYouItems: () => [],
+}));
+
 import { SimpleIssuePage } from './SimpleIssuePage';
 import { useDashboardStore } from '../../lib/store';
 import { useUiMode } from '../../lib/simple/uiMode';

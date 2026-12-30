@@ -1,6 +1,8 @@
-import { fireEvent, render, screen, within } from '@testing-library/react';
+import { act, fireEvent, render, screen, within } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 
+import { registerDrawerHost } from '../../../lib/openIssue';
+import { useDashboardStore } from '../../../lib/store';
 import { FlywheelLaneBoard } from '../FlywheelLaneBoard';
 import { NOW, boardStatus } from './fixtures';
 
@@ -71,8 +73,12 @@ describe('FlywheelLaneBoard (PAN-5283 FR-7)', () => {
   it('deploy and done lanes come from shipped merges', () => {
     render(<FlywheelLaneBoard status={boardStatus()} nowMs={NOW} />);
     const deploy = within(screen.getByTestId('flywheel-lane-deploy')).getByTestId('flywheel-shipped-card-aaaaaaaa');
-    expect(deploy).toHaveAttribute('href', 'https://github.com/eltmon/overdeck/pull/5273');
-    expect(deploy).toHaveTextContent('PAN-5246');
+    expect(within(deploy).getByRole('link', { name: 'PR #5273' })).toHaveAttribute('href', 'https://github.com/eltmon/overdeck/pull/5273');
+    const unregister = registerDrawerHost();
+    fireEvent.click(within(deploy).getByRole('button', { name: 'PAN-5246' }));
+    expect(useDashboardStore.getState().drawer.issueId).toBe('PAN-5246');
+    act(() => useDashboardStore.getState().closeIssue());
+    unregister();
     expect(within(screen.getByTestId('flywheel-lane-done')).getByTestId('flywheel-shipped-card-cccccccc')).toHaveTextContent('Fast-forwarded batch heads');
   });
 

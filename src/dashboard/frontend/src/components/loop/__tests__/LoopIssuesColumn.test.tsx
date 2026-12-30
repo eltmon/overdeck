@@ -13,11 +13,12 @@ function row(id: string, group: LoopIssueGroup, issue: Partial<Issue> = {}, extr
   const derivation = {
     issue: { id, identifier: id, title: `Title of ${id}`, status: 'Todo', priority: 3, labels: [], url: '', createdAt: '', updatedAt: '', ...issue } as Issue,
     pipelineState: 'generic',
-    display: { title: group === 'progress' ? 'Writing code' : 'Not started' },
+    display: { title: group === 'progress' ? 'Building' : 'Not started' },
     agents: [],
     agentStuck: false,
     reviewStuck: false,
     prUrl: null,
+    planned: issue.hasPlan === true,
   } as unknown as SimpleIssueDerivation;
   return { derivation, group, projectKey: 'overdeck', ...extra };
 }
@@ -67,6 +68,10 @@ describe('LoopIssuesColumn', () => {
     ]);
     expect(within(screen.getByTestId('loop-col-0')).getByRole('heading', { level: 2 }).textContent).toContain('7');
     expect(screen.getByText('Which database?')).toBeTruthy();
+    // PAN-8028: the word of the issue comes first, also beside a question.
+    expect(screen.getAllByTestId('loop-issue-row').map((el) => el.textContent)).toEqual(expect.arrayContaining([
+      expect.stringMatching(/·Not startedWhich database\?/), expect.stringMatching(/·Building/),
+    ]));
   });
 
   it('calls onStart with the row when Start is clicked', () => {
@@ -76,6 +81,12 @@ describe('LoopIssuesColumn', () => {
     fireEvent.click(screen.getByRole('button', { name: /Start/ }));
 
     expect(onStart).toHaveBeenCalledWith(todo);
+  });
+
+  it('an issue without a plan offers Plan and start… (PAN-8025)', () => {
+    renderColumn({ groups: groups({ todo: [row('PAN-4', 'todo', { hasPlan: true })], backlog: [row('PAN-5', 'backlog')] }) });
+
+    expect(screen.getAllByRole('button', { name: /start/i }).map((button) => button.textContent)).toEqual(['StartS', 'Plan and start…S']);
   });
 
   it('offers Answer on a Needs-you row and PR on an in-progress row with a PR', () => {

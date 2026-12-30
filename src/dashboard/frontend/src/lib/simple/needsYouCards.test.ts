@@ -4,6 +4,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import type { AgentSnapshot } from '@overdeck/contracts';
 import { deriveSimpleIssue, type SimpleIssueDerivation } from './derive';
+import { issueStateWords } from '../issueStateWords';
 import { allowOnceTarget, coveredIssueIds, issueIdOfItem, simpleNeedsYouCards, simpleSecondarySections } from './needsYouCards';
 import type { PendingInputSubject } from '../store';
 import type { NeedsYouItem } from '../selectors/needsYou';
@@ -46,6 +47,9 @@ const pane = (role: BackendPane['role'], state: BackendPane['state'] = 'working'
   state,
 });
 
+const simple = (issue: Issue, agents: AgentSnapshot[], state: DerivedIssueState, panes: BackendPane[] = []) =>
+  deriveSimpleIssue(issue, issueStateWords({ derived: state, issue, standing: null, now: Date.now() }), agents, state, panes);
+
 function item(overrides: Partial<NeedsYouItem> = {}): NeedsYouItem {
   return {
     key: 'issue:PAN-1',
@@ -70,13 +74,13 @@ describe('issueIdOfItem', () => {
 
 describe('simpleNeedsYouCards', () => {
   it('maps an issue item whose derivation needs you to its Simple reason', () => {
-    const question = deriveSimpleIssue(
+    const question = simple(
       makeIssue(),
       [agent({ pendingAskUserQuestion: { toolUseId: 't', askedAt: '', questions: [] } })],
       derived('working'),
       [pane('work')],
     );
-    const startWork = deriveSimpleIssue(
+    const startWork = simple(
       makeIssue({ identifier: 'PAN-2' }),
       [],
       { ...derived('planned'), issueId: 'PAN-2' },
@@ -95,7 +99,7 @@ describe('simpleNeedsYouCards', () => {
   });
 
   it('maps an issue item with a subject but no needs-you display to a question card', () => {
-    const working = deriveSimpleIssue(makeIssue(), [agent()], derived('working', { attention: 'needs-you' }), [pane('work')]);
+    const working = simple(makeIssue(), [agent()], derived('working', { attention: 'needs-you' }), [pane('work')]);
     expect(working.display.state).toBe('working');
 
     const cards = simpleNeedsYouCards(
@@ -108,7 +112,7 @@ describe('simpleNeedsYouCards', () => {
   });
 
   it('renders a Flywheel item with issueId as a generic item card, skipping the derivation (PAN-5684)', () => {
-    const needsYou = deriveSimpleIssue(makeIssue({ identifier: 'PAN-1' }), [], derived('working', { attention: 'needs-you' }), []);
+    const needsYou = simple(makeIssue({ identifier: 'PAN-1' }), [], derived('working', { attention: 'needs-you' }), []);
     const flyItem = item({ key: 'flywheel:merge-pan-1', kind: 'flywheel', issueId: 'PAN-1', title: 'Merge PAN-1 needs you' });
 
     const cards = simpleNeedsYouCards([flyItem], byId(needsYou));
@@ -137,10 +141,10 @@ describe('simpleNeedsYouCards', () => {
   });
 
   it('splits displaced reasons into ready-to-start and trouble', () => {
-    const startWork = deriveSimpleIssue(makeIssue({ identifier: 'PAN-1' }), [], derived('planned'), []);
-    const stuck = deriveSimpleIssue(makeIssue({ identifier: 'PAN-2' }), [agent({ status: 'stuck', issueId: 'PAN-2' })], derived('working', { issueId: 'PAN-2' }), [pane('work')]);
-    const problems = deriveSimpleIssue(makeIssue({ identifier: 'PAN-3' }), [], derived('changes-requested', { issueId: 'PAN-3' }), []);
-    const question = deriveSimpleIssue(
+    const startWork = simple(makeIssue({ identifier: 'PAN-1' }), [], derived('planned'), []);
+    const stuck = simple(makeIssue({ identifier: 'PAN-2' }), [agent({ status: 'stuck', issueId: 'PAN-2' })], derived('working', { issueId: 'PAN-2' }), [pane('work')]);
+    const problems = simple(makeIssue({ identifier: 'PAN-3' }), [], derived('changes-requested', { issueId: 'PAN-3' }), []);
+    const question = simple(
       makeIssue({ identifier: 'PAN-4' }),
       [agent({ issueId: 'PAN-4', pendingAskUserQuestion: { toolUseId: 't', askedAt: '', questions: [] } })],
       derived('working', { issueId: 'PAN-4' }),
@@ -176,7 +180,7 @@ describe('simpleNeedsYouCards', () => {
   });
 
   it('leaves out displaced issues that are already Needs-you cards', () => {
-    const startWork = deriveSimpleIssue(makeIssue({ identifier: 'pan-7' }), [], derived('planned', { issueId: 'pan-7' }), []);
+    const startWork = simple(makeIssue({ identifier: 'pan-7' }), [], derived('planned', { issueId: 'pan-7' }), []);
     const bucketNeedsYou = [{ derivation: startWork, kind: 'start-work' as const }];
 
     const sections = simpleSecondarySections(bucketNeedsYou, [item({ key: 'issue:PAN-7', issueId: 'PAN-7' })]);
@@ -186,7 +190,7 @@ describe('simpleNeedsYouCards', () => {
   });
 
   it("does not cover a Flywheel item's issue, so it still reaches Ready to start (PAN-5684 D10)", () => {
-    const startWork = deriveSimpleIssue(makeIssue({ identifier: 'PAN-1' }), [], derived('planned'), []);
+    const startWork = simple(makeIssue({ identifier: 'PAN-1' }), [], derived('planned'), []);
     const bucketNeedsYou = [{ derivation: startWork, kind: 'start-work' as const }];
     const flyItem = item({ key: 'flywheel:merge-pan-1', kind: 'flywheel', issueId: 'PAN-1', title: 'Merge PAN-1 needs you' });
 
@@ -196,14 +200,14 @@ describe('simpleNeedsYouCards', () => {
   });
 
   it('keeps the text of a budget hold on an issue whose plan is ready (PAN-7283)', () => {
-    const planned = deriveSimpleIssue(makeIssue({ identifier: 'PAN-1' }), [], derived('planned'), []);
+    const planned = simple(makeIssue({ identifier: 'PAN-1' }), [], derived('planned'), []);
     const hold = item({ key: 'decision:budget-hold:1', kind: 'decision', issueId: 'PAN-1', title: 'PAN-1 paused by its run budget', decision: { id: 'budget-hold:1' } as never });
     expect(simpleNeedsYouCards([hold], new Map([['pan-1', planned]]))[0]).toMatchObject({ card: 'item', title: 'PAN-1 paused by its run budget' });
     expect(coveredIssueIds([hold])).toEqual(new Set(['PAN-1']));
   });
 
   it("does not cover an agent question's issue, whoever asked and also once it is answered (PAN-7201)", () => {
-    const startWork = deriveSimpleIssue(makeIssue({ identifier: 'PAN-1' }), [], derived('planned'), []);
+    const startWork = simple(makeIssue({ identifier: 'PAN-1' }), [], derived('planned'), []);
     const bucketNeedsYou = [{ derivation: startWork, kind: 'start-work' as const }];
     for (const status of ['open', 'sent']) {
       const asked = item({ key: 'decision:q-1', kind: 'decision', issueId: 'PAN-1', decision: { agentQuestion: { id: 'q-1', status } } as never });

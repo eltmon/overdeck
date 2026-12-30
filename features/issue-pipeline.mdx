@@ -40,11 +40,11 @@ Small path for PAN-123: one session plans and builds (backlog size XS).
 A planner plans PAN-124 first: its backlog size is M, not XS.
 ```
 
-Pass `--plan auto` to use a planner for any issue. The small path never runs for an issue with the label `architecture`, `substrate-improvement` or `security`, an issue whose labels cannot be read, a remote start, an active swarm, a Deft issue, an issue that spans projects, or a project with `push_policy: operator`. There `--plan inline` exits 1 and names the reason. See [Plan a small issue in the work session](/features/planning#plan-a-small-issue-in-the-work-session).
+Pass `--plan auto` to use a planner for any issue. The small path never runs for an issue with the label `architecture`, `substrate-improvement` or `security`, an issue whose labels cannot be read, a remote start, an active swarm, a Deft issue, an issue that spans projects, or a project with `push_policy: operator`. There `--plan inline` exits 1 and names the reason, with the `push_policy` value from `projects.yaml`. A project with `push_policy: never` can use the small path, because nothing there waits for a push. See [Plan a small issue in the work session](/features/planning#plan-a-small-issue-in-the-work-session).
 
 Planning runs only when the issue has no plan yet. Once a plan exists, `--plan` is ignored and the work agent starts directly. With `auto` or `interactive`, `pan start` never stops at Planned: the work agent starts on its own as soon as planning finalizes.
 
-Starting planning from the dashboard Plan dialog works differently: the issue waits in Planned unless its `Start work as soon as the plan is ready` checkbox is ticked. Otherwise you move it on yourself with the `Start work` issue action, which is enabled once the plan has tasks and no agent is running.
+In the dashboard, the plan window asks how to plan. With **Plan it, then build it by itself**, work starts when the plan is ready. With the other two choices the issue waits in Planned, unless you turn on the option to start work after planning with you. You then move it on with the `Start work` issue action, which is enabled once the plan has tasks and no agent is running.
 
 A few more `pan start` flags worth knowing: `--plan-model` sets the planning model and leaves the work model to `--model`; `--fresh` drops the saved Claude session and starts a new one, replacing a live session too; `--force` clears the paused and troubled gates and starts anyway.
 The [Flywheel](/features/flywheel) calls `pan start` itself, on the issue it picks next from your backlog.
@@ -325,7 +325,9 @@ Two related commands cover other kinds of pending input: `pan answer` shows a pe
 
 Every merge path, whether it is Awaiting Merge, the Merge button, auto-merge, the merge train or a per-project queue, asks the same one merge gate. A PR passes it only when it is open and not a draft, approved at the head commit with no changes requested, every check is green, the CI test job passed on the head in CI mode, there is no failed UAT verdict at the head while the issue is held for UAT, GitHub itself reports the PR mergeable, and, when the project sets `verification.acceptance.merge: enforce`, every required scenario has a passing acceptance receipt at the approved head. Nothing about the answer is stored: it is computed from the PR every time you ask.
 
-Clicking Merge asks the gate first. A PR that is already clean merges directly; otherwise the server rebases onto main for you, and if that rebase itself fails, it falls back to asking the work agent to rebase and push. Either way the merge itself is a squash merge. [Awaiting Merge](/features/dashboard-views#awaiting-merge) is where ready issues wait for this click.
+Every Merge button in the dashboard asks `Merge <ID> to main?` before it does anything. After **Merge to main**, a message says that the merge has started, or why the issue was not merged. Merges that Overdeck does by itself ask nothing.
+
+The merge then asks the gate first. A PR that is already clean merges directly; otherwise the server rebases onto main for you, and if that rebase itself fails, it falls back to asking the work agent to rebase and push. Either way the merge itself is a squash merge. [Awaiting Merge](/features/dashboard-views#awaiting-merge) is where ready issues wait for this click.
 
 By default a ready PR waits for you: the per-issue `auto-merge` or `hold-for-uat` label (set by the Awaiting Merge row's `Auto` / `Hold` toggle) wins if set, otherwise the project's own default, otherwise the global Require UAT switch on the [Flywheel](/features/flywheel) page (app setting `flywheel.require_uat_before_merge`), which defaults to on. With the hold off for an issue, its PR is scheduled at the approval, while CI may still run, and merges itself once every check is green, at the earliest 5 minutes after the approval; `pan merge cancel <id>` stops it before that. See [Auto-merge](/configuration/auto-merge) for the full policy, and [Merge batches](/features/merge-batches) for the merge train, which is off by default.
 
@@ -370,7 +372,7 @@ A merged issue that is still open says what happens next, with the same words on
 | `Merged, waits for a restart` | The running Overdeck does not have the change yet. After it does, the issue closes by itself. |
 | `Live, closes by itself in 39 min` | The restart is over and the running Overdeck has the change. Nothing to do. Overdeck looks every 5 minutes, so it can be a few minutes later; from then on the text says `soon`. |
 | `Merged, closes by itself in 39 min` | The same, for a change that did not wait for a restart, or when Overdeck does not know that it did. |
-| `Merged, not closed: <reason>` | Something holds the issue. Hover over the text for the full reason; the **Status** section of the issue's **Overview** tab shows it too. The text has the colour of **Needs you** when nothing but a person will move the issue. |
+| `Merged, not closed: <reason>` | Something holds the issue. Hover over the text for the full reason; the line at the top of the issue shows it too. The text has the colour of **Needs you** when nothing but a person will move the issue. |
 | `Merged, close it yourself` | Automatic close-out is off, or the issue is not on GitHub. |
 | `Merged` | Overdeck does not know yet what happens next, for example in the first minute after a start. |
 

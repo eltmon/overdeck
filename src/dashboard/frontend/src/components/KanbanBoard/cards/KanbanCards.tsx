@@ -4,18 +4,18 @@ import { ExternalLink, User, Play, Eye, ChevronDown, ChevronRight, FileText, Lis
 import { useDashboardStore, selectBackendPanes, selectDerivedIssueState } from '../../../lib/store';
 import { Issue, Agent, STATUS_LABELS } from '../../../types';
 import { getFriendlyModelName } from '../../../lib/dashboard-utils';
-import { deriveIssueActionPhase, type PipelinePhase } from '../../../lib/issueActions';
+import { deriveIssueActionPhase } from '../../../lib/issueActions';
+import { PLAN_AND_START } from '../../../lib/issueStateWords';
 import { derivePipelineState } from '../../../lib/issuePipelineState';
 import { phaseRailState, planSkippedReason } from '../../../lib/simple/phases';
 import { PhaseDots } from '../../issue-detail/PhaseDots';
 import { IssuePeek } from '../../issue-detail/IssuePeek';
 import { useConvoDock } from '../../../lib/convoDock';
-import { hasActualPendingQuestion } from '../../../lib/pipeline-state';
+import { hasActualPendingQuestion, isClosedIssue } from '../../../lib/pipeline-state';
 import { cn } from '../../../lib/utils';
 import { getIssueWorkAgentMap, isAgentSessionAttachable } from '../../../lib/workAgents';
 import { IssueActionMenu, type IssueActionPinnedComponent } from '../../IssueActionMenu';
 import IssueCardPrimitive from '../../primitives/IssueCard';
-import VerbBadge from '../../primitives/VerbBadge';
 import { CostBreakdownModal } from '../../CostBreakdownModal';
 import type { WorkspaceData } from '../../CommandDeck/ZoneCOverviewTabs/queries';
 import { DifficultyBadge, TrackerShadowBadges } from '../badges';
@@ -24,6 +24,8 @@ import { useMoneyFormat } from '../../../lib/displayCurrency';
 import { Money } from '../../shared/Money';
 import type { ComplexityLevel, IssueCost, PlanningState } from '../types';
 import { StartAgentCta } from '../../issue-view';
+import { IssueStateLine } from '../../issue-times/IssueStateLine';
+import type { IssueStanding } from '../../CommandDeck/issueStanding';
 import { DeftScopeSummary } from '../../deft/DeftScopeSummary';
 
 const DIFFICULTY_LEVELS: ComplexityLevel[] = ['trivial', 'simple', 'medium', 'complex', 'expert'];
@@ -413,9 +415,7 @@ export function ListIssueRow({
         <div className="ml-auto flex items-center gap-1 shrink-0">
           {/* Plan/Start button for backlog/todo, plus in_progress issues with no running
               agent (e.g. PAN-977 hit the empty-spawn bug and needs re-planning). */}
-          {/* PAN-4198 (D8): one Plan button. The separate Auto-plan shortcut is
-              gone — it worked only through PlanDialog's autoStart auto-click, and
-              "Plan automatically" is one click inside the dialog. */}
+          {/* PAN-4198 (D8), PAN-8025: one button; the plan window asks how to plan. */}
           {!isRunning && (canonical === 'backlog' || canonical === 'todo' || canonical === 'in_progress') && (
             <div className="inline-flex items-center rounded border border-border/70 overflow-hidden">
               <button
@@ -424,7 +424,7 @@ export function ListIssueRow({
                   onPlan(issue);
                 }}
                 className="p-1 text-muted-foreground hover:text-primary transition-colors"
-                title={canonical === 'in_progress' ? 'Re-plan issue' : 'Plan issue'}
+                title={issue.hasPlan ? 'Plan again…' : PLAN_AND_START}
                 data-testid={`list-plan-${issue.identifier}`}
               >
                 <Play className="w-3.5 h-3.5" />
@@ -516,20 +516,10 @@ export function DragOverlayCard({ issue }: DragOverlayCardProps) {
   );
 }
 
-const CARD_VERB_BY_PHASE: Partial<Record<PipelinePhase, 'WORK RUNNING' | 'REVIEW RUNNING' | 'PLANNING' | 'INPUT' | 'READY TO MERGE' | 'MERGED' | 'CHANGES REQUESTED' | 'QUEUED FOR PLAN'>> = {
-  QUEUED_FOR_PLAN: 'QUEUED FOR PLAN',
-  PLANNING: 'PLANNING',
-  WORK_RUNNING: 'WORK RUNNING',
-  INPUT: 'INPUT',
-  REVIEW_RUNNING: 'REVIEW RUNNING',
-  CHANGES_REQUESTED: 'CHANGES REQUESTED',
-  STUCK: 'CHANGES REQUESTED',
-  READY_TO_MERGE: 'READY TO MERGE',
-  MERGED: 'MERGED',
-};
-
 interface IssueCardProps {
   issue: Issue;
+  /** Who works on it, from the board's one `useStandingOf`. */
+  standing: IssueStanding | null;
   workAgent?: Agent;
   workAgents?: Agent[];
   planningAgent?: Agent;
@@ -550,7 +540,7 @@ interface IssueCardProps {
   workspace?: WorkspaceData;
 }
 
-export function IssueCard({ issue, workAgent, workAgents = [], planningAgent, specialists = [], cost, isSelected, isFocused = false, onSelect, isBulkSelected, onBulkToggle, planningState, workspace: workspaceProp }: IssueCardProps) {
+export function IssueCard({ issue, standing, workAgent, workAgents = [], planningAgent, specialists = [], cost, isSelected, isFocused = false, onSelect, isBulkSelected, onBulkToggle, planningState, workspace: workspaceProp }: IssueCardProps) {
   const [showCostModal, setShowCostModal] = useState(false);
   const [actionOpenSignal, setActionOpenSignal] = useState(0);
   const addToDock = useConvoDock((s) => s.add);
@@ -571,6 +561,8 @@ export function IssueCard({ issue, workAgent, workAgents = [], planningAgent, sp
   const derived = useDashboardStore(selectDerivedIssueState(issue.identifier || ''));
   const panes = useDashboardStore(selectBackendPanes(issue.identifier || ''));
   const isMerged = derived?.state === 'merged' || issue.labels?.some(l => l.toLowerCase() === 'merged');
+  // The word of the card says it already.
+  const labels = derived?.state === 'merged' && !isClosedIssue(issue) ? issue.labels.filter((label) => label.toLowerCase() !== 'merged') : issue.labels;
   const isReadyToMerge = derived?.state === 'ready';
   // PAN-6511 (WI-7, D-7) — a ready card offers a direct look at the changes
   // before Merge to main, alongside the existing merge/viewPr actions.
@@ -616,10 +608,6 @@ export function IssueCard({ issue, workAgent, workAgents = [], planningAgent, sp
   const isPipelineStuck = issueActionPhase === 'STUCK';
   const pinActionRow = isRunning || issueActionPhase === 'STUCK' || issueActionPhase === 'INPUT' || issueActionPhase === 'READY_TO_MERGE';
   const showActions = pinActionRow || !canHover || actionRowMounted || actionOpenSignal > 0;
-  const cardVerb = CARD_VERB_BY_PHASE[issueActionPhase];
-  const cardVerbBadge =
-    cardVerb ? <VerbBadge variant={cardVerb} /> :
-    null;
   const taskProgressColor =
     isReadyToMerge || isMerged || canonical === 'done' ? 'var(--success)' :
     canonical === 'in_review' ? 'var(--warning)' :
@@ -715,7 +703,7 @@ export function IssueCard({ issue, workAgent, workAgents = [], planningAgent, sp
           </div>
         )}
 
-        {/* Row 1: project mark + ID + verb badge */}
+        {/* Row 1: project mark + ID + badges, then the word and the times */}
         <div className="flex flex-wrap items-center gap-x-2 gap-y-1 mb-1.5" data-component="board-card-badge-row">
           {issue.project ? (
             <div className="flex items-center gap-[5px]">
@@ -750,8 +738,8 @@ export function IssueCard({ issue, workAgent, workAgents = [], planningAgent, sp
                 ⏸ Paused
               </span>
             )}
-            {cardVerbBadge}
           </span>
+          <IssueStateLine issueId={issue.identifier} standing={standing} className="basis-full text-[11px]" />
         </div>
 
         {/* Title */}
@@ -769,9 +757,9 @@ export function IssueCard({ issue, workAgent, workAgents = [], planningAgent, sp
         <DeftScopeSummary issueId={issue.identifier} />
 
         {/* Labels */}
-        {issue.labels.length > 0 && (
+        {labels.length > 0 && (
           <div className="flex flex-wrap gap-1 mb-2.5">
-            {issue.labels.map((label) => (
+            {labels.map((label) => (
               <span
                 key={label}
                 className="text-[10px] font-medium px-[6px] py-px rounded-sm"

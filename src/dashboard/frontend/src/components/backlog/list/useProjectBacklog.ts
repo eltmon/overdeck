@@ -25,31 +25,16 @@ import { issueTitlesByKey } from '../../CommandDeck/agentIdsByIssueKey';
 import type { OrderBookView } from '../../orders/types';
 import type { SequenceNode, SequenceResponse } from '../sequence';
 import { pickupStageFor } from '../pickupStatus';
-import { buildBacklogRows, wordsForRow, type BacklogRow } from './backlogRows';
-import { STALLED, UNATTENDED, UNCHECKED, WAITING } from './rowStatus';
+import { buildBacklogRows, type BacklogRow } from './backlogRows';
+import type { WordsOf } from '../../issue-times/useWordsOf';
 import { mergeUnrankedNodes } from '../unrankedNodes';
 
 export type ProjectBacklogState = 'loading' | 'error' | 'none' | 'ready';
-
-/** Where an issue in flight stands, by the lane it shows in. */
-const LANE_WORDS: Record<string, string> = {
-  building: 'being built now', review: 'in review', ready: 'ready to merge', stalled: STALLED, unattended: UNATTENDED, unchecked: UNCHECKED, parents: 'a parent ticket',
-  conversation: 'being built now', waiting: WAITING,
-};
-/** The same for an issue in flight that shows in no lane, from its derived state. */
-const STATE_WORDS: Record<string, string> = {
-  working: 'being built now', 'in-review': 'in review', 'changes-requested': 'in review', ready: 'ready to merge',
-};
 
 export interface ProjectBacklog {
   state: ProjectBacklogState;
   rows: BacklogRow[];
   nodeById: ReadonlyMap<string, SequenceNode>;
-  activeBookName: string | null;
-  /** The order books that were read. */
-  books: readonly OrderBookView[];
-  /** Where another issue stands, for example "being built now"; null when not known. */
-  wordsFor: (issueId: string) => string | null;
   refetch: () => void;
 }
 
@@ -74,7 +59,7 @@ export function issuePrefixOf(issueId: string): string {
 
 const NO_ROWS: BacklogRow[] = [];
 const NO_NODES: ReadonlyMap<string, SequenceNode> = new Map();
-const EMPTY = { rows: NO_ROWS, nodeById: NO_NODES, activeBookName: null, books: [] as readonly OrderBookView[], wordsFor: () => null };
+const EMPTY = { rows: NO_ROWS, nodeById: NO_NODES };
 
 export interface ProjectBacklogInput {
   projectKey: string | null;
@@ -82,8 +67,8 @@ export interface ProjectBacklogInput {
   /** PAN-7807: a ticket of a shared prefix whose home is another project is not listed here. */
   isElsewhere?: (issueId: string) => boolean;
   laneIssueIds: ReadonlySet<string>;
-  /** Upper-cased issue id to lane key, so a waiting row can say where its blocker stands. */
-  laneOf?: ReadonlyMap<string, string>;
+  /** The page's `useWordsOf()`. */
+  wordsOf: WordsOf;
   /** Also list the open issues the sequence has not ranked yet (the Backlog page). */
   includeUnranked?: boolean;
   /**
@@ -143,22 +128,18 @@ export function useBacklogRows(sequence: UseQueryResult<SequenceResponse>, input
   const titles = issueTitlesByKey(issuesRaw);
   const derivedOf = (issueId: string) => derivedById[issueId] ?? derivedById[issueId.toUpperCase()];
   const stateOf = (issueId: string) => derivedOf(issueId)?.state;
-  const flightWordsOf = (issueId: string) => LANE_WORDS[input.laneOf?.get(issueId.toUpperCase()) ?? ''] ?? STATE_WORDS[stateOf(issueId) ?? ''] ?? null;
+  const otherWordOf = (issueId: string) => (derivedOf(issueId) ? input.wordsOf(issueId).text : null);
   const rows = buildBacklogRows({
     nodes,
     belongs,
     exclude: input.laneIssueIds,
     stageOf: (issueId) => pickupStageFor(stateOf(issueId)),
-    flightWordsOf,
+    wordsOf: input.wordsOf,
+    otherWordOf,
     momentsOf: (issueId) => issueMoments(issueId, derivedOf(issueId), issueByIdentifier(issuesRaw, issueId)),
     titleOf: (issueId) => titles[issueId] ?? titles[issueId.toLowerCase()],
     autoPickupBacklog: sequence.data.autoPickupBacklog === true,
     activeBook: active ? { name: active.name, issues: new Set(active.items.map((item) => item.issue.toUpperCase())) } : null,
   });
-  const rowById = new Map(rows.map((row) => [row.issueId.toUpperCase(), row] as const));
-  const wordsFor = (issueId: string) => {
-    const row = rowById.get(issueId.toUpperCase());
-    return row ? wordsForRow(row) : flightWordsOf(issueId);
-  };
-  return { state: 'ready', rows, nodeById, activeBookName: active?.name ?? null, books: books.data ?? [], wordsFor, refetch };
+  return { state: 'ready', rows, nodeById, refetch };
 }

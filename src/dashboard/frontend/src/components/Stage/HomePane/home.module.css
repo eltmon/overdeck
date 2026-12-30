@@ -415,8 +415,15 @@
   min-width: 0;
 }
 
+/* The button of a title; the text in it keeps the rules of `.needsTitle`. */
+.needsTitleButton {
+  grid-area: title;
+  min-width: 0;
+}
+
 .needsTitle {
   grid-area: title;
+  display: block;
   min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;

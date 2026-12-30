@@ -37,7 +37,7 @@ function focusableMenuItems(menu: HTMLElement): HTMLElement[] {
     .filter((item) => !item.hasAttribute('disabled') && item.closest('[role="menu"]') === menu);
 }
 
-function useReturnFocus(
+export function useReturnFocus(
   surfaceRef: RefObject<HTMLElement | null>,
   returnFocusRef?: RefObject<HTMLElement | null>,
 ) {
@@ -66,7 +66,7 @@ function useReturnFocus(
 /** Where a surface's anchored edge sits relative to its `anchorRef` element. */
 export type AnchorSide = 'bottom-start' | 'bottom-end' | 'right';
 
-function useViewportConstraint(
+export function useViewportConstraint(
   surfaceRef: RefObject<HTMLElement | null>,
   anchorRef?: RefObject<HTMLElement | null>,
   anchorSide: AnchorSide = 'bottom-start',
@@ -85,13 +85,17 @@ function useViewportConstraint(
       }
       const rect = surface.getBoundingClientRect();
       const gutter = 8;
-      const maxRight = window.innerWidth - gutter;
+      // PAN-8032: a drawer cuts off what stands beside it, so a menu in it has only its width.
+      const dialog = anchor ? null : surface.closest('[role="dialog"]');
+      const clip = dialog && getComputedStyle(dialog).overflowX !== 'visible' ? dialog.getBoundingClientRect() : null;
+      const minLeft = Math.max(0, clip?.left ?? 0) + gutter;
+      const maxRight = Math.min(window.innerWidth, clip?.right ?? window.innerWidth) - gutter;
       const maxBottom = window.innerHeight - gutter;
       let x = 0;
       let y = 0;
 
       if (rect.right > maxRight) x -= rect.right - maxRight;
-      if (rect.left + x < gutter) x += gutter - (rect.left + x);
+      if (rect.left + x < minLeft) x += minLeft - (rect.left + x);
       if (rect.bottom > maxBottom) y -= rect.bottom - maxBottom;
       if (rect.top + y < gutter) y += gutter - (rect.top + y);
 

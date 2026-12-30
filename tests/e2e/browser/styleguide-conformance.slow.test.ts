@@ -177,8 +177,8 @@ const snapshot = {
   specialists: [],
   agentRuntimeById: {},
   derivedIssueStates: [{ issueId: 'PAN-1148', state: 'working' }],
-  // The fixture's work agent is a live backend pane under the derived read model;
-  // without it the card is idle and renders no verb badge.
+  // The fixture's work agent is a live backend pane under the derived read model.
+  // Without it the row has the WORK STOPPED badge (`stoppedAgent`).
   backendPanes: [{ id: 'pane-pan-1148', issue: 'PAN-1148', role: 'work', harness: 'claude-code', model: 'claude-sonnet-5', state: 'working' }],
   resources: null,
   issues: [issue],
@@ -197,9 +197,20 @@ declare global {
   }
 }
 
-async function newContext(options: { snapshotIssues?: unknown[]; issueReadDelayMs?: number } = {}): Promise<BrowserContext> {
+interface RouteOptions {
+  snapshotIssues?: unknown[];
+  issueReadDelayMs?: number;
+  /** The work agent of the issue has stopped: no pane, and its record says so. */
+  stoppedAgent?: boolean;
+}
+
+async function newContext(options: RouteOptions = {}): Promise<BrowserContext> {
   const context = await browser.newContext();
-  const snapshotFixture = { ...snapshot, issues: options.snapshotIssues ?? snapshot.issues };
+  const snapshotFixture = {
+    ...snapshot,
+    issues: options.snapshotIssues ?? snapshot.issues,
+    ...(options.stoppedAgent ? { agents: [{ ...agent, status: 'stopped' }], backendPanes: [] } : {}),
+  };
   await context.addInitScript(({ snapshotFixture, featureFixture, issueFixture, issueReadDelayMs }) => {
     localStorage.setItem('pan-snapshot-cache-v1', JSON.stringify({ data: snapshotFixture, timestamp: new Date().toISOString() }));
 
@@ -347,7 +358,7 @@ async function newContext(options: { snapshotIssues?: unknown[]; issueReadDelayM
   return context;
 }
 
-async function openRoute(path: string, options?: { snapshotIssues?: unknown[]; issueReadDelayMs?: number }): Promise<{ context: BrowserContext; page: Page }> {
+async function openRoute(path: string, options?: RouteOptions): Promise<{ context: BrowserContext; page: Page }> {
   const context = await newContext(options);
   const page = await context.newPage();
   await page.goto(`${baseUrl}${path}`);
@@ -454,14 +465,16 @@ describe('styleguide rendered surface conformance', () => {
     await expect.poll(() => pipeline.page.locator('[data-component="top-bar"]').count(), renderPoll).toBeGreaterThan(0);
     await expect.poll(() => pipeline.page.locator('[data-component="phase-header"]').count(), renderPoll).toBeGreaterThan(0);
     await expect.poll(() => pipeline.page.locator('[data-component="issue-row"][data-issue-id="PAN-1148"]').count(), renderPoll).toBe(1);
-    await expect.poll(() => pipeline.page.locator('[data-component="verb-badge"]').count(), renderPoll).toBeGreaterThan(0);
+    // PAN-8028: the word of the state is on the row's line; a badge would say it a second time.
+    await expect.poll(() => pipeline.page.locator('[data-component="issue-row"][data-issue-id="PAN-1148"] [data-testid="issue-state-words"]').textContent(), renderPoll).toBe('Building');
+    expect(await pipeline.page.locator('[data-component="verb-badge"]').count()).toBe(0);
     await pipeline.context.close();
   }, 45_000);
 
   it('renders shared primitives on the Board route', async () => {
     const board = await openRoute('/board');
     await expect.poll(() => board.page.locator('[data-component="issue-card"][data-issue-id="PAN-1148"]').count(), renderPoll).toBe(1);
-    await expect.poll(() => board.page.locator('[data-component="verb-badge"]').count(), renderPoll).toBeGreaterThan(0);
+    await expect.poll(() => board.page.locator('[data-component="issue-card"][data-issue-id="PAN-1148"] [data-testid="issue-state-words"]').textContent(), renderPoll).toBe('Building');
     await board.context.close();
   }, 45_000);
 
@@ -525,17 +538,26 @@ describe('styleguide rendered surface conformance', () => {
   }, 45_000);
 
   it('enforces visual contracts from the style guide (grid, badge tokens, drawer title font)', async () => {
-    const { context, page } = await openRoute('/pipeline');
+    // A row has a badge only for a fact about its agent (PAN-8028).
+    const { context, page } = await openRoute('/pipeline', { stoppedAgent: true });
     const row = page.locator('[data-component="issue-row"][data-issue-id="PAN-1148"]');
     await expect.poll(() => row.count(), renderPoll).toBe(1);
     const grid = await row.evaluate((node) => window.getComputedStyle(node).gridTemplateColumns);
-    expect(grid).toBe('14px 78px 14px 1fr 220px 84px 26px');
+    expect(grid).toBe('14px 92px 14px 1fr 220px 84px 26px');
 
     const badges = page.locator('[data-component="verb-badge"]');
     await expect.poll(() => badges.count(), renderPoll).toBeGreaterThan(0);
-    const badgeClass = await badges.first().getAttribute('class');
-    expect(badgeClass).toMatch(/\bbadge-bg-/);
-    expect(badgeClass).toMatch(/\bbadge-border-/);
+    expect(await badges.first().textContent()).toContain('WORK STOPPED');
+    expect(await badges.first().getAttribute('class')).toMatch(/\bbg-transparent\b.*\bborder-/);
+    // The colored badges have their tokens; the Help menu's color key shows one of each color.
+    await page.getByRole('button', { name: 'Help', exact: true }).first().click();
+    await page.getByText('What the colors mean').click();
+    const colored = page.locator('table[aria-label="What the colors mean"] [data-component="verb-badge"]');
+    await expect.poll(() => colored.count(), renderPoll).toBe(5);
+    for (const badgeClass of await colored.evaluateAll((nodes) => nodes.map((node) => node.getAttribute('class')))) {
+      expect(badgeClass).toMatch(/\bbadge-bg-/);
+      expect(badgeClass).toMatch(/\bbadge-border-/);
+    }
     await context.close();
 
     const drawer = await openRoute('/pipeline?issue=PAN-1148&tab=overview');

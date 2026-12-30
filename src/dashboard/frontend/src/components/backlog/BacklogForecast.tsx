@@ -29,7 +29,6 @@ export interface BacklogForecastProps {
   project?: string | null;
   /** How many agents the model assumes. */
   agents?: number;
-  selectedIssueId?: string | null;
   onSelectIssue: (issueId: string) => void;
   /** The page's status of an issue: the same words as its row. */
   statusOf: (issueId: string) => RowStatus;
@@ -47,17 +46,19 @@ export function forecastReason(reason: ForecastNode['waitReason']): string | nul
 
 /**
  * A block with no reason of its own. The model counts running work as landed at
- * its start, so an issue that waits for running work keeps the page's words.
+ * its start, so an issue that waits for running work keeps the page's reason.
  */
 function turnWords(block: LaneBlock, status: RowStatus): string {
   if (block.start > 0) return 'In its turn';
-  return status.headline.startsWith('Waiting') ? `${status.headline}${status.rest}` : 'When a slot opens';
+  if (!status.waits) return 'When a slot opens';
+  const reason = status.rest.slice(2);
+  return reason.charAt(0).toUpperCase() + reason.slice(1);
 }
 
 /** Pixels per effort unit: a one-unit block still fits an issue id. */
 const UNIT = 74;
 
-export function BacklogForecast({ project = null, agents = 5, selectedIssueId = null, onSelectIssue, statusOf, notReleased, onShowNotReleased }: BacklogForecastProps) {
+export function BacklogForecast({ project = null, agents = 5, onSelectIssue, statusOf, notReleased, onShowNotReleased }: BacklogForecastProps) {
   const [shape, setShape] = useState<'waves' | 'lanes'>('waves');
   const { data, isLoading, error } = useQuery<ForecastResponse>({
     queryKey: ['backlog-forecast', agents, project],
@@ -79,7 +80,6 @@ export function BacklogForecast({ project = null, agents = 5, selectedIssueId = 
       className={styles.box}
       data-testid="forecast-box"
       data-issue-id={node.issue}
-      aria-current={node.issue === selectedIssueId ? 'true' : undefined}
       title={`${node.issue} ${node.title}: ${status.headline}${status.rest}`}
       onClick={() => onSelectIssue(node.issue)}
     >
@@ -133,7 +133,6 @@ export function BacklogForecast({ project = null, agents = 5, selectedIssueId = 
                       key={block.issue}
                       type="button"
                       className={styles.block}
-                      aria-current={block.issue === selectedIssueId ? 'true' : undefined}
                       style={{ left: block.start * UNIT, width: (block.end - block.start) * UNIT - 4 }}
                       title={`${block.issue} ${block.title}. ${reason}`}
                       onClick={() => onSelectIssue(block.issue)}

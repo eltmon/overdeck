@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { derivePipelineState, hasLivePane, isPaneLive } from '../issuePipelineState';
+import { issueStateWords } from '../issueStateWords';
 import { userFacingDisplay } from '../simple/userFacingState';
-import type { BackendPane, DerivedIssueState, DerivedIssueStateName } from '../../types';
+import type { BackendPane, DerivedIssueState, DerivedIssueStateName, Issue } from '../../types';
 
 const derived = (state: DerivedIssueStateName, over: Partial<DerivedIssueState> = {}): DerivedIssueState => ({
   issueId: 'PAN-1',
@@ -115,11 +116,12 @@ describe('derivePipelineState (PAN-3917)', () => {
     expect(derivePipelineState({ derived: null, issueCanonicalState: 'in_progress' })).toBe('generic');
   });
 
-  it('a derived-less tracker-done issue reads as Done, not Not started', () => {
+  it('a derived-less tracker-done issue reads as Closed, not Not started', () => {
     const display = userFacingDisplay({
+      words: issueStateWords({ derived: undefined, issue: { state: 'done' } as Issue, standing: null, now: 0 }),
       pipelineState: derivePipelineState({ derived: null, issueCanonicalState: 'done' }),
     });
-    expect(display.title).toBe('Done');
+    expect(display.title).toBe('Closed');
     expect(display.state).toBe('done');
     expect(display.primaryAction).not.toBe('Start work');
   });

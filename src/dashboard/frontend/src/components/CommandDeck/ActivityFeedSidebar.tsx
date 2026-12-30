@@ -80,14 +80,12 @@ interface ActivityFeedSidebarProps {
 }
 
 export function ActivityFeedSidebar({ issueId, issueIds, now = new Date() }: ActivityFeedSidebarProps) {
-  // Stabilize the key so the memoized selector is not rebuilt every render.
-  const idsKey = issueIds ? issueIds.join(',') : (issueId ?? '');
   const selectActionObservations = useMemo(
     () =>
       issueIds
         ? createActionStatusObservationSelectorForIssues(issueIds)
         : createActionStatusObservationSelector(issueId ?? ''),
-    [idsKey, issueIds, issueId],
+    [issueIds, issueId],
   );
   const observations = useDashboardStore(selectActionObservations);
   const snapshotTimestamp = useDashboardStore((s) => s.snapshotTimestamp);

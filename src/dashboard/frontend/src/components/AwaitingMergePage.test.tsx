@@ -1,11 +1,14 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { registerDrawerHost } from '../lib/openIssue';
+import { useDashboardStore } from '../lib/store';
 import { installStrictFetchMock } from '../test-utils/strictFetchMock';
 import { AwaitingMergePage, AwaitingMergeRow } from './AwaitingMergePage';
 
+const confirm = vi.hoisted(() => vi.fn(async (_question: { title: string }) => true));
 vi.mock('./DialogProvider', () => ({
-  useConfirm: () => vi.fn(async () => true),
+  useConfirm: () => confirm,
   DialogProvider: ({ children }: { children: React.ReactNode }) => children,
 }));
 
@@ -13,6 +16,7 @@ vi.mock('sonner', () => ({
   toast: {
     success: vi.fn(),
     error: vi.fn(),
+    loading: vi.fn(),
   },
 }));
 
@@ -74,6 +78,45 @@ function renderRow(overrides: Partial<React.ComponentProps<typeof AwaitingMergeR
     </QueryClientProvider>,
   );
 }
+
+describe('AwaitingMergeRow Merge (PAN-8025)', () => {
+  it('a press and Cancel send nothing, the confirmation sends one request', async () => {
+    const merges: string[] = [];
+    const answer = vi.mocked(fetch).getMockImplementation()!;
+    vi.mocked(fetch).mockImplementation(async (input, init) => {
+      if (String(input).endsWith('/api/dashboard/session')) return Response.json({ csrfToken: 'test' });
+      if (String(input) !== '/api/issues/PAN-1686/merge') return answer(input, init);
+      merges.push(String(init?.method));
+      return Response.json({ success: true });
+    });
+    const onMerged = vi.fn();
+    renderRow({ onMerged });
+    confirm.mockResolvedValueOnce(false);
+    fireEvent.click(screen.getByTestId('merge-btn-PAN-1686'));
+    expect(confirm).toHaveBeenCalledWith(expect.objectContaining({ title: 'Merge PAN-1686 to main?' }));
+    await Promise.resolve();
+    expect(merges).toEqual([]);
+    fireEvent.click(screen.getByTestId('merge-btn-PAN-1686'));
+    await waitFor(() => expect(onMerged).toHaveBeenCalledTimes(1));
+    expect(merges).toEqual(['POST']);
+  });
+});
+
+describe('AwaitingMergeRow issue (PAN-8027)', () => {
+  it('opens the drawer from the ID and the title, and the tracker from a button of its own', () => {
+    const unregister = registerDrawerHost();
+    renderRow({ trackerUrl: 'https://tracker.test/PAN-1686' });
+    for (const name of ['PAN-1686', 'Show UAT context']) {
+      fireEvent.click(screen.getByRole('button', { name }));
+      expect(useDashboardStore.getState().drawer.issueId).toBe('PAN-1686');
+      act(() => useDashboardStore.getState().closeIssue());
+    }
+    const tracker = screen.getByRole('link', { name: 'Open PAN-1686 on its tracker' });
+    expect(tracker.getAttribute('href')).toBe('https://tracker.test/PAN-1686');
+    expect(tracker.getAttribute('target')).toBe('_blank');
+    unregister();
+  });
+});
 
 describe('AwaitingMergeRow UAT context', () => {
   it('lazy-loads UAT context only after the section expands', async () => {

@@ -32,13 +32,19 @@ interface AskUserQuestionUiState {
   reopenId: string | null
   /** Bumped on every requestReopen so App's effect fires even for the same id. */
   reopenNonce: number
+  /** When it was asked for (epoch ms), so a card that mounts later knows whether the request is still meant for it. */
+  reopenAt: number
   requestReopen: (subjectId: string) => void
 
   /** toolUseIds the operator optimistically answered — hide until server clears. */
   answeredToolUseIds: Set<string>
   /** subject ids (agent id / conv name) dismissed without answering. */
   dismissedSubjectIds: Set<string>
+  /** PAN-8026: of the answered questions and resolved plans, those whose answer has not arrived yet. */
+  answersOnTheWay: Set<string>
 
+  /** The agent or conversation got the answer. */
+  answerArrived: (toolUseId: string) => void
   markAnswered: (toolUseId: string) => void
   unmarkAnswered: (toolUseId: string) => void
   markDismissed: (subjectId: string) => void
@@ -90,16 +96,20 @@ function withIntersection(prev: Set<string>, live: Set<string>): Set<string> {
 export const useAskUserQuestionUiStore = create<AskUserQuestionUiState>((set) => ({
   reopenId: null,
   reopenNonce: 0,
+  reopenAt: 0,
   requestReopen: (subjectId) =>
-    set((s) => ({ reopenId: subjectId, reopenNonce: s.reopenNonce + 1 })),
+    set((s) => ({ reopenId: subjectId, reopenNonce: s.reopenNonce + 1, reopenAt: Date.now() })),
 
   answeredToolUseIds: new Set<string>(),
   dismissedSubjectIds: new Set<string>(),
+  answersOnTheWay: new Set<string>(),
 
+  answerArrived: (toolUseId) =>
+    set((s) => ({ answersOnTheWay: withRemoved(s.answersOnTheWay, toolUseId) })),
   markAnswered: (toolUseId) =>
-    set((s) => ({ answeredToolUseIds: withAdded(s.answeredToolUseIds, toolUseId) })),
+    set((s) => ({ answeredToolUseIds: withAdded(s.answeredToolUseIds, toolUseId), answersOnTheWay: withAdded(s.answersOnTheWay, toolUseId) })),
   unmarkAnswered: (toolUseId) =>
-    set((s) => ({ answeredToolUseIds: withRemoved(s.answeredToolUseIds, toolUseId) })),
+    set((s) => ({ answeredToolUseIds: withRemoved(s.answeredToolUseIds, toolUseId), answersOnTheWay: withRemoved(s.answersOnTheWay, toolUseId) })),
   markDismissed: (subjectId) =>
     set((s) => ({ dismissedSubjectIds: withAdded(s.dismissedSubjectIds, subjectId) })),
   undismiss: (subjectId) =>
@@ -112,9 +122,9 @@ export const useAskUserQuestionUiStore = create<AskUserQuestionUiState>((set) =>
   resolvedPlanToolUseIds: new Set<string>(),
   dismissedPlanSubjectIds: new Set<string>(),
   markPlanResolved: (toolUseId) =>
-    set((s) => ({ resolvedPlanToolUseIds: withAdded(s.resolvedPlanToolUseIds, toolUseId) })),
+    set((s) => ({ resolvedPlanToolUseIds: withAdded(s.resolvedPlanToolUseIds, toolUseId), answersOnTheWay: withAdded(s.answersOnTheWay, toolUseId) })),
   unmarkPlanResolved: (toolUseId) =>
-    set((s) => ({ resolvedPlanToolUseIds: withRemoved(s.resolvedPlanToolUseIds, toolUseId) })),
+    set((s) => ({ resolvedPlanToolUseIds: withRemoved(s.resolvedPlanToolUseIds, toolUseId), answersOnTheWay: withRemoved(s.answersOnTheWay, toolUseId) })),
   markPlanDismissed: (subjectId) =>
     set((s) => ({ dismissedPlanSubjectIds: withAdded(s.dismissedPlanSubjectIds, subjectId) })),
   undismissPlan: (subjectId) =>

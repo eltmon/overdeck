@@ -109,10 +109,10 @@ export function getAvailableModelsApi(openCodeModels: readonly AvailableModel[] 
     }
   }
 
-  // Order OpenAI models with latest family first: gpt-6.3-astra → 6.2-astra → 6.2-sol → 6-astra → 6.1-sol → 6.1-terra → 6-sol → 6-luna → 5.6-sol (current default) → 5.6-terra → 5.6-luna → 6-astra-law → 6-rosalind (domain models) → 5.5 → 5.4 → 5.3-codex → 5.2 → o-series → gpt-4o legacy.
+  // The tier defaults first, then the latest family first; domain models, then retired ids, last.
   const openaiOrder: Record<string, number> = {
-    'gpt-6.3-astra': 0, 'gpt-6.2-astra': 1, 'gpt-6.2-sol': 2,
-    'gpt-6-astra': 3, 'gpt-6.1-sol': 4, 'gpt-6.1-terra': 5, 'gpt-6-sol': 6, 'gpt-6-luna': 7,
+    'gpt-6.2-sol': 0, 'gpt-6.1-terra': 1, 'gpt-6-luna': 2,
+    'gpt-6.3-astra': 3, 'gpt-6.2-astra': 4, 'gpt-6-astra': 5, 'gpt-6.1-sol': 6, 'gpt-6-sol': 7,
     'gpt-5.6-sol': 8, 'gpt-5.6-terra': 9, 'gpt-5.6-luna': 10, 'gpt-6-astra-law': 11, 'gpt-6-rosalind': 12,
     'gpt-5.5': 13, 'gpt-5.5-pro': 14,
     'gpt-5.4': 20, 'gpt-5.4-pro': 21, 'gpt-5.4-mini': 22,

@@ -46,11 +46,29 @@ async function open(page: Page, id: string): Promise<void> {
 const button = (page: Page, name: string) => simplePage(page).getByRole('button', { name, exact: true });
 const home = (page: Page) => page.locator('[data-component="simple-home-page"]');
 
-async function openFromMyWork(page: Page, title: string): Promise<void> {
+/** From Home to the simple page without a page load, so that a running start and typed text can stay. */
+async function openFromMyWork(page: Page, issue: SeededIssue): Promise<void> {
   await expect(home(page)).toBeVisible();
-  await home(page).getByText(title, { exact: true }).click();
-  await expect(simplePage(page).getByRole('heading', { level: 1, name: title })).toBeVisible();
+  await page.evaluate((path) => {
+    window.history.pushState(null, '', path);
+    window.dispatchEvent(new PopStateEvent('popstate'));
+  }, `/issues/${issue.id}`);
+  await expect(simplePage(page).getByRole('heading', { level: 1, name: issue.title! })).toBeVisible();
 }
+
+test('a click on a row of Home opens the drawer over Home (PAN-8027)', async ({ page }) => {
+  await seedSimplePage(page, [FIRST, SECOND]);
+  await open(page, 'PAN-1');
+  await button(page, 'My work').click();
+  await home(page).getByText(SECOND.title!, { exact: true }).click();
+  await expect(page.getByRole('dialog').getByRole('heading', { name: SECOND.title! })).toBeVisible();
+  await expect(home(page)).toBeVisible();
+  await expect(simplePage(page)).toHaveCount(0);
+  await expect(page).toHaveURL(/\/\?issue=PAN-2/);
+  await page.keyboard.press('Escape');
+  await expect(page.getByRole('dialog')).toHaveCount(0);
+  await expect(home(page)).toBeVisible();
+});
 
 test('a running start stays with its issue, and Back goes back', async ({ page }) => {
   await seedSimplePage(page, [FIRST, SECOND]);
@@ -66,12 +84,12 @@ test('a running start stays with its issue, and Back goes back', async ({ page }
   expect(await simplePage(page).evaluate((root) => root.contains(document.activeElement)), 'the focus stays on the page').toBe(true);
 
   await button(page, 'My work').click();
-  await openFromMyWork(page, SECOND.title!);
+  await openFromMyWork(page, SECOND);
   await expect(button(page, 'Start work')).toBeEnabled();
   await expect(simplePage(page).getByText('Getting ready')).toHaveCount(0);
 
   await page.goBack();
-  await openFromMyWork(page, FIRST.title!);
+  await openFromMyWork(page, FIRST);
   await expect(simplePage(page).getByText('Getting ready')).toBeVisible();
   refuse();
   await expect(simplePage(page).getByText('The coding agent is not signed in.')).toBeVisible();
@@ -84,10 +102,10 @@ test('typed text stays with its issue', async ({ page }) => {
   const box = simplePage(page).getByRole('textbox', { name: 'Message to the agent' });
   await box.fill('Use the sidebar list');
   await button(page, 'My work').click();
-  await openFromMyWork(page, SECOND.title!);
+  await openFromMyWork(page, SECOND);
   await expect(box).toHaveValue('');
   await button(page, 'My work').click();
-  await openFromMyWork(page, FIRST.title!);
+  await openFromMyWork(page, FIRST);
   await expect(box).toHaveValue('Use the sidebar list');
 });
 
@@ -98,7 +116,7 @@ test('a refused start says why and what to do, and starts again', async ({ page 
   await open(page, 'PAN-1');
   await button(page, 'Start work').click();
   await expect(simplePage(page).getByText('There are unsaved changes from earlier work.')).toBeVisible();
-  await expect(simplePage(page).getByText('Open Advanced and decide what to keep.')).toBeVisible();
+  await expect(simplePage(page).getByText('Commit or discard them in the issue\'s folder, then start again.')).toBeVisible();
   await expect(simplePage(page).getByText(raw)).toBeHidden();
   await simplePage(page).getByText('Read the report').press('Enter');
   await expect(simplePage(page).getByText(raw)).toBeVisible();
@@ -110,13 +128,16 @@ test('an issue without a plan is planned first, and the work follows', async ({ 
   await seedSimplePage(page, [{ id: 'PAN-1', derived: { state: 'backlog' } }]);
   const sent = await onStart(page, (route) => route.fulfill({ contentType: 'text/event-stream', body: 'data: {"type":"started"}\n\ndata: {"type":"complete"}\n\n' }));
   await open(page, 'PAN-1');
-  await button(page, 'Start work').click();
-  await expect.poll(() => sent).toEqual([{ auto: true, autoStart: true }]);
+  await button(page, 'Plan and start…').click();
+  const plan = page.getByRole('dialog', { name: 'Plan: PAN-1' });
+  await plan.getByRole('button', { name: 'Plan it, then build it by itself' }).click();
+  await expect.poll(() => sent).toEqual([expect.objectContaining({ auto: true, autoStart: true })]);
+  await expect(plan).toHaveCount(0);
 
   await serverSays(page, [working('PAN-1', FIRST.title!)]);
   await page.reload({ waitUntil: 'domcontentloaded' });
-  await expect(simplePage(page).getByText('The agent is writing the code.')).toBeVisible({ timeout: 30_000 });
-  await expect(button(page, 'Start work')).toHaveCount(0);
+  await expect(simplePage(page).getByText('Building', { exact: true })).toBeVisible({ timeout: 30_000 });
+  await expect(button(page, 'Plan and start…')).toHaveCount(0);
 });
 
 test('a start cut off by a restart says so after a reload and in a second tab', async ({ page, context }) => {

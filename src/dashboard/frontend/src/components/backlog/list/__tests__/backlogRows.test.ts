@@ -40,6 +40,7 @@ function build(nodes: SequenceNode[], over: Partial<BuildBacklogRowsInput> = {})
     exclude: new Set(),
     stageOf: () => 'open',
     momentsOf: noMoments,
+    wordsOf: (_issueId, listed) => ({ text: listed === 'planned' ? 'Planned, not started' : listed === 'parked' ? 'Parked' : 'Not started' }),
     autoPickupBacklog: false,
     activeBook: null,
     ...over,
@@ -219,8 +220,13 @@ describe('rows from the server\'s pickup answer (PAN-6396)', () => {
 
   it('says where the issue that a row waits for stands', () => {
     expect(rows.filter((r) => r.group === 'waiting').map((r) => `${r.status.headline}${r.status.rest}`)).toEqual([
-      'Waiting for PAN-1: next in line', 'Waiting: PAN-1 goes first in Zone',
+      'Planned, not started: waits for PAN-1 (Planned, not started)', 'Planned, not started: PAN-1 comes first in Zone (Planned, not started)',
     ]);
+  });
+
+  it('takes the word of a blocker without a row from the dashboard (PAN-8028)', () => {
+    const [row] = build([waiting('PAN-2', 1, { kind: 'blocked-by', blockers: ['PAN-12'] }, 1)], { otherWordOf: (id) => (id === 'PAN-12' ? 'In review' : null) });
+    expect(`${row!.status.headline}${row!.status.rest}`).toBe('Planned, not started: waits for PAN-12 (In review)');
   });
 
   it('splits Waiting by reason, with chip all and with chip waiting', () => {
@@ -243,17 +249,17 @@ describe('rows with an active order book (PAN-6396)', () => {
 
   it('numbers Starts next by the server\'s line, the book first', () => {
     expect(rows.filter((r) => r.group === 'next').map((r) => r.issueId)).toEqual(['PAN-4', 'PAN-1']);
-    expect(status('PAN-4')).toBe('Starts next: first in line');
-    expect(status('PAN-1')).toBe('Starts next: number 2 in line');
+    expect(status('PAN-4')).toBe('Planned, not started: first in line');
+    expect(status('PAN-1')).toBe('Planned, not started: number 2 in line');
   });
 
   it('queues an item its book holds back, and says so where another issue waits for it', () => {
     expect(rows.find((r) => r.issueId === 'PAN-3')!.group).toBe('queued');
-    expect(status('PAN-5')).toBe('Waiting for PAN-3: waiting for its turn in the order book');
+    expect(status('PAN-5')).toBe('Planned, not started: waits for PAN-3 (Planned, not started)');
   });
 
   it('shows an epic that only the sequence marks as an epic', () => {
     const [epic] = build([{ ...node('PAN-9', 1, { epic: false, planned: false }), isEpic: true }]);
-    expect(epic).toMatchObject({ group: 'held', status: { headline: 'Epic' } });
+    expect(epic).toMatchObject({ group: 'held', status: { headline: 'Not started', rest: ': an epic, its child issues are built instead' } });
   });
 });

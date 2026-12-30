@@ -17,6 +17,8 @@ import type {
   IssueState,
 } from '@overdeck/contracts';
 
+import { IssuePeek } from '../issue-detail/IssuePeek';
+import { IssueOpener } from '../issue-link/IssueOpener';
 import { formatAge, formatDuration } from '../../lib/flywheelApi';
 import { Money } from '../shared/Money';
 import { StatusBadge } from './primitives';
@@ -153,18 +155,31 @@ export function FlywheelIssueCard({ row, nowMs, onNavigateIssue }: {
 const SHIPPED_CARD_CLASS = 'block w-full min-w-0 rounded-md border border-border bg-card px-2.5 py-2 text-left text-xs';
 
 function ShippedCard({ merge }: { merge: FlywheelShippedMerge }) {
+  const { issueId } = merge;
+  const testId = `flywheel-shipped-card-${merge.sha.slice(0, 8)}`;
+  const pr = `PR #${merge.prNumber}`;
+  const title = merge.title ?? merge.subject;
+  const heading = <span className="my-0.5 line-clamp-2 block text-[13px] font-medium text-foreground" title={title}>{title}</span>;
+  if (issueId) {
+    // Two targets, so the card itself is none: the issue opens the drawer, the pull request its page (PAN-8027).
+    return (
+      <div data-testid={testId} className={SHIPPED_CARD_CLASS}>
+        <span className="flex flex-wrap items-baseline justify-between gap-x-2 text-[11px] text-muted-foreground">
+          <IssueOpener issueId={issueId} className="font-mono text-foreground" />
+          {merge.prUrl
+            ? <a href={merge.prUrl} target="_blank" rel="noreferrer noopener" className="font-mono hover:text-foreground hover:underline">{pr}</a>
+            : <span className="font-mono">{pr}</span>}
+        </span>
+        <IssueOpener issueId={issueId} className="block w-full">{heading}</IssueOpener>
+      </div>
+    );
+  }
   const body = (
     <>
-      <span className="flex flex-wrap items-baseline justify-between gap-x-2 text-[11px] text-muted-foreground">
-        <span className="font-mono text-foreground">{merge.issueId ?? `PR #${merge.prNumber}`}</span>
-        <span className="font-mono">#{merge.prNumber}</span>
-      </span>
-      <span className="my-0.5 line-clamp-2 block text-[13px] font-medium text-foreground" title={merge.title ?? merge.subject}>
-        {merge.title ?? merge.subject}
-      </span>
+      <span className="block font-mono text-[11px] text-foreground">{pr}</span>
+      {heading}
     </>
   );
-  const testId = `flywheel-shipped-card-${merge.sha.slice(0, 8)}`;
   return merge.prUrl ? (
     <a href={merge.prUrl} target="_blank" rel="noreferrer noopener" data-testid={testId} className={`${SHIPPED_CARD_CLASS} hover:border-muted-foreground/60`}>
       {body}
@@ -206,7 +221,7 @@ export function FlywheelLaneBoard({ status, nowMs, onNavigateIssue }: {
             ) : (
               <ul className="space-y-1.5">
                 {rows.map((row) => (
-                  <li key={row.issueId}><FlywheelIssueCard row={row} nowMs={nowMs} onNavigateIssue={onNavigateIssue} /></li>
+                  <li key={row.issueId}><IssuePeek issueId={row.issueId}><FlywheelIssueCard row={row} nowMs={nowMs} onNavigateIssue={onNavigateIssue} /></IssuePeek></li>
                 ))}
                 {shipped.map((merge) => <li key={merge.sha}><ShippedCard merge={merge} /></li>)}
               </ul>

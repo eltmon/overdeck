@@ -152,7 +152,8 @@ function cellProblems({ selector, right, dockFrom }: CellArgs): string[] {
     return new Set([...range.getClientRects()].map((rect) => Math.round(rect.top))).size === 1;
   };
   for (const row of home.querySelectorAll('[data-testid="needs-you-row"]')) {
-    const button = row.querySelector('button');
+    // The action is the last button; the number and the title are buttons too (PAN-8027).
+    const button = [...row.querySelectorAll('button')].at(-1);
     if (!button || !inside(button, row.parentElement!) || button.scrollWidth > button.clientWidth + 1) {
       found.push(`the Needs you button "${button?.textContent}" is cut`);
     }
@@ -215,7 +216,7 @@ test('Home fits every pane width from 240 to 1300 px with the worst-case title a
     const box = (el: Element) => el.getBoundingClientRect();
     const row = home.querySelector<HTMLElement>('[data-testid="needs-you-row"]')!;
     const card = row.parentElement!;
-    const button = row.querySelector('button')!;
+    const button = [...row.querySelectorAll('button')].at(-1)!;
     // The seeded row is an issue row, whose button reads "Open": put the longest action and a Link beside it.
     // Children: id, title, tag, ask, action.
     row.children[3]!.textContent =

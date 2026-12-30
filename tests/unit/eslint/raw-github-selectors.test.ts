@@ -1,5 +1,5 @@
 /**
- * PAN-6698 WI-2: RAW_GITHUB_SELECTORS in .eslintrc.cjs rejects a GitHub call
+ * PAN-6698 WI-2: RAW_GITHUB_SELECTORS in eslint.config.js rejects a GitHub call
  * or glab call that bypasses the metered doors, and exempts the door files themselves.
  */
 import { resolve } from 'node:path';

@@ -109,6 +109,11 @@ describe('role model configuration', () => {
     expect(config.conversations.titleModel).toBe('claude-haiku-4-5');
   });
 
+  it('keeps a stored GPT-5.6 choice (PAN-8044)', () => {
+    const { config } = mergeConfigs({ workhorses: { expensive: 'gpt-5.6-sol' }, roles: { plan: { model: 'workhorse:expensive' } } });
+    expect(resolveModel('plan', undefined, config)).toBe('gpt-5.6-sol');
+  });
+
   it('honors configured roles.plan.model through the configured expensive workhorse', () => {
     const { config } = mergeConfigs({
       workhorses: {
@@ -119,7 +124,7 @@ describe('role model configuration', () => {
       },
     });
 
-    expect(resolveModel('plan', undefined, config)).toBe('gpt-5.6-sol');
+    expect(resolveModel('plan', undefined, config)).toBe('gpt-6.2-sol');
   });
 
   it('uses sub-role overrides before role-level model refs', () => {
@@ -412,7 +417,7 @@ describe('role model configuration', () => {
       ...DEFAULT_WORKHORSES,
       mid: 'gpt-5.4-mini',
     });
-    expect(resolveModel('work', undefined, config)).toBe('gpt-5.6-luna');
+    expect(resolveModel('work', undefined, config)).toBe('gpt-6-luna');
   });
 });
 
@@ -494,7 +499,7 @@ describe('percent model pick derivation (PAN-2053)', () => {
     expect(origin!.resolved).toBe(resolveModel('work', undefined, weighted, spawnKey));
     // workhorse:mid is dereffed to the real model id for display
     expect(origin!.distribution[0].model).toBe(derefWorkhorse('workhorse:mid', weighted));
-    expect(origin!.distribution[1].model).toBe('gpt-5.6-sol');
+    expect(origin!.distribution[1].model).toBe('gpt-6.2-sol');
     // exactly one entry chosen, and it names the resolved model
     const chosen = origin!.distribution.filter((d) => d.chosen);
     expect(chosen).toHaveLength(1);

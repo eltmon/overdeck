@@ -7,6 +7,8 @@ import type { ProjectSessionTree, SessionNode } from '@overdeck/contracts';
 import { useIssueSessionActions } from '../useIssueSessionActions';
 import { TestDeckNavigationProvider, type DeckNavigationCall } from '../deckNavigation';
 import { sessionTreesQueryKey } from '../useDeckProjects';
+import { registerDrawerHost } from '../../../../lib/openIssue';
+import { useDashboardStore } from '../../../../lib/store';
 import { usePanesStore } from '../../../../lib/panesStore';
 import { useCommandDeckSelection } from '../../../../lib/commandDeckSelection';
 import type { ProjectData } from '../../../CommandDeck/projectsData';
@@ -59,9 +61,22 @@ const activePane = (deck: string) => {
 };
 
 describe('useIssueSessionActions (PAN-5293 WI-4)', () => {
-  it('handleSelectFeature opens the issue pane, selects it and calls openInDeck once', () => {
+  it('handleSelectFeature opens the drawer and leaves the deck and the selection as they are (PAN-8027)', () => {
+    const unregister = registerDrawerHost();
     const { result } = renderHook(() => useIssueSessionActions('proj'), { wrapper });
     act(() => result.current.handleSelectFeature('PAN-1'));
+
+    expect(useDashboardStore.getState().drawer.issueId).toBe('PAN-1');
+    expect(activePane('proj')).toBeUndefined();
+    expect(calls).toEqual([]);
+    expect(useCommandDeckSelection.getState()).toMatchObject({ selectedFeature: null, selectedConversation: 'conv-a' });
+    act(() => useDashboardStore.getState().closeIssue());
+    unregister();
+  });
+
+  it('handleOpenIssueTab opens the issue pane, selects it and calls openInDeck once', () => {
+    const { result } = renderHook(() => useIssueSessionActions('proj'), { wrapper });
+    act(() => result.current.handleOpenIssueTab('PAN-1'));
 
     expect(activePane('proj')).toMatchObject({ paneType: 'issue', issueId: 'PAN-1' });
     expect(calls).toEqual([{ method: 'openInDeck', target: { projectKey: 'proj', issueId: 'PAN-1' } }]);

@@ -9,6 +9,7 @@
  */
 import { useId, type KeyboardEvent, type MouseEvent as ReactMouseEvent, type ReactNode } from 'react';
 import { MoreHorizontal } from 'lucide-react';
+import { PLAN_AND_START } from '../../../lib/issueStateWords';
 import type { Opened } from '../../../lib/issueTimes';
 import { IssueOpenTime, IssueStateTime } from '../../issue-times/IssueCellTimes';
 import type { RowAction, RowStatus } from './rowStatus';
@@ -28,14 +29,12 @@ export interface IssueRowProps {
   tooltip?: string;
   /** The row of the list, for the open time while the store has no such issue (PAN-7647). */
   opened?: Opened;
-  /** The page's side panel shows this issue. */
-  selected?: boolean;
   onOpen: (issueId: string) => void;
   onAction?: (action: RowAction) => void;
   onContextMenuOpen: (issueId: string) => void;
 }
 
-const ACTION_LABEL: Record<RowAction, string> = { start: 'Start', plan: 'Plan…', unpark: 'Unpark', decide: 'Decide' };
+const ACTION_LABEL: Record<RowAction, string> = { start: 'Start', plan: PLAN_AND_START, unpark: 'Unpark', decide: 'Decide' };
 
 /** Wrap the first case-insensitive match of the filter (or, failing that, of its first matching word) in <mark>. */
 export function highlightMatch(text: string, filter: string): ReactNode {
@@ -58,7 +57,7 @@ export function highlightMatch(text: string, filter: string): ReactNode {
 }
 
 export function IssueRow({
-  issueId, title, rank, size, status, filter, testId, dataAttrs, tooltip, opened, selected, onOpen, onAction, onContextMenuOpen,
+  issueId, title, rank, size, status, filter, testId, dataAttrs, tooltip, opened, onOpen, onAction, onContextMenuOpen,
 }: IssueRowProps) {
   const sentence = `${status.headline}${status.rest}`;
   const action = onAction ? status.action : undefined;
@@ -92,7 +91,6 @@ export function IssueRow({
       aria-label={`${issueId} ${title}: ${sentence}`}
       aria-describedby={`${timesId}-state ${timesId}-open`}
       title={tooltip}
-      aria-current={selected ? 'true' : undefined}
       data-testid={testId}
       className={`${styles.cols} ${styles.row}`}
       {...dataAttrs}

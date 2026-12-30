@@ -24,6 +24,8 @@ import { PullHereDialogHost } from './components/chat/PullHereDialog';
 import { ContinueOnDeviceDialogHost } from './components/chat/continueOnDevice/ContinueOnDeviceDialog';
 import { NewConversationDialogHost } from './components/newConversation/NewConversationDialog';
 import { StartIssueDialogHost } from './components/Stage/HomePane/StartIssueDialog';
+import { PlanDialogHost } from './components/PlanDialogHost';
+import { StartWaitDialogHost } from './components/StartWaitDialogHost';
 import { ShareDialogHost } from './components/chat/sharing/ShareDialog';
 import { ProjectTeamDialogHost } from './components/project/team/projectTeamDialog';
 import { AnywhereDialogHost } from './components/Settings/anywhere/AnywhereDialogHost';
@@ -39,7 +41,7 @@ import { DisplayCurrencyBootstrap } from './components/DisplayCurrencyBootstrap'
 import { startBootRequests } from './lib/bootRequests';
 import { beginFirstAnswers } from './lib/needsYouPush';
 import { isPhonePage } from './lib/phonePage';
-import { normalizeCurrentRoute } from './App/routes';
+import { normalizeCurrentRoute, phoneIssueAddress } from './App/routes';
 import { installSettingsPathToasts } from './components/settings-path/settingsPathToasts';
 import { discardUnclaimedEarlySearch } from './lib/earlySearch';
 import { isMemberPage, MemberApp } from './components/team-member/MemberApp';
@@ -47,13 +49,22 @@ import './index.css';
 import './themes/blueprint.css';
 import './themes/studio.css';
 
+// PAN-8027: a link to an issue opens the phone screen on a phone. It loads the page again and nothing starts here:
+// the script in index.html chose the theme from this path, and the phone pages have another one.
+const phoneAddress = phoneIssueAddress(window.location, {
+  coarsePointer: window.matchMedia('(pointer: coarse)').matches,
+  screenWidth: window.screen.width,
+  screenHeight: window.screen.height,
+});
+if (phoneAddress) window.location.replace(phoneAddress);
+
 // PAN-630 D-11: /team is a teammate's page (the shared queue, PAN-6520). It renders MemberApp, and none
 // of the operator boot work below runs there: a member credential reaches only the
 // member routes, so the operator's requests (telemetry reads /api/settings) would all
 // be refused, and each refusal writes a line to the host's team access log.
 const memberPage = isMemberPage(window.location.pathname);
 
-if (!memberPage) {
+if (!memberPage && !phoneAddress) {
   installPollPause(); // inside the observer, so a poll that steps aside is not a failure
   installRequestFailureObserver({ client: 'desktop' });
   void initTelemetry();
@@ -86,7 +97,7 @@ if (import.meta.env.MODE === 'profile') {
   (window as unknown as { __overdeckQueryClient?: QueryClient }).__overdeckQueryClient = queryClient;
 }
 
-if (!memberPage) {
+if (!memberPage && !phoneAddress) {
   // PAN-3527: the deck's project and conversation lists retry with backoff and
   // refetch when the RPC websocket reconnects, instead of latching empty.
   installQueryRecovery(queryClient);
@@ -105,7 +116,7 @@ if (!memberPage) {
 // On the phone, toasts stand at the top, below the notch, so they do not cover the composer (PAN-7869).
 const PHONE_TOAST_OFFSET = isPhonePage() ? { top: 'calc(env(safe-area-inset-top) + 16px)' } : undefined;
 
-ReactDOM.createRoot(document.getElementById('root')!).render(
+if (!phoneAddress) ReactDOM.createRoot(document.getElementById('root')!).render(
   <React.StrictMode>
     <RootErrorBoundary>
       <QueryClientProvider client={queryClient}>
@@ -125,6 +136,8 @@ ReactDOM.createRoot(document.getElementById('root')!).render(
           <ContinueOnDeviceDialogHost />
           <NewConversationDialogHost />
           <StartIssueDialogHost />
+          <PlanDialogHost />
+          <StartWaitDialogHost />
           <ShareDialogHost />
           <ProjectTeamDialogHost />
           <AnywhereDialogHost />

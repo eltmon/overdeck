@@ -1,3 +1,4 @@
+import { openIssueFromClick } from '../lib/openIssue';
 import type { Agent } from '../types';
 
 const RUNNING_AGENT_STATUSES = new Set(['running', 'active', 'starting', 'thinking', 'working']);
@@ -19,8 +20,9 @@ function navigateToPath(path: string): void {
   window.dispatchEvent(new PopStateEvent('popstate'));
 }
 
+/** Opens the issue drawer over the current page (`lib/openIssue.ts`). */
 export function navigateToIssue(issueId: string): void {
-  navigateToPath(`/issues/${encodeURIComponent(issueId)}`);
+  openIssueFromClick(issueId);
 }
 
 export function relativeTime(iso: string, now: number): string {

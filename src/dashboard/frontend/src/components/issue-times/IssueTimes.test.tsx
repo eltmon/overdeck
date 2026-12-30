@@ -19,7 +19,7 @@ function stays(list: ReadonlyArray<readonly [IssueStep, number]>, open = false):
   });
 }
 
-function Shown({ table }: { table: boolean }) { return <IssueTimes model={useIssueTimes('PAN-1')} table={table} />; }
+function Shown({ table }: { table: boolean }) { return <IssueTimes model={useIssueTimes('PAN-1', null)} table={table} />; }
 function show(derived: Partial<DerivedIssueState>, issue: Record<string, unknown> = {}, table = true) {
   useDashboardStore.setState({
     derivedIssueStateByIssueId: { 'PAN-1': { issueId: 'PAN-1', state: 'in-review', ...derived } },

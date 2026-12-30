@@ -1,0 +1,122 @@
+{
+  "xBRIEFInfo": {
+    "version": "0.8",
+    "created": "2026-12-29T23:30:00Z",
+    "updated": "2026-12-29T23:19:34.292Z",
+    "author": "agent:work",
+    "description": "Plan for PAN-8051"
+  },
+  "plan": {
+    "id": "pan-8051",
+    "title": "Flaky on main: the phone sign-in test reads the address too early",
+    "status": "running",
+    "uid": "4b6ea882-5992-493f-af19-d3d66b3eb525",
+    "created": "2026-12-29T23:30:00Z",
+    "updated": "2026-12-29T23:19:34.292Z",
+    "narratives": {
+      "Problem": "SignInScreen closes itself through goBack, which calls history.back(). The browser walks back asynchronously, so the address follows after the screen's dialog is gone (the dialog loses its name before the close effect even runs). pan-7797-sign-in.spec.ts reads page.url() once right then. A 500 ms late history.back() fails the test 3 of 3 times with the CI message.",
+      "Proposal": "Test-only repair: wait for the address with toHaveURL or expect.poll. No page change: a probe that presses Done and reloads at once lands on the ended sign-in only for a moment (the screen sees no pending request, closes itself and ends on /m, 6 of 6 runs; with no delay Back even interrupts the reload). The phone test keeps Back 500 ms late so that a one-time read fails on every machine. Apply the same waiting to the other specs that read the address once after an action that should change it.",
+      "NonGoals": "Reads that check the address did NOT change stay as they are: waiting would pass at once and prove no more. No change to SignInScreen or phoneHistory."
+    },
+    "edges": [],
+    "items": [
+      {
+        "id": "sign-in-spec",
+        "title": "Wait for the address in the phone sign-in test and hold Back late",
+        "status": "pending",
+        "narrative": {
+          "Action": "In src/dashboard/frontend/tests/pan-7797-sign-in.spec.ts make history.back 500 ms late in the phone test and replace both one-time page.url() reads with await expect(page).toHaveURL(...). Run the spec 20 times with --repeat-each=20 under load."
+        },
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "testing",
+          "issueLabel": "pan-8051",
+          "requiresInspection": false,
+          "files_scope": [
+            "src/dashboard/frontend/tests/pan-7797-sign-in.spec.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx playwright test tests/pan-7797-sign-in.spec.ts --repeat-each=20"
+          ],
+          "expected_outputs": [
+            "40 passed, 0 failed"
+          ],
+          "readiness": "ready"
+        },
+        "subItems": [
+          {
+            "id": "sign-in-spec.ac1",
+            "title": "With Back 500 ms late, the phone test fails with a one-time read of the address and passes when it waits for the address",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "sign-in-spec.ac2",
+            "title": "The spec passes 20 times in a row under load",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "other-specs",
+        "title": "Wait for the address in the other specs that read it once after a change",
+        "status": "pending",
+        "narrative": {
+          "Action": "Replace one-time reads of the address that follow an action which changes it with await expect.poll(...) in pan-7871-analytics, pan-4503-diff-compare, pan-3762-pairing, pan-6510-work and pan-6519-delivery-metrics specs."
+        },
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "testing",
+          "issueLabel": "pan-8051",
+          "requiresInspection": false,
+          "files_scope": [
+            "src/dashboard/frontend/tests/pan-7871-analytics.spec.ts",
+            "src/dashboard/frontend/tests/pan-4503-diff-compare.spec.ts",
+            "src/dashboard/frontend/tests/pan-3762-pairing.spec.ts",
+            "src/dashboard/frontend/tests/pan-6510-work.spec.ts",
+            "src/dashboard/frontend/tests/pan-6519-delivery-metrics.spec.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx playwright test tests/pan-7871-analytics.spec.ts tests/pan-4503-diff-compare.spec.ts tests/pan-3762-pairing.spec.ts tests/pan-6510-work.spec.ts tests/pan-6519-delivery-metrics.spec.ts"
+          ],
+          "expected_outputs": [
+            "no failed test"
+          ],
+          "readiness": "ready"
+        },
+        "subItems": [
+          {
+            "id": "other-specs.ac1",
+            "title": "Given an action that changes the address, the specs wait with expect.poll or toHaveURL and do not read page.url() once",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "other-specs.ac2",
+            "title": "Given the built dashboard, running the five changed specs with Playwright returns exit code 0 and prints no failed test",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      }
+    ],
+    "metadata": {
+      "docsJustification": "Only Playwright specs change; no page, command, setting or other documented surface changes.",
+      "canonicalFilename": "2026-12-29-PAN-8051-flaky-on-main-the-phone-sign-in-test-reads-the-address-too-early.xbrief.json",
+      "promotionIntent": "automatic"
+    },
+    "sequence": 1
+  },
+  "status": "active"
+}

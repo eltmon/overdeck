@@ -8,7 +8,7 @@ import { join } from 'node:path';
 import { createInterface } from 'node:readline';
 import { promisify } from 'node:util';
 import { BLANKED_PROVIDER_ENV } from '../child-env.js';
-import { MODEL_ID_PATTERN } from '../model-validation.js';
+import { adoptsSuccessor, chosenModelId, launchModelId, MODEL_ID_PATTERN } from '../model-validation.js';
 import { getClaudePermissionFlagsString, ensureClaudePermissionFlag } from '../claude-permissions.js';
 import { ensureAutoApproveHookReady } from '../agents/hook-readiness.js';
 import { getDefaultCwd } from '../default-cwd.js';
@@ -406,9 +406,8 @@ export async function handleConversationSwitchModel(
   const conv = getConversationByName(name);
   if (!conv) return jsonResponse({ error: 'Conversation not found' }, { status: 404 });
   const refusal = conversationWriteRefusal(conv); if (refusal) return refusal;
-  const model = typeof body['model'] === 'string' && body['model'].trim()
-    ? body['model'].trim()
-    : (conv.model ?? undefined);
+  const chosen = chosenModelId(typeof body['model'] === 'string' ? body['model'].trim() : undefined, conv.model);
+  const model = chosen && launchModelId(chosen); // PAN-8044: what runs; `chosen` is what the row stores
   const currentHarness: RuntimeName = conv.harness ?? 'claude-code';
   const requestedHarness = body['harness'];
   let harness: RuntimeName = currentHarness;
@@ -445,17 +444,17 @@ export async function handleConversationSwitchModel(
       { status: 409 },
     );
   }
-  if (conv.claudeSessionId && !livePiSwitch) {
+  if (conv.claudeSessionId && !livePiSwitch && !adoptsSuccessor(conv.model, chosen)) { // PAN-8044: the session already runs the successor
     return jsonResponse(
       { error: 'Conversation model is locked once a conversation has started' },
       { status: 409 },
     );
   }
   if (model) {
-    if (livePiSwitch) {
+    if (livePiSwitch && !adoptsSuccessor(conv.model, chosen)) {
       await sendConversationControlCommand(conv, { type: 'set_model', model });
     }
-    setConversationModel(name, model);
+    setConversationModel(name, chosen!);
   }
   if (harnessChanged) setConversationHarness(name, harness);
   if (conv.effort) {
@@ -467,7 +466,7 @@ export async function handleConversationSwitchModel(
   const updated = getConversationByName(name) ?? conv;
   return jsonResponse({
     ...updated,
-    model: model ?? updated.model,
+    model: chosen ?? updated.model,
     harness,
     sessionAlive: false,
   });
@@ -615,6 +614,7 @@ export async function spawnConversationSession(
   plainFork = false,
   launch: { role?: AgentRole; backend?: TerminalBackend } & ConversationLaunchContext = {},
 ): Promise<void> {
+  model = model && launchModelId(model); // PAN-8044: every conversation launch
   const bareContext = launch.bareContext === true;
   const behavior = getHarnessBehavior(harness);
   if (behavior.launchCommandKind === 'claude-code') await ensureAutoApproveHookReady(); // PAN-5151
@@ -1066,7 +1066,7 @@ export async function handleConversationCreate(
   try {
     const draining = shutdownDrainingRefusal(); if (draining) return draining; // PAN-5342
     const message = typeof body['message'] === 'string' ? body['message'].trim() : '';
-    const model = typeof body['model'] === 'string' ? body['model'].trim() || undefined : undefined;
+    const model = typeof body['model'] === 'string' ? launchModelId(body['model'].trim()) || undefined : undefined; // PAN-8044
     const effort = typeof body['effort'] === 'string' ? body['effort'].trim() || undefined : undefined;
     const harness = await resolveAllowedHarness(body['harness'], model);
     const issueId = typeof body['issueId'] === 'string' ? body['issueId'] : undefined;
@@ -1161,7 +1161,8 @@ export async function handleConversationResume(
       if (!head) return jsonResponse({ error: 'Conversation was cleared and its continuation is unavailable', code: 'conversation-cleared' }, { status: 409 });
       conv = head; name = head.name;
     }
-    const model = typeof body['model'] === 'string' && body['model'].trim() ? body['model'].trim() : (conv.model ?? undefined);
+    const chosen = chosenModelId(typeof body['model'] === 'string' ? body['model'].trim() : undefined, conv.model);
+    const model = chosen && launchModelId(chosen); // PAN-8044: what runs, before the Gemini rule; `chosen` stays stored
     const claudeAlive = await conversationHarnessAlive(conv.tmuxSession);
     if (claudeAlive) {
       if (body['afterSignIn'] === true) return await (await import('./conversation-sign-in-resume.js')).resumeAfterSignIn(conv, { confirmed: true }); // PAN-7429
@@ -1174,11 +1175,11 @@ export async function handleConversationResume(
     const harness: RuntimeName = conv.harness ?? 'claude-code';
     const googleRefusal = model ? googleHarnessRefusal(harness, model) : null; // PAN-7431
     if (googleRefusal) return jsonResponse({ error: `${googleRefusal} This conversation ran on ${getHarnessBehavior(harness).displayName}. Hand it off to a new conversation on Antigravity to go on.` }, { status: 409 });
-    const modelChanged = !!model && model !== conv.model;
+    const modelChanged = !!chosen && chosen !== conv.model;
     const refusedCwd = await cwdRefusal(conv.cwd);
     if (refusedCwd) return jsonResponse({ error: refusedCwd }, { status: 400 });
     if (model && modelChanged && !SAFE_MODEL_PATTERN.test(model)) return jsonResponse({ error: 'Invalid model' }, { status: 400 });
-    if (model && modelChanged) setConversationModel(name, model);
+    if (chosen && modelChanged) setConversationModel(name, chosen);
     const bodyEffort = typeof body['effort'] === 'string' && body['effort'].trim() ? body['effort'].trim() : undefined;
     if (bodyEffort && !isValidConversationEffort(bodyEffort, harness)) return jsonResponse({ error: 'Invalid effort' }, { status: 400 });
     if (bodyEffort) setConversationEffort(name, resolveConversationEffort({ effort: bodyEffort, model, harness, issueId: conv.issueId ?? undefined }));
@@ -1208,7 +1209,7 @@ export async function handleConversationResume(
       if (caps.resumeContractMustLand) assertKimiResumeContractResult(resumeContractResult);
       markConversationActive(name);
       clearConversationStop(name); // PAN-5673
-      return jsonResponse({ ...conv, status: 'active', model: model ?? conv.model, effort: getConversationByName(name)?.effort ?? conv.effort, harness, reattached: false, sessionAlive: true, resumeNotice: resumeContractResult, ...(requestedName !== name ? { redirectedFrom: requestedName } : {}) });
+      return jsonResponse({ ...conv, status: 'active', model: chosen ?? conv.model, effort: getConversationByName(name)?.effort ?? conv.effort, harness, reattached: false, sessionAlive: true, resumeNotice: resumeContractResult, ...(requestedName !== name ? { redirectedFrom: requestedName } : {}) });
     } catch (error) {
       // PAN-1837: a failed capture must not leave a running session with no owned native identity.
       if (caps.stopRuntimeOnStartFailure) await stopConversationRuntime(conv, name);

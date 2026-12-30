@@ -67,7 +67,10 @@ import { isRemoteAvailable } from '../../lib/remote/index.js';
 import type { RemoteWorkspaceMetadata } from '../../lib/remote/interface.js';
 import type { SpawnRemoteAgentOptions } from '../../lib/remote/remote-agents.js';
 import { assertCanStartFresh, getWorkAgentLifecycleState } from '../../lib/work-agent-lifecycle.js';
-import { normalizeModelOverride } from '../../lib/model-validation.js';
+import { launchModelId, normalizeModelOverride } from '../../lib/model-validation.js';
+import { retirementSentence } from '../../lib/model-retirements.js';
+import { MODEL_CAPABILITIES } from '../../lib/model-capabilities.js';
+import type { ModelId } from '../../lib/settings.js';
 import { resolvePlanningMode, type PlanningMode } from './planning-mode.js';
 import type { IssueOptions } from './start-options.js';
 import { prepareFreshWorkAgentSession } from './start-fresh-session.js';
@@ -578,6 +581,17 @@ import { startConstraintWarning } from './start-constraint-warning.js';
 import { adoptedBranchWorkRefusal } from '../../lib/workspace-manager/issue-members.js';
 import { requireIssueHome } from '../../lib/issue-home.js';
 
+/** The validated `--model` value; a retired id becomes its successor and one stderr line says so (PAN-8044). */
+function replaceRetiredModel(value: string | undefined): string | undefined {
+  const model = normalizeModelOverride(value);
+  const written = value?.trim();
+  if (model && written && model !== written) {
+    const nameOf = (id: string) => (MODEL_CAPABILITIES[id as ModelId]?.displayName ?? id).replace(/ \(deprecated\)$/, '');
+    process.stderr.write(`${retirementSentence(written, new Date().toISOString().slice(0, 10), nameOf)}\n`);
+  }
+  return model;
+}
+
 export async function issueCommand(id: string, options: IssueOptions): Promise<void> {
   // PAN-4734 FR-2: `--machine fly` starts a work agent on a new Fly machine, the same as --remote.
   if (options.machine?.toLowerCase() === 'fly') {
@@ -591,9 +605,9 @@ export async function issueCommand(id: string, options: IssueOptions): Promise<v
   }
   process.env['OVERDECK_AGENT_STARTED_BY'] = resolveCliStartedBy('operator:cli:pan-start');
   try {
-    const model = normalizeModelOverride(options.model);
+    const model = replaceRetiredModel(options.model);
     if (model) options.model = model;
-    const planModel = normalizeModelOverride(options.planModel);
+    const planModel = replaceRetiredModel(options.planModel);
     if (planModel) options.planModel = planModel;
   } catch (err) {
     process.stderr.write(`${err instanceof Error ? err.message : String(err)}\n`);
@@ -619,7 +633,7 @@ export async function issueCommand(id: string, options: IssueOptions): Promise<v
   const normalizedId = id.toLowerCase();
   const agentId = `agent-${normalizedId}`;
   const existingAgentState = getAgentState(agentId);
-  const spawnModel = resolvePanStartSpawnModel(agentId, options.model, options.fresh, existingAgentState?.model);
+  const spawnModel = resolvePanStartSpawnModel(agentId, options.model, options.fresh, existingAgentState?.model && launchModelId(existingAgentState.model));
   // PAN-636 — validate only an explicit --harness flag up front. Flagless
   // spawns intentionally forward undefined so spawnAgent's resolveHarness()
   // applies role/provider defaults after model resolution.
@@ -1191,4 +1205,4 @@ export async function issueCommand(id: string, options: IssueOptions): Promise<v
   }
 }
 
-export const __testInternals = { createIssueWorkspace, failPostCreateValidation, findLocalWorkspace, repairMainBranchWorkspace, resolveExplicitHarnessFlag, runStartPrepStep, verifyWorkspaceRootBranches };
+export const __testInternals = { createIssueWorkspace, failPostCreateValidation, findLocalWorkspace, repairMainBranchWorkspace, replaceRetiredModel, resolveExplicitHarnessFlag, runStartPrepStep, verifyWorkspaceRootBranches };

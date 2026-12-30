@@ -52,6 +52,16 @@ pan project add /path/to/hsv3 --name "HSv3" --rally-project "/project/8224047041
 pan project add /home/user/projects/my-app --name myapp
 ```
 
+`pan project add` prints first what the project still needs: a missing issue tracker, and default quality gates that cannot pass because `package.json` has no `typecheck` or `lint` script.
+
+### Write the Quality Gates That Fit
+
+```bash
+pan project finish-setup myproject --script-gates
+```
+
+This writes one gate for each of the scripts `typecheck`, `lint` and `test` in `package.json`. It never changes `quality_gates` that are already set, and it also works for a project registered earlier. Run it only when the operator accepts the gates.
+
 ### List Projects
 
 ```bash

@@ -24,7 +24,7 @@
  * renegotiation (a later `building` does not hide it, and a `data` for the same head keeps it, so the
  * player does not restart); a `data` for another head replaces it. Leaving the live states resets both.
  */
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import {
   sharedPromptRefusal,
   type DraftPayload,
@@ -183,8 +183,6 @@ export function useSharedJoin(code: string, deps: { api?: JoinApi; viewer?: View
   const makeViewer = deps.viewer ?? defaultViewer;
   const apiRef = useRef(api);
   const viewerFactoryRef = useRef(makeViewer);
-  apiRef.current = api;
-  viewerFactoryRef.current = makeViewer;
 
   const [phase, setPhase] = useState<SharedJoinPhase>('checking');
   const [view, setView] = useState<JoinView | null>(null);
@@ -208,7 +206,13 @@ export function useSharedJoin(code: string, deps: { api?: JoinApi; viewer?: View
   const myDraftRef = useRef('');
   const draftTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const contributorRef = useRef(false);
-  contributorRef.current = view?.contributor === true;
+  const contributor = view?.contributor === true;
+  // Declared before every other effect, because the later effects read these refs.
+  useLayoutEffect(() => {
+    apiRef.current = api;
+    viewerFactoryRef.current = makeViewer;
+    contributorRef.current = contributor;
+  }, [api, makeViewer, contributor]);
 
   const viewerRef = useRef<ViewerPeer | null>(null);
   const streamRef = useRef<{ close(): void } | null>(null);

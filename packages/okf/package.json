@@ -32,12 +32,12 @@
     "typecheck": "tsc --noEmit -p tsconfig.json && tsc --noEmit -p web/tsconfig.json"
   },
   "devDependencies": {
-    "@types/node": "^20.19.43",
-    "@vitejs/plugin-react": "6.3.1",
+    "@types/node": "^22.20.8",
+    "@vitejs/plugin-react": "6.4.0",
     "autoprefixer": "^10.7.1",
-    "oxc-transform-react": "0.152.0",
+    "oxc-transform-react": "0.163.0",
     "tailwindcss": "^3.4.19",
-    "tsdown": "^0.21.10",
+    "tsdown": "^0.23.11",
     "typescript": "catalog:",
     "vite": "^8.4.5"
   }

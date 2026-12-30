@@ -1,0 +1,911 @@
+{
+  "xBRIEFInfo": {
+    "version": "0.8",
+    "created": "2026-12-30T09:03:51.000Z",
+    "author": "overdeck/0.0.0",
+    "description": "Plan for PAN-8032: Backlog: the side panel becomes \"Why it waits\" in the drawer",
+    "updated": "2026-12-30T09:04:36.218Z"
+  },
+  "plan": {
+    "id": "pan-8032",
+    "title": "Backlog: the side panel becomes \"Why it waits\" in the drawer",
+    "status": "running",
+    "uid": "db515079-c595-4e76-b7fe-aa4bce4a1f7f",
+    "author": "agent:claude-opus-5-6",
+    "sequence": 5,
+    "created": "2026-12-30T09:03:51.000Z",
+    "updated": "2026-12-30T09:04:36.218Z",
+    "references": [
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/8032",
+        "label": "PAN-8032",
+        "type": "issue"
+      }
+    ],
+    "tags": [
+      "dashboard",
+      "issue-view",
+      "backlog"
+    ],
+    "narratives": {
+      "Problem": "Why an issue waits, and the corrections of the sequencer, are only in a side panel of the Backlog page, while the drawer that every other list opens shows a pickup chip and does not name the wait.",
+      "Proposal": "The drawer gets \"Why it waits\" in the Overview, \"Plan ahead\" in Actions and a start question that names the blocker; then a click in the Backlog opens the drawer, and the side panel and the pickup chip go.",
+      "NonGoals": "- No new phone screens (#7941); at 390 px only the drawer and the Backlog page of the dashboard are checked.\n- No change to how pickup, dependencies, code areas or the sequencer decide, and no new way to start an issue by itself.\n- No change to which tab an issue opens on (`openingIssueTab`), and no new history rule of the drawer (PAN-8027).\n- No question about a blocker when an issue is planned, or when work starts by itself after a plan.\n- No merge of Order books into the Backlog page, and no \"When it merges\" or \"Test stack\" block of the mockup; other issues of #8024 own them.\n- No change of the right-click menu of a backlog row beyond the new group heading of \"Add to order book\".\n- No removal of `Stage/cockpit/OverviewTab.tsx`, which nothing imports.\n- No feature flag, environment variable or setting for the new parts."
+    },
+    "autoDecisions": [
+      {
+        "summary": "The drawer reads a focused answer of the server, not the whole sequence.",
+        "rationale": "PRD D-1."
+      },
+      {
+        "summary": "The top band names the wait on every tab.",
+        "rationale": "PRD D-2."
+      },
+      {
+        "summary": "The pickup chip and its popover are removed.",
+        "rationale": "PRD D-3: the approved mockup has neither, and each control has one new place."
+      },
+      {
+        "summary": "The menu renders \"Plan ahead\" itself; only \"Add to order book\" moves in the action registry.",
+        "rationale": "PRD D-4."
+      },
+      {
+        "summary": "The full map stays on the Backlog page at an address of its own; the small map in the panel goes.",
+        "rationale": "PRD D-5: the function table does not name the map, and the user pages describe it, so it is kept."
+      },
+      {
+        "summary": "The back arrow of the panel is replaced by links in both directions.",
+        "rationale": "PRD D-6."
+      },
+      {
+        "summary": "\"Start when that has landed\" releases the issue, and the message says when the Flywheel does not run.",
+        "rationale": "PRD D-7: a second way to start issues would be a new scheduler."
+      },
+      {
+        "summary": "The start question is a dialog, also for a wait on a code area.",
+        "rationale": "PRD D-8: Start is pressed in many lists, and `pan start` warns about both kinds."
+      },
+      {
+        "summary": "\"Plan again…\" stands in \"Plan ahead\", not as a button at the top.",
+        "rationale": "The issue puts it under \"Top of the drawer; the rest in Actions\"; the top has one button, and for a planned issue that is Start."
+      },
+      {
+        "summary": "An issue in flight keeps only its code areas in the Overview.",
+        "rationale": "PRD D-9."
+      }
+    ],
+    "metadata": {
+      "expectedBehaviors": [
+        {
+          "id": "drawer-says-why",
+          "expected": "The drawer of a waiting issue names what it waits for, whichever list it was opened from.",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "Given an issue that waits for another, when it is opened from any list, then the drawer says why it waits."
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "why-it-waits",
+            "criterion": "why-it-waits.ac1"
+          }
+        },
+        {
+          "id": "overview-part",
+          "expected": "The Overview has the part \"Why it waits\" with what it waits for, code areas, one at a time and the objection.",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "The Overview of an issue gets a part \"Why it waits\": what it waits for, code areas, \"one at a time\", and the objection of the check."
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "why-it-waits",
+            "criterion": "why-it-waits.ac2"
+          }
+        },
+        {
+          "id": "plan-ahead-menu",
+          "expected": "The Actions menu has the part \"Plan ahead\" with release, park, blocks main and its turn.",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "The Actions menu gets a part \"Plan ahead\": release, park, blocks main, its turn."
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "plan-ahead",
+            "criterion": "plan-ahead.ac1"
+          }
+        },
+        {
+          "id": "backlog-click-opens-drawer",
+          "expected": "A click in the Backlog opens the drawer.",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "A click in the Backlog opens the drawer."
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "backlog-page",
+            "criterion": "backlog-page.ac1"
+          }
+        },
+        {
+          "id": "forecast-stays",
+          "expected": "The forecast is still there.",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "The forecast stays."
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "backlog-page",
+            "criterion": "backlog-page.ac3"
+          }
+        },
+        {
+          "id": "top-of-drawer",
+          "expected": "The top of the drawer offers unpark and closing an outdated issue beside start and plan; the rest is in Actions.",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "Top of the drawer; the rest in Actions"
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "plan-ahead",
+            "criterion": "plan-ahead.ac3"
+          }
+        },
+        {
+          "id": "every-function-works",
+          "expected": "Each function of the table works from the drawer.",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "Given each function in the table, then it works from the drawer."
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "browser-walk",
+            "criterion": "browser-walk.ac1"
+          }
+        },
+        {
+          "id": "start-when-landed",
+          "expected": "A start names the open blocker and offers \"Start when that has landed\" beside \"Start anyway\".",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "the choice \"Start when that has landed\" of the mockup, beside \"Start anyway\", when an issue waits for another one that is still being built."
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "start-wait",
+            "criterion": "start-wait.ac1"
+          }
+        },
+        {
+          "id": "wide-and-narrow",
+          "expected": "A real browser shows it wide and narrow, with pictures.",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "Checked in a real browser, wide and narrow, with the pictures looked at."
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "browser-walk",
+            "criterion": "browser-walk.ac2"
+          }
+        },
+        {
+          "id": "failed-read-pauses",
+          "expected": "A failed read is not asked again without a pause.",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "a failed read never asks again without a pause (count the requests in a test)"
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "focused-read",
+            "criterion": "focused-read.ac4"
+          }
+        }
+      ],
+      "sizeJustification": "The issue forbids that a function gets lost, so the panel can go only together with the new place of each of its functions, and \"the user pages about these views\" must change \"in the same pull request\". Split into sibling issues, the same controls would exist twice between them. About half of the files change by a few lines or are deleted.",
+      "integrationChecks": [
+        {
+          "interface": "focused sequence answer",
+          "owner": "browser-walk",
+          "check": "In the browser, the sentence in \"Why it waits\" for a blocked issue names the same blocker as its row on the Backlog page"
+        },
+        {
+          "interface": "pickup labels write",
+          "owner": "browser-walk",
+          "check": "Park in \"Plan ahead\" makes the top of the issue offer Unpark without a reload, and \"Start when that has landed\" makes the menu offer \"Take back the release\""
+        },
+        {
+          "interface": "backlog map address",
+          "owner": "browser-walk",
+          "check": "\"Show on the map\" in the drawer opens the full map around that issue on the Backlog page"
+        }
+      ],
+      "canonicalFilename": "2026-12-30-PAN-8032-backlog-the-side-panel-becomes-why-it-waits-in-the-drawer.xbrief.json",
+      "promotionIntent": "automatic"
+    },
+    "items": [
+      {
+        "id": "focused-read",
+        "title": "One issue is read alone, and a failed read waits before it asks again",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-30T09:03:51.000Z",
+        "metadata": {
+          "difficulty": "complex",
+          "kind": "api",
+          "issueLabel": "pan-8032",
+          "requiresInspection": true,
+          "inspectionDepth": "deep",
+          "files_scope": [
+            "src/lib/backlog/issue-slice.ts",
+            "src/dashboard/server/routes/backlog.ts",
+            "src/dashboard/frontend/src/lib/readAgain.ts",
+            "src/dashboard/frontend/src/components/backlog/usePickupState.ts",
+            "src/dashboard/frontend/src/components/backlog/useIssueSequence.ts",
+            "src/dashboard/frontend/src/components/backlog/sequence.ts",
+            "src/dashboard/frontend/src/components/backlog/page/__tests__/issueSlice.test.ts",
+            "src/dashboard/frontend/src/components/backlog/__tests__/useIssueSequence.test.tsx",
+            "src/dashboard/frontend/src/components/backlog/__tests__/usePickupState.test.tsx",
+            "tests/unit/dashboard/routes/backlog-sequence.test.ts",
+            "tests/unit/dashboard/routes/backlog-issue-state.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run tests/unit/dashboard/routes/backlog-sequence.test.ts tests/unit/dashboard/routes/backlog-issue-state.test.ts",
+            "cd src/dashboard/frontend && npx vitest run --configLoader runner src/components/backlog/page/__tests__/issueSlice.test.ts src/components/backlog/__tests__/useIssueSequence.test.tsx src/components/backlog/__tests__/usePickupState.test.tsx",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "the five named test files pass",
+            "typecheck ends without an error"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "NFR-1",
+            "NFR-2"
+          ],
+          "foundationFor": [
+            "why-it-waits",
+            "plan-ahead",
+            "start-wait"
+          ],
+          "owns": [
+            "read the backlog facts of one issue",
+            "pause after a failed backlog read"
+          ],
+          "interfaces": [
+            {
+              "name": "focused sequence answer",
+              "expects": "GET /api/backlog/sequence?issue=<ID> returns the shape of the whole answer, cut to what buildBacklogIndex and whyNotRunning need for that one issue"
+            }
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-1 of .pan/drafts/PAN-8032.md: cut the sequence answer to one issue on the server, add its condition to the pickup state, and give both reads a pause after a failure."
+        },
+        "items": [
+          {
+            "id": "focused-read.ac1",
+            "title": "Given a sequence with an epic, a guess, a dismissed edge, a shared code area and a waiting child, when each issue is read with `?issue=<ID>`, then the row status is the one of the Backlog page, and `buildBacklogIndex` and `whyNotRunning` produce the same blockers, guesses, epic, dependents and sentences as on the whole answer.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "focused-read.ac2",
+            "title": "Given an issue whose prefix belongs to another registered project, when `GET /api/backlog/sequence?issue=<ID>` is called, then it returns the sequence and the key of the issue's own project; `?project=<key>&choices=1` returns only the ID and the title of each ranked issue.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "focused-read.ac3",
+            "title": "Given an issue that the sequencer marked `stale`, when `GET /api/backlog/issue-state` is called, then the answer has `condition: \"stale\"`; an issue that is not ranked returns `null`.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "focused-read.ac4",
+            "title": "Given both routes answer 500, when three parts of the page mount in 29 seconds, then each route received one request; it receives the second one after 30 seconds, or at once when the person presses \"Try again\".",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "why-it-waits",
+        "title": "The Overview has the part \"Why it waits\", and the top of the issue names the wait",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-30T09:03:51.000Z",
+        "metadata": {
+          "difficulty": "complex",
+          "kind": "frontend",
+          "issueLabel": "pan-8032",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/components/backlog/WhyItWaits.tsx",
+            "src/dashboard/frontend/src/components/backlog/WhyItWaitsCorrections.tsx",
+            "src/dashboard/frontend/src/components/backlog/whyItWaits.module.css",
+            "src/dashboard/frontend/src/components/backlog/pickupStatus.ts",
+            "src/dashboard/frontend/src/components/backlog/__tests__/pickupStatus.test.ts",
+            "src/dashboard/frontend/src/components/backlog/list/BacklogPickupMenuItems.tsx",
+            "src/dashboard/frontend/src/components/backlog/page/BacklogIssuePanel.tsx",
+            "src/dashboard/frontend/src/components/backlog/page/backlogPage.module.css",
+            "src/dashboard/frontend/src/components/backlog/__tests__/WhyItWaits.test.tsx",
+            "src/dashboard/frontend/src/components/issue-detail/IssueDrawerDetails.tsx",
+            "src/dashboard/frontend/src/components/issue-detail/IssueDrawerDetails.test.tsx",
+            "src/dashboard/frontend/src/components/issue-detail/IssueDetailSections.tsx",
+            "src/dashboard/frontend/src/components/issue-detail/IssueDetail.tsx",
+            "src/dashboard/frontend/src/components/issue-view/IssueTopBand.tsx",
+            "src/dashboard/frontend/src/components/issue-view/IssueTopBand.test.tsx",
+            "src/dashboard/frontend/src/components/issue-view/inventory.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "cd src/dashboard/frontend && npx vitest run --configLoader runner src/components/backlog/__tests__/WhyItWaits.test.tsx src/components/backlog/__tests__/pickupStatus.test.ts src/components/issue-detail/IssueDrawerDetails.test.tsx src/components/issue-view/IssueTopBand.test.tsx",
+            "npx vitest run tests/unit/dashboard/frontend/issue-view-no-loss.test.ts"
+          ],
+          "expected_outputs": [
+            "the five named test files pass"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "FR-2",
+            "NFR-3"
+          ],
+          "owns": [
+            "show and correct why an issue waits",
+            "decide on the objection"
+          ],
+          "excludes": [
+            "release, park, turn and blocks main in the Actions menu"
+          ],
+          "interfaces": [
+            {
+              "name": "focused sequence answer",
+              "expects": "GET /api/backlog/sequence?issue=<ID> returns the shape of the whole answer, cut to what buildBacklogIndex and whyNotRunning need for that one issue"
+            },
+            {
+              "name": "pickup labels write",
+              "expects": "writePickupLabels(queryClient, issueId, body) writes in one request, shows a success or the reason of the server, and refreshes the sequence and the pickup state"
+            }
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-2 of .pan/drafts/PAN-8032.md: build the part with its corrections and the objection, put it after \"The issue\", and name the wait on the band."
+        },
+        "items": [
+          {
+            "id": "why-it-waits.ac1",
+            "title": "Given a planned issue that waits for another one, when it opens on the tab Plan, then the top of the issue renders \"It waits for PAN-2 (Building).\" with the button \"Why it waits\", which opens the Overview.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "why-it-waits.ac2",
+            "title": "Given the Overview of an open issue, then \"Why it waits\" stands after \"The issue\" and before \"Latest\", and renders the sentences, the issues that must land first, the code areas, the order book and its place; an issue in flight renders only \"Code areas\", and a finished one, or one that the backlog does not know, renders no such part.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "why-it-waits.ac3",
+            "title": "Given a blocker, a guess and a code area, when \"Not needed\", \"Confirm\", \"Dismiss\", \"Remove\" or an entry of the two lists for adding is pressed, then the matching correction is posted once and a message says the result; a refusal shows the reason of the server, and only the operator's own entry offers Undo.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "why-it-waits.ac4",
+            "title": "Given an issue with an objection, then the part offers \"Read the objection\", which opens the tracker, \"Dismiss it\", and \"Park the issue\", which posts `objection: false` and `parked: true` in one request.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "why-it-waits.ac5",
+            "title": "Given an issue that is in no order book, when \"Parallel lane\" or \"One at a time\" is pressed, then the issue is posted with lane A or B to the book of its own project.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "plan-ahead",
+        "title": "Actions has the group \"Plan ahead\", the top offers Unpark and Close, and the pickup chip goes",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-30T09:03:51.000Z",
+        "metadata": {
+          "difficulty": "complex",
+          "kind": "frontend",
+          "issueLabel": "pan-8032",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/lib/issueActions.ts",
+            "src/dashboard/frontend/src/lib/__tests__/issueActions.test.ts",
+            "src/dashboard/frontend/src/lib/__tests__/issueActions.c-actions.test.ts",
+            "src/dashboard/frontend/src/lib/closeStaleIssue.ts",
+            "src/dashboard/frontend/src/components/IssueActionMenu/PlanAheadItems.tsx",
+            "src/dashboard/frontend/src/components/IssueActionMenu/PlanAheadItems.test.tsx",
+            "src/dashboard/frontend/src/components/IssueActionMenu/IssueActionGroupedBody.tsx",
+            "src/dashboard/frontend/src/components/IssueActionMenu/IssueActionMenu.tsx",
+            "src/dashboard/frontend/src/components/drawer/DrawerActionBar.tsx",
+            "src/dashboard/frontend/src/components/drawer/IssueDrawer.test.tsx",
+            "src/dashboard/frontend/src/components/Stage/cockpit/IssueMissionControl.tsx",
+            "src/dashboard/frontend/src/components/Stage/cockpit/IssueMissionControl.test.tsx",
+            "src/dashboard/frontend/src/components/Stage/cockpit/IssueMissionControl.sections.test.tsx",
+            "src/dashboard/frontend/src/components/Stage/cockpit/IssueMissionControl.header-title.test.tsx",
+            "src/dashboard/frontend/src/components/Stage/cockpit/IssueMissionControl.render-count.test.tsx",
+            "src/dashboard/frontend/src/components/Stage/cockpit/OverviewTab.tsx",
+            "src/dashboard/frontend/src/components/Stage/cockpit/PickupGateCard.tsx",
+            "src/dashboard/frontend/src/components/backlog/PickupChip.tsx",
+            "src/dashboard/frontend/src/components/backlog/PickupPanel.tsx",
+            "src/dashboard/frontend/src/components/backlog/PickupGateControls.tsx",
+            "src/dashboard/frontend/src/components/backlog/__tests__/PickupGateControls.test.tsx",
+            "src/dashboard/frontend/src/components/backlog/pickupStatus.ts",
+            "src/dashboard/frontend/src/components/backlog/__tests__/pickupStatus.test.ts",
+            "src/dashboard/frontend/src/components/backlog/usePickupState.ts",
+            "src/dashboard/frontend/src/components/backlog/__tests__/usePickupState.test.tsx",
+            "src/dashboard/frontend/src/components/backlog/list/BacklogPickupMenuItems.tsx",
+            "src/dashboard/frontend/src/components/backlog/page/BacklogIssuePanel.tsx",
+            "src/dashboard/frontend/src/components/issue-detail/IssueDetail.tsx",
+            "src/dashboard/frontend/src/components/issue-detail/IssueDetail.test.tsx",
+            "src/dashboard/frontend/src/components/issue-detail/issue-session-tabs.no-loss.test.tsx",
+            "src/dashboard/frontend/src/components/issue-view/bandSteps.ts",
+            "src/dashboard/frontend/src/components/issue-view/bandSteps.test.ts",
+            "src/dashboard/frontend/src/components/issue-view/IssueTopBand.tsx",
+            "src/dashboard/frontend/src/components/issue-view/IssueTopBand.test.tsx"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "cd src/dashboard/frontend && npx vitest run --configLoader runner src/components/IssueActionMenu/PlanAheadItems.test.tsx src/components/issue-view/bandSteps.test.ts src/components/issue-view/IssueTopBand.test.tsx src/components/backlog/__tests__/pickupStatus.test.ts src/components/backlog/__tests__/usePickupState.test.tsx src/components/issue-detail/IssueDetail.test.tsx src/components/drawer/IssueDrawer.test.tsx",
+            "cd src/dashboard/frontend && npx vitest run --configLoader runner src/lib/__tests__/issueActions.test.ts src/lib/__tests__/issueActions.c-actions.test.ts src/lib/__tests__/issueActions.parity.test.tsx src/lib/__tests__/issue-actions-surface-parity.test.tsx src/lib/__tests__/issueActions.menu-by-state.test.ts src/components/Stage/cockpit/IssueMissionControl.test.tsx src/components/Stage/cockpit/IssueMissionControl.sections.test.tsx"
+          ],
+          "expected_outputs": [
+            "the fourteen named test files pass"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-3",
+            "FR-4",
+            "NFR-3"
+          ],
+          "owns": [
+            "release, park, turn and blocks main in the Actions menu",
+            "unpark and close an outdated issue from the top"
+          ],
+          "excludes": [
+            "decide on the objection"
+          ],
+          "interfaces": [
+            {
+              "name": "pickup labels write",
+              "expects": "writePickupLabels(queryClient, issueId, body) writes in one request, shows a success or the reason of the server, and refreshes the sequence and the pickup state"
+            }
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-3 of .pan/drafts/PAN-8032.md: add the group to the Actions menu of the drawer and the issue tab, add Unpark and Close to the band, then delete the chip and the pickup panel."
+        },
+        "items": [
+          {
+            "id": "plan-ahead.ac1",
+            "title": "Given an open planned issue, when \"Actions\" opens in the drawer or on the issue tab, then the group \"Plan ahead\" renders release or its taking back, Ready, Park or Unpark, \"Its turn\" with In order, First and Never, \"Plan again…\", Blocks main and \"Add to order book\"; an issue in flight renders only Blocks main and what the registry gives.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "plan-ahead.ac2",
+            "title": "Given any of these items, when it is pressed, then one request is posted and a message says the result; a refused turn shows the reason of the server, which it does not today.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "plan-ahead.ac3",
+            "title": "Given a parked issue, then its top offers \"Unpark\"; given an open issue that the sequencer marked as out of date, then its top says so with \"Close issue…\", which asks first and posts nothing on Cancel.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "plan-ahead.ac4",
+            "title": "Given a list with many rows, when no menu is open, then no row requests `/api/backlog/issue-state`; opening \"Actions\" in the drawer adds no second request beside the one of the band.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "plan-ahead.ac5",
+            "title": "Given the drawer or the issue tab, then no pickup chip and no section \"Pickup\" is rendered, and an issue that blocks main says at its top that its pull request merges on its own.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "start-wait",
+        "title": "A start of a blocked issue names the blocker and offers to wait",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-30T09:03:51.000Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "frontend",
+          "issueLabel": "pan-8032",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/lib/issueStart.ts",
+            "src/dashboard/frontend/src/lib/issueStart.test.ts",
+            "src/dashboard/frontend/src/lib/startWaitStore.ts",
+            "src/dashboard/frontend/src/lib/flywheelApi.ts",
+            "src/dashboard/frontend/src/components/StartWaitDialogHost.tsx",
+            "src/dashboard/frontend/src/components/StartWaitDialogHost.test.tsx",
+            "src/dashboard/frontend/src/main.tsx",
+            "src/dashboard/frontend/src/components/Stage/HomePane/StartIssueDialog.tsx"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "cd src/dashboard/frontend && npx vitest run --configLoader runner src/lib/issueStart.test.ts src/components/StartWaitDialogHost.test.tsx"
+          ],
+          "expected_outputs": [
+            "both named test files pass"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-6",
+            "NFR-3"
+          ],
+          "owns": [
+            "ask about a blocker before a start"
+          ],
+          "interfaces": [
+            {
+              "name": "pickup labels write",
+              "expects": "writePickupLabels(queryClient, issueId, body) writes in one request, shows a success or the reason of the server, and refreshes the sequence and the pickup state"
+            }
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-4 of .pan/drafts/PAN-8032.md: ask with three answers in `requestIssueStart`, and release the issue on \"Start when that has landed\"."
+        },
+        "items": [
+          {
+            "id": "start-wait.ac1",
+            "title": "Given a planned issue that waits for another issue or for its code area, when Start is pressed anywhere, then a dialog names each blocker with its title and state and offers \"Start anyway\", \"Start when that has landed\" and \"Cancel\", and nothing is posted before an answer.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "start-wait.ac2",
+            "title": "Given that dialog, when \"Start when that has landed\" is pressed, then the issue is released, no agent starts, and a message says \"PAN-1 starts when PAN-2 has landed.\", with one more sentence when the Flywheel does not run; \"Start anyway\" starts it as today, and Cancel or Escape posts nothing.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "start-wait.ac3",
+            "title": "Given no blocker, a failed read, or no answer within 3 seconds, when Start is pressed, then the issue starts without the question.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "start-wait.ac4",
+            "title": "Given a parked, ruled out or objected issue with a blocker, then the dialog does not offer to wait; given two presses in a row, then at most one start is posted.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "backlog-page",
+        "title": "A click in the Backlog opens the drawer, the map has an address, and the side panel goes",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-30T09:03:51.000Z",
+        "metadata": {
+          "difficulty": "complex",
+          "kind": "frontend",
+          "issueLabel": "pan-8032",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/pages/BacklogSequencerPage.tsx",
+            "src/dashboard/frontend/src/pages/__tests__/BacklogSequencerPage.test.tsx",
+            "src/dashboard/frontend/src/components/backlog/backlogMapAddress.ts",
+            "src/dashboard/frontend/src/components/backlog/__tests__/backlogMapAddress.test.ts",
+            "src/dashboard/frontend/src/components/backlog/WhyItWaits.tsx",
+            "src/dashboard/frontend/src/components/backlog/__tests__/WhyItWaits.test.tsx",
+            "src/dashboard/frontend/src/components/backlog/page/BacklogIssuePanel.tsx",
+            "src/dashboard/frontend/src/components/backlog/page/BacklogFocusMap.tsx",
+            "src/dashboard/frontend/src/components/backlog/page/backlogPage.module.css",
+            "src/dashboard/frontend/src/components/backlog/BacklogIssueActions.tsx",
+            "src/dashboard/frontend/src/components/backlog/__tests__/BacklogIssueActions.test.tsx",
+            "src/dashboard/frontend/src/components/backlog/BacklogForecast.tsx",
+            "src/dashboard/frontend/src/components/backlog/__tests__/BacklogForecast.render.test.tsx",
+            "src/dashboard/frontend/src/components/backlog/BacklogProjectPicker.tsx",
+            "src/dashboard/frontend/src/components/backlog/list/BacklogPanel.tsx",
+            "src/dashboard/frontend/src/components/backlog/list/IssueRow.tsx",
+            "src/dashboard/frontend/src/components/CommandDeck/PipelineSection.tsx",
+            "src/dashboard/frontend/src/components/IssueActionMenu/IssueActionInlineBody.tsx",
+            "src/dashboard/frontend/src/components/IssueActionMenu/index.ts",
+            "src/dashboard/frontend/src/components/IssueActionMenu/__tests__/IssueActionInlineBody.test.tsx",
+            "src/dashboard/frontend/src/lib/__tests__/issue-actions-surface-parity.test.tsx",
+            "src/dashboard/frontend/src/App.tsx",
+            "src/dashboard/frontend/src/App/AppRoutes.tsx",
+            "src/dashboard/frontend/tests/pan-7112-backlog-width.spec.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "cd src/dashboard/frontend && npx vitest run --configLoader runner src/pages/__tests__/BacklogSequencerPage.test.tsx src/components/backlog/__tests__/backlogMapAddress.test.ts src/components/backlog/__tests__/WhyItWaits.test.tsx src/components/backlog/__tests__/BacklogForecast.render.test.tsx src/lib/__tests__/issue-actions-surface-parity.test.tsx src/App.test.tsx"
+          ],
+          "expected_outputs": [
+            "the six named test files pass"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-5",
+            "FR-7"
+          ],
+          "owns": [
+            "open an issue from the Backlog page",
+            "show the full map at an address"
+          ],
+          "interfaces": [
+            {
+              "name": "backlog map address",
+              "expects": "/backlog?project=<key>&map=<ID> shows the full map around that issue"
+            }
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-5 of .pan/drafts/PAN-8032.md: send every click of the page through the door of the drawer, keep the full map at its own address, and delete the panel."
+        },
+        "items": [
+          {
+            "id": "backlog-page.ac1",
+            "title": "Given the Backlog page with a filter, when the title or the number of a backlog row, a lane row, a forecast block or a map box is pressed, then the drawer opens on that issue, the page keeps its filter, and no side panel is rendered.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "backlog-page.ac2",
+            "title": "Given a ranked issue, when \"Show on the map\" is pressed in \"Why it waits\", then the drawer closes and the Backlog renders the full map around that issue; \"Whole epic\", \"Only PAN-1\" and \"Back to the list\" work, and a reload of the address renders the same map.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "backlog-page.ac3",
+            "title": "Given the Forecast, then its Waves and Lanes render as before and count the issues that are not released.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "backlog-page.ac4",
+            "title": "Given the row buttons Start, Plan and Unpark, when one is pressed, then it does what it did before and the drawer stays closed; \"Decide\" opens the drawer.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "browser-walk",
+        "title": "A browser walk proves every function at its new place, wide and narrow, and the documents say so",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-30T09:03:51.000Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "test",
+          "issueLabel": "pan-8032",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/tests/pan-8032-why-it-waits.spec.ts",
+            "src/dashboard/frontend/tests/pan-8027-issue-drawer.spec.ts",
+            "src/dashboard/frontend/tests/fixtures/issue-places.ts",
+            "docs/ISSUE-VIEW.md",
+            "docs/BACKLOG-SEQUENCING.md",
+            "docs/DASHBOARD-ARCHITECTURE.md",
+            "features/backlog-sequencing.mdx",
+            "features/flywheel.mdx",
+            "features/dashboard-views.mdx",
+            "changelog.d/pan-8032.md",
+            "docs/screenshots/pan-8032/*.png",
+            "docs/design/pan-7134/look-baseline.json"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npm run build",
+            "cd src/dashboard/frontend && npx playwright test tests/pan-8032-why-it-waits.spec.ts tests/pan-8027-issue-drawer.spec.ts tests/pan-7112-backlog-width.spec.ts tests/pan-7134-theme-parity.spec.ts",
+            "npm run lint:docs"
+          ],
+          "expected_outputs": [
+            "the four named browser specs pass",
+            "lint:docs ends without an error"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "FR-2",
+            "FR-3",
+            "FR-4",
+            "FR-5",
+            "FR-6",
+            "FR-7",
+            "NFR-2"
+          ],
+          "reviews": [
+            "show and correct why an issue waits",
+            "release, park, turn and blocks main in the Actions menu",
+            "ask about a blocker before a start",
+            "open an issue from the Backlog page"
+          ],
+          "interfaces": [
+            {
+              "name": "focused sequence answer",
+              "expects": "GET /api/backlog/sequence?issue=<ID> returns the shape of the whole answer, cut to what buildBacklogIndex and whyNotRunning need for that one issue"
+            },
+            {
+              "name": "pickup labels write",
+              "expects": "writePickupLabels(queryClient, issueId, body) writes in one request, shows a success or the reason of the server, and refreshes the sequence and the pickup state"
+            },
+            {
+              "name": "backlog map address",
+              "expects": "/backlog?project=<key>&map=<ID> shows the full map around that issue"
+            }
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-6 of .pan/drafts/PAN-8032.md: write the browser test with its pictures, and update the developer and user documents and the changelog."
+        },
+        "items": [
+          {
+            "id": "browser-walk.ac1",
+            "title": "Given an isolated dashboard and a browser context of its own, when the walk runs at 1440 and at 390 px in light and dark, then each row of the PRD table \"Where each control goes\" works by real presses from the drawer and posts the expected request once.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "browser-walk.ac2",
+            "title": "Given a 120-character title and a long code area name at 390 px, then the band, \"Why it waits\", \"Plan ahead\" and the start question fit the width: the page and the drawer do not scroll sideways.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "browser-walk.ac3",
+            "title": "Given both reads answer 500, when the drawer stays open for 5 seconds and the tabs change, then each route receives at most one more request, and the part says that it could not read why the issue waits.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "browser-walk.ac4",
+            "title": "Given the walk of PAN-8027, then the Backlog row, the lane row and the forecast block are places in it, pressed on the title and on the number.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "browser-walk.ac5",
+            "title": "Given `docs/ISSUE-VIEW.md`, `docs/BACKLOG-SEQUENCING.md` and the three user pages, then they describe \"Why it waits\", \"Plan ahead\", the start question and the map address, and no longer describe a pickup chip or a side panel; `changelog.d/pan-8032.md` names the changes, and `docs/screenshots/pan-8032/` shows the drawer wide and narrow, light and dark.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      }
+    ],
+    "edges": [
+      {
+        "from": "focused-read",
+        "to": "why-it-waits",
+        "type": "blocks"
+      },
+      {
+        "from": "focused-read",
+        "to": "start-wait",
+        "type": "blocks"
+      },
+      {
+        "from": "why-it-waits",
+        "to": "plan-ahead",
+        "type": "blocks"
+      },
+      {
+        "from": "why-it-waits",
+        "to": "backlog-page",
+        "type": "blocks"
+      },
+      {
+        "from": "plan-ahead",
+        "to": "backlog-page",
+        "type": "blocks"
+      },
+      {
+        "from": "start-wait",
+        "to": "browser-walk",
+        "type": "blocks"
+      },
+      {
+        "from": "backlog-page",
+        "to": "browser-walk",
+        "type": "blocks"
+      }
+    ]
+  },
+  "status": "active"
+}

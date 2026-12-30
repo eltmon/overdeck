@@ -2,14 +2,11 @@
  * PAN-1990 dashboard-workspace-view: /workspace/:id — terminal, workspace-
  * filtered conversations, and the memory surface for a single workspace.
  *
- * Terminal discovery: `agents.workspace_id` does not exist yet (see
- * src/lib/overdeck/infra.ts's PAN-1990 sentinel comment) — deferred
- * intentionally until agent-to-workspace linkage is built. Issue-kind
- * workspaces resolve their terminal via the existing agent.issueId match
- * (same join Sidebar.tsx already uses for the pipeline-phase badge);
- * main/scratch workspaces have no single canonical agent terminal — their
- * sessions live on individual conversations, reachable through the
- * conversations panel below.
+ * It shows main and scratch workspaces; the folder of an issue is the tab
+ * Folder of that issue (`WorkspaceRoute`, PAN-8030). A main or scratch
+ * workspace has no single agent terminal: its sessions live on individual
+ * conversations, reachable through the conversations panel below, and the
+ * terminal panel shows the run session (PAN-3331).
  *
  * Conversation filtering: conversations are scoped to this workspace by
  * `conversation.workspaceId` (FR-15/AC-11) when set. A conversation that
@@ -20,115 +17,37 @@
  * (ConversationList's `includeIds` prop already supports this — no changes
  * needed to ConversationList or ConversationPanel).
  */
-import { useCallback, useContext, useMemo, useState } from 'react';
+import { useCallback, useMemo, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Group, Panel, Separator, useDefaultLayout, type LayoutStorage } from 'react-resizable-panels';
 import { ConversationList, type Conversation } from '../CommandDeck/ConversationList';
 import { fetchConversations } from '../../lib/conversationListFetch';
 import { usePageStatusPolling } from '../../lib/pageStatusPush';
 import { ConversationPanel } from '../chat/ConversationPanel';
-import { XTerminal } from '../XTerminal';
 import { WorkspaceActionBand, rememberRunSession, useRunSession } from './WorkspaceActionBand';
-import { IssuePlanSummary } from '../xbrief/IssuePlanSummary';
-import { VerificationGates } from '../issue-view/VerificationGates';
-import { useDashboardStore, selectAgents } from '../../lib/store';
 import { useConfirm } from '../DialogProvider';
 import { FolderPicker } from '../CommandDeck/FolderPicker';
 import { fetchWithTimeout } from '../../lib/apiFetch';
 import { dashboardMutationJsonHeaders } from '../../lib/wsTransport';
-import type { Agent } from '../../types';
-import type { RegisteredProject } from '../CommandDeck/UnknownProjectState';
-import { DeckNavigationContext } from '../frame/deck/deckNavigation';
 import { useOpenClaim, workspaceClaim } from '../../lib/openProjects';
-import { usePanesStore } from '../../lib/panesStore';
-import { openTimelapsePane } from '../timelapse/openTimelapsePane';
-
-export interface WorkspaceRegistryDetail {
-  id: string;
-  projectId: string;
-  kind: 'main' | 'issue' | 'scratch';
-  name: string;
-  path: string;
-  issueId: string | null;
-  /** The worktree's branch and the branch it targets; read by the ticket page's home row (PAN-6979). */
-  branchName?: string | null;
-  parentBranch?: string | null;
-  /** Epoch ms; the ticket page's "updated" summary (PAN-6979). */
-  lastAccessedAt?: number;
-  layoutConfig: string | null;
-  title: string | null;
-  isFavorite: boolean;
-  /** PAN-3331 quick-action band inputs. */
-  isGitRepository?: boolean;
-  runCommand?: string | null;
-  runCommandDefault?: string | null;
-  runCommandOptions?: Array<{ name: string; command: string }>;
-  openInEditorConfigured?: boolean;
-}
-
-interface WorkspaceMemoryStatus {
-  headline: string;
-  summary: string;
-  phase: string;
-  /** Synthesis confidence, surfaced beside the phase in the Memory header (PAN-3286 FR-12). */
-  confidence?: number;
-  nextSteps: string[];
-}
-
-interface WorkspaceMemoryObservation {
-  id: string;
-  timestamp: string;
-  summary: string;
-  actionStatus: string | null;
-}
-
-interface WorkspaceMemoryResponse {
-  headline: string | null;
-  status: WorkspaceMemoryStatus | null;
-  observations: WorkspaceMemoryObservation[];
-}
+import { useWorkspaceDetail } from './workspaceDetail';
+import { useOpenTimelapse } from './useOpenTimelapse';
+import { WorkspaceMemory } from './WorkspaceMemory';
+import { WorkspaceRunTerminal } from './WorkspaceRunTerminal';
 
 export interface WorkspaceViewProps {
   workspaceId: string;
   onBack?: () => void;
 }
 
-/** The explorer root a workspace's files open in (PAN-6669 D12). */
-function timelapseRootIdFor(workspace: Pick<WorkspaceRegistryDetail, 'id' | 'kind' | 'issueId' | 'projectId'>): string {
-  if (workspace.kind === 'issue' && workspace.issueId) return `issue:${workspace.issueId}`;
-  if (workspace.kind === 'main') return `project:${workspace.projectId}`;
-  return `workspace:${workspace.id}`;
-}
-
 function isUnderWorkspacePath(cwd: string, workspacePath: string): boolean {
   return cwd === workspacePath || cwd.startsWith(workspacePath.endsWith('/') ? workspacePath : `${workspacePath}/`);
 }
 
-/** `GET /api/workspace-registry/:id`; null when the row is gone. Shared with `WorkspaceRoute` (same query key). */
-export async function fetchWorkspaceDetail(workspaceId: string): Promise<WorkspaceRegistryDetail | null> {
-  const res = await fetch(`/api/workspace-registry/${workspaceId}`);
-  if (!res.ok) return null;
-  return res.json() as Promise<WorkspaceRegistryDetail>;
-}
-
 export function WorkspaceView({ workspaceId, onBack }: WorkspaceViewProps) {
-  const { data: workspace } = useQuery({
-    queryKey: ['workspace-registry', workspaceId],
-    queryFn: () => fetchWorkspaceDetail(workspaceId),
-  });
+  const { workspace, failed: workspaceFailed, refetch: refetchWorkspace } = useWorkspaceDetail(workspaceId);
 
   useOpenClaim(workspace ? workspaceClaim(workspace) : null);
-
-  const { data: memory } = useQuery({
-    queryKey: ['workspace-registry', workspaceId, 'memory'],
-    queryFn: async (): Promise<WorkspaceMemoryResponse | null> => {
-      const res = await fetch(`/api/workspace-registry/${workspaceId}/memory`);
-      if (!res.ok) return null;
-      return res.json() as Promise<WorkspaceMemoryResponse>;
-    },
-    refetchInterval: 15000,
-    enabled: !!workspace,
-  });
 
   const { data: conversationsRaw } = useQuery({
     queryKey: ['conversations'],
@@ -162,13 +81,7 @@ export function WorkspaceView({ workspaceId, onBack }: WorkspaceViewProps) {
   const [selectedConversation, setSelectedConversation] = useState<string | null>(null);
   const selectedConversationObj = conversations.find((c) => c.name === selectedConversation) ?? null;
 
-  const agents = useDashboardStore(selectAgents) as unknown as Agent[];
-  const workspaceAgent = useMemo(() => {
-    if (!workspace?.issueId) return null;
-    const key = workspace.issueId.toLowerCase();
-    return agents.find((a) => a.issueId?.toLowerCase() === key) ?? null;
-  }, [agents, workspace]);
-
+  const workspaceLoaded = workspace !== null;
   const layoutStorage = useMemo<LayoutStorage>(() => {
     let cached: string | null = workspace?.layoutConfig ?? null;
     return {
@@ -189,7 +102,7 @@ export function WorkspaceView({ workspaceId, onBack }: WorkspaceViewProps) {
       },
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps -- layoutConfig read only once on first successful workspace fetch, not on every change
-  }, [workspaceId, workspace !== undefined]);
+  }, [workspaceId, workspaceLoaded]);
 
   const { defaultLayout, onLayoutChanged } = useDefaultLayout({ id: `workspace-${workspaceId}`, storage: layoutStorage });
 
@@ -200,8 +113,7 @@ export function WorkspaceView({ workspaceId, onBack }: WorkspaceViewProps) {
   const confirm = useConfirm();
   const [relocating, setRelocating] = useState(false);
   const [actionError, setActionError] = useState<string | null>(null);
-  // Absent outside the app shell (tests); the pane still opens in the deck's store.
-  const deckNavigation = useContext(DeckNavigationContext);
+  const openTimelapse = useOpenTimelapse();
 
   const refreshWorkspace = useCallback(() => {
     void queryClient.invalidateQueries({ queryKey: ['workspace-registry'] });
@@ -262,20 +174,17 @@ export function WorkspaceView({ workspaceId, onBack }: WorkspaceViewProps) {
     void postWorkspaceAction('/relocate', isMain ? { path, force: true } : { path });
   }, [confirm, postWorkspaceAction, workspace?.kind, workspace?.name]);
 
+  if (!workspace && workspaceFailed) {
+    return (
+      <div role="alert" className="flex flex-wrap items-center gap-3 p-6 text-sm text-muted-foreground" data-testid="workspace-view-failed">
+        <span>Could not read this workspace.</span>
+        <button type="button" data-testid="workspace-view-retry" onClick={refetchWorkspace} className="text-primary hover:text-primary/80">Try again</button>
+      </div>
+    );
+  }
   if (!workspace) {
     return <div className="p-6 text-sm text-muted-foreground" data-testid="workspace-view-loading">Loading workspace…</div>;
   }
-
-  // PAN-6669: open this workspace's timelapse in its project's deck. Decks are
-  // keyed by the project's name (else its key); the API and the root use the key.
-  const onOpenTimelapse = () => {
-    const projects = queryClient.getQueryData<RegisteredProject[]>(['registered-projects']);
-    const project = projects?.find((p) => p.key === workspace.projectId);
-    const deckKey = project ? (project.name ?? project.key) : workspace.projectId;
-    usePanesStore.getState().ensureHome(deckKey);
-    openTimelapsePane(deckKey, { kind: 'workspace', workspaceId: workspace.id }, timelapseRootIdFor(workspace), `Timelapse · ${workspace.name}`);
-    deckNavigation?.openInDeck({ projectKey: deckKey });
-  };
 
   return (
     <div className="flex flex-col w-full h-full overflow-hidden" data-testid="workspace-view">
@@ -292,7 +201,7 @@ export function WorkspaceView({ workspaceId, onBack }: WorkspaceViewProps) {
           <button
             type="button"
             data-testid="workspace-view-timelapse"
-            onClick={onOpenTimelapse}
+            onClick={() => openTimelapse(workspace)}
             className="ml-auto text-xs text-muted-foreground hover:text-foreground"
           >
             Timelapse
@@ -365,13 +274,6 @@ export function WorkspaceView({ workspaceId, onBack }: WorkspaceViewProps) {
         onRunSessionChange={setRunSessionName}
       />
 
-      {workspace.kind === 'issue' && workspace.issueId && (
-        <div className="border-b border-border p-3 space-y-3 shrink-0 max-h-64 overflow-y-auto" data-testid="workspace-view-issue-panels">
-          <VerificationGates issueId={workspace.issueId} />
-          <IssuePlanSummary issueId={workspace.issueId} />
-        </div>
-      )}
-
       <Group
         orientation="horizontal"
         defaultLayout={defaultLayout}
@@ -380,28 +282,12 @@ export function WorkspaceView({ workspaceId, onBack }: WorkspaceViewProps) {
         id={`workspace-${workspaceId}`}
       >
         <Panel id="terminal" defaultSize={34} minSize={15} className="min-w-0 h-full overflow-hidden flex flex-col">
-          {/* The run session (PAN-3331) shares this panel with the agent
-              terminal rather than displacing it: main/scratch workspaces have
-              no agent terminal, so the run session simply fills the panel. */}
-          {workspaceAgent ? (
-            <div className="flex-1 min-h-0">
-              <XTerminal sessionName={workspaceAgent.id} embedded />
-            </div>
-          ) : !runSessionName ? (
+          {!runSessionName ? (
             <div className="p-4 text-xs text-muted-foreground" data-testid="workspace-view-no-terminal">
               No active agent terminal for this workspace.
             </div>
           ) : null}
-          {runSessionName && (
-            <div className="flex-1 min-h-0 flex flex-col border-t border-border first:border-t-0" data-testid="workspace-view-run-terminal">
-              <span className="text-[10px] font-medium uppercase tracking-widest text-muted-foreground px-3 py-1 shrink-0">
-                Run
-              </span>
-              <div className="flex-1 min-h-0">
-                <XTerminal sessionName={runSessionName} embedded />
-              </div>
-            </div>
-          )}
+          <WorkspaceRunTerminal workspaceId={workspaceId} />
         </Panel>
         <Separator className="w-px bg-border" />
         <Panel id="conversations" defaultSize={33} minSize={15} className="min-w-0 h-full overflow-hidden flex flex-col">
@@ -442,40 +328,7 @@ export function WorkspaceView({ workspaceId, onBack }: WorkspaceViewProps) {
         </Panel>
         <Separator className="w-px bg-border" />
         <Panel id="memory" defaultSize={33} minSize={15} className="min-w-0 h-full overflow-y-auto p-3">
-          {/* PAN-3286 FR-12: the memory-synthesized phase and its confidence sit
-              in the section header, so the panel says what this workspace is
-              doing before you read the headline. */}
-          <p className="text-[10px] font-medium uppercase tracking-widest text-muted-foreground mb-2">
-            Memory
-            {memory?.status && (
-              <span className="ml-2 normal-case tracking-normal text-muted-foreground/70" data-testid="workspace-view-memory-phase">
-                {memory.status.phase}
-                {typeof memory.status.confidence === 'number' && ` · confidence ${memory.status.confidence}`}
-              </span>
-            )}
-          </p>
-          {memory?.status ? (
-            <div className="space-y-2" data-testid="workspace-view-memory-status">
-              <p className="text-sm text-foreground">{memory.status.headline}</p>
-              <p className="text-xs text-muted-foreground">{memory.status.summary}</p>
-              {memory.status.nextSteps.length > 0 && (
-                <ul className="text-xs text-muted-foreground list-disc pl-4">
-                  {memory.status.nextSteps.map((step) => <li key={step}>{step}</li>)}
-                </ul>
-              )}
-            </div>
-          ) : (
-            <p className="text-xs text-muted-foreground/70">No memory status yet.</p>
-          )}
-          <p className="text-[10px] font-medium uppercase tracking-widest text-muted-foreground mt-4 mb-2">Observations</p>
-          <ul className="space-y-2" data-testid="workspace-view-observation-timeline">
-            {(memory?.observations ?? []).map((obs) => (
-              <li key={obs.id} className="text-xs text-muted-foreground border-l-2 border-border pl-2">
-                <span className="text-[10px] text-muted-foreground/70">{obs.timestamp}</span>
-                <p className="text-foreground">{obs.actionStatus ?? obs.summary}</p>
-              </li>
-            ))}
-          </ul>
+          <WorkspaceMemory workspaceId={workspaceId} />
         </Panel>
       </Group>
     </div>

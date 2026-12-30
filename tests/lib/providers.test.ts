@@ -27,11 +27,11 @@ describe('providers', () => {
       ANTHROPIC_BASE_URL: KIMI_CODING_BASE_URL,
       ANTHROPIC_AUTH_TOKEN: 'sk-kimi-test',
       KIMI_API_KEY: 'sk-kimi-test',
-      ANTHROPIC_DEFAULT_OPUS_MODEL: 'k3[1m]',
-      ANTHROPIC_DEFAULT_SONNET_MODEL: 'k3-256k',
-      ANTHROPIC_DEFAULT_HAIKU_MODEL: 'kimi-for-coding',
-      ANTHROPIC_SMALL_FAST_MODEL: 'kimi-for-coding',
-      CLAUDE_CODE_SUBAGENT_MODEL: 'kimi-for-coding',
+      ANTHROPIC_DEFAULT_OPUS_MODEL: 'k3.1-pro',
+      ANTHROPIC_DEFAULT_SONNET_MODEL: 'k3.1-pro',
+      ANTHROPIC_DEFAULT_HAIKU_MODEL: 'k3.2-flash',
+      ANTHROPIC_SMALL_FAST_MODEL: 'k3.2-flash',
+      CLAUDE_CODE_SUBAGENT_MODEL: 'k3.2-flash',
     });
   });
 
@@ -40,11 +40,11 @@ describe('providers', () => {
       ANTHROPIC_BASE_URL: KIMI_PLATFORM_BASE_URL,
       ANTHROPIC_AUTH_TOKEN: 'sk-platform-test',
       KIMI_API_KEY: 'sk-platform-test',
-      ANTHROPIC_DEFAULT_OPUS_MODEL: 'k3[1m]',
-      ANTHROPIC_DEFAULT_SONNET_MODEL: 'k3',
-      ANTHROPIC_DEFAULT_HAIKU_MODEL: 'kimi-k2.7-code',
-      ANTHROPIC_SMALL_FAST_MODEL: 'kimi-k2.7-code',
-      CLAUDE_CODE_SUBAGENT_MODEL: 'kimi-k2.7-code',
+      ANTHROPIC_DEFAULT_OPUS_MODEL: 'kimi-k3.1-pro',
+      ANTHROPIC_DEFAULT_SONNET_MODEL: 'kimi-k3.1-pro',
+      ANTHROPIC_DEFAULT_HAIKU_MODEL: 'kimi-k3.2-flash',
+      ANTHROPIC_SMALL_FAST_MODEL: 'kimi-k3.2-flash',
+      CLAUDE_CODE_SUBAGENT_MODEL: 'kimi-k3.2-flash',
     });
   });
 
@@ -65,14 +65,14 @@ describe('providers', () => {
       expect(resolveKimiCodeModelAlias('k3[1m]')).toBe('kimi-code/k3');
     });
 
-    it('remaps kimi-k2.7-code the same way the acp harness does — same binary, same catalog', () => {
-      expect(resolveKimiCodeModelAlias('kimi-k2.7-code')).toBe('kimi-code/kimi-for-coding');
+    it('runs every retired K2 id on the alias of its successor (PAN-8044)', () => {
+      for (const retired of ['kimi-k2.7-code', 'kimi-k2.6', 'kimi-k2.5', 'kimi-k2', 'K2.6-code-preview']) {
+        expect(resolveKimiCodeModelAlias(retired)).toBe('kimi-code/k3.1-pro');
+      }
     });
 
-    it('fails loudly (never guesses) for a retired id with no native equivalent', () => {
-      for (const legacy of ['kimi-k2.6', 'kimi-k2.5', 'kimi-k2', 'K2.6-code-preview']) {
-        expect(() => resolveKimiCodeModelAlias(legacy)).toThrow(/has no native kimi-code CLI equivalent/);
-      }
+    it('fails loudly (never guesses) for a model the installed CLI does not list', () => {
+      expect(() => resolveKimiCodeModelAlias('k3.2-flash')).toThrow(/has no native kimi-code CLI equivalent/);
     });
 
     it('registers K3.1 Pro and K3.1 Pro Highspeed as kimi provider models with same-named native aliases', () => {
@@ -83,7 +83,7 @@ describe('providers', () => {
       for (const id of ['k3.1-pro', 'k3.1-pro-highspeed', 'kimi-code/k3.1-pro', 'kimi-code/k3.1-pro-highspeed']) {
         expect(getProviderForModel(id).name).toBe('kimi');
       }
-      expect(() => resolveKimiCodeModelAlias('kimi-k2.6')).toThrow(/kimi-code\/k3\.1-pro/);
+      expect(() => resolveKimiCodeModelAlias('k3.2-flash')).toThrow(/kimi-code\/k3\.1-pro/);
     });
   });
 
@@ -192,11 +192,11 @@ describe('providers', () => {
       ANTHROPIC_BASE_URL: 'https://api.x.ai/v1',
       ANTHROPIC_AUTH_TOKEN: 'xai-test-key',
       XAI_API_KEY: 'xai-test-key',
-      ANTHROPIC_DEFAULT_OPUS_MODEL: 'grok-build-0.1',
-      ANTHROPIC_DEFAULT_SONNET_MODEL: 'grok-build-0.1',
-      ANTHROPIC_DEFAULT_HAIKU_MODEL: 'grok-build-0.1',
-      ANTHROPIC_SMALL_FAST_MODEL: 'grok-build-0.1',
-      CLAUDE_CODE_SUBAGENT_MODEL: 'grok-build-0.1',
+      ANTHROPIC_DEFAULT_OPUS_MODEL: 'grok-4.7',
+      ANTHROPIC_DEFAULT_SONNET_MODEL: 'grok-4.7',
+      ANTHROPIC_DEFAULT_HAIKU_MODEL: 'grok-4.7',
+      ANTHROPIC_SMALL_FAST_MODEL: 'grok-4.7',
+      CLAUDE_CODE_SUBAGENT_MODEL: 'grok-4.7',
     });
   });
 

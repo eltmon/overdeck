@@ -23,6 +23,7 @@ import {
   type CrewAssignments,
   type CrewRest,
 } from './tiered-crews';
+import { RetiredModelNotice } from '../../shared/RetiredModelNotice';
 import { CrewRow, HarnessOptions, SessionModelOptions, WorkhorseOptions } from './CrewRow';
 import { settingsPlaceLabel } from '@overdeck/contracts';
 import { settingsPlaceProps } from '../settingsPlace';
@@ -325,6 +326,9 @@ export function TieredExecutionSection({
     writeCrews(crews, assign, { ...rest, by_kind: next });
   };
 
+  const handleSupervisorModel = (model: string) =>
+    handleSupervisorPatch({ model, harness: harnessForPickedModel(model, { model: supervisorRef, harness: supervisor?.harness ?? 'claude-code' }, formData) });
+
   const handleFeedPatch = (patch: Partial<NonNullable<TieredExecutionConfig['feed']>>, opts: { debounce?: boolean } = {}) => {
     const next = currentConfig();
     onSettingsChange({
@@ -606,18 +610,21 @@ export function TieredExecutionSection({
           </button>
           {supervisorOpen && <div className="grid gap-3 border-t border-border/70 px-4 py-3 @xl:grid-cols-2">
             <p className="col-span-full text-xs text-muted-foreground">Wakes on every commit a crew makes and reviews the diff against the task's acceptance criteria. Required whenever crews are configured.</p>
-            <label className="space-y-1.5">
+            <div className="space-y-1.5">
+            <label className="block space-y-1.5">
               <span className="text-xs font-medium text-foreground">Model</span>
               <select
                 value={supervisor?.model ?? DEFAULT_SUPERVISOR_MODEL}
                 title={supervisorModelName}
-                onChange={(event) => handleSupervisorPatch({ model: event.target.value, harness: harnessForPickedModel(event.target.value, { model: supervisorRef, harness: supervisor?.harness ?? 'claude-code' }, formData) })}
+                onChange={(event) => handleSupervisorModel(event.target.value)}
                 className="w-full rounded-md border border-border bg-background px-2 py-1.5 text-xs text-foreground focus:ring-1 focus:ring-primary"
               >
                 <WorkhorseOptions workhorses={formData.workhorses} />
                 <SessionModelOptions value={supervisorRef} />
               </select>
             </label>
+            <RetiredModelNotice modelId={supervisorRef} onUse={handleSupervisorModel} />
+            </div>
             <label className="space-y-1.5">
               <span className="text-xs font-medium text-foreground">Harness</span>
               <select

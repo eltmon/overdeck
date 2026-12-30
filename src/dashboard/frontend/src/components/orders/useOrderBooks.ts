@@ -86,7 +86,7 @@ export function useOrderBooks() {
   /** The project of the open book. Every write and side read names it. */
   const project = opens ? readProject ?? open?.project : undefined;
   const chosen = view.book === null ? null : books.find((book) => book.id === view.book) ?? null;
-  const selected = link.pending ? null : chosen ?? (firstRow ? books.find((book) => book.id === firstRow.id) ?? null : null) ?? defaultRow(books, false, isFinished);
+  const selected = link.pending ? null : chosen ?? (firstRow ? books.find((book) => book.id === firstRow.id) : undefined) ?? defaultRow(books, false, isFinished);
 
   const rows: BookListRow[] = !view.all ? books : [
     ...allRows.filter((row) => !open || row.project !== project),

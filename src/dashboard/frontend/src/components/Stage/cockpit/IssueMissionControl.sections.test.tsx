@@ -2,7 +2,7 @@
  * PAN-5246 FR-9: the runtime proof that every cockpit inventory section
  * renders on a visible element in the Stage tab. The frame renders the real
  * shared view (IssueDetail, IssueDrawerDetails, IssueDetailTabBodies,
- * IssueBannerSlot, NeedsYouSlot, StatusNarrative, HappenedFeed, StackDrawer,
+ * IssueTopBand, HappenedFeed, StackDrawer,
  * DrawerAgentSession); only heavy leaves are mocked.
  */
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
@@ -44,10 +44,6 @@ vi.mock('./ChangedFilesView', () => ({ ChangedFilesView: () => <div data-testid=
 vi.mock('../../CommandDeck/ZoneCOverviewTabs/ActivityTab', () => ({ ActivityTab: () => <div data-testid="activity-tab" /> }))
 vi.mock('../../CommandDeck/ZoneCOverviewTabs/DiscussionsTab', () => ({ DiscussionsTab: () => <div data-testid="discussions-tab" /> }))
 vi.mock('../../CommandDeck/ZoneCOverviewTabs/CostsTab', () => ({ CostsTab: () => <div data-testid="costs-tab" /> }))
-vi.mock('../../backlog/PickupGateControls', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('../../backlog/PickupGateControls')>()),
-  PickupGateControls: () => <div data-testid="pickup-gate-controls" />,
-}))
 vi.mock('../../PanOpenInPicker', () => ({ PanOpenInPicker: () => <div data-testid="pan-open-picker" /> }))
 vi.mock('../../CommandDeck/UatEnvironmentPanel', () => ({ UatEnvironmentPanel: () => <div data-testid="uat-environment-panel" /> }))
 vi.mock('../../CommandDeck/UatStackStatus', () => ({

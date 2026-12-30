@@ -2,8 +2,12 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { useResumeRecovery } from '../../lib/resumeRecovery';
+import { useDashboardStore } from '../../lib/store';
+import { DialogProvider } from '../DialogProvider';
 import { StartAgentCta } from './StartAgentCta';
 
+const toastError = vi.hoisted(() => vi.fn());
+vi.mock('sonner', () => ({ toast: { error: toastError, success: vi.fn(), loading: vi.fn(), info: vi.fn(), dismiss: vi.fn() } }));
 const useIssueActions = vi.fn();
 const refreshDashboardState = vi.fn();
 
@@ -29,15 +33,21 @@ function setState({ start = false, resume = false, paused = false, agentId = 'ag
 
 function renderCta(density: 'rail' | 'cockpit' | 'console' = 'cockpit') {
   const queryClient = new QueryClient({ defaultOptions: { mutations: { retry: false } } });
-  return render(<QueryClientProvider client={queryClient}><StartAgentCta issueId="PAN-2499" density={density} /></QueryClientProvider>);
+  return render(<QueryClientProvider client={queryClient}><DialogProvider><StartAgentCta issueId="PAN-2499" density={density} /></DialogProvider></QueryClientProvider>);
 }
 
 beforeEach(() => {
   vi.restoreAllMocks();
   useResumeRecovery.setState({ request: null });
+  useDashboardStore.setState({ issuesRaw: [{ id: '1', identifier: 'PAN-2499', title: 'Do it', labels: [], hasPlan: true }], derivedIssueStateByIssueId: {} } as unknown as Parameters<typeof useDashboardStore.setState>[0]);
   refreshDashboardState.mockResolvedValue(undefined);
   setState();
 });
+
+/** The bodies of the starts; before one, the button reads what the issue waits for (PAN-8032). */
+const starts = (fetchMock: { mock: { calls: unknown[][] } }) => fetchMock.mock.calls
+  .filter(([url]) => url === '/api/agents')
+  .map(([, init]) => JSON.parse(String((init as RequestInit | undefined)?.body)) as Record<string, unknown>);
 
 describe('StartAgentCta', () => {
   it.each(['rail', 'cockpit', 'console'] as const)('renders the shared start action at %s density', (density) => {
@@ -57,11 +67,8 @@ describe('StartAgentCta', () => {
     const fetchMock = vi.spyOn(globalThis, 'fetch').mockResolvedValue(new Response('{}'));
     renderCta();
     fireEvent.click(screen.getByRole('button', { name: 'Start work agent' }));
-    await waitFor(() => expect(fetchMock).toHaveBeenCalledOnce());
-    expect(fetchMock).toHaveBeenCalledWith('/api/agents', expect.objectContaining({
-      method: 'POST',
-      body: JSON.stringify({ issueId: 'PAN-2499', projectId: 'overdeck' }),
-    }));
+    await waitFor(() => expect(starts(fetchMock)).toEqual([{ issueId: 'PAN-2499' }]));
+    expect(fetchMock).toHaveBeenCalledWith('/api/agents', expect.objectContaining({ method: 'POST' }));
     expect(screen.queryByRole('alert')).not.toBeInTheDocument();
   });
 
@@ -73,7 +80,9 @@ describe('StartAgentCta', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Start work agent' }));
     // No inline confirm, no fetch — the click hands the gate to the same
     // ResumableSessionDialog every other start surface uses.
-    expect(useResumeRecovery.getState().request).toEqual({ kind, agentId: 'agent-pan-2499', issueId: 'PAN-2499' });
+    expect(useResumeRecovery.getState().request).toEqual({
+      kind, agentId: 'agent-pan-2499', issueId: 'PAN-2499', retry: { url: '/api/agents', body: { issueId: 'PAN-2499' } },
+    });
     expect(fetchMock).not.toHaveBeenCalled();
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
   });
@@ -89,7 +98,7 @@ describe('StartAgentCta', () => {
     ));
     renderCta();
     fireEvent.click(screen.getByRole('button', { name: 'Start work agent' }));
-    await waitFor(() => expect(useResumeRecovery.getState().request).toEqual({ kind: 'resumable', agentId: 'agent-pan-2499', issueId: 'PAN-2499' }));
+    await waitFor(() => expect(useResumeRecovery.getState().request).toMatchObject({ kind: 'resumable', agentId: 'agent-pan-2499', issueId: 'PAN-2499' }));
     expect(screen.queryByRole('alert')).not.toBeInTheDocument();
   });
 
@@ -127,29 +136,46 @@ describe('StartAgentCta', () => {
     await waitFor(() => expect(fetchMock).toHaveBeenCalledWith('/api/agents/agent-pan-2499/resume', expect.objectContaining({ method: 'POST' })));
   });
 
-  it('shows a failed spawn inline', async () => {
+  it('says a failed start in the shared toast (PAN-8025)', async () => {
     setState({ start: true });
     vi.spyOn(globalThis, 'fetch').mockResolvedValue(new Response(JSON.stringify({ error: 'Spawn failed' }), { status: 500 }));
     renderCta();
     fireEvent.click(screen.getByRole('button', { name: 'Start work agent' }));
-    expect(await screen.findByRole('alert')).toHaveTextContent('Spawn failed');
+    await waitFor(() => expect(toastError).toHaveBeenCalledWith(expect.stringContaining('PAN-2499 did not start: '), expect.objectContaining({ id: 'start-PAN-2499' })));
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
   });
 
   it('sends the harness of the picked row, and none without a pick (PAN-7431)', async () => {
     setState({ start: true });
     const fetchMock = vi.spyOn(globalThis, 'fetch').mockImplementation(async () => new Response('{}'));
-    const body = (call: number) => JSON.parse(String(fetchMock.mock.calls[call]?.[1]?.body)) as Record<string, unknown>;
     renderCta();
     fireEvent.click(screen.getByRole('button', { name: 'Overrides' }));
     fireEvent.click(screen.getByRole('checkbox', { name: 'Override default harness and model' }));
     fireEvent.click(screen.getByRole('button', { name: 'Start work agent' }));
-    await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(1));
-    expect(body(0)).toEqual({ issueId: 'PAN-2499', projectId: 'overdeck', model: 'claude-sonnet-5' });
+    await waitFor(() => expect(starts(fetchMock)).toHaveLength(1));
+    expect(starts(fetchMock)[0]).toEqual({ issueId: 'PAN-2499', model: 'claude-sonnet-5' });
 
     fireEvent.click(screen.getByRole('button', { name: 'pick Gemini' }));
     fireEvent.click(await screen.findByRole('button', { name: 'Start work agent' }));
-    await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(2));
-    expect(body(1)).toMatchObject({ model: 'gemini-4-argon', harness: 'antigravity' });
+    await waitFor(() => expect(starts(fetchMock)).toHaveLength(2));
+    expect(starts(fetchMock)[1]).toMatchObject({ model: 'gemini-4-argon', harness: 'antigravity' });
+  });
+
+  it('"Start anyway" sends the chosen model and harness again with the acknowledgement (PAN-8025)', async () => {
+    setState({ start: true });
+    const fetchMock = vi.spyOn(globalThis, 'fetch').mockImplementation(async (_url, init) => (
+      starts(fetchMock).length === 1 && init?.method === 'POST'
+        ? Response.json({ requiresAcknowledgement: true, guardrails: { warnings: [{ message: 'Little memory is free' }] } }, { status: 409 })
+        : Response.json({ success: true })));
+    renderCta();
+    fireEvent.click(screen.getByRole('button', { name: 'Overrides' }));
+    fireEvent.click(screen.getByRole('checkbox', { name: 'Override default harness and model' }));
+    fireEvent.click(screen.getByRole('button', { name: 'pick Gemini' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Start work agent' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Start anyway' }));
+    await waitFor(() => expect(starts(fetchMock)).toHaveLength(2));
+    const chosen = { issueId: 'PAN-2499', model: 'gemini-4-argon', harness: 'antigravity' };
+    expect(starts(fetchMock)).toEqual([chosen, { ...chosen, guardrailAcknowledged: true }]);
   });
 
   it('preserves the cockpit model and harness override panel', () => {
@@ -166,7 +192,7 @@ describe('StartAgentCta', () => {
   ] as const)('renders the %s adoption without the override panel', (surface, label) => {
     setState({ start: true });
     const queryClient = new QueryClient();
-    render(<QueryClientProvider client={queryClient}><StartAgentCta issueId="PAN-2499" density="rail" surface={surface} /></QueryClientProvider>);
+    render(<QueryClientProvider client={queryClient}><DialogProvider><StartAgentCta issueId="PAN-2499" density="rail" surface={surface} /></DialogProvider></QueryClientProvider>);
     expect(screen.getByRole('button', { name: label })).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Overrides' })).not.toBeInTheDocument();
   });
@@ -174,7 +200,7 @@ describe('StartAgentCta', () => {
   it('renders start as a text-primary quiet link on compact surfaces (style-guide card-footer rule)', () => {
     setState({ start: true });
     const queryClient = new QueryClient();
-    render(<QueryClientProvider client={queryClient}><StartAgentCta issueId="PAN-2499" density="rail" surface="chip" /></QueryClientProvider>);
+    render(<QueryClientProvider client={queryClient}><DialogProvider><StartAgentCta issueId="PAN-2499" density="rail" surface="chip" /></DialogProvider></QueryClientProvider>);
     const button = screen.getByRole('button', { name: '▶ Start · PAN-2499' });
     expect(button).toHaveClass('text-primary');
     expect(button).not.toHaveClass('bg-primary');

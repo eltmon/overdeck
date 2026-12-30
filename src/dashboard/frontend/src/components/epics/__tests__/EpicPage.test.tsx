@@ -3,6 +3,8 @@ import { act, cleanup, fireEvent, screen, waitFor, within } from '@testing-libra
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { toast } from 'sonner';
 
+import { registerDrawerHost } from '../../../lib/openIssue';
+import { useDashboardStore } from '../../../lib/store';
 import { conversation, epicOf, item, lastToast, loose, mergedPr, preview, pullRequest, readyPr, renderEpicPage, stubServer, ticket, wait } from './epicFixtures';
 
 vi.mock('sonner', () => ({ toast: Object.assign(vi.fn(), { error: vi.fn(), success: vi.fn() }) }));
@@ -53,6 +55,18 @@ describe('EpicPage', () => {
     await waitFor(() => expect(screen.getByTestId('epic-cost')).toHaveTextContent('$41.70'));
   });
 
+  it('says the word of the table for a ticket that Overdeck has a state for, and the tracker status for another (PAN-8028)', async () => {
+    useDashboardStore.setState({ derivedIssueStateByIssueId: { 'F-1': { issueId: 'F-1', state: 'changes-requested' } } } as Parameters<typeof useDashboardStore.setState>[0]);
+    stubServer(epicOf([ticket('F-1', 'in-progress', { stateText: 'In QA in Jira' }), ticket('F-2', 'in-progress', { stateText: 'In QA in Jira' })]));
+    renderEpicPage();
+    expect(await screen.findByTestId('epic-row-F-1')).toHaveTextContent('Changes requested');
+    expect(screen.getByTestId('epic-row-F-1')).not.toHaveTextContent('In QA');
+    expect(screen.getByTestId('epic-row-F-2')).toHaveTextContent('In QA in Jira');
+    // "Open next" reads the same words.
+    expect(screen.getByTestId('epic-next')).toHaveTextContent('F-1: Changes requested.');
+    act(() => useDashboardStore.setState({ derivedIssueStateByIssueId: {} }));
+  });
+
   it('keeps Finished closed with its keys, and opens it', async () => {
     stubServer(everyState());
     renderEpicPage();
@@ -101,21 +115,27 @@ describe('EpicPage', () => {
     expect(window.location.pathname).toBe('/conv/load');
   });
 
-  it('opens a ticket in its workspace, else on its own page, else in the tracker', async () => {
+  it('opens a ticket in the drawer, and one that no project here owns on its tracker (PAN-8027)', async () => {
+    const unregister = registerDrawerHost();
+    const { pathname } = window.location;
     const open = vi.spyOn(window, 'open').mockReturnValue(null);
     stubServer(epicOf([ticket('F-1', 'not-started'), ticket('F-2', 'not-started'), ticket('acme/x#3', 'not-started', { projectKey: null })]), {
       registry: [{ id: 'ws-1', kind: 'issue', issueId: 'F-1', isArchived: false }],
     });
     renderEpicPage();
-    fireEvent.click(await screen.findByRole('button', { name: /^F-2/ }));
-    expect(window.location.pathname).toBe('/workspace/ticket%3AF-2');
-    await waitFor(() => {
-      fireEvent.click(screen.getByRole('button', { name: /^F-1/ }));
-      expect(window.location.pathname).toBe('/workspace/ws-1');
-    });
+    for (const key of ['F-2', 'F-1']) {
+      fireEvent.click(await screen.findByRole('button', { name: new RegExp(`^${key}`) }));
+      expect(useDashboardStore.getState().drawer.issueId).toBe(key);
+      expect(window.location.pathname).toBe(pathname);
+      act(() => useDashboardStore.getState().closeIssue());
+    }
+    expect(open).not.toHaveBeenCalled();
+    expect(screen.getByRole('link', { name: 'Open F-1 on its tracker' })).toHaveAttribute('href', 'https://tracker.test/browse/F-1');
     fireEvent.click(screen.getByRole('button', { name: /^acme\/x#3/ }));
     expect(open).toHaveBeenCalledWith('https://tracker.test/browse/acme/x#3', '_blank', 'noopener,noreferrer');
+    expect(useDashboardStore.getState().drawer.issueId).toBeNull();
     open.mockRestore();
+    unregister();
   });
 
   it('keeps the epic in Workspaces, and takes it out with Undo', async () => {

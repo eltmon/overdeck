@@ -23,6 +23,7 @@ import { useDashboardStore } from '../../lib/store';
 import { useConnectionState } from '../../lib/connectionState';
 import type { Issue } from '../../types';
 import { DialogProvider } from '../DialogProvider';
+import { TestDeckNavigationProvider } from '../frame/deck/deckNavigation';
 import { IssueDrawer } from './IssueDrawer';
 import { resetDrawerIssueSubscriptionForTest } from './useDrawerData';
 import { DENSITY_SECTIONS } from '../issue-view/densitySections';
@@ -583,6 +584,42 @@ describe('IssueDrawer', () => {
     scroller.remove();
   });
 
+  it('marks the Escape that closes it as handled, so a panel under it stays open', () => {
+    useDashboardStore.getState().openIssue('PAN-1', 'overview');
+    renderDrawer();
+    const event = new KeyboardEvent('keydown', { key: 'Escape', cancelable: true });
+    act(() => { window.dispatchEvent(event); });
+    expect(event.defaultPrevented).toBe(true);
+    expect(useDashboardStore.getState().drawer.issueId).toBeNull();
+  });
+
+  describe('Full page (PAN-8027)', () => {
+    function renderInDeck(projects: unknown[]) {
+      const queryClient = createQueryClient();
+      queryClient.setQueryDefaults(['registered-projects'], { staleTime: Infinity });
+      queryClient.setQueryData(['registered-projects'], projects);
+      const openInDeck = vi.fn(() => ({ address: window.location.pathname + window.location.search }));
+      window.history.replaceState(null, '', '/resources');
+      useDashboardStore.getState().openIssue('PAN-1', 'terminal', undefined, 'agent-pan-1');
+      render(<TestDeckNavigationProvider navigation={{ openInDeck }}>{drawerUi(queryClient)}</TestDeckNavigationProvider>);
+      return openInDeck;
+    }
+
+    it('closes the drawer first, then opens the project tab by the name of the project, on the same tab and agent', () => {
+      const openInDeck = renderInDeck([{ key: 'od', name: 'Overdeck', path: '/p', issuePrefixes: ['PAN'] }]);
+      fireEvent.click(screen.getByRole('button', { name: 'Full page' }));
+      expect(openInDeck).toHaveBeenCalledWith({ projectKey: 'Overdeck', issueId: 'PAN-1', tab: 'terminal', agentId: 'agent-pan-1' });
+      expect(openInDeck).toHaveReturnedWith({ address: '/resources' });
+      expect(useDashboardStore.getState().drawer.issueId).toBeNull();
+    });
+
+    it('has no button for an issue without a project', () => {
+      renderInDeck([{ key: 'od', name: 'Overdeck', path: '/p', issuePrefixes: ['ABC'] }]);
+      expect(screen.getByTestId('issue-drawer')).toBeInTheDocument();
+      expect(screen.queryByTestId('drawer-full-page')).toBeNull();
+    });
+  });
+
   it('stays open when an Escape keydown was already handled (defaultPrevented)', () => {
     useDashboardStore.getState().openIssue('PAN-1', 'overview');
     renderDrawer();
@@ -739,7 +776,7 @@ describe('IssueDrawer', () => {
     expect(session?.querySelector('[data-section="DrawerActiveAgent"]')).not.toBeNull();
   });
 
-  it('renders the next step in the header: Merge filled, Open pull request outlined, then Actions', async () => {
+  it('shows only the Actions menu in the header, and Merge alone on the band (PAN-8026)', async () => {
     useDashboardStore.setState({
       issuesRaw: [{ ...issue, status: 'In Review', state: 'in_review', hasPlan: true, workspacePath: '/tmp/pan-1' }],
       derivedIssueStateByIssueId: {
@@ -757,17 +794,14 @@ describe('IssueDrawer', () => {
     // PAN-5244: the action strip sits in the one-row header; there is no footer.
     expect(screen.getByTestId('issue-drawer').querySelector('header')).toContainElement(screen.getByTestId('drawer-action-bar'));
     expect(screen.getByTestId('issue-drawer').querySelector('footer')).toBeNull();
-    expect(screen.getByTestId('issue-action-menu')).toHaveAttribute('data-mode', 'next-step');
-    expect(screen.getByTestId('issue-action-overflow-button')).toHaveTextContent('Actions');
-    // PAN-6327 D-3: ready to merge shows Merge filled and Open pull request outlined.
-    const viewPr = screen.getByTestId('issue-action-viewPr');
-    expect(viewPr).toHaveTextContent('Open pull request');
-    expect(viewPr).toHaveAttribute('data-emphasis', 'outline');
+    const header = within(screen.getByTestId('drawer-action-bar'));
+    expect(header.getAllByRole('button')).toEqual([screen.getByTestId('issue-action-overflow-button')]);
+    expect(header.getByRole('button')).toHaveTextContent('Actions');
     await waitFor(() => {
       const mergeButton = screen.getByTestId('issue-action-merge');
       expect(mergeButton).toBeEnabled();
       expect(mergeButton).toHaveAttribute('data-emphasis', 'fill');
-      expect(screen.getByTestId('issue-action-menu')).toContainElement(mergeButton);
+      expect(within(screen.getByTestId('issue-top-band')).getAllByRole('button')).toEqual([mergeButton]);
       expect(screen.queryByTestId('merge-btn')).toBeNull();
     });
     expect(screen.queryByTestId('drawer-action-reset')).toBeNull();
@@ -782,7 +816,6 @@ describe('IssueDrawer', () => {
         : baseFetch(input, init)
     )));
     useDashboardStore.setState({
-      // PAN-7130: "working" needs a live agent to read as "Working".
       derivedIssueStateByIssueId: { 'PAN-1': { issueId: 'PAN-1', state: 'working', agentLive: true } },
     } as Parameters<typeof useDashboardStore.setState>[0]);
     useDashboardStore.getState().openIssue('PAN-1');
@@ -790,12 +823,12 @@ describe('IssueDrawer', () => {
     renderDrawer();
 
     const header = screen.getByTestId('issue-drawer').querySelector('header') as HTMLElement;
-    expect(within(header).getByTestId('drawer-state-badge')).toHaveTextContent('Working');
+    expect(within(header).getByTestId('drawer-state-badge')).toHaveTextContent('Building');
     expect(await within(header).findByTestId('drawer-cost')).toHaveTextContent('$18.90');
     expect(header.querySelector('h2')).toHaveAttribute('title', 'Drawer issue');
   });
 
-  it('Escape with the pickup popover open closes the popover and keeps the drawer open', async () => {
+  it('Escape with the Actions menu open closes the menu and keeps the drawer open', async () => {
     useDashboardStore.setState({
       issuesRaw: [{ ...issue, hasPlan: true }],
     } as Parameters<typeof useDashboardStore.setState>[0]);
@@ -803,10 +836,10 @@ describe('IssueDrawer', () => {
 
     renderDrawer();
 
-    fireEvent.click(await screen.findByTestId('pickup-chip'));
-    fireEvent.keyDown(screen.getByTestId('pickup-strip-popover'), { key: 'Escape' });
+    fireEvent.click(screen.getByTestId('issue-action-overflow-button'));
+    fireEvent.keyDown(await screen.findByTestId('plan-ahead-ready'), { key: 'Escape' });
 
-    expect(screen.queryByTestId('pickup-strip-popover')).toBeNull();
+    expect(screen.queryByTestId('issue-action-overflow-menu')).toBeNull();
     expect(useDashboardStore.getState().drawer.issueId).toBe('PAN-1');
   });
 
@@ -834,7 +867,7 @@ describe('IssueDrawer', () => {
     expect(useDashboardStore.getState().drawer.issueId).toBe('PAN-1');
   });
 
-  it('shows no pickup strip for a merged issue and shows the checks chip', async () => {
+  it('shows the checks chip of a merged issue', () => {
     useDashboardStore.setState({
       derivedIssueStateByIssueId: {
         'PAN-1': {
@@ -849,7 +882,6 @@ describe('IssueDrawer', () => {
     renderDrawer();
 
     expect(screen.getByTestId('drawer-checks-chip')).toHaveAttribute('data-status', 'passed');
-    await waitFor(() => expect(screen.queryByTestId('drawer-pickup-strip')).toBeNull());
   });
 
   it('opening the drawer issues no skills request', async () => {
@@ -859,7 +891,7 @@ describe('IssueDrawer', () => {
 
     renderDrawer();
 
-    await screen.findByTestId('drawer-pickup-strip');
+    await screen.findByTestId('drawer-tabs');
     expect(fetchMock.mock.calls.some(([input]) => String(input).includes('/api/skills/overrides'))).toBe(false);
   });
 
@@ -1395,13 +1427,13 @@ describe('opening tab (PAN-6326)', () => {
     await show('PAN-2');
     expect(await screen.findByRole('button', { name: 'Start work agent' })).toBeEnabled();
 
+    // The start still runs, so its own issue does not offer it again (PAN-8025).
     await show('PAN-1');
-    fireEvent.click(await screen.findByRole('button', { name: 'Start work agent' }));
-    await screen.findByRole('button', { name: 'Starting…' });
+    expect(await screen.findByRole('button', { name: 'Starting…' })).toBeDisabled();
     await act(async () => { refuse(Response.json({ error: 'No plan for the first issue' }, { status: 422 })); });
-    expect(await screen.findByText('No plan for the first issue')).toBeInTheDocument();
+    expect(await screen.findByTitle('No plan for the first issue')).toHaveTextContent('The start failed');
     await show('PAN-2');
     expect(await screen.findByRole('button', { name: 'Start work agent' })).toBeEnabled();
-    expect(screen.queryByText('No plan for the first issue')).toBeNull();
+    expect(screen.queryByTitle('No plan for the first issue')).toBeNull();
   });
 });

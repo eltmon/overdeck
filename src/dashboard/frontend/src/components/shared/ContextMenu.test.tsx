@@ -276,3 +276,28 @@ function NestedMenuHarness() {
     </>
   );
 }
+
+describe('a menu in a drawer (PAN-8032)', () => {
+  afterEach(() => vi.restoreAllMocks());
+
+  const place = (overflowX: 'hidden' | 'visible') => {
+    vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockImplementation(function rect(this: HTMLElement) {
+      return this.getAttribute('role') === 'dialog' ? new DOMRect(48, 0, 342, 800) : new DOMRect(-165, 60, 320, 400);
+    });
+    vi.spyOn(window, 'innerWidth', 'get').mockReturnValue(390);
+    render(
+      <div role="dialog" aria-label="Drawer" style={{ overflowX }}>
+        <MenuSurface aria-label="In the drawer"><MenuItemButton>One</MenuItemButton></MenuSurface>
+      </div>,
+    );
+    return screen.getByRole('menu', { name: 'In the drawer' }).style.translate;
+  };
+
+  it('stays inside the drawer that would cut it off', () => {
+    expect(place('hidden')).toBe('221px 0px');
+  });
+
+  it('has the whole window in a dialog that cuts nothing off', () => {
+    expect(place('visible')).toBe('173px 0px');
+  });
+});

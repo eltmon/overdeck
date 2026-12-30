@@ -1,12 +1,13 @@
 import { Plus } from 'lucide-react'
-import type { ProjectIssueTrackerView } from '@overdeck/contracts'
+import type { IssueState, ProjectIssueTrackerView } from '@overdeck/contracts'
 import { openSettingsSection } from '../../../lib/settingsSection'
-import { PLANNED_NOT_STARTED } from '../../../lib/issueStateWords'
 import { cn } from '../../../lib/utils'
+import { IssuePeek } from '../../issue-detail/IssuePeek'
+import { useWordsOf } from '../../issue-times/useWordsOf'
 import form from '../../shared/ModalForm.module.css'
 import { useCombobox } from '../../shared/useCombobox'
 import { canCreateIssue, TRACKER_LABELS } from './projectIssuesApi'
-import type { IssueOption } from './startIssueOptions'
+import type { IssueOption, IssueRowState } from './startIssueOptions'
 
 export interface StartIssueSearchProps {
   query: string
@@ -23,6 +24,11 @@ export interface StartIssueSearchProps {
   onCreate: () => void
   /** Called before the Settings page opens. */
   onLeave: () => void
+}
+
+/** The state of an option, for an issue that the store has no state of yet, for example one whose agent just started. */
+const LISTED: Record<IssueRowState, IssueState> = {
+  planned: 'planned', 'not planned': 'backlog', 'in progress': 'working', 'in review': 'in-review',
 }
 
 /** One line that says why the list has no create row. The offer to use GitHub has its own notice. */
@@ -57,6 +63,7 @@ function NoCreateReason({ tracker, projectName, onLeave }: Pick<StartIssueSearch
 export function StartIssueSearch({
   query, onQueryChange, placeholder, options, hidden, onChoose, tracker, projectName, createLabel, onCreate, onLeave,
 }: StartIssueSearchProps) {
+  const wordsOf = useWordsOf()
   const canCreate = canCreateIssue(tracker)
   const { active, onTextChange, inputProps, listProps, optionProps } = useCombobox({
     inline: true,
@@ -96,9 +103,11 @@ export function StartIssueSearch({
               index === active && 'bg-accent',
             )}
           >
-            <span className="font-mono text-[12px] text-muted-foreground">{option.issueId}</span>
-            <span className={cn('truncate text-[13px]', option.loaded ? 'text-foreground' : 'text-muted-foreground')}>{option.title}</span>
-            <span className="text-right text-[12px] text-muted-foreground">{option.state === 'planned' ? PLANNED_NOT_STARTED : option.state}</span>
+            <IssuePeek issueId={option.issueId}>
+              <span className="font-mono text-[12px] text-muted-foreground">{option.issueId}</span>
+              <span className={cn('truncate text-[13px]', option.loaded ? 'text-foreground' : 'text-muted-foreground')}>{option.title}</span>
+              <span className="text-right text-[12px] text-muted-foreground">{option.loaded || option.state ? wordsOf(option.issueId, option.state ? LISTED[option.state] : undefined).text : null}</span>
+            </IssuePeek>
           </li>
         ))}
         {canCreate && (

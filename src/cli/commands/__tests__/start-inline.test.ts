@@ -62,7 +62,7 @@ import type { InlineFacts } from '../../../lib/planning/inline-plan.js';
 
 const FACTS: InlineFacts = {
   requested: false, size: 'XS', backlogPlanning: 'auto', labels: [],
-  remote: false, swarmActive: false, deft: false, spansProjects: false, operatorPush: false,
+  remote: false, swarmActive: false, deft: false, spansProjects: false, pushRefusal: null,
 };
 const fetchMock = vi.fn();
 let root: string;

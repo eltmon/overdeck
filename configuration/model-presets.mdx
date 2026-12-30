@@ -160,7 +160,7 @@ the two arms on real pipeline outcomes before you rely on it:
 - blocking findings per PR;
 - CI-red rate and verification feedback loops.
 
-## OpenAI defaults (`openai`, v1, 2026-09-29)
+## OpenAI defaults (`openai`, v2, 2026-12-29)
 
 <Warning>
 **Research-backed; not yet eval-tested in Overdeck.** No GPT model has run
@@ -172,12 +172,12 @@ head-to-head on the real pipeline).
 | Setting | Value | Status and why |
 | --- | --- | --- |
 | `workhorses.expensive` | `gpt-6-astra` | Research-backed; not yet eval-tested in Overdeck. Highest GPT-6 coding-agent score (Artificial Analysis 62). |
-| `workhorses.mid` | `gpt-6-sol` | Research-backed; not yet eval-tested in Overdeck. Coding-agent score 57 at Sonnet 5.5's price. |
+| `workhorses.mid` | `gpt-6.2-sol` | Research-backed; not yet eval-tested in Overdeck. v2 moves this slot from GPT-6 Sol to its successor at the same price. |
 | `workhorses.cheap` | `gpt-6-luna` | Research-backed; not yet eval-tested in Overdeck. Cheapest and fastest; a 77% hallucination rate keeps it out of background AI. |
 | `roles.*.model`, review lanes | Same slot refs as Anthropic defaults (`plan`, `review`, `strike`, `sequencer`, `knowledge`, `flywheel` on expensive; `work`, `test`, `ship`, `worker` on mid; lanes on `parent`) | Research-backed; not yet eval-tested in Overdeck. |
 | `roles.<role>.effort`, lane effort | `high` | Research-backed; not yet eval-tested in Overdeck. |
 | Tiers | trivial → `workhorse:cheap`, `high`; simple/medium → `workhorse:mid`, `high`; complex/expert → `workhorse:expensive`, `high`; harness `codex` | Research-backed; not yet eval-tested in Overdeck. |
-| `models.default_conversation_model` | `gpt-6-sol` | Research-backed; not yet eval-tested in Overdeck. |
+| `models.default_conversation_model` | `gpt-6.2-sol` | Research-backed; not yet eval-tested in Overdeck. |
 | `models.providers.openai` | `{ enabled: true, harness: codex }` | Research-backed; not yet eval-tested in Overdeck. Other keys on the node, such as `api_key`, are kept. |
 
 **Not set by the OpenAI preset** (these keep their current values):
@@ -191,8 +191,8 @@ head-to-head on the real pipeline).
 - The TTS summarizer model, which needs an OpenAI API key and the E4 summary
   gate.
 
-**Codex version floor:** under ChatGPT sign-in, GPT-6 Sol and Luna need Codex
-CLI 0.156.1 or newer. OpenAI rejects them with HTTP 400 on older clients. The
+**Codex version floor:** under ChatGPT sign-in, GPT-6.2 Sol needs Codex CLI
+0.170.0 or newer, and GPT-6 Luna 0.156.1. OpenAI rejects them on older clients. The
 preset's harness check reports this and blocks the apply until you upgrade
 Codex.
 

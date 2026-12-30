@@ -12,8 +12,11 @@ import { INITIAL_READ_MODEL_STATE } from '@overdeck/contracts';
 import { DialogProvider } from '../DialogProvider';
 import { SimpleHomePage } from './SimpleHomePage';
 import { SimpleIssuePage } from './SimpleIssuePage';
+import { registerDrawerHost } from '../../lib/openIssue';
 import { useDashboardStore } from '../../lib/store';
 import { useUiMode } from '../../lib/simple/uiMode';
+import { useAskUserQuestionUiStore } from '../../lib/askUserQuestionUiStore';
+import { useAnswerDrafts } from '../../lib/needsYou/answerDrafts';
 import { OFFLINE_ACTION_REASON, useConnectionState } from '../../lib/connectionState';
 import type { BackendPane, DerivedIssueState, DerivedIssueStateName, Issue } from '../../types';
 import { CODING_AGENT_CASES } from '../home/__tests__/codingAgentFixtures';
@@ -116,6 +119,32 @@ describe('SimpleHomePage (C-SIMPLE)', () => {
     expect(screen.getByText('Working now')).toBeInTheDocument();
     expect(screen.getByText('Set up PostHog product analytics')).toBeInTheDocument();
     expect(screen.getByText(/task 4 of 13/)).toBeInTheDocument();
+    expect(screen.getByText('Building')).toBeInTheDocument();
+    expect(screen.queryByText('Writing code')).toBeNull();
+  });
+
+  it('opens the drawer over Home, not the Simple page, and the hover card goes with the click (PAN-8027)', () => {
+    vi.useFakeTimers();
+    const unregister = registerDrawerHost();
+    try {
+      seed({ issues: [makeIssue()], agents: { 'agent-pan-1': makeAgent() }, derivedState: derived('working'), panes: [workPane()] });
+      renderWithProviders(<SimpleHomePage />);
+      const title = screen.getByRole('button', { name: 'Set up PostHog product analytics' });
+      const card = () => document.querySelector('[data-component="issue-peek"]');
+      fireEvent.mouseEnter(title.parentElement!);
+      act(() => { vi.advanceTimersByTime(400); });
+      expect(card()).toHaveTextContent('It was started, but no agent works on it now.');
+
+      fireEvent.click(title);
+      expect(card()).toBeNull();
+      expect(useDashboardStore.getState().drawer.issueId).toBe('PAN-1');
+      expect(useUiMode.getState().simpleIssueId).toBeNull();
+      expect(window.location.pathname).toBe('/');
+    } finally {
+      act(() => useDashboardStore.getState().closeIssue());
+      unregister();
+      vi.useRealTimers();
+    }
   });
 
   it('surfaces a pending question in Needs you with an answer input', () => {
@@ -269,7 +298,7 @@ describe('SimpleHomePage (C-SIMPLE)', () => {
     renderWithProviders(<SimpleHomePage />);
     const row = screen.getByTestId('simple-trouble-row');
     expect(within(row).getByText('Flaky test investigation')).toBeInTheDocument();
-    expect(within(row).getByText('Hit a problem')).toBeInTheDocument();
+    expect(within(row).getByText(/Hit a problem/)).toBeInTheDocument();
     const keys = screen.queryAllByTestId('simple-needs-you-card').map((el) => el.getAttribute('data-needs-you-key'));
     expect(keys).not.toContain('issue:PAN-1');
   });
@@ -334,6 +363,8 @@ describe('SimpleHomePage (C-SIMPLE)', () => {
 describe('SimpleIssuePage (C-SIMPLE)', () => {
   beforeEach(() => {
     useUiMode.setState({ mode: 'simple', simpleIssueId: 'PAN-1' });
+    useAskUserQuestionUiStore.setState({ answeredToolUseIds: new Set() });
+    useAnswerDrafts.setState({ questions: {}, plans: {} });
     useConnectionState.setState({ serverReachable: true, streamLive: true, liveSnapshot: true, hasSnapshot: true, restarting: false, sessionAuthFailed: false });
     vi.stubGlobal('fetch', vi.fn(async () => Response.json({})));
   });
@@ -342,11 +373,11 @@ describe('SimpleIssuePage (C-SIMPLE)', () => {
     seed({
       issues: [makeIssue()],
       agents: { 'agent-pan-1': makeAgent() },
-      derivedState: derived('working'),
+      derivedState: derived('working', { agentLive: true }),
       panes: [workPane()],
     });
     renderWithProviders(<SimpleIssuePage issueId="PAN-1" />);
-    expect(screen.getByText('The agent is writing the code.')).toBeInTheDocument();
+    expect(screen.getByRole('group', { name: 'Building' })).toBeInTheDocument();
     expect(screen.getByTestId('simple-activity-feed')).toBeInTheDocument();
     expect(screen.getByPlaceholderText(/Say something to the agent/)).toBeInTheDocument();
   });
@@ -370,7 +401,7 @@ describe('SimpleIssuePage (C-SIMPLE)', () => {
     expect(screen.getByText(/Nothing to show yet/)).toBeInTheDocument();
   });
 
-  it('rich question: quotes the pending question with options and answers inline', async () => {
+  it('question card: quotes the pending question with options and answers inline', async () => {
     const fetchMock = vi.fn(async () => Response.json({ success: true }));
     vi.stubGlobal('fetch', fetchMock);
     seed({
@@ -378,6 +409,7 @@ describe('SimpleIssuePage (C-SIMPLE)', () => {
       agents: {
         'agent-pan-1': makeAgent({
           pendingInputCount: 1,
+          pendingInputKinds: ['askUserQuestion'],
           pendingAskUserQuestion: {
             toolUseId: 'tu-1',
             askedAt: new Date().toISOString(),
@@ -399,22 +431,24 @@ describe('SimpleIssuePage (C-SIMPLE)', () => {
     // The below-feed composer is replaced by the in-card answer path.
     expect(screen.queryByPlaceholderText(/Type your answer/)).not.toBeInTheDocument();
     fireEvent.click(screen.getByText('Keep the view'));
-    fireEvent.click(screen.getByRole('button', { name: 'Send answer' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Send' }));
     await waitFor(() => {
       expect(fetchMock).toHaveBeenCalledWith(
         '/api/agents/agent-pan-1/answer-question',
-        expect.objectContaining({ method: 'POST', body: JSON.stringify({ answers: ['Keep the view'] }) }),
+        expect.objectContaining({ method: 'POST', body: JSON.stringify({ answers: ['Keep the view'], toolUseId: 'tu-1' }) }),
       );
     });
-    await screen.findByText('Answer sent');
+    // An answered question leaves the page at once.
+    expect(screen.queryByTestId('question-card')).not.toBeInTheDocument();
   });
 
-  it('multi-question payloads fall back to the generic card + composer', () => {
+  it('several questions of one agent are answered on the same card', () => {
     seed({
       issues: [makeIssue()],
       agents: {
         'agent-pan-1': makeAgent({
           pendingInputCount: 2,
+          pendingInputKinds: ['askUserQuestion'],
           pendingAskUserQuestion: {
             toolUseId: 'tu-1',
             askedAt: new Date().toISOString(),
@@ -427,8 +461,9 @@ describe('SimpleIssuePage (C-SIMPLE)', () => {
       },
     });
     renderWithProviders(<SimpleIssuePage issueId="PAN-1" />);
-    expect(screen.getByText('The agent needs one decision from you before it can continue.')).toBeInTheDocument();
-    expect(screen.getByPlaceholderText(/Type your answer/)).toBeInTheDocument();
+    expect(screen.getByText('First?')).toBeInTheDocument();
+    expect(screen.getByText('Second?')).toBeInTheDocument();
+    expect(screen.getAllByRole('textbox', { name: 'Your answer' })).toHaveLength(1);
   });
 
   it('a question with no written-out choices shows the terminal tail so the decision is visible', async () => {
@@ -448,15 +483,15 @@ describe('SimpleIssuePage (C-SIMPLE)', () => {
       },
     });
     renderWithProviders(<SimpleIssuePage issueId="PAN-1" />);
-    // The generic card (nothing structured to quote)…
-    expect(screen.getByText('The agent needs one decision from you before it can continue.')).toBeInTheDocument();
-    // …plus the actual decision, straight from the agent's screen.
+    // The actual decision, straight from the agent's screen, and no text box that would type into its menu.
     expect(await screen.findByText(/Do you want to proceed with the migration/)).toBeInTheDocument();
     expect(screen.getByText(/showing on its screen/)).toBeInTheDocument();
     expect(fetchMock).toHaveBeenCalledWith('/api/agents/agent-pan-1/output?lines=40');
+    expect(screen.getByRole('button', { name: 'Open the terminal' })).toBeInTheDocument();
+    expect(screen.queryByRole('textbox')).toBeNull();
   });
 
-  it('the rich question card never fetches the terminal tail', () => {
+  it('a quoted question never fetches the terminal tail', () => {
     const fetchMock = vi.fn(async () => Response.json({ success: true }));
     vi.stubGlobal('fetch', fetchMock);
     seed({
@@ -464,6 +499,7 @@ describe('SimpleIssuePage (C-SIMPLE)', () => {
       agents: {
         'agent-pan-1': makeAgent({
           pendingInputCount: 1,
+          pendingInputKinds: ['askUserQuestion'],
           pendingAskUserQuestion: {
             toolUseId: 'tu-1',
             askedAt: new Date().toISOString(),
@@ -509,6 +545,22 @@ describe('SimpleIssuePage (C-SIMPLE)', () => {
     expect(screen.queryByRole('button', { name: /Stop|Wipe|Reset/i })).not.toBeInTheDocument();
   });
 
+  it('Merge to main asks first and sends one request after the confirmation (PAN-8025)', async () => {
+    const fetchMock = vi.fn(async (_input: RequestInfo | URL, _init?: RequestInit) => Response.json({ success: true }));
+    vi.stubGlobal('fetch', fetchMock);
+    const merges = () => fetchMock.mock.calls.filter(([url]) => String(url) === '/api/issues/PAN-1/merge');
+    seed({ issues: [makeIssue({ state: 'in_review' })], derivedState: derived('ready', { pr: OPEN_PR }) });
+    renderWithProviders(<SimpleIssuePage issueId="PAN-1" />);
+    fireEvent.click(screen.getByRole('button', { name: 'Merge to main' }));
+    const question = await screen.findByRole('alertdialog', { name: 'Merge PAN-1 to main?' });
+    fireEvent.click(within(question).getByRole('button', { name: 'Cancel' }));
+    await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull());
+    expect(merges()).toHaveLength(0);
+    fireEvent.click(screen.getByRole('button', { name: 'Merge to main' }));
+    fireEvent.click(within(await screen.findByRole('alertdialog')).getByRole('button', { name: 'Merge to main' }));
+    await waitFor(() => expect(merges()).toHaveLength(1));
+  });
+
   /**
    * PAN-3917: there is no stuck flag to clear. A stuck attention signal or a
    * failed agent both route "Get it unstuck" to the one surviving door —
@@ -541,8 +593,8 @@ describe('SimpleIssuePage (C-SIMPLE)', () => {
       panes: [workPane()],
     });
     renderWithProviders(<SimpleIssuePage issueId="PAN-1" />);
-    expect(screen.getByTestId('simple-permission-card')).toHaveTextContent('It needs your permission to continue');
-    fireEvent.click(screen.getByRole('button', { name: 'Answer in the terminal' }));
+    expect(screen.getByTestId('question-card')).toHaveTextContent('Read it and answer it in the terminal.');
+    fireEvent.click(screen.getByRole('button', { name: 'Open the terminal' }));
     expect(window.location.pathname + window.location.search).toBe('/issues/PAN-1?tab=terminal&agent=agent-pan-1');
   });
 
@@ -559,6 +611,7 @@ describe('SimpleIssuePage (C-SIMPLE)', () => {
         agents: {
           'agent-pan-1': makeAgent({
             pendingInputCount: 1,
+            pendingInputKinds: ['askUserQuestion'],
             pendingAskUserQuestion: {
               toolUseId: 'tu-1',
               askedAt: new Date().toISOString(),
@@ -596,9 +649,9 @@ describe('SimpleIssuePage (C-SIMPLE)', () => {
       {
         "done": "See what changed",
         "needs-you / problems": "Tell the agent to fix them",
-        "needs-you / question": "Send answer",
+        "needs-you / question": null,
         "needs-you / stuck": "Get it unstuck",
-        "not-started": "Start work",
+        "not-started": "Plan and start…",
         "ready": "Merge to main",
         "working": null,
       }
@@ -619,26 +672,27 @@ describe('SimpleIssuePage (C-SIMPLE)', () => {
     type Row = [string, Parameters<typeof seed>[0] & { issue?: Partial<Issue> }, { title: string; button: string | null; step: string | null; box: boolean }];
 
     it.each<Row>([
-      ['not started', { issue: { state: 'todo' }, derivedState: derived('backlog') }, { title: 'Not started', button: 'Start work', step: null, box: false }],
+      ['not started', { issue: { state: 'todo' }, derivedState: derived('backlog') }, { title: 'Not started', button: 'Plan and start…', step: null, box: false }],
       ['preparing', { issue: { state: 'todo' }, derivedState: derived('backlog', { start: { phase: 'preparing', step: 'plan', at } }) }, { title: 'Getting ready', button: null, step: 'Started', box: false }],
       ['failed', { issue: { state: 'todo' }, derivedState: derived('planned', { start: { phase: 'failed', step: 'work', at, reason: 'boom' } }) }, { title: 'The start failed', button: 'Start again', step: null, box: false }],
       ['planning', { agents: planner, panes: [planPane], derivedState: derived('working', { plan: 'planning' }) }, { title: 'Planning', button: null, step: 'Started', box: true }],
       ['plan ready', { issue: { hasPlan: true }, derivedState: derived('planned') }, { title: 'Planned, not started', button: 'Start work', step: 'Startedwaiting on you', box: false }],
       ['plan ready with its planner', { issue: { hasPlan: true }, agents: { 'planning-pan-1': makeAgent({ id: 'planning-pan-1', role: 'plan', status: 'stopped' }) }, derivedState: derived('planned') }, { title: 'Planned, not started', button: 'Start work', step: 'Startedwaiting on you', box: true }],
-      ['working', { agents: agents(), panes: [workPane()], derivedState: derived('working') }, { title: 'Writing code', button: null, step: 'Writing code', box: true }],
-      ['paused', { agents: stopped, derivedState: derived('working') }, { title: 'Paused mid-work', button: null, step: 'Writing code', box: true }],
-      ['question', { agents: agents({ pendingInputCount: 1, pendingAskUserQuestion: asked }), panes: [workPane()], derivedState: derived('working') }, { title: 'It has a question for you', button: 'Send answer', step: 'Writing codewaiting on you', box: true }],
-      ['permission', { agents: agents({ hasPendingQuestion: true, pendingQuestionReason: 'tool_permission', pendingInputCount: 1, pendingInputKinds: ['permissionRequest'] }), panes: [workPane()], derivedState: derived('working') }, { title: 'It needs your permission to continue', button: 'Answer in the terminal', step: 'Writing codewaiting on you', box: true }],
-      ['stuck', { agents: agents(), panes: [workPane()], derivedState: derived('working', { attention: 'stuck' }) }, { title: 'Stuck', button: 'Get it unstuck', step: 'Writing codewaiting on you', box: true }],
-      ['stuck without an agent', { derivedState: derived('working', { attention: 'stuck' }) }, { title: 'Stuck', button: null, step: 'Writing codewaiting on you', box: false }],
-      ['checking', { agents: stopped, derivedState: derived('in-review') }, { title: 'Being checked', button: null, step: 'Checking', box: true }],
-      ['changes requested', { agents: stopped, derivedState: derived('changes-requested') }, { title: 'Problems found', button: 'Tell the agent to fix them', step: 'Checkingwaiting on you', box: true }],
-      ['changes requested without an agent', { derivedState: derived('changes-requested') }, { title: 'Problems found', button: null, step: 'Checkingwaiting on you', box: false }],
-      ['ready', { agents: stopped, derivedState: derived('ready', { pr: OPEN_PR }) }, { title: 'Ready to merge', button: 'Merge to main', step: 'Ready', box: true }],
+      ['working', { agents: agents(), panes: [workPane()], derivedState: derived('working') }, { title: 'Building', button: null, step: 'Writing code', box: true }],
+      ['paused', { agents: stopped, derivedState: derived('working') }, { title: 'Building', button: null, step: 'Writing code', box: true }],
+      ['question', { agents: agents({ pendingInputCount: 1, pendingInputKinds: ['askUserQuestion'], pendingAskUserQuestion: asked }), panes: [workPane()], derivedState: derived('working') }, { title: 'Which project?', button: null, step: 'Writing codewaiting on you', box: true }],
+      ['permission', { agents: agents({ hasPendingQuestion: true, pendingQuestionReason: 'tool_permission', pendingInputCount: 1, pendingInputKinds: ['permissionRequest'] }), panes: [workPane()], derivedState: derived('working') }, { title: 'Permission pending', button: null, step: 'Writing codewaiting on you', box: false }],
+      ['stuck', { agents: agents(), panes: [workPane()], derivedState: derived('working', { attention: 'stuck' }) }, { title: 'Building', button: 'Get it unstuck', step: 'Writing codewaiting on you', box: true }],
+      ['stuck without an agent', { derivedState: derived('working', { attention: 'stuck' }) }, { title: 'Building', button: null, step: 'Writing codewaiting on you', box: false }],
+      ['checking', { agents: stopped, derivedState: derived('in-review') }, { title: 'In review', button: null, step: 'Checking', box: true }],
+      ['changes requested', { agents: stopped, derivedState: derived('changes-requested') }, { title: 'Changes requested', button: 'Tell the agent to fix them', step: 'Checkingwaiting on you', box: true }],
+      ['changes requested without an agent', { derivedState: derived('changes-requested') }, { title: 'Changes requested', button: null, step: 'Checkingwaiting on you', box: false }],
+      ['ready', { agents: stopped, derivedState: derived('ready', { pr: OPEN_PR }) }, { title: 'Approved, waits for the merge', button: 'Merge to main', step: 'Ready', box: true }],
       ['merged', { agents: stopped, derivedState: derived('merged', { pr: OPEN_PR }) }, { title: 'Merged', button: 'See what changed', step: null, box: false }],
-      ['closed without a PR', { agents: stopped, derivedState: derived('closed') }, { title: 'Done', button: null, step: null, box: false }],
-      ['canceled', { issue: { state: 'canceled' as never }, agents: stopped, derivedState: derived('closed') }, { title: 'Canceled', button: null, step: null, box: false }],
-      ['parked', { issue: { state: 'todo' }, derivedState: derived('parked') }, { title: 'Set aside', button: 'Start anyway', step: null, box: false }],
+      ['closed without a PR', { agents: stopped, derivedState: derived('closed') }, { title: 'Closed', button: null, step: null, box: false }],
+      ['canceled', { issue: { state: 'canceled' as never }, agents: stopped, derivedState: derived('closed') }, { title: 'Closed', button: null, step: null, box: false }],
+      ['parked', { issue: { state: 'todo' }, derivedState: derived('parked') }, { title: 'Parked', button: 'Plan and start…', step: null, box: false }],
+      ['parked with a plan', { issue: { state: 'todo', hasPlan: true }, derivedState: derived('parked') }, { title: 'Parked', button: 'Start anyway', step: null, box: false }],
       ['vetoed', { issue: { state: 'todo', labels: ['vetoed'] }, derivedState: derived('backlog') }, { title: 'Not started', button: null, step: null, box: false }],
       ['epic', { issue: { state: 'todo', labels: ['epic'] }, derivedState: derived('backlog') }, { title: 'Not started', button: null, step: null, box: false }],
     ])('%s', (_name, { issue, ...input }, expected) => {
@@ -658,7 +712,7 @@ describe('SimpleIssuePage (C-SIMPLE)', () => {
       act(() => useDashboardStore.setState({ derivedIssueStateByIssueId: { 'PAN-1': derived('backlog', { start: { phase: 'failed', step: 'work', at, reason: 'Workspace creation failed: git' } }) } } as never));
       expect(screen.getByText('The start failed')).toBeInTheDocument();
       expect(screen.getByText('Overdeck could not prepare the code.')).toBeInTheDocument();
-      expect(screen.getByText('Start again. If it fails again, read the report.')).toBeInTheDocument();
+      expect(screen.getByText("Start again. If it fails again, read the report on the issue's page.")).toBeInTheDocument();
       const report = screen.getByText('Workspace creation failed: git');
       expect(report.closest('details')).not.toHaveAttribute('open');
     });
@@ -677,6 +731,14 @@ describe('SimpleIssuePage (C-SIMPLE)', () => {
       expect(screen.getByRole('button', { name: 'Start again' })).toBeEnabled();
     });
 
+    it('a parked issue keeps the reason why nothing starts it (PAN-8028)', () => {
+      seed({ issues: [makeIssue({ state: 'todo' })], derivedState: derived('parked') });
+      renderWithProviders(<SimpleIssuePage issueId="PAN-1" />);
+      const card = screen.getByRole('group', { name: 'Parked' });
+      expect(card).toHaveTextContent('This was set aside on purpose, so nothing starts it by itself.');
+      expect(within(card).getByRole('button', { name: 'Plan and start…' })).toBeEnabled();
+    });
+
     const stubPickup = (over: { constraint?: unknown; vetoed?: boolean }) => vi.stubGlobal('fetch', vi.fn(async (input: RequestInfo | URL) => (
       String(input).startsWith('/api/backlog/issue-state') ? Response.json({
         issueId: 'PAN-1', gate: 'auto', planning: null, inSequence: true, constraint: over.constraint ?? null,
@@ -688,7 +750,7 @@ describe('SimpleIssuePage (C-SIMPLE)', () => {
       seed({ issues: [makeIssue({ state: 'todo' })], derivedState: derived('backlog') });
       renderWithProviders(<SimpleIssuePage issueId="PAN-1" />);
       expect(await screen.findByText('It was decided not to build this. You can change that in Advanced.')).toBeInTheDocument();
-      expect(screen.queryByRole('button', { name: 'Start work' })).toBeNull();
+      expect(screen.queryByRole('button', { name: /start/i })).toBeNull();
     });
 
     it('names the tasks that block it, and opens them', async () => {
@@ -696,7 +758,7 @@ describe('SimpleIssuePage (C-SIMPLE)', () => {
       seed({ issues: [makeIssue({ state: 'todo' })], derivedState: derived('backlog') });
       renderWithProviders(<SimpleIssuePage issueId="PAN-1" />);
       fireEvent.click(await screen.findByRole('button', { name: 'PAN-7' }));
-      expect(screen.queryByRole('button', { name: 'Start work' })).toBeNull();
+      expect(screen.queryByRole('button', { name: /start/i })).toBeNull();
       expect(useUiMode.getState().simpleIssueId).toBe('PAN-7');
       expect(window.location.pathname).toBe('/issues/PAN-7');
     });
@@ -746,6 +808,16 @@ describe('SimpleIssuePage (C-SIMPLE)', () => {
       expect(screen.getByRole('button', { name: 'Advanced' })).toBeInTheDocument();
       fireEvent.click(screen.getByRole('button', { name: 'Back to My work' }));
       expect(useUiMode.getState().simpleIssueId).toBeNull();
+    });
+
+    it('a question closed without an answer comes back with Answer', () => {
+      useAskUserQuestionUiStore.setState({ dismissedSubjectIds: new Set(['agent-pan-1']) });
+      seed({ issues: [makeIssue()], agents: agents({ pendingInputCount: 1, pendingInputKinds: ['askUserQuestion'], pendingAskUserQuestion: asked }), panes: [workPane()], derivedState: derived('working') });
+      renderWithProviders(<SimpleIssuePage issueId="PAN-1" />);
+      expect(screen.queryByTestId('question-card')).toBeNull();
+      fireEvent.click(screen.getByRole('button', { name: 'Answer' }));
+      expect(useAskUserQuestionUiStore.getState().reopenId).toBe('agent-pan-1');
+      useAskUserQuestionUiStore.setState({ dismissedSubjectIds: new Set() });
     });
 
     it('an unreachable server disables every write, says why and keeps the text', () => {

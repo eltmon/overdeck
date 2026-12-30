@@ -1,6 +1,6 @@
 import type { ComponentProps } from 'react';
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import { cleanup, render, screen, fireEvent, waitFor } from '@testing-library/react';
+import { cleanup, render, screen, fireEvent, waitFor, within } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { toast } from 'sonner';
 import type { BackendPane, DerivedIssueState, Issue, Agent } from '../types';
@@ -645,6 +645,29 @@ describe('KanbanBoard drawer wiring', () => {
     expect(await screen.findByTestId('card-cost-PAN-1')).toHaveTextContent('12.5');
   });
 
+  it('Close Out of selected issues asks first, and skips the one with an agent (PAN-8025)', async () => {
+    useDashboardStore.setState({
+      issuesRaw: [createBoardIssue(), createBoardIssue({ id: '2', identifier: 'PAN-2', title: 'With an agent' })],
+      agentsById: { 'agent-pan-2': { id: 'agent-pan-2', issueId: 'PAN-2', status: 'running', role: 'work' } },
+    } as unknown as Parameters<typeof useDashboardStore.setState>[0]);
+    const other = vi.mocked(fetch).getMockImplementation()!;
+    vi.mocked(fetch).mockImplementation((input, init) => (String(input).endsWith('/api/dashboard/session')
+      ? Promise.resolve(Response.json({ csrfToken: 'test' }))
+      : other(input, init)));
+    const closes = () => vi.mocked(fetch).mock.calls.filter(([url]) => String(url) === '/api/issues/bulk-close-out').map(([, init]) => JSON.parse(String(init?.body)));
+    renderBoard();
+    fireEvent.click(await screen.findByRole('checkbox', { name: 'Select PAN-1' }));
+    fireEvent.click(await screen.findByRole('checkbox', { name: 'Select PAN-2' }));
+    fireEvent.click(screen.getByRole('button', { name: /Close Out/ }));
+    const question = screen.getByRole('dialog', { name: 'Close 1 issue?' });
+    expect(within(question).getByText('has a running agent, will be skipped').closest('li')).toHaveTextContent('PAN-2');
+    fireEvent.click(within(question).getByRole('button', { name: 'Cancel' }));
+    expect(closes()).toEqual([]);
+    fireEvent.click(screen.getByRole('button', { name: /Close Out/ }));
+    fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Close 1 issue' }));
+    await waitFor(() => expect(closes()).toEqual([{ issueIds: ['PAN-1'] }]));
+  });
+
   it('keeps bulk selection on the checkbox affordance without opening the drawer', async () => {
     renderBoard();
 
@@ -966,6 +989,7 @@ describe('IssueCard', () => {
     });
     const defaultProps: ComponentProps<typeof IssueCard> = {
       issue: createMockIssue(),
+      standing: null,
       isSelected: false,
       onSelect: vi.fn(),
       onPlan: vi.fn(),
@@ -1017,7 +1041,7 @@ describe('IssueCard', () => {
       issue: createMockIssue({ status: 'Todo' }),
     });
 
-    expect(screen.getByText('QUEUED FOR PLAN')).toBeInTheDocument();
+    expect(screen.getByText('Not started')).toBeInTheDocument();
     expect(screen.queryByTestId('action-auto-plan-TEST-123')).not.toBeInTheDocument();
     expect(screen.queryByTestId('card-start-agent-TEST-123')).not.toBeInTheDocument();
   });
@@ -1125,60 +1149,40 @@ describe('IssueCard', () => {
     expect(screen.queryByTestId('card-attention-TEST-123')).toBeNull();
   });
 
-  it('surfaces an INPUT verb badge when an agent has an actual pending question (count > 0)', () => {
-    renderIssueCard({
-      issue: createMockIssue({ status: 'In Progress', state: 'in_progress', hasPlan: true, hasBeads: true }),
-      workAgent: createMockAgent({
-        id: 'agent-test-123',
-        role: 'work',
-        status: 'running',
-        hasPendingQuestion: true,
-        pendingQuestionCount: 1,
-      }),
-    });
-
-    const card = screen.getByTestId('issue-card-TEST-123');
-    const badge = card.querySelector('[data-component="verb-badge"]') as HTMLElement;
-    expect(badge).toHaveAttribute('data-variant', 'INPUT');
-  });
-
-  it('surfaces an INPUT verb badge when an agent has an actual pending question (prompt)', () => {
-    renderIssueCard({
-      issue: createMockIssue({ status: 'In Progress', state: 'in_progress', hasPlan: true, hasBeads: true }),
-      workAgent: createMockAgent({
-        id: 'agent-test-123',
-        role: 'work',
-        status: 'running',
-        hasPendingQuestion: true,
-        pendingQuestionCount: 0,
-        pendingQuestionPrompt: 'Which approach?',
-      }),
-    });
-
-    const card = screen.getByTestId('issue-card-TEST-123');
-    const badge = card.querySelector('[data-component="verb-badge"]') as HTMLElement;
-    expect(badge).toHaveAttribute('data-variant', 'INPUT');
-  });
-
-  it('does not surface INPUT when hasPendingQuestion is true but count is zero and prompt is empty', () => {
+  it.each<[string, DerivedIssueState, string]>([
+    ['works', WORKING_DERIVED, 'Building'],
+    ['asks', { ...WORKING_DERIVED, attention: 'needs-you' }, 'Needs you'],
+  ])('a card whose agent %s says the word once and has no badge for it (PAN-8028)', (_name, state, word) => {
     useDashboardStore.setState({
-      derivedIssueStateByIssueId: { 'TEST-123': WORKING_DERIVED },
+      derivedIssueStateByIssueId: { 'TEST-123': state },
       backendPanesById: { [WORK_PANE.id]: WORK_PANE },
     } as Parameters<typeof useDashboardStore.setState>[0]);
     renderIssueCard({
       issue: createMockIssue({ status: 'In Progress', state: 'in_progress', hasPlan: true, hasBeads: true }),
       workAgent: createMockAgent({
-        id: 'agent-test-123',
-        role: 'work',
-        status: 'running',
-        hasPendingQuestion: true,
-        pendingQuestionCount: 0,
+        id: 'agent-test-123', role: 'work', status: 'running',
+        ...(state.attention ? { hasPendingQuestion: true, pendingQuestionCount: 1 } : {}),
       }),
     });
 
     const card = screen.getByTestId('issue-card-TEST-123');
-    const badge = card.querySelector('[data-component="verb-badge"]') as HTMLElement;
-    expect(badge).not.toHaveAttribute('data-variant', 'INPUT');
+    expect(within(card).getAllByText(word)).toHaveLength(1);
+    expect(card.querySelector('[data-component="verb-badge"]')).toBeNull();
+    expect(card).not.toHaveTextContent('WORK RUNNING');
+  });
+
+  it('a merged card says it once: the word stays, the label of that name does not show (PAN-8028)', () => {
+    const show = (state: DerivedIssueState) => {
+      useDashboardStore.setState({ derivedIssueStateByIssueId: { 'TEST-123': state }, backendPanesById: {} } as Parameters<typeof useDashboardStore.setState>[0]);
+      renderIssueCard({ issue: createMockIssue({ status: 'In Progress', state: 'in_progress', labels: ['merged', 'enhancement'] }) });
+      return within(screen.getByTestId('issue-card-TEST-123'));
+    };
+    const merged = show({ issueId: 'TEST-123', state: 'merged' });
+    expect(merged.getAllByText(/^merged/i)).toHaveLength(1);
+    expect(merged.getByText('enhancement')).toBeInTheDocument();
+    cleanup();
+    // Opened again: the word is another one, so the label is news.
+    expect(show(WORKING_DERIVED).getByText('merged')).toBeInTheDocument();
   });
 
   it('opens the primary-strip Board action overflow menu on right-click', async () => {

@@ -15,10 +15,10 @@ import type { CellRange } from '@betteroffice/xlsx/headless';
 import type { WorkbookView } from '../officePreviewProtocol';
 import { anchorRange, attempt, lastCell, parseRange, parseSpans } from './sheet-cells';
 import { sheetFonts } from './sheet-fonts';
-import { chartFonts, drawFrame, paintFrame, withoutGridlines } from './sheet-frame';
+import { chartFonts, drawFrame, paintFrame } from './sheet-frame';
 import { frozenSize } from './sheet-paint';
 import type { SheetLayout, SheetMethods, SheetTab } from './sheet-protocol';
-import { maximumTrackSize, minimumTrackSize } from './sheet-sizing';
+import { maximumRowHeight, minimumTrackSize, widestColumn } from './sheet-sizing';
 import { serveWorker, Transfer } from './worker-rpc';
 
 // One worker holds one open workbook: its engine, recalculation, display lists and the painting of its cells. The
@@ -32,8 +32,6 @@ type Opened = {
   readonly ends: Map<string, { readonly x: number; readonly y: number } | undefined>;
   /** The one canvas every frame paints on and hands over as a bitmap. */
   readonly surface: OffscreenCanvas;
-  /** The sheets whose view hides gridlines, which the engine draws on every sheet. */
-  readonly hiddenGridlines: ReadonlySet<number>;
   readonly themeFonts: WorkbookView['themeFonts'];
 };
 
@@ -58,7 +56,6 @@ serveWorker<SheetMethods>({
       info,
       ends: new Map(),
       surface: new OffscreenCanvas(1, 1),
-      hiddenGridlines: new Set(input.view.hiddenGridlines),
       themeFonts: input.view.themeFonts,
     };
 
@@ -91,21 +88,25 @@ serveWorker<SheetMethods>({
       !Number.isFinite(input.delta)
     )
       throw new Error('Invalid track resize');
-    const rect = opened.workbook.cellRect(
-      input.sheet,
-      input.axis === 'row' ? input.index : 0,
-      input.axis === 'column' ? input.index : 0,
-    );
-    const current = input.axis === 'column' ? rect.w : rect.h;
-    const size = Math.max(
-      minimumTrackSize,
-      Math.min(maximumTrackSize[input.axis], current + input.delta),
-    );
-    const operation =
-      input.axis === 'column'
-        ? { type: 'setColWidth', sheet: input.sheet, col: input.index, width: (size - 5) / 7 }
-        : { type: 'setRowHeight', sheet: input.sheet, row: input.index, height: size * 0.75 };
-    opened.info = opened.workbook.applyOps([operation]).sheetInfo;
+    const { workbook } = opened;
+    if (input.axis === 'column') {
+      const pixels = () => workbook.cellRect(input.sheet, 0, input.index).w;
+      const setWidth = (width: number) =>
+        workbook.applyOps([{ type: 'setColWidth', sheet: input.sheet, col: input.index, width }]);
+      const size = Math.max(minimumTrackSize, pixels() + input.delta);
+      // The pixels of a character depend on the workbook's standard font, and the engine does not name them, so the
+      // widest column tells.
+      setWidth(widestColumn);
+      opened.info = setWidth(Math.min(1, size / pixels()) * widestColumn).sheetInfo;
+    } else {
+      const size = Math.min(
+        maximumRowHeight,
+        Math.max(minimumTrackSize, workbook.cellRect(input.sheet, input.index, 0).h + input.delta),
+      );
+      opened.info = workbook.applyOps([
+        { type: 'setRowHeight', sheet: input.sheet, row: input.index, height: size * 0.75 },
+      ]).sheetInfo;
+    }
     opened.ends.clear();
     const { chartWidth, chartHeight } = layout(opened.workbook, input.sheet);
     return { info: opened.info, chartWidth, chartHeight };
@@ -118,10 +119,7 @@ serveWorker<SheetMethods>({
 
     if (!frame) return undefined;
 
-    const drawn = chartFonts(
-      opened.hiddenGridlines.has(input.sheet) ? withoutGridlines(frame) : frame,
-      opened.themeFonts,
-    );
+    const drawn = chartFonts(frame, opened.themeFonts);
 
     await loadFonts(drawn.tiles.map((tile) => tile.list));
 

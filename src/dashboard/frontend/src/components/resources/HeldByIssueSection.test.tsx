@@ -1,14 +1,12 @@
 import { fireEvent, render, screen } from '@testing-library/react';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { HeldAgent, HeldIssue, HeldResources } from '../../types';
+import { registerDrawerHost } from '../../lib/openIssue';
+import { useDashboardStore } from '../../lib/store';
+import { HeldByIssueSection } from './HeldByIssueSection';
 
-const navigateToIssue = vi.hoisted(() => vi.fn());
-vi.mock('../AgentPillPopoverRow', async (importOriginal) => ({
-  ...await importOriginal<typeof import('../AgentPillPopoverRow')>(),
-  navigateToIssue,
-}));
+const openIssue = vi.fn();
 
-const { HeldByIssueSection } = await import('./HeldByIssueSection');
 
 function agent(overrides: Partial<HeldAgent> & { paneId: string }): HeldAgent {
   return {
@@ -59,7 +57,12 @@ const pan1 = issue({
 });
 
 describe('HeldByIssueSection (PAN-5840)', () => {
-  afterEach(() => navigateToIssue.mockClear());
+  let unregister = () => {};
+  beforeEach(() => {
+    unregister = registerDrawerHost();
+    useDashboardStore.setState({ openIssue });
+  });
+  afterEach(() => { unregister(); openIssue.mockClear(); });
 
   it('summarises with liveAgentCount and words the Agents cell by role and state', () => {
     render(<HeldByIssueSection held={held([pan1], 3)} filter="" />);
@@ -134,7 +137,7 @@ describe('HeldByIssueSection (PAN-5840)', () => {
     render(<HeldByIssueSection held={held([pan1, other])} filter="paid band" />);
     expect(screen.queryByRole('button', { name: 'PAN-3' })).toBeNull();
     fireEvent.click(screen.getByRole('button', { name: 'PAN-1' }));
-    expect(navigateToIssue).toHaveBeenCalledWith('PAN-1');
+    expect(openIssue).toHaveBeenCalledWith('PAN-1', undefined, undefined, undefined);
   });
 
   it('labels its column headers in the body sans face and keeps issue IDs in mono-ui (PAN-5929)', () => {

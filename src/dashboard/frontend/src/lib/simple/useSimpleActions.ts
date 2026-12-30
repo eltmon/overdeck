@@ -59,17 +59,6 @@ export function useSimpleActions() {
     onError,
   });
 
-  const answer = useMutation({
-    mutationFn: ({ agentId, text, isConversation }: { agentId: string; text: string; isConversation?: boolean }) => {
-      if (isConversation) {
-        return postJson(`/api/conversations/${encodeURIComponent(agentId)}/message`, { message: text });
-      }
-      return postJson(`/api/agents/${encodeURIComponent(agentId)}/answer-question`, { answers: [text] });
-    },
-    onSuccess,
-    onError,
-  });
-
   const recover = useMutation({
     mutationFn: ({ agentId }: { agentId: string }) =>
       postJson(`/api/agents/${encodeURIComponent(agentId)}/recover`),
@@ -84,20 +73,6 @@ export function useSimpleActions() {
     onError,
   });
 
-  const merge = useMutation({
-    mutationFn: ({ issueId }: { issueId: string }) =>
-      postJson(`/api/issues/${encodeURIComponent(issueId)}/merge`),
-    onSuccess,
-    onError,
-  });
-
-  const startWork = useMutation({
-    mutationFn: ({ issueId }: { issueId: string }) =>
-      postJson(`/api/agents`, { issueId }),
-    onSuccess,
-    onError,
-  });
-
   // PAN-6033 (FR-7, D-1): answer one structured Channels permission request.
   const allowOnce = useMutation({
     mutationFn: ({ agentId, requestId }: { agentId: string; requestId: string }) =>
@@ -106,5 +81,5 @@ export function useSimpleActions() {
     onError,
   });
 
-  return { tell, answer, recover, unpause, merge, startWork, allowOnce };
+  return { tell, recover, unpause, allowOnce };
 }

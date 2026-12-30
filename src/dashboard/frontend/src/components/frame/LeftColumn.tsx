@@ -64,7 +64,7 @@ function useMediaQuery(query: string): boolean {
 export interface LeftColumnProps {
   activeTab: Tab;
   selectedProject: string | null;
-  /** PAN-6979: the workspace page on screen, so its Workspaces row reads as current. */
+  /** PAN-6979: the workspace on screen, so its Workspaces row reads as current. */
   selectedWorkspaceId?: string | null;
   /** PAN-7139: the epic whose page is on screen. */
   selectedEpicKey?: string | null;
@@ -253,6 +253,7 @@ export function LeftColumn({
                 <IssuesSection
                   selectedProject={selectedProject}
                   selectedWorkspaceId={selectedWorkspaceId}
+                  selectedIssueId={activeTab === 'command-deck' ? selectedFeature : null}
                   selectedEpicKey={selectedEpicKey}
                   onSelectWorkspace={onSelectWorkspace}
                   onNewWorkspace={onNewWorkspace}

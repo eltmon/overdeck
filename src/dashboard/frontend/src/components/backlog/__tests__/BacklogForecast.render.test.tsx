@@ -2,6 +2,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { fireEvent, render, screen, within } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { BacklogForecast, forecastReason, type ForecastResponse } from '../BacklogForecast';
+import type { RowStatus } from '../list/rowStatus';
 
 const zoneWait = { kind: 'zone-busy' as const, zone: 'map', zoneTitle: 'Map drawing', holder: 'A-1' };
 const FORECAST: ForecastResponse = {
@@ -17,13 +18,15 @@ const FORECAST: ForecastResponse = {
   },
 };
 
-function show(data: unknown, notReleased = 0) {
+const RUNS: RowStatus = { tone: 'live', headline: 'Building', rest: ': tests' };
+
+function show(data: unknown, notReleased = 0, status = RUNS) {
   vi.stubGlobal('fetch', vi.fn(async () => Response.json(data)));
   const onSelectIssue = vi.fn();
   const onShowNotReleased = vi.fn();
   render(
     <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
-      <BacklogForecast onSelectIssue={onSelectIssue} statusOf={() => ({ tone: 'live', headline: 'Building', rest: ': tests' })} notReleased={notReleased} onShowNotReleased={onShowNotReleased} />
+      <BacklogForecast onSelectIssue={onSelectIssue} statusOf={() => status} notReleased={notReleased} onShowNotReleased={onShowNotReleased} />
     </QueryClientProvider>,
   );
   return { onSelectIssue, onShowNotReleased };
@@ -48,6 +51,16 @@ describe('BacklogForecast (PAN-6396)', () => {
     const lanes = screen.getByTestId('forecast-lanes');
     expect(lanes).toHaveTextContent('After A-1, same area: Map drawing');
     expect(lanes).toHaveTextContent('When a slot opens');
+  });
+
+  it.each([
+    [': waits for A-1 (Building)', 'Waits for A-1 (Building)'],
+    [': A-1 comes first in Map drawing (Building)', 'A-1 comes first in Map drawing (Building)'],
+  ])('Lanes: an issue that waits for running work says so: %s', async (rest, text) => {
+    show(FORECAST, 0, { tone: 'wait', headline: 'Planned, not started', rest, waits: true });
+    fireEvent.click(await screen.findByRole('button', { name: 'Lanes' }));
+    expect(screen.getByTestId('forecast-lanes')).toHaveTextContent(text);
+    expect(screen.getByTestId('forecast-lanes')).not.toHaveTextContent('When a slot opens');
   });
 
   it('says how many issues wait for a release when nothing is due, and shows them on request', async () => {

@@ -130,7 +130,7 @@ describe('handlePostAgentAnswerQuestion exactToolUseId (PAN-6520 D-11)', () => {
 
     mocks.deliverAgentMessage.mockResolvedValue({ ok: false, failure: 'pane gone' });
     const failed = await handlePostAgentAnswerQuestion(AGENT, { answers: ['Yes'], toolUseId: 'toolu_2' });
-    expect(failed).toEqual({ body: { success: true, agentId: AGENT, delivered: 1, deliveryOk: false } });
+    expect(failed).toEqual({ body: { success: true, agentId: AGENT, delivered: 1, deliveryOk: false, failure: 'pane gone' } });
   });
 });
 

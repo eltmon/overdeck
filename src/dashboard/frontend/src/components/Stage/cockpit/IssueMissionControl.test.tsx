@@ -9,6 +9,7 @@ import { useState, type ReactNode } from 'react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
+import { DialogProvider } from '../../DialogProvider'
 import type { PaneType } from '../../../lib/panesStore'
 import { useDashboardStore } from '../../../lib/store'
 
@@ -61,7 +62,7 @@ beforeEach(() => {
     if (method === 'GET' && (url === '/api/conversations' || url === '/api/registered-projects' || url.startsWith('/api/issues/resource-allocated'))) return Response.json([])
     if (url.includes('/api/dashboard/session')) return Response.json({ csrfToken: 'test-csrf' })
     // PAN-6327: before pickup (an open-stage issue) the header's next step reads
-    // the pickup state, shared with the Pickup chip.
+    // the pickup state, shared with the group "Plan ahead".
     if (method === 'GET' && url.startsWith('/api/backlog/issue-state?issueId=')) {
       const issueId = new URL(url, 'http://localhost').searchParams.get('issueId')
       return Response.json({
@@ -98,10 +99,11 @@ vi.mock('../../../lib/issueActions', () => ({
   GROUP_LABELS: {
     communicate: 'Communicate',
     lifecycle: 'Actions',
+    planAhead: 'Plan ahead',
     inspect: 'Inspect',
     danger: 'Danger',
   },
-  GROUP_ORDER: ['communicate', 'lifecycle', 'inspect', 'danger'],
+  GROUP_ORDER: ['communicate', 'lifecycle', 'planAhead', 'inspect', 'danger'],
   ISSUE_ACTIONS: [
     { key: 'plan', label: 'Plan', description: 'Plan this issue.', group: 'lifecycle', kind: 'dialog', placement: 'menu' },
     { key: 'startAgent', label: 'Start agent', description: 'Start work on this issue.', group: 'lifecycle', kind: 'dialog', placement: 'menu' },
@@ -186,7 +188,7 @@ function renderMissionControl() {
   })
   queryClient = client
   return render(
-    <QueryClientProvider client={client}>
+    <QueryClientProvider client={client}><DialogProvider>
       <IssueMissionControl
         issueId="PAN-1661"
         title="Mission control"
@@ -198,7 +200,7 @@ function renderMissionControl() {
         timeline={<div>Timeline</div>}
         onOpenPane={vi.fn() as (pane: PaneType) => void}
       />
-    </QueryClientProvider>,
+    </DialogProvider></QueryClientProvider>,
   )
 }
 
@@ -326,14 +328,14 @@ describe('IssueMissionControl (Stage frame, PAN-5246)', () => {
     expect(screen.getAllByRole('menuitem', { name: 'Open pull request' }).length).toBeGreaterThan(0)
   })
 
-  it('shows Open pull request as the outlined next step while review runs', () => {
+  it('leaves the next step to the band under the header while review runs (PAN-8026)', () => {
     queryMocks.withViewPr.value = true
     queryMocks.phase.value = 'REVIEW_RUNNING'
     renderMissionControl()
 
-    const viewPr = screen.getByTestId('issue-action-viewPr')
-    expect(viewPr).toHaveTextContent('Open pull request')
-    expect(viewPr).toHaveAttribute('data-emphasis', 'outline')
+    // IssueDetail, which has the band, is a mock here; IssueTopBand.test.tsx covers its button.
+    expect(screen.queryByTestId('issue-action-viewPr')).toBeNull()
+    expect(screen.getByTestId('issue-action-overflow-button')).toHaveTextContent('Actions')
   })
 
   it('labels the tracker link Tracker', () => {
@@ -415,7 +417,7 @@ describe('IssueMissionControl (Stage frame, PAN-5246)', () => {
       expect(screen.getByRole('alert')).toHaveTextContent('No plan')
 
       rerender(
-        <QueryClientProvider client={queryClient!}>
+        <QueryClientProvider client={queryClient!}><DialogProvider>
           <IssueMissionControl
             issueId="PAN-1662"
             title="Mission control"
@@ -427,7 +429,7 @@ describe('IssueMissionControl (Stage frame, PAN-5246)', () => {
             timeline={<div>Timeline</div>}
             onOpenPane={vi.fn() as (pane: PaneType) => void}
           />
-        </QueryClientProvider>,
+        </DialogProvider></QueryClientProvider>,
       )
 
       expect(screen.getByTestId('issue-detail-page-mock')).toHaveAttribute('data-tab', 'plan')
@@ -468,6 +470,40 @@ describe('IssueMissionControl (Stage frame, PAN-5246)', () => {
       fireEvent.click(screen.getByRole('tab', { name: 'Conversation' }))
 
       expect(window.location.search).toBe('?tab=terminal')
+    })
+
+    it('opens on the tab and the agent that the address names, but not on those of an open drawer (PAN-8027)', () => {
+      window.history.replaceState(null, '', '/command-deck/overdeck/PAN-1661?tab=terminal&agent=agent-pan-1661-review')
+      renderMissionControl()
+      expect(screen.getByTestId('issue-detail-page-mock')).toHaveAttribute('data-tab', 'terminal')
+      expect(screen.getByTestId('issue-detail-page-mock')).toHaveAttribute('data-focus-agent', 'agent-pan-1661-review')
+      cleanup()
+
+      window.history.replaceState(null, '', '/command-deck/overdeck/PAN-1661?issue=PAN-2&tab=terminal&agent=agent-pan-2')
+      renderMissionControl()
+      expect(screen.getByTestId('issue-detail-page-mock')).not.toHaveAttribute('data-tab', 'terminal')
+      expect(screen.getByTestId('issue-detail-page-mock')).not.toHaveAttribute('data-focus-agent', 'agent-pan-2')
+    })
+
+    it.each(['overdeck:issue-address', 'popstate'])('an open page takes its new tab and agent from its address on %s (PAN-8030)', (event) => {
+      const shown = () => screen.getByTestId('issue-detail-page-mock')
+      const visit = (address: string) => act(() => {
+        window.history.replaceState(null, '', address)
+        window.dispatchEvent(new Event(event))
+      })
+      window.history.replaceState(null, '', '/command-deck/overdeck/PAN-1661?tab=overview')
+      renderMissionControl()
+      expect(shown()).toHaveAttribute('data-tab', 'overview')
+
+      visit('/command-deck/overdeck/pan-1661?tab=folder&agent=agent-pan-1661')
+      expect(shown()).toHaveAttribute('data-tab', 'folder')
+      expect(shown()).toHaveAttribute('data-focus-agent', 'agent-pan-1661')
+
+      // Another issue's page, another issue's plain address, the drawer's issue, and an address without a known tab.
+      for (const other of ['/command-deck/overdeck/PAN-2?tab=files', '/issues/PAN-2?tab=files', '/command-deck/overdeck/PAN-1661?issue=PAN-2&tab=files', '/command-deck/overdeck/PAN-1661', '/command-deck/overdeck/PAN-1661?tab=nonsense']) {
+        visit(other)
+        expect(shown()).toHaveAttribute('data-tab', 'folder')
+      }
     })
 
     it('writes a tab click to the URL and keeps the other query parameters', () => {

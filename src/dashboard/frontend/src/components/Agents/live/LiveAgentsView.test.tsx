@@ -111,7 +111,7 @@ describe('LiveAgentsView', () => {
     expect(counts).toHaveBeenLastCalledWith({ live: 2, needsYou: 1, waiting: 1, idle: 1 });
     expect(part('agent-pan-1', 'agents-live-reason')).toHaveTextContent('question waiting');
     expect(row('agent-pan-1')).toHaveAttribute('data-tone', 'needs-you');
-    expect(part('agent-pan-3', 'agents-live-reason')).toHaveTextContent('in review');
+    expect(part('agent-pan-3', 'agents-live-reason')).toHaveTextContent('In review');
     expect(row('agent-pan-9')).toBeNull();
     expect(screen.getByTestId('agents-live-idle-toggle')).toHaveTextContent('▸ 1 idle session');
   });

@@ -287,6 +287,23 @@ serialize `toPublicProjectIntent`, which redacts URL userinfo. Diagnostics are
 sanitized once (ANSI stripped, credentials and auth headers removed) and bounded
 to a 4 KiB tail before they reach a response, a log, or a job record.
 
+### Comments in projects.yaml
+
+Every write through `src/lib/projects.ts` edits the text of the file
+(`src/lib/projects/registry-text.ts`) and touches only the lines of the values that changed.
+
+- **What stays.** All comments outside the changed value stay, also the note at the end of a changed
+  line. The example comments that `pan project init` writes stay below the first project. An empty
+  `projects:` key counts as an empty list.
+- **What goes with a removed project.** The comments inside its entry go, and so do comment lines
+  directly below it that are indented deeper than its key. The comment directly above its key stays,
+  because it can be a heading for several projects.
+- **What goes with a changed value.** A list, or a block whose keys are all replaced, is written again
+  as a whole, so the comments inside it are lost.
+- **The fallback.** The written text must parse to exactly the intended values. If a text edit cannot
+  reach them, for example because it removed an anchor (`&name`) that another project uses, the file
+  is written from its values. All comments are lost then, and the write prints one warning.
+
 ### Routes
 
 | Route | Auth | Behavior |
@@ -614,7 +631,8 @@ phase and its confidence.
 ## Quick-action band (PAN-3331)
 
 `WorkspaceView` renders `WorkspaceActionBand` between its header and its panels
-for every kind. Three cards over five routes — git state, pull, run-command,
+for a main or scratch workspace; for an issue's workspace the tab **Folder** of the
+issue renders it (PAN-8030, [ISSUE-VIEW.md](ISSUE-VIEW.md#folder-tab)). Three cards over five routes — git state, pull, run-command,
 run, and open:
 
 **Authentication.** Every mutating route below carries
@@ -634,6 +652,16 @@ branch's **own upstream** (`@{u}`), falling back to `origin/HEAD` with
 `getRepoGitStatusAsync` in `routes/workspaces/workspace-data.ts` compares
 `HEAD...origin/HEAD` unconditionally and reports the wrong "behind" for a
 feature branch.
+
+**The target branch (PAN-8030).** For an issue's workspace the answer also has
+`target: { branch, behind }`: the branch that the issue merges into
+(`src/lib/workspaces/issue-target.ts`) and how many of its commits `HEAD` lacks.
+The card shows it as `3 commits behind main`. `behind` is null when git cannot
+count, and `target` is null for every other workspace. The count comes from the
+local refs. The target alone never starts a fetch, but each fetch that happens
+anyway takes it along: Refresh, and the one after GitHub named a new head of the
+branch. So for an issue `fetchedAt` is the last real fetch, never GitHub's
+confirmation, which is about the feature branch alone.
 
 **When it fetches (PAN-7440).** Opening a page does not run `git fetch`. The
 route reads the local refs and asks `knownRemoteHead`
@@ -1011,8 +1039,8 @@ reviews, merge trains and UAT batch promotion refuse a spanning issue with
 
 `GET /api/tickets/:key/work` (scope `read:state`) answers, from a ticket key
 alone, every PR and branch across every registered project's forge that
-names it — without a tracker connection. #6979's ticket page and gather
-dialog build on this result.
+names it — without a tracker connection. The gather panel of the issue view
+(PAN-6979) builds on this result.
 
 **The key grammar.** A ticket key is `<PREFIX>-<digits>`: Jira `ABC-123`,
 Linear `MIN-7`, GitHub `PAN-12`. The matcher finds it inside free text with
@@ -1061,8 +1089,8 @@ and comments do not name the key, is not found: neither the forge search nor
 this case is out of scope.
 
 **It writes nothing.** No fetch, no file, no database row, no tracker or
-membership change, and nothing is attached. #6979 builds the ticket page and
-gather dialog on top of this read.
+membership change, and nothing is attached. The gather panel of the
+issue view (PAN-6979) is built on top of this read.
 
 ## Reading an epic (PAN-7137)
 
@@ -1118,20 +1146,23 @@ pull requests, so an older merged one would otherwise look like a stranger.
 
 **The state.** `epicTicketState` (`src/lib/epics/epic-state.ts`) decides; the
 first row that matches wins. "Open" and "merged" mean counting pull requests.
+The texts are `ISSUE_WORDS`. For a ticket that Overdeck has a state for, the page
+shows the word of `issueStateWords` instead (`useEpicWordOf`, PAN-8028); a
+replaced ticket keeps its text, and the group still comes from this table.
 
 | # | State | When | Text |
 | --- | --- | --- | --- |
 | 1 | `finished` | The operator marked it as replaced by another ticket. | `Replaced by <key>` |
 | 2 | `unknown` | The tracker did not give the ticket's status. | `Status unknown: <tracker> did not answer` |
-| 3 | `finished` | The tracker says it is done, and no pull request is open. | `Finished`, or `Closed` when cancelled |
+| 3 | `finished` | The tracker says it is done, and no pull request is open. | `Closed` |
 | 4 | `blocked` | An open pull request waits for another one, and that wait is not done. | `Blocked` |
 | 5 | `needs-you` | An agent asks something. | `Needs you` |
-| 6 | `needs-you` | An open pull request's checks fail. | `Checks failing` |
+| 6 | `needs-you` | An open pull request's checks fail. | `In review, a test failed` |
 | 7 | `needs-you` | An open pull request has changes requested. | `Changes requested` |
-| 8 | `needs-you` | An open pull request is not a draft, is mergeable, has passing checks, and is approved on the forge or by Overdeck's merge gate. | `Ready to merge` |
-| 9 | `needs-you` | Overdeck waits for your push, or could not start the work. | `Waiting for your push`, `Work not started` |
-| 10 | `in-progress` | A live agent works on the ticket. | `Agent working` |
-| 11 | `in-progress` | A pull request is open. | `Checks running`, else `Pull request open` |
+| 8 | `needs-you` | An open pull request is not a draft, is mergeable, has passing checks, and is approved on the forge or by Overdeck's merge gate. | `Approved, waits for the merge` |
+| 9 | `needs-you` | Overdeck waits for your push, or could not start the work. | `Ready, waiting for your push`, `Planned, not started` |
+| 10 | `in-progress` | A live agent works on the ticket. | `Building` |
+| 11 | `in-progress` | A pull request is open. | `In review` |
 | 12 | `merged-not-finished` | A pull request merged, and the tracker does not say done. | `Merged, <status>` |
 | 13 | `in-progress` | The tracker says the work started. | `<status> in <tracker>` |
 | 14 | `not-started` | None of these. | `Not started` |
@@ -1197,8 +1228,8 @@ file. The operator's answers, attachments, waits and marks come from the table
 of the next section.
 
 **Known limit.** Until #7118 lands, a membership record holds one pull request
-per project, so a ticket's workspace page can show fewer pull requests than
-this answer.
+per project, so the Repositories tab of an issue can show fewer pull requests
+than this answer.
 
 ## What an epic stores (PAN-7138)
 
@@ -1385,12 +1416,13 @@ visible, and a quiet link where Overdeck says that it is not deployed.
 
 **More than a ticket workspace shows.** The page can list several pull requests
 of one ticket in one project. A ticket's membership record holds one per project
-until #7118 lands, so the ticket's own page shows only that one.
+until #7118 lands, so the ticket's Repositories tab shows only that one.
 
 **Ways in.** "Open epic page" in the issue action menu of an epic
-(`openEpicPage` in `lib/issueActions.ts`), "Part of <key>" on a ticket's page,
-and a key field on All workspaces. The ticket's page also shows what its open
-pull requests wait for; it is changed on the epic's page.
+(`openEpicPage` in `lib/issueActions.ts`), "Part of <key>" on a ticket's
+Overview and Repositories tabs, and a key field on All workspaces. The
+Repositories tab also shows what the ticket's open pull requests wait for; it
+is changed on the epic's page.
 
 ## One ticket, many repos (PAN-6979)
 
@@ -1401,8 +1433,10 @@ worked on them, into one **ticket workspace**: the issue row
 [the PAN-6979 design comment](https://github.com/eltmon/overdeck/issues/6979#issuecomment-7931554125);
 its mockup is in `docs/design/ticket-workspaces/`.
 
-**Gather, confirm, adopt.** The workspace page's **Gather PRs by key**
-panel (`components/workspace/GatherTicketWork.tsx`) runs the read-only
+**Gather, confirm, adopt.** The gather panel of the issue view
+(`components/workspace/GatherTicketWork.tsx`, tab value `gather`) opens from
+**Gather PRs by key** in the Repositories tab, **Gather PRs from other
+projects** in Overview, and the palette. It runs the read-only
 search `GET /api/tickets/:key/work` ("Finding a ticket's work", PAN-6984).
 It lists each project's candidate PRs with what matched, its branches
 without a PR and its search error. Nothing is preselected, and each project
@@ -1453,10 +1487,9 @@ gathered, in All-projects mode, in one-project mode and with no project. It is
 one folded line at the end of the Issues list (PAN-7480), with an amber dot when
 a ticket in it needs you. It is always open with no single project, and while
 the page of one of its workspaces or epics is on screen. An ordinary issue in one project has a registry row for
-its private checkout, but it is listed in Issues only (PAN-7144); its issue
-page and the palette (`palette/gatherPrsAction.ts`) open the ticket page at
-`/workspace/ticket:<KEY>` with the gather panel open, whether or not the
-ticket has a workspace yet. With
+its private checkout, but it is listed in Issues only (PAN-7144); its Overview
+and the palette (`palette/gatherPrsAction.ts`) open the gather panel in the
+issue view, whether or not the ticket has a workspace yet. With
 nothing to list the section is not rendered at all. A ticket row shows the key, the title, "N repos · L of N
 merged" and one signal: red for failing checks or a stuck agent, amber when
 a human must act (needs you, changes requested, ready to merge), blue while
@@ -1471,7 +1504,7 @@ the issue is merged or closed. The rules are in
 
 **Epics in the section (PAN-7139).** Each kept epic is one row, and
 `nestEpics` (`ticketWorkspaces.ts`) puts its active ticket workspaces under it.
-The rule for active, finished and "Agent working" above does not change.
+The rule for active and finished above does not change.
 
 - Epics and tickets are one list, newest first, and an epic counts as one of the
   four rows. Its time is the later of its last opening and its newest ticket.
@@ -1491,13 +1524,16 @@ The rule for active, finished and "Agent working" above does not change.
   would have no row in the section.
 - After a restart an epic says "Not read yet" until its first read.
 
-**Wording (PAN-7130).** The blue signal reads "Agent working" only with a
-live pane carrying the issue's token (the derived state's `agentLive`); a
-branch ahead of main with no live agent reads "Unmerged commits", muted,
-never blue. With no tracker answer and no live agent or unmerged PR to show
-instead, the row reads "Status unknown", muted — a squash merge leaves a
-branch ahead of main for good, so leftover commits alone no longer derive
-`working` once the tracker is unknown (`derived-issue-state.ts`).
+**Wording (PAN-7130, PAN-8028).** The text beside the dot is the word for the
+state of the issue, as in every list (`useTicketWordOf`, [the
+table](ISSUE-VIEW.md#the-words-and-the-times-pan-7616-pan-8028)). The dot says
+the rest: blue only with a live pane carrying the issue's token (the derived
+state's `agentLive`), muted for a branch ahead of main with no live agent, red
+for a failed check or a stuck agent, amber when a person has to act. With no
+tracker answer and no live agent or unmerged PR to show instead, the row reads
+"Status unknown", muted. A squash merge leaves a branch ahead of main for good,
+so leftover commits alone no longer derive `working` once the tracker is unknown
+(`derived-issue-state.ts`).
 Commits that only store the plan are no unmerged work: such an issue derives
 `planned` until somebody starts it (PAN-8011, `branch-work.ts`).
 
@@ -1516,39 +1552,40 @@ The section reads `GET /api/workspace-registry` only. Each issue row carries
 `checks`, `reviewState`, `mergeable` and `merged`, all from the derived
 issue state, so the list makes no per-row members read.
 
-**The workspace page.** `/workspace/:id` for a ticket workspace opens
-`components/workspace/TicketWorkspacePage.tsx` (`WorkspaceRoute.tsx`
-decides). It shows the merge-status panel (merged count, one row per member
-blocker with its action, one row per PR that can merge now, and one primary
-action), the repository table (branch → target, PR, checks, review,
-mergeability, merge; a row opens to its files and diffs through
-`MemberDiff`), the Conversations panel and the ticket facts. Merging happens
-on the forge ("Merge on GitHub"); the closure path sees the merge.
-**Terminal and plan** opens the earlier workspace view (terminal, xBRIEF,
-gates, memory, Timelapse) at `/workspace/:id?view=tools`.
+**The issue is the ticket's page (PAN-8029).** A ticket workspace has no page
+of its own. What several repositories need is the tab **Repositories** of the
+issue view (`components/issue-detail/RepositoriesTab.tsx`): the merge status
+(merged count, one row per member blocker with its action, one row per PR that
+can merge now), the repository table and the ticket facts. The tab, the gather
+panel and what each old address opens are in
+[ISSUE-VIEW.md](ISSUE-VIEW.md). Merging happens on the forge ("Merge on
+GitHub"); the closure path sees the merge. The folder of an
+issue (git state, app, terminals, notes, Timelapse) is the tab **Folder** of its
+full page (PAN-8030). **Folder** in Overview and the small button on a Workspaces
+row open it, and the old address `/workspace/:id?view=tools` leads there. The
+workspace view shows only folders without an issue.
 
 Its data: `GET /api/issues/:id/members` (each member PR's `review` and
 `mergeable` since PAN-6979, and `adopted` for a gathered member), the
-conversations list, the issue's cost record and the tracker issue. The
-page sends no local path except the members response's `repo`.
+issue's cost record and the tracker issue. The tab sends no local path except
+the members response's `repo`.
 
-**The ticket's conversations.** `ticketConversations`
-(`components/issue-detail/useIssueConversations.ts`) gathers them from
-`GET /api/conversations`, one row each, by the first rule that matches:
+**The ticket's conversations** are in the issue's Conversation tab.
+`linkedIssueConversations` (`components/issue-detail/useIssueConversations.ts`)
+gathers them, one row each:
 
-1. the conversation's issue link equals the ticket key, in any letter case
-   and from any origin (`matchedBy: 'issue'`);
-2. a local or vault conversation whose cwd is a member worktree path or
-   inside one (`member-cwd`); a sibling path that only shares the prefix
-   does not match;
-3. the issue's cost record names the conversation's session (`cost`);
-4. a linked machine's conversation counts through rule 1 or rule 3 only:
-   it is never matched by cwd, because its cwd is a path on another
-   machine, and it is `readOnly`.
+1. `GET /api/issues/:id/conversations` names the conversation with a reason:
+   its link, its commits, its pull request, its review or its cost;
+2. the conversation's issue link equals the ticket key, in any letter case
+   and from any origin;
+3. a conversation of this machine ran in a member's checkout or in a workspace
+   of the issue, by the workspace's id or its folder. A sibling path that only shares the prefix does not match;
+4. a linked machine's conversation counts through rule 2 only: it is never
+   matched by cwd, because its cwd is a path on another machine.
 
-Lane conversations are left out. A linked machine's row opens a read-only
-peek; the page never writes to it. **Link a conversation** links a local
-conversation through `PATCH /api/conversations/:name/issue` (PAN-6985).
+Lane conversations are left out, unless the server names the lane itself.
+**Link a conversation** links a local conversation through
+`PATCH /api/conversations/:name/issue` (PAN-6985).
 
 ## Disk floor and in-flight reservations (PAN-4961)
 

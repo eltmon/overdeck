@@ -1,12 +1,13 @@
 /** PAN-6887: the host that opens Start an issue for a project or asks for one. */
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
+import { DialogProvider } from '../../DialogProvider'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { StartIssueDialogHost } from './StartIssueDialog'
 import { openStartIssueDialog, useStartIssueDialogStore } from './startIssueDialogStore'
 
 vi.mock('../../frame/deck/useDeckProjects', () => ({
-  useDeckProjects: () => ({ projects: [{ key: 'alpha', name: 'Alpha', path: '/a', features: [{ issueId: 'ALP-1', title: 'Alpha issue' }] }] }),
+  useDeckProjects: () => ({ projects: [{ key: 'alpha', name: 'Alpha', path: '/a', features: [{ issueId: 'ALP-1', title: 'Alpha issue' }] }], projectsWithSessions: [] }),
 }))
 
 function renderHost() {
@@ -15,7 +16,7 @@ function renderHost() {
     { key: 'alpha', name: 'Alpha', path: '/a', issuePrefixes: ['ALP'] },
     { key: 'beta', name: 'Beta', path: '/b', issuePrefixes: ['BET'] },
   ])
-  render(<QueryClientProvider client={client}><StartIssueDialogHost /></QueryClientProvider>)
+  render(<QueryClientProvider client={client}><DialogProvider><StartIssueDialogHost /></DialogProvider></QueryClientProvider>)
 }
 
 const issueField = () => screen.queryByLabelText('Issue')

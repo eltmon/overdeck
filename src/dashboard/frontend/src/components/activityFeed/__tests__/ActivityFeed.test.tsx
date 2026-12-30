@@ -6,6 +6,7 @@ import type { FeedEntryRow, FeedIssueRow, FeedRow, IssueActivityResponse, Memory
 import { DialogProvider } from '../../DialogProvider';
 import { useAskUserQuestionUiStore } from '../../../lib/askUserQuestionUiStore';
 import { useConnectionState } from '../../../lib/connectionState';
+import { registerDrawerHost } from '../../../lib/openIssue';
 import { useDashboardStore } from '../../../lib/store';
 import * as useDecisionsModule from '../../../lib/useDecisions';
 import type { Decision } from '../../../lib/useDecisions';
@@ -52,6 +53,7 @@ let conversations: ConversationFeedRow[];
 let feedResponse: () => Response | Promise<Response>;
 let fetchMock: ReturnType<typeof vi.fn<(input: RequestInfo | URL, init?: RequestInit) => Promise<Response>>>;
 let decisions: Decision[];
+let unregisterDrawer = () => {};
 
 function setRows(...rows: FeedRow[]) {
   act(() => useDashboardStore.setState({ activityFeedByKey: Object.fromEntries(rows.map((row) => [row.key, row])) }));
@@ -72,6 +74,7 @@ const timelineCalls = () => fetchMock.mock.calls.filter(([input]) => String(inpu
 beforeEach(() => {
   vi.useFakeTimers({ shouldAdvanceTime: true });
   vi.setSystemTime(NOW);
+  unregisterDrawer = registerDrawerHost();
   window.history.replaceState(null, '', '/activity');
   scope.mockReturnValue({ projectConvIdSet: new Set(), projectIssueIds: [], selectedRegisteredProject: undefined });
   decisions = [];
@@ -95,6 +98,7 @@ beforeEach(() => {
 
 afterEach(() => {
   cleanup();
+  unregisterDrawer();
   vi.restoreAllMocks();
   vi.unstubAllGlobals();
   vi.useRealTimers();
@@ -122,6 +126,32 @@ describe('ActivityFeed rows', () => {
     expect(screen.getByText('From the issue list')).toBeInTheDocument();
   });
 
+  it('shows the word of now, and the past in its timeline (PAN-8028)', async () => {
+    timeline = { issueId: 'PAN-1', title: null, trail: [{ stage: 'planned', at: at(3) }], items: [] };
+    useDashboardStore.setState({ derivedIssueStateByIssueId: { 'PAN-1': { issueId: 'PAN-1', state: 'in-review' } } });
+    setRows(issueRow('PAN-1', 3, { stage: 'planned' }), issueRow('PAN-2', 4, { stage: 'planned' }));
+    renderFeed();
+    const badge = (id: string) => within(screen.getByTestId(`feed-row-${id}`)).getByTestId('feed-badge');
+    expect(badge('PAN-1')).toHaveTextContent(/^In review$/);
+    // The store has no state of this one: its newest event is all that is known.
+    expect(badge('PAN-2')).toHaveTextContent(/^Planned, not started$/);
+    fireEvent.click(within(screen.getByTestId('feed-row-PAN-1')).getByRole('button', { name: 'Show details of PAN-1' }));
+    expect(await screen.findByTestId('stage-trail')).toHaveTextContent('Planned, not started');
+  });
+
+  it('opens the drawer from an issue row; only the arrow unfolds it (PAN-8027)', () => {
+    setRows(issueRow('PAN-1', 3), issueRow('PAN-2', 5, { needsYou: true, stage: 'needs-you' }));
+    renderFeed();
+    for (const [testId, issueId] of [['feed-row-PAN-1', 'PAN-1'], ['needs-you-row-PAN-2', 'PAN-2']] as const) {
+      const row = screen.getByTestId(testId);
+      fireEvent.click(within(row).getByText(`Title of ${issueId}`));
+      expect(useDashboardStore.getState().drawer.issueId).toBe(issueId);
+      expect(window.location.pathname).toBe('/activity');
+      expect(within(row).getByRole('button', { name: `Show details of ${issueId}` })).toHaveAttribute('aria-expanded', 'false');
+      act(() => useDashboardStore.getState().closeIssue());
+    }
+  });
+
   it('expands to the timeline', async () => {
     timeline = {
       issueId: 'PAN-1', title: null,
@@ -137,13 +167,13 @@ describe('ActivityFeed rows', () => {
     setRows(issueRow('PAN-1', 3));
     renderFeed();
 
-    const button = within(screen.getByTestId('feed-row-PAN-1')).getByRole('button');
+    const button = within(screen.getByTestId('feed-row-PAN-1')).getByRole('button', { name: 'Show details of PAN-1' });
     expect(button).toHaveAttribute('aria-expanded', 'false');
     expect(timelineCalls()).toBe(0);
     fireEvent.click(button);
     expect(button).toHaveAttribute('aria-expanded', 'true');
 
-    expect(await screen.findByTestId('stage-trail')).toHaveTextContent(/Working.*→.*In review/);
+    expect(await screen.findByTestId('stage-trail')).toHaveTextContent(/Building.*→.*In review/);
     const lines = within(screen.getByTestId('issue-timeline')).getAllByRole('listitem');
     expect(lines.map((line) => line.textContent)).toEqual([
       expect.stringContaining('PR #12 opened, review requested.'),
@@ -159,7 +189,7 @@ describe('ActivityFeed rows', () => {
   it('reads the timeline again when the issue gets a new feed row', async () => {
     setRows(issueRow('PAN-1', 3));
     renderFeed();
-    fireEvent.click(within(screen.getByTestId('feed-row-PAN-1')).getByRole('button'));
+    fireEvent.click(within(screen.getByTestId('feed-row-PAN-1')).getByRole('button', { name: 'Show details of PAN-1' }));
     await waitFor(() => expect(timelineCalls()).toBe(1));
 
     setRows(issueRow('PAN-1', 0, { stage: 'approved', summary: 'Review approved.' }));
@@ -171,7 +201,7 @@ describe('ActivityFeed rows', () => {
     renderFeed();
     const answer = fetchMock.getMockImplementation()!;
     fetchMock.mockImplementation(async (input, init) => (String(input).includes('/api/issues/') ? new Response('no', { status: 500 }) : answer(input, init)));
-    fireEvent.click(within(screen.getByTestId('feed-row-PAN-1')).getByRole('button'));
+    fireEvent.click(within(screen.getByTestId('feed-row-PAN-1')).getByRole('button', { name: 'Show details of PAN-1' }));
 
     expect(await screen.findByText(/timeline could not be loaded/)).toBeInTheDocument();
     fetchMock.mockImplementation(answer);
@@ -447,7 +477,7 @@ describe('Needs you', () => {
       renderFeed();
       const row = within(section('Needs you')).getByTestId('needs-you-row-PAN-7134');
       expect(within(row).getByRole('button', { name: 'Open Flywheel' })).toBeInTheDocument();
-      expect(within(row).getByRole('button', { name: 'Plan…' })).toBeInTheDocument();
+      expect(within(row).getByRole('button', { name: 'Plan and start…' })).toBeInTheDocument();
       expect(within(row).queryByRole('button', { name: 'Start agent' })).not.toBeInTheDocument();
     });
   });

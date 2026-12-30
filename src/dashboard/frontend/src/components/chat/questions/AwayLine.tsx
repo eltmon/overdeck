@@ -23,7 +23,11 @@ interface Line {
   isOver: boolean;
 }
 
-function lineAt(enteredAt: number, { conversationName, rows, counts, jump }: ConversationQuestionsValue): Line | null {
+/** One visit. It is its own object so that the React Compiler, which caches `lineAt` by its arguments and
+    cannot see `told` change, computes each visit again, also when two have the same time. */
+interface Visit { enteredAt: number }
+
+function lineAt({ enteredAt }: Visit, { conversationName, rows, counts, jump }: ConversationQuestionsValue): Line | null {
   const answers = newAnswersOf(rows);
   const known = told.get(conversationName);
   if (!answers.some(({ messageId, at }) => enteredAt - Date.parse(at) >= AWAY_MS && !known?.has(messageId))) return null;
@@ -47,18 +51,18 @@ const textOf = ({ fresh, waiting }: Line): string => {
 export function AwayLine({ questions }: { questions: ConversationQuestionsValue }) {
   const { conversationName, isReady, jump, open } = questions;
   const isViewed = useViewedConversations((state) => Boolean(state.viewed[conversationName]));
-  const [enteredAt, setEnteredAt] = useState<number | null>(null);
+  const [visit, setVisit] = useState<Visit | null>(null);
   const [line, setLine] = useState<Line | null>(null);
 
   useEffect(() => {
     if (!isViewed) return;
     // Coming back to the page also reads the questions again. That starts in the same moment, and the line waits for it.
-    const timer = setTimeout(() => setEnteredAt(Date.now()), 0);
+    const timer = setTimeout(() => setVisit({ enteredAt: Date.now() }), 0);
     return () => clearTimeout(timer);
   }, [isViewed]);
-  if (enteredAt !== null && isReady) {
-    setEnteredAt(null);
-    setLine(lineAt(enteredAt, questions));
+  if (visit !== null && isReady) {
+    setVisit(null);
+    setLine(lineAt(visit, questions));
   }
 
   const jumpNonce = jump?.request.nonce;

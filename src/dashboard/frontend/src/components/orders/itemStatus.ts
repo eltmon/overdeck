@@ -1,17 +1,18 @@
 /**
- * One status per order-book issue row (PAN-5597 WI-6): what the issue is doing,
- * or the one reason it is waiting, in plain words.
+ * One status per order-book issue row (PAN-5597 WI-6): the word of the issue,
+ * as every list shows it (PAN-8028), and the one reason it is waiting.
  *
  * Pure: the caller builds the book context once (`orderBookContext`) and asks
  * for each item's status. The waiting reasons come from the same dispatch
  * eligibility rules the server applies (`evaluateOrderDispatchEligibility`).
  */
-import type { OrderBookItem } from '@overdeck/contracts';
+import { ISSUE_WORDS, type OrderBookItem } from '@overdeck/contracts';
 
 import { countBookWork, type BookWork } from '../../../../../lib/orders/book-work.js';
 import { evaluateOrderDispatchEligibility, type OrderReleaseState } from '../../../../../lib/orders/eligibility.js';
 import { IN_FLIGHT_STATES } from '../../lib/pipeline-state';
 import type { DerivedIssueState } from '../../types';
+import type { WordsOf } from '../issue-times/useWordsOf';
 import type { BookListRow, OrderBookProgressItemView, OrderBookView } from './types';
 
 export type ItemStatusTone = 'success' | 'warning' | 'info' | 'neutral';
@@ -19,7 +20,10 @@ export type ItemStatusKind = 'abandoned' | 'landed' | 'parked' | 'review' | 'wor
 
 export interface ItemStatus {
   kind: ItemStatusKind;
+  /** The word of the issue. */
   label: string;
+  /** Why it does not run, or what the word does not say. */
+  reason?: string;
   tone: ItemStatusTone;
 }
 
@@ -42,12 +46,14 @@ export interface OrderBookContext {
   releaseStates: ReadonlyMap<string, OrderReleaseState>;
   progressItems: ProgressItem[];
   flywheelRunning: boolean;
+  wordsOf: WordsOf;
 }
 
 export function orderBookContext(
   book: OrderBookView,
   derivedById: Readonly<Record<string, DerivedIssueState>>,
   flywheelRunning: boolean,
+  wordsOf: WordsOf,
 ): OrderBookContext {
   const derived = new Map(Object.values(derivedById).map((entry) => [entry.issueId.toUpperCase(), entry]));
   const inFlight = new Set(
@@ -77,6 +83,7 @@ export function orderBookContext(
     releaseStates: new Map(Object.entries(book.releaseStates ?? {})),
     progressItems,
     flywheelRunning,
+    wordsOf,
   };
 }
 
@@ -112,24 +119,28 @@ export function isLanded(context: OrderBookContext, item: OrderBookItem): boolea
   return progress?.closed === true || state === 'merged' || state === 'closed';
 }
 
-const waiting = (label: string): ItemStatus => ({ kind: 'waiting', label, tone: 'neutral' });
+export const RE_CHECK_FIRST = 'PRD needs a re-check first';
 
 export function itemStatus(context: OrderBookContext, item: OrderBookItem): ItemStatus {
   const { book } = context;
   const progress = progressItemFor(context, item.issue);
   const state = context.derived.get(item.issue.toUpperCase())?.state;
 
+  // The book knows more than nothing about an issue that the dashboard has no state of.
+  const label = context.wordsOf(item.issue, progress?.closed ? 'closed' : progress?.merged ? 'merged' : progress?.parked ? 'parked' : 'backlog').text;
+  const waiting = (reason?: string): ItemStatus => ({ kind: 'waiting', label, ...(reason ? { reason } : {}), tone: 'neutral' });
+
   // First: the derived state of such an issue is `closed`, which would read as landed.
-  if (progress?.abandoned) return { kind: 'abandoned', label: 'Closed, not done', tone: 'warning' };
-  if (isLanded(context, item)) return { kind: 'landed', label: 'Landed', tone: 'success' };
-  if (progress?.parked) return { kind: 'parked', label: 'Parked', tone: 'neutral' };
+  if (progress?.abandoned) return { kind: 'abandoned', label, reason: 'not done', tone: 'warning' };
+  if (isLanded(context, item)) return { kind: 'landed', label, tone: 'success' };
+  if (progress?.parked) return { kind: 'parked', label, ...(label === ISSUE_WORDS.parked ? {} : { reason: 'parked' }), tone: 'neutral' };
   if (state === 'in-review' || state === 'changes-requested' || state === 'ready') {
-    return { kind: 'review', label: 'In review', tone: 'warning' };
+    return { kind: 'review', label, tone: 'warning' };
   }
-  if (state === 'working') return { kind: 'working', label: 'Working', tone: 'info' };
+  if (state === 'working') return { kind: 'working', label, tone: 'info' };
   if (book.phase === 'draft') return waiting('Not queued yet');
   if (book.phase === 'queued') return waiting('Book is not active yet');
-  if (book.phase === 'archived') return waiting('Not started');
+  if (book.phase === 'archived') return waiting();
 
   const eligibility = evaluateOrderDispatchEligibility({
     book,
@@ -154,7 +165,7 @@ export function itemStatus(context: OrderBookContext, item: OrderBookItem): Item
   }
   const release = eligibility.conditions.find((condition) => condition.key === 'release-prerequisites' && !condition.met);
   if (release) return waiting(release.detail);
-  if (unmet('prd-reverified')) return waiting('PRD needs a re-check first');
+  if (unmet('prd-reverified')) return waiting(RE_CHECK_FIRST);
   if (unmet('lane-slot')) {
     if (item.lane === 'B') return waiting('Waiting its turn');
     const running = book.items.filter((candidate) =>
@@ -163,6 +174,6 @@ export function itemStatus(context: OrderBookContext, item: OrderBookItem): Item
       && context.inFlight.has(candidate.issue.toUpperCase())).length;
     return waiting(`Waiting for a free slot (${running} of ${book.settings.laneAConcurrency} running)`);
   }
-  if (context.flywheelRunning) return { kind: 'ready', label: 'Starts next', tone: 'neutral' };
-  return { kind: 'ready', label: 'Ready, Flywheel is stopped', tone: 'neutral' };
+  if (context.flywheelRunning) return { kind: 'ready', label, reason: 'Starts next', tone: 'neutral' };
+  return { kind: 'ready', label, reason: 'Ready, Flywheel is stopped', tone: 'neutral' };
 }

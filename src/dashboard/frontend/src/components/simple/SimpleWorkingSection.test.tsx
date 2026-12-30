@@ -14,7 +14,7 @@ describe('SimpleWorkingSection', () => {
     actions.current = makeActions();
     render(<SimpleWorkingSection working={[]} trouble={[{ derivation: d('PAN-1'), kind: 'stuck' }]} paused={[]} onOpenIssue={vi.fn()} />);
     const row = screen.getByTestId('simple-trouble-row');
-    expect(row).toHaveTextContent('Hit a problem');
+    expect(row).toHaveTextContent('Building · Hit a problem · 3 of 6 tasks are done.');
     fireEvent.click(within(row).getByRole('button', { name: 'Get it unstuck' }));
     expect(actions.current.recover.mutate).toHaveBeenCalledWith({ agentId: 'agent-pan-1' });
   });
@@ -32,7 +32,7 @@ describe('SimpleWorkingSection', () => {
     render(<SimpleWorkingSection working={[]} trouble={[]} paused={[{ agent, derivation: d('PAN-7') }]} onOpenIssue={vi.fn()} />);
     const rows = screen.getAllByTestId('simple-paused-row');
     expect(rows).toHaveLength(1);
-    expect(rows[0]).toHaveTextContent('Paused by you');
+    expect(rows[0]).toHaveTextContent('Building · Paused by you');
     fireEvent.click(within(rows[0]).getByRole('button', { name: 'Resume' }));
     expect(actions.current.unpause.mutate).toHaveBeenCalledWith({ agentId: 'agent-pan-7' });
   });
@@ -41,7 +41,7 @@ describe('SimpleWorkingSection', () => {
     actions.current = makeActions();
     const onOpenIssue = vi.fn();
     render(<SimpleWorkingSection working={[d('PAN-2', { taskProgress: { completed: 3, total: 6 } })]} trouble={[]} paused={[]} onOpenIssue={onOpenIssue} />);
-    expect(screen.getByText(/task 3 of 6/)).toBeInTheDocument();
+    expect(screen.getByText(/task 3 of 6/)).toHaveTextContent('Building · task 3 of 6');
     expect(screen.getByLabelText('3 of 6')).toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: 'Watch' }));
     expect(onOpenIssue).toHaveBeenCalledWith('PAN-2');
