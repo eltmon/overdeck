@@ -39,6 +39,7 @@ vi.mock('../../workspaces.js', () => ({
   updateActivity: vi.fn(),
 }));
 
+vi.mock('../../../../../lib/compose-project-name.js', () => ({ composeProjectName: async () => 'proj' }));
 vi.mock('../../../../../lib/issue-home.js', () => ({ requireIssueHome: () => null, requireIssueProjectPath: () => '/project' }));
 vi.mock('../../../../../lib/issue-project-path.js', () => ({
   issueProjectPath: vi.fn(() => '/project'),
@@ -102,7 +103,7 @@ function answerExec(fail: Record<string, string> = {}) {
     for (const [part, message] of Object.entries(fail)) {
       if (command.includes(part)) throw new Error(message);
     }
-    return { stdout: command.includes(' config --format json') ? 'proj\n' : '', stderr: '' };
+    return { stdout: '', stderr: '' };
   });
 }
 

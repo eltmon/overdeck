@@ -52,7 +52,7 @@ Optional flags: `--parent <dir>` (default `~/Projects`), `--name <name>`,
 `--issue-prefix <PREFIX>`, and `--dry-run`.
 
 ```bash
-pan project clone owner/repo --dry-run | jq '{key, path, repoSlug, defaultBranch}'
+pan project clone owner/repo --dry-run
 ```
 
 `--dry-run` prints the resolved intent as a single JSON document and writes

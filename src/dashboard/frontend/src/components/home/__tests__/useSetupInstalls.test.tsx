@@ -101,7 +101,7 @@ describe('useSetupInstalls (PAN-6557)', () => {
     await advance(2000);
     expect(statusReads()).toBe(2);
     expect(hook.current.ranThisVisit).toBe(false);
-    installs = { targets: targets({ tools: { state: 'waiting', trigger: 'boot', startedAt: AT, reason: 'offline', retryAt: AT, missing: { names: ['jq'], bytes: 1 } } }) };
+    installs = { targets: targets({ tools: { state: 'waiting', trigger: 'boot', startedAt: AT, reason: 'offline', retryAt: AT, missing: { names: ['tmux'], bytes: 1 } } }) };
     await advance(4001);
     expect(statusReads()).toBe(4);
     expect(hook.current.ranThisVisit).toBe(true);

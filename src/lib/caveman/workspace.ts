@@ -80,7 +80,7 @@ export async function injectMemoryHookSettings(workspacePath: string): Promise<v
 
 /**
  * True for a workspace hook that asks for prompt memory or a session briefing. The global
- * `user-prompt-submit-hook` and `session-start-hook` already do both in every directory (PAN-7461).
+ * UserPromptSubmit and SessionStart hooks already do both in every directory (PAN-7461).
  */
 export function isDuplicateMemoryHook(command: string): boolean {
   return DUPLICATE_MEMORY_HOOK.test(command);
