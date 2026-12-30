@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-8132",
   "created": "2026-12-30T19:30:28.789Z",
-  "updated": "2026-12-30T19:40:55.646Z",
+  "updated": "2026-12-30T19:43:05.267Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -63,9 +63,26 @@
       "doneAt": "2026-12-30T19:40:54.979Z"
     },
     "install-claude": {
-      "status": "in_progress",
+      "status": "completed",
       "claimedBy": "agent-pan-8132",
-      "claimedAt": "2026-12-30T19:40:55.645Z"
+      "claimedAt": "2026-12-30T19:40:55.645Z",
+      "doneAt": "2026-12-30T19:43:05.266Z"
+    },
+    "install-claude.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-30T19:43:05.266Z"
+    },
+    "install-claude.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-30T19:43:05.266Z"
+    },
+    "install-claude.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-30T19:43:05.266Z"
+    },
+    "install-claude.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-30T19:43:05.266Z"
     }
   }
 }
