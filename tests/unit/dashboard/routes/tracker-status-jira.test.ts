@@ -6,6 +6,7 @@ import type { IntegrationInstallView } from '@overdeck/contracts';
 import { Effect } from 'effect';
 import { HttpRouter, HttpServerRequest } from 'effect/http';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { eventually } from '../../../helpers/eventually.js';
 
 const mocks = vi.hoisted(() => ({
   listProjectsSync: vi.fn(),
@@ -254,8 +255,8 @@ describe('the repair of a Jira site (PAN-8217)', () => {
     await resetJiraSignInAvailabilityForTests();
     healthz.mockImplementation(async () => Response.json({ jira: availability === 'available' }, { status: availability === 'unknown' ? 503 : 200 }));
     jiraSignInAvailability(true);
-    await vi.waitFor(() => expect(healthz).toHaveBeenCalled());
-    if (availability !== 'unknown') await vi.waitFor(() => expect(jiraSignInAvailability(true)).toBe(availability));
+    await eventually(() => expect(healthz).toHaveBeenCalled());
+    if (availability !== 'unknown') await eventually(() => expect(jiraSignInAvailability(true)).toBe(availability));
   }
 
   it('is the sign-in only while overdeck.ai offers it', async () => {
