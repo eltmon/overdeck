@@ -363,6 +363,8 @@ No project gets two turns within 5 minutes, less 30 seconds. When both groups ha
 
 **The CI runs of main follow the details.** The CI refill (`src/lib/overdeck/project-ci-fill.ts`) asks GitHub about a `pace` project at most once after each gather. A read that failed or was refused may be tried in the next pass.
 
+The CI of a project of others (`isProjectOfOthers`, PAN-8099) is read only while it has a star or a page shows it. Opening its page and a new star read at once. When the stars cannot be read, each project counts as starred. The pulse still asks about the head of its default branch: one question serves up to 30 repositories.
+
 **What it saves.** The most requests of each caller in the first 5 minutes of a start, in the small world of `tests/integration/github-start-budget.test.ts` (11 repositories; the ceilings of `scripts/github-start-ceilings.txt`, the highest of 5 runs):
 
 | Start | Caller | Before | After |
