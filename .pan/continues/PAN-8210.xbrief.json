@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-8210",
   "created": "2026-12-30T22:48:54.494Z",
-  "updated": "2026-12-30T23:28:58.456Z",
+  "updated": "2026-12-30T23:29:00.700Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -36,6 +36,11 @@
     "regression.ac2": {
       "status": "completed",
       "doneAt": "2026-12-30T23:28:58.455Z"
+    },
+    "guide": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-8210",
+      "claimedAt": "2026-12-30T23:29:00.700Z"
     }
   }
 }
