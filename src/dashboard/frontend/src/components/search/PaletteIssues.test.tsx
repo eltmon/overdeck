@@ -58,6 +58,23 @@ describe('Issues in the command palette', () => {
     expect(location.pathname).toBe('/context');
   });
 
+  it('selects the first remaining issue at the top after a filter hides the selection', async () => {
+    mount();
+    fireEvent.click(screen.getByRole('button', { name: 'Issues' }));
+    await settle();
+    const state = screen.getByLabelText('Issue state');
+    fireEvent.change(state, { target: { value: 'open' } });
+    expect(screen.getByRole('option', { selected: true, name: /Another mockup/ })).toBeVisible();
+    const list = screen.getByRole('listbox');
+    list.scrollTop = 480;
+    fireEvent.change(state, { target: { value: 'closed' } });
+    expect(list.scrollTop).toBe(0);
+    expect(screen.getByRole('option', { selected: true, name: /Update the checkout/ })).toBeVisible();
+    fireEvent.keyDown(screen.getByLabelText('Search Overdeck'), { key: 'Enter' });
+    await settle();
+    expect(useDashboardStore.getState().drawer.issueId).toBe('ABC-42');
+  });
+
   it('filters by state, project and Jira and only requests descriptions on demand', async () => {
     const { reads, type } = mount();
     fireEvent.click(screen.getByRole('button', { name: 'Issues' }));
@@ -120,7 +137,7 @@ describe('Issues in the command palette', () => {
     type('ABC-42');
     await settle();
     const tracker = screen.getByRole('link', { name: 'Open ABC-42 in tracker' });
-    expect(screen.getByRole('dialog', { name: 'Command palette' })).toContainElement(tracker);
+    expect(screen.getByRole('dialog', { name: 'Search' })).toContainElement(tracker);
     expect(tracker).toHaveTextContent('GitHub');
     expect(tracker.querySelector('svg[aria-hidden="true"]')).not.toBeNull();
   });

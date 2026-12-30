@@ -23,13 +23,14 @@ interface CommandPaletteFrameProps {
   searching: boolean;
   onClose: () => void;
   inputRef?: Ref<HTMLInputElement>;
-  children: ReactNode;
+  children: (selectRow: (id: string) => void) => ReactNode;
 }
 
 export function CommandPaletteFrame({ query, onQueryChange, searching, onClose, inputRef, children }: CommandPaletteFrameProps) {
+  const [selected, selectRow] = useState('');
   return (
-    <Modal title="Command palette" ariaLabel="Command palette" headless size="wide" onClose={onClose}>
-      <Command label="Search Overdeck" shouldFilter={false} className={styles.palette}>
+    <Modal title="Search" ariaLabel="Search" headless size="wide" onClose={onClose}>
+      <Command label="Search Overdeck" value={selected} onValueChange={selectRow} shouldFilter={false} className={styles.palette}>
         <div className={styles.header} onKeyDown={event => {
           if (event.target instanceof HTMLButtonElement && event.key === 'Enter') event.stopPropagation();
         }}>
@@ -39,8 +40,7 @@ export function CommandPaletteFrame({ query, onQueryChange, searching, onClose, 
               ref={inputRef}
               value={query}
               onValueChange={onQueryChange}
-              placeholder={window.matchMedia?.('(max-width: 600px)').matches
-                ? 'Search Overdeck' : 'Search commands, issues, conversations, memory…'}
+              placeholder="Search Overdeck"
               autoFocus
             />
             {searching && <Loader2 size={14} aria-label="Searching" className="animate-spin" />}
@@ -51,13 +51,13 @@ export function CommandPaletteFrame({ query, onQueryChange, searching, onClose, 
           </div>
           <button type="button" aria-label="Close search" onClick={onClose}><X size={16} /></button>
         </div>
-        {children}
+        {children(selectRow)}
       </Command>
     </Modal>
   );
 }
 
-type CommandPaletteHostProps = Omit<CommandPaletteProps, 'isOpen' | 'query' | 'onQueryChange' | 'onSearchingChange'>;
+type CommandPaletteHostProps = Omit<CommandPaletteProps, 'isOpen' | 'query' | 'onQueryChange' | 'onSearchingChange' | 'selectRow'>;
 
 export function CommandPaletteHost(props: CommandPaletteHostProps) {
   const [query, setQuery] = useState('');
@@ -73,9 +73,9 @@ export function CommandPaletteHost(props: CommandPaletteHostProps) {
   };
   return (
     <CommandPaletteFrame query={query} onQueryChange={setQuery} searching={searching} onClose={props.onClose} inputRef={adoptEarlyText}>
-      <Suspense fallback={<p role="status" className="py-6 text-center text-sm text-muted-foreground">Loading search…</p>}>
-        <CommandPalette {...props} isOpen query={query} onQueryChange={setQuery} onSearchingChange={setSearching} />
-      </Suspense>
+      {selectRow => <Suspense fallback={<p role="status" className="py-6 text-center text-sm text-muted-foreground">Loading search…</p>}>
+        <CommandPalette {...props} selectRow={selectRow} isOpen query={query} onQueryChange={setQuery} onSearchingChange={setSearching} />
+      </Suspense>}
     </CommandPaletteFrame>
   );
 }

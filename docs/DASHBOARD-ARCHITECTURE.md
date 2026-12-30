@@ -2001,7 +2001,9 @@ keys typed while the chunk loaded went to the Home composer, where Enter starts
 a conversation. Two rules keep it that way: the host imports only types from
 `CommandPalette.tsx` (a value import would make the body eager), and `cmdk` is
 part of the eager bundle, because the input must sit inside the `<Command>` that
-later holds the rows.
+later holds the rows. The host controls the selected row. Changing the scope, filter
+or sort selects the first row and scrolls to the top. Expanding a page selects the
+first new row. Name sorting requests up to 50 local matches before showing 15.
 
 The body is lazy, not late. `DesktopApp` calls `preloadCommandPalette()`
 (`App/LazyHosts.tsx`) in a mount effect, which requests the chunk from

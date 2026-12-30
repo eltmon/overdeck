@@ -56,7 +56,7 @@ export function usePaletteIssues(
       <label><input type="checkbox" checked={deep} onChange={e => setFilters({ ...filters, deepSearch: e.target.checked })} /> Search descriptions</label>
     </>
   );
-  return { results, controls, loading, failed, prefix: active.projectPrefix };
+  return { results, controls, filters, loading, failed, prefix: active.projectPrefix };
 }
 
 export function SearchIssueMeta({ issue, wordsOf, branch }: { issue: Issue; wordsOf: WordsOf; branch?: string }) {

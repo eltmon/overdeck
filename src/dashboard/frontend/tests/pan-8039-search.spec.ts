@@ -7,10 +7,12 @@ const closed = {
   id: 'old', identifier: 'PAN-8039', title: 'Check the checkout mockup', status: 'Completed', state: 'done',
   stateType: 'completed', source: 'github', url: 'https://github.com/example/atlas/issues/8039', priority: 0, labels: [],
 };
-const conversations = Array.from({ length: 18 }, (_, i) => ({
+const open = { ...closed, id: 'new', identifier: 'PAN-8001', title: 'Check the cart mockup',
+  status: 'Todo', state: 'todo', stateType: 'unstarted', url: 'https://github.com/example/atlas/issues/8001' };
+const conversations = Array.from({ length: 20 }, (_, i) => ({
   conversationId: 'review-' + i, sessionId: 'session-' + i, title: i === 1
     ? 'Mobile mockup with an extremely long title and a path ' + 'screens/'.repeat(15)
-    : 'Review the checkout mockup ' + i,
+    : i === 19 ? 'A better mockup' : 'Review the checkout mockup ' + i,
   projectId: '', projectKey: 'Atlas', harness: 'Codex', archived: i >= 2, startedBy: i % 2 ? 'agent' : 'operator',
   matchTier: 'title', hitCount: 1, role: 'user', ts: '2026-12-22T14:00:00Z', byteOffset: null,
   excerptSegments: [{ text: 'Can we keep the total visible?', match: false }], rank: i,
@@ -22,7 +24,7 @@ test('search selection, title clicks, tracker links and failure in every look', 
   try {
     await withLookPage(browser, server.baseUrl, THEME_PAGES[0]!, 'light', async page => {
       let failures = 0;
-      await page.route('**/api/issues?cycle=all&includeCompleted=true*', route => route.fulfill({ json: [closed] }));
+      await page.route('**/api/issues?cycle=all&includeCompleted=true*', route => route.fulfill({ json: [closed, open] }));
       await page.route('**/api/palette/search?*', route => {
         const params = new URL(route.request().url()).searchParams;
         if (params.get('q') === 'offline') {
@@ -36,7 +38,7 @@ test('search selection, title clicks, tracker links and failure in every look', 
         } });
       });
       await page.context().route(closed.url, route => route.fulfill({ body: 'Tracker' }));
-      const dialog = page.getByRole('dialog', { name: 'Command palette' });
+      const dialog = page.getByRole('dialog', { name: 'Search' });
       const input = dialog.locator('[cmdk-input]');
       const selected = dialog.locator('[cmdk-item][aria-selected=true]');
       const path = new URL(page.url()).pathname;
@@ -44,7 +46,7 @@ test('search selection, title clicks, tracker links and failure in every look', 
         await page.setViewportSize({ width, height: width === 390 ? 844 : 900 });
         await page.keyboard.press('Control+k');
         await expect(input).toBeFocused();
-        if (width === 390) await expect(input).toHaveAttribute('placeholder', 'Search Overdeck');
+        await expect(input).toHaveAttribute('placeholder', 'Search Overdeck');
         await expect(selected).toContainText('New conversation');
         await input.press('ArrowDown');
         await expect(selected).toContainText('New issue');
@@ -76,8 +78,35 @@ test('search selection, title clicks, tracker links and failure in every look', 
             await dialog.screenshot({ path: info.outputPath(theme + (dark ? '-dark-' : '-light-') + width + '.png') });
           }
         }
-        await dialog.getByText('Show 3 more conversations').click();
-        await expect(dialog.locator('[data-value^="conv-"]')).toHaveCount(18);
+        const list = dialog.locator('[cmdk-list]');
+        const expectFirst = async (value: string) => {
+          await expect(selected).toHaveAttribute('data-value', value);
+          await expect(selected).toBeInViewport({ ratio: 0.99 });
+          await expect(list).toHaveJSProperty('scrollTop', 0);
+        };
+        await input.press('End');
+        await expect(selected).toHaveText('Show 5 more conversations');
+        await input.press('Enter');
+        await expect(selected).toHaveAttribute('data-value', 'conv-session-15-title');
+        await expect(selected).toBeInViewport({ ratio: 0.99 });
+        await dialog.getByLabel('Sort by').selectOption('name');
+        await expectFirst('conv-session-19-title');
+        await expect(dialog.locator('[data-value^="conv-"]')).toHaveCount(15);
+        await dialog.getByText('Show 5 more conversations').click();
+        await expect(dialog.locator('[data-value^="conv-"]')).toHaveCount(20);
+        await expect(selected).toHaveAttribute('data-value', 'conv-session-14-title');
+        await expect(selected).toBeInViewport({ ratio: 0.99 });
+        await dialog.getByLabel('Sort by').selectOption('match');
+        await expectFirst('conv-session-0-title');
+        await dialog.getByRole('button', { name: 'All', exact: true }).click();
+        await input.press('End');
+        await dialog.getByText('View 20 matches').click();
+        await expectFirst('conv-session-0-title');
+        await dialog.getByRole('button', { name: 'Issues', exact: true }).click();
+        await dialog.getByLabel('Issue state').selectOption('open');
+        await expectFirst('issue-PAN-8001');
+        await dialog.getByLabel('Issue state').selectOption('closed');
+        await expectFirst('issue-PAN-8039');
         await input.press('Escape');
         await expect(dialog).toHaveCount(0);
         await page.keyboard.press('/');

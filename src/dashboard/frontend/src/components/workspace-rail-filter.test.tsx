@@ -159,7 +159,7 @@ describe('Cmd-K workspaces scope filter (PAN-5233)', () => {
     await waitFor(() => expect(container.textContent).toContain('scratch-lens'));
 
     fireEvent.change(
-      screen.getByPlaceholderText('Search commands, issues, conversations, memory…'),
+      screen.getByPlaceholderText('Search Overdeck'),
       { target: { value: 'feature-pan' } },
     );
 

@@ -143,7 +143,7 @@ describe('CommandPalette issue results', () => {
   it('opens the drawer from an issue ID search result', () => {
     renderCommandPalette();
 
-    fireEvent.change(screen.getByPlaceholderText('Search commands, issues, conversations, memory…'), { target: { value: 'PAN-42' } });
+    fireEvent.change(screen.getByPlaceholderText('Search Overdeck'), { target: { value: 'PAN-42' } });
     selectPaletteResult(screen.getAllByText('PAN-42')[0]);
 
     expect(useDashboardStore.getState().drawer).toEqual({ issueId: 'PAN-42', tab: 'conversation', tabSource: 'pending' });
@@ -153,7 +153,7 @@ describe('CommandPalette issue results', () => {
   it('opens the drawer from a branch search result for the owning issue', () => {
     renderCommandPalette();
 
-    fireEvent.change(screen.getByPlaceholderText('Search commands, issues, conversations, memory…'), { target: { value: 'feature/pan-42-command' } });
+    fireEvent.change(screen.getByPlaceholderText('Search Overdeck'), { target: { value: 'feature/pan-42-command' } });
     selectPaletteResult(getOptionByValue('issue-PAN-42'));
 
     expect(useDashboardStore.getState().drawer).toEqual({ issueId: 'PAN-42', tab: 'conversation', tabSource: 'pending' });
@@ -163,7 +163,7 @@ describe('CommandPalette issue results', () => {
   it('opens the drawer from a title fragment search result', () => {
     renderCommandPalette();
 
-    fireEvent.change(screen.getByPlaceholderText('Search commands, issues, conversations, memory…'), { target: { value: 'Alpha command' } });
+    fireEvent.change(screen.getByPlaceholderText('Search Overdeck'), { target: { value: 'Alpha command' } });
     selectPaletteResult(getOptionByValue('issue-PAN-42'));
 
     expect(useDashboardStore.getState().drawer).toEqual({ issueId: 'PAN-42', tab: 'conversation', tabSource: 'pending' });
@@ -235,7 +235,7 @@ describe('CommandPalette conversation results', () => {
   it('renders conversations above memory with excerpt highlights', async () => {
     renderCommandPalette();
 
-    fireEvent.change(screen.getByPlaceholderText('Search commands, issues, conversations, memory…'), { target: { value: 'needle' } });
+    fireEvent.change(screen.getByPlaceholderText('Search Overdeck'), { target: { value: 'needle' } });
     await act(async () => {
       await vi.advanceTimersByTimeAsync(120);
     });
@@ -293,7 +293,7 @@ describe('CommandPalette conversation results', () => {
     });
 
     renderCommandPalette();
-    fireEvent.change(screen.getByPlaceholderText('Search commands, issues, conversations, memory…'), { target: { value: 'portfolio' } });
+    fireEvent.change(screen.getByPlaceholderText('Search Overdeck'), { target: { value: 'portfolio' } });
     await act(async () => {
       await vi.advanceTimersByTimeAsync(120);
     });
@@ -312,7 +312,7 @@ describe('CommandPalette conversation results', () => {
       />,
     );
 
-    fireEvent.change(screen.getByPlaceholderText('Search commands, issues, conversations, memory…'), { target: { value: 'needle' } });
+    fireEvent.change(screen.getByPlaceholderText('Search Overdeck'), { target: { value: 'needle' } });
     await act(async () => {
       await vi.advanceTimersByTimeAsync(120);
     });
@@ -376,7 +376,7 @@ describe('CommandPalette conversation results', () => {
       />,
     );
 
-    fireEvent.change(screen.getByPlaceholderText('Search commands, issues, conversations, memory…'), { target: { value: 'needle' } });
+    fireEvent.change(screen.getByPlaceholderText('Search Overdeck'), { target: { value: 'needle' } });
     await act(async () => {
       await vi.advanceTimersByTimeAsync(120);
     });
@@ -436,7 +436,7 @@ describe('CommandPalette conversation controls (PAN-3704)', () => {
   };
 
   const search = async () => {
-    fireEvent.change(screen.getByPlaceholderText('Search commands, issues, conversations, memory…'), { target: { value: 'conversation' } });
+    fireEvent.change(screen.getByPlaceholderText('Search Overdeck'), { target: { value: 'conversation' } });
     await act(async () => { await vi.advanceTimersByTimeAsync(120); });
   };
 
@@ -525,7 +525,51 @@ describe('CommandPalette conversation controls (PAN-3704)', () => {
     fireEvent.change(sort, { target: { value: 'name' } });
     await act(async () => { await vi.advanceTimersByTimeAsync(120); });
     expect(optionLabels()).toEqual(['conv-Alpha-2', 'conv-Zulu-1']);
+    expect(getOptionByValue('conv-Alpha-2')).toHaveAttribute('aria-selected', 'true');
     expect(localStorage.getItem(PALETTE_CONVERSATIONS_NEWEST_FIRST_KEY)).toBe('name');
+  });
+
+  it.each([20, 60])('sorts up to 50 of %i matches before paging and selects the first new name on Enter', async total => {
+    const limits: number[] = [];
+    fetchControl = installPaletteFetchMock(({ url }) => {
+      if (url === '/api/workspace-registry') return Response.json({ workspaces: [] });
+      if (url === '/api/palette/commands') return Response.json({ commands: [] });
+      if (!url.startsWith('/api/palette/search')) return undefined;
+      const limit = Number(new URL(url, location.href).searchParams.get('limit'));
+      limits.push(limit);
+      return Response.json({
+        conversations: Array.from({ length: Math.min(limit, total) }, (_, i) =>
+          conversation(i === 19 ? 'Alpha' : 'Title-' + (total - i), i, null)),
+        conversationsTotal: total, conversationsHasMore: total > limit,
+      });
+    });
+    const open = vi.fn();
+    render(<CommandPalette isOpen onClose={vi.fn()} onNavigate={vi.fn()} onOpenConversationHit={open} />);
+    await search();
+    const input = screen.getByLabelText('Search Overdeck');
+    const list = screen.getByRole('listbox');
+    const selected = () => document.querySelector('[cmdk-item][aria-selected=true]')?.getAttribute('data-value');
+    fireEvent.keyDown(input, { key: 'ArrowDown' });
+    fireEvent.click(screen.getByText('View ' + total + ' matches'));
+    expect(selected()).toBe(optionLabels()[0]);
+    list.scrollTop = 600;
+    fireEvent.change(screen.getByLabelText('Sort by'), { target: { value: 'name' } });
+    await act(async () => { await vi.advanceTimersByTimeAsync(120); });
+    expect(optionLabels()).toHaveLength(15);
+    expect(optionLabels()[0]).toBe('conv-Alpha-19');
+    expect(selected()).toBe('conv-Alpha-19');
+    expect(list.scrollTop).toBe(0);
+    expect(!!screen.queryByText(/Only the first 50 matches are sorted by name/)).toBe(total > 50);
+    fireEvent.keyDown(input, { key: 'End' });
+    expect(selected()).toBe('more-conversations');
+    fireEvent.keyDown(input, { key: 'Enter' });
+    await act(async () => { await vi.advanceTimersByTimeAsync(120); });
+    expect(limits).toEqual([15, 50]);
+    expect(optionLabels()).toHaveLength(Math.min(total, 50));
+    expect(selected()).toBe(optionLabels()[15]);
+    fireEvent.keyDown(input, { key: 'Enter' });
+    act(() => { vi.advanceTimersByTime(50); });
+    expect(open).toHaveBeenCalledWith(expect.objectContaining({ byteOffset: Number(optionLabels()[15]!.split('-').pop()) }));
   });
 
   it('opens with creation actions and recent conversations in last activity order', async () => {
@@ -570,6 +614,7 @@ describe('CommandPalette conversation controls (PAN-3704)', () => {
     expect(onClose).not.toHaveBeenCalled();
     expect(lastSearchUrl()).toContain('limit=50');
     expect(optionLabels()).toHaveLength(Math.min(total, 50));
+    expect(getOptionByValue('conv-hit-15-15')).toHaveAttribute('aria-selected', 'true');
     expect(!!screen.queryByText(/Narrow your search/)).toBe(total > 50);
     fireEvent.change(screen.getByLabelText('Search Overdeck'), { target: { value: 'edited' } });
     await act(async () => { await vi.advanceTimersByTimeAsync(120); });
@@ -685,7 +730,7 @@ describe('CommandPalette navigation actions', () => {
     const user = userEvent.setup();
     const { onNavigate } = renderPalette();
 
-    await user.type(screen.getByPlaceholderText('Search commands, issues, conversations, memory…'), 'flywheel');
+    await user.type(screen.getByPlaceholderText('Search Overdeck'), 'flywheel');
 
     const option = document.querySelector('[role="option"][data-value="pan-flywheel"]');
     expect(option).not.toBeNull();
@@ -697,7 +742,7 @@ describe('CommandPalette navigation actions', () => {
     const user = userEvent.setup();
     const { onNavigate } = renderPalette();
 
-    await user.type(screen.getByPlaceholderText('Search commands, issues, conversations, memory…'), 'loop');
+    await user.type(screen.getByPlaceholderText('Search Overdeck'), 'loop');
 
     const option = document.querySelector('[role="option"][data-value="open-loop"]');
     expect(option).not.toBeNull();
@@ -712,7 +757,7 @@ describe('CommandPalette navigation actions', () => {
     const user = userEvent.setup();
     const { onNavigate } = renderPalette();
 
-    await user.type(screen.getByPlaceholderText('Search commands, issues, conversations, memory…'), 'context');
+    await user.type(screen.getByPlaceholderText('Search Overdeck'), 'context');
 
     expect(screen.getByText('Navigation')).toBeInTheDocument();
     const contextOption = getOptionByValue('open-context');
@@ -729,7 +774,7 @@ describe('CommandPalette navigation actions', () => {
     const user = userEvent.setup();
     renderPalette();
 
-    await user.type(screen.getByPlaceholderText('Search commands, issues, conversations, memory…'), 'machine');
+    await user.type(screen.getByPlaceholderText('Search Overdeck'), 'machine');
 
     expect(screen.getByText('Anywhere')).toBeInTheDocument();
     expect(getOptionByValue('anywhere-link-machine')).toBeInTheDocument();
@@ -796,7 +841,7 @@ describe('CommandPalette workspaces switcher (PAN-1990)', () => {
     renderPaletteWithWorkspace('workspaces');
     await waitFor(() => expect(getOptionByValue('workspace-ws-fav')).toBeInTheDocument());
 
-    await user.type(screen.getByPlaceholderText('Search commands, issues, conversations, memory…'), 'feature-pan-9001');
+    await user.type(screen.getByPlaceholderText('Search Overdeck'), 'feature-pan-9001');
 
     await waitFor(() => expect(getOptionByValue('workspace-ws-issue')).toBeInTheDocument());
     expect(document.querySelector('[data-value="workspace-ws-old"]')).not.toBeInTheDocument();
@@ -988,7 +1033,7 @@ describe('CommandPalette shutdown and emergency-stop actions (PAN-5342)', () => 
 
   it.each(['reboot', 'shutdown', 'shut down', 'power off', 'quit'])('finds "Shut down Overdeck" for the query "%s"', (query) => {
     renderCommandPalette();
-    fireEvent.change(screen.getByPlaceholderText('Search commands, issues, conversations, memory…'), { target: { value: query } });
+    fireEvent.change(screen.getByPlaceholderText('Search Overdeck'), { target: { value: query } });
     expect(getOptionByValue('shutdown')).toHaveTextContent('Shut down Overdeck');
   });
 
@@ -1035,7 +1080,7 @@ describe('CommandPalette new-conversation-with-options action (PAN-4486)', () =>
   it('lists the action for a matching query and opens the dialog with no project preset', () => {
     renderCommandPalette();
 
-    fireEvent.change(screen.getByPlaceholderText('Search commands, issues, conversations, memory…'), { target: { value: 'conversation with options' } });
+    fireEvent.change(screen.getByPlaceholderText('Search Overdeck'), { target: { value: 'conversation with options' } });
     selectPaletteResult(getOptionByValue('new-conversation-with-options'));
 
     expect(useNewConversationDialogStore.getState()).toMatchObject({ open: true, preset: {} });
@@ -1110,7 +1155,7 @@ describe('CommandPalette conversations scope chip (PAN-3705)', () => {
     });
 
     renderCommandPalette();
-    fireEvent.change(screen.getByPlaceholderText('Search commands, issues, conversations, memory…'), { target: { value: 'Alpha' } });
+    fireEvent.change(screen.getByPlaceholderText('Search Overdeck'), { target: { value: 'Alpha' } });
     await act(async () => {
       await vi.advanceTimersByTimeAsync(120);
     });
@@ -1156,7 +1201,7 @@ describe('CommandPalette conversations scope chip (PAN-3705)', () => {
     });
 
     renderCommandPalette();
-    fireEvent.change(screen.getByPlaceholderText('Search commands, issues, conversations, memory…'), { target: { value: 'Alpha' } });
+    fireEvent.change(screen.getByPlaceholderText('Search Overdeck'), { target: { value: 'Alpha' } });
     await act(async () => {
       await vi.advanceTimersByTimeAsync(120);
     });
@@ -1195,7 +1240,7 @@ describe('CommandPalette conversations scope chip (PAN-3705)', () => {
       </QueryClientProvider>
     );
     const { rerender } = testingRender(palette('all'));
-    const input = screen.getByPlaceholderText('Search commands, issues, conversations, memory…');
+    const input = screen.getByPlaceholderText('Search Overdeck');
     fireEvent.change(input, { target: { value: 'needle' } });
 
     rerender(palette('conversations'));
@@ -1220,7 +1265,7 @@ describe('CommandPalette conversations scope chip (PAN-3705)', () => {
     });
 
     renderCommandPalette();
-    fireEvent.change(screen.getByPlaceholderText('Search commands, issues, conversations, memory…'), { target: { value: 'conversation' } });
+    fireEvent.change(screen.getByPlaceholderText('Search Overdeck'), { target: { value: 'conversation' } });
     await act(async () => {
       await vi.advanceTimersByTimeAsync(120);
     });
@@ -1258,7 +1303,7 @@ describe('CommandPalette conversations scope chip (PAN-3705)', () => {
 
     renderCommandPalette();
     fireEvent.click(screen.getByRole('button', { name: 'Conversations' }));
-    fireEvent.change(screen.getByPlaceholderText('Search commands, issues, conversations, memory…'), { target: { value: 'zzzz-no-local-match' } });
+    fireEvent.change(screen.getByPlaceholderText('Search Overdeck'), { target: { value: 'zzzz-no-local-match' } });
     await act(async () => {
       await vi.advanceTimersByTimeAsync(120);
     });
@@ -1287,7 +1332,7 @@ describe('CommandPalette conversations scope chip (PAN-3705)', () => {
 
     renderCommandPalette();
     fireEvent.click(screen.getByRole('button', { name: 'Conversations' }));
-    const input = screen.getByPlaceholderText('Search commands, issues, conversations, memory…');
+    const input = screen.getByPlaceholderText('Search Overdeck');
     fireEvent.change(input, { target: { value: 'anywher' } });
     await act(async () => { await vi.advanceTimersByTimeAsync(120); });
     fireEvent.change(input, { target: { value: 'anywhere' } });
@@ -1313,7 +1358,7 @@ describe('CommandPalette conversations scope chip (PAN-3705)', () => {
 
     renderCommandPalette();
     fireEvent.click(screen.getByRole('button', { name: 'Conversations' }));
-    fireEvent.change(screen.getByPlaceholderText('Search commands, issues, conversations, memory…'), { target: { value: 'zzzz-no-local-match' } });
+    fireEvent.change(screen.getByPlaceholderText('Search Overdeck'), { target: { value: 'zzzz-no-local-match' } });
     await act(async () => {
       await vi.advanceTimersByTimeAsync(120);
     });
@@ -1333,7 +1378,7 @@ describe('CommandPalette conversations scope chip (PAN-3705)', () => {
     });
 
     renderCommandPalette();
-    fireEvent.change(screen.getByPlaceholderText('Search commands, issues, conversations, memory…'), { target: { value: 'zzzz-no-local-match' } });
+    fireEvent.change(screen.getByPlaceholderText('Search Overdeck'), { target: { value: 'zzzz-no-local-match' } });
     await act(async () => {
       await vi.advanceTimersByTimeAsync(120);
     });
@@ -1367,7 +1412,7 @@ describe('CommandPalette Files scope (PAN-5289)', () => {
       current: { deckKey: 'p', activePaneId: 'a1', rootId: 'project:p', changedPaths: new Set(['src/fuzzy-zap.ts']), openFile, revealFile: vi.fn() },
     });
     renderCommandPalette();
-    fireEvent.change(screen.getByPlaceholderText('Search commands, issues, conversations, memory…'), { target: { value: 'fza' } });
+    fireEvent.change(screen.getByPlaceholderText('Search Overdeck'), { target: { value: 'fza' } });
     await act(async () => {
       await vi.advanceTimersByTimeAsync(120);
     });
@@ -1380,7 +1425,7 @@ describe('CommandPalette Files scope (PAN-5289)', () => {
 
   it('lists no files without a mounted dock', async () => {
     renderCommandPalette();
-    fireEvent.change(screen.getByPlaceholderText('Search commands, issues, conversations, memory…'), { target: { value: 'fza' } });
+    fireEvent.change(screen.getByPlaceholderText('Search Overdeck'), { target: { value: 'fza' } });
     await act(async () => {
       await vi.advanceTimersByTimeAsync(120);
     });
@@ -1407,7 +1452,7 @@ describe('CommandPalette search timeout (PAN-5447)', () => {
   }
 
   function typeQuery(value: string) {
-    fireEvent.change(screen.getByPlaceholderText('Search commands, issues, conversations, memory…'), { target: { value } });
+    fireEvent.change(screen.getByPlaceholderText('Search Overdeck'), { target: { value } });
   }
 
   beforeEach(() => {
@@ -1497,7 +1542,7 @@ describe('CommandPalette semantic search notice (PAN-5850)', () => {
 
   async function search(query: string) {
     render(<CommandPalette isOpen onClose={vi.fn()} onNavigate={vi.fn()} initialScope="conversations" />);
-    fireEvent.change(screen.getByPlaceholderText('Search commands, issues, conversations, memory…'), { target: { value: query } });
+    fireEvent.change(screen.getByPlaceholderText('Search Overdeck'), { target: { value: query } });
     await waitFor(() => expect(fetchControl.fetchMock.mock.calls.some((call) => String(call[0]).startsWith('/api/palette/search'))).toBe(true));
     await waitFor(() => expect(screen.queryByText('Searching conversations…')).not.toBeInTheDocument());
   }

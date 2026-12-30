@@ -42,7 +42,7 @@ beforeEach(() => {
 function renderHost() {
   const onClose = vi.fn();
   render(<CommandPaletteHost onClose={onClose} onNavigate={vi.fn()} />);
-  return { onClose, input: screen.getByPlaceholderText('Search commands, issues, conversations, memory…') };
+  return { onClose, input: screen.getByPlaceholderText('Search Overdeck') };
 }
 
 describe('CommandPaletteHost', () => {
@@ -50,7 +50,7 @@ describe('CommandPaletteHost', () => {
     const { input } = renderHost();
 
     expect(input).toHaveFocus();
-    expect(screen.getByRole('dialog', { name: 'Command palette' })).toContainElement(input);
+    expect(screen.getByRole('dialog', { name: 'Search' })).toContainElement(input);
     expect(screen.getByRole('status')).toHaveTextContent('Loading search…');
   });
 
