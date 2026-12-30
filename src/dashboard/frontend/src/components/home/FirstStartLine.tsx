@@ -8,11 +8,8 @@ import type { SetupInstallTargets } from './useSetupInstalls';
 
 const listFormat = new Intl.ListFormat('en-GB', { type: 'conjunction' });
 
-/**
- * The line's text; null when no install of the dashboard's own start runs or waits. It promises no
- * agents on Windows, because WindowsNotice says the opposite until #8132, nor before `platform` is known.
- */
-export function firstStartText(targets: SetupInstallTargets | null, platform: string | undefined): { text: string; waiting: boolean } | null {
+/** The line's text; null when no install of the dashboard's own start runs or waits. */
+export function firstStartText(targets: SetupInstallTargets | null): { text: string; waiting: boolean } | null {
   const jobs = Object.values(targets ?? {}).flatMap(({ job }) =>
     (job.state === 'running' || job.state === 'waiting') && job.trigger === 'boot' && job.missing ? [{ ...job, missing: job.missing }] : []);
   if (jobs.length === 0) return null;
@@ -20,8 +17,7 @@ export function firstStartText(targets: SetupInstallTargets | null, platform: st
   const megabytes = Math.max(1, Math.round(jobs.reduce((sum, { missing }) => sum + missing.bytes, 0) / 1e6));
   const what = `${names} (${megabytes} MB)`;
   if (jobs.some(({ state }) => state === 'running')) {
-    const agents = platform === undefined || platform === 'win32' ? '' : ' Agents can start when this is done.';
-    return { waiting: false, text: `Overdeck is getting ${what}.${agents}` };
+    return { waiting: false, text: `Overdeck is getting ${what}. Agents can start when this is done.` };
   }
   return {
     waiting: true,

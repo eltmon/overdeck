@@ -26,7 +26,7 @@ import { handleAutoStartNag } from "./autostart.js";
 import { registerDesktopProtocol } from "./protocol.js";
 import { initializeAutoUpdater, checkForUpdates, downloadUpdate, quitAndInstall, getUpdateStatus, onUpdateStatusChange } from "./updater.js";
 import { planBoot } from "./boot.js";
-import { showWindowsNotice, windowsNoticeDue } from "./windows-notice.js";
+import { showWindowsNotice, WINDOWS_NOTICE_REVISION, windowsNoticeDue } from "./windows-notice.js";
 import { guardNavigation, installDashboardCsp, installPermissionHandlers, isTrustedSender } from "./window-security.js";
 import { createChildWindowRegistry, repointWindow } from "./child-windows.js";
 import { createBrowserSessions, nativePartitionName, useChromeUserAgentForGuests } from "./browser/browser-sessions.js";
@@ -659,7 +659,7 @@ function handleAutoStartNagOnce(): void {
 function showWindowsNoticeWhenShown(win: BrowserWindow): void {
   win.once("show", () => {
     showWindowsNotice({
-      markSeen: () => updateDesktopSetting("windowsNotice.seen", true),
+      markSeen: () => updateDesktopSetting("windowsNotice.revision", WINDOWS_NOTICE_REVISION),
       showMessageBox: (options) => dialog.showMessageBox(win, options),
       openConnect: () => openConnectWindow(),
     }).catch((err: unknown) => {
@@ -945,7 +945,7 @@ app.on("ready", () => {
   const plan = planBoot(loadMachineRecord(), isDevelopment);
   if (plan.kind === "remote") void openRemoteDashboard(plan.record);
   else {
-    windowsNoticePending = windowsNoticeDue(process.platform, () => getDesktopSettings().windowsNotice.seen);
+    windowsNoticePending = windowsNoticeDue(process.platform, () => getDesktopSettings().windowsNotice.revision);
     startLocalServer();
   }
 });
