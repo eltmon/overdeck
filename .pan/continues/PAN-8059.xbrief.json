@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-8059",
   "created": "2026-12-30T01:25:26.644Z",
-  "updated": "2026-12-30T01:28:30.589Z",
+  "updated": "2026-12-30T01:28:31.388Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -34,6 +34,11 @@
     "registry-comments.ac5": {
       "status": "completed",
       "doneAt": "2026-12-30T01:28:30.588Z"
+    },
+    "small-path-policy": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-8059",
+      "claimedAt": "2026-12-30T01:28:31.388Z"
     }
   }
 }
