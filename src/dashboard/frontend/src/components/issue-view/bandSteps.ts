@@ -42,7 +42,7 @@ export function bandSteps(input: BandStepsInput): BandStep[] {
   if (input.cardOpen || !input.known || state === 'parked') return [];
   if (input.closed) return [action('reopen', 'outline')];
   if (input.pausedAgentId) return [{ kind: 'continue', agentId: input.pausedAgentId, style: 'fill' }];
-  // The question was closed without an answer in this browser, so no card shows it.
+  // No card shows what it asks, for example a prompt on the screen of an agent that is not recorded yet.
   if (top?.kind === 'awaiting_input' && top.agentId) return [{ kind: 'conversation', agentId: top.agentId, style: 'fill' }];
   if (top?.kind === 'stuck' || top?.kind === 'stopped') {
     // While a reviewer reads the change, the issue goes on without its work agent.

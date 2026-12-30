@@ -6,15 +6,16 @@
  * It took over the status sentence of the pipeline strip, the Flywheel's asks,
  * the needs-you banner, the paused banner and the header's next-step buttons.
  */
-import type { ReactNode } from 'react';
+import { useEffect, type ReactNode } from 'react';
 import { ExternalLink } from 'lucide-react';
 
 import type { Agent } from '../../types';
 import { isWriteBlockedPhase, OFFLINE_ACTION_REASON, useConnectionPhase } from '../../lib/connectionState';
 import { hasLiveAgent } from '../../lib/issueActions';
-import { itemsOfIssue } from '../../lib/needsYou/itemsOfIssue';
+import { NOTHING_NEEDS_YOU } from '../../lib/issueStateWords';
+import { itemsOfIssue, withPutAside } from '../../lib/needsYou/itemsOfIssue';
 import { targetHostLabel } from '../../lib/needsYouTarget';
-import { useNeedsYouItems, type NeedsYouItem } from '../../lib/selectors/needsYou';
+import { useNeedsYou, type NeedsYouItem } from '../../lib/selectors/needsYou';
 import { FIX_FINDINGS_LABEL, FIX_FINDINGS_MESSAGE } from '../../lib/simple/strings';
 import { useSimpleActions } from '../../lib/simple/useSimpleActions';
 import { useBackendPanes, useDerivedIssueState } from '../../lib/store';
@@ -31,8 +32,10 @@ import { QuestionCard } from '../needsYou/QuestionCard';
 import { useIssueNarrative } from '../Stage/cockpit/StatusNarrative';
 import { bandSteps, type AgentStep, type BandStep } from './bandSteps';
 import { NO_SPECIFIC_REASON } from './derivations';
+import { forgetFixFindings, pressFixFindings, useFixFindingsPresses } from './fixFindingsPress';
 import { waitsForStart } from './issueNextSteps';
 import { useIssueView } from './useIssueView';
+import { useSentAnswer } from './useSentAnswer';
 
 const BUTTON_CLASS = 'inline-flex h-[28px] shrink-0 items-center gap-[6px] whitespace-nowrap rounded-[var(--radius)] px-[10px] text-[12.5px] font-medium transition-colors disabled:cursor-not-allowed disabled:opacity-60';
 const STYLE_CLASS = {
@@ -74,8 +77,8 @@ export function IssueTopBand({ issueId, agents, onOpenAgentConversation }: {
   const derived = useDerivedIssueState(issueId);
   const workRunning = agents.some((agent) => agent.role === 'work' && (agent.status === 'running' || agent.status === 'starting'))
     || (derived?.state === 'working' && derived.agentLive === true);
-  const cards = itemsOfIssue(useNeedsYouItems(), issueId).filter(isAnsweredOnCard);
-  const words = useIssueNarrative(issueId, workRunning, cards.length > 0);
+  const cards = itemsOfIssue(withPutAside(useNeedsYou()), issueId).filter(isAnsweredOnCard);
+  const stateWords = useIssueNarrative(issueId, workRunning, cards.length > 0);
   const needs = useIssueView(issueId).operator.needsYouItems;
   const actions = useIssueActions(issueId);
   const agentActions = useSimpleActions();
@@ -100,6 +103,27 @@ export function IssueTopBand({ issueId, agents, onOpenAgentConversation }: {
   // A stopped agent can be recovered by its session alone; a conversation opens only for an agent that is known.
   const topAgentId = agentIdOf(top?.sessionId) ?? (top?.kind === 'stopped' ? top.sessionId : undefined);
 
+  const sentAnswer = useSentAnswer(issueId, {
+    cardShown: cards.some(({ subject }) => subject !== undefined),
+    stateAsks: derived?.attention === 'needs-you' && derived.mergeRefusal === undefined,
+    otherAgentWaits: (answeredIds) => needs.some(({ kind, sessionId }) => kind === 'stopped'
+      || (kind === 'awaiting_input' && !answeredIds.includes(agentIdOf(sessionId) ?? ''))),
+  });
+  const words = sentAnswer === null ? stateWords : {
+    headline: sentAnswer === 'sending' ? 'Sending your answer…' : 'Your answer was sent',
+    next: cards.length > 0 ? 'Another question is waiting for you.' : NOTHING_NEEDS_YOU,
+    needsYou: false,
+  };
+
+  // One press for each review: a message that is on its way or has arrived is not sent again.
+  const reviews = derived?.times?.spans.filter((span) => span.step === 'review').length ?? 0;
+  const presses = useFixFindingsPresses((state) => state.byAgent);
+  const workAgentId = actions.agent?.id;
+  const findingsGone = derived !== undefined && derived.state !== 'changes-requested';
+  useEffect(() => {
+    if (findingsGone && workAgentId) forgetFixFindings(workAgentId);
+  }, [findingsGone, workAgentId]);
+
   const steps = bandSteps({
     cardOpen: cards.length > 0,
     // PAN-7425: an issue that may have a merged pull request is not offered a plan or a start.
@@ -115,14 +139,23 @@ export function IssueTopBand({ issueId, agents, onOpenAgentConversation }: {
     closeOut: derived?.closeOut,
     now: now.getTime(),
   });
-  const step = steps.find((candidate) => candidate.kind !== 'action'
-    || actions.all.some((view) => view.action.key === candidate.key && (view.enabled || view.blockedOffline)));
+  const step = steps.find((candidate) => (candidate.kind === 'action'
+    ? actions.all.some((view) => view.action.key === candidate.key && (view.enabled || view.blockedOffline))
+    // The question is answered: there is nothing to do in the conversation.
+    : candidate.kind !== 'conversation' || sentAnswer === null));
 
   const agentStepOf = ({ kind, agentId }: AgentStep) => {
     switch (kind) {
       case 'continue': return { pending: agentActions.unpause.isPending, run: () => agentActions.unpause.mutate({ agentId }) };
       case 'recover': return { pending: agentActions.recover.isPending, run: () => agentActions.recover.mutate({ agentId }) };
-      case 'fixFindings': return { pending: agentActions.tell.isPending, run: () => agentActions.tell.mutate({ agentId, message: FIX_FINDINGS_MESSAGE }) };
+      case 'fixFindings': return {
+        pending: presses[agentId]?.round === reviews,
+        run: () => void pressFixFindings(agentId, reviews, async () => {
+          const answer = await agentActions.tell.mutateAsync({ agentId, message: FIX_FINDINGS_MESSAGE });
+          // An agent that has to be resumed first did not get it; its dialog is open.
+          return !(typeof answer === 'object' && answer !== null && 'recovery' in answer);
+        }),
+      };
       case 'conversation': return { pending: false, run: () => onOpenAgentConversation(agentId) };
     }
   };
@@ -134,6 +167,9 @@ export function IssueTopBand({ issueId, agents, onOpenAgentConversation }: {
           Release for pickup
         </button>
       );
+    }
+    if (own.kind === 'fixFindings' && presses[own.agentId]?.round === reviews && presses[own.agentId]?.arrived) {
+      return <span role="status" data-testid="issue-band-sent" className="text-[12.5px] text-body-foreground">Sent to the agent</span>;
     }
     const { pending, run } = agentStepOf(own);
     const blocked = offline && own.kind !== 'conversation';

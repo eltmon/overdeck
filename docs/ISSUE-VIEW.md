@@ -171,7 +171,7 @@ The header has no next step of its own: the band has it. The **Actions** menu li
 1. **The sentence**: headline and next line from `useIssueNarrative` (the words of `issueStateWords`). While the state is not known it says "Checking where this issue stands."
 2. **One button**, at its right end, or none. The pure table `bandSteps` (`issue-view/bandSteps.ts`) lists the candidates, and the band renders the first one that is enabled.
 3. **Why an agent or the merge does not go on**, in a muted line: a paused agent with its reason, a stopped agent, a stuck or blocked reason. A reason that the sentence already gives is left out. A second paused agent has its own **Let it continue**.
-4. **The question cards**: every Needs-you item of the issue that a card can answer (`itemsOfIssue`, `isAnsweredOnCard`), with **Accept N recommendations** above two or more agent questions.
+4. **The question cards**: every Needs-you item of the issue that a card can answer (`itemsOfIssue`, `isAnsweredOnCard`), also a question whose window was closed without an answer (`withPutAside`; the other lists leave it out), with **Accept N recommendations** above two or more agent questions.
 
 The button, first match wins:
 
@@ -181,10 +181,10 @@ The button, first match wins:
 | Overdeck does not know the state yet, or the issue is parked | none. A parked issue has **Unpark** in the pickup chip and Start in the Actions menu |
 | closed or cancelled | **Reopen**, outlined |
 | an agent is paused | **Let agent continue** |
-| an agent waits, and its question was closed in this browser | **Open conversation** |
+| an agent waits, and no card shows what it asks | **Open conversation** |
 | an agent is stuck or stopped | **Recover agent**, else **Restart agent…**; outlined while a review runs |
 | something blocks the merge | **Open pull request**, outlined |
-| changes requested, and a work agent is live | **Tell the agent to fix them** |
+| changes requested, and a work agent is live | **Tell the agent to fix them**; after the press, the text "Sent to the agent" until the state changes or another review finds problems (`fixFindingsPress.ts`), so one press sends one message |
 | anything else | `issueNextSteps` (below): the filled ones first, then the outlined |
 
 `issueNextSteps(phase, pickupStatus)` (`issue-view/issueNextSteps.ts`):
@@ -206,6 +206,8 @@ The button, first match wins:
 
 A registry action is rendered by `IssueActionMenu mode="next-step"` with `trigger={false}`, because only its `IssueActionDialogHost` shows the dialogs that Merge and Restart open.
 
+**After an answer** the sentence is "Sending your answer…", then "Your answer was sent", until the state no longer asks (`useSentAnswer`). An answer that did not arrive brings the card back.
+
 **A card and the popups.** A mounted `QuestionCard` holds the app-wide popups of exactly the subjects that it answers (`lib/loop/loopPopupHold.ts`) and takes their toast away, so nothing lies over it. A question of another issue still opens its popup. An answer that did not reach the agent stays on the card with the choice, the typed text and the reason. See "Board decisions" in [DASHBOARD-ARCHITECTURE.md](DASHBOARD-ARCHITECTURE.md#board-decisions-pan-6511).
 
 ### The message box (PAN-8026)
@@ -220,7 +222,7 @@ A registry action is rendered by `IssueActionMenu mode="next-step"` with `trigge
 | any tab without a session; any other tab, and Short, with an ended one | the first-message box: a message starts a conversation about the issue, in the issue's workspace when it has one |
 | the session runs on another machine | the line "It runs on another machine." and **Open** |
 
-Drafts belong to the conversation, so a text that you typed is still there on the next tab. A failed message stays above the box with its reason, **Resend** and **Discard** (`chat/FailedMessages.tsx`). Opening an issue never moves the focus into the box.
+Drafts belong to the conversation, so a text that you typed is still there on the next tab. A failed message stays above the box with its reason, **Copy** and **Discard** (`chat/FailedMessages.tsx`). **Resend** is there only when a second try is safe and can succeed: not when the server refused the message for good, and not when nobody knows whether an agent got it, because a second one could arrive too (`lib/composerSend.ts`). Opening an issue never moves the focus into the box. When an open question leaves no room for the box in a narrow window, the drawer scrolls as a whole, as the page does.
 
 ### Opening tab (PAN-6326)
 

@@ -50,6 +50,7 @@ export function PendingQuestionForm({
 }: PendingQuestionFormProps) {
   const markAnswered = useAskUserQuestionUiStore((s) => s.markAnswered);
   const unmarkAnswered = useAskUserQuestionUiStore((s) => s.unmarkAnswered);
+  const answerArrived = useAskUserQuestionUiStore((s) => s.answerArrived);
   const { questions, toolUseId } = pending;
   const isCodexApproval = toolUseId.startsWith('codex-approval:');
   const draft = useAnswerDrafts((s) => s.questions[toolUseId]);
@@ -117,6 +118,7 @@ export function PendingQuestionForm({
     try {
       await postPendingAnswer(request, 'Failed to deliver answer');
       clearDraft(toolUseId);
+      answerArrived(toolUseId);
     } catch (err) {
       onError(toolUseId, err instanceof Error ? err.message : String(err));
       setSending(false);

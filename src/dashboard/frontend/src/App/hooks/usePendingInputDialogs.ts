@@ -38,6 +38,7 @@ export function usePendingInputDialogs() {
   const dismissedPlanSubjectIds = useAskUserQuestionUiStore((s) => s.dismissedPlanSubjectIds);
   const markPlanResolved = useAskUserQuestionUiStore((s) => s.markPlanResolved);
   const unmarkPlanResolved = useAskUserQuestionUiStore((s) => s.unmarkPlanResolved);
+  const answerArrived = useAskUserQuestionUiStore((s) => s.answerArrived);
   const markPlanDismissed = useAskUserQuestionUiStore((s) => s.markPlanDismissed);
   const undismissPlan = useAskUserQuestionUiStore((s) => s.undismissPlan);
   const reconcilePlanResolved = useAskUserQuestionUiStore((s) => s.reconcilePlanResolved);
@@ -347,7 +348,8 @@ export function usePendingInputDialogs() {
       }
       return { subjectId: variables.id, toolUseId };
     },
-    onSuccess: (_data, variables) => {
+    onSuccess: (_data, variables, context) => {
+      if (context.toolUseId) answerArrived(context.toolUseId);
       showDeliveredToast(`Answer delivered to ${variables.label?.trim() || variables.id}`, variables);
     },
     onError: (error: Error, _variables, context) => {
@@ -369,6 +371,7 @@ export function usePendingInputDialogs() {
       return { toolUseId };
     },
     onSuccess: (data, variables) => {
+      if (variables.toolUseId) answerArrived(variables.toolUseId);
       showDeliveredToast(`Approval sent to ${variables.label?.trim() || variables.id}`, variables);
       // PAN-6975: Codex hook trust applied to the conversation, but ~/.codex/config.toml could not record it.
       const operatorConfigError = (data as { operatorConfigError?: unknown } | null)?.operatorConfigError;
@@ -435,6 +438,7 @@ export function usePendingInputDialogs() {
       return { toolUseId };
     },
     onSuccess: (_data, variables) => {
+      if (variables.toolUseId) answerArrived(variables.toolUseId);
       showDeliveredToast(
         variables.action === 'approve-manual'
           ? `Plan approved for ${variables.label?.trim() || variables.id}`

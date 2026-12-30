@@ -86,6 +86,7 @@ export function PlanAnswer({
 }) {
   const markPlanResolved = useAskUserQuestionUiStore((s) => s.markPlanResolved);
   const unmarkPlanResolved = useAskUserQuestionUiStore((s) => s.unmarkPlanResolved);
+  const answerArrived = useAskUserQuestionUiStore((s) => s.answerArrived);
   const toolUseId = subject.pendingProposedPlan?.toolUseId;
   const draft = useAnswerDrafts((s) => (toolUseId ? s.plans[toolUseId] : undefined));
   const setPlanDraft = useAnswerDrafts((s) => s.setPlan);
@@ -111,7 +112,10 @@ export function PlanAnswer({
     }
     try {
       await postPlanAction({ kind, id: subject.agentId, action, ...(action === 'reject-feedback' ? { feedback: text } : {}) });
-      if (toolUseId) clearDraft(toolUseId);
+      if (toolUseId) {
+        clearDraft(toolUseId);
+        answerArrived(toolUseId);
+      }
     } catch (err) {
       if (toolUseId) {
         reportAnswerError(toolUseId, `Your answer did not arrive: ${err instanceof Error ? err.message : String(err)}`);

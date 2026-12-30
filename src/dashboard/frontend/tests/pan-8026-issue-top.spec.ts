@@ -2,7 +2,8 @@
  * PAN-8026: the top of an issue and its message box, in a real browser. The drawer and the full page show the same
  * sentence and the same one button (or question) at 1440 and 390 px, on every tab the message box is inside the window,
  * and nothing is wider than its frame. A failed answer keeps what was typed, in the drawer and in the top bar, and no
- * popup covers the card.
+ * popup covers the card. A question that was put aside is still in its issue, a narrow window scrolls to the message box
+ * under a long question, and a press or an answer says that it was sent.
  *
  * On an isolated dashboard with a seeded store, in the browser context of the test; no answer, message or start reaches
  * the server. `npm run build` first. Pictures go to docs/screenshots/pan-8026/.
@@ -275,4 +276,78 @@ test('without a card on the page, the window of the question opens', async ({ pa
   await expect(popup(page)).toHaveCount(0);
   await page.getByTestId('issue-drawer').getByRole('button', { name: 'Close issue drawer' }).click();
   await expect(popup(page)).toBeVisible();
+});
+
+/** Another address without a new page load, so that what the page remembers stays. */
+const goTo = (page: Page, url: string) => page.evaluate((to) => { history.pushState(null, '', to); dispatchEvent(new PopStateEvent('popstate')); }, url);
+
+test('a question whose window was closed with Escape is still in its issue', async ({ page }) => {
+  await open(page, '/work/list', [issueOf(stateOf('question'))], 1440);
+  await expect(popup(page)).toBeVisible({ timeout: 30_000 });
+  await page.keyboard.press('Escape');
+  await expect(popup(page)).toHaveCount(0);
+  await goTo(page, '/work/list?issue=PAN-1&tab=overview');
+  await expect(card(band(page, 'drawer')).getByRole('button', { name: /The last one/ })).toBeVisible();
+  await expect(popup(page)).toHaveCount(0);
+});
+
+const LONG = {
+  ...QUESTION,
+  questions: [{
+    ...QUESTION.questions[0]!,
+    options: ['The last one', 'The first in the list', 'The newest', 'Ask every time'].map((label) => ({ label, description: 'It also says what happens to the projects that are open now, and what a restart changes for each of them.' })),
+  }],
+};
+
+for (const size of ['drawer', 'page'] as const) {
+  test(`with four explained choices at 390 px, the ${size} scrolls to the message box`, async ({ page }) => {
+    const question = stateOf('question');
+    await open(page, urlOf(size, 'overview'), [issueOf({ ...question, seed: { ...question.seed, agents: [{ ...asking, pendingAskUserQuestion: LONG }] } })], 390);
+    await expect(card(band(page, size)).getByRole('button', { name: /Ask every time/ })).toBeAttached({ timeout: 30_000 });
+    const box = frame(page, size).locator('[contenteditable="true"]');
+    await expect(box).not.toBeInViewport({ ratio: 1 });
+    // The wheel over the sentence, which no inner list scrolls: a person has to get there without the keyboard.
+    await band(page, size).getByTestId('status-narrative').hover();
+    await expect(async () => {
+      await page.mouse.wheel(0, 400);
+      await expect(box).toBeInViewport({ ratio: 1, timeout: 500 });
+    }).toPass({ timeout: 10_000 });
+    await box.click();
+    await page.keyboard.type('One moment');
+    await expect(box).toHaveText('One moment');
+    await fits(page, size, `long-question-${size}-390`);
+    await picture(page, `long-question-${size}-390`, ['light', 'dark']);
+  });
+}
+
+test('a press and an answer say that they were sent, and the press goes out once', async ({ page }) => {
+  const told: unknown[] = [];
+  await page.route('**/api/agents/*/tell', (route) => {
+    told.push(route.request().postDataJSON());
+    return route.fulfill({ json: { success: true } });
+  });
+  await page.route('**/api/agents/*/answer-question', (route) => route.fulfill({ json: { success: true, deliveryOk: true } }));
+  await open(page, urlOf('drawer', 'overview'), [issueOf(stateOf('changes-requested'))], 1440);
+  await band(page, 'drawer').getByRole('button', { name: 'Tell the agent to fix them' }).dblclick({ timeout: 30_000 });
+  await expect(band(page, 'drawer').getByText('Sent to the agent')).toBeVisible();
+  await expect(band(page, 'drawer').getByRole('button')).toHaveCount(0);
+  expect(told).toHaveLength(1);
+  await picture(page, 'sent-to-the-agent-drawer-1440', ['light', 'dark']);
+
+  // Closed and opened again, the drawer still knows it.
+  await page.getByTestId('issue-drawer').getByRole('button', { name: 'Close issue drawer' }).click();
+  await expect(page.getByTestId('issue-drawer')).toHaveCount(0);
+  await goTo(page, urlOf('drawer', 'overview'));
+  await expect(band(page, 'drawer').getByText('Sent to the agent')).toBeVisible();
+
+  await page.unrouteAll({ behavior: 'ignoreErrors' });
+  await page.route('**/api/agents/*/answer-question', (route) => route.fulfill({ json: { success: true, deliveryOk: true } }));
+  await open(page, urlOf('drawer', 'overview'), [issueOf(stateOf('question'))], 1440);
+  const inDrawer = card(band(page, 'drawer'));
+  await inDrawer.getByRole('button', { name: /The last one/ }).click({ timeout: 30_000 });
+  await inDrawer.getByRole('button', { name: 'Send', exact: true }).click();
+  await expect(band(page, 'drawer').getByTestId('status-narrative')).toHaveText('Your answer was sent');
+  await expect(band(page, 'drawer')).not.toContainText('Work waits');
+  await expect(band(page, 'drawer').getByRole('button')).toHaveCount(0);
+  await picture(page, 'answer-sent-drawer-1440', ['light', 'dark']);
 });
