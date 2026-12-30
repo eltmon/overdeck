@@ -6,6 +6,9 @@ vi.mock('../../../lib/wsTransport', () => ({
   dashboardMutationJsonHeaders: vi.fn(async () => ({ 'Content-Type': 'application/json' })),
 }));
 
+const toastMock = vi.hoisted(() => ({ success: vi.fn(), error: vi.fn(), info: vi.fn() }));
+vi.mock('sonner', () => ({ toast: toastMock }));
+
 import { PickupGateControls, pickupStageFor, type PickupStage } from '../PickupGateControls';
 
 interface StateOverrides {
@@ -103,6 +106,18 @@ describe('PickupGateControls', () => {
     expect(await screen.findByTestId('pickup-verdict')).toHaveTextContent(verdict);
     expect(screen.getByTestId('pickup-panel')).toHaveAttribute('data-status', key);
     expect(screen.queryByTestId('drawer-pickup-strip')).toBeNull();
+  });
+
+  it('shows why Unpark did not work, and the Park switch is on again (PAN-7962)', async () => {
+    const parked = state({ ready: true, parked: true });
+    vi.stubGlobal('fetch', vi.fn(async (_input: RequestInfo | URL, init?: RequestInit) =>
+      init?.method === 'POST' ? jsonResponse({ error: 'PAN-1 stays parked: why' }, 409) : jsonResponse(parked)));
+    renderControls();
+    const park = await screen.findByRole('switch', { name: 'Park' });
+    expect(park).toBeChecked();
+    fireEvent.click(park);
+    await waitFor(() => expect(toastMock.error).toHaveBeenCalledWith('PAN-1 stays parked: why'));
+    await waitFor(() => expect(park).toBeChecked());
   });
 
   it('offers Plan automatically and Plan with me when there is no plan', async () => {
