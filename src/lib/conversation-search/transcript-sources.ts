@@ -13,6 +13,7 @@ import type { RuntimeName } from '@overdeck/contracts';
 
 import { discoverSearchTranscripts, folderOfWarning, harnessOfAgentTranscript, listAgentTranscripts, searchTranscriptTrees } from '../conversations/harness-discovery.js';
 import { getOverdeckHome } from '../paths.js';
+import { reportDenied } from '../runtimes/storage/access-denied.js';
 import { acpTranscriptPath } from '../runtimes/storage/acp.js';
 import { claudeProjectsRoot, encodeClaudeProjectDir } from '../runtimes/storage/claude-code.js';
 import { codexAgentSessionsDir, codexDefaultHome, codexSessionsRoot } from '../runtimes/storage/codex.js';
@@ -89,7 +90,7 @@ export async function harnessOfTranscript(filePath: string): Promise<RuntimeName
   return harnessOfTranscriptPath(filePath) ?? await harnessOfAgentTranscript(searchAgentsRoot(), agent!, filePath);
 }
 
-/** Every transcript of every harness, newest first. A file that disappears meanwhile is left out. */
+/** Every transcript of every harness, newest first. A file that disappears meanwhile, or may not be read, is left out. */
 export async function discoverTranscripts(options: {
   signal?: AbortSignal;
   /** Filled with the harnesses that have a folder which cannot be read. */
@@ -104,7 +105,7 @@ export async function discoverTranscripts(options: {
   for (let start = 0; start < files.length; start += STAT_CONCURRENCY) {
     signal?.throwIfAborted();
     await Promise.all(files.slice(start, start + STAT_CONCURRENCY).map(async ({ jsonlPath, harness }) => {
-      const info = await stat(jsonlPath).catch(() => null);
+      const info = await stat(jsonlPath).catch(reportDenied(jsonlPath, null, () => unreadable?.add(harness)));
       if (info) found.push({ path: jsonlPath, harness, mtimeMs: info.mtimeMs });
     }));
   }

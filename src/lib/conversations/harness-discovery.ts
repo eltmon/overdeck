@@ -13,11 +13,14 @@ import { claudeProjectsRoot } from '../runtimes/storage/claude-code.js';
 import { codexAgentHome, codexAgentSessionsDir, codexDefaultHome, codexSessionsRoot } from '../runtimes/storage/codex.js';
 import { ohmypiUserAgentDir, piSessionsRoot, piUserAgentDir } from '../runtimes/storage/pi.js';
 import { ACP_TRANSCRIPT_FILE } from '../runtimes/storage/acp.js';
+import { isAccessDenied } from '../runtimes/storage/access-denied.js';
 import { kimiHomeDefault, listKimiWirePaths } from '../runtimes/storage/kimi-code.js';
 import { listPrimeAgentSessionFiles, PRIME_AGENT_SESSION_DIR } from '../runtimes/storage/prime-agent.js';
 
 const AGENT_DIR_CONCURRENCY = 8;
 const PERMISSION_DENIED = 'Permission denied while scanning ';
+
+const warnDenied = (warnings: string[]) => (folder: string): void => { warnings.push(`${PERMISSION_DENIED}${folder}`); };
 
 /** The folder a discovery warning is about. */
 export function folderOfWarning(warning: string): string {
@@ -134,10 +137,10 @@ export async function harnessOfAgentTranscript(agentsRoot: string, name: string,
 
 async function collectKimiFiles(root: string, warnings: string[] = []): Promise<DiscoveredFile[]> {
   try {
-    const files = await listKimiWirePaths(root);
+    const files = await listKimiWirePaths(root, warnDenied(warnings));
     return files.map((jsonlPath) => ({ projectDir: root, jsonlPath, harness: 'kimi-code' }));
   } catch (err) {
-    if (isPermissionError(err)) warnings.push(`${PERMISSION_DENIED}${root}`);
+    if (isAccessDenied(err)) warnings.push(`${PERMISSION_DENIED}${root}`);
     return [];
   }
 }
@@ -157,7 +160,7 @@ async function collectClaudeProjectFiles(
       .map((e) => join(claudeProjectsDir, e.name));
   } catch (err) {
     if (isMissingRoot(err)) return result;
-    if (isPermissionError(err)) {
+    if (isAccessDenied(err)) {
       warnings.push(`${PERMISSION_DENIED}${claudeProjectsDir}`);
     }
     return result;
@@ -182,7 +185,7 @@ async function collectPiFamilyRoot(
     entries = await fs.readdir(root, { withFileTypes: true });
   } catch (err) {
     if (isMissingRoot(err)) return result;
-    if (isPermissionError(err)) {
+    if (isAccessDenied(err)) {
       warnings.push(`${PERMISSION_DENIED}${root}`);
     }
     return result;
@@ -213,7 +216,7 @@ async function collectAgentDirFiles(root: string, warnings: string[] = [], optio
     entries = await fs.readdir(root, { withFileTypes: true });
   } catch (err) {
     if (isMissingRoot(err)) return [];
-    if (isPermissionError(err)) warnings.push(`${PERMISSION_DENIED}${root}`);
+    if (isAccessDenied(err)) warnings.push(`${PERMISSION_DENIED}${root}`);
     return [];
   }
   const dirs = entries.filter((entry) => entry.isDirectory()).map((entry) => String(entry.name));
@@ -244,8 +247,8 @@ function resolvePiHarness(agentHarness: AgentStateHarness | null): 'pi' | 'ohmyp
   return agentHarness === 'pi' || agentHarness === 'ohmypi' ? agentHarness : 'ohmypi';
 }
 
-async function collectPrimeAgentFiles(root: string, name: string): Promise<DiscoveredFile[]> {
-  const files = await listPrimeAgentSessionFiles(root, [name]);
+async function collectPrimeAgentFiles(root: string, name: string, warnings: string[]): Promise<DiscoveredFile[]> {
+  const files = await listPrimeAgentSessionFiles(root, [name], warnDenied(warnings));
   return files.map(({ file }) => ({ projectDir: join(root, name), jsonlPath: file, harness: 'prime-agent' }));
 }
 
@@ -256,14 +259,14 @@ async function collectOneAgentDir(root: string, name: string, warnings: string[]
   try {
     dirEntries = await fs.readdir(agentDir, { withFileTypes: true });
   } catch (err) {
-    if (!isPermissionError(err)) return [];
+    if (!isAccessDenied(err)) return [];
     warnings.push(`${PERMISSION_DENIED}${agentDir}`);
     // PAN-6484 CodeRabbit: the agent dir can be unlistable (search but not read
     // permission) while its known children still are — probe them directly
     // instead of silently losing every transcript under this agent. Root-level
     // files (ACP, pi work-agent jsonl) still need the listing, same as before.
     const known = await collectKnownAgentSubdirs(root, name, warnings);
-    return options.primeAgent ? [...known, ...await collectPrimeAgentFiles(root, name)] : known;
+    return options.primeAgent ? [...known, ...await collectPrimeAgentFiles(root, name, warnings)] : known;
   }
   // A symlinked sessions/codex-home/muse-data dir counts: the old direct readdir followed symlinks.
   const subdirs = new Set(dirEntries.filter((e) => e.isDirectory() || e.isSymbolicLink()).map((e) => String(e.name)));
@@ -290,11 +293,11 @@ async function collectOneAgentDir(root: string, name: string, warnings: string[]
     await collectJsonlFiles(codexAgentSessionsDir(agentDir), codexAgentSessionsDir(agentDir), 'codex', warnings, result);
   }
   if (museDirName !== null && subdirs.has(museDirName)) {
-    for (const jsonlPath of await listMuseSessionPaths(name, root)) {
+    for (const jsonlPath of await listMuseSessionPaths(name, root, warnDenied(warnings))) {
       result.push({ projectDir: agentDir, jsonlPath, harness: 'muse' });
     }
   }
-  if (options.primeAgent && subdirs.has(PRIME_AGENT_SESSION_DIR)) result.push(...await collectPrimeAgentFiles(root, name));
+  if (options.primeAgent && subdirs.has(PRIME_AGENT_SESSION_DIR)) result.push(...await collectPrimeAgentFiles(root, name, warnings));
   return result;
 }
 
@@ -312,7 +315,7 @@ async function collectKnownAgentSubdirs(root: string, name: string, warnings: st
   result.push(...await collectPiFamilyRoot(piSessionsRoot(agentDir), piHarness, warnings));
   await collectJsonlFiles(codexAgentSessionsDir(agentDir), codexAgentSessionsDir(agentDir), 'codex', warnings, result);
   try {
-    for (const jsonlPath of await listMuseSessionPaths(name, root)) {
+    for (const jsonlPath of await listMuseSessionPaths(name, root, warnDenied(warnings))) {
       result.push({ projectDir: agentDir, jsonlPath, harness: 'muse' });
     }
   } catch {
@@ -333,7 +336,7 @@ async function collectJsonlFiles(
     entries = await fs.readdir(dir, { withFileTypes: true });
   } catch (err) {
     if (isMissingRoot(err)) return result;
-    if (isPermissionError(err)) {
+    if (isAccessDenied(err)) {
       warnings.push(`${PERMISSION_DENIED}${dir}`);
     }
     return result;
@@ -371,9 +374,4 @@ function projectDirMatchesAnyTarget(projectDir: string, targetEncodings: string[
 
 function isMissingRoot(err: unknown): boolean {
   return (err as NodeJS.ErrnoException).code === 'ENOENT';
-}
-
-function isPermissionError(err: unknown): boolean {
-  const code = (err as NodeJS.ErrnoException).code;
-  return code === 'EACCES' || code === 'EPERM';
 }

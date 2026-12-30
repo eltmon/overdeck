@@ -5,9 +5,14 @@ import { dirname, join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 const stats = vi.hoisted(() => ({ count: 0 }));
+/** While on, no folder can be listed, as when too many files are open. */
+const listing = vi.hoisted(() => ({ fails: false }));
 vi.mock('node:fs/promises', async (importOriginal) => {
   const actual = await importOriginal<typeof import('node:fs/promises')>();
-  return { ...actual, stat: (...args: Parameters<typeof actual.stat>) => { stats.count += 1; return actual.stat(...args); } };
+  const readdir = (...args: Parameters<typeof actual.readdir>) => listing.fails
+    ? Promise.reject(Object.assign(new Error('too many open files'), { code: 'EMFILE' }))
+    : actual.readdir(...args);
+  return { ...actual, readdir, stat: (...args: Parameters<typeof actual.stat>) => { stats.count += 1; return actual.stat(...args); } };
 });
 
 import { listAgentTranscripts } from '../../../../lib/conversations/harness-discovery.js';
@@ -35,6 +40,7 @@ beforeEach(() => {
 });
 
 afterEach(async () => {
+  listing.fails = false;
   await watcher?.close();
   watcher = undefined;
   vi.useRealTimers();
@@ -138,6 +144,25 @@ describe('agent folders', () => {
     expect(events).toEqual([`unlink ${transcript}`]);
   });
 
+  it('keeps the transcripts of folders that cannot be listed for a while', async () => {
+    const { dir, transcript } = quietCodexAgent('conv-one', { index: true });
+    const claude = join(home, 'projects', '-project', 'session.jsonl');
+    mkdirSync(dirname(claude), { recursive: true });
+    writeFileSync(claude, '{}\n');
+    await start(plan({ projectRoots: [join(home, 'projects')] }));
+
+    listing.fails = true;
+    await scans(3);
+    listing.fails = false;
+    expect(events).toEqual([]);
+
+    appendFileSync(transcript, '{}\n');
+    age(48 * HOUR, dir, join(dir, 'sessions.json'));
+    rmSync(claude);
+    await scans(3);
+    expect(events.sort()).toEqual([`change ${transcript}`, `unlink ${claude}`]);
+  });
+
   it('checks 9,000 quiet folders only at every third scan and walks them at the twentieth', async () => {
     const count = 9_000;
     const withTranscript = 3;
@@ -177,6 +202,24 @@ describe('a Claude conversation resumed in a quiet project', () => {
     expect(events).toEqual([]);
 
     // The person writes some time after the resume.
+    appendFileSync(transcript, '{}\n');
+    await scans(1);
+    expect(events).toEqual([`change ${transcript}`]);
+  });
+});
+
+describe('a new agent folder whose session index names a transcript of a quiet Claude project', () => {
+  it('makes the project active', async () => {
+    const projectRoot = join(home, 'projects');
+    const transcript = join(projectRoot, '-quiet', 'session.jsonl');
+    mkdirSync(dirname(transcript), { recursive: true });
+    writeFileSync(transcript, '{}\n');
+    age(48 * HOUR, transcript, dirname(transcript));
+    await start(plan({ projectRoots: [projectRoot] }));
+
+    mkdirSync(join(agentsRoot, 'ext-new'));
+    writeFileSync(join(agentsRoot, 'ext-new', 'sessions.json'), jsonl({ sessionId: 's', at: '2026-12-29T00:00:00Z', path: transcript }));
+    await scans(3);
     appendFileSync(transcript, '{}\n');
     await scans(1);
     expect(events).toEqual([`change ${transcript}`]);

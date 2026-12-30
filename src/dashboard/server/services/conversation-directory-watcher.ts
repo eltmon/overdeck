@@ -166,6 +166,8 @@ export class ConversationDirectoryWatcher {
       }
     }
     if (this.stopped) return;
+    await this.keepUnlisted(next);
+    if (this.stopped) return;
     if (emit) this.emitChanges(next);
     this.known = next;
   }
@@ -202,12 +204,15 @@ export class ConversationDirectoryWatcher {
     }
   }
 
-  /** The mtime of an agent's session index, or of its folder without one. A new entry makes its Claude project active. */
+  /**
+   * The mtime of an agent's session index, or of its folder without one. A new entry, or a new folder
+   * after the first scan, makes the Claude project it names active.
+   */
   private async agentMtime(dir: string, known: ProjectFiles | undefined): Promise<number> {
     const indexPath = join(dir, 'sessions.json');
     const index = await stat(indexPath).catch(() => null);
     if (!index) return stat(dir).then((info) => info.mtimeMs, () => 0);
-    if (known && known.dirMtimeMs !== index.mtimeMs) {
+    if (known ? known.dirMtimeMs !== index.mtimeMs : this.scans > 1) {
       const transcript = await newestIndexedTranscript(indexPath);
       const root = transcript && this.plan.projectRoots.find((projectRoot) => transcript.startsWith(projectRoot + sep));
       if (root) this.namedProjects.set(join(root, transcript.slice(root.length + 1).split(sep)[0]!), Date.now() + QUIET_PROJECT_AFTER_MS);
@@ -226,6 +231,27 @@ export class ConversationDirectoryWatcher {
       newestMs = Math.max(newestMs, info.mtimeMs);
     }
     return { files, dirMtimeMs, newestMs };
+  }
+
+  /**
+   * A folder that could not be listed (too many open files, no permission) looks empty, and an unlink event
+   * deletes the transcript's index. So a transcript missing from a listing stays, unless it is really gone.
+   */
+  private async keepUnlisted(next: Map<string, ProjectFiles>): Promise<void> {
+    for (const [dir, before] of this.known) {
+      const project = next.get(dir);
+      if (project === before) continue;
+      const missing = [...before.files].filter(([path]) => !project?.files.has(path));
+      const kept: Array<[string, string]> = [];
+      for (let start = 0; start < missing.length; start += CHECK_CONCURRENCY) {
+        if (this.stopped) return;
+        await Promise.all(missing.slice(start, start + CHECK_CONCURRENCY).map(async (entry) => {
+          if (!await isGone(entry[0])) kept.push(entry);
+        }));
+      }
+      // With the old mtime, the next scan walks the folder again.
+      if (kept.length > 0) next.set(dir, { ...before, files: new Map([...kept, ...project?.files ?? []]) });
+    }
   }
 
   private emitChanges(next: ReadonlyMap<string, ProjectFiles>): void {
@@ -258,6 +284,10 @@ export class ConversationDirectoryWatcher {
 
 function signatureOf(info: { mtimeMs: number; size: number }): string {
   return `${info.mtimeMs}:${info.size}`;
+}
+
+async function isGone(path: string): Promise<boolean> {
+  return stat(path).then(() => false, (error: NodeJS.ErrnoException) => error.code === 'ENOENT' || error.code === 'ENOTDIR');
 }
 
 /** Whether a transcript seen at the last walk was written to or removed since. */

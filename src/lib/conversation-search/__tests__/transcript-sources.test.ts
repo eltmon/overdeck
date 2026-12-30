@@ -83,6 +83,30 @@ it('names the harness of a folder that cannot be read', async () => {
   }
 });
 
+it('names the harness of a transcript below a folder that cannot be read, and keeps the readable ones', async () => {
+  const paths = writeEverywhere();
+  const pathOf = (kind: (typeof TRANSCRIPT_KINDS)[number]) => paths[TRANSCRIPT_KINDS.indexOf(kind)]!;
+  const kimiSession = join(pathOf('kimi-wire-jsonl'), '..', '..', '..');
+  const blocked: Array<[folder: string, mode: number]> = [
+    [join(pathOf('claude-jsonl'), '..'), 0o444], // The names can be read, the files cannot.
+    [join(pathOf('prime-agent-jsonl'), '..'), 0o000],
+    [join(pathOf('muse-jsonl'), '..', '..'), 0o000],
+    [kimiSession, 0o000],
+  ];
+  const readable = writeTranscript('kimi-wire-jsonl', home, 'conv-readable', '');
+  for (const [folder, mode] of blocked) chmodSync(folder, mode);
+  try {
+    const unreadable = new Set<RuntimeName>();
+    const found = (await discoverTranscripts({ unreadable })).map((transcript) => transcript.path);
+    expect([...unreadable].sort()).toEqual(['claude-code', 'kimi-code', 'muse', 'prime-agent']);
+    expect(found).toContain(readable);
+    expect(found).toContain(pathOf('codex-rollout-jsonl'));
+    expect(found).not.toContain(pathOf('kimi-wire-jsonl'));
+  } finally {
+    for (const [folder] of blocked) chmodSync(folder, 0o755);
+  }
+});
+
 it('asks the state of an agent which harness wrote a transcript where the path does not tell', async () => {
   const [codex, ...others] = writeEverywhere();
   const pi = others.find((path) => path.includes('conv-ohmypi-jsonl'))!;
