@@ -14,6 +14,8 @@ const world = vi.hoisted(() => ({
   labelReads: 0,
   members: false as boolean | Error,
   planHome: null as string | null,
+  /** push_policy of the home project; an Error is a projects.yaml that cannot be read. */
+  pushPolicy: undefined as unknown,
 }));
 
 vi.mock('../../cloister/auto-merge-eligibility.js', () => ({
@@ -24,7 +26,16 @@ vi.mock('../../cloister/auto-merge-eligibility.js', () => ({
   },
 }));
 vi.mock('../../deft/issue-pipeline.js', () => ({ isDeftPipelineIssue: async () => false }));
-vi.mock('../../projects/push-policy.js', () => ({ issuePushPolicy: () => 'agent' }));
+vi.mock('../../projects/push-policy.js', () => ({
+  issuePushPolicy: () => (world.pushPolicy === undefined || world.pushPolicy === 'agent' ? 'agent' : 'operator'),
+}));
+vi.mock('../../projects/stays-local.js', () => ({ issueStaysLocal: () => world.pushPolicy === 'never' }));
+vi.mock('../../issue-project-path.js', () => ({
+  issueProjectConfig: () => {
+    if (world.pushPolicy instanceof Error) throw world.pushPolicy;
+    return { name: 'demo', path: '/demo', push_policy: world.pushPolicy };
+  },
+}));
 vi.mock('../../workspace-manager/issue-members.js', () => ({
   hasRegisteredMembers: () => {
     if (world.members instanceof Error) throw world.members;
@@ -55,7 +66,7 @@ import type { XBriefDocument } from '../../xbrief/types.js';
 
 const FACTS: InlineFacts = {
   requested: false, size: 'XS', backlogPlanning: 'auto', labels: ['bug'],
-  remote: false, swarmActive: false, deft: false, spansProjects: false, operatorPush: false,
+  remote: false, swarmActive: false, deft: false, spansProjects: false, pushRefusal: null,
 };
 const ISSUE = { issueId: 'PAN-9', title: 'Fix the label', body: 'It is wrong.' };
 
@@ -66,7 +77,7 @@ beforeEach(() => {
   root = realpathSync(mkdtempSync(join(tmpdir(), 'inline-plan-')));
   workspace = join(root, 'workspaces', 'feature-pan-9');
   mkdirSync(workspace, { recursive: true });
-  Object.assign(world, { labels: [], labelReads: 0, members: false, planHome: null });
+  Object.assign(world, { labels: [], labelReads: 0, members: false, planHome: null, pushPolicy: undefined });
 });
 afterEach(() => rmSync(root, { recursive: true, force: true }));
 
@@ -101,7 +112,7 @@ describe('decideInlinePlanning', () => {
     [{ swarmActive: true }, 'swarm'],
     [{ deft: true }, 'Deft'],
     [{ spansProjects: true }, 'spans registered projects'],
-    [{ operatorPush: true }, 'push_policy: operator'],
+    [{ pushRefusal: 'its project sets push_policy: operator' }, 'push_policy: operator'],
   ])('refuses %j for an automatic and an explicit start and names it', (change, reason) => {
     for (const requested of [false, true]) {
       expect(decideInlinePlanning({ ...FACTS, ...change, requested })).toMatchObject({ use: false, reason: expect.stringContaining(reason) });
@@ -141,6 +152,31 @@ describe('gatherInlineFacts', () => {
     expect(await gather(true)).toMatchObject({ labels: null, spansProjects: false });
     world.members = new Error('incomplete');
     expect(await gather(true)).toMatchObject({ spansProjects: true });
+  });
+});
+
+describe('the push policy (PAN-8059)', () => {
+  const decide = async () => decideInlinePlanning(await gatherInlineFacts({
+    issueId: 'PAN-9', projectRoot: root, explicit: true, remote: false, swarmActive: false,
+  }));
+
+  it.each(['agent', 'never', undefined])('allows the small path for %s', async (pushPolicy) => {
+    world.pushPolicy = pushPolicy;
+    expect(await decide()).toEqual({ use: true, reason: '--plan inline' });
+  });
+
+  it.each<[unknown, string]>([
+    ['operator', 'its project sets push_policy: operator'],
+    ['opertor', 'its project sets push_policy: opertor'],
+    [false, 'its project sets push_policy: false'],
+    [new Error('bad yaml'), 'its push policy could not be read'],
+  ])('refuses it for %s and names the value in the file', async (pushPolicy, reason) => {
+    world.pushPolicy = pushPolicy;
+    expect(await decide()).toEqual({ use: false, reason });
+  });
+
+  it('allows an automatic start of an XS issue in a project that stays on this computer', () => {
+    expect(decideInlinePlanning({ ...FACTS, pushRefusal: null })).toEqual({ use: true, reason: 'backlog size XS' });
   });
 });
 

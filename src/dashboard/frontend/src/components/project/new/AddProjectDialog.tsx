@@ -6,14 +6,16 @@
  * shared `ProjectCreateForm` in that mode; `folder` picks a folder and reviews
  * what resolve found in it. Every create goes
  * through `POST /api/projects/resolve` then `POST /api/projects`, the one
- * create core.
+ * create core. When an added project still needs something, a last step shows
+ * it before `onCreated` runs (PAN-8059).
  */
 
-import { useCallback, useId, useState } from 'react';
+import { useCallback, useId, useRef, useState } from 'react';
 import { Modal } from '../../shared/Modal';
 import { AddProjectStartStep } from './AddProjectStartStep.js';
 import { AddProjectFormStep } from './AddProjectFormStep.js';
 import { AddProjectFolderStep } from './AddProjectFolderStep.js';
+import { AddProjectSetupStep } from './AddProjectSetupStep.js';
 import { useAddProjectDialog, type AddProjectMode } from './addProjectDialogStore.js';
 import type { CreatedProject } from './projectCreateTypes.js';
 
@@ -38,17 +40,39 @@ export function AddProjectDialog({ variant, initialMode, initialUrl, initialPath
   // A running clone or batch keeps the modal open: closing it would stop
   // watching an operation the server is still carrying out.
   const [busy, setBusy] = useState(false);
+  // The added projects while the last step shows what they still need.
+  const [added, setAdded] = useState<CreatedProject[] | null>(null);
+  const reported = useRef(false);
   const id = useId();
   const titleId = variant === 'modal' ? id : undefined;
   const backToStart = useCallback(() => setStep('start'), []);
 
+  // The caller opens one project: the last one of a batch.
+  const report = (projects: CreatedProject[]) => {
+    const last = projects.at(-1);
+    if (!last || reported.current) return;
+    reported.current = true;
+    onCreated(last);
+  };
+  const handleAdded = (projects: CreatedProject[]) => {
+    if (projects.some((project) => project.setupGaps)) setAdded(projects);
+    else report(projects);
+  };
+
   const body =
-    step === 'start' ? (
+    added ? (
+      <AddProjectSetupStep
+        titleId={titleId}
+        projects={added}
+        onDone={() => report(added)}
+        onBusyChange={setBusy}
+      />
+    ) : step === 'start' ? (
       <AddProjectStartStep
         titleId={titleId}
         showGuide={variant === 'page'}
         onChoose={(mode) => setStep(STEP_FOR_MODE[mode])}
-        onCreated={onCreated}
+        onCreated={(project) => handleAdded([project])}
         onCancel={onCancel}
       />
     ) : step === 'folder' ? (
@@ -56,7 +80,7 @@ export function AddProjectDialog({ variant, initialMode, initialUrl, initialPath
         titleId={titleId}
         showGuide={variant === 'page'}
         initialPath={initialPath}
-        onCreated={onCreated}
+        onCreated={handleAdded}
         onChange={backToStart}
         onCancel={onCancel}
         onBusyChange={setBusy}
@@ -67,7 +91,7 @@ export function AddProjectDialog({ variant, initialMode, initialUrl, initialPath
         mode={MODE_FOR_STEP[step]}
         initialUrl={step === 'clone' ? initialUrl : undefined}
         titleId={titleId}
-        onCreated={onCreated}
+        onCreated={(project) => handleAdded([project])}
         onChange={backToStart}
         onCancel={onCancel}
         onBusyChange={setBusy}
@@ -78,9 +102,10 @@ export function AddProjectDialog({ variant, initialMode, initialUrl, initialPath
     return <div className="h-full w-full overflow-y-auto bg-background">{body}</div>;
   }
 
-  // Esc and the scrim close the modal only while no clone or batch runs.
+  // Esc and the scrim close the modal only while no clone or batch runs. In the
+  // last step the project exists, so closing reports it.
   return (
-    <Modal title="Add a project" headless labelledBy={titleId} dismissible={!busy} onClose={onCancel}>
+    <Modal title="Add a project" headless labelledBy={titleId} dismissible={!busy} onClose={added ? () => report(added) : onCancel}>
       {body}
     </Modal>
   );

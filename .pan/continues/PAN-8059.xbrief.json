@@ -1,0 +1,143 @@
+{
+  "version": "1",
+  "issueId": "PAN-8059",
+  "created": "2026-12-30T01:25:26.644Z",
+  "updated": "2026-12-30T01:39:19.246Z",
+  "gitState": {},
+  "decisions": [],
+  "hazards": [],
+  "resumePoint": null,
+  "sessionHistory": [],
+  "items": {
+    "registry-comments": {
+      "status": "completed",
+      "claimedBy": "agent-pan-8059",
+      "claimedAt": "2026-12-30T01:25:26.644Z",
+      "doneAt": "2026-12-30T01:28:30.588Z"
+    },
+    "registry-comments.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-30T01:28:30.588Z"
+    },
+    "registry-comments.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-30T01:28:30.588Z"
+    },
+    "registry-comments.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-30T01:28:30.588Z"
+    },
+    "registry-comments.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-30T01:28:30.588Z"
+    },
+    "registry-comments.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-30T01:28:30.588Z"
+    },
+    "small-path-policy": {
+      "status": "completed",
+      "claimedBy": "agent-pan-8059",
+      "claimedAt": "2026-12-30T01:28:31.388Z",
+      "doneAt": "2026-12-30T01:30:01.295Z"
+    },
+    "small-path-policy.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-30T01:30:01.295Z"
+    },
+    "small-path-policy.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-30T01:30:01.295Z"
+    },
+    "small-path-policy.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-30T01:30:01.295Z"
+    },
+    "small-path-policy.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-30T01:30:01.295Z"
+    },
+    "small-path-policy.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-30T01:30:01.295Z"
+    },
+    "setup-gaps": {
+      "status": "completed",
+      "claimedBy": "agent-pan-8059",
+      "claimedAt": "2026-12-30T01:30:01.730Z",
+      "doneAt": "2026-12-30T01:31:47.211Z"
+    },
+    "setup-gaps.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-30T01:31:47.211Z"
+    },
+    "setup-gaps.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-30T01:31:47.211Z"
+    },
+    "setup-gaps.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-30T01:31:47.211Z"
+    },
+    "setup-gaps.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-30T01:31:47.211Z"
+    },
+    "setup-gaps.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-30T01:31:47.211Z"
+    },
+    "cli-setup": {
+      "status": "completed",
+      "claimedBy": "agent-pan-8059",
+      "claimedAt": "2026-12-30T01:31:47.647Z",
+      "doneAt": "2026-12-30T01:33:03.165Z"
+    },
+    "cli-setup.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-30T01:33:03.165Z"
+    },
+    "cli-setup.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-30T01:33:03.165Z"
+    },
+    "cli-setup.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-30T01:33:03.165Z"
+    },
+    "cli-setup.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-30T01:33:03.165Z"
+    },
+    "cli-setup.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-30T01:33:03.165Z"
+    },
+    "dialog-setup": {
+      "status": "completed",
+      "claimedBy": "agent-pan-8059",
+      "claimedAt": "2026-12-30T01:33:03.720Z",
+      "doneAt": "2026-12-30T01:39:19.245Z"
+    },
+    "dialog-setup.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-30T01:39:19.245Z"
+    },
+    "dialog-setup.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-30T01:39:19.245Z"
+    },
+    "dialog-setup.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-30T01:39:19.245Z"
+    },
+    "dialog-setup.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-30T01:39:19.245Z"
+    },
+    "dialog-setup.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-30T01:39:19.245Z"
+    }
+  }
+}

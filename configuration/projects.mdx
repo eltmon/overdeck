@@ -138,8 +138,32 @@ git rm -r --cached <path>
 git commit -m "Remove Overdeck sync files"
 ```
 
-Tests and quality gates are **not** detected. Configure those yourself; see
-[Project Configuration](#project-configuration).
+Registration also says what the project still needs before work on an issue can
+start:
+
+- **An issue tracker.** Without a GitHub or GitLab remote, and without Jira, Linear
+  or Rally, it prints "This project names no issue tracker, so Overdeck looks for
+  its APP issues in Linear." If your issues are elsewhere, set `tracker` in
+  `projects.yaml`.
+- **Quality gates that can pass.** A project without `quality_gates` is checked with
+  `npm run typecheck` and `npm run lint`, and with a test gate made for Overdeck
+  itself. Registration names the scripts that your `package.json` does not have. It
+  then offers one gate for each of the scripts `typecheck`, `lint` and `test` that it
+  does have.
+
+Nothing is written until you accept the offer:
+
+```bash
+pan project finish-setup <key> --script-gates
+```
+
+This also works for a project that you registered earlier. It never changes
+`quality_gates` that are already set. When no script fits, set `quality_gates`
+yourself; see [Project Configuration](#project-configuration). The test
+configuration (`tests:`) is not detected.
+
+Overdeck keeps the comments in `projects.yaml` when it adds, changes or removes a
+project. The comments inside a removed project go with it.
 
 ### Finish an interrupted setup
 
@@ -148,13 +172,13 @@ could not be created), the repository is on disk and the project exists. Repair
 it instead of cloning again:
 
 ```bash
-pan project finish-setup <key> [--path <expected-path>]
+pan project finish-setup <key> [--path <expected-path>] [--script-gates]
 ```
 
 It is idempotent: it never clones and never registers a second project, so
 running it on an already-complete project simply reports the result. `--path` is
 a consistency check, not a relocation: a mismatch refuses rather than repairing
-the wrong project.
+the wrong project. `--script-gates` writes the gates that fit, as described above.
 
 **No-CI warning (PAN-6689).** Registering a GitHub repository with no CI workflow and no check or status on its default branch prints a warning: "PRs in this project report no checks, so the merge gate will not merge them automatically until a CI workflow runs on pull requests." Adding a workflow that runs on `pull_request` clears it; re-run `pan project finish-setup <key>` to re-check a project registered earlier.
 
@@ -192,6 +216,12 @@ choices and Enter picks one.
 
 Below the choices, **Repositories in ~/Projects** lists repositories already in
 that folder that are not projects yet; **Add** registers one in a single click.
+
+When an added project has no tracker, or the default gates cannot pass in it, the
+dialog shows one last step with the same text as the command line. When scripts of
+the project fit, the box **Use the checks this project has** is ticked, and **Done**
+writes those gates. Untick the box to leave `projects.yaml` as it is. This step also
+comes after a clone, a suggestion's **Add** and **Add N projects**.
 
 After a project is added, Overdeck opens it and puts the cursor in its
 Launcher. If you started from the New Workspace page, you go back there with the
