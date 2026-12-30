@@ -2,7 +2,9 @@
 //
 // run-hook-fixtures.mjs — the hook programs answer recorded inputs as they must (PAN-8130).
 //
-// Usage: npm run build:scripts && node scripts/run-hook-fixtures.mjs [<Event or program>[-<case>] …]
+// Usage: npm run build:scripts && node scripts/run-hook-fixtures.mjs [--all | <Event or program>[-<case>] …]
+//
+// --all also fails when an event or a program has no fixture. .github/workflows/hooks-windows.yml runs it.
 //
 // Each fixture runs in its own temp home, whose path has a space, against a local server that stands
 // for the dashboard. The program starts with process.execPath and arguments, without a shell, so the
@@ -22,7 +24,7 @@
 //
 // A file is a text, an object (JSON), or an array (one JSON value for each line). In every text
 // {{overdeckHome}} stands for OVERDECK_HOME; in `expect`, {{timestamp}} for a local time with its
-// offset and {{any}} for any text.
+// offset and {{any}} for any text. On Windows, \ and / count as the same.
 
 import { spawn } from 'node:child_process';
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
@@ -36,6 +38,19 @@ const FIXTURES_DIR = join(ROOT, 'tests', 'fixtures', 'hooks');
 const BUILT_DIR = join(ROOT, 'dist', 'hooks');
 const HOOK_PROGRAM = 'overdeck-hook.cjs';
 const TIMEOUT_MS = 30_000;
+
+/** What --all wants a fixture for: each event of the hook program, and each program beside it. */
+export const COVERED_EVENTS = [
+  'PreToolUse', 'PostToolUse', 'PostToolUseFailure', 'Stop', 'SubagentStop', 'SessionStart',
+  'Notification', 'UserPromptSubmit', 'PreCompact', 'PostCompact', 'PermissionRequest',
+];
+export const COVERED_PROGRAMS = ['agent-isolation-guard', 'codex-notify-hook', 'semgrep-edit-hook.js', 'statusline.cjs'];
+
+/** The events and programs that none of these fixtures runs. */
+export function withoutFixture(fixtures) {
+  const covered = new Set(fixtures.map(({ fixture }) => fixture.program ?? fixture.event));
+  return [...COVERED_EVENTS, ...COVERED_PROGRAMS].filter((name) => !covered.has(name));
+}
 
 /** A stand-in for the dashboard. `requests` holds { path, auth, body } in the order they came. */
 export async function startHookServer(responses = {}) {
@@ -79,7 +94,10 @@ function fill(value, overdeckHome) {
 
 const PLACEHOLDERS = { '{{timestamp}}': String.raw`\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d[+-]\d\d:\d\d`, '{{any}}': String.raw`[\s\S]*` };
 
-function sameText(expected, actual) {
+const slashes = (text) => (process.platform === 'win32' ? text.replaceAll('\\', '/') : text);
+
+function sameText(expectedText, actualText) {
+  const [expected, actual] = [slashes(expectedText), slashes(actualText)];
   if (!/\{\{(timestamp|any)\}\}/.test(expected)) return expected === actual;
   const parts = expected.split(/(\{\{(?:timestamp|any)\}\})/);
   const pattern = parts.map((part) => PLACEHOLDERS[part] ?? part.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('');
@@ -198,13 +216,17 @@ export function readHookFixtures(dir = FIXTURES_DIR) {
     .map((file) => ({ name: basename(file, '.json'), fixture: JSON.parse(readFileSync(join(dir, file), 'utf8')) }));
 }
 
-async function main(filters) {
+async function main(args) {
+  const all = args.includes('--all');
+  const filters = args.filter((arg) => arg !== '--all');
   if (!existsSync(join(BUILT_DIR, HOOK_PROGRAM))) {
     console.error(`✖ ${join(BUILT_DIR, HOOK_PROGRAM)} is missing — run npm run build:scripts first.`);
     process.exit(1);
   }
   const chosen = readHookFixtures().filter(({ name }) => filters.length === 0 || filters.some((filter) => name === filter || name.startsWith(`${filter}-`)));
-  let failed = chosen.length === 0 ? 1 : 0;
+  const missing = all ? withoutFixture(chosen) : [];
+  for (const name of missing) console.error(`✖ ${name} has no fixture`);
+  let failed = missing.length + (chosen.length === 0 ? 1 : 0);
   if (chosen.length === 0) console.error('✖ no fixture has this name');
   for (const { name, fixture } of chosen) {
     const problems = await runHookFixture(fixture);

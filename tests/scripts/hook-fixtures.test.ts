@@ -9,7 +9,7 @@ import { join } from 'node:path'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 
 import { buildHookBundles, checkBuiltBundles } from '../../scripts/check-hook-bundles.mjs'
-import { readHookFixtures, runHookFixture } from '../../scripts/run-hook-fixtures.mjs'
+import { COVERED_EVENTS, COVERED_PROGRAMS, readHookFixtures, runHookFixture, withoutFixture } from '../../scripts/run-hook-fixtures.mjs'
 import { HOOK_EVENTS } from '../../sync-sources/hooks/lib/context.js'
 
 let build: string
@@ -28,8 +28,13 @@ describe('the hook programs', () => {
     expect(checkBuiltBundles(build)).toEqual([])
   })
 
-  it('has a recorded input for each event', () => {
-    expect([...new Set(readHookFixtures().flatMap(({ fixture }) => fixture.event ?? []))].sort()).toEqual([...HOOK_EVENTS].sort())
+  it('has a recorded input for each event and program, and names one without', () => {
+    expect([...COVERED_EVENTS].sort()).toEqual([...HOOK_EVENTS].sort())
+    const fixtures = readHookFixtures()
+    expect(withoutFixture(fixtures)).toEqual([])
+    for (const name of [...COVERED_EVENTS, ...COVERED_PROGRAMS]) {
+      expect(withoutFixture(fixtures.filter(({ fixture }) => (fixture.program ?? fixture.event) !== name))).toEqual([name])
+    }
   })
 
   it.each(readHookFixtures().map(({ name, fixture }) => [name, fixture] as const))('%s', async (_name, fixture) => {
