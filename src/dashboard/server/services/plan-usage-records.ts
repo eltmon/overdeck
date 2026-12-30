@@ -21,7 +21,7 @@ import type {
   PlanUsageSource,
   PlanUsageWindow,
 } from '@overdeck/contracts';
-import { windowsChanged } from './plan-usage-files.js';
+import { isOlderWindow, windowsChanged } from './plan-usage-files.js';
 import { getCodexResetCreditsOverlay } from './plan-usage-reset-credits-state.js';
 import { RequestTimeLimitError } from '../../../lib/time-limit.js';
 
@@ -272,6 +272,11 @@ export function requestError(err: unknown): string {
  * Merge a live reading into a native account. Windows in `windows` replace
  * the same ids and every other window is kept. `checkedAt` advances (so the
  * snapshot changes) only when a window changed (D-19).
+ *
+ * PAN-8081: a window older than the stored one (`isOlderWindow`) is dropped:
+ * an idle session redraws the percentages of its last response. `direct`
+ * skips that rule, for a reading the provider answered just now, which may be
+ * lower after a larger plan or a used reset credit.
  */
 export function mergeLive(
   record: AccountRecord,
@@ -279,11 +284,14 @@ export function mergeLive(
   credits: PlanUsageCredits | null,
   source: PlanUsageSource,
   observedAt: number,
+  direct = false,
 ): void {
   const prev = record.good?.windows ?? [];
-  if (record.good !== null && !windowsChanged(prev, windows)) return;
+  const newer = direct ? windows : windows.filter((window) =>
+    !prev.some((entry) => entry.id === window.id && isOlderWindow(entry, window)));
+  if (record.good !== null && !windowsChanged(prev, newer)) return;
   const byId = new Map(prev.map((window) => [window.id, window] as const));
-  for (const window of windows) byId.set(window.id, window);
+  for (const window of newer) byId.set(window.id, window);
   record.good = {
     windows: [...byId.values()],
     credits: credits ?? record.good?.credits ?? null,
