@@ -1,7 +1,7 @@
 /**
  * PAN-8130: the raw payload goes to /api/hooks/permission-event, where the dashboard shows or
  * clears "waits for permission". Also from a session without an agent id: the server finds a
- * conversation by its session id.
+ * conversation by its session id. A child session (PAN-7478) is none, so it sends nothing.
  */
 import { isObject, type HookContext } from './context.js';
 import { post } from './http.js';
@@ -10,6 +10,7 @@ const TIMEOUT_MS = 1_000;
 
 /** Returns the note of the answer: after a long wait for permission it tells the agent that its view is old (PAN-7057). */
 export async function postPermissionEvent(ctx: HookContext): Promise<string | undefined> {
+  if (ctx.childSession) return undefined;
   const answer = await post(ctx, '/api/hooks/permission-event', ctx.raw || '{}', TIMEOUT_MS);
   if (!answer || answer.status >= 400) return undefined;
   try {

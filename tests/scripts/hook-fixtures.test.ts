@@ -10,6 +10,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 
 import { buildHookBundles, checkBuiltBundles } from '../../scripts/check-hook-bundles.mjs'
 import { readHookFixtures, runHookFixture } from '../../scripts/run-hook-fixtures.mjs'
+import { HOOK_EVENTS } from '../../sync-sources/hooks/lib/context.js'
 
 let build: string
 
@@ -25,6 +26,10 @@ afterAll(() => {
 describe('the built hook program', () => {
   it('keeps the limits of its size and its imports', () => {
     expect(checkBuiltBundles(build)).toEqual([])
+  })
+
+  it('has a recorded input for each event', () => {
+    expect([...new Set(readHookFixtures().map(({ fixture }) => fixture.event))].sort()).toEqual([...HOOK_EVENTS].sort())
   })
 
   it.each(readHookFixtures().map(({ name, fixture }) => [name, fixture] as const))('%s', async (_name, fixture) => {
