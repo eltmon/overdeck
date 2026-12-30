@@ -95,6 +95,28 @@ describe('CommandPaletteHost', () => {
     expect(input).toHaveValue('PAN-9131');
   });
 
+  it('keeps Enter on Clear and restores the opener after Escape', async () => {
+    const user = userEvent.setup();
+    render(<button>Open search</button>);
+    const opener = screen.getByRole('button', { name: 'Open search' });
+    opener.focus();
+    const onClose = vi.fn();
+    const host = render(<CommandPaletteHost onClose={onClose} onNavigate={vi.fn()} />);
+    await loadBody();
+    const input = screen.getByRole('combobox', { name: 'Search Overdeck' });
+    await user.type(input, 'notes');
+    await user.tab();
+    expect(screen.getByRole('button', { name: 'Clear' })).toHaveFocus();
+    await user.keyboard('{Enter}');
+    expect(input).toHaveValue('');
+    expect(input).toHaveFocus();
+    expect(selectRow).not.toHaveBeenCalled();
+    await user.keyboard('{Escape}');
+    expect(onClose).toHaveBeenCalledOnce();
+    host.unmount();
+    expect(opener).toHaveFocus();
+  });
+
   it('Escape closes while the body loads', async () => {
     const user = userEvent.setup();
     const { onClose } = renderHost();
