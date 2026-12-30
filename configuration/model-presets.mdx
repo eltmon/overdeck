@@ -160,7 +160,7 @@ the two arms on real pipeline outcomes before you rely on it:
 - blocking findings per PR;
 - CI-red rate and verification feedback loops.
 
-## OpenAI defaults (`openai`, v2, 2026-12-29)
+## OpenAI defaults (`openai`, v3, 2026-12-30)
 
 <Warning>
 **Research-backed; not yet eval-tested in Overdeck.** No GPT model has run
@@ -171,7 +171,7 @@ head-to-head on the real pipeline).
 
 | Setting | Value | Status and why |
 | --- | --- | --- |
-| `workhorses.expensive` | `gpt-6-astra` | Research-backed; not yet eval-tested in Overdeck. Highest GPT-6 coding-agent score (Artificial Analysis 62). |
+| `workhorses.expensive` | `gpt-6.3-astra` | Research-backed; not yet eval-tested in Overdeck. v3 moves this slot from GPT-6 Astra to GPT-6.3 Astra: newer, and &#36;8/&#36;40 per 1M tokens instead of &#36;10/&#36;50. The research measured GPT-6 Astra (Artificial Analysis 62), not 6.3. |
 | `workhorses.mid` | `gpt-6.2-sol` | Research-backed; not yet eval-tested in Overdeck. v2 moves this slot from GPT-6 Sol to its successor at the same price. |
 | `workhorses.cheap` | `gpt-6-luna` | Research-backed; not yet eval-tested in Overdeck. Cheapest and fastest; a 77% hallucination rate keeps it out of background AI. |
 | `roles.*.model`, review lanes | Same slot refs as Anthropic defaults (`plan`, `review`, `strike`, `sequencer`, `knowledge`, `flywheel` on expensive; `work`, `test`, `ship`, `worker` on mid; lanes on `parent`) | Research-backed; not yet eval-tested in Overdeck. |
@@ -191,10 +191,12 @@ head-to-head on the real pipeline).
 - The TTS summarizer model, which needs an OpenAI API key and the E4 summary
   gate.
 
-**Codex version floor:** under ChatGPT sign-in, GPT-6.2 Sol needs Codex CLI
-0.170.0 or newer, and GPT-6 Luna 0.156.1. OpenAI rejects them on older clients. The
-preset's harness check reports this and blocks the apply until you upgrade
-Codex.
+**Codex version floor:** under ChatGPT sign-in, GPT-6.3 Astra needs Codex CLI
+0.177.1 or newer, GPT-6.2 Sol 0.170.0, and GPT-6 Luna 0.156.1. OpenAI rejects
+them on older clients. With an older Codex the preset still applies when
+Overdeck can [update Codex at the next launch](/configuration/harnesses#automatic-updates).
+Otherwise the apply is blocked, and the preview names the required version and
+the command that updates Codex.
 
 ## Preset versions and updates
 
