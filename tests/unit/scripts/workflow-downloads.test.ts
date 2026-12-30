@@ -40,6 +40,7 @@ const EXCEPTIONS: Array<Download & { reason: string }> = [
   { file: '.github/workflows/okf-vendor-pin.yml', job: 'pin', line: 'curl -fsSL --connect-timeout 15 --max-time 120 --retry 4', reason: 'runs only when the vendored skill changes; tried again, and the next step compares every file with the repository' },
   { file: '.github/workflows/release.yml', job: 'npm', line: 'npm install --location=global --prefix="$RUNNER_TEMP/npm-bin" npm@11', reason: 'npm tries again itself and checks the integrity hash' },
   { file: '.github/workflows/socat-build.yml', job: 'build', line: 'curl -fsSL --retry 3', reason: 'a tag build; tried again and checked by sha256 in the same step' },
+  { file: '.github/workflows/windows-conversation.yml', job: 'terminal', line: 'curl -fsSL --connect-timeout 15 --max-time 120 --retry 4', reason: 'runs only when the Windows path changes; tried again and checked by sha256 in the same step' },
   { file: '.github/workflows/windows-smoke.yml', job: 'windows', line: 'npm i -g @anthropic-ai/claude-code', reason: 'npm tries again itself and checks the integrity hash' },
 ];
 

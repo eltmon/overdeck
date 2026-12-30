@@ -69,7 +69,7 @@ Settings API and shown in **Settings → Telemetry**.
 Vitest (`VITEST` set) and `NODE_ENV=test` still block telemetry unconditionally,
 as they did before automatic exclusions existed — a belt-and-braces check
 inside `AnalyticsService`, independent of `resolveTelemetryState()`. Every CI
-workflow (`ci.yml`, `windows-smoke.yml`) and every test harness that spawns a
+workflow (`ci.yml`, `windows-smoke.yml`, `windows-conversation.yml`) and every test harness that spawns a
 real server or CLI process additionally sets `OVERDECK_TELEMETRY=0` itself, so
 a CI run or test process never relies on the auto-exclusion alone.
 
