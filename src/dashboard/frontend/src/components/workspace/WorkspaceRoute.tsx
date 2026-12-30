@@ -7,10 +7,10 @@
  * workspace view.
  */
 import { useEffect, useState } from 'react';
-import { useQuery } from '@tanstack/react-query';
 
 import { getWorkspaceRouteFromPath } from '../../App/routes';
-import { fetchWorkspaceDetail, WorkspaceView } from './WorkspaceView';
+import { useWorkspaceDetail } from './workspaceDetail';
+import { WorkspaceView } from './WorkspaceView';
 
 const showsTools = () => new URLSearchParams(window.location.search).get('view') === 'tools';
 const issueAddress = (issueId: string) => `/issues/${encodeURIComponent(issueId)}?tab=repositories`;
@@ -23,7 +23,7 @@ export interface WorkspaceRouteProps {
 
 export function WorkspaceRoute({ workspaceId, onBack }: WorkspaceRouteProps) {
   const [tools, setTools] = useState(showsTools);
-  const { data: workspace } = useQuery({ queryKey: ['workspace-registry', workspaceId], queryFn: () => fetchWorkspaceDetail(workspaceId) });
+  const { workspace, failed } = useWorkspaceDetail(workspaceId);
   const issueId = workspace?.kind === 'issue' ? workspace.issueId : null;
 
   // Browser Back and Forward can change only the query.
@@ -40,7 +40,7 @@ export function WorkspaceRoute({ workspaceId, onBack }: WorkspaceRouteProps) {
     window.dispatchEvent(new PopStateEvent('popstate'));
   }, [issueId, tools, workspaceId]);
 
-  if (workspace === undefined || (issueId && !tools)) {
+  if ((!workspace && !failed) || (issueId && !tools)) {
     return <div className="p-6 text-sm text-muted-foreground" data-testid="workspace-view-loading">Loading workspace…</div>;
   }
   const openIssue = (id: string) => {

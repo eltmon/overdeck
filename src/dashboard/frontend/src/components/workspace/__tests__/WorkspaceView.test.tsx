@@ -141,6 +141,26 @@ describe('WorkspaceView (ac1)', () => {
   });
 });
 
+describe('WorkspaceView reads that failed (PAN-8030)', () => {
+  it('says that the workspace could not be read, and Try again asks once more', async () => {
+    const { fetchMock } = renderWorkspaceView({ workspace: null });
+    expect(await screen.findByTestId('workspace-view-failed')).toHaveTextContent('Could not read this workspace.');
+    expect(screen.queryByTestId('workspace-view-loading')).toBeNull();
+
+    const details = () => fetchMock.mock.calls.filter(([url]) => String(url) === '/api/workspace-registry/ws-1').length;
+    expect(details()).toBe(1);
+    fireEvent.click(screen.getByTestId('workspace-view-retry'));
+    await waitFor(() => expect(details()).toBe(2));
+    expect(screen.getByTestId('workspace-view-failed')).toBeInTheDocument();
+  });
+
+  it('says that the notes could not be read', async () => {
+    renderWorkspaceView({ memory: null });
+    expect(await screen.findByTestId('workspace-view-memory-failed')).toHaveTextContent('Could not read the notes.');
+    expect(screen.queryByText('No memory status yet.')).toBeNull();
+  });
+});
+
 describe('WorkspaceView (ac2)', () => {
   it('renders the pipeline status and how far the plan is for an issue-kind workspace, and opens the plan', async () => {
     renderWorkspaceView({
