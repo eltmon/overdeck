@@ -266,6 +266,14 @@ The bundler, the React Compiler and the test matchers. Every version was at leas
 
 `@vitejs/plugin-react` limits the version of `oxc-transform-react` through its peer range (6.4.0: `>=0.152.0 <0.165.0`). Read that range before you raise the compiler, and raise the two together when the new version is outside it.
 
+## PostHog's command line tool, December 2026 (PAN-7822)
+
+PostHog retired the tool that uploaded our source maps. `pan release sourcemaps` now uploads with `hog` ([reference/posthog-agents.mdx](../reference/posthog-agents.mdx)).
+
+| Package | What changed for us |
+| --- | --- |
+| `@posthog/cli` 0.8.4 to `hog` 1.3.4 | The release runs `hog error-tracking inject` and `upload` with `--release-mode symbol-set`, which is what the old tool did; the default, `event`, writes a release ID into each script. The key is `HOG_PERSONAL_API_KEY` (scope `error_tracking:write`), the project is `HOG_PROJECT_ID`, and nothing is uploaded without these two repository secrets. Same publisher, new package name: eight native packages `@posthog/hog-*`, no install script, about 240 MB in `node_modules` on Linux. |
+
 ## Taken out, December 2026
 
 No file of ours imported these packages (PAN-7811). 46 packages that only they needed went with them.
