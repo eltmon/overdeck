@@ -4,7 +4,7 @@ import { useWordsOf } from '../issue-times/useWordsOf';
 import { listedStateOf } from './list/backlogRows';
 import type { PipelineState } from './sequence';
 
-/** The word of another issue, for example "Building"; null when nothing says where it stands. `facts`: its own of the sequence. */
+/** The state word of another issue; null when nothing says where it stands. `facts`: its own of the sequence. */
 export type WordFor = (issueId: string, facts?: PipelineState) => string | null;
 
 export function useWordFor(): WordFor {
