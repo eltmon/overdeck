@@ -15,7 +15,7 @@
   "peerDependencies": { "openclaw": ">=2026.5.6" },
   "peerDependenciesMeta": { "openclaw": { "optional": true } },
   "scripts": { "build": "tsc -p tsconfig.json", "test": "vitest run" },
-  "devDependencies": { "@types/node": "^22.0.0", "typescript": "^5.9.3", "vitest": "^4.1.11" },
+  "devDependencies": { "@types/node": "^22.0.0", "typescript": "^6.0.3", "vitest": "^4.1.11" },
   "engines": { "node": ">=22" },
   "repository": { "type": "git", "url": "https://github.com/eltmon/overdeck.git", "directory": "integrations/openclaw" },
   "keywords": ["openclaw", "plugin", "overdeck", "mcp"]

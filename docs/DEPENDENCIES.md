@@ -31,6 +31,8 @@ Traps:
 - `--frozen-lockfile` together with `--lockfile-only` checks nothing: it writes the file. To check without an install, use `bun install --frozen-lockfile --dry-run`.
 - `esbuild` is in the lock several times: give it no override.
 - `@types/bun` needs `bun-types` in the overrides, at the same version.
+- TypeScript loads no `@types` package unless `types` names it. A new `tsconfig.json` must name its `types`: `["node"]` for code that runs on Node, `["vite/client"]` for a page, `[]` where the code needs none.
+- TypeScript and `@effect/language-service` move in one commit. The service patches the compiler, and the patch writes through hard links into Bun's cache, which all checkouts on the computer share. A new compiler with the old service would be patched wrong for each of them ([EFFECT-DIAGNOSTICS.md](EFFECT-DIAGNOSTICS.md#patching-typescript)).
 - `madge` brings `detective-typescript`, which would keep an older `@typescript-eslint/typescript-estree` beside the new parser. For the first lock run, put `typescript-estree`, `types`, `visitor-keys`, `project-service` and `tsconfig-utils` (all `@typescript-eslint/`) into `overrides` too, at the version of the parser.
 - The types of `inquirer` accept an unknown prompt `type`, such as `list`, which then throws at runtime. Ask through `src/cli/prompt.ts`, which names the types we use.
 - `inquirer` throws `ExitPromptError` on Ctrl+C, Ctrl+D and closed input. `src/cli/prompt.ts` ends the command with 130.
@@ -153,7 +155,6 @@ Seven groups, one commit each (PAN-7805). Every version was at least 7 days old 
 - `electron-updater` 6.8.12: it has only the npm tag `v26`, not `latest`. Its repair is about credentials, which our updater does not send.
 - `http_ece` 1.2.1: `web-push` 4 pins it, and a newer one would be there twice.
 - `effect`, `@effect/*`: a real jump (PAN-4551).
-- `@types/node`: the tickets of the major versions (PAN-7811 to PAN-7822).
 - Capacitor with its plugins, `vitest`, `@vitest/coverage-v8`, `js-yaml`, `posthog-node`, `@fontsource/*`: "later" in PAN-7806.
 - `node-forge` 1.4.5, which repaired three findings of 2026-12-29 (PAN-7816): 1.5.0 repairs two more and is 7 days old on 2027-01-03 (PAN-7857). Four more came out later (PAN-8067); 1.5.0 repairs them too, and all six are listed until then.
 - Every version that came out after 2026-12-21, such as Vite 8.4.6, `chart.js` 4.6.4, `react-resizable-panels` 4.28.2 or `sodium-native` 5.3.0: too young.
@@ -234,6 +235,17 @@ The linter of `src/` and the check of commit messages. The configuration of the 
 | `@commitlint/cli`, `@commitlint/config-conventional` | 20.5.3 → 21.3.0 | the hook accepts and refuses the same messages; it shows the message below `--- input ---`, and it reads `PAN-123:` as a type, so for such a header it names `type-enum`, `type-case` and, with a capital after it, `subject-case` where it named `type-empty` and `subject-empty`; it needs Node 22.12 or newer; same publisher as before |
 
 A workspace from before this change can stop its lint with `Invalid option '--ext'`: its `package.json` still passes the flag, and its ESLint 8 finds the `eslint.config.js` of the primary checkout in a folder above. `pan sync-main <ID>` repairs it, also before `bun install`.
+
+## TypeScript, December 2026 (PAN-7819)
+
+The compiler, the types of Node and the tools that read them. Every version was at least 7 days old on 2026-12-29.
+
+| Package | From → to | What changes for us |
+| --- | --- | --- |
+| `@types/node` | 20.19.43 and 22.20.4 → 22.20.8 | the types are those of the Node we run; all type checks report what they reported before; one copy of major 22 in the lock file and none of 20 (the copies of 18 and 24 belong to other packages) |
+| `typescript` | 5.9.3 → 6.0.3 | `types` is empty unless a `tsconfig.json` names it; `baseUrl` and `moduleResolution: "Node"` are errors; file names beside a `tsconfig.json` need `--ignoreConfig` (TS5112); the check for always-nullish expressions is stricter (TS2871) and wrong in one place of ours; the phone app may only send bytes over a WebSocket whose buffer type is known; the built JavaScript is the same; `madge` keeps a copy of 5.9.3, which three packages below it demand |
+| `@effect/language-service` | 0.84.2 → 0.87.5 | the new rule `lazyPromiseInEffectSync` found one place, in a test fixture; messages are worded differently; `missedPipeableOpportunity` and `runEffectInsideEffect` look at more calls; the patch refuses TypeScript 7 and points to `@effect/tsgo` |
+| `typedoc` | 0.25.13 → 0.28.20 | supports TypeScript 5.0 to 6.0; is an ES module; renders Markdown with `markdown-it`, not `marked`; none of the removed options is in our `typedoc.json` |
 
 ## Taken out, December 2026
 
