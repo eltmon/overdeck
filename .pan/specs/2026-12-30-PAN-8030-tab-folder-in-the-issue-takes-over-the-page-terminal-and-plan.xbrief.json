@@ -4,17 +4,17 @@
     "created": "2026-12-30T09:13:39.000Z",
     "author": "overdeck/0.0.0",
     "description": "Plan for PAN-8030: Tab \"Folder\" in the issue takes over the page \"Terminal and plan\"",
-    "updated": "2026-12-30T09:20:27.803Z"
+    "updated": "2026-12-30T09:20:47.516Z"
   },
   "plan": {
     "id": "pan-8030",
     "title": "Tab \"Folder\" in the issue takes over the page \"Terminal and plan\"",
-    "status": "proposed",
+    "status": "running",
     "uid": "3ac17305-9f19-434c-b506-f07459b173e3",
     "author": "agent:claude-opus-5-6",
-    "sequence": 2,
+    "sequence": 5,
     "created": "2026-12-30T09:13:39.000Z",
-    "updated": "2026-12-30T09:20:27.803Z",
+    "updated": "2026-12-30T09:20:47.516Z",
     "references": [
       {
         "uri": "https://github.com/eltmon/overdeck/issues/8030",
@@ -821,5 +821,5 @@
       }
     ]
   },
-  "status": "proposed"
+  "status": "active"
 }
