@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-8087",
   "created": "2026-12-30T13:34:34.248Z",
-  "updated": "2026-12-30T13:35:46.183Z",
+  "updated": "2026-12-30T13:36:18.541Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -28,9 +28,18 @@
       "doneAt": "2026-12-30T13:35:45.239Z"
     },
     "freed-size": {
-      "status": "in_progress",
+      "status": "completed",
       "claimedBy": "agent-pan-8087",
-      "claimedAt": "2026-12-30T13:35:46.183Z"
+      "claimedAt": "2026-12-30T13:35:46.183Z",
+      "doneAt": "2026-12-30T13:36:18.541Z"
+    },
+    "freed-size.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-30T13:36:18.541Z"
+    },
+    "freed-size.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-30T13:36:18.541Z"
     }
   }
 }
