@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-8032",
   "created": "2026-12-30T09:04:42.444Z",
-  "updated": "2026-12-30T09:04:42.444Z",
+  "updated": "2026-12-30T09:07:58.826Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -10,9 +10,26 @@
   "sessionHistory": [],
   "items": {
     "focused-read": {
-      "status": "in_progress",
+      "status": "completed",
       "claimedBy": "agent-pan-8032",
-      "claimedAt": "2026-12-30T09:04:42.444Z"
+      "claimedAt": "2026-12-30T09:04:42.444Z",
+      "doneAt": "2026-12-30T09:07:58.826Z"
+    },
+    "focused-read.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-30T09:07:58.826Z"
+    },
+    "focused-read.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-30T09:07:58.826Z"
+    },
+    "focused-read.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-30T09:07:58.826Z"
+    },
+    "focused-read.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-30T09:07:58.826Z"
     }
   }
 }
