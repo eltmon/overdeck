@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-8030",
   "created": "2026-12-30T09:20:55.128Z",
-  "updated": "2026-12-30T09:32:09.791Z",
+  "updated": "2026-12-30T09:32:10.443Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -105,6 +105,11 @@
       "status": "in_progress",
       "claimedBy": "agent-pan-8030",
       "claimedAt": "2026-12-30T09:32:09.791Z"
+    },
+    "documentation": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-8030",
+      "claimedAt": "2026-12-30T09:32:10.443Z"
     }
   }
 }
