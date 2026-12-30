@@ -21,15 +21,15 @@ const PICTURES = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../
 const LONG = 'Remember the last open project of every window, also after a restart of the computer and after a new name of the project';
 const APP = 'https://feature-pan-101.overdeck.localhost';
 const PR = { url: 'https://github.com/acme/overdeck/pull/901', number: 901, state: 'open', reviewState: 'none', checks: 'green', mergeable: true };
-const QUESTION = {
+const question = () => ({
   toolUseId: 'tu-1', askedAt: minutesAgo(3),
   questions: [{ question: 'Which project should open first?', context: 'Both are open now.', options: [{ label: 'The last one', description: 'As it was before.' }, { label: 'The first in the list', description: 'As it is today.' }] }],
-};
+});
 
 const issue = (over: Partial<SeededIssue>): SeededIssue => ({ id: 'PAN-101', title: LONG, issue: { state: 'in_progress', status: 'In Progress', hasPlan: true }, ...over });
-/** An agent works, it has asked something, and the pull request is open. */
-const asking = issue({
-  agents: [{ id: 'agent-pan-101', hasPendingQuestion: true, pendingInputCount: 1, pendingInputKinds: ['askUserQuestion'], pendingAskUserQuestion: QUESTION, lastActivity: minutesAgo(4) }],
+/** An agent works, it has asked something, and the pull request is open. Made for each test: the file is loaded minutes before the last one, and the ages are shown. */
+const asking = () => issue({
+  agents: [{ id: 'agent-pan-101', hasPendingQuestion: true, pendingInputCount: 1, pendingInputKinds: ['askUserQuestion'], pendingAskUserQuestion: question(), lastActivity: minutesAgo(4) }],
   derived: { state: 'working', agentLive: true, attention: 'needs-you', pr: PR, branch: { name: 'feature/pan-101', pushed: true, aheadOfMain: 2 } } as SeededIssue['derived'],
 });
 
@@ -67,7 +67,7 @@ interface Sent { url: string; body: unknown }
 interface Scene { issues?: SeededIssue[]; workspace?: { now: object }; leftColumn?: boolean }
 
 /** Opens `address`. `sent` has each write; a write is answered here and never reaches the server. */
-async function open(page: Page, address: string, { width, theme }: Look, { issues = [asking], workspace = { now: stack(true) }, leftColumn = false }: Scene = {}): Promise<{ sent: Sent[]; answer: { now: (route: Route) => unknown } }> {
+async function open(page: Page, address: string, { width, theme }: Look, { issues = [asking()], workspace = { now: stack(true) }, leftColumn = false }: Scene = {}): Promise<{ sent: Sent[]; answer: { now: (route: Route) => unknown } }> {
   await seedIssuePlaces(page, { theme, issues, leftColumn });
   const files = [{ path: 'src/lib/projects/last-open.ts', additions: 24, deletions: 3 }, { path: 'src/lib/projects/last-open.test.ts', additions: 31, deletions: 0 }];
   const pr = { number: 901, title: titleOf('PAN-101'), url: 'https://github.com/acme/overdeck/pull/901', state: 'OPEN', isDraft: false, baseRefName: 'main', headRefName: 'feature/pan-101', author: null, createdAt: new Date().toISOString(), updatedAt: new Date().toISOString(), reviewDecision: null, reviewRequests: [], statusCheckRollup: [], additions: 55, deletions: 3, files };
