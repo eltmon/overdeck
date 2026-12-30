@@ -77,8 +77,8 @@ jobs:
           mkdir -p subject/herdr
           curl -fsSL --connect-timeout 15 --max-time 120 --retry 4 --retry-all-errors -o subject/herdr.zip "$HERDR_URL"
           echo "$HERDR_SHA256 *subject/herdr.zip" | sha256sum -c -
-          unzip -q subject/herdr.zip -d subject/herdr
-          find subject/herdr -name herdr.exe | grep .
+          "$SYSTEMROOT/System32/tar.exe" -xf subject/herdr.zip -C subject/herdr
+          subject/herdr/herdr.exe --version
 
       - name: Compile the stand-in for Claude Code
         shell: bash
@@ -88,7 +88,7 @@ jobs:
 
       - name: Ask Herdr
         shell: bash
-        run: node --import tsx scripts/windows/terminal-probe.mjs "$(find subject/herdr -name herdr.exe | head -1)" subject/claude.exe probe-out
+        run: node --import tsx scripts/windows/terminal-probe.mjs subject/herdr/herdr.exe subject/claude.exe probe-out
 
       - uses: actions/upload-artifact@v4
         if: ${{ !cancelled() }}
