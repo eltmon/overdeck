@@ -34,14 +34,14 @@ import { type BackgroundAiFeature } from './types';
 import { type NavItem } from './primitives';
 
 // Tracker definitions
-/** One Settings row per tracker with one key; Jira has its own form, `JiraTokenForm` (PAN-8217). */
+/** One Settings row per tracker with one key, named by its place `tracker-keys-<id>`; Jira has its own form, `JiraTokenForm` (PAN-8217). */
 export type TrackerKeyId = 'linear' | 'github' | 'gitlab' | 'rally';
 export type TrackerType = TrackerKeyId;
-export const TRACKERS: { id: TrackerKeyId; name: string; icon: any; envVar: string; placeholder: string }[] = [
-  { id: 'linear', name: 'Linear', icon: BarChart3, envVar: 'LINEAR_API_KEY', placeholder: 'lin_api_...' },
-  { id: 'github', name: 'GitHub', icon: Code, envVar: 'GITHUB_TOKEN', placeholder: 'ghp_...' },
-  { id: 'gitlab', name: 'GitLab', icon: GitBranch, envVar: 'GITLAB_TOKEN', placeholder: 'glpat-...' },
-  { id: 'rally', name: 'Rally', icon: Flag, envVar: 'RALLY_API_KEY', placeholder: '_abc123...' },
+export const TRACKERS: { id: TrackerKeyId; icon: any; envVar: string; placeholder: string }[] = [
+  { id: 'linear', icon: BarChart3, envVar: 'LINEAR_API_KEY', placeholder: 'lin_api_...' },
+  { id: 'github', icon: Code, envVar: 'GITHUB_TOKEN', placeholder: 'ghp_...' },
+  { id: 'gitlab', icon: GitBranch, envVar: 'GITLAB_TOKEN', placeholder: 'glpat-...' },
+  { id: 'rally', icon: Flag, envVar: 'RALLY_API_KEY', placeholder: '_abc123...' },
 ];
 
 /** Cost-ledger source tag per background feature (matches the backend tags). */

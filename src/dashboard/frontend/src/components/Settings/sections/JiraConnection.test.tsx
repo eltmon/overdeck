@@ -5,6 +5,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { requestJiraSetup, takeJiraSetup } from '../../../lib/jiraSetup';
+import { MissingTrackerKeysBanner } from '../../../App/AppHealthHosts';
 import { DialogProvider } from '../../DialogProvider';
 import type { IntegrationInstallRow, IntegrationsResponse, JiraBindingsView } from '../anywhere/integrationsApi';
 import { JiraConnection } from './JiraConnection';
@@ -30,6 +31,7 @@ let listStatus: number;
 let onFresh: () => void | Promise<void>;
 let account: Record<string, unknown>;
 let tokenAnswer: { status: number; body: unknown };
+let trackerStatus: unknown;
 let tab: { opener: unknown; location: { href: string }; close: ReturnType<typeof vi.fn> };
 const mutations = () => calls.filter((call) => call.method !== 'GET');
 const bind = (site: string, workspaceId: string | null) => {
@@ -49,6 +51,7 @@ beforeEach(() => {
   onFresh = () => undefined;
   account = { signedIn: false, githubLogin: null, manageUrl: null, plan: null, tokenRejected: false, relay: null, canSignIn: true, accountError: null, signIn: { state: 'idle', authorizeUrl: null, message: null } };
   tokenAnswer = { status: 200, body: { site: A, name: 'Ada', keys: {} } };
+  trackerStatus = { primary: 'linear', configured: [] };
   takeJiraSetup();
   server = {
     directory: { signedIn: true, state: 'online' }, environmentId: 'env', installs: [], installsError: null, requests: [],
@@ -64,7 +67,7 @@ beforeEach(() => {
       if (method === 'POST') account = { ...account, signIn: { state: 'pending', authorizeUrl: 'https://overdeck.ai/authorize', message: null } };
       return Response.json(method === 'POST' ? { authorizeUrl: 'https://overdeck.ai/authorize' } : account);
     }
-    if (input === '/api/tracker-status') return Response.json({ primary: 'linear', configured: [] });
+    if (input === '/api/tracker-status') return Response.json(trackerStatus);
     if (input === '/api/trackers/jira/token') return Response.json(tokenAnswer.body, { status: tokenAnswer.status });
     if (input.endsWith('/install')) return Response.json(installAnswer.body, { status: installAnswer.status });
     if (input.endsWith('/jira/activate')) {
@@ -388,6 +391,18 @@ describe('the Jira box offers a step in every state (PAN-8217)', () => {
       expect(window.open).toHaveBeenCalledTimes(1);
       expect(takeJiraSetup()).toBeNull();
       expect(mutations()).toHaveLength(1);
+    });
+
+    it('a press on Connect Jira in the line at the top is taken exactly once', async () => {
+      const line = (repair: string) => ({ primary: 'linear', configured: [{ type: 'jira', name: 'Jira', hasKey: false, envVar: 'x', isPrimary: false, jiraSites: [{ site: A, state: 'missing', message: 'x', repair }] }] });
+      trackerStatus = line('sign_in');
+      render(<QueryClientProvider client={new QueryClient()}><MissingTrackerKeysBanner onOpenSettings={() => renderPanel()} /></QueryClientProvider>);
+      const inLine = await screen.findByRole('button', { name: 'Connect Jira' });
+      await userEvent.click(inLine);
+      expect(await screen.findByRole('button', { name: 'Check connection' })).toBeInTheDocument();
+      expect(tab.location.href).toBe(LINK);
+      expect(takeJiraSetup()).toBeNull();
+      expect(mutations().map((call) => call.path)).toEqual(['/api/anywhere/integrations/install']);
     });
 
     it('sign_in works while the box is already open, and shows the link when the tab was blocked', async () => {

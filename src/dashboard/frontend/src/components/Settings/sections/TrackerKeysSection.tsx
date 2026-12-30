@@ -28,13 +28,14 @@ export function TrackerKeysSection({ formData, onSettingsChange }: TrackerKeysSe
 
   const renderRow = (tracker: (typeof TRACKERS)[number]) => {
     const trackerKey = formData.tracker_keys?.[tracker.id] || '';
+    const place = `tracker-keys-${tracker.id}` as const;
 
     return (
-      <div key={tracker.id} className="flex flex-wrap items-center gap-3 px-4 py-3 rounded-lg hover:bg-muted/30 transition-colors @md:flex-nowrap">
+      <div key={tracker.id} {...settingsPlaceProps(place)} className="scroll-mt-4 flex flex-wrap items-center gap-3 px-4 py-3 rounded-lg hover:bg-muted/30 transition-colors @md:flex-nowrap">
         <tracker.icon className="w-4 h-4 text-muted-foreground shrink-0" />
         <div className="min-w-0 flex-1">
           <div className="flex items-center gap-2">
-            <span className="text-sm font-medium text-foreground">{tracker.name}</span>
+            <span className="text-sm font-medium text-foreground">{settingsPlaceLabel(place)}</span>
             <span className="text-[10px] text-muted-foreground font-mono">{tracker.envVar}</span>
           </div>
           {trackerKey.startsWith('$') && (
@@ -56,7 +57,7 @@ export function TrackerKeysSection({ formData, onSettingsChange }: TrackerKeysSe
             data-lpignore="true"
             data-1p-ignore="true"
             data-form-type="other"
-            aria-label={tracker.name}
+            aria-label={settingsPlaceLabel(place)}
             className="w-full bg-background border border-border rounded-md px-2.5 py-1.5 pr-8 text-xs font-mono focus:ring-1 focus:ring-primary focus:border-primary text-foreground"
           />
           {(trackerKey && !trackerKey.startsWith('$')) && (
