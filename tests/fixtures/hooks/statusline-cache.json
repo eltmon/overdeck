@@ -1,0 +1,30 @@
+{
+  "program": "statusline.cjs",
+  "files": {
+    "cache/plan-usage/claude-native.json": {
+      "five_hour": {
+        "utilization": 49.5,
+        "resets_at": "2020-01-01T00:00:00Z"
+      },
+      "seven_day": {
+        "utilization": 79
+      }
+    }
+  },
+  "stdin": {
+    "model": {
+      "display_name": "M"
+    },
+    "cost": {
+      "total_cost_usd": "abc"
+    }
+  },
+  "expect": {
+    "exit": 0,
+    "stdout": "\u001b[35mM\u001b[0m\n\u001b[2mctx\u001b[0m \u001b[32m0%\u001b[0m  \u001b[37m0\u001b[0m/\u001b[2m0\u001b[0m  \u001b[2mout\u001b[0m 0  \u001b[2mcost\u001b[0m \u001b[33m$0.0000\u001b[0m\n\u001b[2m5h\u001b[0m \u001b[32m50%\u001b[0m \u001b[2m(now)\u001b[0m  \u001b[2m7d\u001b[0m \u001b[33m79%\u001b[0m\n",
+    "requests": [],
+    "files": {
+      "cache/plan-usage/live/claude-statusline.json": null
+    }
+  }
+}

@@ -1,0 +1,191 @@
+{
+  "version": "1",
+  "issueId": "PAN-8130",
+  "created": "2026-12-30T16:46:17.264Z",
+  "updated": "2026-12-30T18:22:47.324Z",
+  "gitState": {},
+  "decisions": [],
+  "hazards": [],
+  "resumePoint": null,
+  "sessionHistory": [],
+  "items": {
+    "hook-program": {
+      "status": "completed",
+      "claimedBy": "agent-pan-8130",
+      "claimedAt": "2026-12-30T16:46:17.264Z",
+      "doneAt": "2026-12-30T16:59:57.328Z"
+    },
+    "hook-program.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-30T16:59:57.328Z"
+    },
+    "hook-program.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-30T16:59:57.328Z"
+    },
+    "hook-program.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-30T16:59:57.328Z"
+    },
+    "hook-program.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-30T16:59:57.328Z"
+    },
+    "hook-program.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-30T16:59:57.328Z"
+    },
+    "tool-result-hooks": {
+      "status": "completed",
+      "claimedBy": "agent-pan-8130",
+      "claimedAt": "2026-12-30T17:00:23.663Z",
+      "doneAt": "2026-12-30T17:06:53.854Z"
+    },
+    "tool-result-hooks.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-30T17:06:53.854Z"
+    },
+    "tool-result-hooks.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-30T17:06:53.854Z"
+    },
+    "tool-result-hooks.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-30T17:06:53.854Z"
+    },
+    "tool-result-hooks.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-30T17:06:53.854Z"
+    },
+    "tool-result-hooks.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-30T17:06:53.854Z"
+    },
+    "session-hooks": {
+      "status": "completed",
+      "claimedBy": "agent-pan-8130",
+      "claimedAt": "2026-12-30T17:06:55.000Z",
+      "doneAt": "2026-12-30T17:12:44.329Z"
+    },
+    "session-hooks.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-30T17:12:44.329Z"
+    },
+    "session-hooks.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-30T17:12:44.329Z"
+    },
+    "session-hooks.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-30T17:12:44.329Z"
+    },
+    "session-hooks.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-30T17:12:44.329Z"
+    },
+    "session-hooks.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-30T17:12:44.329Z"
+    },
+    "standalone-hooks": {
+      "status": "completed",
+      "claimedBy": "agent-pan-8130",
+      "claimedAt": "2026-12-30T17:12:45.259Z",
+      "doneAt": "2026-12-30T17:20:27.107Z"
+    },
+    "standalone-hooks.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-30T17:20:27.107Z"
+    },
+    "standalone-hooks.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-30T17:20:27.107Z"
+    },
+    "standalone-hooks.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-30T17:20:27.107Z"
+    },
+    "standalone-hooks.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-30T17:20:27.107Z"
+    },
+    "standalone-hooks.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-30T17:20:27.107Z"
+    },
+    "switch-over": {
+      "status": "completed",
+      "claimedBy": "agent-pan-8130",
+      "claimedAt": "2026-12-30T17:20:27.917Z",
+      "doneAt": "2026-12-30T17:39:37.234Z"
+    },
+    "switch-over.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-30T17:39:37.234Z"
+    },
+    "switch-over.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-30T17:39:37.234Z"
+    },
+    "switch-over.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-30T17:39:37.234Z"
+    },
+    "switch-over.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-30T17:39:37.234Z"
+    },
+    "switch-over.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-30T17:39:37.234Z"
+    },
+    "no-jq": {
+      "status": "completed",
+      "claimedBy": "agent-pan-8130",
+      "claimedAt": "2026-12-30T17:39:38.473Z",
+      "doneAt": "2026-12-30T17:45:15.940Z"
+    },
+    "windows-job": {
+      "status": "completed",
+      "claimedBy": "agent-pan-8130",
+      "claimedAt": "2026-12-30T17:45:16.526Z",
+      "doneAt": "2026-12-30T18:22:47.324Z"
+    },
+    "no-jq.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-30T17:54:23.138Z"
+    },
+    "no-jq.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-30T17:54:23.138Z"
+    },
+    "no-jq.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-30T17:54:23.138Z"
+    },
+    "no-jq.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-30T17:54:23.138Z"
+    },
+    "no-jq.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-30T17:54:23.138Z"
+    },
+    "windows-job.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-30T18:22:47.324Z"
+    },
+    "windows-job.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-30T18:22:47.324Z"
+    },
+    "windows-job.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-30T18:22:47.324Z"
+    },
+    "windows-job.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-30T18:22:47.324Z"
+    }
+  }
+}

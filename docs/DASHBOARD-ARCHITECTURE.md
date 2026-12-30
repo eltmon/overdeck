@@ -2745,7 +2745,7 @@ wait.
 
 **The note and the record (PAN-7057).** `settlePermissionOnHook` (`conversation-permission-release.ts`) reads what a
 hook says about a waiting call. When the call finished after waiting more than an hour, the
-`/api/hooks/permission-event` answer carries `note`, and `permission-event-hook` prints it as `PostToolUse` or
+`/api/hooks/permission-event` answer carries `note`, and the hook program (`sync-sources/hooks/events/post-tool-use.ts`) prints it as `PostToolUse` or
 `PostToolUseFailure` `additionalContext`; Claude Code puts it beside the tool result, and nothing is typed into the
 session. The hook prints nothing for `PermissionRequest` or `Stop`, where output could be read as a decision, and
 nothing in a bare conversation. The wait excludes the tool's own `duration_ms`. `recordPermissionAnswer`
@@ -3499,8 +3499,8 @@ because groups depend on the time and the selected project:
 
   **Whose session a hook speaks for (PAN-7478).** An agent waits for an answer when the last hook
   of its session says that its turn ended. A `claude` that the agent starts from its own shell
-  inherits `OVERDECK_AGENT_ID`, so its hooks would say that for the agent. `pan_resolve_agent_id`
-  (`sync-sources/hooks/pan-hook-lib.sh`) tells the two apart. Each launcher exports a new
+  inherits `OVERDECK_AGENT_ID`, so its hooks would say that for the agent. The identity of the hook program
+  (`sync-sources/hooks/lib/identity.ts`) tells the two apart. Each launcher exports a new
   `OVERDECK_LAUNCH_ID`, and the first session of a launch writes `<launch id> <CLAUDE_PID>` to
   `agents/<id>/harness-owner`. Another live process of the same launch is a child: its hooks send
   no event, write no session and finish no plan. They still record its cost, and its tool calls
@@ -4707,7 +4707,7 @@ User docs: `features/usage.mdx`.
   `pan usage` and the `get_plan_usage` MCP tool read the GET route.
 - **Live drops.** Other processes write small JSON files to
   `~/.overdeck/cache/plan-usage/live/` (`src/lib/plan-usage/live-drop.ts`):
-  `statusline.sh` writes Claude Code's stdin `rate_limits` to
+  `statusline.cjs` writes Claude Code's stdin `rate_limits` to
   `claude-statusline.json` (direct logins only, at most every 15 s) and the Codex
   app-server host writes each `account/rateLimits/updated` to
   `codex-<agentId>.json`. The service ingests fresh drops (under 15 min old) on
@@ -4722,7 +4722,7 @@ User docs: `features/usage.mdx`.
   each successful Claude OAuth read
   only — a failed read never overwrites it — the service writes the raw body
   to `~/.overdeck/cache/plan-usage/claude-native.json`, and to
-  `claude-native.ttl` its refresh interval plus 60 s. `statusline.sh` (PAN-6606)
+  `claude-native.ttl` its refresh interval plus 60 s. `statusline.cjs` (PAN-6606)
   reads only `claude-native.json`, at any age, labeling it `(stale)` past 15
   minutes; `claude-native.ttl` is compatibility data the server still writes
   for an older installed script and the current one no longer consumes. The
@@ -4770,7 +4770,7 @@ User docs: `features/usage.mdx`.
   neither reads anything. For Claude and Codex, `denied` skips the token read,
   poll, live drops, rollouts and the pool duplicate check, and the service
   writes `~/.overdeck/cache/plan-usage/claude-access-off`, which
-  `statusline.sh` honours.
+  `statusline.cjs` honours.
 - **Credential store (PAN-6055 D-1).** `src/lib/plan-usage/credentials.ts`
   keeps each key or source secret in its own 0600 file under
   `~/.overdeck/secrets/plan-usage/` (folder 0700), written to a `.partial`

@@ -40,7 +40,7 @@ type Settings = {
 describe('renderIsolationClaudeSettings (PAN-5754 WI-4)', () => {
   it('turns every denyRead path into a Read(//…) rule and never emits a single-slash rule', () => {
     const p = policy();
-    const settings = renderIsolationClaudeSettings(p, '/home/op/.overdeck/bin/agent-isolation-guard', '/x/policy.json') as unknown as Settings;
+    const settings = renderIsolationClaudeSettings(p, '/home/op/.overdeck/bin/agent-isolation-guard', '/x/policy.json', '/n/node') as unknown as Settings;
     for (const path of p.denyRead.filter((entry) => entry !== p.claudeProjects.root)) expect(settings.permissions.deny).toContain(`Read(/${path})`);
     for (const path of p.denyWrite) expect(settings.permissions.deny).toContain(`Edit(/${path}/**)`);
     expect(settings.permissions.deny).toContain('Read(//home/op/.overdeck/internal-token)');
@@ -50,7 +50,7 @@ describe('renderIsolationClaudeSettings (PAN-5754 WI-4)', () => {
   it('carries Read and Edit rules and sandbox denies for the secrets found at launch (PAN-6231)', () => {
     const home = ['/home/op/snap/firefox/common/.mozilla', '/home/op/.config/BraveSoftware', '/home/op/.config/Overdeck', '/home/op/.local/share/keyrings', '/home/op/.netrc'];
     const overdeck = ['/home/op/.overdeck/mcp-relay', '/home/op/.overdeck/push/vapid.json'];
-    const settings = renderIsolationClaudeSettings(policy('/home/op/.overdeck', false, { home, overdeck }), '/g', '/p') as unknown as Settings;
+    const settings = renderIsolationClaudeSettings(policy('/home/op/.overdeck', false, { home, overdeck }), '/g', '/p', '/n/node') as unknown as Settings;
     for (const path of [...home, ...overdeck]) {
       expect(settings.permissions.deny).toContain(`Read(/${path})`);
       expect(settings.permissions.deny).toContain(`Read(/${path}/**)`);
@@ -61,7 +61,7 @@ describe('renderIsolationClaudeSettings (PAN-5754 WI-4)', () => {
   });
 
   it('runs every Bash command in the sandbox with no unsandboxed retry', () => {
-    const settings = renderIsolationClaudeSettings(policy(), '/g', '/p') as unknown as Settings;
+    const settings = renderIsolationClaudeSettings(policy(), '/g', '/p', '/n/node') as unknown as Settings;
     expect(settings.sandbox.enabled).toBe(true);
     expect(settings.sandbox.allowUnsandboxedCommands).toBe(false);
     expect(settings.sandbox.failIfUnavailable).toBe(true);
@@ -69,40 +69,44 @@ describe('renderIsolationClaudeSettings (PAN-5754 WI-4)', () => {
   });
 
   it('denies every Unix socket by default and allows them only with Docker access', () => {
-    const settings = renderIsolationClaudeSettings(policy(), '/g', '/p') as unknown as Settings;
+    const settings = renderIsolationClaudeSettings(policy(), '/g', '/p', '/n/node') as unknown as Settings;
     expect(settings.sandbox.network.allowAllUnixSockets).toBe(false);
-    const docker = renderIsolationClaudeSettings(policy('/home/op/.overdeck', true), '/g', '/p') as unknown as Settings;
+    const docker = renderIsolationClaudeSettings(policy('/home/op/.overdeck', true), '/g', '/p', '/n/node') as unknown as Settings;
     expect(docker.sandbox.network.allowAllUnixSockets).toBe(true);
   });
 
   it('denies the file tools .claude and .mcp.json in every directory of every writable root (PAN-6284)', () => {
     const p = policy();
-    const { deny } = (renderIsolationClaudeSettings(p, '/g', '/p') as unknown as Settings).permissions;
+    const { deny } = (renderIsolationClaudeSettings(p, '/g', '/p', '/n/node') as unknown as Settings).permissions;
     expect(p.allowWrite).toContain('/r/ws');
     for (const root of p.allowWrite) {
       expect(deny).toContain(`Edit(/${root}/**/.claude/**)`);
       expect(deny).toContain(`Edit(/${root}/**/.mcp.json)`);
     }
     // The Linux sandbox ignores a pattern, so none may stand in for a literal path there.
-    for (const path of (renderIsolationClaudeSettings(p, '/g', '/p') as unknown as Settings).sandbox.filesystem.denyWrite!) expect(path).not.toContain('*');
+    for (const path of (renderIsolationClaudeSettings(p, '/g', '/p', '/n/node') as unknown as Settings).sandbox.filesystem.denyWrite!) expect(path).not.toContain('*');
   });
 
   it("adds Overdeck's own hooks and deny rules beside the write guard (PAN-6284)", () => {
     const entry = (command: string) => ({ hooks: [{ type: 'command', command }] });
-    const settings = renderIsolationClaudeSettings(policy(), '/g', '/p', {
+    const settings = renderIsolationClaudeSettings(policy(), '/g', '/p', '/n/node', {
       hooks: { Stop: [entry('memory')], PreToolUse: [entry('extra')] },
       deny: ['Bash(tmux send-keys:*)'],
     }) as unknown as Settings & { hooks: { Stop: unknown[] } };
     expect(settings.hooks.Stop).toEqual([entry('memory')]);
-    expect(settings.hooks.PreToolUse.map((hook) => hook.hooks[0]!.command)).toEqual(['extra', "OVERDECK_ISOLATION_POLICY='/p' '/g'"]);
+    expect(settings.hooks.PreToolUse.map((hook) => hook.hooks[0]!.command)).toEqual(['extra', "OVERDECK_ISOLATION_POLICY='/p' '/n/node' '/g' || exit 2"]);
     expect(settings.permissions.deny).toContain('Bash(tmux send-keys:*)');
   });
 
   it('wires the write guard hook with the policy file', () => {
-    const settings = renderIsolationClaudeSettings(policy(), '/home/op/.overdeck/bin/agent-isolation-guard', "/x/it's/policy.json") as unknown as Settings;
+    const settings = renderIsolationClaudeSettings(policy(), '/home/op/.overdeck/bin/agent-isolation-guard', "/x/it's/policy.json", '/n/node') as unknown as Settings;
     const [entry] = settings.hooks.PreToolUse;
     expect(entry!.matcher).toBe('Edit|Write|MultiEdit|NotebookEdit');
-    expect(entry!.hooks[0]!.command).toBe(`OVERDECK_ISOLATION_POLICY='/x/it'\\''s/policy.json' '/home/op/.overdeck/bin/agent-isolation-guard'`);
+    expect(entry!.hooks).toEqual([{
+      type: 'command',
+      command: `OVERDECK_ISOLATION_POLICY='/x/it'\\''s/policy.json' '/n/node' '/home/op/.overdeck/bin/agent-isolation-guard' || exit 2`,
+      onFailure: 'block',
+    }]);
   });
 });
 
@@ -120,7 +124,7 @@ describe('writeIsolationFiles', () => {
   });
 
   it('writes 0600 claude-settings.json and policy.json under isolation/<kind>/<id>/', async () => {
-    const { settingsFile, policyFile } = await writeIsolationFiles({ kind: 'agent', id: 'agent-pan-1' }, policy(home));
+    const { settingsFile, policyFile } = await writeIsolationFiles({ kind: 'agent', id: 'agent-pan-1' }, policy(home), '/n/node');
     expect(settingsFile).toBe(join(home, 'isolation', 'agent', 'agent-pan-1', 'claude-settings.json'));
     expect(policyFile).toBe(join(home, 'isolation', 'agent', 'agent-pan-1', 'policy.json'));
     expect((await stat(settingsFile)).mode & 0o777).toBe(0o600);
@@ -132,7 +136,7 @@ describe('writeIsolationFiles', () => {
   });
 
   it('refuses an owner id that is not one path segment', async () => {
-    await expect(writeIsolationFiles({ kind: 'conversation', id: '../x' }, policy(home))).rejects.toThrow('invalid owner id');
+    await expect(writeIsolationFiles({ kind: 'conversation', id: '../x' }, policy(home), '/n/node')).rejects.toThrow('invalid owner id');
   });
 });
 
@@ -173,7 +177,7 @@ describe('transcript Read rules (PAN-7023)', () => {
   });
 
   it('renders the complement in place of a rule on the root, which would block the own directory too', () => {
-    const settings = renderIsolationClaudeSettings(policy(), '/g', '/p') as unknown as Settings;
+    const settings = renderIsolationClaudeSettings(policy(), '/g', '/p', '/n/node') as unknown as Settings;
     const read = settings.permissions.deny.filter((rule) => rule.startsWith(`Read(/${ROOT}`));
     expect(read).not.toContain(`Read(/${ROOT})`);
     expect(read).not.toContain(`Read(/${ROOT}/**)`);
@@ -184,7 +188,7 @@ describe('transcript Read rules (PAN-7023)', () => {
   });
 
   it('gives no other exception to the file tools: the own token and the ssh files stay denied to them', () => {
-    const settings = renderIsolationClaudeSettings(policy('/home/op/.overdeck', false, { home: ['/home/op/.ssh'] }), '/g', '/p') as unknown as Settings;
+    const settings = renderIsolationClaudeSettings(policy('/home/op/.overdeck', false, { home: ['/home/op/.ssh'] }), '/g', '/p', '/n/node') as unknown as Settings;
     expect(settings.permissions.deny).toContain('Read(//home/op/.overdeck/agent-tokens/**)');
     expect(settings.permissions.deny).toContain('Read(//home/op/.ssh/**)');
   });

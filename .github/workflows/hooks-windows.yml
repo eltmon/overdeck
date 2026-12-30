@@ -1,0 +1,62 @@
+# PAN-8130: Overdeck's hooks answer on native Windows as they do on Linux.
+#
+# Runs every recorded input of tests/fixtures/hooks with scripts/run-hook-fixtures.mjs. The runner
+# starts each program with Node and without a shell, from a folder with a space in its path. PATH
+# holds Node alone, so a hook that needs bash, jq or curl fails here.
+#
+# Path-triggered; not part of ci.yml and not a required check. See docs/TESTING.md.
+name: hooks-windows
+
+on:
+  pull_request:
+    paths:
+      - sync-sources/hooks/**
+      - src/lib/**hook*
+      - tests/fixtures/hooks/**
+      - scripts/run-hook-fixtures.mjs
+      - .bun-version
+      - .github/workflows/hooks-windows.yml
+
+permissions:
+  contents: read
+
+env:
+  OVERDECK_TELEMETRY: '0'
+
+jobs:
+  hooks-windows:
+    runs-on: windows-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        timeout-minutes: 6
+        env:
+          GIT_HTTP_LOW_SPEED_LIMIT: 1000000
+          GIT_HTTP_LOW_SPEED_TIME: 60
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version-file: .bun-version
+
+      - name: Install dependencies
+        run: node scripts/ci/install-deps.mjs bun
+
+      - name: 'setup failed: network'
+        if: ${{ failure() && env.SETUP_FAULT == '' }}
+        run: 'echo "::error title=Setup failed::setup failed: network, unless the error above names another cause. No test ran."'
+
+      - name: Build the hooks
+        run: npm run build:scripts
+
+      - name: Run every hook with its recorded inputs
+        shell: pwsh
+        run: |
+          $env:PATH = Split-Path (Get-Command node).Source
+          foreach ($name in 'bash', 'sh', 'jq', 'curl') {
+            if (Get-Command $name -CommandType Application -ErrorAction SilentlyContinue) { throw "$name is still on PATH" }
+          }
+          node scripts/run-hook-fixtures.mjs --all

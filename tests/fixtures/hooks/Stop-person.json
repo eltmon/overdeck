@@ -1,0 +1,30 @@
+{
+  "event": "Stop",
+  "env": {},
+  "files": {
+    "internal-token": "internal-token-1\n"
+  },
+  "stdin": {
+    "session_id": "session-1",
+    "transcript_path": "/work/session-1.jsonl",
+    "cwd": "/work",
+    "hook_event_name": "Stop"
+  },
+  "expect": {
+    "exit": 0,
+    "stdout": "",
+    "requests": [
+      {
+        "path": "/api/hooks/permission-event",
+        "auth": "internal internal-token-1",
+        "body": {
+          "session_id": "session-1",
+          "transcript_path": "/work/session-1.jsonl",
+          "cwd": "/work",
+          "hook_event_name": "Stop"
+        }
+      }
+    ],
+    "files": {}
+  }
+}

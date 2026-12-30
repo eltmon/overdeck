@@ -254,6 +254,19 @@ the error code, record it in the listener and settle only after `child.stdin` em
 because the child's own `'close'` event does not wait for stdin. See `runShim` in
 `src/lib/semgrep/__tests__/edit-hook.test.ts`.
 
+### Hook fixtures (PAN-8130)
+
+`tests/fixtures/hooks/<Event>-<case>.json` holds one recorded input for a hook: the payload, the environment, the files
+that exist, the answers of the dashboard, and what the hook must print, send and write. A program beside
+`overdeck-hook.cjs` (the isolation guard, the Semgrep hook, the Codex hook, the status line) has
+`<program>-<case>.json`. The header of `scripts/run-hook-fixtures.mjs` explains the format.
+
+- `tests/scripts/hook-fixtures.test.ts` runs them all against a fresh build.
+- `npm run build:scripts && node scripts/run-hook-fixtures.mjs PreToolUse` runs those of one event; `--all` runs
+  everything and fails when an event or a program has no fixture.
+- The `hooks-windows` workflow (`.github/workflows/hooks-windows.yml`) runs `--all` on Windows for a pull request that
+  changes a hook. Only Node is on `PATH` there, so a hook that needs bash, `jq` or `curl` fails.
+
 ### Real-time waits
 
 A **real-time wait** is a place in a root-suite test where the verdict depends on how much
@@ -324,7 +337,7 @@ CI runs a slow file only when a workflow step names it: today
 `blood-delivery.yml` also runs `tests/bench/blood-delivery-replay.slow.test.ts`,
 through its own script (next section). No other slow file runs in CI.
 
-Example: `tests/scripts/pan-hook-lib-guards.slow.test.ts` (PAN-5117).
+Example: `tests/integration/anywhere/idle-link-bytes.slow.test.ts`.
 
 ### Keyed tmux delivery check (PAN-8104)
 

@@ -1,0 +1,25 @@
+{
+  "event": "PreToolUse",
+  "env": {},
+  "files": {
+    "internal-token": "internal-token-1\n"
+  },
+  "stdin": {
+    "session_id": "session-1",
+    "transcript_path": "/work/session-1.jsonl",
+    "cwd": "/work",
+    "hook_event_name": "PreToolUse",
+    "tool_name": "Bash",
+    "tool_input": {
+      "command": "ls"
+    }
+  },
+  "expect": {
+    "exit": 0,
+    "stdout": "",
+    "requests": [],
+    "files": {
+      "logs/auto-approve.log": "[{{timestamp}}] auto-approve-hook: AGENT=unset tool=Bash\n"
+    }
+  }
+}
