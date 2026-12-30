@@ -36,6 +36,74 @@ hardware you control:
 
 At a machine's own address, nothing on overdeck.ai sees a tool call in plain text. The shared address mcp.overdeck.ai is the exception: overdeck.ai can read the traffic that goes through it.
 
+## Managed bots
+
+A managed bot is one that Overdeck keeps for you: a name, a purpose, an agent and a list of
+projects, tied to one computer. It is separate from a connected bot, which is an app that signs
+in from outside. Managed bots are saved profiles for now: a bot starts no session, takes no tasks
+and runs nothing until a later release gives it work.
+
+**Before you start:** Overdeck runs, and you open it in a browser on this machine or use `pan` in
+your own shell. To place a bot on another computer, [link that computer](/anywhere) first. Set a
+default conversation model, or choose a model for the bot.
+
+### Create one
+
+1. Open **Bots** and click **Create a bot**.
+2. Give it a name, for example `Release Echo`, and choose the computer.
+3. Read **What will be saved**: the computer, harness, model, effort, projects, skills and access.
+   A field you leave alone gets your default, and the bot keeps that value when the default
+   changes later.
+4. Click **Create bot**. **Cancel** saves nothing.
+
+The same from a shell:
+
+```bash
+pan bot create "Release Echo" --host laptop --project overdeck --purpose "Write release notes"
+pan bot list
+```
+
+A bot keeps its id and its computer for good. You can change its name; its handle
+(`@release-echo`) stays unless you change it too. Two computers can each have a bot with the same
+name, so commands accept `laptop/release-echo` or the id.
+
+If the handle is taken, the form marks the field and keeps what you typed:
+
+```
+another bot on this computer has this handle (handle-taken)
+```
+
+Choose another handle, or restore the archived bot that holds it.
+
+### Who may change it
+
+Only you, the operator: your browser on this machine, or `pan` in your shell. Access tokens, paired
+devices, linked computers, connected bots and teammates cannot create or change a managed bot. A
+managed bot cannot approve anything, and asking it for work never counts as an approval. An agent
+that is not [isolated](/configuration/agent-isolation) runs with your rights, so its `pan bot`
+commands count as yours.
+
+### Stop it and bring it back
+
+- **Pause** stops new work. The page shows how many tasks are still in flight. **Resume** ends the
+  pause.
+- **Archive** retires the bot. Overdeck keeps its profile, handle and task history, and
+  **Show archived** lists it. **Restore** brings it back; a bot that was paused comes back paused.
+
+Both work while the bot's computer is offline or no longer linked. Neither changes a connected bot
+or its sign-in.
+
+### When something goes wrong
+
+| You see | What to do |
+| --- | --- |
+| `the bot changed since you loaded it` (`stale-revision`) | Someone changed it in another window. Click **Load current values**, or run the command again. |
+| `this computer is not linked` (`host-not-linked`) | Link the computer again. Until then you can pause or archive the bot, not edit, resume or restore it. |
+| `more than one bot has this name` (`ambiguous-bot`) | Use one of the ids the message lists. |
+| Overdeck does not answer | Start it with `pan up` and save again. A save that did get through is not done twice. |
+
+See [`pan bot`](/cli/bot#create) for every flag.
+
 ## Connect in one paste
 
 Pick the bot in **Connect a bot**, pick its access (by default Read state, Read
