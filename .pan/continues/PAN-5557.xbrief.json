@@ -1,0 +1,18 @@
+{
+  "version": "1",
+  "issueId": "PAN-5557",
+  "created": "2026-12-30T18:35:54.778Z",
+  "updated": "2026-12-30T18:35:54.778Z",
+  "gitState": {},
+  "decisions": [],
+  "hazards": [],
+  "resumePoint": null,
+  "sessionHistory": [],
+  "items": {
+    "desktop-app-lookup": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-5557",
+      "claimedAt": "2026-12-30T18:35:54.778Z"
+    }
+  }
+}
