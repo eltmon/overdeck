@@ -128,6 +128,7 @@ const FIELDS: readonly ManagedBotField[] = ['hostId', 'name', 'handle', 'purpose
 const OPERATION_ID = /^[A-Za-z0-9_-]{8,100}$/;
 /** A skill name, or a pack skill id `pack/skill`. */
 const SKILL_ID = /^[A-Za-z0-9][A-Za-z0-9._-]{0,99}(\/[A-Za-z0-9][A-Za-z0-9._-]{0,99})?$/;
+const PLAIN_WORDS = /^[a-z./-]*$/;
 const PROJECT_KEY_MAX = 200;
 
 function textField(raw: Record<string, unknown>, field: 'name' | 'purpose', max: number): string | undefined {
@@ -156,6 +157,12 @@ function parseInput(input: unknown): ManagedBotEdit & { hostId?: string } {
     return refuse('invalid-request', `a bot has only these fields: ${FIELDS.join(', ')}`);
   }
   const parsed: ManagedBotEdit & { hostId?: string } = {};
+  // A profile is shown to every reader, and a token can have the shape of a handle, a model id or a skill name.
+  // Lowercase words alone are a name: the token rules also match `npm-dependency-update-helper`.
+  for (const field of ['handle', 'model', 'skills'] as const) {
+    const texts: unknown[] = Array.isArray(raw[field]) ? raw[field] : [raw[field]];
+    if (texts.some((text) => typeof text === 'string' && !PLAIN_WORDS.test(text) && findSecretMatches(text).length > 0)) return badField(field, `${field} looks like it holds a credential; a bot profile must not`);
+  }
   if (raw['hostId'] !== undefined) {
     parsed.hostId = typeof raw['hostId'] === 'string' && raw['hostId'] !== '' ? raw['hostId'] : badField('hostId', 'hostId must be the id of a computer');
   }

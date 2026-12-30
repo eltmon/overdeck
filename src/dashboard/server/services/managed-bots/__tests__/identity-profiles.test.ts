@@ -274,9 +274,19 @@ describe('requests', () => {
     const secret = ['ghp', 'a'.repeat(36)].join('_');
     const inPurpose = await service.create({ name: 'Ops', purpose: `Use ${secret}` }, op());
     const asField = await service.create({ name: 'Ops', token: secret }, op());
+    const hyphenated = ['sk', 'ant', 'api03', 'a'.repeat(28)].join('-');
+    const elsewhere = [
+      await service.create({ name: 'Ops', skills: ['docs', secret] }, op()),
+      await service.create({ name: 'Ops', handle: hyphenated }, op()),
+      await service.create({ name: 'Ops', model: secret }, op()),
+    ];
+    expect(elsewhere).toMatchObject(['skills', 'handle', 'model'].map((field) => ({ code: 'invalid-field', field, error: expect.stringContaining('credential') })));
+    expect(JSON.stringify(elsewhere)).not.toContain('a'.repeat(28));
     expect(inPurpose).toMatchObject({ code: 'invalid-field', field: 'purpose' });
     expect(asField).toMatchObject({ code: 'invalid-request' });
     expect(JSON.stringify([inPurpose, asField])).not.toContain(secret);
     expect((await records()).listManagedBots()).toEqual([]);
+    // A plain name that a token rule also matches is a name.
+    expect(await service.create({ name: 'Ops', skills: ['npm-dependency-update-helper'] }, op())).toMatchObject({ ok: true });
   });
 });
