@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-7817",
   "created": "2026-12-29T23:30:23.879Z",
-  "updated": "2026-12-30T00:00:42.200Z",
+  "updated": "2026-12-30T00:00:42.902Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -52,6 +52,11 @@
     "workarounds-out.ac3": {
       "status": "completed",
       "doneAt": "2026-12-30T00:00:42.199Z"
+    },
+    "pictures-and-release": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-7817",
+      "claimedAt": "2026-12-30T00:00:42.902Z"
     }
   }
 }
