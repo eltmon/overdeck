@@ -12,6 +12,10 @@
  *      `retired` when a key of the ring opens it (the markers a rotation
  *      leaves at old names), `unreadable` when no key does.
  *
+ * When the backend refuses a write (PAN-4297), step 2 stops, because the other
+ * transcripts would be refused too, and steps 3 and 4 still run: a full vault
+ * can be read. The local index did not advance, so the next cycle tries again.
+ *
  * `createSyncLoop` runs it on an interval; offline cycles retry with an
  * exponential backoff capped at the interval. Imports only Node built-ins and
  * sibling vault modules.
@@ -32,7 +36,7 @@ import {
 import type { VaultSubkeys } from './identity.js';
 import { listOwned, replaceListCache, type ListCacheRow } from './local-index.js';
 import { settle, type SettleResult } from './settle.js';
-import { VaultOfflineError, type VaultStore } from './store/types.js';
+import { VaultOfflineError, VaultRefusedError, type VaultRefusalCode, type VaultStore } from './store/types.js';
 
 export interface SyncOptions {
   store: VaultStore;
@@ -58,6 +62,8 @@ export interface SyncReport {
   unreadable: number;
   /** Transcripts whose settlement threw; one bad file never stops the cycle. */
   errors: Array<{ nativePath: string; message: string }>;
+  /** Why the backend refused to save, with the text for the user; null when it did not. */
+  refused: { code: VaultRefusalCode; message: string } | null;
 }
 
 /**
@@ -90,17 +96,21 @@ export async function syncOnce(options: SyncOptions): Promise<SyncReport> {
   const { store, keys } = options;
   const now = options.now ?? (() => new Date());
   const config = options.config ?? (await readVaultConfig());
-  const report: SyncReport = { offline: false, settled: [], records: 0, skipped: 0, machines: [], retired: 0, unreadable: 0, errors: [] };
+  const report: SyncReport = { offline: false, settled: [], records: 0, skipped: 0, machines: [], retired: 0, unreadable: 0, errors: [], refused: null };
+  const refuse = ({ code, message }: VaultRefusedError): void => { report.refused ??= { code, message }; };
 
   try {
     await store.refresh();
   } catch (error) {
     if (error instanceof VaultOfflineError) return { ...report, offline: true };
-    throw error;
+    if (!(error instanceof VaultRefusedError)) throw error;
+    refuse(error);
+    return report;
   }
 
   // 2. Settle owned transcripts that grew.
   const owned = await listOwned();
+  const saved = new Set((await store.listRefs('r/')).map(({ name }) => name));
   for (const [nativePath, entry] of Object.entries(owned)) {
     let size: number;
     try {
@@ -108,12 +118,17 @@ export async function syncOnce(options: SyncOptions): Promise<SyncReport> {
     } catch {
       continue; // gone (evicted or moved); eviction handles its own bookkeeping
     }
-    if (size <= entry.tail.byteOffset) continue;
+    // One without a record is saved again, also when it did not grow.
+    if (size <= entry.tail.byteOffset && saved.has(refName('record', entry.vaultId, keys.K_ref))) continue;
     let result: SettleResult;
     try {
       result = await settle({ nativePath, harness: entry.harness, store, keys, config, now });
     } catch (error) {
       if (error instanceof VaultOfflineError) return { ...report, offline: true };
+      if (error instanceof VaultRefusedError && error.code !== 'object-too-large') {
+        refuse(error);
+        break;
+      }
       report.errors.push({ nativePath, message: (error as Error).message });
       continue;
     }
@@ -126,10 +141,15 @@ export async function syncOnce(options: SyncOptions): Promise<SyncReport> {
     const me = await ensureEnvironmentIdentity();
     const machineName = refName('machine', me.environmentId, keys.K_ref);
     const machine: MachineRecord = { v: 1, type: 'machine', environmentId: me.environmentId, label: me.label, updatedAt: now().toISOString() };
-    for (let attempt = 0; attempt < 2; attempt++) {
-      const current = await store.readRef(machineName);
-      const outcome = await store.casRef(machineName, current?.version ?? null, await encryptRef(machineName, machine, keys));
-      if (outcome === 'ok') break;
+    try {
+      for (let attempt = 0; attempt < 2; attempt++) {
+        const current = await store.readRef(machineName);
+        const outcome = await store.casRef(machineName, current?.version ?? null, await encryptRef(machineName, machine, keys));
+        if (outcome === 'ok') break;
+      }
+    } catch (error) {
+      if (!(error instanceof VaultRefusedError)) throw error;
+      refuse(error);
     }
 
     // 4. Pull records.
@@ -188,7 +208,12 @@ export async function syncOnce(options: SyncOptions): Promise<SyncReport> {
     // FR-20: with eviction opted in, every sync refreshes the pending-deletion
     // batch. This adds entries only; nothing is deleted without confirmation.
     const { scanEligible } = await import('./evict.js');
-    await scanEligible({ store, keys, config, now });
+    try {
+      await scanEligible({ store, keys, config, now });
+    } catch (error) {
+      if (!(error instanceof VaultRefusedError)) throw error;
+      refuse(error);
+    }
   }
   return report;
 }
