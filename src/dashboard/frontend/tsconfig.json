@@ -6,7 +6,7 @@
     "module": "ESNext",
     "skipLibCheck": true,
     "moduleResolution": "bundler",
-    "baseUrl": ".",
+    "types": ["vite/client"],
     "paths": {
       "@overdeck/contracts": ["../../../packages/contracts/src/index.ts"]
     },

@@ -41,7 +41,7 @@ export function encodeBase64(bytes: Uint8Array): string {
   return btoa(binary);
 }
 
-export function decodeBase64(base64: string): Uint8Array {
+export function decodeBase64(base64: string): Uint8Array<ArrayBuffer> {
   const binary = atob(base64);
   const bytes = new Uint8Array(binary.length);
   for (let index = 0; index < binary.length; index++) bytes[index] = binary.charCodeAt(index);
@@ -58,7 +58,7 @@ interface Connection {
   /** Writes to the page, chained so one is outstanding at a time. */
   writes: Promise<void>;
   /** Page bytes that arrived before the machine answered. */
-  readonly early: Uint8Array[];
+  readonly early: Uint8Array<ArrayBuffer>[];
 }
 
 /** Starts the pump; the returned function stops it and closes every connection. */
