@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-8058",
   "created": "2026-12-30T01:12:56.572Z",
-  "updated": "2026-12-30T01:12:56.572Z",
+  "updated": "2026-12-30T01:15:35.957Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -10,9 +10,30 @@
   "sessionHistory": [],
   "items": {
     "install-without-lockfile": {
-      "status": "in_progress",
+      "status": "completed",
       "claimedBy": "agent-pan-8058",
-      "claimedAt": "2026-12-30T01:12:56.572Z"
+      "claimedAt": "2026-12-30T01:12:56.572Z",
+      "doneAt": "2026-12-30T01:15:35.957Z"
+    },
+    "install-without-lockfile.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-30T01:15:35.957Z"
+    },
+    "install-without-lockfile.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-30T01:15:35.957Z"
+    },
+    "install-without-lockfile.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-30T01:15:35.957Z"
+    },
+    "install-without-lockfile.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-30T01:15:35.957Z"
+    },
+    "install-without-lockfile.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-30T01:15:35.957Z"
     }
   }
 }
