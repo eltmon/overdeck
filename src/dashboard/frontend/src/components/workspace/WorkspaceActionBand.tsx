@@ -57,6 +57,8 @@ export interface WorkspaceActionBandProps {
   /** The live run session, lifted so WorkspaceView can host its terminal in the panel area. */
   runSessionName: string | null;
   onRunSessionChange: (sessionName: string | null) => void;
+  /** The padding and the line under the row; a host with its own frame passes an empty string. */
+  className?: string;
 }
 
 /**
@@ -127,6 +129,7 @@ export function WorkspaceActionBand({
   openInEditorConfigured,
   runSessionName,
   onRunSessionChange,
+  className = 'px-4 py-2 border-b border-border',
 }: WorkspaceActionBandProps) {
   const queryClient = useQueryClient();
   // Only an explicit refresh asks the server to hit the network (PAN-7440).
@@ -288,7 +291,7 @@ export function WorkspaceActionBand({
 
   return (
     <div
-      className="flex flex-wrap items-start gap-3 px-4 py-2 border-b border-border shrink-0"
+      className={`flex flex-wrap items-start gap-3 shrink-0 ${className}`}
       data-testid="workspace-action-band"
     >
       {isGitRepository && (
@@ -516,7 +519,7 @@ export function WorkspaceActionBand({
         )}
       </section>
 
-      <section className={CARD} data-testid="workspace-band-open">
+      <section className={`${CARD} max-sm:grow`} data-testid="workspace-band-open">
         <span className={LABEL}>Open</span>
         <div className="flex items-center gap-3">
           <button

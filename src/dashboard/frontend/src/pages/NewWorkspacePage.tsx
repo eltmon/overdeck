@@ -74,7 +74,8 @@ export function NewWorkspacePage({ onCancel, onCreated }: NewWorkspacePageProps)
     queryKey: ['workspace-registry'],
     queryFn: async (): Promise<WorkspaceRecency[]> => {
       const response = await fetchWithTimeout('/api/workspace-registry', { credentials: 'include' });
-      if (!response.ok) return [];
+      // PAN-8030: as above; a failed read cached as `[]` hides the folder of an issue elsewhere.
+      if (!response.ok) throw new Error('Failed to fetch workspaces');
       const data = await response.json() as { workspaces?: WorkspaceRecency[] };
       return Array.isArray(data.workspaces) ? data.workspaces : [];
     },

@@ -72,6 +72,7 @@ function FolderBody({ workspaceId, terminal }: { workspaceId: string; terminal: 
           openInEditorConfigured={workspace.openInEditorConfigured === true}
           runSessionName={runSessionName}
           onRunSessionChange={(sessionName) => rememberRunSession(workspaceId, sessionName)}
+          className=""
         />
       ) : failed ? (
         <ReadFailed testId="folder-detail-failed" text="Could not read this folder, so its git state and its app are not shown." onRetry={refetch} />

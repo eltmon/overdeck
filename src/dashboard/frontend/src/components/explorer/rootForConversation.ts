@@ -10,6 +10,7 @@ import { useQuery } from '@tanstack/react-query'
 import { parseOutsideRootId, parseTargetRootValue, resolvePathRoot } from '@overdeck/contracts'
 import { fetchRegisteredProjects } from '../CommandDeck/UnknownProjectState'
 import { usePageStatusPolling } from '../../lib/pageStatusPush'
+import { fetchWorkspaceRegistry } from '../frame/workspaceRegistry'
 import { useDashboardStore, selectIssues } from '../../lib/store'
 
 export interface RootContext {
@@ -104,13 +105,6 @@ export function rootLabelFor(rootId: string, ctx: RootContext & { issueTitles: R
     return `${projectName} · ${basename}`
   }
   return parseOutsideRootId(rootId) ?? rootId
-}
-
-async function fetchWorkspaceRegistry(): Promise<RootContext['workspaces']> {
-  const res = await fetch('/api/workspace-registry')
-  if (!res.ok) return []
-  const data = (await res.json()) as { workspaces?: unknown }
-  return Array.isArray(data?.workspaces) ? (data.workspaces as RootContext['workspaces']) : []
 }
 
 /** Issue id → title, from the store's issue rows (`{ id, title }`, as SessionFeedSidebar and useDecisions read them). */

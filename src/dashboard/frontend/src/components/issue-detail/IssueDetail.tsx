@@ -358,7 +358,15 @@ export function IssueDetail({ issueId, density, agents, derived, tab, onSelectTa
         </div>
       )}
       {/* PAN-8029: a narrow window has no height left under the list of conversations, so there the tab scrolls to the composer. */}
-      <div className={cn('flex min-h-0 min-w-0 flex-1 flex-col', sessionTab ? 'max-sm:overflow-y-auto' : 'overflow-auto px-[22px] py-[18px]', entry === 'folder' && 'max-sm:min-h-[420px]')}>
+      {/* PAN-8030: on a narrow window the shell scrolls the folder, so that the wheel over a long question reaches the notes.
+          Without a live session the message box stays in the window, and the tab keeps a height of its own above it. */}
+      <div
+        className={cn(
+          'flex min-h-0 min-w-0 flex-1 flex-col',
+          sessionTab ? 'max-sm:overflow-y-auto' : 'overflow-auto px-[22px] py-[18px]',
+          entry === 'folder' && (session?.conversation.sessionAlive ? 'max-sm:flex-none max-sm:overflow-visible' : 'max-sm:min-h-[420px]'),
+        )}
+      >
         {/* Before the tab's own body, so that it stays mounted when an attach turns one repository into several. */}
         {tab === 'gather' ? (
           <div ref={showFromTheTop} data-section="Gather panel" className="mb-[18px]">
@@ -393,7 +401,11 @@ export function IssueDetail({ issueId, density, agents, derived, tab, onSelectTa
           )
           : entry === 'folder' ? (
             <div data-section="Folder tab" className="contents">
-              <FolderTab folder={folderRow ?? (folderState === 'failed' ? 'failed' : 'loading')} onRetry={folders.refetch} terminal={session ? sessionPane('terminal') : null} />
+              <FolderTab
+                folder={folderRow ?? (folderState === 'failed' ? 'failed' : 'loading')}
+                onRetry={folders.refetch}
+                terminal={session ? sessionPane('terminal') : listsLoaded ? null : <p className="text-[13px] text-muted-foreground">Loading the sessions…</p>}
+              />
             </div>
           )
           : entry === 'activity' ? (
