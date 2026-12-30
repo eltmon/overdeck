@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-8221",
   "created": "2026-12-30T23:55:16.432Z",
-  "updated": "2026-12-30T23:59:17.382Z",
+  "updated": "2026-12-30T23:59:18.777Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -60,6 +60,11 @@
         "kind": "result",
         "text": "pending: the operator had not named a test space when keep-line-breaks was done. Nothing was posted to any space. Google Chat's posts keep two spaces before the line break; which encoding breaks a line there is not confirmed in the real Google Chat (ac1 not exercised: no space was named)."
       }
+    },
+    "live-comparison": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-8221",
+      "claimedAt": "2026-12-30T23:59:18.777Z"
     }
   }
 }
