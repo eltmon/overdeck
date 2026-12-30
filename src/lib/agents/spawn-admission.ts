@@ -13,18 +13,14 @@
  * A plan or work agent is also refused while a member project of the issue is
  * still `preparing` (`assertMembersReady`), naming the unfinished member.
  * An issue that another dashboard on this machine is responsible for is refused
- * first (`assertIssueOurs`, PAN-7850), and so is every role for a ticket that is
- * kept apart from the code (PAN-8020). Each check throws to refuse the launch.
+ * first (`assertIssueOurs`, PAN-7850), and so is a private ticket whose
+ * workspace is older than `issues_repo` (PAN-8020). Each check throws to refuse the launch.
  */
 import { assertRoleRunsOnPipeline } from '../deft/role-refusal.js';
-import { assertIssueOurs as assertOurs } from '../projects/responsible.js';
-import { assertTicketNotHeld } from '../projects/separate-tickets-hold.js';
+import { assertIssueOurs } from '../projects/responsible.js';
 import type { Role } from './role.js';
 
-export function assertIssueOurs(issueId: string, role: Role): void {
-  assertTicketNotHeld(issueId);
-  assertOurs(issueId, role);
-}
+export { assertIssueOurs };
 
 export async function assertSpawnAdmitted(issueId: string, role: Role): Promise<void> {
   assertIssueOurs(issueId, role);

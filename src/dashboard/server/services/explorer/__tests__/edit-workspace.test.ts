@@ -269,6 +269,8 @@ describe('editSupport', () => {
   it('has pipeline support for a GitHub-tracked project with an issue prefix', () => {
     const support = editSupport({ ...base, github_repo: 'o/r', issue_prefix: 'PAN' });
     expect(support.pipelineSupport).toEqual({ available: true, reason: null });
+    // PAN-8090: tickets in a repository of their own change nothing.
+    expect(editSupport({ ...base, github_repo: 'o/r', issue_prefix: 'PAN', issues_repo: 'o/tickets' })).toEqual(support);
   });
 
   it('has no PR support when the project also names a GitLab repo', () => {

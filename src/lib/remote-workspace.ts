@@ -20,7 +20,8 @@ import type { RemoteWorkspaceMetadata } from './remote/interface.js';
 import { DEFAULT_FLY_APP, type FlyProvider } from './remote/fly-provider.js';
 import { recordComputeOwner } from './costs/compute-events.js';
 import { shellQuote } from './remote/remote-tmux.js';
-import { requireStartableIssue } from './projects/separate-tickets-hold.js';
+import { requireStartableIssue } from './issue-home.js';
+import { splitWorkflowRefusal } from './projects/plan-place.js';
 import { issueProjectConfig } from './issue-project-path.js';
 import { extractTeamPrefix, resolveProjectFromIssueSync, getIssuePrefix } from './projects.js';
 import { pushFeatureBranch } from './overdeck/feature-branch-push.js';
@@ -125,6 +126,8 @@ export async function createRemoteWorkspace(
 
   // Determine project context
   requireStartableIssue(issueId);
+  const splitRefusal = splitWorkflowRefusal(issueId);
+  if (splitRefusal) throw new Error(splitRefusal);
   const teamPrefix = extractTeamPrefix(issueId);
   const projectConfig = issueProjectConfig(issueId);
   const projectRoot = projectConfig?.path || process.cwd();

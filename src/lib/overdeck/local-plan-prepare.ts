@@ -1,11 +1,12 @@
 /**
- * Prepare an operator-push issue's local plan store (PAN-7128 WI-3).
+ * Prepare the local plan store of an issue whose plan stays out of git (PAN-7128 WI-3).
  *
- * For an issue whose project has `push_policy: operator`, item status and the
+ * For an issue whose project has `push_policy: operator` or keeps its tickets
+ * in a repository of their own (`planStaysOutOfGit`, PAN-8090), item status and the
  * approved plan move to `<OVERDECK_HOME>/local-plans/<ISSUE>/` (see
  * `xbrief/local-plan-store.ts`), and `.pan/` and `.overdeck/` are hidden from
  * git in every worktree of the issue, so `git add -A` never puts Overdeck's
- * plan files into the operator's squash.
+ * plan files into a commit.
  *
  * The store is built in a temporary sibling directory and renamed into place,
  * so no reader ever sees a store without its spec. When the rename finds a
@@ -18,11 +19,12 @@ import { randomBytes } from 'node:crypto';
 import { existsSync } from 'node:fs';
 import { copyFile, mkdir, readFile, rename, rm, writeFile } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
+import { Effect } from 'effect';
 import { resolvePlanHome } from '../pan-dir/paths.js';
 import { computeWorkspaceRepoRoots, resolveProjectReposForIssue } from '../project-repos.js';
-import { issuePushPolicy, type PushPolicy } from '../projects/push-policy.js';
-import { ensureOwnedExcludeBlock } from '../workspace-manager/sync-exclude.js';
-import { readApprovedPlan } from '../xbrief/approved-plan.js';
+import { planStaysOutOfGit } from '../projects/plan-place.js';
+import { ensureOwnedExcludeBlock, type OwnedExcludeOptions } from '../workspace-manager/sync-exclude.js';
+import { ApprovedPlanUnavailableError, readApprovedPlan } from '../xbrief/approved-plan.js';
 import { CONTINUE_FILENAME_SUFFIX } from '../xbrief/continue-state.js';
 import { hasLocalPlan, localPlanDir, localPlanSpecPath, writeLocalPlanSpec } from '../xbrief/local-plan-store.js';
 
@@ -41,7 +43,7 @@ export interface PrepareLocalPlanInput {
 }
 
 export interface PrepareLocalPlanDeps {
-  policy?: (issueId: string) => PushPolicy;
+  staysOutOfGit?: (issueId: string) => boolean;
   /** The issue's repository roots in the workspace with their target branches. */
   repoRoots?: (issueId: string, workspacePath: string) => ReadonlyArray<{ dir: string; targetBranch: string }>;
   planHome?: (workspacePath: string) => string;
@@ -55,7 +57,13 @@ async function approvedSpecJson(issueId: string, planHome: string, targetBranch:
   if (specPath) return readFile(specPath, 'utf-8');
   try {
     return `${JSON.stringify(await readApprovedPlan({ issueId, planHome, targetBranch }), null, 2)}\n`;
-  } catch {
+  } catch (error) {
+    // PAN-8090: `pan start --auto` writes a plan without finalize, and nothing commits it when plans stay out of git.
+    if (error instanceof ApprovedPlanUnavailableError && error.notInGit) {
+      const { findSpecByIssue } = await import('../pan-dir/specs.js');
+      const written = await Effect.runPromise(findSpecByIssue(planHome, issueId)).catch(() => null);
+      if (written) return readFile(written.path, 'utf-8');
+    }
     throw new Error(`The approved plan for ${issueId} could not be read from git; run pan plan finalize again.`);
   }
 }
@@ -82,12 +90,22 @@ async function createStore(issueId: string, specJson: string, trackedContinue: s
   }
 }
 
+/** Hides `.pan/` and `.overdeck/` (except curated memory) from git in each worktree. Warns, never throws. */
+export async function hidePlanFiles(dirs: Iterable<string>, options: OwnedExcludeOptions = {}): Promise<void> {
+  for (const dir of new Set(dirs)) {
+    const result = await ensureOwnedExcludeBlock(dir, 'plan', PLAN_EXCLUDE_PATTERNS, options);
+    if (result.status === 'skipped' && result.warning) {
+      console.warn(`PAN-7128: could not hide .pan/ and .overdeck/ from git in ${dir}: ${result.warning}`);
+    }
+  }
+}
+
 export async function prepareLocalPlan(
   { issueId, workspacePath, specPath }: PrepareLocalPlanInput,
   deps: PrepareLocalPlanDeps = {},
 ): Promise<{ created: boolean }> {
   const exists = hasLocalPlan(issueId);
-  if (!exists && (deps.policy ?? issuePushPolicy)(issueId) === 'agent') return { created: false };
+  if (!exists && !(deps.staysOutOfGit ?? planStaysOutOfGit)(issueId)) return { created: false };
 
   const planHome = (deps.planHome ?? resolvePlanHome)(workspacePath);
   const roots = (deps.repoRoots ?? defaultRepoRoots)(issueId, workspacePath);
@@ -105,11 +123,6 @@ export async function prepareLocalPlan(
     writeLocalPlanSpec(issueId, await approvedSpecJson(issueId, planHome, targetBranch));
   }
 
-  for (const dir of new Set([...roots.map((root) => root.dir), workspacePath])) {
-    const result = await ensureOwnedExcludeBlock(dir, 'plan', PLAN_EXCLUDE_PATTERNS);
-    if (result.status === 'skipped' && result.warning) {
-      console.warn(`PAN-7128: could not hide .pan/ and .overdeck/ from git in ${dir}: ${result.warning}`);
-    }
-  }
+  await hidePlanFiles([...roots.map((root) => root.dir), workspacePath]);
   return { created };
 }
