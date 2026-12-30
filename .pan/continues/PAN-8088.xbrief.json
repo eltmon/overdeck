@@ -1,0 +1,154 @@
+{
+  "version": "1",
+  "issueId": "PAN-8088",
+  "created": "2026-12-30T13:33:50.332Z",
+  "updated": "2026-12-30T15:55:59.302Z",
+  "gitState": {},
+  "decisions": [],
+  "hazards": [],
+  "resumePoint": null,
+  "sessionHistory": [
+    {
+      "reason": "feedback",
+      "note": "[2026-12-30T14:24Z] ci-monitor → FAILED — seq 1",
+      "timestamp": "2026-12-30T14:24:05.022Z"
+    },
+    {
+      "reason": "feedback",
+      "note": "[2026-12-30T14:53Z] coderabbit → FINDINGS — seq 2",
+      "timestamp": "2026-12-30T14:53:49.504Z"
+    },
+    {
+      "reason": "feedback",
+      "note": "[2026-12-30T15:08Z] review-agent → CHANGES-REQUESTED — seq 3",
+      "timestamp": "2026-12-30T15:08:23.527Z"
+    },
+    {
+      "reason": "feedback",
+      "note": "[2026-12-30T15:35Z] ci-monitor → FAILED — seq 4",
+      "timestamp": "2026-12-30T15:35:37.296Z"
+    },
+    {
+      "reason": "feedback",
+      "note": "[2026-12-30T15:55Z] ci-monitor → FAILED — seq 5",
+      "timestamp": "2026-12-30T15:55:59.302Z"
+    }
+  ],
+  "items": {
+    "own-issue-address": {
+      "status": "completed",
+      "claimedBy": "agent-pan-8088",
+      "claimedAt": "2026-12-30T13:33:50.332Z",
+      "doneAt": "2026-12-30T13:36:35.488Z"
+    },
+    "own-issue-address.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-30T13:36:35.488Z"
+    },
+    "own-issue-address.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-30T13:36:35.488Z"
+    },
+    "own-issue-address.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-30T13:36:35.488Z"
+    },
+    "own-issue-address.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-30T13:36:35.488Z"
+    },
+    "own-issue-address.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-30T13:36:35.488Z"
+    },
+    "tracker-issue-link": {
+      "status": "completed",
+      "claimedBy": "agent-pan-8088",
+      "claimedAt": "2026-12-30T13:36:40.014Z",
+      "doneAt": "2026-12-30T13:38:27.301Z"
+    },
+    "needs-you-links": {
+      "status": "completed",
+      "claimedBy": "agent-pan-8088",
+      "claimedAt": "2026-12-30T13:38:27.735Z",
+      "doneAt": "2026-12-30T13:45:39.865Z"
+    },
+    "tracker-issue-link.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-30T13:38:27.301Z"
+    },
+    "tracker-issue-link.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-30T13:38:27.301Z"
+    },
+    "tracker-issue-link.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-30T13:38:27.301Z"
+    },
+    "tracker-issue-link.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-30T13:38:27.301Z"
+    },
+    "tracker-issue-link.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-30T13:38:27.301Z"
+    },
+    "needs-you-links.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-30T13:45:39.865Z"
+    },
+    "needs-you-links.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-30T13:45:39.865Z"
+    },
+    "needs-you-links.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-30T13:45:39.865Z"
+    },
+    "needs-you-links.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-30T13:45:39.865Z"
+    },
+    "needs-you-links.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-30T13:45:39.865Z"
+    }
+  },
+  "feedback": [
+    {
+      "seq": 1,
+      "specialist": "ci-monitor",
+      "outcome": "failed",
+      "timestamp": "2026-12-30T14:24:05Z",
+      "markdownBody": "# CI Failure Feedback for PAN-8088\n\nPull request: https://github.com/eltmon/overdeck/pull/8094 (head `b0bf32aa`)\n\nSource: check_run:test-e2e-shard (1/4)\n\n## Failing checks (1)\n\n### test-e2e-shard (1/4) [INHERITED FROM MAIN — also failing on main]\n\nJob log: `gh api repos/eltmon/overdeck/actions/jobs/163318342139/logs`  \nCheck: https://github.com/eltmon/overdeck/actions/runs/52765658948/job/163318342139  \n```\n-action id=__e2574544-42db-4cd1-a071-85f7958bc16f.__actions_cache;outcome=skipped;conclusion=skipped;duration_ms=0]\nPost job cleanup.\n[command]/usr/bin/git version\ngit version 2.56.1\nTemporarily overriding HOME='/home/runner/work/_temp/ef7ce9fd-ae4a-4423-8986-96db7cd58507' before making global git config changes\nAdding repository directory to the temporary git global config as a safe directory\n[command]/usr/bin/git config --global --add safe.directory /home/runner/work/overdeck/overdeck\n[command]/usr/bin/git config --local --name-only --get-regexp core\\.sshCommand\n[command]/usr/bin/git submodule foreach --recursive sh -c \"git config --local --name-only --get-regexp 'core\\.sshCommand' && git config --local --unset-all 'core.sshCommand' || :\"\n[command]/usr/bin/git config --local --name-only --get-regexp http\\.https\\:\\/\\/github\\.com\\/\\.extraheader\nhttp.https://github.com/.extraheader\n[command]/usr/bin/git config --local --unset-all http.https://github.com/.extraheader\n[command]/usr/bin/git submodule foreach --recursive sh -c \"git config --local --name-only --get-regexp 'http\\.https\\:\\/\\/github\\.com\\/\\.extraheader' && git config --local --unset-all 'http.https://github.com/.extraheader' || :\"\n[command]/usr/bin/git config --local --name-only --get-regexp ^includeIf\\.gitdir:\n[command]/usr/bin/git submodule foreach --recursive git config --local --show-origin --name-only --get-regexp remote.origin.url\nCleaning up orphan processes\nTerminate orphan process: pid (2744) (node)\nTerminate orphan process: pid (2758) (overdeck-spawn-helper)\nTerminate orphan process: pid (2880) (node)\nTerminate orphan process: pid (3363) (cliproxy)\n##[warning]Node.js 20 is deprecated. The following actions target Node.js 20 but are being forced to run on Node.js 24: actions/cache@v4, actions/checkout@v4, actions/download-artifact@v4, actions/setup-node@v4, actions/upload-artifact@v4. For more information see: https://github.blog/changelog/2025-09-19-deprecation-of-node-20-on-github-actions-runners/\n```\n\n## Required action\n\nFix the failing checks, commit the fixes, and push an update. If a failure is marked [INHERITED FROM MAIN], it is not caused by your PR and does not need to be fixed in this branch.\n"
+    },
+    {
+      "seq": 2,
+      "specialist": "coderabbit",
+      "outcome": "findings",
+      "timestamp": "2026-12-30T14:53:49Z",
+      "markdownBody": "# CodeRabbit findings for PAN-8088 (PR #8094)\n\nCodeRabbit posted 4 inline finding(s). CodeRabbit is advisory.\n\n- Thread 5099448284 · packages/contracts/src/tracker-issue-ref.ts:32 [Minor]: Make the issue-read path accept the newly supported prefixes.\n  https://github.com/eltmon/overdeck/pull/8094#discussion_r5099448284\n- Thread 5099448292 · packages/contracts/src/tracker-issue-ref.ts:101 [Minor]: Shared-prefix GitHub links can open another repository's issue in the drawer.\n  https://github.com/eltmon/overdeck/pull/8094#discussion_r5099448292\n- Thread 5099448302 · src/dashboard/frontend/src/components/issue-link/TrackerIssueLink.tsx:43 [Minor]: Open the tracker address when this issue is already in the drawer.\n  https://github.com/eltmon/overdeck/pull/8094#discussion_r5099448302\n- Thread 5099448313 · src/dashboard/server/services/google-chat-request.ts:60 [Minor]: Keep chat extraction compatible with the expanded mention parser.\n  https://github.com/eltmon/overdeck/pull/8094#discussion_r5099448313\n\n## What to do\n\nPR #8094 is approved. Do not push: a push discards the approval and starts verification, CI and review again.\n\n1. Read each thread.\n2. If you reject a finding, or it is right but too small to matter, reply on its thread with your reason:\n   `gh api repos/eltmon/overdeck/pulls/8094/comments/<thread id>/replies -f body=\"<reason>\"`\n3. If a finding is right and worth fixing, leave its thread unanswered. After the merge Overdeck files a follow-up issue\n   for every unanswered thread.\n4. One exception: merging as it is would break users, lose data or open a security hole. Then fix it, commit, push, and run\n   `pan review request PAN-8088 -m \"CodeRabbit <thread ids>: <what you changed>\"`."
+    },
+    {
+      "seq": 3,
+      "specialist": "review-agent",
+      "outcome": "changes-requested",
+      "timestamp": "2026-12-30T15:08:23Z",
+      "markdownBody": "# Review CHANGES REQUESTED for PAN-8088\n\n# Review — PAN-8088\n## Verdict: CHANGES REQUESTED — a Slack or Google Chat request with a Linear link whose key has digits no longer starts work\n## Context\n- Run ID: agent-pan-8088-review-c83bac81\n- Manifest: /home/eltmon/Projects/overdeck/workspaces/feature-pan-8088/.pan/review/agent-pan-8088-review-c83bac81/context.json\n- Branch / workspace: feature/pan-8088, /home/eltmon/Projects/overdeck/workspaces/feature-pan-8088\n- PR: https://github.com/eltmon/overdeck/pull/8094\n- HEAD reviewed: c83bac81d787a7a76410041dabdfbd01d0703534\n- Base / prior cycle SHA: a23dc1d2e5a26dcc0c935be99e7b711dbfe94cc9 / c02cdecc37f68c11c1c90dad50c491f7ba6376ff (approved)\n- CodeRabbit: 4 findings, each checked below. Semgrep: absent. Author replies: none new.\n\n## Change since the last cycle\nA merge of main (PAN-8096, test files and the backlog sequence only) and an update of the continue file. The conflict in `pan-8031-small-panels.spec.ts` was resolved with main's file. The product code of this branch is identical to the commit I approved.\n\n**Why a blocker now:** the defect was already in the code I approved twice. My first report noted that chat now reads Linear keys with digits, but I did not follow that key into `claimedIssue`. CodeRabbit's finding made me run it.\n\n## Blocking Findings\n### [correctness] A chat request with a Linear key that has digits is refused — `packages/contracts/src/tracker-issue-ref.ts:77`, used at `src/dashboard/server/services/google-chat-request.ts:60` and `slack-request.ts:88`\n- Severity: !\n- Classification / requirement scope: implementation defect, in_pr_scope. It is a regression in a flow that this change did not mean to touch; the author's note says that chat behaves as before.\n- Trigger and changed-code connection: a person writes \"fix https://linear.app/acme/issue/T2OOSDP-4\" in Slack or Google Chat, in a place with a default project. `LINEAR_ISSUE` now accepts digits in the key, so `parseTrackerIssueMention` returns a link. `claimedIssue` (`chat-request.ts:149`) then asks `parseIssueId` (`src/lib/issue-id.ts:47`), which accepts only letters, so the first link counts as unknown.\n- Expected: as on main, the link names no issue, and the request starts a conversation in the named or default project.\n- Observed: `unknown_link`. The person reads \"Nothing started: no project on this machine owns that issue.\" That is also false when the project is registered.\n- Impact: a request that started work on main starts nothing, also when the message names its project. Such keys are real: this machine has a project with the prefix `T2OOSDP`.\n- Evidence: main's own readers and those of this branch, run on the same message with the project registered:\n\n  | Reader | Message | main | this branch |\n  | --- | --- | --- | --- |\n  | Google Chat | `T2OOSDP-4` | project `web`, from the place | `unknown_link` |\n  | Slack | `T2OOSDP-4` | project `web`, from the channel | `unknown_link` |\n  | both | `ENG-4` | issue `ENG-4` | issue `ENG-4` |\n\n  Limit: the readers were run directly with stubbed lookups. The answer text comes from a static trace of `chat-delegation.ts:312`. Nothing was sent to a chat service.\n- Fix: let `parseTrackerIssueMention` return null for a Linear key that is not only letters, as on main, and add a test with such a key for both chat readers. Teaching `parseIssueId` digits would also work, but it has many callers and belongs in its own issue.\n\n## Non-blocking Findings\n### [correctness] A link to the issue that is already open changes the tab — `src/dashboard/frontend/src/components/issue-link/TrackerIssueLink.tsx:43`\n- Severity: ~\n- Classification / requirement scope: specification gap (D-9), in_pr_scope. CodeRabbit confirms my earlier note and adds a clear case: a link in the Plan tab of a working issue switches to Conversation and hides the plan. Before, it opened a new tab.\n- Fix: when the drawer already shows this issue, let the browser open the address. It is small, so I suggest doing it together with the blocker.\n\n### [correctness] The drawer cannot read an unlisted issue whose key has digits — `src/dashboard/server/routes/issue-read.ts:42`\n- Severity: ~\n- Classification / requirement scope: pre-existing limit of `parseIssueId`, newly reachable through these links. The plan asks for such keys (AC 1), but not for a server that can read them.\n- Trigger: a click on the address of `T2OOSDP-4` when the issue is not in the dashboard's list. The route answers 400, and the drawer header says that the issue is unavailable. Before, a link outside a conversation opened the tracker.\n- Impact: bounded. The tracker button and Ctrl click still open the address. Evidence is a static trace.\n- Fix: a follow-up issue for digits in `parseIssueId`.\n\n### [correctness] With a shared prefix, the drawer can load the issue of another repository — `src/lib/tracker-utils.ts:104`\n- Severity: ~\n- Classification / requirement scope: pre_existing. `resolveGitHubIssue` takes the first repository with the prefix and does not ask for the home of the ticket, so every way to open that ID in the drawer has this limit. The home check of this PR is right as specified (D-6, AC 3).\n- Impact: only for GitHub projects that share a prefix, and only for an issue that no poll has listed. This machine has no two projects with one `issue_prefix`. Evidence is a static trace.\n- Fix: a follow-up issue for the read path. For Jira I found no such case: the site is compared before the drawer opens.\n\n### [requirements] The address of a created issue in a feedback proposal is still a plain link — `src/dashboard/frontend/src/components/feedback/ProposalCard.tsx:216`\n- Severity: ?\n- Outside the places that the issue and the plan name.\n\n### [tests] No test clicks an own-issue link with Alt — `src/dashboard/frontend/src/components/issue-link/__tests__/TrackerIssueLink.test.tsx`\n- Severity: ?\n- `isPlainClick` checks `altKey`, so the behaviour is right by static trace.\n\n## CodeRabbit findings\n| Finding | Result |\n| --- | --- |\n| Issue-read path refuses the new prefixes (`tracker-issue-ref.ts:32`) | Confirmed, non-blocking |\n| Shared prefix can open another repository's issue (`tracker-issue-ref.ts:101`) | Confirmed by trace for GitHub, pre-existing, non-blocking |\n| Link to the open issue (`TrackerIssueLink.tsx:43`) | Confirmed, non-blocking |\n| Chat extraction (`google-chat-request.ts:60`) | Confirmed by running it, **blocking** |\n\n## Coverage\n### Changed-file ledger\n| Files | Result |\n| --- | --- |\n| `packages/contracts/src/tracker-issue-ref.ts` and its test | Reviewed: patterns, comment rules, site comparison, tracker choice, home check |\n| `packages/contracts/src/factory-bridge.ts`, `src/dashboard/server/services/google-chat-request.ts`, `slack-request.ts` | Reviewed: **blocking finding**, a Linear key with digits |\n| `src/lib/tracker/jira-config.ts` and its test | Reviewed: same site order as `resolveJiraCredentials` |\n| `src/dashboard/server/routes/misc/meta.ts`, `registered-project-rows.test.ts`, `registered-projects-route.test.ts` | Reviewed: added fields only |\n| `lib/issueHomes.ts`, `lib/registeredProjects.ts`, `issueHomes.test.ts` | Reviewed |\n| `issue-link/TrackerIssueLink.tsx`, its test, `drawerWindow.tsx` | Reviewed: handler order, `rel` override, no query mounted |\n| `chat/TranscriptPullRequestLink.tsx`, `TranscriptIssueLink.tsx`, `ConversationReferenceLink.tsx`, `ChatMarkdown.issue-links.test.tsx` | Reviewed: every branch, in and outside a conversation, with and without a drawer, on the phone |\n| `drawer/issueDrawerAvailableContext.ts`, `shared/Modal.tsx`, `xbrief/document/PlanFrame.tsx`, `Modal.test.tsx` | Reviewed: all readers of the context traced |\n| `FlywheelNeedsYouCards.tsx`, `planRichText.tsx`, `BotTaskList.tsx`, `workLogRows.tsx` and their tests | Reviewed |\n| `tests/fixtures/issue-places.ts`, `tests/pan-8027-issue-drawer.spec.ts` | Reviewed; the new cases were run |\n| `docs/ISSUE-VIEW.md`, `docs/DASHBOARD-ARCHITECTURE.md`, `CLAUDE.md`, `changelog.d/pan-8088.md` | Reviewed: they match the code |\n| `.pan/drafts`, `.pan/specs`, `.pan/continues` for PAN-8088 | PRD read in full; the spec and the continue file are planning artifacts without runtime effect |\n\n### Dimensions\n- **Correctness:** one blocking regression in chat requests, three bounded defects.\n- **Security:** no new trust boundary; see the rejected candidates.\n- **Performance:** one parse per rendered link and one cache read per click. No new query, polling or listener.\n- **Requirements and UX:** all 15 criteria are met; the blocker is a regression outside them. The non-goals are respected: tracker buttons, \"Open <host>\" links and the To approve message text are unchanged.\n\n### Acceptance criteria\n| AC | Result | Evidence |\n| --- | --- | --- |\n| 1 Own GitHub, Linear and Jira addresses | Met | `issueHomes.test.ts`, `tracker-issue-ref.test.ts` |\n| 2 Foreign, pull request and comment addresses give null | Met | same files |\n| 3 Shared prefix needs the home | Met | same files |\n| 4 `issueTracker` is \"github\" for a Linear project read from GitHub | Met | `registered-project-rows.test.ts` |\n| 5 `jiraSite` order, no user name, unreadable bindings | Met | `jira-config.test.ts`, `registered-project-rows.test.ts` |\n| 6 Markdown link opens the drawer, no request | Met | `ChatMarkdown.issue-links.test.tsx`; the handler only reads the cache |\n| 7 Modified and middle click | Met | `TrackerIssueLink.test.tsx`; Alt by static trace |\n| 8 Other links behave as before | Met | `ChatMarkdown.issue-links.test.tsx` and trace of `TranscriptLink` |\n| 9 Dialog, full-window plan, window without a drawer | Met | `Modal.test.tsx`, `TrackerIssueLink.test.tsx` |\n| 10 The row handler is not called | Met | `TrackerIssueLink.test.tsx` |\n| 11 Needs you title and number in a browser | Met | Playwright at 1440 and 390 px |\n| 12 Conversation link in a browser | Met | Playwright at 1440 and 390 px |\n| 13 Ctrl click and a pull request card in a browser | Met | Playwright |\n| 14 Plan tab, bot report, WebFetch, To approve | Met | `planRichText.test.tsx`, `BotTaskList.test.tsx`, `workLogRows.test.tsx`, `ToApproveCard.test.tsx` |\n| 15 Docs and changelog | Met | read, and `lint:docs` passed |\n\n## Verification\nRun at this HEAD:\n- A probe outside the repository compared the chat readers of main and of this branch; its result is in the blocking finding.\n- The branch's own diff was compared with the approved one: only the dropped spec change and the continue file differ.\n\nReused from b0bf32aaa52 and c02cdecc37f, because the product code is unchanged:\n- Unit tests: 160 frontend and 274 root tests passed. None of the chat tests has a key with digits, so they did not catch the blocker.\n- Playwright, the 7 new cases of `pan-8027-issue-drawer.spec.ts`: passed.\n- ESLint, `lint:circular`, `lint:file-size`, `lint:docs`, `lint:source-introspection`, `lint:state-words`, `lint:effect-diagnostics`: passed.\n\nUnverified:\n- `pan-8031-small-panels.spec.ts` in main's version was not run here; the author reports 24 passed.\n- Verification of this HEAD had not finished when I looked. CI: looked at once, no failed job, some pending.\n- The full test suite was not run, as the role requires.\n\nSource: /home/eltmon/Projects/overdeck/workspaces/feature-pan-8088/.pan/review/agent-pan-8088-review-c83bac81/review.md\n\n## Required action\n\nFix every blocking review finding, commit the fixes, then re-request review with:\n\n`pan review request PAN-8088 -m \"Fixed review issues\"`"
+    },
+    {
+      "seq": 4,
+      "specialist": "ci-monitor",
+      "outcome": "failed",
+      "timestamp": "2026-12-30T15:35:37Z",
+      "markdownBody": "# CI Failure Feedback for PAN-8088\n\nPull request: https://github.com/eltmon/overdeck/pull/8094 (head `f5eb59e4`)\n\nSource: check_run:test-e2e-shard (3/4)\n\nFailed check: test — this project runs its tests on CI (`verification.tests: ci`), so the CI test job is the verification test gate. Reproduce with the project's test runner scoped to the failing test files; do not run the full suite locally.\n\n## Failing checks (1)\n\n### test-e2e-shard (3/4)\n\nJob log: `gh api repos/eltmon/overdeck/actions/jobs/163363165930/logs`  \nCheck: https://github.com/eltmon/overdeck/actions/runs/52778676311/job/163363165930  \n```\n-action id=__c1778d04-5b67-4665-8bb5-de82d324edbd.__actions_cache;outcome=skipped;conclusion=skipped;duration_ms=0]\nPost job cleanup.\n[command]/usr/bin/git version\ngit version 2.56.1\nTemporarily overriding HOME='/home/runner/work/_temp/ad3b947d-6bd7-4499-916d-59e57bd98f1a' before making global git config changes\nAdding repository directory to the temporary git global config as a safe directory\n[command]/usr/bin/git config --global --add safe.directory /home/runner/work/overdeck/overdeck\n[command]/usr/bin/git config --local --name-only --get-regexp core\\.sshCommand\n[command]/usr/bin/git submodule foreach --recursive sh -c \"git config --local --name-only --get-regexp 'core\\.sshCommand' && git config --local --unset-all 'core.sshCommand' || :\"\n[command]/usr/bin/git config --local --name-only --get-regexp http\\.https\\:\\/\\/github\\.com\\/\\.extraheader\nhttp.https://github.com/.extraheader\n[command]/usr/bin/git config --local --unset-all http.https://github.com/.extraheader\n[command]/usr/bin/git submodule foreach --recursive sh -c \"git config --local --name-only --get-regexp 'http\\.https\\:\\/\\/github\\.com\\/\\.extraheader' && git config --local --unset-all 'http.https://github.com/.extraheader' || :\"\n[command]/usr/bin/git config --local --name-only --get-regexp ^includeIf\\.gitdir:\n[command]/usr/bin/git submodule foreach --recursive git config --local --show-origin --name-only --get-regexp remote.origin.url\nCleaning up orphan processes\nTerminate orphan process: pid (2428) (node)\nTerminate orphan process: pid (2439) (overdeck-spawn-helper)\nTerminate orphan process: pid (2564) (node)\nTerminate orphan process: pid (3160) (cliproxy)\n##[warning]Node.js 20 is deprecated. The following actions target Node.js 20 but are being forced to run on Node.js 24: actions/cache@v4, actions/checkout@v4, actions/download-artifact@v4, actions/setup-node@v4, actions/upload-artifact@v4. For more information see: https://github.blog/changelog/2025-09-19-deprecation-of-node-20-on-github-actions-runners/\n```\n\n## Required action\n\nFix the failing checks, commit the fixes, and push an update. If a failure is marked [INHERITED FROM MAIN], it is not caused by your PR and does not need to be fixed in this branch.\n"
+    },
+    {
+      "seq": 5,
+      "specialist": "ci-monitor",
+      "outcome": "failed",
+      "timestamp": "2026-12-30T15:55:59Z",
+      "markdownBody": "# CI Failure Feedback for PAN-8088\n\nPull request: https://github.com/eltmon/overdeck/pull/8094 (head `24ec8e84`)\n\nSource: check_run:test-shard (3/4)\n\nFailed check: test — this project runs its tests on CI (`verification.tests: ci`), so the CI test job is the verification test gate. Reproduce with the project's test runner scoped to the failing test files; do not run the full suite locally.\n\n## Failing checks (1)\n\n### test-shard (3/4)\n\nJob log: `gh api repos/eltmon/overdeck/actions/jobs/163380611543/logs`  \nCheck: https://github.com/eltmon/overdeck/actions/runs/52783792969/job/163380611543  \n```\nsized body with 413 used 80% of its 5000 ms timeout\n##[error]Process completed with exit code 1.\nPost job cleanup.\n##[start-action display=Run actions/cache@v4;id=__84c9d67e-eee3-459a-b161-14bcff68b583.__actions_cache]\n##[end-action id=__84c9d67e-eee3-459a-b161-14bcff68b583.__actions_cache;outcome=skipped;conclusion=skipped;duration_ms=0]\nPost job cleanup.\n[command]/usr/bin/git version\ngit version 2.56.1\nTemporarily overriding HOME='/home/runner/work/_temp/5928611f-fe0d-43ff-a825-d8e3b4363b1e' before making global git config changes\nAdding repository directory to the temporary git global config as a safe directory\n[command]/usr/bin/git config --global --add safe.directory /home/runner/work/overdeck/overdeck\n[command]/usr/bin/git config --local --name-only --get-regexp core\\.sshCommand\n[command]/usr/bin/git submodule foreach --recursive sh -c \"git config --local --name-only --get-regexp 'core\\.sshCommand' && git config --local --unset-all 'core.sshCommand' || :\"\n[command]/usr/bin/git config --local --name-only --get-regexp http\\.https\\:\\/\\/github\\.com\\/\\.extraheader\nhttp.https://github.com/.extraheader\n[command]/usr/bin/git config --local --unset-all http.https://github.com/.extraheader\n[command]/usr/bin/git submodule foreach --recursive sh -c \"git config --local --name-only --get-regexp 'http\\.https\\:\\/\\/github\\.com\\/\\.extraheader' && git config --local --unset-all 'http.https://github.com/.extraheader' || :\"\n[command]/usr/bin/git config --local --name-only --get-regexp ^includeIf\\.gitdir:\n[command]/usr/bin/git submodule foreach --recursive git config --local --show-origin --name-only --get-regexp remote.origin.url\nCleaning up orphan processes\n##[warning]Node.js 20 is deprecated. The following actions target Node.js 20 but are being forced to run on Node.js 24: actions/cache@v4, actions/checkout@v4, actions/download-artifact@v4, actions/setup-node@v4. For more information see: https://github.blog/changelog/2025-09-19-deprecation-of-node-20-on-github-actions-runners/\n```\n\n## Required action\n\nFix the failing checks, commit the fixes, and push an update. If a failure is marked [INHERITED FROM MAIN], it is not caused by your PR and does not need to be fixed in this branch.\n"
+    }
+  ]
+}
