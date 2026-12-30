@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-8090",
   "created": "2026-12-30T19:07:16.307Z",
-  "updated": "2026-12-30T19:57:24.206Z",
+  "updated": "2026-12-30T20:08:42.857Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -136,9 +136,30 @@
       "doneAt": "2026-12-30T19:57:23.636Z"
     },
     "private-tickets-open": {
-      "status": "in_progress",
+      "status": "completed",
       "claimedBy": "agent-pan-8090",
-      "claimedAt": "2026-12-30T19:57:24.205Z"
+      "claimedAt": "2026-12-30T19:57:24.205Z",
+      "doneAt": "2026-12-30T20:08:42.856Z"
+    },
+    "private-tickets-open.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-30T20:08:42.856Z"
+    },
+    "private-tickets-open.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-30T20:08:42.856Z"
+    },
+    "private-tickets-open.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-30T20:08:42.856Z"
+    },
+    "private-tickets-open.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-30T20:08:42.856Z"
+    },
+    "private-tickets-open.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-30T20:08:42.856Z"
     }
   }
 }
