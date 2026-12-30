@@ -1,5 +1,5 @@
 /**
- * PAN-6979 · "Gather PRs by key": the workspace page's inline gather panel
+ * PAN-6979 · "Gather PRs by key": the issue view's inline gather panel
  * (approved design, item 9), on PAN-6984's search and PAN-6983's adopt door.
  *
  * 1. The key (the ticket's own by default) goes to `GET /api/tickets/:key/work`,

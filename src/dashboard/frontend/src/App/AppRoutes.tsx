@@ -191,7 +191,7 @@ export function AppRoutes({
       )}
       {activeTab === 'workspace' && workspaceRouteId && (
         <div className="w-full h-full overflow-hidden">
-          <WorkspaceRoute key={`${workspaceRouteId}:${workspaceVisit}`} workspaceId={workspaceRouteId} onBack={onWorkspaceViewBack} onOpenAllWorkspaces={() => onTabChange('workspaces')} />
+          <WorkspaceRoute key={`${workspaceRouteId}:${workspaceVisit}`} workspaceId={workspaceRouteId} onBack={onWorkspaceViewBack} />
         </div>
       )}
       {activeTab === 'epic' && (

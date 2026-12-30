@@ -1,5 +1,5 @@
 /**
- * PAN-6979 · the workspace page's repository table (approved design, item 4
+ * PAN-6979 · the repository table of an issue's tab Repositories (approved design, item 4
  * and 5): one row per member repository, the home first — repository and
  * branch → target, pull request, checks, review, merge, and a row action.
  * A row opens to its changed files and a file to its inline diff, through

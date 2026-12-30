@@ -218,7 +218,7 @@ function DesktopApp() {
   } = useDeckHistory(setActiveTabState);
   const [workspaceRouteId, setWorkspaceRouteId] = useState<string | null>(() => getWorkspaceRouteFromPath());
   const [epicRouteKey, setEpicRouteKey] = useState<string | null>(() => getEpicRouteFromPath());
-  // PAN-6979: bumped when a workspace row is picked again, so its route remounts on the ticket page.
+  // PAN-6979: bumped when a workspace row is picked again, so its route remounts and reads the address again.
   const [workspaceVisit, setWorkspaceVisit] = useState(0);
 
   const handleNewProject = useCallback(() => useAddProjectDialog.getState().show(), []);

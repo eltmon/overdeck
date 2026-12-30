@@ -55,6 +55,21 @@ describe('legacy redirects', () => {
     expect(window.location.pathname).toBe('/work/board');
   });
 
+  // PAN-8029: the page of a ticket by its key is the issue with its gather panel open.
+  it.each(['/workspace/ticket:abc-123', '/workspace/ticket%3AABC-123'])('rewrites %s to the issue, and adds no history entry', (address) => {
+    window.history.replaceState(null, '', address);
+    const entries = window.history.length;
+    normalizeCurrentRoute();
+    expect(`${window.location.pathname}${window.location.search}`).toBe('/issues/ABC-123?tab=gather');
+    expect(window.history.length).toBe(entries);
+  });
+
+  it('leaves the address of a workspace alone', () => {
+    window.history.replaceState(null, '', '/workspace/ws-1?view=tools');
+    normalizeCurrentRoute();
+    expect(`${window.location.pathname}${window.location.search}`).toBe('/workspace/ws-1?view=tools');
+  });
+
   it('keeps Usage out of the experimental tabs', () => {
     expect(isExperimentalTab('usage')).toBe(false);
     expect(isExperimentalTab('costs' as Tab)).toBe(false);

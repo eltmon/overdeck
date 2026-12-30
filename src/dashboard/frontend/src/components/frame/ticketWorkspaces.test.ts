@@ -96,7 +96,6 @@ describe('nestEpics (PAN-7139)', () => {
     expect(shown(null)).toEqual(['A-1 B-1 C-1 D-1', 2]);
     expect(shown('ws-B-1')).toEqual(['A-1 B-1 C-1 D-1', 2]);
     expect(shown('ws-F-1')).toEqual(['A-1 B-1 C-1 F-1', 2]);
-    expect(shown('ticket:e-1')).toEqual(['A-1 B-1 C-1 E-1', 2]);
     expect(shownEpicTickets(tickets.slice(0, 2), null)).toMatchObject({ more: 0 });
   });
 });

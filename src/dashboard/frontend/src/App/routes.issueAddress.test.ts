@@ -1,7 +1,7 @@
 /** PAN-8027: what a page load of `/issues/<ID>` opens. */
 import { describe, expect, it } from 'vitest';
 
-import { issueRouteSurface, phoneIssueAddress } from './routes';
+import { getLastTab, issueRouteSurface, LAST_TAB_STORAGE_KEY, phoneIssueAddress } from './routes';
 
 describe('issueRouteSurface', () => {
   it('is the full page in Advanced mode', () => {
@@ -14,6 +14,21 @@ describe('issueRouteSurface', () => {
     expect(issueRouteSurface('simple', '')).toBe('simple-page');
     expect(issueRouteSurface('simple', '?tab=files')).toBe('simple-page');
     expect(issueRouteSurface('simple', '?tab=terminal&agent=planning-pan-6010')).toBe('full-page');
+  });
+});
+
+describe('issueRouteSurface of the repositories (PAN-8029)', () => {
+  it.each(['?tab=repositories', '?tab=gather'])('is the full page for %s in Simple mode, which has no such tab', (search) => {
+    expect(issueRouteSurface('simple', search)).toBe('full-page');
+  });
+});
+
+describe('getLastTab', () => {
+  it('gives All workspaces for a stored workspace, whose tab is empty without its id (PAN-8029)', () => {
+    window.localStorage.setItem(LAST_TAB_STORAGE_KEY, 'workspace');
+    expect(getLastTab()).toBe('workspaces');
+    window.localStorage.removeItem(LAST_TAB_STORAGE_KEY);
+    expect(getLastTab()).toBeNull();
   });
 });
 

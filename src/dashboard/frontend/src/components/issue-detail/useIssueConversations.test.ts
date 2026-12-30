@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
 import type { Conversation } from '../CommandDeck/ConversationList';
-import { issueWorkText, linkedIssueConversations, ticketConversations, type IssueConversation, type IssueWork } from './useIssueConversations';
+import { issueWorkText, linkedIssueConversations, type IssueConversation, type IssueWork } from './useIssueConversations';
 
 const worked = (name: string, work: Partial<IssueWork> = {}, overrides: Partial<Conversation> = {}): IssueConversation => ({
   ...row({ name, issueId: null, ...overrides }), issueWork: { reasons: ['cost'], pullRequests: [], alsoWorkedOn: [], ...work },
@@ -118,45 +118,5 @@ describe('issueWorkText (PAN-7324)', () => {
     expect(text({ reasons: ['pull-request'], pullRequests: [7319] })).toBe('Linked to #7319');
     expect(text({ reasons: ['cost'] })).toBe('Has cost on this issue');
     expect(text({ reasons: ['issue', 'cost'] })).toBe('');
-  });
-});
-
-describe('ticketConversations (PAN-6979)', () => {
-  const member = '/w/.members/api/feature-abc-123';
-  const match = (rows: Conversation[], work: IssueConversation[] = []) =>
-    ticketConversations(rows, 'ABC-123', [member], work).map((entry) => [entry.name, entry.matchedBy, entry.readOnly]);
-
-  it('gathers a local unlinked conversation whose cwd is inside a member worktree', () => {
-    expect(match([
-      row({ name: 'inside', issueId: null, cwd: `${member}/src` }),
-      row({ name: 'exact', issueId: null, cwd: member }),
-    ])).toEqual([['inside', 'member-cwd', false], ['exact', 'member-cwd', false]]);
-  });
-
-  it('does not match a sibling path that only shares the prefix', () => {
-    expect(match([row({ name: 'sibling', issueId: null, cwd: '/w/.members/api/feature-abc-1234' })])).toEqual([]);
-  });
-
-  it('keeps linked-machine rows that name the ticket, read-only, and never matches them by cwd', () => {
-    expect(match([
-      row({ name: 'remote', issueId: 'abc-123', origin: 'linked', cwd: '/elsewhere' }),
-      row({ name: 'remote-cwd', issueId: 'OTHER-9', origin: 'linked', cwd: member }),
-    ])).toEqual([['remote', 'issue', true]]);
-  });
-
-  it('drops lanes, and the first matching rule wins once per conversation', () => {
-    expect(match([
-      row({ name: 'lane', issueId: 'ABC-123', laneRole: 'builder' }),
-      row({ name: 'both', issueId: 'ABC-123', cwd: member }),
-      row({ name: 'spent', issueId: null, cwd: '/other' }),
-    ], [worked('spent'), worked('both')])).toEqual([['both', 'issue', false], ['spent', 'work', false]]);
-  });
-
-  it('orders live first, then issue-linked, then newest', () => {
-    expect(match([
-      row({ name: 'ended-linked', issueId: 'ABC-123', sessionAlive: false, createdAt: '2026-12-19T12:00:00.000Z' }),
-      row({ name: 'live-cwd-new', issueId: null, cwd: member, createdAt: '2026-12-19T11:00:00.000Z' }),
-      row({ name: 'live-linked-old', issueId: 'ABC-123', createdAt: '2026-12-18T10:00:00.000Z' }),
-    ]).map(([name]) => name)).toEqual(['live-linked-old', 'live-cwd-new', 'ended-linked']);
   });
 });
