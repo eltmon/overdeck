@@ -349,6 +349,15 @@ describe('IssueDrawerDetails', () => {
     expect(link).toHaveAttribute('target', '_blank');
   });
 
+  it('the Ship section shows no Create PR link for an issue that stays on this computer (PAN-8021)', () => {
+    useDashboardStore.setState({
+      derivedIssueStateByIssueId: { 'PAN-1': { issueId: 'PAN-1', state: 'working', staysLocal: true } },
+    } as Parameters<typeof useDashboardStore.setState>[0]);
+    renderDetails();
+    expect(screen.getByTestId('drawer-details-ship')).toBeInTheDocument();
+    expect(screen.queryByTestId('drawer-details-create-pr')).toBeNull();
+  });
+
   it('the Ship section shows no Create PR link once a pull request exists', () => {
     usePrQueryMock.mockReturnValue({
       data: { issueId: 'PAN-1', pr: { additions: 1, deletions: 0, changedFiles: 1 } },

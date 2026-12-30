@@ -1,3 +1,4 @@
+import type { ReviewMode } from '../config-yaml.js';
 import { createInFlightGuard } from './in-flight-guard.js';
 import type { VerificationRunnerOutcome } from './verification-types.js';
 
@@ -85,7 +86,10 @@ export const requestReviewPipeline = createRequestReviewPipeline();
 export type StartRequestReviewOutcome =
   | { started: true; remoteVmName?: string }
   | { started: false; reason: 'no-workspace' | 'already-running' | 'no-project' | 'deft-pipeline' }
-  /** PAN-7593: a pull request event for a commit that is being reviewed or has a verdict (`covered-commit.ts`). */
+  /**
+   * PAN-7593: a pull request event for a commit that is being reviewed or has a verdict (`covered-commit.ts`),
+   * or for an issue that has no pull request of its own because its project stays on this computer (PAN-8021).
+   */
   | { started: false; reason: 'already-covered' }
   /**
    * `external-worktree` (PAN-7003): the recorded worktree is gone or on another branch.
@@ -107,8 +111,9 @@ export type RequestReviewSource = 'pan-done' | 'pan-review-request' | 'pan-unpau
  * `overdeckInitiated` (PAN-5925): Overdeck itself made the request (deacon-lite's
  * re-request, proven by the internal token, never by the body's `source`), so
  * the door does not count the issue's own uncommitted continue file as dirt.
+ * `reviewMode` and `operatorRequested` go to the reviewer it starts (`spawnReviewRoleForIssue`).
  */
-export type RequestReviewStartOptions = { note?: string; source?: RequestReviewSource; onReviewSpawned?: () => void; resume?: boolean; overdeckInitiated?: boolean };
+export type RequestReviewStartOptions = { note?: string; source?: RequestReviewSource; onReviewSpawned?: () => void; resume?: boolean; overdeckInitiated?: boolean; reviewMode?: ReviewMode; operatorRequested?: boolean };
 
 export type RequestReviewStarter = (
   issueId: string,

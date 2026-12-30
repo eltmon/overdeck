@@ -12,6 +12,7 @@ import type { Page } from '@playwright/test';
 /** Feed name in the combined answer → the feed's own route. */
 const OWN_ROUTES = {
   pendingInput: '**/api/conversations/pending-input',
+  chatPlaces: '**/api/anywhere/chat-places',
   backendRestart: '**/api/backend-restart-recovery',
 } as const;
 

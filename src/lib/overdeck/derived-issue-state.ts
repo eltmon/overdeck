@@ -66,13 +66,12 @@ import type {
   BackendPane,
   DerivedBranchState,
   DerivedIssueState,
-  DerivedOperatorPush,
+  DerivedLocalReview, DerivedOperatorPush,
   DerivedPrOutsidePipeline,
   DerivedPrState,
   DerivedTicket,
   DerivedWorkStart,
-  IssueAttention,
-  IssueState,
+  IssueAttention, IssueState,
   PrChecksState,
   PrReviewState,
 } from '@overdeck/contracts';
@@ -80,7 +79,7 @@ import { isPaneStateLive, terminalHandle } from '@overdeck/contracts';
 
 import { hasEpicLabel } from '../backlog/pickup.js';
 import { readBranchWithGit, readStartFacts } from './branch-work.js';
-import { loadOperatorPushFacts, visibleOperatorPush } from './derived-operator-push.js';
+import { loadPushFacts, localReviewStateOf, visibleOperatorPush } from './derived-local-review.js';
 import { derivePlanFact, planEvidenceFor, readRecordedPlans, type PlanEvidence, type RecordedPlanLookup } from './derived-plan-fact.js';
 import { listSpecIssues, specExistsFor, specExistsInWorkspace } from './derived-spec-exists.js';
 
@@ -204,7 +203,7 @@ export interface IssueStateFacts {
   readonly landedCount?: number;
   readonly requiredCount?: number;
   /** PAN-7128: the open operator-push wait, and whether the issue's project sets push_policy: operator. */
-  readonly operatorPush?: DerivedOperatorPush; readonly operatorPushPolicy?: boolean;
+  readonly operatorPush?: DerivedOperatorPush; readonly operatorPushPolicy?: boolean; readonly staysLocal?: true; readonly localReview?: DerivedLocalReview; // PAN-8021
   /** PAN-7108: a merged, kept issue's ticket facts (`mergedTicketFacts`); present only then. */
   readonly ticket?: DerivedTicket;
   /** PAN-7198: what the loaders' search for a plan found (`derived-plan-fact.ts`). */
@@ -251,6 +250,7 @@ function deriveState(facts: IssueStateFacts): IssueState {
     // the issue is still the pipeline's move, never parked (the W1 note).
     return 'in-review';
   }
+  const local = localReviewStateOf(facts.localReview); if (local) return local; // PAN-8021: no pull request says it.
   if (livePanes.some((pane) => pane.role === 'review' || pane.role === 'test' || pane.role === 'uat')) {
     return 'in-review';
   }
@@ -320,6 +320,7 @@ export function deriveIssueState(facts: IssueStateFacts): DerivedIssueState {
   if (facts.pr && isOpenEpicWithMergedSlice(facts)) derived.mergedSlice = { number: facts.pr.number, url: facts.pr.url };
   else if (facts.pr) derived.pr = facts.pr;
   else if (facts.prUnknown) derived.prUnknown = true;
+  if (facts.staysLocal) derived.staysLocal = true; if (facts.localReview) derived.localReview = facts.localReview;
   if (facts.branch) derived.branch = facts.branch;
   if (facts.requiredCount !== undefined) { derived.landedCount = facts.landedCount ?? 0; derived.requiredCount = facts.requiredCount; }
   if (facts.prOutsidePipeline && facts.issueOpen !== false) derived.prOutsidePipeline = facts.prOutsidePipeline;
@@ -327,7 +328,7 @@ export function deriveIssueState(facts: IssueStateFacts): DerivedIssueState {
   // PAN-4399: a post-planning auto-start's journal read only means anything
   // while there is no PR and no live pane already telling the same story,
   // and the issue is still open — a closed issue is never "waiting on you".
-  if (facts.issueOpen !== false && !facts.pr && !facts.prUnknown && !facts.prMerged && facts.panes.filter(isLive).length === 0 && facts.workStart) {
+  if (facts.issueOpen !== false && !facts.pr && !facts.prUnknown && !facts.prMerged && facts.panes.filter(isLive).length === 0 && facts.workStart && !facts.localReview) {
     derived.workStart = facts.workStart;
     if (facts.workStart.status === 'not-started' && !derived.attention) {
       derived.attention = 'work-not-started';
@@ -769,7 +770,7 @@ export async function loadIssueStateFacts(
     ...(prOutsidePipeline ? { prOutsidePipeline } : {}),
     ...((await (deps.isDeftPipeline ?? isDeftPipelineIssue)(issueId)) ? { deftPipeline: true } : {}),
     ...memberCountFacts(members),
-    ...loadOperatorPushFacts(issueId, project ? join(project.projectPath, 'workspaces', `feature-${issueId.toLowerCase()}`) : null),
+    ...await loadPushFacts(issueId, project ? join(project.projectPath, 'workspaces', `feature-${issueId.toLowerCase()}`) : null, issue?.open === false),
     ...(pr?.merged ? (() => { const ticket = mergedTicketFacts(issueId, projectPath, issue); return ticket ? { ticket } : {}; })() : {}),
   };
   return facts;
@@ -983,7 +984,7 @@ export async function loadIssueStatesForProject(
       ...(prOutsidePipeline ? { prOutsidePipeline } : {}),
       ...(deftPipeline ? { deftPipeline: true } : {}),
       ...memberCountFacts(members),
-      ...loadOperatorPushFacts(issueId, hasWorkspaceDir ? join(projectPath, 'workspaces', workspaceDirName) : null),
+      ...await loadPushFacts(issueId, hasWorkspaceDir ? join(projectPath, 'workspaces', workspaceDirName) : null, issue?.open === false),
       ...(pr?.merged ? (() => { const ticket = mergedTicketFacts(issueId, projectPath, issue); return ticket ? { ticket } : {}; })() : {}),
     };
     out.set(issueId, deriveIssueState(facts));

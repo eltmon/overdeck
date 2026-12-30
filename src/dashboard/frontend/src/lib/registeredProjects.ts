@@ -9,6 +9,8 @@ export interface RegisteredProject {
   issuePrefixes?: string[];
   /** `owner/repo` on GitHub. */
   githubRepo?: string | null;
+  /** The project never leaves this computer (`push_policy: never`, PAN-8021). Present only when true. */
+  staysLocal?: boolean;
 }
 
 export async function fetchRegisteredProjects(): Promise<RegisteredProject[]> {

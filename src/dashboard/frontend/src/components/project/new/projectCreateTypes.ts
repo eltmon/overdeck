@@ -69,6 +69,8 @@ export interface ResolvedProjectIntent {
   tracker?: 'jira' | null;
   /** The validated Jira site URL, when one was given. */
   jiraSite?: string | null;
+  /** The repository has no remote, so the form offers to keep the project on this computer (PAN-8021). */
+  suggestsStaysLocal?: boolean;
 }
 
 export type ProjectCreateFailureCode =

@@ -43,6 +43,8 @@ import { MORE_THAN_ONE_PAGE } from './close-out-facts.js';
 import { completedCloseOut, FACTS_FRESH_MS, gateDepsOf, lastLookOf, mergedPullRequestIn, oneQuestionAnswers, readFactsOf } from './close-out-gate.js';
 import { noteClosedOut } from './closed-out-lately.js';
 import { evaluateDodGate, readCompletedCloseOut } from './dod-gate.js';
+import { evaluateLocalDodGate, localCloseComment } from './dod-local.js';
+import { localLanding } from '../overdeck/derived-local-review.js';
 import { closeResidueConventionPrs, extractGitHubCoordinates, extractGitLabProject } from './pr-residue.js';
 import {
   capturePipelineStage,
@@ -185,10 +187,16 @@ export function closeOut(
     let residueEvidence: string[] = [];
     let trackerClosedEvidence: string[] = [];
 
+    // PAN-8021: an issue that ends on this computer is judged by its records. No forge is asked, so none of its facts are read.
+    const local = yield* Effect.promise(() => localLanding(ctx.issueId));
+    if (local && residue) {
+      return buildResult('close-out', ctx.issueId, [stepFailed('close-out:residue-precondition', `${ctx.issueId} ended on this computer, so it has no pull request to clean up`)], start);
+    }
+
     // PAN-3025: idempotent short-circuit for already-completed close-out ceremony.
     // Fail closed: on any error, proceed to the gate (null = not-confirmed-complete).
     // PAN-7465: one live question holds all that the ceremony judges by. An issue it does not cover is read as before.
-    const covered = !opts.tracker && !abandon && !residue && oneQuestionAnswers(ctx) ? ctx : null;
+    const covered = !local && !opts.tracker && !abandon && !residue && oneQuestionAnswers(ctx) ? ctx : null;
     const given = opts.facts && Date.now() - opts.facts.readAt < FACTS_FRESH_MS ? opts.facts : null;
     const read = covered ? given ?? (yield* Effect.promise(() => readFactsOf(covered))) : null;
     // The last look compares the pushed branches, so it needs all of them.
@@ -219,8 +227,8 @@ export function closeOut(
     // A missing or unreadable merge falls through to the gate below, which refuses as
     // it does today.
     if (!abandon && !residue && (leftOpen !== null || trackerOwnsStatus(ctx.issueId)) && overdeckClosedOut(ctx.projectPath, ctx.issueId)) {
-      const verdict = yield* Effect.promise(() => readForgeMergeVerdict(() => readRepoLandingEvidence(ctx.issueId)));
-      if (verdict.kind === 'complete') {
+      const merged = local ? local.merged : (yield* Effect.promise(() => readForgeMergeVerdict(() => readRepoLandingEvidence(ctx.issueId)))).kind === 'complete';
+      if (merged) {
         allSteps.push(stepSkipped('close-out:idempotent', [`No workspace left to clean up. ${leftOpen ?? 'The tracker owns this ticket\'s status.'}`]));
         allSteps.push(...yield* Effect.promise(() => cleanUpHandoffSuccessors(ctx.issueId)));
         return buildResult('close-out', ctx.issueId, allSteps, start);
@@ -313,6 +321,8 @@ export function closeOut(
           ...trackerClosedEvidence,
           ...residueEvidence,
         ])
+      : local
+      ? yield* Effect.promise(() => evaluateLocalDodGate(ctx, local, { acceptedRows: opts.dodAcceptedRows, acceptedBy: opts.dodAcceptedBy }))
       : yield* Effect.promise(() => evaluateDodGate(ctx, {
           acceptedRows: opts.dodAcceptedRows,
           acceptedBy: opts.dodAcceptedBy,
@@ -448,7 +458,7 @@ export function closeOut(
       : ctx.auto ? 'Closed via automatic close-out ceremony' : 'Closed via close-out ceremony';
     const closeSteps = yield* closeIssue(ctx, {
       tracker: opts.tracker,
-      comment: `${closeReason}\n\n${formatDodGateComment(dodGate, residue)}`,
+      comment: local ? localCloseComment(dodGate) : `${closeReason}\n\n${formatDodGateComment(dodGate, residue)}`,
       applyLabel: true,
       ...(facts ? { facts } : {}),
     });
@@ -467,7 +477,7 @@ export function closeOut(
     // never persisted — the next run would otherwise find nothing and repeat
     // the whole ceremony.
     let completionPersisted = true;
-    if (kept) {
+    if (kept || local) {
       const workspace = findWorkspacePath(ctx.projectPath, ctx.issueId.toLowerCase());
       if (workspace) {
         const stamped = appendPipelineEntry(workspace, { type: 'close-out.completed', issueId: ctx.issueId, source: 'close-out' });

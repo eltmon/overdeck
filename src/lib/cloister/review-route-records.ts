@@ -27,6 +27,7 @@ import { snapshotWorkspaceHeads } from '../git-utils.js';
 import { getOverdeckDatabase } from '../overdeck/infra.js';
 import { redactSensitiveText } from '../secret-redaction.js';
 import { PAN_DIRNAME } from '../pan-dir/types.js';
+import { targetRefOf } from '../projects/stays-local.js';
 import { readPipelineJournal } from './pipeline-journal.js';
 import { getDiffBase } from './review-context.js';
 import {
@@ -50,7 +51,7 @@ async function reviewedPlanItems(issueId: string, workspace: string): Promise<st
   try {
     const items = new Set<string>();
     for (const root of await resolveTrustedWorkspaceRepoRoots(issueId, workspace)) {
-      const base = await getDiffBase(root.dir, root.targetBranch, root.gitEnv);
+      const base = await getDiffBase(root.dir, root.targetBranch, root.gitEnv, targetRefOf(issueId, root.targetBranch));
       const { stdout } = await promisify(execFile)('git', ['log', '--reverse', '--format=%B', `${base}..HEAD`], {
         cwd: root.dir,
         env: root.gitEnv,

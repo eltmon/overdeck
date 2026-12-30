@@ -26,6 +26,11 @@
  * {@link recordedReviewedHeads} reads the PAN-5782 journal record. Only the
  * one-time boot import of approvals made before PAN-5786
  * (`review-records-legacy-import.ts`) calls it.
+ *
+ * PAN-8021: an issue of a project that stays on this computer records its
+ * verdict here too. It has one repository, so its snapshot is the bare commit
+ * SHA, its run id ends in the first 8 characters of that, and its heads are
+ * `{ '': sha }`.
  */
 import { createHash } from 'node:crypto';
 
@@ -60,12 +65,20 @@ function runDigest(runId: string | null | undefined, issueId: string): string | 
   return /^[0-9a-f]{8}$/.test(digest) ? digest : null;
 }
 
+/** The snapshot of a single repository: its commit, with no repo key. */
+function bareCommit(anchor: string): string | null {
+  const sha = anchor.toLowerCase();
+  return FULL_SHA.test(sha) ? sha : null;
+}
+
 function anchorDigest(anchor: string): string {
-  return createHash('sha1').update(anchor).digest('hex').slice(0, 8);
+  return bareCommit(anchor)?.slice(0, 8) ?? createHash('sha1').update(anchor).digest('hex').slice(0, 8);
 }
 
 /** Every repo head of a snapshot, or null when one is not a full SHA. */
 function headsOf(anchor: string): ReviewedHeads | null {
+  const single = bareCommit(anchor);
+  if (single) return { '': single };
   const heads = Object.fromEntries(parseCompositeSnapshot(anchor));
   const entries = Object.entries(heads);
   if (entries.length === 0 || entries.some(([, sha]) => !FULL_SHA.test(sha.toLowerCase()))) return null;

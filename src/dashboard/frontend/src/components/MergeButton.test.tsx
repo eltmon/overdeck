@@ -13,8 +13,8 @@ vi.mock('../lib/wsTransport', async (importOriginal) => ({
 }));
 
 const fetchMock = vi.fn<(url: string, init?: RequestInit) => Promise<Response>>();
-const seed = (state: string) => useDashboardStore.setState({
-  ...INITIAL_READ_MODEL_STATE, derivedIssueStateByIssueId: { 'PAN-1': { issueId: 'PAN-1', state } },
+const seed = (state: string, facts: Record<string, unknown> = {}) => useDashboardStore.setState({
+  ...INITIAL_READ_MODEL_STATE, derivedIssueStateByIssueId: { 'PAN-1': { issueId: 'PAN-1', state, ...facts } },
 } as never);
 
 beforeEach(() => {
@@ -39,6 +39,15 @@ describe('MergeButton', () => {
     fireEvent.click(button);
     fireEvent.click(within(await screen.findByRole('alertdialog')).getByRole('button', { name: 'Merge to main' }));
     await waitFor(() => expect(fetchMock.mock.calls.map(([url]) => url)).toEqual(['/api/issues/PAN-1/merge']));
+  });
+
+  it('names no pull request, because a project that stays on this computer has none (PAN-8021)', async () => {
+    seed('ready', { staysLocal: true });
+    render(<MergeButton issueId="PAN-1" variant="inspector" />);
+    fireEvent.click(screen.getByTestId('merge-btn'));
+    const question = await screen.findByRole('alertdialog', { name: 'Merge PAN-1 to main?' });
+    expect(question).toHaveTextContent('Overdeck checks the review and the tests once more, then merges.');
+    expect(question.textContent).not.toMatch(/\bPR\b|pull request/i);
   });
 
   it('shows only for an issue that is ready to merge', () => {

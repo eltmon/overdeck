@@ -18,7 +18,8 @@
  * `integrations.google_chat.delegation` (`google-chat-settings.ts`), and first asks overdeck.ai's
  * `/healthz` whether it offers the app (`directory-health.ts`). `GET …/:provider/:workspaceId/members` lists the
  * people of the Linear or Slack workspace, or of the spaces of a Google Chat connection
- * (`google-chat-lists.ts`), only on the install's target machine (D-6). `POST …/allowlist`
+ * (`google-chat-lists.ts`), only on the install's target machine (D-6); `?place=<id>` (PAN-7895) asks for the
+ * people of one Slack channel or Google Chat space only. `POST …/allowlist`
  * sends one `integration-allowlist` frame after the D-9 checks; its answer refills the installs cache,
  * so the intake's next decision uses the new list (FR-4). `DELETE …/:provider/:workspaceId`
  * uninstalls (FR-5).
@@ -63,16 +64,16 @@ import { channelOfRequest } from '../channel-peer.js';
 import { jsonResponse } from '../http-helpers.js';
 import { currentDirectoryClient } from '../services/directory-client.js';
 import { googleChatOffered } from '../services/directory-health.js';
-import { GoogleChatListError, listGoogleChatMembers, listGoogleChatSpaces, type GoogleChatSpaceRow } from '../services/google-chat-lists.js';
+import { GoogleChatListError, GoogleChatPlaceError, listGoogleChatMembers, listGoogleChatSpaces, type GoogleChatSpaceRow } from '../services/google-chat-lists.js';
 import { currentIntegrationInstalls, type IntegrationInstalls } from '../services/integration-installs.js';
 import { currentIntegrationLedger, type RecordedRequest } from '../services/integration-ledger.js';
 import { INTEGRATION_OFFLINE_MESSAGE, IntegrationRequestError, requestIntegration } from '../services/integration-requests.js';
-import { currentIntegrationTokens, ProviderUnauthorizedError } from '../services/integration-tokens.js';
+import { currentIntegrationTokens, ProviderUnauthorizedError, type IntegrationTokens } from '../services/integration-tokens.js';
 import { getSharedIssueService } from '../services/issue-service-singleton.js';
 import { currentJiraOAuthClient, jiraOAuthErrorOf } from '../services/jira-oauth.js';
 import { jiraSignInAvailability, type JiraSignInAvailability } from '../services/jira-sign-in-availability.js';
 import { INTEGRATION_NAME_MAX_CHARS, INTEGRATION_USER_ID_RE, LinearApiError, listLinearMembers } from '../services/linear-agent-api.js';
-import { listSlackChannels, listSlackMembers, SlackApiError, type SlackChannel } from '../services/slack-web-api.js';
+import { createSlackWebApi, listSlackChannelMembers, listSlackChannels, listSlackMembers, SlackApiError, type SlackChannel } from '../services/slack-web-api.js';
 import { hasDashboardInternalToken, rejectUnauthorizedDashboardRequest, rejectUnsafeDashboardMutationRequest } from './dashboard-auth.js';
 
 export interface IntegrationInstallRow extends IntegrationInstallView {
@@ -131,6 +132,8 @@ export interface IntegrationMember {
 export interface IntegrationMembersResponse {
   readonly members: readonly IntegrationMember[];
   readonly truncated: boolean;
+  /** The Slack channel or Google Chat space that was asked for, whose people these are; `name` is null when it is not known. */
+  readonly place?: { readonly id: string; readonly name: string | null };
 }
 
 export interface SlackChannelsResponse {
@@ -210,7 +213,7 @@ const NOT_OFFERED: Partial<Record<IntegrationProvider, string>> = {
 };
 
 /**
- * D-5: an `IntegrationRequestError`, `LinearApiError`, `SlackApiError` or `GoogleChatListError` answers its own fixed message; a
+ * D-5: an `IntegrationRequestError`, `LinearApiError`, `SlackApiError`, `GoogleChatListError` or `GoogleChatPlaceError` answers its own fixed message; a
  * `ProviderUnauthorizedError` that survived the token client's retry asks for a reconnect (PRD 6.3);
  * anything else is a logged 500 without its text.
  */
@@ -224,6 +227,7 @@ export function errorAnswer(error: unknown, route: string, provider: Integration
   if (error instanceof LinearApiError) return json({ error: error.message, code: `linear_${error.code}` }, 502);
   if (error instanceof SlackApiError) return json({ error: error.message, code: `slack_${error.code}` }, 502);
   if (error instanceof GoogleChatListError) return json({ error: error.message, code: `google_chat_${error.reason}` }, 502);
+  if (error instanceof GoogleChatPlaceError) return json({ error: error.message, code: 'unknown_place' }, 404);
   if (error instanceof ProviderUnauthorizedError) {
     return json({ error: `${PROVIDER_NAMES[provider]} refused the access token; reconnect the installation`, code: 'reconnect_required' }, 409);
   }
@@ -441,18 +445,31 @@ export async function onTargetMachine(
   }
 }
 
-/** FR-3, D-6. */
-async function membersAnswer(provider: IntegrationProvider, workspaceId: string): Promise<HttpServerResponse.HttpServerResponse> {
+/** The providers whose people can be asked for by place, with the shape of a place's id (PAN-7895). */
+const PLACE_ID_RES: Partial<Record<IntegrationProvider, RegExp>> = { slack: SLACK_CHANNEL_ID_RE, 'google-chat': GOOGLE_CHAT_SPACE_ID_RE };
+
+/** The people of one channel. Its name is only for the heading, so a failure to read it is no failure. */
+async function slackPlaceMembers(tokens: IntegrationTokens, teamId: string, id: string): Promise<IntegrationMembersResponse> {
+  const [people, name] = await Promise.all([
+    listSlackChannelMembers({ tokens }, teamId, id),
+    createSlackWebApi({ tokens }).channelName(teamId, id).catch(() => null),
+  ]);
+  return { ...people, place: { id, name } };
+}
+
+/** FR-3, D-6. `place` is one channel or space, already checked. */
+async function membersAnswer(provider: IntegrationProvider, workspaceId: string, place?: string): Promise<HttpServerResponse.HttpServerResponse> {
   const cache = currentIntegrationInstalls();
   const answerWith = (installs: IntegrationInstalls, list: () => Promise<IntegrationMembersResponse>) =>
     onTargetMachine(installs, { provider, workspaceId, what: `read the ${PROVIDER_NAMES[provider]} member list` }, async () => {
-      const { members, truncated } = await list();
-      return json({ members, truncated } satisfies IntegrationMembersResponse);
+      const { members, truncated, place: listed } = await list();
+      return json({ members, truncated, ...(listed ? { place: listed } : {}) } satisfies IntegrationMembersResponse);
     });
   // No machine holds a token for Google Chat: overdeck.ai asks Google.
-  if (cache && provider === 'google-chat') return answerWith(cache, () => listGoogleChatMembers({ directory: currentDirectoryClient() }, workspaceId));
+  if (cache && provider === 'google-chat') return answerWith(cache, () => listGoogleChatMembers({ directory: currentDirectoryClient() }, workspaceId, place));
   const tokens = currentIntegrationTokens();
   if (!cache || !tokens) return json({ error: INTEGRATION_OFFLINE_MESSAGE, code: 'offline' }, 503);
+  if (place !== undefined) return answerWith(cache, () => slackPlaceMembers(tokens, workspaceId, place));
   const listMembers = MEMBER_LISTERS[provider];
   if (!listMembers) return json({ error: UNKNOWN_INSTALL, code: 'unknown_install' }, 404);
   return answerWith(cache, () => listMembers({ tokens }, workspaceId));
@@ -469,8 +486,10 @@ const membersRoute = HttpRouter.add(
     if (HttpServerResponse.isHttpServerResponse(params)) return params;
     const noPeople = refuseJiraPeople(params.provider);
     if (noPeople) return noPeople;
+    const place = new URL(request.url, 'http://localhost').searchParams.get('place') ?? undefined;
+    if (place !== undefined && !PLACE_ID_RES[params.provider]?.test(place)) return json({ error: 'The place id is not valid', code: 'bad_request' }, 400);
     return yield* Effect.promise(() =>
-      membersAnswer(params.provider, params.workspaceId).catch((error: unknown) =>
+      membersAnswer(params.provider, params.workspaceId, place).catch((error: unknown) =>
         errorAnswer(error, 'GET /api/anywhere/integrations/:provider/:workspaceId/members', params.provider),
       ),
     );

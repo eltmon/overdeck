@@ -53,10 +53,8 @@ import { REVIEW_SUB_ROLES, type ReviewSubRole } from './review-monitor.js';
 import { reserveThenStop, reviewRefusal, withReviewBudget, type ReviewBudget } from './review-budget.js';
 import { reviewResumeDecision } from './review-resume-decision.js';
 import { isReviewSessionForIssue } from './specialists-registry.js';
-import {
-  recoverMissingConvoyReviewers,
-  launchConvoyReviewers,
-} from './review-convoy.js';
+import { launchConvoyReviewers, recoverMissingConvoyReviewers } from './review-convoy.js';
+import { pullRequestLine } from './review-pull-request-line.js';
 import { shouldSkipDispatchAsMerged } from './merge-verification.js';
 import { branchPullRequestsOnce } from '../github-pr-lookup.js';
 import { conflictDeferral } from './review-conflict-check.js';
@@ -144,7 +142,7 @@ export function buildReviewRolePrompt(opts: {
     `Issue: ${opts.issueId}`,
     `Branch: ${opts.branch}`,
     `Workspace: ${opts.workspace}`,
-    opts.prUrl ? `PR: ${opts.prUrl}` : `PR: (resolve via: gh pr view ${opts.branch} --json url)`,
+    pullRequestLine(opts.issueId, opts.branch, opts.prUrl),
     `Run ID: ${opts.runId}`,
     `Review directory: ${opts.reviewDir}`,
     `Synthesis output file: ${synthesisPath}`,
@@ -215,7 +213,7 @@ export function buildSelfReviewPrompt(opts: {
     `Issue: ${opts.issueId}`,
     `Branch: ${opts.branch}`,
     `Workspace: ${opts.workspace}`,
-    opts.prUrl ? `PR: ${opts.prUrl}` : `PR: (resolve via: gh pr view ${opts.branch} --json url)`,
+    pullRequestLine(opts.issueId, opts.branch, opts.prUrl),
     `Run ID: ${opts.runId}`,
     `Review directory: ${opts.reviewDir}`,
     `Review output file: ${reviewReportPath}`,

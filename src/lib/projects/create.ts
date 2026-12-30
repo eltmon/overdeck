@@ -102,7 +102,9 @@ export interface ProjectIntentFinding {
 export type ProjectNoticeCode =
   | 'using-repository-root'
   /** Another Jira project has the prefix; both will use it (PAN-7807). */
-  | 'shares-issue-prefix';
+  | 'shares-issue-prefix'
+  /** The repository has no remote, so it can stay on this computer (PAN-8021). */
+  | 'suggests-stays-local';
 
 /** A non-blocking resolve result: the create proceeds, but the operator should know. */
 export interface ProjectIntentNotice {
@@ -130,6 +132,8 @@ export interface ProjectCreateInput {
   tracker?: 'jira';
   /** Jira site URL for a `tracker: 'jira'` project, e.g. https://acme.atlassian.net. */
   jiraSite?: string;
+  /** Register the project with `push_policy: never` (PAN-8021). */
+  staysLocal?: boolean;
 }
 
 /** One repository of a multi-repo project, as registration writes it. */
@@ -181,6 +185,10 @@ export interface ResolvedProjectIntent {
   jiraSite: string | null;
   /** The Jira project that already has the prefix, which this one will share (PAN-7807). */
   sharesPrefixWith: string | null;
+  /** The repository has no remote at all, so `push_policy: never` fits it (PAN-8021). */
+  suggestsStaysLocal: boolean;
+  /** The project will be registered with `push_policy: never`. */
+  staysLocal: boolean;
 }
 
 export interface ProjectCreateProgress {
@@ -446,6 +454,12 @@ async function detectOriginUrl(dir: string): Promise<string | null> {
   }
 }
 
+/** True when the repository names no remote at all, under any name. A failed read is no answer. */
+async function hasNoRemote(dir: string): Promise<boolean> {
+  return execFileAsync('git', ['remote'], { cwd: dir, timeout: GIT_METADATA_TIMEOUT_MS, env: promptGuardGitEnv() })
+    .then(({ stdout }) => stdout.trim() === '', () => false);
+}
+
 /**
  * The repository's default branch, or null when it genuinely cannot be told.
  *
@@ -592,6 +606,8 @@ export async function resolveProjectCreateIntent(
     tracker: input.tracker === 'jira' ? 'jira' : null,
     jiraSite: null,
     sharesPrefixWith: null,
+    suggestsStaysLocal: false,
+    staysLocal: input.staysLocal === true,
   };
 
   // 1. Mode-specific source validation
@@ -814,6 +830,15 @@ export async function resolveProjectCreateIntent(
         }
       }
       intent.defaultBranch = await detectDefaultBranch(intent.path);
+      if (!originUrl && await hasNoRemote(intent.path)) {
+        intent.suggestsStaysLocal = true;
+        if (!intent.staysLocal) {
+          notices.push({
+            code: 'suggests-stays-local',
+            message: 'This repository has no remote. With push_policy: never the project stays on this computer: Overdeck reviews and merges here and never pushes. Add it with --stays-local, or set the value in projects.yaml later.',
+          });
+        }
+      }
       if (input.repos?.length) {
         findings.push({
           field: 'path',

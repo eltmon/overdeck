@@ -1,0 +1,647 @@
+{
+  "xBRIEFInfo": {
+    "version": "0.8",
+    "created": "2026-12-29T21:19:48Z",
+    "author": "overdeck/0.0.0",
+    "description": "Plan for PAN-7895: open Allow for the people of a space with one click after the app is added",
+    "updated": "2026-12-29T21:20:23.185Z"
+  },
+  "plan": {
+    "id": "pan-7895",
+    "title": "Google Chat and Slack: open \"Allow\" for the people of a space with one click after the app is added",
+    "status": "running",
+    "uid": "9614d10e-f3dd-471b-96f1-339e2b13679f",
+    "author": "agent:claude-opus-5-6",
+    "sequence": 5,
+    "created": "2026-12-29T21:19:48Z",
+    "updated": "2026-12-29T21:20:23.185Z",
+    "references": [
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/7895",
+        "label": "PAN-7895",
+        "type": "issue"
+      }
+    ],
+    "tags": [
+      "google-chat",
+      "slack",
+      "needs-you",
+      "allowlist"
+    ],
+    "narratives": {
+      "Problem": "After the app was added to a space, the owner gets no notice and has to find Settings → Anywhere → Integrations → Add people by themselves before anybody else can use Overdeck there.",
+      "Proposal": "The owner's first mention in a space or channel makes one notice in Needs you, whose button opens Add people with only the people of that place, and one private line in the chat that points to it.",
+      "NonGoals": "- Any change of the overdeck.ai Workers under services/, a Worker deploy, a Slack app manifest change or a change of the privacy text\n- A link or any address of a dashboard in a chat message\n- Telling the owner that somebody who is not allowed has asked, or storing anything of a refused message\n- An \"Allow everybody\" button, or allowing anybody without a click for that person\n- An allowlist for each space: the allowlist stays one for the whole connection\n- A notice for direct messages, for Slack group messages, for Linear or for Jira\n- A push notification, or the notice on a phone, a linked browser or for agents\n- A setting or flag for any of this"
+    },
+    "autoDecisions": [
+      {
+        "summary": "The one link is a notice in Needs you, not an address in the chat.",
+        "rationale": "PRD D-1: the issue allows it, links.overdeck.ai is not deployed, and overdeck.ai knows no dashboard address."
+      },
+      {
+        "summary": "\"Added\" is the owner's first mention in the space or channel.",
+        "rationale": "PRD D-2: only then does the space belong to the connection and can its people be listed; Slack fits the same rule."
+      },
+      {
+        "summary": "The owner is not told when somebody who is not allowed asks.",
+        "rationale": "PRD D-4: the issue left this to the plan; it would need a Worker frame, a flood limit and a privacy change, and the notice comes earlier."
+      },
+      {
+        "summary": "The owner also reads one private line in the chat.",
+        "rationale": "PRD D-3: the owner is in the chat at that moment, and the line needs no address."
+      },
+      {
+        "summary": "A place is offered once, and places where Overdeck already works are not offered.",
+        "rationale": "PRD D-5 and D-6: an update must not bring one notice for every old channel."
+      },
+      {
+        "summary": "Only a signed-in browser of the owner's machine shows the notice.",
+        "rationale": "PRD D-8: the same rule as for bot notices, and the member list loads only on that machine."
+      }
+    ],
+    "metadata": {
+      "expectedBehaviors": [
+        {
+          "id": "one-link",
+          "expected": "After the app was added to a space, one link opens Add people with the people of that space.",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "has one link that opens **Add people** for this connection, with the people of that space"
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "place-notice",
+            "criterion": "place-notice.ac2"
+          }
+        },
+        {
+          "id": "owner-only",
+          "expected": "Only the owner can use the link, with their own sign-in, and it gives no right by itself.",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "the page asks for their own dashboard sign-in, and the link carries no right by itself"
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "people-of-place",
+            "criterion": "people-of-place.ac5"
+          }
+        },
+        {
+          "id": "slack-too",
+          "expected": "Slack offers the same for a channel.",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "Look at the same for Slack."
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "slack-first-mention",
+            "criterion": "slack-first-mention.ac1"
+          }
+        },
+        {
+          "id": "refused-text",
+          "expected": "Nothing of a refused message's text is stored.",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "that should stay so for its text"
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "google-first-mention",
+            "criterion": "google-first-mention.ac3"
+          }
+        },
+        {
+          "id": "only-mention",
+          "expected": "The other person does nothing but mention the app.",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "the other person does nothing but mention the app"
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "place-notice",
+            "criterion": "place-notice.ac2"
+          }
+        }
+      ],
+      "integrationChecks": [
+        {
+          "interface": "add-people address",
+          "owner": "place-notice",
+          "check": "On an isolated dashboard the notice of the space Team opens the address, and the picker shows only the people of Team and sends one allowlist edit for one Allow."
+        },
+        {
+          "interface": "chat place offer",
+          "owner": "slack-first-mention",
+          "check": "Two mentions of the owner in one Slack channel and two in one Google Chat space leave one row for each place."
+        }
+      ],
+      "sizeJustification": "A new source of Needs you has to be named in 11 existing files, each with one to five lines, in contracts, server and frontend. The address, the notice and its button have no use for the owner when they ship apart, so sibling issues would each ship a part that nobody can use alone.",
+      "canonicalFilename": "2026-12-29-PAN-7895-google-chat-and-slack-open-allow-for-the-people-of-a-space-with-one-click-after-the-app-is-added.xbrief.json",
+      "promotionIntent": "automatic"
+    },
+    "items": [
+      {
+        "id": "people-of-place",
+        "title": "An address opens Add people with the people of one space or channel",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-29T21:19:48Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "backend",
+          "issueLabel": "pan-7895",
+          "requiresInspection": true,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/server/routes/anywhere-integrations.ts",
+            "src/dashboard/server/services/google-chat-lists.ts",
+            "src/dashboard/server/services/slack-web-api.ts",
+            "src/dashboard/server/services/__tests__/google-chat-lists.test.ts",
+            "src/dashboard/server/services/__tests__/slack-web-api.test.ts",
+            "src/dashboard/server/routes/__tests__/anywhere-integrations-google-chat.test.ts",
+            "src/dashboard/server/routes/__tests__/anywhere-integrations-slack.test.ts",
+            "src/dashboard/frontend/src/components/Settings/anywhere/addPeopleLink.ts",
+            "src/dashboard/frontend/src/components/Settings/anywhere/AnywhereDialogHost.tsx",
+            "src/dashboard/frontend/src/components/Settings/anywhere/integrationsApi.ts",
+            "src/dashboard/frontend/src/components/Settings/anywhere/IntegrationAllowlist.tsx",
+            "src/dashboard/frontend/src/components/Settings/anywhere/IntegrationsPanel.tsx",
+            "src/dashboard/frontend/src/components/Settings/anywhere/__tests__/addPeopleLink.test.ts",
+            "src/dashboard/frontend/src/components/Settings/anywhere/__tests__/AnywhereDialogHost.test.tsx",
+            "src/dashboard/frontend/src/components/Settings/anywhere/__tests__/IntegrationAllowlist.test.tsx",
+            "src/dashboard/frontend/src/components/Settings/anywhere/__tests__/IntegrationsPanel.test.tsx"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/dashboard/server/services/__tests__/google-chat-lists.test.ts src/dashboard/server/services/__tests__/slack-web-api.test.ts src/dashboard/server/routes/__tests__/anywhere-integrations-google-chat.test.ts src/dashboard/server/routes/__tests__/anywhere-integrations-slack.test.ts src/dashboard/frontend/src/components/Settings/anywhere/__tests__/addPeopleLink.test.ts src/dashboard/frontend/src/components/Settings/anywhere/__tests__/AnywhereDialogHost.test.tsx src/dashboard/frontend/src/components/Settings/anywhere/__tests__/IntegrationAllowlist.test.tsx src/dashboard/frontend/src/components/Settings/anywhere/__tests__/IntegrationsPanel.test.tsx",
+            "npx tsx src/dashboard/frontend/scripts/reactCompilerCoverage.ts --check"
+          ],
+          "expected_outputs": [
+            "All named test files pass",
+            "The React Compiler check reports no new skip"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "FR-2",
+            "FR-6",
+            "NFR-2"
+          ],
+          "foundationFor": [
+            "place-notice"
+          ],
+          "owns": [
+            "the add-people address and the picker it opens"
+          ],
+          "interfaces": [
+            {
+              "name": "add-people address",
+              "expects": "/settings?add-people=<slack|google-chat>&install=<workspaceId>&place=<space or channel id>#anywhere-integrations, written and read only by addPeopleLink.ts"
+            }
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-1 of .pan/drafts/PAN-7895.md: give the members route a place, and let one address open the picker of a connection with that place."
+        },
+        "items": [
+          {
+            "id": "people-of-place.ac1",
+            "title": "Given a Google Chat connection with the spaces Team and Ops, when GET /api/anywhere/integrations/google-chat/1001/members?place=<Team> runs, then it returns only the people of Team and place {id, name}; a space that is not in the list returns 404 unknown_place, and a malformed place returns 400.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "people-of-place.ac2",
+            "title": "Given a Slack channel, when the members route runs with place=<channel id>, then it returns the people of users.list whose ids conversations.members names, without bots and deactivated accounts; without the query the route returns the whole workspace as before.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "people-of-place.ac3",
+            "title": "Given a page load of the address for a connection of this account, when the panel has loaded, then the picker of that connection renders open with the heading People of “Team” and only those people; Show everybody renders the whole list, and the three parameters are gone from the address bar while the hash survives.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "people-of-place.ac4",
+            "title": "Given an address whose connection this account does not have, when the panel has loaded, then it renders \"This link is for a connection that this account does not have any more.\" and opens no picker.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "people-of-place.ac5",
+            "title": "Given a request without a dashboard sign-in, when it asks the members route with a place, then the route rejects it exactly as without a place, and the address contains no token, name or person id.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "place-notice",
+        "title": "A stored place is a notice with Add people and Not now in Needs you",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-29T21:19:48Z",
+        "metadata": {
+          "difficulty": "complex",
+          "kind": "frontend",
+          "issueLabel": "pan-7895",
+          "requiresInspection": true,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/overdeck/chat-place-records.ts",
+            "src/dashboard/server/services/chat-places.ts",
+            "src/dashboard/server/routes/chat-places.ts",
+            "src/dashboard/server/server.ts",
+            "src/dashboard/server/services/needs-you-state.ts",
+            "src/dashboard/server/services/needs-you-access.ts",
+            "src/dashboard/server/services/needs-you-list.ts",
+            "packages/contracts/src/needs-you-decisions.ts",
+            "packages/contracts/src/needs-you-input.ts",
+            "src/dashboard/frontend/src/lib/useDecisions.ts",
+            "src/dashboard/frontend/src/lib/watchedFeedKeys.ts",
+            "src/dashboard/frontend/src/lib/needsYouSources.ts",
+            "src/dashboard/frontend/src/lib/needsYouNewerAnswers.ts",
+            "src/dashboard/frontend/src/test-utils/needsYouItem.ts",
+            "src/dashboard/frontend/src/components/ChatPlaceCard.tsx",
+            "src/dashboard/frontend/src/components/DecisionCard.tsx",
+            "src/dashboard/frontend/src/components/mobile/MobileNeedsYou.tsx",
+            "src/dashboard/frontend/src/components/Settings/anywhere/integrationsApi.ts",
+            "src/dashboard/frontend/src/components/Settings/anywhere/IntegrationAllowlist.tsx",
+            "tests/unit/lib/overdeck/no-loss-matrix.ts",
+            "packages/contracts/src/__tests__/needs-you-list.test.ts",
+            "src/dashboard/server/services/__tests__/chat-places.test.ts",
+            "src/dashboard/server/routes/__tests__/chat-places.test.ts",
+            "src/dashboard/server/services/__tests__/needs-you-state.test.ts",
+            "tests/unit/lib/overdeck/no-loss-matrix.test.ts",
+            "src/dashboard/frontend/src/components/__tests__/ChatPlaceCard.test.tsx",
+            "src/dashboard/frontend/src/components/__tests__/NeedsYouSync.test.tsx",
+            "src/dashboard/frontend/src/components/Settings/anywhere/__tests__/IntegrationAllowlist.test.tsx",
+            "src/dashboard/frontend/tests/pan-7895-add-people.spec.ts",
+            "src/dashboard/frontend/tests/fixtures/needs-you-feeds.ts",
+            "src/dashboard/frontend/tests/pan-7440-first-paint.spec.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run packages/contracts/src/__tests__/needs-you-list.test.ts src/dashboard/server/services/__tests__/chat-places.test.ts src/dashboard/server/routes/__tests__/chat-places.test.ts src/dashboard/server/services/__tests__/needs-you-state.test.ts tests/unit/lib/overdeck/no-loss-matrix.test.ts src/dashboard/frontend/src/components/__tests__/ChatPlaceCard.test.tsx src/dashboard/frontend/src/components/__tests__/NeedsYouSync.test.tsx src/dashboard/frontend/src/components/Settings/anywhere/__tests__/IntegrationAllowlist.test.tsx",
+            "npx tsx src/dashboard/frontend/scripts/reactCompilerCoverage.ts --check",
+            "npm run typecheck",
+            "node scripts/gate-admitted.mjs chain:build -- npm run build && cd src/dashboard/frontend && npx playwright test tests/pan-7895-add-people.spec.ts tests/pan-7440-first-paint.spec.ts"
+          ],
+          "expected_outputs": [
+            "All named test files pass",
+            "The React Compiler check reports no new skip",
+            "Type-check completes without errors",
+            "Both Playwright specs pass on an isolated dashboard with their own browser context"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-2",
+            "FR-4",
+            "FR-6",
+            "NFR-2"
+          ],
+          "foundationFor": [
+            "google-first-mention",
+            "slack-first-mention"
+          ],
+          "owns": [
+            "the chat_places table, the chatPlaces feed and its card"
+          ],
+          "excludes": [
+            "the add-people address and the picker it opens",
+            "deciding which mention is the first one"
+          ],
+          "interfaces": [
+            {
+              "name": "add-people address",
+              "expects": "/settings?add-people=<slack|google-chat>&install=<workspaceId>&place=<space or channel id>#anywhere-integrations, written and read only by addPeopleLink.ts"
+            },
+            {
+              "name": "chat place offer",
+              "expects": "One row of chat_places per provider, installation_id and place; firstMention in chat-delegation.ts is its only writer of new rows, and says nothing when offerPlace returns false"
+            }
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-2 of .pan/drafts/PAN-7895.md: store each place once, show it through a new Needs-you feed, and end the notice when its people were shown or with Not now."
+        },
+        "items": [
+          {
+            "id": "place-notice.ac1",
+            "title": "Given a stored open place, when Needs you is read by the owner's browser on this machine, then it returns one entry titled \"People to allow\" without the place's name, and the card renders the name, Add people and Not now.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "place-notice.ac2",
+            "title": "Given that notice on an isolated dashboard, when the owner presses Add people, then Settings renders the picker with only the people of that place, one press of Allow sends one allowlist edit for that person, and the notice is gone after a reload.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "place-notice.ac3",
+            "title": "Given an open notice, when the owner presses Not now, then it disappears and stays away after the database is opened again; when the people of the place fail to load, then the notice survives.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "place-notice.ac4",
+            "title": "Given a device, phone or agent credential, when it calls GET /api/anywhere/chat-places or POST /api/anywhere/chat-places/done, then the route rejects it with 403.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "place-notice.ac5",
+            "title": "Given a second offer of the same place, when offerPlace runs, then it returns false and the table keeps one row, which has no column for a message text or for the person who wrote.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "google-first-mention",
+        "title": "The owner's first mention in a Google Chat space makes the notice",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-29T21:19:48Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "backend",
+          "issueLabel": "pan-7895",
+          "requiresInspection": true,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/server/services/chat-delegation.ts",
+            "src/dashboard/server/services/factory-google-chat.ts",
+            "src/dashboard/server/services/__tests__/factory-google-chat.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/dashboard/server/services/__tests__/factory-google-chat.test.ts src/dashboard/server/services/__tests__/factory-slack.test.ts"
+          ],
+          "expected_outputs": [
+            "Both test files pass"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-3",
+            "NFR-1",
+            "NFR-2"
+          ],
+          "foundationFor": [
+            "slack-first-mention",
+            "private-line-and-docs"
+          ],
+          "owns": [
+            "deciding which mention is the first one"
+          ],
+          "excludes": [
+            "the chat_places table, the chatPlaces feed and its card"
+          ],
+          "interfaces": [
+            {
+              "name": "chat place offer",
+              "expects": "One row of chat_places per provider, installation_id and place; firstMention in chat-delegation.ts is its only writer of new rows, and says nothing when offerPlace returns false"
+            }
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-3 of .pan/drafts/PAN-7895.md: add firstMention to the shared chat code and call it for Google Chat before the mention is handled."
+        },
+        "items": [
+          {
+            "id": "google-first-mention.ac1",
+            "title": "Given a Google Chat space without earlier work, when the owner mentions Overdeck there twice, then exactly one open place is stored with the space's id and name.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "google-first-mention.ac2",
+            "title": "Given a space with a thread record of this connection or with a connected conversation, when the owner mentions Overdeck, then the place is stored as done and no notice appears; a direct message and a colleague's approved mention store nothing.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "google-first-mention.ac3",
+            "title": "Given an event of a person who is not on the allowlist, when the intake refuses it, then chat_places gains no row.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "google-first-mention.ac4",
+            "title": "Given a store that throws, when the owner mentions Overdeck in a new space, then the mention still starts its work and one log line without a text or a name is written.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "slack-first-mention",
+        "title": "The installer's first mention in a Slack channel makes the notice",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-29T21:19:48Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "backend",
+          "issueLabel": "pan-7895",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/server/services/factory-slack.ts",
+            "src/dashboard/server/services/__tests__/factory-slack.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/dashboard/server/services/__tests__/factory-slack.test.ts"
+          ],
+          "expected_outputs": [
+            "factory-slack.test.ts passes"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-3",
+            "NFR-1"
+          ],
+          "interfaces": [
+            {
+              "name": "chat place offer",
+              "expects": "One row of chat_places per provider, installation_id and place; firstMention in chat-delegation.ts is its only writer of new rows, and says nothing when offerPlace returns false"
+            }
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-4 of .pan/drafts/PAN-7895.md: call firstMention for Slack before the mention is handled, and skip the channels that Slack does not let Overdeck read."
+        },
+        "items": [
+          {
+            "id": "slack-first-mention.ac1",
+            "title": "Given a Slack channel without earlier work, when the installer mentions Overdeck there twice, then exactly one open place is stored with the name #<channel name>; a direct message stores nothing.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "slack-first-mention.ac2",
+            "title": "Given a group message whose name Slack refuses, when the installer mentions Overdeck there, then no place is stored and the mention starts its work as before.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "slack-first-mention.ac3",
+            "title": "Given a Slack call for the name that times out, when the installer mentions Overdeck in a new channel, then the place is stored without a name and the mention does not wait for the call.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "private-line-and-docs",
+        "title": "The owner reads one private line in the chat, and the docs describe the notice",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-29T21:19:48Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "docs",
+          "issueLabel": "pan-7895",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/server/services/chat-delegation.ts",
+            "src/dashboard/server/services/__tests__/factory-google-chat.test.ts",
+            "src/dashboard/server/services/__tests__/factory-slack.test.ts",
+            "configuration/google-chat.mdx",
+            "configuration/slack.mdx",
+            "docs/CONNECT-SERVICE.md",
+            "docs/DASHBOARD-ARCHITECTURE.md",
+            "docs/DASHBOARD-AUTH.md",
+            "docs/GOOGLE-CHAT-LIVE-CHECK.md",
+            "changelog.d/pan-7895.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/dashboard/server/services/__tests__/factory-google-chat.test.ts src/dashboard/server/services/__tests__/factory-slack.test.ts",
+            "npm run lint:docs"
+          ],
+          "expected_outputs": [
+            "Both test files pass",
+            "lint:docs reports no error"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-5",
+            "NFR-1"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-5 of .pan/drafts/PAN-7895.md: post the private line after a new offer in both services, and describe the notice, the routes and their limits in the docs."
+        },
+        "items": [
+          {
+            "id": "private-line-and-docs.ac1",
+            "title": "Given the owner's first mention in a new space or channel, when the place is stored, then exactly one message that only the owner sees is posted; it names the Add people button in Needs you and contains no address.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "private-line-and-docs.ac2",
+            "title": "Given a second mention, a known place or a mention of somebody else, when it is handled, then no such message is posted.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "private-line-and-docs.ac3",
+            "title": "Given a refused post of that line, when the owner mentions Overdeck, then the mention starts its work as before and the notice survives.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "private-line-and-docs.ac4",
+            "title": "Given a reader of configuration/google-chat.mdx or configuration/slack.mdx, when they open Who can ask, then the page shows when the notice appears, what Add people and Not now do, and which places and devices never show it, and the Google page names whose allowlist applies in a space that belongs to another connection.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      }
+    ],
+    "edges": [
+      {
+        "from": "people-of-place",
+        "to": "place-notice",
+        "type": "blocks"
+      },
+      {
+        "from": "place-notice",
+        "to": "google-first-mention",
+        "type": "blocks"
+      },
+      {
+        "from": "google-first-mention",
+        "to": "slack-first-mention",
+        "type": "blocks"
+      },
+      {
+        "from": "slack-first-mention",
+        "to": "private-line-and-docs",
+        "type": "blocks"
+      }
+    ]
+  },
+  "status": "active"
+}

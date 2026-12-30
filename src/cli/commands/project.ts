@@ -165,6 +165,8 @@ interface AddOptions {
   /** Issue tracker override (PAN-5152): only `jira`; the others are detected from the remote. */
   tracker?: string;
   jiraSite?: string;
+  /** Register with `push_policy: never` (PAN-8021). */
+  staysLocal?: boolean;
   dryRun?: boolean;
 }
 
@@ -215,6 +217,7 @@ export async function projectAddCommand(
     issuePrefix: linearTeam ? linearTeam.toUpperCase() : undefined,
     homeBoundary: false, // CLI does not enforce home directory boundary
     ...(options.tracker === 'jira' ? { tracker: 'jira' as const, jiraSite: options.jiraSite } : {}),
+    staysLocal: options.staysLocal === true,
   };
 
   const intent = await resolveProjectCreateIntent(input);
@@ -308,6 +311,9 @@ export async function projectAddCommand(
   }
   if (regResult.config.tracker === 'jira') {
     console.log(chalk.dim(`  ${jiraSummary(regResult.config)}`));
+  }
+  if (options.staysLocal) {
+    console.log(chalk.dim('  Stays on this computer: Overdeck never pushes this project, so there is no other copy of it.'));
   }
   printCiWarnings(ciWarnings);
   console.log('');
@@ -800,6 +806,7 @@ export function registerProjectCommands(command: Command): void {
     .option('--rally-project <oid>', 'Rally project OID (e.g., /project/822404704163)')
     .option('--tracker <type>', 'Issue tracker for this project (jira; others are detected)')
     .option('--jira-site <url>', 'Jira site URL, e.g. https://acme.atlassian.net')
+    .option('--stays-local', 'Keep the project on this computer: Overdeck reviews and merges here and never pushes (push_policy: never)')
     .option('--dry-run', 'Validate without creating (resolve-before-create pattern)')
     .action(projectAddCommand);
 

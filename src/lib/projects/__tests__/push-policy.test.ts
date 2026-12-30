@@ -47,6 +47,18 @@ describe('issuePushPolicy', () => {
     expect(warn).not.toHaveBeenCalled();
   });
 
+  it('takes never as operator without a warning, and its sentence asks nobody to push (PAN-8021)', () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const deps = { load: () => configWith('never'), readMembers: noMembers };
+    expect(parsePushPolicy('never')).toBe('operator');
+    expect(issuePushPolicy('ACME-1', deps)).toBe('operator');
+    expect(operatorPushRefusal('ACME-1', deps)).toBe(
+      'push_policy is never for ACME-1: this project stays on this computer, so nothing pushes its branch or opens a pull request. '
+        + 'Commit locally, close items with `pan task done`, and finish with `pan done ACME-1`.',
+    );
+    expect(warn).not.toHaveBeenCalled();
+  });
+
   it('returns operator for an unknown value and warns once (ac2)', () => {
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
     const deps = { load: () => configWith('Operator'), readMembers: noMembers };

@@ -65,6 +65,16 @@ export interface ConnectorNoticeRow {
   pairedAt: string;
 }
 
+/** PAN-7895 — a channel or space where the owner used Overdeck and has not looked at the people yet. */
+export interface ChatPlaceNoticeRow {
+  provider: 'slack' | 'google-chat';
+  workspaceId: string;
+  place: string;
+  /** The name of the place, written by other people; null when the service gave none. */
+  label: string | null;
+  offeredAt: string;
+}
+
 export type BudgetHoldScope = 'run' | 'project' | 'book';
 export type BudgetHoldReason = 'spend-exhausted' | 'reservation-short' | 'time-exhausted' | 'retries-exhausted' | 'pricing-unknown' | 'limits-unreadable';
 
@@ -329,6 +339,8 @@ export interface NeedsYouDecision {
   planUsageAlert?: PlanUsageAlert;
   /** PAN-5070 — set on a connector-paired notice; the card ignores `source`. */
   connectorNotice?: ConnectorNoticeRow;
+  /** PAN-7895 — set on a "People to allow" notice; the card ignores `source`. */
+  chatPlace?: ChatPlaceNoticeRow;
   /** PAN-5686 — set on a bot's access request waiting for root's decision. */
   connectorRequest?: ConnectorAccessRequestRow;
   /** PAN-6517 — a work launch refused by a hard budget; BudgetHoldCard renders it. */
@@ -549,6 +561,19 @@ export function connectorNoticeDecisions(rows: ReadonlyArray<ConnectorNoticeRow>
     since: row.pairedAt,
     blocking: false,
     connectorNotice: row,
+  }));
+}
+
+/** PAN-7895 — one non-blocking notice per place. The label leaves the name out: agents can read it, and other people wrote the name. */
+export function chatPlaceDecisions(rows: ReadonlyArray<ChatPlaceNoticeRow>): NeedsYouDecision[] {
+  return rows.map((row) => ({
+    id: `chat-place:${row.provider}:${row.workspaceId}:${row.place}`,
+    source: 'agent',
+    label: 'People to allow',
+    kinds: ['chatPlace'],
+    since: row.offeredAt,
+    blocking: false,
+    chatPlace: row,
   }));
 }
 
@@ -883,6 +908,7 @@ export interface NeedsYouDecisionFeeds {
   readonly mcpSignIns?: readonly McpSignInApproval[];
   readonly connectorRequests?: readonly ConnectorAccessRequestRow[];
   readonly connectorNotices?: readonly ConnectorNoticeRow[];
+  readonly chatPlaces?: readonly ChatPlaceNoticeRow[];
   readonly budgetHolds?: readonly BudgetHoldRow[];
   readonly usageLimitHold?: UsageLimitHoldSnapshot | null;
   readonly connectionBreaks?: ConnectionBreakSnapshot | null;
@@ -919,6 +945,7 @@ export function feedDecisions(feeds: NeedsYouDecisionFeeds, titles: IssueTitles)
     ...mcpSignInDecisions(rowsOf(feeds.mcpSignIns)),
     ...connectorRequestDecisions(rowsOf(feeds.connectorRequests)),
     ...connectorNoticeDecisions(rowsOf(feeds.connectorNotices)),
+    ...chatPlaceDecisions(rowsOf(feeds.chatPlaces)),
     ...budgetHoldDecisions(rowsOf(feeds.budgetHolds)),
   ];
 }

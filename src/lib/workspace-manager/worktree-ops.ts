@@ -13,6 +13,7 @@ import { withoutGitRepoExecGuard } from '../git-repo-exec-guard.js';
 import { configureFeatureBranchUpstream } from '../workspaces/feature-branch-upstream.js';
 import { deleteLocalBranch } from '../git/branch-delete.js';
 import { fetchAgain } from '../git/fetch-again.js';
+import { folderStaysLocal } from '../projects/stays-local.js';
 
 const execAsync = promisify(exec);
 const execFileAsync = promisify(execFile);
@@ -143,24 +144,28 @@ export async function createWorktree(
     } catch (invalid) {
       return { success: false, message: invalid instanceof Error ? invalid.message : String(invalid) };
     }
-    let baseRef = `origin/${defaultBranch}`;
-    try {
-      // CWE-78: defaultBranch comes from per-repo/workspace config — pass it as
-      // an argv element, never interpolated into a shell string.
-      await fetchAgain(() => execFileAsync('git', ['fetch', 'origin', '--', defaultBranch], { cwd: repoPath }));
-    } catch (fetchErr) {
-      // PAN-6944: a member worktree must start at the fetched remote branch; never the offline fallback.
-      if (options.strictFetch) {
-        return { success: false, message: `git fetch origin ${defaultBranch} failed in ${repoPath}: ${fetchErr instanceof Error ? fetchErr.message : String(fetchErr)}` };
+    // PAN-8021: a project that stays on this computer has only its local branches.
+    const local = folderStaysLocal(repoPath);
+    let baseRef = local ? `refs/heads/${defaultBranch}` : `origin/${defaultBranch}`;
+    if (!local) {
+      try {
+        // CWE-78: defaultBranch comes from per-repo/workspace config — pass it as
+        // an argv element, never interpolated into a shell string.
+        await fetchAgain(() => execFileAsync('git', ['fetch', 'origin', '--', defaultBranch], { cwd: repoPath }));
+      } catch (fetchErr) {
+        // PAN-6944: a member worktree must start at the fetched remote branch; never the offline fallback.
+        if (options.strictFetch) {
+          return { success: false, message: `git fetch origin ${defaultBranch} failed in ${repoPath}: ${fetchErr instanceof Error ? fetchErr.message : String(fetchErr)}` };
+        }
+        console.warn(`[worktree] git fetch origin ${defaultBranch} failed; cutting ${branchName} from LOCAL ${defaultBranch} — it may be stale or ahead of origin: ${fetchErr instanceof Error ? fetchErr.message : fetchErr}`);
+        baseRef = defaultBranch;
       }
-      console.warn(`[worktree] git fetch origin ${defaultBranch} failed; cutting ${branchName} from LOCAL ${defaultBranch} — it may be stale or ahead of origin: ${fetchErr instanceof Error ? fetchErr.message : fetchErr}`);
-      baseRef = defaultBranch;
     }
 
     // PAN-4605: an existing remote branch (a PR opened from another worktree)
     // must be checked out, not re-cut from the default branch. A branch that
     // does not exist on origin yet makes this fetch fail — the normal case.
-    await fetchAgain(() => execFileAsync(
+    if (!local) await fetchAgain(() => execFileAsync(
       'git',
       ['fetch', 'origin', `+refs/heads/${branchName}:refs/remotes/origin/${branchName}`],
       { cwd: repoPath },

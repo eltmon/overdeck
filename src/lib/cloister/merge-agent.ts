@@ -3,7 +3,7 @@
  */
 
 import { runSpanningClosure } from './member-closure.js';
-import { moveWorkspace, readHead, withPrivateWorktree, type PrivateWorktree, type WorkspaceRepository } from '../git/private-worktree.js';
+import { localBranchCommit, moveWorkspace, readHead, withPrivateWorktree, type PrivateWorktree, type WorkspaceRepository } from '../git/private-worktree.js';
 import { writeFile } from 'fs/promises';
 import { dirname, basename } from 'path';
 import { fileURLToPath } from 'url';
@@ -33,6 +33,7 @@ import { isProjectMemoryPath, PROJECT_MEMORY_PATH } from '../state-plane.js';
 import { preSyncPathspec, reviewedRepoDirs } from './pre-sync-bookkeeping.js';
 import { changedGitlinks, parseGitlinks, parseRawDiffZ, pathsNeedingReview } from './bookkeeping-paths.js';
 import { fetchAgain } from '../git/fetch-again.js';
+import { issueStaysLocal } from '../projects/stays-local.js';
 export type { SyncMainRepoResult, SyncMainResult } from './sync-main-workspace.js';
 
 const SYNC_GIT_FETCH_TIMEOUT_MS = 60_000;
@@ -903,14 +904,20 @@ async function mergeTargetIntoRepo(
   const run = (command: string, timeout = SYNC_GIT_STATUS_TIMEOUT_MS) =>
     runSyncGitCommand(command, { cwd: tree.dir, timeout, signal, env: tree.env });
 
-  console.log(`[sync-main] Fetching origin/${targetBranch}...`);
+  // PAN-8021: a project that stays on this computer has only its local target branch.
+  const local = issueStaysLocal(issueId);
+  const source = local ? targetBranch : `origin/${targetBranch}`;
+  let target: string;
   try {
-    await fetchAgain(() => run(`git fetch origin ${targetBranch}`, SYNC_GIT_FETCH_TIMEOUT_MS));
+    if (!local) {
+      console.log(`[sync-main] Fetching ${source}...`);
+      await fetchAgain(() => run(`git fetch origin ${targetBranch}`, SYNC_GIT_FETCH_TIMEOUT_MS));
+    }
+    target = local ? await localBranchCommit(workspace, targetBranch) : (await run('git rev-parse --verify FETCH_HEAD')).stdout.trim();
   } catch (error) {
     if (isSyncGitTermination(error)) throw error;
-    return { success: false, reason: `Failed to fetch origin/${targetBranch}: ${(error as Error).message}` };
+    return { success: false, reason: `Failed to ${local ? 'read' : 'fetch'} ${source}: ${(error as Error).message}` };
   }
-  const target = (await run('git rev-parse --verify FETCH_HEAD')).stdout.trim();
   if ((await run(`git rev-list --count ${head}..${target}`)).stdout.trim() === '0') {
     console.log(`[sync-main] Already up to date`);
     logActivity('sync_main_noop', `${issueId} already up to date with ${targetBranch}`, issueId);
@@ -934,7 +941,7 @@ async function mergeTargetIntoRepo(
   await run('git reset --quiet --hard', SYNC_GIT_MERGE_TIMEOUT_MS);
   let failure: string | null = null;
   try {
-    await run(`git merge -m "Merge remote-tracking branch 'origin/${targetBranch}' into ${issueId}" ${target}`, SYNC_GIT_MERGE_TIMEOUT_MS);
+    await run(`git merge -m "Merge ${local ? 'branch' : 'remote-tracking branch'} '${source}' into ${issueId}" ${target}`, SYNC_GIT_MERGE_TIMEOUT_MS);
   } catch (error) {
     if (isSyncGitTermination(error)) throw error;
     failure = (error as { stderr?: string }).stderr?.trim() || (error as Error).message;
@@ -950,7 +957,7 @@ async function mergeTargetIntoRepo(
 
   const conflictFiles = await getConflictFiles(tree.dir, signal, tree.env);
   if (conflictFiles.length === 0) {
-    const message = `Merging origin/${targetBranch} failed: ${failure}`;
+    const message = `Merging ${source} failed: ${failure}`;
     logActivity('sync_main_blocked', message, issueId);
     return { success: false, reason: message };
   }
@@ -958,8 +965,8 @@ async function mergeTargetIntoRepo(
   if (mainPreferredResolution.success) {
     const result = await finish();
     if (result.success) {
-      console.log(`[sync-main] Auto-resolved ${conflictFiles.length} pipeline-owned conflict(s) with origin/${targetBranch}`);
-      logActivity('sync_main_auto_resolved_conflicts', `Auto-resolved ${conflictFiles.length} pipeline-owned conflict(s) in ${issueId} with origin/${targetBranch}`, issueId);
+      console.log(`[sync-main] Auto-resolved ${conflictFiles.length} pipeline-owned conflict(s) with ${source}`);
+      logActivity('sync_main_auto_resolved_conflicts', `Auto-resolved ${conflictFiles.length} pipeline-owned conflict(s) in ${issueId} with ${source}`, issueId);
     }
     return result;
   }
