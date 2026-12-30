@@ -62,7 +62,7 @@ export function MergeButton({ issueId, variant, onClick }: MergeButtonProps) {
     onClick?.(e);
     if (await confirm({
       title: 'Merge to Main',
-      message: `Merge ${issueId} to main?\n\nThe PR is approved with green checks. This will:\n- Merge the feature branch to main\n- Run final verification tests\n- Clean up workspace`,
+      message: `Merge ${issueId} to main?\n\n${derived.staysLocal ? 'The change is approved and its checks passed.' : 'The PR is approved with green checks.'} This will:\n- Merge the feature branch to main\n- Run final verification tests\n- Clean up workspace`,
       confirmLabel: 'Merge',
     })) {
       mergeMutation.mutate();

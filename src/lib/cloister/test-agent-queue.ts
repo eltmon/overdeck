@@ -9,6 +9,7 @@ import { Data, Effect } from 'effect';
 import { spawnRun } from '../agents.js';
 import { resolveEffort } from '../agents/resolve-effort.js';
 import { resolveProjectFromIssueSync } from '../projects.js';
+import { issueStaysLocal } from '../projects/stays-local.js';
 import { getPrFacts } from './pr-facts.js';
 import { clearTestVerdictArtifact } from './test-verdict.js';
 import { recheckExternalReviewWorktree } from '../workspace-manager/external-review-worktree.js';
@@ -67,7 +68,7 @@ export interface DispatchTestAgentResult {
   readonly delivered: boolean;
   readonly notified: boolean;
   readonly runId?: string;
-  readonly reason?: 'no-project' | 'no-open-pr' | 'already-running' | 'spawn-failed';
+  readonly reason?: 'no-project' | 'stays-local' | 'no-open-pr' | 'already-running' | 'spawn-failed';
 }
 
 /**
@@ -87,6 +88,12 @@ export const dispatchTestAgentAndNotify = (
     if (!resolved) {
       console.error(`[test-dispatch] No project configured for ${issueId} — cannot spawn test role. Add it to projects.yaml.`);
       return { delivered: false, notified: false, reason: 'no-project' as const };
+    }
+
+    // PAN-8021: a test result lives on a pull request, and this project has none: its local checks and its review decide.
+    if (issueStaysLocal(issueId)) {
+      console.log(`[test-dispatch] Skipping test dispatch for ${issueId}: push_policy is never, so its local checks and its review decide`);
+      return { delivered: false, notified: false, reason: 'stays-local' as const };
     }
 
     // PAN-7003: an issue reviewed from an external worktree is tested there too, on the host, whatever

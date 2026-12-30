@@ -64,7 +64,7 @@ const execFileAsync = promisify(execFile);
  */
 export type ProjectRegistrationExtras = Pick<
   ProjectConfig,
-  'tracker' | 'github_repo' | 'gitlab_repo' | 'issue_prefix' | 'workspace' | 'pan_records' | 'jira'
+  'tracker' | 'github_repo' | 'gitlab_repo' | 'issue_prefix' | 'workspace' | 'pan_records' | 'jira' | 'push_policy'
 >;
 
 /** A Jira project keeps its detected code repo and adds its tracker and site (PAN-5152, D-18). */
@@ -83,7 +83,7 @@ function buildExtras(intent: ResolvedProjectIntent): ProjectRegistrationExtras {
 }
 
 function detectedExtras(intent: ResolvedProjectIntent): ProjectRegistrationExtras {
-  const extras: ProjectRegistrationExtras = {};
+  const extras: ProjectRegistrationExtras = intent.staysLocal ? { push_policy: 'never' } : {};
 
   if (intent.workspaceRepos.length > 0) {
     // A multi-repo project, in the shape the live polyrepo projects use. No

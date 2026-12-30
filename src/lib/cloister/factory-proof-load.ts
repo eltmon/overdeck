@@ -44,6 +44,7 @@ import {
 } from '../xbrief/factory-cases.js';
 import { loadTrustedScenarioManifest } from '../xbrief/factory-cases-load.js';
 import { parseXBriefDocument } from '../xbrief/io.js';
+import { targetRefOf } from '../projects/stays-local.js';
 import {
   assessRequiredEvidence,
   decideAcceptanceMerge,
@@ -141,7 +142,7 @@ async function referenceScenarioRefs(
     }
   }
   targetBranch ??= roots[0]?.targetBranch ?? 'main';
-  const reference = await d.planReference(planHome, issueId, `origin/${targetBranch}`);
+  const reference = await d.planReference(planHome, issueId, targetRefOf(issueId, targetBranch));
   if (!reference) return [];
   const refs = new Map<string, { itemId: string; subItemId: string; ref: CriterionScenarioRef }>();
   for (const specPath of reference.specPaths) {

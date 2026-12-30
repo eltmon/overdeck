@@ -77,7 +77,8 @@ const KNOWN_CALL_SITES = new Set([
   'dashboard/server/services/claude-account-sessions.ts|const delivery = await deliverAgentMessage(conv.tmuxSession, message, \'claude-account-refusal-redrive\', resolveConversationDeliveryMethod(conv));',
   // PAN-5856: the continue message after the usage-limit menu is answered; success only
   // when delivered, and only a refusal before typing is retried (never a possible duplicate).
-  'dashboard/server/services/usage-limit-hold.ts|const outcome = await messageAgent(agentId, text, \'usage-limit-resume\');',
+  // PAN-7651: the same call continues an agent whose connection to Claude broke, once for each break and keyed by it.
+  'dashboard/server/services/usage-limit-hold.ts|const outcome = await messageAgent(agentId, text, caller, ...(dedupKey === undefined ? [] : [{ dedupKey }]));',
   // PAN-7866: one checkpoint request per deadline; a failed delivery is stored on the reservation and tried three times.
   'lib/cloister/budget-checkpoint.ts|deliverAgentMessage(agentId, message, \'deacon-lite:requestBudgetCheckpoints\'));',
   // PAN-3965: the generic CI-failure message reads the delivery outcome; a CI
@@ -142,7 +143,7 @@ const KNOWN_CALL_SITES = new Set([
   'lib/cloister/uat-failure-feedback.ts|return await messageAgent(agentId, message, \'internal\', dedupKey ? { ...baseOpts, dedupKey } : baseOpts);',
   'lib/cloister/uat-failure-feedback.ts|return messageAgent(agentId, message, \'internal\', baseOpts);',
   // PAN-3965: verification feedback delivery moved to verification-escalation, shared with the CI test gate.
-  'lib/cloister/verification-escalation.ts|outcome = await messageAgent(target.agentId, message, \'internal\', { owesRework: true, feedbackRedelivery: true });',
+  'lib/cloister/verification-escalation.ts|outcome = await messageAgent(target.agentId, message + staysLocalNote(issueId), \'internal\', { owesRework: true, feedbackRedelivery: true });',
   // PAN-3705 follow-up: verification PASS is told to the work agent (no rework owed, no needs-you).
   'lib/cloister/verification-runner.ts|const outcome = await messageAgent(target.agentId, message, \'internal\');',
   // PAN-4943: PR watch notifications, agentKind 'agent' (D-7). A failed delivery is logged, not retried.

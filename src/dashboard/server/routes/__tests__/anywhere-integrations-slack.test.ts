@@ -92,11 +92,11 @@ function slackInstall(overrides: Partial<IntegrationInstallView> = {}): Integrat
   };
 }
 
-async function call(method: string, path: string, body?: unknown) {
+async function call(method: string, path: string, body?: unknown, signedIn = true) {
   const request = HttpServerRequest.fromWeb(
     new Request(`http://localhost${path}`, {
       method,
-      headers: { 'content-type': 'application/json', [INTERNAL_TOKEN_HEADER]: INTERNAL_TOKEN },
+      headers: { 'content-type': 'application/json', ...(signedIn ? { [INTERNAL_TOKEN_HEADER]: INTERNAL_TOKEN } : {}) },
       ...(body === undefined ? {} : { body: JSON.stringify(body) }),
     }),
   );
@@ -282,6 +282,49 @@ describe('GET /api/anywhere/integrations/slack/:workspaceId/members (PAN-6603 WI
     seed(slackInstall({ workspaceId: 'T9' }));
     stubSlack();
     expect(await call('GET', PATH)).toMatchObject({ status: 404, json: { code: 'unknown_install' } });
+  });
+
+  describe('with ?place= (PAN-7895)', () => {
+    /** Slack by method, because the name and the people are asked for at the same time. */
+    function stubMethods(info: unknown) {
+      const stub = stubSlack();
+      const answers: Record<string, unknown> = { 'conversations.members': { ok: true, members: ['U2', 'U7'] }, 'conversations.info': info, 'users.list': PAGE };
+      vi.stubGlobal('fetch', vi.fn<typeof fetch>(async (url) => Response.json(answers[String(url).split('/').at(-1)!])));
+      return stub;
+    }
+
+    it('answers only the people of that channel and its name', async () => {
+      seed(slackInstall());
+      stubMethods({ ok: true, channel: { id: 'C0WEB', name: 'web' } });
+      const response = await call('GET', `${PATH}?place=C0WEB`);
+      expect(response).toMatchObject({ status: 200, headers: { 'cache-control': 'no-store' } });
+      expect(response.json).toEqual({ members: [{ id: 'U2', name: 'Zoe Secretname', displayName: 'Zoe Secretname' }], truncated: false, place: { id: 'C0WEB', name: 'web' } });
+    });
+
+    it('answers the people also when Slack does not give the name', async () => {
+      seed(slackInstall());
+      stubMethods({ ok: false, error: 'internal_error' });
+      expect(await call('GET', `${PATH}?place=C0WEB`)).toMatchObject({ status: 200, json: { members: { length: 1 }, place: { id: 'C0WEB', name: null } } });
+    });
+
+    it('answers 400 for a malformed place, and for a place on Linear', async () => {
+      seed(slackInstall());
+      const { asked } = stubSlack();
+      const invalid = { status: 400, json: { code: 'bad_request', error: 'The place id is not valid' } };
+      expect(await call('GET', `${PATH}?place=U0ANN`)).toMatchObject(invalid);
+      expect(await call('GET', `${PATH}?place=`)).toMatchObject(invalid);
+      expect(await call('GET', '/api/anywhere/integrations/linear/ws/members?place=C0WEB')).toMatchObject(invalid);
+      expect(asked).toEqual([]);
+    });
+
+    it('refuses a request without a sign-in exactly as without a place', async () => {
+      seed(slackInstall());
+      const { asked } = stubSlack();
+      const without = await call('GET', PATH, undefined, false);
+      expect(without.status).toBeGreaterThanOrEqual(401);
+      expect(await call('GET', `${PATH}?place=C0WEB`, undefined, false)).toEqual(without);
+      expect(asked).toEqual([]);
+    });
   });
 });
 

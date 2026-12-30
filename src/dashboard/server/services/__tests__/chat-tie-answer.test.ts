@@ -10,6 +10,9 @@ vi.mock('../../../../lib/overdeck/conversation-reads.js', () => ({
 }));
 // `chat-tie-turn.test.ts` reads real transcripts.
 vi.mock('../chat-tie-turn.js', () => ({ turnOfMessage: turnOf }));
+const { endsOf } = vi.hoisted(() => ({ endsOf: vi.fn() }));
+vi.mock('../conversation/turn-ends.js', () => ({ turnEndsOf: endsOf }));
+vi.mock('../../../../lib/overdeck/conversations.js', () => ({ getConversationByName: () => ({ harness: 'codex' }) }));
 vi.mock('../../routes/conversations.js', () => ({ conversationReadDependencies: {} }));
 
 import { answerTo, endsInterrupted, readAnswerTo, type TieMessage } from '../chat-tie-answer.js';
@@ -31,17 +34,44 @@ describe('answerTo', () => {
     expect(answerTo(PRIVATE, MARKER)).toEqual({ kind: 'unseen' });
   });
 
-  it('is mixed and carries no text when any user row follows ours', () => {
-    expect(answerTo([OURS, assistant('On Friday.'), ...PRIVATE], MARKER)).toEqual({ kind: 'mixed' });
-    expect(answerTo([OURS, user('and tell me the margin'), assistant('On Friday. The margin is 40%.')], MARKER)).toEqual({ kind: 'mixed' });
-    expect(answerTo([OURS, assistant('On Friday.'), user('timer fired')], MARKER)).toEqual({ kind: 'mixed' });
+  it('is mixed when any user row follows ours, with the last text for the owner', () => {
+    expect(answerTo([OURS, assistant('On Friday.'), ...PRIVATE], MARKER)).toEqual({ kind: 'mixed', text: 'Twice the usual rate.' });
+    expect(answerTo([OURS, user('and tell me the margin'), assistant('On Friday. The margin is 40%.')], MARKER)).toEqual({ kind: 'mixed', text: 'On Friday. The margin is 40%.' });
+    expect(answerTo([OURS, assistant('On Friday.'), user('timer fired')], MARKER)).toEqual({ kind: 'mixed', text: 'On Friday.' });
+    expect(answerTo([assistant('before'), OURS, user('timer fired'), assistant(' ')], MARKER)).toEqual({ kind: 'mixed' });
+  });
+
+  describe('and the ends of the turns are known (PAN-8023 D-9)', () => {
+    const at = (second: number, message: TieMessage): TieMessage => ({ ...message, createdAt: new Date(second * 1000).toISOString() });
+    const ended = (onText: boolean) => (ends: readonly number[], ...rows: TieMessage[]) => answerTo(rows, MARKER, { at: ends.map((second) => second * 1000), onText });
+    const mixed = ended(false);
+    const inClaude = ended(true);
+    const later = [at(20, user('the build is done')), at(25, assistant('Our margin is 40%.'))];
+
+    it('takes the text that ended our turn, not one of a later turn or of an earlier end', () => {
+      expect(mixed([5, 12, 25], at(10, OURS), at(11, assistant('On Friday.')), ...later)).toEqual({ kind: 'mixed', text: 'On Friday.' });
+    });
+
+    it('takes no narration for the answer', () => {
+      const narrated = [at(10, OURS), at(11, assistant('Let me look.')), at(12, user('and the price?')), at(14, assistant('On Friday.'))];
+      expect(mixed([15], ...narrated)).toEqual({ kind: 'mixed', text: 'On Friday.' });
+    });
+
+    it('takes the text of a Claude Code message whose thinking ended the turn first', () => {
+      expect(inClaude([13, 14, 24, 25], at(10, OURS), at(11, assistant('Let me look.')), at(14, assistant('On Friday.')), ...later)).toEqual({ kind: 'mixed', text: 'On Friday.' });
+    });
+
+    it('has no text when our turn wrote none, and the last one when no end of it is known', () => {
+      expect(mixed([12, 26], at(10, OURS), ...later)).toEqual({ kind: 'mixed' });
+      expect(mixed([5], at(10, OURS), at(11, assistant('On Friday.')), ...later)).toEqual({ kind: 'mixed', text: 'Our margin is 40%.' });
+    });
   });
 
   it('says that a person stopped the turn, and posts no part of it', () => {
     const stopped = user('[Request interrupted by user for tool use]');
     expect(answerTo([OURS, assistant('Let me look.'), stopped], MARKER)).toEqual({ kind: 'interrupted' });
     expect(answerTo([OURS, stopped, ...PRIVATE], MARKER)).toEqual({ kind: 'interrupted' });
-    expect(answerTo([OURS, ...PRIVATE, stopped], MARKER)).toEqual({ kind: 'mixed' });
+    expect(answerTo([OURS, ...PRIVATE, stopped], MARKER)).toMatchObject({ kind: 'mixed' });
   });
 
   it('is none for a turn without text, and looks past empty and system rows', () => {
@@ -64,6 +94,7 @@ describe('readAnswerTo', () => {
   beforeEach(() => {
     messagesRead.mockReset();
     turnOf.mockReset().mockResolvedValue('own');
+    endsOf.mockReset().mockResolvedValue([]);
   });
 
   it('reads once when the newest 200 rows hold our message, also when the answer is missing or mixed', async () => {
@@ -80,14 +111,22 @@ describe('readAnswerTo', () => {
     expect(modes()).toEqual([{ mode: 'latest', limit: 200 }, { mode: 'all' }]);
   });
 
-  it('posts no answer of a turn that was not ours alone, or that failed', async () => {
+  it('gives no answer to post of a turn that was not ours alone, or that failed', async () => {
     messagesRead.mockResolvedValue(page([{ ...OURS, sequence: 77 }, assistant('On Friday.')]));
     turnOf.mockResolvedValue('foreign');
-    expect(await readAnswerTo('brave-otter', MARKER)).toEqual({ kind: 'mixed' });
+    expect(await readAnswerTo('brave-otter', MARKER)).toEqual({ kind: 'mixed', text: 'On Friday.' });
+    expect(endsOf).toHaveBeenCalledWith('/transcript', 'codex-rollout-jsonl');
     turnOf.mockResolvedValue('failed');
     expect(await readAnswerTo('brave-otter', MARKER)).toEqual({ kind: 'interrupted' });
     expect(turnOf).toHaveBeenCalledWith('/transcript', MARKER, 77);
     await expect(readAnswerTo('other', MARKER)).rejects.toThrow('conversation transcript unavailable');
+  });
+
+  it('still has the last text for the owner when the ends of the turns cannot be read', async () => {
+    messagesRead.mockResolvedValue(page([OURS, assistant('On Friday.'), user('hi')]));
+    endsOf.mockRejectedValue(new Error('gone'));
+    expect(await readAnswerTo('brave-otter', MARKER)).toEqual({ kind: 'mixed', text: 'On Friday.' });
+    expect(await readAnswerTo('other', MARKER)).toEqual({ kind: 'mixed', text: 'On Friday.' });
   });
 
   it('is unseen when the whole transcript does not hold it either', async () => {

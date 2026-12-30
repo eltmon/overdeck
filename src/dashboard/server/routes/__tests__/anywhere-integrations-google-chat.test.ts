@@ -100,11 +100,11 @@ function connection(overrides: Partial<IntegrationInstallView> = {}): Integratio
   };
 }
 
-async function call(method: string, path: string, body?: unknown) {
+async function call(method: string, path: string, body?: unknown, signedIn = true) {
   const request = HttpServerRequest.fromWeb(
     new Request(`http://localhost${path}`, {
       method,
-      headers: { 'content-type': 'application/json', [INTERNAL_TOKEN_HEADER]: INTERNAL_TOKEN },
+      headers: { 'content-type': 'application/json', ...(signedIn ? { [INTERNAL_TOKEN_HEADER]: INTERNAL_TOKEN } : {}) },
       ...(body === undefined ? {} : { body: JSON.stringify(body) }),
     }),
   );
@@ -291,6 +291,41 @@ describe('GET /api/anywhere/integrations/google-chat/:workspaceId/members (PAN-7
     expect(await call('GET', PATH)).toMatchObject({ status: 404, json: { code: 'unknown_install' } });
     setIntegrationInstalls(null);
     expect(await call('GET', PATH)).toMatchObject({ status: 503, json: { code: 'offline' } });
+  });
+
+  describe('with ?place= (PAN-7895)', () => {
+    const two: IntegrationChatResult = { ok: true, answer: { op: 'spaces', spaces: [{ space: 'BBBB', name: 'Ops', direct: false }, { space: 'AAAA', name: 'Team', direct: false }] } };
+
+    it('answers only the people of that space and its name', async () => {
+      seed(connection());
+      directory.chat = (chatCall) => {
+        if (chatCall.op === 'spaces') return two;
+        const id = 'space' in chatCall && chatCall.space === 'AAAA' ? '1002' : '1003';
+        return { ok: true, answer: { op: 'people', people: [{ id, name: `P${id}` }], nextPage: null } };
+      };
+      expect(await call('GET', `${PATH}?place=AAAA`)).toMatchObject({ status: 200, headers: { 'cache-control': 'no-store' } });
+      expect((await call('GET', `${PATH}?place=AAAA`)).json).toEqual({ members: [{ id: '1002', name: 'P1002', displayName: 'P1002' }], truncated: false, place: { id: 'AAAA', name: 'Team' } });
+    });
+
+    it('answers 404 for a space that the connection does not have, and 400 without a frame for a malformed place', async () => {
+      seed(connection());
+      directory.chat = () => two;
+      expect(await call('GET', `${PATH}?place=GONE`)).toMatchObject({ status: 404, json: { code: 'unknown_place', error: 'Overdeck is not in this space any more.' } });
+      directory.sent.length = 0;
+      for (const place of ['', 'spaces%2FAAAA', 'a%20b']) {
+        expect(await call('GET', `${PATH}?place=${place}`)).toMatchObject({ status: 400, json: { code: 'bad_request', error: 'The place id is not valid' } });
+      }
+      expect(directory.sent).toEqual([]);
+    });
+
+    it('refuses a request without a sign-in exactly as without a place', async () => {
+      seed(connection());
+      const without = await call('GET', PATH, undefined, false);
+      expect(without.status).toBeGreaterThanOrEqual(401);
+      expect(await call('GET', `${PATH}?place=AAAA`, undefined, false)).toEqual(without);
+      expect(await call('GET', `${PATH}?place=a%20b`, undefined, false)).toEqual(without);
+      expect(directory.sent).toEqual([]);
+    });
   });
 });
 

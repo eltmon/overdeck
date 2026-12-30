@@ -8,7 +8,8 @@
  *
  * The people list is bounded (D-6), because it shares the Worker's limit of 120 calls a minute with
  * this machine's posts: at most 20 `people` calls, one after the other, none started later than 15
- * seconds after the first, and it never waits for `try_later`. The space used last comes first.
+ * seconds after the first, and it never waits for `try_later`. The space used last comes first. With a
+ * place (PAN-7895) it is the people of that one space, and a refusal is an error and no empty list.
  */
 import type { IntegrationChatAnswer, IntegrationChatCall, IntegrationChatError, IntegrationChatSpace } from '@overdeck/contracts';
 
@@ -25,6 +26,14 @@ export class GoogleChatListError extends Error {
   constructor(readonly reason: IntegrationChatError) {
     super(reason === 'try_later' ? 'Google Chat asks to wait. Try again in a minute.' : 'Google Chat did not answer. Try again.');
     this.name = 'GoogleChatListError';
+  }
+}
+
+/** The connection does not have the space whose people were asked for (PAN-7895). */
+export class GoogleChatPlaceError extends Error {
+  constructor() {
+    super('Overdeck is not in this space any more.');
+    this.name = 'GoogleChatPlaceError';
   }
 }
 
@@ -71,19 +80,24 @@ function endsList(error: unknown): boolean {
   return error instanceof IntegrationRequestError && (error.code === 'timeout' || error.code === 'upstream_unavailable');
 }
 
-/** Everybody in the connection's spaces, each person once, by name. */
+/** Everybody in the connection's spaces, or in the space `place` only, each person once, by name. */
 export async function listGoogleChatMembers(
   deps: GoogleChatListDeps & { readonly now?: () => number },
   workspaceId: string,
-): Promise<{ readonly members: readonly LinearMember[]; readonly truncated: boolean }> {
+  place?: string,
+): Promise<{ readonly members: readonly LinearMember[]; readonly truncated: boolean; readonly place?: GoogleChatSpaceRow }> {
   const now = deps.now ?? Date.now;
   const found = new Map<string, LinearMember>();
+  const all = await sharedSpaces(deps, workspaceId);
+  const one = place === undefined ? undefined : all.spaces.find(({ space }) => space === place);
+  if (place !== undefined && !one) throw new GoogleChatPlaceError();
+  const spaces = one ? [one] : all.spaces;
   const answer = (truncated: boolean) => ({
     members: [...found.values()].sort((a, b) => a.name.localeCompare(b.name) || a.id.localeCompare(b.id)),
     truncated,
+    ...(one ? { place: { id: one.space, name: memberText(one.name) || null } } : {}),
   });
 
-  const { spaces, truncated } = await sharedSpaces(deps, workspaceId);
   const startedAt = now();
   let calls = 0;
   for (const { space } of spaces) {
@@ -105,9 +119,13 @@ export async function listGoogleChatMembers(
         }
         if (!(error instanceof GoogleChatListError)) throw error;
         // Overdeck has left this space, or Google refused it: the others can still answer.
+        if (one) {
+          if (found.size > 0) return answer(true);
+          throw error.reason === 'unknown_space' ? new GoogleChatPlaceError() : error;
+        }
         page = null;
       }
     } while (page !== null);
   }
-  return answer(truncated);
+  return answer(!one && all.truncated);
 }

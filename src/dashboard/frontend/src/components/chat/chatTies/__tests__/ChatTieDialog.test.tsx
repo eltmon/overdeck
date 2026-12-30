@@ -1,6 +1,8 @@
 /** PAN-7880 WI-4: the dialog that connects a conversation and a chat place, from either side. */
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { howToAskText } from '@overdeck/contracts';
+import { toast } from 'sonner';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import type { Conversation } from '../../../CommandDeck/ConversationList';
@@ -53,6 +55,7 @@ beforeEach(() => {
   refusal = null;
   posts.length = 0;
   list.rows = [];
+  vi.clearAllMocks();
   vi.stubGlobal('fetch', vi.fn(answers));
 });
 
@@ -74,8 +77,40 @@ describe('from a conversation', () => {
     expect(consequence()).toContain('Everyone in the space can read the answers.');
     fireEvent.click(submit('Connect'));
 
-    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    await screen.findByRole('button', { name: 'Done' });
     expect(posts).toEqual([{ provider: 'google-chat', installationId: '1001', place: 'AAAA', placeLabel: 'Team', conversation: 'otter', replace: false }]);
+  });
+
+  it('after a connect shows what to post in the space, with a copy button, until Done (PAN-8019)', async () => {
+    const writeText = vi.fn(async () => {});
+    vi.stubGlobal('navigator', { ...navigator, clipboard: { writeText } });
+    open();
+    fireEvent.click(await screen.findByRole('radio', { name: /Team/ }));
+    fireEvent.click(submit('Connect'));
+
+    const dialog = await screen.findByRole('dialog');
+    await within(dialog).findByText('Team now answers from "Design work".');
+    expect(dialog.textContent).toContain('Post this in the space, so that the others know how to ask.');
+    expect(dialog.textContent).toContain(howToAskText('google-chat'));
+    expect(within(dialog).queryByRole('button', { name: 'Connect' })).toBeNull();
+    expect(within(dialog).queryByRole('button', { name: 'Cancel' })).toBeNull();
+    expect(toast.success).not.toHaveBeenCalled();
+
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Copy text' }));
+    await waitFor(() => expect(writeText).toHaveBeenCalledWith(howToAskText('google-chat')));
+
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Done' }));
+    expect(screen.queryByRole('dialog')).toBeNull();
+  });
+
+  it('says to select the text where the page cannot copy (PAN-8019)', async () => {
+    vi.stubGlobal('navigator', { ...navigator, clipboard: undefined });
+    open();
+    fireEvent.click(await screen.findByRole('radio', { name: /#design/ }));
+    fireEvent.click(submit('Connect'));
+    fireEvent.click(await screen.findByRole('button', { name: 'Copy text' }));
+    expect(screen.getByRole('dialog').textContent).toContain('Post this in the channel');
+    expect(toast.error).toHaveBeenCalledWith("Your browser doesn't let this page copy. Select the text and copy it yourself.");
   });
 
   it('needs another button for a place that is connected to another conversation', async () => {
@@ -110,6 +145,7 @@ describe('from a conversation', () => {
     ties = [WEB];
     fireEvent.click(submit('Connect'));
     expect((await screen.findByRole('alert')).textContent).toBe('This channel is already connected to "Other work".');
+    expect(screen.queryByRole('button', { name: 'Copy text' })).toBeNull();
     await screen.findByRole('button', { name: 'Connect here instead' });
   });
 

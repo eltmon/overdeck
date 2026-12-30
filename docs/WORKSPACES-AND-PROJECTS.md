@@ -1498,6 +1498,8 @@ never blue. With no tracker answer and no live agent or unmerged PR to show
 instead, the row reads "Status unknown", muted — a squash merge leaves a
 branch ahead of main for good, so leftover commits alone no longer derive
 `working` once the tracker is unknown (`derived-issue-state.ts`).
+Commits that only store the plan are no unmerged work: such an issue derives
+`planned` until somebody starts it (PAN-8011, `branch-work.ts`).
 
 A ticket's row is archived — never deleted — once its workspace folder is
 gone, whichever teardown path removed it (close-out, `pan close`, the

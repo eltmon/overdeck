@@ -70,8 +70,8 @@ export function SimpleHomePage() {
   const noProjects = projectsQuery.isSuccess && projectsQuery.data.length === 0;
 
   return (
-    <div data-component="simple-home-page" className="h-full w-full overflow-y-auto">
-      <div className="mx-auto w-full max-w-[760px] px-4 pb-24 pt-6 sm:px-6 sm:pt-10">
+    <div data-component="simple-home-page" className="@container/home h-full w-full overflow-y-auto">
+      <div className="mx-auto w-full max-w-[760px] px-4 pb-24 pt-6 @[640px]/home:px-6 @[640px]/home:pt-10">
         <HomeSheetHeader title={S.sheetTitle}>
           {fresh && noProjects ? (
             <p className="mt-1.5 text-[13px] text-muted-foreground">{S.welcome}</p>

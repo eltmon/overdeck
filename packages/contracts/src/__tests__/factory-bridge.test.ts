@@ -332,6 +332,19 @@ describe("decodeDelegation", () => {
     })
   })
 
+  it("carries the message that a mention or a reply shares, and no attachment of another app (PAN-8023)", () => {
+    const decode = (event: Record<string, unknown>, reply = false) => {
+      const result = decodeDelegation(slackEnvelope(reply ? slackThreadReply(event) : slackBody(event)), SLACK_INSTALL)
+      if (!result.ok) throw new Error(result.code)
+      return result.command
+    }
+    const shared = { text: "When does the export run?", author_name: "Mia" }
+    expect(decode({ attachments: [{ is_share: true, ...shared }] })).toMatchObject({ action: "start", quote: { text: shared.text, writer: "Mia" } })
+    expect(decode({ attachments: [{ is_msg_unfurl: true, ...shared }] }, true)).toMatchObject({ action: "steer", quote: { text: shared.text, writer: "Mia" } })
+    expect(decode({ attachments: [{ is_share: true, author_name: "Mia" }] })).toMatchObject({ quote: { text: null, writer: "Mia" } })
+    expect(decode({ attachments: [shared] })).not.toHaveProperty("quote")
+  })
+
   it("decodes a Slack mention inside a thread as a start bound to the thread root (PAN-6141 D-3)", () => {
     const result = decodeDelegation(slackEnvelope(slackBody({ thread_ts: SLACK_THREAD_TS })), SLACK_INSTALL)
     expect(result.ok && result.command).toMatchObject({
@@ -1192,19 +1205,22 @@ describe("google chat delegations (PAN-7672)", () => {
     expect(parseDelegationCommand(encodeDelegationCommand(stop.command))).toEqual({ ok: true, command: stop.command })
   })
 
-  it("carries the quote as context", () => {
-    const quotedMessageMetadata = { name: "spaces/S-1/messages/m0", quotedMessageSnapshot: { text: `${"x".repeat(9_000)}`, sender: "users/7" } }
+  it("carries the quote", () => {
+    const quotedMessageMetadata = { name: "spaces/S-1/messages/m0", quotedMessageSnapshot: { text: `${"x".repeat(9_000)}`, sender: "Mia", formattedText: "*markup*" } }
     const mention = message({ argumentText: "fix PAN-123", quotedMessageMetadata })
-    // As the Worker forwards it: the snapshot's other fields are gone, and the text is already cut.
+    // As the Worker forwards it: text and writer, and the text is already cut.
     const forwarded = googleChatForwardBody(mention)!
-    expect(forwarded).not.toContain("users/7")
+    expect(forwarded).not.toContain("markup")
     const start = decodeDelegation({ ...envelope({}), body: forwarded }, INSTALL)
-    expect(start).toMatchObject({ ok: true, command: { action: "start", text: "fix PAN-123", context: "x".repeat(8_000) } })
+    expect(start).toMatchObject({ ok: true, command: { action: "start", text: "fix PAN-123", quote: { text: "x".repeat(8_000), writer: "Mia" } } })
+    if (start.ok) expect(start.command).not.toHaveProperty("context")
+    const missing = decodeDelegation(envelope(message({ quotedMessageMetadata: { name: "spaces/OTHER/messages/m0", quotedMessageSnapshot: { text: "x" } } })), INSTALL)
+    expect(missing).toMatchObject({ ok: true, command: { action: "start", quote: { text: null, writer: null } } })
     const reply = decodeDelegation(envelope(message({ threadReply: true, quotedMessageMetadata }, "DIRECT_MESSAGE")), INSTALL)
     expect(reply).toMatchObject({ ok: true, command: { action: "steer" } })
-    if (reply.ok) expect(reply.command).not.toHaveProperty("context")
+    if (reply.ok) expect(reply.command).not.toHaveProperty("quote")
     const plain = decodeDelegation(envelope(message()), INSTALL)
-    if (plain.ok) expect(plain.command).not.toHaveProperty("context")
+    if (plain.ok) expect(plain.command).not.toHaveProperty("quote")
   })
 
   it("counts the files, also in the body that the Worker forwards", () => {

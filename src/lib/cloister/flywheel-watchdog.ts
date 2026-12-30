@@ -21,7 +21,8 @@
  * the pane state from `isAlive` (`working`, `blocked`) vetoes a nudge as well.
  * A missing or unreadable transcript, no tick at all, or a `phase=stopping`
  * tick means no nudge. One stall gets one nudge: the same tick is nudged again
- * only after another 20 minutes.
+ * only after another 20 minutes. A loop whose connection to Claude broke gets
+ * no nudge: the dashboard's connection-break service continues it (PAN-7651).
  *
  * **Resume after a reboot.** When the run is `paused` because the host
  * rebooted under a running loop, resume it with `resumeFlywheel`, which keeps
@@ -71,6 +72,7 @@
 import { uptime } from 'node:os';
 
 import { emitActivityEntry, type EmitActivityOptions } from '../activity-logger.js';
+import { isConnectionBreakCovered, readConnectionBreak } from '../agents/connection-break.js';
 import { isAlive } from '../agents/liveness.js';
 import { deliverAgentMessage } from '../agents/delivery.js';
 import { isNoResumeValueEnabled } from '../boot-no-resume.js';
@@ -121,6 +123,7 @@ export interface FlywheelWatchdogDeps {
   /** Null when the transcript cannot be found or read. */
   readTranscript: (conv: LegacyConversation) => Promise<FlywheelTranscriptRead | null>;
   paneState: (conv: LegacyConversation) => Promise<FlywheelPaneState>;
+  connectionBroke: (conv: LegacyConversation) => Promise<boolean>;
   /** Delivers `/pan-flywheel` to the running loop; throws when it is not delivered. */
   nudge: () => Promise<void>;
   /** Resumes the paused loop unless it was stopped on purpose at or after `sinceMs`. */
@@ -165,6 +168,13 @@ export async function readWatchdogTranscriptFile(file: string): Promise<Flywheel
   } catch {
     return null;
   }
+}
+
+async function defaultConnectionBroke(conv: LegacyConversation): Promise<boolean> {
+  if (!isConnectionBreakCovered(conv.harness, conv.model)) return false;
+  const { resolveSessionFile } = await import('../overdeck/conversation-reads.js');
+  const file = await resolveSessionFile(conv).catch(() => null);
+  return file !== null && await readConnectionBreak(file) !== null;
 }
 
 async function defaultPaneState(conv: LegacyConversation): Promise<FlywheelPaneState> {
@@ -231,6 +241,7 @@ const defaultDeps: FlywheelWatchdogDeps = {
   readRun: async () => (await import('../flywheel/derive-status.js')).readFlywheelRun(),
   readTranscript: defaultReadTranscript,
   paneState: defaultPaneState,
+  connectionBroke: defaultConnectionBroke,
   nudge: defaultNudge,
   resume: (sinceMs) => resumeFlywheelThroughRoute(sinceMs),
   isNoResumeBoot: () => isNoResumeValueEnabled(process.env.OVERDECK_NO_RESUME),
@@ -302,6 +313,7 @@ async function nudgeIfStalled(conv: LegacyConversation, deps: FlywheelWatchdogDe
   if (!transcript.atTurnBoundary) return [];
   if (lastNudge && lastNudge.tickAt === tick.at && now - lastNudge.at < FLYWHEEL_FRESHNESS_BREATHING_MS) return [];
   if ((await deps.paneState(conv)) === 'busy') return [];
+  if (await deps.connectionBroke(conv)) return [];
 
   // Stamp before delivering, so a failing delivery is not retried every minute.
   lastNudge = { tickAt: tick.at, at: now };

@@ -45,6 +45,7 @@ import { printLines } from '../github-quota/gh-pick.js';
 import { runGh } from '../github-quota/run-gh.js';
 import { createIssueWithApp, isGitHubAppConfigured, isIntegrationPermissionError } from '../github-app.js';
 import { resolveGitHubIssue } from '../tracker-utils.js';
+import { issueStaysLocal } from '../projects/stays-local.js';
 
 const SOURCE = 'advisory-followup';
 export const ADVISORY_FOLLOWUP_TITLE_PREFIX = 'CodeRabbit follow-up for';
@@ -167,6 +168,8 @@ async function runFiler(
   deps: AdvisoryFollowupDeps,
   log: (line: string) => void,
 ): Promise<AdvisoryFollowupOutcome[]> {
+  // PAN-8021: a follow-up is a public issue with paths of the code, and this project does not leave the computer.
+  if (issueStaysLocal(issueId)) return [];
   const entries = (deps.readJournal ?? readPipelineJournal)(workspacePath);
   const outcomes: AdvisoryFollowupOutcome[] = [];
   const open: Array<{ candidate: PipelineJournalEntry; data: AdvisoryDeliveryData }> = [];

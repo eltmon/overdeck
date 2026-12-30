@@ -68,6 +68,23 @@ const offline = {
   readWorkStart: () => null,
 };
 
+describe('planned or working (PAN-8011)', () => {
+  const branch = { name: 'feature/pan-3917', aheadOfMain: 2, pushed: true };
+  it.each([
+    ['commits nobody looked at', { branch }, 'working'],
+    ['planning commits', { branch, onlyPlanning: true }, 'planned'],
+    ['a work commit', { branch, onlyPlanning: false }, 'working'],
+    ['a work commit on a branch that was only fetched', { onlyPlanning: false }, 'working'],
+    ['planning commits and a started plan', { branch, onlyPlanning: true, planStarted: true }, 'working'],
+    ['a started plan without commits', { planStarted: true }, 'working'],
+    ['a started plan and no tracker answer', { planStarted: true, issueOpen: null }, 'planned'],
+    ['planning commits without a plan', { branch, onlyPlanning: true, specExists: false }, 'backlog'],
+    ['a started plan of an epic with a merged slice', { labels: ['epic'], prMerged: true, planStarted: true }, 'planned'],
+  ] as const)('%s', (_, over, state) => {
+    expect(deriveIssueState(facts({ specExists: true, ...over })).state).toBe(state);
+  });
+});
+
 describe('the tracker owns closed', () => {
   it('a closed issue is closed even with an open pull request', async () => {
     const derived = await getDerivedIssueState('PAN-3917', {

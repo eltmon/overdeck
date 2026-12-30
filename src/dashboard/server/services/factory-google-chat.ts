@@ -26,6 +26,8 @@
  * PAN-7990: the answer to a mention that opens its thread is posted in the space when a tied conversation gives
  * it. Google folds the replies of a thread away, so nobody would see it there.
  *
+ * PAN-7895: the owner's first mention in a space offers it to them, so that they can allow its people.
+ *
  * The request is read without the space's default project first, because the default must not decide
  * which work a message belongs to.
  *
@@ -34,14 +36,15 @@
  */
 import { createHash } from 'node:crypto';
 
-import { chatFileFacts, type DelegationCommand } from '@overdeck/contracts';
+import { chatFileFacts, type ChatQuoteFacts, type DelegationCommand } from '@overdeck/contracts';
 
 import { loadConfigNoMigration } from '../../../lib/config-yaml.js';
 import type { NormalizedIntegrationsConfig } from '../../../lib/config-yaml/integrations.js';
+import { offerPlace } from '../../../lib/overdeck/chat-place-records.js';
 import { NO_MODEL, type Passed, type WrittenMessage } from './approval-gate.js';
 import { ChatDelegation, defaultChatDeps, type ChatAsk, type ChatDelegationDeps, type ChatPort } from './chat-delegation.js';
 import { hasLoadableFile } from './chat-files.js';
-import { parseProjectChoice, type ChatRequest } from './chat-request.js';
+import { approvedQuote, isQuoteAlone, parseProjectChoice, waitingQuote, type ChatRequest } from './chat-request.js';
 import { emptyChatRecord, hasWork } from './chat-threads.js';
 import { defaultStopConversation, type DoorAnswer } from './delegation-conversations.js';
 import { githubProjectLookups, type GitHubProjectLookups } from './factory-github.js';
@@ -92,6 +95,12 @@ interface Ask extends ChatAsk {
   readonly direct: boolean;
 }
 
+/** An entry that waits since before PAN-8023 has the quoted text in `context`. */
+function quoteOf(command: DelegationCommand): ChatQuoteFacts {
+  if (command.quote !== undefined) return { quote: command.quote };
+  return command.action === 'start' && command.context ? { quote: { text: command.context, writer: null } } : {};
+}
+
 /** `key` is the one of a new record, until the message turns out to belong to another. */
 function askOf(command: DelegationCommand, passed: Passed | null): Ask | null {
   if (command.replyTo.kind !== 'google-chat-thread') return null;
@@ -113,7 +122,7 @@ function askOf(command: DelegationCommand, passed: Passed | null): Ask | null {
     requester,
     text,
     ...(opensThread === true ? { asked: text } : {}),
-    quoted: command.action === 'start' ? (command.context ?? null) : null,
+    ...quoteOf(command),
     ...chatFileFacts(command.files, command.fileRefs),
     passed,
   };
@@ -215,7 +224,7 @@ export function createGoogleChatHandler(overrides: Partial<GoogleChatHandlerDeps
    */
   async function read(written: Ask, action: Action): Promise<{ readonly ask: Ask; readonly place: DirectPlace | null; readonly request: ChatRequest | null; readonly projects: readonly ProjectEntry[] }> {
     const [{ spaceProjects }, projects] = await Promise.all([deps.config(), deps.listProjects()]);
-    const lookups = { projects, projectOf: (issueId: string) => deps.resolveProject(issueId), missingHome: deps.missingHome, github: deps.github, withFile: (written.approved?.withFiles ?? true) && hasLoadableFile(written) };
+    const lookups = { projects, projectOf: (issueId: string) => deps.resolveProject(issueId), missingHome: deps.missingHome, github: deps.github, withFile: ((written.approved?.withFiles ?? true) && hasLoadableFile(written)) || isQuoteAlone(written.text, written.quote?.text) };
     const { thread, requester, text, direct } = written;
     const named = readGoogleChatRequest(text, { ...lookups, defaultProject: null });
     const place = direct
@@ -229,6 +238,12 @@ export function createGoogleChatHandler(overrides: Partial<GoogleChatHandlerDeps
     if (action === 'stop' || (action === 'steer' && place?.by === 'thread' && hasWork(place.record))) return { ask, place, request: null, projects };
     const request = named.kind === 'unresolved' ? readGoogleChatRequest(text, { ...lookups, defaultProject: spaceProjects[ask.space] ?? null }) : named;
     return { ask, place, request, projects };
+  }
+
+  /** Google sends a message of a space only for a real mention, so its writer knows how (PAN-8019). */
+  async function noteMention({ installationId, space, direct, requester }: Ask): Promise<void> {
+    // Only a line of help hangs on it, so it never holds a message back.
+    if (!direct) await deps.ties?.mentioned({ provider: 'google-chat', installationId, place: space }, requester).catch(() => undefined);
   }
 
   async function message(written: Ask, action: Action): Promise<IntegrationHandlerOutcome> {
@@ -264,8 +279,12 @@ export function createGoogleChatHandler(overrides: Partial<GoogleChatHandlerDeps
       if (ask === null) return { kind: 'failed', reason: 'no_thread' };
       switch (command.action) {
         case 'start':
+          await noteMention(ask);
+          await chat.firstMention(ask, { known: async () => (await store.find(inSameSpace(ask))).length > 0, label: async () => command.placeName ?? null });
+          return message(ask, command.action);
         case 'steer':
         case 'stop':
+          await noteMention(ask);
           return message(ask, command.action);
         case 'answer':
           return click(ask);
@@ -277,8 +296,9 @@ export function createGoogleChatHandler(overrides: Partial<GoogleChatHandlerDeps
       async written(command): Promise<WrittenMessage> {
         const own = askOf(command, null);
         if (own === null || (command.action !== 'start' && command.action !== 'steer')) return NO_MODEL;
+        await noteMention(own);
         const { ask, request, projects } = await read(own, command.action);
-        const { noModel, target, withQuote } = await chat.written(ask, request, projects);
+        const { noModel, target } = await chat.written(ask, request, projects);
         if (noModel) return NO_MODEL;
         const { installationId, space, thread, direct, requester } = own;
         return {
@@ -286,7 +306,7 @@ export function createGoogleChatHandler(overrides: Partial<GoogleChatHandlerDeps
           place: direct ? { key: `person:${requester}`, label: 'Direct message' } : { key: space, label: command.placeName ?? 'A space' },
           threadKey: `${installationId}|${space}|${direct ? '' : (thread ?? '')}`,
           text: own.text,
-          context: async () => ({ quoted: withQuote ? (own.quoted ?? null) : null, files: own.files ?? 0 }),
+          context: async () => ({ ...waitingQuote(own.quote), files: own.files ?? 0 }),
         };
       },
       async tell(command, text): Promise<void> {
@@ -297,7 +317,9 @@ export function createGoogleChatHandler(overrides: Partial<GoogleChatHandlerDeps
       async approved(command, as, passed) {
         const own = askOf(command, passed);
         if (own === null || (command.action !== 'start' && command.action !== 'steer')) return { ok: false, reason: 'Overdeck cannot tell which thread the message is from.' };
-        const written: Ask = { ...own, text: as.text, quoted: as.context.quoted, quoteLeftOut: Boolean(own.quoted) && as.context.quoted === null, approved: as };
+        // Only what the card showed goes along. An entry from before PAN-8023 can have a quote that it did not show.
+        const quote = own.quote === undefined ? {} : approvedQuote(as.context);
+        const written: Ask = { ...own, text: as.text, ...quote, approved: as };
         const { ask, place, request, projects } = await read(written, command.action);
         if (place !== null) await reach(written, place);
         return chat.approved(ask, request, projects);
@@ -339,7 +361,7 @@ export function startGoogleChatDelegation({ directory, handlers, installs, chatT
   const store = new GoogleChatThreadStore();
   const api = createGoogleChatApi({ directory });
   const { asks, watch } = createGoogleChatAsks({ api, installs });
-  const handler = createGoogleChatHandler({ store, api, asks, ties: chatTies?.ties });
+  const handler = createGoogleChatHandler({ store, api, asks, ties: chatTies?.ties, places: { offer: offerPlace } });
   const unregister = handlers.register(handler);
   const relay = startGoogleChatRelay({ store, api, isStarting: handler.isStarting, asks: watch });
   const untie = chatTies?.register('google-chat', googleChatTiePort(api));

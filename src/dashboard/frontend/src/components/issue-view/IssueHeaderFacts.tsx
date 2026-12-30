@@ -48,7 +48,12 @@ export function IssueStateBadge({ issueId, agents, trackerStatus }: { issueId: s
     agentLive,
     standing: agentLive ? null : standing,
   });
-  if (!badge) return null;
+  const local = derived?.staysLocal && (
+    <span data-testid="stays-local" className="text-[11.5px] text-muted-foreground">
+      Stays on this computer{derived.localReview?.blockedBy && ` · ${derived.localReview.blockedBy}`}
+    </span>
+  );
+  if (!badge) return local || null;
   const [text, name] = badgeLabelParts(badge);
   const says = derived && WORDS_STATES.has(derived.state) ? words : null;
   return (
@@ -77,6 +82,7 @@ export function IssueStateBadge({ issueId, agents, trackerStatus }: { issueId: s
           {ticketStatusText(derived.ticket)}
         </span>
       )}
+      {local}
     </>
   );
 }

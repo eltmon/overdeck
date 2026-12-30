@@ -128,7 +128,7 @@ export interface ResolveAgentPaneIoOptions {
  * agent: `pane.read` (source `visible`) and `pane.send_keys`. Otherwise — a tmux
  * host, or a Herdr host whose agent Herdr does not hold (legacy tmux agents on
  * `tmux -L overdeck`, the same fallback `deliverAgentMessage` takes) — tmux
- * `capturePane` and `sendKeysAsync`, unless `options.legacyTmuxFallback` is
+ * `capturePane` and `sendRawKeystroke`, unless `options.legacyTmuxFallback` is
  * `false`, in which case a Herdr host whose agent Herdr does not hold throws
  * instead of falling back.
  */
@@ -154,11 +154,11 @@ export async function resolveAgentPaneIo(
     }
     if (options.legacyTmuxFallback === false) throw new Error(`herdr holds no pane for ${agentId}`);
   }
-  const { capturePane, sendKeysAsync, tmuxExecAsync, exactPaneTarget, validateSessionName } = await import('../tmux.js');
+  const { capturePane, sendRawKeystroke, tmuxExecAsync, exactPaneTarget, validateSessionName } = await import('../tmux.js');
   return {
     backend: 'tmux',
     read: (lines) => capturePane(agentId, lines),
-    sendKey: (key) => sendKeysAsync(agentId, key, 'input-target'),
+    sendKey: (key) => Effect.runPromise(sendRawKeystroke(agentId, key, 'input-target')),
     pressSendNow: async () => {
       validateSessionName(agentId);
       await tmuxExecAsync(['send-keys', '-t', exactPaneTarget(agentId), ...STEER_TMUX_KEYS], { encoding: 'utf-8' });

@@ -1,11 +1,12 @@
-/** PAN-7881 WI-4: the phone tab "To approve", also inside the phone app's shell. */
+/** PAN-7881 WI-4: "To approve" on the phone, reached from Home (PAN-7945), also inside the phone app's shell. */
 import { cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { useConnectionState } from '../../../lib/connectionState';
 import { useToApproveDrafts, type ToApproveFeed } from '../../../lib/toApprove';
 import { decided, entry, feedOf, machine, renderWithClient } from '../../toApprove/__tests__/fixtures';
-import MobileApp, { readMobileRoute } from '../MobileApp';
+import MobileApp from '../MobileApp';
+import { readMobileRoute } from '../mobileNavigation';
 
 vi.mock('../../EventRouter', () => ({ EventRouter: () => null }));
 vi.mock('../MobileNeedsYou', () => ({ MobileNeedsYou: () => <h2>Needs you list</h2> }));
@@ -17,7 +18,7 @@ vi.mock('../../../lib/notificationPause', async (importOriginal) => ({
   useNotificationPauseSync: () => {},
 }));
 
-const tabs = () => within(screen.getByRole('navigation', { name: 'Phone sections' }));
+const yourWork = () => within(screen.getByRole('list', { name: 'Your work' }));
 
 function open(path: string, feed: ToApproveFeed) {
   window.history.replaceState({}, '', path);
@@ -38,21 +39,20 @@ describe.each([['the browser', false], ['the phone app', true]])('To approve in 
     vi.unstubAllGlobals();
   });
 
-  it('has a tab with the number right after Needs you', async () => {
-    open('/m', feedOf(entry(), entry({ id: 'm-2' })));
-    const tab = await screen.findByRole('button', { name: 'To approve, 2 waiting' });
-    expect(tabs().getAllByRole('button')[1]).toBe(tab);
-    expect(screen.getByTestId('mobile-to-approve-count')).toHaveTextContent('2');
-    fireEvent.click(tab);
+  it('is on Home with its number, right after Needs you, and one tap opens it', async () => {
+    open('/m?tab=home', feedOf(entry(), entry({ id: 'm-2' })));
+    const row = await screen.findByRole('button', { name: /^To approve.*2$/ });
+    expect(yourWork().getAllByRole('button')[1]).toBe(row);
+    fireEvent.click(row);
     expect(`${window.location.pathname}${window.location.search}`).toBe('/m?tab=to-approve');
     expect(screen.getAllByTestId('to-approve-card')).toHaveLength(2);
   });
 
-  it('has no tab when nothing waits and nobody else can write', async () => {
-    open('/m', { ...feedOf(), othersCanWrite: false });
+  it('is not on Home when nothing waits and nobody else can write', async () => {
+    open('/m?tab=home', { ...feedOf(), othersCanWrite: false });
     await waitFor(() => expect(vi.mocked(fetch).mock.calls.some(([url]) => url === '/api/to-approve')).toBe(true));
-    await screen.findByText('Needs you list');
-    expect(tabs().queryByText('To approve')).toBeNull();
+    await yourWork().findByRole('button', { name: /^Needs you/ });
+    expect(screen.queryByText('To approve')).toBeNull();
   });
 
   it('opens the entry of a notification, and edits and approves it there', async () => {
@@ -80,8 +80,9 @@ describe('the address of an entry', () => {
     expect(readMobileRoute('?tab=to-approve&entry=m-1')).toMatchObject({ tab: 'to-approve', entryId: 'm-1', subjectId: null });
   });
 
-  // An app from before PAN-7881 does not know the tab: it shows Needs you, and sends nothing.
-  it('opens Needs you where the tab is not known', () => {
-    expect(readMobileRoute('?tab=not-known-here&entry=m-1')).toMatchObject({ tab: 'needs-you', subjectId: null });
+  it('opens Home, without the entry, where the tab is not known', () => {
+    const route = readMobileRoute('?tab=not-known-here&entry=m-1');
+    expect(route).toMatchObject({ tab: 'home', subjectId: null });
+    expect(route.entryId ?? null).toBeNull();
   });
 });

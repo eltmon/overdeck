@@ -705,12 +705,10 @@ describe('HomeComposer', () => {
   });
 
   describe('toolbar row (PAN-6168)', () => {
-    it('keeps the toolbar on one row at sm and up', () => {
+    it('keeps the toolbar on one row from 570 px of card width', () => {
       renderWithProviders(<HomeComposer mode="advanced" />);
       const toolbar = screen.getByTestId('home-composer-toolbar');
-      expect(toolbar.className).toMatch(/\bflex-nowrap\b/);
-      expect(toolbar.className).toMatch(/max-sm:flex-wrap/);
-      expect(toolbar.className).not.toMatch(/(?:^|\s)flex-wrap(?:\s|$)/);
+      expect(toolbar).toHaveClass('flex-wrap', '@[570px]/home-composer:flex-nowrap');
     });
 
     it('puts the mic and Send last, inside the actions group', () => {

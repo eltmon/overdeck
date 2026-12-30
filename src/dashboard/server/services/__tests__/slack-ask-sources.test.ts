@@ -6,11 +6,12 @@ import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 
 import type { AgentSnapshot, ChannelPermissionRequestSnapshot } from '@overdeck/contracts';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { parsePermissionPrompt } from '../../../../lib/agents/permission-prompt.js';
 import type { PendingPermission } from '../../../../lib/overdeck/conversation-permission.js';
 import type { LegacyConversation } from '../../../../lib/overdeck/conversations.js';
+import { noteGivenAnswer, resetGivenAnswers } from '../../../../lib/given-answers.js';
 import { createSlackAskSources, type AskAnswer, type PendingAsk, type SlackAskSourceDeps, type SlackAskSources } from '../slack-ask-sources.js';
 
 const fixture = (name: string, version = '2.1.280'): string =>
@@ -49,6 +50,7 @@ beforeEach(() => {
   harness = 'claude-code';
   alive = true;
   transcript = '/transcript.jsonl';
+  resetGivenAnswers();
   deps = {
     waitFacts: vi.fn(async () => ({ agents, permissions })),
     agentHarness: vi.fn(async () => harness),
@@ -66,6 +68,7 @@ beforeEach(() => {
     answerAgentPrompt: vi.fn(async () => ({ body: { ok: true } })),
     messageConversation: vi.fn(async () => ({ status: 200, body: {} })),
     answerConversationPrompt: vi.fn(async () => ({ body: { ok: true } })),
+    decisionAnswer: vi.fn(async () => null),
   };
   sources = createSlackAskSources(deps as unknown as SlackAskSourceDeps);
 });
@@ -196,7 +199,7 @@ describe('the command of a permission prompt (PAN-7876)', () => {
   it('shows the command of the transcript, not of the screen', async () => {
     deps.agentPrompt.mockResolvedValue(BASH);
     deps.askedCommand.mockResolvedValue(ASKED);
-    expect(await one(AGENT)).toEqual({ kind: 'permission', ref: hash('toolu_5'), tool: 'Bash command', details: ASKED.command, cut: false });
+    expect(await one(AGENT)).toEqual({ kind: 'permission', ref: hash('toolu_5'), tool: 'Bash command', details: ASKED.command, cut: false, signature: BASH.signature });
     expect(deps.askedCommand).toHaveBeenCalledWith(BASH, '/transcript.jsonl');
     // Only the live session's transcript: the other one can be an older session's.
     expect(deps.agentTranscript).not.toHaveBeenCalled();
@@ -204,12 +207,12 @@ describe('the command of a permission prompt (PAN-7876)', () => {
     deps.agentPrompt.mockResolvedValue(RM);
     deps.askedCommand.mockResolvedValue({ ...ASKED, command: 'echo "a … b"', unsandboxed: true });
     expect(await one(AGENT)).toEqual({
-      kind: 'permission', ref: hash('toolu_5'), tool: 'Bash command outside the sandbox', details: `echo "a … b"\n\nWarning on the screen: ${RM.reason}`, cut: false,
+      kind: 'permission', ref: hash('toolu_5'), tool: 'Bash command outside the sandbox', details: `echo "a … b"\n\nWarning on the screen: ${RM.reason}`, cut: false, signature: RM.signature,
     });
 
     deps.askedCommand.mockClear().mockResolvedValue(ASKED);
     deps.conversationPermission.mockResolvedValue({ pendingPermission: permission(BASH), paneText: SCREEN });
-    expect(await one(CONVERSATION)).toEqual({ kind: 'permission', ref: hash('toolu_5'), tool: 'Bash command', details: ASKED.command, cut: false });
+    expect(await one(CONVERSATION)).toEqual({ kind: 'permission', ref: hash('toolu_5'), tool: 'Bash command', details: ASKED.command, cut: false, signature: BASH.signature });
     expect(deps.askedCommand).toHaveBeenCalledWith(BASH, '/transcript.jsonl');
   });
 
@@ -247,7 +250,7 @@ describe('the command of a permission prompt (PAN-7876)', () => {
     deps.agentPrompt.mockResolvedValue(BASH);
     deps.conversationPermission.mockResolvedValue({ pendingPermission: permission(BASH), paneText: SCREEN });
     arrange();
-    const screenAsk = { kind: 'permission', ref: hash(BASH.signature), details: BASH.detailLines.join('\n'), cut: false, fromScreen: true };
+    const screenAsk = { kind: 'permission', ref: hash(BASH.signature), details: BASH.detailLines.join('\n'), cut: false, fromScreen: true, signature: BASH.signature };
     expect(await one(AGENT)).toEqual({ ...screenAsk, tool: BASH.header });
     expect(await one(CONVERSATION)).toEqual({ ...screenAsk, tool: 'Bash' });
   });
@@ -329,5 +332,71 @@ describe('the default channel door', () => {
     expect((await answerAgentChannel(answer)).status).toBe(404);
     expect(deliver).toHaveBeenCalledTimes(1);
     access.setAgentWaitFactsSource(null);
+  });
+});
+
+describe('the answer that was given somewhere else (PAN-7905)', () => {
+  const questions = (...texts: string[]): PendingAsk => ({
+    kind: 'question', ref: 'toolu_1', questions: texts.map((question) => ({ question, header: '', multiSelect: false, options: [] })),
+  });
+  const SINCE_ASKED = Date.UTC(2026, 11, 27, 8, 0, 0);
+  const given = (subject: typeof AGENT | typeof CONVERSATION, ask: PendingAsk) => sources.given(subject, ask, SINCE_ASKED);
+  const composed = (...lines: string[]): string => `Operator answered the pending question${lines.length > 1 ? 's' : ''}:\n\n${lines.join('\n\n')}`;
+
+  beforeEach(() => vi.useFakeTimers({ now: SINCE_ASKED + 60_000 }));
+  afterEach(() => vi.useRealTimers());
+
+  it("is the note of an agent's answers, made since the ask", async () => {
+    noteGivenAnswer('agent-pan-1', 'toolu_1', { answers: ['alpha'] });
+    expect(await given(AGENT, questions('alpha or beta?'))).toEqual({ answers: ['alpha'] });
+    expect(await sources.given(AGENT, questions('alpha or beta?'), SINCE_ASKED + 120_000)).toBeNull();
+    expect(await given({ ...AGENT, name: 'agent-pan-2' }, questions('alpha or beta?'))).toBeNull();
+    expect(deps.decisionAnswer).not.toHaveBeenCalled();
+  });
+
+  it("splits a conversation's message with one question", async () => {
+    noteGivenAnswer('otter-1', 'toolu_1', { message: composed('Q: alpha or beta?\nA: alpha\n\nand more') });
+    expect(await given(CONVERSATION, questions('alpha or beta?'))).toEqual({ answers: ['alpha\n\nand more'] });
+  });
+
+  it("splits a conversation's message with two questions and line breaks in an answer", async () => {
+    noteGivenAnswer('otter-1', 'toolu_1', { message: composed('Q: First\nand why?\nA: one\n\ntwo\nQ: no', 'Q: Question 2\nA: three') });
+    expect(await given(CONVERSATION, questions('First\nand why?', ''))).toEqual({ answers: ['one\n\ntwo\nQ: no', 'three'] });
+    noteGivenAnswer('otter-1', 'toolu_1', { message: composed('Q: \nA: one', 'Q: Second?\nA: two') });
+    expect(await given(CONVERSATION, questions('', 'Second?'))).toEqual({ answers: ['one', 'two'] });
+  });
+
+  it('takes a message of another form for a single question, and none of it for a set', async () => {
+    noteGivenAnswer('otter-1', 'toolu_1', { message: 'just alpha' });
+    expect(await given(CONVERSATION, questions('alpha or beta?'))).toEqual({ answers: ['just alpha'] });
+    expect(await given(CONVERSATION, questions('First?', 'Second?'))).toBeNull();
+    noteGivenAnswer('otter-1', 'toolu_1', { message: composed('Q: First?\nA: a', 'Q: Other?\nA: b') });
+    expect(await given(CONVERSATION, questions('First?', 'Second?'))).toBeNull();
+  });
+
+  it('reads a pan ask answer from the journal, whatever was noted', async () => {
+    const ask: PendingAsk = { ...questions('Rotate?'), ref: 'operator-decision:od-1' } as PendingAsk;
+    expect(await given(AGENT, ask)).toBeNull();
+    deps.decisionAnswer.mockResolvedValue('Yes, rotate it');
+    expect(await given(AGENT, ask)).toEqual({ answers: ['Yes, rotate it'] });
+    expect(deps.decisionAnswer).toHaveBeenLastCalledWith('agent-pan-1', 'od-1');
+  });
+
+  it('finds the verdict of a prompt by its signature, and of a channel request by its id', async () => {
+    deps.agentPrompt.mockResolvedValue(BASH);
+    deps.askedCommand.mockResolvedValue({ command: 'touch a', toolUseId: 'toolu_9', unsandboxed: false });
+    permissions = [channel('perm-1')];
+    const [request, prompt] = (await sources.read(AGENT, [])) as PendingAsk[];
+    expect(prompt).toMatchObject({ ref: hash('toolu_9'), signature: BASH.signature });
+    expect(await given(AGENT, prompt!)).toBeNull();
+    noteGivenAnswer('agent-pan-1', BASH.signature, { behavior: 'deny' });
+    noteGivenAnswer('agent-pan-1', 'perm-1', { behavior: 'allow' });
+    expect(await given(AGENT, prompt!)).toEqual({ behavior: 'deny' });
+    expect(await given(AGENT, request!)).toEqual({ behavior: 'allow' });
+    expect(await given({ ...AGENT, name: 'agent-pan-2' }, prompt!)).toBeNull();
+  });
+
+  it('is unknown without a note', async () => {
+    expect(await given(AGENT, questions('alpha or beta?'))).toBeNull();
   });
 });

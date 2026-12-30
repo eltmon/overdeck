@@ -5,6 +5,7 @@ import userEvent from '@testing-library/user-event';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 
 import { AnywhereDialogHost } from '../AnywhereDialogHost';
+import { addPeoplePath, useAddPeopleStore, type AddPeopleTarget } from '../addPeopleLink';
 import { openAnywhereDialog, useAnywhereDialogStore } from '../anywhereDialogStore';
 
 const toastInfo = vi.fn();
@@ -215,6 +216,35 @@ describe('AnywhereDialogHost', () => {
       act(() => useAnywhereDialogStore.getState().close());
       expect(connectBotDialogs()).toHaveLength(0);
       expect(useAnywhereDialogStore.getState().dialog).toBeNull();
+    });
+  });
+
+  describe('the add-people address (PAN-7895)', () => {
+    const TARGET: AddPeopleTarget = { provider: 'google-chat', workspaceId: '1001', place: 'AAAA' };
+    beforeEach(() => useAddPeopleStore.setState({ target: null }));
+
+    it('puts the target into the store, clears its parameters and keeps the hash', () => {
+      window.history.replaceState(null, '', addPeoplePath(TARGET));
+      renderHost();
+      expect(useAddPeopleStore.getState().target).toEqual(TARGET);
+      expect(window.location.pathname).toBe('/settings');
+      expect(window.location.search).toBe('');
+      expect(window.location.hash).toBe('#anywhere-integrations');
+      expect(allDialogTestIds()).toEqual([]);
+    });
+
+    it('is read once under StrictMode: a close stays closed', () => {
+      window.history.replaceState(null, '', addPeoplePath(TARGET));
+      renderHost({ strict: true });
+      expect(useAddPeopleStore.getState().target).toEqual(TARGET);
+      act(() => useAddPeopleStore.getState().close());
+      expect(useAddPeopleStore.getState().target).toBeNull();
+    });
+
+    it('sets nothing for a malformed address', () => {
+      window.history.replaceState(null, '', '/settings?add-people=slack&install=T1&place=nope');
+      renderHost();
+      expect(useAddPeopleStore.getState().target).toBeNull();
     });
   });
 });

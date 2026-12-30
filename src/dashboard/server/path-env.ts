@@ -22,14 +22,19 @@
  *
  * PAN-7850: it applies this home's access (`applyUserAccess`), so no module sees a token this dashboard
  * may not use. The Deacon child inherits the result.
+ *
+ * PAN-8021: before the git guard it makes Git refuse the remote of projects with `push_policy: never`
+ * (`installStaysLocalBlock`). Terminal panes keep that.
  */
 import { dirname, delimiter } from 'node:path';
 
 import { applyUserAccess } from '../../lib/env-loader.js';
 import { applyGitRepoExecGuard } from '../../lib/git-repo-exec-guard.js';
+import { installStaysLocalBlock } from '../../lib/git/stays-local-block.js';
 import { withHomebrewDirs } from '../../lib/homebrew-path.js';
 import { dropServerMallocEnv } from '../../lib/server-malloc-env.js';
 
+installStaysLocalBlock(process.env);
 applyGitRepoExecGuard(process.env);
 dropServerMallocEnv(process.env);
 applyUserAccess(process.env);

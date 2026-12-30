@@ -97,6 +97,8 @@ function isStaleActivity(feature: ProjectFeature, derived: DerivedIssueState | u
 }
 
 export function isStalledFeature(feature: ProjectFeature, derived: DerivedIssueState | undefined): boolean {
+  // PAN-8011: nobody started it, so nothing stalled.
+  if (derived?.state === 'planned') return false;
   if (!hasAdmittedArtifactSignal(feature)) return false;
   if (hasActiveAgentSignal(feature)) return false;
   return isStaleActivity(feature, derived);

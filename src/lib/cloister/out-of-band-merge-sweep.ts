@@ -57,6 +57,7 @@ import { hasRegisteredMembers } from '../workspace-manager/issue-members.js';
 import type { WorkspaceRow } from '../workspaces/types.js';
 import type { MergeVerdict } from './merge-verification.js';
 import { readPipelineJournal, type PipelineJournalEntry } from './pipeline-journal.js';
+import { issueStaysLocal } from '../projects/stays-local.js';
 
 export const OUT_OF_BAND_MERGE_INTERVAL_MS = 5 * 60_000;
 
@@ -168,6 +169,7 @@ export async function tickOutOfBandMerges(deps: OutOfBandMergeDeps = {}): Promis
     if (handedToLifecycle.has(issueId) || isIssueResting(issueId) || !isIssueOurs(issueId)) continue;
     try {
       if (isGitHubTracked(issueId) && !spansProjects(issueId)) continue;
+      if (issueStaysLocal(issueId)) continue; // PAN-8021: Overdeck itself merges it, and nobody else can.
       const projectPath = resolveProjectPath(issueId);
       if (!projectPath) continue;
       const journalPath = workspacePath(issueId);

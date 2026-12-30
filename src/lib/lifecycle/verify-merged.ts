@@ -2,6 +2,7 @@ import { exec } from 'child_process';
 import { promisify } from 'util';
 import { stepOk, stepSkipped, stepFailed, type LifecycleContext, type StepResult } from './types.js';
 import { getForgeAdapter } from '../forge.js';
+import { commitsNotInLocalTarget, localLanding } from '../overdeck/derived-local-review.js';
 import { resolveProjectReposForIssue } from '../project-repos.js';
 import { BRANCH_ABSENT_MERGE_ERROR } from './dod.js';
 import { isReviewFreeBookkeepingPath } from '../cloister/bookkeeping-paths.js';
@@ -179,6 +180,14 @@ async function verifyBranchMergedChecks(
       const proof = await verifyEveryMemberPr(ctx.issueId);
       if (!proof.merged) return stepFailed(step, proof.reason);
       if (!requireBranchCovered) return stepOk(step, [proof.reason]);
+    }
+    // PAN-8021: an issue that ends on this computer is judged by its record and the local target, without a fetch.
+    const local = spanning ? null : await localLanding(ctx.issueId);
+    if (local) {
+      // Where only the branch may go, its commits count. An idle branch is always in its target, so "merged" needs the record.
+      const lost = requireBranchCovered ? await commitsNotInLocalTarget(ctx.issueId) : local.merged ? null : local.reason;
+      if (lost !== null) return stepFailed(step, lost);
+      return stepOk(step, [requireBranchCovered ? 'Every commit of the branch is in the local target branch' : local.reason]);
     }
     // The forge owns "merged": ask it before falling back to git ancestry.
     if (!spanning) {

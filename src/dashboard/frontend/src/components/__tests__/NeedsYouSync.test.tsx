@@ -1,4 +1,4 @@
-/** PAN-7177: the nine needs-you feeds are pushed, and no question is hidden when a push is lost. */
+/** PAN-7177: the needs-you feeds are pushed, and no question is hidden when a push is lost. */
 import { countNeedsYou, type NeedsYouListItem } from '@overdeck/contracts';
 import { act, cleanup, render, screen } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
@@ -21,8 +21,10 @@ const OWN_ROUTES: Record<string, unknown> = {
   '/api/mcp-oauth/approvals': { approvals: [] },
   '/api/connectors/access-requests': { requests: [] },
   '/api/connectors/notices': { notices: [] },
+  '/api/anywhere/chat-places': { places: [] },
   '/api/budgets/holds': { holds: [] },
   '/api/usage-limit-hold': { entries: [], run: null, autoResumeEnabled: false },
+  '/api/connection-breaks': { entries: [] },
   '/api/backend-restart-recovery': { conversations: [], agents: [], idle: [], run: null, notListed: [], pressure: null },
   '/api/fleet/needs-you': { machines: [], unreachable: [] },
   '/api/questions': { questions: [], endedIds: [] },
@@ -50,6 +52,8 @@ let requests: unknown[] = [];
 /** PAN-7201: a question an agent asked without stopping. */
 let asked: unknown[] = [];
 let ownRequests: unknown[] = [];
+/** PAN-7895: channels and spaces whose people the owner has not looked at. */
+let places: unknown[] = [];
 /** PAN-7795: the one list, and what a route answers instead of its usual answer. */
 let list: NeedsYouListItem[] | undefined;
 let instead: Record<string, () => Response | Promise<Response>> = {};
@@ -64,8 +68,8 @@ const fetchMock = vi.fn(async (input: RequestInfo | URL) => {
       issueStateGaps,
       ...(list && String(input).includes('list=1') ? { list } : {}),
       feeds: {
-        pendingInput: questions, agentRequests: { requests }, questions: { questions: asked, endedIds: [] }, mcpSignIns: { approvals: [] }, connectorRequests: { requests: [] }, connectorNotices: { notices: [] },
-        budgetHolds: { holds: [] }, usageLimitHold: OWN_ROUTES['/api/usage-limit-hold'], backendRestart: OWN_ROUTES['/api/backend-restart-recovery'], fleet: { machines: [], unreachable: [] },
+        pendingInput: questions, agentRequests: { requests }, questions: { questions: asked, endedIds: [] }, mcpSignIns: { approvals: [] }, connectorRequests: { requests: [] }, connectorNotices: { notices: [] }, chatPlaces: { places },
+        budgetHolds: { holds: [] }, usageLimitHold: OWN_ROUTES['/api/usage-limit-hold'], connectionBreaks: OWN_ROUTES['/api/connection-breaks'], backendRestart: OWN_ROUTES['/api/backend-restart-recovery'], fleet: { machines: [], unreachable: [] },
         toApprove: { entries: [], decided: [], othersCanWrite: false, noticeSeen: true },
       },
     };
@@ -113,6 +117,7 @@ describe('NeedsYouSync (PAN-7177)', () => {
     asked = [];
     questions = [];
     ownRequests = [];
+    places = [];
     list = undefined;
     instead = {};
     useDashboardStore.setState({ needsYouRevision: null });
@@ -176,6 +181,21 @@ describe('NeedsYouSync (PAN-7177)', () => {
     changed(8);
     await wait(100);
     expect(shown).toContain('req-1');
+  });
+
+  it('shows a new place, and takes it away when it ended (PAN-7895)', async () => {
+    await open();
+    places = [{ provider: 'slack', workspaceId: 'T1', place: 'C0WEB', label: '#web', offeredAt: '2026-12-29T00:00:00Z' }];
+    answerRevision = 2;
+    changed(2);
+    await wait(100);
+    expect(shown).toEqual(['chat-place:slack:T1:C0WEB']);
+    places = [];
+    answerRevision = 3;
+    changed(3);
+    await wait(100);
+    expect(shown).toEqual([]);
+    expect(toOwnRoutes()).toEqual([]);
   });
 
   it('finds a request within 60 s when the event was lost', async () => {

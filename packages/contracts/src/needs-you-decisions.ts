@@ -21,6 +21,7 @@ import {
 import { type PlanHomeDrift, type PlanHomeDriftSnapshot, planHomeDriftTitle } from './plan-home-drift';
 import type { PlanUsageSnapshot, PlanUsageWindow } from './plan-usage';
 import { nearLimitWindows } from './plan-usage-limits';
+import { connectionBreakSentence, type ConnectionBreakEntry, type ConnectionBreakSnapshot } from './connection-break.js';
 import type { UsageLimitHoldSnapshot } from './usage-limit-hold';
 
 /** Issue id to title. A `Map` is one; the server passes its issue cache. */
@@ -62,6 +63,16 @@ export interface ConnectorNoticeRow {
   name: string;
   scopes: string[];
   pairedAt: string;
+}
+
+/** PAN-7895 — a channel or space where the owner used Overdeck and has not looked at the people yet. */
+export interface ChatPlaceNoticeRow {
+  provider: 'slack' | 'google-chat';
+  workspaceId: string;
+  place: string;
+  /** The name of the place, written by other people; null when the service gave none. */
+  label: string | null;
+  offeredAt: string;
 }
 
 export type BudgetHoldScope = 'run' | 'project' | 'book';
@@ -328,6 +339,8 @@ export interface NeedsYouDecision {
   planUsageAlert?: PlanUsageAlert;
   /** PAN-5070 — set on a connector-paired notice; the card ignores `source`. */
   connectorNotice?: ConnectorNoticeRow;
+  /** PAN-7895 — set on a "People to allow" notice; the card ignores `source`. */
+  chatPlace?: ChatPlaceNoticeRow;
   /** PAN-5686 — set on a bot's access request waiting for root's decision. */
   connectorRequest?: ConnectorAccessRequestRow;
   /** PAN-6517 — a work launch refused by a hard budget; BudgetHoldCard renders it. */
@@ -378,6 +391,8 @@ const BLOCKING_KINDS = new Set([
   'diskCritical',
   // PAN-6517 — no work agent of the issue starts again until an operator resumes the budget.
   'budgetHold',
+  // PAN-7651 — the session does nothing until somebody sends it a message.
+  'connectionBroke',
   // PAN-7128 — nothing is reviewed until the operator pushes the branch.
   'awaitingPush',
 ]);
@@ -549,6 +564,19 @@ export function connectorNoticeDecisions(rows: ReadonlyArray<ConnectorNoticeRow>
   }));
 }
 
+/** PAN-7895 — one non-blocking notice per place. The label leaves the name out: agents can read it, and other people wrote the name. */
+export function chatPlaceDecisions(rows: ReadonlyArray<ChatPlaceNoticeRow>): NeedsYouDecision[] {
+  return rows.map((row) => ({
+    id: `chat-place:${row.provider}:${row.workspaceId}:${row.place}`,
+    source: 'agent',
+    label: 'People to allow',
+    kinds: ['chatPlace'],
+    since: row.offeredAt,
+    blocking: false,
+    chatPlace: row,
+  }));
+}
+
 /** PAN-5093 — the disk alert as one Needs-you item; none at level `ok` or missing. */
 export function diskAlertDecisions(snapshot: DiskAlertSnapshot | null): NeedsYouDecision[] {
   // Only a known level is an alert: `{}` from an older peer or a catch-all route must not crash Needs you.
@@ -661,6 +689,21 @@ export function usageLimitHoldDecisions(snapshot: UsageLimitHoldSnapshot | null)
     blocking: true,
     usageLimitHold: snapshot,
   }];
+}
+
+/** PAN-7651: a session that Overdeck could not get to go on after the connection to Claude broke. */
+export function connectionBreakDecisions(snapshot: ConnectionBreakSnapshot | null): NeedsYouDecision[] {
+  if (!snapshot || !Array.isArray(snapshot.entries)) return [];
+  return (snapshot.entries as readonly ConnectionBreakEntry[]).filter((entry) => entry.state === 'gave-up').map((entry) => ({
+    id: entry.id,
+    source: entry.kind,
+    label: entry.label,
+    ...(entry.issueId ? { issueId: entry.issueId } : {}),
+    kinds: ['connectionBroke'],
+    since: entry.since,
+    blocking: true,
+    pendingQuestionPrompt: connectionBreakSentence(entry),
+  }));
 }
 
 export function formatResetTime(iso: string): string {
@@ -865,8 +908,10 @@ export interface NeedsYouDecisionFeeds {
   readonly mcpSignIns?: readonly McpSignInApproval[];
   readonly connectorRequests?: readonly ConnectorAccessRequestRow[];
   readonly connectorNotices?: readonly ConnectorNoticeRow[];
+  readonly chatPlaces?: readonly ChatPlaceNoticeRow[];
   readonly budgetHolds?: readonly BudgetHoldRow[];
   readonly usageLimitHold?: UsageLimitHoldSnapshot | null;
+  readonly connectionBreaks?: ConnectionBreakSnapshot | null;
   readonly backendRestart?: BackendRestartRecoverySnapshot | null;
   readonly diskAlert?: DiskAlertSnapshot | null;
   readonly harnessAutoUpdate?: HarnessAutoUpdateSnapshot | null;
@@ -894,11 +939,13 @@ export function feedDecisions(feeds: NeedsYouDecisionFeeds, titles: IssueTitles)
     ...githubAppDecisions(feeds.githubApp ?? null),
     ...backendRestartDecisions(feeds.backendRestart ?? null),
     ...usageLimitHoldDecisions(feeds.usageLimitHold ?? null),
+    ...connectionBreakDecisions(feeds.connectionBreaks ?? null),
     ...(feeds.planUsage ? planUsageAlertDecisions(feeds.planUsage.snapshot, feeds.planUsage.warnPercent, NOTHING_DISMISSED) : []),
     ...operatorPushDecisions(feeds.derived ?? {}, titles),
     ...mcpSignInDecisions(rowsOf(feeds.mcpSignIns)),
     ...connectorRequestDecisions(rowsOf(feeds.connectorRequests)),
     ...connectorNoticeDecisions(rowsOf(feeds.connectorNotices)),
+    ...chatPlaceDecisions(rowsOf(feeds.chatPlaces)),
     ...budgetHoldDecisions(rowsOf(feeds.budgetHolds)),
   ];
 }

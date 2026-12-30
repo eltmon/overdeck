@@ -1,7 +1,7 @@
 /**
  * needs-you-list (PAN-7283) — the one "Needs you" list, built on the server.
  *
- * `buildNeedsYouList` in the contracts owns the rules; this module gives it what it needs. Ten of the
+ * `buildNeedsYouList` in the contracts owns the rules; this module gives it what it needs. Eleven of the
  * sources are the watched feeds of `needs-you-state.ts`. The others are read here: agents and issue
  * states, the Flywheel's requests, the Activity rows that need a person, and five status answers.
  * They are a set of their own, because a feed that does not answer sends every page back to polling,
@@ -45,6 +45,7 @@ import {
   type PlanHomeDriftSnapshot,
   type PlanUsageSnapshot,
   subjectsBesideHold,
+  type ConnectionBreakSnapshot,
   type UsageLimitHoldSnapshot,
 } from '@overdeck/contracts';
 
@@ -225,8 +226,10 @@ export function createNeedsYouList(deps: NeedsYouListDeps) {
       mcpSignIns: feed<{ approvals: NeedsYouDecisionFeeds['mcpSignIns'] }>('mcpSignIns')?.approvals,
       connectorRequests: feed<{ requests: NeedsYouDecisionFeeds['connectorRequests'] }>('connectorRequests')?.requests,
       connectorNotices: feed<{ notices: NeedsYouDecisionFeeds['connectorNotices'] }>('connectorNotices')?.notices,
+      chatPlaces: feed<{ places: NeedsYouDecisionFeeds['chatPlaces'] }>('chatPlaces')?.places,
       budgetHolds: feed<{ holds: NeedsYouDecisionFeeds['budgetHolds'] }>('budgetHolds')?.holds,
       usageLimitHold: hold,
+      connectionBreaks: feed<ConnectionBreakSnapshot>('connectionBreaks'),
       backendRestart: feed<BackendRestartRecoverySnapshot>('backendRestart'),
       diskAlert: input('diskAlert'),
       harnessAutoUpdate: input('harnessAutoUpdate'),

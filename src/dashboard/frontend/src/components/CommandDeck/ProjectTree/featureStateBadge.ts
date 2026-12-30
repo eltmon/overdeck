@@ -1,4 +1,5 @@
 import type { DerivedOperatorPush, DerivedPrOutsidePipeline, DerivedWorkStart, IssueState, PipelineBucket, SessionNode } from '@overdeck/contracts';
+import { PLANNED_NOT_STARTED } from '../../../lib/issueStateWords';
 import { hasActivePlanningSession, type IssueStanding } from '../issueStanding';
 
 export type FeatureStateTone = 'rest' | 'machine' | 'specialist' | 'human' | 'outcome';
@@ -47,7 +48,7 @@ const PAST_BUILDING: ReadonlySet<IssueState> = new Set(['in-review', 'changes-re
 const STATE_BADGES: Record<IssueState, Omit<FeatureStateBadge, 'key'>> = {
   backlog: { label: 'Backlog', tone: 'rest', title: 'Open issue with no plan yet.' },
   parked: { label: 'Parked', tone: 'rest', title: 'Parked by the operator; the pipeline will not pick it up.' },
-  planned: { label: 'Planned', tone: 'rest', title: 'Planned and waiting for a work agent.' },
+  planned: { label: PLANNED_NOT_STARTED, tone: 'rest', title: 'Planned and waiting for a work agent.' },
   working: { label: 'Working', tone: 'machine', title: 'A work agent owns this issue.' },
   'in-review': { label: 'In review', tone: 'human', title: 'The pull request is in review.' },
   'changes-requested': { label: 'Changes requested', tone: 'human', title: 'Review asked for changes.' },

@@ -20,6 +20,8 @@ vi.mock('../../terminal-backends/agent-pane-io.js', async (importOriginal) => ({
 const { closeOverdeckDatabase } = await import('../infra.js');
 const { parsePermissionPrompt } = await import('../../agents/permission-prompt.js');
 const { answerAgentPermissionPrompt, readAgentPermissionPrompt } = await import('../session-permission-guard.js');
+const { givenAnswerSince, resetGivenAnswers } = await import('../../given-answers.js');
+const { createChatAskSources } = await import('../../../dashboard/server/services/chat-ask-sources.js');
 
 const fixture = (name: string) => readFileSync(new URL(`../../agents/__fixtures__/claude-code-2.1.280/${name}`, import.meta.url), 'utf8');
 const BASH = fixture('permission-bash.txt');
@@ -45,6 +47,7 @@ async function answer(body: { choice: 'allow-once' | 'deny'; signature: string; 
 
 beforeEach(() => {
   vi.clearAllMocks();
+  resetGivenAnswers();
   writeFileSync(transcript, `${JSON.stringify({
     type: 'assistant', timestamp: ASKED, message: { id: 'm1', content: [{ type: 'tool_use', id: 't1', name: 'Bash', input: { command: COMMAND } }] },
   })}\n`);
@@ -83,6 +86,48 @@ describe('answerAgentPermissionPrompt', () => {
   it('says so and records nothing when the prompt stays up after the keys', async () => {
     expect(await answer({ choice: 'allow-once', signature }, { after: BASH })).toMatchObject({ status: 409, body: { code: 'delivery-unconfirmed' } });
     expect(record).not.toHaveBeenCalled();
+  });
+});
+
+describe('the note of a verdict (PAN-7905)', () => {
+  const noted = () => givenAnswerSince(AGENT, signature, 0);
+
+  it('is made when the prompt left the screen, for allow and for deny', async () => {
+    await answer({ choice: 'allow-once', signature });
+    expect(noted()).toEqual({ behavior: 'allow' });
+    await answer({ choice: 'deny', signature });
+    expect(noted()).toEqual({ behavior: 'deny' });
+  });
+
+  it('is not made when the prompt stays up or no key was sent', async () => {
+    await answer({ choice: 'allow-once', signature }, { after: BASH });
+    await answer({ choice: 'allow-once', signature }, { screen: RM });
+    await answer({ choice: 'allow-once', signature }, { age: 2 * HOUR });
+    expect(noted()).toBeNull();
+  });
+});
+
+describe('the verdict of a chat ask (PAN-7905)', () => {
+  it('is that of a prompt denied here, for this agent only, also when another shows the same prompt', async () => {
+    const other = 'planning-pan-2';
+    const sources = createChatAskSources('Slack', {
+      waitFacts: async () => ({ agents: [AGENT, other].map((id) => ({ id, status: 'running' })), permissions: [] }),
+      agentQuestions: async () => [],
+      agentHarness: async () => 'claude-code',
+      agentPrompt: async () => parsePermissionPrompt(BASH),
+      agentLiveTranscript: async () => transcript,
+      askedCommand: async () => null,
+    } as never);
+    const since = Date.now();
+    const verdictOf = async (name: string) => {
+      const subject = { kind: 'agent' as const, name, issueId: 'PAN-1' };
+      const [ask] = await sources.read(subject, []);
+      return sources.given(subject, ask!, since);
+    };
+    expect(await verdictOf(AGENT)).toBeNull();
+    await answer({ choice: 'deny', signature });
+    expect(await verdictOf(AGENT)).toEqual({ behavior: 'deny' });
+    expect(await verdictOf(other)).toBeNull();
   });
 });
 

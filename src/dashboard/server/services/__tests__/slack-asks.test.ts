@@ -93,6 +93,7 @@ function open(): SlackAsks {
         if (pending instanceof Error) throw pending;
         return pending;
       },
+      given: async () => null,
       answer: async (subject, ask, answer) => {
         answered.push({ subject: subject.name, ref: ask.ref, answer });
         return typeof result === 'function' ? result(answer) : result;
@@ -126,7 +127,7 @@ describe('a click on a permission', () => {
     await opened(PERMISSION);
     await click('perm:ask-1:allow');
     expect(answered).toEqual([{ subject: 'agent-pan-1', ref: 'sha256:ab', answer: { behavior: 'allow', confirmedSince: null } }]);
-    expect(updates).toEqual([closedAskMessage('PAN-1', 'allowed')]);
+    expect(updates).toEqual([closedAskMessage('PAN-1', 'allowed', { pending: PERMISSION, given: { behavior: 'allow' } })]);
     expect(await stored()).toMatchObject({ state: 'closed', closedAt: NOW, edit: null });
     expect(told).toEqual([]);
     expect(asks.isWorking('ask-1')).toBe(false);
@@ -136,7 +137,7 @@ describe('a click on a permission', () => {
     await opened(PERMISSION);
     await click('perm:ask-1:deny');
     expect(answered.map((sent) => sent.answer)).toEqual([{ behavior: 'deny', confirmedSince: null }]);
-    expect(updates).toEqual([closedAskMessage('PAN-1', 'denied')]);
+    expect(updates).toEqual([closedAskMessage('PAN-1', 'denied', { pending: PERMISSION, given: { behavior: 'deny' } })]);
   });
 
   it('second click delivers nothing, while the first is under way and after it', async () => {
@@ -220,7 +221,7 @@ describe('a click on a permission', () => {
     await opened(PERMISSION);
     result = { kind: 'lost' };
     await click('perm:ask-1:allow');
-    expect(updates).toEqual([closedAskMessage('PAN-1', 'lost')]);
+    expect(updates).toEqual([closedAskMessage('PAN-1', 'lost', { pending: PERMISSION, given: null })]);
     expect((await stored()).state).toBe('closed');
   });
 
@@ -267,7 +268,7 @@ describe('a late permission', () => {
     await click('perm:ask-1:allow');
     await click(updates.at(-1)!.buttons[0]!.value);
     expect(answered.at(-1)!.answer).toEqual({ behavior: 'allow', confirmedSince: SINCE });
-    expect(updates.at(-1)).toEqual(closedAskMessage('PAN-1', 'allowed'));
+    expect(updates.at(-1)).toEqual(closedAskMessage('PAN-1', 'allowed', { pending: PERMISSION, given: { behavior: 'allow' } }));
   });
 });
 
@@ -276,7 +277,7 @@ describe('a question', () => {
     await opened(ONE);
     await click('ask:ask-1:0:1');
     expect(answered).toEqual([{ subject: 'agent-pan-1', ref: 'toolu_1', answer: { answers: ['SQLite'] } }]);
-    expect(updates).toEqual([closedAskMessage('PAN-1', 'answered')]);
+    expect(updates).toEqual([closedAskMessage('PAN-1', 'answered', { pending: ONE, given: { answers: ['SQLite'] } })]);
   });
 
   it('takes a typed reply: an option by its name, and anything else as the person wrote it', async () => {
@@ -368,6 +369,43 @@ describe('a typed reply', () => {
 });
 
 describe('the last change of the message', () => {
+  const SHOWN = { headline: 'PAN-1: answered.', details: 'Which database?\nYou answered: SQLite', buttons: [] };
+
+  it('the answer of the chat is in the message', async () => {
+    await opened(ONE);
+    await click('ask:ask-1:0:1');
+    expect(updates).toEqual([SHOWN]);
+  });
+
+  it('a set shows every question with its answer', async () => {
+    await opened(THREE);
+    await click('ask:ask-1:0:0');
+    await click('ask:ask-1:1:1');
+    await type('neither');
+    await click('ask:ask-1:2:0');
+    expect(updates.at(-1)!.details).toBe('First?\nYou answered: a\n\nSecond?\nYou answered: d\n\nThird?\nYou answered: neither');
+  });
+
+  it('a last change that waits shows the same text on the next try', async () => {
+    await opened(ONE);
+    updateFailure = new SlackApiError('unavailable', 'no answer');
+    await click('ask:ask-1:0:1');
+    updateFailure = null;
+    await asks.finishEdit(await stored());
+    expect(updates).toEqual([SHOWN]);
+    expect((await stored()).edit).toBeNull();
+  });
+
+  it('after a restart in between, the fixed line', async () => {
+    await opened(ONE);
+    updateFailure = new SlackApiError('unavailable', 'no answer');
+    await click('ask:ask-1:0:1');
+    updateFailure = null;
+    asks = open();
+    await asks.finishEdit(await stored());
+    expect(updates).toEqual([{ headline: 'PAN-1: answered.', details: null, buttons: [] }]);
+  });
+
   it.each([
     ['waits for the relay when Slack is not reached', new SlackApiError('unavailable', 'no answer'), { outcome: 'allowed', attempts: 0 }],
     ['is over when Slack refuses it', new SlackApiError('refused', 'no'), null],

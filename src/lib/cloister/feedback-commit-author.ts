@@ -17,6 +17,7 @@ import { isAlive } from '../agents/liveness.js';
 import { resolveProjectReposForIssue } from '../project-repos.js';
 import { resolveProjectFromIssueSync } from '../projects.js';
 import type { RuntimeName } from '../runtimes/types.js';
+import { issueStaysLocal } from '../projects/stays-local.js';
 
 const execFileAsync = promisify(execFile);
 const MAX_COMMITS = 50;
@@ -45,9 +46,10 @@ async function readBranchTrailers(issueId: string): Promise<string[]> {
   const [repo, ...others] = resolveProjectReposForIssue(issueId) ?? [];
   // A polyrepo issue has a branch per repository; its feedback goes to the work agent.
   if (!repo || others.length > 0) return [];
+  const refs = issueStaysLocal(issueId) ? 'refs/heads' : 'refs/remotes/origin';
   const { stdout } = await execFileAsync('git', [
     'log', '--no-merges', `--max-count=${MAX_COMMITS}`, '--format=%(trailers:key=Overdeck-Conversation,valueonly)',
-    `refs/remotes/origin/${repo.sourceBranch}`, '--not', `refs/remotes/origin/${repo.targetBranch}`, '--',
+    `${refs}/${repo.sourceBranch}`, '--not', `${refs}/${repo.targetBranch}`, '--',
   ], { cwd: repo.repoPath, env: await hostGitEnv(repo.repoPath), encoding: 'utf-8', timeout: 15_000 });
   return stdout.split('\n').map((line) => line.trim()).filter(Boolean);
 }

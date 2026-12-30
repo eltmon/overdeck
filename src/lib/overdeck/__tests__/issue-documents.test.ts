@@ -1,7 +1,7 @@
 /**
  * PAN-7324: the PRD, plan, tasks and criteria of an issue come from its
- * workspace, then the local folder, then origin's default branch. Real temp git
- * repos: the local folder has fetched origin and is behind it.
+ * workspace, then the local folder, then origin's default branch, and a plan last
+ * from the issue's own branch (PAN-8011). Real temp git repos: the local folder has fetched origin and is behind it.
  */
 import { execFileSync } from 'node:child_process';
 import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
@@ -16,6 +16,7 @@ vi.mock('../../projects.js', async (importOriginal) => ({
   resolveProjectFromIssueSync: () => ({ projectKey: 'test', projectName: 'test', projectPath: env.projectPath }),
 }));
 
+import { _resetBranchPlansForTests, readBranchPlan } from '../../xbrief/branch-plan.js';
 import { _resetOriginSpecsForTests } from '../../xbrief/origin-plans.js';
 import { readIssuePlan, readIssuePrd } from '../issue-documents.js';
 import { getIssuePrd, getIssueTasks } from '../issue-reads.js';
@@ -64,6 +65,7 @@ async function body(program: Effect.Effect<unknown, unknown, never>): Promise<Re
 
 beforeEach(() => {
   _resetOriginSpecsForTests();
+  _resetBranchPlansForTests();
   root = realpathSync(mkdtempSync(join(tmpdir(), 'issue-documents-')));
   env.projectPath = join(root, 'project');
   writeFileSync(join(root, 'gitconfig'), '[user]\n\tname = Test\n\temail = test@overdeck.local\n[commit]\n\tgpgsign = false\n');
@@ -108,7 +110,36 @@ describe('a finished issue without a workspace, with a local folder that is behi
   });
 });
 
+/** The files are committed on the issue's branch alone, as `pan plan finalize` leaves them without a workspace. */
+function commitOnBranch(files: Record<string, string>): void {
+  git(env.projectPath, 'switch', '-q', '-c', 'feature/pan-7');
+  write(env.projectPath, files);
+  git(env.projectPath, 'add', '-A');
+  git(env.projectPath, 'commit', '-q', '-m', 'plan');
+  git(env.projectPath, 'switch', '-q', 'main');
+}
+
+describe('a planned issue without a workspace, whose plan is on its branch only', () => {
+  it('finds the plan and the tasks there and says so', async () => {
+    commitOnBranch({ [SPEC]: spec('Branch'), [CONTINUE]: DONE });
+    const found = await readBranchPlan(env.projectPath, 'PAN-7');
+    const plan = await readIssuePlan(env.projectPath, 'PAN-7');
+    expect(plan).toMatchObject({ readFrom: 'branch', path: `feature/pan-7:${SPEC}`, doc: { plan: { title: 'Branch', items: [{ status: 'completed' }] } } });
+    expect(await plan?.readText()).toBe(found.kind === 'found' && found.plan.text);
+    expect(await body(getIssueTasks('PAN-7') as never)).toMatchObject({ count: 1, readFrom: 'branch', tasks: [{ id: 'a', status: 'completed' }] });
+    expect(await body(getPlanningState('PAN-7') as never)).toMatchObject({ hasPlan: true, hasTasks: true, readFrom: 'branch' });
+  });
+});
+
 describe('the order of the places', () => {
+  it('takes the branch last', async () => {
+    commitOnBranch({ [SPEC]: spec('Branch') });
+    mergeOnOrigin({ [SPEC]: spec('Origin') });
+    expect(await readIssuePlan(env.projectPath, 'PAN-7')).toMatchObject({ readFrom: 'origin', doc: { plan: { title: 'Origin' } } });
+    write(env.projectPath, { [SPEC]: spec('Local') });
+    expect(await readIssuePlan(env.projectPath, 'PAN-7')).toMatchObject({ readFrom: 'local', doc: { plan: { title: 'Local' } } });
+  });
+
   it('takes the workspace, then the local folder, then origin', async () => {
     mergeOnOrigin({ [SPEC]: spec('Origin'), [PRD]: 'Origin PRD' });
     write(env.projectPath, { [SPEC]: spec('Local'), [PRD]: 'Local PRD' });

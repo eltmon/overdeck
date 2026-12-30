@@ -24,6 +24,7 @@
  *
  * `list` also shows Jira sign-ins (PAN-6924), which are managed under Settings → Tracker Keys.
  */
+import { howToAskText } from '@overdeck/contracts';
 import type { Command } from 'commander';
 
 import { callDashboard, errorText, isDashboardUnreachable } from './dashboard-call.js';
@@ -359,6 +360,11 @@ interface Member extends User {
   readonly displayName: string;
 }
 
+/** The text the owner posts so that the others know how to ask (PAN-8019 FR-2), after a line of success. */
+function postForOthers(provider: 'slack' | 'google-chat'): string {
+  return `\nPost this for the others:\n${howToAskText(provider)}`;
+}
+
 async function sendAllowlist(
   deps: IntegrationsDeps,
   install: InstallRow,
@@ -414,7 +420,9 @@ export async function runIntegrationsAllow(
     }
     chosen = { id: match.id, name: match.name };
   }
-  return sendAllowlist(deps, install, { add: [chosen], remove: [] }, options, `Allowed ${chosen.name} (${chosen.id}) in ${placeOf(install)}.`);
+  const app = appOf(install);
+  const offer = app === 'linear' ? '' : postForOthers(app);
+  return sendAllowlist(deps, install, { add: [chosen], remove: [] }, options, `Allowed ${chosen.name} (${chosen.id}) in ${placeOf(install)}.${offer}`);
 }
 
 export async function runIntegrationsDisallow(
@@ -609,7 +617,8 @@ export async function runIntegrationsConnectConversation(
   });
   if (json === null) return 1;
   const { tie } = json as { readonly tie: ChatTie };
-  deps.stdout(options.json ? JSON.stringify(json, null, 2) : `${label} now answers from "${tie.conversation?.title ?? conversation}". Everyone there can read the answers.`);
+  const offer = postForOthers(install.provider === 'google-chat' ? 'google-chat' : 'slack');
+  deps.stdout(options.json ? JSON.stringify(json, null, 2) : `${label} now answers from "${tie.conversation?.title ?? conversation}". Everyone there can read the answers.${offer}`);
   return 0;
 }
 

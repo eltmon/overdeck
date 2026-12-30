@@ -8,6 +8,8 @@ const CONNECTION_LOST_FIXTURE = fileURLToPath(
 );
 
 const mocks = vi.hoisted(() => ({
+  getAgentState: vi.fn((): unknown => null),
+  readAgentConnectionBreak: vi.fn(async (): Promise<unknown> => null),
   listAgentStates: vi.fn(),
   isIdle: vi.fn(),
   isAlive: vi.fn(),
@@ -84,6 +86,16 @@ vi.mock('../../../../src/lib/agents/agent-state.js', async (importOriginal) => {
 });
 
 // PAN-6963: the plan reader for the remaining-work nudge; its own tests cover the plan read.
+vi.mock('../../../../src/lib/agents/agent-state-read.js', async (importOriginal) => {
+  const real = await importOriginal<typeof import('../../../../src/lib/agents/agent-state-read.js')>();
+  return { ...real, getAgentState: mocks.getAgentState };
+});
+
+vi.mock('../../../../src/lib/agents/connection-break.js', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../../../../src/lib/agents/connection-break.js')>()),
+  readAgentConnectionBreak: mocks.readAgentConnectionBreak,
+}));
+
 vi.mock('../../../../src/lib/cloister/stuck-work-remaining.js', () => ({
   readOpenPlanWork: mocks.readOpenPlanWork,
 }));
@@ -511,6 +523,45 @@ describe('deacon-lite', () => {
       const second = await checkApiErrorAgents();
       expect(second).toEqual([]);
       expect(mocks.deliverAgentMessage).toHaveBeenCalledTimes(1);
+    });
+
+    describe('a covered agent: Claude Code on an Anthropic model (PAN-7651)', () => {
+      const covered = workAgent({ model: 'claude-opus-5-5' });
+      const broke = { key: 'e', at: '2026-09-18T11:59:00.000Z', tries: 0 };
+      beforeEach(() => {
+        mocks.isIdle.mockReturnValue(true);
+        mocks.getAgentState.mockReturnValue(covered);
+      });
+      afterEach(() => {
+        mocks.getAgentState.mockReturnValue(null);
+        mocks.readAgentConnectionBreak.mockResolvedValue(null);
+      });
+
+      it('is left to the connection-break service while its connection is broken, also with an older error on screen', async () => {
+        mocks.readAgentConnectionBreak.mockResolvedValue(broke);
+        mocks.capturePaneText.mockReturnValue(`API Error: Overloaded\n${connectionLostPane()}`);
+        expect(await checkApiErrorAgents()).toEqual([]);
+        expect(mocks.deliverAgentMessage).not.toHaveBeenCalled();
+      });
+
+      it('gets no message for the old text once it went on', async () => {
+        mocks.capturePaneText.mockReturnValue(connectionLostPane());
+        expect(await checkApiErrorAgents()).toEqual([]);
+        expect(mocks.deliverAgentMessage).not.toHaveBeenCalled();
+      });
+
+      it('still gets the message after an Overloaded error', async () => {
+        mocks.capturePaneText.mockReturnValue('API Error: Overloaded\n❯ ');
+        expect(await checkApiErrorAgents()).toHaveLength(1);
+      });
+
+      it('gets no stuck-work nudge while its connection is broken', async () => {
+        mocks.readAgentConnectionBreak.mockResolvedValue(broke);
+        mocks.listAgentStates.mockReturnValue([covered]);
+        mocks.readOpenPlanWork.mockResolvedValue({ openCount: 1, inProgress: false, nextItem: { id: 'a', title: 'A' } });
+        expect(await checkStuckWorkAgents()).toEqual([]);
+        expect(mocks.deliverAgentMessage).not.toHaveBeenCalled();
+      });
     });
 
     it('never nudges a working agent whose pane still shows the error', async () => {

@@ -23,6 +23,7 @@ import { useAskUserQuestionUiStore } from '../../lib/askUserQuestionUiStore';
 import { selectIssues, useDashboardStore } from '../../lib/store';
 import { useDecisionsFreshness, usePendingInputSubjects, type Decision } from '../../lib/useDecisions';
 import { MobileNotificationsPaused } from './MobileNotificationsPaused';
+import { navigateMobilePath } from './mobileNavigation';
 import { AgentRequestAnswer } from '../AgentRequestCard';
 import { AcceptRecommendations, AgentQuestionCard } from '../needsYou/AgentQuestionCard';
 import { FlywheelRequest } from '../needsYou/FlywheelRequest';
@@ -53,8 +54,7 @@ function answerableQuestion(decision: Decision): PendingQuestion | null {
 }
 
 function openConversation(id: string): void {
-  window.history.pushState({}, '', `/m?conversation=${encodeURIComponent(id)}`);
-  window.dispatchEvent(new PopStateEvent('popstate'));
+  navigateMobilePath(`/m?conversation=${encodeURIComponent(id)}`);
 }
 
 function ReadOnlyAction({ decision }: { decision: Decision }) {
@@ -78,6 +78,8 @@ function ReadOnlyAction({ decision }: { decision: Decision }) {
   if (decision.planUsageAlert) return <p className="px-4 pb-3 text-xs text-muted-foreground">Plan usage details are on the desktop dashboard.</p>;
   // PAN-5070 — a connector notice is revoked or dismissed only under Settings → Anywhere → Bots.
   if (decision.connectorNotice) return <p className="px-4 pb-3 text-xs text-muted-foreground">Connected. Revoke it under <SettingsPath to="anywhere-bots" />.</p>;
+  // PAN-7895 — the list of people opens in Settings, on the owner's own machine only.
+  if (decision.chatPlace) return <p className="px-4 pb-3 text-xs text-muted-foreground">Allow people in the dashboard on your computer.</p>;
   // PAN-4946 — an MCP sign-in is approved or denied only on this machine's own desktop dashboard.
   if (decision.mcpSignIn) return <p className="px-4 pb-3 text-xs text-muted-foreground">Approve on the desktop</p>;
   // PAN-7128 — an operator-push wait: the phone shows what pan done printed.
@@ -90,9 +92,12 @@ function ReadOnlyAction({ decision }: { decision: Decision }) {
   // (this machine's own desktop browser) gets the input; any other viewer
   // gets the D10 text naming where to answer.
   if (decision.agentRequest) return <div className="px-4 pb-3"><AgentRequestAnswer decision={decision} /></div>;
+  // PAN-7651 — a message in the session lets it go on; a conversation takes one here, an agent on the desktop.
+  const broke = decision.kinds.includes('connectionBroke');
   if (decision.source === 'conversation') {
     return (
       <div className="px-4 pb-3">
+        {broke && <p className="pb-2 text-xs text-muted-foreground">{decision.pendingQuestionPrompt}</p>}
         <button
           type="button"
           onClick={() => openConversation(decision.id)}
@@ -103,7 +108,7 @@ function ReadOnlyAction({ decision }: { decision: Decision }) {
       </div>
     );
   }
-  return <p className="px-4 pb-3 text-xs text-muted-foreground">Answer on the desktop</p>;
+  return <p className="px-4 pb-3 text-xs text-muted-foreground">{broke ? decision.pendingQuestionPrompt : 'Answer on the desktop'}</p>;
 }
 
 /** Everyone who waits at an item, or its decision; empty for a Flywheel request, an issue or a system row. */
