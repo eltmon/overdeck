@@ -7,8 +7,10 @@
  * chosen with `pan project home`.
  */
 import { useQuery } from '@tanstack/react-query';
+import { parseTrackerIssueUrl, resolveTrackerIssueId } from '@overdeck/contracts';
 
 import type { RegisteredProjectLite } from '../components/CommandDeck/projectsData';
+import type { RegisteredProject } from './registeredProjects';
 import { dashboardMutationJsonHeaders } from './wsTransport';
 
 export interface IssueHomes {
@@ -46,6 +48,13 @@ export function homeOfIssue(issueId: string, projects: readonly PrefixedProject[
   if (homes?.shared[prefix]) return homes.homes[issueId.trim().toUpperCase()];
   const claimants = claimantsOf(prefix, projects);
   return claimants.length < 2 || homes ? claimants[0]?.key : undefined;
+}
+
+/** PAN-8088: the ID of the own issue whose tracker page `href` is, else null. `projects` is the registry, once it is read. */
+export function issueOfTrackerUrl(href: string, projects: readonly RegisteredProject[] | undefined, homes: IssueHomes | undefined): string | null {
+  const ref = parseTrackerIssueUrl(href);
+  if (!ref || !Array.isArray(projects)) return null;
+  return resolveTrackerIssueId(ref, projects, (issueId) => homeOfIssue(issueId, projects, homes));
 }
 
 /** Whether a list of `projectKey` leaves the ticket out: its home is another project. One without a home stays listed. */
