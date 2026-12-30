@@ -772,3 +772,21 @@ describe('lintPlanQuality ownership and interfaces (PAN-7864)', () => {
       .toMatchObject([{ itemId: 'item-1', rule: 'owner-missing', severity: 'error' }]);
   });
 });
+
+describe('numbered item ids (PAN-8090)', () => {
+  const rules = (document: XBriefDocument, numberedItemIds?: boolean) =>
+    qualityLintErrors(document, { numberedItemIds }).filter(({ rule }) => rule === 'item-id-not-numbered').map(({ itemId }) => itemId);
+
+  it('accepts wi-<number> and rejects every other id when the project keeps its tickets apart', () => {
+    expect(rules(doc([item({ id: 'wi-1' }), item({ id: 'wi-20' })]), true)).toEqual([]);
+    expect(rules(doc([item({ id: 'wi-1' }), item({ id: 'fix-the-login' }), item({ id: 'wi-x' }), item({ id: 'wi-1-login' })]), true)).toEqual(['fix-the-login', 'wi-x', 'wi-1-login']);
+  });
+
+  it('rejects a criterion with words in its id, which is a commit trailer too', () => {
+    expect(rules(doc([item({ id: 'wi-1', subItems: [ac('wi-1.login-fails', 'Given a wrong password then it fails'), ac('wi-1.ac2', 'Given a user then it returns success')] })]), true)).toEqual(['wi-1']);
+  });
+
+  it('accepts both kinds of id in every other project', () => {
+    expect(rules(doc([item({ id: 'wi-1' }), item({ id: 'fix-the-login' })]))).toEqual([]);
+  });
+});

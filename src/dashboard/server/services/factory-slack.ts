@@ -42,6 +42,7 @@ import { offerPlace } from '../../../lib/overdeck/chat-place-records.js';
 import { type ApprovedMessage, NO_MODEL, type Passed, type WrittenMessage } from './approval-gate.js';
 import { ChatDelegation, defaultChatDeps, type ChatAsk, type ChatDelegationDeps, type ChatPort } from './chat-delegation.js';
 import { hasLoadableFile } from './chat-files.js';
+import { everybodyAllowed } from './chat-place-people.js';
 import { approvedQuote, isQuoteAlone, waitingQuote } from './chat-request.js';
 import { emptyChatRecord } from './chat-threads.js';
 import { githubProjectLookups, type GitHubProjectLookups } from './factory-github.js';
@@ -297,7 +298,7 @@ export function startSlackDelegation({ tokens, handlers, installs, chatTies }: {
   const api = createSlackWebApi({ tokens });
   const shared = { store: new SlackAskStore(), api, installs, sources: createSlackAskSources(), now: Date.now, log: (line: string) => console.info(line) };
   const asks = new SlackAsks(shared);
-  const handler = createSlackHandler({ store, api, asks, ties: chatTies?.ties, places: { offer: offerPlace } });
+  const handler = createSlackHandler({ store, api, asks, ties: chatTies?.ties, places: { offer: offerPlace, everybodyAllowed } });
   const unregister = handlers.register(handler);
   const relay = startSlackThreadRelay({ store, api, isStarting: handler.isStarting, asks: new SlackAskWatch({ ...shared, asks, newId: randomUUID }) });
   const untie = chatTies?.register('slack', slackTiePort(api));

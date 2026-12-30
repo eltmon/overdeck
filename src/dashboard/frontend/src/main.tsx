@@ -31,6 +31,7 @@ import { ProjectTeamDialogHost } from './components/project/team/projectTeamDial
 import { AnywhereDialogHost } from './components/Settings/anywhere/AnywhereDialogHost';
 import { AgentRequestDialogHost } from './components/AgentRequestDialogHost';
 import { AgentQuestionDialogHost } from './components/needsYou/AgentQuestionDialogHost';
+import { NeedsYouDialogHost } from './components/needsYou/NeedsYouDialogHost';
 import { RestartRecoveryDialogHost } from './components/RestartRecoveryDialog';
 import { ExtensionDialogHost } from './components/Stage/panes/browser/extensions/ExtensionDialogHost';
 import { ImageLightboxHost } from './components/chat/ImageLightbox';
@@ -143,6 +144,7 @@ if (!phoneAddress) ReactDOM.createRoot(document.getElementById('root')!).render(
           <AnywhereDialogHost />
           <AgentRequestDialogHost />
           <AgentQuestionDialogHost />
+          <NeedsYouDialogHost />
           <RestartRecoveryDialogHost />
           <ExtensionDialogHost />
           <ImageLightboxHost />

@@ -215,9 +215,9 @@ export function claudeLaunchEnv(harness: string, role: AgentRole, programEnv: Re
 }
 
 /**
- * Records the sign-in a Claude Code pane starts with (PAN-6352 FR-3), so a
- * later sign-out/sign-in can tell its launch account from the transcript's
- * owner record, which never reflects a later sign-in. Non-fatal: the log line
+ * Records the sign-in a Claude Code pane starts with and when (PAN-6352 FR-3),
+ * so a refused turn from before this launch does not count against the new
+ * pane (`isRefusedSinceLaunch`, PAN-8182). Non-fatal: the log line
  * never carries an identity value.
  */
 async function stampClaudeLaunchAccount(request: LaunchPaneRequest): Promise<void> {

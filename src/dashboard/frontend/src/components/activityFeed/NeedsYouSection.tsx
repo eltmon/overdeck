@@ -181,8 +181,8 @@ function NeedsYouEntryRow({ row, now }: { row: FeedEntryRow; now: Date }) {
   );
 }
 
-/** A decision card brings its own frame from decisions.module.css; here the list is the frame. */
-const FRAMELESS = '[&>*]:!rounded-none [&>*]:!border-0 [&>*]:!bg-transparent';
+/** A decision card brings its own frame from decisions.module.css; here the list, or the dialog, is the frame. */
+export const FRAMELESS = '[&>*]:!rounded-none [&>*]:!border-0 [&>*]:!bg-transparent';
 
 function NeedsYouEntry({ item, now }: { item: NeedsYouItem; now: Date }) {
   if (item.subjects) {

@@ -50,6 +50,7 @@ const { Effect } = await import('effect');
 const { closeOut } = await import('../../src/lib/lifecycle/index.js');
 const { readCloseOutHolds } = await import('../../src/lib/lifecycle/close-out-holds.js');
 const { oneQuestionAnswers } = await import('../../src/lib/lifecycle/close-out-gate.js');
+const { productionAutoCloseOutDeps } = await import('../../src/lib/cloister/auto-close-out-deps.js');
 const { clearIssuePrTabCacheForTests } = await import('../../src/dashboard/server/services/pr-tab-cache.js');
 const { flushLedgerWrites } = await import('../../src/lib/github-quota/ledger.js');
 const { PROJECTS_CONFIG_FILE, saveProjectsConfig } = await import('../../src/lib/projects.js');
@@ -133,6 +134,35 @@ describe('the close-out of a ticket in a repository of its own', () => {
     expect(result.success).toBe(false);
     expect(tickets.issue.state).toBe('OPEN');
   }, 60_000);
+
+  describe('that a strike did (PAN-8090)', () => {
+    beforeEach(async () => {
+      const path = join(root, 'web');
+      await git(path, 'push', '-q', 'origin', 'feature/web-12:strike/web-12', ':feature/web-12');
+      await git(path, 'branch', '-m', 'feature/web-12', 'strike/web-12');
+      Object.assign(code.prs[0]!, { branch: 'strike/web-12', decision: null });
+    });
+
+    it.each(['with', 'without'])('finds the merged strike and closes the ticket, %s its branch', async (branch) => {
+      if (branch === 'without') {
+        await git(join(root, 'web'), 'push', '-q', 'origin', ':strike/web-12');
+        await git(join(root, 'web'), 'branch', '-D', 'strike/web-12');
+        await git(join(root, 'web'), 'fetch', '-q', '--prune', 'origin');
+      }
+      expect(await productionAutoCloseOutDeps().readMerge('WEB-12')).toMatchObject({ mergeCommit: code.prs[0]!.mergeCommit });
+      expect(await readCloseOutHolds(context())).toEqual([]);
+      const result = await Effect.runPromise(closeOut(context(), { dodAcceptedBy: 'deacon-lite:auto-close-out' }));
+      expect(result.steps.filter((step) => !step.success && !step.skipped)).toEqual([]);
+      expect(tickets.issue).toMatchObject({ state: 'CLOSED' });
+      expect(code.issue).toMatchObject({ state: 'OPEN', labels: ['bug'], comments: [] });
+      expect(tickets.issue.comments.join()).not.toMatch(/(?<![\w/])#\d/);
+    }, 60_000);
+
+    it('waits when the pull request says that it is a part', async () => {
+      code.prs[0]!.body = '**Issue:** WEB-12\n\nPart of WEB-12.';
+      expect((await readCloseOutHolds(context())).map(({ kind }) => kind)).toEqual(['partial']);
+    }, 60_000);
+  });
 
   it('holds a ticket whose pull request names only the number', async () => {
     code.prs[0]!.body = '**Issue:** #12';

@@ -2,9 +2,9 @@
  * PAN-8020: `issues_repo`, with the registry of this Vitest worker's own home. Every rule of D-3 to D-5, D-8 and D-9,
  * and that a ticket with a wrong value reaches no tracker at all.
  */
-import { mkdirSync, mkdtempSync, realpathSync, rmSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { dirname, join } from 'node:path';
 import { Effect } from 'effect';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -26,8 +26,9 @@ import { OVERDECK_HOME } from '../../paths.js';
 import { PROJECTS_CONFIG_FILE, saveProjectsConfig, type ProjectConfig } from '../../projects.js';
 import { githubIssueWrite, githubIssueWriteRefusal } from '../../tracker/github-issue-write.js';
 import { parseGitHubRepos, resolveGitHubIssue, resolveGitHubPullRequestRepo, resolveTrackerType } from '../../tracker-utils.js';
-import { codeRepositoryOf, isSplitProject, issuesRepoProblems, splitProjectOf, ticketsRepositoryOf, workspacesOlderThanIssuesRepo } from '../issues-repo.js';
+import { codeRepositoryOf, isSplitProject, issuesRepoProblems, issuesRepoStop, markTicketsWorkspace, splitProjectOf, ticketsRepositoryOf, workspacesOlderThanIssuesRepo } from '../issues-repo.js';
 import { isIssueOurs, issueResponsibility } from '../responsible.js';
+import { readTicketsMark } from '../tickets-mark.js';
 
 let root: string;
 
@@ -132,7 +133,7 @@ describe.each(wrong)('fails closed when %s', (_name, projects, problem) => {
 describe('a workspace from before issues_repo', () => {
   it.each(['feature-abc-12', 'feature-abc-12-strike'])('stops every write for its ticket: %s', async (folder) => {
     register({ app: project() });
-    mkdirSync(join(root, 'app', 'workspaces', folder), { recursive: true });
+    mkdirSync(join(root, 'app', 'workspaces', folder, 'src'), { recursive: true });
     expect(issueResponsibility('ABC-12')).toMatchObject({ ours: false, reason: expect.stringContaining('older than issues_repo') });
     expect(await githubIssueWriteRefusal('ABC-12')).toContain('ABC-12');
     expect(await githubIssueWrite('ABC-12')).toMatchObject({ may: false, kind: 'elsewhere' });
@@ -146,9 +147,47 @@ describe('a workspace from before issues_repo', () => {
 
   it('is not a reason in a project that is not split', () => {
     register({ app: project({ issues_repo: undefined }) });
-    mkdirSync(join(root, 'app', 'workspaces', 'feature-abc-12'), { recursive: true });
+    mkdirSync(join(root, 'app', 'workspaces', 'feature-abc-12', 'src'), { recursive: true });
     expect(isIssueOurs('ABC-12')).toBe(true);
     expect(workspacesOlderThanIssuesRepo('app', project({ issues_repo: undefined }))).toEqual([]);
+  });
+
+  const TIME = '2026-12-30T00:00:00.000Z';
+  const markOf = (repository: string) => JSON.stringify({ repository, createdAt: TIME });
+  it.each<[string, Record<string, string>, boolean]>([
+    ['code and no mark', { 'src/a.ts': '' }, true],
+    ['code and the mark of these tickets', { 'src/a.ts': '', '.overdeck/tickets-repository': markOf('O/Tickets') }, false],
+    ['code and the mark of other tickets', { 'src/a.ts': '', '.overdeck/tickets-repository': markOf('o/code') }, true],
+    ['code and a mark that cannot be read', { 'src/a.ts': '', '.overdeck/tickets-repository': '{' }, true],
+    ['only the journal of a refused adoption', { '.overdeck/pipeline.jsonl': '{}' }, false],
+    ['only a plan, without a worktree', { '.pan/specs/2026-01-01-ABC-12-x.xbrief.json': '{}' }, true],
+    ['only the draft of a plan', { '.pan/drafts/ABC-12.md': 'text' }, true],
+    ['only the runtime copy of a plan', { '.overdeck/spec.vbrief.json': '{}' }, true],
+  ])('is told by what the folder holds: %s', (_name, files, old) => {
+    register({ app: project() });
+    const folder = join(root, 'app', 'workspaces', 'feature-abc-12');
+    for (const [name, content] of Object.entries(files)) {
+      mkdirSync(dirname(join(folder, name)), { recursive: true });
+      writeFileSync(join(folder, name), content);
+    }
+    const stop = issuesRepoStop('ABC-12');
+    expect(stop !== null).toBe(old);
+    expect(stop ?? '').not.toMatch(/o\/tickets|o\/code/i);
+    if (old) expect(stop).toContain('Remove that workspace, then start the ticket again.');
+    expect(workspacesOlderThanIssuesRepo('app', project())).toEqual(old ? ['ABC-12'] : []);
+  });
+
+  it('is marked once, and never for a ticket that lives with its code', () => {
+    const folder = join(root, 'app', 'workspaces', 'feature-abc-12');
+    register({ app: project({ issues_repo: undefined }) });
+    expect(markTicketsWorkspace(folder, 'ABC-12')).toBe(false);
+    expect(existsSync(folder)).toBe(false);
+    register({ app: project() });
+    expect(markTicketsWorkspace(folder, 'ABC-12')).toBe(true);
+    expect(readTicketsMark(folder)).toEqual({ repository: 'o/tickets', createdAt: expect.stringMatching(/^\d{4}-.*Z$/) });
+    writeFileSync(join(folder, '.overdeck', 'tickets-repository'), markOf('o/tickets'));
+    markTicketsWorkspace(folder, 'ABC-12');
+    expect(readTicketsMark(folder)?.createdAt).toBe(TIME);
   });
 });
 

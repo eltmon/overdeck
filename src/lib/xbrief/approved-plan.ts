@@ -24,7 +24,8 @@ const execFileAsync = promisify(execFile);
 const GIT_MAX_BUFFER = 64 * 1024 * 1024;
 
 export class ApprovedPlanUnavailableError extends Error {
-  constructor(issueId: string, detail: string) {
+  /** `notInGit`: git was read and holds no finalized spec of the issue. */
+  constructor(issueId: string, detail: string, readonly notInGit = false) {
     super(`The approved plan for ${issueId} could not be read (${detail}); run pan plan finalize again.`);
     this.name = 'ApprovedPlanUnavailableError';
   }
@@ -67,7 +68,7 @@ export async function readApprovedPlan({ issueId, planHome, targetBranch }: Read
   }
   // Spec filenames start with their date, so the last sorted path is the newest.
   const path = reference?.specPaths.at(-1);
-  if (!reference || !path) throw new ApprovedPlanUnavailableError(issueId, 'no finalized spec was found in git');
+  if (!reference || !path) throw new ApprovedPlanUnavailableError(issueId, 'no finalized spec was found in git', true);
 
   const { stdout } = await execFileAsync('git', ['show', `${reference.sha}:${path}`], {
     cwd: planHome,

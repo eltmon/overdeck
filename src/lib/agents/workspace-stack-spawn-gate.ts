@@ -13,9 +13,8 @@ import {
 import { getPrFacts } from '../cloister/pr-facts.js';
 import { withGitHubEvent } from '../github-quota/event.js';
 import { wipeVolumesHint } from '../cloister/deferred-verification.js';
-import { requireIssueHome } from '../issue-home.js';
+import { assertTicketStartable, requireIssueHome } from '../issue-home.js';
 import { parseIssueId } from '../issue-id.js';
-import { assertTicketNotHeld } from '../projects/separate-tickets-hold.js';
 import type { Role } from './role.js';
 
 /**
@@ -163,7 +162,7 @@ export async function assertWorkspaceStackHealthyForSpawn(
   allowHost = false,
   workspacePath?: string,
 ): Promise<void> {
-  assertTicketNotHeld(issueId); // PAN-8020: every role; spawn, resume, recovery and messaging all come here
+  assertTicketStartable(issueId); // PAN-8020: every role; spawn, resume, recovery and messaging all come here
   if (role === 'plan' || role === 'knowledge' || role === 'worker') return;
 
   // PAN-1872: guard against an undefined issueId so workspace health checks do

@@ -44,6 +44,7 @@ import { trustedGitEnv, workspaceRootGitEnv, type TrustedWorkspaceRepoRoot } fro
 import { PROJECT_LEVEL_PAN_PATHS } from './pan-dir/types.js';
 import { isAdoptedMember } from './workspace-manager/issue-members.js';
 import { operatorPushRefusal } from './projects/push-policy.js';
+import { ticketTextRefusal } from './work/ticket-text-check.js';
 
 /** PAN-6983: why an adopted member is not rebased. */
 export const ADOPTED_REBASE_BLOCKED = 'adopted PR: Overdeck does not rebase it';
@@ -134,6 +135,8 @@ export async function pushBranches(
   return forEachRepo(workspacePath, mergeSet, deps, async (workspace, repo) => {
     const head = updated.find((result) => result.repoKey === repo.repoKey)?.head;
     if (!head) return { outcome: 'error', message: `${repo.repoKey} was not updated, so it was not pushed` };
+    const ticketText = await ticketTextRefusal(mergeSet.issueId, workspace.dir, workspace.env, head);
+    if (ticketText) return { outcome: 'error', message: ticketText };
     return pushOneRepo(workspace, repo, head);
   });
 }

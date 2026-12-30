@@ -3,10 +3,7 @@
 1 src/dashboard/frontend/src/components/CommandDeck/ConversationStatusSlot.tsx
 1 src/dashboard/frontend/src/components/CommandDeck/ProjectTree/ProjectNode.tsx
 1 src/dashboard/frontend/src/components/CommandDeck/pipeline-helpers.ts
-1 src/dashboard/frontend/src/components/KanbanBoard.tsx
-1 src/dashboard/frontend/src/components/KanbanBoard/cards/KanbanCards.tsx
-4 src/dashboard/frontend/src/components/KanbanBoard/kanban-utils.ts
-1 src/dashboard/frontend/src/components/KanbanBoard/views/KanbanFilterBar.tsx
+3 src/dashboard/frontend/src/components/KanbanBoard/kanban-utils.ts
 1 src/dashboard/frontend/src/components/RestartRecoveryDialog.tsx
 2 src/dashboard/frontend/src/components/Stage/HomePane/HomeFacts.tsx
 1 src/dashboard/frontend/src/components/Stage/cockpit/HappenedFeed.tsx
