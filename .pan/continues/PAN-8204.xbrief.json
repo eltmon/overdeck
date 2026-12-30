@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-8204",
   "created": "2026-12-30T22:22:50.109Z",
-  "updated": "2026-12-30T22:56:49.517Z",
+  "updated": "2026-12-30T22:56:50.345Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -36,6 +36,11 @@
     "launch.ac2": {
       "status": "completed",
       "doneAt": "2026-12-30T22:56:49.517Z"
+    },
+    "usage": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-8204",
+      "claimedAt": "2026-12-30T22:56:50.345Z"
     }
   }
 }
