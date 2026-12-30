@@ -48,6 +48,12 @@ export interface RoomRecord {
   /** key = String(githubId) */
   blocked: Record<string, ShareIdentity>;
   createdAt: number;
+  /**
+   * PAN-8155: whether the host's plan included the relay when it created the room; false means STUN only.
+   * Absent on rooms from before PAN-8155, which keep TURN. The host reconnects with the room token, not
+   * its account token, so this cannot be read again later.
+   */
+  relay?: boolean;
 }
 
 export type RoomEvent =
@@ -80,6 +86,7 @@ export interface CreateRoomInput {
   scope: ShareScope;
   dataOwner: ShareIdentity;
   hostTokenHash: string;
+  relay?: boolean;
 }
 
 /**
@@ -100,6 +107,7 @@ export function createRoom(input: CreateRoomInput, now: number): RoomRecord {
     participants: {},
     blocked: {},
     createdAt: now,
+    ...(input.relay === undefined ? {} : { relay: input.relay }),
   };
 }
 
@@ -117,6 +125,7 @@ export function toSnapshot(room: RoomRecord): RoomSnapshot {
     hostConnected: room.hostConnected,
     participants,
     blocked: Object.values(room.blocked),
+    relay: room.relay !== false,
   };
 }
 

@@ -12,6 +12,8 @@ export interface ConversationSearchStatusResponse {
   chunkCount: number;
   indexedFileCount: number;
   lastIndexedAt: string | null;
+  /** PAN-2649: every harness, with its transcript folders and how much of it is indexed. */
+  harnesses?: Array<{ harness: string; name: string; folders: string[]; state: string; missing: boolean }>;
 }
 
 async function fetchConversationSearchStatus(): Promise<ConversationSearchStatusResponse> {

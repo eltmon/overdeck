@@ -3,7 +3,7 @@
  * Muse Code 1.0.2 keeps its durable sessions, isolated by Overdeck agent identity —
  * `<agentsRoot>/<agentId>/muse-data/muse/sessions/YYYY/MM/DD/<session-id>/session.jsonl`.
  *
- * Leaf module: imports only `node:*` and `../../paths.js`, so any layer can import
+ * Leaf module: imports only `node:*`, `access-denied.ts` and `../../paths.js`, so any layer can import
  * it without creating a cycle. `npm run lint:harness-storage` keeps these paths from
  * being rebuilt anywhere else.
  */
@@ -17,9 +17,10 @@
  * Do not add new synchronous callers; server-reachable code uses the async variants.
  */
 import { readdir, stat } from 'node:fs/promises';
-import { readdirSync, statSync } from 'node:fs';
+import { readdirSync, statSync, type Dirent } from 'node:fs';
 import { join, basename, dirname } from 'node:path';
 import { getOverdeckHome } from '../../paths.js';
+import { reportDenied } from './access-denied.js';
 
 export function museDataHome(agentId: string, agentsRoot = join(getOverdeckHome(), 'agents')): string {
   if (!/^[a-zA-Z0-9_-]+$/.test(agentId)) throw new Error('Invalid Muse agent identity');
@@ -39,19 +40,19 @@ export function museSessionId(path: string): string {
   return basename(dirname(path));
 }
 
-/** Only root logs at YYYY/MM/DD/UUID/session.jsonl; never select a subagent. */
-export async function listMuseSessionPaths(agentId: string, agentsRoot?: string): Promise<string[]> {
+/** Only root logs at YYYY/MM/DD/UUID/session.jsonl; never select a subagent. A folder that may not be read goes to `onDenied`. */
+export async function listMuseSessionPaths(agentId: string, agentsRoot?: string, onDenied?: (folder: string) => void): Promise<string[]> {
   let dirs = [museSessionsRoot(agentId, agentsRoot)];
   for (let depth = 0; depth < 4; depth++) {
     const children = await Promise.all(dirs.map(async dir => {
-      const entries = await readdir(dir, { withFileTypes: true }).catch(() => []);
+      const entries = await readdir(dir, { withFileTypes: true }).catch(reportDenied<Dirent[]>(dir, [], onDenied));
       return entries.filter(entry => entry.isDirectory()).map(entry => join(dir, entry.name));
     }));
     dirs = children.flat();
   }
   const logs = await Promise.all(dirs.map(async dir => {
     const path = join(dir, 'session.jsonl');
-    const info = await stat(path).catch(() => null);
+    const info = await stat(path).catch(reportDenied(dir, null, onDenied));
     return info?.isFile() ? { path, id: basename(dir) } : null;
   }));
   // UUIDv7 order is creation order; activity in an older session must not steal resume.

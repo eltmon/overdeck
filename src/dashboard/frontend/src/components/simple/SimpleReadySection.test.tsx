@@ -4,6 +4,7 @@ import { INITIAL_READ_MODEL_STATE } from '@overdeck/contracts';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { renderWithStarts as render } from './__tests__/renderWithStarts';
 import { d } from './__tests__/sheetFixtures';
+import { pickupStateAnswer } from '../../test-utils/pickupStateAnswer';
 import { usePlanDialog } from '../../lib/planDialogStore';
 import { useDashboardStore } from '../../lib/store';
 import { SimpleReadySection } from './SimpleReadySection';
@@ -70,13 +71,19 @@ describe('SimpleReadySection', () => {
     expect(screen.getByRole('button', { name: 'Start work' })).toBeEnabled();
     // Pending already while it reads what the issue waits for (PAN-8032).
     expect(fetchMock.mock.calls.map(([url]) => url)).toEqual(['/api/backlog/issue-state?issueId=PAN-2']);
-    await act(async () => { sayWhyItWaits(Response.json({}, { status: 500 })); });
+    await act(async () => { sayWhyItWaits(pickupStateAnswer()); });
     expect(screen.getByRole('button', { name: 'Starting…' })).toBeDisabled();
     await waitFor(() => expect(fetchMock).toHaveBeenCalledWith('/api/agents', expect.objectContaining({ body: JSON.stringify({ issueId: 'PAN-2' }) })));
     await act(async () => { refuse(Response.json({ error: 'Workspace creation failed' }, { status: 500 })); });
     expect(await screen.findByRole('alert')).toHaveTextContent('The start failed: Overdeck could not prepare the code.');
     expect(screen.getByRole('button', { name: 'Start again' })).toBeEnabled();
     expect(screen.getByRole('button', { name: 'Start work' })).toBeEnabled();
+  });
+
+  it('an epic has no start (PAN-8078)', () => {
+    render(<SimpleReadySection ready={[]} readyToStart={[]} filed={[d('PAN-4', { issue: { labels: ['epic'] } }), d('PAN-5', { issue: { title: '[EPIC] Maps' } })]} onOpenIssue={vi.fn()} />);
+    expect(screen.getByText('[EPIC] Maps')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /start/i })).toBeNull();
   });
 
   it('a filed issue asks how to plan and sends nothing by itself (PAN-8025)', () => {

@@ -1,0 +1,210 @@
+{
+  "version": "1",
+  "issueId": "PAN-2649",
+  "created": "2026-12-30T17:07:24.979Z",
+  "updated": "2026-12-30T20:06:16.054Z",
+  "gitState": {},
+  "decisions": [],
+  "hazards": [],
+  "resumePoint": null,
+  "sessionHistory": [
+    {
+      "reason": "feedback",
+      "note": "[2026-12-30T20:06Z] review-agent → CHANGES-REQUESTED — seq 1",
+      "timestamp": "2026-12-30T20:06:11.590Z"
+    },
+    {
+      "reason": "feedback",
+      "note": "[2026-12-30T20:06Z] coderabbit → FINDINGS — seq 2",
+      "timestamp": "2026-12-30T20:06:16.053Z"
+    }
+  ],
+  "items": {
+    "harness-text": {
+      "status": "completed",
+      "claimedBy": "agent-pan-2649",
+      "claimedAt": "2026-12-30T17:07:24.979Z",
+      "doneAt": "2026-12-30T17:13:38.146Z"
+    },
+    "harness-text.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-30T17:13:38.146Z"
+    },
+    "harness-text.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-30T17:13:38.146Z"
+    },
+    "harness-text.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-30T17:13:38.146Z"
+    },
+    "harness-text.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-30T17:13:38.146Z"
+    },
+    "harness-text.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-30T17:13:38.146Z"
+    },
+    "find-and-watch": {
+      "status": "completed",
+      "claimedBy": "agent-pan-2649",
+      "claimedAt": "2026-12-30T17:14:37.017Z",
+      "doneAt": "2026-12-30T17:20:04.257Z"
+    },
+    "find-and-watch.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-30T17:20:04.257Z"
+    },
+    "find-and-watch.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-30T17:20:04.257Z"
+    },
+    "find-and-watch.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-30T17:20:04.257Z"
+    },
+    "find-and-watch.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-30T17:20:04.257Z"
+    },
+    "find-and-watch.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-30T17:20:04.257Z"
+    },
+    "route-hits": {
+      "status": "completed",
+      "claimedBy": "agent-pan-2649",
+      "claimedAt": "2026-12-30T17:20:04.949Z",
+      "doneAt": "2026-12-30T17:27:27.684Z"
+    },
+    "route-hits.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-30T17:27:27.684Z"
+    },
+    "route-hits.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-30T17:27:27.684Z"
+    },
+    "route-hits.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-30T17:27:27.684Z"
+    },
+    "route-hits.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-30T17:27:27.684Z"
+    },
+    "open-at-message": {
+      "status": "completed",
+      "claimedBy": "agent-pan-2649",
+      "claimedAt": "2026-12-30T17:27:28.989Z",
+      "doneAt": "2026-12-30T18:00:38.891Z"
+    },
+    "order": {
+      "status": "completed",
+      "claimedBy": "agent-pan-2649",
+      "claimedAt": "2026-12-30T17:44:12.747Z",
+      "doneAt": "2026-12-30T17:44:24.820Z"
+    },
+    "order.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-30T17:44:24.820Z"
+    },
+    "order.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-30T17:44:24.820Z"
+    },
+    "order.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-30T17:44:24.820Z"
+    },
+    "order.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-30T17:44:24.820Z"
+    },
+    "order.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-30T17:44:24.820Z"
+    },
+    "missing-harness": {
+      "status": "completed",
+      "claimedBy": "agent-pan-2649",
+      "claimedAt": "2026-12-30T17:44:25.791Z",
+      "doneAt": "2026-12-30T17:54:46.578Z"
+    },
+    "missing-harness.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-30T17:54:46.578Z"
+    },
+    "missing-harness.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-30T17:54:46.578Z"
+    },
+    "missing-harness.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-30T17:54:46.578Z"
+    },
+    "missing-harness.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-30T17:54:46.578Z"
+    },
+    "no-loss-and-docs": {
+      "status": "completed",
+      "claimedBy": "agent-pan-2649",
+      "claimedAt": "2026-12-30T17:54:47.282Z",
+      "doneAt": "2026-12-30T18:00:39.874Z"
+    },
+    "open-at-message.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-30T18:00:38.891Z"
+    },
+    "open-at-message.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-30T18:00:38.891Z"
+    },
+    "open-at-message.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-30T18:00:38.891Z"
+    },
+    "open-at-message.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-30T18:00:38.891Z"
+    },
+    "open-at-message.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-30T18:00:38.891Z"
+    },
+    "no-loss-and-docs.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-30T18:00:39.874Z"
+    },
+    "no-loss-and-docs.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-30T18:00:39.874Z"
+    },
+    "no-loss-and-docs.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-30T18:00:39.874Z"
+    },
+    "no-loss-and-docs.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-30T18:00:39.874Z"
+    }
+  },
+  "feedback": [
+    {
+      "seq": 1,
+      "specialist": "review-agent",
+      "outcome": "changes-requested",
+      "timestamp": "2026-12-30T20:06:11Z",
+      "markdownBody": "# Review CHANGES REQUESTED for PAN-2649\n\n# Review — PAN-2649\n\n## Verdict: CHANGES REQUESTED — a hit on a Codex, Pi, Kimi or ACP session without a conversation row never opens: the pane stays on \"Starting...\" forever\n\n## Context\n- Run ID: agent-pan-2649-review-d2a8e93b\n- Manifest: /home/eltmon/Projects/overdeck/workspaces/feature-pan-2649/.pan/review/agent-pan-2649-review-d2a8e93b/context.json\n- Branch / workspace: feature/pan-2649, /home/eltmon/Projects/overdeck/workspaces/feature-pan-2649 (PR #8175)\n- HEAD reviewed: d2a8e93be27f2a09657bdb3e25e92c19bd77b2cd\n- Base / prior cycle SHA: 6fbda1af418ac9ab4366dc29cdb43210889f4237 / none (first cycle)\n\n## Blocking Findings\n\n### [correctness] Hits of non-Claude sessions without a conversation row open to an endless \"Starting...\" — `src/dashboard/frontend/src/components/Stage/index.tsx:297`\n- Severity: !\n- Classification / requirement scope: implementation defect; in_pr_scope. PRD D-9: \"No conversation row (484 Codex folders of workers and councils, and ad-hoc sessions): the hit opens read-only under its session id, as unregistered Claude sessions do.\" Also FR-6 (\"Choosing a hit opens the conversation at the message\") and the changelog line \"also ones you started in a terminal. ... A hit opens the conversation at the message.\"\n- Trigger and changed-code connection:\n  1. This PR indexes these sessions and returns them from `/api/palette/search`. The hit's `conversationId` is the session id, for example `rollout-2026-12-29T10-00-00-<uuid>`. Before the PR no such hit existed.\n  2. `handleOpenConversationHit` (`src/dashboard/frontend/src/App.tsx:378`) asks the locator, which now answers 200, and adds an agent pane with that id.\n  3. `Stage.resolveAgentPane` finds no conversation row. Its read-only stand-in (`unregisteredSessionConversation`) is made only when the id matches `CLAUDE_SESSION_UUID` (`Stage/index.tsx:107`), a bare UUID. Codex (`rollout-...`), Pi (`<time>_<uuid>`), Kimi and ACP ids do not match, so it returns `undefined`.\n  4. `AgentPane` (`src/dashboard/frontend/src/components/Stage/panes/AgentPane.tsx:64`) then renders \"Starting... Waiting for the agent conversation to become available.\"\n  5. `usePriorityConversation` does not help. It reads `GET /api/conversations/<id>`, which looks only at conversation rows (`getConversationRead`) and answers 404. The pane never asks for `/messages`, although the server would answer it.\n- Expected / observed / impact: expected a read-only transcript at the matching message. Observed a spinner that never ends. The comment on the stand-in in `Stage/index.tsx` describes this same failure for Claude sessions. On this machine 485 of 1,115 Codex agent folders and 4 of 23 ACP folders have no row (read-only count of folder names against the conversations table). Ad-hoc terminal sessions of Codex and Pi are affected as well, and the changelog and `features/conversations.mdx` name those as a feature of this change.\n- Evidence: a scratch test outside the repository rendered the real `Stage` and the real `AgentPane` (only `ConversationPanel` and the terminal drawer stubbed, empty conversation list) with one id of each shape. The Claude UUID opened the panel. The Codex, Pi, ACP and Kimi ids each gave \"spins on Starting...\" (4 failed, 1 passed). Steps 2 and 5 are a static trace; I did not run the whole flow in a browser. `route-hits.ac2` is met at the server level (`palette-harness-hits.test.ts`), which is why the PR's tests stay green: the Playwright spec opens only a conversation that has a row.\n- Fix: let `resolveAgentPane` make the read-only stand-in for every palette hit without a row, not only for UUID ids. A pane opened for a not-yet-listed new conversation must keep \"Starting...\", so mark the pane explicitly when the hit is opened (for example an unregistered flag plus the hit's `harness`, both saved on the pane so a reload works) instead of widening the regex. Use that harness in the stand-in: it is hardcoded to `claude-code`. Add a `Stage` test with a Codex, Pi, Kimi and ACP id, and extend the Playwright spec with a Codex rollout that has no conversation row. Also check that the \"Conversation not found.\" alert from `usePriorityConversation` does not show above such a pane.\n\n## Non-blocking Findings\n\n1. **[requirements] `~` No missing-harness notice before the first sweep** — `src/lib/conversation-search/harness-coverage.ts`, `conversation-search-watcher.ts` `start()`. Coverage is null until a sweep's prune step has run. While low-data mode holds the startup sweep, the search names no harness although old transcripts are not indexed. A bounded gap in FR-8.\n2. **[correctness] `~` A failed listing counts as a deletion** — `src/dashboard/server/services/conversation-directory-watcher.ts`. `readdir(...).catch(() => [])` turns a passing error (for example EMFILE) into `unlink` events, and `removeConversationSearchFileJob` deletes the chunks and cursor without checking the disk. The transcripts are then embedded again. The pattern existed for Claude roots; it now covers about 1,100 agent folders. Fix: keep the last listing on any error but ENOENT.\n3. **[correctness] `~` Hits can be dropped at the live-filter deadline** — `conversation-search-service.ts`. WI-3 specifies this for hits without a path, and `capped` is set. The filter shares the serial `conversation-text` lane with the newest-match query, so a slow query can cause it. Muse and Prime Agent ids are UUIDs, so they pass without a path and look like Claude ones.\n4. **[performance] `~` An ACP answer that never ended is embedded again at every startup sweep**, because its cursor stays at its first line. About 1 of 23 ACP transcripts here ends that way; the cost is trivial.\n5. **[performance] `~` The newest-match query is slower for very common words.** Synthetic database, 200,000 chunks, 6,000 sessions: 120,000 matches took 299-422 ms, before 121-182 ms; 40,000 matches took 84-92 ms, before 60-85 ms; rare words became faster. The deadline is 4 s.\n6. **[correctness] `?` A file with content but no complete line can stay \"still being indexed\"** after a catch-up sweep, until the next restart. Hypothesis from reading; not reproduced.\n7. **[correctness] `?` ACP message count** — the chat parser joins assistant text across `turn_completed` when no user row lies between, the index does not. The locator then answers `not-shown`. The host writes a user row for each prompt, so this should be rare.\n8. **[correctness] `?` Kimi conversations without a captured session id** resolve to the newest session of the same folder, so a hit could name the wrong conversation. Existing resolver behaviour.\n\n## Coverage\n\n### Changed files (80)\n- **Search library, read in full:** `src/lib/conversation-search/{chunk-search-jobs,group-hits,harness-coverage,index-state,indexer,ranker,transcript-directory,transcript-messages,transcript-paths,transcript-sources}.ts`, `src/lib/conversations/harness-discovery.ts`, `src/lib/database/conversation-embeddings-db.ts`.\n- **Lookup, reads and parsers, read in full or as a diff with callers:** `src/lib/overdeck/{conversation-batch-lookup,conversation-reads,conversation-row-timing,conversation-title-search,conversation-transcript-lookup}.ts`, `src/lib/runtimes/storage/{acp,codex,kimi-code,pi}.ts`.\n- **Server:** `src/dashboard/server/routes/{conversations,palette}.ts`, `src/dashboard/server/services/{conversation-directory-watcher,conversation-search-service,conversation-search-status,conversation-search-watcher,harness-message-locator}.ts`.\n- **Frontend:** `App.tsx`, `App/api.ts`, `components/{CommandPalette.tsx,palette-conversation-hits.ts,palette-fleet-hits.tsx}`, `Settings/hooks/useConversationSearch.ts`, `Settings/sections/ConversationSearchSection.tsx`. Unchanged `Stage/index.tsx`, `AgentPane.tsx`, `CommandDeck/index.tsx` and `usePriorityConversation.ts` traced for the blocker.\n- **CLI and MCP:** `src/cli/commands/conversations/{search,transcript-search}.ts`, `src/lib/mcp/tools-read.ts`.\n- **Tests, read as a diff or in full:** all 32 changed or new test and fixture files. `ConversationSearchSection.test.tsx`, `transcript-paths.test.ts`, `transcript-sources.test.ts` and `conversation-transcript-lookup.test.ts` were read at the level of their cases and then run. `App/api.test.ts`, `palette-abort.test.ts`, `chunk-search-jobs.test.ts`, `conversation-search-status.test.ts` and `conversation-batch-lookup.test.ts` were mainly run. The changed expectations in `group-hits.test.ts`, `palette.test.ts` and `CommandPalette.test.tsx` follow from the specified order (D-6).\n- **Docs, read:** `.overdeck/context/codebase/conventions.md`, `docs/{DASHBOARD-ARCHITECTURE,MODEL-CALLS,USAGE}.md`, `features/conversations.mdx`, `reference/settings.mdx`, `changelog.d/pan-2649.md`.\n- **Planning files:** `.pan/drafts/PAN-2649.md` and `.pan/specs/...PAN-2649...xbrief.json` used as requirements; `.pan/continues/PAN-2649.xbrief.json` not applicable (task state).\n\n### Dimensions\n- **Correctness:** one blocker. Cursor handling, ids, order, D-12 on the serial lane and lookup by folder checked and sound.\n- **Security:** no finding. The name in the URL is only compared with ids, the path comes from the index, `agent-*` is never looked up, and the isolated-agent fence still covers search and reads.\n- **Performance:** advisories 4 and 5. Server code stays async.\n- **Requirements and UX:** D-9 and part of FR-6 not met in the dashboard; advisory 1 for FR-8.\n\n### Acceptance criteria\n| Criterion | Result | Evidence |\n| --- | --- | --- |\n| harness-text 1-5 | met | `indexer.test.ts`, `transcript-messages.test.ts`, passed |\n| find-and-watch 1 | met | `transcript-sources.test.ts`, passed |\n| find-and-watch 2, 4 | met | `conversation-directory-watcher.test.ts`, passed |\n| find-and-watch 3 | met | `conversation-search-watcher.test.ts` and `-worker.test.ts`, passed; low-data hold also read in code |\n| find-and-watch 5 | met | `harness-discovery.test.ts`, passed |\n| route-hits 1 | met | `palette-harness-hits.test.ts`, passed |\n| route-hits 2 | met on the server; **the dashboard does not open the hit** | `palette-harness-hits.test.ts` passed; see the blocker |\n| route-hits 3 | met | `palette-harness-hits.test.ts`, `conversation-search-service.test.ts`, passed |\n| route-hits 4 | met | `palette-conversation-hits.test.ts`, passed |\n| open-at-message 1, 2, 4 | met | `harness-message-locator.test.ts`, `palette-harness-hits.test.ts`, passed |\n| open-at-message 3 | met | the route test passed; the notice in `App.tsx` was read, not run |\n| open-at-message 5 | unverified | the Playwright spec was read, not run; it covers only a conversation with a row |\n| order 1-5 | met | `palette-order.test.ts`, `group-hits.test.ts`, `CommandPalette.test.tsx`, passed |\n| missing-harness 1-4 | met | `harness-coverage`, `palette-index-state`, CLI, MCP, palette and settings tests, passed |\n| no-loss-and-docs 1, 2 | met | `palette-harness-matrix.test.ts`, passed |\n| no-loss-and-docs 3, 4 | met | documents read |\n\n## Verification\n- Focused Vitest runs at this HEAD: 10 files / 171 tests, 10 files / 194 tests, 6 files / 75 tests, and 4 frontend files / 93 tests. All passed.\n- Scratch render test for the blocker: 4 of 5 id shapes stay on \"Starting...\". The files are outside the repository.\n- `overdeck/test` (install and typecheck) passed for the PR head.\n- CI, read without waiting: no failed job; the test, build and lint shards were still pending, so they are unverified.\n- `npm run lint:effect-diagnostics`: **unverified**. The first run was cut off by my own time limit after it had started. A second run of the two lanes this PR can affect (root and dashboard server; nothing in `packages/` changed) was still in the machine queue after 5 minutes, and I stopped it because it could not change this verdict. The baseline has no row for a file of this PR, so any finding in a changed file would be new. The CI job `lint-group (effect)` runs the same check and was pending. Check it before you submit again.\n- Not run: the full test suite (CI runs it) and the Playwright spec.\n\n## Scope Note\nThe search, index, order and server reads are in good shape. The blocker is confined to how the dashboard opens a session without a conversation row.\n\nSource: /home/eltmon/Projects/overdeck/workspaces/feature-pan-2649/.pan/review/agent-pan-2649-review-d2a8e93b/review.md\n\n## Required action\n\nFix every blocking review finding, commit the fixes, then re-request review with:\n\n`pan review request PAN-2649 -m \"Fixed review issues\"`"
+    },
+    {
+      "seq": 2,
+      "specialist": "coderabbit",
+      "outcome": "findings",
+      "timestamp": "2026-12-30T20:06:16Z",
+      "markdownBody": "# CodeRabbit findings for PAN-2649 (PR #8175)\n\nCodeRabbit posted 18 inline finding(s). CodeRabbit is advisory.\n\n- Thread 5102501682 · src/dashboard/frontend/src/App.tsx:391 [Major]: Extend the pane fallback to support unregistered non-UUID sessions.\n  https://github.com/eltmon/overdeck/pull/8175#discussion_r5102501682\n- Thread 5102501692 · src/dashboard/server/services/conversation-directory-watcher.ts:187 [Minor]: Keep known files when listing fails.\n  https://github.com/eltmon/overdeck/pull/8175#discussion_r5102501692\n- Thread 5102501704 · src/dashboard/server/services/conversation-directory-watcher.ts:210 [Minor]: Activate the named project for newly discovered agent folders.\n  https://github.com/eltmon/overdeck/pull/8175#discussion_r5102501704\n- Thread 5102501712 · src/dashboard/server/services/conversation-search-service.ts:165 [Minor]: Do not treat a UUID as proof of a Claude transcript.\n  https://github.com/eltmon/overdeck/pull/8175#discussion_r5102501712\n- Thread 5102501722 · src/dashboard/server/services/conversation-search-watcher.ts:134 [Minor]: Reject coverage updates from work invalidated by unlink.\n  https://github.com/eltmon/overdeck/pull/8175#discussion_r5102501722\n- Thread 5102501733 · src/dashboard/server/services/harness-message-locator.ts:95 [Minor]: Reject offsets beyond the current transcript before counting messages.\n  https://github.com/eltmon/overdeck/pull/8175#discussion_r5102501733\n- Thread 5102501748 · src/lib/conversation-search/group-hits.ts:178 [Minor]: Select the injected-date fallback by match presence, not timestamp presence.\n  https://github.com/eltmon/overdeck/pull/8175#discussion_r5102501748\n- Thread 5102501760 · src/lib/conversation-search/harness-coverage.ts:58 [Minor]: Do not reopen completed indexing work during a catch-up sweep.\n  https://github.com/eltmon/overdeck/pull/8175#discussion_r5102501760\n- Thread 5102501771 · src/lib/conversation-search/harness-coverage.ts:72 [Minor]: Invalidate the pending harness lookup when updating a known file.\n  https://github.com/eltmon/overdeck/pull/8175#discussion_r5102501771\n- Thread 5102501785 · src/lib/conversation-search/indexer.ts:320 [Minor]: Skip unchanged ACP chunks before requesting embeddings.\n  https://github.com/eltmon/overdeck/pull/8175#discussion_r5102501785\n- Thread 5102501797 · src/lib/conversation-search/transcript-messages.ts:225 [Minor]: Use the chat parser's ACP answer boundaries, and do not re-embed unchanged answers.\n  https://github.com/eltmon/overdeck/pull/8175#discussion_r5102501797\n- Thread 5102501808 · src/lib/conversation-search/transcript-sources.ts:107 [Minor]: Report permission failures instead of treating them as missing files.\n  https://github.com/eltmon/overdeck/pull/8175#discussion_r5102501808\n- Thread 5102501815 · src/lib/conversations/harness-discovery.ts:119 [Minor]: Preserve unreadable-folder diagnostics from Prime Agent and Muse discovery.\n  https://github.com/eltmon/overdeck/pull/8175#discussion_r5102501815\n- Thread 5102501822 · src/lib/overdeck/conversation-batch-lookup.ts:118 [Major]: Exclude detached conversations from this lookup.\n  https://github.com/eltmon/overdeck/pull/8175#discussion_r5102501822\n- Thread 5102501829 · src/lib/overdeck/conversation-reads.ts:723 [Minor]: Return a not-shown result when a non-Claude hit loses its index entry.\n  https://github.com/eltmon/overdeck/pull/8175#discussion_r5102501829\n- Thread 5102501838 · src/lib/overdeck/conversation-title-search.ts:71 [Minor]: Use the ranker’s exact-title normalization before truncating candidates.\n  https://github.com/eltmon/overdeck/pull/8175#discussion_r5102501838\n- Thread 5102501845 · src/lib/overdeck/conversation-transcript-lookup.ts:49 [Minor]: Do not use the newest-session fallback as ownership evidence.\n  https://github.com/eltmon/overdeck/pull/8175#discussion_r5102501845\n- Thread 5102501864 · src/lib/runtimes/storage/kimi-code.ts:45 [Minor]: Permission errors in nested Kimi folders are dropped silently.\n  https://github.com/eltmon/overdeck/pull/8175#discussion_r5102501864\n\n## What to do\n\n1. Read each thread (open its link, or the code at the path and line).\n2. If you agree with a finding, fix it.\n3. If you reject a finding, reply on its thread with your reason:\n   `gh api repos/eltmon/overdeck/pulls/8175/comments/<thread id>/replies -f body=\"<reason>\"`\n4. If you changed code: run the quality gates on what you touched, commit, push, then run `pan review request PAN-2649 -m \"CodeRabbit <thread ids>: <what you changed>\"`.\n   If you only replied, you are done.\n   Do this before your next `pan review request`. Once verification or review is running on your head, do not push: a push discards that run.\n5. If PR #8175 has already merged when you read this, stop: after the merge Overdeck files a follow-up issue\n   for every thread with no reply, no later commit to its file, and no re-review request naming its thread id."
+    }
+  ]
+}

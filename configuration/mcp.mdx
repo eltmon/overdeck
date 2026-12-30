@@ -699,8 +699,10 @@ when that certificate expires. A crt.sh outage only delays the check.
 **Prerequisites:** an overdeck.ai account signed in on this machine (Settings →
 Anywhere → Account) with the relay add-on, and the primary dashboard on this
 machine. Without the add-on the switch stays off and shows: "Public MCP through
-overdeck.ai needs the relay add-on. Add it on your account page, or publish
-Public MCP with Tailscale Funnel."
+overdeck.ai needs the relay add-on, which is not available yet. Publish Public
+MCP with Tailscale Funnel instead." On the free account the panel says so before
+you try: the switch is disabled, and a relay that is already on can still be
+turned off.
 
 **Turn it on** in Settings → Anywhere → "Public MCP through overdeck.ai", or with
 `PUT /api/mcp/relay` and the body `{ "enabled": true }` (root credentials only).
@@ -1197,7 +1199,20 @@ message" level because a report puts text into your conversation. A task that
 is already claimed is being worked on by another chat of the same bot: the
 bot should not redo it unless `claimedAt` is more than 2 hours old.
 
-**Checking for tasks.** A bot does not check for tasks on its own. Bots with
+**Grok Bot notifications.** The dashboard owner can
+[link a routine](/configuration/bots#automatic-pickup-for-grok-bot) to a Grok
+client with message access. Overdeck sends the routine a webhook with the
+event `overdeck.tasks.available` and `taskIds` for that client. Task text, files
+and download links stay out of the webhook. Grok reads and claims tasks through
+the same tools as a manual check. A successful webhook leaves the tasks queued.
+
+After a timeout, connection error, HTTP 408, 429 or server error, Overdeck
+rechecks the inbox after 15 seconds and again after a further minute if needed.
+It skips claimed or expired tasks and remembers accepted notifications across
+dashboard restarts. If the first response was lost, the routine may receive the
+same ID twice. Skip a claim that returns `reclaimed: true`.
+
+**Checking for tasks without a routine.** Bots with
 the Overdeck plugin or skill (the Grok Bot plugin, the ChatGPT directory
 package) read the skill's "Overdeck tasks" section. A bot added as a custom
 connector reads only tool descriptions, so Connect a bot and the Bots page

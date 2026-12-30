@@ -6,6 +6,7 @@ import { INITIAL_READ_MODEL_STATE } from '@overdeck/contracts';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { DialogProvider } from '../../../components/DialogProvider';
+import { pickupStateAnswer } from '../../../test-utils/pickupStateAnswer';
 import { usePlanDialog } from '../../planDialogStore';
 import { useDashboardStore } from '../../store';
 import { useLoopStart } from '../useLoopStart';
@@ -30,8 +31,7 @@ function hook() {
 beforeEach(() => {
   fetchMock.mockReset();
   vi.stubGlobal('fetch', (url: string, init?: RequestInit) => (
-    // No answer to the question what it waits for: it starts.
-    url.startsWith('/api/backlog/issue-state') ? Promise.resolve(Response.json({}, { status: 500 })) : fetchMock(url, init)));
+    url.startsWith('/api/backlog/issue-state') ? Promise.resolve(pickupStateAnswer()) : fetchMock(url, init)));
   usePlanDialog.setState({ planDialogIssue: null });
   useDashboardStore.setState({
     ...INITIAL_READ_MODEL_STATE,

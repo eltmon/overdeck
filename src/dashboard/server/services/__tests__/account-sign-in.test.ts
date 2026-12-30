@@ -12,6 +12,7 @@ import {
   INVITE_ONLY_MESSAGE,
   NOT_LOOPBACK_BIND_MESSAGE,
   PENDING_SIGN_IN_TTL_MS,
+  SIGN_IN_REFUSED_MESSAGE,
   SIGN_IN_EXPIRED_MESSAGE,
   SIGNUP_PAUSED_MESSAGE,
   type AccountSignInDeps,
@@ -261,7 +262,7 @@ describe('AccountSignInService.complete (PAN-4960 WI-5)', () => {
       [{ error: 'access_denied', error_description: 'github_denied' }, undefined, 'Sign-in was cancelled on GitHub.'],
       [{ error: 'server_error' }, undefined, 'overdeck.ai did not complete the sign-in (server_error).'],
       [{}, undefined, 'overdeck.ai sent no sign-in code.'],
-      [{ code: 'odc_code' }, (async () => json({ error: 'access_denied' }, 400)) as unknown as typeof fetch, INVITE_ONLY_MESSAGE],
+      [{ code: 'odc_code' }, (async () => json({ error: 'access_denied' }, 400)) as unknown as typeof fetch, SIGN_IN_REFUSED_MESSAGE],
       [{ code: 'odc_code' }, (async () => json({ error: 'invalid_grant' }, 400)) as unknown as typeof fetch, 'overdeck.ai refused the sign-in code (invalid_grant).'],
       [{ code: 'odc_code' }, (async () => json({}, 503)) as unknown as typeof fetch, `Cannot reach ${BASE_URL}: HTTP 503`],
     ];

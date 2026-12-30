@@ -24,6 +24,9 @@ export interface Tail {
   lastHashes: string[];
 }
 
+/** Nothing is saved yet. */
+export const EMPTY_TAIL: Tail = { lineCount: 0, byteOffset: 0, lastHashes: [] };
+
 export type ContinuityVerdict = 'noop' | 'append' | 'diverged';
 
 export type ContinuityResult =
