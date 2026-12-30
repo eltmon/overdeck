@@ -81,6 +81,10 @@ function FolderBody({ workspaceId, terminal }: { workspaceId: string; terminal: 
       )}
       <div className="grid grid-cols-1 gap-[14px] @[900px]:grid-cols-[minmax(0,1.6fr)_minmax(0,1fr)]">
         <div className="min-w-0 space-y-[14px]">
+          {/* Above the agent, so that the output stands under the button Run. It waits for the cards, which would push it down again. */}
+          {runSessionName && (workspace || failed) ? (
+            <div className={cn(TERMINAL_BOX, 'overflow-hidden rounded-md border border-border')}><WorkspaceRunTerminal workspaceId={workspaceId} /></div>
+          ) : null}
           {terminal ? (
             <div data-testid="folder-agent-terminal" className={TERMINAL_BOX}>{terminal}</div>
           ) : (
@@ -88,7 +92,6 @@ function FolderBody({ workspaceId, terminal }: { workspaceId: string; terminal: 
               No agent works on this issue, so there is no agent terminal.
             </p>
           )}
-          {runSessionName ? <div className={cn(TERMINAL_BOX, 'overflow-hidden rounded-md border border-border')}><WorkspaceRunTerminal workspaceId={workspaceId} /></div> : null}
         </div>
         <section aria-label="Notes" className="min-w-0 rounded-md border border-border bg-card p-3 [overflow-wrap:anywhere]">
           <WorkspaceMemory workspaceId={workspaceId} />

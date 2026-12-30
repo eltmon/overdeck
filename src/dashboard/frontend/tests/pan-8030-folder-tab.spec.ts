@@ -195,6 +195,17 @@ async function fits(page: Page, root: Locator): Promise<void> {
   })).toEqual([]);
 }
 
+/** The output of the app can be read without scrolling: at least most of its terminal is on screen. */
+async function runInView(root: Locator): Promise<void> {
+  await expect(root.getByTestId('workspace-view-run-terminal').locator('.xterm')).toBeInViewport({ ratio: 0.6, timeout: 5_000 });
+}
+
+async function runFromPalette(page: Page): Promise<void> {
+  await page.keyboard.press('Control+k');
+  await page.getByPlaceholder('Search commands, issues, conversations, memory…').fill('run workspace command');
+  await page.getByRole('option', { name: /Run workspace command/ }).click();
+}
+
 for (const width of [1440, 390]) {
   for (const theme of ['light', 'dark'] as const) {
     test(`every function of the folder works in the tab at ${width} px (${theme})`, async ({ browser }) => {
@@ -228,7 +239,8 @@ for (const width of [1440, 390]) {
       // The app gets its own terminal; the agent keeps its one.
       await expect(root.getByTestId('workspace-view-run-terminal').locator('.xterm')).toBeVisible();
       await expect(root.getByTestId('folder-agent-terminal').locator('.xterm')).toBeVisible();
-      await root.getByTestId('workspace-view-run-terminal').scrollIntoViewIfNeeded();
+      // Before anything scrolls here: the run itself brings the terminal of the app into view.
+      await runInView(root);
       await fits(page, root);
       await page.waitForTimeout(500);
       await shot(page, `running-page-${width}-${theme}.png`);
@@ -282,6 +294,48 @@ for (const theme of ['light', 'dark'] as const) {
   });
 }
 
+for (const width of [1440, 390]) {
+  test(`after Run, Restart, "Already running" and the palette command the terminal of the app is in view at ${width} px`, async ({ browser }) => {
+    const { page } = await open(browser, pageOf('ABC-1', 'folder'), { width });
+    const root = main(page);
+    await onFolder(page);
+    await expect(root.getByTestId('folder-agent-terminal').locator('.xterm')).toBeVisible();
+    const toTheTop = async () => {
+      await root.getByTestId('workspace-band-git').scrollIntoViewIfNeeded();
+      await expect(root.getByTestId('workspace-band-git')).toBeInViewport();
+    };
+    await root.getByTestId('workspace-band-run-start').click();
+    await runInView(root);
+
+    await toTheTop();
+    await root.getByRole('button', { name: 'Restart', exact: true }).click();
+    await runInView(root);
+
+    // The palette, with the tab already open: the server says that the app runs.
+    await toTheTop();
+    await page.route(`**${LIST}/ws-one/run`, (route) => route.fulfill({ status: 409, json: { sessionName: 'ws-run-1', alreadyRunning: true } }));
+    await runFromPalette(page);
+    await runInView(root);
+
+    // The palette from another tab of the issue; the git state answers late and makes its card higher.
+    await page.route(`**${LIST}/ws-one/git*`, async (route) => { await new Promise((done) => setTimeout(done, 1_000)); await route.fallback(); });
+    await root.locator('[data-section="DrawerTabs"]').getByRole('tab', { name: 'Overview' }).click();
+    await expect(root.getByTestId('workspace-view-run-terminal')).toHaveCount(0);
+    await runFromPalette(page);
+    await onFolder(page);
+    await runInView(root);
+    await page.waitForTimeout(1_500);
+    await runInView(root);
+
+    // Coming back to the tab without a run does not move the page.
+    await root.locator('[data-section="DrawerTabs"]').getByRole('tab', { name: 'Overview' }).click();
+    await folderTab(root).click();
+    await expect(root.getByTestId('workspace-view-run-terminal')).toBeAttached();
+    await expect(root.getByTestId('folder-timelapse')).toBeInViewport();
+    await page.context().close();
+  });
+}
+
 test('each way opens the tab, from another page and from the full page of the issue on Overview', async ({ browser }) => {
   const { page, sent } = await open(browser, pageOf('ABC-1', 'overview'));
   const overview = async () => {
@@ -292,11 +346,7 @@ test('each way opens the tab, from another page and from the full page of the is
   const section = page.getByTestId('sidebar-workspaces');
   const viaButton = () => page.getByTestId('issue-open-folder').click(LOAD);
   const viaRow = () => section.getByRole('button', { name: 'Open the folder of ABC-1' }).click(LOAD);
-  const viaPalette = async () => {
-    await page.keyboard.press('Control+k');
-    await page.getByPlaceholder('Search commands, issues, conversations, memory…').fill('run workspace command');
-    await page.getByRole('option', { name: /Run workspace command/ }).click();
-  };
+  const viaPalette = () => runFromPalette(page);
   for (const way of [viaButton, viaRow, viaPalette]) {
     await overview();
     await way();

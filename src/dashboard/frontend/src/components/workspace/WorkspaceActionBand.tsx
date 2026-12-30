@@ -75,10 +75,17 @@ export interface WorkspaceActionBandProps {
  */
 const runSessionsByWorkspace = new Map<string, string>();
 const runSessionListeners = new Set<() => void>();
+/** Workspaces whose app was just asked for and whose terminal nobody has shown yet (PAN-8030). */
+const runsToShow = new Set<string>();
 
 export function rememberRunSession(workspaceId: string, sessionName: string | null): void {
-  if (sessionName) runSessionsByWorkspace.set(workspaceId, sessionName);
-  else runSessionsByWorkspace.delete(workspaceId);
+  if (sessionName) {
+    runSessionsByWorkspace.set(workspaceId, sessionName);
+    runsToShow.add(workspaceId);
+  } else {
+    runSessionsByWorkspace.delete(workspaceId);
+    runsToShow.delete(workspaceId);
+  }
   for (const listener of runSessionListeners) listener();
 }
 
@@ -86,7 +93,12 @@ export function recallRunSession(workspaceId: string): string | null {
   return runSessionsByWorkspace.get(workspaceId) ?? null;
 }
 
-function subscribeRunSessions(listener: () => void): () => void {
+/** True once for each run that was asked for: its terminal then comes into view. */
+export function takeRunToShow(workspaceId: string): boolean {
+  return runsToShow.delete(workspaceId);
+}
+
+export function subscribeRunSessions(listener: () => void): () => void {
   runSessionListeners.add(listener);
   return () => { runSessionListeners.delete(listener); };
 }

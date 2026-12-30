@@ -124,6 +124,24 @@ describe('FolderTab', () => {
     await waitFor(() => expect(screen.queryByTestId('workspace-view-run-terminal')).not.toBeInTheDocument());
   });
 
+  it('brings the terminal of the app into view for each run that was asked for, and not when the tab opens', async () => {
+    const shown = vi.spyOn(Element.prototype, 'scrollIntoView').mockImplementation(() => {});
+    open();
+    fireEvent.click(await screen.findByTestId('workspace-band-run-start'));
+    await screen.findByTestId('workspace-view-run-terminal');
+    expect(shown).toHaveBeenCalledTimes(1);
+    // It stands above the terminal of the agent.
+    expect(screen.getByTestId('workspace-view-run-terminal').compareDocumentPosition(screen.getByTestId('agent-terminal'))).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
+    // The palette asks for a run that is live already: the same session, shown again.
+    act(() => rememberRunSession('ws-1', 'ws-run-1'));
+    expect(shown).toHaveBeenCalledTimes(2);
+    cleanup();
+    open();
+    await screen.findByTestId('workspace-view-run-terminal');
+    expect(shown).toHaveBeenCalledTimes(2);
+    shown.mockRestore();
+  });
+
   it('opens the time lapse of the folder', async () => {
     const navigation = open();
     fireEvent.click(await screen.findByTestId('folder-timelapse'));
@@ -162,11 +180,11 @@ describe('FolderTab reads that fail', () => {
     expect(count(request)).toBe(3);
   });
 
-  it('reads the detail of the folder once, and again only after a press', async () => {
+  it('reads the detail of the folder again every 30 seconds until it answers, and after a press', async () => {
     answers[`${LIST}/ws-1`] = failed;
     vi.useFakeTimers();
     open();
-    await advance(60_000);
+    await advance(29_000);
     expect(screen.getByTestId('folder-detail-failed')).toHaveTextContent('Could not read this folder');
     expect(count(`GET ${LIST}/ws-1`)).toBe(1);
     // The terminal and the notes do not need it.
@@ -177,6 +195,13 @@ describe('FolderTab reads that fail', () => {
     await advance(1_000);
     expect(count(`GET ${LIST}/ws-1`)).toBe(2);
     expect(screen.getByTestId('folder-detail-failed')).toBeInTheDocument();
+
+    answers[`${LIST}/ws-1`] = () => DETAIL;
+    await advance(31_000);
+    expect(screen.queryByTestId('folder-detail-failed')).not.toBeInTheDocument();
+    expect(count(`GET ${LIST}/ws-1`)).toBe(3);
+    await advance(60_000);
+    expect(count(`GET ${LIST}/ws-1`)).toBe(3);
   });
 
   it('Try again reads the list once more and then shows the folder', async () => {
