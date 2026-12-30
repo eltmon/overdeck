@@ -68,11 +68,19 @@ describe('deriveNarrative', () => {
     expect(narrative({ state: 'working', agentLive: true }).headline).toBe('An agent writes the code')
   })
 
-  it('ends with the open question, and then never says that nothing needs you', () => {
+  it('says that the agent has a question while one waits, whatever the state (PAN-8089)', () => {
     expect(narrative({ state: 'in-review' }).next).toBe('Nothing needs you.')
-    expect(narrative({ state: 'in-review' }, { asked: true }).next).toBe('A question is waiting for you.')
-    expect(narrative({ state: 'planned' }, { asked: true }).next).toBe('The plan is ready. No agent works on it. A question is waiting for you.')
-    expect(narrative({ state: 'closed' }, { asked: true }).next).toBe('This issue is closed. A question is waiting for you.')
+    for (const state of ['in-review', 'planned', 'closed'] as const) {
+      expect(narrative({ state }, { asked: true })).toEqual({ headline: 'The agent has a question', next: 'Work waits until you answer.', needsYou: true })
+    }
+    expect(narrative(undefined, { asked: true })).toEqual(NOTHING)
+  })
+
+  it('keeps the words of a state that already says what a person has to do, also beside a question (PAN-8089)', () => {
+    const mergeRefusal = { text: 'The branch protection refused the merge.' }
+    expect(narrative({ state: 'ready', attention: 'needs-you', mergeRefusal } as Partial<DerivedIssueState>, { asked: true })).toEqual({
+      headline: 'The merge needs you', next: mergeRefusal.text, needsYou: true,
+    })
   })
 
   it('is marked when the words name what a person has to do', () => {

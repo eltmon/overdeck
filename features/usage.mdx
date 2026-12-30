@@ -242,6 +242,11 @@ installed hook (`~/.claude/statusline-command.sh`) is kept in sync with the cano
 `sync-sources/hooks/statusline.sh` by the existing install/sync distribution; no separate
 deployment step is needed.
 
+A session that sits idle can show its own older percentage in its terminal, because Claude Code
+redraws the status line with the figures of that session's last response. It does not lower the
+value in Overdeck: for the same reset time, Overdeck keeps the higher percentage until a direct
+read from the provider says otherwise.
+
 ### How each reader was checked
 
 The Claude, Codex and Copilot (Free plan) readers were checked against live answers, and so was
