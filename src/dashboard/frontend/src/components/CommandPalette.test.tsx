@@ -1397,19 +1397,19 @@ describe('CommandPalette search timeout (PAN-5447)', () => {
 });
 
 describe('CommandPalette semantic search notice (PAN-5850)', () => {
-  function answerSearch(conversationSemantic: unknown) {
+  function answerSearch(conversationSemantic: unknown, conversations: unknown[] = []) {
     fetchControl = installPaletteFetchMock(({ method, url }) => {
       if (method === 'GET' && url === '/api/palette/commands') return Response.json({ commands: [] });
       if (method === 'GET' && url === '/api/workspace-registry') return Response.json({ workspaces: [] });
       if (method === 'GET' && url.startsWith('/api/palette/search')) {
-        return Response.json({ observations: [], conversations: [], memory: [], summaries: [], conversationSemantic });
+        return Response.json({ observations: [], conversations, memory: [], summaries: [], conversationSemantic });
       }
       return undefined;
     });
   }
 
-  async function search(query: string) {
-    render(<CommandPalette isOpen onClose={vi.fn()} onNavigate={vi.fn()} initialScope="conversations" />);
+  async function search(query: string, onClose = vi.fn()) {
+    render(<CommandPalette isOpen onClose={onClose} onNavigate={vi.fn()} initialScope="conversations" />);
     fireEvent.change(screen.getByPlaceholderText('Search commands, issues, conversations, memory…'), { target: { value: query } });
     await waitFor(() => expect(fetchControl.fetchMock.mock.calls.some((call) => String(call[0]).startsWith('/api/palette/search'))).toBe(true));
     await waitFor(() => expect(screen.queryByText('Searching conversations…')).not.toBeInTheDocument());
@@ -1437,6 +1437,63 @@ describe('CommandPalette semantic search notice (PAN-5850)', () => {
     await search('needle');
 
     expect(screen.queryByTestId('palette-semantic-notice')).not.toBeInTheDocument();
+    expect(screen.queryByTestId('palette-search-offer')).not.toBeInTheDocument();
+  });
+
+  describe('without an OpenAI key (PAN-8159)', () => {
+    const NO_KEY = { state: 'off', reason: 'no-key' };
+    const HIT = {
+      sessionId: 'a', conversationId: 'a', projectId: '', projectKey: null, title: 'needle in the title', archived: false, matchTier: 'title', hitCount: 0,
+      role: '', ts: '2026-12-30T01:00:00.000Z', byteOffset: null, displayContent: 'needle in the title', excerpt: '', excerptSegments: [], rank: 1,
+    };
+
+    beforeEach(() => { window.history.replaceState(null, '', '/'); sessionStorage.clear(); });
+    afterEach(() => { window.history.replaceState(null, '', '/'); sessionStorage.clear(); });
+
+    it('shows one quiet line with the offer beside the title hits', async () => {
+      answerSearch(NO_KEY, [HIT]);
+      await search('needle');
+
+      const offer = await screen.findByTestId('palette-search-offer');
+      expect(offer).toHaveTextContent('Overdeck can also search inside conversations, with an OpenAI key. Set it up');
+      expect(offer).not.toHaveAttribute('role');
+      expect(screen.queryByTestId('palette-semantic-notice')).not.toBeInTheDocument();
+      expect(getOptionByValue('conv-a-title')).toBeInTheDocument();
+    });
+
+    it('shows no line for one character, and none in the actions scope', async () => {
+      answerSearch(NO_KEY, [HIT]);
+      render(<CommandPalette isOpen onClose={vi.fn()} onNavigate={vi.fn()} />);
+      const input = screen.getByRole('combobox');
+      fireEvent.change(input, { target: { value: 'new' } });
+      expect(await screen.findAllByTestId('palette-search-offer')).toHaveLength(1);
+
+      fireEvent.click(screen.getByRole('button', { name: 'Actions' }));
+      expect(screen.queryByTestId('palette-search-offer')).not.toBeInTheDocument();
+      fireEvent.click(screen.getByRole('button', { name: 'All' }));
+      expect(screen.getByTestId('palette-search-offer')).toBeInTheDocument();
+      fireEvent.change(input, { target: { value: 'n' } });
+      expect(screen.queryByTestId('palette-search-offer')).not.toBeInTheDocument();
+    });
+
+    it.each(['a click', 'Enter'])('opens the setting by %s, and no result', async (how) => {
+      answerSearch(NO_KEY, [HIT]);
+      const onClose = vi.fn();
+      await search('needle', onClose);
+      const button = await screen.findByRole('button', { name: 'Set it up' });
+      const user = userEvent.setup();
+      if (how === 'Enter') {
+        button.focus();
+        await user.keyboard('{Enter}');
+      } else {
+        await user.click(button);
+      }
+
+      expect(onClose).toHaveBeenCalledTimes(1);
+      await waitFor(() => expect(window.location.pathname).toBe('/settings'));
+      expect(sessionStorage.getItem('overdeck.settingsSection')).toBe('conversation-search');
+      expect(onClose).toHaveBeenCalledTimes(1);
+    });
   });
 });
 

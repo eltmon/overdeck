@@ -72,10 +72,11 @@ function signatureForConfig(config: NormalizedConversationSearchConfig): string 
   });
 }
 
-function getHandle(config: NormalizedConversationSearchConfig): ConversationSearchServiceHandle | null {
+/** The handle, or why there is none. */
+function getHandle(config: NormalizedConversationSearchConfig): ConversationSearchServiceHandle | { off: ConversationSemanticStatus } {
   if (!config.enabled) {
     closeConversationSearchService();
-    return null;
+    return { off: SEMANTIC_OFF };
   }
 
   const signature = signatureForConfig(config);
@@ -83,7 +84,7 @@ function getHandle(config: NormalizedConversationSearchConfig): ConversationSear
 
   closeConversationSearchService();
   const provider = createConversationEmbeddingProvider({ config });
-  if (!provider.enabled) return null;
+  if (!provider.enabled) return { off: provider.unavailableKind ? { state: 'off', reason: provider.unavailableKind } : SEMANTIC_OFF };
 
   activeHandle = { signature, provider };
   return activeHandle;
@@ -174,7 +175,7 @@ export async function searchConversationChunks(input: {
   signal?.throwIfAborted();
   const config = input.config ?? getConversationSearchConfig();
   const handle = getHandle(config);
-  if (!handle) return { hits: [], semantic: SEMANTIC_OFF };
+  if ('off' in handle) return { hits: [], semantic: handle.off };
   const dbRef = { dbPath: config.dbPath, model: config.model };
 
   try {

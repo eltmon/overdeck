@@ -67,6 +67,7 @@ import {
   type ConversationPaletteOpenRequest,
   type PaletteConversationHit,
 } from './palette-conversation-hits';
+import { PaletteSemanticNotice, type PaletteSemanticStatus } from './PaletteSemanticNotice';
 import { TicketsBeingRead } from './tickets-being-read/TicketsBeingRead';
 
 export type { ConversationPaletteOpenRequest } from './palette-conversation-hits';
@@ -153,7 +154,7 @@ interface PaletteSearchResponse {
   summaries: PaletteSearchHit[];
   conversations: PaletteConversationHit[];
   /** PAN-5850: whether meaning-based conversation search ran for this query. */
-  conversationSemantic?: { state: 'ok' } | { state: 'dropped'; reason: 'timed-out' | 'embed-failed' } | { state: 'building'; progressPercent: number } | { state: 'off' };
+  conversationSemantic?: PaletteSemanticStatus;
 }
 
 const EMPTY_AGENTS: Agent[] = [];
@@ -278,15 +279,6 @@ async function fetchWorkspaceRegistry(): Promise<WorkspaceRegistryRow[]> {
 
 const PALETTE_SEARCH_TIMEOUT_MS = 10_000;
 const SEARCH_TIMED_OUT = 'timed out';
-
-/** PAN-5850: the one-line notice shown when the semantic leg did not contribute. */
-function semanticNoticeText(status: PaletteSearchResponse['conversationSemantic']): string | null {
-  if (status?.state === 'building') return `Keyword and title matches only. Meaning-based search is being prepared (${status.progressPercent}% done).`;
-  if (status?.state !== 'dropped') return null;
-  return status.reason === 'timed-out'
-    ? 'Keyword and title matches only. Meaning-based search took too long and was skipped.'
-    : 'Keyword and title matches only. Meaning-based search failed for this query.';
-}
 
 async function fetchPaletteSearch(query: string, signal: AbortSignal, newestFirst: boolean, origin: ConversationOriginFilter): Promise<PaletteSearchResponse> {
   // Own controller: a supersede abort (signal) and our timeout must stay distinguishable (PAN-5447).
@@ -966,11 +958,7 @@ export function CommandPalette({ isOpen, query, onQueryChange, onSearchingChange
           </div>
         )}
         {!isSearchLoading && query.trim().length >= 2 && (scope === 'all' || scope === 'conversations')
-          && semanticNoticeText(searchResults.conversationSemantic) && (
-          <div role="status" data-testid="palette-semantic-notice" className="text-xs text-muted-foreground px-4 py-2">
-            {semanticNoticeText(searchResults.conversationSemantic)}
-          </div>
-        )}
+          && <PaletteSemanticNotice status={searchResults.conversationSemantic} onClose={onClose} />}
         {scope !== 'conversations' && query.trim().length >= 2 && <TicketsBeingRead className="block px-4 py-2" />}
         {visibleGroups.length === 0 ? (
           (isSearchLoading && query.trim().length >= 2) || searchTimedOut ? null : (
