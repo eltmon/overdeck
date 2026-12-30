@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-8039",
   "created": "2026-12-30T18:47:07.898Z",
-  "updated": "2026-12-30T20:12:38.298Z",
+  "updated": "2026-12-30T20:12:39.250Z",
   "gitState": {
     "branch": "feature/pan-8039",
     "sha": "34ea02e87be",
@@ -89,6 +89,11 @@
     "layout.ac2": {
       "status": "completed",
       "doneAt": "2026-12-30T20:12:38.297Z"
+    },
+    "conversations": {
+      "status": "in_progress",
+      "claimedBy": "conv-20261230-6881",
+      "claimedAt": "2026-12-30T20:12:39.250Z"
     }
   }
 }
