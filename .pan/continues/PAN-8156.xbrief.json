@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-8156",
   "created": "2026-12-30T18:43:19.048Z",
-  "updated": "2026-12-30T19:07:00.718Z",
+  "updated": "2026-12-30T19:07:01.762Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -138,6 +138,11 @@
     "plan-on-machine.ac5": {
       "status": "completed",
       "doneAt": "2026-12-30T19:07:00.717Z"
+    },
+    "test-env": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-8156",
+      "claimedAt": "2026-12-30T19:07:01.762Z"
     }
   }
 }
