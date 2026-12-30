@@ -1,61 +1,142 @@
 {
   "xBRIEFInfo": {
     "version": "0.8",
-    "created": "2026-12-30T16:58:53.635Z",
-    "updated": "2026-12-30T16:59:13.875Z",
-    "author": "overdeck/auto-start",
-    "description": "Auto-synthesized minimal plan for PAN-8148: Newer default models: GPT-6.3 Astra, GLM-5.4, Qwen4 Max, MiniMax M4 and M3.1 Flash",
-    "inspectionPolicy": "never"
+    "created": "2026-12-30T17:10:00Z",
+    "updated": "2026-12-30T17:03:06.263Z",
+    "author": "agent:work",
+    "description": "Plan for PAN-8148"
   },
   "plan": {
     "id": "pan-8148",
     "title": "Newer default models: GPT-6.3 Astra, GLM-5.4, Qwen4 Max, MiniMax M4 and M3.1 Flash",
     "status": "running",
-    "uid": "e8279699-8bb7-4e50-a672-91adad7c3220",
-    "author": "overdeck/auto-start",
-    "sequence": 3,
-    "created": "2026-12-30T16:58:53.635Z",
-    "updated": "2026-12-30T16:59:13.875Z",
-    "references": [
+    "uid": "5b0f3c2e-91d4-4f57-9a0b-2c7d8e6f1a34",
+    "created": "2026-12-30T17:10:00Z",
+    "updated": "2026-12-30T17:03:06.263Z",
+    "narratives": {
+      "Problem": "Five model defaults still name older models: the Z.ai, Alibaba and MiniMax tiers in src/lib/providers.ts and the expensive slot of the OpenAI preset in src/lib/model-presets/presets.ts. The operator decided on 2026-12-30 to move them.",
+      "Proposal": "Change only default values; no stored choice is migrated and no model is retired. OpenAI preset goes to version 3 so people who applied it are offered the diff. The MiniMax-only settings defaults (getMiniMaxDefaultsApi) follow the same decision: M4 expensive, M3.1 Flash mid and cheap. The Codex floor needs no new code: the preset plan already updates Codex through the launch gate, or blocks with the update command; a test proves it. qwen4-max keeps cached input priced as input, because Alibaba prints no number. Risk: CLIProxy does not serve gpt-6.3-astra, so a role with an explicit claude-code harness cannot run it.",
+      "NonGoals": "No migration of saved config. No price row for Nous Portal. No new harness policy."
+    },
+    "edges": [
       {
-        "uri": "https://github.com/eltmon/overdeck/issues/8148",
-        "label": "PAN-8148",
-        "type": "issue"
+        "from": "new-defaults",
+        "to": "docs",
+        "type": "blocks"
       }
     ],
-    "tags": [
-      "auto-start",
-      "inline-plan"
-    ],
-    "metadata": {
-      "canonicalFilename": "2026-12-30-PAN-8148-newer-default-models-gpt-6-3-astra-glm-5-4-qwen4-max-minimax-m4-and-m3-1-flash.xbrief.json"
-    },
-    "narratives": {
-      "Problem": "**Decided by the operator on 2026-12-30:** \"yes and we definitely want 6.3 instead of 6.2\", to the five proposals in `docs/MODEL-CONTEXT-AUDIT.md`, \"Proposed default changes\" (from #8044).\n\n| Default | From | To |\n|---|---|---|\n| Z.ai, big and middle tier | `glm-5.3` | `glm-5.4` |\n| Alibaba, big tier | `qwen3.8-max` | `qwen4-max` |\n| OpenAI preset, `workhorses.expensive` (`src/lib/model-presets/presets.ts`, line 231) | `gpt-6-astra` | **`gpt-6.3-astra`** |\n| MiniMax, middle and small tier | `minimax-m2.7`, `minimax-m2.7-highspeed` | `MiniMax-M3.1-Flash` |\n| MiniMax, big tier | `MiniMax-M3` | `MiniMax-M4` |\n\n`gpt-6.3-astra` is known in every place and has the price of 6.2 (0.008 / 0.040 per 1K, `src/lib/cost.ts`). It needs Codex CLI 0.177.1 (`src/lib/codex/model-floors.ts`), where 6 needed less: with an older CLI the preset must say so or offer the update, not fail.\n\n## Also\n\n- Look for every other place that prefers an older Astra by default (successor of a retired model, fallback, recommendation, docs, examples) and move it to 6.3. A person's own choice of 6 or 6.2 stays as it is.\n- **Nous Portal:** its model list could not be read in #8044. Try again; if it needs a sign-in, say so in the audit with the date.\n- `qwen4-max`: the page named no price for cached input. Look again, and write what is known into the price table and the audit.\n- Move the five rows in the audit from \"Proposed\" to \"Changed on\", with this decision.\n\n## Done when\n\n- The test that compares the places (#8044) is green, and one test names the five defaults.\n- A changelog entry says in plain words which defaults changed and that own choices stay.",
-      "Proposal": "Implement the issue directly from the tracker-provided title and body."
-    },
     "items": [
       {
-        "id": "auto-start",
-        "title": "Implement issue",
+        "id": "new-defaults",
+        "title": "Move the five defaults and prove the Codex floor behavior",
         "status": "pending",
-        "priority": "medium",
-        "created": "2026-12-30T16:58:53.635Z",
+        "narrative": {
+          "Action": "PRD WI-1: change the tier, preset, settings-default and connection-test values, with one test that names the five defaults."
+        },
         "metadata": {
           "difficulty": "simple",
+          "kind": "backend",
           "issueLabel": "pan-8148",
           "requiresInspection": false,
-          "inspectionDepth": "fast"
+          "files_scope": [
+            "src/lib/providers.ts",
+            "src/lib/model-presets/presets.ts",
+            "src/lib/settings-api.ts",
+            "src/dashboard/server/routes/settings.ts",
+            "src/lib/__tests__/default-models.test.ts",
+            "src/lib/__tests__/model-catalog-audit.test.ts",
+            "src/lib/__tests__/model-catalog-refresh-pan-4825.test.ts",
+            "src/lib/__tests__/model-places.test.ts",
+            "tests/lib/providers.test.ts",
+            "tests/lib/settings-api.test.ts",
+            "tests/dashboard/settings-minimax-defaults.test.ts",
+            "tests/unit/lib/model-presets/presets.test.ts",
+            "tests/unit/lib/model-presets/plan.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/lib/__tests__/default-models.test.ts src/lib/__tests__/model-places.test.ts tests/unit/lib/model-presets/plan.test.ts"
+          ],
+          "expected_outputs": [
+            "no failed test"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "FR-2",
+            "FR-3",
+            "FR-4",
+            "FR-5"
+          ]
         },
-        "narrative": {
-          "Action": "**Decided by the operator on 2026-12-30:** \"yes and we definitely want 6.3 instead of 6.2\", to the five proposals in `docs/MODEL-CONTEXT-AUDIT.md`, \"Proposed default changes\" (from #8044).\n\n| Default | From | To |\n|---|---|---|\n| Z.ai, big and middle tier | `glm-5.3` | `glm-5.4` |\n| Alibaba, big tier | `qwen3.8-max` | `qwen4-max` |\n| OpenAI preset, `workhorses.expensive` (`src/lib/model-presets/presets.ts`, line 231) | `gpt-6-astra` | **`gpt-6.3-astra`** |\n| MiniMax, middle and small tier | `minimax-m2.7`, `minimax-m2.7-highspeed` | `MiniMax-M3.1-Flash` |\n| MiniMax, big tier | `MiniMax-M3` | `MiniMax-M4` |\n\n`gpt-6.3-astra` is known in every place and has the price of 6.2 (0.008 / 0.040 per 1K, `src/lib/cost.ts`). It needs Codex CLI 0.177.1 (`src/lib/codex/model-floors.ts`), where 6 needed less: with an older CLI the preset must say so or offer the update, not fail.\n\n## Also\n\n- Look for every other place that prefers an older Astra by default (successor of a retired model, fallback, recommendation, docs, examples) and move it to 6.3. A person's own choice of 6 or 6.2 stays as it is.\n- **Nous Portal:** its model list could not be read in #8044. Try again; if it needs a sign-in, say so in the audit with the date.\n- `qwen4-max`: the page named no price for cached input. Look again, and write what is known into the price table and the audit.\n- Move the five rows in the audit from \"Proposed\" to \"Changed on\", with this decision.\n\n## Done when\n\n- The test that compares the places (#8044) is green, and one test names the five defaults.\n- A changelog entry says in plain words which defaults changed and that own choices stay."
-        },
-        "items": [
+        "subItems": [
           {
-            "id": "auto-start.ac1",
-            "title": "Issue's stated fix implemented with tests",
+            "id": "new-defaults.ac1",
+            "title": "One test names the five defaults and passes, and the places test from #8044 passes",
             "status": "pending",
-            "created": "2026-12-30T16:58:53.635Z",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "new-defaults.ac2",
+            "title": "With Codex older than 0.177.1 the OpenAI preset either applies (auto update on) or is blocked with the version and the update command",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "docs",
+        "title": "Update the audit, the docs and the changelog",
+        "status": "pending",
+        "narrative": {
+          "Action": "PRD WI-2: move the five audit rows to Changed on 2026-12-30, record the Nous Portal and qwen4-max findings, update the docs and add changelog.d/pan-8148.md."
+        },
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "documentation",
+          "issueLabel": "pan-8148",
+          "requiresInspection": false,
+          "files_scope": [
+            "docs/MODEL-CONTEXT-AUDIT.md",
+            "configuration/model-presets.mdx",
+            "configuration/harnesses.mdx",
+            "docs/USAGE.md",
+            "src/lib/cost.ts",
+            "changelog.d/pan-8148.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/lib/__tests__/model-places.test.ts"
+          ],
+          "expected_outputs": [
+            "no failed test"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "FR-2",
+            "FR-3",
+            "FR-4",
+            "FR-5"
+          ]
+        },
+        "subItems": [
+          {
+            "id": "docs.ac1",
+            "title": "The audit shows the five rows as changed on 2026-12-30, with what was read about Nous Portal and the qwen4-max cached price",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs.ac2",
+            "title": "The entry in changelog.d/pan-8148.md contains each changed default with its old and new model and the statement that a saved choice stays",
+            "status": "pending",
             "metadata": {
               "kind": "acceptance_criterion"
             }
@@ -63,7 +144,12 @@
         ]
       }
     ],
-    "edges": []
+    "metadata": {
+      "sizeJustification": "One operator decision changes five default values. The other files are the tests that pin those values and the docs that name them; no part ships alone.",
+      "canonicalFilename": "2026-12-30-PAN-8148-newer-default-models-gpt-6-3-astra-glm-5-4-qwen4-max-minimax-m4-and-m3-1-flash.xbrief.json",
+      "promotionIntent": "automatic"
+    },
+    "sequence": 1
   },
   "status": "active"
 }
