@@ -19,7 +19,7 @@ vi.mock('../../../../lib/overdeck/conversation-title-search.js', () => ({
 }));
 
 vi.mock('../../services/conversation-search-service.js', () => ({
-  searchConversationChunks: vi.fn(async () => ({ hits: [], semantic: { state: 'off' } })),
+  searchConversationChunks: vi.fn(async () => ({ hits: [], semantic: { state: 'off' }, capped: false })),
 }));
 
 vi.mock('../../services/conversation-search-status.js', () => ({
@@ -35,7 +35,7 @@ describe('palette search conversationIndex (PAN-3771)', () => {
   beforeEach(() => {
     vi.clearAllMocks();
     vi.mocked(searchConversationTitles).mockReturnValue([]);
-    vi.mocked(searchConversationChunks).mockResolvedValue({ hits: [], semantic: { state: 'off' } });
+    vi.mocked(searchConversationChunks).mockResolvedValue({ hits: [], semantic: { state: 'off' }, capped: false });
   });
 
   afterEach(() => {

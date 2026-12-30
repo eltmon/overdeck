@@ -1,3 +1,4 @@
+import { normalizeHarnessName, type RuntimeName } from '@overdeck/contracts';
 import { queryTerms } from '../conversation-search/match-context.js';
 import type { TitleMatchedConversation } from '../conversation-search/group-hits.js';
 import { getOverdeckDatabase } from './infra.js';
@@ -9,6 +10,8 @@ const DEFAULT_LIMIT = 50;
 
 /** A title match plus who started the conversation (PAN-5849 D8). */
 export interface TitleSearchMatch extends TitleMatchedConversation {
+  harness: RuntimeName | null;
+  model: string | null;
   startedBy: ConversationStartedBy;
   /** The starter's title (else name), for agent rows only. */
   startedFrom: string | null;
@@ -37,6 +40,8 @@ interface TitleSearchRow {
   title: string;
   project_key: string | null;
   cwd: string;
+  harness: string | null;
+  model: string | null;
   archived_at: number | null;
   created_at: number;
   last_attached_at: number | null;
@@ -54,7 +59,7 @@ export function searchConversationTitles(query: string, limit = DEFAULT_LIMIT): 
 
   const rows = getOverdeckDatabase()
     .prepare(
-      `SELECT c.name, c.title, c.project_key, c.cwd, c.archived_at, c.created_at, c.last_attached_at,
+      `SELECT c.name, c.title, c.project_key, c.cwd, c.harness, c.model, c.archived_at, c.created_at, c.last_attached_at,
         c.started_by AS started_by, COALESCE(s.title, s.name) AS started_from,
         (SELECT cf.locator FROM conversation_files cf
           WHERE cf.conversation_id = c.id AND cf.harness = 'claude-code'
@@ -81,6 +86,8 @@ export function searchConversationTitles(query: string, limit = DEFAULT_LIMIT): 
       sessionId: row.claude_session_id,
       cwd: row.cwd,
       lastActivityAt: toIso(row.last_attached_at ?? row.created_at),
+      harness: normalizeHarnessName(row.harness),
+      model: row.model,
       startedBy,
       startedFrom: startedBy === 'agent' ? row.started_from : null,
     });

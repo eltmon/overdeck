@@ -51,7 +51,7 @@ describe('groupConversationHits', () => {
       hit({ rowid: 2, sessionId: 'sess-a', text: 'second prose match needle' }),
       hit({ rowid: 3, sessionId: 'sess-a', text: 'third prose match needle' }),
     ];
-    const rows = groupConversationHits({
+    const { rows } = groupConversationHits({
       hits,
       titleMatches: [],
       query: 'needle',
@@ -70,7 +70,7 @@ describe('groupConversationHits', () => {
       hit({ rowid: 2, sessionId: 'sub', parentSessionId: 'parent', text: 'subagent prose needle', rrfScore: 0.9 }),
       hit({ rowid: 1, sessionId: 'parent', text: 'parent prose needle', rrfScore: 0.1 }),
     ];
-    const rows = groupConversationHits({
+    const { rows } = groupConversationHits({
       hits,
       titleMatches: [],
       query: 'needle',
@@ -88,7 +88,7 @@ describe('groupConversationHits', () => {
       hit({ rowid: 1, sessionId: 'sess-a', text: 'needle in prose' }),
       hit({ rowid: 2, sessionId: 'sess-b', text: 'needle in prose too' }),
     ];
-    const rows = groupConversationHits({
+    const { rows } = groupConversationHits({
       hits,
       titleMatches: [],
       query: 'needle',
@@ -105,7 +105,7 @@ describe('groupConversationHits', () => {
 
   it('ranks a title-only match above a higher-scored text row, with no bestHit and zero hitCount', () => {
     const hits = [hit({ rowid: 1, sessionId: 'sess-a', text: 'portfolio in prose', rrfScore: 0.9 })];
-    const rows = groupConversationHits({
+    const { rows } = groupConversationHits({
       hits,
       titleMatches: [titleMatch({ conversationId: 'conv-title', title: 'Personal portfolio deployment' })],
       query: 'portfolio',
@@ -121,7 +121,7 @@ describe('groupConversationHits', () => {
 
   it('keeps hitCount and bestHit, tier title, when a title match also has chunk hits', () => {
     const hits = [hit({ rowid: 1, sessionId: 'sess-a', text: 'portfolio in prose' })];
-    const rows = groupConversationHits({
+    const { rows } = groupConversationHits({
       hits,
       titleMatches: [titleMatch({ conversationId: 'conv-a', title: 'Personal portfolio deployment' })],
       query: 'portfolio',
@@ -140,7 +140,7 @@ describe('groupConversationHits', () => {
       hit({ rowid: 1, sessionId: 'sess-path', text: '/home/eltmon/needle/x', rrfScore: 0.9 }),
       hit({ rowid: 2, sessionId: 'sess-text', text: 'we saw needle in the logs', rrfScore: 0.1 }),
     ];
-    const rows = groupConversationHits({
+    const { rows } = groupConversationHits({
       hits,
       titleMatches: [],
       query: 'needle',
@@ -160,7 +160,7 @@ describe('groupConversationHits', () => {
       hit({ rowid: 1, sessionId: 'sess-a', text: '/home/eltmon/needle/x', rrfScore: 0.9 }),
       hit({ rowid: 2, sessionId: 'sess-a', text: 'we saw needle in the logs', rrfScore: 0.1 }),
     ];
-    const rows = groupConversationHits({
+    const { rows } = groupConversationHits({
       hits,
       titleMatches: [],
       query: 'needle',
@@ -179,7 +179,7 @@ describe('groupConversationHits', () => {
       hit({ rowid: 3, sessionId: 'sess-c', text: 'needle c' }),
       hit({ rowid: 4, sessionId: 'sess-d', text: 'needle d' }),
     ];
-    const rows = groupConversationHits({
+    const { rows } = groupConversationHits({
       hits,
       titleMatches: [],
       query: 'needle',
@@ -197,7 +197,7 @@ describe('groupConversationHits', () => {
 
   it('carries archived: true from resolve() and from a title match', () => {
     const hits = [hit({ rowid: 1, sessionId: 'sess-a', text: 'needle in prose' })];
-    const rows = groupConversationHits({
+    const { rows } = groupConversationHits({
       hits,
       titleMatches: [titleMatch({ conversationId: 'conv-title', title: 'Archived title needle', archived: true })],
       query: 'needle',
@@ -224,10 +224,10 @@ describe('recent sort (PAN-5677)', () => {
       'sess-b': identity({ conversationId: 'conv-b' }),
     });
 
-    const relevanceRows = groupConversationHits({ hits, titleMatches: [], query: 'needle', resolve, limit: 10 });
+    const { rows: relevanceRows } = groupConversationHits({ hits, titleMatches: [], query: 'needle', resolve, limit: 10 });
     expect(relevanceRows.map((row) => row.identity.conversationId)).toEqual(['conv-b', 'conv-a']);
 
-    const recentRows = groupConversationHits({ hits, titleMatches: [], query: 'needle', resolve, limit: 10, sort: 'recent' });
+    const { rows: recentRows } = groupConversationHits({ hits, titleMatches: [], query: 'needle', resolve, limit: 10, sort: 'recent' });
     expect(recentRows.map((row) => row.identity.conversationId)).toEqual(['conv-a', 'conv-b']);
     expect(recentRows[0]?.latestMatchAt).toBe('2026-11-24T00:00:00.000Z');
   });
@@ -251,16 +251,16 @@ describe('recent sort (PAN-5677)', () => {
     const hits = [...olderHits, newestHit];
     const resolve = resolveBySessionId(identities);
 
-    const relevanceRows = groupConversationHits({ hits, titleMatches: [], query: 'needle', resolve, limit: 15 });
+    const { rows: relevanceRows } = groupConversationHits({ hits, titleMatches: [], query: 'needle', resolve, limit: 15 });
     expect(relevanceRows.map((row) => row.identity.conversationId)).not.toContain('conv-newest');
 
-    const recentRows = groupConversationHits({ hits, titleMatches: [], query: 'needle', resolve, limit: 15, sort: 'recent' });
+    const { rows: recentRows } = groupConversationHits({ hits, titleMatches: [], query: 'needle', resolve, limit: 15, sort: 'recent' });
     expect(recentRows[0]?.identity.conversationId).toBe('conv-newest');
   });
 
   it('tier still wins: a title match from 2026-01 sorts above a text match from 2026-11 in recent mode', () => {
     const hits = [hit({ rowid: 1, sessionId: 'sess-text', text: 'needle in prose', ts: '2026-11-20T00:00:00.000Z' })];
-    const rows = groupConversationHits({
+    const { rows } = groupConversationHits({
       hits,
       titleMatches: [titleMatch({ conversationId: 'conv-title', title: 'Old needle title', lastActivityAt: '2026-01-01T00:00:00.000Z' })],
       query: 'needle',
@@ -277,7 +277,7 @@ describe('recent sort (PAN-5677)', () => {
       hit({ rowid: 1, sessionId: 'sess-null', text: 'needle without a timestamp', ts: null }),
       hit({ rowid: 2, sessionId: 'sess-ts', text: 'needle with a timestamp', ts: '2026-01-01T00:00:00.000Z' }),
     ];
-    const rows = groupConversationHits({
+    const { rows } = groupConversationHits({
       hits,
       titleMatches: [],
       query: 'needle',
@@ -294,7 +294,7 @@ describe('recent sort (PAN-5677)', () => {
 
   it('a title match with chunk hits takes latestMatchAt from the later of its newest chunk and its lastActivityAt', () => {
     const hits = [hit({ rowid: 1, sessionId: 'sess-a', text: 'needle in prose', ts: '2026-11-20T00:00:00.000Z' })];
-    const rows = groupConversationHits({
+    const { rows } = groupConversationHits({
       hits,
       titleMatches: [titleMatch({ conversationId: 'conv-a', title: 'Needle title', lastActivityAt: '2026-01-01T00:00:00.000Z' })],
       query: 'needle',
@@ -310,7 +310,7 @@ describe('recent sort (PAN-5677)', () => {
       hit({ rowid: 1, sessionId: 'sess-a', text: '/home/eltmon/needle/x', rrfScore: 0.9 }),
       hit({ rowid: 2, sessionId: 'sess-b', text: 'we saw needle in the logs', rrfScore: 0.1 }),
     ];
-    const rows = groupConversationHits({
+    const { rows } = groupConversationHits({
       hits,
       titleMatches: [],
       query: 'needle',

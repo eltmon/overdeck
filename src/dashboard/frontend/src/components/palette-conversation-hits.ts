@@ -13,6 +13,8 @@
  * Mine / Agents / All filter helpers live here too.
  */
 
+import { getRuntimeBehavior, normalizeHarnessName } from '@overdeck/contracts';
+
 export interface PaletteConversationHit {
   /** Best chunk's session id; title-only rows: the conversation's Claude session locator, else conversationId. */
   sessionId: string;
@@ -47,6 +49,9 @@ export interface PaletteConversationHit {
   startedBy?: 'operator' | 'agent' | 'pipeline' | 'unknown';
   /** PAN-5849: the starting conversation's title (else name), for agent rows. */
   startedFrom?: string | null;
+  /** PAN-2649; null when unknown. Older linked machines omit both, and search only Claude transcripts. */
+  harness?: string | null;
+  model?: string | null;
 }
 
 export type ConversationOriginFilter = 'mine' | 'agents' | 'all';
@@ -152,6 +157,13 @@ export function formatHitDate(ts: string | null): string {
   return d.toLocaleDateString(undefined, opts);
 }
 
+/** "Claude session 3f2b1a4c", "Codex session 12345678": ids of the other harnesses begin with a date or a fixed word. */
+function sessionLabel(sessionId: string, harness: string | null | undefined): string {
+  if (harness === undefined || harness === 'claude-code') return `Claude session ${sessionId.slice(0, 8)}`;
+  const name = normalizeHarnessName(harness);
+  return `${name ? `${getRuntimeBehavior(name).displayName} session` : 'Session'} ${sessionId.slice(-8)}`;
+}
+
 export function describeConversationHit(hit: PaletteConversationHit): ConversationHitDescription {
   const fullLabel = hit.title?.trim() || hit.displayContent || hit.conversationId || hit.sessionId;
   const label = fullLabel.length > 80 ? `${fullLabel.slice(0, 77)}…` : fullLabel;
@@ -169,7 +181,7 @@ export function describeConversationHit(hit: PaletteConversationHit): Conversati
   const isDashboardConversation = hit.byteOffset === null || hit.conversationId !== rootSessionId;
   const rootLabel = isDashboardConversation
     ? `Conversation ${hit.conversationId}`
-    : `Claude session ${rootSessionId.slice(0, 8)}`;
+    : sessionLabel(rootSessionId, hit.harness);
   const sourceLabel = subagentId ? `Subagent of ${rootLabel}` : rootLabel;
 
   const date = formatHitDate(hit.lastMatchAt ?? hit.ts);

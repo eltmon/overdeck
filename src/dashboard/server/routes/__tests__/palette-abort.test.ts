@@ -63,6 +63,7 @@ describe('GET /api/palette/search semantic status (PAN-5850)', () => {
     vi.mocked(searchConversationChunks).mockImplementationOnce(async () => ({
       hits: [],
       semantic: { state: 'dropped', reason: 'timed-out' },
+      capped: true,
     }));
 
     const body = await get('http://localhost/api/palette/search?q=needle');

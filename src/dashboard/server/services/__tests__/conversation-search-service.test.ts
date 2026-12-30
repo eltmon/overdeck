@@ -73,7 +73,11 @@ function answerJobs(handlers: Partial<Record<string, JobHandler>>) {
   return signals;
 }
 
-const liveAll: JobHandler = async (payload) => ({ available: true, value: payload['sessionIds'] });
+const pathOf = (sessionId: string): string => `/transcripts/${sessionId}.jsonl`;
+const liveAll: JobHandler = async (payload) => ({
+  available: true,
+  value: (payload['sessionIds'] as string[]).map((sessionId) => ({ sessionId, filePath: pathOf(sessionId) })),
+});
 
 describe('searchConversationChunks (PAN-5447)', () => {
   beforeEach(() => {
@@ -170,7 +174,7 @@ describe('searchConversationChunks (PAN-5447)', () => {
     });
 
     await expect(searchConversationChunks({ rawQuery: 'needle', matchQuery: 'needle', limit: 5 }))
-      .resolves.toEqual({ hits: [], semantic: { state: 'off' } });
+      .resolves.toEqual({ hits: [], semantic: { state: 'off' }, capped: true });
   });
 
   it('an aborted request rejects with the abort reason and records no health outcome', async () => {
@@ -208,17 +212,50 @@ describe('searchConversationChunks (PAN-5447)', () => {
     expect(recordConversationSearchSuccess).not.toHaveBeenCalled();
   });
 
-  it('a live-filter deadline returns the hits unfiltered', async () => {
+  it('puts the path of the transcript on each hit and drops a session whose transcript is gone (PAN-2649)', async () => {
+    answerJobs({
+      searchConversationBm25: async () => ({ available: true, value: [row(1, 'session-a'), row(2, 'session-gone')] }),
+      searchConversationVector: async () => ({ available: true, value: { state: 'ready', rows: [], promptRows: [] } }),
+      filterLiveConversationSessions: async () => ({ available: true, value: [{ sessionId: 'session-a', filePath: pathOf('session-a') }] }),
+    });
+
+    const { hits, capped } = await searchConversationChunks({ rawQuery: 'needle', matchQuery: 'needle', limit: 5 });
+
+    expect(hits.map((hit) => hit.filePath)).toEqual([pathOf('session-a')]);
+    expect(capped).toBe(false);
+  });
+
+  it('says that more may match when a keyword scan is full or a leg is missing (PAN-2649)', async () => {
+    const full = Array.from({ length: 50 }, (_, index) => row(index + 1, `session-${index}`));
+    const search = async (bm25: RankedChunkRow[], vector: unknown) => {
+      answerJobs({
+        searchConversationBm25: async () => ({ available: true, value: bm25 }),
+        searchConversationVector: async () => ({ available: true, value: vector }),
+        filterLiveConversationSessions: liveAll,
+      });
+      return (await searchConversationChunks({ rawQuery: 'needle', matchQuery: 'needle', limit: 50 })).capped;
+    };
+    const ready = { state: 'ready', rows: [], promptRows: [] };
+
+    expect(await search(full.slice(1), ready)).toBe(false);
+    expect(await search(full, ready)).toBe(true);
+    expect(await search([], { state: 'building', progressPercent: 40 })).toBe(true);
+  });
+
+  it('a live-filter deadline returns the Claude hits unfiltered and drops the others, which open only by path', async () => {
+    const claude = '3f2b1a4c-5d6e-4f70-8a91-b2c3d4e5f607';
+    const subagent = { ...row(2, 'agent-deadbeef01'), parentSessionId: claude };
     const signals = answerJobs({
-      searchConversationBm25: async () => ({ available: true, value: [row(1, 'session-a'), row(2, 'session-b')] }),
+      searchConversationBm25: async () => ({ available: true, value: [row(1, claude), subagent, row(3, 'rollout-2026-12-29T10-00-00-x')] }),
       searchConversationVector: async () => ({ available: true, value: { state: 'ready', rows: [], promptRows: [] } }),
     });
 
     const search = searchConversationChunks({ rawQuery: 'needle', matchQuery: 'needle', limit: 5 });
     await vi.advanceTimersByTimeAsync(LIVE_FILTER_DEADLINE_MS);
-    const { hits } = await search;
+    const { hits, capped } = await search;
 
-    expect(hits.map((hit) => hit.sessionId)).toEqual(['session-a', 'session-b']);
+    expect(hits.map((hit) => hit.sessionId)).toEqual([claude, 'agent-deadbeef01']);
+    expect(capped).toBe(true);
     expect(signals['filterLiveConversationSessions']?.aborted).toBe(true);
   });
 

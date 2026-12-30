@@ -7,13 +7,13 @@
  * D-2), so index, prune, remove and the live filter always agree on the id.
  */
 import { basename, dirname } from 'node:path';
-import type { HarnessTranscriptKind } from '@overdeck/contracts';
+import type { HarnessTranscriptKind, RuntimeName } from '@overdeck/contracts';
 
 import { isAcpTranscriptPath } from '../runtimes/storage/acp.js';
 import { isCodexRolloutPath } from '../runtimes/storage/codex.js';
 import { isKimiWirePath } from '../runtimes/storage/kimi-code.js';
 import { isMuseSessionPath, museSessionId } from '../runtimes/storage/muse.js';
-import { isPiFamilyTranscriptPath } from '../runtimes/storage/pi.js';
+import { isPiFamilyTranscriptPath, ohmypiUserAgentDir, piUserAgentDir } from '../runtimes/storage/pi.js';
 import { isPrimeAgentSessionPath } from '../runtimes/storage/prime-agent.js';
 
 const CLAUDE_SESSION_UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -28,6 +28,29 @@ export function transcriptKindOfPath(filePath: string): HarnessTranscriptKind {
   if (isKimiWirePath(path)) return 'kimi-wire-jsonl';
   if (isPiFamilyTranscriptPath(path)) return 'ohmypi-jsonl';
   return 'claude-jsonl';
+}
+
+/** Whether `id` has the form of a Claude session id. Muse and Prime Agent use the same form. */
+export function isClaudeSessionId(id: string): boolean {
+  return CLAUDE_SESSION_UUID.test(id);
+}
+
+/**
+ * The harness that wrote a transcript, or null where the path does not tell: Pi and
+ * Oh My Pi use the same agent folders, and so do the harnesses that speak ACP.
+ */
+export function harnessOfTranscriptPath(filePath: string): RuntimeName | null {
+  switch (transcriptKindOfPath(filePath)) {
+    case 'claude-jsonl': return 'claude-code';
+    case 'codex-rollout-jsonl': return 'codex';
+    case 'kimi-wire-jsonl': return 'kimi-code';
+    case 'muse-jsonl': return 'muse';
+    case 'prime-agent-jsonl': return 'prime-agent';
+    case 'ohmypi-jsonl':
+      if (filePath.startsWith(`${piUserAgentDir()}/`)) return 'pi';
+      return filePath.startsWith(`${ohmypiUserAgentDir()}/`) ? 'ohmypi' : null;
+    case 'acp-jsonl': return null;
+  }
 }
 
 /**

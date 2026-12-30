@@ -49,6 +49,8 @@ export interface PaletteExcerptSegment {
 }
 
 export interface ConversationSearchHit extends RankedChunkRow {
+  /** The transcript's absolute path. Absent only on Claude hits, when the live-transcript filter missed its deadline (PAN-2649). */
+  filePath?: string;
   rank: number;
   rrfScore: number;
   excerpt: string;

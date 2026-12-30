@@ -91,7 +91,7 @@ export function groupConversationHits(input: {
   resolve: (rootSessionId: string) => ConversationIdentity;
   limit: number;
   sort?: ConversationSearchSort;
-}): GroupedConversationHit[] {
+}): { rows: GroupedConversationHit[]; total: number } {
   const { hits, titleMatches, query, resolve, limit, sort = 'relevance' } = input;
   const groups = new Map<string, GroupState>();
 
@@ -153,5 +153,5 @@ export function groupConversationHits(input: {
   }
 
   rows.sort(sort === 'recent' ? compareGroupsRecent : compareGroups);
-  return rows.slice(0, limit);
+  return { rows: rows.slice(0, limit), total: rows.length };
 }
