@@ -567,6 +567,43 @@ describe('moveStrandedSession (ac4): a stopAgent failure never resumes; concurre
   });
 });
 
+describe('moveStrandedSession: a verb that fails', () => {
+  it('fails a conversation whose restart failed, without the alive check', async () => {
+    const conversation = conv('conv-stranded-1');
+    const base = stubDeps([], [conversation], [], [conversation.tmuxSession], refused(conversation.tmuxSession));
+    const { deps, log } = moveStubDeps(base, { restartConversationSession: async () => 'failed' });
+
+    const result = await moveStrandedSession(conversation.tmuxSession, deps);
+
+    expect(result).toEqual({ moved: [], gone: [], failed: [{ key: conversation.tmuxSession, error: 'Restart failed; see the dashboard log' }] });
+    expect(log.conversationHarnessAlive).toEqual([]);
+  });
+
+  it('reports a verb that throws as a failure and releases the lock for the next move', async () => {
+    const workAgent = agent('agent-pan-1', 'work');
+    const base = stubDeps([workAgent], [], [workAgent.id], [], refused(workAgent.id));
+    const { deps } = moveStubDeps(base, { stopAgent: async () => { throw new Error('state.json is unreadable'); } });
+
+    const result = await moveStrandedSession(workAgent.id, deps);
+
+    expect(result.failed).toEqual([{ key: workAgent.id, error: 'state.json is unreadable' }]);
+    const listed = await listStrandedSessions(base, { fresh: true });
+    expect(listed.sessions).toEqual([expect.objectContaining({ key: workAgent.id, lastError: 'state.json is unreadable' })]);
+    expect((await moveStrandedSession(workAgent.id, moveStubDeps(base).deps)).moved).toEqual([workAgent.id]);
+  });
+
+  it('fails a runner that could not be stopped, and still does not resume it', async () => {
+    const runner = agent('sequencer-runner', 'sequencer');
+    const base = stubDeps([runner], [], [runner.id], [], refused(runner.id));
+    const { deps, log } = moveStubDeps(base, { stopAgent: async () => ({ outcome: 'failed', reason: 'pane did not close' }) });
+
+    const result = await moveStrandedSession(runner.id, deps);
+
+    expect(result.failed).toEqual([{ key: runner.id, error: 'pane did not close' }]);
+    expect(log.resumeAgent).toEqual([]);
+  });
+});
+
 describe('moveStrandedSession (ac5): never delivers to a stranded pane', () => {
   it('never calls deliverAgentMessage or sendKeys, and never passes an operator stop cause', async () => {
     const deliveryModule = await import('../../../../lib/agents/delivery.js');

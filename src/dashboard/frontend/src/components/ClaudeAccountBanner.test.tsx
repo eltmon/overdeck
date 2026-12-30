@@ -1,5 +1,6 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { toast } from 'sonner';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { ClaudeAccountBanner, type MoveStrandedResult, type StrandedSession, type StrandedSessionsStatus } from './ClaudeAccountBanner';
@@ -169,6 +170,37 @@ describe('ClaudeAccountBanner (PAN-6360 per-row Move now)', () => {
     expect(moveNow.closest('a')).toBeNull();
     fireEvent.click(moveNow);
     expect(window.location.pathname).toBe('/');
+  });
+});
+
+describe('ClaudeAccountBanner: what the operator hears after Move now', () => {
+  async function moveWith(answer: () => Promise<unknown>) {
+    vi.mocked(toast.success).mockClear();
+    vi.mocked(toast.error).mockClear();
+    vi.stubGlobal('fetch', vi.fn((url: string) => (url.endsWith('/move-stranded')
+      ? answer()
+      : Promise.resolve({ ok: true, json: async () => status([session()]) }))));
+    renderBanner();
+    await openChip();
+    fireEvent.click(screen.getByRole('button', { name: 'Move now' }));
+    // The row can be used again once the answer is in.
+    await waitFor(() => expect(vi.mocked(toast.success).mock.calls.length + vi.mocked(toast.error).mock.calls.length).toBe(1));
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Move now' })).toBeEnabled());
+  }
+
+  it('says that a move is already running on a 409', async () => {
+    await moveWith(async () => ({ ok: false, status: 409, json: async () => ({ error: 'A move is already running' }) }));
+    expect(toast.error).toHaveBeenCalledWith('A move is already running');
+  });
+
+  it('says that the move failed when the server moved nothing', async () => {
+    await moveWith(async () => ({ ok: true, status: 200, json: async () => ({ ...EMPTY_RESULT, failed: [{ key: 'agent-pan-1', error: 'boom' }] }) }));
+    expect(toast.success).toHaveBeenCalledWith('Account move: 1 failed.');
+  });
+
+  it('says that the session could not be moved when the request does not arrive', async () => {
+    await moveWith(async () => { throw new TypeError('fetch failed'); });
+    expect(toast.error).toHaveBeenCalledWith('Could not move the session');
   });
 });
 

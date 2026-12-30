@@ -97,6 +97,11 @@ describe('transcriptAccountEvidence (ac2, ac3, ac5)', () => {
     expect(evidence.refusedAt).toBe('2026-12-09T17:00:00.000Z');
   });
 
+  it('drops the first line of a tail that starts in the middle of the file', () => {
+    expect(transcriptAccountEvidence(REFUSAL_RECORD, true).refusedAt).toBeNull();
+    expect(transcriptAccountEvidence(`rtial":"record"}\n${REFUSAL_RECORD}`, true).refusedAt).toBe('2026-12-09T17:00:00.000Z');
+  });
+
   it('returns null for an empty transcript', () => {
     expect(transcriptAccountEvidence('', false).refusedAt).toBeNull();
   });

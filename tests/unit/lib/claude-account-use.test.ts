@@ -124,6 +124,11 @@ describe('ensureOnCurrentClaudeAccount over HTTP (the default askDashboard)', ()
     expect(await ensureOnCurrentClaudeAccount('agent-pan-1', 'message', refused)).toEqual({ outcome: 'skipped' });
   });
 
+  it('an outcome this version does not know (an older dashboard\'s busy) is skipped, so delivery goes ahead', async () => {
+    http.dashboardFetch.mockResolvedValueOnce(new Response(JSON.stringify({ outcome: 'busy' }), { status: 200 }));
+    expect(await ensureOnCurrentClaudeAccount('agent-pan-1', 'message', refused)).toEqual({ outcome: 'skipped' });
+  });
+
   it('a dashboard that is not listening is skipped', async () => {
     http.dashboardFetch.mockRejectedValueOnce(Object.assign(new TypeError('fetch failed'), { cause: { code: 'ECONNREFUSED' } }));
     expect(await ensureOnCurrentClaudeAccount('agent-pan-1', 'message', refused)).toEqual({ outcome: 'skipped' });
