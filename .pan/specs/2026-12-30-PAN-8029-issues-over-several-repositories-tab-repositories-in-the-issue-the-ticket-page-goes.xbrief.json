@@ -1,0 +1,737 @@
+{
+  "xBRIEFInfo": {
+    "version": "0.8",
+    "created": "2026-12-30T07:20:00.000Z",
+    "author": "overdeck/0.0.0",
+    "description": "Plan for PAN-8029: Issues over several repositories: tab \"Repositories\" in the issue, the ticket page goes",
+    "updated": "2026-12-30T07:26:40.873Z"
+  },
+  "plan": {
+    "id": "pan-8029",
+    "title": "Issues over several repositories: tab \"Repositories\" in the issue, the ticket page goes",
+    "status": "proposed",
+    "uid": "25ac7bd6-9e6f-4cc4-82b6-7f5e065c1a38",
+    "author": "agent:claude-opus-5-6",
+    "sequence": 2,
+    "created": "2026-12-30T07:20:00.000Z",
+    "updated": "2026-12-30T07:26:40.873Z",
+    "references": [
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/8029",
+        "label": "PAN-8029",
+        "type": "issue"
+      }
+    ],
+    "tags": [
+      "dashboard",
+      "issue-view",
+      "workspaces"
+    ],
+    "narratives": {
+      "Problem": "An issue over several repositories opens a page of its own that shows no state and has no Start.",
+      "Proposal": "The issue view gets the tab \"Repositories\" with what that page shows, the old addresses lead to it, and the page is removed.",
+      "NonGoals": "- The tab \"Folder\" (#8030); \"Terminal and plan\" does not change inside.\n- The end of the Simple page and of the Simple mode (#8033).\n- Phone screens (#7941): `/m` and the phone's issue sheet get no such tab.\n- No change of server routes, of the membership record or of what gathering does.\n- The top band does not change: a ticket that has no derived state keeps the sentence \"Checking where this issue stands.\"\n- The left column does not mark a row of Workspaces while its issue is open.\n- Changes → Files keeps its columns for each repository.\n- The epic page keeps its behavior; only imports move.\n- The mockup folder `docs/design/pan-8024` is not changed.\n- No feature flag or setting."
+    },
+    "autoDecisions": [
+      {
+        "summary": "The number of repositories decides on the tab, also for a gathered ticket.",
+        "rationale": "PRD D-3"
+      },
+      {
+        "summary": "In Simple mode the two tabs open the full page.",
+        "rationale": "PRD D-6"
+      },
+      {
+        "summary": "\"Terminal and plan\" keeps its address until #8030, and the small button on Workspaces rows opens it.",
+        "rationale": "PRD D-7"
+      },
+      {
+        "summary": "A workspace picked in the palette lands on the full page of its issue.",
+        "rationale": "PRD D-8"
+      },
+      {
+        "summary": "A conversation that only ran in a checkout is never the default session.",
+        "rationale": "PRD D-9"
+      },
+      {
+        "summary": "The summary line, the big title and the back link of the page go.",
+        "rationale": "PRD D-10"
+      },
+      {
+        "summary": "A ticket of no project opens as the drawer over All workspaces.",
+        "rationale": "PRD WI-4: the last page would be the old address itself, which is empty."
+      },
+      {
+        "summary": "The assignee and the epics are shown in Overview of every issue.",
+        "rationale": "PRD WI-2: an issue with one repository loses the page too and has no tab for them."
+      }
+    ],
+    "metadata": {
+      "sizeJustification": "The issue asks that the old view goes \"only when each line works at its new place\", with tests, documents and changelog \"in the same pull request\". Split into sibling issues, the dashboard would have both views at a time and two targets for one address. Most files change by a few lines because they name or open the page; about half of the changed lines are moved or deleted.",
+      "expectedBehaviors": [
+        {
+          "id": "repositories-tab",
+          "expected": "An issue in several repositories has a tab \"Repositories\" with everything the ticket page shows.",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "Such an issue gets a tab \"Repositories\" with everything the ticket page shows."
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "repositories-tab",
+            "criterion": "repositories-tab.ac1"
+          }
+        },
+        {
+          "id": "no-tab-for-one",
+          "expected": "An issue in one repository has no such tab.",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "An issue with one repository has no such tab."
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "repositories-tab",
+            "criterion": "repositories-tab.ac2"
+          }
+        },
+        {
+          "id": "each-repository",
+          "expected": "The tab shows the pull request, checks, changed files and review of each repository.",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "the tab shows pull request, checks, changed files and review for each"
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "repositories-tab",
+            "criterion": "repositories-tab.ac3"
+          }
+        },
+        {
+          "id": "collect-and-add",
+          "expected": "Pull requests are collected and a repository is added from the tab.",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "Collect pull requests, add a repository"
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "repositories-tab",
+            "criterion": "repositories-tab.ac4"
+          }
+        },
+        {
+          "id": "same-top",
+          "expected": "State, question and Start are at the top of such an issue.",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "State, question and Start are at the top, as for every issue."
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "repositories-tab",
+            "criterion": "repositories-tab.ac1"
+          }
+        },
+        {
+          "id": "old-addresses",
+          "expected": "An old address opens the issue on that tab.",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "Given an old address, then the issue opens on that tab."
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "old-addresses",
+            "criterion": "old-addresses.ac1"
+          }
+        },
+        {
+          "id": "no-tracker-entry",
+          "expected": "A ticket that the tracker does not know opens too.",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "A ticket without a tracker entry in Overdeck still opens."
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "old-addresses",
+            "criterion": "old-addresses.ac3"
+          }
+        },
+        {
+          "id": "conversations",
+          "expected": "The conversations of the ticket are in the tab Conversation, and one can be linked there.",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "Linked conversations"
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "conversation-tab",
+            "criterion": "conversation-tab.ac4"
+          }
+        },
+        {
+          "id": "other-places",
+          "expected": "The tracker and the folder stay reachable from the issue.",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "Ways to other places"
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "overview-facts",
+            "criterion": "overview-facts.ac4"
+          }
+        },
+        {
+          "id": "nothing-lost",
+          "expected": "Every function of the ticket page has a place.",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "No function may get lost"
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "overview-facts",
+            "criterion": "overview-facts.ac2"
+          }
+        }
+      ],
+      "integrationChecks": [
+        {
+          "interface": "gather tab value",
+          "owner": "browser-walk",
+          "check": "In the browser, the button in Overview, the palette action and the old address with a key each open the gather panel, also for an issue with one repository"
+        }
+      ],
+      "canonicalFilename": "2026-12-30-PAN-8029-issues-over-several-repositories-tab-repositories-in-the-issue-the-ticket-page-goes.xbrief.json",
+      "promotionIntent": "automatic"
+    },
+    "items": [
+      {
+        "id": "repositories-tab",
+        "title": "The tab \"Repositories\" and the gather panel in the issue view",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-30T07:20:00.000Z",
+        "metadata": {
+          "difficulty": "complex",
+          "kind": "frontend",
+          "issueLabel": "pan-8029",
+          "requiresInspection": true,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/components/issue-detail/issueTabs.ts",
+            "src/dashboard/frontend/src/components/issue-detail/useIssueRepositories.ts",
+            "src/dashboard/frontend/src/components/issue-detail/RepositoriesTab.tsx",
+            "src/dashboard/frontend/src/components/issue-detail/PartOfEpics.tsx",
+            "src/dashboard/frontend/src/components/issue-detail/IssueDetail.tsx",
+            "src/dashboard/frontend/src/components/issue-detail/AddMemberRepository.tsx",
+            "src/dashboard/frontend/src/components/frame/workspaceRegistry.ts",
+            "src/dashboard/frontend/src/components/frame/useWorkspacesSectionRows.ts",
+            "src/dashboard/frontend/src/components/issue-detail/issueTabs.test.ts",
+            "src/dashboard/frontend/src/components/issue-detail/RepositoriesTab.test.tsx",
+            "src/dashboard/frontend/src/components/issue-detail/IssueDetail.test.tsx",
+            "src/dashboard/frontend/src/components/issue-detail/AddMemberRepository.test.tsx",
+            "src/dashboard/frontend/src/components/issue-detail/MemberChanges.test.tsx",
+            "src/dashboard/frontend/src/components/issue-detail/issue-session-tabs.no-loss.test.tsx",
+            "src/dashboard/frontend/src/components/issue-view/dockMode.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "cd src/dashboard/frontend && npx vitest run --configLoader runner src/components/issue-detail/issueTabs.test.ts src/components/issue-detail/RepositoriesTab.test.tsx src/components/issue-detail/IssueDetail.test.tsx src/components/issue-detail/AddMemberRepository.test.tsx src/components/issue-detail/MemberChanges.test.tsx src/components/issue-detail/issue-session-tabs.no-loss.test.tsx src/components/issue-view/dockMode.test.ts",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "the seven named test files pass",
+            "typecheck ends without an error"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "FR-2",
+            "FR-3",
+            "FR-4",
+            "NFR-1",
+            "NFR-2"
+          ],
+          "foundationFor": [
+            "overview-facts",
+            "conversation-tab",
+            "old-addresses",
+            "browser-walk"
+          ],
+          "owns": [
+            "tab values repositories and gather"
+          ],
+          "interfaces": [
+            {
+              "name": "gather tab value",
+              "expects": "tab=gather opens the gather panel of the issue, with one repository too"
+            }
+          ],
+          "parallelSafeReason": "It is the first item, and no other item starts before it is done."
+        },
+        "narrative": {
+          "Action": "Follow WI-1 of .pan/drafts/PAN-8029.md: add the two tab values, the one effective tab, the tab body from the ticket page and the gather panel above the body."
+        },
+        "items": [
+          {
+            "id": "repositories-tab.ac1",
+            "title": "Given an issue whose members read lists two or more repositories, when it opens in the drawer or as the full page, then the strip shows the tab \"Repositories\" directly after \"Changes\", under the same title row and top band as every issue.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "repositories-tab.ac2",
+            "title": "Given an issue with one repository, gathered or not, then the strip shows no tab \"Repositories\", and an address with `tab=repositories` renders Overview as the selected tab.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "repositories-tab.ac3",
+            "title": "Given that tab, then it shows for each repository the pull request, checks, review, merge state and the changed files that unfold into the diff, and it shows the merge status, \"Part of <EPIC>\" and the ticket facts.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "repositories-tab.ac4",
+            "title": "Given `tab=gather`, then the gather panel opens above the tab; when an attach turns one repository into two, the open panel survives in the same place with its error text, and closing it writes `tab=repositories`.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "repositories-tab.ac5",
+            "title": "Given a members read that answers 409, then the tab shows the text that the repositories could not be read; given another failure after a good read, the tab preserves the repositories read before.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "overview-facts",
+        "title": "Overview shows assignee, epics, \"Add repository\", the gathered note and the way to \"Terminal and plan\"",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-30T07:20:00.000Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "frontend",
+          "issueLabel": "pan-8029",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/components/issue-detail/IssueDrawerDetails.tsx",
+            "src/dashboard/frontend/src/components/issue-detail/IssueDetailSections.tsx",
+            "src/dashboard/frontend/src/components/workspace/openMainWorkspace.ts",
+            "src/dashboard/frontend/src/components/issue-detail/IssueDrawerDetails.test.tsx",
+            "src/dashboard/frontend/src/components/issue-detail/IssueDetailSections.test.tsx",
+            "src/dashboard/frontend/src/components/workspace/openMainWorkspace.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "cd src/dashboard/frontend && npx vitest run --configLoader runner src/components/issue-detail/IssueDrawerDetails.test.tsx src/components/issue-detail/IssueDetailSections.test.tsx src/components/workspace/openMainWorkspace.test.ts"
+          ],
+          "expected_outputs": [
+            "the three named test files pass"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-3",
+            "FR-5"
+          ],
+          "interfaces": [
+            {
+              "name": "gather tab value",
+              "expects": "tab=gather opens the gather panel of the issue, with one repository too"
+            }
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-2 of .pan/drafts/PAN-8029.md: give every issue in Overview what only the ticket page showed or offered."
+        },
+        "items": [
+          {
+            "id": "overview-facts.ac1",
+            "title": "Given any issue, then Overview shows its assignee or \"Unassigned\", and a button \"Part of <EPIC>\" for each epic that lists it, which opens the page of that epic.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "overview-facts.ac2",
+            "title": "Given an issue without a workspace, then Overview shows \"Add repository\" and \"Gather PRs from other projects\"; the second one opens the gather panel in the same view.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "overview-facts.ac3",
+            "title": "Given a gathered issue with one repository, then Overview shows \"Gathered from an existing PR\", its branch and the sentence that says what happens when it merges.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "overview-facts.ac4",
+            "title": "Given an issue with a workspace row, then the button \"Terminal and plan\" opens `/workspace/<id>?view=tools` and an open drawer closes; without a row the button is absent and the section renders as before.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "conversation-tab",
+        "title": "The tab Conversation lists what ran in the checkouts and links a conversation",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-30T07:20:00.000Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "frontend",
+          "issueLabel": "pan-8029",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/components/issue-detail/useIssueConversations.ts",
+            "src/dashboard/frontend/src/components/issue-detail/IssueSessionList.tsx",
+            "src/dashboard/frontend/src/components/issue-detail/conversationMeta.ts",
+            "src/dashboard/frontend/src/components/drawer/DrawerAgentSession.tsx",
+            "src/dashboard/frontend/src/components/epics/PeekDrawer.tsx",
+            "src/dashboard/frontend/src/components/epics/EpicConversations.tsx",
+            "src/dashboard/frontend/src/components/workspace/TicketConversationsPanel.tsx",
+            "src/dashboard/frontend/src/components/issue-detail/useIssueConversations.test.ts",
+            "src/dashboard/frontend/src/components/issue-detail/IssueSessionList.test.tsx",
+            "src/dashboard/frontend/src/components/drawer/DrawerAgentSession.test.tsx"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "cd src/dashboard/frontend && npx vitest run --configLoader runner src/components/issue-detail/useIssueConversations.test.ts src/components/issue-detail/IssueSessionList.test.tsx src/components/drawer/DrawerAgentSession.test.tsx"
+          ],
+          "expected_outputs": [
+            "the three named test files pass"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-6",
+            "NFR-1"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-3 of .pan/drafts/PAN-8029.md: extend the one conversation list with the rows of the checkouts, their reason and \"Link a conversation\"."
+        },
+        "items": [
+          {
+            "id": "conversation-tab.ac1",
+            "title": "Given a conversation without an issue link whose folder is inside the checkout of a member, then the list shows it with \"Ran in the <key> checkout\"; a folder that only starts with the same text is not listed.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "conversation-tab.ac2",
+            "title": "Given such a conversation as the only live session, then no session is selected by itself, and a click on its row opens it.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "conversation-tab.ac3",
+            "title": "Given a conversation of a linked machine that names the issue, then its row shows \"On <machine>\", and each conversation row shows its harness and model.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "conversation-tab.ac4",
+            "title": "Given any issue, with one agent or no session too, then the tab shows \"Link a conversation\", which opens the panel; a linked conversation then renders in the list.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "old-addresses",
+        "title": "Old addresses open the issue, and the ticket page is removed",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-30T07:20:00.000Z",
+        "metadata": {
+          "difficulty": "complex",
+          "kind": "frontend",
+          "issueLabel": "pan-8029",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/App/routes.ts",
+            "src/dashboard/frontend/src/App.tsx",
+            "src/dashboard/frontend/src/App/AppRoutes.tsx",
+            "src/dashboard/frontend/src/components/workspace/WorkspaceRoute.tsx",
+            "src/dashboard/frontend/src/components/workspace/WorkspaceView.tsx",
+            "src/dashboard/frontend/src/components/workspace/TicketWorkspacePage.tsx",
+            "src/dashboard/frontend/src/components/workspace/TicketWorkspacePage.test.tsx",
+            "src/dashboard/frontend/src/components/workspace/TicketConversationsPanel.tsx",
+            "src/dashboard/frontend/src/components/workspace/TicketWorkspacesPage.tsx",
+            "src/dashboard/frontend/src/components/workspace/openMainWorkspace.ts",
+            "src/dashboard/frontend/src/components/palette/gatherPrsAction.ts",
+            "src/dashboard/frontend/src/components/frame/ticketWorkspaces.ts",
+            "src/dashboard/frontend/src/components/frame/WorkspacePageButton.tsx",
+            "src/dashboard/frontend/src/components/frame/TicketWorkspacesList.tsx",
+            "src/dashboard/frontend/src/components/frame/WorkspacesSection.tsx",
+            "src/dashboard/frontend/src/components/issue-view/IssueTitleRow.tsx",
+            "src/dashboard/frontend/src/App/routes.legacy-redirect.test.ts",
+            "src/dashboard/frontend/src/App/routes.issueAddress.test.ts",
+            "src/dashboard/frontend/src/App.test.tsx",
+            "src/dashboard/frontend/src/components/workspace/WorkspaceRoute.test.tsx",
+            "src/dashboard/frontend/src/components/workspace/TicketWorkspacesPage.test.tsx",
+            "src/dashboard/frontend/src/components/workspace/openMainWorkspace.test.ts",
+            "src/dashboard/frontend/src/components/issue-view/IssueTitleRow.test.tsx",
+            "src/dashboard/frontend/src/components/palette/gatherPrsAction.test.ts",
+            "src/dashboard/frontend/src/components/frame/ticketWorkspaces.test.ts",
+            "src/dashboard/frontend/src/components/frame/TicketWorkspacesList.test.tsx",
+            "src/dashboard/frontend/src/components/frame/__tests__/WorkspacesSection.test.tsx",
+            "src/dashboard/frontend/src/components/workspace/ticketWorkspaceText.test.ts",
+            "src/dashboard/frontend/src/components/issue-detail/useIssueConversations.ts",
+            "src/dashboard/frontend/src/components/issue-detail/useIssueConversations.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "cd src/dashboard/frontend && npx vitest run --configLoader runner src/App/routes.legacy-redirect.test.ts src/App/routes.issueAddress.test.ts src/App.test.tsx src/components/workspace/WorkspaceRoute.test.tsx src/components/workspace/TicketWorkspacesPage.test.tsx src/components/workspace/openMainWorkspace.test.ts src/components/issue-view/IssueTitleRow.test.tsx src/components/palette/gatherPrsAction.test.ts src/components/frame/ticketWorkspaces.test.ts src/components/frame/TicketWorkspacesList.test.tsx src/components/frame/__tests__/WorkspacesSection.test.tsx src/components/workspace/ticketWorkspaceText.test.ts src/components/issue-detail/useIssueConversations.test.ts",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "the thirteen named test files pass",
+            "typecheck ends without an error"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-7",
+            "FR-8",
+            "NFR-1",
+            "NFR-2"
+          ],
+          "interfaces": [
+            {
+              "name": "gather tab value",
+              "expects": "tab=gather opens the gather panel of the issue, with one repository too"
+            }
+          ],
+          "parallelSafeReason": "It starts after the three items whose files it shares, and nothing runs beside it."
+        },
+        "narrative": {
+          "Action": "Follow WI-4 of .pan/drafts/PAN-8029.md: forward both old addresses to the issue, point every opener at it, and delete the page and its conversations panel."
+        },
+        "items": [
+          {
+            "id": "old-addresses.ac1",
+            "title": "Given `/workspace/<id>` of an issue in several repositories, when it loads in either mode, then the full page of the issue opens on \"Repositories\", and Back does not return to the old address.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "old-addresses.ac2",
+            "title": "Given `/workspace/ticket:<KEY>`, then the issue opens with the gather panel, and its address contains `tab=gather`.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "old-addresses.ac3",
+            "title": "Given a ticket that the tracker does not know, then its old address still opens the issue view with the gather panel, and the title shows the title of its workspace row when there is one; without a project it opens as the drawer over All workspaces.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "old-addresses.ac4",
+            "title": "Given `/workspace/<id>?view=tools`, then \"Terminal and plan\" opens as before and its Back opens the issue; the small button on a row of Workspaces and All workspaces is named \"Open terminal and plan of <ID>\" and opens it; a main or scratch workspace keeps its view.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "old-addresses.ac5",
+            "title": "Given the palette action \"Gather PRs from other projects\" with a key, then the drawer of that issue opens with the gather panel over the current page.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "browser-walk",
+        "title": "The walk in a real browser, the documents and the changelog entry",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-30T07:20:00.000Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "test",
+          "issueLabel": "pan-8029",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/tests/ticket-workspace.spec.ts",
+            "docs/screenshots/pan-8029/*.png",
+            "docs/ISSUE-VIEW.md",
+            "docs/WORKSPACES-AND-PROJECTS.md",
+            "docs/DASHBOARD-ARCHITECTURE.md",
+            "features/workspaces.mdx",
+            "features/dashboard-views.mdx",
+            "features/conversations.mdx",
+            "features/timelapse.mdx",
+            "configuration/shared-sessions.mdx",
+            "changelog.d/pan-8029.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npm run build",
+            "cd src/dashboard/frontend && npx playwright test tests/ticket-workspace.spec.ts",
+            "npm run lint:docs"
+          ],
+          "expected_outputs": [
+            "the build ends without an error",
+            "every case of ticket-workspace.spec.ts passes",
+            "lint:docs ends without an error"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "FR-2",
+            "FR-3",
+            "FR-6",
+            "FR-7",
+            "FR-8"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-5 of .pan/drafts/PAN-8029.md: rework the browser test for the issue view, look at the pictures, and write the documents."
+        },
+        "items": [
+          {
+            "id": "browser-walk.ac1",
+            "title": "Given an isolated dashboard and a new browser context for each test, at 1440 and 390 px, then the drawer and the full page show the tab with the pull request, checks, changed files and review of each of three repositories, without sideways scrolling, under the sentence of the state.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "browser-walk.ac2",
+            "title": "Given both old addresses, an issue with one repository, and a ticket that the tracker answers with 404, then the browser test opens each and the view of FR-1, FR-3 and FR-7 renders.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "browser-walk.ac3",
+            "title": "Given the pull request, then `docs/screenshots/pan-8029/` contains a picture of the tab for each width, theme and size, and the pull request text says what was seen in them.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "browser-walk.ac4",
+            "title": "Given `docs/ISSUE-VIEW.md`, `docs/WORKSPACES-AND-PROJECTS.md` and the user pages about workspaces, views and conversations, then each says when the tab \"Repositories\" shows, what it contains and what the old addresses open, and none sends the reader to a ticket page.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "browser-walk.ac5",
+            "title": "Given `changelog.d/pan-8029.md`, then it contains an entry about the tab and the old addresses with a link to #8029.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      }
+    ],
+    "edges": [
+      {
+        "from": "repositories-tab",
+        "to": "overview-facts",
+        "type": "blocks"
+      },
+      {
+        "from": "repositories-tab",
+        "to": "conversation-tab",
+        "type": "blocks"
+      },
+      {
+        "from": "repositories-tab",
+        "to": "old-addresses",
+        "type": "blocks"
+      },
+      {
+        "from": "overview-facts",
+        "to": "old-addresses",
+        "type": "blocks"
+      },
+      {
+        "from": "conversation-tab",
+        "to": "old-addresses",
+        "type": "blocks"
+      },
+      {
+        "from": "old-addresses",
+        "to": "browser-walk",
+        "type": "blocks"
+      }
+    ]
+  },
+  "status": "proposed"
+}
