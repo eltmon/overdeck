@@ -14,7 +14,6 @@ import { Effect } from "effect";
 import { detectPlatform } from "../platform.js";
 import { loadConfigSync } from "../config-yaml.js";
 import { ensureManagedTool, managedToolUsable, type InstallableTool } from "../managed-tools/install.js";
-import { ensureJqInstalled, jqAvailable, jqUsable, probeJq } from "./jq.js";
 import { ensureSemgrepInstalled, managedSemgrepPath, readSemgrepVersion, SEMGREP_VERSION } from "../semgrep/install.js";
 import { hostTerminalBackendName } from "../terminal-backends/select.js";
 import type { TerminalBackendName } from "../terminal-backends/types.js";
@@ -28,7 +27,6 @@ export const PREREQ_REGISTRY = {
   spawnAgent: ["tmux"],
   openInteractiveTerminal: ["ttyd"],
   enableHttps: ["mkcert", "docker", "traefik"],
-  runClaudeCodeHooks: ["jq"],
   useClaudeCodeRoutedAgents: [],
   useOxAgents: ["ox"],
   useSemgrep: ["semgrep"],
@@ -44,7 +42,6 @@ export const INSTALLABLE_TOOLS: readonly PrereqTool[] = [
   "glab",
   "ttyd",
   "mkcert",
-  "jq",
   "ox",
   "semgrep",
 ];
@@ -128,7 +125,6 @@ export async function isToolInstalled(tool: PrereqTool): Promise<boolean> {
     // The managed binary is ~/.overdeck/bin/semgrep, not a PATH entry.
     return (await readSemgrepVersion(managedSemgrepPath())) === SEMGREP_VERSION;
   }
-  if (tool === "jq") return jqAvailable(await probeJq());
   return checkCommand(tool);
 }
 
@@ -149,8 +145,6 @@ export async function installTool(tool: PrereqTool): Promise<InstallResult> {
         return await installManaged(tool);
       case "mkcert":
         return await installMkcert();
-      case "jq":
-        return await installJq();
       case "ox":
         return await installOx();
       case "semgrep":
@@ -180,32 +174,26 @@ export interface EnsureHostToolsDeps {
 /**
  * Boot-time host-tool step for `pan up`. tmux is required only under the tmux backend: there a failed
  * install exits the process. Under Herdr only plain terminals and sign-in need it, and the dashboard
- * installs it when it starts (PAN-8103), so nothing is downloaded here. jq is best-effort. Windows uses
- * neither tool (PAN-8131).
+ * installs it when it starts (PAN-8103), so nothing is downloaded here. Windows
+ * does not use tmux (PAN-8131).
  */
 export async function ensureHostTools(deps: EnsureHostToolsDeps = {}): Promise<void> {
   if ((deps.platform ?? process.platform) === "win32") return;
   const backend = deps.backend ?? (await hostTerminalBackendName());
-  for (const tool of ["tmux", "jq"] as const) {
-    if (tool === "tmux" && backend !== "tmux") continue;
-    if (await isToolInstalled(tool)) continue;
-    console.log(chalk.yellow(`  ${tool} not found. Installing...`));
-    const result = await installTool(tool);
-    if (result.success) {
-      console.log(chalk.green(`  ✓ ${result.message}`));
-      continue;
-    }
-    if (tool === "tmux") {
-      console.error(chalk.red(`  ✗ Failed to install tmux: ${result.message}`));
-      process.exit(1);
-    }
-    console.error(chalk.yellow(`  ⚠ Failed to install jq: ${result.message}`));
+  if (backend !== "tmux" || (await isToolInstalled("tmux"))) return;
+  console.log(chalk.yellow("  tmux not found. Installing..."));
+  const result = await installTool("tmux");
+  if (result.success) {
+    console.log(chalk.green(`  ✓ ${result.message}`));
+    return;
   }
+  console.error(chalk.red(`  ✗ Failed to install tmux: ${result.message}`));
+  process.exit(1);
 }
 
 // ─── Per-tool installers ──────────────────────────────────────────────────────
 
-async function installManaged(tool: Exclude<PrereqTool & InstallableTool, "jq">): Promise<InstallResult> {
+async function installManaged(tool: PrereqTool & InstallableTool): Promise<InstallResult> {
   const result = await ensureManagedTool(tool);
   return { tool, success: managedToolUsable(result), message: result.message };
 }
@@ -215,11 +203,6 @@ async function installMkcert(): Promise<InstallResult> {
   if (!managedToolUsable(result)) return { tool: "mkcert", success: false, message: result.message };
   await execFileAsync(result.path, ["-install"], { timeout: 30_000 });
   return { tool: "mkcert", success: true, message: `${result.message} Its CA is set up.` };
-}
-
-async function installJq(): Promise<InstallResult> {
-  const outcome = await ensureJqInstalled();
-  return { tool: "jq", success: jqUsable(outcome), message: outcome.fix ? `${outcome.message} — ${outcome.fix}` : outcome.message };
 }
 
 async function installOx(): Promise<InstallResult> {

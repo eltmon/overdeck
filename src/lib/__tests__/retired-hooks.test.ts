@@ -1,14 +1,13 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
-import { retireTldrHooks } from '../retired-hooks.js';
+import { retireOldHooks } from '../retired-hooks.js';
 import { listCandidateCheckouts } from '../legacy-tldr-cleanup.js';
 import { pruneRetiredOverdeckHooks } from '../retired-hooks-prune.js';
 
-// PAN-4429: TLDR's hooks are unregistered from settings.json before their
-// scripts are deleted from ~/.overdeck/bin/.
+// PAN-4429, PAN-8130: the entries of retired hooks go before their files.
 
 describe('pruneRetiredOverdeckHooks', () => {
   const binDir = '/home/user/.overdeck/bin';
@@ -27,7 +26,7 @@ describe('pruneRetiredOverdeckHooks', () => {
         ],
         PostToolUse: [
           { matcher: 'Edit|Write', hooks: [{ type: 'command', command: '$HOME/.overdeck/bin/tldr-post-edit' }] },
-          { matcher: '.*', hooks: [{ type: 'command', command: '/home/user/.overdeck/bin/heartbeat-hook' }] },
+          { matcher: '.*', hooks: [{ type: 'command', command: '/home/user/.overdeck/bin/overdeck-hook.cjs' }] },
         ],
       },
     };
@@ -39,13 +38,13 @@ describe('pruneRetiredOverdeckHooks', () => {
       { matcher: 'Read', hooks: [{ type: 'command', command: '/custom/read-hook' }] },
     ]);
     expect(settings.hooks.PostToolUse).toEqual([
-      { matcher: '.*', hooks: [{ type: 'command', command: '/home/user/.overdeck/bin/heartbeat-hook' }] },
+      { matcher: '.*', hooks: [{ type: 'command', command: '/home/user/.overdeck/bin/overdeck-hook.cjs' }] },
     ]);
   });
 
   it('returns nothing when no retired hook is registered', () => {
     const settings = {
-      hooks: { Stop: [{ matcher: '.*', hooks: [{ type: 'command', command: '/home/user/.overdeck/bin/stop-hook' }] }] },
+      hooks: { Stop: [{ matcher: '.*', hooks: [{ type: 'command', command: '/home/user/.overdeck/bin/overdeck-hook.cjs' }] }] },
     };
     const before = JSON.stringify(settings);
     expect(pruneRetiredOverdeckHooks(settings, binDir)).toEqual([]);
@@ -53,118 +52,55 @@ describe('pruneRetiredOverdeckHooks', () => {
   });
 });
 
-describe('retireTldrHooks', () => {
+describe('retireOldHooks', () => {
   let root: string;
-  let settingsPath: string;
   let mcpPath: string;
   let binDir: string;
+  let claudeDir: string;
 
   beforeEach(() => {
     root = mkdtempSync(join(tmpdir(), 'pan-retired-hooks-'));
-    settingsPath = join(root, 'claude', 'settings.json');
-    mcpPath = join(root, 'claude', 'mcp.json');
+    mcpPath = join(root, 'mcp.json');
     binDir = join(root, 'bin');
-    mkdirSync(join(root, 'claude'), { recursive: true });
-    mkdirSync(binDir, { recursive: true });
-    writeFileSync(join(binDir, 'tldr-read-enforcer'), '#!/bin/sh\n');
-    writeFileSync(join(binDir, 'tldr-post-edit'), '#!/bin/sh\n');
-    writeFileSync(join(binDir, 'stop-hook'), '#!/bin/sh\n');
-  });
-
-  afterEach(() => {
-    rmSync(root, { recursive: true, force: true });
-  });
-
-  function writeSettings(): void {
-    writeFileSync(settingsPath, JSON.stringify({
-      statusLine: { type: 'command', command: 'my-statusline' },
-      hooks: {
-        PreToolUse: [{ matcher: 'Read', hooks: [{ type: 'command', command: join(binDir, 'tldr-read-enforcer') }] }],
-        PostToolUse: [{ matcher: 'Edit|Write', hooks: [{ type: 'command', command: join(binDir, 'tldr-post-edit') }] }],
-        Stop: [{ matcher: '.*', hooks: [{ type: 'command', command: join(binDir, 'stop-hook') }] }],
-      },
-    }, null, 2));
-  }
-
-  it('unregisters, then deletes the bin files, and a second run is a no-op', async () => {
-    writeSettings();
-
-    const first = await retireTldrHooks({ settingsPath, binDir, mcpPath, listCheckouts: () => [] });
-
-    expect(first.unregistered.sort()).toEqual(['PostToolUse:tldr-post-edit', 'PreToolUse:tldr-read-enforcer']);
-    expect(first.deletedBins.sort()).toEqual([join(binDir, 'tldr-post-edit'), join(binDir, 'tldr-read-enforcer')]);
-    expect(existsSync(join(binDir, 'stop-hook'))).toBe(true);
-    const settings = JSON.parse(readFileSync(settingsPath, 'utf-8'));
-    expect(settings.statusLine).toEqual({ type: 'command', command: 'my-statusline' });
-    expect(settings.hooks.PreToolUse).toEqual([]);
-    expect(settings.hooks.Stop).toHaveLength(1);
-
-    const bytes = readFileSync(settingsPath, 'utf-8');
-    const second = await retireTldrHooks({ settingsPath, binDir, mcpPath, listCheckouts: () => [] });
-    expect(second.unregistered).toEqual([]);
-    expect(second.deletedBins).toEqual([]);
-    expect(readFileSync(settingsPath, 'utf-8')).toBe(bytes);
-  });
-
-  it('never rewrites an unparseable settings.json but still deletes the bin files', async () => {
-    writeFileSync(settingsPath, '{ not json');
-
-    const result = await retireTldrHooks({ settingsPath, binDir, mcpPath, listCheckouts: () => [] });
-
-    expect(result.warning).toMatch(/not valid JSON/);
-    expect(readFileSync(settingsPath, 'utf-8')).toBe('{ not json');
-    expect(existsSync(join(binDir, 'tldr-read-enforcer'))).toBe(false);
-    expect(existsSync(join(binDir, 'tldr-post-edit'))).toBe(false);
-  });
-
-  it('removes the tldr-mcp server entry and keeps other servers', async () => {
-    writeFileSync(mcpPath, JSON.stringify({
-      mcpServers: {
-        tldr: { command: '.venv/bin/tldr-mcp', args: ['--project', '.'] },
-        playwright: { command: 'npx', args: ['@playwright/mcp'] },
-      },
-    }));
-
-    const result = await retireTldrHooks({ settingsPath, binDir, mcpPath, listCheckouts: () => [] });
-
-    expect(result.mcpRemoved).toBe(true);
-    expect(JSON.parse(readFileSync(mcpPath, 'utf-8')).mcpServers).toEqual({
-      playwright: { command: 'npx', args: ['@playwright/mcp'] },
-    });
-  });
-
-  it('keeps a tldr server entry that is not the Overdeck-written tldr-mcp', async () => {
-    const config = { mcpServers: { tldr: { command: '/opt/other/tldr-server' } } };
-    writeFileSync(mcpPath, JSON.stringify(config));
-
-    const result = await retireTldrHooks({ settingsPath, binDir, mcpPath, listCheckouts: () => [] });
-
-    expect(result.mcpRemoved).toBe(false);
-    expect(JSON.parse(readFileSync(mcpPath, 'utf-8'))).toEqual(config);
-  });
-
-  it('sweeps checkout-local settings and mcp copies, skipping unparseable files', async () => {
-    const checkout = join(root, 'project', 'workspaces', 'feature-x');
-    const claudeDir = join(checkout, '.claude');
+    claudeDir = join(root, 'project', '.claude');
     mkdirSync(claudeDir, { recursive: true });
-    writeFileSync(join(claudeDir, 'settings.json'), JSON.stringify({
-      hooks: { PreToolUse: [{ matcher: 'Read', hooks: [{ type: 'command', command: '/home/other/.overdeck/bin/tldr-read-enforcer' }] }] },
-    }));
+    mkdirSync(binDir, { recursive: true });
+    for (const name of ['tldr-read-enforcer', 'stop-hook', 'agent-isolation-guard', 'overdeck-hook.cjs', 'my-own-script']) writeFileSync(join(binDir, name), '');
+  });
+  afterEach(() => { rmSync(root, { recursive: true, force: true }); });
+
+  const retire = () => retireOldHooks({ checkouts: [join(root, 'project'), join(root, 'gone')], binDir, mcpPath });
+  const entry = (command: string) => JSON.stringify({ hooks: { Stop: [{ matcher: '.*', hooks: [{ type: 'command', command }] }] } });
+
+  it('deletes the retired files and no other, and does nothing the second time', () => {
+    expect(retire()).toEqual({ deleted: ['tldr-read-enforcer', 'stop-hook'], filesUpdated: [] });
+    expect(readdirSync(binDir).sort()).toEqual(['agent-isolation-guard', 'my-own-script', 'overdeck-hook.cjs']);
+    expect(retire()).toEqual({ deleted: [], filesUpdated: [] });
+  });
+
+  it('removes old entries from the files of a checkout, and leaves unreadable files', () => {
+    writeFileSync(join(claudeDir, 'settings.json'), entry('/home/other/.overdeck/bin/stop-hook'));
     writeFileSync(join(claudeDir, 'settings.local.json'), '{ broken');
     writeFileSync(join(claudeDir, 'mcp.json'), JSON.stringify({ mcpServers: { tldr: { command: '.venv/bin/tldr-mcp' } } }));
 
-    const result = await retireTldrHooks({ settingsPath, binDir, mcpPath, listCheckouts: () => [checkout] });
-
-    expect(result.checkoutFilesUpdated.sort()).toEqual([join(claudeDir, 'mcp.json'), join(claudeDir, 'settings.json')]);
-    expect(JSON.parse(readFileSync(join(claudeDir, 'settings.json'), 'utf-8')).hooks.PreToolUse).toEqual([]);
+    expect(retire().filesUpdated).toEqual([join(claudeDir, 'settings.json'), join(claudeDir, 'mcp.json')]);
+    expect(JSON.parse(readFileSync(join(claudeDir, 'settings.json'), 'utf-8'))).toEqual({ hooks: { Stop: [] } });
     expect(readFileSync(join(claudeDir, 'settings.local.json'), 'utf-8')).toBe('{ broken');
-    expect(JSON.parse(readFileSync(join(claudeDir, 'mcp.json'), 'utf-8')).mcpServers).toEqual({});
+    expect(JSON.parse(readFileSync(join(claudeDir, 'mcp.json'), 'utf-8'))).toEqual({ mcpServers: {} });
   });
 
-  it('does nothing under the test runner without an explicit settingsPath', async () => {
-    const result = await retireTldrHooks({ binDir, listCheckouts: () => [] });
-    expect(result).toEqual({ unregistered: [], deletedBins: [], mcpRemoved: false, checkoutFilesUpdated: [] });
-    expect(existsSync(join(binDir, 'tldr-read-enforcer'))).toBe(true);
+  it('keeps the bytes of a checkout file without an old entry', () => {
+    const own = entry('/custom/stop-hook');
+    writeFileSync(join(claudeDir, 'settings.json'), own);
+    expect(retire().filesUpdated).toEqual([]);
+    expect(readFileSync(join(claudeDir, 'settings.json'), 'utf-8')).toBe(own);
+  });
+
+  it('removes the tldr-mcp server that Overdeck wrote, and keeps other servers', () => {
+    const others = { playwright: { command: 'npx' }, other: { command: '/opt/tldr-server' } };
+    writeFileSync(mcpPath, JSON.stringify({ mcpServers: { tldr: { command: '.venv/bin/tldr-mcp', args: ['--project', '.'] }, ...others } }));
+    expect(retire().filesUpdated).toEqual([mcpPath]);
+    expect(JSON.parse(readFileSync(mcpPath, 'utf-8'))).toEqual({ mcpServers: others });
   });
 });
 

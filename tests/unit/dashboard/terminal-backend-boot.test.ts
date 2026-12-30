@@ -116,7 +116,7 @@ describe('startTerminalBackendBoot (PAN-6557)', () => {
 describe('the Claude Code hooks of the desktop app (PAN-8103)', () => {
   const desktop = { OVERDECK_MODE: 'desktop' };
 
-  it('are registered after the tools, because they need jq', async () => {
+  it('are registered after the tools, because they need Node.js', async () => {
     const { provisionHooks, settleTools, run } = boot({ env: desktop });
     await run();
     expect(provisionHooks).not.toHaveBeenCalled();

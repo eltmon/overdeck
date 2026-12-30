@@ -19,14 +19,14 @@ function targets(jobs: Partial<Record<keyof SetupInstallTargets, SetupInstallJob
   return Object.fromEntries(names.map((name) => [name, status(jobs[name])])) as unknown as SetupInstallTargets;
 }
 
-const ALL = { tools: running(['Node.js', 'Git', 'jq', 'tmux'], 79_163_762), herdr: running(['Herdr'], 30_285_672) };
+const ALL = { tools: running(['Node.js', 'Git', 'tmux'], 76_907_946), herdr: running(['Herdr'], 30_285_672) };
 
 describe('firstStartText', () => {
   it('names what the start downloads, and its size', () => {
     expect(firstStartText(targets(ALL), 'linux')?.text).toBe(
-      'Overdeck is getting Node.js, Git, jq, tmux and Herdr (109 MB). Agents can start when this is done.');
-    expect(firstStartText(targets({ tools: running(['jq'], 855_272) }), 'linux')?.text).toBe(
-      'Overdeck is getting jq (1 MB). Agents can start when this is done.');
+      'Overdeck is getting Node.js, Git, tmux and Herdr (107 MB). Agents can start when this is done.');
+    expect(firstStartText(targets({ tools: running(['tmux'], 762_723) }), 'linux')?.text).toBe(
+      'Overdeck is getting tmux (1 MB). Agents can start when this is done.');
   });
 
   it('promises no agents on Windows, nor before the platform is known (PAN-8131)', () => {
@@ -37,10 +37,10 @@ describe('firstStartText', () => {
   });
 
   it('says that there is no network, or that the connection is metered', () => {
-    expect(firstStartText(targets({ tools: waiting(['Git', 'jq'], 19_470_817) }), 'linux')).toEqual({
-      waiting: true, text: 'No network. Overdeck still needs Git and jq (19 MB) and tries again by itself.' });
-    expect(firstStartText(targets({ tools: waiting(['jq'], 2_255_816, 'low-data') }), 'linux')?.text).toBe(
-      'This connection is metered. Overdeck still needs jq (2 MB) and gets it by itself on another one.');
+    expect(firstStartText(targets({ tools: waiting(['Git', 'tmux'], 18_371_605) }), 'linux')).toEqual({
+      waiting: true, text: 'No network. Overdeck still needs Git and tmux (18 MB) and tries again by itself.' });
+    expect(firstStartText(targets({ tools: waiting(['tmux'], 1_156_604, 'low-data') }), 'linux')?.text).toBe(
+      'This connection is metered. Overdeck still needs tmux (1 MB) and gets it by itself on another one.');
   });
 
   it('is silent for a button, a check that found everything, and an unknown status', () => {
@@ -65,7 +65,7 @@ describe('SetupChecklistBanner during the first start', () => {
     const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
     render(<QueryClientProvider client={client}><SetupChecklistBanner activeTab={activeTab} /></QueryClientProvider>);
 
-    expect(await screen.findByRole('status')).toHaveTextContent('Node.js, Git, jq, tmux and Herdr (109 MB)');
+    expect(await screen.findByRole('status')).toHaveTextContent('Node.js, Git, tmux and Herdr (107 MB)');
     expect(client.getQueryData(['prerequisites'])).toBeDefined();
     expect(screen.queryByText(/missing required/)).not.toBeInTheDocument();
 

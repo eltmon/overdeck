@@ -33,18 +33,28 @@ afterEach(() => {
   for (const dir of [home, trusted, writable]) removeDir(dir);
 });
 
-const linux = (searchPath: string, download: Uint8Array | null = null) => ({ platform: 'linux' as const, searchPath, socat: socatDeps(home, download) });
+const linux = (searchPath: string, download: Uint8Array | null = null) => ({ platform: 'linux' as const, searchPath, socat: socatDeps(home, download), hookNode: guardNode() });
+const guardNode = () => join(home, 'tools', 'bin', 'node');
 
 describe('findClaudeSandboxBinaries', () => {
+  it('names the real path of the Node for the write guard, and refuses one that the agent can write (PAN-8130)', async () => {
+    const find = async (hookNode: string | null) => (await findClaudeSandboxBinaries({ install: false, writableRoots: [writable] }, { ...linux(trusted), hookNode })).guardNode;
+    writeBinaries(writable, ['node']);
+    symlinkSync(guardNode(), join(writable, 'link'));
+    expect(await find(join(writable, 'link'))).toEqual({ path: guardNode() });
+    expect(await find(join(writable, 'node'))).toEqual({ refused: `${join(writable, 'node')} is in a directory an isolated agent can write` });
+    expect(await find(null)).toEqual({ refused: 'Node.js was not found' });
+  });
+
   it('needs nothing off Linux', async () => {
-    expect(await findClaudeSandboxBinaries({ install: true, writableRoots: [] }, { platform: 'darwin', searchPath: '' }))
-      .toEqual({ managedSocatDir: null, linked: {}, missing: [], notes: [] });
+    expect(await findClaudeSandboxBinaries({ install: true, writableRoots: [] }, { platform: 'darwin', searchPath: '', hookNode: guardNode() }))
+      .toEqual({ managedSocatDir: null, linked: {}, missing: [], notes: [], guardNode: { path: guardNode() } });
   });
 
   it("uses Overdeck's verified socat and the bwrap on PATH", async () => {
     installManagedSocat(home);
     const found = await findClaudeSandboxBinaries({ install: false, writableRoots: [writable] }, linux(trusted));
-    expect(found).toEqual({ managedSocatDir: socatPathEntry(home), linked: { bwrap: join(trusted, 'bwrap') }, missing: [], notes: [] });
+    expect(found).toEqual({ managedSocatDir: socatPathEntry(home), linked: { bwrap: join(trusted, 'bwrap') }, missing: [], notes: [], guardNode: { path: guardNode() } });
   });
 
   it("installs Overdeck's socat at launch when it is missing, and only then", async () => {
@@ -150,7 +160,7 @@ describe('sandboxPathEntries', () => {
   });
 
   it('refuses a directory in a root the agent can write, or one that is a link', async () => {
-    const binaries = { managedSocatDir: null, linked: { bwrap: join(trusted, 'bwrap') }, missing: [], notes: [] };
+    const binaries = { managedSocatDir: null, linked: { bwrap: join(trusted, 'bwrap') }, missing: [], notes: [], guardNode: { path: guardNode() } };
     await expect(sandboxPathEntries(binaries, join(writable, 'sandbox-bin'), [writable]))
       .rejects.toThrow(/sandbox binary directory refused \(.* is in a directory an isolated agent can write\)/);
     symlinkSync(writable, join(home, 'linked-bin'));

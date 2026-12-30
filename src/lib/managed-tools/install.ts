@@ -21,7 +21,6 @@ import { promisify } from 'node:util';
 import { compareVersions } from '../codex/model-floors.js';
 import { resolveExecutableDetailed } from '../harness-binary.js';
 import { getOverdeckHome } from '../paths.js';
-import { managedJqPath } from '../prereqs/jq.js';
 import { findGitBash } from '../windows/git-bash.js';
 import { fetchPinned } from './download.js';
 import { renderGitWrapper } from './git-wrapper.js';
@@ -154,9 +153,6 @@ async function findUserTool(context: Context): Promise<{ path: string; onPath: b
   const other = onPath ? await resolve('') : null;
   const newer = other === first ? null : await usable(other);
   if (newer) return { path: newer, onPath: false };
-  // `pan install` and scripts/install.sh put their jq in cli-bin.
-  const shimJq = managedJqPath(join(home, 'cli-bin'));
-  if (tool === 'jq' && await executable(shimJq) && await isGoodEnough(context, shimJq)) return { path: shimJq, onPath: false };
   return null;
 }
 

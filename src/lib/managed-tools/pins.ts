@@ -5,13 +5,9 @@
  *
  * Windows (PAN-8131) has rows for the tools that it needs, for x64 only: Windows on ARM runs them by
  * emulation, and the app reports `x64` there.
- *
- * The jq hashes stay in `../prereqs/jq.ts`, because `scripts/install.sh` is tested against them.
  */
-import { JQ_ASSETS, JQ_VERSION, jqAssetUrl, type JqAssetKey } from '../prereqs/jq.js';
-
 export type ManagedToolPlatform = 'linux-x64' | 'linux-arm64' | 'darwin-x64' | 'darwin-arm64' | 'win32-x64';
-export type ManagedTool = 'node' | 'git' | 'jq' | 'tmux' | 'herdr' | 'gh' | 'glab' | 'mkcert' | 'ttyd' | 'cliproxy';
+export type ManagedTool = 'node' | 'git' | 'tmux' | 'herdr' | 'gh' | 'glab' | 'mkcert' | 'ttyd' | 'cliproxy';
 
 export interface ManagedToolAsset {
   url: string;
@@ -94,14 +90,6 @@ If you cannot get it there, ask at https://github.com/eltmon/overdeck/issues and
 `,
   };
 };
-
-const jqAsset = (platform: JqAssetKey, bytes: number): ManagedToolAsset => ({
-  url: jqAssetUrl(JQ_ASSETS[platform].asset),
-  bytes,
-  sha256: JQ_ASSETS[platform].sha256,
-  archive: 'none',
-  links: { jq: 'jq' },
-});
 
 const TMUX = '3.8a';
 const tmuxAsset = (name: string, bytes: number, sha256: string): ManagedToolAsset => ({
@@ -211,17 +199,6 @@ export const MANAGED_TOOLS: Readonly<Record<ManagedTool, ManagedToolSpec>> = {
       'darwin-x64': macGitAsset('x64', 67_474_483, '4522e2bdcc52c8f205f5fe561d337a24fa0a16d190ac47eb85fcc09a5fdb9da4'),
       'darwin-arm64': macGitAsset('arm64', 63_505_301, '50d3cc0c2370304a137f52083912607b458fd05b2e1fed323379a8d264b5582a'),
       'win32-x64': windowsGitAsset(2, 69_576_064, '61c3b2828a05e801c8b0f70abfd6df3d8af8c25dfd117d96aadb28f6f326f391'),
-    },
-  },
-  jq: {
-    label: 'jq',
-    version: JQ_VERSION,
-    license: 'MIT',
-    assets: {
-      'linux-x64': jqAsset('linux-x64', 2_255_816),
-      'linux-arm64': jqAsset('linux-arm64', 1_797_872),
-      'darwin-x64': jqAsset('darwin-x64', 855_272),
-      'darwin-arm64': jqAsset('darwin-arm64', 841_408),
     },
   },
   tmux: {

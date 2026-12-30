@@ -147,13 +147,6 @@ describe('ensureManagedTool', () => {
     expect(readFileSync(link('git'), 'utf8')).toBe(renderGitWrapper('darwin', join(home, 'tools/git/2.56.1'), join(home, 'tools/git/2.56.1/bin/git'), ''));
   });
 
-  it('takes the jq that pan install put in cli-bin', async () => {
-    const own = script(join(home, 'cli-bin', 'jq'), 'echo jq-1.8.1');
-    const { deps, fetchImpl } = setup('jq', { jq: 'jq' }, 'echo jq-1.8.1', { pathEnv: userBin });
-    expect(await ensureManagedTool('jq', deps)).toMatchObject({ status: 'linked', path: own });
-    expect(fetchImpl).not.toHaveBeenCalled();
-  });
-
   it('answers failed with the cause when there is no network, and unsupported without a build', async () => {
     const offline = Object.assign(new TypeError('fetch failed'), { cause: Object.assign(new Error('getaddrinfo ENOTFOUND'), { code: 'ENOTFOUND' }) });
     const result = await ensureManagedTool('gh', gh({ fetchImpl: async () => { throw offline; } }).deps);
@@ -194,12 +187,12 @@ describe('repairToolLinks', () => {
 
 describe('planManagedTools', () => {
   it('counts only what must be downloaded', async () => {
-    script(join(userBin, 'jq'), 'echo jq-1.6');
+    script(join(userBin, 'glab'), 'echo "glab 1.60.0"');
     const { deps, asset } = gh();
     symlinkSync(join(root, 'gone'), join(userBin, 'gh'));
-    expect(await planManagedTools(['gh', 'jq'], deps)).toEqual({ missing: ['gh'], bytes: asset.bytes });
+    expect(await planManagedTools(['gh', 'glab'], deps)).toEqual({ missing: ['gh'], bytes: asset.bytes });
     await ensureManagedTool('gh', deps);
-    expect(await planManagedTools(['gh', 'jq'], deps)).toEqual({ missing: [], bytes: 0 });
+    expect(await planManagedTools(['gh', 'glab'], deps)).toEqual({ missing: [], bytes: 0 });
   });
 });
 

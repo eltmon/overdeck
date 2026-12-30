@@ -4,7 +4,7 @@ import { describe, expect, it } from 'vitest';
 import { MANAGED_TOOLS, managedToolAsset, type ManagedTool, type ManagedToolPlatform } from '../../../../src/lib/managed-tools/pins.js';
 
 const PLATFORMS: ManagedToolPlatform[] = ['linux-x64', 'linux-arm64', 'darwin-x64', 'darwin-arm64'];
-const FIRST_START = ['node', 'git', 'jq', 'tmux', 'herdr'] as const;
+const FIRST_START = ['node', 'git', 'tmux', 'herdr'] as const;
 
 describe('managed tool pins', () => {
   it.each(FIRST_START.flatMap((tool) => PLATFORMS.map((platform) => [tool, platform] as const)))(

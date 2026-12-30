@@ -175,9 +175,9 @@ model's context:
 | Launch bundle: machine + bundled rules + project + workspace layers (`claudeSystemPromptFiles` → `--append-system-prompt-file`; Codex `developer_instructions`; Pi system context; Kimi launcher context) | composed and delivered | not composed; no compose or receipt step in the launcher |
 | Session briefing (`~/.overdeck/session-context.md`) | part of the bundle | skipped |
 | ACP `--context-file`, Muse developer-prompt file, Kimi first-message context envelope | delivered | skipped |
-| `session-start-hook`: memory briefing from `/api/memory/session/start`, post-compaction note and the lines that point at the session's records. Its `source` resets what counts as sent: facts at `compact`, facts and index at `startup` and `clear` | injected as `additionalContext` | hook stops after its observing half |
-| `pre-compact-hook`: summary instructions ("Open work"), in managed sessions | printed as instructions for the compaction summary | not printed; the compacting event is still sent |
-| `user-prompt-submit-hook`: `/api/memory/inject` (`overdeck-memory-context`, `overdeck-briefing-update`, and `overdeck-knowledge-index` with the first message) | printed with the prompt, at most 2,000 characters (9,500 with index or docs); each part once per session, nothing when nothing is new | skipped |
+| `SessionStart` hook: memory briefing from `/api/memory/session/start`, post-compaction note and the lines that point at the session's records. Its `source` resets what counts as sent: facts at `compact`, facts and index at `startup` and `clear` | injected as `additionalContext` | hook stops after its observing half |
+| `PreCompact` hook: summary instructions ("Open work"), in managed sessions | printed as instructions for the compaction summary | not printed; the compacting event is still sent |
+| `UserPromptSubmit` hook: `/api/memory/inject` (`overdeck-memory-context`, `overdeck-briefing-update`, and `overdeck-knowledge-index` with the first message) | printed with the prompt, at most 2,000 characters (9,500 with index or docs); each part once per session, nothing when nothing is new | skipped |
 | Codex app-server host: `/api/memory/inject` before each turn, wrapped in `<overdeck-turn-context>`; the request after a compaction of the owner thread says `compacted` | prepended to the turn | skipped (`OVERDECK_BARE_CONTEXT=1`) |
 | Resume contract (`CONVERSATION RESUME: …`) and Kimi resume context | typed on resume | not sent |
 
@@ -185,15 +185,15 @@ The launcher exports `OVERDECK_BARE_CONTEXT=1`; the injecting hooks check it and
 exit early, so the hooks need no per-conversation config. What still runs: the
 harness, model, effort, cwd and permission flags; the channels bridge (message
 delivery); and the observing hooks: activity/liveness events, the session
-index and `ready.json` in `session-start-hook`, title capture and activity
-events in `user-prompt-submit-hook`, `pre-tool-hook`, `heartbeat-hook`,
-`stop-hook`, `subagent-stop-hook`, `notification-hook`, `permission-event-hook`, the compaction
-hooks, and `ask-user-question-hook` (its deny message is what lets the
+index and `ready.json` at `SessionStart`, title capture and activity
+events at the other events, and the answer to an `AskUserQuestion` call at
+`PreToolUse` (its deny message is what lets the
 dashboard surface AskUserQuestion; since PAN-4514 it first rejects
 non-decision calls — empty, placeholder, or status-only questions — with a
-decisions-only message that never reaches the dashboard). The guard hooks
-(`auto-approve-hook`, `gh-issue-trailer-hook`, `tmux-send-keys-guard`) also
-stay on.
+decisions-only message that never reaches the dashboard). The guards at
+`PreToolUse` (approval in Auto mode, issue trailers, tmux keystrokes) also
+stay on. All of them are parts of one program, `overdeck-hook.cjs`
+(`sync-sources/hooks/overdeck-hook.ts`).
 
 Two consequences to know. A managed Codex session runs in a private
 `CODEX_HOME`, so Overdeck normally re-delivers the user's `~/.codex/AGENTS.md`
