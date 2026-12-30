@@ -4,17 +4,17 @@
     "created": "2026-12-30T07:20:00.000Z",
     "author": "overdeck/0.0.0",
     "description": "Plan for PAN-8029: Issues over several repositories: tab \"Repositories\" in the issue, the ticket page goes",
-    "updated": "2026-12-30T07:26:40.873Z"
+    "updated": "2026-12-30T07:27:05.113Z"
   },
   "plan": {
     "id": "pan-8029",
     "title": "Issues over several repositories: tab \"Repositories\" in the issue, the ticket page goes",
-    "status": "proposed",
+    "status": "running",
     "uid": "25ac7bd6-9e6f-4cc4-82b6-7f5e065c1a38",
     "author": "agent:claude-opus-5-6",
-    "sequence": 2,
+    "sequence": 5,
     "created": "2026-12-30T07:20:00.000Z",
-    "updated": "2026-12-30T07:26:40.873Z",
+    "updated": "2026-12-30T07:27:05.113Z",
     "references": [
       {
         "uri": "https://github.com/eltmon/overdeck/issues/8029",
@@ -733,5 +733,5 @@
       }
     ]
   },
-  "status": "proposed"
+  "status": "active"
 }
