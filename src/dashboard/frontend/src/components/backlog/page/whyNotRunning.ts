@@ -4,7 +4,7 @@
  * them. Pure.
  */
 import type { BacklogGroupKey } from '../list/rowStatus';
-import { NEXT_IN_LINE, STALLED, UNATTENDED, UNCHECKED, WAITING } from '../list/rowStatus';
+import type { IssueStateWords } from '../../../lib/issueStateWords';
 import type { BacklogIndex } from './backlogIndex';
 
 export interface WhyInput {
@@ -12,26 +12,15 @@ export interface WhyInput {
   index: BacklogIndex;
   /** The row's group; null for an issue in flight. */
   group: BacklogGroupKey | null;
-  /** The lane an issue in flight shows in. */
-  lane: string | null;
+  /** The words of the issue. They are the answer for one in flight. */
+  words: Pick<IssueStateWords, 'headline' | 'sentence'>;
   bookName: string | null;
   slots: { inUse: number; free: number } | null;
   /** Its number among the Starts next rows. */
   position: number | null;
+  /** The word of another issue; null when not known. */
   wordsFor: (issueId: string) => string | null;
 }
-
-const LANE_SENTENCE: Record<string, string> = {
-  building: 'It is running. An agent is building it.',
-  conversation: 'It is running. A conversation is building it.',
-  waiting: 'It was started. Its conversation waits or works on something else. It still holds its code area.',
-  review: 'It is running. The review is not finished.',
-  ready: 'It is built and approved. It waits to be merged.',
-  stalled: 'It was started, but no agent is working on it. It still holds its code area.',
-  unattended: 'It was started, but no agent is working on it. It still holds its code area.',
-  unchecked: 'It was in progress before the server started. The server has not checked yet whether it still is.',
-  parents: 'It is a parent ticket. Its child issues carry the work.',
-};
 
 function lineSentence(slots: WhyInput['slots'], position: number | null): string {
   if (slots && slots.free >= (position ?? 1)) return 'Nothing holds it back. It starts when the Flywheel looks again.';
@@ -44,7 +33,7 @@ function lineSentence(slots: WhyInput['slots'], position: number | null): string
 
 export function whyNotRunning(input: WhyInput): string[] {
   const { issueId, index, group, bookName, slots, position, wordsFor } = input;
-  if (group === null) return [LANE_SENTENCE[input.lane ?? ''] ?? 'It is in progress.'];
+  if (group === null) return [`${input.words.headline}.`, input.words.sentence];
   const node = index.node(issueId);
   const facts = node?.state;
   if (facts?.vetoed) return ['You ruled it out. It never starts.'];
@@ -52,20 +41,15 @@ export function whyNotRunning(input: WhyInput): string[] {
 
   const dependencies = index.blockers(issueId);
   const first = [...dependencies].sort((a, b) => Number(isStuck(index, b.issueId)) - Number(isStuck(index, a.issueId)));
-  const waits = first.map((entry) => {
-    const words = wordsFor(entry.issueId);
-    return `${entry.issueId} must land first${entry.viaEpic ? `, because all of ${entry.viaEpic} waits for it` : ''}.${words ? ` It is ${words}.` : ''}`;
-  });
+  const named = (id: string) => {
+    const word = wordsFor(id);
+    return word ? `${id} (${word})` : id;
+  };
+  const waits = first.map((entry) => `${named(entry.issueId)} must land first${entry.viaEpic ? `, because all of ${entry.viaEpic} waits for it` : ''}.`);
   const blockerIds = new Set(dependencies.map((entry) => entry.issueId));
   for (const { zone, holder } of node?.heldZones ?? []) {
     if (blockerIds.has(holder)) continue;
-    const words = wordsFor(holder);
-    const title = index.zoneTitle(zone);
-    waits.push(words === NEXT_IN_LINE
-      ? `${holder} is ahead of it in ${title}. Only one issue works in a code area at a time.`
-      : `${holder} is ${words === STALLED ? `stalled but still holds ${title}` : words === UNATTENDED ? `without an agent but still holds ${title}`
-        : words === WAITING ? `waiting but still holds ${title}`
-        : words === UNCHECKED ? `not checked since the restart, and held ${title} before it` : `working in ${title}`}. This one can start when ${holder} lands.`);
+    waits.push(`${named(holder)} comes first in ${index.zoneTitle(zone)}. Only one issue works in a code area at a time.`);
   }
 
   if (group === 'next') return [lineSentence(slots, position)];

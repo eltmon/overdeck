@@ -78,7 +78,8 @@ export function SimpleWorkingSection({
             )}
           >
             <RowMeta>
-              <span className="text-state-stuck">{S.hitAProblem}</span>
+              <span className="text-state-stuck">{d.display.title}</span>
+              {` · ${S.hitAProblem}`}
               {d.display.sentence ? ` · ${d.display.sentence}` : ''}
             </RowMeta>
           </HomeRow>
@@ -101,7 +102,7 @@ export function SimpleWorkingSection({
             )}
           >
             <RowMeta>
-              {S.pausedByYou}
+              {d ? `${d.display.title} · ` : ''}{S.pausedByYou}
               {d?.taskProgress ? ` · task ${d.taskProgress.completed} of ${d.taskProgress.total}` : ''}
             </RowMeta>
           </HomeRow>

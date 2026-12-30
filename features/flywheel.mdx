@@ -158,8 +158,10 @@ The Backlog page, at `/backlog` (open it from **More → Operations → Backlog*
 **The list** is the table of the [project home](/features/mission-control) at full size. First come the issues in flight: Building, In review, Ready to merge and Stalled. Then comes the backlog, in sections:
 
 - **Starts next:** nothing holds these back but a free agent slot. They keep their number in line while every slot is in use.
-- **Waiting for another issue** and **Waiting for a code area:** each row names the issue that must land first, or that holds the area, and says where that issue stands. A row turns amber when its blocker is parked, because only you can change that.
+- **Waiting for another issue** and **Waiting for a code area:** each row names the issue that must land first, or that holds the area, and the state of that issue. A row turns amber when its blocker is parked, because only you can change that.
 - **Queued**, **Not released**, **Needs a plan** and **Held**, as on the project home.
+
+Each row says the state of the issue first, in the words of every other list, and then why it does not start.
 
 The number in the `#` column is the issue's place in pickup order, waiting issues included. An issue that a more valuable one waits for moves up. The **Sort** menu picks the order: Pickup order, Longest in this state, Open the longest, Newest first, Oldest issue first, Title, Size or Score. A column header also sorts, and a second click reverses it. The dashboard remembers the sort for each project. The menu beside the filter box narrows the list to issues that need a clearer description, could be closed, or are not ranked yet. Right-click a row for its pickup items and every issue action.
 

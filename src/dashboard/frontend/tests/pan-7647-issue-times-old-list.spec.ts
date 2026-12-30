@@ -242,7 +242,7 @@ test('Home counts a finished parent from its last closed part', async ({ page })
   await open(page, HOME);
   await settled(page);
   const line = (id: string) => page.locator(`[data-testid="pipeline-row"][data-issue-id="${id}"]`);
-  await expect(line(PARENT.id)).toContainText('Ready to close: 3 of 3 done');
+  await expect(line(PARENT.id)).toContainText('Planned, not started: all child tickets are closed');
   await expect(line(PARENT.id).getByTestId('issue-state-time')).toHaveText('1d 6h');
   await expect(line(WAITING.id).getByTestId('issue-state-time')).toHaveText(WAITING.time!);
   await expect(page.getByTestId('backlog-row').first()).toBeVisible();

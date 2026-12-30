@@ -1,5 +1,8 @@
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { fireEvent, render, screen } from '@testing-library/react';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import type { ReactNode } from 'react';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { useDashboardStore } from '../../../../lib/store';
 import type { ConfluenceData, ConfluenceOrb } from '../useConfluenceData';
 import { GodViewConfluence } from '../GodViewConfluence';
 import { IssueRail } from '../IssueRail';
@@ -46,6 +49,16 @@ const data = {
   meta: { conversations: 0, mergeQ: 0, roleCounts: {} },
 } as unknown as ConfluenceData;
 
+const wrapper = ({ children }: { children: ReactNode }) => (
+  <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>{children}</QueryClientProvider>
+);
+
+beforeEach(() => {
+  vi.stubGlobal('fetch', vi.fn(async () => Response.json([])));
+  useDashboardStore.setState({ issuesRaw: [], derivedIssueStateByIssueId: { 'PAN-3447': { issueId: 'PAN-3447', state: 'in-review' } } } as unknown as Parameters<typeof useDashboardStore.setState>[0]);
+});
+afterEach(() => vi.unstubAllGlobals());
+
 function renderConfluence() {
   return render(
     <GodViewConfluence
@@ -54,6 +67,7 @@ function renderConfluence() {
       onHelpOpenChange={vi.fn()}
       onToggleFullscreen={vi.fn()}
     />,
+    { wrapper },
   );
 }
 
@@ -127,8 +141,8 @@ describe('Confluence issue drawer link', () => {
   });
 });
 
-describe('Confluence issue rail state label (PAN-4383)', () => {
-  it('labels an orb waiting on an operator decision as needs you', () => {
+describe('Confluence issue rail state (PAN-4383, PAN-8028)', () => {
+  it('has one chip with the word for the issue, and none for the stage or the orb', () => {
     render(
       <IssueRail
         orb={{ ...data.orbs[0], state: 'needs-you' } as ConfluenceOrb}
@@ -137,9 +151,12 @@ describe('Confluence issue rail state label (PAN-4383)', () => {
         onClose={vi.fn()}
         onOpenIssue={vi.fn()}
       />,
+      { wrapper },
     );
 
-    expect(screen.getByText('needs you ⚑')).toBeInTheDocument();
+    expect(screen.getByText('In review')).toHaveClass('confluence-rail-chip');
+    const chips = [...document.querySelectorAll('.confluence-rail-chip')].map((chip) => chip.textContent);
+    expect(chips).toEqual(['In review', 'work', 'overdeck']);
   });
 
   function failedRail(attention: ConfluenceOrb['attention']) {
@@ -151,20 +168,19 @@ describe('Confluence issue rail state label (PAN-4383)', () => {
         onClose={vi.fn()}
         onOpenIssue={vi.fn()}
       />,
+      { wrapper },
     );
   }
 
-  it('says a stuck failed orb is stuck with unpushed work, in the chip and the banner', () => {
+  it('says a stuck failed orb is stuck with unpushed work, in the banner', () => {
     failedRail('stuck');
 
-    expect(screen.getByText('stuck, unpushed work ✗')).toBeInTheDocument();
     expect(screen.getByText('✗ stuck, unpushed work — needs an operator')).toBeInTheDocument();
   });
 
-  it('says an api-error failed orb has an API error, in the chip and the banner', () => {
+  it('says an api-error failed orb has an API error, in the banner', () => {
     failedRail('api-error');
 
-    expect(screen.getByText('API error ✗')).toBeInTheDocument();
     expect(screen.getByText('✗ API error — needs an operator')).toBeInTheDocument();
   });
 });

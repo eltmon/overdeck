@@ -2,7 +2,9 @@
  * PAN-6033 WI-1 — useHomeDerivations returns the buckets SimpleHomePage
  * computed, and leaves a Needs-you-covered issue out of `working`.
  */
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { renderHook } from '@testing-library/react';
+import type { ReactNode } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { AgentSnapshot } from '@overdeck/contracts';
 import { INITIAL_READ_MODEL_STATE } from '@overdeck/contracts';
@@ -57,32 +59,43 @@ function seed() {
   } as never);
 }
 
+/** The project list and the conversations name who builds an issue (PAN-8028). */
+function wrapper({ children }: { children: ReactNode }) {
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false, staleTime: Infinity } } });
+  client.setQueryData(['command-deck-projects'], []);
+  client.setQueryData(['conversations'], []);
+  return <QueryClientProvider client={client}>{children}</QueryClientProvider>;
+}
+
 const ids = (list: { issue: { identifier: string } }[]) => list.map((d) => d.issue.identifier);
 
 describe('useHomeDerivations', () => {
   beforeEach(() => {
+    vi.stubGlobal('fetch', vi.fn(async () => new Response(null, { status: 404 })));
     needsItems.current = [];
     seed();
   });
   afterEach(() => {
+    vi.unstubAllGlobals();
     useDashboardStore.setState({ ...INITIAL_READ_MODEL_STATE } as never);
   });
 
   it('buckets a working, a ready-to-merge and a planned-awaiting-work issue', () => {
-    const { result } = renderHook(() => useHomeDerivations());
+    const { result } = renderHook(() => useHomeDerivations(), { wrapper });
     expect(ids(result.current.buckets.working)).toEqual(['PAN-1']);
     expect(ids(result.current.working)).toEqual(['PAN-1']);
     expect(ids(result.current.buckets.ready)).toEqual(['PAN-2']);
     expect(ids(result.current.secondary.readyToStart)).toEqual(['PAN-3']);
     expect(result.current.byIdentifier.get('pan-2')?.issue.identifier).toBe('PAN-2');
     expect(result.current.cards).toEqual([]);
+    expect(result.current.derivations.map((d) => d.display.title)).toEqual(['Building', 'Approved, waits for the merge', 'Planned, not started']);
   });
 
   it('leaves a working issue covered by a Needs-you item out of working', () => {
     needsItems.current = [
       { key: 'issue:PAN-1', kind: 'issue', title: 'PAN-1', ask: 'Approve the plan', open: () => {}, issueId: 'PAN-1' } as NeedsYouItem,
     ];
-    const { result } = renderHook(() => useHomeDerivations());
+    const { result } = renderHook(() => useHomeDerivations(), { wrapper });
     expect(ids(result.current.buckets.working)).toEqual(['PAN-1']);
     expect(result.current.covered.has('PAN-1')).toBe(true);
     expect(ids(result.current.working)).toEqual([]);

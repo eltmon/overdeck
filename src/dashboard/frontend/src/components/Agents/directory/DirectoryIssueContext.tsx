@@ -1,14 +1,16 @@
 /**
  * Issue context for an Agents Directory entry (PAN-3920 W7, D10): the
- * derived issue state, its PR and branch, and the issue's primary actions.
+ * word for the issue's state, its PR and branch, and the issue's primary actions.
  * The checks word is the block's single colored signal.
  */
 import type { ReactNode } from 'react';
 import type { DerivedPrChecksState } from '@overdeck/contracts';
 
-import { useDashboardStore, useDerivedIssueState } from '../../../lib/store';
+import { useDashboardStore } from '../../../lib/store';
 import { cn } from '../../../lib/utils';
+import { useIssueStanding } from '../../CommandDeck/useIssueStanding';
 import { IssueActionMenu } from '../../IssueActionMenu';
+import { useIssueTimes } from '../../issue-times/useIssueTimes';
 
 const CHECKS_CLASS: Record<DerivedPrChecksState, string> = {
   green: 'text-success',
@@ -27,7 +29,7 @@ function Field({ label, full, children }: { label: string; full?: string; childr
 }
 
 export function DirectoryIssueContext({ issueId, issueTitle = null }: { issueId: string; issueTitle?: string | null }) {
-  const derived = useDerivedIssueState(issueId);
+  const { derived, words } = useIssueTimes(issueId, useIssueStanding(issueId));
   const openIssue = useDashboardStore((state) => state.openIssue);
 
   return (
@@ -37,7 +39,7 @@ export function DirectoryIssueContext({ issueId, issueTitle = null }: { issueId:
         {issueTitle && (
           <span className="min-w-0 truncate text-[12px] font-medium text-foreground" title={issueTitle}>{issueTitle}</span>
         )}
-        {derived && <span className="shrink-0 text-[12px] text-muted-foreground">{derived.state}</span>}
+        {derived && <span className="shrink-0 text-[12px] text-muted-foreground">{words.text}</span>}
         <button
           type="button"
           onClick={() => openIssue(issueId, 'overview')}

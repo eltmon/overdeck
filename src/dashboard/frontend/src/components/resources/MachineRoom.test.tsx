@@ -4,6 +4,9 @@ import { MachineRoom } from './MachineRoom';
 import { installStrictFetchMock } from '../../test-utils/strictFetchMock';
 import type { HeldAgent, HeldResources, PaidResourcesSnapshot, ResourceStack, ResourcesSnapshot } from '../../types';
 
+// The words have their own tests, and they read the project list and the conversations.
+vi.mock('../issue-times/useWordsOf', () => ({ useWordsOf: () => () => ({ text: 'Building', headline: '', sentence: '' }) }));
+
 let fetchControl: ReturnType<typeof installStrictFetchMock>;
 
 beforeEach(() => {

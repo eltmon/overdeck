@@ -97,7 +97,7 @@ describe('IssuePeek (C-CONVO)', () => {
         times: { spans: [{ step: 'build', from: ago(90), to: ago(60) }, { step: 'tests', from: ago(60), to: ago(15) }, { step: 'closing', from: ago(15) }] },
       } },
     } as never);
-    render(<><IssueStateLine issueId="PAN-1" /><IssuePeek issueId="PAN-1"><div data-testid="row">row</div></IssuePeek></>);
+    render(<><IssueStateLine issueId="PAN-1" standing={null} /><IssuePeek issueId="PAN-1"><div data-testid="row">row</div></IssuePeek></>);
     fireEvent.mouseEnter(screen.getByTestId('row'));
     act(() => { vi.advanceTimersByTime(400); });
     const card = document.querySelector('[data-component="issue-peek"]')!;
@@ -108,13 +108,17 @@ describe('IssuePeek (C-CONVO)', () => {
     expect(card).toHaveTextContent('Open 1d 4h. Worked on for 1h 30m, 67% of it waiting. Longest: waited for tests, 45m.');
   });
 
-  it('adds that an agent is stuck, which the words of the state do not say', () => {
-    useDashboardStore.setState({ derivedIssueStateByIssueId: { 'PAN-1': { issueId: 'PAN-1', state: 'working', attention: 'stuck' } } } as never);
+  it.each([
+    ['stuck', 'Building', 'The agent got stuck', 'It makes no progress.'],
+    ['needs-you', 'Needs you', 'The agent has a question', 'Work waits until you answer.'],
+  ])('has the word, the headline and the sentence of the table: %s (PAN-8028)', (attention, word, headline, sentence) => {
+    useDashboardStore.setState({ derivedIssueStateByIssueId: { 'PAN-1': { issueId: 'PAN-1', state: 'working', attention } } } as never);
     render(<IssuePeek issueId="PAN-1"><div data-testid="row">row</div></IssuePeek>);
     fireEvent.mouseEnter(screen.getByTestId('row'));
     act(() => { vi.advanceTimersByTime(400); });
-    expect(screen.getByTestId('issue-peek-state')).toHaveTextContent('Building');
-    expect(screen.getByText('The agent got stuck and is not making progress.')).toBeInTheDocument();
+    expect(screen.getByTestId('issue-peek-state')).toHaveTextContent(word);
+    expect(screen.getByTestId('issue-peek-headline')).toHaveTextContent(headline);
+    expect(screen.getByTestId('issue-peek-sentence')).toHaveTextContent(sentence);
   });
 
   it('does not open on a drive-by hover', () => {

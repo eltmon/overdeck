@@ -9,6 +9,7 @@
 // server-only pipeline.journal), never from Activity message text (D-3). An agent's stop
 // moves no stage; it only settles the permission requests that agent left open (PAN-6848). Nothing here is stored.
 
+import { ISSUE_WORDS } from "./issue-words"
 import { NO_OPERATOR_DECISION, nextOperatorDecision, type OperatorDecisionState } from "./operator-decision"
 import { PHONE_ISSUE_EVENT_LABELS } from "./phone-notifications"
 
@@ -49,21 +50,22 @@ export type FeedStage =
 /** Style-guide signal: amber = human, blue = machine, purple = specialist, emerald = outcome, red = broken. */
 export type FeedSignal = "human" | "machine" | "specialist" | "outcome" | "broken" | "neutral"
 
+/** A stage that is a state of the issue has the word of that state (PAN-8028). The others are events. */
 export const FEED_STAGE_META: Readonly<Record<FeedStage, { readonly label: string; readonly signal: FeedSignal }>> = {
-  planning: { label: "Planning", signal: "specialist" },
-  planned: { label: "Planned", signal: "neutral" },
-  working: { label: "Working", signal: "machine" },
-  "in-review": { label: "In review", signal: "specialist" },
+  planning: { label: ISSUE_WORDS.planning, signal: "specialist" },
+  planned: { label: ISSUE_WORDS.plannedNotStarted, signal: "neutral" },
+  working: { label: ISSUE_WORDS.building, signal: "machine" },
+  "in-review": { label: ISSUE_WORDS.inReview, signal: "specialist" },
   "fixing-checks": { label: "Fixing checks", signal: "machine" },
   approved: { label: "Approved", signal: "outcome" },
-  merged: { label: "Merged", signal: "outcome" },
-  closed: { label: "Closed", signal: "outcome" },
+  merged: { label: ISSUE_WORDS.merged, signal: "outcome" },
+  closed: { label: ISSUE_WORDS.closed, signal: "outcome" },
   blocked: { label: "Blocked", signal: "neutral" },
   "could-not-merge": { label: "Could not merge", signal: "broken" },
   "could-not-start": { label: "Could not start", signal: "broken" },
   "planning-failed": { label: "Planning failed", signal: "broken" },
   failed: { label: "Failed", signal: "broken" },
-  "needs-you": { label: "Needs you", signal: "human" },
+  "needs-you": { label: ISSUE_WORDS.needsYou, signal: "human" },
   notice: { label: "Notice", signal: "neutral" },
 }
 

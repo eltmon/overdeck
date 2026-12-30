@@ -12,7 +12,7 @@ import { useDashboardStore } from '../../lib/store';
 import { conversation, summary } from '../epics/__tests__/epicFixtures';
 import { useEpicOpened } from '../epics/epicOpened';
 import { WorkspacesSection } from './WorkspacesSection';
-import type { EpicSummary } from '@overdeck/contracts';
+import type { DerivedIssueState, EpicSummary } from '@overdeck/contracts';
 import { groupTicketWorkspaces, ticketCountsText, ticketWorkspaceSummary } from './ticketWorkspaces';
 import type { WorkspaceRegistryRow } from './workspaceRows';
 
@@ -91,11 +91,31 @@ describe('Workspaces section ticket rows (PAN-6979 W3)', () => {
     renderSection(THREE_PROJECTS);
     expect(ticketIds()).toEqual(['sidebar-ticket-workspace-acme-1482', 'sidebar-ticket-workspace-acme-1490', 'sidebar-ticket-workspace-acme-1468']);
     expect(screen.getByTestId('sidebar-ticket-workspace-acme-1482')).toHaveTextContent('3 repos · 1 of 3 merged');
-    expect(screen.getByTestId('sidebar-ticket-signal-acme-1482')).toHaveTextContent('Checks failing');
-    expect(screen.getByTestId('sidebar-ticket-signal-acme-1490')).toHaveTextContent('Agent working');
-    expect(screen.getByTestId('sidebar-ticket-signal-acme-1468')).toHaveTextContent('Checks running');
+    expect(screen.getByTestId('sidebar-ticket-signal-acme-1482')).toHaveTextContent(/^In review$/);
+    expect(screen.getByTestId('sidebar-ticket-signal-acme-1490')).toHaveTextContent(/^Building$/);
+    expect(screen.getByTestId('sidebar-ticket-signal-acme-1468')).toHaveTextContent(/^In review$/);
     expect(screen.getByTestId('sidebar-all-workspaces')).toHaveTextContent('All workspaces · 3 active');
     expect(screen.queryByTestId('sidebar-workspaces-caption')).toBeNull();
+  });
+
+  it.each<[string, WorkspaceRegistryRow['pipeline'], DerivedIssueState | null, string]>([
+    ['the store has its state', { state: 'working' }, { issueId: 'PAN-1', state: 'in-review' }, 'In review'],
+    ['only the row has a state', { state: 'planned' }, null, 'Planned, not started'],
+    ['only the row knows of the question', { state: 'working', attention: 'needs-you' }, null, 'Needs you'],
+    ['no tracker answered', { state: 'backlog', trackerUnknown: true }, { issueId: 'PAN-1', state: 'backlog' }, 'Status unknown'],
+    ['nothing is known', undefined, null, 'Status unknown'],
+    ['it is closed', { state: 'closed' }, null, 'Closed'],
+  ])('a row shows the word of the table when %s (PAN-8028)', (_name, pipeline, derived, word) => {
+    useDashboardStore.setState({ derivedIssueStateByIssueId: derived ? { 'PAN-1': derived } : {} } as Parameters<typeof useDashboardStore.setState>[0]);
+    renderSection([ticket('pan-1', { memberProjects: SPAN, pipeline })]);
+    expect(screen.getByTestId('sidebar-ticket-signal-pan-1').textContent).toBe(word);
+  });
+
+  it('a ticket with an open question says so, and the folded section keeps its dot (PAN-8028)', () => {
+    useDashboardStore.setState({ derivedIssueStateByIssueId: { 'PAN-1': { issueId: 'PAN-1', state: 'working', attention: 'needs-you' } } } as Parameters<typeof useDashboardStore.setState>[0]);
+    renderSection([ticket('pan-1', { memberProjects: SPAN, pipeline: { state: 'working', attention: 'needs-you' } })], 'checkout-service');
+    expect(screen.getByTestId('sidebar-ticket-signal-pan-1').textContent).toBe('Needs you');
+    expect(screen.getByTestId('sidebar-workspaces-toggle-dot')).toHaveClass('bg-state-needs-you');
   });
 
   it('in one-project mode lists only the tickets that include that project, under its caption', () => {
@@ -228,14 +248,14 @@ describe('an epic in the Workspaces section (PAN-7139)', () => {
 describe('ticketWorkspaces rules (PAN-6979 W3)', () => {
   it('counts a non-spanning issue as one repo, merged when its PR merged', () => {
     const summary = ticketWorkspaceSummary(ticket('pan-1', { pipeline: { state: 'merged', pr: { checks: 'green', reviewState: 'approved', mergeable: null, merged: true } } }));
-    expect(summary).toMatchObject({ repoCount: 1, mergedCount: 1, finished: true, signal: { tone: 'success', text: 'Merged' } });
+    expect(summary).toMatchObject({ repoCount: 1, mergedCount: 1, finished: true, signal: { tone: 'success' } });
     expect(ticketCountsText(summary)).toBe('1 repo');
   });
 
-  it('says Closed, not Merged, for a ticket closed before every PR merged', () => {
-    expect(ticketWorkspaceSummary(ticket('pan-3', { pipeline: { state: 'closed' } }))).toMatchObject({ finished: true, signal: { tone: 'muted', text: 'Closed' } });
-    expect(ticketWorkspaceSummary(ticket('pan-4', { pipeline: { state: 'closed', landedCount: 1, requiredCount: 3 } }))).toMatchObject({ finished: true, mergedCount: 1, signal: { tone: 'muted', text: 'Closed' } });
-    expect(ticketWorkspaceSummary(ticket('pan-5', { pipeline: { state: 'closed', landedCount: 3, requiredCount: 3 } })).signal).toEqual({ tone: 'success', text: 'Merged' });
+  it('is green only when every PR of a finished ticket merged', () => {
+    expect(ticketWorkspaceSummary(ticket('pan-3', { pipeline: { state: 'closed' } }))).toMatchObject({ finished: true, signal: { tone: 'muted' } });
+    expect(ticketWorkspaceSummary(ticket('pan-4', { pipeline: { state: 'closed', landedCount: 1, requiredCount: 3 } }))).toMatchObject({ finished: true, mergedCount: 1, signal: { tone: 'muted' } });
+    expect(ticketWorkspaceSummary(ticket('pan-5', { pipeline: { state: 'closed', landedCount: 3, requiredCount: 3 } })).signal).toEqual({ tone: 'success' });
   });
 
   it('puts a spanning issue with every member landed in Finished', () => {

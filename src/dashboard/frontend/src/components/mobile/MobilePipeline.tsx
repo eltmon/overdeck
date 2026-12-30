@@ -14,8 +14,10 @@
  * (PAN-6156 D-5).
  */
 import { useMemo } from 'react';
+import { ISSUE_WORDS } from '@overdeck/contracts';
 
 import { useConnectionState } from '../../lib/connectionState';
+import { issueStateWords } from '../../lib/issueStateWords';
 import {
   derivedForIssue,
   firstAgentByIssueId,
@@ -79,7 +81,9 @@ export function MobilePipeline({ onOpen }: { onOpen: (issueId: string) => void }
             {groups[phase].map((issue) => {
               const derived = derivedForIssue(derivedByIssueId, issue);
               const agent = agentByIssueId.get(issue.identifier.toLowerCase());
-              const needsYou = issueNeedsOperator(derived, agent);
+              // The row's own word says it, unless only the agent knows of the question yet (PAN-8028).
+              const marked = issueNeedsOperator(derived, agent)
+                && issueStateWords({ derived, issue, standing: null, now: Date.now() }).text !== ISSUE_WORDS.needsYou;
               return (
                 <li key={issue.identifier} data-issue-id={issue.identifier}>
                   <button
@@ -93,9 +97,9 @@ export function MobilePipeline({ onOpen }: { onOpen: (issueId: string) => void }
                         {issue.project ? ` · ${issue.project.name}` : ''}
                       </span>
                       <span className={MOBILE_ROW_TITLE_CLASS}>{issue.title}</span>
-                      <IssueStateLine issueId={issue.identifier} className="mt-0.5 text-xs" />
+                      <IssueStateLine issueId={issue.identifier} standing={null} className="mt-0.5 text-xs" />
                     </span>
-                    {needsYou && <NeedsYouMark />}
+                    {marked && <NeedsYouMark />}
                   </button>
                 </li>
               );

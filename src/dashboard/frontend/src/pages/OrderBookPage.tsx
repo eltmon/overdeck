@@ -31,6 +31,7 @@ import { useOrderBooks } from '../components/orders/useOrderBooks';
 import { SettingsPathText } from '../components/settings-path/SettingsPathText';
 import { FLYWHEEL_STATUS_QUERY_KEY, useFlywheelRunning } from '../lib/flywheelApi';
 import { openSettingsSection } from '../lib/settingsSection';
+import { useWordsOf } from '../components/issue-times/useWordsOf';
 import { useDashboardStore } from '../lib/store';
 
 const REMOVABLE_FINDINGS = new Set(['issue-not-open', 'issue-abandoned', 'duplicate-membership']);
@@ -375,7 +376,7 @@ function BookNotices({ book, onResume, onRemove }: {
 }
 
 function ProgressLine({ book, derivedById }: { book: OrderBookView; derivedById: Parameters<typeof orderBookContext>[1] }) {
-  const context = orderBookContext(book, derivedById, false);
+  const context = orderBookContext(book, derivedById, false, useWordsOf());
   const { total, landed, abandoned, remaining } = bookWorkOf(book, derivedById);
   const inProgress = book.items.filter((item) => ['working', 'review'].includes(itemStatus(context, item).kind)).length;
   const waiting = remaining - inProgress;

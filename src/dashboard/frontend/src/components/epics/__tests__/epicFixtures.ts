@@ -52,7 +52,7 @@ export const found = (repo: string, number: number, over: Partial<EpicMention> =
   ({ ...mention(repo, number, { matchedBy: ['branch'], ...over }), confirmed: false });
 
 const STATE_TEXT: Record<EpicTicketStateName, string> = {
-  unknown: 'Status unknown: Jira did not answer', finished: 'Finished', blocked: 'Blocked', 'needs-you': 'Ready to merge', 'in-progress': 'Pull request open',
+  unknown: 'Status unknown: Jira did not answer', finished: 'Closed', blocked: 'Blocked', 'needs-you': 'Approved, waits for the merge', 'in-progress': 'In review',
   'merged-not-finished': 'Merged, In QA', 'not-started': 'Not started',
 };
 

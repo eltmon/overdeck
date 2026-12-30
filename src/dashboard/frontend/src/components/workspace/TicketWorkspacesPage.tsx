@@ -28,6 +28,7 @@ import { useEpicList } from '../epics/useEpicList';
 import { epicCountsText, useTicketTitle } from '../frame/TicketWorkspacesList';
 import { fetchWorkspaceRegistry } from '../frame/useWorkspacesSectionRows';
 import { groupTicketWorkspaces, SIGNAL_DOT_CLASSES, ticketProjects, ticketWorkspaceSummary } from '../frame/ticketWorkspaces';
+import { useTicketWordOf } from '../frame/useTicketWordOf';
 import type { WorkspaceRegistryRow } from '../frame/workspaceRows';
 
 type ListTab = 'active' | 'finished';
@@ -50,17 +51,17 @@ function useRowFacts(row: WorkspaceRegistryRow) {
   return { title, summary, projects: ticketProjects(row), updated: formatRelativeTime(new Date(row.lastAccessedAt), new Date()) };
 }
 
-function Signal({ row }: { row: WorkspaceRegistryRow }) {
+function Signal({ row, word }: { row: WorkspaceRegistryRow; word: string }) {
   const { signal } = ticketWorkspaceSummary(row);
   return (
     <span className="inline-flex items-center gap-[6px]">
       <span aria-hidden className={cn('inline-block h-[6px] w-[6px] rounded-full', SIGNAL_DOT_CLASSES[signal.tone])} />
-      {signal.text}
+      {word}
     </span>
   );
 }
 
-function TableRow({ row, filter, onSelect }: { row: WorkspaceRegistryRow; filter: string; onSelect: (id: string) => void }) {
+function TableRow({ row, word, filter, onSelect }: { row: WorkspaceRegistryRow; word: string; filter: string; onSelect: (id: string) => void }) {
   const { title, summary, projects, updated } = useRowFacts(row);
   if (!ticketMatchesFilter(row, title, filter)) return null;
   return (
@@ -75,13 +76,13 @@ function TableRow({ row, filter, onSelect }: { row: WorkspaceRegistryRow; filter
       <td className="max-w-[320px] truncate px-3 py-2 font-medium text-foreground">{title ?? ''}</td>
       <td className="max-w-[260px] truncate px-3 py-2 font-mono-ui text-[11px] text-muted-foreground" title={projects.join(', ')}>{projects.join(', ')}</td>
       <td className="px-3 py-2 font-mono-ui text-[12px] text-muted-foreground">{summary.mergedCount} of {summary.repoCount}</td>
-      <td className="px-3 py-2 text-[12px] text-foreground"><Signal row={row} /></td>
+      <td className="px-3 py-2 text-[12px] text-foreground"><Signal row={row} word={word} /></td>
       <td className="px-3 py-2 font-mono-ui text-[11px] text-muted-foreground">{updated}</td>
     </tr>
   );
 }
 
-function CardRow({ row, filter, onSelect }: { row: WorkspaceRegistryRow; filter: string; onSelect: (id: string) => void }) {
+function CardRow({ row, word, filter, onSelect }: { row: WorkspaceRegistryRow; word: string; filter: string; onSelect: (id: string) => void }) {
   const { title, summary } = useRowFacts(row);
   if (!ticketMatchesFilter(row, title, filter)) return null;
   return (
@@ -96,7 +97,7 @@ function CardRow({ row, filter, onSelect }: { row: WorkspaceRegistryRow; filter:
           <span className="font-mono-ui text-[12px] text-foreground">{row.issueId}</span>
           <span className="ml-auto font-mono-ui text-[12px] text-muted-foreground">{summary.mergedCount} of {summary.repoCount}</span>
         </span>
-        <span className="text-[12px] text-foreground"><Signal row={row} /></span>
+        <span className="text-[12px] text-foreground"><Signal row={row} word={word} /></span>
         {title ? <span className="text-[13px] font-medium text-foreground">{title}</span> : null}
       </button>
     </li>
@@ -149,6 +150,7 @@ export function TicketWorkspacesPage({ onSelectWorkspace, onNewWorkspace }: Tick
   const [tab, setTab] = useState<ListTab>('active');
   const [filter, setFilter] = useState('');
   const { data, isPending, isError, error } = useQuery({ queryKey: ['workspace-registry'], queryFn: fetchWorkspaceRegistry, ...usePageStatusPolling('workspaceRegistry', 10_000) });
+  const wordOf = useTicketWordOf();
   const groups = groupTicketWorkspaces(Array.isArray(data) ? data : []);
   const rows = tab === 'active' ? groups.active : groups.finished;
   const epics = useEpicList().filter((epic) => (epic.finished === true) === (tab === 'finished'));
@@ -230,16 +232,16 @@ export function TicketWorkspacesPage({ onSelectWorkspace, onNewWorkspace }: Tick
                     <th scope="col" className="px-3 py-2 font-normal">Title</th>
                     <th scope="col" className="w-[24%] px-3 py-2 font-normal">Projects</th>
                     <th scope="col" className="w-[100px] px-3 py-2 font-normal">PRs merged</th>
-                    <th scope="col" className="w-[170px] px-3 py-2 font-normal">Needs</th>
+                    <th scope="col" className="w-[170px] px-3 py-2 font-normal">State</th>
                     <th scope="col" className="w-[90px] px-3 py-2 font-normal">Updated</th>
                   </tr>
                 </thead>
                 <tbody>
-                  {rows.map((row) => <TableRow key={row.id} row={row} filter={filter} onSelect={onSelectWorkspace} />)}
+                  {rows.map((row) => <TableRow key={row.id} row={row} word={wordOf(row)} filter={filter} onSelect={onSelectWorkspace} />)}
                 </tbody>
               </table>
               <ul className="@[720px]:hidden">
-                {rows.map((row) => <CardRow key={row.id} row={row} filter={filter} onSelect={onSelectWorkspace} />)}
+                {rows.map((row) => <CardRow key={row.id} row={row} word={wordOf(row)} filter={filter} onSelect={onSelectWorkspace} />)}
               </ul>
             </>
           ) : null}

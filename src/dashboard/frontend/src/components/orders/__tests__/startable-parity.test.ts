@@ -41,9 +41,9 @@ function book(items: OrderBookItem[], progress: OrderBookProgressItemView[], ove
 /** The ids the page labels "Starts next". */
 function pageStartsNext(value: OrderBookView, states: Array<[string, DerivedIssueState['state']]>): string[] {
   const derived = Object.fromEntries(states.map(([issueId, state]) => [issueId, { issueId, state } as DerivedIssueState]));
-  const context = orderBookContext(value, derived, true);
+  const context = orderBookContext(value, derived, true, () => ({ text: '', headline: '', sentence: '' }));
   return value.items
-    .filter((candidate) => itemStatus(context, candidate).label === 'Starts next')
+    .filter((candidate) => itemStatus(context, candidate).reason === 'Starts next')
     .map((candidate) => candidate.issue.toUpperCase())
     .sort();
 }

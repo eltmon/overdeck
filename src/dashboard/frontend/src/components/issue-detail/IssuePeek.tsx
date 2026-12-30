@@ -2,7 +2,7 @@
  * PAN-2908 · C-CONVO — the peek (level 1 · glance).
  *
  * Hover any row/card (350ms intent delay) and a quick-look pops up: phase
- * dots, state, how long it took so far, the last thing the agent said, and
+ * dots, the word, headline and sentence of the state, how long it took so far, the last thing the agent said, and
  * action hints — without navigating or losing your place. Hovering the peek pins it;
  * Esc or leaving closes. Same data as every other surface (the store), no
  * new fetches.
@@ -13,7 +13,6 @@ import type { Issue } from '../../types';
 import type { AgentSnapshot } from '@overdeck/contracts';
 import { derivePipelineState } from '../../lib/issuePipelineState';
 import { phaseRailState, planSkippedReason } from '../../lib/simple/phases';
-import { userFacingDisplay } from '../../lib/simple/userFacingState';
 import { useIssueStanding } from '../CommandDeck/useIssueStanding';
 import { IssueTimes } from '../issue-times/IssueTimes';
 import { useIssueTimes } from '../issue-times/useIssueTimes';
@@ -57,14 +56,11 @@ function PeekCard({ issueId, x, y, onPin, pinned, onDock }: {
       issueCanonicalState: issue.state ?? issue.status ?? null,
     });
     const rail = phaseRailState(pipelineState, derived?.plan);
-    const pendingInput = agents.some((a) => !!a.pendingAskUserQuestion || (a.pendingInputCount ?? 0) > 0);
-    const stuck = derived?.attention === 'stuck' || derived?.attention === 'api-error';
-    // The state's words say nothing of a question or of an agent that is stuck.
-    const asks = pendingInput || stuck ? userFacingDisplay({ pipelineState, pendingInput, stuck }).sentence : null;
-    return { issue, primary, rail, asks };
+    return { issue, primary, rail };
   }, [issuesRaw, agentsById, issueId, derived, panes]);
 
   if (!model) return null;
+  const { text, headline, sentence, needsYou } = times.words;
   const said = lastSaid(observations ?? []);
 
   return (
@@ -83,10 +79,10 @@ function PeekCard({ issueId, x, y, onPin, pinned, onDock }: {
       <div className="space-y-2 px-3.5 py-3">
         <div className="flex items-center gap-2.5">
           <PhaseDots rail={model.rail} skippedReason={planSkippedReason(derived?.plan)} />
-          <span data-testid="issue-peek-state" className="min-w-0 text-[12px] font-medium">{times.words.text}</span>
+          <span data-testid="issue-peek-state" className={cn('min-w-0 text-[12px] font-medium', needsYou && 'text-state-needs-you')}>{text}</span>
         </div>
-        {times.words.title && <div className="text-[12px] leading-snug text-muted-foreground">{times.words.title}</div>}
-        {model.asks && <div className="text-[12px] leading-snug text-state-needs-you">{model.asks}</div>}
+        {headline !== text && <div data-testid="issue-peek-headline" className="text-[12px] leading-snug">{headline}</div>}
+        <div data-testid="issue-peek-sentence" className="text-[12px] leading-snug text-muted-foreground">{sentence}</div>
         <IssueTimes model={times} />
         {said && (
           <div className="rounded-lg border border-border bg-card px-2.5 py-2 text-[11.5px] leading-snug">

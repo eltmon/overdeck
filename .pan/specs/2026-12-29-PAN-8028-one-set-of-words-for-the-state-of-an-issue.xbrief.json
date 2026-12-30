@@ -1,0 +1,969 @@
+{
+  "xBRIEFInfo": {
+    "version": "0.8",
+    "created": "2026-12-29T22:50:05.000Z",
+    "author": "overdeck/0.0.0",
+    "description": "Plan for PAN-8028: One set of words for the state of an issue",
+    "updated": "2026-12-29T22:50:42.446Z"
+  },
+  "plan": {
+    "id": "pan-8028",
+    "title": "One set of words for the state of an issue",
+    "status": "running",
+    "uid": "c2533408-23c5-4002-ad1a-dad939fe2855",
+    "author": "agent:claude-opus-5-6",
+    "sequence": 5,
+    "created": "2026-12-29T22:50:05.000Z",
+    "updated": "2026-12-29T22:50:42.446Z",
+    "references": [
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/8028",
+        "label": "PAN-8028",
+        "type": "issue"
+      }
+    ],
+    "tags": [
+      "frontend",
+      "issue-view",
+      "wording"
+    ],
+    "narratives": {
+      "Problem": "About 27 pieces of code choose the word for the state of an issue, so one issue has different states on different pages.",
+      "Proposal": "One table gives word, headline and sentence for every state, every view reads it with the same input, and a lint and a comparison test keep it so.",
+      "NonGoals": "- No layout change of the issue page (PAN-8026) and no hover card on more lists (PAN-8027).\n- No removal of views, also not of the unmounted OverviewTab, IssueStatusBand and spotlight.\n- No change to phone screens (PAN-7941), except that a phone row says \"Needs you\" as its word and not as a mark beside it (D-11).\n- No new names for lanes, columns, tabs, filter chips or groups.\n- No change to when the Flywheel picks up an issue, or to the derived state itself.\n- No state words in the command palette, which shows none today (PAN-8039).\n- Do not commit docs/design/pan-8024 (PAN-8027 brings it).\n- No feature flag and no setting."
+    },
+    "autoDecisions": [
+      {
+        "summary": "The fixed words live in `packages/contracts`: The server (epics) and the Activity feed need them too, and a lint can import them.",
+        "rationale": "PRD D-1"
+      },
+      {
+        "summary": "One input: `standing` becomes required, so a list that forgets it does not compile.",
+        "rationale": "PRD D-2"
+      },
+      {
+        "summary": "The word is \"Building\" while the state is `working`, also when its agent stopped: The left column says so and its words stay.",
+        "rationale": "PRD D-3"
+      },
+      {
+        "summary": "Word, headline, sentence: The word stands in rows and badges.",
+        "rationale": "PRD D-4"
+      },
+      {
+        "summary": "A reason is not a state: \"not released\" or \"waits for PAN-12\" follows the word (PAN-8011 D-7 stays valid).",
+        "rationale": "PRD D-5"
+      },
+      {
+        "summary": "Group names stay: lanes, columns, tabs, chips of Backlog, groups of Loop, Epic and phone, stages of God View.",
+        "rationale": "PRD D-6"
+      },
+      {
+        "summary": "A press of Start gives feedback, not a state: \"Getting ready\" and \"The start failed\" stay on the Simple page.",
+        "rationale": "PRD D-7"
+      },
+      {
+        "summary": "Agent facts are not states: The Work rows keep a badge only for AGENT IDLE, WORK STARTING, WORK STOPPED, NO AGENT, UNREACHABLE, STUCK and PLAN RELEASED.",
+        "rationale": "PRD D-8"
+      },
+      {
+        "summary": "An Activity row shows the issue's word of now: Its timeline shows past events, with the table's words where an event is a state (\"Planned, not started\", \"Building\").",
+        "rationale": "PRD D-9"
+      },
+      {
+        "summary": "Swap words, no redesign: PAN-8031 to PAN-8039 remove or join several of these views.",
+        "rationale": "PRD D-10"
+      },
+      {
+        "summary": "A phone row with a question says \"Needs you\" as its word: Today it shows that text as a mark beside the state.",
+        "rationale": "PRD D-11"
+      }
+    ],
+    "metadata": {
+      "expectedBehaviors": [
+        {
+          "id": "one-word",
+          "expected": "in each state, every list and view shows the same word for an issue.",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "when it is shown in every list and view, then all of them use the same word"
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "guard-and-docs",
+            "criterion": "guard-and-docs.ac1"
+          }
+        },
+        {
+          "id": "one-table",
+          "expected": "one table holds the words, and every place reads it.",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "One table gives the words, and every place reads it."
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "words-table",
+            "criterion": "words-table.ac1"
+          }
+        },
+        {
+          "id": "left-words-stay",
+          "expected": "the words of the left column and the phone, and the phone's group names, do not change.",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "The words of the left column and the phone stay, such as \"Planned, not started\" and \"In review\"."
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "guard-and-docs",
+            "criterion": "guard-and-docs.ac5"
+          }
+        },
+        {
+          "id": "other-lists-go",
+          "expected": "the ten named views (Simple page to search) have no word list of their own.",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "All other word lists go: Simple page, hover card, Loop, Backlog, Order books, Epic page"
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "other-view-words",
+            "criterion": "other-view-words.ac2"
+          }
+        },
+        {
+          "id": "top-sentence",
+          "expected": "the sentence at the top of an issue comes from the table.",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "The plain sentence at the top of an issue comes from the same table."
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "issue-page-words",
+            "criterion": "issue-page-words.ac1"
+          }
+        },
+        {
+          "id": "new-word-fails",
+          "expected": "a state word written in a component fails the lint.",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "Given a new state word in a component instead of the table, then a test or lint fails."
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "guard-and-docs",
+            "criterion": "guard-and-docs.ac2"
+          }
+        },
+        {
+          "id": "looked-at",
+          "expected": "the views are checked in a real browser, wide and narrow, and the pictures are looked at.",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "Checked in a real browser, wide and narrow, with the pictures looked at."
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "guard-and-docs",
+            "criterion": "guard-and-docs.ac3"
+          }
+        },
+        {
+          "id": "docs-with-it",
+          "expected": "the docs, the user pages and the changelog change in the same pull request.",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "are updated in the same pull request"
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "guard-and-docs",
+            "criterion": "guard-and-docs.ac4"
+          }
+        },
+        {
+          "id": "stopped-work-is-told",
+          "expected": "an issue whose agent stopped still says so, in the sentence and not in the word.",
+          "basis": "inferred",
+          "source": {
+            "type": "request",
+            "quote": "All other word lists go: Simple page"
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "words-table",
+            "criterion": "words-table.ac3"
+          }
+        },
+        {
+          "id": "pickup-reason-stays",
+          "expected": "Backlog and Order books still say why an issue waits, beside its word.",
+          "basis": "inferred",
+          "source": {
+            "type": "request",
+            "quote": "All other word lists go: Simple page, hover card, Loop, Backlog, Order books"
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "queue-words",
+            "criterion": "queue-words.ac2"
+          }
+        },
+        {
+          "id": "state-badges-go",
+          "expected": "Work and Board lose the capital badges that repeat the state; agent badges stay on Work.",
+          "basis": "inferred",
+          "source": {
+            "type": "request",
+            "quote": "Given one issue in each state, when it is shown in every list and view"
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "other-view-words",
+            "criterion": "other-view-words.ac1"
+          }
+        }
+      ],
+      "sizeJustification": "The issue asks for one word on every list and view, a test that compares them all, and the docs in the same pull request. The rule is false until the last view reads the table, so sibling issues would ship contradicting words. Most files change by a few lines, and about half of the listed files are tests and docs.",
+      "integrationChecks": [
+        {
+          "interface": "issue words",
+          "owner": "guard-and-docs",
+          "check": "sameWords.test.tsx renders one issue per state on every surface and compares each with issueStateWords"
+        }
+      ],
+      "canonicalFilename": "2026-12-29-PAN-8028-one-set-of-words-for-the-state-of-an-issue.xbrief.json",
+      "promotionIntent": "automatic"
+    },
+    "items": [
+      {
+        "id": "words-table",
+        "title": "One table gives word, headline and sentence for every state",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-29T22:50:05.000Z",
+        "metadata": {
+          "difficulty": "complex",
+          "kind": "frontend",
+          "issueLabel": "pan-8028",
+          "requiresInspection": true,
+          "foundationFor": [
+            "issue-page-words",
+            "simple-loop-words",
+            "queue-words",
+            "other-view-words",
+            "guard-and-docs"
+          ],
+          "inspectionDepth": "deep",
+          "files_scope": [
+            "packages/contracts/src/issue-words.ts",
+            "packages/contracts/src/index.ts",
+            "src/dashboard/frontend/src/lib/issueStateWords.ts",
+            "src/dashboard/frontend/src/lib/mergedWords.ts",
+            "src/dashboard/frontend/src/components/CommandDeck/issueStanding.ts",
+            "src/dashboard/frontend/src/components/CommandDeck/useIssueStanding.ts",
+            "src/dashboard/frontend/src/components/issue-times/useWordsOf.ts",
+            "src/dashboard/frontend/src/components/issue-times/useIssueTimes.ts",
+            "src/dashboard/frontend/src/components/issue-times/IssueStateLine.tsx",
+            "src/dashboard/frontend/src/components/issue-times/IssueCellTimes.tsx",
+            "src/dashboard/frontend/src/components/CommandDeck/ProjectTree/FeatureItem.tsx",
+            "src/dashboard/frontend/src/components/CommandDeck/ProjectTree/FeatureMetaWords.tsx",
+            "src/dashboard/frontend/src/components/CommandDeck/ProjectTree/FeatureStateLabel.tsx",
+            "src/dashboard/frontend/src/components/issue-view/IssueHeaderFacts.tsx",
+            "src/dashboard/frontend/src/components/issue-detail/IssueDrawerDetails.tsx",
+            "src/dashboard/frontend/src/components/mobile/MobilePipeline.tsx",
+            "src/dashboard/frontend/src/components/mobile/MobileIssueSheet.tsx",
+            "src/dashboard/frontend/src/components/Pipeline/PipelineView.tsx",
+            "src/dashboard/frontend/src/lib/issueStateWords.test.ts",
+            "src/dashboard/frontend/src/components/issue-times/useWordsOf.test.tsx",
+            "src/dashboard/frontend/src/components/issue-times/IssueStateLine.test.tsx",
+            "src/dashboard/frontend/src/components/issue-times/IssueTimes.test.tsx",
+            "src/dashboard/frontend/src/components/mobile/__tests__/MobilePipeline.test.tsx",
+            "src/dashboard/frontend/src/components/mobile/__tests__/MobileIssueSheet.test.tsx"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "cd src/dashboard/frontend && npx vitest run --configLoader runner src/lib/issueStateWords.test.ts src/components/issue-times/useWordsOf.test.tsx src/components/issue-times/IssueStateLine.test.tsx src/components/issue-times/IssueTimes.test.tsx src/components/mobile/__tests__/MobilePipeline.test.tsx src/components/mobile/__tests__/MobileIssueSheet.test.tsx",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "the six named test files pass",
+            "typecheck completes without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "FR-2",
+            "FR-3",
+            "NFR-1"
+          ],
+          "owns": [
+            "choose the word for a state"
+          ],
+          "interfaces": [
+            {
+              "name": "issue words",
+              "expects": "issueStateWords, useWordsOf and useIssueTimes return { text, headline, sentence, title?, needsYou?, since? }, and text is the one word of the issue"
+            }
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-1 of .pan/drafts/PAN-8028.md: put the fixed words in contracts, extend issueStateWords, add useWordsOf and useStandingOf, and make standing required in every caller."
+        },
+        "items": [
+          {
+            "id": "words-table.ac1",
+            "title": "Given a derived issue in each of the nine states, when issueStateWords runs, then it returns a non-empty text, headline and sentence, and text equals the value of ISSUE_WORDS where the word is fixed",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "words-table.ac2",
+            "title": "Given an issue in any open state whose attention is needs-you, when issueStateWords runs, then text returns \"Needs you\" and title returns the word it would have without the question",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "words-table.ac3",
+            "title": "Given a working issue without a live agent or conversation, when issueStateWords runs, then text returns \"Building\" and the sentence returns \"It was started, but no agent works on it now.\"",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "words-table.ac4",
+            "title": "Given an issue that a conversation builds, when useWordsOf and useIssueStanding read it, then both return \"Building: <conversation>\" for it",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "words-table.ac5",
+            "title": "Given IssueStateLine or useIssueTimes without standing, when npm run typecheck runs, then it fails; the tree of this item type-checks",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "issue-page-words",
+        "title": "The issue page, the left badge and the hover card read the table",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-29T22:50:05.000Z",
+        "metadata": {
+          "difficulty": "complex",
+          "kind": "frontend",
+          "issueLabel": "pan-8028",
+          "requiresInspection": false,
+          "files_scope": [
+            "src/dashboard/frontend/src/components/Stage/cockpit/StatusNarrative.tsx",
+            "src/dashboard/frontend/src/components/CommandDeck/ProjectTree/featureStateBadge.ts",
+            "src/dashboard/frontend/src/components/CommandDeck/ProjectTree/FeatureStateLabel.tsx",
+            "src/dashboard/frontend/src/components/CommandDeck/ProjectTree/FeatureItem.tsx",
+            "src/dashboard/frontend/src/components/issue-view/IssueHeaderFacts.tsx",
+            "src/dashboard/frontend/src/components/issue-view/useIssueView.ts",
+            "src/dashboard/frontend/src/components/issue-detail/IssuePeek.tsx",
+            "src/dashboard/frontend/src/components/Stage/cockpit/StatusNarrative.test.ts",
+            "src/dashboard/frontend/src/components/Stage/cockpit/StatusNarrative.render.test.tsx",
+            "src/dashboard/frontend/src/components/CommandDeck/ProjectTree/featureStateBadge.test.ts",
+            "src/dashboard/frontend/src/components/CommandDeck/ProjectTree/FeatureItem.shipWording.test.tsx",
+            "src/dashboard/frontend/src/components/issue-view/IssueHeaderFacts.test.tsx",
+            "src/dashboard/frontend/src/components/issue-view/useIssueView.test.tsx",
+            "src/dashboard/frontend/src/components/issue-detail/IssuePeek.test.tsx",
+            "src/dashboard/frontend/src/components/issue-detail/IssueDetail.test.tsx",
+            "src/dashboard/frontend/src/components/issue-detail/IssueDrawerDetails.test.tsx",
+            "src/dashboard/frontend/src/components/drawer/IssueDrawer.test.tsx",
+            "src/dashboard/frontend/src/components/CommandDeck/ProjectTree/FeatureItem.test.tsx",
+            "src/dashboard/frontend/src/components/CommandDeck/ProjectTree/FeatureStateLabel.test.tsx"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "cd src/dashboard/frontend && npx vitest run --configLoader runner src/components/Stage/cockpit/StatusNarrative.test.ts src/components/Stage/cockpit/StatusNarrative.render.test.tsx src/components/CommandDeck/ProjectTree/featureStateBadge.test.ts src/components/CommandDeck/ProjectTree/FeatureItem.shipWording.test.tsx src/components/issue-view/IssueHeaderFacts.test.tsx src/components/issue-view/useIssueView.test.tsx src/components/issue-detail/IssuePeek.test.tsx src/components/issue-detail/IssueDetail.test.tsx src/components/issue-detail/IssueDrawerDetails.test.tsx src/components/drawer/IssueDrawer.test.tsx",
+            "cd src/dashboard/frontend && npx vitest run --configLoader runner src/components/CommandDeck/ProjectTree/FeatureItem.test.tsx src/components/CommandDeck/ProjectTree/FeatureStateLabel.test.tsx"
+          ],
+          "expected_outputs": [
+            "the twelve named test files pass"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "FR-2",
+            "FR-3"
+          ],
+          "interfaces": [
+            {
+              "name": "issue words",
+              "expects": "issueStateWords, useWordsOf and useIssueTimes return { text, headline, sentence, title?, needsYou?, since? }, and text is the one word of the issue"
+            }
+          ],
+          "excludes": [
+            "choose the word for a state"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-2 of .pan/drafts/PAN-8028.md: let StatusNarrative, the header badge, the left badge, useIssueView and the hover card show the word, headline and sentence of the table."
+        },
+        "items": [
+          {
+            "id": "issue-page-words.ac1",
+            "title": "Given an approved issue with 13 tests left, when its page opens, then the badge shows \"Approved, 13 tests left\" and the top sentence shows the headline \"Approved, the last tests run\"",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "issue-page-words.ac2",
+            "title": "Given a planned issue whose accepted start has no agent, when its page opens, then the badge shows \"Planned, not started\" and the muted note beside it shows \"Work agent not started\"",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "issue-page-words.ac3",
+            "title": "Given an issue that nobody has read yet, when StatusNarrative renders, then it shows no headline, and the Overview shows \"Checking where this issue stands.\"",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "issue-page-words.ac4",
+            "title": "Given an issue with an open agent question, when its hover card opens, then it shows \"Needs you\", the headline and the sentence of the table",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "simple-loop-words",
+        "title": "The Simple page, the Home sheet, the Needs-you strip and Loop read the table",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-29T22:50:05.000Z",
+        "metadata": {
+          "difficulty": "complex",
+          "kind": "frontend",
+          "issueLabel": "pan-8028",
+          "requiresInspection": false,
+          "files_scope": [
+            "src/dashboard/frontend/src/lib/simple/userFacingState.ts",
+            "src/dashboard/frontend/src/lib/simple/derive.ts",
+            "src/dashboard/frontend/src/lib/simple/useHomeDerivations.ts",
+            "src/dashboard/frontend/src/components/simple/SimpleIssuePage.tsx",
+            "src/dashboard/frontend/src/components/simple/SimpleWorkingSection.tsx",
+            "src/dashboard/frontend/src/components/home/advanced/AdvancedWorkingSection.tsx",
+            "src/dashboard/frontend/src/components/home/advanced/AdvancedReadySection.tsx",
+            "src/dashboard/frontend/src/components/home/sheet/NeedsYouRow.tsx",
+            "src/dashboard/frontend/src/components/KanbanBoard/NeedsYouStrip.tsx",
+            "src/dashboard/frontend/src/components/loop/LoopIssuesColumn.tsx",
+            "src/dashboard/frontend/src/components/simple/__tests__/sheetFixtures.ts",
+            "src/dashboard/frontend/src/components/home/advanced/__tests__/fixtures.ts",
+            "src/dashboard/frontend/src/lib/__tests__/simple-derive.test.ts",
+            "src/dashboard/frontend/src/lib/__tests__/simple-foundations.test.ts",
+            "src/dashboard/frontend/src/components/simple/simple-pages.test.tsx",
+            "src/dashboard/frontend/src/components/simple/SimpleWorkingSection.test.tsx",
+            "src/dashboard/frontend/src/components/simple/SimpleReadySection.test.tsx",
+            "src/dashboard/frontend/src/components/home/advanced/__tests__/AdvancedWorkingSection.test.tsx",
+            "src/dashboard/frontend/src/components/home/advanced/__tests__/AdvancedReadySection.test.tsx",
+            "src/dashboard/frontend/src/components/home/sheet/__tests__/NeedsYouRow.test.tsx",
+            "src/dashboard/frontend/src/components/KanbanBoard/NeedsYouStrip.test.tsx",
+            "src/dashboard/frontend/src/components/loop/__tests__/LoopIssuesColumn.test.tsx",
+            "src/dashboard/frontend/src/lib/simple/useStartIssue.test.tsx",
+            "src/dashboard/frontend/src/lib/simple/needsYouCards.test.ts",
+            "src/dashboard/frontend/src/lib/__tests__/issue-pipeline-state.test.ts",
+            "src/dashboard/frontend/src/__tests__/fr7-conversation-pending-input.test.tsx"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "cd src/dashboard/frontend && npx vitest run --configLoader runner src/lib/__tests__/simple-derive.test.ts src/lib/__tests__/simple-foundations.test.ts src/components/simple/simple-pages.test.tsx src/components/simple/SimpleWorkingSection.test.tsx src/components/simple/SimpleReadySection.test.tsx src/components/home/advanced/__tests__/AdvancedWorkingSection.test.tsx src/components/home/advanced/__tests__/AdvancedReadySection.test.tsx src/components/home/sheet/__tests__/NeedsYouRow.test.tsx src/components/KanbanBoard/NeedsYouStrip.test.tsx src/components/loop/__tests__/LoopIssuesColumn.test.tsx",
+            "cd src/dashboard/frontend && npx vitest run --configLoader runner src/lib/simple/useStartIssue.test.tsx src/lib/simple/needsYouCards.test.ts src/lib/__tests__/issue-pipeline-state.test.ts src/__tests__/fr7-conversation-pending-input.test.tsx"
+          ],
+          "expected_outputs": [
+            "the fourteen named test files pass"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1"
+          ],
+          "interfaces": [
+            {
+              "name": "issue words",
+              "expects": "issueStateWords, useWordsOf and useIssueTimes return { text, headline, sentence, title?, needsYou?, since? }, and text is the one word of the issue"
+            }
+          ],
+          "excludes": [
+            "choose the word for a state"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-3 of .pan/drafts/PAN-8028.md: pass the words of the table into deriveSimpleIssue and show them as title and sentence, with display.start for the feedback of Start."
+        },
+        "items": [
+          {
+            "id": "simple-loop-words.ac1",
+            "title": "Given a working issue with a live agent, when the Simple page, the Home sheet and Loop render it, then each shows \"Building\" and none shows \"Writing code\"",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "simple-loop-words.ac2",
+            "title": "Given an issue with changes requested, when the Simple page renders it, then the card shows \"Changes requested\" and still offers \"Tell the agent to fix them\"",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "simple-loop-words.ac3",
+            "title": "Given a start that failed, when the Simple page renders it, then the card shows \"The start failed\", the reason and \"Start again\"",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "simple-loop-words.ac4",
+            "title": "Given a parked issue, when the Simple page renders it, then the card shows \"Parked\", its own reason and \"Start anyway\"",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "queue-words",
+        "title": "Home lanes, Backlog, Order books and stacks show the word first and the reason after it",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-29T22:50:05.000Z",
+        "metadata": {
+          "difficulty": "complex",
+          "kind": "frontend",
+          "issueLabel": "pan-8028",
+          "requiresInspection": false,
+          "files_scope": [
+            "src/dashboard/frontend/src/components/CommandDeck/pipeline-helpers.ts",
+            "src/dashboard/frontend/src/components/CommandDeck/PipelineSection.tsx",
+            "src/dashboard/frontend/src/components/CommandDeck/ProjectOverview.tsx",
+            "src/dashboard/frontend/src/components/backlog/list/rowStatus.ts",
+            "src/dashboard/frontend/src/components/backlog/list/backlogRows.ts",
+            "src/dashboard/frontend/src/components/backlog/list/useProjectBacklog.ts",
+            "src/dashboard/frontend/src/components/backlog/page/whyNotRunning.ts",
+            "src/dashboard/frontend/src/pages/BacklogSequencerPage.tsx",
+            "src/dashboard/frontend/src/components/orders/itemStatus.ts",
+            "src/dashboard/frontend/src/components/orders/BookIssueList.tsx",
+            "src/dashboard/frontend/src/components/orders/IssueRow.tsx",
+            "src/dashboard/frontend/src/pages/OrderBookPage.tsx",
+            "src/dashboard/frontend/src/components/resources/StackCard.tsx",
+            "src/dashboard/frontend/src/components/CommandDeck/__tests__/pipeline-helpers.test.ts",
+            "src/dashboard/frontend/src/components/CommandDeck/__tests__/ProjectOverview.test.tsx",
+            "src/dashboard/frontend/src/components/backlog/list/__tests__/rowStatus.test.ts",
+            "src/dashboard/frontend/src/components/backlog/list/__tests__/backlogRows.test.ts",
+            "src/dashboard/frontend/src/components/backlog/list/__tests__/BacklogPanel.test.tsx",
+            "src/dashboard/frontend/src/components/orders/__tests__/itemStatus.test.ts",
+            "src/dashboard/frontend/src/components/resources/StackCard.test.tsx",
+            "src/dashboard/frontend/src/pages/__tests__/BacklogSequencerPage.test.tsx",
+            "src/dashboard/frontend/src/pages/__tests__/OrderBookPage.test.tsx",
+            "src/dashboard/frontend/src/components/CommandDeck/pipeline-helpers.test.ts",
+            "src/dashboard/frontend/src/components/CommandDeck/__tests__/ProjectOverview.scan.test.tsx",
+            "src/dashboard/frontend/src/components/backlog/list/__tests__/IssueRow.test.tsx",
+            "src/dashboard/frontend/src/components/backlog/list/__tests__/BacklogPickupMenuItems.test.tsx",
+            "src/dashboard/frontend/src/components/backlog/page/__tests__/whyNotRunning.test.ts",
+            "src/dashboard/frontend/src/components/orders/__tests__/startable-parity.test.ts",
+            "src/dashboard/frontend/src/components/orders/__tests__/BookIssueList.test.tsx",
+            "src/dashboard/frontend/src/components/flywheel/__tests__/FlywheelOrderBookCard.test.tsx"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "cd src/dashboard/frontend && npx vitest run --configLoader runner src/components/CommandDeck/__tests__/pipeline-helpers.test.ts src/components/CommandDeck/__tests__/ProjectOverview.test.tsx src/components/backlog/list/__tests__/rowStatus.test.ts src/components/backlog/list/__tests__/backlogRows.test.ts src/components/backlog/list/__tests__/BacklogPanel.test.tsx src/components/orders/__tests__/itemStatus.test.ts src/components/resources/StackCard.test.tsx src/pages/__tests__/BacklogSequencerPage.test.tsx src/pages/__tests__/OrderBookPage.test.tsx src/components/CommandDeck/pipeline-helpers.test.ts",
+            "cd src/dashboard/frontend && npx vitest run --configLoader runner src/components/CommandDeck/__tests__/ProjectOverview.scan.test.tsx src/components/backlog/list/__tests__/IssueRow.test.tsx src/components/backlog/list/__tests__/BacklogPickupMenuItems.test.tsx src/components/backlog/page/__tests__/whyNotRunning.test.ts src/components/orders/__tests__/startable-parity.test.ts src/components/orders/__tests__/BookIssueList.test.tsx src/components/flywheel/__tests__/FlywheelOrderBookCard.test.tsx"
+          ],
+          "expected_outputs": [
+            "the seventeen named test files pass"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "FR-4",
+            "NFR-1"
+          ],
+          "interfaces": [
+            {
+              "name": "issue words",
+              "expects": "issueStateWords, useWordsOf and useIssueTimes return { text, headline, sentence, title?, needsYou?, since? }, and text is the one word of the issue"
+            }
+          ],
+          "excludes": [
+            "choose the word for a state"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-4 of .pan/drafts/PAN-8028.md: build every row headline from issueStateWords and move the pickup or waiting reason behind it."
+        },
+        "items": [
+          {
+            "id": "queue-words.ac1",
+            "title": "Given an issue that a conversation builds, when its Home row renders, then it reads \"Building: Fix login\" once and the name opens the conversation",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "queue-words.ac2",
+            "title": "Given a planned issue that nobody released, when the Backlog renders it, then the row shows \"Planned, not started: not released, nobody has told it to start\" inside the group \"Not released\"",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "queue-words.ac3",
+            "title": "Given a planned issue that waits for PAN-12 in review, when the Backlog renders it, then the row shows \"Planned, not started: waits for PAN-12 (In review)\"",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "queue-words.ac4",
+            "title": "Given an order book with a working, a merged and an abandoned issue, when its page renders, then the tags show \"Building\", the merged words and \"Closed\", the abandoned row shows \"not done\", and the landed count stays the same",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "queue-words.ac5",
+            "title": "Given an issue in flight, when \"Why is this not running?\" opens on the Backlog page, then it shows the headline and the sentence of the table",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "other-view-words",
+        "title": "Work, Board, Agents, God View, Activity, Epic page, ticket workspaces and search show the word",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-29T22:50:05.000Z",
+        "metadata": {
+          "difficulty": "complex",
+          "kind": "frontend",
+          "issueLabel": "pan-8028",
+          "requiresInspection": false,
+          "files_scope": [
+            "src/dashboard/frontend/src/components/Pipeline/PipelineView.tsx",
+            "src/dashboard/frontend/src/components/KanbanBoard/cards/KanbanCards.tsx",
+            "src/dashboard/frontend/src/components/KanbanBoard.tsx",
+            "src/dashboard/frontend/src/components/Agents/directory/DirectoryIssueContext.tsx",
+            "src/dashboard/frontend/src/components/Agents/live/live-model.ts",
+            "src/dashboard/frontend/src/components/Agents/live/useLiveAgentSections.ts",
+            "src/dashboard/frontend/src/components/GodView/confluence/IssueRail.tsx",
+            "src/dashboard/frontend/src/components/GodView/confluence/OrbTooltip.tsx",
+            "packages/contracts/src/activity-feed.ts",
+            "src/dashboard/frontend/src/components/activityFeed/IssueFeedRow.tsx",
+            "src/dashboard/frontend/src/components/activityFeed/FeedRow.tsx",
+            "src/dashboard/frontend/src/components/activityFeed/IssueTimeline.tsx",
+            "src/lib/epics/epic-state.ts",
+            "src/dashboard/frontend/src/components/epics/epicModel.ts",
+            "src/dashboard/frontend/src/components/epics/EpicWorkList.tsx",
+            "src/dashboard/frontend/src/components/frame/ticketWorkspaces.ts",
+            "src/dashboard/frontend/src/components/frame/TicketWorkspacesList.tsx",
+            "src/dashboard/frontend/src/components/frame/WorkspacesSection.tsx",
+            "src/dashboard/frontend/src/components/workspace/TicketWorkspacesPage.tsx",
+            "src/dashboard/frontend/src/components/search/SearchResults.tsx",
+            "src/dashboard/frontend/src/components/Stage/HomePane/StartIssueSearch.tsx",
+            "tests/unit/lib/epics/epic-state.test.ts",
+            "src/dashboard/server/services/__tests__/epic-read.test.ts",
+            "src/dashboard/frontend/src/components/Pipeline/PipelineView.test.tsx",
+            "src/dashboard/frontend/src/components/KanbanBoard/cards/__tests__/KanbanCards.lazy-actions.test.tsx",
+            "src/dashboard/frontend/src/components/Agents/directory/DirectoryDetail.test.tsx",
+            "src/dashboard/frontend/src/components/Agents/live/live-model.test.ts",
+            "src/dashboard/frontend/src/components/GodView/confluence/__tests__/orb-tooltip.test.tsx",
+            "src/dashboard/frontend/src/components/GodView/confluence/__tests__/rail-link.test.tsx",
+            "src/dashboard/frontend/src/components/activityFeed/__tests__/ActivityFeed.test.tsx",
+            "src/dashboard/frontend/src/components/epics/__tests__/epicModel.test.ts",
+            "src/dashboard/frontend/src/components/epics/__tests__/EpicPage.test.tsx",
+            "src/dashboard/frontend/src/components/frame/ticketWorkspaces.test.ts",
+            "src/dashboard/frontend/src/components/frame/TicketWorkspacesList.test.tsx",
+            "src/dashboard/frontend/src/components/frame/__tests__/WorkspacesSection.test.tsx",
+            "src/dashboard/frontend/src/components/search/SearchModal.test.tsx",
+            "src/dashboard/frontend/src/components/Stage/HomePane/StartIssueDialog.test.tsx",
+            "src/dashboard/frontend/src/components/Stage/HomePane/StartIssueDialog.create.test.tsx",
+            "src/dashboard/frontend/src/components/KanbanBoard.test.tsx",
+            "src/dashboard/frontend/src/components/KanbanBoard/cards/KanbanCards.jira.test.tsx",
+            "src/dashboard/frontend/src/components/KanbanBoard/__tests__/board-review.test.tsx",
+            "src/dashboard/frontend/src/lib/__tests__/issue-actions-surface-parity.test.tsx",
+            "src/dashboard/frontend/src/components/epics/__tests__/EpicRowMenu.test.tsx",
+            "src/dashboard/frontend/src/components/workspace/TicketWorkspacesPage.test.tsx"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "cd src/dashboard/frontend && npx vitest run --configLoader runner src/components/Pipeline/PipelineView.test.tsx src/components/KanbanBoard/cards/__tests__/KanbanCards.lazy-actions.test.tsx src/components/Agents/directory/DirectoryDetail.test.tsx src/components/Agents/live/live-model.test.ts src/components/GodView/confluence/__tests__/orb-tooltip.test.tsx src/components/GodView/confluence/__tests__/rail-link.test.tsx src/components/activityFeed/__tests__/ActivityFeed.test.tsx src/components/epics/__tests__/epicModel.test.ts src/components/epics/__tests__/EpicPage.test.tsx src/components/frame/ticketWorkspaces.test.ts",
+            "cd src/dashboard/frontend && npx vitest run --configLoader runner src/components/frame/TicketWorkspacesList.test.tsx src/components/frame/__tests__/WorkspacesSection.test.tsx src/components/search/SearchModal.test.tsx src/components/Stage/HomePane/StartIssueDialog.test.tsx src/components/Stage/HomePane/StartIssueDialog.create.test.tsx src/components/KanbanBoard.test.tsx src/components/KanbanBoard/cards/KanbanCards.jira.test.tsx src/components/KanbanBoard/__tests__/board-review.test.tsx src/lib/__tests__/issue-actions-surface-parity.test.tsx src/components/epics/__tests__/EpicRowMenu.test.tsx",
+            "cd src/dashboard/frontend && npx vitest run --configLoader runner src/components/workspace/TicketWorkspacesPage.test.tsx",
+            "npm run build:contracts && npx vitest run tests/unit/lib/epics/epic-state.test.ts src/dashboard/server/services/__tests__/epic-read.test.ts"
+          ],
+          "expected_outputs": [
+            "the named frontend test files, epic-state.test.ts and epic-read.test.ts pass"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "NFR-1"
+          ],
+          "interfaces": [
+            {
+              "name": "issue words",
+              "expects": "issueStateWords, useWordsOf and useIssueTimes return { text, headline, sentence, title?, needsYou?, since? }, and text is the one word of the issue"
+            }
+          ],
+          "excludes": [
+            "choose the word for a state"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-5 of .pan/drafts/PAN-8028.md: replace the state labels of these views with the word of the table and keep agent facts and group names."
+        },
+        "items": [
+          {
+            "id": "other-view-words.ac1",
+            "title": "Given an issue whose work agent runs, when Work and Board render it, then each row or card shows \"Building\" once and no WORK RUNNING badge; a stopped agent still shows WORK STOPPED on Work",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "other-view-words.ac2",
+            "title": "Given an issue in review, when the Agents page, the God View rail and tooltip and the search results render it, then each shows \"In review\" from the table",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "other-view-words.ac3",
+            "title": "Given an issue whose newest Activity event is \"planned\" and that is in review now, when the feed renders, then its row shows \"In review\" and its timeline shows \"Planned, not started\"",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "other-view-words.ac4",
+            "title": "Given an epic with a ticket that Overdeck has a state for and one that only the tracker knows, when its page renders, then the first shows the word of the table and the second shows the tracker status",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "other-view-words.ac5",
+            "title": "Given a ticket workspace whose issue has an open question, when the Workspaces section renders, then the row shows \"Needs you\" and the section keeps its dot",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "guard-and-docs",
+        "title": "A lint, a comparison test and a browser check keep one set of words, and the docs name it",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-29T22:50:05.000Z",
+        "metadata": {
+          "difficulty": "complex",
+          "kind": "test",
+          "issueLabel": "pan-8028",
+          "requiresInspection": false,
+          "files_scope": [
+            "scripts/lint-state-words.mjs",
+            "scripts/state-words-baseline.txt",
+            "scripts/lint-ratchet-audit.sh",
+            "package.json",
+            "tests/unit/scripts/lint-state-words.test.ts",
+            "src/dashboard/frontend/tests/pan-8028-same-words.spec.ts",
+            "src/dashboard/frontend/tests/pan-7978-simple-issue-states.spec.ts",
+            "src/dashboard/frontend/tests/ticket-workspace.spec.ts",
+            "src/dashboard/frontend/tests/pan-6887-start-issue.spec.ts",
+            "docs/ISSUE-VIEW.md",
+            "docs/WORKSPACES-AND-PROJECTS.md",
+            "docs/DASHBOARD-ARCHITECTURE.md",
+            "features/mission-control.mdx",
+            "features/dashboard-views.mdx",
+            "features/convoys.mdx",
+            "features/flywheel.mdx",
+            "features/workspaces.mdx",
+            "configuration/order-books.mdx",
+            "concepts.mdx",
+            "CLAUDE.md",
+            "changelog.d/pan-8028.md",
+            "src/dashboard/frontend/src/components/issue-times/sameWords.test.tsx"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "cd src/dashboard/frontend && npx vitest run --configLoader runner src/components/issue-times/sameWords.test.tsx",
+            "npx vitest run tests/unit/scripts/lint-state-words.test.ts",
+            "cd src/dashboard/frontend && npx playwright test tests/pan-8028-same-words.spec.ts tests/pan-7978-simple-issue-states.spec.ts tests/ticket-workspace.spec.ts tests/pan-6887-start-issue.spec.ts tests/pan-4661-mobile-pipeline.spec.ts",
+            "npm run lint:state-words",
+            "npm run lint:docs"
+          ],
+          "expected_outputs": [
+            "sameWords.test.tsx and lint-state-words.test.ts pass",
+            "the five Playwright specs pass and their screenshots show one word per issue",
+            "lint:state-words and lint:docs exit zero"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "FR-2",
+            "FR-3",
+            "FR-4",
+            "FR-5"
+          ],
+          "reviews": [
+            "choose the word for a state"
+          ],
+          "interfaces": [
+            {
+              "name": "issue words",
+              "expects": "issueStateWords, useWordsOf and useIssueTimes return { text, headline, sentence, title?, needsYou?, since? }, and text is the one word of the issue"
+            }
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-6 of .pan/drafts/PAN-8028.md: add lint-state-words, compare all states on all surfaces, look at the views in an isolated browser, and update the docs."
+        },
+        "items": [
+          {
+            "id": "guard-and-docs.ac1",
+            "title": "Given one issue in each state, when sameWords.test.tsx renders it on every surface of the plan, then each surface shows the text of issueStateWords and no word of another state",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "guard-and-docs.ac2",
+            "title": "Given a component source with `state === 'in-review' ? 'Cooking' : null` or the text \"Writing code\", when lint:state-words runs, then it exits non-zero and prints the file; without them it exits zero",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "guard-and-docs.ac3",
+            "title": "Given the isolated dashboard at 390 and 1440 px in its own Playwright browser context, when Home, Work, Board, Backlog, an issue and its hover card open, then each shows the same word for a seeded issue without sideways scroll, and the screenshots were looked at and are linked in the pull request",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "guard-and-docs.ac4",
+            "title": "Given docs/ISSUE-VIEW.md, when a reader looks up a state, then its one table shows word, headline and sentence, and the user pages and changelog.d/pan-8028.md contains the same words",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "guard-and-docs.ac5",
+            "title": "Given the left column and the phone Work list with one issue per state, when they render, then each row shows the word it showed before, and a phone row with a question shows \"Needs you\" once",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      }
+    ],
+    "edges": [
+      {
+        "from": "words-table",
+        "to": "issue-page-words",
+        "type": "blocks"
+      },
+      {
+        "from": "words-table",
+        "to": "simple-loop-words",
+        "type": "blocks"
+      },
+      {
+        "from": "words-table",
+        "to": "queue-words",
+        "type": "blocks"
+      },
+      {
+        "from": "words-table",
+        "to": "other-view-words",
+        "type": "blocks"
+      },
+      {
+        "from": "issue-page-words",
+        "to": "guard-and-docs",
+        "type": "blocks"
+      },
+      {
+        "from": "simple-loop-words",
+        "to": "guard-and-docs",
+        "type": "blocks"
+      },
+      {
+        "from": "queue-words",
+        "to": "guard-and-docs",
+        "type": "blocks"
+      },
+      {
+        "from": "other-view-words",
+        "to": "guard-and-docs",
+        "type": "blocks"
+      }
+    ]
+  },
+  "status": "active"
+}
