@@ -150,7 +150,7 @@ describe('AddTriggerDialog (PAN-4648)', () => {
       const url = input.toString();
       if (url === '/api/directory') {
         return Promise.resolve(jsonResponse(200, {
-          signedIn: true, state: 'online', url: 'https://connect.overdeck.ai', plan: 'tester', refusal: null,
+          signedIn: true, state: 'online', url: 'https://connect.overdeck.ai', plan: 'anywhere', relayAllowed: false, inboxAllowed: true, refusal: null,
           machines: [], approvals: [], joins: [], relay: null,
         }));
       }

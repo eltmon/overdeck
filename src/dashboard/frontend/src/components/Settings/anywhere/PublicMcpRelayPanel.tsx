@@ -9,6 +9,7 @@ import { useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 
 import { Toggle } from '../Shared/Toggle';
+import { ACCOUNT_QUERY_KEY, loadAccount, plansUrl } from './accountApi';
 import {
   ANYWHERE_MCP_RELAY_QUERY_KEY,
   ANYWHERE_PUBLIC_MCP_QUERY_KEY,
@@ -50,6 +51,7 @@ export function PublicMcpRelayPanel() {
     queryFn: loadMcpRelay,
     refetchInterval: (query) => polling(query.state.data),
   });
+  const { data: account } = useQuery({ queryKey: ACCOUNT_QUERY_KEY, queryFn: loadAccount });
   const [saving, setSaving] = useState(false);
   const [refusal, setRefusal] = useState<string | null>(null);
 
@@ -91,6 +93,11 @@ export function PublicMcpRelayPanel() {
                 machine. Needs an overdeck.ai account with the relay add-on. Only sign-ins you approve in this dashboard
                 get access.
               </p>
+              {account?.manageUrl && account.relayIncluded === false && (
+                <a href={plansUrl(account.manageUrl)} target="_blank" rel="noreferrer" className="text-xs text-primary hover:underline">
+                  See the add-on
+                </a>
+              )}
             </div>
             <Toggle checked={data.enabled} onChange={(next) => void change(next)} disabled={saving} ariaLabel="Public MCP through overdeck.ai" />
           </div>

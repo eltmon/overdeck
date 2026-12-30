@@ -488,14 +488,14 @@ Tailscale. A machine that is not signed in opens no connection and nothing else 
   the route as `direct` (`rtc://…`). The secure channel runs over it, so only ciphertext
   crosses the network.
 - **The free account includes 3 machines.** A fourth machine is refused with "The free account
-  includes 3 machines". **Remove** on your account page at overdeck.ai frees a slot. It asks
+  includes 3 machines. Remove one, or see the plans: account.overdeck.ai/account#plans". **Remove** on your account page at overdeck.ai frees a slot. It asks
   first and lists what goes with the machine. A machine
   can also remove itself with `pan machines forget <its label>`.
 - **The relay plan (invite-only).** Paid plans, the relay plan among them, are invite-only
   for now. When no direct path exists (for example strict firewalls on both sides),
   a relay plan connects the two machines through a Cloudflare TURN relay, still carrying the
   same secure channel. Without it, the link says "No direct path; install Tailscale or use the
-  relay plan". Relay traffic counts against a 50 GB monthly allowance per account (UTC calendar
+  relay plan: account.overdeck.ai/account#plans". Relay traffic counts against a 50 GB monthly allowance per account (UTC calendar
   month). While a relay route is in use the Anywhere card shows **Using relay** and this
   month's traffic; at 50 GB the relay stops until the next month, the card shows "Relay
   allowance used; install Tailscale or add 50 GB" and an **Add 50 GB** button that opens

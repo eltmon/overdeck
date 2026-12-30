@@ -20,6 +20,8 @@ const ACCOUNT: AccountView = {
   githubLogin: 'someone',
   manageUrl: 'https://account.overdeck.ai/account',
   plan: 'tester',
+  relayIncluded: true,
+  lapsedAt: null,
   tokenRejected: false,
   relay: null,
   canSignIn: true,

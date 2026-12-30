@@ -140,7 +140,7 @@ describe('BotConnectDialog', () => {
   it('get-address: See the add-on links the account page, and is absent without one', () => {
     const { unmount } = open('chatgpt', 'get-address', facts({ relayAddon: 'no' }));
     const link = screen.getByRole('link', { name: 'See the add-on' });
-    expect(link).toHaveAttribute('href', MANAGE_URL);
+    expect(link).toHaveAttribute('href', `${MANAGE_URL}#plans`);
     expect(link).toHaveAttribute('target', '_blank');
     unmount();
     open('chatgpt', 'get-address', facts({ relayAddon: 'no', manageUrl: null }));
