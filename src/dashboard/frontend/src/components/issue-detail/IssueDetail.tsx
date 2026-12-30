@@ -19,7 +19,7 @@
  *   one action strip. (Adoption in the deck tree's FeatureItem is tracked
  *   in #2962; the density is complete and tested here.)
  */
-import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 
 import type { Agent } from '../../types';
 import type { DerivedIssueState } from '../../types';
@@ -38,6 +38,7 @@ import { deriveSpecialistChips } from './deriveSpecialists';
 import { useIssueConversations } from './useIssueConversations';
 import { useIssueRepositories } from './useIssueRepositories';
 import { CLEAR_OF_STICKY_CLASS } from './clearOfSticky';
+import { showTabStart } from './showTabStart';
 import { useReviewSessions } from './useReviewSessions';
 import { IssueSkillsTabPanel } from '../skills/SkillOverridesSections';
 import { useIssueSkillOverrideCount } from '../skills/useIssueSkillOverrideCount';
@@ -202,11 +203,20 @@ export function IssueDetail({ issueId, density, agents, derived, tab, onSelectTa
     || conversations.some((conversation) => conversation.name === selectedAgentId);
   const effectiveAgentId = selectedAgentId && selectionExists ? selectedAgentId : pickDefaultSessionId(agents, conversations, issueId);
 
+  // PAN-8083: every press that opens a tab goes through here, so that a narrow window shows the start of it. Never
+  // call it from an effect: a tab that the state chooses, or a question that arrives, moves nothing.
+  const bodyRef = useRef<HTMLDivElement>(null);
+  const selectTab = (next: IssueDetailTabId) => {
+    onSelectTab(next);
+    // In the next frame the new tab is on the page.
+    requestAnimationFrame(() => showTabStart(bodyRef.current));
+  };
+
   // C-DETAIL: the phase rail and specialist strip double as the per-agent
   // conversation switcher — click a phase/specialist, talk to it.
   const openAgentConversation = (agentId: string) => {
     setSelectedAgentId(agentId);
-    onSelectTab('conversation');
+    selectTab('conversation');
   };
 
   // PAN-5244 Skills tab: a cache-only badge, and a tab that hides itself when
@@ -343,14 +353,14 @@ export function IssueDetail({ issueId, density, agents, derived, tab, onSelectTa
           </IssuePipelineStrip>
         </div>
       </div>
-      <IssueTopBand issueId={issueId} agents={agents} onOpenAgentConversation={openAgentConversation} onOpenOverview={() => onSelectTab('overview')} />
+      <IssueTopBand issueId={issueId} agents={agents} onOpenAgentConversation={openAgentConversation} onOpenOverview={() => selectTab('overview')} />
       {showTabs && (
         <div data-section="Detail Tabs" className="contents">
           <div data-section="DrawerTabs" className="max-sm:sticky max-sm:top-0 max-sm:z-40">
             <IssueDetailTabs
               issueId={issueId}
               tab={shownTab}
-              onSelectTab={onSelectTab}
+              onSelectTab={selectTab}
               tasksBadge={tasksBadge}
               skillsBadge={skillsCount}
               hiddenTabIds={hiddenTabIds}
@@ -359,17 +369,17 @@ export function IssueDetail({ issueId, density, agents, derived, tab, onSelectTa
         </div>
       )}
       {/* It keeps `overflow-auto`, so that a wide table scrolls sideways. In a narrow window nothing limits its height (PAN-8083). */}
-      <div className={cn('flex min-h-0 min-w-0 flex-1 flex-col max-sm:shrink-0 max-sm:basis-auto', !sessionTab && 'overflow-auto px-[22px] py-[18px]', CLEAR_OF_STICKY_CLASS)}>
+      <div ref={bodyRef} className={cn('flex min-h-0 min-w-0 flex-1 flex-col max-sm:shrink-0 max-sm:basis-auto', !sessionTab && 'overflow-auto px-[22px] py-[18px]', CLEAR_OF_STICKY_CLASS)}>
         {/* Before the tab's own body, so that it stays mounted when an attach turns one repository into several. */}
         {tab === 'gather' ? (
           <div ref={showFromTheTop} data-section="Gather panel" className="mb-[18px]">
-            <GatherTicketWork key={issueId} issueId={issueId} members={repositories.members} onClose={() => onSelectTab('repositories')} />
+            <GatherTicketWork key={issueId} issueId={issueId} members={repositories.members} onClose={() => selectTab('repositories')} />
           </div>
         ) : null}
         {entry === 'session' ? (
             <div data-section="Session tab" className="contents">
               <IssueSessionList issueId={issueId} sections={activity.data?.sections} agents={sessionAgents} conversations={everyConversation} selectedId={effectiveAgentId} onSelect={setSelectedAgentId} />
-              {sessionPane(resolved?.view === 'terminal' || resolved?.view === 'short' ? resolved.view : 'conversation', onSelectTab, true)}
+              {sessionPane(resolved?.view === 'terminal' || resolved?.view === 'short' ? resolved.view : 'conversation', selectTab, true)}
             </div>
           )
           : entry === 'tasks' ? (
@@ -379,17 +389,17 @@ export function IssueDetail({ issueId, density, agents, derived, tab, onSelectTa
           )
           : entry === 'plan' ? (
             <div data-section="Plan / Activity / Discussion tabs" className="contents">
-              <IssuePlanBody issueId={issueId} value={resolved!.value} onSelect={onSelectTab} />
+              <IssuePlanBody issueId={issueId} value={resolved!.value} onSelect={selectTab} />
             </div>
           )
           : entry === 'changes' ? (
             <div data-section="Changes tab" className="contents">
-              <IssueChangesBody issueId={issueId} value={resolved!.value} onSelect={onSelectTab} />
+              <IssueChangesBody issueId={issueId} value={resolved!.value} onSelect={selectTab} />
             </div>
           )
           : entry === 'repositories' ? (
             <div data-section="Repositories tab" className="contents">
-              <RepositoriesTab issueId={issueId} onOpenTab={onSelectTab} />
+              <RepositoriesTab issueId={issueId} onOpenTab={selectTab} />
             </div>
           )
           : entry === 'folder' ? (
@@ -403,7 +413,7 @@ export function IssueDetail({ issueId, density, agents, derived, tab, onSelectTa
           )
           : entry === 'activity' ? (
             <div data-section="Plan / Activity / Discussion tabs" className="contents">
-              <IssueActivityBody issueId={issueId} value={resolved!.value} onSelect={onSelectTab} />
+              <IssueActivityBody issueId={issueId} value={resolved!.value} onSelect={selectTab} />
             </div>
           )
           : entry === 'discussion' ? (
@@ -431,7 +441,7 @@ export function IssueDetail({ issueId, density, agents, derived, tab, onSelectTa
               onOpenAgentConversation={openAgentConversation}
               session={session}
               listsLoaded={listsLoaded}
-              onOpenTab={onSelectTab}
+              onOpenTab={selectTab}
               skillsAvailable={!skillsUnavailable}
               skillsCount={skillsCount}
               footer={detailsFooter}

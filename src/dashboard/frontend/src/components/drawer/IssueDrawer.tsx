@@ -102,13 +102,15 @@ export function IssueDrawer() {
       {/* No transform utility at rest: a transformed ancestor, even identity scale-100,
           becomes the containing block of every position:fixed descendant (PAN-6321).
           The drawer scrolls as a whole when an open question leaves no room for the message box, as the page does (PAN-8026).
-          In a narrow window it is the one scroller (PAN-8083). */}
+          In a narrow window it is the one scroller (PAN-8083), without
+          scroll anchoring: the browser holds on to something below a tab that is still loading and drags the view to the end. */}
       <aside
         role="dialog"
         aria-modal="true"
         aria-label={issue ? `Issue ${issue.identifier}` : `Issue ${drawer.issueId}`}
         data-testid="issue-drawer"
-        className="flex h-screen w-[min(980px,calc(100vw-48px))] max-w-[calc(100vw-48px)] origin-right relative isolate flex-col overflow-y-auto overflow-x-hidden border-l border-border bg-background opacity-100 shadow-[-24px_0_64px_rgb(0_0_0_/_40%)] animate-[issue-drawer-slide-in_200ms_ease-in-out]"
+        data-issue-scroller=""
+        className="flex h-screen w-[min(980px,calc(100vw-48px))] max-w-[calc(100vw-48px)] origin-right relative isolate flex-col overflow-y-auto overflow-x-hidden border-l border-border bg-background opacity-100 max-sm:[overflow-anchor:none] shadow-[-24px_0_64px_rgb(0_0_0_/_40%)] animate-[issue-drawer-slide-in_200ms_ease-in-out]"
         onClick={(event) => event.stopPropagation()}
       >
         {/* PAN-7978: the key drops pending and failed actions of the issue before. */}

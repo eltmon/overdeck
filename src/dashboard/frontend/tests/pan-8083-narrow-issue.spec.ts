@@ -234,10 +234,35 @@ async function typesInDock(page: Page, size: Size, name: string): Promise<void> 
 }
 
 /** By test id: the name of the Tasks tab also has its count. */
+const tabOf = (page: Page, size: Size, label: string) => issue(page, size).getByTestId(`drawer-tab-${label === 'Conversation' ? 'session' : label.toLowerCase()}`);
+
 async function pick(page: Page, size: Size, label: string): Promise<void> {
-  const tab = issue(page, size).getByTestId(`drawer-tab-${label === 'Conversation' ? 'session' : label.toLowerCase()}`);
+  const tab = tabOf(page, size, label);
   await tab.click();
   await expect(tab).toHaveAttribute('aria-selected', 'true');
+}
+
+/** A press by the element itself: Playwright's click scrolls the element into view first, and that would move the issue. */
+const press = (part: Locator) => part.evaluate((element: HTMLElement) => element.click());
+
+const twoFrames = (page: Page) => page.evaluate(() => new Promise<void>((resolve) => { requestAnimationFrame(() => requestAnimationFrame(() => resolve())); }));
+
+/** From the end of Overview to Plan, whose answer waits: until then the tab is too short for its start to reach the row. */
+async function pressPlanBeforeItLoads(page: Page, size: Size): Promise<() => void> {
+  let answer = () => {};
+  const held = new Promise<void>((resolve) => { answer = resolve; });
+  await page.route(/\/api\/workspaces\/PAN-101\/plan(\?.*)?$/, async (route) => { await held; await route.fallback(); });
+  await wheelToEnd(page, size);
+  await press(tabOf(page, size, 'Plan'));
+  await twoFrames(page);
+  return answer;
+}
+
+async function startsUnderRow(page: Page, size: Size, name: string): Promise<void> {
+  await expect.poll(async () => {
+    const [tabs, content] = [(await row(page, size).boundingBox())!, (await body(page, size).boundingBox())!];
+    return Math.abs(Math.round(content.y - tabs.y - tabs.height));
+  }, { message: `${name}: the tab starts below the row of tabs` }).toBeLessThanOrEqual(1);
 }
 
 const TABS = ['Overview', 'Conversation', 'Tasks', 'Plan', 'Changes', 'Repositories', 'Activity', 'Discussion', 'Skills'];
@@ -423,6 +448,61 @@ for (const size of ['drawer', 'page'] as const) {
     expect(answers).toHaveLength(1);
   });
 
+  test(`a press that opens a tab shows its start, ${size}, at 390 px`, async ({ page }) => {
+    await open(page, size);
+    await loaded(page, size, 'Overview');
+    expect(await scrollTop(page, size), 'loading the issue scrolls nothing').toBe(0);
+    await wheelToEnd(page, size);
+    await press(tabOf(page, size, 'Plan'));
+    await startsUnderRow(page, size, 'Plan, from the end of Overview');
+
+    await press(tabOf(page, size, 'Repositories'));
+    await loaded(page, size, 'Repositories');
+    await wheelToEnd(page, size);
+    await press(body(page, size).getByTestId('ticket-gather-prs'));
+    await expect(body(page, size).locator('[data-section="Gather panel"]')).toBeVisible();
+    await startsUnderRow(page, size, 'the gather panel');
+
+    // At the top the question leaves less than 200 px for the tab, and the step "Work" is up there.
+    await press(tabOf(page, size, 'Overview'));
+    await toTop(page, size);
+    await press(issue(page, size).locator('[data-testid="drawer-pipeline-strip"] button[data-phase="work"]'));
+    await expect(tabOf(page, size, 'Conversation')).toHaveAttribute('aria-selected', 'true');
+    await startsUnderRow(page, size, 'Conversation, from the step Work');
+  });
+
+  test(`a press shows the start of a tab that loads late, ${size}, at 390 px`, async ({ page }) => {
+    await open(page, size);
+    await loaded(page, size, 'Overview');
+    const answer = await pressPlanBeforeItLoads(page, size);
+    answer();
+    await loaded(page, size, 'Plan');
+    await expect.poll(async () => Math.abs(Math.round((await row(page, size).boundingBox())!.y - (await shell(page, size).boundingBox())!.y)), { message: 'the row of tabs stands at the top' }).toBeLessThanOrEqual(1);
+    await startsUnderRow(page, size, 'Plan, once it is there');
+  });
+
+  test(`a tab that loads late leaves the page to a person who moved, ${size}, at 390 px`, async ({ page }) => {
+    await open(page, size);
+    await loaded(page, size, 'Overview');
+    const answer = await pressPlanBeforeItLoads(page, size);
+    await shell(page, size).dispatchEvent('pointerdown');
+    const before = await scrollTop(page, size);
+    answer();
+    await loaded(page, size, 'Plan');
+    await twoFrames(page);
+    expect(await scrollTop(page, size)).toBe(before);
+  });
+
+  test(`a press leaves the issue where it is when the tab shows enough, ${size}, at 390 px`, async ({ page }) => {
+    await open(page, size, { asking: false });
+    await loaded(page, size, 'Overview');
+    const tabs = (await row(page, size).boundingBox())!;
+    expect(844 - tabs.y - tabs.height, 'more than 200 px of the tab show').toBeGreaterThan(300);
+    await press(tabOf(page, size, 'Activity'));
+    await loaded(page, size, 'Activity');
+    expect(await scrollTop(page, size)).toBe(0);
+  });
+
   test(`without a question the message box takes text on every tab, ${size}, at 390 px`, async ({ page }) => {
     await open(page, size, { asking: false });
     for (const tab of tabsOf(size)) {
@@ -458,6 +538,11 @@ for (const size of ['drawer', 'page'] as const) {
     await loaded(page, size, 'Overview');
     expect(await row(page, size).evaluate((element) => getComputedStyle(element).position)).toBe('static');
     expect(await shell(page, size).evaluate((element) => element.scrollHeight - element.clientHeight), 'the shell has no scroll range').toBeLessThanOrEqual(0);
+    await press(tabOf(page, size, 'Activity'));
+    await loaded(page, size, 'Activity');
+    expect(await scrollTop(page, size), 'a press moves nothing').toBe(0);
+    await press(tabOf(page, size, 'Overview'));
+    await loaded(page, size, 'Overview');
     expect(await body(page, size).evaluate((element) => element.scrollHeight - element.clientHeight), 'the body has one').toBeGreaterThan(0);
 
     // The divider still has its limit, also with a stored height that no window has.

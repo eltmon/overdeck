@@ -117,8 +117,9 @@ export function IssueMissionControl({ issueId, title, projectName, launcher, age
   return (
     // PAN-7978: the key drops pending and failed actions of the issue before, in the header and in the detail.
     // PAN-8083: in a narrow window this box is the one scroller, as the drawer is. `isolate` keeps the `z-40` of the row
-    // of tabs and the message box below the scrims of the side columns.
-    <IssueView key={issueId} issueId={issueId} density="cockpit" className="@container flex h-full min-h-0 flex-col bg-background max-sm:isolate max-sm:overflow-y-auto max-sm:overflow-x-hidden">
+    // of tabs and the message box below the scrims of the side columns. It has no scroll anchoring there: the browser holds
+    // on to something below a tab that is still loading and drags the view to the end.
+    <IssueView key={issueId} issueId={issueId} density="cockpit" data-issue-scroller="" className="@container flex h-full min-h-0 flex-col bg-background max-sm:isolate max-sm:[overflow-anchor:none] max-sm:overflow-y-auto max-sm:overflow-x-hidden">
       <header data-section="Header bar" className="shrink-0">
         <IssueTitleRow
           issueId={issueId}
