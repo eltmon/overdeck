@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-7820",
   "created": "2026-12-30T05:35:31.337Z",
-  "updated": "2026-12-30T05:36:04.777Z",
+  "updated": "2026-12-30T05:51:49.857Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -28,9 +28,30 @@
       "doneAt": "2026-12-30T05:35:59.214Z"
     },
     "tsdown-023": {
-      "status": "in_progress",
+      "status": "completed",
       "claimedBy": "agent-pan-7820",
-      "claimedAt": "2026-12-30T05:36:04.777Z"
+      "claimedAt": "2026-12-30T05:36:04.777Z",
+      "doneAt": "2026-12-30T05:51:49.857Z"
+    },
+    "tsdown-023.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-30T05:51:49.857Z"
+    },
+    "tsdown-023.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-30T05:51:49.857Z"
+    },
+    "tsdown-023.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-30T05:51:49.857Z"
+    },
+    "tsdown-023.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-30T05:51:49.857Z"
+    },
+    "tsdown-023.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-30T05:51:49.857Z"
     }
   }
 }
