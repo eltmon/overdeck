@@ -19,7 +19,7 @@
  *   one action strip. (Adoption in the deck tree's FeatureItem is tracked
  *   in #2962; the density is complete and tested here.)
  */
-import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react';
 
 import type { Agent } from '../../types';
 import type { DerivedIssueState } from '../../types';
@@ -205,11 +205,12 @@ export function IssueDetail({ issueId, density, agents, derived, tab, onSelectTa
 
   // PAN-8083: every press that opens a tab goes through here, so that a narrow window shows the start of it. Never
   // call it from an effect: a tab that the state chooses, or a question that arrives, moves nothing.
-  const bodyRef = useRef<HTMLDivElement>(null);
+  // State, not a ref: `selectTab` goes into helpers that run during the render, and there a ref stops the React Compiler.
+  const [body, setBody] = useState<HTMLDivElement | null>(null);
   const selectTab = (next: IssueDetailTabId) => {
     onSelectTab(next);
     // In the next frame the new tab is on the page.
-    requestAnimationFrame(() => showTabStart(bodyRef.current));
+    requestAnimationFrame(() => showTabStart(body));
   };
 
   // C-DETAIL: the phase rail and specialist strip double as the per-agent
@@ -369,7 +370,7 @@ export function IssueDetail({ issueId, density, agents, derived, tab, onSelectTa
         </div>
       )}
       {/* It keeps `overflow-auto`, so that a wide table scrolls sideways. In a narrow window nothing limits its height (PAN-8083). */}
-      <div ref={bodyRef} className={cn('flex min-h-0 min-w-0 flex-1 flex-col max-sm:shrink-0 max-sm:basis-auto', !sessionTab && 'overflow-auto px-[22px] py-[18px]', CLEAR_OF_STICKY_CLASS)}>
+      <div ref={setBody} className={cn('flex min-h-0 min-w-0 flex-1 flex-col max-sm:shrink-0 max-sm:basis-auto', !sessionTab && 'overflow-auto px-[22px] py-[18px]', CLEAR_OF_STICKY_CLASS)}>
         {/* Before the tab's own body, so that it stays mounted when an attach turns one repository into several. */}
         {tab === 'gather' ? (
           <div ref={showFromTheTop} data-section="Gather panel" className="mb-[18px]">
