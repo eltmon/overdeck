@@ -37,7 +37,7 @@ const EXCEPTIONS: readonly Exception[] = [
   { match: 'grok/', place: PAGE, reason: 'listed only when the grok tool is installed and signed in' },
   { match: 'grok/', place: PRICE, reason: 'priced under the bare xAI id' },
   { match: 'muse-wonder-full-1.0', place: PRICE, reason: 'only on Meta plans, no price per token' },
-  { match: 'qwen/qwen3.6-plus', place: PRICE, reason: 'Nous Portal publishes no price' },
+  { match: 'qwen/qwen3.6-plus', place: PRICE, reason: 'no price row yet: a first row would reprice stored usage' },
   { match: 'mistral-large-latest', place: PRICE, reason: 'a first price row would set its stored usage to $0 (D-4)' },
   { match: 'mistral-small-latest', place: PRICE, reason: 'a first price row would set its stored usage to $0 (D-4)' },
   { match: 'gemini-3-flash-preview', place: PAGE, reason: 'runs on no harness, so the page never offers it' },
