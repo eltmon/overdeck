@@ -53,7 +53,7 @@ describe('TicketWorkspacesPage (PAN-6979)', () => {
     expect(screen.queryByTestId('ticket-workspaces-row-acme-1482')).toBeNull();
   });
 
-  it('filters by project key, opens the drawer of a row, and its workspace page from the button', () => {
+  it('filters by project key, opens the drawer of a row, and its terminal and plan from the button', () => {
     const unregister = registerDrawerHost();
     const drawer = () => useDashboardStore.getState().drawer.issueId;
     const close = () => act(() => useDashboardStore.getState().closeIssue());
@@ -67,10 +67,11 @@ describe('TicketWorkspacesPage (PAN-6979)', () => {
       close();
     }
     expect(onSelectWorkspace).not.toHaveBeenCalled();
-    const page = within(row).getByRole('button', { name: 'Open the workspace page of ACME-1482' });
+    const page = within(row).getByRole('button', { name: 'Open terminal and plan of ACME-1482' });
     fireEvent.keyDown(page, { key: 'Enter' });
     fireEvent.click(page);
-    expect(onSelectWorkspace).toHaveBeenCalledExactlyOnceWith('acme-1482');
+    expect(window.location.pathname + window.location.search).toBe('/workspace/acme-1482?view=tools');
+    expect(onSelectWorkspace).not.toHaveBeenCalled();
     expect(drawer()).toBeNull();
     unregister();
   });

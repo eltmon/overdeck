@@ -1028,8 +1028,8 @@ reviews, merge trains and UAT batch promotion refuse a spanning issue with
 
 `GET /api/tickets/:key/work` (scope `read:state`) answers, from a ticket key
 alone, every PR and branch across every registered project's forge that
-names it — without a tracker connection. #6979's ticket page and gather
-dialog build on this result.
+names it — without a tracker connection. The gather panel of the issue view
+(PAN-6979) builds on this result.
 
 **The key grammar.** A ticket key is `<PREFIX>-<digits>`: Jira `ABC-123`,
 Linear `MIN-7`, GitHub `PAN-12`. The matcher finds it inside free text with
@@ -1078,8 +1078,8 @@ and comments do not name the key, is not found: neither the forge search nor
 this case is out of scope.
 
 **It writes nothing.** No fetch, no file, no database row, no tracker or
-membership change, and nothing is attached. #6979 builds the ticket page and
-gather dialog on top of this read.
+membership change, and nothing is attached. The gather panel of the
+issue view (PAN-6979) is built on top of this read.
 
 ## Reading an epic (PAN-7137)
 
@@ -1217,8 +1217,8 @@ file. The operator's answers, attachments, waits and marks come from the table
 of the next section.
 
 **Known limit.** Until #7118 lands, a membership record holds one pull request
-per project, so a ticket's workspace page can show fewer pull requests than
-this answer.
+per project, so the Repositories tab of an issue can show fewer pull requests
+than this answer.
 
 ## What an epic stores (PAN-7138)
 
@@ -1405,12 +1405,13 @@ visible, and a quiet link where Overdeck says that it is not deployed.
 
 **More than a ticket workspace shows.** The page can list several pull requests
 of one ticket in one project. A ticket's membership record holds one per project
-until #7118 lands, so the ticket's own page shows only that one.
+until #7118 lands, so the ticket's Repositories tab shows only that one.
 
 **Ways in.** "Open epic page" in the issue action menu of an epic
-(`openEpicPage` in `lib/issueActions.ts`), "Part of <key>" on a ticket's page,
-and a key field on All workspaces. The ticket's page also shows what its open
-pull requests wait for; it is changed on the epic's page.
+(`openEpicPage` in `lib/issueActions.ts`), "Part of <key>" on a ticket's
+Overview and Repositories tabs, and a key field on All workspaces. The
+Repositories tab also shows what the ticket's open pull requests wait for; it
+is changed on the epic's page.
 
 ## One ticket, many repos (PAN-6979)
 
@@ -1421,8 +1422,10 @@ worked on them, into one **ticket workspace**: the issue row
 [the PAN-6979 design comment](https://github.com/eltmon/overdeck/issues/6979#issuecomment-7931554125);
 its mockup is in `docs/design/ticket-workspaces/`.
 
-**Gather, confirm, adopt.** The workspace page's **Gather PRs by key**
-panel (`components/workspace/GatherTicketWork.tsx`) runs the read-only
+**Gather, confirm, adopt.** The gather panel of the issue view
+(`components/workspace/GatherTicketWork.tsx`, tab value `gather`) opens from
+**Gather PRs by key** in the Repositories tab, **Gather PRs from other
+projects** in Overview, and the palette. It runs the read-only
 search `GET /api/tickets/:key/work` ("Finding a ticket's work", PAN-6984).
 It lists each project's candidate PRs with what matched, its branches
 without a PR and its search error. Nothing is preselected, and each project
@@ -1473,10 +1476,9 @@ gathered, in All-projects mode, in one-project mode and with no project. It is
 one folded line at the end of the Issues list (PAN-7480), with an amber dot when
 a ticket in it needs you. It is always open with no single project, and while
 the page of one of its workspaces or epics is on screen. An ordinary issue in one project has a registry row for
-its private checkout, but it is listed in Issues only (PAN-7144); its issue
-page and the palette (`palette/gatherPrsAction.ts`) open the ticket page at
-`/workspace/ticket:<KEY>` with the gather panel open, whether or not the
-ticket has a workspace yet. With
+its private checkout, but it is listed in Issues only (PAN-7144); its Overview
+and the palette (`palette/gatherPrsAction.ts`) open the gather panel in the
+issue view, whether or not the ticket has a workspace yet. With
 nothing to list the section is not rendered at all. A ticket row shows the key, the title, "N repos · L of N
 merged" and one signal: red for failing checks or a stuck agent, amber when
 a human must act (needs you, changes requested, ready to merge), blue while
@@ -1539,39 +1541,39 @@ The section reads `GET /api/workspace-registry` only. Each issue row carries
 `checks`, `reviewState`, `mergeable` and `merged`, all from the derived
 issue state, so the list makes no per-row members read.
 
-**The workspace page.** `/workspace/:id` for a ticket workspace opens
-`components/workspace/TicketWorkspacePage.tsx` (`WorkspaceRoute.tsx`
-decides). It shows the merge-status panel (merged count, one row per member
-blocker with its action, one row per PR that can merge now, and one primary
-action), the repository table (branch → target, PR, checks, review,
-mergeability, merge; a row opens to its files and diffs through
-`MemberDiff`), the Conversations panel and the ticket facts. Merging happens
-on the forge ("Merge on GitHub"); the closure path sees the merge.
-**Terminal and plan** opens the earlier workspace view (terminal, xBRIEF,
-gates, memory, Timelapse) at `/workspace/:id?view=tools`.
+**The issue is the ticket's page (PAN-8029).** A ticket workspace has no page
+of its own. What several repositories need is the tab **Repositories** of the
+issue view (`components/issue-detail/RepositoriesTab.tsx`): the merge status
+(merged count, one row per member blocker with its action, one row per PR that
+can merge now), the repository table and the ticket facts. The tab, the gather
+panel and what each old address opens are in
+[ISSUE-VIEW.md](ISSUE-VIEW.md). Merging happens on the forge ("Merge on
+GitHub"); the closure path sees the merge. **Terminal and plan**, in Overview
+and as the small button on a Workspaces row, opens the workspace view
+(terminal, xBRIEF, gates, memory, Timelapse) at `/workspace/:id?view=tools`;
+its Back opens the issue.
 
 Its data: `GET /api/issues/:id/members` (each member PR's `review` and
 `mergeable` since PAN-6979, and `adopted` for a gathered member), the
-conversations list, the issue's cost record and the tracker issue. The
-page sends no local path except the members response's `repo`.
+issue's cost record and the tracker issue. The tab sends no local path except
+the members response's `repo`.
 
-**The ticket's conversations.** `ticketConversations`
-(`components/issue-detail/useIssueConversations.ts`) gathers them from
-`GET /api/conversations`, one row each, by the first rule that matches:
+**The ticket's conversations** are in the issue's Conversation tab.
+`linkedIssueConversations` (`components/issue-detail/useIssueConversations.ts`)
+gathers them, one row each:
 
-1. the conversation's issue link equals the ticket key, in any letter case
-   and from any origin (`matchedBy: 'issue'`);
-2. a local or vault conversation whose cwd is a member worktree path or
-   inside one (`member-cwd`); a sibling path that only shares the prefix
-   does not match;
-3. the issue's cost record names the conversation's session (`cost`);
-4. a linked machine's conversation counts through rule 1 or rule 3 only:
-   it is never matched by cwd, because its cwd is a path on another
-   machine, and it is `readOnly`.
+1. `GET /api/issues/:id/conversations` names the conversation with a reason:
+   its link, its commits, its pull request, its review or its cost;
+2. the conversation's issue link equals the ticket key, in any letter case
+   and from any origin;
+3. a conversation of this machine ran in a member's checkout or in a workspace
+   of the issue, by the workspace's id or its folder. A sibling path that only shares the prefix does not match;
+4. a linked machine's conversation counts through rule 2 only: it is never
+   matched by cwd, because its cwd is a path on another machine.
 
-Lane conversations are left out. A linked machine's row opens a read-only
-peek; the page never writes to it. **Link a conversation** links a local
-conversation through `PATCH /api/conversations/:name/issue` (PAN-6985).
+Lane conversations are left out, unless the server names the lane itself.
+**Link a conversation** links a local conversation through
+`PATCH /api/conversations/:name/issue` (PAN-6985).
 
 ## Disk floor and in-flight reservations (PAN-4961)
 

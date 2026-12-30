@@ -98,7 +98,7 @@ function WorkspaceRow({ ws, projectName, onSelect }: { ws: WorkspaceRegistryRow;
   return (
     <IssuePeek issueId={issueId} className="list-row flex items-center rounded-md pr-1">
       {row}
-      <WorkspacePageButton workspaceId={ws.id} issueId={issueId} onOpen={onSelect} />
+      <WorkspacePageButton workspaceId={ws.id} issueId={issueId} />
     </IssuePeek>
   );
 }
@@ -109,7 +109,7 @@ export interface WorkspacesSectionProps {
   onNewWorkspace: (projectKey?: string) => void;
   /** PAN-6979: opens the All workspaces page. */
   onOpenAllWorkspaces?: () => void;
-  /** PAN-6979: the workspace page on screen; its ticket row reads as current. */
+  /** PAN-6979: the workspace on screen; its ticket row reads as current. */
   selectedWorkspaceId?: string | null;
   /** PAN-7139: the epic whose page is on screen. */
   selectedEpicKey?: string | null;

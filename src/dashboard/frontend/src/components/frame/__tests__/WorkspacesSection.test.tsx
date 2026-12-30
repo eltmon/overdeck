@@ -191,15 +191,16 @@ describe('WorkspacesSection (PAN-5293 F-D9)', () => {
     expect(screen.getByTestId('sidebar-workspace-ws-archived-2')).toBeInTheDocument();
     expect(screen.queryByTestId('sidebar-workspace-ws-archived-ordinary')).toBeNull(); // PAN-7144
 
-    // PAN-8027: an archived ticket opens its drawer, a workspace without an issue its page.
+    // PAN-8027: an archived ticket opens its drawer, a workspace without an issue its view.
     const unregister = registerDrawerHost();
     fireEvent.click(screen.getByTestId('sidebar-workspace-ws-archived-2'));
     expect(useDashboardStore.getState().drawer.issueId).toBe('PAN-5');
     act(() => useDashboardStore.getState().closeIssue());
     unregister();
     expect(onSelectWorkspace).not.toHaveBeenCalled();
-    fireEvent.click(screen.getByRole('button', { name: 'Open the workspace page of PAN-5' }));
-    expect(onSelectWorkspace).toHaveBeenLastCalledWith('ws-archived-2');
+    fireEvent.click(screen.getByRole('button', { name: 'Open terminal and plan of PAN-5' }));
+    expect(window.location.pathname + window.location.search).toBe('/workspace/ws-archived-2?view=tools');
+    expect(onSelectWorkspace).not.toHaveBeenCalled();
     fireEvent.click(screen.getByTestId('sidebar-workspace-ws-archived-1'));
     expect(onSelectWorkspace).toHaveBeenLastCalledWith('ws-archived-1');
   });

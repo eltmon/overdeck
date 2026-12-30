@@ -34,6 +34,7 @@ import { bandSteps, type AgentStep, type BandStep } from './bandSteps';
 import { NO_SPECIFIC_REASON } from './derivations';
 import { forgetFixFindings, pressFixFindings, useFixFindingsPresses } from './fixFindingsPress';
 import { waitsForStart } from './issueNextSteps';
+import { useIssueRecord } from './useIssueRecord';
 import { useIssueView } from './useIssueView';
 import { useSentAnswer } from './useSentAnswer';
 import { usePublishSentAnswer } from '../../lib/sentAnswerStore';
@@ -85,6 +86,7 @@ export function IssueTopBand({ issueId, agents, onOpenAgentConversation }: {
   const agentActions = useSimpleActions();
   const panes = useBackendPanes(issueId);
   const now = useSharedTick();
+  const record = useIssueRecord(issueId);
   const offline = isWriteBlockedPhase(useConnectionPhase());
 
   const stage = pickupStageFor(derived?.state);
@@ -183,6 +185,8 @@ export function IssueTopBand({ issueId, agents, onOpenAgentConversation }: {
     );
   };
 
+  // The server sends no state for such a ticket, so "checking" would stand there for good (PAN-8029).
+  const noTracker = record.status === 'not-found';
   const unsaid = (text: string) => !words.headline.includes(text) && !words.next.includes(text);
   const reason = needs.find(({ kind }) => kind === 'stuck' || kind === 'blocker')?.reason;
   const stopped = top?.kind === 'stopped' && derived?.state !== 'working';
@@ -202,7 +206,7 @@ export function IssueTopBand({ issueId, agents, onOpenAgentConversation }: {
             </h3>
           ) : null}
           <p data-testid="status-narrative-next" className="mt-[2px] text-[12.5px] text-body-foreground">
-            {words.headline ? words.next : 'Checking where this issue stands.'}
+            {words.headline ? words.next : noTracker ? `No tracker knows ${issueId}, so Overdeck cannot say where it stands.` : 'Checking where this issue stands.'}
           </p>
         </div>
         {/* It stays mounted without a step, so that a dialog that it opened survives a change of the state. */}

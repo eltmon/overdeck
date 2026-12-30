@@ -7,8 +7,8 @@
  * section lists the first {@link SECTION_ACTIVE_LIMIT} active rows and the
  * most recent finished one under a "Finished" caption; the "All workspaces ·
  * N active" link at the foot opens the All workspaces page. A click on a ticket
- * opens its drawer; the small button beside it opens its workspace page
- * (PAN-8027). Rows come from
+ * opens its drawer; the small button beside it opens its terminal and plan
+ * (PAN-8027, PAN-8029). Rows come from
  * `GET /api/workspace-registry` (see `ticketWorkspaces.ts` for the rules).
  *
  * A kept epic (PAN-7139) is one row with its active tickets under it. It is open
@@ -87,7 +87,7 @@ function TicketRow({ row, word, selected, nested = false, onSelect }: { row: Wor
       >
         <RowLines issueKey={row.issueId} title={title} text={ticketCountsText(summary)} tone={summary.signal.tone} word={word} signalTestId={`sidebar-ticket-signal-${row.id}`} />
       </button>
-      <WorkspacePageButton workspaceId={row.id} issueId={row.issueId} onOpen={onSelect} />
+      <WorkspacePageButton workspaceId={row.id} issueId={row.issueId} />
     </IssuePeek>
   );
 }

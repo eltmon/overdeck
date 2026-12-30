@@ -7,7 +7,7 @@
  * (PAN-7144). The page lists them in two tabs, Active and Finished, with a filter over the key, title and project keys. From 720px of
  * page width it is a table (Ticket, Title, Projects, PRs merged, Needs, Updated); narrower
  * it is a list of cards. A click on a row opens the drawer of the ticket; the small
- * button in it opens the workspace page (PAN-8027). Rows and
+ * button in it opens its terminal and plan (PAN-8027, PAN-8029). Rows and
  * their rules are the left column's (`frame/ticketWorkspaces.ts`).
  *
  * Above the tickets stand all the epics that the operator keeps (PAN-7139),
@@ -89,7 +89,7 @@ function TableRow({ row, word, filter, onSelect }: { row: WorkspaceRegistryRow; 
       <td className="px-3 py-2 font-mono-ui text-[12px] text-muted-foreground">{summary.mergedCount} of {summary.repoCount}</td>
       <td className="px-3 py-2 text-[12px] text-foreground"><Signal row={row} word={word} /></td>
       <td className="px-3 py-2 font-mono-ui text-[11px] text-muted-foreground">{updated}</td>
-      <td className="py-1 pr-2 text-right"><WorkspacePageButton workspaceId={row.id} issueId={issueId} onOpen={onSelect} /></td>
+      <td className="py-1 pr-2 text-right"><WorkspacePageButton workspaceId={row.id} issueId={issueId} /></td>
     </tr>
   );
 }
@@ -114,7 +114,7 @@ function CardRow({ row, word, filter, onSelect }: { row: WorkspaceRegistryRow; w
         <span className="text-[12px] text-foreground"><Signal row={row} word={word} /></span>
         {title ? <span className="text-[13px] font-medium text-foreground">{title}</span> : null}
       </button>
-      <WorkspacePageButton workspaceId={row.id} issueId={issueId} onOpen={onSelect} />
+      <WorkspacePageButton workspaceId={row.id} issueId={issueId} />
       </IssuePeek>
     </li>
   );
@@ -250,7 +250,7 @@ export function TicketWorkspacesPage({ onSelectWorkspace, onNewWorkspace }: Tick
                     <th scope="col" className="w-[100px] px-3 py-2 font-normal">PRs merged</th>
                     <th scope="col" className="w-[170px] px-3 py-2 font-normal">State</th>
                     <th scope="col" className="w-[90px] px-3 py-2 font-normal">Updated</th>
-                    <th scope="col" className="w-[40px]"><span className="sr-only">Workspace page</span></th>
+                    <th scope="col" className="w-[40px]"><span className="sr-only">Terminal and plan</span></th>
                   </tr>
                 </thead>
                 <tbody>

@@ -9,7 +9,7 @@ import formStyles from '../shared/ModalForm.module.css';
 
 /**
  * PAN-6985: the "Link to ticket" dialog for one conversation — gathers a
- * conversation that worked a ticket from elsewhere onto that ticket's page,
+ * conversation that worked a ticket from elsewhere into that ticket's Conversation tab,
  * or takes it off. Opened from the row's ⋮ menu or the header's ⋯ menu via
  * `openLinkIssueDialog(target)`; one host is mounted at the app root so the
  * dialog outlives the menu that opened it.
@@ -172,7 +172,7 @@ export function LinkIssueDialog({ target, onClose }: { target: LinkIssueTarget; 
         </form>
         {error && <div role="alert" className={formStyles.error}>{error}</div>}
         <p className="text-[12px] text-muted-foreground">
-          A linked conversation shows on the ticket&apos;s page. Review feedback for the ticket may be delivered to this
+          A linked conversation shows in the ticket&apos;s Conversation tab. Review feedback for the ticket may be delivered to this
           conversation when no work agent for the ticket is running, and while this conversation is live the Flywheel
           treats the ticket as busy. Its task and done tools act on this ticket.
         </p>

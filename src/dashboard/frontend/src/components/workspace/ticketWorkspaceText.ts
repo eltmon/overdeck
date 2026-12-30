@@ -1,8 +1,8 @@
 /**
- * PAN-6979 · the words the ticket workspace page puts beside every member
+ * PAN-6979 · the words the tab Repositories of an issue puts beside every member
  * PR's state: checks, review, mergeability and the merge column, plus the
  * merge-status panel's attention rows. Pure, so tests pin each mapping.
- * Every colored dot on the page has one of these texts next to it.
+ * Every colored dot in the tab has one of these texts next to it.
  */
 import type { IssueSource } from '../../types';
 import type { MemberBlocker, MemberChangesRow, MemberPr } from '../issue-detail/MemberChanges';

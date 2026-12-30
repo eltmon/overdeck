@@ -61,12 +61,10 @@ export function navigateToWorkspace(workspaceId: string): void {
   window.dispatchEvent(new PopStateEvent('popstate'));
 }
 
-/** PAN-7144: a `/workspace/<id>` id that names a ticket by its key, so a ticket with no workspace yet has a page too. */
-export const TICKET_ROUTE_PREFIX = 'ticket:';
-
-/** Open a ticket's page with the "Gather PRs by key" panel open. */
-export function navigateToGatherPrs(issueId: string): void {
-  navigateToWorkspace(`${TICKET_ROUTE_PREFIX}${issueId.toUpperCase()}`);
+/** Open the terminal and plan of an issue's workspace. The address names no issue, so an open drawer closes (PAN-8029). */
+export function navigateToWorkspaceTools(workspaceId: string): void {
+  window.history.pushState({ tab: 'workspace' }, '', `/workspace/${encodeURIComponent(workspaceId)}?view=tools`);
+  window.dispatchEvent(new PopStateEvent('popstate'));
 }
 
 /**

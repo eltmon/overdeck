@@ -13,6 +13,7 @@
 import type { ReactNode } from 'react';
 
 import type { SessionAgent } from '../../lib/agentConversation';
+import { issueWorkspaceRows, useWorkspaceRegistry } from '../frame/workspaceRegistry';
 import { IssueHeaderTitle } from './IssueHeaderTitle';
 import { IssueCostChip, IssueStateBadge } from './IssueHeaderFacts';
 import type { IssueRecordStatus } from './useIssueRecord';
@@ -38,6 +39,12 @@ export interface IssueTitleRowProps {
   notice?: ReactNode;
 }
 
+/** For an issue that the tracker does not answer for: the title its workspace keeps, else the hint (PAN-8029). Mounts only then. */
+function WorkspaceTitle({ issueId, status }: { issueId: string; status: IssueRecordStatus }) {
+  const title = issueWorkspaceRows(useWorkspaceRegistry(), issueId).find((row) => row.title)?.title ?? null;
+  return <IssueHeaderTitle issueId={issueId} title={title} status={status} />;
+}
+
 export function IssueTitleRow({ issueId, title, titleStatus, agents, trackerStatus, heading: Heading = 'h2', leading, actions, trailing, close, notice }: IssueTitleRowProps) {
   return (
     <div data-component="issue-title-row" className="@container pl-[20px] pr-[16px] pt-[8px]">
@@ -55,7 +62,9 @@ export function IssueTitleRow({ issueId, title, titleStatus, agents, trackerStat
       </div>
       {/* Margins, not padding: line-clamp with bottom padding shows a clipped third line. */}
       <Heading title={title ?? undefined} className="mb-[6px] mt-[4px] line-clamp-2 break-words font-display text-[15px] font-semibold leading-[1.3] tracking-[-0.012em] text-foreground">
-        <IssueHeaderTitle issueId={issueId} title={title} status={titleStatus} />
+        {!title && (titleStatus === 'not-found' || titleStatus === 'unavailable')
+          ? <WorkspaceTitle issueId={issueId} status={titleStatus} />
+          : <IssueHeaderTitle issueId={issueId} title={title} status={titleStatus} />}
       </Heading>
       {notice}
     </div>

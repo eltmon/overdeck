@@ -109,6 +109,18 @@ describe('IssueTopBand: the sentence', () => {
     await waitFor(() => expect(fetch).toHaveBeenCalled());
     expect(names()).toEqual([]);
   });
+
+  it('says that no tracker knows the ticket, when none does and the server has no state (PAN-8029)', async () => {
+    const band = show({ issue: { hasPlan: false, status: 'Todo', state: 'todo' }, derived: null });
+    expect(band.getByText('Checking where this issue stands.')).toBeInTheDocument();
+    const answer = fetch;
+    vi.stubGlobal('fetch', vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => (
+      String(input) === '/api/issues/PAN-1' ? Response.json({ error: 'Issue not found' }, { status: 404 }) : answer(input, init))));
+    act(() => useDashboardStore.setState({ issuesRaw: [] }));
+    expect(await band.findByText('No tracker knows PAN-1, so Overdeck cannot say where it stands.')).toBeInTheDocument();
+    expect(band.queryByText('Checking where this issue stands.')).toBeNull();
+    expect(names()).toEqual([]);
+  });
 });
 
 describe('IssueTopBand: a question', () => {

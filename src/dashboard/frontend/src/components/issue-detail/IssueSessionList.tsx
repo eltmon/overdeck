@@ -3,7 +3,13 @@
  * wrote the work, then the other agents, then the other conversations, each with what it did. One click opens a row,
  * also when the conversation belongs to another issue. A single agent has no
  * list, because the header below already names it.
+ *
+ * PAN-8029: a conversation that only ran in a checkout of the issue is listed too.
+ * The bar under the list links another conversation to the issue.
  */
+import { useState } from 'react';
+import { Link2 } from 'lucide-react';
+
 import { agentDisplayName, isEndedAgent, sortIssueAgents, type SessionAgent } from '../../lib/agentConversation';
 import { formatRelativeTime } from '../../lib/formatRelativeTime';
 import { cn } from '../../lib/utils';
@@ -11,21 +17,29 @@ import { SESSION_TONE_TEXT, type SessionActivityTone, type SessionActivityWords 
 import { useSessionActivityWords } from '../../lib/useSessionActivityWords';
 import type { ActivitySection } from '../CommandDeck/ZoneCOverviewTabs/queries';
 import { toSessionNode } from '../issue-view/useIssueView';
+import { LinkConversationPanel } from '../workspace/LinkConversationPanel';
+import { machineOf, metaLine } from './conversationMeta';
 import { issueConversationName, issueWorkText, wroteIssue, type IssueConversation } from './useIssueConversations';
 
 /** `working` is known here for conversations only; an agent's own section says what it does. */
-interface Row { id: string; name: string; detail: string; wrote: boolean; live: boolean; working: boolean; startedAt: string | null }
+interface Row { id: string; name: string; detail: string; meta: string; wrote: boolean; live: boolean; working: boolean; startedAt: string | null }
 
-function rowsOf(agents: readonly SessionAgent[], conversations: readonly IssueConversation[]): Row[] {
-  const textOf = (row: IssueConversation | undefined) => row?.issueWork && issueWorkText(row.issueWork);
+/** Why the conversation is on the issue. */
+function reasonOf(row: IssueConversation, issueId: string): string {
+  if (row.origin === 'linked') return `On ${machineOf(row)} · names ${issueId}`;
+  if (row.checkout !== undefined) return row.checkout ? `Ran in the ${row.checkout} checkout` : 'Started in this workspace';
+  return (row.issueWork && issueWorkText(row.issueWork)) || 'Linked to this issue';
+}
+
+function rowsOf(agents: readonly SessionAgent[], conversations: readonly IssueConversation[], issueId: string): Row[] {
   const ids = new Set(agents.map((agent) => agent.id));
   const rows = [
     ...sortIssueAgents(agents).map((agent) => ({ agent, own: conversations.find((row) => row.tmuxSession === agent.id) })).map(({ agent, own }) => ({
-      id: agent.id, name: agentDisplayName(agent), detail: textOf(own) || agent.id, wrote: own !== undefined && wroteIssue(own),
+      id: agent.id, name: agentDisplayName(agent), detail: (own?.issueWork && issueWorkText(own.issueWork)) || agent.id, meta: '', wrote: own !== undefined && wroteIssue(own),
       live: !isEndedAgent(agent), working: false, startedAt: agent.startedAt ?? null,
     })),
     ...conversations.filter((row) => !ids.has(row.tmuxSession)).map((row) => ({
-      id: row.name, name: issueConversationName(row), detail: textOf(row) || 'Linked to this issue', wrote: wroteIssue(row),
+      id: row.name, name: issueConversationName(row), detail: reasonOf(row, issueId), meta: metaLine(row), wrote: wroteIssue(row),
       live: row.sessionAlive, working: row.sessionAlive && row.isWorking === true, startedAt: row.createdAt,
     })),
   ];
@@ -49,11 +63,15 @@ function SessionRow({ row, words, selected, now, onSelect }: RowProps & { words:
         data-testid={`issue-session-${row.id}`}
         aria-current={selected ? 'true' : undefined}
         onClick={() => onSelect(row.id)}
-        className={cn('list-row flex w-full items-center gap-[8px] px-[20px] py-[6px] text-left text-[12px]', selected && 'bg-accent')}
+        className={cn('list-row flex w-full flex-wrap items-center gap-x-[8px] px-[20px] py-[6px] text-left text-[12px]', selected && 'bg-accent')}
       >
         <span aria-hidden data-tone={words.tone} className={cn('h-[6px] w-[6px] shrink-0 rounded-full', DOT_CLASS[words.tone])} />
-        <span className="max-w-[45%] shrink-0 truncate font-medium text-foreground">{row.name}</span>
-        <span className="min-w-0 flex-1 truncate text-muted-foreground" title={row.detail}>{row.detail}</span>
+        <span className="min-w-0 flex-1 truncate font-medium text-foreground @[640px]:max-w-[45%] @[640px]:flex-none">{row.name}</span>
+        {/* Under the name where the list is narrow, else beside it. */}
+        <span className="order-last flex min-w-0 basis-full gap-[4px] overflow-hidden pl-[14px] text-muted-foreground @[640px]:order-none @[640px]:flex-1 @[640px]:basis-0 @[640px]:pl-0">
+          <span className="min-w-0 truncate" title={row.detail}>{row.detail}</span>
+          {row.meta ? <span className="shrink-0">· {row.meta}</span> : null}
+        </span>
         <span className="shrink-0 text-muted-foreground"><span className={SESSION_TONE_TEXT[words.tone]}>{words.text}</span>{row.startedAt ? ` · started ${formatRelativeTime(row.startedAt, now)}` : ''}</span>
       </button>
     </li>
@@ -75,19 +93,40 @@ export function IssueSessionList({ issueId, sections = [], agents, conversations
   selectedId: string | null;
   onSelect: (id: string) => void;
 }) {
-  const rows = rowsOf(agents, conversations);
-  if (rows.length === 0 || (rows.length === 1 && agents.length === 1)) return null;
+  const [linking, setLinking] = useState(false);
+  const rows = rowsOf(agents, conversations, issueId);
+  const listed = rows.length > 1 || (rows.length === 1 && agents.length === 0);
   const now = new Date();
   const sectionById = new Map(sections.map((section) => [section.sessionId, section]));
   return (
-    <ul data-section="IssueSessionList" data-testid="issue-session-list" aria-label="Who worked on this issue" className="max-h-[152px] shrink-0 overflow-y-auto border-b border-border">
-      {rows.map((row) => {
-        const section = sectionById.get(row.id);
-        const props = { row, selected: row.id === selectedId, now, onSelect };
-        return section
-          ? <AgentSessionRow key={row.id} {...props} section={section} issueId={issueId} />
-          : <SessionRow key={row.id} {...props} words={{ text: row.live ? 'open' : 'ended', tone: row.working ? 'live' : 'quiet' }} />;
-      })}
-    </ul>
+    <div className="@container shrink-0 border-b border-border">
+      {listed ? (
+        <ul data-section="IssueSessionList" data-testid="issue-session-list" aria-label="Who worked on this issue" className="max-h-[152px] overflow-y-auto">
+          {rows.map((row) => {
+            const section = sectionById.get(row.id);
+            const props = { row, selected: row.id === selectedId, now, onSelect };
+            return section
+              ? <AgentSessionRow key={row.id} {...props} section={section} issueId={issueId} />
+              : <SessionRow key={row.id} {...props} words={{ text: row.live ? 'open' : 'ended', tone: row.working ? 'live' : 'quiet' }} />;
+          })}
+        </ul>
+      ) : null}
+      <div className="flex px-[20px] py-[4px]">
+        <button
+          type="button"
+          data-testid="ticket-link-conversation"
+          aria-expanded={linking}
+          onClick={() => setLinking(!linking)}
+          className="inline-flex items-center gap-[6px] text-[12px] text-muted-foreground hover:text-foreground"
+        >
+          <Link2 aria-hidden className="h-3.5 w-3.5" />Link a conversation
+        </button>
+      </div>
+      {linking ? (
+        <div className="max-h-[50vh] overflow-y-auto px-[20px] pb-[12px]">
+          <LinkConversationPanel issueId={issueId} onClose={() => setLinking(false)} />
+        </div>
+      ) : null}
+    </div>
   );
 }

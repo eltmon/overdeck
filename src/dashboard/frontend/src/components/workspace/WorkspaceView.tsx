@@ -50,11 +50,6 @@ export interface WorkspaceRegistryDetail {
   name: string;
   path: string;
   issueId: string | null;
-  /** The worktree's branch and the branch it targets; read by the ticket page's home row (PAN-6979). */
-  branchName?: string | null;
-  parentBranch?: string | null;
-  /** Epoch ms; the ticket page's "updated" summary (PAN-6979). */
-  lastAccessedAt?: number;
   layoutConfig: string | null;
   title: string | null;
   isFavorite: boolean;

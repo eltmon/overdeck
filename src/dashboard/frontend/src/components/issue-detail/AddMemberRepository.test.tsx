@@ -1,8 +1,9 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { act, fireEvent, render, renderHook, screen, waitFor, within } from '@testing-library/react';
+import type { ReactNode } from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
-import { AddMemberRepository, membersStatusPollInterval } from './AddMemberRepository';
+import { AddMemberRepository, issueMembersQueryKey, membersStatusPollInterval, useIssueMembers } from './AddMemberRepository';
 
 vi.mock('sonner', () => ({ toast: { success: vi.fn(), error: vi.fn() } }));
 
@@ -113,6 +114,32 @@ describe('AddMemberRepository', () => {
     await waitFor(() => expect(api.memberGets()).toBe(1));
     expect(screen.queryByRole('button', { name: 'Add repository' })).toBeNull();
     expect(screen.queryByTestId('issue-members')).toBeNull();
+  });
+});
+
+describe('useIssueMembers', () => {
+  function readMembers(answer: () => Response) {
+    vi.stubGlobal('fetch', vi.fn(async () => answer()));
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    const wrapper = ({ children }: { children: ReactNode }) => <QueryClientProvider client={client}>{children}</QueryClientProvider>;
+    return { client, ...renderHook(() => useIssueMembers('PAN-1'), { wrapper }) };
+  }
+
+  it('gives null when the server cannot read the membership record (409)', async () => {
+    const { result } = readMembers(() => json({ error: 'membership record is corrupt' }, 409));
+    await waitFor(() => expect(result.current.isPending).toBe(false));
+    expect(result.current.data).toBeNull();
+    expect(result.current.isError).toBe(false);
+  });
+
+  it('keeps the members of a good read when a later read fails otherwise', async () => {
+    let answer = json({ issueId: 'PAN-1', home: 'overdeck', members: [HOME, DEPLOY] });
+    const { client, result } = readMembers(() => answer);
+    await waitFor(() => expect(result.current.data?.members).toHaveLength(2));
+    answer = json({ error: 'restarting' }, 500);
+    await act(() => client.invalidateQueries({ queryKey: issueMembersQueryKey('PAN-1') }));
+    await waitFor(() => expect(client.getQueryState(issueMembersQueryKey('PAN-1'))?.status).toBe('error'));
+    expect(result.current.data?.members).toHaveLength(2);
   });
 });
 

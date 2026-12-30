@@ -1,6 +1,7 @@
 /** PAN-6979 W5: the gather panel — search, one pick per project, dry run first, refusals verbatim. */
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { toast } from 'sonner';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { GatherTicketWork, matchedText, type TicketWorkResult } from './GatherTicketWork';
@@ -111,6 +112,28 @@ describe('GatherTicketWork (PAN-6979 W5)', () => {
     ));
     renderPanel();
     expect(await screen.findByTestId('gather-truncated')).toHaveTextContent('only part of the matches for web');
+  });
+
+  it('does not close, and so selects no tab, when the operator left the panel before the answer came', async () => {
+    const answer = fetchMock.getMockImplementation()!;
+    const said = vi.spyOn(toast, 'success');
+    let attached = () => {};
+    const held = new Promise<void>((resolve) => { attached = resolve; });
+    fetchMock.mockImplementation(async (input: RequestInfo | URL, init?: RequestInit) => {
+      const response = await answer(input, init);
+      if (init?.method === 'POST' && String(init.body).includes('"dryRun":false')) await held;
+      return response;
+    });
+    const { unmount } = renderPanel();
+    fireEvent.click(await screen.findByTestId('gather-pick-web-1288'));
+    fireEvent.click(screen.getByTestId('gather-attach'));
+    await screen.findByTestId('gather-plan');
+    fireEvent.click(screen.getByTestId('gather-confirm'));
+    await waitFor(() => expect(posts()).toHaveLength(2));
+    unmount();
+    attached();
+    await waitFor(() => expect(said).toHaveBeenCalled());
+    expect(onClose).not.toHaveBeenCalled();
   });
 
   it('sends only a dry run on Attach and the real POST only after the second confirmation', async () => {
