@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-8154",
   "created": "2026-12-30T17:33:40.368Z",
-  "updated": "2026-12-30T17:37:26.508Z",
+  "updated": "2026-12-30T17:41:03.576Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -34,6 +34,34 @@
     "project-config-loader.ac5": {
       "status": "completed",
       "doneAt": "2026-12-30T17:37:26.508Z"
+    },
+    "reviewer-settings": {
+      "status": "completed",
+      "doneAt": "2026-12-30T17:41:03.576Z"
+    },
+    "reviewer-settings.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-30T17:41:03.576Z"
+    },
+    "reviewer-settings.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-30T17:41:03.576Z"
+    },
+    "reviewer-settings.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-30T17:41:03.576Z"
+    },
+    "reviewer-settings.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-30T17:41:03.576Z"
+    },
+    "reviewer-settings.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-30T17:41:03.576Z"
+    },
+    "reviewer-settings.ac6": {
+      "status": "completed",
+      "doneAt": "2026-12-30T17:41:03.576Z"
     }
   }
 }
