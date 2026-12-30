@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-8156",
   "created": "2026-12-30T18:43:19.048Z",
-  "updated": "2026-12-30T18:50:34.622Z",
+  "updated": "2026-12-30T18:50:42.789Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -34,6 +34,11 @@
     "service-state.ac5": {
       "status": "completed",
       "doneAt": "2026-12-30T18:50:34.622Z"
+    },
+    "creem-setup": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-8156",
+      "claimedAt": "2026-12-30T18:50:42.788Z"
     }
   }
 }
