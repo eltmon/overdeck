@@ -192,15 +192,15 @@ async function loadYamlFileFromDisk(filePath: string): Promise<YamlConfig | null
 async function findProjectRootFromDisk(startDir: string = process.cwd()): Promise<string | null> {
   let currentDir = startDir;
 
-  while (currentDir !== '/') {
+  while (true) {
     try {
       await statAsync(join(currentDir, '.git'));
       return currentDir;
     } catch { /* keep walking */ }
-    currentDir = join(currentDir, '..');
+    const parent = dirname(currentDir);
+    if (parent === currentDir) return null; // `/`, and on Windows `C:\`
+    currentDir = parent;
   }
-
-  return null;
 }
 
 async function loadProjectConfigFromDisk(): Promise<YamlConfig | null> {

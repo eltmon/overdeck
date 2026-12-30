@@ -8,7 +8,7 @@ import { KNOWN_HARNESSES } from '@overdeck/contracts';
 import { type HarnessInstall, pickUpdateTarget, updateCommandOf } from '../../lib/fleet/harness-installs.js';
 import { type HarnessUpdatePlan, readCliVersion } from '../../lib/fleet/harness-update-plan.js';
 import { listHarnessInstalls } from '../../lib/harness-binary.js';
-import { compareSemver } from '../../lib/herdr-setup/binary.js';
+import { compareSemver } from '../../lib/semver-text.js';
 import { getHarnessBehavior } from '../../lib/runtimes/behavior.js';
 import type { RuntimeName } from '../../lib/runtimes/types.js';
 

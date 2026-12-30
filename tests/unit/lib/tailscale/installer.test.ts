@@ -62,11 +62,11 @@ describe('installPlan (D-9)', () => {
     expect(plan.kind === 'manual' && plan.message).toContain('tailscale serve --bg --https=443 http://127.0.0.1:4000');
   });
 
-  it('offers winget on native Windows', () => {
-    expect(installPlan(input({ platform: 'win32' }))).toMatchObject({
+  it('offers the download page and no command on native Windows', () => {
+    expect(installPlan(input({ platform: 'win32' }))).toEqual({
       kind: 'manual',
+      message: expect.any(String),
       url: 'https://tailscale.com/download/windows',
-      command: 'winget install tailscale.tailscale',
     });
   });
 

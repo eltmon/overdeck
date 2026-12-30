@@ -1889,9 +1889,10 @@ an extra middleware process; CLIProxy gives you Claude Code's tooling/UX with
 non-Anthropic providers. Pick by which UX you want; there is no correctness
 difference today.
 
-CLIProxy auto-installs its pinned release on Linux, macOS, and Windows for amd64 and
-arm64 systems. On Windows, the sidecar is installed as `~/.overdeck/bin/cliproxy.exe`
-using the OS-bundled `curl` and `tar` tools.
+CLIProxy auto-installs its pinned release on Linux and macOS (amd64 and arm64) and on
+Windows (amd64). On Linux and macOS it arrives when Overdeck starts. On Windows it
+arrives, as `~/.overdeck/bin/cliproxy.exe`, when you first start a model that uses your
+ChatGPT sign-in.
 
 CLIProxy listens on `127.0.0.1:8317` by default (a `server.host` in
 `config.extra.yaml` can change that) and accepts a request only when it
