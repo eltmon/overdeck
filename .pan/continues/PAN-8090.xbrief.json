@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-8090",
   "created": "2026-12-30T19:07:16.307Z",
-  "updated": "2026-12-30T19:49:50.616Z",
+  "updated": "2026-12-30T19:49:52.089Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -108,6 +108,11 @@
     "pull-request-text.ac5": {
       "status": "completed",
       "doneAt": "2026-12-30T19:49:50.616Z"
+    },
+    "short-reviews": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-8090",
+      "claimedAt": "2026-12-30T19:49:52.089Z"
     }
   }
 }
