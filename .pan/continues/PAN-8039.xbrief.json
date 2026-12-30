@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-8039",
   "created": "2026-12-30T18:47:07.898Z",
-  "updated": "2026-12-30T20:09:30.281Z",
+  "updated": "2026-12-30T20:09:35.267Z",
   "gitState": {
     "branch": "feature/pan-8039",
     "sha": "34ea02e87be",
@@ -35,9 +35,10 @@
   ],
   "items": {
     "one-window": {
-      "status": "in_progress",
+      "status": "completed",
       "claimedBy": "conv-20261230-6881",
-      "claimedAt": "2026-12-30T20:07:45.526Z"
+      "claimedAt": "2026-12-30T20:07:45.526Z",
+      "doneAt": "2026-12-30T20:09:35.266Z"
     },
     "browser": {
       "status": "completed",
@@ -66,6 +67,14 @@
     "guides.ac2": {
       "status": "completed",
       "doneAt": "2026-12-30T20:09:30.280Z"
+    },
+    "one-window.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-30T20:09:35.266Z"
+    },
+    "one-window.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-30T20:09:35.266Z"
     }
   }
 }
