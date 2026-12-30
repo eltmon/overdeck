@@ -10,6 +10,8 @@ import { createVaultKey, deriveSubkeys } from '../../../../src/lib/vault/identit
 import { readListCache } from '../../../../src/lib/vault/local-index.js';
 import { settle } from '../../../../src/lib/vault/settle.js';
 import { DirVaultStore } from '../../../../src/lib/vault/store/dir.js';
+import { refusal } from '../../../../src/lib/vault/store/refusals.js';
+import { VaultOfflineError } from '../../../../src/lib/vault/store/types.js';
 import { createSyncLoop, syncOnce } from '../../../../src/lib/vault/sync.js';
 
 const keys = deriveSubkeys(createVaultKey());
@@ -102,6 +104,70 @@ describe('vault sync: syncOnce', () => {
     expect(report.settled.map((entry) => entry.nativePath)).toEqual([good]);
     expect(report.settled[0]!.result).toMatchObject({ verdict: 'append', lines: 1 });
     expect(report.records).toBe(1);
+  });
+
+  describe('a store that refuses', () => {
+    const FULL = refusal({ code: 'quota', usedBytes: 2 ** 30, capBytes: 2 ** 30 });
+    let paths: string[];
+
+    /** Two settled transcripts that have grown since, and a record of another machine. */
+    beforeEach(async () => {
+      useHome(homeB);
+      const foreign = join(root, 'foreign.jsonl');
+      writeFileSync(foreign, `${user('from the other machine', cwd)}\n`);
+      await settle({ nativePath: foreign, harness: 'claude-code', store, keys, config });
+      useHome(homeA);
+      paths = [join(root, 'one.jsonl'), join(root, 'two.jsonl')];
+      for (const path of paths) {
+        writeFileSync(path, `${user('first', cwd)}\n`);
+        await settle({ nativePath: path, harness: 'claude-code', store, keys, config });
+        appendFileSync(path, `${user('refused at first', cwd)}\n`);
+      }
+    });
+
+    it('for lack of space: settling stops, every record is still pulled, and the next sync saves the lines', async () => {
+      const put = vi.spyOn(store, 'putObjects').mockRejectedValue(FULL);
+      const report = await syncOnce({ store, keys, config });
+      expect(put).toHaveBeenCalledTimes(1);
+      expect(report).toMatchObject({ offline: false, settled: [], errors: [], records: 3, refused: { code: 'quota', message: FULL.message } });
+      expect(report.machines, 'a refused transcript does not stop the machine ref').toHaveLength(1);
+      expect(await readListCache()).toHaveLength(3);
+
+      put.mockRestore();
+      const next = await syncOnce({ store, keys, config });
+      expect(next.refused).toBeNull();
+      expect(next.settled.map((entry) => entry.result)).toEqual([expect.objectContaining({ verdict: 'append', lines: 1 }), expect.objectContaining({ verdict: 'append', lines: 1 })]);
+    });
+
+    it('one object as too large: an error of that transcript, and the others are settled', async () => {
+      vi.spyOn(store, 'putObjects').mockRejectedValueOnce(refusal({ code: 'object-too-large', maxBytes: 90 * 2 ** 20 }));
+      const report = await syncOnce({ store, keys, config });
+      expect(report.errors).toEqual([{ nativePath: paths[0], message: refusal({ code: 'object-too-large', maxBytes: 90 * 2 ** 20 }).message }]);
+      expect(report.settled.map((entry) => entry.nativePath)).toEqual([paths[1]]);
+      expect(report.refused).toBeNull();
+    });
+
+    it('the machine ref: the records are still pulled', async () => {
+      for (const path of paths) await settle({ nativePath: path, harness: 'claude-code', store, keys, config });
+      vi.spyOn(store, 'casRef').mockRejectedValue(refusal({ code: 'machine-limit', max: 2 }));
+      expect(await syncOnce({ store, keys, config })).toMatchObject({ records: 3, refused: { code: 'machine-limit' } });
+    });
+
+    it('the first pull: the cycle ends and the list stays as it was', async () => {
+      await syncOnce({ store, keys, config });
+      vi.spyOn(store, 'refresh').mockRejectedValue(refusal({ code: 'signed-out' }));
+      appendFileSync(paths[0]!, `${user('later', cwd)}\n`);
+      const put = vi.spyOn(store, 'putObjects');
+      expect(await syncOnce({ store, keys, config })).toMatchObject({ offline: false, settled: [], refused: { code: 'signed-out' } });
+      expect(put).not.toHaveBeenCalled();
+      expect(await readListCache()).toHaveLength(3);
+    });
+
+    it('a lost connection after a refusal is still offline', async () => {
+      vi.spyOn(store, 'putObjects').mockRejectedValue(FULL);
+      vi.spyOn(store, 'casRef').mockRejectedValue(new VaultOfflineError('gone'));
+      expect((await syncOnce({ store, keys, config })).offline).toBe(true);
+    });
   });
 
   it('ac2: a ref whose type is "task" is skipped without error', async () => {
