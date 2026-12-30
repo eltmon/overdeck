@@ -33,7 +33,7 @@ import {
   BrowserStorageInput,
 } from '@overdeck/contracts';
 import { Layer } from 'effect';
-import type { HttpRouter } from 'effect/unstable/http';
+import type { HttpRouter } from 'effect/http';
 
 import { clipboard } from '../../../lib/browser/agent-clipboard.js';
 import { cookies } from '../../../lib/browser/agent-cookies.js';

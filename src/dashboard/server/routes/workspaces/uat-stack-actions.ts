@@ -4,7 +4,7 @@ import { dirname, join } from 'node:path';
 import { promisify } from 'node:util';
 
 import { Effect, Layer } from 'effect';
-import { HttpRouter, HttpServerRequest } from 'effect/unstable/http';
+import { HttpRouter, HttpServerRequest } from 'effect/http';
 
 import { emitActivityEntry } from '../../../../lib/activity-logger.js';
 import { removalRefusedText, whyRemovalIsRefused } from '../../../../lib/lifecycle/teardown-gate.js';

@@ -3,7 +3,7 @@
  * /api/conversations/<name>/… through the link with the right actor, passes the
  * owner's answer back unchanged, and maps an unavailable link to 503.
  */
-import { HttpServerResponse } from 'effect/unstable/http';
+import { HttpServerResponse } from 'effect/http';
 import { describe, expect, it, vi } from 'vitest';
 
 import {

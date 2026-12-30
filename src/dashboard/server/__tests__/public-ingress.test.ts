@@ -5,7 +5,7 @@
 import { PassThrough } from 'node:stream';
 
 import { Option } from 'effect';
-import { HttpServerRequest } from 'effect/unstable/http';
+import { HttpServerRequest } from 'effect/http';
 import { describe, expect, it } from 'vitest';
 
 import {

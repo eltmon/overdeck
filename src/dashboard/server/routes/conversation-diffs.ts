@@ -9,7 +9,7 @@
  * GET /api/conversations/:name/changes/file   — both versions of one uncommitted file (PAN-6993)
  */
 import { Effect, Layer } from 'effect';
-import { HttpRouter, HttpServerRequest } from 'effect/unstable/http';
+import { HttpRouter, HttpServerRequest } from 'effect/http';
 import { getConversationDiffs, getConversationDiffFull, getConversationDiffTurn, getConversationDiffVsMain, type ConversationDiffFullDependencies } from '../../../lib/overdeck/conversation-diffs.js';
 import { getCachedMessages, peekCachedMessages, resolveSessionFile } from '../../../lib/overdeck/conversation-reads.js';
 import { getConversationChanges, type ConversationChangesDependencies } from '../../../lib/overdeck/conversation-changes.js';

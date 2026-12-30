@@ -36,8 +36,8 @@ import {
   type BrowserDevToolsOpenResult,
 } from '@overdeck/contracts';
 import { Cause, Deferred, Effect, Exit, Layer, Queue, type Scope, Stream } from 'effect';
-import { HttpRouter, HttpServerRequest, HttpServerResponse } from 'effect/unstable/http';
-import * as Socket from 'effect/unstable/socket/Socket';
+import { HttpRouter, HttpServerRequest, HttpServerResponse } from 'effect/http';
+import * as Socket from 'effect/socket/Socket';
 import type { Page } from 'playwright-core';
 
 import {
@@ -56,6 +56,7 @@ import { authorizeDashboardUpgrade, channelOfRequest } from '../ws-auth.js';
 import { withRpcRevocation } from '../ws-rpc-auth.js';
 import { browserErrorResponse } from './browser.js';
 import { rejectUnauthorizedDashboardRequest, rejectUnsafeDashboardMutationRequest } from './dashboard-auth.js';
+import { queueingWriter, receiveLoop } from './browser-socket-loop.js';
 import { httpHandler } from './http-handler.js';
 import type { HeaderMap } from './origin-validation.js';
 
@@ -306,13 +307,17 @@ const relaySession = (
       }
 
       const socket = yield* request.upgrade;
-      const write = yield* socket.writer;
+      const write = yield* queueingWriter(socket);
       const closeWith = (code: number, reason: string) =>
         write(new Socket.CloseEvent(code, reason)).pipe(Effect.andThen(Effect.never));
       const serve = (
         receive: (chunk: Uint8Array | string) => Effect.Effect<void, unknown, Scope.Scope> | void,
         sending: Effect.Effect<void, unknown, Scope.Scope>,
-      ) => Effect.raceFirst(socket.runRaw(receive), sending).pipe(Effect.ignore);
+      ) =>
+        receiveLoop(socket, receive).pipe(
+          Effect.flatMap((reading) => Effect.raceFirst(reading, sending)),
+          Effect.ignore,
+        );
 
       if (opened._tag === 'failed') {
         const gone = opened.error instanceof BrowserTabNotFoundError;
@@ -383,12 +388,13 @@ const socketRoute = HttpRouter.add(
         : Effect.scoped(
             Effect.gen(function* () {
               const socket = yield* request.upgrade;
-              const write = yield* socket.writer;
+              const write = yield* queueingWriter(socket);
               const code = current === 'gone' ? BROWSER_DEVTOOLS_CLOSE.tabGone : BROWSER_DEVTOOLS_CLOSE.pageReplaced;
-              yield* Effect.raceFirst(
-                socket.runRaw(() => undefined),
-                write(new Socket.CloseEvent(code, current === 'gone' ? 'tab closed' : 'page crashed')).pipe(Effect.andThen(Effect.never)),
-              ).pipe(Effect.ignore);
+              yield* Effect.gen(function* () {
+                const reading = yield* receiveLoop(socket, () => undefined);
+                yield* write(new Socket.CloseEvent(code, current === 'gone' ? 'tab closed' : 'page crashed'));
+                return yield* reading;
+              }).pipe(Effect.ignore);
               return HttpServerResponse.empty();
             }),
           );

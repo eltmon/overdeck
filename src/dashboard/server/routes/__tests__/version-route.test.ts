@@ -1,6 +1,6 @@
 /** PAN-7787: `GET /api/version` also says which newer version the update manager already knows of. */
 import { Effect } from 'effect';
-import { HttpRouter, HttpServerRequest } from 'effect/unstable/http';
+import { HttpRouter, HttpServerRequest } from 'effect/http';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 const manager = vi.hoisted(() => ({

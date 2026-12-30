@@ -15,7 +15,7 @@
  *        Settings pane through the helper; 409 not_darwin elsewhere
  */
 import { Effect, Layer } from 'effect';
-import { HttpRouter, HttpServerRequest } from 'effect/unstable/http';
+import { HttpRouter, HttpServerRequest } from 'effect/http';
 
 import { detectPlatform } from '../../../lib/computer-use/platform.js';
 import { openPermissionPane } from '../../../lib/computer-use/providers/darwin.js';

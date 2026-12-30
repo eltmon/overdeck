@@ -32,7 +32,7 @@ describe('AppearanceSection', () => {
     themeBefore = useTheme.getState().theme;
     darkBefore = document.documentElement.classList.contains('dark');
     mockLocalStorage = {};
-    global.localStorage = {
+    vi.stubGlobal('localStorage', {
       getItem: vi.fn((key: string) => mockLocalStorage[key] || null),
       setItem: vi.fn((key: string, value: string) => {
         mockLocalStorage[key] = value;
@@ -45,7 +45,7 @@ describe('AppearanceSection', () => {
       }),
       length: 0,
       key: vi.fn(() => null),
-    };
+    });
     document.documentElement.dataset.theme = 'broadsheet';
     useDesignLanguage.setState({ designLanguage: 'broadsheet' });
     fetchControl = installStrictFetchMock(({ method, url }) => {

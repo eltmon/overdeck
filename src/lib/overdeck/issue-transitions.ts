@@ -5,7 +5,7 @@ import { join } from 'node:path';
 import { promisify } from 'node:util';
 
 import { Effect, Stream } from 'effect';
-import { HttpServerResponse } from 'effect/unstable/http';
+import { HttpServerResponse } from 'effect/http';
 
 import { jsonResponse } from '../../dashboard/server/http-helpers.js';
 import { getSharedIssueService } from '../../dashboard/server/services/issue-service-singleton.js';

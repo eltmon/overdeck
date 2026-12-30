@@ -11,7 +11,7 @@
  * foreground lane. No list is kept: not here, and not by the browser's HTTP cache.
  */
 import { Effect, Layer } from 'effect';
-import { HttpRouter, HttpServerRequest } from 'effect/unstable/http';
+import { HttpRouter, HttpServerRequest } from 'effect/http';
 
 import { readOrganizationRepositories, readOrganizations } from '../../../lib/github-organizations.js';
 import { withDeliberateLane } from '../../../lib/network/network-call.js';

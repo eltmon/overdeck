@@ -150,11 +150,11 @@ export type UatGenerationFilter = typeof UatGenerationFilter.Type;
 
 // ── Errors ────────────────────────────────────────────────────────────────────
 
-class MergeSetNotFound extends Schema.TaggedErrorClass<MergeSetNotFound>()(
+class MergeSetNotFound extends Schema.TaggedError<MergeSetNotFound>()(
   'MergeSetNotFound', { issueId: IssueId },
 ) {}
 
-class NotReadyForMerge extends Schema.TaggedErrorClass<NotReadyForMerge>()(
+class NotReadyForMerge extends Schema.TaggedError<NotReadyForMerge>()(
   'NotReadyForMerge', {
     issueId:    IssueId,
     repoReview: GateStatus,
@@ -162,23 +162,23 @@ class NotReadyForMerge extends Schema.TaggedErrorClass<NotReadyForMerge>()(
   },
 ) {}
 
-class MergeInProgress extends Schema.TaggedErrorClass<MergeInProgress>()(
+class MergeInProgress extends Schema.TaggedError<MergeInProgress>()(
   'MergeInProgress', { issueId: IssueId },
 ) {}
 
-class AutoMergeNotFound extends Schema.TaggedErrorClass<AutoMergeNotFound>()(
+class AutoMergeNotFound extends Schema.TaggedError<AutoMergeNotFound>()(
   'AutoMergeNotFound', { issueId: IssueId },
 ) {}
 
-class UatGenerationNotFound extends Schema.TaggedErrorClass<UatGenerationNotFound>()(
+class UatGenerationNotFound extends Schema.TaggedError<UatGenerationNotFound>()(
   'UatGenerationNotFound', { name: UatName },
 ) {}
 
-class UatNotPromotable extends Schema.TaggedErrorClass<UatNotPromotable>()(
+class UatNotPromotable extends Schema.TaggedError<UatNotPromotable>()(
   'UatNotPromotable', { name: UatName, status: UatStatus },
 ) {}
 
-class ForgeMergeFailed extends Schema.TaggedErrorClass<ForgeMergeFailed>()(
+class ForgeMergeFailed extends Schema.TaggedError<ForgeMergeFailed>()(
   'ForgeMergeFailed', {
     issueId: IssueId,
     repoKey: RepoKey,

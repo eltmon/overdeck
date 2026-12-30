@@ -14,7 +14,7 @@
  * page open does not wait for it.
  */
 import { Data, Effect, Layer, Option } from 'effect';
-import { HttpRouter, HttpServerRequest } from 'effect/unstable/http';
+import { HttpRouter, HttpServerRequest } from 'effect/http';
 
 import { scopeSatisfies } from '../../../lib/access-tokens.js';
 import { isUsagePeriod } from '../../../lib/costs/usage-rollup-totals.js';

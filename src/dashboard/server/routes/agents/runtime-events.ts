@@ -1,5 +1,5 @@
 import { Effect, Option } from 'effect';
-import { HttpRouter, HttpServerRequest } from 'effect/unstable/http';
+import { HttpRouter, HttpServerRequest } from 'effect/http';
 
 import { bodyToEvent, decodeDomainEvent } from '../../services/agent-event-utils.js';
 import { jsonResponse } from '../../http-helpers.js';

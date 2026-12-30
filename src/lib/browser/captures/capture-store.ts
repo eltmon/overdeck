@@ -26,7 +26,7 @@ import {
 import { Schema } from 'effect';
 
 /** A capture or document operation failed with one of the P16 route codes. */
-export class BrowserCaptureError extends Schema.TaggedErrorClass<BrowserCaptureError>()('BrowserCaptureError', {
+export class BrowserCaptureError extends Schema.TaggedError<BrowserCaptureError>()('BrowserCaptureError', {
   code: Schema.String,
   detail: Schema.String,
 }) {

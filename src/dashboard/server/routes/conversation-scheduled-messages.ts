@@ -4,7 +4,7 @@
  * PATCH/DELETE /api/conversations/:name/scheduled-messages/:id.
  */
 import { Effect, Layer } from 'effect';
-import { HttpRouter, HttpServerRequest } from 'effect/unstable/http';
+import { HttpRouter, HttpServerRequest } from 'effect/http';
 import { jsonResponse } from '../http-helpers.js';
 import {
   cancelScheduledMessage,

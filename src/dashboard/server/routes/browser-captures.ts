@@ -25,7 +25,7 @@ import {
   type BrowserRecordingFrameRate,
 } from '@overdeck/contracts';
 import { Data, Effect, Layer, Option, Schema, Stream } from 'effect';
-import { HttpRouter, HttpServerRequest, HttpServerResponse } from 'effect/unstable/http';
+import { HttpRouter, HttpServerRequest, HttpServerResponse } from 'effect/http';
 
 import { readBrowserConfig } from '../../../lib/browser/config.js';
 import {

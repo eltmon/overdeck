@@ -20,7 +20,7 @@ import {
   type BrowserTabOwner,
 } from '@overdeck/contracts';
 import { Effect, Layer, Option, Schema } from 'effect';
-import { HttpRouter, HttpServerRequest, HttpServerResponse } from 'effect/unstable/http';
+import { HttpRouter, HttpServerRequest, HttpServerResponse } from 'effect/http';
 
 import {
   BROWSER_AGENT_HEADER,

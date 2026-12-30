@@ -12,14 +12,15 @@
  */
 import { BROWSER_EXTENSION_SURFACE_CLOSE } from '@overdeck/contracts';
 import { Effect, Layer, Queue } from 'effect';
-import { HttpRouter, HttpServerRequest, HttpServerResponse } from 'effect/unstable/http';
-import * as Socket from 'effect/unstable/socket/Socket';
+import { HttpRouter, HttpServerRequest, HttpServerResponse } from 'effect/http';
+import * as Socket from 'effect/socket/Socket';
 
 import { parseSurfaceMessage } from '../../../lib/browser/extensions/surface-input.js';
 import { findSurface, type ExtensionSurface } from '../../../lib/browser/extensions/surfaces.js';
 import { jsonResponse } from '../http-helpers.js';
 import { authorizeDashboardUpgrade, channelOfRequest } from '../ws-auth.js';
 import { withRpcRevocation } from '../ws-rpc-auth.js';
+import { queueingWriter, receiveLoop } from './browser-socket-loop.js';
 import type { HeaderMap } from './origin-validation.js';
 
 type Outgoing = string | Uint8Array | { readonly close: readonly [number, string] };
@@ -29,7 +30,7 @@ const serveSurface = (request: HttpServerRequest.HttpServerRequest, surface: Ext
   Effect.scoped(
     Effect.gen(function* () {
       const socket = yield* request.upgrade;
-      const write = yield* socket.writer;
+      const write = yield* queueingWriter(socket);
       const outgoing = yield* Queue.unbounded<Outgoing>();
       const unsubscribe = surface.subscribe({
         frame: (jpeg) => Queue.offerUnsafe(outgoing, new Uint8Array(jpeg)),
@@ -63,7 +64,10 @@ const serveSurface = (request: HttpServerRequest.HttpServerRequest, surface: Ext
           ),
         ),
       );
-      yield* Effect.raceFirst(socket.runRaw(receive), drain).pipe(Effect.ignore);
+      yield* receiveLoop(socket, receive).pipe(
+        Effect.flatMap((reading) => Effect.raceFirst(reading, drain)),
+        Effect.ignore,
+      );
       return HttpServerResponse.empty();
     }),
   );
@@ -73,11 +77,12 @@ const closeAtOnce = (request: HttpServerRequest.HttpServerRequest, code: number,
   Effect.scoped(
     Effect.gen(function* () {
       const socket = yield* request.upgrade;
-      const write = yield* socket.writer;
-      yield* Effect.raceFirst(
-        socket.runRaw(() => undefined),
-        write(new Socket.CloseEvent(code, reason)).pipe(Effect.andThen(Effect.never)),
-      ).pipe(Effect.ignore);
+      const write = yield* queueingWriter(socket);
+      yield* Effect.gen(function* () {
+        const reading = yield* receiveLoop(socket, () => undefined);
+        yield* write(new Socket.CloseEvent(code, reason));
+        return yield* reading;
+      }).pipe(Effect.ignore);
       return HttpServerResponse.empty();
     }),
   );

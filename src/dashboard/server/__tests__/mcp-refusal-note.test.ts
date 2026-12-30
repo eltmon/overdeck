@@ -3,7 +3,7 @@
  * request's source, so a `modify()`d copy of the request reads the same note.
  */
 import { Option } from 'effect';
-import { HttpServerRequest } from 'effect/unstable/http';
+import { HttpServerRequest } from 'effect/http';
 import { describe, expect, it } from 'vitest';
 
 import { mcpRefusalNoteOf, noteMcpRefusal } from '../mcp-refusal-note.js';

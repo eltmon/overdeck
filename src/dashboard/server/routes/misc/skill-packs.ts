@@ -30,7 +30,7 @@
  */
 import { isEditedSecretMask, isSecretMask } from '@overdeck/contracts';
 import { Effect, Layer } from 'effect';
-import { HttpRouter, HttpServerRequest } from 'effect/unstable/http';
+import { HttpRouter, HttpServerRequest } from 'effect/http';
 
 import { listPackCatalog } from '../../../../lib/skill-overrides/catalog.js';
 import { searchAvailablePacks } from '../../../../lib/skill-overrides/pack-search.js';
