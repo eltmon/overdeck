@@ -175,14 +175,17 @@ try {
   });
 
   await step('Herdr and the agent live on after the app ends', async () => {
-    // Without /F Windows asks the window to close, as a click on X does.
-    for (const pid of pidsOf(basename(app))) spawnSync('taskkill', ['/PID', String(pid)]);
+    // CloseMainWindow asks the window to close, as a click on X does.
+    const { stdout } = spawnSync('powershell.exe', ['-NoProfile', '-Command',
+      `Get-Process ${basename(app, '.exe')} | Where-Object MainWindowHandle -ne 0 | ForEach-Object { "window '$($_.MainWindowTitle)' asked: $($_.CloseMainWindow())" }`,
+    ], { encoding: 'utf8' });
+    const asked = stdout.trim() || 'no window was found';
     const closed = await until('the end of the app', 30_000, () => pidsOf(basename(app)).length === 0).catch(() => false);
     if (!closed) spawnSync('taskkill', ['/F', '/IM', basename(app)]);
     await until('the end of the app after taskkill /F', 10_000, () => pidsOf(basename(app)).length === 0);
     await herdr.call('ping', {});
     if (pidsOf('claude.exe').length === 0) throw new Error('claude.exe ended with the app');
-    return closed ? 'the window was closed' : 'the app was killed, because it did not close within 30 s';
+    return `${asked}; ${closed ? 'the app closed' : 'the app was killed, because it did not close within 30 s'}`;
   });
 } catch (error) {
   console.log(`FAILED  ${text(error)}`);
