@@ -2,7 +2,7 @@
  * What the build puts into `dist` from other packages (PAN-7824).
  *
  * The bundler writes a line for each file it takes in, with the package and the version of the lock file:
- *   //#region node_modules/.bun/effect@4.0.0-beta.73/node_modules/effect/dist/Effect.js
+ *   // node_modules/.bun/effect@4.0.0-beta.73/node_modules/effect/dist/Effect.js
  * So the packed files themselves say what they hold. The page (dist/dashboard/public) is minified and has no such lines.
  *
  * Only Node's own modules here: CI on a Mac runs the clean install guard without our node_modules.
@@ -45,7 +45,7 @@ const BUNDLES = {
   'dist/dashboard': Object.keys(SERVER_ENTRIES).map((name) => `dashboard/${name}.js`),
 };
 
-const REGION = /^\/\/#region (.*node_modules\/.*)$/gm;
+const REGION = /^\/\/ ((?:\.\.\/)*node_modules\/\S+)$/gm;
 /** A comment that looks like this can only name a file of dist too many, and then only one that is there. */
 const OWN_FILE = /(?:from|import)\s*\(?\s*["'](\.{1,2}\/[^"'\n]+\.js)["']/g;
 const PACKAGE = /node_modules\/\.bun\/(?:@[^+/]+\+)?[^@/]+@([^+/]+)[^/]*\/node_modules\/((?:@[^/]+\/)?[^/]+)\//;
@@ -81,7 +81,7 @@ export function bundledPackages(dist) {
       found.set(`${name}@${version}`, entry);
     }
   }
-  if (found.size === 0) throw new Error(`No file in ${dist} says what it holds: the bundler wrote no "//#region" lines`);
+  if (found.size === 0) throw new Error(`No file in ${dist} says what it holds: the bundler wrote no path comments ("// node_modules/…")`);
   return [...found.values()].sort((a, b) => a.name.localeCompare(b.name) || a.version.localeCompare(b.version));
 }
 

@@ -34,6 +34,7 @@ Traps:
 - TypeScript loads no `@types` package unless `types` names it. A new `tsconfig.json` must name its `types`: `["node"]` for code that runs on Node, `["vite/client"]` for a page, `[]` where the code needs none.
 - TypeScript and `@effect/language-service` move in one commit. The service patches the compiler, and the patch writes through hard links into Bun's cache, which all checkouts on the computer share. A new compiler with the old service would be patched wrong for each of them ([EFFECT-DIAGNOSTICS.md](EFFECT-DIAGNOSTICS.md#patching-typescript)).
 - `madge` brings `detective-typescript`, which would keep an older `@typescript-eslint/typescript-estree` beside the new parser. For the first lock run, put `typescript-estree`, `types`, `visitor-keys`, `project-service` and `tsconfig-utils` (all `@typescript-eslint/`) into `overrides` too, at the version of the parser.
+- `tsdown` and `vite` both bring `rolldown`. Raise them so that both ranges take the same version: `bun.lock` must hold one `rolldown`, and `tsdown` must not ask for a newer minor than Vite.
 - The types of `inquirer` accept an unknown prompt `type`, such as `list`, which then throws at runtime. Ask through `src/cli/prompt.ts`, which names the types we use.
 - `inquirer` throws `ExitPromptError` on Ctrl+C, Ctrl+D and closed input. `src/cli/prompt.ts` ends the command with 130.
 - `electron-builder-squirrel-windows` does not follow an override. For one lock run add it to the `devDependencies` of `apps/desktop`, then take it out and lock again.
@@ -253,7 +254,12 @@ The bundler, the React Compiler and the test matchers. Every version was at leas
 
 | Package | From → to | What changes for us |
 | --- | --- | --- |
+| `tsdown` | 0.21.10 → 0.23.11 | the build of the CLI, the server, the hooks and the desktop main process needs Node 22.18; `rolldown` 1.0.0-rc.17 is gone, so tsdown and Vite share Rolldown 1.5.1; `unrun` and its override are gone; chunk names end in 8 hex characters and need `hash: 'content'` ([BUILD.md](BUILD.md#chunk-names-follow-the-content)); the path comment in `dist` is `// node_modules/…`, not `//#region node_modules/…`; new: the parser `yuku` with native files, which only writes type declarations and does not ship |
 | `@testing-library/jest-dom` | 6.10.0 → 7.0.1 | 6.10.0 was withdrawn: it was a breaking release with a minor number, and 7.0.0 is the same code with the right one; `@testing-library/dom` is a required peer, which we name already; 7.0.1 names `vitest` as an optional peer; 8 needs Vitest 5 |
+
+### What stays, and why
+
+- `tsdown` 0.23.12 and newer: it wants Rolldown 1.6, and Vite 8.4.5 wants `~1.5.1`, so the lock file would hold two.
 
 ## Taken out, December 2026
 

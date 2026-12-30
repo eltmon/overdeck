@@ -7,7 +7,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { judgeBundle } from '../../../scripts/bundle-audit.mjs';
 import { BUILT_IN, CLI_ENTRIES, LICENSES, SERVER_ENTRIES, bundledPackages, writeLicenses, wrongCopies } from '../../../scripts/bundled-packages.mjs';
 
-const region = (folder: string, name: string, file: string, up = '') => `//#region ${up}node_modules/.bun/${folder}/node_modules/${name}/${file}\nconst x = 1;\n//#endregion\n`;
+const region = (folder: string, name: string, file: string, up = '') => `// ${up}node_modules/.bun/${folder}/node_modules/${name}/${file}\nconst x = 1;\n`;
 const EFFECT = region('effect@4.0.0-beta.73', 'effect', 'dist/Effect.js');
 
 let root: string;
@@ -21,7 +21,7 @@ beforeEach(() => {
   dist = join(root, 'dist');
   for (const name of Object.keys(CLI_ENTRIES)) write(`dist/${name}.js`, 'export {};\n');
   for (const name of Object.keys(SERVER_ENTRIES)) write(`dist/dashboard/${name}.js`, 'export {};\n');
-  write('dist/index.js', `${EFFECT}${region('@octokit+core@7.0.8+0e8b80e5', '@octokit/core', 'dist/index.js')}//#region src/index.ts\n`);
+  write('dist/index.js', `${EFFECT}${region('@octokit+core@7.0.8+0e8b80e5', '@octokit/core', 'dist/index.js')}// src/index.ts\n`);
   write('dist/dashboard/server.js', region('effect@4.0.0-beta.73', 'effect', 'dist/Effect.js', '../../../'));
 });
 afterEach(() => { rmSync(root, { recursive: true }); });
@@ -36,7 +36,7 @@ describe('bundledPackages', () => {
   });
 
   it('is an error when a version is missing, nothing says what is built in, or an entry point is not there', () => {
-    write('dist/acp-host.js', '//#region node_modules/plain/index.js\n');
+    write('dist/acp-host.js', '// node_modules/plain/index.js\n');
     expect(() => bundledPackages(dist)).toThrow('without its version');
     for (const file of ['acp-host.js', 'index.js', 'dashboard/server.js']) write(`dist/${file}`, 'export {};');
     expect(() => bundledPackages(dist)).toThrow('says what it holds');

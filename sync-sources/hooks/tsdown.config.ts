@@ -14,7 +14,7 @@ export default defineConfig({
   outExtensions: () => ({ js: '.js' }),
   // Bundle all dependencies inline — this script runs standalone at ~/.overdeck/bin/
   // with no node_modules, so imports like 'yaml' must be embedded.
-  noExternal: [/.*/],
+  deps: { alwaysBundle: [/.*/] },
   // PAN-5879: resolve the workspace contracts package from source, like the root
   // build does. Without this the bundle depends on packages/contracts/dist being
   // built first; when it is missing, tsdown leaves a bare `@overdeck/contracts`

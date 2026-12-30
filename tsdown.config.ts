@@ -31,6 +31,8 @@ export default defineConfig({
   dts: true,
   clean: true,
   sourcemap: true,
+  // A new name for new content, never for the same module list: a running process must not load half of a newer build.
+  hash: 'content',
   target: 'node18',
   shims: true,
   define: {
