@@ -12,11 +12,16 @@ export type NextStep =
   | { kind: 'action'; key: IssueActionKey; style: 'fill' | 'outline' }
   | { kind: 'release'; style: 'fill' | 'outline' };
 
+/** The pickup status of the issue; 'reading' until the server has answered, or has failed to. */
+export type NextPickup = PickupStatusKey | 'reading' | null;
+
 const fill = (key: IssueActionKey): NextStep => ({ kind: 'action', key, style: 'fill' });
 const outline = (key: IssueActionKey): NextStep => ({ kind: 'action', key, style: 'outline' });
 
-function plannedIdleSteps(pickup: PickupStatusKey | null): NextStep[] {
+function plannedIdleSteps(pickup: NextPickup): NextStep[] {
   switch (pickup) {
+    // PAN-8089: a filled Start work here would turn into Release for pickup when the answer comes.
+    case 'reading': return [];
     case 'needsrelease': return [{ kind: 'release', style: 'fill' }, outline('startAgent')];
     case 'pickable': return [outline('startAgent')];
     case 'parked':
@@ -30,7 +35,7 @@ function plannedIdleSteps(pickup: PickupStatusKey | null): NextStep[] {
 export const waitsForStart = (phase: PipelinePhase) => phase === 'QUEUED_FOR_PLAN' || phase === 'PLANNED_IDLE';
 
 /** The candidates for a phase. At most one 'fill'. PAN-6327 D-3. */
-export function issueNextSteps(phase: PipelinePhase, pickup: PickupStatusKey | null, closeOut?: DerivedCloseOut, now?: number): NextStep[] {
+export function issueNextSteps(phase: PipelinePhase, pickup: NextPickup, closeOut?: DerivedCloseOut, now?: number): NextStep[] {
   switch (phase) {
     case 'QUEUED_FOR_PLAN': return [fill('plan'), outline('startAgent')];
     case 'PLANNING': return [fill('donePlanning')];

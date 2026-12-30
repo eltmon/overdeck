@@ -33,7 +33,7 @@ const asking = (over: Partial<Agent> = {}) => agent({
   ...over,
 } as Partial<Agent>);
 
-interface Scene { issue?: Partial<Issue>; agents?: Agent[]; derived?: Record<string, unknown> | null; panes?: BackendPane[]; pickup?: Record<string, boolean>; constraint?: unknown; condition?: string; questions?: Partial<AgentQuestion>[]; others?: Record<string, unknown>; sections?: unknown[]; flywheel?: string[] }
+interface Scene { issue?: Partial<Issue>; agents?: Agent[]; derived?: Record<string, unknown> | null; panes?: BackendPane[]; pickup?: Record<string, boolean>; constraint?: unknown; condition?: string; questions?: Partial<AgentQuestion>[]; others?: Record<string, unknown>; sections?: unknown[]; flywheel?: string[]; pickupRead?: () => Promise<Response> }
 
 let calls: Array<{ url: string; body: unknown }> = [];
 /** What the server answers to a POST; a promise holds the answer back. */
@@ -41,7 +41,7 @@ let answerPost: (url: string) => Response | Promise<Response> = () => Response.j
 const openConversation = vi.fn();
 const openOverview = vi.fn();
 
-function show({ issue: over, agents = [], derived = {}, panes = [], pickup = {}, constraint, condition, questions = [], sections, others = {}, flywheel = [] }: Scene) {
+function show({ issue: over, agents = [], derived = {}, panes = [], pickup = {}, constraint, condition, questions = [], sections, others = {}, flywheel = [], pickupRead }: Scene) {
   const planned = over?.hasPlan ?? true;
   // What the Flywheel asks, as the last tick of its run says it.
   const flywheelStatus = flywheel.length === 0 ? {} : {
@@ -61,6 +61,7 @@ function show({ issue: over, agents = [], derived = {}, panes = [], pickup = {},
       return Response.json({ sections: sections ?? agents.map(({ id, role, status }) => ({ type: role, sessionId: id, model: 'opus', status, startedAt: AT, ...(status === 'stopped' ? { presence: 'ended' } : {}) })) });
     }
     if (url.startsWith('/api/backlog/issue-state')) {
+      if (pickupRead) return pickupRead();
       return Response.json({
         issueId: 'PAN-1', gate: 'auto', planning: null, inSequence: true, constraint, condition,
         state: { ready: true, planned, parked: false, vetoed: false, blocksMain: false, inPipeline: false, released: true, objection: false, gate: 'auto', ...pickup },
@@ -537,5 +538,41 @@ describe('IssueTopBand: the next step', () => {
     show({ derived: { state: 'ready', pr: PR } });
     await waitFor(() => expect(names()).toHaveLength(1));
     expect(screen.queryByTestId('issue-action-overflow-button')).toBeNull();
+  });
+});
+
+// PAN-8089: Start work never turns into "Release for pickup".
+describe('IssueTopBand: the pickup state of a planned issue', () => {
+  const PLANNED = { issue: { status: 'Todo', state: 'todo' }, derived: { state: 'planned' } };
+  const unreleased = () => Response.json({
+    issueId: 'PAN-1', gate: 'auto', planning: null, inSequence: true,
+    state: { ready: true, planned: true, parked: false, vetoed: false, blocksMain: false, inPipeline: false, released: false, objection: false, gate: 'auto' },
+  });
+
+  it('keeps the place of the button empty until the answer, then offers the release', async () => {
+    let answer = (_: Response) => {};
+    const band = show({ ...PLANNED, pickupRead: () => new Promise((resolve) => { answer = resolve; }) });
+    await waitFor(() => expect(band.getByTestId('issue-band-button-place')).toBeInTheDocument());
+    expect(band.getByTestId('issue-band-button-place')).toHaveClass('invisible', 'h-[28px]');
+    expect(band.getByTestId('issue-band-button-place')).toHaveAttribute('aria-hidden', 'true');
+    expect(names()).toEqual([]);
+
+    await act(async () => answer(unreleased()));
+    expect(await band.findByTestId('issue-next-release')).toBeInTheDocument();
+    expect(names()).toEqual(['Release for pickup']);
+    expect(band.queryByTestId('issue-band-button-place')).toBeNull();
+  });
+
+  it('shows "Start work" after a failed read', async () => {
+    const band = show({ ...PLANNED, pickupRead: async () => Response.json({ error: 'boom' }, { status: 500 }) });
+    expect(await band.findByTestId('issue-action-startAgent')).toHaveAttribute('data-emphasis', 'fill');
+    expect(names()).toEqual(['Start work']);
+    expect(band.queryByTestId('issue-band-button-place')).toBeNull();
+  });
+
+  it('keeps no empty place for an issue that has a button without the pickup state', async () => {
+    const band = show({ derived: { state: 'ready', pr: PR }, pickupRead: () => new Promise(() => {}) });
+    await waitFor(() => expect(names()).toEqual(['Merge to main']));
+    expect(band.queryByTestId('issue-band-button-place')).toBeNull();
   });
 });

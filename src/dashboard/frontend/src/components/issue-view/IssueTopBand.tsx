@@ -114,9 +114,10 @@ export function IssueTopBand({ issueId, agents, onOpenAgentConversation, onOpenO
   const pickup = usePickupState(issueId, stage !== 'finished');
   const queryClient = useQueryClient();
   const confirm = useConfirm();
-  const pickupKey = stage === 'open' && pickup.loaded
-    ? pickupStatusKey(pickup.facts, pickup)
-    : null;
+  // After a failed read the key stays null, which gives Start work.
+  const pickupKey = stage !== 'open' ? null
+    : !pickup.answered ? 'reading' as const
+      : pickup.loaded ? pickupStatusKey(pickup.facts, pickup) : null;
 
   // A need names an agent, or on Herdr its pane (PAN-7454). A live pane also answers for an agent that is not recorded yet.
   const agentIdOf = (sessionId: string | undefined): string | undefined => {
@@ -171,10 +172,11 @@ export function IssueTopBand({ issueId, agents, onOpenAgentConversation, onOpenO
     if (findingsGone && workAgentId) forgetFixFindings(workAgentId);
   }, [findingsGone, workAgentId]);
 
+  // PAN-7425: an issue that may have a merged pull request is not offered a plan or a start.
+  const known = words.headline !== '' && !((derived === undefined || derived.prUnknown === true) && waitsForStart(phase));
   const steps = bandSteps({
     question,
-    // PAN-7425: an issue that may have a merged pull request is not offered a plan or a start.
-    known: words.headline !== '' && !((derived === undefined || derived.prUnknown === true) && waitsForStart(phase)),
+    known,
     state: derived?.state,
     // The registry already says that a closed issue's one next move is Reopen.
     closed: actions.primary.length === 1 && actions.primary[0]?.action.key === 'reopen',
@@ -235,6 +237,12 @@ export function IssueTopBand({ issueId, agents, onOpenAgentConversation, onOpenO
     );
   };
 
+  // The button of a planned issue waits for its pickup state. Its place keeps the size of the button, or the
+  // sentence would wrap anew on a narrow screen when it comes (PAN-8089).
+  const buttonPlace = !step && known && phase === 'PLANNED_IDLE' && pickupKey === 'reading'
+    ? <span data-testid="issue-band-button-place" aria-hidden="true" className={cn(BUTTON_CLASS, 'invisible')}>Start work</span>
+    : null;
+
   // The server sends no state for such a ticket, so "checking" would stand there for good (PAN-8029).
   const noTracker = record.status === 'not-found';
   const unsaid = (text: string) => !words.headline.includes(text) && !words.next.includes(text);
@@ -269,7 +277,7 @@ export function IssueTopBand({ issueId, agents, onOpenAgentConversation, onOpenO
           mode="next-step"
           trigger={false}
           steps={step?.kind === 'action' ? [step] : []}
-          leading={ownButton(step)}
+          leading={buttonPlace ?? ownButton(step)}
           className="flex shrink-0 items-center empty:hidden"
         />
       </div>

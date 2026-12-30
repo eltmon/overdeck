@@ -6,8 +6,7 @@
 // it; only an agent that waits for an answer changes the rows (`question`).
 import type { DerivedCloseOut, DerivedIssueState } from '@overdeck/contracts';
 import type { IssueActionKey, PipelinePhase } from '../../lib/issueActions';
-import type { PickupStatusKey } from '../backlog/pickupStatus';
-import { issueNextSteps, type NextStep } from './issueNextSteps';
+import { issueNextSteps, type NextPickup, type NextStep } from './issueNextSteps';
 import type { OperatorNeedsYou } from './types';
 
 /** A step for one exact agent, which is not always the one that the registry's actions work on. */
@@ -41,7 +40,7 @@ export interface BandStepsInput {
   top: { kind: OperatorNeedsYou['kind']; agentId?: string } | undefined;
   phase: PipelinePhase;
   liveWorkAgentId: string | undefined;
-  pickup: PickupStatusKey | null;
+  pickup: NextPickup;
   closeOut: DerivedCloseOut | undefined;
   now: number;
 }

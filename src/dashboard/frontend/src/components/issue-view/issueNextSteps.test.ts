@@ -22,6 +22,11 @@ describe('issueNextSteps', () => {
     expect(issueNextSteps('PLANNED_IDLE', 'needsrelease')).toEqual([RELEASE, outline('startAgent')]);
   });
 
+  it('PLANNED_IDLE while the pickup state is read: nothing yet, so that Start work never turns into Release (PAN-8089)', () => {
+    expect(issueNextSteps('PLANNED_IDLE', 'reading')).toEqual([]);
+    expect(issueNextSteps('READY_TO_MERGE', 'reading')).toEqual([fill('merge'), outline('viewPr')]);
+  });
+
   it('PLANNED_IDLE and pickable: Start work outlined', () => {
     expect(issueNextSteps('PLANNED_IDLE', 'pickable')).toEqual([outline('startAgent')]);
   });
