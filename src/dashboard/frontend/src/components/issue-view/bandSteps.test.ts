@@ -20,6 +20,8 @@ describe('bandSteps', () => {
   it('unparks a parked issue, also with a paused agent (PAN-8032)', () => {
     expect(steps({ state: 'parked', phase: 'PLANNED_IDLE', pickup: 'parked', pausedAgentId: 'agent-1' })).toEqual([{ kind: 'unpark', style: 'fill' }]);
     expect(steps({ state: 'parked', cardOpen: true })).toEqual([]);
+    // Just parked in the Actions menu, and the state of the issue has not followed yet.
+    expect(steps({ state: 'planned', phase: 'PLANNED_IDLE', pickup: 'parked' })).toEqual([{ kind: 'unpark', style: 'fill' }]);
   });
 
   it('reopens a closed issue, whatever its agents do', () => {

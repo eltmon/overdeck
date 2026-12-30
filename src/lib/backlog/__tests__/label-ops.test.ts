@@ -10,7 +10,7 @@ vi.mock('../../github-quota/run-gh.js', () => ({
   runGh: vi.fn(),
 }));
 
-import { applyIssueParkedLabel, removeParkedLabelOrSay, PARKED_LABEL } from '../label-ops.js';
+import { applyIssueParkedLabel, removeIssueReleasedLabel, removeParkedLabelOrSay, PARKED_LABEL } from '../label-ops.js';
 import { resolveGitHubIssue } from '../../tracker-utils.js';
 import { runGh } from '../../github-quota/run-gh.js';
 
@@ -47,17 +47,24 @@ describe('applyIssueParkedLabel – FR-15 parked label on gate=blocked', () => {
     );
   });
 
-  it('ignores a failed edit, as the `|| true` shell form did', async () => {
+  it('says why a label was not added, and does not reject (PAN-8032)', async () => {
     mockResolve.mockReturnValue({ isGitHub: true, owner: 'eltmon', repo: 'overdeck', prefix: 'PAN', number: 1866 });
     mockRunGh.mockRejectedValue(new Error("'parked' not found"));
 
-    await expect(applyIssueParkedLabel('PAN-1866')).resolves.toBeUndefined();
+    expect(await applyIssueParkedLabel('PAN-1866')).toBe('the label "parked" could not be added: \'parked\' not found');
   });
 
-  it('is a no-op when the issue is not a GitHub issue', async () => {
+  it('counts a label that the repository does not know as removed', async () => {
+    mockResolve.mockReturnValue({ isGitHub: true, owner: 'eltmon', repo: 'overdeck', prefix: 'PAN', number: 1866 });
+    mockRunGh.mockRejectedValue(new Error("'released' not found"));
+
+    expect(await removeIssueReleasedLabel('PAN-1866')).toBeNull();
+  });
+
+  it('writes nothing and says so when the issue is not a GitHub issue', async () => {
     mockResolve.mockReturnValue({ isGitHub: false });
 
-    await applyIssueParkedLabel('MIN-999');
+    expect(await applyIssueParkedLabel('MIN-999')).toContain('cannot change labels in its tracker');
 
     expect(mockRunGh).not.toHaveBeenCalled();
   });

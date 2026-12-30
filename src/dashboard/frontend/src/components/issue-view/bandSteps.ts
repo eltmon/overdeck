@@ -43,7 +43,8 @@ const action = (key: IssueActionKey, style: 'fill' | 'outline' = 'fill'): BandSt
 export function bandSteps(input: BandStepsInput): BandStep[] {
   const { state, top, phase, liveWorkAgentId } = input;
   if (input.cardOpen || !input.known) return [];
-  if (state === 'parked') return [{ kind: 'unpark', style: 'fill' }];
+  // The settings know a park before the state of the issue does.
+  if (state === 'parked' || input.pickup === 'parked') return [{ kind: 'unpark', style: 'fill' }];
   if (input.closed) return [action('reopen', 'outline')];
   if (input.pausedAgentId) return [{ kind: 'continue', agentId: input.pausedAgentId, style: 'fill' }];
   // No card shows what it asks, for example a prompt on the screen of an agent that is not recorded yet.
