@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-2649",
   "created": "2026-12-30T17:07:24.979Z",
-  "updated": "2026-12-30T17:27:27.684Z",
+  "updated": "2026-12-30T17:27:28.989Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -82,6 +82,11 @@
     "route-hits.ac4": {
       "status": "completed",
       "doneAt": "2026-12-30T17:27:27.684Z"
+    },
+    "open-at-message": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-2649",
+      "claimedAt": "2026-12-30T17:27:28.989Z"
     }
   }
 }
