@@ -1,0 +1,27 @@
+{
+  "version": "1",
+  "issueId": "PAN-8096",
+  "created": "2026-12-30T14:20:54.199Z",
+  "updated": "2026-12-30T14:38:16.667Z",
+  "gitState": {},
+  "decisions": [],
+  "hazards": [],
+  "resumePoint": null,
+  "sessionHistory": [],
+  "items": {
+    "orb-place": {
+      "status": "completed",
+      "claimedBy": "agent-pan-8096",
+      "claimedAt": "2026-12-30T14:20:54.199Z",
+      "doneAt": "2026-12-30T14:38:16.666Z"
+    },
+    "orb-place.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-30T14:38:16.666Z"
+    },
+    "orb-place.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-30T14:38:16.666Z"
+    }
+  }
+}
