@@ -30,11 +30,11 @@
     // PAN-6242: the mcp.overdeck.ai gateway. MCP_GATEWAY_SECRET (Worker secret) turns the gateway sign-in on; docs/ACCOUNT-SERVICE.md "Deploy".
     "MCP_GATEWAY_BASE_URL": "https://mcp.overdeck.ai",
     // PAN-6957: the connect Worker origin. Its /i/<provider>/owner URLs are the only owner-check redirects (GET /auth/connect-install).
-    "CONNECT_BASE_URL": "https://connect.overdeck.ai"
+    "CONNECT_BASE_URL": "https://connect.overdeck.ai",
+    // Sign-up is open (PAN-8155): any GitHub account gets a free account. To close it again, remove this line and deploy
+    // (docs/ACCOUNT-SERVICE.md "Sign-up is open"). A var set only in the Cloudflare dashboard is lost at the next deploy.
+    "SIGNUP_MODE": "open"
   }
-  // SIGNUP_MODE (PAN-5455): unset or "invite" keeps sign-up invite-only; "open" opens it. The operator adds "SIGNUP_MODE": "open"
-  // to vars at launch, after PAN-5828 ships (docs/ACCOUNT-SERVICE.md "Opening sign-up"). A var set only in the Cloudflare
-  // dashboard is lost at the next deploy.
   // GITHUB_CLIENT_ID, GITHUB_CLIENT_SECRET, OWNER_GITHUB_ID: Worker secrets set by the operator (docs/ACCOUNT-SERVICE.md "Deploy").
   // Billing (PAN-4294): CREEM_API_KEY and CREEM_WEBHOOK_SECRET are Worker secrets; the operator adds the CREEM_PRODUCTS var
   // (JSON, each of the six product keys -> its Creem product id) and optionally FOUNDING_ENDS_AT (ISO 8601) once the

@@ -31,6 +31,8 @@ const LOOPBACK_BINDS = new Set(['0.0.0.0', '::', '127.0.0.1', 'localhost']);
 export const SIGN_IN_EXPIRED_MESSAGE = 'The sign-in expired. Click Sign in to try again.';
 export const INVITE_ONLY_MESSAGE = 'This GitHub account is not on the overdeck.ai invite list. Ask the operator to allow it.';
 export const ACCOUNT_BLOCKED_MESSAGE = 'This GitHub account cannot use overdeck.ai. Everything local keeps working.';
+/** PAN-8155: the code exchange answers only access_denied, whatever the reason. */
+export const SIGN_IN_REFUSED_MESSAGE = 'This GitHub account cannot sign in to overdeck.ai right now.';
 export const SIGNUP_PAUSED_MESSAGE =
   'Too many overdeck.ai accounts were created recently, so new sign-ups are paused. Try again tomorrow. Everything local keeps working.';
 export const NOT_LOOPBACK_BIND_MESSAGE =
@@ -162,7 +164,7 @@ export class AccountSignInService {
     if (!exchanged.ok) {
       switch (exchanged.reason) {
         case 'access_denied':
-          return this.fail(INVITE_ONLY_MESSAGE);
+          return this.fail(SIGN_IN_REFUSED_MESSAGE);
         case 'refused':
           return this.fail(`overdeck.ai refused the sign-in code (${exchanged.detail}).`);
         case 'unreachable':

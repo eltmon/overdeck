@@ -12,6 +12,7 @@
  */
 import { countNeedsYou } from '@overdeck/contracts';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { isEpicIssue } from '../../lib/epicIssue';
 import { useDashboardStore } from '../../lib/store';
 import { groupLoopIssues, groupLoopPrs, type LoopIssueGroup, type LoopIssueRow, type LoopPrRow, type LoopPrStage } from '../../lib/loop/groups';
 import { useLoopPopupHold } from '../../lib/loop/loopPopupHold';
@@ -178,7 +179,8 @@ export function LoopPage({ keyboardShortcutsDisabled = false, project = null, qu
     },
     canStart: () => {
       const row = focusedCol === 0 ? selectedIssue() : undefined;
-      return !!row && (row.group === 'todo' || row.group === 'backlog') && loopStart.pendingIssueId === null;
+      return !!row && (row.group === 'todo' || row.group === 'backlog')
+        && !isEpicIssue(row.derivation.issue.title, row.derivation.issue.labels) && loopStart.pendingIssueId === null;
     },
     start: () => {
       const row = selectedIssue();
