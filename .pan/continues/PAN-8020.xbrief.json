@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-8020",
   "created": "2026-12-30T13:27:24.750Z",
-  "updated": "2026-12-30T13:58:30.647Z",
+  "updated": "2026-12-30T13:59:24.051Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -166,9 +166,26 @@
       "doneAt": "2026-12-30T13:58:29.994Z"
     },
     "split-docs": {
-      "status": "in_progress",
+      "status": "completed",
       "claimedBy": "agent-pan-8020",
-      "claimedAt": "2026-12-30T13:58:30.647Z"
+      "claimedAt": "2026-12-30T13:58:30.647Z",
+      "doneAt": "2026-12-30T13:59:24.051Z"
+    },
+    "split-docs.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-30T13:59:24.051Z"
+    },
+    "split-docs.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-30T13:59:24.051Z"
+    },
+    "split-docs.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-30T13:59:24.051Z"
+    },
+    "split-docs.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-30T13:59:24.051Z"
     }
   }
 }
