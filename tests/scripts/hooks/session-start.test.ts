@@ -91,6 +91,6 @@ it('a bare conversation is observed, and gets no text (PAN-4185)', async () => {
   bench.responses[START] = { body: { briefing: 'BRIEFING' } }
   expect(await start({ source: 'compact', model: 'opus' }, { ...AGENT, OVERDECK_BARE_CONTEXT: '1' })).toBeUndefined()
   expect(bench.heartbeats().map(({ kind }) => kind)).toEqual(['activity', 'model_set'])
-  expect(existsSync(file('agent-pan-1', 'ready.json'))).toBe(true)
+  for (const name of ['ready.json', 'sessions.json']) expect(existsSync(file('agent-pan-1', name))).toBe(true)
   expect(bench.requests.map(({ path }) => path)).not.toContain(START)
 })
