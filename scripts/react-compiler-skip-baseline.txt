@@ -28,7 +28,6 @@
 13 src/dashboard/frontend/src/components/GodView/confluence/useConfluenceData.ts
 1 src/dashboard/frontend/src/components/IssueActionMenu/IssueActionMenu.tsx
 4 src/dashboard/frontend/src/components/IssueActionMenu/useIssueActions.ts
-1 src/dashboard/frontend/src/components/KanbanBoard.tsx
 4 src/dashboard/frontend/src/components/LinearMcpAuthBanner.tsx
 1 src/dashboard/frontend/src/components/McpSignInCard.tsx
 1 src/dashboard/frontend/src/components/ResumableSessionDialog.tsx

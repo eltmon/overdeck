@@ -227,25 +227,21 @@ export function KanbanBoard({ groups, filters = NO_WORK_FILTERS, selectedIssue: 
     },
   });
 
-  // Memoize selected issues and active-agent filtering — pre-index agents by issueId for O(1) lookup
-  const selectedIssues = useMemo(
-    () => issues.filter(i => bulkSelection.isSelected(i.identifier)),
-    [issues, bulkSelection]
-  );
-  const issuesWithAgents = useMemo(() => {
-    // Build a Set of issueIds that have at least one active agent
-    const selectedIssueById = new Map(selectedIssues.map(issue => [issue.identifier.toLowerCase(), issue]));
-    const activeAgentIssueIds = new Set<string>();
-    for (const agent of agents) {
-      if (!agent.issueId || agent.status === 'dead' || agent.status === 'stopped' || agent.status === 'failed') continue;
-      const issue = selectedIssueById.get(agent.issueId.toLowerCase());
-      if (agent.paused && derivedIssueStateByIssueId[issue?.identifier ?? '']?.state === 'merged') continue;
-      activeAgentIssueIds.add(agent.issueId.toLowerCase());
-    }
-    return selectedIssues.filter(issue => activeAgentIssueIds.has(issue.identifier.toLowerCase()));
-  }, [selectedIssues, agents]);
+  // The React Compiler memoizes this component. A manual memo with other dependencies than it finds
+  // makes it skip the whole Board (reactCompilerCoverage.test.ts).
+  const selectedIssues = issues.filter(i => bulkSelection.isSelected(i.identifier));
+  // The issues that have at least one active agent; the Map and the Set keep the lookup O(1).
+  const selectedIssueById = new Map(selectedIssues.map(issue => [issue.identifier.toLowerCase(), issue]));
+  const activeAgentIssueIds = new Set<string>();
+  for (const agent of agents) {
+    if (!agent.issueId || agent.status === 'dead' || agent.status === 'stopped' || agent.status === 'failed') continue;
+    const issue = selectedIssueById.get(agent.issueId.toLowerCase());
+    if (agent.paused && derivedIssueStateByIssueId[issue?.identifier ?? '']?.state === 'merged') continue;
+    activeAgentIssueIds.add(agent.issueId.toLowerCase());
+  }
+  const issuesWithAgents = selectedIssues.filter(issue => activeAgentIssueIds.has(issue.identifier.toLowerCase()));
 
-  const handleBulkCloseOut = useCallback(() => {
+  const handleBulkCloseOut = () => {
     setAsksBulkCloseOut(false);
     const issuesWithoutAgents = selectedIssues.filter(i => !issuesWithAgents.some(wa => wa.identifier === i.identifier));
     const ids = issuesWithoutAgents.map(i => i.identifier);
@@ -260,7 +256,7 @@ export function KanbanBoard({ groups, filters = NO_WORK_FILTERS, selectedIssue: 
     if (ids.length > 0) {
       bulkCloseOutMutation.mutate(ids);
     }
-  }, [selectedIssues, issuesWithAgents, bulkCloseOutMutation]);
+  };
 
   const handleCloseProgress = useCallback(() => {
     setShowBulkProgress(false);
@@ -405,17 +401,11 @@ export function KanbanBoard({ groups, filters = NO_WORK_FILTERS, selectedIssue: 
 
   // Planning-state is embedded in each issue from the /api/issues response
   // (computed server-side via cheap filesystem checks). No per-card fetches needed.
-  const planningStateById = useMemo(() => {
-    const map: Record<string, PlanningState> = {};
-    for (const issue of issues) {
-      map[issue.identifier] = {
-        hasPlan: issue.hasPlan ?? false,
-        hasTasks: issue.hasTasks ?? false,
-        planningComplete: issue.planningComplete ?? false,
-      };
-    }
-    return map;
-  }, [issues]);
+  const planningStateById: Record<string, PlanningState> = Object.fromEntries(issues.map((issue) => [issue.identifier, {
+    hasPlan: issue.hasPlan ?? false,
+    hasTasks: issue.hasTasks ?? false,
+    planningComplete: issue.planningComplete ?? false,
+  }]));
 
   // Only issues with a branch at work have a stack. Asking for every issue made the address too long
   // for the server: 1961 IDs gave 21 KB, and it answered 431.
