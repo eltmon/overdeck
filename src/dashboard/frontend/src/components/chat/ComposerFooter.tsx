@@ -404,16 +404,13 @@ function ComposerFooterInput({
     const submissionMessage = isPortableCommand ? messageText : composedMessage;
     // PAN-8169: before the start the server keeps every prompt; without a server it is held here like any other.
     if (waitsToStart && !isPortableCommand && !isServerWriteBlocked()) {
-      let kept = false;
       setSendingFor(submitConversationName, true);
-      try {
-        kept = await keepForStart(conversation.name, submissionMessage);
-      } catch (err) {
+      const kept = await keepForStart(conversation.name, submissionMessage).catch((err: unknown) => {
         toast.error(err instanceof Error ? err.message : 'Failed to keep the message');
-        return;
-      } finally {
-        setSendingFor(submitConversationName, false);
-      }
+        return null;
+      });
+      setSendingFor(submitConversationName, false);
+      if (kept === null) return;
       if (kept) {
         consumeAttachmentsForConversation(submitConversationName);
         if (citations.length > 0) consumeCitations(submitConversationName);
