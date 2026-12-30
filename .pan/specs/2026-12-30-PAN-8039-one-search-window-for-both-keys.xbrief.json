@@ -1,0 +1,424 @@
+{
+  "xBRIEFInfo": {
+    "version": "0.8",
+    "created": "2026-12-30T18:47:07.898Z",
+    "author": "overdeck/0.103.0",
+    "description": "Plan for PAN-8039: One search window for both keys",
+    "updated": "2026-12-30T18:47:09.449Z"
+  },
+  "plan": {
+    "id": "pan-8039",
+    "title": "One search window for both keys",
+    "status": "proposed",
+    "uid": "9866de84-7e09-441b-8a83-f964dc628765",
+    "author": "agent:codex",
+    "sequence": 2,
+    "created": "2026-12-30T18:47:07.898Z",
+    "updated": "2026-12-30T18:47:09.449Z",
+    "references": [
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/8039",
+        "label": "PAN-8039",
+        "type": "issue"
+      }
+    ],
+    "tags": [
+      "dashboard",
+      "search"
+    ],
+    "narratives": {
+      "Problem": "Two search windows find different issues and obscure the selected result.",
+      "Proposal": "One themed list for commands, conversations and issues with a separate tracker link.",
+      "NonGoals": "- Do not change server indexing or ranking. PAN-2649 owns them.\n- Do not change the separate phone application or add a feature flag."
+    },
+    "metadata": {
+      "expectedBehaviors": [
+        {
+          "id": "one-window",
+          "expected": "Both shortcuts open the same palette. A closed issue title opens its drawer on the current page and the tracker link opens separately.",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "One window for both keys. It finds everything both find today, closed issues included."
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "one-window",
+            "criterion": "one-window.ac1"
+          }
+        },
+        {
+          "id": "layout",
+          "expected": "The initial list leads with New conversation, New issue and New workspace when available. Other providers and workspace actions remain reachable.",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "Keep one list, recent conversations and three frequent actions."
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "layout",
+            "criterion": "layout.ac1"
+          }
+        },
+        {
+          "id": "conversations",
+          "expected": "Recent conversations open without a query. Conversations shows best match, date, name and starter controls.",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "Put date, name and best-match sorting under Conversations."
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "conversations",
+            "criterion": "conversations.ac1"
+          }
+        },
+        {
+          "id": "browser",
+          "expected": "The browser test covers both widths, all theme modes, actual title clicks, external links and failure request counts.",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "Checked in a real browser, wide and narrow, with the pictures looked at."
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "browser",
+            "criterion": "browser.ac1"
+          }
+        },
+        {
+          "id": "guides",
+          "expected": "The user and developer pages agree with the search behavior and the changelog passes docs lint.",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "the user pages about these views, and a changelog entry are updated in the same pull request."
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "guides",
+            "criterion": "guides.ac1"
+          }
+        }
+      ],
+      "sizeJustification": "The one search replaces both windows. The same branch must update shortcuts, shared issue state coverage, provider controls, test manifests, browser checks and user docs together.",
+      "canonicalFilename": "2026-12-30-PAN-8039-one-search-window-for-both-keys.xbrief.json",
+      "promotionIntent": "manual"
+    },
+    "autoDecisions": [],
+    "items": [
+      {
+        "id": "one-window",
+        "title": "Unify search entry points and issue results",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-30T18:47:07.898Z",
+        "metadata": {
+          "difficulty": "complex",
+          "kind": "frontend",
+          "issueLabel": "pan-8039",
+          "files_scope": [
+            "src/dashboard/frontend/src/App*.tsx",
+            "src/dashboard/frontend/src/App/LazyHosts.tsx",
+            "src/dashboard/frontend/src/App/hooks/useAppShortcuts.ts",
+            "src/dashboard/frontend/src/App/hooks/__tests__/useAppShortcuts*",
+            "src/dashboard/frontend/src/components/CommandPalette*.tsx",
+            "src/dashboard/frontend/src/components/search/*",
+            "src/dashboard/frontend/src/components/issue-times/sameWords.test.tsx",
+            "src/dashboard/frontend/src/components/palette/*",
+            "src/dashboard/frontend/src/hooks/useSearch.ts",
+            "scripts/*baseline.txt",
+            "scripts/frontend-test-subset.txt"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "cd src/dashboard/frontend/ && npx vitest run src/components/CommandPalette.test.tsx src/App.test.tsx src/components/search/SearchModal.test.tsx"
+          ],
+          "expected_outputs": [
+            "Both shortcuts open the same palette. A closed issue title opens its drawer on the current page and the tracker link opens separately."
+          ],
+          "readiness": "sequential",
+          "traces": [
+            "FR-1",
+            "FR-2",
+            "NFR-2"
+          ],
+          "requiresInspection": false
+        },
+        "narrative": {
+          "Action": "Follow WI-1 of .pan/drafts/pan-8039.md. Unify search entry points and issue results."
+        },
+        "items": [
+          {
+            "id": "one-window.ac1",
+            "title": "Both shortcuts open the same palette. A closed issue title opens its drawer on the current page and the tracker link opens separately.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "one-window.ac2",
+            "title": "Search respects source, project, state, branch and optional full-description filters. A failed list read does not loop.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "layout",
+        "title": "Make selection visible and put the three creation actions first",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-30T18:47:07.898Z",
+        "metadata": {
+          "difficulty": "complex",
+          "kind": "frontend",
+          "issueLabel": "pan-8039",
+          "files_scope": [
+            "src/dashboard/frontend/src/components/CommandPalette*",
+            "src/dashboard/frontend/src/components/palette/*",
+            "src/dashboard/frontend/src/test-utils/paletteUnderTest.tsx",
+            "scripts/*baseline.txt"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "cd src/dashboard/frontend/ && npx vitest run src/components/CommandPalette.test.tsx src/components/CommandPaletteHost.test.tsx"
+          ],
+          "expected_outputs": [
+            "The initial list leads with New conversation, New issue and New workspace when available. Other providers and workspace actions remain reachable."
+          ],
+          "readiness": "sequential",
+          "traces": [
+            "FR-1",
+            "FR-3",
+            "NFR-1"
+          ],
+          "requiresInspection": false
+        },
+        "narrative": {
+          "Action": "Follow WI-2 of .pan/drafts/pan-8039.md. Make selection visible and put the three creation actions first."
+        },
+        "items": [
+          {
+            "id": "layout.ac1",
+            "title": "The initial list leads with New conversation, New issue and New workspace when available. Other providers and workspace actions remain reachable.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "layout.ac2",
+            "title": "Arrow keys and Enter select results. Enter on a control never opens the selected row. Escape restores focus and early typing survives lazy loading.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "conversations",
+        "title": "Show recent conversations, scoped sorting and additional matches",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-30T18:47:07.898Z",
+        "metadata": {
+          "difficulty": "complex",
+          "kind": "frontend",
+          "issueLabel": "pan-8039",
+          "files_scope": [
+            "src/dashboard/frontend/src/components/CommandPalette*",
+            "src/dashboard/frontend/src/components/palette/*",
+            "src/dashboard/frontend/src/components/palette-conversation-hits*",
+            "scripts/*baseline.txt"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "cd src/dashboard/frontend/ && npx vitest run src/components/CommandPalette.test.tsx"
+          ],
+          "expected_outputs": [
+            "Recent conversations open without a query. Conversations shows best match, date, name and starter controls."
+          ],
+          "readiness": "sequential",
+          "traces": [
+            "FR-3",
+            "FR-4",
+            "NFR-2"
+          ],
+          "requiresInspection": false
+        },
+        "narrative": {
+          "Action": "Follow WI-3 of .pan/drafts/pan-8039.md. Show recent conversations, scoped sorting and additional matches."
+        },
+        "items": [
+          {
+            "id": "conversations.ac1",
+            "title": "Recent conversations open without a query. Conversations shows best match, date, name and starter controls.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "conversations.ac2",
+            "title": "Expansion shows 40 of 40 without closing, limit to 50 and reset on query change. Preserve offsets and older responses.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "conversations.ac3",
+            "title": "A failed search shows its error beside available results and stale responses cannot overwrite a new search.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "browser",
+        "title": "Verify the approved design on the isolated dashboard",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-30T18:47:07.898Z",
+        "metadata": {
+          "difficulty": "complex",
+          "kind": "test",
+          "issueLabel": "pan-8039",
+          "files_scope": [
+            "src/dashboard/frontend/tests/pan-8039-search.spec.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "cd src/dashboard/frontend/ && npx playwright test tests/pan-8039-search.spec.ts"
+          ],
+          "expected_outputs": [
+            "The browser test covers both widths, all theme modes, actual title clicks, external links and failure request counts."
+          ],
+          "readiness": "sequential",
+          "traces": [
+            "NFR-1",
+            "NFR-2",
+            "FR-2"
+          ],
+          "requiresInspection": false
+        },
+        "narrative": {
+          "Action": "Follow WI-4 of .pan/drafts/pan-8039.md. Verify the approved design on the isolated dashboard."
+        },
+        "items": [
+          {
+            "id": "browser.ac1",
+            "title": "The browser test covers both widths, all theme modes, actual title clicks, external links and failure request counts.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "browser.ac2",
+            "title": "The selected row shows a cue in both modes without horizontal overflow at 390 px.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "guides",
+        "title": "Document shortcuts, issue navigation and conversation limits",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-30T18:47:07.898Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "docs",
+          "issueLabel": "pan-8039",
+          "files_scope": [
+            "docs/ISSUE-VIEW.md",
+            "docs/DASHBOARD-ARCHITECTURE.md",
+            "features/keyboard-shortcuts.mdx",
+            "features/conversations.mdx",
+            "changelog.d/pan-8039.md",
+            "docs/USAGE.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npm run lint:docs"
+          ],
+          "expected_outputs": [
+            "The user and developer pages agree with the search behavior and the changelog passes docs lint."
+          ],
+          "readiness": "sequential",
+          "traces": [
+            "FR-5"
+          ],
+          "requiresInspection": false
+        },
+        "narrative": {
+          "Action": "Follow WI-5 of .pan/drafts/pan-8039.md. Document shortcuts, issue navigation and conversation limits."
+        },
+        "items": [
+          {
+            "id": "guides.ac1",
+            "title": "The user and developer pages agree with the search behavior and the changelog passes docs lint.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "guides.ac2",
+            "title": "The issue guide covers the difference between opening a title and the tracker.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      }
+    ],
+    "edges": [
+      {
+        "from": "one-window",
+        "to": "layout",
+        "type": "blocks"
+      },
+      {
+        "from": "layout",
+        "to": "conversations",
+        "type": "blocks"
+      },
+      {
+        "from": "conversations",
+        "to": "browser",
+        "type": "blocks"
+      },
+      {
+        "from": "browser",
+        "to": "guides",
+        "type": "blocks"
+      },
+      {
+        "from": "one-window",
+        "to": "conversations",
+        "type": "blocks"
+      }
+    ]
+  }
+}

@@ -1,0 +1,27 @@
+{
+  "version": "1",
+  "issueId": "PAN-8039",
+  "created": "2026-12-30T18:47:07.898Z",
+  "updated": "2026-12-30T18:47:07.898Z",
+  "gitState": {
+    "branch": "feature/pan-8039",
+    "sha": "34ea02e87be",
+    "dirty": true
+  },
+  "decisions": [
+    {
+      "id": "D1",
+      "summary": "Operator approved the single list with three creation actions and scoped conversation controls in q-69ce5aa0.",
+      "recordedAt": "2026-12-30T18:47:07.898Z"
+    }
+  ],
+  "hazards": [
+    {
+      "id": "H1",
+      "summary": "Linked machines can omit grouped counts.",
+      "mitigation": "Accept the old response and support expansion without inventing a total."
+    }
+  ],
+  "tasksMapping": {},
+  "agentModel": "agent:codex"
+}
