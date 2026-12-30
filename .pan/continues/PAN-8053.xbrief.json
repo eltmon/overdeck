@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-8053",
   "created": "2026-12-30T16:38:06.057Z",
-  "updated": "2026-12-30T16:41:24.156Z",
+  "updated": "2026-12-30T16:41:28.656Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -34,6 +34,11 @@
     "park-by-line.ac5": {
       "status": "completed",
       "doneAt": "2026-12-30T16:41:24.156Z"
+    },
+    "turn-says": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-8053",
+      "claimedAt": "2026-12-30T16:41:28.656Z"
     }
   }
 }
