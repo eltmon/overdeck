@@ -14,6 +14,8 @@ import { SimpleHomePage } from './SimpleHomePage';
 import { SimpleIssuePage } from './SimpleIssuePage';
 import { useDashboardStore } from '../../lib/store';
 import { useUiMode } from '../../lib/simple/uiMode';
+import { useAskUserQuestionUiStore } from '../../lib/askUserQuestionUiStore';
+import { useAnswerDrafts } from '../../lib/needsYou/answerDrafts';
 import { OFFLINE_ACTION_REASON, useConnectionState } from '../../lib/connectionState';
 import type { BackendPane, DerivedIssueState, DerivedIssueStateName, Issue } from '../../types';
 import { CODING_AGENT_CASES } from '../home/__tests__/codingAgentFixtures';
@@ -336,6 +338,8 @@ describe('SimpleHomePage (C-SIMPLE)', () => {
 describe('SimpleIssuePage (C-SIMPLE)', () => {
   beforeEach(() => {
     useUiMode.setState({ mode: 'simple', simpleIssueId: 'PAN-1' });
+    useAskUserQuestionUiStore.setState({ answeredToolUseIds: new Set() });
+    useAnswerDrafts.setState({ questions: {}, plans: {} });
     useConnectionState.setState({ serverReachable: true, streamLive: true, liveSnapshot: true, hasSnapshot: true, restarting: false, sessionAuthFailed: false });
     vi.stubGlobal('fetch', vi.fn(async () => Response.json({})));
   });
@@ -372,7 +376,7 @@ describe('SimpleIssuePage (C-SIMPLE)', () => {
     expect(screen.getByText(/Nothing to show yet/)).toBeInTheDocument();
   });
 
-  it('rich question: quotes the pending question with options and answers inline', async () => {
+  it('question card: quotes the pending question with options and answers inline', async () => {
     const fetchMock = vi.fn(async () => Response.json({ success: true }));
     vi.stubGlobal('fetch', fetchMock);
     seed({
@@ -380,6 +384,7 @@ describe('SimpleIssuePage (C-SIMPLE)', () => {
       agents: {
         'agent-pan-1': makeAgent({
           pendingInputCount: 1,
+          pendingInputKinds: ['askUserQuestion'],
           pendingAskUserQuestion: {
             toolUseId: 'tu-1',
             askedAt: new Date().toISOString(),
@@ -401,22 +406,24 @@ describe('SimpleIssuePage (C-SIMPLE)', () => {
     // The below-feed composer is replaced by the in-card answer path.
     expect(screen.queryByPlaceholderText(/Type your answer/)).not.toBeInTheDocument();
     fireEvent.click(screen.getByText('Keep the view'));
-    fireEvent.click(screen.getByRole('button', { name: 'Send answer' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Send' }));
     await waitFor(() => {
       expect(fetchMock).toHaveBeenCalledWith(
         '/api/agents/agent-pan-1/answer-question',
-        expect.objectContaining({ method: 'POST', body: JSON.stringify({ answers: ['Keep the view'] }) }),
+        expect.objectContaining({ method: 'POST', body: JSON.stringify({ answers: ['Keep the view'], toolUseId: 'tu-1' }) }),
       );
     });
-    await screen.findByText('Answer sent');
+    // An answered question leaves the page at once.
+    expect(screen.queryByTestId('question-card')).not.toBeInTheDocument();
   });
 
-  it('multi-question payloads fall back to the generic card + composer', () => {
+  it('several questions of one agent are answered on the same card', () => {
     seed({
       issues: [makeIssue()],
       agents: {
         'agent-pan-1': makeAgent({
           pendingInputCount: 2,
+          pendingInputKinds: ['askUserQuestion'],
           pendingAskUserQuestion: {
             toolUseId: 'tu-1',
             askedAt: new Date().toISOString(),
@@ -429,8 +436,9 @@ describe('SimpleIssuePage (C-SIMPLE)', () => {
       },
     });
     renderWithProviders(<SimpleIssuePage issueId="PAN-1" />);
-    expect(screen.getByText('Work waits until you answer.')).toBeInTheDocument();
-    expect(screen.getByPlaceholderText(/Type your answer/)).toBeInTheDocument();
+    expect(screen.getByText('First?')).toBeInTheDocument();
+    expect(screen.getByText('Second?')).toBeInTheDocument();
+    expect(screen.getAllByRole('textbox', { name: 'Your answer' })).toHaveLength(1);
   });
 
   it('a question with no written-out choices shows the terminal tail so the decision is visible', async () => {
@@ -450,15 +458,15 @@ describe('SimpleIssuePage (C-SIMPLE)', () => {
       },
     });
     renderWithProviders(<SimpleIssuePage issueId="PAN-1" />);
-    // The generic card (nothing structured to quote)…
-    expect(screen.getByText('Work waits until you answer.')).toBeInTheDocument();
-    // …plus the actual decision, straight from the agent's screen.
+    // The actual decision, straight from the agent's screen, and no text box that would type into its menu.
     expect(await screen.findByText(/Do you want to proceed with the migration/)).toBeInTheDocument();
     expect(screen.getByText(/showing on its screen/)).toBeInTheDocument();
     expect(fetchMock).toHaveBeenCalledWith('/api/agents/agent-pan-1/output?lines=40');
+    expect(screen.getByRole('button', { name: 'Open the terminal' })).toBeInTheDocument();
+    expect(screen.queryByRole('textbox')).toBeNull();
   });
 
-  it('the rich question card never fetches the terminal tail', () => {
+  it('a quoted question never fetches the terminal tail', () => {
     const fetchMock = vi.fn(async () => Response.json({ success: true }));
     vi.stubGlobal('fetch', fetchMock);
     seed({
@@ -466,6 +474,7 @@ describe('SimpleIssuePage (C-SIMPLE)', () => {
       agents: {
         'agent-pan-1': makeAgent({
           pendingInputCount: 1,
+          pendingInputKinds: ['askUserQuestion'],
           pendingAskUserQuestion: {
             toolUseId: 'tu-1',
             askedAt: new Date().toISOString(),
@@ -559,8 +568,8 @@ describe('SimpleIssuePage (C-SIMPLE)', () => {
       panes: [workPane()],
     });
     renderWithProviders(<SimpleIssuePage issueId="PAN-1" />);
-    expect(screen.getByTestId('simple-permission-card')).toHaveTextContent('It needs your permission to continue');
-    fireEvent.click(screen.getByRole('button', { name: 'Answer in the terminal' }));
+    expect(screen.getByTestId('question-card')).toHaveTextContent('Read it and answer it in the terminal.');
+    fireEvent.click(screen.getByRole('button', { name: 'Open the terminal' }));
     expect(window.location.pathname + window.location.search).toBe('/issues/PAN-1?tab=terminal&agent=agent-pan-1');
   });
 
@@ -577,6 +586,7 @@ describe('SimpleIssuePage (C-SIMPLE)', () => {
         agents: {
           'agent-pan-1': makeAgent({
             pendingInputCount: 1,
+            pendingInputKinds: ['askUserQuestion'],
             pendingAskUserQuestion: {
               toolUseId: 'tu-1',
               askedAt: new Date().toISOString(),
@@ -614,7 +624,7 @@ describe('SimpleIssuePage (C-SIMPLE)', () => {
       {
         "done": "See what changed",
         "needs-you / problems": "Tell the agent to fix them",
-        "needs-you / question": "Send answer",
+        "needs-you / question": null,
         "needs-you / stuck": "Get it unstuck",
         "not-started": "Plan and start…",
         "ready": "Merge to main",
@@ -645,8 +655,8 @@ describe('SimpleIssuePage (C-SIMPLE)', () => {
       ['plan ready with its planner', { issue: { hasPlan: true }, agents: { 'planning-pan-1': makeAgent({ id: 'planning-pan-1', role: 'plan', status: 'stopped' }) }, derivedState: derived('planned') }, { title: 'Planned, not started', button: 'Start work', step: 'Startedwaiting on you', box: true }],
       ['working', { agents: agents(), panes: [workPane()], derivedState: derived('working') }, { title: 'Building', button: null, step: 'Writing code', box: true }],
       ['paused', { agents: stopped, derivedState: derived('working') }, { title: 'Building', button: null, step: 'Writing code', box: true }],
-      ['question', { agents: agents({ pendingInputCount: 1, pendingAskUserQuestion: asked }), panes: [workPane()], derivedState: derived('working') }, { title: 'It has a question for you', button: 'Send answer', step: 'Writing codewaiting on you', box: true }],
-      ['permission', { agents: agents({ hasPendingQuestion: true, pendingQuestionReason: 'tool_permission', pendingInputCount: 1, pendingInputKinds: ['permissionRequest'] }), panes: [workPane()], derivedState: derived('working') }, { title: 'It needs your permission to continue', button: 'Answer in the terminal', step: 'Writing codewaiting on you', box: true }],
+      ['question', { agents: agents({ pendingInputCount: 1, pendingInputKinds: ['askUserQuestion'], pendingAskUserQuestion: asked }), panes: [workPane()], derivedState: derived('working') }, { title: 'Which project?', button: null, step: 'Writing codewaiting on you', box: true }],
+      ['permission', { agents: agents({ hasPendingQuestion: true, pendingQuestionReason: 'tool_permission', pendingInputCount: 1, pendingInputKinds: ['permissionRequest'] }), panes: [workPane()], derivedState: derived('working') }, { title: 'Permission pending', button: null, step: 'Writing codewaiting on you', box: false }],
       ['stuck', { agents: agents(), panes: [workPane()], derivedState: derived('working', { attention: 'stuck' }) }, { title: 'Building', button: 'Get it unstuck', step: 'Writing codewaiting on you', box: true }],
       ['stuck without an agent', { derivedState: derived('working', { attention: 'stuck' }) }, { title: 'Building', button: null, step: 'Writing codewaiting on you', box: false }],
       ['checking', { agents: stopped, derivedState: derived('in-review') }, { title: 'In review', button: null, step: 'Checking', box: true }],
@@ -773,6 +783,16 @@ describe('SimpleIssuePage (C-SIMPLE)', () => {
       expect(screen.getByRole('button', { name: 'Advanced' })).toBeInTheDocument();
       fireEvent.click(screen.getByRole('button', { name: 'Back to My work' }));
       expect(useUiMode.getState().simpleIssueId).toBeNull();
+    });
+
+    it('a question closed without an answer comes back with Answer', () => {
+      useAskUserQuestionUiStore.setState({ dismissedSubjectIds: new Set(['agent-pan-1']) });
+      seed({ issues: [makeIssue()], agents: agents({ pendingInputCount: 1, pendingInputKinds: ['askUserQuestion'], pendingAskUserQuestion: asked }), panes: [workPane()], derivedState: derived('working') });
+      renderWithProviders(<SimpleIssuePage issueId="PAN-1" />);
+      expect(screen.queryByTestId('question-card')).toBeNull();
+      fireEvent.click(screen.getByRole('button', { name: 'Answer' }));
+      expect(useAskUserQuestionUiStore.getState().reopenId).toBe('agent-pan-1');
+      useAskUserQuestionUiStore.setState({ dismissedSubjectIds: new Set() });
     });
 
     it('an unreachable server disables every write, says why and keeps the text', () => {

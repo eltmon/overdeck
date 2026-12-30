@@ -23,6 +23,12 @@ vi.mock('../chat/ConversationPanel', () => ({
   ),
 }));
 
+// The live stream needs a server; these tests read the messages over HTTP.
+vi.mock('../chat/useConversationMessagesStream', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../chat/useConversationMessagesStream')>()),
+  useConversationMessagesStream: () => ({ enabled: false, receivedFirstPayload: false }),
+}));
+
 /** Each mount of the real terminal opens its own socket. */
 const terminalMounts = vi.hoisted(() => ({ count: 0 }));
 vi.mock('../XTerminal', () => ({
@@ -313,6 +319,27 @@ describe('DrawerAgentSession with a linked conversation (PAN-6824)', () => {
     rerender(<DrawerAgentSession {...props} view="conversation" conversations={[ended]} agentId={ended.name} />);
     expect(screen.getByRole('tab', { name: /^Terminal/ })).toBeDisabled();
     expect(screen.getByTestId('drawer-agent-status')).toHaveTextContent('ended');
+  });
+
+  it('Short tells the story in sentences, without the transcript and its Tools button (PAN-8026)', () => {
+    useQueryMock.mockImplementation((...args: unknown[]) => ({
+      data: (args[0] as { queryKey: unknown[] }).queryKey[0] === 'conversation-messages'
+        ? { messages: [{ id: 'a1', role: 'assistant', text: 'The login works again.', createdAt: '2026-05-22T00:01:00.000Z' }], workLog: [], streaming: false }
+        : null,
+    }) as { data: null });
+    try {
+      const onChangeView = vi.fn();
+      render(<DrawerAgentSession view="short" agents={[agent({ id: 'agent-work', role: 'work' })]} agentId="agent-work" onSelectAgent={() => {}} onChangeView={onChangeView} issueId="PAN-1" layout="conversation-header" />);
+      expect(screen.getAllByRole('tab').map((tab) => tab.textContent)).toEqual(['Conversation', 'Short', 'Terminal']);
+      expect(screen.getByRole('tab', { name: 'Short' })).toHaveAttribute('aria-selected', 'true');
+      expect(screen.getByText('The login works again.')).toBeInTheDocument();
+      expect(screen.queryByTestId('conversation-panel')).toBeNull();
+      expect(screen.queryByText('Tools')).toBeNull();
+      fireEvent.click(screen.getByRole('tab', { name: 'Conversation' }));
+      expect(onChangeView).toHaveBeenCalledWith('conversation');
+    } finally {
+      useQueryMock.mockImplementation(() => ({ data: null }));
+    }
   });
 
   it('keeps conversations in the menu while an agent is shown', () => {

@@ -119,7 +119,6 @@
 6 src/dashboard/frontend/src/components/frame/deck/useDeckProjects.ts
 13 src/dashboard/frontend/src/components/frame/deck/useIssueSessionActions.ts
 1 src/dashboard/frontend/src/components/home/GetSetUpCard.tsx
-1 src/dashboard/frontend/src/components/issue-detail/IssueDetailSections.tsx
 1 src/dashboard/frontend/src/components/issue-view/TellComposer.tsx
 1 src/dashboard/frontend/src/components/knowledge/KnowledgePage.tsx
 1 src/dashboard/frontend/src/components/mobile/LogoSting.tsx

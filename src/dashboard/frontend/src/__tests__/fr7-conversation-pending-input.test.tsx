@@ -538,7 +538,9 @@ describe('FR-7: Conversation-only pending input surfaces', () => {
         permissionRequestIds: [],
         since: new Date().toISOString(),
         pendingAskUserQuestion: {
-          questions: [{ question: 'SimpleHomePage conversation question' }],
+          toolUseId: 'tool-simple-1',
+          askedAt: '2026-12-29T00:00:00.000Z',
+          questions: [{ question: 'SimpleHomePage conversation question', options: [] }],
         },
       } as any;
 

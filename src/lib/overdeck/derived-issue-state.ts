@@ -80,7 +80,7 @@ import { parkedListOf } from '../backlog/parked-list.js';
 import { hasEpicLabel, hasParkedLabel } from '../backlog/pickup.js';
 import { readBranchWithGit, readStartFacts } from './branch-work.js';
 import { loadPushFacts, localReviewStateOf, visibleOperatorPush } from './derived-local-review.js';
-import { derivePlanFact, planEvidenceFor, readRecordedPlans, type PlanEvidence, type RecordedPlanLookup } from './derived-plan-fact.js';
+import { derivePlanFact, planEvidenceFor, planWrittenFact, readRecordedPlans, type PlanEvidence, type RecordedPlanLookup } from './derived-plan-fact.js';
 import { listSpecIssues, specExistsFor, specExistsInWorkspace } from './derived-spec-exists.js';
 
 export { specExistsFor };
@@ -311,6 +311,7 @@ export function deriveIssueState(facts: IssueStateFacts): DerivedIssueState {
   if (state === 'merged' && facts.ticket) derived.ticket = facts.ticket;
   const plan = derivePlanFact(facts, state);
   if (plan) derived.plan = plan;
+  if (planWrittenFact(facts, state)) derived.planWritten = true;
   if (attention) derived.attention = attention;
   const stuck = stuckMerge(facts);
   if (stuck) derived.mergeRefusal = stuck;

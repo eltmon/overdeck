@@ -9,10 +9,10 @@
 import { useEffect, useRef, useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import { otherReason, severalWaiting } from '@overdeck/contracts';
-import { toast } from 'sonner';
 import { respondToChannelPermission } from '../../App/api';
 import { useAskUserQuestionUiStore } from '../../lib/askUserQuestionUiStore';
 import { useAnswerDrafts } from '../../lib/needsYou/answerDrafts';
+import { reportAnswerError, useAnswerErrors } from '../../lib/needsYou/answerErrors';
 import { postPlanAction } from '../../lib/planAction';
 import { refreshDashboardState } from '../../lib/refresh-dashboard-state';
 import type { NeedsYouItem } from '../../lib/selectors/needsYou';
@@ -42,6 +42,14 @@ export function queueItemKind(item: NeedsYouItem): LoopQueueItemKind {
   if (subject?.pendingProposedPlan) return 'plan';
   if (allowOnceTarget(subject)) return 'permission';
   return 'open';
+}
+
+/** PAN-8026: whether a person can answer the item on a card, or at least read there what waits in a terminal. */
+export function isAnsweredOnCard(item: NeedsYouItem): boolean {
+  return item.subject !== undefined
+    || item.flywheel !== undefined
+    || item.decision?.agentQuestion !== undefined
+    || item.decision?.agentRequest?.kind === 'sign-in';
 }
 
 /** D-6: the Decision that carries a conversation's harness for the answer transport. */
@@ -78,10 +86,12 @@ export function PlanAnswer({
 }) {
   const markPlanResolved = useAskUserQuestionUiStore((s) => s.markPlanResolved);
   const unmarkPlanResolved = useAskUserQuestionUiStore((s) => s.unmarkPlanResolved);
+  const answerArrived = useAskUserQuestionUiStore((s) => s.answerArrived);
   const toolUseId = subject.pendingProposedPlan?.toolUseId;
   const draft = useAnswerDrafts((s) => (toolUseId ? s.plans[toolUseId] : undefined));
   const setPlanDraft = useAnswerDrafts((s) => s.setPlan);
   const clearDraft = useAnswerDrafts((s) => s.clear);
+  const error = useAnswerErrors((s) => (toolUseId ? s.errors[toolUseId] : undefined));
   const [feedback, setFeedback] = useState(() => draft ?? '');
   const [sending, setSending] = useState(false);
   const inputRef = useRef<HTMLInputElement | null>(null);
@@ -96,13 +106,21 @@ export function PlanAnswer({
     const text = feedback.trim();
     if (action === 'reject-feedback' && text.length === 0) return;
     setSending(true);
-    if (toolUseId) markPlanResolved(toolUseId);
+    if (toolUseId) {
+      reportAnswerError(toolUseId, undefined);
+      markPlanResolved(toolUseId);
+    }
     try {
       await postPlanAction({ kind, id: subject.agentId, action, ...(action === 'reject-feedback' ? { feedback: text } : {}) });
-      if (toolUseId) clearDraft(toolUseId);
+      if (toolUseId) {
+        clearDraft(toolUseId);
+        answerArrived(toolUseId);
+      }
     } catch (err) {
-      if (toolUseId) unmarkPlanResolved(toolUseId);
-      toast.error(`Plan action failed: ${err instanceof Error ? err.message : String(err)}`);
+      if (toolUseId) {
+        reportAnswerError(toolUseId, `Your answer did not arrive: ${err instanceof Error ? err.message : String(err)}`);
+        unmarkPlanResolved(toolUseId);
+      }
       setSending(false);
     }
   };
@@ -125,18 +143,21 @@ export function PlanAnswer({
           value={feedback}
           onChange={(e) => setFeedback(e.target.value)}
           onKeyDown={(e) => {
-            if (e.key === 'Escape') e.currentTarget.blur();
-            else if (e.key === 'Enter') {
+            if (e.key === 'Escape') {
+              e.preventDefault();
+              e.currentTarget.blur();
+            } else if (e.key === 'Enter') {
               e.preventDefault();
               void act('reject-feedback');
             }
           }}
           disabled={sending}
           placeholder={keyHints ? 'Or ask for changes (R)' : 'Or ask for changes'}
-          className="h-7 min-w-0 flex-1 rounded-md border border-input bg-background px-2 text-[12.5px] text-foreground placeholder:text-muted-foreground"
+          className="h-8 min-w-0 flex-1 rounded-md border border-input bg-background px-2 text-[12.5px] text-foreground placeholder:text-muted-foreground"
         />
         <RowButton onClick={() => void act('reject-feedback')} disabled={sending || feedback.trim().length === 0}>Send</RowButton>
       </div>
+      {error ? <p role="alert" className="text-xs text-destructive-foreground">{error}</p> : null}
     </div>
   );
 }
@@ -185,7 +206,7 @@ export function PermissionAnswer({
         </RowButton>
         <RowButton onClick={() => void respond('deny')} disabled={sending}>Deny</RowButton>
       </div>
-      {error ? <p role="alert" className="mt-1 text-xs text-destructive">{error}</p> : null}
+      {error ? <p role="alert" className="mt-1 text-xs text-destructive-foreground">{error}</p> : null}
     </div>
   );
 }
@@ -193,8 +214,6 @@ export function PermissionAnswer({
 export interface DecisionAnswerProps {
   item: NeedsYouItem;
   decisions: readonly Decision[];
-  error: string | undefined;
-  onError(toolUseId: string, message: string | undefined): void;
   pick?: { optionIndex: number; nonce: number } | null;
   replyNonce?: number | undefined;
   approveNonce?: number | undefined;
@@ -220,11 +239,12 @@ export function DecisionAnswer(props: DecisionAnswerProps) {
   );
 }
 
-function AnswerBody({ item, decisions, error, onError, pick = null, replyNonce, approveNonce, sendNonce, keyHints = true }: DecisionAnswerProps) {
+function AnswerBody({ item, decisions, pick = null, replyNonce, approveNonce, sendNonce, keyHints = true }: DecisionAnswerProps) {
   const kind = queueItemKind(item);
   const subject = item.subject;
   const pending = kind === 'question' ? subject?.pendingAskUserQuestion : undefined;
   const decision = subject ? decisionFor(subject, decisions) : undefined;
+  const error = useAnswerErrors((s) => (pending ? s.errors[pending.toolUseId] : undefined));
 
   if (pending && subject) {
     return (
@@ -236,7 +256,7 @@ function AnswerBody({ item, decisions, error, onError, pick = null, replyNonce, 
             target={{ kind: subject.source === 'agent' ? 'agent' : 'conv', id: subject.agentId, harness: decision?.harness ?? null }}
             pending={pending}
             error={error}
-            onError={onError}
+            onError={reportAnswerError}
             density="desk"
             pick={pick}
             focusReplyNonce={replyNonce}

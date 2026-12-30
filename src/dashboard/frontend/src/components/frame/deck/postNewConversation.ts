@@ -35,6 +35,8 @@ export interface NewConversationRequest {
     attachments?: readonly string[];
     draftId?: string;
     issueId?: string | null;
+    /** PAN-8026: the folder it works in, inside the project; without it the project folder. */
+    cwd?: string;
     /** PAN-7493: a `/pan` command that waits in the new conversation's composer and runs once its session is alive. */
     command?: string;
   };
@@ -73,6 +75,7 @@ export function planNewConversation(queryClient: QueryClient, request: NewConver
   if (extras?.attachments?.length) payload.attachments = extras.attachments;
   if (extras?.draftId) payload.draftId = extras.draftId;
   if (extras?.issueId) payload.issueId = extras.issueId;
+  if (extras?.cwd) payload.cwd = extras.cwd;
   return { payload, model, harness: fallbackFrom ? undefined : harness, fallbackFrom };
 }
 

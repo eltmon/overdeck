@@ -123,8 +123,8 @@ const PLACES: Place[] = [
   },
   {
     name: 'drawer', mode: 'advanced', url: (issue) => `/work/board?issue=${issue}`,
-    start: (page) => page.getByTestId('drawer-action-bar').getByRole('button', { name: 'Start work' }).click(),
-    plan: (page) => page.getByTestId('drawer-action-bar').getByRole('button', { name: 'Plan and start…' }).click(),
+    start: (page) => page.getByTestId('issue-top-band').getByRole('button', { name: 'Start work' }).click(),
+    plan: (page) => page.getByTestId('issue-top-band').getByRole('button', { name: 'Plan and start…' }).click(),
   },
   {
     name: 'needs-you', mode: 'advanced', url: () => '/work/board',

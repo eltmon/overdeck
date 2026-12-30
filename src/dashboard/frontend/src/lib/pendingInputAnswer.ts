@@ -80,7 +80,9 @@ export function buildPendingAnswerRequest(target: PendingAnswerTarget): PendingA
 
 /**
  * POST the request. A non-2xx response rejects with the server's `error`
- * field, or `<failureLabel> (<status>)` when the body has none.
+ * field, or `<failureLabel> (<status>)` when the body has none. The agent route
+ * answers 200 with `deliveryOk: false` when the answer did not reach the agent;
+ * that rejects too (PAN-8026 D-5).
  */
 export async function postPendingAnswer(request: PendingAnswerRequest, failureLabel: string): Promise<unknown> {
   // fetchWithTimeout: a plain fetch that never resolves (e.g. server restart
@@ -93,5 +95,9 @@ export async function postPendingAnswer(request: PendingAnswerRequest, failureLa
     try { const body = await res.json() as { error?: string }; if (body?.error) message = body.error; } catch { /* ignore */ }
     throw new Error(message);
   }
-  return res.json();
+  const body = await res.json() as { deliveryOk?: boolean; failure?: string } | null;
+  if (body?.deliveryOk === false) {
+    throw new Error(body.failure ? `Your answer did not arrive: ${body.failure}` : 'Your answer did not arrive. Send it again.');
+  }
+  return body;
 }

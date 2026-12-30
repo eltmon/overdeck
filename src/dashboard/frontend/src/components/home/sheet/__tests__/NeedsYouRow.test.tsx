@@ -10,6 +10,8 @@ import { simpleNeedsYouCards, type SimpleNeedsYouCard } from '../../../../lib/si
 import type { SimpleIssueDerivation } from '../../../../lib/simple/derive';
 import type { NeedsYouItem } from '../../../../lib/selectors/needsYou';
 import { NeedsYouRow } from '../NeedsYouRow';
+import { useAskUserQuestionUiStore } from '../../../../lib/askUserQuestionUiStore';
+import { useAnswerDrafts } from '../../../../lib/needsYou/answerDrafts';
 import { useAgentRequestDialogStore } from '../../../../lib/agentRequestDialogStore';
 
 const api = vi.hoisted(() => ({ respondToChannelPermission: vi.fn(async () => {}) }));
@@ -60,6 +62,8 @@ function renderRow(ui: ReactElement) {
 const fetchMock = vi.fn(async (..._args: unknown[]) => Response.json({ ok: true }));
 
 beforeEach(() => {
+  useAskUserQuestionUiStore.setState({ answeredToolUseIds: new Set() });
+  useAnswerDrafts.setState({ questions: {}, plans: {} });
   useDashboardStore.setState({ ...INITIAL_READ_MODEL_STATE, agentsById: { 'agent-pan-1': { id: 'agent-pan-1', issueId: 'PAN-1', status: 'running', role: 'work' } } } as never);
   fetchMock.mockImplementation(async () => Response.json({ ok: true }));
   vi.stubGlobal('fetch', fetchMock);
@@ -80,10 +84,11 @@ describe('NeedsYouRow', () => {
     renderRow(<NeedsYouRow card={c} variant="simple" onOpenIssue={vi.fn()} />);
     expect(screen.getByText('Which project?')).toBeInTheDocument();
     fireEvent.change(screen.getByLabelText('Your answer'), { target: { value: 'The main one' } });
-    fireEvent.click(screen.getByRole('button', { name: 'Answer' }));
+    expect(screen.getByTestId('question-card')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Send' }));
     await waitFor(() => expect(fetchMock).toHaveBeenCalledWith(
       '/api/agents/agent-pan-1/answer-question',
-      expect.objectContaining({ body: JSON.stringify({ answers: ['The main one'] }) }),
+      expect.objectContaining({ body: JSON.stringify({ answers: ['The main one'], toolUseId: 't' }) }),
     ));
   });
 
@@ -97,10 +102,18 @@ describe('NeedsYouRow', () => {
     const input = screen.getByLabelText('Your answer');
     fireEvent.change(input, { target: { value: 'The main one' } });
     fireEvent.keyDown(input, { key: 'Enter' });
-    await waitFor(() => expect(screen.getByRole('button', { name: 'Answer' })).toBeDisabled());
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Sending…' })).toBeDisabled());
     fireEvent.keyDown(input, { key: 'Enter' });
     const answers = fetchMock.mock.calls.filter(([url]) => String(url).endsWith('/answer-question'));
     expect(answers).toHaveLength(1);
+  });
+
+  it('a conversation without an issue answers its question in the row too (PAN-8026)', () => {
+    const pendingAskUserQuestion = { toolUseId: 'c', askedAt: '2026-12-04T00:00:00Z', questions: [{ question: 'Which way?', options: [{ label: 'Left' }, { label: 'Right' }] }] };
+    const c = card({ derivation: undefined, item: item({ key: 'conversation:conv-1', issueId: undefined, title: 'Plan the trip', subject: subject({ agentId: 'conv-1', source: 'conversation', kinds: ['askUserQuestion'], permissionRequestIds: [], pendingAskUserQuestion }) }) });
+    renderRow(<NeedsYouRow card={c} variant="advanced" onOpenIssue={vi.fn()} />);
+    expect(screen.getByRole('button', { name: /Left/ })).toBeInTheDocument();
+    expect(screen.getAllByText('Which way?')).toHaveLength(1);
   });
 
   it('offers Allow once for one Channels request and allows it', async () => {

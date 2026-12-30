@@ -17,7 +17,7 @@ const signIn: AgentRequestRow = {
   prompt: 'To create the Slack app', tabId: 'tab-1', createdAt: '2026-12-28T10:00:00.000Z', expiresAt: '2026-12-29T10:00:00.000Z',
 };
 
-function renderTabs(answers: { tabs?: BrowserTabSnapshot[]; tabsStatus?: number; requests?: AgentRequestRow[] }) {
+function renderTabs(answers: { tabs?: BrowserTabSnapshot[]; tabsStatus?: number; requests?: AgentRequestRow[] }, signIns?: boolean) {
   const fetchMock = vi.fn(async (input: RequestInfo | URL) => {
     const url = String(input);
     if (url === '/api/agent-requests') return Response.json({ requests: answers.requests ?? [] });
@@ -26,7 +26,7 @@ function renderTabs(answers: { tabs?: BrowserTabSnapshot[]; tabsStatus?: number;
   });
   vi.stubGlobal('fetch', fetchMock);
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-  const view = render(<QueryClientProvider client={client}><SimpleBrowserTabs issueId="PAN-7" /></QueryClientProvider>);
+  const view = render(<QueryClientProvider client={client}><SimpleBrowserTabs issueId="PAN-7" signIns={signIns} /></QueryClientProvider>);
   return { ...view, fetchMock, client };
 }
 
@@ -57,6 +57,12 @@ describe('SimpleBrowserTabs', () => {
     const { container, client } = renderTabs(answers);
     await settled(client);
     expect(container).toBeEmptyDOMElement();
+  });
+
+  it('leaves the sign-ins out where another place shows them (PAN-8026)', async () => {
+    renderTabs({ tabs: [tab('tab-1', 'https://slack.com/', 'Slack')], requests: [signIn] }, false);
+    expect(await screen.findByRole('region', { name: 'Open browser tabs' })).toBeInTheDocument();
+    expect(screen.queryByRole('region', { name: 'Sign in to Slack for PAN-7' })).toBeNull();
   });
 
   it("shows this issue's pending sign-in first, and no other issue's", async () => {

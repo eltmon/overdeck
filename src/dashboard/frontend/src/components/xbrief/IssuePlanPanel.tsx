@@ -50,8 +50,8 @@ export function IssuePlanPanel({ issueId, initialPage }: { issueId: string; init
           className={`ml-auto ${BUTTON}`}
         />
       </div>
-      {/* The absolute box gives the viewer a definite height, whatever the tab around it does. */}
-      <div className="relative min-h-[480px] flex-1 overflow-hidden rounded border border-border">
+      {/* The absolute box gives the viewer a definite height, whatever the tab around it does: at least 480 px inside the border. */}
+      <div className="relative min-h-[482px] flex-1 overflow-hidden rounded border border-border">
         <div className="absolute inset-0">
           <Suspense fallback={<Loading />}>
             <IssuePlanDocument key={issueId} issueId={issueId} plan={plan} mode="read" initialPage={initialPage} />

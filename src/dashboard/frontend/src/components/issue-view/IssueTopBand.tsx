@@ -1,0 +1,239 @@
+/**
+ * PAN-8026 (WI-3) — the top of every issue, the same in the drawer and on the
+ * full page: one plain sentence, then the question that waits, or the one button
+ * that comes next. A muted line says why an agent or the merge does not go on.
+ *
+ * It took over the status sentence of the pipeline strip, the Flywheel's asks,
+ * the needs-you banner, the paused banner and the header's next-step buttons.
+ */
+import { useEffect, type ReactNode } from 'react';
+import { ExternalLink } from 'lucide-react';
+
+import type { Agent } from '../../types';
+import { isWriteBlockedPhase, OFFLINE_ACTION_REASON, useConnectionPhase } from '../../lib/connectionState';
+import { hasLiveAgent } from '../../lib/issueActions';
+import { NOTHING_NEEDS_YOU } from '../../lib/issueStateWords';
+import { itemsOfIssue, withPutAside } from '../../lib/needsYou/itemsOfIssue';
+import { targetHostLabel } from '../../lib/needsYouTarget';
+import { useNeedsYou, type NeedsYouItem } from '../../lib/selectors/needsYou';
+import { FIX_FINDINGS_LABEL, FIX_FINDINGS_MESSAGE } from '../../lib/simple/strings';
+import { useSimpleActions } from '../../lib/simple/useSimpleActions';
+import { useBackendPanes, useDerivedIssueState } from '../../lib/store';
+import { useSharedTick } from '../../lib/useSharedTick';
+import { cn } from '../../lib/utils';
+import { pickupStageFor, pickupStatus } from '../backlog/pickupStatus';
+import { usePickupState } from '../backlog/usePickupState';
+import { RowButton } from '../home/sheet/RowButton';
+import { IssueActionMenu } from '../IssueActionMenu/IssueActionMenu';
+import { useIssueActions } from '../IssueActionMenu/useIssueActions';
+import { AcceptRecommendations } from '../needsYou/AgentQuestionCard';
+import { isAnsweredOnCard } from '../needsYou/DecisionAnswer';
+import { QuestionCard } from '../needsYou/QuestionCard';
+import { useIssueNarrative } from '../Stage/cockpit/StatusNarrative';
+import { bandSteps, type AgentStep, type BandStep } from './bandSteps';
+import { NO_SPECIFIC_REASON } from './derivations';
+import { forgetFixFindings, pressFixFindings, useFixFindingsPresses } from './fixFindingsPress';
+import { waitsForStart } from './issueNextSteps';
+import { useIssueView } from './useIssueView';
+import { useSentAnswer } from './useSentAnswer';
+
+const BUTTON_CLASS = 'inline-flex h-[28px] shrink-0 items-center gap-[6px] whitespace-nowrap rounded-[var(--radius)] px-[10px] text-[12.5px] font-medium transition-colors disabled:cursor-not-allowed disabled:opacity-60';
+const STYLE_CLASS = {
+  fill: 'bg-primary text-primary-foreground hover:opacity-90',
+  outline: 'border border-border text-body-foreground hover:bg-accent hover:text-foreground',
+};
+
+const AGENT_STEP_LABEL: Record<AgentStep['kind'], string> = {
+  continue: 'Let agent continue',
+  recover: 'Recover agent',
+  conversation: 'Open conversation',
+  fixFindings: FIX_FINDINGS_LABEL,
+};
+
+/** What a card does not say itself: the title of a question, and what the Flywheel asks about. */
+function cardHeading({ decision, flywheel }: NeedsYouItem): ReactNode {
+  if (flywheel) {
+    return (
+      <>
+        The Flywheel asks{flywheel.context ? null : <span className="font-normal text-body-foreground">: {flywheel.label}</span>}
+        {flywheel.target ? (
+          <a href={flywheel.target} target="_blank" rel="noopener noreferrer" className="ml-2 inline-flex items-center gap-1 font-normal underline-offset-2 hover:underline">
+            {targetHostLabel(flywheel.target)}
+            <ExternalLink size={12} aria-hidden="true" />
+          </a>
+        ) : null}
+      </>
+    );
+  }
+  const question = decision?.agentQuestion;
+  return question ? <>{question.title} <span className="font-normal text-muted-foreground">· {question.askerLabel}</span></> : null;
+}
+
+export function IssueTopBand({ issueId, agents, onOpenAgentConversation }: {
+  issueId: string;
+  agents: Agent[];
+  onOpenAgentConversation: (agentId: string) => void;
+}) {
+  const derived = useDerivedIssueState(issueId);
+  const workRunning = agents.some((agent) => agent.role === 'work' && (agent.status === 'running' || agent.status === 'starting'))
+    || (derived?.state === 'working' && derived.agentLive === true);
+  const cards = itemsOfIssue(withPutAside(useNeedsYou()), issueId).filter(isAnsweredOnCard);
+  const stateWords = useIssueNarrative(issueId, workRunning, cards.length > 0);
+  const needs = useIssueView(issueId).operator.needsYouItems;
+  const actions = useIssueActions(issueId);
+  const agentActions = useSimpleActions();
+  const panes = useBackendPanes(issueId);
+  const now = useSharedTick();
+  const offline = isWriteBlockedPhase(useConnectionPhase());
+
+  const stage = pickupStageFor(derived?.state);
+  // It shares its key with the pickup chip beside the steps, so the two cost one request.
+  const pickup = usePickupState(issueId, stage === 'open');
+  const pickupKey = stage === 'open' && pickup.loaded
+    ? pickupStatus(pickup.facts, { stage, rank: pickup.rank, autoPickupBacklog: pickup.autoPickupBacklog, activeBookMember: pickup.activeBookMember }).key
+    : null;
+
+  // A need names an agent, or on Herdr its pane (PAN-7454). A live pane also answers for an agent that is not recorded yet.
+  const agentIdOf = (sessionId: string | undefined): string | undefined => {
+    if (!sessionId || agents.some((agent) => agent.id === sessionId)) return sessionId;
+    return panes.find((pane) => pane.agentId && (pane.id === sessionId || pane.agentId === sessionId))?.agentId;
+  };
+  const paused = agents.filter((agent) => agent.paused === true);
+  const top = needs[0];
+  // A stopped agent can be recovered by its session alone; a conversation opens only for an agent that is known.
+  const topAgentId = agentIdOf(top?.sessionId) ?? (top?.kind === 'stopped' ? top.sessionId : undefined);
+
+  const sentAnswer = useSentAnswer(issueId, {
+    cardShown: cards.some(({ subject }) => subject !== undefined),
+    stateAsks: derived?.attention === 'needs-you' && derived.mergeRefusal === undefined,
+    otherAgentWaits: (answeredIds) => needs.some(({ kind, sessionId }) => kind === 'stopped'
+      || (kind === 'awaiting_input' && !answeredIds.includes(agentIdOf(sessionId) ?? ''))),
+  });
+  const words = sentAnswer === null ? stateWords : {
+    headline: sentAnswer === 'sending' ? 'Sending your answer…' : 'Your answer was sent',
+    next: cards.length > 0 ? 'Another question is waiting for you.' : NOTHING_NEEDS_YOU,
+    needsYou: false,
+  };
+
+  // One press for each review: a message that is on its way or has arrived is not sent again.
+  const reviews = derived?.times?.spans.filter((span) => span.step === 'review').length ?? 0;
+  const presses = useFixFindingsPresses((state) => state.byAgent);
+  const workAgentId = actions.agent?.id;
+  const findingsGone = derived !== undefined && derived.state !== 'changes-requested';
+  useEffect(() => {
+    if (findingsGone && workAgentId) forgetFixFindings(workAgentId);
+  }, [findingsGone, workAgentId]);
+
+  const steps = bandSteps({
+    cardOpen: cards.length > 0,
+    // PAN-7425: an issue that may have a merged pull request is not offered a plan or a start.
+    known: words.headline !== '' && !((derived === undefined || derived.prUnknown === true) && waitsForStart(actions.phase)),
+    state: derived?.state,
+    // The registry already says that a closed issue's one next move is Reopen.
+    closed: actions.primary.length === 1 && actions.primary[0]?.action.key === 'reopen',
+    pausedAgentId: paused[0]?.id,
+    top: top && { kind: top.kind, agentId: topAgentId },
+    phase: actions.phase,
+    liveWorkAgentId: actions.agent?.role === 'work' && hasLiveAgent(actions.state) ? actions.agent.id : undefined,
+    pickup: pickupKey,
+    closeOut: derived?.closeOut,
+    now: now.getTime(),
+  });
+  const step = steps.find((candidate) => (candidate.kind === 'action'
+    ? actions.all.some((view) => view.action.key === candidate.key && (view.enabled || view.blockedOffline))
+    // The question is answered: there is nothing to do in the conversation.
+    : candidate.kind !== 'conversation' || sentAnswer === null));
+
+  const agentStepOf = ({ kind, agentId }: AgentStep) => {
+    switch (kind) {
+      case 'continue': return { pending: agentActions.unpause.isPending, run: () => agentActions.unpause.mutate({ agentId }) };
+      case 'recover': return { pending: agentActions.recover.isPending, run: () => agentActions.recover.mutate({ agentId }) };
+      case 'fixFindings': return {
+        pending: presses[agentId]?.round === reviews,
+        run: () => void pressFixFindings(agentId, reviews, async () => {
+          const answer = await agentActions.tell.mutateAsync({ agentId, message: FIX_FINDINGS_MESSAGE });
+          // An agent that has to be resumed first did not get it; its dialog is open.
+          return !(typeof answer === 'object' && answer !== null && 'recovery' in answer);
+        }),
+      };
+      case 'conversation': return { pending: false, run: () => onOpenAgentConversation(agentId) };
+    }
+  };
+  const ownButton = (own: BandStep | undefined): ReactNode => {
+    if (!own || own.kind === 'action') return null;
+    if (own.kind === 'release') {
+      return (
+        <button type="button" data-testid="issue-next-release" disabled={pickup.busy} title="Let the Flywheel pick this issue up in its turn." onClick={() => void pickup.toggleLabel('released', true)} className={cn(BUTTON_CLASS, STYLE_CLASS[own.style])}>
+          Release for pickup
+        </button>
+      );
+    }
+    if (own.kind === 'fixFindings' && presses[own.agentId]?.round === reviews && presses[own.agentId]?.arrived) {
+      return <span role="status" data-testid="issue-band-sent" className="text-[12.5px] text-body-foreground">Sent to the agent</span>;
+    }
+    const { pending, run } = agentStepOf(own);
+    const blocked = offline && own.kind !== 'conversation';
+    return (
+      <button type="button" data-testid={`issue-band-${own.kind}`} disabled={pending || blocked} title={blocked ? OFFLINE_ACTION_REASON : undefined} onClick={run} className={cn(BUTTON_CLASS, STYLE_CLASS[own.style])}>
+        {AGENT_STEP_LABEL[own.kind]}
+      </button>
+    );
+  };
+
+  const unsaid = (text: string) => !words.headline.includes(text) && !words.next.includes(text);
+  const reason = needs.find(({ kind }) => kind === 'stuck' || kind === 'blocker')?.reason;
+  const stopped = top?.kind === 'stopped' && derived?.state !== 'working';
+
+  return (
+    <section
+      data-section="NowPanel"
+      data-testid="issue-top-band"
+      aria-label="What happens now"
+      className="mx-[16px] mb-[10px] shrink-0 rounded-[var(--radius)] border border-border bg-card px-[14px] py-[10px]"
+    >
+      <div className="flex flex-wrap items-center gap-x-[16px] gap-y-[8px]">
+        <div data-section="StatusNarrative" aria-live="polite" className="min-w-[200px] flex-1">
+          {words.headline ? (
+            <h3 data-testid="status-narrative" className={cn('text-[15px] font-medium leading-[1.35]', words.needsYou && cards.length === 0 ? 'text-state-needs-you' : 'text-foreground')}>
+              {words.headline}
+            </h3>
+          ) : null}
+          <p data-testid="status-narrative-next" className="mt-[2px] text-[12.5px] text-body-foreground">
+            {words.headline ? words.next : 'Checking where this issue stands.'}
+          </p>
+        </div>
+        {/* It stays mounted without a step, so that a dialog that it opened survives a change of the state. */}
+        <IssueActionMenu
+          issueId={issueId}
+          mode="next-step"
+          trigger={false}
+          steps={step?.kind === 'action' ? [step] : []}
+          leading={ownButton(step)}
+          className="flex shrink-0 items-center empty:hidden"
+        />
+      </div>
+      <div data-section="DrawerPausedBanner" data-testid="issue-band-reasons" className="mt-[4px] space-y-[4px] text-[12px] text-muted-foreground empty:hidden">
+        {paused.map((agent) => (
+          <div key={agent.id} className="flex flex-wrap items-center gap-x-[8px] gap-y-[4px]">
+            <span className="min-w-0 break-words">{agent.id} is paused{agent.pausedReason && unsaid(agent.pausedReason) ? `: ${agent.pausedReason}` : '.'}</span>
+            {(step?.kind === 'continue' && step.agentId === agent.id) || derived?.state === 'parked' ? null : (
+              <RowButton label={`Let ${agent.id} continue`} disabled={agentActions.unpause.isPending || offline} onClick={() => agentActions.unpause.mutate({ agentId: agent.id })}>
+                Let it continue
+              </RowButton>
+            )}
+          </div>
+        ))}
+        {stopped ? <p>The work agent is stopped.</p> : null}
+        {reason && reason !== NO_SPECIFIC_REASON && unsaid(reason) ? <p data-section="IssueBlockerSpotlight">{reason}</p> : null}
+      </div>
+      <div data-section="NeedsYouSlot">
+        {cards.length > 0 ? (
+          <div className="mt-[10px] max-h-[50vh] space-y-[8px] overflow-y-auto">
+            <AcceptRecommendations questions={cards.flatMap(({ decision }) => decision?.agentQuestion ?? [])} />
+            {cards.map((item) => <QuestionCard key={item.key} item={item} heading={cardHeading(item)} />)}
+          </div>
+        ) : null}
+      </div>
+    </section>
+  );
+}

@@ -5,6 +5,7 @@ describe('resolveIssueTab', () => {
   it.each([
     ['conversation', 'session', 'conversation', 'conversation'],
     ['session', 'session', 'conversation', 'conversation'],
+    ['short', 'session', 'short', 'short'],
     ['terminal', 'session', 'terminal', 'terminal'],
     ['tasks', 'tasks', null, 'tasks'],
     ['plan', 'plan', 'map', 'plan'],
@@ -42,6 +43,7 @@ describe('resolveIssueTab', () => {
 describe('entryClickValue', () => {
   it('keeps the current view inside the entry', () => {
     expect(entryClickValue('session', 'terminal')).toBe('terminal');
+    expect(entryClickValue('session', 'short')).toBe('short');
     expect(entryClickValue('changes', 'checks')).toBe('checks');
   });
 

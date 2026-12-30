@@ -130,6 +130,8 @@ the words of every other list.
 - A task that was set aside says **Parked** (the `parked` label) and has **Start anyway**, or
   **Plan and start…** when it has no plan. It asks once, starts the task and keeps the label. A task that waits for others names them; click one to open it. A group of tasks, or
   one that was decided against, says so and has no Start.
+- A question of the agent shows as the same card as everywhere else. If your answer does not reach the
+  agent, the card keeps your choice and says why.
 - The message box is there only when an agent can read it. A message to a stopped agent wakes it up.
   Text that you typed stays with its task until you reload the page.
 - When the server cannot be reached, the buttons are off and the page says why.
@@ -728,8 +730,9 @@ or Deny — the same forms the Loop's Queue uses. Everything else (a plain "need
 structured payload) falls back to its plain card with an Open button, which still takes you to
 wherever that subject is answered today. While the strip is on screen and the issue drawer is
 closed, its cards are the only place to answer those subjects — the app-wide popup for the same
-question or plan stays closed, so answering twice from two places can't happen; opening the drawer
-releases the hold again, and closing it, or leaving the Board, re-applies it. The strip shows at
+question or plan stays closed, so answering twice from two places can't happen. In an open issue
+drawer the card at the top of the issue takes over: its question opens no popup, and a question of
+another issue does. The strip shows at
 most 6 cards; a "+N more in Loop" button opens Work's Loop view for the rest. Work's project select
 and search filter the strip the same way they filter the columns.
 
@@ -933,16 +936,23 @@ you were on (or over Pipeline if you had none). In Simple mode, `/issues/<id>` o
 page instead. The case of the id in the address does not matter. `Escape` or a click outside closes the
 drawer.
 
-The drawer's header has the issue id, its state, the cost, the one next step (or nothing while an
-agent works), an **Actions** menu with every other action, and a link to the tracker issue. The title
-has its own row. Below it, a phase strip shows Plan, Work, Review, Test, Ship, Done, with a one-line
-status sentence and the **Pickup** chip beside it. Ten tabs follow: Overview, Conversation, Tasks,
+The top is the same for every issue. The header has the issue id, its state, the cost, an **Actions**
+menu with every action, and a link to the tracker issue; the title has its own row. Below it, a row of
+steps shows Plan, Work, Review, Test, Ship, Done, with the **Pickup** chip beside it. Then one plain
+sentence says where the issue stands and what happens next, with the one button that comes next at its
+right, such as **Start work** or **Merge to main**. There is no button while an agent works.
+
+When an agent, the Flywheel or a conversation asks you something about the issue, the question stands
+there instead of the button. Pick an option or type your answer, and press **Send**. If the answer does
+not reach the agent, the card keeps it and says why, so you can send it again.
+
+Ten tabs follow: Overview, Conversation, Tasks,
 Plan, Changes, Activity, Decisions, Discussion, Team, Skills. Decisions shows
 only for Deft issues, and Skills hides when the issue has no project. **Team** shows only when the
 issue's project is shared with a team: it holds the task's team notes, Follow, Pin and Snooze, and
 who else has the task open (`/work/board?project=<key>&issue=<ID>&tab=team` opens it; see
 [Notes, mentions and presence](/configuration/shared-sessions#notes-mentions-and-presence)). Conversation splits into
-Conversation / Terminal; Plan into Map / PRD; Changes into Files / Checks / Artifacts / Acceptance;
+Conversation / Short / Terminal, where **Short** tells in plain sentences what the agent did; Plan into Map / PRD; Changes into Files / Checks / Artifacts / Acceptance;
 Activity into Feed / Status history. For a project with acceptance checks, Overview also has an
 **Acceptance** section and Changes → Acceptance lists every result (see
 [Acceptance results](#acceptance-results)). An issue opens on the tab that fits its state: Conversation when an agent is
@@ -950,13 +960,20 @@ running or waiting for you, or the issue is in work or review; Plan when it is p
 started; Overview otherwise. A link opens on the tab it names; the address carries a tab once you pick
 one.
 
+**Overview** starts with the text of the issue, whatever its state, and with **Latest**: the five newest
+things that happened. **The whole story** opens Short.
+
+The **message box** is at the bottom of every tab. The line above it says who gets your message: the agent
+or conversation that the Conversation tab shows. When none works on the issue, your message starts a
+conversation about it. The conversation itself and the terminal have their own input.
+
 The same content opens as a full page at `/command-deck/<project>/<issue>`, as a Command Deck tab
 with a breadcrumb and a **Tracker** link. See [Command Deck](/features/mission-control).
 
 <ThemedImage
   light="/images/command-deck/issue-cockpit-light.png"
   dark="/images/command-deck/issue-cockpit-dark.png"
-  alt="The full issue view: phase strip, tabs from Conversation to Details, and the work agent's conversation"
+  alt="The full issue view: the row of steps, the sentence with the question of the agent, the tabs with Overview open, and the message box"
 />
 
 ## Activity

@@ -7,7 +7,7 @@
 import type { AgentSnapshot } from '@overdeck/contracts';
 import type { SimpleIssueDerivation } from '../../lib/simple/derive';
 import type { SimpleSecondarySections } from '../../lib/simple/needsYouCards';
-import { SIMPLE_STRINGS } from '../../lib/simple/strings';
+import { FIX_FINDINGS_MESSAGE, SIMPLE_STRINGS } from '../../lib/simple/strings';
 import { useSimpleActions } from '../../lib/simple/useSimpleActions';
 import { HomeSection } from '../home/sheet/HomeSection';
 import { HomeRow, RowMeta } from '../home/sheet/HomeRow';
@@ -15,7 +15,6 @@ import { RowButton } from '../home/sheet/RowButton';
 import { ProgressBar } from './parts';
 
 const S = SIMPLE_STRINGS.home;
-const FIX_MESSAGE = 'Please address the review findings and get this back to green.';
 
 export interface SimplePausedRow {
   agent: AgentSnapshot;
@@ -72,7 +71,7 @@ export function SimpleWorkingSection({
                 Get it unstuck
               </RowButton>
             ) : (
-              <RowButton disabled={busy || !agent} onClick={() => { if (agent) actions.tell.mutate({ agentId: agent.id, message: FIX_MESSAGE }); }}>
+              <RowButton disabled={busy || !agent} onClick={() => { if (agent) actions.tell.mutate({ agentId: agent.id, message: FIX_FINDINGS_MESSAGE }); }}>
                 {S.fixThem}
               </RowButton>
             )}

@@ -14,7 +14,7 @@ import { IssueDetail } from '../../issue-detail/IssueDetail'
 import { openingIssueTab, resolveIssueTab, type OpeningTab } from '../../issue-detail/issueTabs'
 import { IssueView } from '../../issue-view/IssueView'
 import { IssueTitleRow } from '../../issue-view/IssueTitleRow'
-import { IssueNextStep } from '../../issue-view/IssueNextStep'
+import { IssueActionMenu } from '../../IssueActionMenu/IssueActionMenu'
 import { IssueStartProblem } from '../../issue-view/IssueStartProblem'
 import { useIssueRecord } from '../../issue-view/useIssueRecord'
 import { MissionConversationTab } from './MissionConversationTab'
@@ -100,7 +100,7 @@ export function IssueMissionControl({ issueId, title, projectName, launcher, age
               {projectName ? <>{projectName} / </> : null}Issues /
             </span>
           )}
-          actions={<IssueNextStep issueId={issueId} />}
+          actions={<IssueActionMenu issueId={issueId} mode="next-step" />}
           notice={<IssueStartProblem issueId={issueId} />}
           trailing={trackerHref ? (
             <a

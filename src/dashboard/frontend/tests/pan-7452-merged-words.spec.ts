@@ -108,7 +108,6 @@ for (const theme of ['light', 'dark'] as const) {
     await expect(headline).toHaveText('Merged', { timeout: 30_000 });
     await expect(page.getByTestId('drawer-state-badge').first()).toContainText('Merged, not closed: a branch still has unmerged commits');
     await expect(headline).toHaveClass(/text-state-needs-you/);
-    await expect(headline).toHaveAttribute('title', `${HELD.details} Overdeck looks again by itself.`);
     await expect(page.getByTestId('status-narrative-next').first()).toHaveText(`${HELD.details} Overdeck looks again by itself.`);
     // A person has to act, so the header keeps its button.
     await expect(page.getByTestId('issue-action-closeOut').first()).toBeVisible();
