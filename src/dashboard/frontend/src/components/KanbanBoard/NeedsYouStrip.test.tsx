@@ -109,6 +109,10 @@ describe('NeedsYouRow — work-not-started (PAN-4399)', () => {
     renderRow({ issueId: 'PAN-4399', state: 'planned' });
 
     expect(screen.getByText('Planned, not started')).toBeInTheDocument();
+    // The number and the title are links (PAN-8072).
+    expect(screen.getAllByRole('link').map((link) => [link.textContent, link.getAttribute('href')])).toEqual([
+      ['PAN-4399', '/issues/PAN-4399'], ['Post-planning auto-spawn fails silently', '/issues/PAN-4399'],
+    ]);
     expect(screen.queryByText('The start failed')).toBeNull();
   });
 });
