@@ -19,6 +19,12 @@ vi.mock('../../projects.js', async (importOriginal) => ({
   listProjectsAsync: async () => [],
 }));
 
+// PAN-8169: create stores the row and its first message through this module.
+vi.mock('../kept-start.js', () => ({
+  createKeptConversation: mocks.createConversation,
+  wakeKeptStart: vi.fn(),
+}));
+
 vi.mock('../conversations.js', () => ({
   listConversations: vi.fn(() => []),
   getConversationByName: vi.fn(() => null),
@@ -45,6 +51,7 @@ vi.mock('../../harness-binary.js', () => ({
 
 vi.mock('../../harness-resolve.js', () => ({
   resolveHarness: vi.fn(() => 'claude-code'),
+  HarnessResolutionError: class HarnessResolutionError extends Error {},
 }));
 
 import { handleConversationCreate } from '../conversation-runtime.js';
@@ -59,7 +66,7 @@ describe('handleConversationCreate start origin (PAN-5849)', () => {
       { model: 'claude-opus-5' },
       { generateAiTitle: vi.fn().mockResolvedValue(undefined), startOrigin: { startedBy: 'operator' } },
     );
-    expect(mocks.createConversation).toHaveBeenCalledWith(expect.objectContaining({ startOrigin: { startedBy: 'operator' } }));
+    expect(mocks.createConversation.mock.calls[0]?.[0]).toEqual(expect.objectContaining({ startOrigin: { startedBy: 'operator' } }));
   });
 
   it('passes no startOrigin key when the caller gave none', async () => {

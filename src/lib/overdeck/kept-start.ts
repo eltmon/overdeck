@@ -39,8 +39,10 @@ import {
   type ScheduledMessage,
 } from './conversation-scheduled-messages.js';
 
-const WAITING = 'waiting';
-const FAILED = 'failed';
+/** The values of `awaiting_start` that are no attempt token. */
+export const AWAITING_START_WAITING = 'waiting';
+export const AWAITING_START_FAILED = 'failed';
+const [WAITING, FAILED] = [AWAITING_START_WAITING, AWAITING_START_FAILED];
 
 /** What joins the kept messages of one delivery. */
 export const KEPT_MESSAGE_SEPARATOR = '\n\n';
@@ -199,14 +201,27 @@ export function retryStart(name: string): boolean {
   return Number(result.changes) > 0;
 }
 
-const wakeListeners = new Set<(name: string) => void>();
+/** The conversations that wait and that nobody launches now, oldest first. */
+export function listWaitingStarts(): string[] {
+  return getOverdeckDatabase()
+    .prepare(`SELECT name FROM conversations WHERE awaiting_start = '${WAITING}' AND status = 'active' AND archived_at IS NULL ORDER BY created_at, rowid`)
+    .all<{ name: string }>()
+    .map(({ name }) => name);
+}
+
+/** `retry`: a person pressed Try again, so failed installs start again too. */
+export interface KeptStartWake {
+  retry?: boolean;
+}
+type WakeListener = (name: string, wake: KeptStartWake) => void;
+const wakeListeners = new Set<WakeListener>();
 
 /** Calls `listener` when a conversation may be able to start. Returns the unsubscribe. */
-export function onKeptStartWake(listener: (name: string) => void): () => void {
+export function onKeptStartWake(listener: WakeListener): () => void {
   wakeListeners.add(listener);
   return () => { wakeListeners.delete(listener); };
 }
 
-export function wakeKeptStart(name: string): void {
-  for (const listener of wakeListeners) listener(name);
+export function wakeKeptStart(name: string, wake: KeptStartWake = {}): void {
+  for (const listener of wakeListeners) listener(name, wake);
 }

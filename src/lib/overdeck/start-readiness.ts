@@ -191,6 +191,13 @@ export function startFailedWait(harness: RuntimeName | null): ConversationStartW
   return wait('failed', `${programOf(harness ?? 'claude-code').label} did not start`, RETRY);
 }
 
+/** The raw reason, stored in `spawn_error`, of a start whose message may or may not have arrived. */
+export const UNCHECKED_DELIVERY = 'Overdeck could not check whether your message arrived';
+
+export function uncheckedDeliveryWait(): ConversationStartWait {
+  return wait('failed', UNCHECKED_DELIVERY, RETRY);
+}
+
 function credentialWait(harness: RuntimeName, gap: CredentialGap): ConversationStartWait {
   if (gap.kind === 'sign-in') {
     const { id, shortLabel } = programOf(harness);

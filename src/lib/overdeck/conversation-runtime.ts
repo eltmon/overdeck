@@ -16,7 +16,6 @@ import {
   listConversations,
   getConversationByName,
   getConversationByTmuxSession,
-  createConversation,
   markConversationEnded,
   markConversationActive,
   updateLastAttached,
@@ -46,7 +45,8 @@ import { codexLaunchPermissions } from '../agent-isolation/codex.js';
 import { isAgentIsolationActive } from '../agent-isolation/config.js';
 import { cwdRefusal } from './cwd-containment.js';
 import { conversationWriteRefusal } from './conversation-release.js';
-import { retryStart, wakeKeptStart } from './kept-start.js';
+import { createKeptConversation, retryStart, wakeKeptStart } from './kept-start.js';
+import { readStartWait } from './start-wait-registry.js';
 import { shutdownDrainingRefusal } from '../shutdown/refusal.js'; import { startFailureMessage } from '../deploy/deployment-coherence.js';
 import { closeConversationPane, conversationHarnessAlive, conversationSessionAlive, waitForConversationSession } from './conversation-liveness.js';
 import { isSupersededConversation, resolveClearChainHead } from './conversation-clear-chain.js';
@@ -949,6 +949,12 @@ export interface StartConversationRuntimeDeps {
   stop?: typeof stopConversationRuntime;
   captureTurnBegin?: (conv: { tmuxSession: string; cwd: string }) => Promise<unknown>;
   recordFirstMessage?: typeof recordFirstMessageDelivery;
+  /** PAN-8169: what a failed start leaves behind; default is `spawn_error` and an event for open pages. */
+  recordFailure?: (name: string, reason: string) => void;
+}
+function recordStartFailure(name: string, reason: string): void {
+  updateSpawnError(name, reason);
+  getEventStore().emitOnly({ type: 'conversation.created', timestamp: new Date().toISOString(), payload: { conversationName: name } });
 }
 /** Who wrote a conversation's first message, by who started the conversation. */
 const FIRST_MESSAGE_ORIGIN = { operator: 'typed', agent: 'agent', pipeline: 'system', unknown: 'system' } as const;
@@ -961,7 +967,7 @@ const FIRST_MESSAGE_ORIGIN = { operator: 'typed', agent: 'agent', pipeline: 'sys
 export async function startConversationRuntime(
   input: StartConversationRuntimeInput,
   deps: StartConversationRuntimeDeps = {},
-): Promise<void> {
+): Promise<{ ok: true } | { ok: false; error: string }> {
   const { conv, tmuxSession, cwd, claudeSessionId, model, effort, issueId, harness, launchContext, message } = input;
   const name = conv.name;
   const spawn = deps.spawn ?? spawnConversationSession;
@@ -995,27 +1001,28 @@ export async function startConversationRuntime(
         throw new Error(`${getHarnessBehavior(harness).displayName} initial prompt did not land: ${delivery.failure ?? 'unknown failure'}`);
       }
     }
+    return { ok: true };
   } catch (spawnErr: unknown) {
     const msg = startFailureMessage(spawnErr); // PAN-7119 FR-8: a missing own chunk stores the cause and the fix.
     console.error(`[conversations] background spawn failed for ${tmuxSession}: ${msg}`);
     // PAN-1837: a failed capture must not leave a running session with no owned native identity.
     if (caps.stopRuntimeOnStartFailure) await stop(conv, name);
-    updateSpawnError(name, msg);
-    getEventStore().emitOnly({ type: 'conversation.created', timestamp: new Date().toISOString(), payload: { conversationName: name } });
+    (deps.recordFailure ?? recordStartFailure)(name, msg);
+    return { ok: false, error: msg };
   } finally {
     respawn.done();
   }
 }
 export async function handleConversationCreate(
   body: ConversationCreateRequestBody,
-  deps: { generateAiTitle: (name: string, message: string) => Promise<void>; startOrigin?: ConversationStartOrigin; startRuntime?: typeof startConversationRuntime },
+  deps: { generateAiTitle: (name: string, message: string) => Promise<void>; startOrigin?: ConversationStartOrigin; /** Test seam: launches in place of the start driver (PAN-8169). */ startRuntime?: typeof startConversationRuntime },
 ): Promise<ReturnType<typeof jsonResponse>> {
   try {
     const draining = shutdownDrainingRefusal(); if (draining) return draining; // PAN-5342
     const message = typeof body['message'] === 'string' ? body['message'].trim() : '';
     const model = typeof body['model'] === 'string' ? launchModelId(body['model'].trim()) || undefined : undefined; // PAN-8044
     const effort = typeof body['effort'] === 'string' ? body['effort'].trim() || undefined : undefined;
-    const harness = await resolveAllowedHarness(body['harness'], model);
+    const harness = await resolveAllowedHarness(body['harness'], model, { deferReadiness: true }); // PAN-8169: a missing agent does not refuse the message
     const issueId = typeof body['issueId'] === 'string' ? body['issueId'] : undefined;
     const projectKey = typeof body['projectKey'] === 'string' ? body['projectKey'].trim() : undefined;
     const launchContext = parseConversationLaunchContext(body);
@@ -1037,16 +1044,17 @@ export async function handleConversationCreate(
     const MAX_TITLE_LEN = 60;
     const { titleText } = first;
     const title = titleText ? titleText.slice(0, MAX_TITLE_LEN) + (titleText.length > MAX_TITLE_LEN ? '…' : '') : 'New conversation';
-    const conv = createConversation({ name, tmuxSession, cwd, issueId, claudeSessionId, title, titleSource: titleText ? 'auto' : 'default', titleSeed: title, model, effort: launchEffort, harness, projectKey: canonicalProjectKey, ...launchContext, ...(deps.startOrigin ? { startOrigin: deps.startOrigin } : {}) });
+    const conv = createKeptConversation({ name, tmuxSession, cwd, issueId, claudeSessionId, title, titleSource: titleText ? 'auto' : 'default', titleSeed: title, model, effort: launchEffort, harness, projectKey: canonicalProjectKey, ...launchContext, ...(deps.startOrigin ? { startOrigin: deps.startOrigin } : {}) }, first.message); // PAN-8169: stored first, launched second
     getEventStore().emitOnly({ type: 'conversation.created', timestamp: new Date().toISOString(), payload: { conversationName: name } });
-    void (deps.startRuntime ?? startConversationRuntime)({ conv, tmuxSession, cwd, claudeSessionId, model, effort: launchEffort, issueId, harness, launchContext, message: first.message });
+    if (deps.startRuntime) void deps.startRuntime({ conv, tmuxSession, cwd, claudeSessionId, model, effort: launchEffort, issueId, harness, launchContext, message: first.message });
+    else wakeKeptStart(name);
     if (titleText) {
       void deps.generateAiTitle(name, titleText).catch((err: unknown) => {
         const msg = err instanceof Error ? err.message : String(err);
         console.error(`[TITLE-GEN-FAILED] AI title generation FAILED for "${name}" — NO RETRY, NO FALLBACK:`, msg);
       });
     }
-    return jsonResponse({ ...conv, sessionAlive: false, ...(moved ? { attachments: moved } : {}), ...(first.imagesDropped ? { imagesDropped: first.imagesDropped } : {}) }, { status: 201 });
+    return jsonResponse({ ...conv, sessionAlive: false, startWait: readStartWait(getConversationByName(name) ?? conv), ...(moved ? { attachments: moved } : {}), ...(first.imagesDropped ? { imagesDropped: first.imagesDropped } : {}) }, { status: 201 });
   } catch (error: unknown) {
     const msg = error instanceof Error ? error.message : String(error);
     console.error('[conversations] create conversation failed:', msg);
@@ -1109,8 +1117,9 @@ export async function handleConversationResume(
       conv = head; name = head.name;
     }
     if (conv.awaitingStart) { // PAN-8169 D-8: its driver launches it, so no second session starts beside the attempt
-      if (deps.resumeCause !== 'system') retryStart(name); // after a final failure only a person starts a new try
-      wakeKeptStart(name);
+      const byPerson = deps.resumeCause !== 'system';
+      if (byPerson) retryStart(name); // after a final failure only a person starts a new try
+      wakeKeptStart(name, { retry: byPerson });
       return jsonResponse({ ...(getConversationByName(name) ?? conv), reattached: false, sessionAlive: false });
     }
     const chosen = chosenModelId(typeof body['model'] === 'string' ? body['model'].trim() : undefined, conv.model);
