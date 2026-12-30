@@ -446,6 +446,12 @@ describe('the state table of the simple page', () => {
     expect(simple(makeIssue(), [asks], derived('working', { attention: 'needs-you' }), WORK).display).toMatchObject({ title: 'Needs you', sentence: 'Work waits until you answer.' });
   });
 
+  it('keeps what the state asks for while the work agent is live and no agent reports a question (PAN-8028)', () => {
+    const issue = makeIssue({ taskCounts: { completed: 1, total: 5 } });
+    expect(simple(issue, [agent()], derived('working', { attention: 'needs-you' }), WORK).display).toMatchObject({ title: 'Needs you', sentence: 'Work waits until you answer.' });
+    expect(simple(issue, [agent()], derived('working', { attention: 'api-error' }), WORK).display).toMatchObject({ title: 'Building', sentence: 'Its model provider answers with errors.', primaryAction: 'Get it unstuck' });
+  });
+
   it('a start of a plan that is on its branch only prepares the work, not a plan (PAN-8011)', () => {
     const { display } = simple(makeIssue({ hasPlan: false }), [], derived('planned'), [], { pending: true, problem: null });
     expect(display.sentence).toBe('Overdeck is preparing the code for the agent that does the work. This can take a few minutes.');

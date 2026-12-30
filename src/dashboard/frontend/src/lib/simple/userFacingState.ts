@@ -34,8 +34,8 @@ export interface UserFacingInput {
    * the start button. See `isPlanReadyToStart` and `hasWorkAgent` in ./derive.ts.
    */
   planReadyToStart?: boolean;
-  /** An agent is past the stuck threshold, or the issue's attention is stuck. */
-  stuck?: boolean;
+  /** An agent is past the stuck threshold, or the issue's attention is stuck; `api-error` names its own reason. */
+  stuck?: boolean | 'api-error';
   /** The issue has no agent, so a button that talks to one is left out. */
   noAgent?: boolean;
   /** PAN-7978: a start that is open or failed. */
@@ -164,7 +164,7 @@ export function userFacingDisplay(input: UserFacingInput): UserFacingDisplay {
     return {
       ...words,
       state: 'needs-you',
-      sentence: input.noAgent ? 'The work got stuck, and no agent is there to go on with it.' : attentionWords('stuck').sentence,
+      sentence: input.noAgent ? 'The work got stuck, and no agent is there to go on with it.' : attentionWords(input.stuck === 'api-error' ? 'api-error' : 'stuck').sentence,
       primaryAction: input.noAgent ? null : 'Get it unstuck',
       secondaryActions: [],
       needsYouReason: 'stuck',

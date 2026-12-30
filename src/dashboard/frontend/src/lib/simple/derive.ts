@@ -208,7 +208,7 @@ export function deriveSimpleIssue(
   const primaryAgent = pickPrimaryAgent(agents);
   const agentStuck = agents.some((a) => isAgentProblemStatus(a.status));
   const reviewStuck = derived?.attention === 'stuck' || derived?.attention === 'api-error';
-  const stuck = agentStuck || reviewStuck;
+  const stuck = derived?.attention === 'api-error' ? 'api-error' : agentStuck || reviewStuck;
 
   const fromState = simplePipelineState(
     derivePipelineState({
@@ -255,8 +255,8 @@ export function deriveSimpleIssue(
     pipelineState,
     rail: phaseRailState(pipelineState, derived?.plan),
     display: userFacingDisplay({
-      // The work agent is live, and the state may not say so yet. The word stays (PAN-8028).
-      words: pipelineState === 'in_progress_work_running' ? { ...words, ...agentBuildsWords(issue) } : words,
+      // The work agent is live, and the state may not say so yet. The word stays, and so does what the state asks for (PAN-8028).
+      words: pipelineState === 'in_progress_work_running' && !derived?.attention ? { ...words, ...agentBuildsWords(issue) } : words,
       pipelineState,
       pendingInput: !!pendingInputAgent,
       planReadyToStart,
