@@ -4,17 +4,17 @@
     "created": "2026-12-30T19:16:00Z",
     "author": "overdeck/0.0.0",
     "description": "Plan for PAN-8169: A message that is sent before Overdeck is ready is kept, and answered as soon as it is",
-    "updated": "2026-12-30T19:16:04.961Z"
+    "updated": "2026-12-30T19:30:09.509Z"
   },
   "plan": {
     "id": "pan-8169",
     "title": "A message that is sent before Overdeck is ready is kept, and answered as soon as it is",
-    "status": "proposed",
+    "status": "running",
     "uid": "5466ce2d-0fbb-4b61-bf3d-1a9b16fba6b1",
     "author": "agent:claude-opus-5-6",
-    "sequence": 2,
+    "sequence": 4,
     "created": "2026-12-30T19:16:00Z",
-    "updated": "2026-12-30T19:16:04.961Z",
+    "updated": "2026-12-30T19:30:09.509Z",
     "references": [
       {
         "uri": "https://github.com/eltmon/overdeck/issues/8169",
@@ -748,5 +748,5 @@
       }
     ]
   },
-  "status": "proposed"
+  "status": "active"
 }
