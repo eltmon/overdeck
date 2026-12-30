@@ -2,7 +2,7 @@
  * Workspace git state and fast-forward pull (PAN-3331).
  *
  * Two entry points:
- *   - getWorkspaceGitState(path, { fetch })  — branch/dirty/ahead/behind/remote log
+ *   - getWorkspaceGitState(path, { fetch, target })  — branch/dirty/ahead/behind/remote log
  *   - pullWorkspaceFastForward(path)         — `git pull --ff-only`, guarded
  *
  * Correctness note: ahead/behind is computed against the checked-out branch's
@@ -23,6 +23,7 @@ import type {
   RemoteCommit,
   WorkspaceGitState,
 } from './types.js';
+import type { IssueTarget } from './issue-target.js';
 import { throughGitDoor } from '../network/git-network.js';
 
 const execFileAsync = promisify(execFile);
@@ -146,6 +147,27 @@ async function countAheadBehind(checkout: Checkout, ref: string): Promise<{ ahea
   };
 }
 
+/** Commits of the target branch that HEAD lacks, or null when git cannot count them. */
+async function countBehindTarget(checkout: Checkout, ref: string): Promise<number | null> {
+  const result = await git(checkout, ['rev-list', '--count', `HEAD..${ref}`]);
+  return result.ok && /^\d+$/.test(result.stdout) ? Number.parseInt(result.stdout, 10) : null;
+}
+
+/**
+ * The fetches that refresh the upstream and, for an issue, its target branch.
+ * The target joins the fetch of the upstream when both are on `origin`. It is
+ * named by its full ref, so its name can never be read as an option.
+ */
+function fetchCommands(upstream: UpstreamInfo | null, target: IssueTarget | null): string[][] {
+  // Without an upstream this takes every branch of origin, the target too.
+  if (!upstream) return [['fetch', 'origin']];
+  const own = ['fetch', upstream.remote, upstream.remoteBranch];
+  if (!target?.ref.startsWith('origin/')) return [own];
+  const targetRef = `refs/heads/${target.branch}`;
+  if (upstream.remote !== 'origin') return [own, ['fetch', 'origin', targetRef]];
+  return [upstream.remoteBranch === target.branch ? own : [...own, targetRef]];
+}
+
 async function listRemoteCommits(checkout: Checkout, ref: string): Promise<RemoteCommit[]> {
   const format = ['%H', '%s', '%an', '%aI'].join(UNIT_SEP);
   const result = await git(checkout, [
@@ -222,26 +244,29 @@ export function parsePorcelainV2Status(stdout: string): PorcelainV2Status {
  * upstream, ahead/behind and the dirty count. `origin/HEAD` is resolved only
  * when the branch tracks nothing (or its upstream is gone), and the remote log
  * is read only when the checkout is behind.
+ *
+ * PAN-8030: `target` (from `issueTarget`) adds how far HEAD is behind the branch
+ * the issue merges into, and each fetch takes that branch along.
  */
 export async function getWorkspaceGitState(
   workspacePath: string,
-  options: { fetch?: boolean } = {},
+  options: { fetch?: boolean; target?: IssueTarget | null } = {},
 ): Promise<WorkspaceGitState> {
   const checkout = await openCheckout(workspacePath);
+  const target = options.target ?? null;
   let fetchedAt: number | null = null;
   let fetchFailed = false;
   if (options.fetch) {
     const headRef = await git(checkout, ['rev-parse', '--abbrev-ref', 'HEAD']);
     const fetchBranch = !headRef.ok || headRef.stdout === 'HEAD' || headRef.stdout === '' ? null : headRef.stdout;
     const fetchUpstream = fetchBranch ? await resolveUpstream(checkout, fetchBranch) : null;
-    const args = fetchUpstream
-      ? ['fetch', fetchUpstream.remote, fetchUpstream.remoteBranch]
-      : ['fetch', 'origin'];
-    const fetched = await git(checkout, args, FETCH_TIMEOUT_MS, true);
-    if (fetched.ok) fetchedAt = Date.now();
-    // The counts below still come back, but from refs nobody just refreshed —
-    // the card has to say so rather than imply they are current.
-    else fetchFailed = true;
+    for (const args of fetchCommands(fetchUpstream, target)) {
+      const fetched = await git(checkout, args, FETCH_TIMEOUT_MS, true);
+      // The counts below still come back, but from refs nobody just refreshed —
+      // the card has to say so rather than imply they are current.
+      if (!fetched.ok) fetchFailed = true;
+    }
+    if (!fetchFailed) fetchedAt = Date.now();
   }
 
   const status = await git(checkout, ['status', '--porcelain=v2', '--branch', '--ignore-submodules=dirty']);
@@ -289,6 +314,7 @@ export async function getWorkspaceGitState(
     recentRemoteCommits,
     fetchedAt,
     fetchFailed,
+    target: target && { branch: target.branch, behind: await countBehindTarget(checkout, target.ref) },
   };
 }
 

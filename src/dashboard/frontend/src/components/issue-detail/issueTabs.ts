@@ -1,11 +1,11 @@
-export type IssueTabEntryId = 'session' | 'tasks' | 'plan' | 'changes' | 'repositories' | 'activity' | 'decisions' | 'discussion' | 'team' | 'skills' | 'overview';
+export type IssueTabEntryId = 'session' | 'tasks' | 'plan' | 'changes' | 'repositories' | 'activity' | 'decisions' | 'discussion' | 'team' | 'skills' | 'folder' | 'overview';
 /** How the Conversation tab shows a session. */
 export type SessionView = 'conversation' | 'short' | 'terminal';
 export type IssueTabView = SessionView | 'map' | 'prd' | 'files' | 'checks' | 'artifacts' | 'acceptance' | 'feed' | 'history';
 /** Canonical tab values: what onSelectTab emits and what a new link carries. */
 export type IssueTabValue =
   | SessionView | 'tasks' | 'plan' | 'prd' | 'files' | 'checks' | 'artifacts' | 'acceptance'
-  | 'repositories' | 'gather' | 'activity' | 'history' | 'decisions' | 'discussion' | 'team' | 'skills' | 'overview';
+  | 'repositories' | 'gather' | 'activity' | 'history' | 'decisions' | 'discussion' | 'team' | 'skills' | 'folder' | 'overview';
 
 // PAN-5253: one tab set. Ids are stable; labels and order are not.
 // PAN-6327 D-8: Overview (formerly Details) comes first.
@@ -23,6 +23,8 @@ export const ISSUE_DETAIL_TABS = [
   // PAN-6521: team notes, shown only for a project shared with a team.
   { id: 'team', label: 'Team' },
   { id: 'skills', label: 'Skills' },
+  // PAN-8030: shown only on the full page of an issue that has a folder.
+  { id: 'folder', label: 'Folder' },
 ] as const;
 
 export interface ResolvedIssueTab { entry: IssueTabEntryId; view: IssueTabView | null; value: IssueTabValue }
@@ -58,6 +60,7 @@ const TAB_TABLE: Record<string, ResolvedIssueTab> = {
   team: at('team', null, 'team'),
   notes: at('team', null, 'team'),
   skills: at('skills', null, 'skills'),
+  folder: at('folder', null, 'folder'),
   overview: at('overview', null, 'overview'),
   costs: at('overview', null, 'overview'),
   ship: at('overview', null, 'overview'),
@@ -76,11 +79,19 @@ export function resolveIssueTab(raw: string | null | undefined): ResolvedIssueTa
 export type RepositoriesState = 'several' | 'one' | 'loading' | 'unreadable' | 'failed';
 
 /**
- * PAN-8029: the tab that the strip, the body and the message box show. An issue
- * with one repository has no Repositories tab, so an address that names it shows
- * Overview. The address keeps its own value.
+ * PAN-8030: whether this view shows a folder of the issue. `none`: the issue has
+ * no folder, or this view has no such tab (the drawer). `failed`: as above.
  */
-export function shownIssueTab(tab: string, repositories: RepositoriesState): string {
+export type FolderState = 'here' | 'none' | 'loading' | 'failed';
+
+/**
+ * PAN-8029, PAN-8030: the tab that the strip, the body and the message box show.
+ * An issue with one repository has no Repositories tab, and one without a folder
+ * has no Folder tab, so an address that names it shows Overview. The address
+ * keeps its own value.
+ */
+export function shownIssueTab(tab: string, repositories: RepositoriesState, folder: FolderState): string {
+  if (tab === 'folder') return folder === 'none' ? 'overview' : 'folder';
   if (tab !== 'repositories' && tab !== 'gather') return tab;
   return repositories === 'one' ? 'overview' : 'repositories';
 }

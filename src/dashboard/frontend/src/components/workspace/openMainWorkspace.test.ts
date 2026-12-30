@@ -6,7 +6,7 @@ const { fetchWithTimeout } = vi.hoisted(() => ({
 vi.mock('../../lib/apiFetch.js', () => ({ fetchWithTimeout }));
 vi.mock('../../lib/wsTransport.js', () => ({ dashboardMutationJsonHeaders: async () => ({ 'Content-Type': 'application/json' }) }));
 
-const { ensureMainWorkspace, navigateToWorkspaceTools } = await import('./openMainWorkspace');
+const { ensureMainWorkspace } = await import('./openMainWorkspace');
 
 function registry(workspaces: Array<{ id: string; projectId: string; kind: string; isArchived: boolean }>) {
   return (url: string, init?: RequestInit): Response | undefined =>
@@ -27,18 +27,6 @@ function route(...handlers: Array<(url: string, init?: RequestInit) => Response 
 
 beforeEach(() => {
   fetchWithTimeout.mockReset();
-});
-
-describe('navigateToWorkspaceTools', () => {
-  it('opens the tools view with an address that names no issue', () => {
-    window.history.replaceState(null, '', '/work/board?issue=PAN-1');
-    const onPopState = vi.fn();
-    window.addEventListener('popstate', onPopState, { once: true });
-    navigateToWorkspaceTools('ws/1');
-    expect(window.location.pathname + window.location.search).toBe('/workspace/ws%2F1?view=tools');
-    expect(onPopState).toHaveBeenCalledOnce();
-    window.history.replaceState(null, '', '/');
-  });
 });
 
 describe('ensureMainWorkspace', () => {

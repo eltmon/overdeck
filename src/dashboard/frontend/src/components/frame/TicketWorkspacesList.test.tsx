@@ -125,7 +125,7 @@ describe('Workspaces section ticket rows (PAN-6979 W3)', () => {
     expect(ticketIds()).toEqual(['sidebar-ticket-workspace-acme-1482', 'sidebar-ticket-workspace-acme-1490']);
   });
 
-  it('opens the drawer on click and on Enter, terminal and plan from the small button, and the list page from the foot link', async () => {
+  it('opens the drawer on click and on Enter, the folder from the small button, and the list page from the foot link', async () => {
     const unregister = registerDrawerHost();
     const drawer = () => useDashboardStore.getState().drawer.issueId;
     renderSection(THREE_PROJECTS);
@@ -136,10 +136,11 @@ describe('Workspaces section ticket rows (PAN-6979 W3)', () => {
     expect(drawer()).toBe('ACME-1468');
     act(() => useDashboardStore.getState().closeIssue());
     expect(onSelectWorkspace).not.toHaveBeenCalled();
-    fireEvent.click(screen.getByRole('button', { name: 'Open terminal and plan of ACME-1490' }));
-    expect(window.location.pathname + window.location.search).toBe('/workspace/acme-1490?view=tools');
+    // No registered project owns ACME here, so the folder is a tab of the drawer (PAN-8030).
+    fireEvent.click(screen.getByRole('button', { name: 'Open the folder of ACME-1490' }));
+    expect(useDashboardStore.getState().drawer).toMatchObject({ issueId: 'ACME-1490', tab: 'folder' });
     expect(onSelectWorkspace).not.toHaveBeenCalled();
-    expect(drawer()).toBeNull();
+    act(() => useDashboardStore.getState().closeIssue());
     unregister();
     fireEvent.click(screen.getByTestId('sidebar-all-workspaces'));
     expect(onOpenAllWorkspaces).toHaveBeenCalledTimes(1);

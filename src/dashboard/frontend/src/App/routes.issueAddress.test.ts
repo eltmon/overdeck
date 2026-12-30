@@ -17,8 +17,8 @@ describe('issueRouteSurface', () => {
   });
 });
 
-describe('issueRouteSurface of the repositories (PAN-8029)', () => {
-  it.each(['?tab=repositories', '?tab=gather'])('is the full page for %s in Simple mode, which has no such tab', (search) => {
+describe('issueRouteSurface of the repositories and the folder (PAN-8029, PAN-8030)', () => {
+  it.each(['?tab=repositories', '?tab=gather', '?tab=folder'])('is the full page for %s in Simple mode, which has no such tab', (search) => {
     expect(issueRouteSurface('simple', search)).toBe('full-page');
   });
 });

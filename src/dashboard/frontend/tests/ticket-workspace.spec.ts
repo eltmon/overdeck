@@ -408,22 +408,23 @@ for (const width of [1440, 390]) {
   });
 }
 
-test('"Terminal and plan" from Overview and from a Workspaces row opens the workspace view, and its Back opens the issue', async ({ browser }) => {
+test('"Folder" on Overview and on a Workspaces row opens the tab Folder of the ticket (PAN-8030)', async ({ browser }) => {
   const page = await open(browser, urlOf('drawer', 'ABC-123', 'overview'));
-  await page.getByTestId('issue-terminal-and-plan').click(LOAD);
-  await expect(page.getByTestId('workspace-view')).toBeVisible();
-  await expect(page.getByTestId('issue-drawer')).toHaveCount(0);
-  expect(addressOf(page)).toBe('/workspace/ws-acme?view=tools');
-  // Its row in the left column is current while it is on screen.
+  const onFolder = async () => {
+    await expect(tabs(frame(page, 'page')).getByRole('tab', { name: 'Folder' })).toHaveAttribute('aria-selected', 'true');
+    await expect(page.getByTestId('issue-drawer')).toHaveCount(0);
+    expect(addressOf(page)).toBe('/command-deck/api/ABC-123?tab=folder');
+  };
+  await page.getByTestId('issue-open-folder').click(LOAD);
+  await onFolder();
+  // Its row in the left column is current while its full page is on screen.
   const row = page.getByTestId('sidebar-workspaces').getByTestId('sidebar-ticket-workspace-ws-acme');
   await expect(row).toHaveAttribute('aria-current', 'page');
-  await page.getByTestId('workspace-view-back').click();
-  await expectMemberStates(frame(page, 'page'));
-  expect(addressOf(page)).toBe('/command-deck/api/ABC-123?tab=repositories');
 
-  await page.getByRole('button', { name: 'Open terminal and plan of ABC-123' }).first().click();
-  await expect(page.getByTestId('workspace-view')).toBeVisible();
-  expect(addressOf(page)).toBe('/workspace/ws-acme?view=tools');
+  await tabs(frame(page, 'page')).getByRole('tab', { name: 'Repositories' }).click();
+  await expectMemberStates(frame(page, 'page'));
+  await page.getByRole('button', { name: 'Open the folder of ABC-123' }).first().click();
+  await onFolder();
   await page.context().close();
 });
 

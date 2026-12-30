@@ -638,6 +638,7 @@ function DesktopApp() {
 
       {/* Command Palette — Cmd+K / Ctrl+K */}
       {isPaletteOpen && (
+        <DeckNavigationProvider value={deckNavigation}>
         <CommandPaletteHost
           initialScope={paletteInitialScope}
           onClose={() => setIsPaletteOpen(false)}
@@ -649,6 +650,7 @@ function DesktopApp() {
           onSelectWorkspace={onSelectWorkspace}
           onNewWorkspace={() => onNewWorkspace()}
         />
+        </DeckNavigationProvider>
       )}
 
       {/* Emergency STOP hotkey (Cmd/Ctrl+Shift+.) — kills all agents, freezes auto-resume */}

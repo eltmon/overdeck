@@ -53,7 +53,7 @@ import { AddMemberRepository } from './AddMemberRepository';
 import { PartOfEpics } from './PartOfEpics';
 import { useIssueRepositories } from './useIssueRepositories';
 import { issueWorkspaceRows, useWorkspaceRegistry } from '../frame/workspaceRegistry';
-import { navigateToWorkspaceTools } from '../workspace/openMainWorkspace';
+import { useOpenIssueFolder } from '../issue-link/useOpenIssueFolder';
 import { memberMergeState, mergeFootnote, trackerName, trackerOwnsStatus } from '../workspace/ticketWorkspaceText';
 import { pickupStageFor } from '../backlog/pickupStatus';
 import { WhyItWaits } from '../backlog/WhyItWaits';
@@ -227,12 +227,13 @@ function GatheredNote({ issueId, issue }: { issueId: string; issue: Issue | null
   );
 }
 
-function TerminalAndPlanButton({ issueId }: { issueId: string }) {
+function FolderButton({ issueId }: { issueId: string }) {
+  const openFolder = useOpenIssueFolder(issueId);
   const workspace = issueWorkspaceRows(useWorkspaceRegistry(), issueId)[0];
   if (!workspace) return null;
   return (
-    <button type="button" data-testid="issue-terminal-and-plan" className={OPEN_BUTTON_CLASS} onClick={() => navigateToWorkspaceTools(workspace.id)}>
-      Terminal and plan
+    <button type="button" data-testid="issue-open-folder" className={OPEN_BUTTON_CLASS} onClick={openFolder}>
+      Folder
     </button>
   );
 }
@@ -471,7 +472,7 @@ export function IssueDrawerDetails({
             <button type="button" data-testid="issue-gather-prs" className={OPEN_BUTTON_CLASS} onClick={() => onOpenTab('gather')}>
               Gather PRs from other projects
             </button>
-            <TerminalAndPlanButton issueId={issueId} />
+            <FolderButton issueId={issueId} />
           </div>
           <StackDrawer issueId={issueId} branch={derived?.branch?.name ?? `feature/${issueId.toLowerCase()}`} />
         </section>

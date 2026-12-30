@@ -61,12 +61,6 @@ export function navigateToWorkspace(workspaceId: string): void {
   window.dispatchEvent(new PopStateEvent('popstate'));
 }
 
-/** Open the terminal and plan of an issue's workspace. The address names no issue, so an open drawer closes (PAN-8029). */
-export function navigateToWorkspaceTools(workspaceId: string): void {
-  window.history.pushState({ tab: 'workspace' }, '', `/workspace/${encodeURIComponent(workspaceId)}?view=tools`);
-  window.dispatchEvent(new PopStateEvent('popstate'));
-}
-
 /**
  * Open a project's main checkout from its Home: the project's primary checkout
  * lives there, not as a row in the Workspaces rail.

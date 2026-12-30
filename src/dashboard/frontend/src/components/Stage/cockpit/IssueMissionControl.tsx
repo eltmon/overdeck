@@ -2,16 +2,18 @@
  * PAN-5246: the Stage frame of the issue view. It owns the Stage route's tab
  * state — choosing the opening tab with openingIssueTab when the URL names
  * none, and writing every tab click to the URL with history.replaceState
- * (PAN-6326) — and the Stage-only title-row extras (breadcrumb, Open
+ * (PAN-6326), and following an address that an opener or Back gives the open
+ * page (PAN-8030) — and the Stage-only title-row extras (breadcrumb, Open
  * tracker); the view itself is IssueTitleRow + IssueDetail, the same
  * components the drawer renders.
  */
-import { useState, type ReactNode } from 'react'
+import { useEffect, useState, type ReactNode } from 'react'
 import { ExternalLink } from 'lucide-react'
 import { useShallow } from 'zustand/react/shallow'
 import { selectAgents, selectIsBootstrapped, useDerivedIssueState, useDashboardStore, openingTabInputFrom } from '../../../lib/store'
 import { IssueDetail } from '../../issue-detail/IssueDetail'
 import { openingIssueTab, resolveIssueTab, type OpeningTab } from '../../issue-detail/issueTabs'
+import { ISSUE_ADDRESS_EVENT } from '../../issue-link/useOpenFullPage'
 import { IssueView } from '../../issue-view/IssueView'
 import { IssueTitleRow } from '../../issue-view/IssueTitleRow'
 import { IssueActionMenu } from '../../IssueActionMenu/IssueActionMenu'
@@ -85,6 +87,20 @@ export function IssueMissionControl({ issueId, title, projectName, launcher, age
     // D-4, D-7: choose the opening tab once, on the first render after bootstrap.
     setTabState({ ...tabState, opening: openingIssueTab(openingTabInputFrom(derived, issueAgents)) })
   }
+  useEffect(() => {
+    const follow = () => {
+      // `urlBelongsTo` alone is also true on `/issues/<other>`, where a page in the background would change its tab.
+      if (getCockpitRouteFromPath()?.issue.toLowerCase() !== issueId.toLowerCase()) return
+      const next = tabStateFromUrl(issueId)
+      if (next.explicit !== null) setTabState((state) => ({ ...next, opening: state.opening }))
+    }
+    window.addEventListener(ISSUE_ADDRESS_EVENT, follow)
+    window.addEventListener('popstate', follow)
+    return () => {
+      window.removeEventListener(ISSUE_ADDRESS_EVENT, follow)
+      window.removeEventListener('popstate', follow)
+    }
+  }, [issueId])
   const current = tabState.issueId === issueId ? tabState : null
   const tab = current?.explicit ?? current?.opening?.value ?? 'conversation'
   const selectTab = (next: string) => {

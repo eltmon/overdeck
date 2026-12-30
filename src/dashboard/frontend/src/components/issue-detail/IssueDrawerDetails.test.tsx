@@ -673,20 +673,23 @@ describe('what every issue needs (PAN-8029)', () => {
     expect(screen.queryByTestId('issue-gathered-note')).toBeNull();
   });
 
-  it('"Terminal and plan" opens the tools of the issue\'s workspace', async () => {
+  it('"Folder" opens the tab Folder of the issue (PAN-8030)', async () => {
     answers['/api/workspace-registry'] = { workspaces: [row({ id: 'ws-main', kind: 'main', issueId: null }), row({ id: 'ws-2', issueId: 'PAN-2' }), row({})] };
-    window.history.replaceState(null, '', '/work/board?issue=PAN-1');
     renderDetails();
-    fireEvent.click(await screen.findByTestId('issue-terminal-and-plan'));
-    expect(window.location.pathname + window.location.search).toBe('/workspace/ws-1?view=tools');
+    const button = await screen.findByTestId('issue-open-folder');
+    expect(button).toHaveTextContent('Folder');
+    fireEvent.click(button);
+    // Without the drawer and without a deck in this window, the door goes to the address of the issue.
+    expect(window.location.pathname + window.location.search).toBe('/issues/PAN-1?tab=folder');
+    window.history.replaceState(null, '', '/');
   });
 
-  it('has no "Terminal and plan" without a workspace of the issue', async () => {
+  it('has no "Folder" without a workspace of the issue', async () => {
     answers['/api/workspace-registry'] = { workspaces: [row({ id: 'ws-2', issueId: 'PAN-2' })] };
     renderDetails();
     await screen.findByRole('button', { name: 'Add repository' });
     await waitFor(() => expect(vi.mocked(fetch).mock.calls.some(([url]) => url === '/api/workspace-registry')).toBe(true));
-    expect(screen.queryByTestId('issue-terminal-and-plan')).toBeNull();
+    expect(screen.queryByTestId('issue-open-folder')).toBeNull();
     expect(screen.getByTestId('issue-gather-prs')).toBeInTheDocument();
   });
 });

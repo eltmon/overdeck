@@ -631,7 +631,8 @@ phase and its confidence.
 ## Quick-action band (PAN-3331)
 
 `WorkspaceView` renders `WorkspaceActionBand` between its header and its panels
-for every kind. Three cards over five routes — git state, pull, run-command,
+for a main or scratch workspace; for an issue's workspace the tab **Folder** of the
+issue renders it (PAN-8030, [ISSUE-VIEW.md](ISSUE-VIEW.md#folder-tab)). Three cards over five routes — git state, pull, run-command,
 run, and open:
 
 **Authentication.** Every mutating route below carries
@@ -651,6 +652,16 @@ branch's **own upstream** (`@{u}`), falling back to `origin/HEAD` with
 `getRepoGitStatusAsync` in `routes/workspaces/workspace-data.ts` compares
 `HEAD...origin/HEAD` unconditionally and reports the wrong "behind" for a
 feature branch.
+
+**The target branch (PAN-8030).** For an issue's workspace the answer also has
+`target: { branch, behind }`: the branch that the issue merges into
+(`src/lib/workspaces/issue-target.ts`) and how many of its commits `HEAD` lacks.
+The card shows it as `3 commits behind main`. `behind` is null when git cannot
+count, and `target` is null for every other workspace. The count comes from the
+local refs. The target alone never starts a fetch, but each fetch that happens
+anyway takes it along: Refresh, and the one after GitHub named a new head of the
+branch. So for an issue `fetchedAt` is the last real fetch, never GitHub's
+confirmation, which is about the feature branch alone.
 
 **When it fetches (PAN-7440).** Opening a page does not run `git fetch`. The
 route reads the local refs and asks `knownRemoteHead`
@@ -1548,10 +1559,11 @@ issue view (`components/issue-detail/RepositoriesTab.tsx`): the merge status
 can merge now), the repository table and the ticket facts. The tab, the gather
 panel and what each old address opens are in
 [ISSUE-VIEW.md](ISSUE-VIEW.md). Merging happens on the forge ("Merge on
-GitHub"); the closure path sees the merge. **Terminal and plan**, in Overview
-and as the small button on a Workspaces row, opens the workspace view
-(terminal, xBRIEF, gates, memory, Timelapse) at `/workspace/:id?view=tools`;
-its Back opens the issue.
+GitHub"); the closure path sees the merge. The folder of an
+issue (git state, app, terminals, notes, Timelapse) is the tab **Folder** of its
+full page (PAN-8030). **Folder** in Overview and the small button on a Workspaces
+row open it, and the old address `/workspace/:id?view=tools` leads there. The
+workspace view shows only folders without an issue.
 
 Its data: `GET /api/issues/:id/members` (each member PR's `review` and
 `mergeable` since PAN-6979, and `adopted` for a gathered member), the
