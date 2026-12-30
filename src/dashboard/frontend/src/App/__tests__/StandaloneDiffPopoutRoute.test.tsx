@@ -146,6 +146,14 @@ describe('StandaloneDiffPopoutRoute compare mode (PAN-6704)', () => {
     window.history.pushState({}, '', '/');
   });
 
+  /** The compare view's two other reads: the ref suggestions, and the compare diff itself. */
+  function compareResponse(url: URL): Response {
+    const body = url.pathname === '/api/diffs/refs'
+      ? { branches: [], tags: [], commits: [] }
+      : { files: [{ path: 'docs/a.md', kind: 'M' }] };
+    return { ok: true, json: async () => body } as unknown as Response;
+  }
+
   function compareRequests(fetchMock: ReturnType<typeof vi.fn>): URL[] {
     return fetchMock.mock.calls
       .map(([input]) => new URL(String(input), 'http://localhost'))
@@ -163,7 +171,7 @@ describe('StandaloneDiffPopoutRoute compare mode (PAN-6704)', () => {
       if (url.pathname === '/api/conversations/conv-x/diffs') {
         return { ok: false, status: 404, json: async () => ({ error: 'Conversation not found' }) } as unknown as Response;
       }
-      return { ok: true, json: async () => ({ files: [{ path: 'docs/a.md', kind: 'M' }] }) } as unknown as Response;
+      return compareResponse(url);
     });
     globalThis.fetch = fetchMock;
 
@@ -185,7 +193,7 @@ describe('StandaloneDiffPopoutRoute compare mode (PAN-6704)', () => {
       '',
       '/popout/diff?diff=1&diffTurnId=compare&diffBase=main&diffHead=feature&repo=%2Frepo',
     );
-    const fetchMock = vi.fn(async () => ({ ok: true, json: async () => ({ files: [{ path: 'docs/a.md', kind: 'M' }] }) }) as unknown as Response);
+    const fetchMock = vi.fn(async (input: string | URL) => compareResponse(new URL(String(input), 'http://localhost')));
     globalThis.fetch = fetchMock;
 
     renderRoute();
