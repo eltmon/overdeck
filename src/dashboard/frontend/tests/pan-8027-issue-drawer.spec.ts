@@ -307,6 +307,8 @@ test('at 390 px the close button stays at the top right of the drawer in each st
     await open(page, { path: `/work/board?issue=${issue}` }, 390);
     await expect(drawer(page)).toHaveAccessibleName(`Issue ${issue}`, { timeout: 30_000 });
     await expect(drawer(page).getByRole('button', { name: 'Full page' })).toBeVisible({ timeout: 30_000 });
+    // The drawer slides in, and the two boxes are read one after the other: read them where it comes to rest.
+    await drawer(page).evaluate((element) => Promise.all(element.getAnimations().map((animation) => animation.finished)));
     const [box, close] = await Promise.all([drawer(page).boundingBox(), drawer(page).getByRole('button', { name: 'Close issue drawer' }).boundingBox()]);
     expect(box!.x + box!.width - close!.x - close!.width, `${issue}: from the right edge`).toBeLessThanOrEqual(20);
     expect(close!.y - box!.y, `${issue}: from the top`).toBeLessThanOrEqual(14);
