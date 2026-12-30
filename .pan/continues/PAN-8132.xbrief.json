@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-8132",
   "created": "2026-12-30T19:30:28.789Z",
-  "updated": "2026-12-30T19:54:10.311Z",
+  "updated": "2026-12-30T19:54:18.588Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -135,6 +135,11 @@
     "kept-message.ac5": {
       "status": "completed",
       "doneAt": "2026-12-30T19:54:10.311Z"
+    },
+    "windows-ci-proof": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-8132",
+      "claimedAt": "2026-12-30T19:54:18.588Z"
     }
   }
 }
