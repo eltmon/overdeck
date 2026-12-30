@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-8217",
   "created": "2026-12-30T21:51:59.586Z",
-  "updated": "2026-12-30T22:06:48.272Z",
+  "updated": "2026-12-30T22:06:49.354Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -126,6 +126,11 @@
     "line-buttons.ac4": {
       "status": "completed",
       "doneAt": "2026-12-30T22:06:48.271Z"
+    },
+    "browser-way-and-docs": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-8217",
+      "claimedAt": "2026-12-30T22:06:49.353Z"
     }
   }
 }
