@@ -191,22 +191,51 @@ export async function mintDevice(
   return { ok: true, token, deviceId, label };
 }
 
-interface LookupRow {
-  device_id: string;
-  user_id: string;
-  environment_id: string;
-  environment_bound: number;
-  revoked_at: number | null;
-  last_used_at: number | null;
+/** The columns accessOf reads, selected by ACCESS_COLUMNS_SQL. */
+interface AccessRow {
   github_id: number;
-  github_login: string;
-  deleted_at: number | null;
   grant_github_id: number | null;
   storage_cap_bytes: number | null;
   grant_entitlement: string | null;
   grant_expires_at: number | null;
   /** JSON array of the user's subscription rows (PAN-4294 NFR-7: still one statement). */
   subscriptions_json: string;
+}
+
+/** Needs `devices d`, `users u` and `LEFT JOIN grants g` in the statement. */
+const ACCESS_COLUMNS_SQL = `u.github_id,
+            g.github_id AS grant_github_id, g.storage_cap_bytes, g.entitlement AS grant_entitlement, g.expires_at AS grant_expires_at,
+            (SELECT json_group_array(json_object('subscription_id', s.subscription_id, 'product_key', s.product_key,
+                     'status', s.status, 'paid_through', s.paid_through, 'founding', s.founding, 'revoked_at', s.revoked_at,
+                     'ended_at', s.ended_at))
+               FROM subscriptions s WHERE s.user_id = d.user_id) AS subscriptions_json`;
+
+/**
+ * What an account may do now. verifyDevice and deviceStatus both use it: with two computations the directory would
+ * close a socket for a plan change that its reconnect does not see, again and again (PAN-8156).
+ */
+function accessOf(rc: DeviceContext, row: AccessRow, now: number): { entitlement: Entitlement; grantExpired: boolean; owner: boolean } {
+  const owner = isOwner(rc, row.github_id);
+  const grantActive = row.grant_github_id !== null && (row.grant_expires_at === null || row.grant_expires_at > now);
+  const billing = billingStateFor(JSON.parse(row.subscriptions_json) as SubscriptionAccessRow[], now);
+  const grantPick = grantActive ? { storage_cap_bytes: row.storage_cap_bytes, entitlement: row.grant_entitlement ?? 'tester' } : null;
+  return {
+    entitlement: entitlementFor(grantPick, billing, owner),
+    // A subscriber stays allowed without a grant, so a lapsed one can always read and export (PAN-4294 FR-7).
+    grantExpired: !owner && !grantActive && !billing.hasLiveRow,
+    owner,
+  };
+}
+
+interface LookupRow extends AccessRow {
+  device_id: string;
+  user_id: string;
+  environment_id: string;
+  environment_bound: number;
+  revoked_at: number | null;
+  last_used_at: number | null;
+  github_login: string;
+  deleted_at: number | null;
 }
 
 /** Everything a request handler needs about an authenticated device. */
@@ -231,11 +260,7 @@ export async function lookupDevice(rc: DeviceContext, token: string): Promise<De
   const now = rc.deps.now();
   const row = await rc.env.DB.prepare(
     `SELECT d.device_id, d.user_id, d.environment_id, d.environment_bound, d.revoked_at, d.last_used_at,
-            u.github_id, u.github_login, u.deleted_at,
-            g.github_id AS grant_github_id, g.storage_cap_bytes, g.entitlement AS grant_entitlement, g.expires_at AS grant_expires_at,
-            (SELECT json_group_array(json_object('subscription_id', s.subscription_id, 'product_key', s.product_key,
-                     'status', s.status, 'paid_through', s.paid_through, 'founding', s.founding, 'revoked_at', s.revoked_at))
-               FROM subscriptions s WHERE s.user_id = d.user_id) AS subscriptions_json
+            u.github_login, u.deleted_at, ${ACCESS_COLUMNS_SQL}
      FROM devices d
      JOIN users u ON u.user_id = d.user_id
      LEFT JOIN grants g ON g.github_id = u.github_id
@@ -247,11 +272,7 @@ export async function lookupDevice(rc: DeviceContext, token: string): Promise<De
   if (row.deleted_at !== null) return { ok: false, error: 'account_deleted' };
   if (row.revoked_at !== null) return { ok: false, error: 'device_revoked' };
 
-  const owner = isOwner(rc, row.github_id);
-  const grantActive = row.grant_github_id !== null && (row.grant_expires_at === null || row.grant_expires_at > now);
-  const billing = billingStateFor(JSON.parse(row.subscriptions_json) as SubscriptionAccessRow[], now);
-  const grantPick = grantActive ? { storage_cap_bytes: row.storage_cap_bytes, entitlement: row.grant_entitlement ?? 'tester' } : null;
-  const entitlement = entitlementFor(grantPick, billing, owner);
+  const { entitlement, grantExpired, owner } = accessOf(rc, row, now);
 
   if (row.last_used_at === null || row.last_used_at < now - LAST_USED_THROTTLE_MS) {
     await rc.env.DB.prepare('UPDATE devices SET last_used_at = ? WHERE device_id = ? AND (last_used_at IS NULL OR last_used_at < ?)')
@@ -269,8 +290,7 @@ export async function lookupDevice(rc: DeviceContext, token: string): Promise<De
       // '' for a device that does not hold its environment: the directory refuses it as a machine.
       environmentId: row.environment_bound === 1 ? (row.environment_id ?? '') : '',
       entitlement,
-      // A subscriber stays allowed without a grant, so a lapsed one can always read and export (PAN-4294 FR-7).
-      grantExpired: !owner && !grantActive && !billing.hasLiveRow,
+      grantExpired,
       grantExpiresAt: owner ? null : row.grant_expires_at,
     },
   };
@@ -352,16 +372,28 @@ export async function revokeDevice(rc: DeviceContext, userId: string, deviceId: 
   return revoked;
 }
 
-/** PAN-5701 (AccountRpc.deviceStatus): whether a device id may still hold open sockets. */
+/** PAN-5701 (AccountRpc.deviceStatus): whether a device id may still hold open sockets, and on which plan (PAN-8156). */
 export async function deviceStatus(rc: DeviceContext, deviceId: string): Promise<DeviceStatusResult> {
-  const row = await rc.env.DB.prepare('SELECT d.revoked_at, d.token_hash, u.deleted_at FROM devices d JOIN users u ON u.user_id = d.user_id WHERE d.device_id = ?')
+  const row = await rc.env.DB.prepare(
+    `SELECT d.revoked_at, d.token_hash, u.deleted_at, ${ACCESS_COLUMNS_SQL}
+     FROM devices d
+     JOIN users u ON u.user_id = d.user_id
+     LEFT JOIN grants g ON g.github_id = u.github_id
+     WHERE d.device_id = ?`,
+  )
     .bind(deviceId)
-    .first<{ revoked_at: number | null; token_hash: string; deleted_at: number | null }>();
+    .first<AccessRow & { revoked_at: number | null; token_hash: string; deleted_at: number | null }>();
   if (!row) return { active: false, reason: 'unknown_device' };
   if (row.deleted_at !== null) return { active: false, reason: 'account_deleted' };
   if (row.revoked_at !== null) return { active: false, reason: 'device_revoked' };
-  // PAN-6231: the device's current token hash, so a caller can drop a socket opened on a rotated-away token.
-  return { active: true, tokenHash: row.token_hash };
+  const { entitlement, grantExpired } = accessOf(rc, row, rc.deps.now());
+  return {
+    active: true,
+    // PAN-6231: the device's current token hash, so a caller can drop a socket opened on a rotated-away token.
+    tokenHash: row.token_hash,
+    // Without access entitlementFor answers its default `tester`, which is no plan of this account.
+    ...(grantExpired ? {} : { entitlement: { plan: entitlement.plan, relay: entitlement.relay, maxDevices: entitlement.maxDevices } }),
+  };
 }
 
 /** Revokes every active device of a user at once (operator revoke and account deletion). */

@@ -1,6 +1,6 @@
 /**
  * The admin screen's billing view (PRD PAN-4294 WI-8, FR-12): a Billing cell per account, the founding count,
- * subscribers without an invite, failing cancels and webhook events no account matched. Shown only when billing
+ * every paid plan with its End plan button (PAN-8156 FR-7), subscribers without an invite, failing cancels and webhook events no account matched. Shown only when billing
  * is configured. Every dynamic value passes through escapeHtml().
  */
 import { formatDate, formatDateTime } from '../admin/screen.ts';
@@ -14,6 +14,9 @@ export const FAILING_CANCELS_NOTE = 'Cancel these by hand in the Creem dashboard
 export const UNMATCHED_HEADING = 'Webhook events not matched to an account';
 export const UNMATCHED_NOTE = 'Creem retries these for 24 hours. Match them by hand if they stay.';
 export const NO_INVITE_HEADING = 'Subscribers without an invite';
+export const PAID_PLANS_HEADING = 'Paid plans';
+export const PAID_PLANS_NOTE = 'End plan stops the paid access now and cancels the subscription at Creem. The account and its sign-in stay. It does not refund: do that in the Creem dashboard first.';
+export const END_PLAN_BUTTON = 'End plan';
 
 export function foundingSoldText(sold: number): string {
   return `Founding places sold: ${sold} of ${FOUNDING_LIMIT}`;
@@ -60,6 +63,8 @@ export interface AdminBilling {
   /** Billing state per GitHub id, for every account with a subscription row. */
   byGithubId: Map<number, BillingState>;
   logins: Map<number, string>;
+  /** Every subscription that gives paid access now. Not limited to the accounts the capped table shows. */
+  paidPlans: SubscriberRow[];
   foundingSold: number;
   failingCancels: FailingCancelRow[];
   unresolved: UnresolvedRow[];
@@ -79,6 +84,7 @@ export async function loadAdminBilling(rc: Pick<RequestContext, 'env' | 'deps'>)
   }
   const byGithubId = new Map<number, BillingState>();
   for (const [githubId, rows] of grouped) byGithubId.set(githubId, billingStateFor(rows, now));
+  const paidPlans = subscribers.results.filter((row) => billingStateFor([row], now).paid !== null);
   const foundingSold = (await db.prepare('SELECT COUNT(*) AS n FROM subscriptions WHERE founding = 1').first<number>('n')) ?? 0;
   const failingCancels = await db
     .prepare(
@@ -91,12 +97,30 @@ export async function loadAdminBilling(rc: Pick<RequestContext, 'env' | 'deps'>)
   const unresolved = await db
     .prepare('SELECT event_id, event_type, subscription_id, first_seen_at, attempts FROM billing_unresolved ORDER BY first_seen_at')
     .all<UnresolvedRow>();
-  return { byGithubId, logins, foundingSold, failingCancels: failingCancels.results, unresolved: unresolved.results };
+  return { byGithubId, logins, paidPlans, foundingSold, failingCancels: failingCancels.results, unresolved: unresolved.results };
 }
 
-/** The tables below the allowlist: subscribers without a grant row, failing cancels, unmatched webhook events. */
-export function adminBillingSections(view: AdminBilling, grantedIds: ReadonlySet<number>): string {
+function paidPlansTable(plans: readonly SubscriberRow[], csrf: string, now: number): string {
+  const rows = plans
+    .map(
+      (row) => `<tr><td>${escapeHtml(row.github_login)}</td><td>${escapeHtml(row.subscription_id)}</td><td>${escapeHtml(billingCellText(billingStateFor([row], now)))}</td>
+<td><form class="inline" method="post" action="/admin/subscriptions/${escapeHtml(encodeURIComponent(row.subscription_id))}/end"><input type="hidden" name="csrf" value="${escapeHtml(csrf)}"><button type="submit">${escapeHtml(END_PLAN_BUTTON)}</button></form></td></tr>`,
+    )
+    .join('\n');
+  return `<h2>${escapeHtml(PAID_PLANS_HEADING)}</h2>
+<p class="muted">${escapeHtml(PAID_PLANS_NOTE)}</p>
+<table>
+<thead><tr><th>Login</th><th>Subscription</th><th>Billing</th><th></th></tr></thead>
+<tbody>
+${rows}
+</tbody>
+</table>`;
+}
+
+/** The tables below the allowlist: paid plans, subscribers without a grant row, failing cancels, unmatched webhook events. */
+export function adminBillingSections(view: AdminBilling, grantedIds: ReadonlySet<number>, csrf: string, now: number): string {
   const parts: string[] = [];
+  if (view.paidPlans.length > 0) parts.push(paidPlansTable(view.paidPlans, csrf, now));
   const noInvite = [...view.byGithubId.entries()].filter(([githubId]) => !grantedIds.has(githubId));
   if (noInvite.length > 0) {
     const rows = noInvite

@@ -25,6 +25,7 @@ function row(overrides: Partial<SubscriptionAccessRow> = {}): SubscriptionAccess
     paid_through: PAID_THROUGH,
     founding: 0,
     revoked_at: null,
+    ended_at: null,
     ...overrides,
   };
 }
@@ -97,6 +98,33 @@ describe('paid access (PAN-4294 D-6)', () => {
 
   it('no rows is no billing at all', () => {
     expect(billingStateFor([], PAID_THROUGH)).toEqual({ paid: null, lapse: null, pastDue: false, hasLiveRow: false });
+  });
+
+  it.each(['active', 'past_due', 'canceled'])('an ended %s plan stops at ended_at and still counts as a subscriber (PAN-8156)', (status) => {
+    const endedAt = PAID_THROUGH - 100 * DAY;
+    const rows = [row({ status, ended_at: endedAt })];
+    expect(billingStateFor(rows, endedAt - 1).paid?.subscriptionId).toBe('sub_1');
+    expect(billingStateFor(rows, endedAt)).toEqual({ paid: null, lapse: lapseAt(endedAt), pastDue: false, hasLiveRow: true });
+  });
+
+  it('ended_at after the paid period does not make it longer (PAN-8156)', () => {
+    expect(billingStateFor([row({ ended_at: PAID_THROUGH + DAY })], PAID_THROUGH + 1).lapse).toEqual(lapseAt(PAID_THROUGH));
+  });
+
+  it('a running plan wins over a cancelled one that lasts longer, in any row order (PAN-8156)', () => {
+    const cancelled = row({ subscription_id: 'sub_annual', status: 'canceled' });
+    const running = row({ subscription_id: 'sub_monthly', product_key: 'anywhere_monthly_relay', paid_through: PAID_THROUGH - 300 * DAY });
+    const now = PAID_THROUGH - 310 * DAY;
+    for (const rows of [[cancelled, running], [running, cancelled]]) expect(billingStateFor(rows, now).paid?.subscriptionId).toBe('sub_monthly');
+    // Once the running plan is over, the paid days of the cancelled one still count.
+    expect(billingStateFor([running, cancelled], PAID_THROUGH - DAY).paid?.subscriptionId).toBe('sub_annual');
+  });
+
+  it('among running plans, and among cancelled ones, the later end wins (PAN-8156)', () => {
+    for (const status of ['active', 'canceled']) {
+      const rows = [row({ subscription_id: 'sub_short', status, paid_through: PAID_THROUGH - 10 * DAY }), row({ subscription_id: 'sub_long', status })];
+      expect(billingStateFor(rows, PAID_THROUGH - 20 * DAY).paid?.subscriptionId).toBe('sub_long');
+    }
   });
 
   it('graceEndsAt and deletesAt are exactly +30 and +60 days', () => {

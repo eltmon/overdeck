@@ -15,14 +15,15 @@ export interface SubscriptionSeed {
   revokedAt?: number | null;
   customerId?: string;
   at?: number;
+  endedAt?: number | null;
 }
 
 /** Insert one `subscriptions` row with sensible defaults (an active annual plan, not revoked). */
 export async function seedSubscription(env: Env, seed: SubscriptionSeed): Promise<void> {
   const at = seed.at ?? 1;
   await env.DB.prepare(
-    `INSERT INTO subscriptions (subscription_id, user_id, customer_id, product_key, status, paid_through, founding, created_at, updated_at, last_event_at, revoked_at)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+    `INSERT INTO subscriptions (subscription_id, user_id, customer_id, product_key, status, paid_through, founding, created_at, updated_at, last_event_at, revoked_at, ended_at)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
   )
     .bind(
       seed.subscriptionId,
@@ -36,6 +37,7 @@ export async function seedSubscription(env: Env, seed: SubscriptionSeed): Promis
       at,
       at,
       seed.revokedAt ?? null,
+      seed.endedAt ?? null,
     )
     .run();
 }

@@ -109,6 +109,7 @@ const ROUTES: Route[] = [
   { method: 'POST', pattern: '/admin/logout', handler: adminSession.logout },
   { method: 'POST', pattern: '/admin/grants', handler: adminScreen.addGrant },
   { method: 'POST', pattern: '/admin/grants/:githubId/revoke', handler: adminScreen.revokeGrant },
+  { method: 'POST', pattern: '/admin/subscriptions/:subscriptionId/end', handler: adminScreen.endPlan },
   { method: 'POST', pattern: '/admin/pending/:githubId/allow', handler: adminPending.allow },
   { method: 'POST', pattern: '/admin/blocks', handler: adminBlocks.block },
   { method: 'POST', pattern: '/admin/blocks/:githubId/unblock', handler: adminBlocks.unblock },
