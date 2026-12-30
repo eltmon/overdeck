@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-8064",
   "created": "2026-12-30T03:21:44.808Z",
-  "updated": "2026-12-30T03:26:53.766Z",
+  "updated": "2026-12-30T03:29:02.485Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -36,9 +36,30 @@
       "doneAt": "2026-12-30T03:26:12.463Z"
     },
     "remove-existing-copies": {
-      "status": "in_progress",
+      "status": "completed",
       "claimedBy": "agent-pan-8064",
-      "claimedAt": "2026-12-30T03:26:53.766Z"
+      "claimedAt": "2026-12-30T03:26:53.766Z",
+      "doneAt": "2026-12-30T03:29:02.484Z"
+    },
+    "remove-existing-copies.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-30T03:29:02.484Z"
+    },
+    "remove-existing-copies.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-30T03:29:02.484Z"
+    },
+    "remove-existing-copies.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-30T03:29:02.484Z"
+    },
+    "remove-existing-copies.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-30T03:29:02.484Z"
+    },
+    "remove-existing-copies.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-30T03:29:02.484Z"
     }
   }
 }
