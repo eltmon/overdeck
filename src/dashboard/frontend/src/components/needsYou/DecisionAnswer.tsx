@@ -149,7 +149,7 @@ export function PlanAnswer({
           }}
           disabled={sending}
           placeholder={keyHints ? 'Or ask for changes (R)' : 'Or ask for changes'}
-          className="h-7 min-w-0 flex-1 rounded-md border border-input bg-background px-2 text-[12.5px] text-foreground placeholder:text-muted-foreground"
+          className="h-8 min-w-0 flex-1 rounded-md border border-input bg-background px-2 text-[12.5px] text-foreground placeholder:text-muted-foreground"
         />
         <RowButton onClick={() => void act('reject-feedback')} disabled={sending || feedback.trim().length === 0}>Send</RowButton>
       </div>

@@ -28,7 +28,6 @@ import { agentsWorkingDetail, hasRollupContent, workingRoleWord, type WorkspaceR
 
 type Trouble = SimpleSecondarySections['trouble'][number];
 
-
 function RollupBody({ rollup, now }: { rollup: WorkspaceRollup | undefined; now: number }) {
   if (!hasRollupContent(rollup)) {
     return <div className="list-meta px-3.5 pb-3 pt-1 text-[12.5px] text-muted-foreground @[760px]/home:pl-[124px]">No memory status yet.</div>;

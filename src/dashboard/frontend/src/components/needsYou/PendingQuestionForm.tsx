@@ -193,7 +193,7 @@ export function PendingQuestionForm({
               }}
               disabled={sending}
               placeholder={keyHints ? 'Or type your own answer (R)' : 'Or type your own answer'}
-              className="h-7 min-w-0 flex-1 rounded-md border border-border bg-background px-2 text-[12.5px] text-foreground placeholder:text-muted-foreground"
+              className="h-8 min-w-0 flex-1 rounded-md border border-border bg-background px-2 text-[12.5px] text-foreground placeholder:text-muted-foreground"
             />
           )}
           <RowButton variant="primary" onClick={() => void send()} disabled={!canSend}>

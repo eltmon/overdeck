@@ -75,7 +75,7 @@ export function FlywheelRequestAnswer({ row }: { row: AnswerableRow }) {
           }}
           // 16 px on a phone, so iOS does not zoom into the page.
           className={cn(
-            'h-7 min-w-0 flex-1 rounded-md border border-input bg-background px-2 text-foreground placeholder:text-muted-foreground max-sm:h-touch max-sm:text-base',
+            'h-8 min-w-0 flex-1 rounded-md border border-input bg-background px-2 text-foreground placeholder:text-muted-foreground max-sm:h-touch max-sm:text-base',
             'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
           )}
         />

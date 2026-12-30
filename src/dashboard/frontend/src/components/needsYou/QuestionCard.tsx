@@ -102,7 +102,7 @@ function ConversationReply({ name }: { name: string }) {
               void send();
             }
           }}
-          className="h-7 min-w-0 flex-1 rounded-md border border-input bg-background px-2 text-[12.5px] text-foreground placeholder:text-muted-foreground"
+          className="h-8 min-w-0 flex-1 rounded-md border border-input bg-background px-2 text-[12.5px] text-foreground placeholder:text-muted-foreground"
         />
         <RowButton variant="primary" disabled={!message || state === 'sending'} onClick={() => void send()}>
           {state === 'sending' ? 'Sending…' : 'Send'}
