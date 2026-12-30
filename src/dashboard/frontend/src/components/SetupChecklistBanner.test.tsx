@@ -9,6 +9,9 @@ vi.mock('sonner', () => ({
   toast: { success: toastSuccess, error: vi.fn() },
 }));
 
+// The jobs have their own tests; here none runs.
+vi.mock('./home/useSetupInstalls', () => ({ useSetupInstalls: () => ({ targets: null }) }));
+
 describe('SetupChecklistBanner', () => {
   const originalClipboard = navigator.clipboard;
 

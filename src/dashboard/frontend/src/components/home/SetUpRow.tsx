@@ -1,17 +1,14 @@
 import { AlertTriangle, Check, Info, Loader2 } from 'lucide-react';
 import { CopyableCommand } from '../SetupChecklistBanner';
-import type { SetupInstallBlock, SetupInstallStatus, SetupInstallTarget } from './useSetupInstalls';
+import type { SetupInstallStatus, SetupInstallTarget } from './useSetupInstalls';
 
 /**
  * SetUpRow (PAN-6557) — one row of the Get set up card.
  *
  * A row Overdeck can install runs the install on the server and shows its progress. A row it cannot
  * install shows the command, always with the reason: the row's own, or the one for the server's
- * block (no Homebrew, administrator password, operating system).
+ * block (operating system).
  */
-
-const HOMEBREW_INSTALL_COMMAND =
-  '/bin/bash -c "$(curl -fsSL https://raw.githubusercontent.com/Homebrew/install/HEAD/install.sh)"';
 
 export interface SetUpRowData {
   id: string;
@@ -34,7 +31,6 @@ export interface SetUpRowStrings {
   tryAgain: string;
   runInstead: string;
   reasonNeedsAdmin: string;
-  reasonNeedsHomebrew: string;
   reasonPlatform: string;
   reasonUnknown: string;
 }
@@ -59,11 +55,6 @@ type RowView =
   /** Set up expands the commands and the reason. */
   | { kind: 'manual'; commands: string[]; reason: string | undefined };
 
-function blockReason(block: SetupInstallBlock, strings: SetUpRowStrings): string {
-  if (block === 'needs-homebrew') return strings.reasonNeedsHomebrew;
-  return block === 'needs-admin' ? strings.reasonNeedsAdmin : strings.reasonPlatform;
-}
-
 function rowView({ row, strings, status, requestError }: SetUpRowProps): RowView {
   const { install: target, commands } = row;
   if (row.done) return { kind: 'done' };
@@ -71,13 +62,7 @@ function rowView({ row, strings, status, requestError }: SetUpRowProps): RowView
   if (!status) return { kind: 'manual', commands, reason: strings.reasonUnknown };
   const { block, job } = status;
   if (job.state === 'running') return { kind: 'running', detail: job.detail };
-  if (block) {
-    return {
-      kind: 'manual',
-      commands: block === 'needs-homebrew' ? [HOMEBREW_INSTALL_COMMAND, ...commands] : commands,
-      reason: blockReason(block, strings),
-    };
-  }
+  if (block) return { kind: 'manual', commands, reason: strings.reasonPlatform };
   if (requestError) return { kind: 'failed', target, message: requestError };
   if (job.state === 'failed') return { kind: 'failed', target, message: job.message };
   return { kind: 'install', target };

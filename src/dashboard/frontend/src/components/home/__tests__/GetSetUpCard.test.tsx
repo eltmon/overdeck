@@ -69,7 +69,7 @@ const IDLE: SetupInstallStatus = { block: null, job: { state: 'idle' } };
 const STARTED = '2026-12-15T10:00:00.000Z';
 
 function installTargets(overrides: Partial<SetupInstallTargets> = {}): SetupInstallTargets {
-  return { herdr: IDLE, tmux: IDLE, gh: IDLE, socat: IDLE, ...overrides };
+  return { tools: IDLE, herdr: IDLE, tmux: IDLE, gh: IDLE, socat: IDLE, ...overrides };
 }
 
 /** A report where the named catalog tools are missing. */
@@ -91,7 +91,7 @@ function renderWithInstalls(report: unknown, targets: SetupInstallTargets) {
   });
   vi.stubGlobal('fetch', fetchMock);
   const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-  queryClient.setQueryData(['setup-installs'], { targets, ranThisVisit: false });
+  queryClient.setQueryData(['setup-installs'], { starting: false, targets, ranThisVisit: false });
   render(
     <QueryClientProvider client={queryClient}>
       <GetSetUpCard />
@@ -244,7 +244,7 @@ describe('GetSetUpCard', () => {
     });
 
     it('a running job shows the spinner, the text and the latest line, and no button', async () => {
-      const job = { state: 'running', trigger: 'button', startedAt: STARTED, detail: '==> Pouring tmux' } as const;
+      const job = { state: 'running', trigger: 'button', startedAt: STARTED, detail: '==> Pouring tmux', missing: null } as const;
       renderWithInstalls(missingReport(['tmux'], { platform: 'darwin' }), installTargets({ tmux: { block: null, job } }));
       await screen.findByText('==> Pouring tmux');
       const row = within(await findRow('Install tmux (plain terminals)'));
@@ -277,29 +277,6 @@ describe('GetSetUpCard', () => {
       expect(await row.findByText('The install did not finish: Overdeck could not start it (HTTP 401).')).toBeInTheDocument();
       expect(row.getByRole('button', { name: 'Try again' })).toBeInTheDocument();
       expect(row.getByText('brew install tmux')).toBeInTheDocument();
-    });
-
-    it('Linux without Homebrew shows the command and the administrator reason', async () => {
-      const blocked: SetupInstallStatus = { block: 'needs-admin', job: { state: 'idle' } };
-      const { posted } = renderWithInstalls(missingReport(['tmux']), installTargets({ tmux: blocked }));
-      const row = within(await findRow('Install tmux (plain terminals)'));
-      fireEvent.click(row.getByRole('button', { name: 'Set up' }));
-      expect(row.getByText(S.reasonNeedsAdmin)).toBeInTheDocument();
-      expect(row.getByText('sudo apt install tmux')).toBeInTheDocument();
-      expect(posted('tmux')).toBe(0);
-    });
-
-    it('macOS without Homebrew shows the Homebrew install command first, and the Homebrew reason', async () => {
-      const blocked: SetupInstallStatus = { block: 'needs-homebrew', job: { state: 'idle' } };
-      renderWithInstalls(missingReport(['tmux'], { platform: 'darwin' }), installTargets({ tmux: blocked }));
-      const rowElement = await findRow('Install tmux (plain terminals)');
-      const row = within(rowElement);
-      fireEvent.click(row.getByRole('button', { name: 'Set up' }));
-      expect(row.getByText(S.reasonNeedsHomebrew)).toBeInTheDocument();
-      expect([...rowElement.querySelectorAll('code')].map((code) => code.textContent)).toEqual([
-        '/bin/bash -c "$(curl -fsSL https://raw.githubusercontent.com/Homebrew/install/HEAD/install.sh)"',
-        'brew install tmux',
-      ]);
     });
 
     it('an unknown install status shows the command and says so', async () => {

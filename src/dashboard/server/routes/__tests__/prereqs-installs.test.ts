@@ -16,19 +16,19 @@ import { getOverdeckHome } from '../../../../lib/paths.js';
 
 const AUTHED = { [INTERNAL_TOKEN_HEADER]: 'test-token' };
 const STARTED = '2026-12-15T10:00:00.000Z';
-const RUNNING = { block: null, job: { state: 'running', trigger: 'button', startedAt: STARTED, detail: null } };
+const RUNNING = { block: null, job: { state: 'running', trigger: 'button', startedAt: STARTED, detail: null, missing: null } };
 const IDLE = { block: null, job: { state: 'idle' } };
 
 /** The real job rules on a macOS host, with installs that never end. */
 function useInstaller(overrides: Partial<SetupInstallerDeps> = {}) {
   const never = () => vi.fn(() => new Promise<void>(() => {}));
-  const run = { herdr: never(), tmux: never(), gh: never(), socat: never() };
+  const run = { tools: never(), herdr: never(), tmux: never(), gh: never(), socat: never() };
   _setSetupInstallerForTests(
     createSetupInstaller({
       platform: 'darwin',
-      uid: 501,
-      brewPath: () => '/opt/homebrew/bin/brew',
       run,
+      missing: async () => null,
+      isLowData: () => false,
       onSettled: () => undefined,
       now: () => Date.parse(STARTED),
       warn: () => undefined,
@@ -81,7 +81,7 @@ describe('GET /api/prereqs/installs (PAN-6557)', () => {
     useInstaller();
     expect(await call('GET', '/api/prereqs/installs')).toEqual({
       status: 200,
-      body: { targets: { herdr: IDLE, tmux: IDLE, gh: IDLE, socat: { block: 'unsupported-platform', job: { state: 'idle' } } } },
+      body: { starting: true, targets: { tools: IDLE, herdr: IDLE, tmux: IDLE, gh: IDLE, socat: { block: 'unsupported-platform', job: { state: 'idle' } } } },
     });
   });
 });
@@ -142,9 +142,9 @@ describe('POST /api/prereqs/installs/:target (PAN-6557)', () => {
   });
 
   it('answers 409 with the block for a target it cannot install here', async () => {
-    const run = useInstaller({ brewPath: () => null });
+    const run = useInstaller({ platform: 'win32' });
     const res = await call('POST', '/api/prereqs/installs/tmux', AUTHED);
-    expect(res).toEqual({ status: 409, body: { error: 'not_installable', block: 'needs-homebrew' } });
+    expect(res).toEqual({ status: 409, body: { error: 'not_installable', block: 'unsupported-platform' } });
     expect(run.tmux).not.toHaveBeenCalled();
   });
 });

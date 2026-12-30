@@ -137,14 +137,13 @@ console.log(`[boot-timing] module graph loaded at +${Math.round(performance.now(
 console.log(`[overdeck] Boot gates: ${formatBootGateState(resolveBootGates())}`);
 const networkBoot = startNetworkBoot({ isPeerDashboard: isPeerDashboardProcess() }); // PAN-7396: whether this link is to be spared
 startServerGitHubBudget({ isPeerDashboard: isPeerDashboardProcess() }); // PAN-7438: before anything can ask GitHub
-void networkBoot.ready.then(() => startTerminalBackendBoot()); // PAN-3956: names the terminal backend once; PAN-6557: installs a missing Herdr; PAN-7052: starts one a reboot left dead
+void networkBoot.ready.then(() => startTerminalBackendBoot()); // PAN-3956: names the terminal backend once; PAN-6557, PAN-8103: installs what is missing; PAN-7052: starts one a reboot left dead
 
 // Ensure OVERDECK_HOME exists before any service that needs it (e.g. CacheService opening cache.db)
 await mkdir(getOverdeckHome(), { recursive: true, mode: 0o700 }).then(() => import('../../lib/home-permissions.js')).then((m) => m.tightenOverdeckHomeDirectory(getOverdeckHome())); // PAN-5743: owner-only
 const remoteAgentFolders = primeRemoteAgentFolders(); // PAN-7188: runs beside the start work; awaited before the server
 
 await import('../../lib/claude-permission-mode-pin.js').then(async (m) => { const r = await m.pinClaudePermissionModeOnce(); if (r.notice) console.log(`[overdeck] ${r.notice}`); }).catch(() => undefined); // PAN-5151
-if (process.env.OVERDECK_MODE === 'desktop') void import('../../lib/claude-hooks-provision.js').then((m) => m.provisionClaudeHooksForDesktopBoot()); // PAN-2595
 if (process.env.OVERDECK_MODE === 'desktop') void networkBoot.ready.then(() => import('../../lib/browser/engine-installer.js')).then((m) => m.installBrowserEngineAtDesktopBoot()).catch((error: unknown) => console.warn('[browser] Could not start the browser engine install at boot', error)); // PAN-6336
 
 // Ensure the internal token exists before any in-process CLI sender resolves it (PAN-891).

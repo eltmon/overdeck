@@ -183,8 +183,6 @@ export const SIMPLE_STRINGS = {
       'Which coding agent to use is your choice, and each one needs your own account, so Overdeck does not pick one for you.',
     reasonNeedsAdmin:
       "This comes from your system's package manager, which needs an administrator password. The dashboard cannot ask for one.",
-    reasonNeedsHomebrew:
-      'Overdeck installs this with Homebrew, which is not available here. Installing Homebrew needs your password.',
     reasonDockerDesktop: 'Docker Desktop has its own installer, and you accept its terms when you open it.',
     reasonPlatform: 'Overdeck cannot install this on this operating system.',
     reasonUnknown: 'Overdeck could not check whether it can install this itself.',

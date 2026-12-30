@@ -3,6 +3,8 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { AlertTriangle, Check, Copy, RefreshCw, X } from 'lucide-react';
 import { toast } from 'sonner';
 import type { Tab } from './Header';
+import { FirstStartLine, firstStartText } from './home/FirstStartLine';
+import { useSetupInstalls } from './home/useSetupInstalls';
 
 /**
  * SetupChecklistBanner (PAN-774) — first-run host-tool checklist.
@@ -16,7 +18,8 @@ import type { Tab } from './Header';
  * what needs no elevated rights (PAN-6557).
  *
  * Hidden on the Home tab (PAN-4282 D11) — Home shows the "Get set up" card
- * (GetSetUpCard) instead.
+ * (GetSetUpCard) instead. While the dashboard installs tools by itself, every
+ * page, Home included, shows FirstStartLine in its place (PAN-8103).
  */
 
 export interface PrerequisiteCheck {
@@ -95,6 +98,8 @@ export function SetupChecklistBanner({ activeTab }: { activeTab?: Tab } = {}) {
   const [expanded, setExpanded] = useState(false);
   const [dismissedSet, setDismissedSet] = useState<string>(() => localStorage.getItem(DISMISS_KEY) ?? '');
 
+  const { targets } = useSetupInstalls();
+
   const queryClient = useQueryClient();
   const [isRechecking, setIsRechecking] = useState(false);
   const { data: report, isFetching } = useQuery({
@@ -128,6 +133,8 @@ export function SetupChecklistBanner({ activeTab }: { activeTab?: Tab } = {}) {
   );
   const missingKey = missingRequired.map((check) => check.id).sort().join(',');
 
+  const firstStart = firstStartText(targets);
+  if (firstStart) return <FirstStartLine {...firstStart} />;
   if (!report || missingRequired.length === 0) return null;
   if (!expanded && dismissedSet === missingKey) return null;
   if (activeTab === 'home') return null;

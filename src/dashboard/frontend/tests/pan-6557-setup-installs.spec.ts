@@ -26,6 +26,7 @@ function prerequisites(targets: SetupInstallTargets) {
 
 test('Set up installs Herdr and tmux in place and explains the Docker Desktop step', async ({ page, context }) => {
   const targets: SetupInstallTargets = {
+    tools: { block: null, job: { state: 'idle' } },
     herdr: { block: null, job: { state: 'idle' } },
     tmux: { block: null, job: { state: 'idle' } },
     gh: { block: null, job: { state: 'idle' } },
@@ -50,7 +51,7 @@ test('Set up installs Herdr and tmux in place and explains the Docker Desktop st
     }
     posts.push(path);
     targets[target].job = {
-      state: 'running', trigger: 'button', startedAt: new Date().toISOString(), detail: `Downloading ${target}`,
+      state: 'running', trigger: 'button', startedAt: new Date().toISOString(), detail: `Downloading ${target}`, missing: null,
     };
     return route.fulfill({ status: 202, json: targets[target] });
   });
