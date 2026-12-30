@@ -1,0 +1,716 @@
+{
+  "xBRIEFInfo": {
+    "version": "0.8",
+    "created": "2026-12-30T15:47:57Z",
+    "author": "overdeck/0.0.0",
+    "description": "Plan for PAN-8105: Model keyed PTY supervisor retries and the tmux handoff in Blood, then replay against Overdeck",
+    "updated": "2026-12-30T15:52:07.313Z"
+  },
+  "plan": {
+    "id": "pan-8105",
+    "title": "Model keyed PTY supervisor retries and the tmux handoff in Blood, then replay against Overdeck",
+    "status": "running",
+    "uid": "a956edac-0404-4f8b-981a-ab1203d1ed9f",
+    "author": "agent:claude-opus-5-6",
+    "sequence": 5,
+    "created": "2026-12-30T15:47:57Z",
+    "updated": "2026-12-30T15:52:07.313Z",
+    "references": [
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/8105",
+        "label": "PAN-8105",
+        "type": "issue"
+      },
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/7965",
+        "label": "PAN-7965 (merged pilot)",
+        "type": "issue"
+      }
+    ],
+    "tags": [
+      "blood",
+      "delivery",
+      "verification",
+      "research"
+    ],
+    "narratives": {
+      "Problem": "Neither the keyed tmux model nor the supervisor unit tests can show delivery failures that arise between a retrying dashboard, a living supervisor and the tmux fallback.",
+      "Proposal": "Replay synthetic schedules through the real caller and supervisor on fakes, explore the same protocol with a bounded Blood model, and publish only what the real code confirms.",
+      "NonGoals": "- No change to src/, to runtime dependencies, default installs, deployment, telemetry, settings or CI workflows.\n- No change to benchmarks/blood/delivery/, its test, its document or any shared harness; they are imported read-only.\n- No fix for a defect that is found; each one is reported for a separate issue.\n- No live agent, tmux server, dashboard, network or real agent state in a replay, and no claim about real terminals.\n- No claim of exactly-once delivery, global safety or production frequency.\n- No coverage of Herdr, Codex app-server, ACP, Channels, steer, permission prompts, unkeyed delivery or large payloads.\n- No faults inside the keyed tmux operation; the PAN-7965 pilot covers them.\n- No advisory CI check; that is #8104.\n- No profile beyond the no-fault, single-fault and two pair profiles, also when there is time left.\n- No assertion in a test that makes an unsafe outcome count as correct.\n- No committed toolchain, binary, cache or full walk dump."
+    },
+    "autoDecisions": [
+      {
+        "summary": "Reuse the pilot's FakeTmux with the real tmux-dedup code instead of modeling the tmux tier as a black box.",
+        "rationale": "The issue prefers reuse when feasible, and a probe showed it is. PRD D-5."
+      },
+      {
+        "summary": "Run real Node HTTP on both sides over an in-memory stream pair.",
+        "rationale": "It keeps the double below the functions under test. PRD D-2."
+      },
+      {
+        "summary": "Report duplicates under three scope rules.",
+        "rationale": "The issue forbids duplicates and also asks to observe cross-attempt ones separately. PRD D-7."
+      },
+      {
+        "summary": "Model a lost reply followed by a missing socket as a pair profile outside the single-fault set.",
+        "rationale": "The issue demands the sequence, but it is two events. PRD WI-3."
+      },
+      {
+        "summary": "Add a pair profile for a lost reply followed by an unreadable token.",
+        "rationale": "It reaches the same fallback while the supervisor is certainly alive. PRD WI-3."
+      },
+      {
+        "summary": "Add a third control, reservation-kept.",
+        "rationale": "Without it, the reservation-leak rule could hold only because nothing can break it. PRD WI-4."
+      },
+      {
+        "summary": "Commit compact JSON only, at most 400 KB.",
+        "rationale": "The issue asks for a compact reproducibility record. PRD D-9."
+      },
+      {
+        "summary": "Three repetitions per walk.",
+        "rationale": "The issue names no number; three show determinism at low cost. PRD WI-3."
+      },
+      {
+        "summary": "Known violations are compared by run.mjs replay and are never asserted in Vitest.",
+        "rationale": "A green test must not state that an unsafe outcome is correct. PRD D-8."
+      }
+    ],
+    "metadata": {
+      "expectedBehaviors": [
+        {
+          "id": "real-code-replay",
+          "expected": "Saved schedules run through the real keyed delivery code and the real supervisor handler, with no live agent, terminal or network.",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "invoke real deliverAgentMessage through the real keyed routing code and real createPtySupervisorServer with a fake PTY"
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "replay",
+            "criterion": "replay.ac1"
+          }
+        },
+        {
+          "id": "coverage-inventory",
+          "expected": "A reader can see what each existing test really exercises.",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "Record what each actually exercises."
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "boundary",
+            "criterion": "boundary.ac1"
+          }
+        },
+        {
+          "id": "accepted-versus-told",
+          "expected": "Every result shows what the fake machine accepted and, separately, what each caller was told.",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "Show what the machine actually accepted and what each caller was told."
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "replay",
+            "criterion": "replay.ac2"
+          }
+        },
+        {
+          "id": "bounded-exploration",
+          "expected": "The Blood model explores no-fault and single-fault profiles and calls every cut-off walk inconclusive.",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "Stop at 200,000 states, 120 s or 1 GiB per walk, marking cutoffs inconclusive."
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "model",
+            "criterion": "model.ac3"
+          }
+        },
+        {
+          "id": "classified-findings",
+          "expected": "Each distinct violation has a shortest trace and one class that follows from its replay.",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "Report divergence, fidelity gaps, model-only and unresolved outcomes separately."
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "compare",
+            "criterion": "compare.ac1"
+          }
+        },
+        {
+          "id": "controls-detected",
+          "expected": "Planted defects are found and healthy runs are not blamed.",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "Include healthy and planted controls for bypassed reservation and fallback after a lost reply, plus a tiny budget probe."
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "compare",
+            "criterion": "compare.ac3"
+          }
+        },
+        {
+          "id": "offline-command",
+          "expected": "One command replays the saved evidence without Blood.",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "Make saved JSON replay work without Blood."
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "replay",
+            "criterion": "replay.ac5"
+          }
+        },
+        {
+          "id": "published-decision",
+          "expected": "The document gives results, costs, limits and a stop decision.",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "Explain which results justify future advisory coverage."
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "report",
+            "criterion": "report.ac2"
+          }
+        },
+        {
+          "id": "pilot-untouched",
+          "expected": "The merged pilot and its evidence keep every byte.",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "Preserve the original pilot and all its evidence byte for byte."
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "report",
+            "criterion": "report.ac5"
+          }
+        }
+      ],
+      "integrationChecks": [
+        {
+          "interface": "trace schema",
+          "owner": "compare",
+          "check": "A trace printed by the Blood model for a lost reply followed by a retry is accepted by traceErrors, replayed by the harness without conversion by hand, and gives the predicted events, end state and probe."
+        }
+      ],
+      "canonicalFilename": "2026-12-30-PAN-8105-model-keyed-pty-supervisor-retries-and-the-tmux-handoff-in-blood-then-replay-against-overdeck.xbrief.json",
+      "promotionIntent": "automatic"
+    },
+    "items": [
+      {
+        "id": "boundary",
+        "title": "Map the delivery boundary and fix the trace format",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-30T15:47:57Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "test",
+          "issueLabel": "pan-8105",
+          "requiresInspection": true,
+          "inspectionDepth": "deep",
+          "files_scope": [
+            "benchmarks/blood/supervisor/trace.mjs",
+            "benchmarks/blood/supervisor/inventory.json",
+            "benchmarks/blood/supervisor/scenarios.json",
+            "benchmarks/blood/supervisor/inventory.check.mjs"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "node --import tsx --test benchmarks/blood/supervisor/inventory.check.mjs"
+          ],
+          "expected_outputs": [
+            "inventory.check.mjs reports zero failing cases"
+          ],
+          "readiness": "ready",
+          "parallelSafeReason": "The item owns its own files in a new folder; every predecessor is an explicit edge.",
+          "traces": [
+            "FR-1"
+          ],
+          "foundationFor": [
+            "replay",
+            "model",
+            "compare"
+          ],
+          "owns": [
+            "define the trace format"
+          ],
+          "interfaces": [
+            {
+              "name": "trace schema",
+              "expects": "overdeck.blood-supervisor.trace/1: ordered actions {seq, actor, op, outcome}, expect {events, post, probe, rules} and note, as listed in PRD WI-1"
+            }
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-1 of .pan/drafts/pan-8105.md: record what each existing test really runs, and define the versioned trace format with its synthetic scenarios."
+        },
+        "items": [
+          {
+            "id": "boundary.ac1",
+            "title": "inventory.json records every keyed or supervisor case in the three test ranges of PRD WI-1 with its name, path, line, the code that runs for real, the doubles, and a scenario ID or the reason it has none; the check rejects a missing reason, a duplicate name and an unknown scenario.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "boundary.ac2",
+            "title": "traceErrors returns a named problem for an unknown actor, operation, outcome, event, probe or rule, for a wrong sequence number and for an empty postcondition, and it never reorders actions.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "boundary.ac3",
+            "title": "scenarios.json contains one valid trace for each of the 18 situations that PRD WI-1 lists, each with the rules it is predicted to break or an empty list, and the check fails when one of them is removed.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "boundary.ac4",
+            "title": "messageId and dedupKey appear as separate fields: the reused-message-ID scenario is marked api-contract and shows the guard answering without a new accepted copy.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "replay",
+        "title": "Replay the scenarios through the real caller and the real supervisor",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-30T15:47:57Z",
+        "metadata": {
+          "difficulty": "complex",
+          "kind": "test",
+          "issueLabel": "pan-8105",
+          "requiresInspection": true,
+          "inspectionDepth": "deep",
+          "files_scope": [
+            "benchmarks/blood/supervisor/harness.ts",
+            "benchmarks/blood/supervisor/run.mjs",
+            "benchmarks/blood/supervisor/replay.check.mjs",
+            "tests/bench/blood-supervisor-replay.slow.test.ts",
+            "benchmarks/blood/supervisor/scenarios.json"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "node --import tsx --test benchmarks/blood/supervisor/replay.check.mjs",
+            "VITEST_INCLUDE_SLOW=1 npx vitest run tests/bench/blood-supervisor-replay.slow.test.ts",
+            "node scripts/gate-admitted.mjs chain:blood-delivery -- node --import tsx benchmarks/blood/supervisor/run.mjs replay"
+          ],
+          "expected_outputs": [
+            "replay.check.mjs reports zero failing cases",
+            "blood-supervisor-replay.slow.test.ts reports every scenario green with zero refused child processes",
+            "run.mjs replay prints matching rows for every saved trace and exits 0"
+          ],
+          "readiness": "ready",
+          "parallelSafeReason": "The item owns its own files in a new folder; every predecessor is an explicit edge.",
+          "traces": [
+            "FR-1",
+            "FR-4",
+            "NFR-1"
+          ],
+          "foundationFor": [
+            "model",
+            "compare"
+          ],
+          "owns": [
+            "replay a trace through the real code"
+          ],
+          "interfaces": [
+            {
+              "name": "trace schema",
+              "expects": "overdeck.blood-supervisor.trace/1: ordered actions {seq, actor, op, outcome}, expect {events, post, probe, rules} and note, as listed in PRD WI-1"
+            }
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-2 of .pan/drafts/pan-8105.md: build the in-memory transport, fake PTY and schedule driver below the real code, and the offline replay command."
+        },
+        "items": [
+          {
+            "id": "replay.ac1",
+            "title": "Given every trace in scenarios.json, when the named Vitest test runs it through the unmodified deliverAgentMessage and createPtySupervisorServer, then each trace yields a row, and the test asserts events, end state, probe and no broken rule only for the traces whose expect.rules is empty.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "replay.ac2",
+            "title": "Each row records supervisor-submit, fallback-attempt, fallback-submit, reply and result as separate events, and only copies taken by a fake pane count as accepted.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "replay.ac3",
+            "title": "20 repetitions of all scenarios in one process produce identical rows with fake timers, and a caller deadline that the schedule did not ask for fails the replay instead of being ignored.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "replay.ac4",
+            "title": "The harness throws on any child process, any unknown PTY write, any unknown tmux command and any fetch other than the counted turn-started post, so no trace reaches a real terminal, socket or dashboard.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "replay.ac5",
+            "title": "run.mjs replay exits 0 without Blood when every row equals its saved trace, marks a trace with rules as a reproduced violation, exits 1 and names each trace that differs, writes no tracked file, and refuses to start outside the gate with the full command.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "model",
+        "title": "Explore the keyed supervisor protocol in Blood within fixed bounds",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-30T15:47:57Z",
+        "metadata": {
+          "difficulty": "complex",
+          "kind": "spike",
+          "issueLabel": "pan-8105",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "benchmarks/blood/supervisor/native/*.blood",
+            "benchmarks/blood/supervisor/native/.blood-version",
+            "benchmarks/blood/supervisor/native/package.lock",
+            "benchmarks/blood/supervisor/explore.mjs",
+            "benchmarks/blood/supervisor/model.check.mjs",
+            "benchmarks/blood/supervisor/run.mjs"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "node --import tsx --test benchmarks/blood/supervisor/model.check.mjs",
+            "node scripts/gate-admitted.mjs chain:blood-delivery -- node --import tsx benchmarks/blood/supervisor/run.mjs explore --toolchain \"$BLOOD_ARCHIVE\""
+          ],
+          "expected_outputs": [
+            "model.check.mjs reports zero failing cases",
+            "run.mjs explore prints one row per walk with its verdict, bounds and costs and exits 0"
+          ],
+          "readiness": "ready",
+          "parallelSafeReason": "The item owns its own files in a new folder; every predecessor is an explicit edge.",
+          "traces": [
+            "FR-2",
+            "NFR-1"
+          ],
+          "owns": [
+            "predict outcomes without the replay harness"
+          ],
+          "interfaces": [
+            {
+              "name": "trace schema",
+              "expects": "overdeck.blood-supervisor.trace/1: ordered actions {seq, actor, op, outcome}, expect {events, post, probe, rules} and note, as listed in PRD WI-1"
+            }
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-3 of .pan/drafts/pan-8105.md: write the independent model, build it with the pinned toolchain, and walk the no-fault, single-fault and pair profiles."
+        },
+        "items": [
+          {
+            "id": "model.ac1",
+            "title": "The model covers two callers with one key and up to two attempts each, in one no-fault profile and one profile per fault of the PRD table, and runs the two pair profiles only when every single-fault profile completes.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "model.ac2",
+            "title": "Every walk records its bounds, states, transitions, depth, wall and CPU time, peak memory and reason for the end; three repetitions of a finished walk produce the same verdict, counts and trace.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "model.ac3",
+            "title": "A walk that stops at 200,000 states, 120 s or 1 GiB is marked inconclusive, and a forced 20-state walk of a healthy profile also returns inconclusive.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "model.ac4",
+            "title": "Given an archive with a wrong SHA-256, explore fails before it extracts anything, also when an extracted copy exists; given a missing toolchain, it reports the native comparison as blocked and run.mjs replay still exits 0.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "model.ac5",
+            "title": "Each violation and sample is emitted as a trace that traceErrors accepts, with predicted events, end state, probe and rules, and run.mjs explore writes only to its scratch folder.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "compare",
+        "title": "Replay the predictions, controls and samples, and classify each one",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-30T15:47:57Z",
+        "metadata": {
+          "difficulty": "complex",
+          "kind": "test",
+          "issueLabel": "pan-8105",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "benchmarks/blood/supervisor/classify.mjs",
+            "benchmarks/blood/supervisor/witnesses.json",
+            "benchmarks/blood/supervisor/witnesses.check.mjs",
+            "benchmarks/blood/supervisor/explore.mjs",
+            "benchmarks/blood/supervisor/run.mjs",
+            "benchmarks/blood/supervisor/harness.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "node --import tsx --test benchmarks/blood/supervisor/witnesses.check.mjs",
+            "node scripts/gate-admitted.mjs chain:blood-delivery -- node --import tsx benchmarks/blood/supervisor/run.mjs explore --toolchain \"$BLOOD_ARCHIVE\"",
+            "node scripts/gate-admitted.mjs chain:blood-delivery -- node --import tsx benchmarks/blood/supervisor/run.mjs replay"
+          ],
+          "expected_outputs": [
+            "witnesses.check.mjs reports zero failing cases",
+            "run.mjs explore prints that witnesses.json equals the fresh run and exits 0",
+            "run.mjs replay prints matching rows for witnesses, controls and samples and exits 0"
+          ],
+          "readiness": "ready",
+          "parallelSafeReason": "The item owns its own files in a new folder; every predecessor is an explicit edge.",
+          "traces": [
+            "FR-3"
+          ],
+          "interfaces": [
+            {
+              "name": "trace schema",
+              "expects": "overdeck.blood-supervisor.trace/1: ordered actions {seq, actor, op, outcome}, expect {events, post, probe, rules} and note, as listed in PRD WI-1"
+            }
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-4 of .pan/drafts/pan-8105.md: replay the shortest trace per distinct violation, the planted defects and the samples, then classify each result."
+        },
+        "items": [
+          {
+            "id": "compare.ac1",
+            "title": "Every distinct violation has one shortest trace and exactly one class of confirmed, divergence, fidelity-gap, model-only or unresolved, and the check rejects a class that does not follow from the recorded replay.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "compare.ac2",
+            "title": "A trace is marked confirmed only when brokenRules returns the predicted rule for the replayed row and the events, end state and probe all match the prediction.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "compare.ac3",
+            "title": "Each of the three controls in PRD WI-4 produces a trace that breaks its rule in the model and in the faulty replay, while its healthy twin is proved in the model and holds in the replay.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "compare.ac4",
+            "title": "Ten sampled nonviolating paths per profile are replayed and counted as matching or different, and the check fails when a sample, control or witness row is missing.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "compare.ac5",
+            "title": "The replay records duplicates on a surviving pane under separate rules for the same attempt, a retry of the same caller and the other caller, and returns no duplicate for a copy on a replaced pane.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "report",
+        "title": "Publish the evidence, the commands and the stop decision",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-30T15:47:57Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "docs",
+          "issueLabel": "pan-8105",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "benchmarks/blood/supervisor/report.mjs",
+            "benchmarks/blood/supervisor/results.json",
+            "benchmarks/blood/supervisor/report.check.mjs",
+            "docs/research/blood-supervisor.md",
+            "benchmarks/blood/supervisor/run.mjs"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "node --import tsx --test benchmarks/blood/supervisor/report.check.mjs",
+            "node --import tsx benchmarks/blood/supervisor/run.mjs verify",
+            "node scripts/gate-admitted.mjs chain:blood-delivery -- node --import tsx benchmarks/blood/supervisor/run.mjs explore --toolchain \"$BLOOD_ARCHIVE\"",
+            "node scripts/gate-admitted.mjs chain:blood-delivery -- node --import tsx benchmarks/blood/supervisor/run.mjs replay",
+            "git diff --exit-code origin/main -- benchmarks/blood/delivery tests/bench/blood-delivery-replay.slow.test.ts docs/research/blood-delivery.md"
+          ],
+          "expected_outputs": [
+            "report.check.mjs reports zero failing cases",
+            "run.mjs verify prints verified true",
+            "run.mjs explore prints that the committed files equal the fresh run and exits 0",
+            "run.mjs replay prints matching rows without Blood and exits 0",
+            "git diff prints nothing for the pilot files"
+          ],
+          "readiness": "ready",
+          "parallelSafeReason": "The item owns its own files in a new folder; every predecessor is an explicit edge.",
+          "traces": [
+            "FR-3",
+            "FR-4",
+            "NFR-1"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-5 of .pan/drafts/pan-8105.md: generate the results and tables, write the research document, and prove both commands in the managed queue."
+        },
+        "items": [
+          {
+            "id": "report.ac1",
+            "title": "docs/research/blood-supervisor.md shows the scenario matrix before and after, every rule with holds, violated and inconclusive profiles, each minimal trace with accepted copies beside what each caller was told, controls, costs, limits and the exact offline and native commands.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "report.ac2",
+            "title": "The document states the stop decision by the rule in PRD WI-5, names which results justify future advisory coverage or that none do, and contains no claim of exactly-once delivery or global safety.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "report.ac3",
+            "title": "run.mjs verify rejects changed counts, a missing limit or row, a result claimed from an unfinished walk, and document tables that differ from results.json, with no compiler present.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "report.ac4",
+            "title": "results.json records the revision, subject and model hashes, toolchain version and archive hash without paths, host or user names, and scenarios.json, witnesses.json and results.json together stay at or below 400 KB.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "report.ac5",
+            "title": "A fresh native explore run without --write and a compiler-free replay each return exit code 0 through the gate queue and preserve a clean git status, and git diff against origin/main shows no change in the pilot files.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      }
+    ],
+    "edges": [
+      {
+        "from": "boundary",
+        "to": "replay",
+        "type": "blocks"
+      },
+      {
+        "from": "replay",
+        "to": "model",
+        "type": "blocks"
+      },
+      {
+        "from": "model",
+        "to": "compare",
+        "type": "blocks"
+      },
+      {
+        "from": "compare",
+        "to": "report",
+        "type": "blocks"
+      },
+      {
+        "from": "replay",
+        "to": "compare",
+        "type": "blocks"
+      },
+      {
+        "from": "replay",
+        "to": "report",
+        "type": "blocks"
+      },
+      {
+        "from": "model",
+        "to": "report",
+        "type": "blocks"
+      }
+    ]
+  },
+  "status": "active"
+}
