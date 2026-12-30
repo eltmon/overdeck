@@ -43,8 +43,7 @@
         {
           "binding": "DB",
           "database_name": "overdeck-account-test",
-          // Zeros until the database exists; then the id that `wrangler d1 create overdeck-account-test` prints.
-          "database_id": "00000000-0000-0000-0000-000000000000",
+          "database_id": "a7d79596-e8ab-4e09-9d93-51e84527a93e",
           "migrations_dir": "migrations"
         }
       ],
