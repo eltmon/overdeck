@@ -2,7 +2,7 @@
  * PAN-8130: helpers for the tests of the hook program's handlers, which run in this process: a
  * temp OVERDECK_HOME, a server that stands for the dashboard, and the context of one event.
  */
-import { mkdtempSync, rmSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
@@ -57,6 +57,14 @@ export async function hookBench(): Promise<HookBench> {
       rmSync(home, { recursive: true, force: true })
     },
   }
+}
+
+/** The environment of a claude that `agentId` started itself, beside its own session, which is this process (PAN-7478). */
+export function childSessionOf(home: string, agentId: string): NodeJS.ProcessEnv {
+  const dir = join(home, 'agents', agentId)
+  mkdirSync(dir, { recursive: true })
+  writeFileSync(join(dir, 'harness-owner'), `launch-1 ${process.pid}\n`)
+  return { OVERDECK_AGENT_ID: agentId, OVERDECK_LAUNCH_ID: 'launch-1', CLAUDE_PID: String(process.ppid) }
 }
 
 /** An address on which nothing listens. */

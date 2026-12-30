@@ -151,7 +151,8 @@ export async function runHookFixture(fixture, program = BUILT_PROGRAM) {
     );
     for (const [name, content] of Object.entries(files)) writeFixtureFile(join(overdeckHome, name), content);
     const result = await start(process.execPath, [program, fixture.event], {
-      cwd: root,
+      // Not the temp home: the cost run after a tool call would keep Windows from deleting it.
+      cwd: tmpdir(),
       stdin: typeof stdin === 'string' ? stdin : JSON.stringify(stdin),
       env: {
         PATH: process.env.PATH,

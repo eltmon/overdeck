@@ -19,3 +19,10 @@ export async function postPermissionEvent(ctx: HookContext): Promise<string | un
     return undefined;
   }
 }
+
+/** The same for a finished tool call: the note becomes text beside the tool result. A bare conversation (PAN-4185) gets none. */
+export async function permissionNote(ctx: HookContext): Promise<string | undefined> {
+  const note = await postPermissionEvent(ctx);
+  if (note === undefined || ctx.env.OVERDECK_BARE_CONTEXT === '1') return undefined;
+  return JSON.stringify({ hookSpecificOutput: { hookEventName: ctx.event, additionalContext: note } });
+}

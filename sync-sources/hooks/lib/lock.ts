@@ -73,22 +73,31 @@ function removeStale(dir: string): void {
 }
 
 /**
- * Runs `work` under `<name>.lock.d`. Returns false, without running it, when the lock stays taken
- * for `waitMs`; throws when the folder cannot be made at all.
+ * Takes `<name>.lock.d` and returns the function that gives it back, or null when it stays taken for
+ * `waitMs`. Throws when the folder cannot be made at all.
  */
-export async function withLock(name: string, waitMs: number, work: () => void | Promise<void>): Promise<boolean> {
+export async function acquireLock(name: string, waitMs: number): Promise<(() => void) | null> {
   const dir = `${name}.lock.d`;
   const giveUpAt = Date.now() + waitMs;
   while (!tryAcquire(dir)) {
     removeStale(dir);
-    if (Date.now() >= giveUpAt) return false;
+    if (Date.now() >= giveUpAt) return null;
     await new Promise((resolve) => setTimeout(resolve, RETRY_MS));
   }
+  return () => {
+    // After a takeover the folder belongs to somebody else.
+    if (readPid(dir) === String(process.pid)) rmSync(dir, { recursive: true, force: true });
+  };
+}
+
+/** Runs `work` under the lock. Returns false, without running it, when `acquireLock` gives none. */
+export async function withLock(name: string, waitMs: number, work: () => void | Promise<void>): Promise<boolean> {
+  const release = await acquireLock(name, waitMs);
+  if (!release) return false;
   try {
     await work();
   } finally {
-    // After a takeover the folder belongs to somebody else.
-    if (readPid(dir) === String(process.pid)) rmSync(dir, { recursive: true, force: true });
+    release();
   }
   return true;
 }

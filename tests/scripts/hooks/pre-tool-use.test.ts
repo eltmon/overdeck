@@ -1,10 +1,10 @@
 import { spawnSync } from 'node:child_process'
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { existsSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 
 import { preToolUse } from '../../../sync-sources/hooks/events/pre-tool-use.js'
-import { hookBench, type HookBench } from '../support/hook-server.js'
+import { childSessionOf, hookBench, type HookBench } from '../support/hook-server.js'
 
 interface Decision {
   hookEventName: string
@@ -28,13 +28,7 @@ async function use(payload: unknown, env: NodeJS.ProcessEnv = AGENT): Promise<De
 
 const bash = (command: string, more: Record<string, unknown> = {}) => ({ tool_name: 'Bash', tool_input: { command, ...more } })
 
-/** The environment of a session beside the agent's own one, which is this process. */
-function childSession(): NodeJS.ProcessEnv {
-  const dir = join(bench.home, 'agents', 'agent-pan-1')
-  mkdirSync(dir, { recursive: true })
-  writeFileSync(join(dir, 'harness-owner'), `launch-1 ${process.pid}\n`)
-  return { ...AGENT, OVERDECK_LAUNCH_ID: 'launch-1', CLAUDE_PID: String(process.ppid) }
-}
+const childSession = () => childSessionOf(bench.home, 'agent-pan-1')
 
 describe('the permission of a tool call', () => {
   it.each(['agent-pan-1', 'planning-pan-1', 'flywheel-orchestrator', 'strike-pan-1', 'inspect-pan-1-workspace-kb8b7', 'sequencer-overdeck', 'conv-1'])('is given to %s', async (id) => {

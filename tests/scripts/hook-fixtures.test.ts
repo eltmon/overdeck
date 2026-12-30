@@ -2,7 +2,8 @@
  * PAN-8130: the built hook program answers each recorded input of tests/fixtures/hooks as the bash
  * hooks did. The Windows job runs the same fixtures with scripts/run-hook-fixtures.mjs.
  */
-import { mkdtempSync, rmSync } from 'node:fs'
+import { spawn } from 'node:child_process'
+import { mkdtempSync, readdirSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
@@ -28,6 +29,25 @@ describe('the built hook program', () => {
 
   it.each(readHookFixtures().map(({ name, fixture }) => [name, fixture] as const))('%s', async (_name, fixture) => {
     expect(await runHookFixture(fixture, join(build, 'overdeck-hook.cjs'))).toEqual([])
+  }, 30_000)
+
+  it('ends while the cost run after it still waits, because that run holds none of its outputs', async () => {
+    const home = mkdtempSync(join(tmpdir(), 'overdeck hook '))
+    try {
+      const child = spawn(process.execPath, [join(build, 'overdeck-hook.cjs'), 'PostToolUse'], {
+        // Longer than the time limit of this test: `close` comes only when nobody holds stdout and stderr.
+        env: { PATH: process.env.PATH, OVERDECK_HOME: home, OVERDECK_AGENT_ID: 'agent-pan-1', OVERDECK_DASHBOARD_URL: 'http://127.0.0.1:9', OVERDECK_COST_DELAY_SECONDS: '40' },
+      })
+      const closed = new Promise((resolve) => child.on('close', resolve))
+      child.stdout.resume()
+      child.stderr.resume()
+      child.stdin.end(JSON.stringify({ session_id: 's1', tool_name: 'Bash', tool_input: {} }))
+      expect(await closed).toBe(0)
+      expect(readdirSync(join(home, 'costs', 'state'))).toEqual(['s1.pending'])
+    } finally {
+      // Without its mark, the waiting run ends without a word.
+      rmSync(home, { recursive: true, force: true })
+    }
   }, 30_000)
 
   it('names what differs', async () => {

@@ -57,6 +57,11 @@ export function isObject(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value);
 }
 
+/** The first of these payload fields that holds a text, else an empty one. */
+export function payloadText(ctx: Pick<HookContext, 'payload'>, ...fields: readonly string[]): string {
+  return fields.map((name) => ctx.payload[name]).find((value): value is string => typeof value === 'string' && value !== '') ?? '';
+}
+
 function parsePayload(raw: string): HookPayload {
   try {
     const parsed: unknown = JSON.parse(raw);
