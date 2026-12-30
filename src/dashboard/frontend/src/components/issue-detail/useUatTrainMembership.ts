@@ -28,10 +28,12 @@ export function useUatTrainMembership(): Map<string, UatTrainMembership> {
     ...pauseAfterFailure(polling.refetchInterval),
   });
   const map = new Map<string, UatTrainMembership>();
-  for (const { name, status, members = [] } of Array.isArray(data) ? data : []) {
+  const generations = Array.isArray(data) ? data : [];
+  for (const generation of generations) {
+    const members = generation.members ?? [];
     for (const member of members) {
       const key = member.issueId.toUpperCase();
-      if (!map.has(key)) map.set(key, { name, status, order: member.mergeOrder, total: members.length });
+      if (!map.has(key)) map.set(key, { name: generation.name, status: generation.status, order: member.mergeOrder, total: members.length });
     }
   }
   return map;
