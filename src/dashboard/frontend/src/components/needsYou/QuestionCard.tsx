@@ -1,6 +1,6 @@
 /**
  * PAN-8026 (WI-1) — the one card that answers a Needs-you item in place: the
- * issue view, the top bar, Home and the Simple page render it. Its body is the
+ * issue view, the top bar and Home render it. Its body is the
  * same `DecisionAnswer` that the Loop's Queue and the Board use, once for each
  * agent or conversation that asks.
  *

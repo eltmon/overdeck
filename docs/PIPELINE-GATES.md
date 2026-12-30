@@ -4997,7 +4997,7 @@ The dashboard's answer dialog renders the question and `--context` as
 markdown, in separate blocks: the question first, then the options, then the
 context under an "Agent's notes" label. The pending question carries the
 context as its own optional `context` field. The other answer surfaces (the
-simple issue page's question card and the phone Needs-you list) show the
+question card and the phone Needs-you list) show the
 context as plain text under the question; summary surfaces (the Needs-you
 strip, the decisions panel row, push previews) show the question only. A
 context line of the form `- **<option label>:** <text>` is shown under that
