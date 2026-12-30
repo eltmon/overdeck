@@ -4,17 +4,17 @@
     "created": "2026-12-30T19:10:52Z",
     "author": "overdeck/0.0.0",
     "description": "Plan for PAN-8131: Windows: the app brings Herdr, Git, Node, gh and CLIProxy itself",
-    "updated": "2026-12-30T19:11:02.549Z"
+    "updated": "2026-12-30T19:11:44.848Z"
   },
   "plan": {
     "id": "pan-8131",
     "title": "Windows: the app brings Herdr, Git, Node, gh and CLIProxy itself",
-    "status": "proposed",
+    "status": "running",
     "uid": "676f370d-c7f2-4e00-9d64-649661015880",
     "author": "agent:claude-opus-5-6",
-    "sequence": 2,
+    "sequence": 5,
     "created": "2026-12-30T19:10:52Z",
-    "updated": "2026-12-30T19:11:02.549Z",
+    "updated": "2026-12-30T19:11:44.848Z",
     "references": [
       {
         "uri": "https://github.com/eltmon/overdeck/issues/8131",
@@ -734,5 +734,5 @@
       }
     ]
   },
-  "status": "proposed"
+  "status": "active"
 }
