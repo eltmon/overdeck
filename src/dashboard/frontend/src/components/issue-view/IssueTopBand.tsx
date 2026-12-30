@@ -21,8 +21,9 @@ import { useSimpleActions } from '../../lib/simple/useSimpleActions';
 import { useBackendPanes, useDerivedIssueState } from '../../lib/store';
 import { useSharedTick } from '../../lib/useSharedTick';
 import { cn } from '../../lib/utils';
-import { pickupStageFor, pickupStatus } from '../backlog/pickupStatus';
+import { pickupStageFor, pickupStatus, waitSentence, type PickupConstraint } from '../backlog/pickupStatus';
 import { usePickupState } from '../backlog/usePickupState';
+import { useWordFor } from '../backlog/useWordFor';
 import { RowButton } from '../home/sheet/RowButton';
 import { IssueActionMenu } from '../IssueActionMenu/IssueActionMenu';
 import { useIssueActions } from '../IssueActionMenu/useIssueActions';
@@ -71,10 +72,18 @@ function cardHeading({ decision, flywheel }: NeedsYouItem): ReactNode {
   return question ? <>{question.title} <span className="font-normal text-muted-foreground">· {question.askerLabel}</span></> : null;
 }
 
-export function IssueTopBand({ issueId, agents, onOpenAgentConversation }: {
+/** A component of its own: it reads the words of other issues, and most issues wait for none. */
+function WaitSentence({ constraint }: { constraint: PickupConstraint }) {
+  const wordFor = useWordFor();
+  return waitSentence(constraint, wordFor);
+}
+
+export function IssueTopBand({ issueId, agents, onOpenAgentConversation, onOpenOverview }: {
   issueId: string;
   agents: Agent[];
   onOpenAgentConversation: (agentId: string) => void;
+  /** Opens the Overview, which has "Why it waits". */
+  onOpenOverview: () => void;
 }) {
   const derived = useDerivedIssueState(issueId);
   const workRunning = agents.some((agent) => agent.role === 'work' && (agent.status === 'running' || agent.status === 'starting'))
@@ -190,6 +199,10 @@ export function IssueTopBand({ issueId, agents, onOpenAgentConversation }: {
   const unsaid = (text: string) => !words.headline.includes(text) && !words.next.includes(text);
   const reason = needs.find(({ kind }) => kind === 'stuck' || kind === 'blocker')?.reason;
   const stopped = top?.kind === 'stopped' && derived?.state !== 'working';
+  // PAN-8032: on every tab, because a planned issue opens on its plan.
+  const waits = stage !== 'open' || !pickup.loaded ? null
+    : pickup.facts.objection ? 'The planner objected to it and waits for your decision.'
+      : pickup.constraint && <WaitSentence constraint={pickup.constraint} />;
 
   return (
     <section
@@ -231,6 +244,12 @@ export function IssueTopBand({ issueId, agents, onOpenAgentConversation }: {
           </div>
         ))}
         {stopped ? <p>The work agent is stopped.</p> : null}
+        {waits ? (
+          <div data-testid="issue-band-waits" className="flex flex-wrap items-center gap-x-[8px] gap-y-[4px]">
+            <span className="min-w-0 break-words">{waits}</span>
+            <RowButton onClick={onOpenOverview}>Why it waits</RowButton>
+          </div>
+        ) : null}
         {reason && reason !== NO_SPECIFIC_REASON && unsaid(reason) ? <p data-section="IssueBlockerSpotlight">{reason}</p> : null}
       </div>
       <div data-section="NeedsYouSlot">

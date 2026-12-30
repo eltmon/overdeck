@@ -332,7 +332,7 @@ export function IssueDetail({ issueId, density, agents, derived, tab, onSelectTa
           </IssuePipelineStrip>
         </div>
       </div>
-      <IssueTopBand issueId={issueId} agents={agents} onOpenAgentConversation={openAgentConversation} />
+      <IssueTopBand issueId={issueId} agents={agents} onOpenAgentConversation={openAgentConversation} onOpenOverview={() => onSelectTab('overview')} />
       {showTabs && (
         <div data-section="Detail Tabs" className="contents">
           <div data-section="DrawerTabs">

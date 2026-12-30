@@ -413,7 +413,6 @@ export function BacklogSequencerPage({ onIssueAction }: BacklogSequencerPageProp
                 position: backlog.rows.filter((row) => row.group === 'next').findIndex((row) => row.issueId === selected) + 1 || null,
                 wordsFor: backlog.wordsFor,
               })}
-              issues={nodes.filter((node) => !node.unranked).map((node) => ({ issueId: node.issueId, title: titleOf(node.issueId) }))}
               zones={data?.zones ?? []}
               projectKey={project}
               books={backlog.books}

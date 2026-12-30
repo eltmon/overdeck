@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { pickupStatus, type PickupFacts } from '../pickupStatus';
+import { pickupStatus, waitSentence, type PickupFacts } from '../pickupStatus';
 
 // PAN-6327 D-2: one test per row of the pickup status table, first match wins.
 
@@ -125,5 +125,23 @@ describe('pickupStatus with a pickup constraint (PAN-6395)', () => {
 
   it('keeps a vetoed issue vetoed whatever its constraint', () => {
     expect(pickupStatus(facts({ vetoed: true }), { constraint: { kind: 'blocked-by', blockers: ['PAN-A'] } }).key).toBe('vetoed');
+  });
+});
+
+describe('waitSentence (PAN-8032)', () => {
+  const wordFor = (issueId: string) => ({ 'PAN-2': 'Building' }[issueId] ?? null);
+
+  it('names each blocker with its word', () => {
+    expect(waitSentence({ kind: 'blocked-by', blockers: ['PAN-2'] }, wordFor)).toBe('It waits for PAN-2 (Building).');
+    expect(waitSentence({ kind: 'blocked-by', blockers: ['PAN-2', 'PAN-3'] }, wordFor)).toBe('It waits for PAN-2 (Building) and PAN-3.');
+  });
+
+  it('says when a blocker is parked or ruled out', () => {
+    const stalled = [{ issue: 'PAN-2', state: 'parked' as const }, { issue: 'PAN-3', state: 'vetoed' as const }];
+    expect(waitSentence({ kind: 'blocked-by', blockers: ['PAN-2', 'PAN-3', 'PAN-4'], stalled }, wordFor)).toBe('It waits for PAN-2 (parked), PAN-3 (ruled out) and PAN-4.');
+  });
+
+  it('names the code area that another issue has', () => {
+    expect(waitSentence({ kind: 'zone-busy', zone: 'map', zoneTitle: 'Map drawing', holder: 'PAN-2' }, wordFor)).toBe('It waits for PAN-2 (Building), which comes first in Map drawing.');
   });
 });

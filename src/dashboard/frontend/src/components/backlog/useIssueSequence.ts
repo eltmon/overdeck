@@ -36,7 +36,11 @@ export function useIssueSequence(issueId: string, enabled = true): SequenceRead<
   const id = issueId.toUpperCase();
   return sequenceRead(useQuery({
     queryKey: ['backlog-sequence', 'issue', id],
-    queryFn: () => read<SequenceResponse>(`issue=${encodeURIComponent(id)}`),
+    queryFn: async () => {
+      const answer = await read<SequenceResponse>(`issue=${encodeURIComponent(id)}`);
+      if (!Array.isArray(answer.nodes) || !Array.isArray(answer.edges)) throw new Error('Invalid sequence response');
+      return answer;
+    },
     enabled,
     ...pauseAfterFailure(60_000),
   }));

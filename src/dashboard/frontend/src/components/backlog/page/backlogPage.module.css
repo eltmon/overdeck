@@ -321,41 +321,6 @@
   color: var(--muted-foreground);
 }
 
-.fix {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  min-height: 36px;
-  padding: 5px 0;
-  border-bottom: 1px solid var(--border);
-}
-
-.fixText {
-  flex: 1;
-  min-width: 0;
-  line-height: 1.4;
-}
-
-.fixText > span {
-  display: block;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.fixText small {
-  display: block;
-  font-size: 12px;
-  color: var(--muted-foreground);
-}
-
-.fix .button {
-  height: 25px;
-  padding: 0 8px;
-  font-size: 12px;
-}
-
-.picker,
 .filter {
   height: 30px;
   max-width: 100%;
@@ -365,11 +330,6 @@
   background: var(--background);
   font-size: 12px;
   color: var(--foreground);
-}
-
-.picker {
-  width: 100%;
-  margin-top: 8px;
 }
 
 .more {
@@ -724,8 +684,7 @@
   }
 
   .button,
-  .segments button,
-  .fix .button {
+  .segments button {
     height: 32px;
   }
 

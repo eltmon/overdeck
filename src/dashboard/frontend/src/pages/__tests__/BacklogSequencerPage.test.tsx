@@ -7,7 +7,6 @@ import { DialogProvider } from '../../components/DialogProvider';
 import { child, guess, inZones, needs, node, ZONES } from '../../components/backlog/page/__tests__/fixture';
 import { LIVE_DERIVED } from '../../components/backlog/page/__tests__/liveShapes';
 import type { SequenceResponse } from '../../components/backlog/sequence';
-import { issueStateWords } from '../../lib/issueStateWords';
 import { useDashboardStore } from '../../lib/store';
 import { BacklogSequencerPage } from '../BacklogSequencerPage';
 
@@ -260,52 +259,6 @@ describe('Backlog page: the issue panel', () => {
     expect(aside.querySelector('[data-soft]')).toHaveAttribute('data-edge', 'A-4->A-2');
   });
 
-  it('shows the headline and the sentence of an issue in flight (PAN-8028)', async () => {
-    mount();
-    const why = within(await openRow('A-1')).getByTestId('backlog-why');
-    const words = issueStateWords({ derived: LIVE_DERIVED['A-1'], standing: null, now: 0 });
-    expect(why).toHaveTextContent(`${words.headline}.`);
-    expect(why).toHaveTextContent(words.sentence);
-  });
-
-  it('confirms a guessed dependency', async () => {
-    mount();
-    fireEvent.click(within(await openRow('A-2')).getByTestId('confirm-guess'));
-    await waitFor(() => expect(posts).toEqual([{ url: '/api/backlog/sequence/dependency', body: { from: 'A-4', to: 'A-2', action: 'add' } }]));
-    expect(toast.success).toHaveBeenCalledWith('A-2 now waits for A-4', undefined);
-  });
-
-  it('rejects a dependency the sequencer or an issue stated, without an undo, and adds one', async () => {
-    mount();
-    const aside = await openRow('A-2');
-    fireEvent.click(within(aside).getByRole('button', { name: 'Not needed' }));
-    await waitFor(() => expect(posts[0]!.body).toEqual({ from: 'A-1', to: 'A-2', action: 'dismiss' }));
-    expect(toast.success).toHaveBeenCalledWith('A-2 no longer waits for A-1', undefined);
-    await waitFor(() => expect(within(aside).getByLabelText('Add an issue that must land first')).toBeEnabled());
-    fireEvent.change(within(aside).getByLabelText('Add an issue that must land first'), { target: { value: 'A-5' } });
-    await waitFor(() => expect(posts[1]!.body).toEqual({ from: 'A-5', to: 'A-2', action: 'add' }));
-    expect(toast.success).toHaveBeenLastCalledWith('A-2 now waits for A-5', { action: expect.objectContaining({ label: 'Undo' }) });
-  });
-
-  it('shows why a correction was refused', async () => {
-    mount();
-    const aside = await openRow('A-2');
-    vi.mocked(fetch).mockResolvedValueOnce(Response.json({ error: 'dependency cycle: A-5 → A-2 → A-5' }, { status: 409 }));
-    fireEvent.change(within(aside).getByLabelText('Add an issue that must land first'), { target: { value: 'A-5' } });
-    await waitFor(() => expect(toast.error).toHaveBeenCalledWith('Nothing changed: dependency cycle: A-5 → A-2 → A-5'));
-  });
-
-  it('takes an issue out of a code area and puts it into another', async () => {
-    mount();
-    const aside = await openRow('A-3');
-    expect(aside).toHaveTextContent('From the files in its plan, held by A-1');
-    fireEvent.click(within(aside).getByRole('button', { name: 'Remove' }));
-    await waitFor(() => expect(posts[0]).toEqual({ url: '/api/backlog/sequence/zone-membership', body: { issueId: 'A-3', zone: 'map', action: 'exclude' } }));
-    await waitFor(() => expect(within(aside).getByLabelText('Add a code area')).toBeEnabled());
-    fireEvent.change(within(aside).getByLabelText('Add a code area'), { target: { value: 'nav' } });
-    await waitFor(() => expect(posts[1]!.body).toEqual({ issueId: 'A-3', zone: 'nav', action: 'add' }));
-  });
-
   it('follows a map box, goes back, opens the whole epic and closes', async () => {
     const onIssueAction = mount();
     fireEvent.click(within(await openRow('A-2')).getAllByTestId('map-box').find((box) => box.dataset.issueId === 'A-4')!);
@@ -321,24 +274,6 @@ describe('Backlog page: the issue panel', () => {
     expect(onIssueAction).toHaveBeenCalledWith('A-2', 'modal');
     fireEvent.click(within(panel()).getByRole('button', { name: 'Close' }));
     expect(screen.queryByTestId('backlog-issue-panel')).toBeNull();
-  });
-
-  it('does not claim that nothing changed when the server gives no answer', async () => {
-    mount();
-    const aside = await openRow('A-2');
-    vi.mocked(fetch).mockRejectedValueOnce(new Error('network'));
-    fireEvent.click(within(aside).getByRole('button', { name: 'Not needed' }));
-    await waitFor(() => expect(toast.error).toHaveBeenCalledWith(expect.stringContaining('may or may not be saved')));
-    await waitFor(() => expect(reads.filter((url) => url === '/api/backlog/sequence').length).toBeGreaterThan(1));
-  });
-
-  it('adds the issue to the picked project\'s order book in the chosen lane', async () => {
-    const answer = vi.mocked(fetch).getMockImplementation()!;
-    vi.mocked(fetch).mockImplementation(async (input, init) => (init?.method !== 'POST' && String(input).startsWith('/api/orders')
-      ? Response.json({ books: [{ id: 'b1', name: 'December', status: 'ready', phase: 'queued', items: [] }] }) : answer(input, init)));
-    mount();
-    fireEvent.click(await within(await openRow('A-4')).findByRole('button', { name: 'One at a time' }));
-    await waitFor(() => expect(posts).toEqual([{ url: '/api/orders/b1/items?project=demo', body: { item: { issue: 'A-4', lane: 'B' } } }]));
   });
 
   it('closes an issue that could be closed, after a confirmation', async () => {

@@ -68,6 +68,19 @@ export function constraintSentence(constraint: PickupConstraint): string {
   return `Not startable yet: ${listIssues(constraint.blockers)} must land first${stalled}.`;
 }
 
+/**
+ * PAN-8032: what an open issue waits for, for the top of the issue and the
+ * question before a start. `wordFor` gives the word of another issue, or null.
+ */
+export function waitSentence(constraint: PickupConstraint, wordFor: (issueId: string) => string | null): string {
+  const named = (issueId: string, word: string | null) => (word ? `${issueId} (${word})` : issueId);
+  if (constraint.kind === 'zone-busy') {
+    return `It waits for ${named(constraint.holder, wordFor(constraint.holder))}, which comes first in ${constraint.zoneTitle}.`;
+  }
+  const stalled = new Map((constraint.stalled ?? []).map((entry) => [entry.issue, entry.state === 'vetoed' ? 'ruled out' : 'parked']));
+  return `It waits for ${listIssues(constraint.blockers.map((issueId) => named(issueId, stalled.get(issueId) ?? wordFor(issueId))))}.`;
+}
+
 /** The pickup status of one issue. First match wins (PAN-6327 D-2). */
 export function pickupStatus(facts: PickupFacts, context: PickupContext = {}): PickupStatus {
   const stage = context.stage ?? 'open';

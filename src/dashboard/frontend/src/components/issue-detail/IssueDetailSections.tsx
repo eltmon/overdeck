@@ -10,32 +10,13 @@ import { GitBranch } from 'lucide-react';
 
 import { cn } from '../../lib/utils';
 import { trackerIssueUrl } from '../../lib/issueLinks';
-import { PickupGateControls, type PickupStage } from '../backlog/PickupGateControls';
 import { PanOpenInPicker } from '../PanOpenInPicker';
 import type { WorkspaceInfo } from '../../lib/workspace-types';
 
-/** Open the issue on its tracker in a new tab (the pickup controls' "view the write-up" link). */
+/** Open the issue on its tracker in a new tab (where the planner wrote its objection). */
 export function openIssueOnTracker(issueId: string) {
   const href = trackerIssueUrl(issueId);
   if (href) window.open(href, '_blank', 'noopener,noreferrer');
-}
-
-/** PAN-6327: the Overview's Pickup section body. Its heading frames it, so it has no card. */
-export function PickupSection({ issueId, stage, onReadPlan }: {
-  issueId: string;
-  stage?: PickupStage;
-  onReadPlan?: () => void;
-}) {
-  return (
-    <section data-testid="drawer-pickup-section">
-      <PickupGateControls
-        issueId={issueId}
-        stage={stage}
-        onReadPlan={onReadPlan}
-        onOpenIssueBrowser={openIssueOnTracker}
-      />
-    </section>
-  );
 }
 
 export function useDrawerWorkspace(issueId: string) {

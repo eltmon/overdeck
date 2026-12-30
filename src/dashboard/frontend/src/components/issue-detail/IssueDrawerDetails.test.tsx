@@ -34,7 +34,10 @@ vi.mock('../chat/useConversationMessagesStream', async (importOriginal) => ({
 }));
 vi.mock('../issue-view/VerificationGates', () => ({ VerificationGates: () => <div data-testid="mock-gates" /> }));
 vi.mock('../issue-view/ActiveAgentPanel', () => ({ ActiveAgentPanel: () => <div data-testid="mock-active-agent" /> }));
-vi.mock('../backlog/PickupGateControls', () => ({ PickupGateControls: () => <div data-testid="mock-pickup" /> }));
+// It has its own tests; here only its place and its stage matter.
+vi.mock('../backlog/WhyItWaits', () => ({
+  WhyItWaits: ({ issueId, stage }: { issueId: string; stage: string }) => <section data-testid="why-it-waits"><h3>Why it waits</h3>{issueId} {stage}</section>,
+}));
 vi.mock('../CommandDeck/UatEnvironmentPanel', () => ({ UatEnvironmentPanel: () => <div data-testid="mock-uat" /> }));
 vi.mock('../PanOpenInPicker', () => ({ PanOpenInPicker: () => <div /> }));
 vi.mock('../IssueActionMenu/useIssueActions', () => ({
@@ -176,9 +179,9 @@ describe('IssueDrawerDetails', () => {
   });
 
   it.each([
-    ['planned', { plan: 'written' }],
-    ['closed', {}],
-  ])('starts with the text of the issue, also when it is %s (PAN-8026)', async (state, derived) => {
+    ['planned', { plan: 'written' }, ['The issue', 'Why it waits', 'Latest']],
+    ['closed', {}, ['The issue', 'Latest', 'Time']],
+  ])('starts with the text of the issue, also when it is %s (PAN-8026)', async (state, derived, headings) => {
     useDashboardStore.setState({
       issuesRaw: [{ id: 'PAN-1', identifier: 'PAN-1', title: 'One', description: 'The login page forgets the user.', status: 'Todo', labels: [] }],
       derivedIssueStateByIssueId: { 'PAN-1': { issueId: 'PAN-1', state, ...derived } },
@@ -187,7 +190,7 @@ describe('IssueDrawerDetails', () => {
     const text = screen.getByTestId('drawer-details-issue-text');
     expect(within(text).getByRole('heading', { name: 'The issue' })).toBeInTheDocument();
     expect(await within(text).findByText('The login page forgets the user.')).toBeInTheDocument();
-    expect(screen.getAllByRole('heading').map((heading) => heading.textContent).slice(0, 3)).toEqual(['The issue', 'Latest', 'Time']);
+    expect(screen.getAllByRole('heading').map((heading) => heading.textContent).slice(0, 3)).toEqual(headings);
   });
 
   describe('Latest (PAN-8026)', () => {
@@ -370,7 +373,7 @@ describe('IssueDrawerDetails', () => {
 
   // PAN-5310: a closed issue has nothing left to open a PR for or to
   // release — Create PR and the pickup controls both disappear.
-  it('hides Create PR and the pickup controls for a tracker-done, derived-closed issue (ac1, ac2)', () => {
+  it('hides Create PR and why it waits for a tracker-done, derived-closed issue (ac1, ac2)', () => {
     useDashboardStore.setState({
       issuesRaw: [{
         id: 'issue-1', identifier: 'PAN-1', title: 'x', status: 'Done', state: 'done',
@@ -380,7 +383,7 @@ describe('IssueDrawerDetails', () => {
     } as Parameters<typeof useDashboardStore.setState>[0]);
     const { unmount } = renderDetails();
     expect(screen.queryByTestId('drawer-details-create-pr')).toBeNull();
-    expect(screen.queryByTestId('drawer-pickup-section')).toBeNull();
+    expect(screen.queryByTestId('why-it-waits')).toBeNull();
     for (const label of ['Plan and start…', 'Start work', 'Release', 'Create PR']) {
       expect(screen.queryByText(label)).toBeNull();
     }
@@ -532,7 +535,7 @@ describe('IssueDrawerDetails', () => {
 
   it('carries the cockpit markers', () => {
     renderDetails();
-    for (const name of ['CrewStage', 'Cost / Artifacts / Ship homes', 'PickupGateCard', 'Awareness rail', 'UatEnvironmentPanel']) {
+    for (const name of ['CrewStage', 'Cost / Artifacts / Ship homes', 'Awareness rail', 'UatEnvironmentPanel']) {
       const el = document.querySelector(`[data-section="${name}"]`);
       expect(el, name).toBeInTheDocument();
       expect(el?.closest('[hidden]'), `${name} is hidden`).toBeNull();
@@ -541,14 +544,20 @@ describe('IssueDrawerDetails', () => {
     }
   });
 
-  it('renders Pickup, Verification and Workspace as the three right-column sections, in that order', () => {
+  it('renders Verification and Workspace as the right-column sections, in that order', () => {
     renderDetails();
     const rail = document.querySelector('[data-section="Awareness rail"]') as HTMLElement;
-    expect([...rail.querySelectorAll('h3')].map((heading) => heading.textContent)).toEqual(['Pickup', 'Verification', 'Workspace']);
+    expect([...rail.querySelectorAll('h3')].map((heading) => heading.textContent)).toEqual(['Verification', 'Workspace']);
     const workspace = screen.getByTestId('drawer-details-workspace');
     const skills = screen.getByTestId('drawer-details-skills-link');
     expect(workspace.compareDocumentPosition(skills) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
-    expect(within(screen.getByTestId('drawer-details-pickup')).getByTestId('mock-pickup')).toBeInTheDocument();
+  });
+
+  it('says why it waits after the issue and before the latest, with the stage of the issue (PAN-8032)', () => {
+    useDashboardStore.setState({ derivedIssueStateByIssueId: { 'PAN-1': { issueId: 'PAN-1', state: 'in-review' } } } as unknown as Parameters<typeof useDashboardStore.setState>[0]);
+    renderDetails();
+    expect(screen.getAllByRole('heading', { level: 3 }).slice(0, 3).map((heading) => heading.textContent)).toEqual(['The issue', 'Why it waits', 'Latest']);
+    expect(screen.getByTestId('why-it-waits')).toHaveTextContent('PAN-1 picked-up');
   });
 
   it('does not render the Active agent card', () => {

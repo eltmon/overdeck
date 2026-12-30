@@ -12,11 +12,13 @@ import { postPickupLabels } from '../pickupLabelAnswer';
 import type { PickupFacts } from '../pickupStatus';
 import type { BacklogGroupKey } from './rowStatus';
 
-export type PickupLabelBody = { ready?: boolean; released?: boolean; parked?: boolean };
+export type PickupLabelBody = { ready?: boolean; released?: boolean; parked?: boolean; objection?: boolean; blocksMain?: boolean };
 
 function successText(issueId: string, body: PickupLabelBody): string {
   if (body.released) return `${issueId} is released and starts in its turn`;
   if (body.parked === true) return `${issueId} is parked`;
+  if (body.objection === false) return `The objection to ${issueId} is dismissed`;
+  if (body.blocksMain !== undefined) return body.blocksMain ? `${issueId} blocks main and merges on its own` : `${issueId} no longer blocks main`;
   return `${issueId} is no longer parked`;
 }
 
