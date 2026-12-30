@@ -1,12 +1,12 @@
 import { Plus } from 'lucide-react'
-import type { ProjectIssueTrackerView } from '@overdeck/contracts'
+import type { IssueState, ProjectIssueTrackerView } from '@overdeck/contracts'
 import { openSettingsSection } from '../../../lib/settingsSection'
 import { cn } from '../../../lib/utils'
 import { useWordsOf } from '../../issue-times/useWordsOf'
 import form from '../../shared/ModalForm.module.css'
 import { useCombobox } from '../../shared/useCombobox'
 import { canCreateIssue, TRACKER_LABELS } from './projectIssuesApi'
-import type { IssueOption } from './startIssueOptions'
+import type { IssueOption, IssueRowState } from './startIssueOptions'
 
 export interface StartIssueSearchProps {
   query: string
@@ -23,6 +23,11 @@ export interface StartIssueSearchProps {
   onCreate: () => void
   /** Called before the Settings page opens. */
   onLeave: () => void
+}
+
+/** The state of an option, for an issue that the store has no state of yet, for example one whose agent just started. */
+const LISTED: Record<IssueRowState, IssueState> = {
+  planned: 'planned', 'not planned': 'backlog', 'in progress': 'working', 'in review': 'in-review',
 }
 
 /** One line that says why the list has no create row. The offer to use GitHub has its own notice. */
@@ -99,7 +104,7 @@ export function StartIssueSearch({
           >
             <span className="font-mono text-[12px] text-muted-foreground">{option.issueId}</span>
             <span className={cn('truncate text-[13px]', option.loaded ? 'text-foreground' : 'text-muted-foreground')}>{option.title}</span>
-            <span className="text-right text-[12px] text-muted-foreground">{option.loaded || option.state ? wordsOf(option.issueId).text : null}</span>
+            <span className="text-right text-[12px] text-muted-foreground">{option.loaded || option.state ? wordsOf(option.issueId, option.state ? LISTED[option.state] : undefined).text : null}</span>
           </li>
         ))}
         {canCreate && (

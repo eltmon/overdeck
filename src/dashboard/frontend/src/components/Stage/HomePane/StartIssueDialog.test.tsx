@@ -110,6 +110,16 @@ describe('StartIssueDialog (PAN-5294 G-D9)', () => {
     expect(screen.getByRole('option', { name: /WFX-2.*Planned, not started/ })).toBeInTheDocument()
   })
 
+  it('says that an issue with a running agent is built before the store has its state (PAN-8028)', () => {
+    useDashboardStore.setState({
+      derivedIssueStateByIssueId: {},
+      agentsById: { 'agent-wfx-1': { id: 'agent-wfx-1', issueId: 'WFX-1', role: 'work', status: 'running' } },
+    } as unknown as Parameters<typeof useDashboardStore.setState>[0])
+    render()
+    fireEvent.change(field(), { target: { value: 'WFX-1' } })
+    expect(screen.getByRole('option', { name: /WFX-1.*Building/ })).toBeInTheDocument()
+  })
+
   it('starts a planned issue with one POST /api/agents', async () => {
     agentResponses.push(() => Response.json({ success: true }))
     const onClose = render()
