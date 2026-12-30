@@ -18,6 +18,11 @@ export function piUserAgentDir(): string {
   return join(homedir(), '.pi', 'agent')
 }
 
+/** The user's own Oh My Pi agent directory, `~/.omp/agent`; its sessions have Pi's layout. */
+export function ohmypiUserAgentDir(): string {
+  return join(homedir(), '.omp', 'agent')
+}
+
 /** A Pi agent's session directory: `<agentDir>/sessions`. */
 export function piSessionsRoot(agentDir: string): string {
   return join(agentDir, 'sessions')

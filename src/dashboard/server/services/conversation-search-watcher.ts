@@ -12,14 +12,14 @@ import {
   recordConversationSearchWatcherStopped,
 } from '../../../lib/conversation-search/health.js';
 import {
-  discoverConversationJsonlFiles,
   runConversationSweep,
+  transcriptsToIndex,
   type ConversationIndexProgress,
   type ConversationIndexResult,
 } from '../../../lib/conversation-search/indexer.js';
 import { runDashboardDbJob, waitForDashboardDbLaneIdle } from './dashboard-db-task.js';
 import { ConversationDirectoryWatcher, isInterruptedPollError } from './conversation-directory-watcher.js';
-import { claudeProjectsRoot } from '../../../lib/runtimes/storage/claude-code.js';
+import { transcriptWatchPlan } from '../../../lib/conversation-search/transcript-sources.js';
 import { conversationSearchActivity, type ConversationSearchActivityTracker } from './conversation-search-activity.js';
 import { startConversationSearchUpgrade, stopConversationSearchUpgrade } from './conversation-search-upgrade.js';
 import { isLowData, onDataModeChange } from '../../../lib/network/data-mode.js';
@@ -31,8 +31,8 @@ interface WatcherLike {
   close(): Promise<unknown> | unknown;
 }
 
-type WatchFactory = (paths: string[], options: { ignoreInitial: boolean; awaitWriteFinish: { stabilityThreshold: number; pollInterval: number } }) => WatcherLike;
-type IndexAllFn = (options: { config: NormalizedConversationSearchConfig; roots: string[]; signal?: AbortSignal; modifiedSince?: number; providerGeneration?: number; onProgress?: (progress: ConversationIndexProgress) => void }) => Promise<ConversationIndexResult>;
+type WatchFactory = (paths: string[] | undefined, options: { ignoreInitial: boolean; awaitWriteFinish: { stabilityThreshold: number; pollInterval: number } }) => WatcherLike;
+type IndexAllFn = (options: { config: NormalizedConversationSearchConfig; roots?: string[]; signal?: AbortSignal; modifiedSince?: number; providerGeneration?: number; onProgress?: (progress: ConversationIndexProgress) => void }) => Promise<ConversationIndexResult>;
 type IndexFileFn = (options: {
   filePath: string;
   config: NormalizedConversationSearchConfig;
@@ -44,6 +44,7 @@ type RemoveFileFn = (options: { filePath: string; config: NormalizedConversation
 
 export interface ConversationSearchWatcherOptions {
   config?: NormalizedConversationSearchConfig;
+  /** Only the `.jsonl` files below these folders. Left out: the transcripts of every harness (PAN-2649). */
   roots?: string[];
   debounceMs?: number;
   watchFactory?: WatchFactory;
@@ -125,7 +126,7 @@ const workerRemoveFile: RemoveFileFn = async ({ filePath, config }) => {
  * is its own worker job, so an abort stops the sweep at the next file.
  */
 const workerIndexAll: IndexAllFn = async ({ config, roots, signal, modifiedSince, providerGeneration, onProgress }) => {
-  const files = await discoverConversationJsonlFiles(roots, signal);
+  const files = await transcriptsToIndex({ roots, signal });
   return runConversationSweep({
     files,
     signal,
@@ -145,21 +146,21 @@ const workerIndexAll: IndexAllFn = async ({ config, roots, signal, modifiedSince
   });
 };
 
-function watcherSignature(config: NormalizedConversationSearchConfig, roots: string[]): string {
+function watcherSignature(config: NormalizedConversationSearchConfig, roots: string[] | undefined): string {
   return JSON.stringify({
     enabled: config.enabled,
     provider: config.provider,
     model: config.model,
     apiKeyRef: config.apiKeyRef ?? null,
     dbPath: config.dbPath,
-    roots,
+    roots: roots ?? null,
     keyFingerprint: conversationEmbeddingKeyFingerprint(config),
   });
 }
 
 export class ConversationSearchWatcher {
   private readonly config: NormalizedConversationSearchConfig;
-  private readonly roots: string[];
+  private readonly roots: string[] | undefined;
   private readonly debounceMs: number;
   private readonly watchFactory: WatchFactory;
   private readonly indexAll: IndexAllFn;
@@ -210,10 +211,10 @@ export class ConversationSearchWatcher {
 
   constructor(options: ConversationSearchWatcherOptions = {}) {
     this.config = options.config ?? getConversationSearchConfig();
-    this.roots = options.roots ?? defaultConversationRoots();
+    this.roots = options.roots;
     this.debounceMs = options.debounceMs ?? DEFAULT_DEBOUNCE_MS;
     this.signature = watcherSignature(this.config, this.roots);
-    this.watchFactory = options.watchFactory ?? ((paths) => new ConversationDirectoryWatcher(paths));
+    this.watchFactory = options.watchFactory ?? ((paths) => new ConversationDirectoryWatcher(paths ?? transcriptWatchPlan()));
     this.indexAll = options.indexAll ?? workerIndexAll;
     this.indexFile = options.indexFile ?? workerIndexFile;
     this.removeFile = options.removeFile ?? workerRemoveFile;
@@ -255,7 +256,7 @@ export class ConversationSearchWatcher {
   }
 
   /**
-   * Sweep every root. At startup this catches up on transcripts written while
+   * Sweep every transcript, newest first. At startup this catches up on transcripts written while
    * the dashboard was down. After a watcher restart it catches up on the ones
    * written while the watcher was dead, and only those: files whose mtime
    * predates the outage are skipped from their stat, so a flapping watcher does
@@ -509,8 +510,14 @@ export class ConversationSearchWatcher {
     this.activeTasks.add(task);
   }
 
+  /**
+   * New messages do not wait for a running sweep, which can take many minutes
+   * (PAN-2649 D-12). The sweep sends one file per job to the serial
+   * `conversation-index` lane, so a job from here runs after the current file and
+   * reads the cursor that file left.
+   */
   private drainQueue(): void {
-    if (this.stopped || this.startupTask || isLowData()) return;
+    if (this.stopped || isLowData()) return;
     const signal = this.abortController?.signal;
     while (this.activeIndexers < this.maxConcurrentIndexers && this.queued.size > 0) {
       // PAN-6461: a path with an unsettled unlink removal waits; other paths drain.
@@ -611,7 +618,7 @@ export function syncConversationSearchWatcher(options: ConversationSearchWatcher
 
 async function syncConversationSearchWatcherNow(options: ConversationSearchWatcherOptions): Promise<ConversationSearchWatcher | null> {
   const config = options.config ?? getConversationSearchConfig();
-  const roots = options.roots ?? defaultConversationRoots();
+  const { roots } = options;
   if (!config.enabled) {
     await stopConversationSearchWatcher();
     options.log?.log?.('[conversation-search] watcher stopped because config is disabled');
@@ -633,14 +640,10 @@ async function syncConversationSearchWatcherNow(options: ConversationSearchWatch
     await stopConversationSearchWatcher();
     options.log?.log?.('[conversation-search] watcher restarting because config changed');
   }
-  activeWatcher = new ConversationSearchWatcher({ ...options, config, roots });
+  activeWatcher = new ConversationSearchWatcher({ ...options, config });
   activeWatcher.start();
   if (upgradeEnabled) startConversationSearchUpgrade(config);
   return activeWatcher;
-}
-
-function defaultConversationRoots(): string[] {
-  return [claudeProjectsRoot()];
 }
 
 function isAbortError(error: unknown): boolean {

@@ -1,0 +1,79 @@
+import { mkdirSync, mkdtempSync, rmSync, utimesSync, writeFileSync } from 'node:fs';
+import { homedir, tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { KNOWN_HARNESSES, type RuntimeName } from '@overdeck/contracts';
+import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+
+import type { NormalizedConversationSearchConfig } from '../../config-yaml.js';
+import { claudeProjectsRoot, encodeClaudeProjectDir } from '../../runtimes/storage/claude-code.js';
+import { ohmypiUserAgentDir, piSessionsRoot, piUserAgentDir } from '../../runtimes/storage/pi.js';
+import { codexDefaultHome, codexSessionsRoot } from '../../runtimes/storage/codex.js';
+import type { ConversationEmbeddingProvider } from '../embedding-provider.js';
+import { indexConversationSearch } from '../indexer.js';
+import { sessionIdFromPath } from '../transcript-paths.js';
+import { discoverTranscripts, transcriptFoldersOf } from '../transcript-sources.js';
+import { TRANSCRIPT_FIXTURES, TRANSCRIPT_KINDS, writeTranscript } from './transcript-fixtures.js';
+
+let home: string;
+beforeEach(() => {
+  home = mkdtempSync(join(tmpdir(), 'pan-transcript-sources-'));
+  vi.stubEnv('HOME', home);
+  vi.stubEnv('OVERDECK_HOME', join(home, '.overdeck'));
+});
+afterEach(() => {
+  vi.unstubAllEnvs();
+  rmSync(home, { recursive: true, force: true });
+});
+
+/** One transcript in every managed and ad-hoc folder, each a minute older than the one before. */
+function writeEverywhere(): string[] {
+  const paths = TRANSCRIPT_KINDS.map((kind) => writeTranscript(kind, home, `conv-${kind}`, TRANSCRIPT_FIXTURES[kind].user(`words of ${kind}`)));
+  const file = '2026-12-01T00-00-00-000Z_own.jsonl';
+  for (const [kind, dir, name] of [
+    ['ohmypi-jsonl', join(piSessionsRoot(piUserAgentDir()), '--p--'), file],
+    ['ohmypi-jsonl', join(piSessionsRoot(ohmypiUserAgentDir()), '-p'), file.replace('own', 'omp')],
+    ['codex-rollout-jsonl', join(codexSessionsRoot(codexDefaultHome()), '2026', '12', '01'), 'rollout-own.jsonl'],
+  ] as const) {
+    mkdirSync(dir, { recursive: true });
+    writeFileSync(join(dir, name), TRANSCRIPT_FIXTURES[kind].head + TRANSCRIPT_FIXTURES[kind].user(`words of ${name}`));
+    paths.push(join(dir, name));
+  }
+  paths.forEach((path, index) => { const at = new Date(Date.now() - index * 60_000); utimesSync(path, at, at); });
+  return paths;
+}
+
+it('finds the transcripts of every folder once, newest first, without the background AI ones', async () => {
+  expect(homedir()).toBe(home);
+  const paths = writeEverywhere();
+  const background = join(claudeProjectsRoot(), encodeClaudeProjectDir(join(home, '.overdeck', 'tmp', 'background-ai')));
+  mkdirSync(background, { recursive: true });
+  writeFileSync(join(background, 'title.jsonl'), '{}\n');
+
+  expect((await discoverTranscripts()).map((transcript) => transcript.path)).toEqual(paths);
+});
+
+it('indexes each of them in one sweep; a second sweep sends nothing to the embedder', async () => {
+  const paths = writeEverywhere();
+  const embed = vi.fn(async (texts: string[]) => ({ embeddings: texts.map(() => new Float32Array(1536).fill(0.1)), model: 'm' }));
+  const provider: ConversationEmbeddingProvider = { provider: 'openai', model: 'text-embedding-3-small', enabled: true, estimateCost: vi.fn(), embed };
+  const config: NormalizedConversationSearchConfig = { enabled: true, provider: 'openai', model: 'text-embedding-3-small', apiKeyRef: undefined, dbPath: join(home, 'embeddings.db') };
+  const visited: string[] = [];
+
+  const first = await indexConversationSearch({ config, provider, onProgress: ({ currentPath }) => { if (currentPath) visited.push(currentPath); } });
+  expect(first).toMatchObject({ errors: [], filesScanned: paths.length, filesIndexed: paths.length });
+  expect(visited).toEqual(paths);
+  expect(new Set(paths.map(sessionIdFromPath)).size).toBe(paths.length);
+
+  embed.mockClear();
+  expect((await indexConversationSearch({ config, provider })).errors).toEqual([]);
+  expect(embed).not.toHaveBeenCalled();
+});
+
+it('names the folders of every harness for display', () => {
+  for (const harness of KNOWN_HARNESSES) {
+    const folders = transcriptFoldersOf(harness as RuntimeName);
+    expect(folders.length, harness).toBeGreaterThan(0);
+    for (const folder of folders) expect(folder).toMatch(/^~\/\./);
+  }
+  expect(transcriptFoldersOf('codex')).toEqual(['~/.codex/sessions', '~/.overdeck/agents/<agent>/codex-home/sessions']);
+});

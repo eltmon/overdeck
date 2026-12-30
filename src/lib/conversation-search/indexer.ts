@@ -2,8 +2,6 @@ import { promises as fs } from 'node:fs';
 import { basename, join } from 'node:path';
 
 import { getConversationSearchConfig, type NormalizedConversationSearchConfig } from '../config-yaml.js';
-import { getOverdeckHome } from '../paths.js';
-import { claudeProjectsRoot, encodeClaudeProjectDir } from '../runtimes/storage/claude-code.js';
 import { dimensionsForModel, openEmbeddingsDb, type EmbeddingsDbHandle } from '../overdeck/conversations-search.js';
 import {
   chunkJsonlLine,
@@ -12,6 +10,7 @@ import {
   type ConversationChunkRecord,
 } from './chunker.js';
 import { chunkTranscript, planTranscriptIndex } from './transcript-messages.js';
+import { discoverTranscripts, isExcludedProjectDir } from './transcript-sources.js';
 import { parentSessionIdFromPath, projectIdFromPath, sessionIdFromPath } from './transcript-paths.js';
 import { createConversationEmbeddingProvider, type ConversationEmbeddingCostEstimate, type ConversationEmbeddingProvider } from './embedding-provider.js';
 
@@ -28,6 +27,7 @@ export interface ConversationIndexerOptions {
   config?: NormalizedConversationSearchConfig;
   db?: EmbeddingsDbHandle;
   provider?: ConversationEmbeddingProvider;
+  /** Only the `.jsonl` files below these folders. Left out: the transcripts of every harness. */
   roots?: string[];
   now?: () => string;
   signal?: AbortSignal;
@@ -93,7 +93,7 @@ export async function indexConversationSearch(
   if (!provider.enabled) return { ...EMPTY_RESULT, disabled: true, unavailableReason: provider.unavailableReason ?? 'embedding provider unavailable' };
 
   throwIfAborted(options.signal);
-  const files = await discoverConversationJsonlFiles(options.roots ?? defaultConversationRoots(), options.signal);
+  const files = await transcriptsToIndex(options);
 
   const owned = openIndexerResources(config, { ...options, provider });
   if (!owned.db.available) {
@@ -171,7 +171,7 @@ export async function fullReindexConversationSearch(
   if (!provider.enabled) return { ...EMPTY_RESULT, disabled: true, unavailableReason: provider.unavailableReason ?? 'embedding provider unavailable' };
 
   throwIfAborted(options.signal);
-  const files = await discoverConversationJsonlFiles(options.roots ?? defaultConversationRoots(), options.signal);
+  const files = await transcriptsToIndex(options);
   const db = options.db ?? openEmbeddingsDb(config.dbPath, dimensionsForModel(config.model));
   try {
     if (!db.available) {
@@ -213,7 +213,7 @@ export async function estimateFullReindexConversationSearchCost(
   }
 
   throwIfAborted(options.signal);
-  const files = await discoverConversationJsonlFiles(options.roots ?? defaultConversationRoots(), options.signal);
+  const files = await transcriptsToIndex(options);
   let tokenCount = 0;
   let estimatedUsd = 0;
   let chunksEstimated = 0;
@@ -441,6 +441,12 @@ async function indexBatch(input: {
   input.result.chunksIndexed += input.batch.length;
 }
 
+/** The transcripts of every harness, newest first; with explicit `roots`, the `.jsonl` files below them. */
+export async function transcriptsToIndex(options: { roots?: string[]; signal?: AbortSignal }): Promise<string[]> {
+  if (options.roots) return discoverConversationJsonlFiles(options.roots, options.signal);
+  return (await discoverTranscripts({ signal: options.signal })).map((transcript) => transcript.path);
+}
+
 export async function discoverConversationJsonlFiles(roots: string[], signal?: AbortSignal): Promise<string[]> {
   const files: string[] = [];
   for (const root of roots) await collectJsonlFiles(root, files, signal);
@@ -480,21 +486,6 @@ export async function pruneStaleIndexedSessions(db: EmbeddingsDbHandle, files: s
     pruned += 1;
   }
   return pruned;
-}
-
-/**
- * Project dirs that must never enter the search index.
- *
- * Background AI utility spawns (conversation titles, summaries, TTS) run
- * `claude -p` from the empty scratch cwd `${OVERDECK_HOME}/tmp/background-ai`,
- * and Claude Code writes a transcript for every one of them. Those transcripts
- * are Overdeck's own prompts — each carrying verbatim excerpts of the real
- * conversation it was summarizing — so indexing them fills search with a
- * machine-made shadow copy of a conversation that belongs to no session any
- * surface can open.
- */
-function isExcludedProjectDir(dirName: string): boolean {
-  return dirName === encodeClaudeProjectDir(join(getOverdeckHome(), 'tmp', 'background-ai'));
 }
 
 async function collectJsonlFiles(dir: string, files: string[], signal?: AbortSignal): Promise<void> {
@@ -539,10 +530,6 @@ function openIndexerResources(config: NormalizedConversationSearchConfig, option
       if (!options.db) db.close();
     },
   };
-}
-
-function defaultConversationRoots(): string[] {
-  return [claudeProjectsRoot()];
 }
 
 export { sessionIdFromPath } from './transcript-paths.js';

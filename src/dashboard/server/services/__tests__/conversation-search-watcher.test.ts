@@ -243,6 +243,20 @@ describe('conversation search watcher', () => {
     expect(log.warn).not.toHaveBeenCalled();
   });
 
+  it('indexes a new message while the startup sweep still runs (PAN-2649 D-12)', async () => {
+    let endSweep!: () => void;
+    const { watcher, watchers, indexFile } = restartableWatcher({
+      indexAll: vi.fn(() => new Promise<typeof EMPTY_INDEX_RESULT>((resolve) => { endSweep = () => resolve(EMPTY_INDEX_RESULT); })),
+    });
+    watcher.start();
+    watchers[0]!.emit('change', '/tmp/conversations/new.jsonl');
+    await vi.advanceTimersByTimeAsync(25);
+
+    expect(indexFile).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ filePath: '/tmp/conversations/new.jsonl' }));
+    endSweep();
+    await watcher.stop();
+  });
+
   it('aborts and awaits startup indexing when stopped', async () => {
     const fakeWatcher = new FakeWatcher();
     let startupSignal: AbortSignal | undefined;

@@ -36,6 +36,21 @@ export function isKimiWirePath(path: string): boolean {
 }
 
 /**
+ * The main transcript of every session below `sessionsRoot` (`<kimiHome>/sessions`), without
+ * those of subagents. Throws when `sessionsRoot` cannot be listed.
+ */
+export async function listKimiWirePaths(sessionsRoot: string): Promise<string[]> {
+  const paths: string[] = [];
+  for (const bucket of await readdir(sessionsRoot)) {
+    for (const session of await readdir(join(sessionsRoot, bucket)).catch(() => [])) {
+      const path = join(sessionsRoot, bucket, session, 'agents', 'main', 'wire.jsonl');
+      if (await stat(path).then((info) => info.isFile(), () => false)) paths.push(path);
+    }
+  }
+  return paths;
+}
+
+/**
  * Locate wire.jsonl for a specific captured session id under the workspace's
  * bucket. Falls back to the newest session directory when the captured id's
  * wire.jsonl is missing (e.g. never captured, or the id file is stale).

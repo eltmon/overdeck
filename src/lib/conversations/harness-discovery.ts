@@ -11,8 +11,10 @@ import { homedir } from 'os';
 import { basename, join } from 'path';
 import { claudeProjectsRoot } from '../runtimes/storage/claude-code.js';
 import { codexAgentHome, codexAgentSessionsDir, codexDefaultHome, codexSessionsRoot } from '../runtimes/storage/codex.js';
-import { piSessionsRoot, piUserAgentDir } from '../runtimes/storage/pi.js';
+import { ohmypiUserAgentDir, piSessionsRoot, piUserAgentDir } from '../runtimes/storage/pi.js';
 import { ACP_TRANSCRIPT_FILE } from '../runtimes/storage/acp.js';
+import { kimiHomeDefault, listKimiWirePaths } from '../runtimes/storage/kimi-code.js';
+import { listPrimeAgentSessionFiles, PRIME_AGENT_SESSION_DIR } from '../runtimes/storage/prime-agent.js';
 
 const AGENT_DIR_CONCURRENCY = 8;
 
@@ -45,7 +47,7 @@ const discoverySources: DiscoverySource[] = [
   },
   {
     harness: 'ohmypi',
-    roots: () => [join(homedir(), '.omp', 'agent', 'sessions')],
+    roots: () => [piSessionsRoot(ohmypiUserAgentDir())],
     collect: (root, warnings) => collectPiFamilyRoot(root, 'ohmypi', warnings),
   },
   {
@@ -71,6 +73,58 @@ export async function discoverJsonlFiles(
     }
   }
   return result;
+}
+
+/** Where conversation search looks for one harness's transcripts outside the agent folders. */
+export interface TranscriptTree {
+  harness: DiscoveredHarness;
+  root: string;
+  collect: (warnings?: string[]) => Promise<DiscoveredFile[]>;
+}
+
+/**
+ * The folders the harnesses themselves write to, without Claude's and the agent
+ * folders. Kimi is only here: the Sessions scan would read its files with the
+ * Claude metadata parser (PAN-2649 D-1).
+ */
+export function searchTranscriptTrees(): TranscriptTree[] {
+  const trees = discoverySources
+    .filter((source) => source.harness !== 'claude-code' && source.harness !== 'agent-dirs')
+    .flatMap((source) => source.roots().map((root) => ({
+      harness: source.harness as DiscoveredHarness,
+      root,
+      collect: (warnings?: string[]) => source.collect(root, warnings),
+    })));
+  const kimiRoot = join(kimiHomeDefault(), 'sessions');
+  return [...trees, { harness: 'kimi-code', root: kimiRoot, collect: (warnings) => collectKimiFiles(kimiRoot, warnings) }];
+}
+
+/**
+ * Every transcript conversation search indexes (PAN-2649): the files of
+ * `discoverJsonlFiles` plus Kimi's and Prime Agent's.
+ */
+export async function discoverSearchTranscripts(options: { agentsRoot: string; warnings?: string[] }): Promise<DiscoveredFile[]> {
+  const warnings = options.warnings ?? [];
+  const result = await collectClaudeProjectFiles(claudeProjectsRoot(), warnings);
+  for (const tree of searchTranscriptTrees()) result.push(...await tree.collect(warnings));
+  result.push(...await collectAgentDirFiles(options.agentsRoot, warnings, { primeAgent: true }));
+  return result;
+}
+
+/** The transcript paths in one agent folder. It does not look up which harness wrote a Pi or ACP file. */
+export async function listAgentTranscripts(agentsRoot: string, name: string): Promise<string[]> {
+  const files = await collectOneAgentDir(agentsRoot, name, [], { primeAgent: true, resolveHarness: async () => null });
+  return files.map((file) => file.jsonlPath);
+}
+
+async function collectKimiFiles(root: string, warnings: string[] = []): Promise<DiscoveredFile[]> {
+  try {
+    const files = await listKimiWirePaths(root);
+    return files.map((jsonlPath) => ({ projectDir: root, jsonlPath, harness: 'kimi-code' }));
+  } catch (err) {
+    if (isPermissionError(err)) warnings.push(`Permission denied while scanning ${root}`);
+    return [];
+  }
 }
 
 async function collectClaudeProjectFiles(
@@ -132,7 +186,13 @@ async function collectPiFamilyRoot(
   return result;
 }
 
-async function collectAgentDirFiles(root: string, warnings: string[] = []): Promise<DiscoveredFile[]> {
+interface AgentDirOptions {
+  /** Also Prime Agent's sessions, which the Sessions scan must not get (PAN-2649 D-1). */
+  primeAgent?: boolean;
+  resolveHarness?: (agentDir: string, name: string) => Promise<AgentStateHarness | null>;
+}
+
+async function collectAgentDirFiles(root: string, warnings: string[] = [], options: AgentDirOptions = {}): Promise<DiscoveredFile[]> {
   let entries: import('fs').Dirent[];
   try {
     entries = await fs.readdir(root, { withFileTypes: true });
@@ -148,7 +208,7 @@ async function collectAgentDirFiles(root: string, warnings: string[] = []): Prom
   const worker = async (): Promise<void> => {
     while (next < dirs.length) {
       const index = next++;
-      perDir[index] = await collectOneAgentDir(root, dirs[index]!, warnings);
+      perDir[index] = await collectOneAgentDir(root, dirs[index]!, warnings, options);
     }
   };
   await Promise.all(Array.from({ length: Math.min(AGENT_DIR_CONCURRENCY, dirs.length) }, worker));
@@ -169,8 +229,14 @@ function resolvePiHarness(agentHarness: AgentStateHarness | null): 'pi' | 'ohmyp
   return agentHarness === 'pi' || agentHarness === 'ohmypi' ? agentHarness : 'ohmypi';
 }
 
-async function collectOneAgentDir(root: string, name: string, warnings: string[]): Promise<DiscoveredFile[]> {
+async function collectPrimeAgentFiles(root: string, name: string): Promise<DiscoveredFile[]> {
+  const files = await listPrimeAgentSessionFiles(root, [name]);
+  return files.map(({ file }) => ({ projectDir: join(root, name), jsonlPath: file, harness: 'prime-agent' }));
+}
+
+async function collectOneAgentDir(root: string, name: string, warnings: string[], options: AgentDirOptions): Promise<DiscoveredFile[]> {
   const agentDir = join(root, name);
+  const resolveHarness = options.resolveHarness ?? resolveAgentHarness;
   let dirEntries: import('fs').Dirent[];
   try {
     dirEntries = await fs.readdir(agentDir, { withFileTypes: true });
@@ -181,7 +247,8 @@ async function collectOneAgentDir(root: string, name: string, warnings: string[]
     // permission) while its known children still are — probe them directly
     // instead of silently losing every transcript under this agent. Root-level
     // files (ACP, pi work-agent jsonl) still need the listing, same as before.
-    return collectKnownAgentSubdirs(root, name, warnings);
+    const known = await collectKnownAgentSubdirs(root, name, warnings);
+    return options.primeAgent ? [...known, ...await collectPrimeAgentFiles(root, name)] : known;
   }
   // A symlinked sessions/codex-home/muse-data dir counts: the old direct readdir followed symlinks.
   const subdirs = new Set(dirEntries.filter((e) => e.isDirectory() || e.isSymbolicLink()).map((e) => String(e.name)));
@@ -194,7 +261,7 @@ async function collectOneAgentDir(root: string, name: string, warnings: string[]
 
   const result: DiscoveredFile[] = [];
   if (hasPiSessions || acpFiles.length > 0 || piFiles.length > 0) {
-    const agentHarness = await resolveAgentHarness(agentDir, name);
+    const agentHarness = await resolveHarness(agentDir, name);
     const piHarness = resolvePiHarness(agentHarness);
     const acpHarness = agentHarness === 'opencode' ? 'opencode' : agentHarness === 'grok' ? 'grok' : agentHarness === 'antigravity' ? 'antigravity' : 'acp';
     if (hasPiSessions) result.push(...await collectPiFamilyRoot(piSessionsRoot(agentDir), piHarness, warnings));
@@ -212,6 +279,7 @@ async function collectOneAgentDir(root: string, name: string, warnings: string[]
       result.push({ projectDir: agentDir, jsonlPath, harness: 'muse' });
     }
   }
+  if (options.primeAgent && subdirs.has(PRIME_AGENT_SESSION_DIR)) result.push(...await collectPrimeAgentFiles(root, name));
   return result;
 }
 
