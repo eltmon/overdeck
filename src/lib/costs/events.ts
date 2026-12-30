@@ -198,7 +198,7 @@ export interface AppendCostEventOptions {
  * of events from concurrent processes is non-deterministic.
  *
  * This is acceptable because:
- * 1. Each agent runs in its own process with its own heartbeat-hook
+ * 1. Each agent runs in its own process with its own PostToolUse hook
  * 2. Event timestamps provide ordering
  * 3. Aggregation is commutative (order doesn't affect totals)
  */

@@ -322,7 +322,7 @@ CI runs a slow file only when a workflow step names it: today
 `tests/integration/anywhere/idle-link-bytes.slow.test.ts` and every file in
 `tests/e2e/browser/`, all in the `test-browser` job. No other slow file runs in CI.
 
-Example: `tests/scripts/pan-hook-lib-guards.slow.test.ts` (PAN-5117).
+Example: `tests/integration/anywhere/idle-link-bytes.slow.test.ts`.
 
 ### CPU-bound differential corpora over the 5 s default
 

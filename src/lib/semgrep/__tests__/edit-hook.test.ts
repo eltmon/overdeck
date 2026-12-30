@@ -8,7 +8,7 @@ import {
   type SemgrepEditHookDeps,
 } from '../../../../sync-sources/hooks/semgrep-edit-hook.ts';
 import { semgrepInSessionEnv } from '../in-session.js';
-import { HOOK_SCRIPT_NAMES, OVERDECK_HOOK_REGISTRATIONS } from '../../claude-hooks-registration.js';
+import { applyOverdeckHookRegistrations, HOOK_SCRIPT_NAMES, type ClaudeSettings } from '../../claude-hooks-registration.js';
 
 const HOME = '/h';
 const AGENT_ID = 'agent-work-1';
@@ -227,8 +227,10 @@ describe('runSemgrepEditHook (PAN-4591 WI-4 ac1/ac2/ac3/ac6/ac7)', () => {
 });
 
 describe('hook registration (PAN-4591 WI-4 ac5)', () => {
-  it('lists the bundle in HOOK_SCRIPT_NAMES, never in OVERDECK_HOOK_REGISTRATIONS', () => {
+  it('lists the bundle in HOOK_SCRIPT_NAMES, and does not register it for every session', () => {
     expect(HOOK_SCRIPT_NAMES).toContain('semgrep-edit-hook.js');
-    expect(OVERDECK_HOOK_REGISTRATIONS.some((r) => r.scriptName.startsWith('semgrep-edit-hook'))).toBe(false);
+    const settings: ClaudeSettings = {};
+    applyOverdeckHookRegistrations(settings, '/bin-dir', { platform: 'linux', resolveNode: () => '/n/node' });
+    expect(JSON.stringify(settings)).not.toContain('semgrep-edit-hook');
   });
 });

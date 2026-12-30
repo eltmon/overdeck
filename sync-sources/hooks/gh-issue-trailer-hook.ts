@@ -1,15 +1,10 @@
-#!/usr/bin/env node
+/**
+ * Adds the Flywheel trailer to a `gh issue create` command. Part of overdeck-hook.cjs: see
+ * events/pre-tool-use.ts.
+ */
 import { existsSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { homedir, tmpdir } from 'node:os';
 import { basename, join } from 'node:path';
-
-interface PreToolUseEvent {
-  tool_name?: string;
-  tool_input?: {
-    command?: string;
-    [key: string]: unknown;
-  };
-}
 
 interface Token {
   text: string;
@@ -246,16 +241,6 @@ function appendStdinBody(command: string, ghStart: number, trailer: string): str
   return `{ ${producer}; printf %s ${shellQuote(trailer)}; } | ${consumer}`;
 }
 
-function buildUpdatedInput(command: string): Record<string, unknown> {
-  return {
-    hookSpecificOutput: {
-      hookEventName: 'PreToolUse',
-      permissionDecisionReason: 'Flywheel issue provenance trailers added',
-      updatedInput: { command },
-    },
-  };
-}
-
 export function rewriteGhIssueCreateCommand(command: string, env: HookEnv = process.env): string | null {
   const trailer = buildTrailer(env);
   if (!trailer) return null;
@@ -271,26 +256,4 @@ export function rewriteGhIssueCreateCommand(command: string, env: HookEnv = proc
   if (bodyFileCommand !== null) return bodyFileCommand === command ? null : bodyFileCommand;
 
   return null;
-}
-
-export function runGhIssueTrailerHook(input: string, env: HookEnv = process.env): string {
-  let event: PreToolUseEvent;
-  try {
-    event = JSON.parse(input) as PreToolUseEvent;
-  } catch {
-    return '{}';
-  }
-
-  const command = event.tool_name === 'Bash' ? event.tool_input?.command : undefined;
-  if (typeof command !== 'string') return '{}';
-
-  const updatedCommand = rewriteGhIssueCreateCommand(command, env);
-  if (!updatedCommand) return '{}';
-  return JSON.stringify(buildUpdatedInput(updatedCommand));
-}
-
-// By name, not by import.meta.url: overdeck-hook.cjs holds this file too, and must not run this (PAN-8130).
-if (basename(process.argv[1] ?? '') === 'gh-issue-trailer-hook.js') {
-  const input = readFileSync(0, 'utf-8');
-  process.stdout.write(runGhIssueTrailerHook(input));
 }

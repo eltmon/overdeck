@@ -48,6 +48,7 @@ const mockProvisionClaudeHooks = vi.fn().mockResolvedValue({
   binariesSynced: 14,
   registered: [],
   pruned: [],
+  retired: [],
 });
 const mockRepairWorkspaceMemoryHooks = vi.fn().mockResolvedValue([]);
 const mockExecSync = vi.fn();
@@ -207,7 +208,7 @@ describe('syncCommand — layered sync (PAN-1201)', () => {
       changed: false,
       binariesSynced: 14,
       registered: [],
-      pruned: [],
+      pruned: [], retired: [],
     });
     mockRepairWorkspaceMemoryHooks.mockResolvedValue([]);
     mockExecSync.mockReturnValue(Buffer.from(''));
@@ -245,6 +246,17 @@ describe('syncCommand — layered sync (PAN-1201)', () => {
     await syncCommand({});
 
     expect(mockProvisionClaudeHooks).toHaveBeenCalledTimes(1);
+  });
+
+  it('moves the settings to the new hooks before syncHooks deletes a file, and keeps the old files when that failed (PAN-8130)', async () => {
+    const { syncCommand } = await import('../../../src/cli/commands/sync.js');
+    await syncCommand({});
+    expect(mockProvisionClaudeHooks.mock.invocationCallOrder[0]).toBeLessThan(mockSyncHooks.mock.invocationCallOrder[0]!);
+    expect(mockSyncHooks).toHaveBeenLastCalledWith(expect.objectContaining({ keep: [] }));
+
+    mockProvisionClaudeHooks.mockResolvedValueOnce({ ok: false, reason: 'no', changed: false, registered: [], retired: [] });
+    await syncCommand({});
+    expect(mockSyncHooks).toHaveBeenLastCalledWith(expect.objectContaining({ keep: expect.arrayContaining(['stop-hook', 'pan-hook-lib.sh']) }));
   });
 
   it('prints the devroot deprecation warning when sync.devroot is still set', async () => {

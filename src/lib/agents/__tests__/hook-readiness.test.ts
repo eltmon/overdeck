@@ -28,8 +28,9 @@ describe('ensureLifecycleHooksBeforeLaunch', () => {
       ok: true,
       changed: true,
       binariesSynced: 14,
-      registered: ['SessionStart:session-start-hook'],
+      registered: ['SessionStart'],
       pruned: [],
+      retired: [],
     });
 
     await ensureLifecycleHooksBeforeLaunch('agent-pan-1', 'claude-code');
@@ -44,19 +45,20 @@ describe('ensureLifecycleHooksBeforeLaunch', () => {
   it('blocks launch with an actionable error when provisioning fails', async () => {
     provisionClaudeHooksMock.mockResolvedValue({
       ok: false,
-      reason: 'jq is not installed',
+      reason: 'Node.js was not found',
       changed: false,
       binariesSynced: 0,
       registered: [],
       pruned: [],
+      retired: [],
     });
 
     await expect(ensureLifecycleHooksBeforeLaunch('agent-pan-2', 'claude-code')).rejects.toThrow(
-      'Run `pan up` to install host prerequisites, then `pan sync` and retry.',
+      'Run `pan sync` and retry.',
     );
     expect(logAgentLifecycleSyncMock).toHaveBeenCalledWith(
       'agent-pan-2',
-      expect.stringContaining('hook provisioning: failed harness=claude-code reason=jq is not installed'),
+      expect.stringContaining('hook provisioning: failed harness=claude-code reason=Node.js was not found'),
     );
   });
 
@@ -91,9 +93,9 @@ describe('ensureAutoApproveHookReady', () => {
   });
 
   it('resolves under auto when the hook is already registered and the script exists', async () => {
-    writeFileSync(join(binDir, 'auto-approve-hook'), '', 'utf-8');
+    writeFileSync(join(binDir, 'overdeck-hook.cjs'), '', 'utf-8');
     writeFileSync(settingsPath, JSON.stringify({
-      hooks: { PreToolUse: [{ matcher: '.*', hooks: [{ type: 'command', command: join(binDir, 'auto-approve-hook') }] }] },
+      hooks: { PreToolUse: [{ matcher: '.*', hooks: [{ type: 'command', command: `N='/n/node'; [ -x "$N" ] || N=node; exec "$N" '${binDir}/overdeck-hook.cjs' PreToolUse` }] }] },
     }), 'utf-8');
 
     await ensureAutoApproveHookReady({ settingsPath, binDir, mode: 'auto' });
@@ -104,28 +106,29 @@ describe('ensureAutoApproveHookReady', () => {
   it('rejects naming pan sync when provisioning fails under auto', async () => {
     provisionClaudeHooksMock.mockResolvedValue({
       ok: false,
-      reason: 'jq is not installed',
+      reason: 'Node.js was not found',
       changed: false,
       binariesSynced: 0,
       registered: [],
       pruned: [],
+      retired: [],
     });
 
     await expect(ensureAutoApproveHookReady({ settingsPath, binDir, mode: 'auto' })).rejects.toThrow(
       /pan sync/,
     );
     await expect(ensureAutoApproveHookReady({ settingsPath, binDir, mode: 'auto' })).rejects.toThrow(
-      /jq is not installed/,
+      /Node.js was not found/,
     );
   });
 
   it('resolves under auto when provisioning registers the hook', async () => {
-    writeFileSync(join(binDir, 'auto-approve-hook'), '', 'utf-8');
+    writeFileSync(join(binDir, 'overdeck-hook.cjs'), '', 'utf-8');
     provisionClaudeHooksMock.mockImplementation(async () => {
       writeFileSync(settingsPath, JSON.stringify({
-        hooks: { PreToolUse: [{ matcher: '.*', hooks: [{ type: 'command', command: join(binDir, 'auto-approve-hook') }] }] },
+        hooks: { PreToolUse: [{ matcher: '.*', hooks: [{ type: 'command', command: `N='/n/node'; [ -x "$N" ] || N=node; exec "$N" '${binDir}/overdeck-hook.cjs' PreToolUse` }] }] },
       }), 'utf-8');
-      return { ok: true, changed: true, binariesSynced: 1, registered: ['PreToolUse:auto-approve-hook'], pruned: [] };
+      return { ok: true, changed: true, binariesSynced: 1, registered: ['PreToolUse'], pruned: [] };
     });
 
     await ensureAutoApproveHookReady({ settingsPath, binDir, mode: 'auto' });

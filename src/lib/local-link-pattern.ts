@@ -4,16 +4,9 @@
  * (`/m/browser`), leads them nowhere or to a browser where they are not signed in.
  *
  * A leaf: `sync-sources/hooks/events/pre-tool-use.ts` bundles this file, so it imports nothing.
- *
- * `sync-sources/hooks/ask-user-question-hook` holds a copy of the pattern and of the refusal for
- * AskUserQuestion. `__tests__/local-links.test.ts` runs one table through both.
  */
 const HOST = String.raw`(?:localhost|127(?:\.[0-9]{1,3}){3}|0\.0\.0\.0|\[::1\])`;
-/**
- * No look-behind, because jq refuses one: the leading group keeps an address inside another
- * address (`?redirect_uri=http://localhost/`) out. The classes are spelled out, because `\w` and
- * `\d` cover all of Unicode in jq and only ASCII here.
- */
+/** The leading group keeps an address inside another address (`?redirect_uri=http://localhost/`) out. */
 const LOCAL_LINK = new RegExp(
   String.raw`(?:^|[^A-Za-z0-9_=&%/.@-])(?:https?://${HOST}(?!\.?[A-Za-z0-9_-])|${HOST}:[0-9]{1,5}/|https?://[^\s/]+/m/browser(?![A-Za-z0-9_-]))`,
   'i',

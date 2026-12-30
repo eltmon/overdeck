@@ -3,7 +3,7 @@ import { readFile } from 'node:fs/promises';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
 import { provisionClaudeHooks } from '../claude-hooks-provision.js';
-import { isAutoApproveHookRegistered, type ClaudeSettings } from '../claude-hooks-registration.js';
+import { HOOK_PROGRAM, isOverdeckHookRegistered, type ClaudeSettings } from '../claude-hooks-registration.js';
 import { resolvePermissionMode } from '../claude-permissions.js';
 import type { ClaudePermissionMode } from '../config.js';
 import { BIN_DIR } from '../paths.js';
@@ -27,30 +27,31 @@ export async function ensureLifecycleHooksBeforeLaunch(
     logAgentLifecycle(agentId, `hook provisioning: failed harness=${harness} reason=${reason}`);
     throw new Error(
       `Claude Code lifecycle hooks are unavailable: ${reason}. `
-        + 'Run `pan up` to install host prerequisites, then `pan sync` and retry.',
+        + 'Run `pan sync` and retry.',
     );
   }
 
   logAgentLifecycle(
     agentId,
     `hook provisioning: ready harness=${harness} changed=${result.changed} `
-      + `binariesSynced=${result.binariesSynced} registered=${result.registered.length} pruned=${result.pruned.length}`,
+      + `binariesSynced=${result.binariesSynced} registered=${result.registered.length} pruned=${result.pruned.length} retired=${result.retired.length}`
+      + (result.warning ? ` warning=${result.warning}` : ''),
   );
 }
 
 async function isRegisteredOnDisk(settingsPath: string, binDir: string): Promise<boolean> {
-  if (!existsSync(join(binDir, 'auto-approve-hook'))) return false;
+  if (!existsSync(join(binDir, HOOK_PROGRAM))) return false;
   try {
     const settings = JSON.parse(await readFile(settingsPath, 'utf-8')) as ClaudeSettings;
-    return isAutoApproveHookRegistered(settings, binDir);
+    return isOverdeckHookRegistered(settings, 'PreToolUse', binDir);
   } catch {
     return false;
   }
 }
 
 /**
- * Under resolved mode 'auto', make sure Overdeck's PreToolUse auto-approve
- * hook is registered before a Claude Code launch — otherwise every tool call
+ * Under resolved mode 'auto', make sure Overdeck's PreToolUse hook, which
+ * approves the calls, is registered before a Claude Code launch — otherwise every tool call
  * prompts on a machine nobody is watching (PAN-5151). Under 'bypass' this is
  * a no-op.
  */
@@ -68,6 +69,6 @@ export async function ensureAutoApproveHookReady(
   throw new Error(
     `Claude Code permission mode is auto, but Overdeck's auto-approve hook is not registered in ${settingsPath}`
       + `${result.ok ? '' : ` (${result.reason})`}. Without it every tool call prompts. `
-      + 'Run `pan sync` to register it (it needs jq), or set claude.permissionMode: bypass in Settings → Permissions.',
+      + 'Run `pan sync` to register it, or set claude.permissionMode: bypass in Settings → Permissions.',
   );
 }

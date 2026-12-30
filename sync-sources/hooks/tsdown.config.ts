@@ -24,7 +24,7 @@ const shared: UserConfig = {
 export default defineConfig([
   {
     ...shared,
-    entry: ['record-cost-event.ts', 'gh-issue-trailer-hook.ts', 'semgrep-edit-hook.ts'],
+    entry: ['record-cost-event.ts', 'semgrep-edit-hook.ts'],
     format: 'esm',
     outExtensions: () => ({ js: '.js' }),
   },

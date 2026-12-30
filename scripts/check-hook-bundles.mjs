@@ -3,7 +3,7 @@
 // check-hook-bundles.mjs — the hook bundles build, and import no package.
 //
 // Background: PAN-5879, PAN-5104 and PAN-6079. `record-cost-event.js` (and its
-// siblings `gh-issue-trailer-hook.js`, `semgrep-edit-hook.js`) are tsdown
+// siblings `overdeck-hook.cjs`, `semgrep-edit-hook.js`, `statusline.cjs`) are tsdown
 // bundles of sync-sources/hooks/*.ts that every hook writer copies to
 // ~/.overdeck/bin/, where no node_modules exist. Each bundle inlines a large
 // slice of src/lib. They used to be committed, and a source change that did not
