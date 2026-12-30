@@ -17,7 +17,7 @@ import { usePageStatusPolling } from '../lib/pageStatusPush';
 import { requestSettingsSection } from '../lib/settingsSection';
 import { selectDashboardLifecycle, useDashboardStore } from '../lib/store';
 import { dashboardMutationJsonHeaders } from '../lib/wsTransport';
-import { type CliproxyStatus, fetchBackendHealth, fetchCliproxyStatus, fetchTrackerStatus, getCachedSupervisorUrl, type JiraSiteStatus, restartCliproxy } from './api';
+import { fetchBackendHealth, fetchCliproxyStatus, fetchTrackerStatus, getCachedSupervisorUrl, type JiraSiteStatus, restartCliproxy } from './api';
 import { countRunningAgents } from './AppLiveStoreHost';
 import { NETWORK_SIGN_ID, NetworkSign } from '../components/NetworkStatusChip';
 import { UpdateDialog } from './LazyHosts';
