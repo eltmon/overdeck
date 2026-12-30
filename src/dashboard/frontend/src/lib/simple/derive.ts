@@ -186,7 +186,7 @@ export function isPlanned(issue: Issue | undefined, derived: DerivedIssueState |
   return issue?.hasPlan === true || derived?.state === 'planned' || derived?.planWritten === true || derived?.attention === 'work-not-started';
 }
 
-/** What the open page knows beyond the read model: `useStartIssue` and `useStartHold`. */
+/** What the open page knows beyond the read model. */
 export interface PageStart {
   pending: boolean;
   problem: StartProblem | null;
