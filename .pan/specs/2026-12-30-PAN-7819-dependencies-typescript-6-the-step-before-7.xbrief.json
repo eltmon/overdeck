@@ -4,17 +4,17 @@
     "created": "2026-12-30T03:45:00Z",
     "author": "overdeck/0.0.0",
     "description": "Plan for PAN-7819: Dependencies: TypeScript 6, the step before 7",
-    "updated": "2026-12-30T03:52:34.841Z"
+    "updated": "2026-12-30T03:53:00.244Z"
   },
   "plan": {
     "id": "pan-7819",
     "title": "Dependencies: TypeScript 6, the step before 7",
-    "status": "proposed",
+    "status": "running",
     "uid": "9b3df532-965e-4278-94a2-d0111c45f01f",
     "author": "agent:claude-opus-5-6",
-    "sequence": 2,
+    "sequence": 5,
     "created": "2026-12-30T03:45:00Z",
-    "updated": "2026-12-30T03:52:34.841Z",
+    "updated": "2026-12-30T03:53:00.244Z",
     "references": [
       {
         "uri": "https://github.com/eltmon/overdeck/issues/7819",
@@ -352,5 +352,5 @@
       }
     ]
   },
-  "status": "proposed"
+  "status": "active"
 }
