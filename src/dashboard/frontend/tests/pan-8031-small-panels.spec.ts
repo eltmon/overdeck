@@ -27,8 +27,8 @@ const QUESTION = {
 };
 
 const issue = (over: Partial<SeededIssue>): SeededIssue => ({ id: 'PAN-101', title: LONG, issue: { state: 'in_progress', status: 'In Progress', hasPlan: true }, ...over });
-/** An agent works, it has asked something, and the pull request is open. */
-const asking = issue({
+/** An agent works, it has asked something, and the pull request is open. Built for each test, so that its ages are those that the test reads. */
+const asking = () => issue({
   agents: [{ id: 'agent-pan-101', hasPendingQuestion: true, pendingInputCount: 1, pendingInputKinds: ['askUserQuestion'], pendingAskUserQuestion: QUESTION, lastActivity: minutesAgo(4) }],
   derived: { state: 'working', agentLive: true, attention: 'needs-you', pr: PR, branch: { name: 'feature/pan-101', pushed: true, aheadOfMain: 2 } } as SeededIssue['derived'],
 });
@@ -67,7 +67,7 @@ interface Sent { url: string; body: unknown }
 interface Scene { issues?: SeededIssue[]; workspace?: { now: object }; leftColumn?: boolean }
 
 /** Opens `address`. `sent` has each write; a write is answered here and never reaches the server. */
-async function open(page: Page, address: string, { width, theme }: Look, { issues = [asking], workspace = { now: stack(true) }, leftColumn = false }: Scene = {}): Promise<{ sent: Sent[]; answer: { now: (route: Route) => unknown } }> {
+async function open(page: Page, address: string, { width, theme }: Look, { issues = [asking()], workspace = { now: stack(true) }, leftColumn = false }: Scene = {}): Promise<{ sent: Sent[]; answer: { now: (route: Route) => unknown } }> {
   await seedIssuePlaces(page, { theme, issues, leftColumn });
   const files = [{ path: 'src/lib/projects/last-open.ts', additions: 24, deletions: 3 }, { path: 'src/lib/projects/last-open.test.ts', additions: 31, deletions: 0 }];
   const pr = { number: 901, title: titleOf('PAN-101'), url: 'https://github.com/acme/overdeck/pull/901', state: 'OPEN', isDraft: false, baseRefName: 'main', headRefName: 'feature/pan-101', author: null, createdAt: new Date().toISOString(), updatedAt: new Date().toISOString(), reviewDecision: null, reviewRequests: [], statusCheckRollup: [], additions: 55, deletions: 3, files };
