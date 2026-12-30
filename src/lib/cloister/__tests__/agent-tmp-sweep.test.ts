@@ -1,7 +1,7 @@
-import { existsSync, linkSync, mkdirSync, mkdtempSync, rmSync, symlinkSync, utimesSync, writeFileSync } from 'node:fs';
-import { readdir } from 'node:fs/promises';
+import { existsSync, linkSync, mkdirSync, mkdtempSync, realpathSync, rmSync, symlinkSync, utimesSync, writeFileSync } from 'node:fs';
+import { lstat, readdir } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { join, relative } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { shortScratchName } from '../../agent-tmpdir.js';
@@ -41,6 +41,8 @@ function sessionDeps(sessionsByAgent: Record<string, string[]> = {}) {
       const ids = sessionsByAgent[agentId];
       return ids ? ids.map((sessionId) => JSON.stringify({ sessionId })).join('\n') : null;
     }),
+    // No agent of an issue: the one-day rule has tests of its own below.
+    agentIssues: vi.fn(async () => new Map<string, string>()),
     isPaused: vi.fn(() => false),
     log: vi.fn(),
   };
@@ -236,6 +238,194 @@ describe('sweepAgentTmpDirs', () => {
     });
   });
 
+  describe.each([
+    ['s/<12 digits>', shortFolder],
+    ['<encoded-cwd>/<session-uuid>', uuidFolder],
+  ])('PAN-8087: the folders of an issue go one day after its close, in the %s layout', (_name, folder) => {
+    const HOUR_MS = DAY_MS / 24;
+    const CLOSED_AT = NOW.getTime();
+    const AGENTS = {
+      'planning-pan-1': 'planning', 'agent-pan-1': 'work', 'agent-pan-1-review': 'review',
+      'agent-pan-1-test': 'test', 'agent-pan-1-worker-1': 'worker',
+    };
+
+    /** A world with the agents of PAN-1, which was closed at `CLOSED_AT`. Every pass shares one memory, as in the Deacon. */
+    function world(agents: Record<string, string> = { 'agent-pan-1': 'work' }) {
+      const agentsDir = join(outside, 'agents');
+      const addAgent = (agentId: string, sessions: string[]) => {
+        mkdirSync(join(agentsDir, agentId), { recursive: true });
+        writeFileSync(join(agentsDir, agentId, 'sessions.json'), sessions.map((sessionId) => `${JSON.stringify({ sessionId })}\n`).join(''));
+      };
+      for (const [agentId, session] of Object.entries(agents)) addAgent(agentId, [session]);
+      const deps = {
+        agentIssues: vi.fn(async () => new Map(Object.keys(agents).map((id) => [id, 'PAN-1']))),
+        issueStates: vi.fn(async (): Promise<ReadonlyMap<string, 'open' | 'closed'> | null> => new Map([['PAN-1', 'closed']])),
+        readIssue: vi.fn(async (_id: string): Promise<{ state: 'open' | 'closed'; closedAt: string | null }> =>
+          ({ state: 'closed', closedAt: new Date(CLOSED_AT).toISOString() })),
+        pathsInUse: vi.fn(async (_dir: string): Promise<string[] | null> => []),
+        listLiveAgentIds: vi.fn(async (): Promise<ReadonlySet<string> | null> => new Set()),
+        isPaused: () => false,
+        log: vi.fn(),
+      };
+      const memory = { checked: new Map(), closes: new Map() };
+      const passAt = async (hours: number, options: AgentTmpSweepOptions = {}) => {
+        vi.setSystemTime(new Date(CLOSED_AT + hours * HOUR_MS));
+        return (await sweepAgentTmpDirs({ root, agentsDir, ...memory, ...options, deps }))[0]!;
+      };
+      return { agentsDir, addAgent, deps, passAt };
+    }
+
+    it('removes the folders of planning, work, review, test and worker agents 25 hours after the close, large or small, and keeps them at 23 hours', async () => {
+      const { passAt } = world(AGENTS);
+      const sessions = Object.values(AGENTS);
+      sessions.forEach((id, index) => writeAgedSessionFile(folder(id), 'file.txt', 0, index % 2 ? KB : '{}'));
+
+      expect(await passAt(23, { largeBytes: 50_000 })).toContain('and 0 of issues closed for a day; freed 0 MB');
+      expect(sessions.filter((id) => existsSync(folder(id)))).toEqual(sessions);
+
+      expect(await passAt(25, { largeBytes: 50_000, checked: new Map() })).toContain('and 5 of issues closed for a day; freed');
+      expect(sessions.filter((id) => existsSync(folder(id)))).toEqual([]);
+    });
+
+    it('removes a folder at 25 hours that the pass at 23 hours has read', async () => {
+      const { passAt, deps } = world();
+      writeAgedSessionFile(folder('work'), 'file.txt', 0);
+
+      await passAt(23);
+      expect(existsSync(folder('work'))).toBe(true);
+      await passAt(25);
+      expect(existsSync(folder('work'))).toBe(false);
+      expect(deps.readIssue).toHaveBeenCalledTimes(2);
+    });
+
+    it('keeps the folders of an issue that the tracker calls open although the dashboard holds it as closed', async () => {
+      const { passAt, deps } = world();
+      deps.readIssue.mockResolvedValue({ state: 'open', closedAt: null });
+      writeAgedSessionFile(folder('work'), 'file.txt', 0);
+
+      await passAt(48);
+      expect(deps.readIssue).toHaveBeenCalledTimes(1);
+      expect(existsSync(folder('work'))).toBe(true);
+    });
+
+    it('counts from the last close of an issue that was reopened and closed again', async () => {
+      const { passAt, deps } = world();
+      writeAgedSessionFile(folder('work'), 'file.txt', 0);
+      await passAt(1);
+      deps.readIssue.mockResolvedValue({ state: 'closed', closedAt: new Date(CLOSED_AT + 20 * HOUR_MS).toISOString() });
+
+      await passAt(25);
+      await passAt(43);
+      expect(existsSync(folder('work'))).toBe(true);
+      await passAt(45);
+      expect(existsSync(folder('work'))).toBe(false);
+    });
+
+    it('keeps a folder that a process uses, at the first look or only at the second, also one over 500 MB after 4 days', async () => {
+      const { passAt, deps } = world();
+      writeAgedSessionFile(folder('work'), 'file.txt', 0, KB);
+      const canonical = join(realpathSync(root), relative(root, folder('work')));
+
+      for (const used of [canonical, join(canonical, 'scratchpad', 'file.txt')]) {
+        deps.pathsInUse.mockReset().mockResolvedValue([used]);
+        expect(await passAt(4 * 24, { largeBytes: 50_000 })).toContain('kept 0 of running agents, 1 in use');
+        expect(deps.readIssue).not.toHaveBeenCalled();
+      }
+      for (const second of [[canonical], null]) {
+        deps.pathsInUse.mockReset().mockResolvedValueOnce([]).mockResolvedValue(second);
+        await passAt(4 * 24, { largeBytes: 50_000 });
+        expect(deps.pathsInUse).toHaveBeenCalledTimes(2);
+        expect(existsSync(folder('work'))).toBe(true);
+      }
+
+      deps.pathsInUse.mockReset().mockResolvedValue([`${canonical}-2`, join(`${canonical}-2`, 'file.txt')]);
+      expect(await passAt(4 * 24, { largeBytes: 50_000 })).not.toContain('in use');
+      expect(existsSync(folder('work'))).toBe(false);
+    });
+
+    it('keeps the folder of a conversation, and one that a conversation shares with an agent of a closed issue', async () => {
+      const { passAt, addAgent } = world({ 'agent-pan-1': 'shared' });
+      addAgent('conv-7', ['conversation', 'shared']);
+      for (const id of ['conversation', 'shared']) {
+        writeTranscript(id, 0);
+        writeAgedSessionFile(folder(id), 'file.txt', 0);
+      }
+
+      await passAt(25);
+      expect(existsSync(folder('conversation'))).toBe(true);
+      expect(existsSync(folder('shared'))).toBe(true);
+      await passAt(15 * 24);
+      expect(existsSync(folder('conversation'))).toBe(false);
+      expect(existsSync(folder('shared'))).toBe(false);
+    });
+
+    it('keeps the folder of an agent that runs again when its turn comes', async () => {
+      const { passAt, deps } = world();
+      writeAgedSessionFile(folder('work'), 'file.txt', 0);
+
+      for (const answer of [new Set(['agent-pan-1']), null]) {
+        deps.listLiveAgentIds.mockReset().mockResolvedValueOnce(new Set()).mockResolvedValue(answer);
+        await passAt(25);
+        expect(deps.listLiveAgentIds).toHaveBeenCalledTimes(2);
+        expect(existsSync(folder('work'))).toBe(true);
+      }
+    });
+
+    it('leaves a link that points out of the root alone, and the transcripts too', async () => {
+      const { passAt } = world({ 'agent-pan-1': 'work', 'agent-pan-1-review': 'review' });
+      writeTranscript('work', 0);
+      writeAgedSessionFile(folder('work'), 'file.txt', 0);
+      const target = join(outside, 'target');
+      const marker = writeAgedSessionFile(target, 'marker.txt', 0);
+      symlinkSync(target, folder('review'));
+      symlinkSync(target, join(folder('work'), 'scratchpad', 'link'));
+
+      await passAt(25);
+      expect(existsSync(folder('work'))).toBe(false);
+      expect(existsSync(folder('review'))).toBe(true);
+      expect(existsSync(marker)).toBe(true);
+      expect(existsSync(join(projectsRoot, '-proj', 'work.jsonl'))).toBe(true);
+    });
+
+    it("applies today's rules when the held states, the processes or a sessions.json cannot be read", async () => {
+      const { passAt, deps, agentsDir } = world({ 'agent-pan-1': 'young', 'agent-pan-1-test': 'old' });
+      const write = () => {
+        for (const [id, age] of [['young', 2], ['old', 15]] as const) {
+          writeTranscript(id, age);
+          writeAgedSessionFile(folder(id), 'file.txt', age);
+        }
+      };
+      const expectOldRules = async () => {
+        write();
+        await passAt(30, { checked: new Map() });
+        expect(existsSync(folder('young'))).toBe(true);
+        expect(existsSync(folder('old'))).toBe(false);
+      };
+
+      deps.issueStates.mockResolvedValueOnce(null);
+      await expectOldRules();
+      deps.pathsInUse.mockResolvedValueOnce(null);
+      await expectOldRules();
+      // A folder in place of the file cannot be read, and is not ENOENT.
+      mkdirSync(join(agentsDir, 'agent-pan-2', 'sessions.json'), { recursive: true });
+      await expectOldRules();
+      expect(deps.readIssue).not.toHaveBeenCalled();
+    });
+
+    it('rests an issue for a day when a removal failed', async () => {
+      const { passAt, deps } = world();
+      writeAgedSessionFile(folder('work'), 'file.txt', 0);
+      const removeTree = vi.fn(async () => { throw new Error('EACCES'); });
+      Object.assign(deps, { removeTree });
+
+      await passAt(25);
+      await passAt(26);
+      expect(removeTree).toHaveBeenCalledTimes(1);
+      await passAt(50);
+      expect(removeTree).toHaveBeenCalledTimes(2);
+    });
+  });
+
   it('leaves files of an unknown session in s/ alone, and removes its folder only when it is empty and old', async () => {
     const withFiles = join(root, 'claude-1000', 's', '000000000001');
     const emptyOld = join(root, 'claude-1000', 's', '000000000002');
@@ -267,6 +457,34 @@ describe('sweepAgentTmpDirs', () => {
     await sweepAgentTmpDirs({ root, largeBytes: 100_000, deps: sessionDeps() });
 
     expect(existsSync(folder)).toBe(true);
+  });
+
+  it('reports only files with one link as freed, and still counts linked files for the 500 MB rule', async () => {
+    const MB = 1024 ** 2;
+    const folder = shortFolder('packages');
+    const write = () => {
+      writeTranscript('packages', 4);
+      writeAgedSessionFile(folder, 'own.bin', 4, 'x'.repeat(3 * MB));
+      const linked = writeAgedSessionFile(folder, 'package.bin', 4, 'x'.repeat(8 * MB));
+      linkSync(linked, join(outside, `package-${Math.random()}.bin`));
+      utimesSync(join(folder, 'scratchpad'), ageOf(4), ageOf(4));
+    };
+
+    write();
+    const [action] = await sweepAgentTmpDirs({ root, largeBytes: 9 * MB, deps: sessionDeps() });
+    expect(existsSync(folder)).toBe(false);
+    expect(action).toContain('removed 1 folder of ended sessions (1 over 9 MB');
+    expect(action).toContain('; freed 3 MB; kept');
+
+    write();
+    const fileOf6GB = async (path: string) => {
+      const stats = await lstat(path);
+      if (path.endsWith('own.bin')) stats.blocks = 6 * 1024 ** 3 / 512;
+      else stats.blocks = 0;
+      return stats;
+    };
+    const [large] = await sweepAgentTmpDirs({ root, deps: { ...sessionDeps(), lstat: fileOf6GB } });
+    expect(large).toContain('; freed 6.0 GB;');
   });
 
   it('does not read a folder again before it can be due, but at least once a day', async () => {

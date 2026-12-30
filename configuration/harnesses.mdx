@@ -199,15 +199,37 @@ in-progress scratch files on a reboot. `TMPDIR` is left unchanged, so build
 tools still use `/tmp`. Fly (remote) launches are unchanged. Other harnesses
 (Codex, pi) already keep their session state under `~/.overdeck/agents/`.
 
-The Deacon checks these folders every hour. It removes the folder of an ended
-session when neither the folder nor the session's transcript has changed for:
+The Deacon checks these folders every hour. It removes the folders of all agents
+of an issue **one day after the issue was closed**, whatever their size and
+however new their files are. The date comes from the issue's tracker. GitHub gives
+the time of the last close, so an issue that you reopen and close again starts a
+new day. For other trackers the time of the last update counts.
+
+A folder of a closed issue stays when:
+
+- an agent that owns it is running
+- a process works in the folder, runs a program from it, or has a file open in it
+- a conversation, or an agent of another issue, used the same session
+- the tracker gives no clear answer, or no date
+
+All other folders, such as those of conversations and of open issues, go when
+neither the folder nor the session's transcript has changed for:
 
 - 3 days, if the folder is over 500 MB
 - 14 days, if it is smaller
 
 The folders of running agents always stay. A folder whose session Overdeck
-cannot identify also stays, unless it holds no files. `pan doctor` shows the
-total size and warns above 10 GiB.
+cannot identify also stays, unless it holds no files. Transcripts are not in
+these folders and are never touched.
+
+Overdeck does not see the processes of other users, for example `root` in a
+container that mounts the folder. It also does not look at libraries that a
+process has only loaded into memory.
+
+The Deacon log says after each check how much space the disk got back. A file
+with more than one hard link, such as a package that a package manager linked
+from its cache, does not count as freed. `pan doctor` shows the total size and
+warns above 10 GiB.
 
 #### Claude Code version requirements
 

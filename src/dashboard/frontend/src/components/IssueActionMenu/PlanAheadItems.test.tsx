@@ -130,6 +130,13 @@ describe('PlanAheadItems', () => {
     expect(items()[0]).toBe('Ready to be picked up');
   });
 
+  it('shows the note of a Park below its words (PAN-8053)', async () => {
+    answerPost = () => Response.json({ status: 'ok', note: 'A line in parked.md parks it.' });
+    show();
+    fireEvent.click((await opened()).getByTestId('plan-ahead-park'));
+    await waitFor(() => expect(toast.success).toHaveBeenCalledWith('PAN-1 is parked', { description: 'A line in parked.md parks it.' }));
+  });
+
   it('shows why Unpark did not work (PAN-7962)', async () => {
     facts.parked = true;
     answerPost = () => Response.json({ error: 'PAN-1 stays parked: why' }, { status: 409 });
