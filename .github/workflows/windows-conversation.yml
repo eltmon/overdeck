@@ -45,7 +45,6 @@ on:
 
 permissions:
   contents: read
-  actions: read # TEMPORARY
 
 # PAN-5084: this check is not a real install; never mint an install id for it.
 env:
@@ -141,11 +140,13 @@ jobs:
         if: ${{ failure() && env.SETUP_FAULT == '' }}
         run: 'echo "::error title=Setup failed::setup failed: network, unless the error above names another cause. No test ran."'
 
-      - name: TEMPORARY - take the installer of run 52825905698
-        shell: pwsh
-        run: gh run download 52825905698 -n installer -D apps/desktop/dist && npm run build:contracts && npm run build:timelapse
+      - name: Build
+        run: bun run build
+
+      - name: Build the desktop app
+        run: npm run build:desktop:win
         env:
-          GH_TOKEN: ${{ github.token }}
+          CSC_IDENTITY_AUTO_DISCOVERY: 'false'
 
       # Everything the test user needs in one folder, so that packed-app has no repository.
       - name: Put the installer, the stand-in for Claude Code and the scripts together
