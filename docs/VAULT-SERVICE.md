@@ -16,6 +16,10 @@ The hosted Session Vault ([PAN-4297](https://github.com/eltmon/overdeck/issues/4
 | `src/routes.ts`, `src/http.ts` | Sign-in, the checks of each request and the answers |
 | `src/vault-host.ts` | One vault without `cloudflare:workers`, so unit tests run it over `node:sqlite` |
 | `src/refs.ts` | Ref batches, their staged parts, and pulls |
+| `src/objects.ts` | The object table: reserve, commit, and the release of uploads that never commit |
+| `src/machines.ts` | The places of the machines that save |
+| `src/request-budget.ts` | The request budget, pure |
+| `src/meta.ts` | The one row of counts, budget and ids |
 | `src/schema.ts` | `VAULT_SCHEMA`, the seven tables |
 | `src/log.ts` | The only logger: route pattern and error type, never a token, id or size |
 | `src/lib/vault/store/hosted-wire.ts` (repo root) | Every route shape, error code and limit, shared with the machine |
@@ -32,6 +36,8 @@ Every route except `/healthz` needs `Authorization: Bearer odd_…`. A bad token
 | `GET /v1/refs?since=<seq>&vault=<vaultId>` | The refs that changed after `since`, in `seq` order |
 | `POST /v1/refs/batch` | Changes many refs together: 202 for a staged part, 200 for the commit, 412 when a version is wrong |
 | `GET`, `PUT`, `DELETE /v1/keywrap` | The vault key wrapped under the passphrase, at most 8 KiB; 404 when there is none |
+| `GET`, `HEAD /v1/objects/:id` | The encrypted bytes, or only their length; 404 when the vault does not have them |
+| `PUT /v1/objects/:id` | 201 when stored, 200 when it was there already |
 
 A vault **exists** once its `h/header` ref does. Its `vaultId` is random, made at the first write of anything.
 
@@ -43,7 +49,19 @@ A ref version is the SHA-256 hex of the ref's value; both sides compute it. Refs
 
 **Pulls.** Each write gives its ref a new sequence number, and refs are never deleted, so a machine that remembers its last number misses nothing. If `vault` is not the current `vaultId`, the server ignores `since` and answers `reset: true`; the machine then drops what it has. A page ends at 1,000 refs or 4 MiB.
 
+## Objects
+
+Objects never change, and nothing deletes a single one. The bodies are in R2 under `<userId>/<objectId>/<uploadId>`, so two uploads never write the same key; the Durable Object's table says which key counts. An upload has three steps:
+
+1. **Reserve.** The Durable Object checks the machine place and the storage and books the bytes. An object that is there already answers 200 here, also in a full vault.
+2. **Store.** The Worker streams the body to R2. The body never passes through the Durable Object and is never held in memory.
+3. **Commit.** The Durable Object enters the size that R2 reports. The first commit of an id wins; another upload of the same id deletes its own key and answers 200.
+
+When R2 refuses the body, the Worker deletes the key and gives the bytes back. An upload that neither commits nor fails is released after one hour by an alarm, which deletes the key first; if it commits after that, it answers 409 `upload_expired` and its key is deleted.
+
 ## Limits
+
+All limits that depend on the account are decided in the Durable Object, before it writes, so parallel requests cannot pass them together. A refusal deletes nothing.
 
 | Limit | Value | Answer |
 | --- | --- | --- |
@@ -52,15 +70,25 @@ A ref version is the SHA-256 hex of the ref's value; both sides compute it. Refs
 | Ref value | 1.5 MiB | 413 `ref_too_large` |
 | Ops | 1,000 a part, 100,000 a batch | 400 `invalid_request` |
 | All refs of a vault | 64 MiB, or 1/64 of the storage cap when that is more | 507 `ref_limit` |
+| Object | 1 byte to 90 MiB, with a `Content-Length` | 413 `object_too_large`, 411 `length_required` |
+| Storage | `entitlement.storageBytesCap` | 507 `quota_exceeded` with `capBytes` and `usedBytes` |
+| Machines that save | `entitlement.vaultMaxMachines` | 403 `machine_limit` with `max`; reads go on |
+| Request budget | 150,000 units, or 1,000,000 without a machine limit, plus 3 per object, refilled over 30 days | 429 `request_budget`; `Retry-After` is the time until 100 units are back |
 
 Refs do not count as storage. They have their own allowance, so a full vault can still rotate its key or exclude a conversation. Staged parts may use the same amount once more. After a downgrade a vault can hold more refs than its allowance: it may still rewrite them, but they may not grow.
+
+**Storage.** An object counts with its size, but with at least 8 KiB: 1 GiB of 1-byte objects would cost thousands of dollars in R2 operations. The rule is `quotaDecision` of the account service, over committed and reserved bytes.
+
+**Machines.** A machine is the token's `environmentId`, or its device when that is empty. Its first write takes a place; reads never do. After a downgrade the oldest places count. Before a refusal the Durable Object asks the account service about the devices that hold the places, and frees those that were removed on the account page.
+
+**Request budget.** It bounds what one account can cost, whatever it does. A request costs 1 unit; each ref or keywrap it writes 2 more; each op it stages 2 more; each started MiB of ref data after the first 1 more. An object upload costs 10 and gets 9 back when it commits. The Durable Object stores a block of at least 5 units as spent before it does the work, and uses it up from memory. A count stored afterwards would never charge a client that pauses until the object has left memory. After a change of plan the used share of the budget stays the same, so an ended plan does not lock its vault.
 
 ## Local development
 
 ```bash
 npm --prefix services/vault run build:dry   # bundles the Worker and checks its config, without credentials
-npx vitest run tests/unit/services/vault/refs.test.ts tests/unit/services/vault/routes.test.ts
-npx vitest run tests/integration/services/vault/refs.test.ts   # the real bundle on workerd
+npx vitest run tests/unit/services/vault/{refs,routes,objects,limits}.test.ts
+npx vitest run tests/integration/services/vault/{refs,limits}.test.ts   # the real bundle on workerd
 ```
 
 `services/vault/wrangler.jsonc` has no `routes` and `workers_dev: false`, so a deploy would not give the Worker an address. Agents do not deploy it before #8162.

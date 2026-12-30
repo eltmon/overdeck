@@ -49,6 +49,8 @@ export interface VaultWorker {
   readonly url: string;
   /** Creates the user of `tokenFor(n)` or changes the given fields; returns the token. */
   setUser(n: number, change?: Partial<VaultTestUser>): Promise<string>;
+  /** Removes a device as the account page does: its token stops working and its machine place frees. */
+  removeDevice(deviceId: string): Promise<void>;
   dispose(): Promise<void>;
 }
 
@@ -59,6 +61,9 @@ export class AccountRpc extends WorkerEntrypoint {
   async verifyDevice(token) {
     const user = users[token];
     return user ? { ok: true, githubLogin: 'user-' + user.githubId, ...user } : { ok: false, error: 'invalid_token' };
+  }
+  async deviceStatus(deviceId) {
+    return Object.values(users).some((user) => user.deviceId === deviceId) ? { active: true } : { active: false, reason: 'device_revoked' };
   }
 }
 export default {
@@ -105,6 +110,10 @@ export async function startVaultWorker(): Promise<VaultWorker> {
     });
     const url = String(await mf.ready).replace(/\/$/, '');
     const users: Record<string, VaultTestUser> = {};
+    const publish = async () => {
+      const stub = await mf.getWorker('account-stub');
+      await stub.fetch('http://stub/', { method: 'POST', body: JSON.stringify(users) });
+    };
     return {
       mf,
       url,
@@ -114,9 +123,12 @@ export async function startVaultWorker(): Promise<VaultWorker> {
           ...(users[token] ?? { userId: `u-${n}`, githubId: n, deviceId: `d-${n}`, environmentId: `env-${n}`, entitlement: FREE_ENTITLEMENT }),
           ...change,
         };
-        const stub = await mf.getWorker('account-stub');
-        await stub.fetch('http://stub/', { method: 'POST', body: JSON.stringify(users) });
+        await publish();
         return token;
+      },
+      async removeDevice(deviceId) {
+        for (const [token, user] of Object.entries(users)) if (user.deviceId === deviceId) delete users[token];
+        await publish();
       },
       async dispose() {
         try {

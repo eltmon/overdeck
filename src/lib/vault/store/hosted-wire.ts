@@ -23,6 +23,12 @@ export const BATCH_TTL_MS = 60 * 60 * 1000;
 export const PULL_PAGE_MAX_REFS = 1_000;
 export const PULL_PAGE_MAX_BYTES = 4 * MIB;
 export const KEYWRAP_MAX_BYTES = 8 * KIB;
+/** Cloudflare refuses a request body of 100 MB. */
+export const OBJECT_MAX_BYTES = 90 * MIB;
+/** An object counts with its size, but with at least this much. */
+export const OBJECT_MIN_CHARGE_BYTES = 8 * KIB;
+/** An upload that has not committed after this time is dropped. */
+export const UPLOAD_TTL_MS = 60 * 60 * 1000;
 
 /** `GET /v1/vault`. */
 export interface HostedVaultInfo {
@@ -62,7 +68,7 @@ export interface HostedRefOp {
   name: string;
   /** The version the ref must have; null = it must not exist. */
   expected: string | null;
-  /** Base64. Without it the op only checks the version. */
+  /** Base64 of at least one byte. Without it the op only checks the version. */
   value?: string;
 }
 
@@ -86,7 +92,30 @@ export interface HostedBatchCommitted {
   seq: number;
 }
 
-/** The `error` field of every answer that is not 2xx. */
+/**
+ * `GET`, `HEAD` and `PUT /v1/objects/:id`, with the encrypted bytes as the body. A PUT needs a
+ * `Content-Length` and answers 201, or 200 when the object is there already. 409 `upload_expired`: it took
+ * longer than `UPLOAD_TTL_MS`; send it again.
+ */
+export const HOSTED_OBJECT_PATH = '/v1/objects/';
+
+/** 507 `quota_exceeded`: `usedBytes` includes what running uploads have reserved. */
+export interface HostedQuotaRefusal {
+  error: 'quota_exceeded';
+  capBytes: number;
+  usedBytes: number;
+}
+
+/** 403 `machine_limit`: `max` other computers already save to the vault. Reads go on. */
+export interface HostedMachineRefusal {
+  error: 'machine_limit';
+  max: number;
+}
+
+/**
+ * The `error` field of every answer that is not 2xx. Both 429 codes come with `Retry-After` in seconds:
+ * `rate_limited` is over within a minute, `request_budget` can take days.
+ */
 export type HostedErrorCode =
   | 'invalid_token'
   | 'device_revoked'
@@ -103,5 +132,11 @@ export type HostedErrorCode =
   | 'conflict'
   | 'batch_expired'
   | 'ref_limit'
+  | 'length_required'
+  | 'object_too_large'
+  | 'upload_expired'
+  | 'quota_exceeded'
+  | 'machine_limit'
+  | 'request_budget'
   | 'not_configured'
   | 'internal_error';

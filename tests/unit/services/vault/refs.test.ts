@@ -1,30 +1,32 @@
 /** The ref store of the hosted vault: batches, parts, conflicts, limits and pulls (PAN-4297 WI-1). */
 import { describe, expect, it } from 'vitest';
-import { VaultHost } from '../../../../services/vault/src/vault-host.ts';
 import type { RefBatchPart } from '../../../../services/vault/src/refs.ts';
 import { BATCH_TTL_MS, PULL_PAGE_MAX_BYTES, PULL_PAGE_MAX_REFS } from '../../../../src/lib/vault/store/hosted-wire.ts';
-import { FREE, MIB, bytes, callerOf, fakeStorage, sha256, testClock } from './helpers.ts';
+import { FREE, MIB, bytes, callerOf, sha256, testHost } from './helpers.ts';
 
 const name = (n: number) => `r/${n.toString(16).padStart(40, '0')}`;
 const write = (n: number, text: string, before: string | null = null) => ({ name: name(n), expected: before === null ? null : sha256(bytes(before)), value: bytes(text) });
 
 function setup() {
-  const storage = fakeStorage();
-  const deps = testClock();
-  const host = new VaultHost(storage, deps);
+  const { storage, deps, host } = testHost();
+  const pull = async (since: number, vault: string | null) => {
+    const page = await host.pullRefs(callerOf(), since, vault);
+    if (page.status !== 'ok') throw new Error(page.status);
+    return page;
+  };
   const send = (part: Partial<RefBatchPart> & Pick<RefBatchPart, 'ops'>, caller = callerOf()) => host.batchRefs(caller, { batchId: 'batch-1', part: 0, commit: true, ...part });
   const values = async (): Promise<Record<string, string>> => {
     const all: Record<string, string> = {};
     let since = 0;
     for (;;) {
-      const page = await host.pullRefs(callerOf(), since, storage.db.prepare('SELECT vault_id FROM vault_meta').get()?.['vault_id'] as string);
+      const page = await pull(since, storage.db.prepare('SELECT vault_id FROM vault_meta').get()?.['vault_id'] as string);
       for (const ref of page.refs) all[ref.name] = Buffer.from(ref.value).toString();
       if (!page.more) return all;
       since = page.refs.at(-1)!.seq;
     }
   };
   const staged = () => storage.db.prepare('SELECT COUNT(*) AS n FROM vault_ref_parts').get()!['n'];
-  return { storage, deps, host, send, values, staged };
+  return { storage, deps, host, pull, send, values, staged };
 }
 
 describe('a batch in one part', () => {
@@ -70,7 +72,7 @@ describe('a batch in several parts', () => {
     const committed = await t.send({ ops: [write(3, 'c'), assert], part: 2 });
     expect(await t.values()).toEqual({ [name(1)]: 'new', [name(2)]: 'b', [name(3)]: 'c' });
     expect(t.staged()).toBe(0);
-    const pulled = await t.host.pullRefs(callerOf(), 0, null);
+    const pulled = await t.pull(0, null);
     expect(committed, 'seq is the number of the newest ref, so a device that pulled is up to date').toEqual({ status: 'committed', prevSeq: 1, seq: pulled.refs.at(-1)!.seq });
     expect(new Set(pulled.refs.map((ref) => ref.seq)).size).toBe(3);
   });
@@ -108,6 +110,7 @@ describe('a batch in several parts', () => {
     const second = t.deps.now();
     await t.send({ ops: [write(2, 'b')], commit: false, batchId: 'batch-2' });
     t.deps.advance(BATCH_TTL_MS / 2);
+    t.storage.alarmAt = null;
     await t.host.alarm();
     expect(t.storage.alarmAt).toBe(second + BATCH_TTL_MS);
     expect(await t.send({ ops: [write(3, 'c')], part: 1, batchId: 'batch-2' })).toMatchObject({ status: 'committed' });
@@ -146,12 +149,12 @@ describe('a pull', () => {
   it('returns exactly the refs that changed since a sequence number', async () => {
     const t = setup();
     await t.send({ ops: [1, 2, 3, 4, 5].map((n) => write(n, `v${n}`)) });
-    const first = await t.host.pullRefs(callerOf(), 0, null);
+    const first = await t.pull(0, null);
     expect(first).toMatchObject({ reset: true, more: false });
     expect(first.refs).toHaveLength(5);
     await t.send({ ops: [write(2, 'x', 'v2'), write(4, 'y', 'v4')] });
     await t.send({ ops: [write(6, 'z')] });
-    const next = await t.host.pullRefs(callerOf(), first.refs.at(-1)!.seq, first.vaultId);
+    const next = await t.pull(first.refs.at(-1)!.seq, first.vaultId);
     expect(next).toMatchObject({ vaultId: first.vaultId, reset: false, more: false });
     expect(next.refs.map((ref) => ref.name)).toEqual([name(2), name(4), name(6)]);
   });
@@ -159,34 +162,34 @@ describe('a pull', () => {
   it('returns everything with reset when the vault id is not the current one', async () => {
     const t = setup();
     await t.send({ ops: [write(1, 'a'), write(2, 'b')] });
-    const pulled = await t.host.pullRefs(callerOf(), 2, 'another-vault');
+    const pulled = await t.pull(2, 'another-vault');
     expect(pulled.reset).toBe(true);
     expect(pulled.refs).toHaveLength(2);
   });
 
   it('of a vault that nobody wrote to has no vault id', async () => {
     const t = setup();
-    expect(await t.host.pullRefs(callerOf(), 0, null)).toEqual({ vaultId: null, reset: false, refs: [], more: false });
-    expect(await t.host.pullRefs(callerOf(), 7, 'gone')).toMatchObject({ vaultId: null, reset: true, refs: [] });
+    expect(await t.pull(0, null)).toEqual({ status: 'ok', vaultId: null, reset: false, refs: [], more: false });
+    expect(await t.pull(7, 'gone')).toMatchObject({ vaultId: null, reset: true, refs: [] });
     await t.send({ ops: [{ name: name(1), expected: null }] });
-    expect((await t.host.pullRefs(callerOf(), 0, null)).vaultId, 'a check alone is no write').toBeNull();
+    expect((await t.pull(0, null)).vaultId, 'a check alone is no write').toBeNull();
   });
 
   it('ends a page at the number of refs and at the size', async () => {
     const t = setup();
     await t.send({ ops: Array.from({ length: PULL_PAGE_MAX_REFS }, (_, n) => write(n, 'v')) });
     await t.send({ ops: [write(5000, 'last')] });
-    const page = await t.host.pullRefs(callerOf(), 0, null);
+    const page = await t.pull(0, null);
     expect(page.refs).toHaveLength(PULL_PAGE_MAX_REFS);
     expect(page.more).toBe(true);
-    const rest = await t.host.pullRefs(callerOf(), page.refs.at(-1)!.seq, page.vaultId);
+    const rest = await t.pull(page.refs.at(-1)!.seq, page.vaultId);
     expect(rest.refs.map((ref) => ref.name)).toEqual([name(5000)]);
     expect(rest.more).toBe(false);
 
     const large = setup();
     const value = new Uint8Array(1.5 * MIB);
     for (let n = 0; n < 4; n++) await large.send({ ops: [{ name: name(n), expected: null, value }] });
-    const limited = await large.host.pullRefs(callerOf(), 0, null);
+    const limited = await large.pull(0, null);
     expect(limited.refs).toHaveLength(Math.floor(PULL_PAGE_MAX_BYTES / value.length));
     expect(limited.more).toBe(true);
   });

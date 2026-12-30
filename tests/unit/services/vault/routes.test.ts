@@ -21,6 +21,9 @@ const ROUTES: Array<[string, string]> = [
   ['GET', '/v1/keywrap'],
   ['PUT', '/v1/keywrap'],
   ['DELETE', '/v1/keywrap'],
+  ['GET', `/v1/objects/${'a'.repeat(40)}`],
+  ['HEAD', `/v1/objects/${'a'.repeat(40)}`],
+  ['PUT', `/v1/objects/${'a'.repeat(40)}`],
 ];
 
 describe('sign-in', () => {
@@ -30,10 +33,11 @@ describe('sign-in', () => {
     for (const token of [null, 'nonsense', tokenFor(404)]) {
       const res = await t.request(method, path, token, body);
       expect(res.status, String(token)).toBe(401);
-      expect(await res.json()).toEqual({ error: 'invalid_token' });
+      if (method !== 'HEAD') expect(await res.json()).toEqual({ error: 'invalid_token' });
     }
     expect(t.verified, 'a malformed token never reaches the account service').toEqual([tokenFor(404)]);
     expect(t.opened).toEqual([]);
+    expect(t.files.calls).toEqual([]);
   });
 
   it('answers 403 for an ended grant, 401 for a removed device and 503 without an account service', async () => {
@@ -130,6 +134,7 @@ describe('POST /v1/refs/batch', () => {
     ['a bad version', batch([{ ...put('r/1', 'x'), expected: 'v1' }])],
     ['a missing version', batch([{ name: 'r/1', value: b64('x') }])],
     ['a value that is not base64', batch([{ name: 'r/1', expected: null, value: '*' }])],
+    ['an empty value', batch([{ name: 'r/1', expected: null, value: '' }])],
     ['a name twice', batch([put('r/1', 'x'), put('r/1', 'y')])],
     ['too many ops', batch(Array.from({ length: BATCH_PART_MAX_OPS + 1 }, (_, n) => put(`r/${n}`, 'x')))],
   ])('answers 400 for %s', async (_what, body) => {
@@ -191,7 +196,7 @@ describe('GET /v1/vault', () => {
     const none = { exists: false, vaultRef: null, vaultId: null, usedBytes: 0, capBytes: FREE.storageBytesCap, machines: { used: 0, max: 2, mayWrite: true }, lapse: null };
     expect(await (await t.request('GET', '/v1/vault', token)).json()).toEqual(none);
     await t.request('PUT', '/v1/keywrap', token, bytes('k'));
-    expect(await (await t.request('GET', '/v1/vault', token)).json()).toEqual({ ...none, vaultId: expect.any(String) });
+    expect(await (await t.request('GET', '/v1/vault', token)).json()).toEqual({ ...none, vaultId: expect.any(String), machines: { used: 1, max: 2, mayWrite: true } });
   });
 
   it('gives the address, the storage, the machine places and the lapse dates', async () => {

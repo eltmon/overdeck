@@ -18,8 +18,9 @@ export function noContent(): Response {
   return new Response(null, { status: 204, headers: COMMON_HEADERS });
 }
 
-export function binary(bytes: Uint8Array): Response {
-  return new Response(bytes as BodyInit, { headers: { ...COMMON_HEADERS, 'Content-Type': 'application/octet-stream' } });
+export function binary(body: Uint8Array | ReadableStream | null, size?: number): Response {
+  const length: Record<string, string> = size === undefined ? {} : { 'Content-Length': String(size) };
+  return new Response(body as BodyInit | null, { headers: { ...COMMON_HEADERS, 'Content-Type': 'application/octet-stream', ...length } });
 }
 
 /** The body, or null when it is larger than `maxBytes`; it stops reading there. */

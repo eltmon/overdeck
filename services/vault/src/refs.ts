@@ -8,6 +8,7 @@
 import { BATCH_MAX_OPS, BATCH_TTL_MS, PULL_PAGE_MAX_BYTES, PULL_PAGE_MAX_REFS } from '../../../src/lib/vault/store/hosted-wire.ts';
 import type { VaultDeps } from './env.ts';
 import { sha256Hex } from './http.ts';
+import type { VaultMeta } from './meta.ts';
 import type { VaultStorage } from './vault-host.ts';
 
 const REF_ALLOWANCE_MIN_BYTES = 64 * 1024 * 1024;
@@ -61,12 +62,14 @@ export class RefStore {
   constructor(
     private readonly storage: VaultStorage,
     private readonly deps: VaultDeps,
-    /** Creates the vault's row in `vault_meta` when this is its first write. */
-    private readonly ensureVault: () => void,
+    private readonly meta: VaultMeta,
   ) {}
 
   async batch(input: RefBatchPart, capBytes: number): Promise<RefBatchResult> {
-    if (new Set(input.ops.map((op) => op.name)).size !== input.ops.length) return this.refused(input.batchId, 'duplicate');
+    if (new Set(input.ops.map((op) => op.name)).size !== input.ops.length) {
+      this.drop(input.batchId);
+      return { status: 'duplicate' };
+    }
     const ops: HashedOp[] = [];
     for (const op of input.ops) ops.push({ ...op, version: op.value === undefined ? null : await sha256Hex(op.value) });
 
@@ -78,18 +81,31 @@ export class RefStore {
       if (refusal !== null) return { status: refusal };
       return input.commit ? this.commitStaged(input.batchId, allowance) : { status: 'staged' };
     });
-    if (result.status === 'staged') {
-      if (input.part === 0) await this.armExpiry();
-      return result;
-    }
-    if (!direct) this.drop(input.batchId);
+    if (!direct && result.status !== 'staged') this.drop(input.batchId);
     return result;
   }
 
-  /** Drops batches whose first part is older than an hour, and wakes again for the next one. */
-  async expireParts(): Promise<void> {
-    this.dropExpired();
-    await this.armExpiry();
+  /** The number of ops that a part commits, with those staged before it. */
+  opsToCommit(input: RefBatchPart): number {
+    const staged = this.first<{ ops: number }>(`SELECT ops FROM vault_ref_parts WHERE batch_id = ? AND name = ''`, input.batchId)?.ops ?? 0;
+    return input.ops.length + (input.part === 0 ? 0 : staged);
+  }
+
+  drop(batchId: string): void {
+    this.storage.sql.exec('DELETE FROM vault_ref_parts WHERE batch_id = ?', batchId);
+  }
+
+  /** Drops batches whose first part is older than an hour. */
+  dropExpired(): void {
+    const expired = this.storage.sql
+      .exec<{ batch_id: string }>(`SELECT batch_id FROM vault_ref_parts WHERE name = '' AND created_at <= ?`, this.deps.now() - BATCH_TTL_MS)
+      .toArray();
+    for (const { batch_id } of expired) this.drop(batch_id);
+  }
+
+  nextExpiry(): number | null {
+    const at = this.first<{ at: number | null }>(`SELECT MIN(created_at) AS at FROM vault_ref_parts WHERE name = ''`)?.at ?? null;
+    return at === null ? null : at + BATCH_TTL_MS;
   }
 
   pull(since: number, vault: string | null, vaultId: string | null): RefsPage {
@@ -113,11 +129,6 @@ export class RefStore {
     return { vaultId, reset, refs: rows.map((row) => ({ name: row.name, seq: row.seq, value: new Uint8Array(row.value) })), more: count < sizes.length };
   }
 
-  private refused(batchId: string, status: 'duplicate'): RefBatchResult {
-    this.drop(batchId);
-    return { status };
-  }
-
   private first<T extends Record<string, SqlStorageValue>>(query: string, ...bindings: unknown[]): T | null {
     return this.storage.sql.exec<T>(query, ...bindings).toArray()[0] ?? null;
   }
@@ -128,7 +139,7 @@ export class RefStore {
   }
 
   private refBytes(): number {
-    return this.first<{ ref_bytes: number }>('SELECT ref_bytes FROM vault_meta')?.ref_bytes ?? 0;
+    return this.meta.read()!.ref_bytes;
   }
 
   /** Whether refs may change by `growth` bytes. A vault above its allowance after a downgrade may still rewrite refs. */
@@ -214,23 +225,7 @@ export class RefStore {
   }
 
   private addRefBytes(growth: number): void {
-    this.ensureVault();
-    if (growth !== 0) this.storage.sql.exec('UPDATE vault_meta SET ref_bytes = ref_bytes + ?', growth);
-  }
-
-  private drop(batchId: string): void {
-    this.storage.sql.exec('DELETE FROM vault_ref_parts WHERE batch_id = ?', batchId);
-  }
-
-  private dropExpired(): void {
-    const expired = this.storage.sql
-      .exec<{ batch_id: string }>(`SELECT batch_id FROM vault_ref_parts WHERE name = '' AND created_at <= ?`, this.deps.now() - BATCH_TTL_MS)
-      .toArray();
-    for (const { batch_id } of expired) this.drop(batch_id);
-  }
-
-  private async armExpiry(): Promise<void> {
-    const oldest = this.first<{ at: number | null }>(`SELECT MIN(created_at) AS at FROM vault_ref_parts WHERE name = ''`)?.at ?? null;
-    if (oldest !== null) await this.storage.setAlarm(oldest + BATCH_TTL_MS);
+    this.meta.markWritten();
+    if (growth !== 0) this.meta.add({ ref_bytes: growth });
   }
 }

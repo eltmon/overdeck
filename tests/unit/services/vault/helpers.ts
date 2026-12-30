@@ -1,8 +1,8 @@
 /** Test doubles for the vault Worker (PAN-4297): Durable Object storage over node:sqlite and an account stub. */
 import { createHash } from 'node:crypto';
 import { DatabaseSync } from 'node:sqlite';
-import type { Entitlement, VerifyResult } from '../../../../services/account/src/contract.ts';
-import type { Env, VaultDeps } from '../../../../services/vault/src/env.ts';
+import type { DeviceStatusResult, Entitlement, VerifyResult } from '../../../../services/account/src/contract.ts';
+import type { AccountBinding, Env, VaultDeps } from '../../../../services/vault/src/env.ts';
 import { handle } from '../../../../services/vault/src/routes.ts';
 import { VaultHost, type VaultCaller, type VaultStorage } from '../../../../services/vault/src/vault-host.ts';
 
@@ -45,6 +45,9 @@ export function fakeStorage(): FakeStorage {
         throw error;
       }
     },
+    async getAlarm() {
+      return storage.alarmAt;
+    },
     async setAlarm(at) {
       storage.alarmAt = at;
     },
@@ -68,7 +71,60 @@ export function testClock(): TestClock {
   };
 }
 
-export const callerOf = (over: Partial<VaultCaller> = {}): VaultCaller => ({ holder: 'env-1', deviceId: 'd-1', entitlement: FREE, ...over });
+/** An R2 bucket in memory. `calls` counts every use; `beforePut` lets a test hold an upload. */
+export interface FakeBucket {
+  readonly bucket: R2Bucket;
+  readonly objects: Map<string, Uint8Array>;
+  readonly calls: string[];
+  beforePut: (key: string) => Promise<void>;
+}
+
+export function fakeBucket(): FakeBucket {
+  const objects = new Map<string, Uint8Array>();
+  const calls: string[] = [];
+  const fake: FakeBucket = {
+    objects,
+    calls,
+    beforePut: async () => {},
+    bucket: {
+      async put(key: string, body: ReadableStream) {
+        calls.push(`put ${key}`);
+        await fake.beforePut(key);
+        const value = new Uint8Array(await new Response(body as BodyInit).arrayBuffer());
+        objects.set(key, value);
+        return { key, size: value.length };
+      },
+      async get(key: string) {
+        calls.push(`get ${key}`);
+        const value = objects.get(key);
+        return value ? { key, size: value.length, body: new Response(value as BodyInit).body } : null;
+      },
+      async delete(keys: string | string[]) {
+        for (const key of [keys].flat()) {
+          calls.push(`delete ${key}`);
+          objects.delete(key);
+        }
+      },
+    } as unknown as R2Bucket,
+  };
+  return fake;
+}
+
+/** An account service that knows no devices. */
+export const noAccount: AccountBinding = {
+  verifyDevice: async () => ({ ok: false, error: 'invalid_token' }),
+  deviceStatus: async () => ({ active: false, reason: 'unknown_device' }),
+};
+
+/** One vault without the Worker in front of it. */
+export function testHost() {
+  const storage = fakeStorage();
+  const deps = testClock();
+  const files = fakeBucket();
+  return { storage, deps, files, host: new VaultHost(storage, deps, { BUCKET: files.bucket, ACCOUNT: noAccount }) };
+}
+
+export const callerOf = (over: Partial<VaultCaller> = {}): VaultCaller => ({ userId: 'u-1', holder: 'env-1', deviceId: 'd-1', entitlement: FREE, ...over });
 
 export interface TestUser {
   userId: string;
@@ -86,12 +142,18 @@ export function testWorker() {
   const verified: string[] = [];
   /** Names of the Durable Objects that were asked for. */
   const opened: string[] = [];
+  const files = fakeBucket();
+  /** Devices that were removed on the account page. */
+  const removed = new Set<string>();
   const env: Env = {
     ACCOUNT: {
       async verifyDevice(token: string): Promise<VerifyResult> {
         verified.push(token);
         const user = users.get(token);
         return user ? { ok: true, githubId: 1, githubLogin: 'someone', ...user } : { ok: false, error: 'invalid_token' };
+      },
+      async deviceStatus(deviceId: string): Promise<DeviceStatusResult> {
+        return removed.has(deviceId) ? { active: false, reason: 'device_revoked' } : { active: true };
       },
     },
     VAULTS: {
@@ -101,27 +163,30 @@ export function testWorker() {
         opened.push(name);
         let host = hosts.get(name);
         if (!host) {
-          const storage = fakeStorage();
+          const storage = storages.get(name) ?? fakeStorage();
           storages.set(name, storage);
-          host = new VaultHost(storage, deps);
+          host = new VaultHost(storage, deps, { BUCKET: files.bucket, ACCOUNT: env.ACCOUNT });
           hosts.set(name, host);
         }
         return host;
       },
     },
-    BUCKET: new Proxy({}, {
-      get() {
-        throw new Error('R2 was read');
-      },
-    }) as R2Bucket,
+    BUCKET: files.bucket,
   };
   const addUser = (n: number, over: Partial<TestUser> = {}): string => {
     users.set(tokenFor(n), { userId: `u-${n}`, deviceId: `d-${n}`, environmentId: `env-${n}`, entitlement: FREE, ...over });
     return tokenFor(n);
   };
-  const request = (method: string, path: string, token: string | null, body?: unknown): Promise<Response> => {
-    const raw = body === undefined ? undefined : body instanceof Uint8Array ? (body as BodyInit) : JSON.stringify(body);
-    return handle(new Request(BASE + path, { method, headers: token === null ? {} : { Authorization: `Bearer ${token}` }, body: raw }), env);
+  const request = (method: string, path: string, token: string | null, body?: unknown, headers: Record<string, string> = {}): Promise<Response> => {
+    const raw = body === undefined ? undefined : body instanceof Uint8Array ? body : bytes(JSON.stringify(body));
+    const all = { ...(token === null ? {} : { Authorization: `Bearer ${token}` }), ...(raw ? { 'Content-Length': String(raw.length) } : {}), ...headers };
+    return handle(new Request(BASE + path, { method, headers: all, body: raw as BodyInit }), env);
   };
-  return { deps, env, users, storages, verified, opened, addUser, request };
+  /** Every Durable Object loses its memory, as after some seconds without a request. */
+  const sleep = (): void => hosts.clear();
+  const alarm = (userId: string): Promise<void> => {
+    storages.get(userId)!.alarmAt = null;
+    return hosts.get(userId)!.alarm();
+  };
+  return { deps, env, users, storages, files, removed, verified, opened, addUser, request, sleep, alarm };
 }

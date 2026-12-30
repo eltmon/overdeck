@@ -3,12 +3,19 @@
  * only. The prefix is there because docs/legal/EVIDENCE.md lists the tables of all services by name.
  */
 export const VAULT_SCHEMA = [
-  // One row, made at the first write. The byte counts are kept here so that no request adds up a table.
+  // One row, made at the first request. The counts are kept here so that no request adds up a table.
+  // `vault_id` is null until the first write. The budget columns are a BudgetState (request-budget.ts).
   `CREATE TABLE IF NOT EXISTS vault_meta (
     id INTEGER PRIMARY KEY CHECK (id = 1),
-    vault_id TEXT NOT NULL,
+    user_id TEXT NOT NULL,
+    vault_id TEXT,
     ref_bytes INTEGER NOT NULL DEFAULT 0,
-    object_bytes INTEGER NOT NULL DEFAULT 0
+    objects INTEGER NOT NULL DEFAULT 0,
+    object_bytes INTEGER NOT NULL DEFAULT 0,
+    reserved_bytes INTEGER NOT NULL DEFAULT 0,
+    budget_spent REAL NOT NULL DEFAULT 0,
+    budget_at INTEGER NOT NULL DEFAULT 0,
+    budget_base INTEGER NOT NULL DEFAULT 0
   )`,
   // `seq` is the row id, so a pull reads one range. A write gives its ref a new one.
   `CREATE TABLE IF NOT EXISTS vault_refs (
@@ -37,20 +44,23 @@ export const VAULT_SCHEMA = [
     name TEXT PRIMARY KEY,
     value BLOB NOT NULL
   )`,
+  // The R2 key of an object is `<user_id>/<object_id>/<upload_id>`. WITHOUT ROWID writes one row, not two.
   `CREATE TABLE IF NOT EXISTS vault_objects (
     object_id TEXT PRIMARY KEY,
     upload_id TEXT NOT NULL,
     size INTEGER NOT NULL
-  )`,
+  ) WITHOUT ROWID`,
+  // Uploads that have reserved `bytes` and not committed.
   `CREATE TABLE IF NOT EXISTS vault_uploads (
     upload_id TEXT PRIMARY KEY,
     object_id TEXT NOT NULL,
     bytes INTEGER NOT NULL,
     created_at INTEGER NOT NULL
-  )`,
+  ) WITHOUT ROWID`,
+  // The machines that write. `device_id` is the machine's newest device, whose removal frees the place.
   `CREATE TABLE IF NOT EXISTS vault_machines (
     holder TEXT PRIMARY KEY,
     device_id TEXT NOT NULL,
     since INTEGER NOT NULL
-  )`,
+  ) WITHOUT ROWID`,
 ];
