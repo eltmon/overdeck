@@ -81,7 +81,7 @@ const closeAtOnce = (request: HttpServerRequest.HttpServerRequest, code: number,
       yield* Effect.gen(function* () {
         const reading = yield* receiveLoop(socket, () => undefined);
         yield* write(new Socket.CloseEvent(code, reason));
-        yield* reading;
+        return yield* reading;
       }).pipe(Effect.ignore);
       return HttpServerResponse.empty();
     }),

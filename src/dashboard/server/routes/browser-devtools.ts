@@ -393,7 +393,7 @@ const socketRoute = HttpRouter.add(
               yield* Effect.gen(function* () {
                 const reading = yield* receiveLoop(socket, () => undefined);
                 yield* write(new Socket.CloseEvent(code, current === 'gone' ? 'tab closed' : 'page crashed'));
-                yield* reading;
+                return yield* reading;
               }).pipe(Effect.ignore);
               return HttpServerResponse.empty();
             }),
