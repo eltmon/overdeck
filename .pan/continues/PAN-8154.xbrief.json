@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-8154",
   "created": "2026-12-30T17:33:40.368Z",
-  "updated": "2026-12-30T17:41:03.576Z",
+  "updated": "2026-12-30T17:41:04.968Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -62,6 +62,11 @@
     "reviewer-settings.ac6": {
       "status": "completed",
       "doneAt": "2026-12-30T17:41:03.576Z"
+    },
+    "review-mode-and-stall": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-8154",
+      "claimedAt": "2026-12-30T17:41:04.967Z"
     }
   }
 }
