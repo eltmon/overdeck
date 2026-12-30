@@ -13,16 +13,11 @@
  * Copy comes from SIMPLE_STRINGS; no internal jargon (copy-lint enforced).
  */
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Flag, MessageSquareText, Send, Wrench } from 'lucide-react';
 import type { AgentSnapshot } from '@overdeck/contracts';
 import type { Issue } from '../../types';
 import { agentToConversation, isEndedAgent } from '../../lib/agentConversation';
-import {
-  conversationMessagesQueryKey,
-  useConversationMessagesStream,
-} from '../chat/useConversationMessagesStream';
-import { fetchMessages, mergeFetchedMessages } from '../chat/messagesQuery';
+import { useSessionMessages } from '../chat/useSessionMessages';
 import { ChatMarkdown } from '../chat/ChatMarkdown';
 import { buildSimpleFeedEntries, type SimpleFeedEntry } from '../../lib/simple/feedEntries';
 import { getPendingToolEntry, getPhaseLabel, getWorkingPhase } from '../../lib/workingPhase';
@@ -47,21 +42,8 @@ interface SimpleActivityFeedProps {
 
 export function SimpleActivityFeed({ issue, agents, agent, onSelectAgent, state, needsYouReason }: SimpleActivityFeedProps) {
   const conversation = useMemo(() => agentToConversation(agent), [agent]);
-  const { enabled: streamEnabled } = useConversationMessagesStream(conversation);
-  const queryClient = useQueryClient();
-
-  const queryKey = useMemo(() => conversationMessagesQueryKey(conversation.name), [conversation.name]);
+  const { data: messagesData } = useSessionMessages(conversation, agent.id);
   const live = !isEndedAgent(agent);
-  const { data: messagesData } = useQuery({
-    queryKey,
-    queryFn: async ({ signal }) => {
-      const fetched = await fetchMessages(conversation.name, signal, agent.id);
-      // PAN-4558: merge by cursor so a poll never drops rows the stream or a page delivered.
-      return mergeFetchedMessages(queryClient.getQueryData<typeof fetched>(queryKey), fetched);
-    },
-    enabled: !streamEnabled,
-    refetchInterval: streamEnabled ? false : live ? 2000 : false,
-  });
 
   const messages = useMemo(() => messagesData?.messages ?? [], [messagesData]);
   const workLog = useMemo(() => messagesData?.workLog ?? [], [messagesData]);

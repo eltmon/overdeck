@@ -3,7 +3,7 @@
  *
  * `IssueDetail` owns the issue-detail anatomy every shell shares: the
  * pipeline strip, the top band, the tab strip, the per-agent conversation
- * switcher and the tab bodies. Shells keep their frames (the drawer's
+ * switcher, the tab bodies and the message box under them. Shells keep their frames (the drawer's
  * scrim/header, the Stage tab's breadcrumb) and render this as the body.
  *
  * Densities:
@@ -46,6 +46,7 @@ import { PickupGateControls, pickupStageFor } from '../backlog/PickupGateControl
 import { useDeftIssueSummary } from '../deft/queries';
 import { DeftDecisionsTab } from '../deft/DeftDecisionsTab';
 import { IssueTopBand } from '../issue-view/IssueTopBand';
+import { IssueMessageDock } from '../issue-view/IssueMessageDock';
 import { ISSUE_DETAIL_TABS, entryClickValue, resolveIssueTab, type IssueTabValue } from './issueTabs';
 import { useProjectResolver } from '../../lib/selectors/projectOf';
 import { TaskNotesPanel } from '../team-social/TaskNotesPanel';
@@ -386,6 +387,17 @@ export function IssueDetail({ issueId, density, agents, derived, tab, onSelectTa
             />
           ) : <TabPlaceholder tab={tab} />}
       </div>
+      <IssueMessageDock
+        issueId={issueId}
+        entry={entry}
+        view={resolved?.view ?? null}
+        agents={sessionAgents}
+        conversations={conversations}
+        selectedId={effectiveAgentId}
+        listsLoaded={listsLoaded}
+        projectKey={teamProject}
+        onOpenConversation={openAgentConversation}
+      />
     </div>
   );
 }

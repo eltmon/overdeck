@@ -1,4 +1,5 @@
-/** PAN-8026 (WI-3) — the drawer and the full page have the same top for one issue, in every state. */
+/** PAN-8026 (WI-3, WI-4) — the drawer and the full page have the same top for one issue, in every state, and one message box on every tab. */
+import type { ReactNode } from 'react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { cleanup, render, screen, waitFor, within } from '@testing-library/react';
 import { ISSUE_STATES, WS_METHODS } from '@overdeck/contracts';
@@ -10,7 +11,7 @@ const transport = vi.hoisted(() => ({
   dashboardMutationJsonHeaders: vi.fn(async () => ({ 'Content-Type': 'application/json' })),
 }));
 vi.mock('../../lib/wsTransport', () => ({ getTransport: () => transport, dashboardMutationJsonHeaders: transport.dashboardMutationJsonHeaders }));
-vi.mock('../chat/ConversationPanel', () => ({ ConversationPanel: () => null }));
+vi.mock('../chat/ConversationPanel', () => ({ ConversationPanel: () => <div data-composer-editor="" /> }));
 vi.mock('../XTerminal', () => ({ XTerminal: () => null }));
 
 import { useAskUserQuestionUiStore } from '../../lib/askUserQuestionUiStore';
@@ -88,21 +89,32 @@ function setScene({ state, derived, agents = [] }: Scene) {
   } as unknown as Parameters<typeof useDashboardStore.setState>[0]);
 }
 
-/** What the top of one view shows, after its reads have settled. */
-async function topOf(view: 'drawer' | 'page', scene: Scene) {
-  setScene(scene);
-  if (view === 'drawer') useDashboardStore.getState().openIssue('PAN-1', 'conversation');
-  else window.history.replaceState(null, '', '/?tab=conversation');
+function open(view: 'drawer' | 'page', tab: string, launcher: ReactNode = null): QueryClient {
+  if (view === 'drawer') useDashboardStore.getState().openIssue('PAN-1', tab);
+  else window.history.replaceState(null, '', `/?tab=${tab}`);
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   render(
     <QueryClientProvider client={client}>
       <DialogProvider>
         {view === 'drawer' ? <IssueDrawer /> : (
-          <IssueMissionControl issueId="PAN-1" title="One top" branch="feature/pan-1" launcher={null} agentDock={null} actionDock={null} timeline={null} onOpenPane={vi.fn()} />
+          <IssueMissionControl issueId="PAN-1" title="One top" branch="feature/pan-1" launcher={launcher} agentDock={null} actionDock={null} timeline={null} onOpenPane={vi.fn()} />
         )}
       </DialogProvider>
     </QueryClientProvider>,
   );
+  return client;
+}
+
+function close() {
+  cleanup();
+  resetDrawerIssueSubscriptionForTest();
+  useDashboardStore.getState().closeIssue();
+}
+
+/** What the top of one view shows, after its reads have settled. */
+async function topOf(view: 'drawer' | 'page', scene: Scene) {
+  setScene(scene);
+  const client = open(view, 'conversation');
   const buttons = () => within(screen.getByTestId('issue-top-band')).queryAllByRole('button').map((button) => button.textContent);
   await waitFor(() => expect(client.isFetching()).toBe(0));
   await waitFor(() => (scene.button ? expect(buttons()).toContain(scene.button) : expect(buttons()).toEqual([])));
@@ -118,9 +130,7 @@ async function topOf(view: 'drawer' | 'page', scene: Scene) {
     activeAgentCard: screen.queryAllByText('Active agent').length,
     tabs: within(screen.getByTestId('drawer-tabs')).getAllByRole('tab').map((tab) => tab.getAttribute('data-testid')),
   };
-  cleanup();
-  resetDrawerIssueSubscriptionForTest();
-  useDashboardStore.getState().closeIssue();
+  close();
   return top;
 }
 
@@ -134,6 +144,22 @@ beforeEach(() => {
 afterEach(() => {
   vi.unstubAllGlobals();
   window.history.replaceState(null, '', '/');
+});
+
+describe('the message box of an issue', () => {
+  const SESSION_TABS = new Set(['conversation', 'terminal']);
+  const TAB_VALUES = ['overview', 'conversation', 'terminal', 'tasks', 'plan', 'changes', 'activity', 'discussion', 'skills'];
+
+  it.each(['drawer', 'page'] as const)('is there once on every tab of the %s', async (view) => {
+    setScene({ state: 'working', agents: [agent()], button: null });
+    for (const tab of TAB_VALUES) {
+      open(view, tab, <button type="button">Launch</button>);
+      await screen.findByTestId('issue-top-band');
+      expect({ tab, boxes: document.querySelectorAll('[data-composer-editor]').length }).toEqual({ tab, boxes: tab === 'terminal' ? 0 : 1 });
+      expect({ tab, docks: screen.queryAllByTestId('issue-message-dock').length }).toEqual({ tab, docks: SESSION_TABS.has(tab) ? 0 : 1 });
+      close();
+    }
+  });
 });
 
 describe('the top of an issue', () => {
