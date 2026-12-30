@@ -13,7 +13,7 @@ Overdeck integrates with popular issue tracking systems to provide unified proje
 | **Linear** | `LINEAR_API_KEY` in `.overdeck.env` |
 | **GitLab** | GitLab issue tracking is not supported yet. GitLab works as a code host: set `gitlab_repo` and sign in with `glab auth login` (or `GITLAB_TOKEN`). |
 | **Rally** | `RALLY_API_KEY` in `.overdeck.env` |
-| **Jira** (Cloud and Data Center) | **Connect Jira** in Settings → Tracker Keys when it is offered (Cloud), or `JIRA_API_TOKEN`, `JIRA_EMAIL`, `JIRA_BASE_URL` in `.overdeck.env` or Settings → Tracker Keys |
+| **Jira** (Cloud and Data Center) | Settings → Tracker Keys → Connect Jira: your Atlassian sign-in when it is offered (Cloud), or an API token. Or `JIRA_API_TOKEN`, `JIRA_EMAIL`, `JIRA_BASE_URL` in `.overdeck.env` |
 
 All trackers are equal: configure whichever your projects use. The dashboard shows issues from all configured trackers on one **Board**.
 
@@ -526,12 +526,23 @@ Jira Cloud and Jira Data Center are supported. A project selects Jira with `trac
 
 ### Setup (Jira Cloud)
 
-Open **Settings → Tracker Keys**. When it shows **Connect Jira**, sign in with your Atlassian account. When it does not, overdeck.ai does not offer the sign-in yet, or this machine is signed out of overdeck.ai; use an API token.
+Open **Settings → Tracker Keys → Connect Jira**. The box always shows the next step that works now. You can use an [API token](#api-token) in every state; your Atlassian sign-in needs overdeck.ai.
+
+| The box says | What you can do |
+| --- | --- |
+| Sign in with your Atlassian account | Select **Connect Jira**, or open **Use an API token**. |
+| overdeck.ai does not offer the Jira sign-in at the moment | Use an API token. |
+| overdeck.ai did not answer | Select **Try again**, or use an API token. |
+| Use an API token, or sign in to overdeck.ai | Use an API token. Or sign in to overdeck.ai in the box, which then goes on with the Jira sign-in when it is offered. |
+| The Jira sign-ins could not be read | Select **Try again**, or use an API token. |
+| This device cannot manage Jira sign-ins | Open Settings on the machine itself. |
+
+When a Jira site of your projects does not work, the line at the top of the dashboard names the site and has a button for the step that repairs it: **Connect Jira**, **Reconnect Jira**, **Add an API token** or **Sign in**.
 
 #### Connect Jira
 
 1. Sign in to overdeck.ai on this machine. A free account is enough; Settings offers **Sign in** when it is needed.
-2. Select **Connect Jira** in **Settings → Tracker Keys**. The browser first passes through overdeck.ai, which checks with GitHub that it belongs to the overdeck.ai account this machine is signed in to. Sign in to GitHub if it asks.
+2. Select **Connect Jira** in the box. The browser first passes through overdeck.ai, which checks with GitHub that it belongs to the overdeck.ai account this machine is signed in to. Sign in to GitHub if it asks.
 3. Choose your Jira site and approve access in Atlassian. Finish in the same browser: a sign-in moved to another browser stops. A link opened by another overdeck.ai account shows "This sign-in link belongs to a different overdeck.ai account" and connects nothing.
 4. Come back to Settings. The site shows **Connected** and the name you signed in with. If nothing changes, select **Check connection**.
 5. Run `pan doctor` to check the connection.
@@ -549,29 +560,35 @@ Overdeck renews the sign-in while you use it. Atlassian ends one that is unused 
 
 | To do this | Do this |
 | --- | --- |
-| Fix a site that shows **Needs reconnect** | Select **Reconnect** and approve again. |
+| Fix a site that shows **Needs reconnect** | Select **Reconnect** and approve again. The button shows only while overdeck.ai offers the sign-in; otherwise use an API token. |
 | Stop using a site | Select **Disconnect**. Overdeck deletes its copy of the sign-in, and the site stays off until you reconnect it. It never goes back to an old token by itself. |
-| Go back to an API token | On a disconnected or failed site, select **Use an API token instead**. |
+| Go back to an API token | On a disconnected or failed site, select **Use an API token instead**, then **Check and save**. The site leaves its sign-in only when Jira accepts the token. |
 | Withdraw the approval at Atlassian too | Remove Overdeck under **Connected apps** in your Atlassian account. This can end Overdeck's sign-ins on your other machines. |
 
 #### API token
 
 1. Create an API token at [id.atlassian.com/manage-profile/security/api-tokens](https://id.atlassian.com/manage-profile/security/api-tokens).
-2. Add the token, the email of the account that owns it, and your site to `~/.overdeck.env`:
-   ```bash
-   JIRA_API_TOKEN=xxxxx
-   JIRA_EMAIL=you@acme.com
-   JIRA_BASE_URL=https://acme.atlassian.net
-   ```
-   Or fill the three Jira rows under **Settings → Tracker Keys**. When **Connect Jira** is offered, they are under **Data Center token or existing Cloud token**. Settings values win over the environment.
-3. Run `pan doctor` to check the credentials.
+2. In **Settings → Tracker Keys → Connect Jira**, enter your Jira site, the email of the account that owns the token, and the token. When the box offers **Connect Jira**, open **Use an API token** first.
+3. Select **Check and save**. Overdeck tries the token at Jira and saves it only when Jira accepts it. The box then names the account, for example "Signed in to acme.atlassian.net as Ada. The token is saved." When something is wrong, the message stands at the field to correct.
+
+Overdeck keeps one Jira token and uses it for every site without its own sign-in. When a token is saved, you can leave the token field empty to check the saved one with another site or email.
+
+The other way is to add the three values to `~/.overdeck.env`, for example on a machine without a browser. Restart Overdeck after you change the file, and run `pan doctor` to check them. A value saved in Settings is used before one from the environment.
+
+```bash
+JIRA_API_TOKEN=xxxxx
+JIRA_EMAIL=you@acme.com
+JIRA_BASE_URL=https://acme.atlassian.net
+```
 
 Atlassian expires an API token within a year. With a token, Jira Cloud uses REST API v3 and HTTP Basic authentication with `email:token`.
 
 ### Setup (Jira Data Center)
 
 1. Create a personal access token in your Jira profile (**Profile → Personal Access Tokens**).
-2. Set `JIRA_API_TOKEN` to that token and `JIRA_BASE_URL` to your site, for example `https://jira.acme.com`. The email is not needed.
+2. In **Settings → Tracker Keys → Connect Jira**, enter your site, for example `https://jira.acme.com`, and the token, then select **Check and save**. The email is not needed.
+
+Or set `JIRA_API_TOKEN` to the token and `JIRA_BASE_URL` to your site in `~/.overdeck.env`.
 
 Overdeck sends the personal access token as a `Bearer` token and uses REST API v2. It detects the deployment once per site: a host ending in `.atlassian.net` is Cloud; any other site is asked `GET /rest/api/2/serverInfo`. Set `jira.deployment` to skip the probe.
 
