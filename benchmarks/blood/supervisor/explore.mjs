@@ -11,6 +11,7 @@ import { join } from 'node:path';
 import { promisify } from 'node:util';
 
 import { childEnv, sha256 } from '../delivery/run.mjs';
+import { CONTROLS } from './classify.mjs';
 import { DIR, readJson } from './run.mjs';
 import { assertTraces, brokenRules, parseActions, RULES, TRACE_SCHEMA } from './trace.mjs';
 
@@ -221,4 +222,19 @@ export async function exploreAll(binary, scratch, model = (walk, options) => run
   if (budgetProbe.conclusion !== 'inconclusive') throw new Error('A walk of 20 states claimed a result.');
   assertTraces([...violations, ...samples].map(({ trace }) => trace));
   return { walks, skipped, violations, samples, budgetProbe };
+}
+
+/** Walk each planted defect and its healthy twin. A twin that is not proved ends the run: no easier profile is chosen. */
+export async function exploreControls(binary, scratch, model = (walk) => runModel(binary, scratch, walk)) {
+  const [{ call }] = await readJson('scenarios.json');
+  const controls = [];
+  for (const { mutant, profile, rule } of CONTROLS) {
+    const { faults } = PROFILES.find(({ name }) => name === profile);
+    const [healthy, faulty] = [await model({ faults, rule }), await model({ faults, rule, mutant })];
+    if (healthy.run?.verdict !== 'proved') throw new Error(`The healthy twin of ${mutant} is ${healthy.aborted ?? healthy.run.verdict} in ${profile}, not proved.`);
+    if (faulty.run?.verdict !== 'violated') throw new Error(`The model does not see the defect ${mutant} in ${profile}.`);
+    const trace = toTrace(faulty.witness, { id: `control-${mutant}`, title: `Planted defect ${mutant} in the profile ${profile}`, origin: 'control', call });
+    controls.push({ mutant, profile, rule, model: { faulty: faulty.run.verdict, faultyStates: faulty.run.states, healthy: healthy.run.verdict, healthyStates: healthy.run.states }, trace });
+  }
+  return controls;
 }

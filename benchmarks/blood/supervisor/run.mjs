@@ -2,10 +2,12 @@
  * PAN-8105: entry point of the keyed supervisor exercise.
  *
  *   node scripts/gate-admitted.mjs chain:blood-delivery -- \
- *     node --import tsx benchmarks/blood/supervisor/run.mjs MODE [--scratch DIR] [--toolchain ARCHIVE]
+ *     node --import tsx benchmarks/blood/supervisor/run.mjs MODE [--scratch DIR] [--toolchain ARCHIVE] [--write]
  *
- * `explore --toolchain ARCHIVE` builds the Blood model and walks its profiles.
- * It writes only to its scratch folder.
+ * `explore --toolchain ARCHIVE` builds the Blood model, walks its profiles,
+ * replays every prediction through the real code and compares the result with
+ * the committed files. It writes only to its scratch folder, unless `--write`
+ * asks for new committed files.
  *
  * `replay` runs every saved trace through the real caller and the real
  * supervisor. It needs no Blood, writes no tracked file, and touches no agent,
@@ -19,6 +21,7 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 import { promisify } from 'node:util';
 
 import { childEnv, createScratch } from '../delivery/run.mjs';
+import { compareAll, witnessErrors, witnessJobs } from './classify.mjs';
 import { assertTraces } from './trace.mjs';
 
 const exec = promisify(execFile);
@@ -29,15 +32,22 @@ const TEST_FILE = 'tests/bench/blood-supervisor-replay.slow.test.ts';
 
 const MODES = {};
 const OPTIONS = ['scratch', 'toolchain'];
+const FLAGS = ['write'];
 
 export const readJson = async (name) => JSON.parse(await readFile(join(DIR, name), 'utf8'));
 
 /** A new private folder, by default apart from the one of the first exercise. */
 export const scratchFolder = (parent) => createScratch(parent ?? join(process.env.OVERDECK_HOME ?? join(homedir(), '.overdeck'), 'tmp', 'blood-supervisor'));
 
-/** Every saved trace with the defect of its transport. */
+/** Every saved trace with the defect of its transport and the row that was recorded for it. */
 export async function savedJobs() {
-  return assertTraces(await readJson('scenarios.json')).map((trace) => ({ trace, defect: 'none', saved: trace.expect }));
+  const scenarios = await readJson('scenarios.json');
+  const jobs = [
+    ...scenarios.map((trace) => ({ trace, defect: 'none', saved: { ...trace.expect, divergence: null } })),
+    ...witnessJobs(await readJson('witnesses.json')),
+  ];
+  assertTraces(jobs.map(({ trace }) => trace));
+  return jobs;
 }
 
 /** Run jobs (`{ trace, defect }`) through the real code; one row for each, in order. */
@@ -57,7 +67,10 @@ export async function runReplay(scratch, jobs) {
 /** The parts of a replayed row that differ from what was saved for it. */
 export function rowDifferences(saved, row) {
   if (row === undefined) return ['the row is missing'];
-  if (row.divergence) return [`step ${row.divergence.seq} wants ${row.divergence.wanted}, but the real code offers ${row.divergence.offered.join(', ') || 'nothing'}`];
+  if (JSON.stringify(row.divergence) !== JSON.stringify(saved.divergence)) {
+    if (!row.divergence) return ['the real code now follows the whole schedule'];
+    return [`step ${row.divergence.seq} wants ${row.divergence.wanted}, but the real code offers ${row.divergence.offered.join(', ') || 'nothing'}`];
+  }
   return ['events', 'post', 'probe', 'rules'].filter((part) => JSON.stringify(row[part]) !== JSON.stringify(saved[part])).map((part) => `other ${part}`);
 }
 
@@ -69,6 +82,8 @@ export function replayReport(jobs, rows) {
     const name = defect === 'none' ? trace.id : `${trace.id} (${defect})`;
     const differences = rowDifferences(saved, rows[index]);
     if (differences.length > 0) differing.push(`${name}: ${differences.join('; ')}`);
+    else if (saved.divergence) lines.push(`${name}: stops at step ${saved.divergence.seq}, a known gap between the model and the real code`);
+    else if (defect !== 'none') lines.push(`${name}: shows its planted defect (${saved.rules.join(', ')})`);
     else lines.push(saved.rules.length > 0 ? `${name}: reproduces a known violation (${saved.rules.join(', ')})` : `${name}: matches the saved trace`);
   }
   if (rows.length !== jobs.length) differing.push(`${rows.length} rows for ${jobs.length} traces`);
@@ -81,20 +96,42 @@ MODES.replay = async ({ scratch }) => {
   const { lines, differing } = replayReport(jobs, rows);
   process.stdout.write(`${lines.join('\n')}\n`);
   if (differing.length > 0) throw new Error(`${differing.length} of ${jobs.length} traces differ from the saved ones:\n${differing.join('\n')}`);
-  return { traces: jobs.length, violationsReproduced: jobs.filter((job) => job.saved.rules.length > 0).length, durationMs };
+  const broken = jobs.filter(({ saved }) => saved.rules.length > 0);
+  const violationsReproduced = broken.filter(({ defect }) => defect === 'none').length;
+  return { traces: jobs.length, violationsReproduced, plantedDefectsShown: broken.length - violationsReproduced, durationMs };
 };
 
-MODES.explore = async ({ scratch: parent, toolchain: archive }) => {
-  const { buildModel, exploreAll, walkLine } = await import('./explore.mjs');
+/** One entry on each line, so that a change stays readable in a diff. */
+export function compactJson(value) {
+  const parts = Object.entries(value).map(([key, part]) => `${JSON.stringify(key)}: ${Array.isArray(part) ? `[\n  ${part.map((entry) => JSON.stringify(entry)).join(',\n  ')}\n ]` : JSON.stringify(part)}`);
+  return `{\n ${parts.join(',\n ')}\n}\n`;
+}
+
+/** What a fresh comparison has that the committed one has not, by trace. */
+export function witnessDifferences(committed, fresh) {
+  const byId = ({ violations, controls, samples }) => new Map([...violations, ...controls, ...samples].map((entry) => [entry.trace.id, JSON.stringify(entry)]));
+  const [old, now] = [byId(committed), byId(fresh)];
+  return [...new Set([...old.keys(), ...now.keys()])].filter((id) => old.get(id) !== now.get(id));
+}
+
+MODES.explore = async ({ scratch: parent, toolchain: archive, write }) => {
+  const { buildModel, exploreAll, exploreControls, PROFILES, SAMPLES_PER_PROFILE, walkLine } = await import('./explore.mjs');
   const scratch = await scratchFolder(parent);
   const { binary, toolchain } = await buildModel(archive, scratch);
   const explored = await exploreAll(binary, scratch);
-  await writeFile(join(scratch, 'explore.json'), JSON.stringify({ toolchain, ...explored }, null, 1));
   process.stdout.write(`${explored.walks.map(walkLine).join('\n')}\n`);
-  return {
-    tests: toolchain.tests, budgetProbe: explored.budgetProbe, skipped: explored.skipped, walks: explored.walks.length,
-    violations: explored.violations.length, samples: explored.samples.length,
-  };
+  const witnesses = await compareAll(explored, await exploreControls(binary, scratch), async (jobs) => (await runReplay(scratch, jobs)).rows);
+  await writeFile(join(scratch, 'explore.json'), JSON.stringify({ toolchain, ...explored, witnesses }, null, 1));
+  const profiles = PROFILES.map(({ name }) => name).filter((name) => !explored.skipped.some(({ profile }) => profile === name));
+  const errors = witnessErrors(witnesses, { profiles, samplesPerProfile: SAMPLES_PER_PROFILE });
+  if (errors.length > 0) throw new Error(`The comparison is not sound:\n${errors.join('\n')}`);
+  if (write) await writeFile(join(DIR, 'witnesses.json'), compactJson(witnesses));
+  else {
+    const differing = witnessDifferences(await readJson('witnesses.json'), witnesses);
+    if (differing.length > 0) throw new Error(`witnesses.json differs from the fresh run in ${differing.join(', ')}. The fresh result is in the scratch folder; --write replaces the committed one.`);
+    process.stdout.write('witnesses.json equals the fresh run\n');
+  }
+  return { tests: toolchain.tests, budgetProbe: explored.budgetProbe, skipped: explored.skipped, walks: explored.walks.length, ...witnesses.counts };
 };
 
 export function parseArgs(argv) {
@@ -103,6 +140,11 @@ export function parseArgs(argv) {
   const options = {};
   for (let index = 0; index < rest.length; index += 2) {
     const name = rest[index].replace(/^--/, '');
+    if (rest[index].startsWith('--') && FLAGS.includes(name)) {
+      options[name] = true;
+      index -= 1;
+      continue;
+    }
     if (!rest[index].startsWith('--') || !OPTIONS.includes(name) || rest[index + 1] === undefined) throw new Error(`Unknown or incomplete option "${rest[index]}".`);
     options[name] = rest[index + 1];
   }
