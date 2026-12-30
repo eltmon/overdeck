@@ -227,6 +227,16 @@ optionally filtered by `--since` and `--harness`. Each settlement prints one ver
 ref and refreshes the list cache. `pan vault setup --hooks` registers one Claude Code `Stop`
 hook that runs `pan vault save --hook` after every turn.
 
+**A refused save.** The vault on overdeck.ai can refuse a write although it was reached, for example because
+it is full. The store then throws `VaultRefusedError` with a code (`src/lib/vault/store/types.ts`) and the text
+for the user (`store/refusals.ts`); a lost connection stays `VaultOfflineError`. `sync` stops settling, still pulls
+every record, prints the text after its counts and exits 1. `save --all` stops at the first refusal. The Stop hook
+stays silent and exits 0. The local index does not advance, so the next sync saves what was refused. Only
+`object-too-large` concerns one transcript: it is an error of that transcript, and the others go on. When only the
+code snapshot is refused, the conversation is saved and the settlement records the snapshot as `skipped: 'error'`
+with the reason. `SyncReport.refused` carries the code and text to the dashboard, which does not show them yet
+([#8161](https://github.com/eltmon/overdeck/issues/8161)).
+
 ### Resume, versions and drift
 
 `resume <id>` compares the target directory's git state (origin, HEAD, branch, dirty
@@ -501,6 +511,9 @@ works the same way against the same on-disk vault.
   saving again starts a new record.
 - **`error: …` in `save --all` or `sync`** — one transcript's settlement threw (for example an
   unreadable file). The other transcripts still settle; fix or exclude the named file.
+- **`Your vault on overdeck.ai is full …`, `… computers already save to this vault …`, `This vault has used up its
+  requests …`, `This vault holds too many conversations …`** — overdeck.ai refused the save. Nothing in the vault was
+  deleted and reading still works. Do what the text says; the next `pan vault sync` saves the rest.
 - **A transcript never becomes eligible for eviction** — eviction requires that restore would
   reproduce the file byte for byte and that the LOG holds exactly this machine's lines. A file
   with blank lines or no final newline, or a record whose LOG was appended twice, is kept on disk.
@@ -551,6 +564,7 @@ src/lib/vault/turns.ts            human-turn filter (FR-18); Codex injected pref
 src/lib/vault/secrets.ts          pre-settlement secret scan and allow list
 src/lib/vault/cwd-state.ts        bounded git summary and drift comparison
 src/lib/vault/store/{types,dir,git}.ts   VaultStore contract and backends
+src/lib/vault/store/refusals.ts   the text of each refusal of the vault on overdeck.ai
 src/lib/vault/local-index.ts      owned tails and list cache
 src/lib/vault/exclude.ts          exclusions
 src/lib/vault/settle.ts           one settlement

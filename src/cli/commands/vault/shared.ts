@@ -15,8 +15,9 @@ import { exitCli } from '../../exit.js';
 import { VAULT_OFF_MESSAGE } from '../../../lib/vault/config.js';
 import { checkPassphraseStrength, generatePassphrase } from '../../../lib/vault/keywrap.js';
 import { DIR_BACKEND_PREFIX, openVaultContext, storeForBackend, type OpenVault } from '../../../lib/vault/open.js';
+import { formatBytes } from '../../../lib/vault/store/refusals.js';
 
-export { DIR_BACKEND_PREFIX, storeForBackend, type OpenVault };
+export { DIR_BACKEND_PREFIX, formatBytes, storeForBackend, type OpenVault };
 
 export interface CliIo {
   out(line: string): void;
@@ -101,11 +102,4 @@ export async function choosePassphrase(
   if (!options.passphraseFile && passphrase.trim() === '') return { passphrase: generatePassphrase(), generated: true };
   const strength = checkPassphraseStrength(passphrase);
   return strength.ok ? { passphrase, generated: false } : { error: strength.message };
-}
-
-export function formatBytes(bytes: number): string {
-  if (bytes < 1024) return `${bytes} B`;
-  if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
-  if (bytes < 1024 * 1024 * 1024) return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
-  return `${(bytes / (1024 * 1024 * 1024)).toFixed(2)} GB`;
 }
