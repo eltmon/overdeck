@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-2649",
   "created": "2026-12-30T17:07:24.979Z",
-  "updated": "2026-12-30T17:27:28.989Z",
+  "updated": "2026-12-30T17:44:12.748Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -87,6 +87,11 @@
       "status": "in_progress",
       "claimedBy": "agent-pan-2649",
       "claimedAt": "2026-12-30T17:27:28.989Z"
+    },
+    "order": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-2649",
+      "claimedAt": "2026-12-30T17:44:12.747Z"
     }
   }
 }
