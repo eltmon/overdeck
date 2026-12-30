@@ -1327,9 +1327,10 @@ door that does not exist; a real record read door would be a separate change.
 - `GET /api/conversations/:name/messages` and `/message-locator` resolve registered
   rows first: a stored name, then (PAN-6469) a numeric id — the `rowid` shown in a
   `/conv/<id>` dashboard link — when no row has that string as its name. A name that is
-  a bare Claude session UUID with no row (a Cmd-K hit on an indexed transcript Overdeck
-  never registered) falls back to an exact `<uuid>.jsonl` lookup under
-  `~/.claude/projects/` and is served read-only (no composer). `agent-*` names never
+  a session id with no row (a Cmd-K hit on an indexed transcript Overdeck never
+  registered) falls back to an exact `<uuid>.jsonl` lookup under `~/.claude/projects/`,
+  and then to the search index for the other harnesses (PAN-2649); it is served
+  read-only (no composer). `agent-*` names never
   trigger a scan: work agents use `/api/agents/:id/conversation`, and subagent hits open
   their parent conversation with `?agentId=<bare id>` (PAN-3982).
   - Windowing and paging (PAN-4558): with no paging params the messages read returns the
@@ -4646,17 +4647,26 @@ harness and the step when a part is missing.
 
   A changed `sessions.json` also makes the Claude project folder it names
   active, so a managed conversation resumed in a quiet project does not wait
-  for the 5-minute scan.
+  for the 5-minute scan. A folder that cannot be listed for a while keeps its
+  transcripts: `unlink` is sent only for a file that is really gone, because it
+  deletes the file's index.
 - **Coverage (FR-8).** `harness-coverage.ts` keeps, in memory, the files of each
   harness that wait, failed, or lie in a folder that cannot be read. The sweep
   and the watcher feed it. `/api/palette/search` answers `conversationCoverage`
   only when something is missing; `/api/settings/conversation-search/status`
-  lists all harnesses.
+  lists all harnesses. In low-data mode the startup sweep waits, but what is
+  not indexed yet is still counted.
+- **ACP answers.** `turn_completed` does not end an answer, as in the chat view,
+  so the last answer of a transcript holds the cursor at its first line. Each
+  later run reads it again and embeds only the windows whose text changed.
 - **Opening a hit.** `GET /api/conversations/:name/message-locator` takes the
   hit's `session` beside `byteOffset`. For harnesses other than Claude Code,
   `services/harness-message-locator.ts` maps the offset to the id of a shown
   message, and answers `messageId: null` with a `reason` when the conversation
-  now shows another transcript or does not show that message.
+  now shows another transcript or does not show that message. A hit that no
+  conversation row owns puts `unregisteredSession` (with its harness) on the
+  pane. The Stage then shows it read-only instead of waiting for a row, and the
+  deck does not look its id up.
 
 ## GitHub state store (PAN-6698)
 
