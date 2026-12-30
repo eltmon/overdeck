@@ -10,6 +10,16 @@
 import { stat } from 'node:fs/promises';
 import { win32 } from 'node:path';
 
+/**
+ * `dir` as one entry of the PATH of a bash script: `C:\a b\c` becomes `/c/a b/c`,
+ * because bash splits PATH at the colon of `C:` too. Every other path, and
+ * every path outside Windows, stays as it is.
+ */
+export function bashPathEntry(dir: string, platform: NodeJS.Platform = process.platform): string {
+  const drive = platform === 'win32' ? /^([A-Za-z]):[\\/]/.exec(dir) : null;
+  return drive ? `/${drive[1]!.toLowerCase()}/${dir.slice(3).replaceAll('\\', '/')}` : dir;
+}
+
 /** Why no agent can start on Windows without it. */
 export const GIT_BASH_MISSING = 'Git for Windows is not installed: Overdeck starts agents in its Git Bash';
 

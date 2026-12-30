@@ -54,6 +54,8 @@ const { readPaneShellPid } = await import('../../src/lib/terminal-backends/herdr
 const { controlTerminal, observeTerminal, sizeHerdrTerminal } = await import('../../src/lib/terminal-backends/herdr-stream.ts');
 const { herdrEndpoint, herdrSessionName, herdrSocketPath } = await import('../../src/lib/terminal-backends/select.ts');
 const { connectHerdrSocket, probeHerdrServer } = await import('../../src/lib/herdr-setup/server-probe.ts');
+const { generateLauncherScript } = await import('../../src/lib/launcher-generator.ts');
+const { harnessPathExport } = await import('../../src/lib/harness-binary.ts');
 const { pasteAndSubmitHerdrPane } = await import('../../src/lib/terminal-backends/herdr-submit.ts');
 
 const session = herdrSessionName();
@@ -147,29 +149,29 @@ async function askShell() {
   return { pane, detail: `MSYSTEM=${system || '-'}, bash is ${path}` };
 }
 
-// How the launcher runs the stand-in. A fallback that is needed stays on for the later questions.
-const launch = { jobControl: true, utf8: false, detection: 'required' };
+const contextFile = join(work, 'context of the probe.md');
+writeFileSync(contextFile, 'The context of the probe.\n');
 let launched = 0;
-/** Start the stand-in as `startAgent` starts Claude Code: a bash launcher typed into a new pane. */
-async function startStandIn(flag, id) {
+/** Start the stand-in with the launcher that `spawnConversationSession` writes for a conversation without a model. */
+async function startStandIn(resume, id) {
   launched += 1;
-  const launcher = join(work, `launcher ${launched}.sh`);
-  const command = `'${claude.replaceAll('\\', '/')}' ${flag} ${id}`;
-  writeFileSync(launcher, [
-    '#!/usr/bin/env bash',
-    'sleep 1', // The setup work of a real launcher, which a late start needs `set -m` for (PAN-4564).
-    ...(launch.utf8 ? ['chcp.com 65001 >/dev/null'] : []),
-    ...(launch.jobControl ? ['set -m', command, 'exit $?'] : [`exec ${command}`]),
-    '',
-  ].join('\n'));
-  const before = starts().length;
   const name = `od-probe-${launched}`;
+  const launcher = join(work, `launcher ${launched}.sh`);
+  writeFileSync(launcher, generateLauncherScript({
+    role: 'work', spawnMode: 'conversation', workingDir: work, setTerminalEnv: true, unsetProviderEnv: true,
+    managedStateKey: name, ghShim: { id: name, denyGrantLabels: false }, gitGuardMode: 'default', overdeckEnv: { agentId: name },
+    extraEnvExports: [harnessPathExport(claude), `export OVERDECK_CONVERSATION=${JSON.stringify(name)}`],
+    trapHup: true, baseCommand: 'claude --dangerously-skip-permissions', appendSystemPromptFiles: [contextFile],
+    ...(resume ? { resumeSessionId: id } : { sessionId: id }), extraArgs: '--effort "high"',
+    keepAlive: false, execConversationHarness: true,
+  }));
+  const before = starts().length;
   const ref = await run(new HerdrBackend(api, { detectTimeoutMs: 30_000, sizeTerminal }).startAgent(await workspace(), {
     name, cwd: work, argv: ['bash', launcher], env: { STAND_IN_LOG: standInLog },
-    detection: launch.detection, tokens: { role: 'conversation', harness: 'claude-code' },
+    detection: 'required', tokens: { role: 'conversation', harness: 'claude-code' },
   }));
-  const { pid } = await until('the start of the stand-in', 15_000, () => starts()[before]);
-  return { paneId: ref.paneId, pid };
+  const { pid, args } = await until('the start of the stand-in', 15_000, () => starts()[before]);
+  return { paneId: ref.paneId, pid, args };
 }
 
 const id = randomUUID();
@@ -245,28 +247,14 @@ try {
     return `${answer.detail}, from ${starter.report.config.path}; the own file of the user is unchanged`;
   });
 
-  await ask(3, 'Herdr detects the stand-in as claude behind a bash launcher with set -m', async () => {
-    agent = await startStandIn('--session-id', id);
-    return 'set -m';
-  }, async () => {
-    launch.jobControl = false;
-    const withExec = await startStandIn('--session-id', id).catch((error) => { console.log(text(error)); return null; });
-    if (withExec) { agent = withExec; return 'exec, without set -m'; }
-    launch.detection = 'not-required';
-    agent = await startStandIn('--session-id', id);
-    return 'not detected; the pane is bound without detection';
+  await ask(3, "Herdr detects the stand-in as claude behind Overdeck's launcher", async () => {
+    agent = await startStandIn(false, id);
+    return `started as claude ${agent.args.join(' ')}`;
   });
 
-  const promptOnScreen = () => until('❯', 10_000, async () => (await screen(agent.paneId)).includes('❯'));
   await ask(4, 'pane.read returns the ❯ of the stand-in', async () => {
-    await promptOnScreen();
+    await until('❯', 10_000, async () => (await screen(agent.paneId)).includes('❯'));
     return 'as it is';
-  }, async () => {
-    launch.utf8 = true;
-    if (agent) await closePane(agent.paneId);
-    agent = await startStandIn('--session-id', id);
-    await promptOnScreen();
-    return 'after chcp.com 65001';
   });
 
   await ask(6, 'terminal session observe and control give the frames that herdr-stream.ts reads', async () => {
@@ -288,7 +276,7 @@ try {
     if (!/^2\.\d+\.\d+ \(Claude Code\)$/.test(version)) throw new Error(`--version printed ${JSON.stringify(version)}`);
     note(`submit: ${await sendMessage(agent.paneId, 'first message')}; foreground process of the pane: ${await paneProcessLiveness(agent.paneId, api)}`);
     const before = transcript();
-    const second = await startStandIn('--resume', id);
+    const second = await startStandIn(true, id);
     await sendMessage(second.paneId, 'second message');
     if (!transcript().startsWith(before)) throw new Error('the transcript was not continued');
     await closePane(second.paneId);
@@ -303,7 +291,7 @@ try {
     await until(`the end of process ${agent.pid}`, 10_000, () => !alive(agent.pid));
     return `process ${agent.pid} below shell ${shellPid}`;
   }, async () => {
-    agent = await startStandIn('--resume', id);
+    agent = await startStandIn(true, id);
     const shellPid = await readPaneShellPid(agent.paneId, api);
     spawnSync('taskkill', ['/T', '/F', '/PID', String(shellPid)]);
     await until(`the end of process ${agent.pid}`, 10_000, () => !alive(agent.pid));

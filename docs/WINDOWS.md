@@ -10,6 +10,8 @@ Herdr 0.9.5 server on `windows-latest` and asks it seven questions through
 Overdeck's own Herdr modules. Every answer below comes from
 [run 52795817773](https://github.com/eltmon/overdeck/actions/runs/52795817773) of
 2026-12-30. No fallback of the plan was needed.
+[Run 52798314722](https://github.com/eltmon/overdeck/actions/runs/52798314722)
+gave the same answers with a server that `ensureHerdr` started.
 
 | # | Question | Answer | The way that works |
 | --- | --- | --- | --- |
@@ -25,9 +27,9 @@ The same run also showed:
 
 - The file `herdr.sock` is only a marker. Node reports `ENOENT` for a pipe
   without a server, so `ENOENT` means that no server runs.
-- Herdr removes the marker file when it stops in order. A crash was not tried;
-  Herdr's source expects a stale file then, so do not take the file as proof of
-  a server.
+- Herdr removes the marker file when it stops in order. After a crash it can
+  stay, so do not take the file as proof of a server. With a file left behind,
+  `probeHerdrServer` answers `dead`, and `ensureHerdr` starts a new server.
 - **Input can get lost while a pane is resized.** An attach with `control`
   resizes the pane. Input typed in that moment came back 3 of 4 times here, and
   not at all the one time it was tried in
@@ -57,6 +59,15 @@ The same run also showed:
 - **Is there a server?** A pipe that does not exist means no. The process list
   is not asked, because the `ps` of Git lists only its own processes.
 
+## Programs and PATH
+
+- Only a `.exe` counts as a program (`src/lib/harness-binary.ts`), because Node
+  starts a `.cmd` only through a shell. A Claude Code installed with npm has
+  only `claude.cmd` on `PATH`, so Overdeck does not find it yet: #8132.
+- The launcher is a bash script, and bash splits `PATH` at the colon of `C:`
+  too. `bashPathEntry` writes a folder as `/c/Users/...` in the three lines that
+  extend `PATH`. Every other path in the launcher stays a Windows path.
+
 ## The stand-in for Claude Code
 
 `scripts/windows/stand-in-claude.ts` is compiled to one `claude.exe` with
@@ -77,10 +88,11 @@ A push to a `feature/**` branch that changes the workflow or `scripts/windows/`
 starts it. A pull request also starts it for the sources that it proves. The job
 prints one line for each question, writes the table to the job summary, and
 uploads the server log as `terminal-probe`. It is red when a question fails and
-its fallback fails too. The first two questions and the fifth have no fallback
-any more: the probe starts the server with `ensureHerdr`, as `pan up` does, and
-its answers are those of Overdeck's own modules. It also checks that a marker
-file left by a crash does not stop a new start.
+its fallback fails too. The first five questions have no fallback any more: the
+probe starts the server with `ensureHerdr`, as `pan up` does, and the stand-in
+with a launcher from `generateLauncherScript`, as a conversation does. So its
+answers are those of Overdeck's own modules. It also checks that a marker file
+left by a crash does not stop a new start.
 
 The probe removes `MSYSTEM`, `SHELL` and Git's own tool folders from its
 environment first. The desktop app has none of them, and a probe that hands them
