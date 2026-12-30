@@ -485,7 +485,7 @@ async function provisionMember(issueId: string, key: string, config: ProjectConf
     steps.push(`Wrote ${key} .env from its own template`);
   }
   const install = hasPackageJson(path)
-    ? installCommandFor(config.package_manager || (existsSync(join(path, 'bun.lock')) ? 'bun' : 'npm'))
+    ? installCommandFor(config.package_manager || (existsSync(join(path, 'bun.lock')) ? 'bun' : 'npm'), path)
     : config.quality_gates?.install?.command;
   if (!install) return;
   try {

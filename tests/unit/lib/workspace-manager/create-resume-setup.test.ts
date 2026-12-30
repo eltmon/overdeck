@@ -60,7 +60,7 @@ const isWorktreeAddCall = (command: unknown, args?: unknown): boolean =>
   (typeof command === 'string' && command.includes('git worktree add'))
   || (command === 'git' && Array.isArray(args) && args[0] === 'worktree' && args[1] === 'add');
 
-const isInstallCall = (command: unknown): boolean => command === 'npm install';
+const isInstallCall = (command: unknown): boolean => command === 'npm install --no-package-lock';
 
 import { createWorkspace } from '../../../../src/lib/workspace-manager/create.js';
 import {

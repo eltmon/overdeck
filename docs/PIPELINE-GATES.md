@@ -332,6 +332,23 @@ install is warn-only (see
 explicit `install` gate is what turns a stale or broken lockfile into a real
 failure instead of a log warning.
 
+A host gate whose whole command is a plain install (`npm install`, `pnpm i`,
+`bun install`) runs as the install that Overdeck itself runs, so it writes no new
+lock file either (PAN-8058, see
+[`package_manager`](WORKSPACE-DEPENDENCIES.md#package_manager)). The run log
+names the command that ran. Every other text (`npm ci`, a command with flags,
+`cd web && npm install`) runs as written, and so do container and remote gates.
+
+A gate with a `path` also runs as written when its folder has no lock file and a
+folder above it, up to the repository root, has one. That lock file can apply to
+the folder, as in a workspace package. Two cases can then still get a new lock
+file: a separate package without its own lock file below a root that has one, and
+a Yarn workspace, where `npm install` adds `package-lock.json`.
+
+Wherever a command runs as written and the project has no lock file, use a form
+that writes none (for example `npm install --no-package-lock`), or the new lock
+file blocks `pan done`.
+
 The tradeoff: dropping a local `lint` or `build` gate means a lint or build
 failure no longer blocks review from starting. It instead shows up after
 review has already begun, as a red CI check — delivered to a live work agent
