@@ -83,8 +83,9 @@ refuses to turn it on, the job prints the warning "Without Defender".
 of the dashboard, in this order:
 
 1. The app starts outside a git checkout, and its health route answers.
-2. The app downloads Node.js, Git and Herdr by itself and names each of them
-   with its size. Herdr runs. No tool opened a window.
+2. The app downloads Node.js, Git and Herdr by itself, and names them with the
+   size of the download: 107 MB for Node.js and Git together, 10 MB for Herdr.
+   Herdr runs. No tool opened a window.
 3. The tools are complete, and `herdr.exe` does not carry the mark of a file
    from the internet.
 4. The Claude Code hooks are registered with a Node.js that exists.
@@ -100,10 +101,15 @@ of the dashboard, in this order:
    so the script then kills the app.
 
 All steps passed for both users in
-[run @RUN@](https://github.com/eltmon/overdeck/actions/runs/@RUN@) of
-@DATE@. The conversation is launched in the default permission mode `auto`, but the
-stand-in runs no hooks. The job `hooks-windows` runs the hook program itself, and
-#8132 proves both together with the real Claude Code.
+[run 52844071821](https://github.com/eltmon/overdeck/actions/runs/52844071821) of
+2026-12-30: `packed-app-0` proves them for the administrator, and `packed-app-1`
+for the standard user `Jörg Test`.
+[Run 52837986504](https://github.com/eltmon/overdeck/actions/runs/52837986504)
+shows what a failed step prints and uploads.
+
+The conversation is launched in the default permission mode `auto`, but the
+stand-in runs no hooks. The job `hooks-windows` runs the hook program itself. Both
+together with the real Claude Code are not proved yet: #8132.
 
 Create and resume accept a folder only inside the home folder or a registered
 project. On Windows that check ignores case and refuses another drive and a
