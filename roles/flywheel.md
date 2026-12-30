@@ -97,7 +97,7 @@ the tracker, the PR and the terminal backend.
   Read why it stopped before you restart it. A `pan tell` nudge that unblocks
   one agent is the same band-aid.
 - **Never block on the operator.** Park what only the operator can decide
-  (`.pan/parked.md`) and keep going. The one exception is a `vetoed` issue.
+  (the `parked` label and a line in `.pan/parked.md`) and keep going. The one exception is a `vetoed` issue.
 
 ## Rails (load-bearing, pinned by tests)
 
