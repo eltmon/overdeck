@@ -1,0 +1,269 @@
+{
+  "xBRIEFInfo": {
+    "version": "0.8",
+    "created": "2026-12-30T16:38:36.000Z",
+    "author": "overdeck/0.0.0",
+    "description": "Plan for PAN-8143: A new memory note on main makes the release ask for another desktop build",
+    "updated": "2026-12-30T16:43:50.797Z"
+  },
+  "plan": {
+    "id": "pan-8143",
+    "title": "A new memory note on main makes the release ask for another desktop build",
+    "status": "running",
+    "uid": "1a443cd5-2644-4908-b49f-ff86f2c397dd",
+    "author": "agent:claude-opus-5-6",
+    "sequence": 5,
+    "created": "2026-12-30T16:38:36.000Z",
+    "updated": "2026-12-30T16:43:50.797Z",
+    "references": [
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/8143",
+        "label": "PAN-8143",
+        "type": "issue"
+      }
+    ],
+    "tags": [
+      "release",
+      "desktop",
+      "dependencies"
+    ],
+    "narratives": {
+      "Problem": "A commit with only a memory note makes a finished green desktop build count as outdated, and a release can be built from older package copies than bun.lock names.",
+      "Proposal": "Both release checks share one list of ignored paths, the desktop check prints the changed files before it starts a build, and the preflight installs again from bun.lock before it builds.",
+      "NonGoals": "- No change to `paths-ignore` in `.github/workflows/ci.yml` or to the triggers of `.github/workflows/desktop-build.yml`.\n- The list does not grow beyond `.pan`, `.overdeck/memory`, `changelog.d` and `changelog.mdx`; other files below `.overdeck` still count as a change.\n- No change to `src/lib/cloister/bookkeeping-paths.ts` or other lists of bookkeeping paths outside the release checks.\n- No change to when a desktop build starts or to how a failed or cancelled run is judged.\n- The check of the CI run does not print changed files; it starts nothing.\n- No comparison of the built-in versions with bun.lock, and no removal of leftover packages from node_modules.\n- No change to `scripts/ci/install-deps.mjs`, `pan reload` or the `bun install` that refreshes bun.lock after the version bump.\n- No new flag, setting or environment variable."
+    },
+    "autoDecisions": [
+      {
+        "summary": "The comment about old package copies is part of this issue, as its own item.",
+        "rationale": "The operator wrote it on this issue with a \"Wanted\" line; the item can be reverted alone."
+      },
+      {
+        "summary": "The release runs the forced install instead of printing a warning.",
+        "rationale": "PRD D-4."
+      },
+      {
+        "summary": "The last green build is the newest successful run in the list already read whose commit is in this checkout.",
+        "rationale": "PRD D-2."
+      },
+      {
+        "summary": "The files are printed only when a build really starts, at most 20 of them, before the start.",
+        "rationale": "PRD D-3 and WI-1."
+      },
+      {
+        "summary": "No changelog entry.",
+        "rationale": "PRD D-6."
+      }
+    ],
+    "metadata": {
+      "expectedBehaviors": [
+        {
+          "id": "one-list",
+          "expected": "The CI check and the desktop build check ignore the same paths, with `.overdeck/memory`.",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "Both checks use one list, with `.overdeck/memory`."
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "one-ignore-list",
+            "criterion": "one-ignore-list.ac1"
+          }
+        },
+        {
+          "id": "names-changed-files",
+          "expected": "Before a new desktop build starts, the command prints the files that changed since the last green one.",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "Before the check starts a new build, it says which files changed since the last green one."
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "one-ignore-list",
+            "criterion": "one-ignore-list.ac3"
+          }
+        },
+        {
+          "id": "docs-name-the-list",
+          "expected": "The release guide names the one list.",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "The documentation names the one list."
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "one-ignore-list",
+            "criterion": "one-ignore-list.ac5"
+          }
+        },
+        {
+          "id": "built-from-lock",
+          "expected": "The release installs the versions of bun.lock before it builds.",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "the release runs `bun install --force --frozen-lockfile` before it builds"
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "install-from-lock",
+            "criterion": "install-from-lock.ac1"
+          }
+        }
+      ],
+      "canonicalFilename": "2026-12-30-PAN-8143-a-new-memory-note-on-main-makes-the-release-ask-for-another-desktop-build.xbrief.json",
+      "promotionIntent": "automatic"
+    },
+    "items": [
+      {
+        "id": "one-ignore-list",
+        "title": "One list of ignored paths, and the reason for a new desktop build",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-30T16:38:36.000Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "backend",
+          "issueLabel": "pan-8143",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/release/desktop-build-check.ts",
+            "src/lib/release/ci-run-check.ts",
+            "src/lib/release/__tests__/desktop-build-check.test.ts",
+            "docs/RELEASING.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/lib/release/__tests__/desktop-build-check.test.ts src/lib/release/__tests__/ci-run-check.test.ts",
+            "npm run lint:docs"
+          ],
+          "expected_outputs": [
+            "desktop-build-check.test.ts and ci-run-check.test.ts pass",
+            "lint:docs exits 0"
+          ],
+          "readiness": "ready"
+        },
+        "narrative": {
+          "Action": "Follow WI-1 of .pan/drafts/pan-8143.md: let both checks use one exported list, and print the changed files before a desktop build starts."
+        },
+        "items": [
+          {
+            "id": "one-ignore-list.ac1",
+            "title": "Given a green desktop build and a later commit that changes only a file in `.overdeck/memory`, `checkDesktopBuild` returns ok with that build and starts no workflow; `NEEDS_NO_NEW_RUN` is the only list of ignored paths in `desktop-build-check.ts` and `ci-run-check.ts`.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "one-ignore-list.ac2",
+            "title": "Given a green desktop build and a later commit that changes `.overdeck/context/project.md` or `docs/changelog.d/a.md`, `checkDesktopBuild` starts a new build.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "one-ignore-list.ac3",
+            "title": "Given files that changed since the newest green build whose commit is in this checkout, the command prints their number, the link of that build and the file names (at most 20, then how many more) before it sends `workflow run`, and it leaves out files that the list ignores.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "one-ignore-list.ac4",
+            "title": "Given no green build whose commit is in this checkout, the command prints that sentence before it starts a build; given that no build starts, it prints no file list.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "one-ignore-list.ac5",
+            "title": "`docs/RELEASING.md` names `NEEDS_NO_NEW_RUN` and its four paths once for both checks, and states that the check prints the changed files before it starts a build.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "install-from-lock",
+        "title": "The release installs from bun.lock before it builds",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-30T16:38:36.000Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "backend",
+          "issueLabel": "pan-8143",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/cli/commands/release.ts",
+            "tests/unit/cli/release-ci-proof.test.ts",
+            "docs/RELEASING.md",
+            "docs/DEPENDENCIES.md",
+            "sync-sources/skills/pan-release/SKILL.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run tests/unit/cli/release-ci-proof.test.ts",
+            "npm run lint:docs"
+          ],
+          "expected_outputs": [
+            "release-ci-proof.test.ts passes",
+            "lint:docs exits 0"
+          ],
+          "readiness": "ready"
+        },
+        "narrative": {
+          "Action": "Follow WI-2 of .pan/drafts/pan-8143.md: run the forced install as the preflight step before the build, and stop there when it fails."
+        },
+        "items": [
+          {
+            "id": "install-from-lock.ac1",
+            "title": "`pan release check`, `pan release stable` and `pan release canary` each run `bun install --force --frozen-lockfile` before `npm run build`, and the report prints a green `Dependencies` line.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "install-from-lock.ac2",
+            "title": "Given that the install fails, `check` and `stable` exit with 1, print a red `Dependencies` line that says nothing was built, run neither `npm run build` nor `clean-install-check.mjs`, and create no commit or tag.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "install-from-lock.ac3",
+            "title": "`docs/RELEASING.md` shows the install among the checks and names the two causes of a red `Dependencies` line; `docs/DEPENDENCIES.md` and the `pan-release` skill state that `pan release` runs the install itself.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      }
+    ],
+    "edges": [
+      {
+        "from": "one-ignore-list",
+        "to": "install-from-lock",
+        "type": "blocks"
+      }
+    ]
+  },
+  "status": "active"
+}

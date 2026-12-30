@@ -3,6 +3,7 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { AlertTriangle, Check, Copy, RefreshCw, X } from 'lucide-react';
 import { toast } from 'sonner';
 import type { Tab } from './Header';
+import { WindowsNotice } from './WindowsNotice';
 
 /**
  * SetupChecklistBanner (PAN-774) — first-run host-tool checklist.
@@ -126,6 +127,7 @@ export function SetupChecklistBanner({ activeTab }: { activeTab?: Tab } = {}) {
     () => (report?.checks ?? []).filter((check) => check.required && !check.found),
     [report],
   );
+  if (report?.platform === 'win32') return <WindowsNotice />;
   const missingKey = missingRequired.map((check) => check.id).sort().join(',');
 
   if (!report || missingRequired.length === 0) return null;

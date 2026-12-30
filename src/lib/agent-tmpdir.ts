@@ -3,7 +3,8 @@
  * `<CLAUDE_CODE_TMPDIR>/claude-<uid>/`, in `<encoded-cwd>/<session-uuid>/` and, in
  * newer versions, in `s/<12 digits>/` ({@link shortScratchName}); the default is
  * /tmp, which Ubuntu empties at every boot. Managed launches point it here instead,
- * and the Deacon's agent-tmp sweep removes idle session directories.
+ * and the Deacon's agent-tmp sweep removes the session directories of an issue's agents
+ * one day after the issue was closed, and those of other ended sessions when they are idle.
  */
 import { createHash } from 'node:crypto';
 import { join } from 'node:path';
@@ -11,7 +12,9 @@ import { join } from 'node:path';
 import { getOverdeckHome } from './paths.js';
 import { shellQuote } from './shell-quote.js';
 
-/** Idle days after which the scratch folder of an ended session is removed. */
+/** Days after the close of an issue when the scratch folders of its agents are removed, whatever their size (PAN-8087). */
+export const AGENT_TMP_CLOSED_ISSUE_RETENTION_DAYS = 1;
+/** Idle days after which the scratch folder of any other ended session is removed. */
 export const AGENT_TMP_RETENTION_DAYS = 14;
 /** A folder over {@link AGENT_TMP_LARGE_BYTES} is removed after this many idle days instead (PAN-7190). */
 export const AGENT_TMP_LARGE_RETENTION_DAYS = 3;
