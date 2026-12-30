@@ -559,10 +559,24 @@ async function moveWhenLockFree(key: string, deps: UseMoveDeps): Promise<MoveStr
   }
 }
 
+/** Reads the one session `key`'s own refusal evidence, past the 5 s cached list. */
+async function isRefusedNow(key: string, deps: StrandedDeps): Promise<boolean> {
+  const conv = sessionOwners(deps.listConversations()).find((c) => c.tmuxSession === key && !isAgentConversationName(c.name));
+  let path: string | null;
+  if (conv) {
+    path = await deps.resolveConversationTranscriptPath(conv);
+  } else {
+    const [agent] = await deps.listAgents({ skip: (name) => name !== key });
+    path = agent ? await deps.resolveAgentTranscriptPath(agent.id, agent.workspace) : null;
+  }
+  return path !== null && isRefusedSinceLaunch(await deps.readTranscriptEvidence(path), await deps.readLaunchAccount(key));
+}
+
 /**
  * Moves one stranded session because something is about to use it (PAN-6360
  * D-2), through `moveStrandedSession(key)`. A moved conversation must show its
- * composer before the caller types into it (FR-4a).
+ * composer before the caller types into it (FR-4a). A session refused after the
+ * cached list was read is still found: a miss re-reads that one session.
  */
 export async function moveStrandedSessionForUse(
   key: string,
@@ -570,7 +584,10 @@ export async function moveStrandedSessionForUse(
   overrides: Partial<UseMoveDeps> = {},
 ): Promise<StrandedUseOutcome> {
   const deps: UseMoveDeps = { ...defaultUseMoveDeps, ...overrides };
-  const row = (await listStrandedSessions(deps)).sessions.find((session) => session.key === key);
+  let row = (await listStrandedSessions(deps)).sessions.find((session) => session.key === key);
+  if (!row && await isRefusedNow(key, deps)) {
+    row = (await listStrandedSessions(deps, { fresh: true })).sessions.find((session) => session.key === key);
+  }
   if (!row) return { outcome: 'not-stranded' };
   const result = await moveWhenLockFree(key, deps);
   if (!result) {

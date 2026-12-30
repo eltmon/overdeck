@@ -746,6 +746,23 @@ describe('moveStrandedSessionForUse (PAN-6360 D-2)', () => {
     expect(log.restartConversationSession).toEqual([]);
   });
 
+  it('moves an agent and a conversation refused after the cached list was read', async () => {
+    const workAgent = agent('agent-pan-1', 'work');
+    const conversation = conv('conv-1');
+    const evidence = new Map<string, TranscriptAccountEvidence | null>();
+    const base = stubDeps([workAgent], [conversation], [workAgent.id], [conversation.tmuxSession], { evidence });
+    const { deps, log } = useStubDeps(base);
+
+    for (const key of [workAgent.id, conversation.tmuxSession]) {
+      expect((await listStrandedSessions(deps, { fresh: true })).sessions).toEqual([]); // cached for 5 s
+      evidence.set(key, REFUSED);
+      expect(await moveStrandedSessionForUse(key, 'message', deps)).toEqual({ outcome: 'moved' });
+      evidence.delete(key);
+    }
+    expect(log.resumeAgent).toEqual([workAgent.id]);
+    expect(log.restartConversationSession.map((c) => c.tmuxSession)).toEqual([conversation.tmuxSession]);
+  });
+
   it('moves only that key, through stop and resume', async () => {
     const a = agent('agent-pan-1', 'work');
     const b = agent('agent-pan-2', 'work');

@@ -4928,7 +4928,8 @@ Only a refused pane is "stranded" (PAN-8182):
   (`src/lib/claude-account-use.ts`). In the primary dashboard,
   `startClaudeAccountUseTriggers` (started from `main.ts`) registers
   `moveStrandedSessionForUse` as the mover. It looks the key up in the 5 s
-  cached list, waits at most 30 s for a running move, then calls
+  cached list (on a miss it re-reads that one session's transcript, and scans
+  again only if that ends in a refusal), waits at most 30 s for a running move, then calls
   `moveStrandedSession(key)`. A moved conversation must
   show its composer (`waitForClaudeResumeSurface`) before anything is typed.
   Other processes ask the dashboard over HTTP, but only when the agent's own

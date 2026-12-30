@@ -150,7 +150,9 @@ Only conversations that are between turns restart; a busy conversation keeps the
 it restarts. Work agents pick up the new order the next time they start.
 
 A running Claude conversation uses the new sign-in at its next request, so Overdeck offers no
-restart for Claude.
+restart for Claude. A conversation with its own `CLAUDE_CODE_OAUTH_TOKEN` or `CLAUDE_CONFIG_DIR`
+keeps the account of that token or folder. For all exceptions, see
+[Switching Claude accounts](/configuration/harnesses#switching-claude-accounts).
 
 The native sign-in row also has **Sign in with another account…**. It opens `claude auth login`
 or `codex login` in a terminal window. Your current sign-in stays until you finish. When you
