@@ -1,14 +1,23 @@
 import { readSettings } from '../../lib/settingsRead';
 import type { SettingsConfig } from '../Settings/types';
+import { settingModelId } from '../../../../../lib/model-retirements.js';
 
 const SETTINGS_STORAGE_KEY = 'pan-settings-cache';
 export const FALLBACK_DEFAULT_CONVERSATION_MODEL = '';
 
 let defaultConversationModel = FALLBACK_DEFAULT_CONVERSATION_MODEL;
+let writtenDefaultConversationModel = FALLBACK_DEFAULT_CONVERSATION_MODEL;
 let settingsRequest: Promise<void> | null = null;
 
 export function applyDefaultConversationModel(modelId: string | null | undefined): void {
-  defaultConversationModel = modelId || FALLBACK_DEFAULT_CONVERSATION_MODEL;
+  writtenDefaultConversationModel = modelId || FALLBACK_DEFAULT_CONVERSATION_MODEL;
+  // PAN-8044: the settings API returns the id as written; a new conversation starts on its successor.
+  defaultConversationModel = settingModelId(writtenDefaultConversationModel);
+}
+
+/** The default as the settings hold it, also when that model is no longer offered. */
+export function getWrittenDefaultConversationModel(): string {
+  return writtenDefaultConversationModel;
 }
 
 export function getDefaultConversationModel(): string {

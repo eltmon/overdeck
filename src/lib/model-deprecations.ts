@@ -1,43 +1,49 @@
-import type { ModelId } from './settings.js';
+import type { ModelId } from './model-ids.js';
 
-/** Single-hop migration of explicitly retired selections; historical capabilities remain. */
+/** Single-hop migration of explicitly retired selections; historical capabilities remain.
+ * Ids a provider switched off also have a row in RETIRED_MODELS (model-retirements.ts). */
 export const MODEL_DEPRECATIONS: Record<string, ModelId> = {
   'claude-opus-4-5': 'claude-opus-4-7',
   'claude-sonnet-4-5': 'claude-sonnet-4-6',
   // Operator-retired from new selections, September 2026. Historical rates remain.
-  'gpt-5.2-codex': 'gpt-5.6-terra',
-  'gpt-5.5-mini': 'gpt-5.6-luna',
-  'gpt-5.5-nano': 'gpt-5.6-luna',
-  'gpt-5.4-nano': 'gpt-5.6-luna',
-  'gpt-5.5-pro': 'gpt-5.6-sol',
-  'gpt-5.4-pro': 'gpt-5.6-terra',
-  'o3': 'gpt-5.6-terra',
-  'o3-deep-research': 'gpt-5.6-terra',
-  'o4-mini': 'gpt-5.6-luna',
-  'gpt-4o': 'gpt-5.6-terra',
-  'gpt-4o-mini': 'gpt-5.6-luna',
-  'gpt-5.5': 'gpt-5.6-sol',
-  'gpt-5.4': 'gpt-5.6-terra',
-  'gpt-5.4-mini': 'gpt-5.6-luna',
-  'gpt-5.3-codex': 'gpt-5.6-terra',
-  'gpt-5.3-codex-spark': 'gpt-5.6-luna',
-  'gpt-5.2': 'gpt-5.6-terra',
+  'gpt-5.2-codex': 'gpt-6.1-terra',
+  'gpt-5.5-mini': 'gpt-6-luna',
+  'gpt-5.5-nano': 'gpt-6-luna',
+  'gpt-5.4-nano': 'gpt-6-luna',
+  'gpt-5.5-pro': 'gpt-6.2-sol',
+  'gpt-5.4-pro': 'gpt-6.1-terra',
+  'o3': 'gpt-6.1-terra',
+  'o3-deep-research': 'gpt-6.1-terra',
+  'o4-mini': 'gpt-6-luna',
+  'gpt-4o': 'gpt-6.1-terra',
+  'gpt-4o-mini': 'gpt-6-luna',
+  'gpt-5.5': 'gpt-6.2-sol',
+  'gpt-5.4': 'gpt-6.1-terra',
+  'gpt-5.4-mini': 'gpt-6-luna',
+  'gpt-5.3-codex': 'gpt-6.1-terra',
+  'gpt-5.3-codex-spark': 'gpt-6-luna',
+  'gpt-5.2': 'gpt-6.1-terra',
   // Google deprecated models
   'gemini-3-pro-preview': 'gemini-3.1-pro-preview',
   'gemini-3-flash': 'gemini-3-flash-preview',
   // Google's 2026-12-01 routing targets (aistudio.google.com/docs/deprecations, checked 2026-11-21).
   'gemini-2.5-pro': 'gemini-3.8-flash',
   'gemini-2.5-flash': 'gemini-3.5-flash-lite',
+  'gemini-4-argon': 'gemini-4-carbon', // Google routes it there since 2026-12-15
   // Shut down 2026-05-25 (ai.google.dev/gemini-api/docs/deprecations). The GA id itself
   // is scheduled to shut down 2027-05-07 → gemini-3.5-flash-lite.
   'gemini-3.1-flash-lite-preview': 'gemini-3.1-flash-lite',
-  // Kimi deprecated — K2.5/K2.6 generation retired 2026-07-30; the CLI catalog
-  // never carried these ids, so no native harness could launch them. They remap
-  // to the closest-priced live coding model, not the $9 K3 flagship.
-  'kimi-k2': 'kimi-k2.7-code',
-  'kimi-k2.5': 'kimi-k2.7-code',
-  'kimi-k2.6': 'kimi-k2.7-code',
-  'K2.6-code-preview': 'kimi-k2.7-code',
+  // xAI ended it on 2026-11-19 and names no successor; grok-4.7 is its current coding model.
+  'grok-build-0.1': 'grok-4.7',
+  // Mistral retires it on 2026-12-31 and names no successor; Large is generally available and our default.
+  'codestral-latest': 'mistral-large-latest',
+  // Moonshot ends the whole K2 generation. The Kimi CLI 2.11.1 does not list K3.2 Flash,
+  // so K3.1 Pro is the successor that every Kimi harness serves (PAN-8044 CP-1).
+  'kimi-k2': 'k3.1-pro',
+  'kimi-k2.5': 'k3.1-pro',
+  'kimi-k2.6': 'k3.1-pro',
+  'K2.6-code-preview': 'k3.1-pro',
+  'kimi-k2.7-code': 'k3.1-pro',
   // Z.AI deprecated
   'glm-4.7': 'glm-5.1',
   'glm-4.7-flash': 'glm-5.1',

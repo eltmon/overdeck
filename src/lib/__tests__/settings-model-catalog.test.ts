@@ -73,13 +73,13 @@ const haiku55 = {
 // GPT-6 Sol/Luna (2026-09-22), GPT-6.1 Sol (2026-09-29), GPT-6.1 Terra (2026-10-26), and
 // GPT-6 Rosalind / GPT-6 Astra for Law (2026-11-02), and GPT-6.2 Astra / Sol (2026-11-18) are additions after the fixture was captured, and GPT-6.3 Astra (2026-12-11).
 const gpt6Additions = [
+  { id: 'gpt-6.2-sol', name: 'GPT-6.2 Sol (272K context)', contextWindow: 272000, effortLevels: ['low', 'medium', 'high', 'xhigh', 'max'], costPer1MTokens: 6 },
+  { id: 'gpt-6.1-terra', name: 'GPT-6.1 Terra (272K context)', contextWindow: 272000, effortLevels: ['low', 'medium', 'high', 'xhigh', 'max'], costPer1MTokens: 3 },
+  { id: 'gpt-6-luna', name: 'GPT-6 Luna (272K context)', contextWindow: 272000, effortLevels: ['low', 'medium', 'high', 'xhigh', 'max'], costPer1MTokens: 0.3 },
   { id: 'gpt-6.3-astra', name: 'GPT-6.3 Astra (272K context)', contextWindow: 272000, effortLevels: ['low', 'medium', 'high', 'xhigh', 'max'], costPer1MTokens: 24 },
   { id: 'gpt-6.2-astra', name: 'GPT-6.2 Astra (272K context)', contextWindow: 272000, effortLevels: ['low', 'medium', 'high', 'xhigh', 'max'], costPer1MTokens: 24 },
-  { id: 'gpt-6.2-sol', name: 'GPT-6.2 Sol (272K context)', contextWindow: 272000, effortLevels: ['low', 'medium', 'high', 'xhigh', 'max'], costPer1MTokens: 6 },
   { id: 'gpt-6.1-sol', name: 'GPT-6.1 Sol (272K context)', contextWindow: 272000, effortLevels: ['low', 'medium', 'high', 'xhigh', 'max'], costPer1MTokens: 6 },
-  { id: 'gpt-6.1-terra', name: 'GPT-6.1 Terra (272K context)', contextWindow: 272000, effortLevels: ['low', 'medium', 'high', 'xhigh', 'max'], costPer1MTokens: 3 },
   { id: 'gpt-6-sol', name: 'GPT-6 Sol (272K context)', contextWindow: 272000, effortLevels: ['low', 'medium', 'high', 'xhigh', 'max'], costPer1MTokens: 6 },
-  { id: 'gpt-6-luna', name: 'GPT-6 Luna (272K context)', contextWindow: 272000, effortLevels: ['low', 'medium', 'high', 'xhigh', 'max'], costPer1MTokens: 0.3 },
   { id: 'gpt-6-astra-law', name: 'GPT-6 Astra for Law (272K context)', contextWindow: 272000, effortLevels: ['low', 'medium', 'high', 'xhigh', 'max'], costPer1MTokens: 30 },
   { id: 'gpt-6-rosalind', name: 'GPT-6 Rosalind (272K context)', contextWindow: 272000, effortLevels: ['low', 'medium', 'high', 'xhigh', 'max'], costPer1MTokens: 45 },
 ];
@@ -90,14 +90,6 @@ const museWonderId = 'muse-wonder-1.0';
 const museEmberId = 'muse-ember-1.0';
 // Muse Wonder Full (operator addition, issue comment 2026-11-10) is an addition after the fixture was captured.
 const museWonderFullId = 'muse-wonder-full-1.0';
-// Gemini 4 Argon (GA 2026-10-13) is an addition after the fixture was captured.
-const geminiArgon = {
-  id: 'gemini-4-argon',
-  name: 'Gemini 4 Argon (1M context)',
-  contextWindow: 1048576,
-  effortLevels: ['low', 'medium', 'high'],
-  costPer1MTokens: 12,
-};
 // Gemini 4 Neon, Carbon and Hydrogen (November 2026) are additions after the fixture was captured.
 const geminiNeon = {
   id: 'gemini-4-neon',
@@ -132,19 +124,26 @@ const gemini31FlashLiteId = 'gemini-3.1-flash-lite';
 // GLM-5.3 Flash / FlashX are additions after the fixture was captured (PAN-4827).
 const glm53FlashIds = ['glm-5.3-flash', 'glm-5.3-flashx'];
 // Meta's reasoning docs list max for muse-spark-1.3 but not for -contributor (PAN-4825).
+const RETIRED_KIMI_IDS = ['kimi-k2.7-code', 'kimi-k2.6', 'kimi-k2.5', 'K2.6-code-preview'];
 const expectedPreviousCatalog = {
   ...previousCatalog,
   mimo: [],
+  // GPT-5.6 Sol and Terra need an API key, and Sol's promotional price has ended (PAN-8044).
+  openai: previousCatalog.openai.map((model: { id: string; name: string; costPer1MTokens: number }) => {
+    if (!/^gpt-5\.6-(sol|terra)/.test(model.id)) return model;
+    return { ...model, name: model.name.replace(' (', ', API key only ('), costPer1MTokens: model.id.includes('sol') ? 17.5 : model.costPer1MTokens };
+  }),
   meta: previousCatalog.meta.map((model: { id: string }) => (model.id === 'muse-spark-1.3' ? { ...model, effortLevels: ['low', 'medium', 'high', 'xhigh', 'max'] } : model)),
   // The Kimi CLI now serves kimi-for-coding as K2.8 Preview (1M, low/high/max) and names the highspeed alias K2.7 Code Highspeed (PAN-4825).
-  kimi: previousCatalog.kimi.map((model: { id: string }) => {
+  // Kimi K2 is retired, and the K3 and K2.x names say when they end (PAN-8044).
+  kimi: previousCatalog.kimi.filter((model: { id: string }) => !RETIRED_KIMI_IDS.includes(model.id)).map((model: { id: string; name: string; baseName: string }) => {
     if (model.id === 'kimi-code/kimi-for-coding') {
-      return { ...model, name: 'Kimi K2.8 Preview (1M context) — Kimi Code CLI', baseName: 'Kimi K2.8 Preview (1M context)', contextWindow: 1048576, effortLevels: ['low', 'medium', 'high', 'xhigh', 'max'] };
+      return { ...model, name: 'Kimi K2.8 Preview, ends 2027-01-12 (1M context) — Kimi Code CLI', baseName: 'Kimi K2.8 Preview, ends 2027-01-12 (1M context)', contextWindow: 1048576, effortLevels: ['low', 'medium', 'high', 'xhigh', 'max'] };
     }
     if (model.id === 'kimi-code/kimi-for-coding-highspeed') {
-      return { ...model, name: 'Kimi K2.7 Code Highspeed (256K context) — Kimi Code CLI', baseName: 'Kimi K2.7 Code Highspeed (256K context)' };
+      return { ...model, name: 'Kimi K2.7 Code Highspeed, ends 2027-01-12 (256K context) — Kimi Code CLI', baseName: 'Kimi K2.7 Code Highspeed, ends 2027-01-12 (256K context)' };
     }
-    return model;
+    return { ...model, name: model.name.replace('Kimi K3', 'Kimi K3, retiring soon'), baseName: model.baseName.replace('Kimi K3', 'Kimi K3, retiring soon') };
   }),
   // gemini-3.1-flash-lite-preview retired to the GA id; gemini-3.8-flash and gemini-3-flash-preview
   // move off their launch-era placeholder rates to the official prices (PAN-4827).
@@ -168,17 +167,21 @@ const expectedPreviousCatalog = {
     }),
 };
 
-function withoutOpus55<T extends { anthropic: Array<{ id: string }>; openai: Array<{ id: string }>; google: Array<{ id: string }>; meta: Array<{ id: string }>; kimi: Array<{ id: string }>; mimo: Array<{ id: string }>; minimax: Array<{ id: string }>; zai: Array<{ id: string }> }>(catalog: T): T {
+// The December 2026 models are additions after the fixture was captured (PAN-8044).
+const december2026Ids = new Set(['gemini-helium', 'k3.2-flash', 'glm-5.4', 'MiniMax-M4', 'MiniMax-M4-Highspeed', 'qwen4-max', 'muse-ember-1.1']);
+
+function withoutOpus55<T extends { anthropic: Array<{ id: string }>; openai: Array<{ id: string }>; google: Array<{ id: string }>; meta: Array<{ id: string }>; kimi: Array<{ id: string }>; mimo: Array<{ id: string }>; minimax: Array<{ id: string }>; zai: Array<{ id: string }>; dashscope: Array<{ id: string }> }>(catalog: T): T {
   return {
     ...catalog,
     anthropic: catalog.anthropic.filter((model) => ![fable52.id, opus56.id, opus55.id, sonnet56.id, sonnet55.id, haiku55.id].includes(model.id)),
     openai: catalog.openai.filter((model) => !gpt6AdditionIds.has(model.id)),
-    google: catalog.google.filter((model) => ![geminiArgon.id, geminiNeon.id, geminiCarbon.id, geminiHydrogen.id, gemini36FlashId, gemini31FlashLiteId].includes(model.id)),
-    meta: catalog.meta.filter((model) => model.id !== museWonderId && model.id !== museEmberId && model.id !== museWonderFullId),
-    kimi: catalog.kimi.filter((model) => !kimiK31AdditionIds.has(model.id)),
+    google: catalog.google.filter((model) => ![geminiNeon.id, geminiCarbon.id, geminiHydrogen.id, gemini36FlashId, gemini31FlashLiteId].includes(model.id) && !december2026Ids.has(model.id)),
+    meta: catalog.meta.filter((model) => model.id !== museWonderId && model.id !== museEmberId && model.id !== museWonderFullId && !december2026Ids.has(model.id)),
+    kimi: catalog.kimi.filter((model) => !kimiK31AdditionIds.has(model.id) && !december2026Ids.has(model.id)),
     mimo: catalog.mimo.filter((model) => !mimoV26Ids.includes(model.id)),
-    minimax: catalog.minimax.filter((model) => model.id !== minimaxM31FlashId),
-    zai: catalog.zai.filter((model) => !glm53FlashIds.includes(model.id)),
+    minimax: catalog.minimax.filter((model) => model.id !== minimaxM31FlashId && !december2026Ids.has(model.id)),
+    zai: catalog.zai.filter((model) => !glm53FlashIds.includes(model.id) && !december2026Ids.has(model.id)),
+    dashscope: catalog.dashscope.filter((model) => !december2026Ids.has(model.id)),
   };
 }
 
@@ -196,9 +199,9 @@ describe('model catalog no-loss audit', () => {
     expect(existing.anthropic.findIndex((model) => model.id === sonnet55.id)).toBeLessThan(existing.anthropic.findIndex((model) => model.id === 'claude-sonnet-5'));
     expect(existing.anthropic.find((model) => model.id === haiku55.id)).toEqual(haiku55);
     expect(existing.anthropic.findIndex((model) => model.id === haiku55.id)).toBeLessThan(existing.anthropic.findIndex((model) => model.id === 'claude-haiku-4-5'));
-    expect(existing.openai.slice(0, 8).map((model) => model.id)).toEqual(['gpt-6.3-astra', 'gpt-6.2-astra', 'gpt-6.2-sol', 'gpt-6-astra', 'gpt-6.1-sol', 'gpt-6.1-terra', 'gpt-6-sol', 'gpt-6-luna']);
+    expect(existing.openai.slice(0, 8).map((model) => model.id)).toEqual(['gpt-6.2-sol', 'gpt-6.1-terra', 'gpt-6-luna', 'gpt-6.3-astra', 'gpt-6.2-astra', 'gpt-6-astra', 'gpt-6.1-sol', 'gpt-6-sol']);
     expect(existing.openai.filter((model) => gpt6AdditionIds.has(model.id))).toEqual(gpt6Additions);
-    expect(existing.google.slice(0, 4)).toEqual([geminiArgon, geminiNeon, geminiCarbon, geminiHydrogen]);
+    expect(existing.google.slice(0, 3)).toEqual([geminiNeon, geminiCarbon, geminiHydrogen]);
     expect(withoutOpus55(existing)).toEqual(expectedPreviousCatalog);
     expect(opencode).toEqual([]);
     expect(go).toEqual([]);
@@ -286,9 +289,9 @@ describe('Antigravity picker rows (PAN-5587 D13)', () => {
     availability.readAntigravityAuthStatus.mockResolvedValue({ ready: true, method: 'gemini-api-key' });
     const { google } = await getAvailableModelsWithOpenCodeApi();
     const rows = antigravityRowsOf(google);
-    expect(rows.map((row) => row.id).sort()).toEqual(['gemini-3.1-pro-preview', 'gemini-3.6-flash', 'gemini-3.8-flash', 'gemini-4-argon', 'gemini-4-carbon', 'gemini-4-hydrogen', 'gemini-4-neon']);
+    expect(rows.map((row) => row.id).sort()).toEqual(['gemini-3.1-pro-preview', 'gemini-3.6-flash', 'gemini-3.8-flash', 'gemini-4-carbon', 'gemini-4-hydrogen', 'gemini-4-neon', 'gemini-helium']);
     expect(rows.every((row) => row.name.endsWith(' — Antigravity'))).toBe(true);
-    expect(rows.find((row) => row.id === 'gemini-4-argon')).toMatchObject({ harness: 'antigravity', effortLevels: ['low', 'medium', 'high'] });
+    expect(rows.find((row) => row.id === 'gemini-4-carbon')).toMatchObject({ harness: 'antigravity', effortLevels: ['low', 'medium', 'high'] });
     // PAN-7431: Gemini runs only on Antigravity, so Google has no other rows.
     expect(google).toEqual(rows);
   });
@@ -310,7 +313,7 @@ describe('Antigravity picker rows (PAN-5587 D13)', () => {
     availability.resolveHarnessBinary.mockResolvedValue(binary);
     availability.readAntigravityAuthStatus.mockResolvedValue(status);
     const { google, anthropic } = await getAvailableModelsWithOpenCodeApi();
-    expect(google.map((row) => row.id).sort()).toEqual(['gemini-3.1-pro-preview', 'gemini-3.6-flash', 'gemini-3.8-flash', 'gemini-4-argon', 'gemini-4-carbon', 'gemini-4-hydrogen', 'gemini-4-neon']);
+    expect(google.map((row) => row.id).sort()).toEqual(['gemini-3.1-pro-preview', 'gemini-3.6-flash', 'gemini-3.8-flash', 'gemini-4-carbon', 'gemini-4-hydrogen', 'gemini-4-neon', 'gemini-helium']);
     expect(google.every((row) => row.harness === 'antigravity')).toBe(true);
     expect(antigravityRowsOf(anthropic)).toEqual([]);
   });
@@ -352,8 +355,7 @@ describe('Antigravity picker rows, Google sign-in (PAN-6468 D1, D2, D4, D5, D7)'
     expect(antigravityOf(google).every((row) => row.name.endsWith(' — Antigravity'))).toBe(true);
     expect(antigravityOf(anthropic).every((row) => row.name.endsWith(' — Antigravity'))).toBe(true);
 
-    // Not served in sign-in mode: no Antigravity row for argon or the flash/pro models.
-    expect(antigravityOf(google).some((row) => row.id === 'gemini-4-argon')).toBe(false);
+    // Not served in sign-in mode: no Antigravity row for the flash/pro models.
     expect(antigravityOf(google).some((row) => row.id === 'gemini-3.1-pro-preview')).toBe(false);
     // Google has no plain rows (PAN-7431); Claude keeps its own.
     expect(google).toHaveLength(3);
@@ -374,7 +376,7 @@ describe('Antigravity picker rows, Google sign-in (PAN-6468 D1, D2, D4, D5, D7)'
     availability.readAntigravityAuthStatus.mockResolvedValue({ ready: true, method: 'gemini-api-key' });
     const { google, anthropic } = await getAvailableModelsWithOpenCodeApi();
 
-    expect(antigravityOf(google).map((row) => row.id).sort()).toEqual(['gemini-3.1-pro-preview', 'gemini-3.6-flash', 'gemini-3.8-flash', 'gemini-4-argon', 'gemini-4-carbon', 'gemini-4-hydrogen', 'gemini-4-neon']);
+    expect(antigravityOf(google).map((row) => row.id).sort()).toEqual(['gemini-3.1-pro-preview', 'gemini-3.6-flash', 'gemini-3.8-flash', 'gemini-4-carbon', 'gemini-4-hydrogen', 'gemini-4-neon', 'gemini-helium']);
     expect(antigravityOf(anthropic)).toEqual([]);
     expect(availability.readAntigravityServedModels).not.toHaveBeenCalled();
   });

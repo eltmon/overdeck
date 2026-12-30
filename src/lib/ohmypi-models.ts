@@ -49,7 +49,6 @@ function ompProviderDef(providerName: string): OmpProviderDef | undefined {
       apiKey: 'GEMINI_API_KEY',
       api: 'google-generative-ai',
       models: [
-        { id: 'gemini-4-argon', name: 'Gemini 4 Argon', cost: { input: 2, output: 10, cacheRead: 0.1, cacheWrite: 0 } },
         { id: 'gemini-4-neon', name: 'Gemini 4 Neon', cost: { input: 3, output: 15, cacheRead: 0.15, cacheWrite: 0 } },
         { id: 'gemini-4-carbon', name: 'Gemini 4 Carbon', cost: { input: 2, output: 10, cacheRead: 0.1, cacheWrite: 0 } },
         { id: 'gemini-4-hydrogen', name: 'Gemini 4 Hydrogen', cost: { input: 1.5, output: 7.5, cacheRead: 0.075, cacheWrite: 0 } },
@@ -69,6 +68,7 @@ function ompProviderDef(providerName: string): OmpProviderDef | undefined {
     { id: 'qwen3.8-flash', name: 'Qwen3.8 Flash', contextWindow: 1000000, maxTokens: 131072, cost: { input: 0.15, output: 0.47, cacheRead: 0, cacheWrite: 0 } },
     { id: 'qwen3.7-max', name: 'Qwen3.7 Max', contextWindow: 262144, maxTokens: 65536, cost: { input: 2.5, output: 7.5, cacheRead: 0, cacheWrite: 0 } },
     { id: 'qwen3.8-max', name: 'Qwen3.8 Max', contextWindow: 1000000, maxTokens: 131072, cost: { input: 2, output: 6, cacheRead: 0.25, cacheWrite: 0 } },
+    { id: 'qwen4-max', name: 'Qwen4 Max', contextWindow: 1000000, maxTokens: 131072, cost: { input: 1.5, output: 4.5, cacheRead: 1.5, cacheWrite: 0 } },
   ].map((m) => ({ ...m, reasoning: true, supportsTools: true }));
   return {
     baseUrl: getDashScopeUpstreamBaseUrl(),

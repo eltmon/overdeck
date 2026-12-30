@@ -10,6 +10,8 @@ import {
   type HarnessPolicyDecisions,
   type ModelGroup,
 } from './ModelPicker';
+import { findModelDef } from '../../Settings/modelCatalog';
+import { MODEL_DEPRECATIONS } from '../../../../../../lib/model-deprecations.js';
 
 const groups: ModelGroup[] = [
   {
@@ -154,5 +156,15 @@ it('lists Claude Haiku 5.5 in the offline fallback catalog before Haiku 4.5', ()
 describe('FALLBACK_COMPACTION_MODEL (PAN-5124)', () => {
   it('falls back to Haiku 5.5 when no compaction model is saved', () => {
     expect(FALLBACK_COMPACTION_MODEL).toBe('claude-haiku-5-5');
+  });
+});
+
+describe('FALLBACK_GROUPS (PAN-8044)', () => {
+  it('lists only models of the page catalog, and none that is deprecated', () => {
+    const ids = FALLBACK_GROUPS.flatMap((group) => group.models.map((model) => model.id));
+    expect(ids.length).toBeGreaterThan(0);
+    // A dated Anthropic id is the same model as its undated catalog entry.
+    expect(ids.filter((id) => !findModelDef(id.replace(/-\d{8}$/, '')) && !id.startsWith('kimi-code/'))).toEqual([]);
+    expect(ids.filter((id) => Object.hasOwn(MODEL_DEPRECATIONS, id))).toEqual([]);
   });
 });

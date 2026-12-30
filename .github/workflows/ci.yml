@@ -830,6 +830,9 @@ jobs:
               - 'src/dashboard/frontend/**'
               - 'src/lib/configurable-providers.ts'
               - 'src/lib/backlog/types.ts'
+              - 'src/lib/model-deprecations.ts'
+              - 'src/lib/model-ids.ts'
+              - 'src/lib/model-retirements.ts'
               - 'src/lib/orders/**'
               - 'packages/**'
               - 'tests/fixtures/phone-push/**' # test resources of the Android build

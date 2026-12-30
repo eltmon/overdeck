@@ -50,7 +50,7 @@ vi.mock('../runtimes/muse-context.js', async (importOriginal) => {
   return { ...actual, materializeMuseContext: vi.fn(async () => '/tmp/fake-muse-context.md') };
 });
 
-const models = ['muse-wonder-1.0', 'muse-spark-1.3', 'muse-spark-1.3-contributor', 'muse-ember-1.0'] as const;
+const models = ['muse-wonder-1.0', 'muse-spark-1.3', 'muse-spark-1.3-contributor', 'muse-ember-1.0', 'muse-ember-1.1'] as const;
 // Muse Wonder Full (operator addition, issue comment 2026-11-10): Muse Code-only,
 // no per-token price, so it is excluded from the priced `models` tuple above.
 const museWonderFullId = 'muse-wonder-full-1.0';
@@ -193,7 +193,7 @@ describe('Muse model and harness support', () => {
     expect(result?.usage).toEqual({ inputTokens: 500000, outputTokens: 1000000, cacheReadTokens: 500000 });
     const tierMultiplier = model === 'muse-ember-1.0' ? 3 : 1;
     expect(result?.cost).toBeCloseTo((500 * price.inputPer1k + 1000 * price.outputPer1k + 500 * price.cacheReadPer1k!) * tierMultiplier);
-    expect(result?.cost).toBeCloseTo({ 'muse-wonder-1.0': 22.1, 'muse-spark-1.3': 4.95, 'muse-spark-1.3-contributor': 0.251, 'muse-ember-1.0': 1.656 }[model]);
+    expect(result?.cost).toBeCloseTo({ 'muse-wonder-1.0': 22.1, 'muse-spark-1.3': 4.95, 'muse-spark-1.3-contributor': 0.251, 'muse-ember-1.0': 1.656, 'muse-ember-1.1': 0.386 }[model]);
   });
 
   it('applies the Muse Ember long-context tier per request, not per session', () => {

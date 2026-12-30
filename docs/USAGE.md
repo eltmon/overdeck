@@ -174,21 +174,24 @@ Overdeck supports multiple AI model providers through direct Anthropic-compatibl
 - `claude-haiku-4-5` - Fast and cost-effective for simple tasks
 
 **OpenAI**
-- `gpt-5.6-sol` - Default OpenAI model
-- `gpt-6-astra` - Most capable OpenAI model (opt-in)
-- `gpt-5.6-luna` - Fast and cost-effective
+- `gpt-6.2-sol` - Default OpenAI model
+- `gpt-6.1-terra` - Middle tier
+- `gpt-6-luna` - Fast and cost-effective
+- `gpt-6.3-astra` - Most capable OpenAI model (opt-in)
+- `gpt-5.6-sol`, `gpt-5.6-terra` - Previous generation; need an OpenAI API key
 
 **Google (Gemini)**
-- `gemini-4-argon` - Flagship model
 - `gemini-4-neon` - Opus tier (default for Google opus-tier work); thinks up to xhigh
 - `gemini-4-carbon` - Sonnet tier; Google's strongest reasoning model
 - `gemini-4-hydrogen` - Haiku tier; fast and cost-efficient; thinks up to xhigh
+- `gemini-helium` - Fast and cost-efficient; thinks up to xhigh
 - `gemini-3.8-flash` - Fast tier
 - `gemini-3.6-flash` - Fast tier
 - `gemini-3.1-pro-preview` - Previous flagship
 
 **Z.AI**
-- `glm-5.3` - Flagship model
+- `glm-5.4` - Newest flagship model
+- `glm-5.3` - Default for the big and middle tier
 - `glm-5.3-flash` - Fast tier
 - `glm-5.3-flashx` - Fast tier, higher speed
 - `glm-5.2` - Previous flagship

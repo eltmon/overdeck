@@ -53,7 +53,7 @@ export KIMI_API_KEY="sk-kimi-YOUR_KEY_HERE"
 **Test Claude Code harness:**
 ```bash
 # Spawn an agent with Kimi via Claude Code
-pan start PAN-999 --model kimi-k2.5
+pan start PAN-999 --model k3.1-pro
 
 # Verify the provider env the launcher exports (either terminal backend)
 grep '^export ANTHROPIC' ~/.overdeck/agents/agent-pan-999/launcher.sh
@@ -64,7 +64,7 @@ grep '^export ANTHROPIC' ~/.overdeck/agents/agent-pan-999/launcher.sh
 **Test Pi harness:**
 ```bash
 # Spawn an agent with Kimi via Pi
-pan start PAN-999 --harness pi --model kimi-k2.5
+pan start PAN-999 --harness pi --model k3.1-pro
 
 # Verify the provider env the launcher exports (either terminal backend)
 grep '^export KIMI_API_KEY' ~/.overdeck/agents/agent-pan-999/launcher.sh
@@ -83,7 +83,7 @@ export ZAI_API_KEY="YOUR_ZAI_API_KEY"
 
 **Test via Overdeck agent:**
 ```bash
-pan start PAN-998 --model glm-5.3
+pan start PAN-998 --model glm-5.4
 # Verify: ANTHROPIC_BASE_URL=https://api.z.ai/api/anthropic
 # Verify: API_TIMEOUT_MS=300000
 ```
@@ -154,7 +154,7 @@ pipeline testing — see `benchmarks/specs/quantumllama.md`.
 pan doctor
 
 # Spawn a Pi work agent with Kimi
-pan start PAN-995 --harness pi --model kimi-k2.5
+pan start PAN-995 --harness pi --model k3.1-pro
 
 # Inspect the provider env the launcher exports (either terminal backend)
 grep '^export' ~/.overdeck/agents/agent-pan-995/launcher.sh
@@ -184,7 +184,7 @@ pan start PAN-999 --model claude-sonnet-4-6
 
 **Test 2: Spawn agent with Kimi via Claude Code**
 ```bash
-pan start PAN-998 --model kimi-k2.5
+pan start PAN-998 --model k3.1-pro
 # Verify in agent env:
 # - ANTHROPIC_BASE_URL=https://api.moonshot.ai/anthropic (or api.kimi.com/coding)
 # - ANTHROPIC_AUTH_TOKEN=sk-kimi-...
@@ -193,7 +193,7 @@ pan start PAN-998 --model kimi-k2.5
 
 **Test 3: Spawn agent with Kimi via Pi**
 ```bash
-pan start PAN-997 --harness pi --model kimi-k2.5
+pan start PAN-997 --harness pi --model k3.1-pro
 # Verify in agent env:
 # - KIMI_API_KEY=sk-kimi-...
 # - Agent responds using Kimi's API through Pi
@@ -201,7 +201,7 @@ pan start PAN-997 --harness pi --model kimi-k2.5
 
 **Test 4: Spawn agent with GLM via Claude Code**
 ```bash
-pan start PAN-996 --model glm-5.3
+pan start PAN-996 --model glm-5.4
 # Verify in agent env:
 # - ANTHROPIC_BASE_URL=https://api.z.ai/api/anthropic
 # - ANTHROPIC_AUTH_TOKEN=...

@@ -55,3 +55,10 @@ describe('resolveNewConversationModel (PAN-6057)', () => {
     expect(resolveNewConversationModel({ ...base, fallbackModel: 'gpt-5.6', snapshot: snapshot({ usedPercent: 90 }) }).model).toBe('claude-opus-5-5');
   });
 });
+
+it('starts on the successor of a fallback model that is no longer offered (PAN-8044)', () => {
+  const base = { harness: 'claude-code', snapshot: snapshot({ limitReached: true }), nowMs: NOW };
+  expect(resolveNewConversationModel({ ...base, defaultModel: 'claude-opus-5-5', fallbackModel: 'grok-build-0.1' }).model).toBe('grok-4.7');
+  // A fallback whose successor is the default itself changes nothing.
+  expect(resolveNewConversationModel({ ...base, defaultModel: 'claude-opus-4-7', fallbackModel: 'claude-opus-4-5' }).fallbackFrom).toBeNull();
+});

@@ -47,9 +47,9 @@ Pick the reviewer by contrast with whoever produced the analysis:
 
 | Author | Good reviewer |
 | --- | --- |
-| Claude (Opus/Fable/Sonnet) | `k3` (Kimi), `gpt-5.6-sol` |
-| GPT | `claude-opus-5`, `k3` |
-| Kimi | `claude-opus-5`, `gpt-5.6-sol` |
+| Claude (Opus/Fable/Sonnet) | `k3.1-pro` (Kimi), `gpt-6.2-sol` |
+| GPT | `claude-opus-5-6`, `k3.1-pro` |
+| Kimi | `claude-opus-5-6`, `gpt-6.2-sol` |
 
 Never pass `--harness`. Harness routing is config-owned and the operator sets it
 deliberately; `--model` is the only routing flag this workflow uses, and only

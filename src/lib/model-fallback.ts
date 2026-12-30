@@ -23,6 +23,7 @@ const MODEL_PROVIDERS: Record<ModelId, ModelProvider> = {
   'muse-spark-1.3': 'meta',
   'muse-spark-1.3-contributor': 'meta',
   'muse-ember-1.0': 'meta',
+  'muse-ember-1.1': 'meta',
   'muse-wonder-full-1.0': 'meta',
   // Anthropic models
   'claude-fable-5-2': 'anthropic',
@@ -78,6 +79,7 @@ const MODEL_PROVIDERS: Record<ModelId, ModelProvider> = {
   'gemini-4-neon': 'google',
   'gemini-4-carbon': 'google',
   'gemini-4-hydrogen': 'google',
+  'gemini-helium': 'google',
   'gemini-3.8-flash': 'google',
   'gemini-3.6-flash': 'google',
   'gemini-3.5-flash-lite': 'google',
@@ -94,6 +96,7 @@ const MODEL_PROVIDERS: Record<ModelId, ModelProvider> = {
   // Kimi models
   'k3.1-pro': 'kimi',
   'k3.1-pro-highspeed': 'kimi',
+  'k3.2-flash': 'kimi',
   'k3': 'kimi',
   'k3[1m]': 'kimi',
   'kimi-k2.7-code': 'kimi',
@@ -107,8 +110,11 @@ const MODEL_PROVIDERS: Record<ModelId, ModelProvider> = {
   'minimax-m2.7-highspeed': 'minimax',
   'MiniMax-M3': 'minimax',
   'MiniMax-M3.1-Flash': 'minimax',
+  'MiniMax-M4': 'minimax',
+  'MiniMax-M4-Highspeed': 'minimax',
 
   // Z.AI models
+  'glm-5.4': 'zai',
   'glm-5.3': 'zai',
   'glm-5.3-flash': 'zai',
   'glm-5.3-flashx': 'zai',
@@ -135,10 +141,13 @@ const MODEL_PROVIDERS: Record<ModelId, ModelProvider> = {
   'qwen3.7-plus': 'dashscope',
   'qwen3.8-flash': 'dashscope',
   'qwen3.8-max': 'dashscope',
+  'qwen4-max': 'dashscope',
 
   // xAI models
   'grok-build-0.1': 'xai',
   'grok-4.7': 'xai',
+  'grok-4.6': 'xai',
+  'grok-4.5': 'xai',
   'grok-4.3': 'xai',
 
   // Grok Build CLI models (grok harness, grok sign-in)
@@ -150,12 +159,19 @@ const MODEL_PROVIDERS: Record<ModelId, ModelProvider> = {
   // Groq models
   'openai/gpt-oss-120b': 'groq',
   'openai/gpt-oss-20b': 'groq',
+  'qwen/qwen3.8-27b': 'groq',
 
   // Cerebras models
   'gpt-oss-120b': 'cerebras',
+  'qwen-3.8-27b': 'cerebras',
+  'inkling-2-small': 'cerebras',
 
   // Mistral models
+  'mistral-large-latest': 'mistral',
+  'mistral-small-latest': 'mistral',
   'mistral-large-4-0': 'mistral',
+  'mistral-5-flash': 'mistral',
+  'mistral-5-nano': 'mistral',
 
   // QuantumLlama models (synthetic benchmark provider, PAN-3252)
   'ql-reason-70b': 'quantumllama',
@@ -211,6 +227,7 @@ const FALLBACK_MAP: Record<string, AnthropicModel> = {
   'gemini-4-neon': 'claude-sonnet-5-5', // Flagship → Sonnet
   'gemini-4-carbon': 'claude-sonnet-5-5', // Flagship → Sonnet
   'gemini-4-hydrogen': 'claude-haiku-4-5', // Fast model → Haiku
+  'gemini-helium': 'claude-haiku-4-5', // Fast model → Haiku
   'gemini-3.1-pro-preview': 'claude-sonnet-5-5', // Flagship → Sonnet
   'gemini-3-flash-preview': 'claude-haiku-4-5', // Fast model → Haiku
   'gemini-3.6-flash': 'claude-haiku-4-5', // Fast model → Haiku
@@ -224,6 +241,7 @@ const FALLBACK_MAP: Record<string, AnthropicModel> = {
   // Kimi → Anthropic
   'k3.1-pro': 'claude-sonnet-5-5', // K3.1 flagship → Sonnet
   'k3.1-pro-highspeed': 'claude-sonnet-5-5', // K3.1 flagship → Sonnet
+  'k3.2-flash': 'claude-haiku-4-5', // Fast model → Haiku
   'k3': 'claude-sonnet-5-5', // Coding flagship → Sonnet
   'k3[1m]': 'claude-sonnet-5-5', // Long-context coding flagship → Sonnet
   'kimi-k2.7-code': 'claude-sonnet-5-5', // Coding flagship → Sonnet
@@ -237,11 +255,14 @@ const FALLBACK_MAP: Record<string, AnthropicModel> = {
   'minimax-m2.7-highspeed': 'claude-sonnet-5-5', // Same quality, faster → Sonnet
   'MiniMax-M3': 'claude-sonnet-5-5', // Top-tier coding → Sonnet
   'MiniMax-M3.1-Flash': 'claude-sonnet-5-5',
+  'MiniMax-M4': 'claude-sonnet-5-5',
+  'MiniMax-M4-Highspeed': 'claude-sonnet-5-5',
 
   // Z.AI → Anthropic
+  'glm-5.4': 'claude-sonnet-5-5', // Current GLM flagship → Sonnet
   'glm-5.3-flash': 'claude-haiku-4-5', // fast tier → Haiku
   'glm-5.3-flashx': 'claude-haiku-4-5', // fast tier → Haiku
-  'glm-5.2': 'claude-sonnet-5-5', // Current GLM flagship → Sonnet
+  'glm-5.2': 'claude-sonnet-5-5', // Previous GLM flagship → Sonnet
   'glm-5.1': 'claude-sonnet-5-5', // Previous GLM flagship → Sonnet
   // Deprecated Z.AI IDs — explicit targets preserve tier semantics independent of
   // MODEL_DEPRECATIONS resolution order (both resolve glm-4.7→glm-5.1 then FALLBACK_MAP,
@@ -265,21 +286,31 @@ const FALLBACK_MAP: Record<string, AnthropicModel> = {
   'qwen3-plus': 'claude-haiku-4-5',
   'qwen3.7-max': 'claude-sonnet-5-5',
   'qwen3.8-max': 'claude-sonnet-5-5',
+  'qwen4-max': 'claude-sonnet-5-5',
 
   // xAI → Anthropic
   'grok-build-0.1': 'claude-sonnet-5-5', // Coding flagship → Sonnet
   'grok-4.7': 'claude-sonnet-5-5',
+  'grok-4.6': 'claude-sonnet-5-5',
+  'grok-4.5': 'claude-sonnet-5-5',
   'grok-4.3': 'claude-sonnet-5-5',
 
   // Groq → Anthropic
   'openai/gpt-oss-120b': 'claude-sonnet-5-5',
   'openai/gpt-oss-20b': 'claude-haiku-4-5',
+  'qwen/qwen3.8-27b': 'claude-haiku-4-5',
 
   // Cerebras → Anthropic
   'gpt-oss-120b': 'claude-sonnet-5-5',
+  'qwen-3.8-27b': 'claude-haiku-4-5',
+  'inkling-2-small': 'claude-haiku-4-5',
 
   // Mistral → Anthropic
+  'mistral-large-latest': 'claude-sonnet-5-5',
+  'mistral-small-latest': 'claude-haiku-4-5',
   'mistral-large-4-0': 'claude-sonnet-5-5',
+  'mistral-5-flash': 'claude-sonnet-5-5',
+  'mistral-5-nano': 'claude-haiku-4-5',
 
   // QuantumLlama → Anthropic (synthetic benchmark provider, PAN-3252)
   'ql-reason-70b': 'claude-sonnet-5-5', // Flagship reasoning → Sonnet
@@ -335,11 +366,11 @@ const TIER_RANK: Record<SubscriptionPlan, number> = {
  * OpenRouter model IDs use the format "organization/model-name" (e.g., "qwen/qwen3.6-plus:free").
  * This is distinct from all other providers which use simple identifiers without slashes.
  */
-/** Groq-native ids that carry an `openai/` vendor prefix (console.groq.com/docs/models). */
-const GROQ_SLASH_MODEL_IDS = new Set(['openai/gpt-oss-120b', 'openai/gpt-oss-20b']);
+/** Groq-native ids that carry a vendor prefix (console.groq.com/docs/models). */
+const GROQ_SLASH_MODEL_IDS = new Set(['openai/gpt-oss-120b', 'openai/gpt-oss-20b', 'qwen/qwen3.8-27b']);
 
 export function isOpenRouterModel(modelId: string): boolean {
-  return modelId.includes('/') && modelId !== 'qwen/qwen3.6-plus' && !GROQ_SLASH_MODEL_IDS.has(modelId) && !modelId.startsWith('opencode/') && !modelId.startsWith('opencode-go/') && !modelId.startsWith('grok/');
+  return modelId.includes('/') && modelId !== 'qwen/qwen3.6-plus' && !GROQ_SLASH_MODEL_IDS.has(modelId) && !modelId.startsWith('opencode/') && !modelId.startsWith('opencode-go/') && !modelId.startsWith('grok/') && !modelId.startsWith('kimi-code/');
 }
 
 /**
@@ -351,6 +382,7 @@ export function getModelProvider(modelId: ModelId | string): ModelProvider {
   if (modelId.startsWith('opencode/')) return 'opencode';
   if (modelId.startsWith('opencode-go/')) return 'opencode-go';
   if (modelId.startsWith('grok/')) return 'grok';
+  if (modelId.startsWith('kimi-code/')) return 'kimi';
   if (isOpenRouterModel(modelId)) return 'openrouter';
   const direct = (MODEL_PROVIDERS as Record<string, ModelProvider>)[modelId];
   if (direct) return direct;

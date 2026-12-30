@@ -30,7 +30,7 @@ pan start PAN-123 --host   # Break-glass: bypass workspace Docker stack-health g
 pan reset-session PAN-123  # Clear mutable saved-session pointers before a fresh start
 pan start PAN-123 --fresh  # Start fresh only when no resumable session remains
 pan start PAN-123 --harness codex  # Explicitly use the Codex harness
-pan start PAN-123 --model gpt-5.6-sol --effort high  # Pin the work model and Claude Code effort
+pan start PAN-123 --model gpt-6.2-sol --effort high  # Pin the work model and Claude Code effort
 pan start PAN-123 --plan-model k3 --model k3  # Auto-plan AND work on Kimi k3
 pan start PAN-123 --remote --tier durable  # Remote Fly.io workspace with persistent volume
 pan start PAN-123 --remote --tier ephemeral  # Remote Fly.io workspace that winds down on stale heartbeat

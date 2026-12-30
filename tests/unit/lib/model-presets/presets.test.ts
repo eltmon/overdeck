@@ -118,7 +118,14 @@ describe('model presets', () => {
         expect(setValue(preset, path), `${id} ${path}`).toBe('claude-haiku-5-5');
       }
     }
-    expect(getPreset('openai')!.version).toBe(1);
+  });
+
+  it('the OpenAI preset is v2 with GPT-6.2 Sol as the mid and conversation model (PAN-8044)', () => {
+    const preset = getPreset('openai')!;
+    expect(preset.version).toBe(2);
+    expect(setValue(preset, 'workhorses.mid')).toBe('gpt-6.2-sol');
+    expect(setValue(preset, 'models.default_conversation_model')).toBe('gpt-6.2-sol');
+    expect(setValue(preset, 'workhorses.expensive')).toBe('gpt-6-astra');
   });
 
   it('no preset is a hardcoded fallback', () => {

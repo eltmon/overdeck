@@ -24,7 +24,7 @@ import { spawnPlanningSession, type PlanningIssue } from '../planning/spawn-plan
 import { getProjectSync, loadProjectsConfig, resolveProjectFromIssue, resolveProjectFromIssueSync } from '../projects.js';
 import { createJiraTrackerForProject } from '../tracker/factory.js';
 import { transitionJiraIssue } from '../tracker/jira-lifecycle.js';
-import { requireModelOverride } from '../model-validation.js';
+import { launchModelId, requireModelOverride } from '../model-validation.js';
 import { resolveGitHubIssue, resolveTrackerType } from '../tracker-utils.js';
 import { listSessionNames } from '../tmux.js';
 import { closeAgentPane, closeAgentPaneDetailed } from '../terminal-backends/launch.js';
@@ -217,7 +217,7 @@ export function startPlanningForIssue(options: {
     // inside the SSE stream after all of that had already happened, so a
     // rejected request still left the issue stuck in Planning with a starting
     // agent record but no planning process.
-    const trimmedModelOverride = typeof modelOverride === 'string' && modelOverride.trim() ? modelOverride.trim() : undefined;
+    const trimmedModelOverride = typeof modelOverride === 'string' && modelOverride.trim() ? launchModelId(modelOverride.trim()) : undefined;
     const planningAuthMode = trimmedModelOverride
       ? yield* Effect.promise(() => getProviderAuthMode(trimmedModelOverride))
       : undefined;
