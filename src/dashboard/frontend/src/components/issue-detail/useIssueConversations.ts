@@ -23,7 +23,7 @@ import { agentDisplayName, roleOfAgentId } from '../../lib/agentConversation';
 import { fetchConversations } from '../../lib/conversationListFetch';
 import { usePageStatusPolling } from '../../lib/pageStatusPush';
 import { issueWorkspaceRows, useWorkspaceRegistry } from '../frame/workspaceRegistry';
-import { useIssueMembers, type IssueMemberRow } from './AddMemberRepository';
+import type { IssueMemberRow } from './AddMemberRepository';
 import { useIssueRepositories } from './useIssueRepositories';
 
 /** Why a conversation is on the issue: `src/lib/overdeck/issue-conversations.ts`. */
