@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-8091",
   "created": "2026-12-30T23:48:21.580Z",
-  "updated": "2026-12-30T23:55:02.542Z",
+  "updated": "2026-12-30T23:55:03.502Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -60,6 +60,11 @@
     "settings-field.ac5": {
       "status": "completed",
       "doneAt": "2026-12-30T23:55:02.541Z"
+    },
+    "add-project-field": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-8091",
+      "claimedAt": "2026-12-30T23:55:03.502Z"
     }
   }
 }
