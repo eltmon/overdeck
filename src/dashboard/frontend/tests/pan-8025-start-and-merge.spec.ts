@@ -173,7 +173,8 @@ for (const width of WIDTHS) {
       const warned = question(page, 'Start PAN-1 anyway?');
       await look(page, warned, `${place.name}-warning`, width);
       await expect(warned).toContainText(WARNING);
-      await expect(refused).toHaveCount(0);
+      // The old message fades out for 200 ms, and a new one in that time would go away with it.
+      await expect(page.locator('[data-sonner-toast]')).toHaveCount(0);
       expect(sent).toEqual([start, start]);
 
       answer.now = (route) => route.fulfill({ json: { success: true } });
