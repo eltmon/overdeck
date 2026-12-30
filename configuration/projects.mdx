@@ -319,7 +319,8 @@ projects:
 | `path` | Yes | Absolute path to project root |
 | `issue_prefix` | Yes* | Issue prefix for standard format IDs (e.g., "MIN", "PAN"). Proposed during registration from the project key's letters (up to 10). 1 to 10 uppercase letters; digits are rejected because issue IDs must match `LETTERS-NUMBER`. Several Jira, Linear or Rally projects can share one prefix; each ticket then has a [home project](/configuration/issue-trackers#several-projects-one-jira-project). |
 | `tracker` | No | Issue tracker type: `linear`, `github`, `gitlab`, `rally`, `jira`. Set it explicitly when the code host and issue tracker differ. |
-| `github_repo` | No | GitHub repository slug (`owner/repo`) where Overdeck reads pull requests. Registration detects it from the remote. |
+| `github_repo` | No | GitHub repository slug (`owner/repo`) where Overdeck reads pull requests, and issues too unless `issues_repo` or another tracker has them. Registration detects it from the remote. |
+| `issues_repo` | No | GitHub repository slug (`owner/repo`) that has the issues, when they are not in `github_repo`. Agents do not start on such tickets yet. Set it by hand. See [Issues and code in two GitHub repositories](/configuration/issue-trackers#issues-and-code-in-two-github-repositories). |
 | `gitlab_repo` | No | GitLab project slug (`group/repo`) where Overdeck reads merge requests. Registration detects it from the remote. |
 | `owner` | No | The label of the owner group this project shows under in the dashboard's project switcher. Display only: it never changes which account acts on the repository. See [Owner groups](#owner-groups). |
 | `jira` | No | Jira settings for a `tracker: jira` project: `site` (Jira site URL), `deployment` (`cloud` or `datacenter`), and `status_map` (Jira status name per Overdeck state). See [Issue Tracker Integration](/configuration/issue-trackers#jira-integration). |
@@ -775,6 +776,19 @@ projects:
 ```
 
 Keep both credentials available: Overdeck uses the Linear API for issue state and authenticated GitHub access for pull-request evidence. Do not remove `github_repo` to force Linear routing, because that would also remove the project's GitHub pull-request lens.
+
+GitHub can also have both in two repositories. `issues_repo` names the one with the tickets, and `github_repo` keeps the code, the pull requests and the checks:
+
+```yaml
+projects:
+  web:
+    path: /home/user/projects/web
+    issue_prefix: WEB
+    issues_repo: acme/web-private
+    github_repo: acme/web
+```
+
+Agents do not start on such tickets yet. [Issues and code in two GitHub repositories](/configuration/issue-trackers#issues-and-code-in-two-github-repositories) has the limits, and what to do with issues that are in the code repository now.
 
 See [Issue Tracker Integration](/configuration/issue-trackers#tracker-and-code-host-can-differ) for troubleshooting and additional examples.
 
