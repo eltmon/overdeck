@@ -6,7 +6,7 @@ import { askStartWait, useStartWait, type StartWaitAnswer, type StartWaitQuestio
 import { useDashboardStore } from '../lib/store';
 import { StartWaitDialogHost } from './StartWaitDialogHost';
 
-const BLOCKED: StartWaitQuestion = { issueId: 'PAN-1', constraint: { kind: 'blocked-by', blockers: ['PAN-2'] }, canWait: true };
+const BLOCKED: StartWaitQuestion = { issueId: 'PAN-1', reasons: [], constraint: { kind: 'blocked-by', blockers: ['PAN-2'] }, unread: false };
 
 function ask(question: Partial<StartWaitQuestion> = {}) {
   let answer!: Promise<StartWaitAnswer>;
@@ -51,9 +51,27 @@ describe('StartWaitDialogHost', () => {
     expect(dialog().getByText('It waits for PAN-2, New map (Building), which comes first in Map drawing.')).toBeInTheDocument();
   });
 
-  it('does not offer to wait when that starts nothing', () => {
-    void ask({ canWait: false });
+  const lines = () => dialog().getAllByText(/\.$/).map((line) => line.textContent);
+
+  it('names each reason before the wait, and does not offer to wait, because a release starts nothing then', () => {
+    void ask({ reasons: ['It was set aside.', 'It was ruled out.'] });
+    expect(lines()).toEqual(['It was set aside.', 'It was ruled out.', 'It waits for PAN-2, New map (Building).']);
     expect(buttons()).toEqual(['Cancel', 'Start anyway']);
+  });
+
+  it('names a reason alone', () => {
+    void ask({ reasons: ['It was set aside.'], constraint: null });
+    expect(lines()).toEqual(['It was set aside.']);
+    expect(buttons()).toEqual(['Cancel', 'Start anyway']);
+  });
+
+  it('says that the wait could not be checked, after a reason, and "Try again" answers', async () => {
+    const answer = ask({ reasons: ['It was set aside.'], constraint: null, unread: true });
+    expect(lines()).toEqual(['It was set aside.', 'Overdeck could not check what this issue waits for.']);
+    expect(buttons()).toEqual(['Cancel', 'Try again', 'Start anyway']);
+    fireEvent.click(dialog().getByRole('button', { name: 'Try again' }));
+    await expect(answer).resolves.toBe('again');
+    expect(screen.queryByRole('alertdialog')).toBeNull();
   });
 
   it('Escape is Cancel', async () => {

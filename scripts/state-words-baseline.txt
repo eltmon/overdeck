@@ -26,7 +26,6 @@
 2 src/dashboard/frontend/src/components/mobile/issueSheetData.ts
 1 src/dashboard/frontend/src/components/projects/ProjectFilters.tsx
 1 src/dashboard/frontend/src/components/workspace/ticketWorkspaceText.ts
-3 src/dashboard/frontend/src/lib/issueStart.ts
 1 src/dashboard/frontend/src/lib/loop/groups.ts
 1 src/dashboard/frontend/src/lib/sessionOutcome.ts
 2 src/dashboard/frontend/src/lib/simple/userFacingState.ts
