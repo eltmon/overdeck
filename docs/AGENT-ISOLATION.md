@@ -161,9 +161,11 @@ acts in the operator's own Chrome, which is outside the sandbox. `chromeHelperRe
   names it. Setup must therefore refresh the copies before it writes `.caveman-variant` again.
 - **Write guard.** `sync-sources/hooks/agent-isolation-guard` (installed by `pan sync`): Edit/Write/MultiEdit/
   NotebookEdit allowed only under an `allowWrite` root and no `denyWrite` root, judged by the canonical path.
-  It is a Node program without a build step (PAN-8130). The launch names the Node that runs it, one that the agent
-  cannot replace (`guardNode` in `agent-isolation/prerequisites.ts`), and refuses to start without one. It fails
-  closed: its first line refuses the call when Node is missing or ends with an error. The hook trims the
+  It is a Node program without a build step (PAN-8130). The launch names the Node that runs it: the first one of
+  `hookNodeCandidates()` that the agent cannot change (`findGuardNode` in `agent-isolation/prerequisites.ts`), so none
+  under an `allowWrite` root and none that every user can write. That rule is milder than `untrustedReason` below:
+  Homebrew's folders are writable by the group `admin`, and an agent is not in it. Without such a Node the launch is
+  refused, and `pan doctor` says so on every system. The guard fails closed: its first line refuses the call when Node is missing or ends with an error. The hook trims the
   path (the characters JavaScript's `String.prototype.trim` strips) and expands a leading `~` or `~/` to
   `$HOME` itself, before it resolves the path (PAN-6288) — it does not rely on Claude Code to have done
   either first.

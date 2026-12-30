@@ -46,6 +46,20 @@ describe('events of an agent', () => {
     expect(stored()).toEqual([{ n: 'one' }, { n: 'two' }, { n: 'three' }])
   })
 
+  it('hold a tool call for two seconds at most; the next hook goes on where this one stopped', async () => {
+    writeFileSync(pending, '{"n":"one"}\n{"n":"two"}\n{"n":"three"}\n')
+    // Each look at the clock is one second later than the one before.
+    let clock = Date.parse('2026-12-30T12:00:00Z')
+    const slow = { ...(await bench.context('PreToolUse', {}, AGENT)), now: () => new Date((clock += 1000)) }
+    await emitEvents(slow, { n: 'four' })
+    expect(bench.heartbeats()).toEqual([{ n: 'one' }])
+    expect(stored()).toEqual([{ n: 'two' }, { n: 'three' }, { n: 'four' }])
+
+    await emit({}, 'five')
+    expect(bench.heartbeats()).toEqual(['one', 'two', 'three', 'four', 'five'].map((n) => ({ n })))
+    expect(existsSync(pending)).toBe(false)
+  })
+
   it('are dropped when the server says they are wrong', async () => {
     writeFileSync(pending, 'half a li\n{"n":"two"}\n')
     bench.responses[HEARTBEAT] = { status: 400 }
