@@ -28,7 +28,7 @@ describe('FeatureItem requests (PAN-8031)', () => {
   it('an unfolded row with containers sends no request for them in 60 s', async () => {
     render(
       <QueryClientProvider client={new QueryClient({ defaultOptions: DEFAULT_QUERY_CLIENT_OPTIONS })}>
-        <DialogProvider><FeatureItem feature={feature} isSelected={false} onSelect={() => {}} /></DialogProvider>
+        <DialogProvider><FeatureItem feature={feature} isSelected={false} onSelect={() => {}} onOpenFullPage={() => {}} /></DialogProvider>
       </QueryClientProvider>,
     );
     await act(async () => { await vi.advanceTimersByTimeAsync(60_000); });
