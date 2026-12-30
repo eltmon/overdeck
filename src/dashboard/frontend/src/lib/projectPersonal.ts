@@ -84,22 +84,30 @@ export interface ProjectPersonal {
   canStar: (key: string) => boolean;
 }
 
+/** The one read behind both hooks below, so that they share its answer. */
+const PERSONAL_READ = {
+  queryKey: PROJECT_PERSONAL_QUERY_KEY,
+  queryFn: async ({ client, signal }: { client: QueryClient; signal: AbortSignal }) => {
+    const body = await readProjectPersonalBody(await fetchWithTimeout('/api/registered-projects/personal', { signal }));
+    // As in applyProjectPersonal: what is being saved is newer than this answer.
+    return savesUnderWay(client) > 0 ? client.getQueryData<ProjectPersonalBody>(PROJECT_PERSONAL_QUERY_KEY) ?? body : body;
+  },
+  staleTime: 0,
+  refetchOnWindowFocus: 'always',
+  retry: false,
+  // The server is this machine or a linked one; the browser's idea of "offline" says nothing about it.
+  networkMode: 'always',
+} as const;
+
+/** PAN-8099: the starred projects alone. Empty until the server answered. */
+export function useProjectStars(enabled: boolean): ReadonlySet<string> {
+  const { data } = useQuery({ ...PERSONAL_READ, enabled });
+  return new Set(data?.stars);
+}
+
 /** `hasProjects` false: there is nothing to star or to order, so the server is not asked, also at the start of an empty dashboard. */
 export function useProjectPersonal(hasProjects: boolean): ProjectPersonal {
-  const { data, error, isPending } = useQuery({
-    queryKey: PROJECT_PERSONAL_QUERY_KEY,
-    queryFn: async ({ client, signal }) => {
-      const body = await readProjectPersonalBody(await fetchWithTimeout('/api/registered-projects/personal', { signal }));
-      // As in applyProjectPersonal: what is being saved is newer than this answer.
-      return savesUnderWay(client) > 0 ? client.getQueryData<ProjectPersonalBody>(PROJECT_PERSONAL_QUERY_KEY) ?? body : body;
-    },
-    enabled: hasProjects,
-    staleTime: 0,
-    refetchOnWindowFocus: 'always',
-    retry: false,
-    // The server is this machine or a linked one; the browser's idea of "offline" says nothing about it.
-    networkMode: 'always',
-  });
+  const { data, error, isPending } = useQuery({ ...PERSONAL_READ, enabled: hasProjects });
   const { data: registered } = useQuery({ queryKey: ['registered-projects'], queryFn: fetchRegisteredProjects, staleTime: 60_000 });
   const { stars, lastUsed, asleep, tags, filters } = { ...NOTHING, ...data };
   const registeredKeys = new Set((registered ?? []).map((project) => project.key));

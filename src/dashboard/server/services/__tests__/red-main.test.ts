@@ -624,6 +624,51 @@ describe('runRedMainTick (PAN-7272)', () => {
   });
 });
 
+describe('a red main of a project of others (PAN-8099)', () => {
+  const record = {
+    projectKey: 'overdeck', repo: 'o/r', branch: 'main', headSha: 'abcdef1234', updatedAt: '2026-12-24T05:00:00Z',
+    suites: { 1: { status: 'completed', conclusion: 'failure', htmlUrl: 'https://github.com/o/r/actions/runs/77' } },
+  } as never;
+  const ofOthers = (over: Partial<RedMainTickDeps> = {}) => {
+    const stateRead = vi.fn(async () => state(red, [recoveredRun]));
+    return { stateRead, d: deps(state(red), { state: stateRead, ofOthers: () => true, knownCi: () => record, localLog: vi.fn(async () => []), ...over }) };
+  };
+
+  it('is only shown, although Overdeck merges there: nothing is read, run again, filed or asked of a person', async () => {
+    const { d, stateRead } = ofOthers();
+    await runRedMainTick(d);
+    await runRedMainTick(d);
+    for (const ask of [stateRead, d.failedTests, d.merges, d.repairs, d.rerunFailedJobs, d.recordFlaky, d.tell]) expect(ask).not.toHaveBeenCalled();
+    expect(d.announce.mock.calls).toEqual([['red-main-seen:o/r:abcdef1234', expect.stringContaining('main is red at abcdef123'), { needsYou: false, link: expect.any(String) }]]);
+    // A merge does not wait to hear what repairs it.
+    expect(redMainRepairsKnown('overdeck')).toBe(true);
+  });
+
+  it('clears the entries from before once, and at a later look those that could not be written', async () => {
+    const { d } = ofOthers();
+    d.clear.mockResolvedValueOnce(false);
+    for (let look = 0; look < 3; look += 1) await runRedMainTick(d);
+    const entry = (name: string) => `red-main:o/r:77:${name}`;
+    expect(d.clear.mock.calls.map(([id]) => id)).toEqual([entry('first'), entry('repair'), entry('again'), entry('unfinished'), entry('first')]);
+  });
+
+  it('tries again at the next look while no CI record is known', async () => {
+    let known: never | null = null;
+    const { d } = ofOthers({ knownCi: () => known });
+    await runRedMainTick(d);
+    expect(d.clear).not.toHaveBeenCalled();
+    known = record;
+    await runRedMainTick(d);
+    expect(d.clear).toHaveBeenCalledTimes(4);
+  });
+
+  it('holds a merge there as before', async () => {
+    await runRedMainTick(ofOthers().d);
+    await expect(redMainHold('PAN-1', 9, { project: () => project, state: async () => state(red), prText: async () => '' }))
+      .resolves.toBe('waits because main is red since 9a780ad2f; only a pull request that repairs it merges now (https://github.com/o/r/actions/runs/77)');
+  });
+});
+
 describe('redMainHold (PAN-7272)', () => {
   const hold = (verdict: MainCiState['verdict'], text = '') => redMainHold('PAN-1', 9, { project: () => project, state: async () => state(verdict), prText: async () => text });
 

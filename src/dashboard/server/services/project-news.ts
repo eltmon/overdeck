@@ -21,7 +21,7 @@ import { openOrOwn } from '../../../lib/github-state/own-part.js';
 import { listProjectSeen, visitSince, type ProjectSeenRow } from '../../../lib/overdeck/project-seen.js';
 import { listProjectsAsync } from '../../../lib/projects.js';
 import type { SocialPrincipalKey } from '../../../lib/teams/team-social.js';
-import { projectCodeRepositories } from './project-repositories.js';
+import { isProjectOfOthers, projectCodeRepositories } from './project-repositories.js';
 import { quietRedMain } from './red-main.js';
 
 /**
@@ -40,6 +40,8 @@ export interface ProjectNewsDeps {
   seen: (person: SocialPrincipalKey) => ProjectSeenRow[];
   mergesSince: (sinceMs: number) => RecordedMerge[];
   quietMain: (key: string) => boolean;
+  /** PAN-8099. Asked after `repositories()` answered, which it reads. */
+  ofOthers: (key: string) => boolean;
 }
 
 const cachedRepositories = createSettledTtlPromiseCache<'all', Map<string, string[]>>(REPOSITORIES_TTL_MS);
@@ -59,6 +61,7 @@ const DEFAULT_DEPS: ProjectNewsDeps = {
   seen: listProjectSeen,
   mergesSince: listMergesSince,
   quietMain: (key) => quietRedMain(key) !== null,
+  ofOthers: isProjectOfOthers,
 };
 
 interface RepositoryState {
@@ -169,6 +172,7 @@ export async function readProjectNews(
     return {
       key,
       repositories,
+      ...(deps.ofOthers(key) ? { ofOthers: true } : {}),
       quietMain: deps.quietMain(key),
       since,
       seenToMs: Math.min(nowMs, ...seenTo),

@@ -426,6 +426,14 @@ Under each project, the switcher says what is new there. [Home](/features/dashbo
 | `3 merges since you were here` | Pull requests that merged after you last looked at the project page | The pull request, or a search on GitHub for several |
 | `at least 34 merges since you were here` | More can have merged than Overdeck knows | The same |
 
+**Projects of others.** Where GitHub says that you cannot push to any repository of a project, nobody asks you to repair its default branch, so Overdeck says less about it:
+
+- The switcher and Home say only `2 pull requests to review`, because there somebody asked for something.
+- Its project page still says the merges and a failing default branch, in the neutral colour. The line starts with whose repository it is, such as `Repository of stablyai`, and links to it. The CI word in the header of the page is neutral too.
+- The switcher and the **Issues** pane hide its failed CI, and the page Projects does not count it under **Main failing** or **New since**.
+
+Star the project to see its news as for your own, in the same places and colours. A project is yours when you can push to at least one of its repositories, such as your fork beside the original, and also when GitHub did not say. Overdeck reads the CI runs of the default branch of such a project only while its page is open or it has a star, and it never re-runs a job or opens an issue there.
+
 **What counts as a look:** you click, press a key or scroll while the top of the project page (**Project home**) is on your screen, or at most 5 seconds before it appears. After that the project goes quiet in the lists, and the project page keeps its news until your visit ends, 30 minutes after your last look. Reading a list, working in a conversation of the project, a page that an agent opens for you and a page that nobody touches do not count. A project that you never looked at shows no merges.
 
 **What is not known:** Overdeck counts from what it already keeps about GitHub, and asks GitHub for nothing more. That goes back 7 days at most, or less in a busy repository. For older merges it knows only the ones that it made itself. Then the line says `at least`, `merges before Dec 21 not known` or `merges not known`. `1 of 3 repositories is not known` names a gap in a project with several repositories. How old the answers of GitHub are is on the project page, see [How current a project is](#how-current-a-project-is). Commits without a pull request and repositories outside GitHub are not counted.
