@@ -12,6 +12,9 @@
  * `replay` runs every saved trace through the real caller and the real
  * supervisor. It needs no Blood, writes no tracked file, and touches no agent,
  * terminal, socket or network.
+ *
+ * `verify` checks the committed files against each other. It needs neither the
+ * gate nor a compiler.
  */
 import { execFile } from 'node:child_process';
 import { readFile, writeFile } from 'node:fs/promises';
@@ -118,21 +121,35 @@ MODES.explore = async ({ scratch: parent, toolchain: archive, write }) => {
   const { buildModel, exploreAll, exploreControls, PROFILES, SAMPLES_PER_PROFILE, walkLine } = await import('./explore.mjs');
   const scratch = await scratchFolder(parent);
   const { binary, toolchain } = await buildModel(archive, scratch);
+  const started = performance.now();
   const explored = await exploreAll(binary, scratch);
+  const controls = await exploreControls(binary, scratch);
+  const costs = { exploreMs: Math.round(performance.now() - started), replayMs: 0 };
   process.stdout.write(`${explored.walks.map(walkLine).join('\n')}\n`);
-  const witnesses = await compareAll(explored, await exploreControls(binary, scratch), async (jobs) => (await runReplay(scratch, jobs)).rows);
-  await writeFile(join(scratch, 'explore.json'), JSON.stringify({ toolchain, ...explored, witnesses }, null, 1));
+  const witnesses = await compareAll(explored, controls, async (jobs) => {
+    const { rows, durationMs } = await runReplay(scratch, jobs);
+    costs.replayMs += durationMs;
+    return rows;
+  });
+  const exploration = { ...explored, toolchain, costs };
+  await writeFile(join(scratch, 'explore.json'), JSON.stringify({ ...exploration, witnesses }, null, 1));
   const profiles = PROFILES.map(({ name }) => name).filter((name) => !explored.skipped.some(({ profile }) => profile === name));
   const errors = witnessErrors(witnesses, { profiles, samplesPerProfile: SAMPLES_PER_PROFILE });
   if (errors.length > 0) throw new Error(`The comparison is not sound:\n${errors.join('\n')}`);
-  if (write) await writeFile(join(DIR, 'witnesses.json'), compactJson(witnesses));
-  else {
-    const differing = witnessDifferences(await readJson('witnesses.json'), witnesses);
-    if (differing.length > 0) throw new Error(`witnesses.json differs from the fresh run in ${differing.join(', ')}. The fresh result is in the scratch folder; --write replaces the committed one.`);
-    process.stdout.write('witnesses.json equals the fresh run\n');
-  }
-  return { tests: toolchain.tests, budgetProbe: explored.budgetProbe, skipped: explored.skipped, walks: explored.walks.length, ...witnesses.counts };
+  const { buildResults, readFiles, reportErrors, stablePart, writeReport } = await import('./report.mjs');
+  if (write) await writeReport(exploration, witnesses);
+  const committed = await readFiles();
+  const problems = reportErrors(committed);
+  const differing = witnessDifferences(committed.evidence.witnesses, witnesses);
+  if (differing.length > 0) problems.push(`witnesses.json differs from the fresh run in ${differing.join(', ')}`);
+  const [old, now] = [stablePart(committed.results), stablePart(await buildResults(exploration, { ...committed.evidence, witnesses }))];
+  problems.push(...Object.keys(now).filter((key) => JSON.stringify(old[key]) !== JSON.stringify(now[key])).map((key) => `results.json differs from the fresh run in ${key}`));
+  if (problems.length > 0) throw new Error(`The committed files do not match. The fresh result is in the scratch folder; --write replaces the committed one.\n${problems.join('\n')}`);
+  process.stdout.write('witnesses.json, results.json and the document equal the fresh run\n');
+  return { tests: toolchain.tests, costs, budgetProbe: explored.budgetProbe, skipped: explored.skipped, walks: explored.walks.length, ...witnesses.counts };
 };
+
+MODES.verify = async () => (await import('./report.mjs')).verify();
 
 export function parseArgs(argv) {
   const [mode, ...rest] = argv;
@@ -153,7 +170,7 @@ export function parseArgs(argv) {
 
 async function main() {
   const { mode, options } = parseArgs(process.argv.slice(2));
-  if (process.env.OVERDECK_GATE_ADMITTED !== '1') {
+  if (mode !== 'verify' && process.env.OVERDECK_GATE_ADMITTED !== '1') {
     throw new Error(`Not admitted. Run: node scripts/gate-admitted.mjs chain:blood-delivery -- node --import tsx benchmarks/blood/supervisor/run.mjs ${mode}`);
   }
   process.stdout.write(`${JSON.stringify(await MODES[mode](options), null, 2)}\n`);
