@@ -4,17 +4,17 @@
     "created": "2026-12-30T13:33:02.795Z",
     "author": "overdeck/0.0.0",
     "description": "Plan for PAN-8088: A link to an issue's tracker page opens the drawer when the issue belongs to one of your projects",
-    "updated": "2026-12-30T13:33:13.696Z"
+    "updated": "2026-12-30T13:33:37.624Z"
   },
   "plan": {
     "id": "pan-8088",
     "title": "A link to an issue's tracker page opens the drawer when the issue belongs to one of your projects",
-    "status": "proposed",
+    "status": "running",
     "uid": "2cb49cd4-d587-4a7b-9a6f-df3ef8e3126e",
     "author": "agent:claude-opus-5-6",
-    "sequence": 2,
+    "sequence": 5,
     "created": "2026-12-30T13:33:02.795Z",
-    "updated": "2026-12-30T13:33:13.696Z",
+    "updated": "2026-12-30T13:33:37.624Z",
     "references": [
       {
         "uri": "https://github.com/eltmon/overdeck/issues/8088",
@@ -545,5 +545,5 @@
       }
     ]
   },
-  "status": "proposed"
+  "status": "active"
 }
