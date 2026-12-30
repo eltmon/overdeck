@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-8088",
   "created": "2026-12-30T13:33:50.332Z",
-  "updated": "2026-12-30T13:38:27.736Z",
+  "updated": "2026-12-30T13:45:39.865Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -42,9 +42,10 @@
       "doneAt": "2026-12-30T13:38:27.301Z"
     },
     "needs-you-links": {
-      "status": "in_progress",
+      "status": "completed",
       "claimedBy": "agent-pan-8088",
-      "claimedAt": "2026-12-30T13:38:27.735Z"
+      "claimedAt": "2026-12-30T13:38:27.735Z",
+      "doneAt": "2026-12-30T13:45:39.865Z"
     },
     "tracker-issue-link.ac1": {
       "status": "completed",
@@ -65,6 +66,26 @@
     "tracker-issue-link.ac5": {
       "status": "completed",
       "doneAt": "2026-12-30T13:38:27.301Z"
+    },
+    "needs-you-links.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-30T13:45:39.865Z"
+    },
+    "needs-you-links.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-30T13:45:39.865Z"
+    },
+    "needs-you-links.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-30T13:45:39.865Z"
+    },
+    "needs-you-links.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-30T13:45:39.865Z"
+    },
+    "needs-you-links.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-30T13:45:39.865Z"
     }
   }
 }
