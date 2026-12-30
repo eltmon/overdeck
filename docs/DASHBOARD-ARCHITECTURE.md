@@ -5121,7 +5121,7 @@ projects, while the document is visible. It does not need focus: a page on a sec
 | Surface | Claim |
 | --- | --- |
 | The deck (`CommandDeck/index.tsx`) and a tab in its own window (`StandalonePaneRoute.tsx`) | The deck's project |
-| A workspace page (`WorkspaceView.tsx`, `TicketWorkspacePage.tsx`) | Its project, else its issue's project |
+| The workspace view (`WorkspaceView.tsx`) | Its project, else its issue's project |
 | An issue (`IssueDrawer.tsx`, `SimpleIssuePage.tsx`, `MobileIssueSheet.tsx`) | The issue's project |
 | A conversation panel on screen (`conversationReadReports.ts`), in the deck, a pop-out or on the phone | The conversation's project |
 
