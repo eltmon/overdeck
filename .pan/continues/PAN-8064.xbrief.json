@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-8064",
   "created": "2026-12-30T03:21:44.808Z",
-  "updated": "2026-12-30T03:21:44.808Z",
+  "updated": "2026-12-30T03:26:12.463Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -10,9 +10,30 @@
   "sessionHistory": [],
   "items": {
     "stop-copying": {
-      "status": "in_progress",
+      "status": "completed",
       "claimedBy": "agent-pan-8064",
-      "claimedAt": "2026-12-30T03:21:44.808Z"
+      "claimedAt": "2026-12-30T03:21:44.808Z",
+      "doneAt": "2026-12-30T03:26:12.463Z"
+    },
+    "stop-copying.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-30T03:26:12.463Z"
+    },
+    "stop-copying.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-30T03:26:12.463Z"
+    },
+    "stop-copying.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-30T03:26:12.463Z"
+    },
+    "stop-copying.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-30T03:26:12.463Z"
+    },
+    "stop-copying.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-30T03:26:12.463Z"
     }
   }
 }
