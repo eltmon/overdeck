@@ -37,6 +37,7 @@ import { SpecialistStrip } from './SpecialistStrip';
 import { deriveSpecialistChips } from './deriveSpecialists';
 import { useIssueConversations } from './useIssueConversations';
 import { useIssueRepositories } from './useIssueRepositories';
+import { CLEAR_OF_STICKY_CLASS } from './clearOfSticky';
 import { useReviewSessions } from './useReviewSessions';
 import { IssueSkillsTabPanel } from '../skills/SkillOverridesSections';
 import { useIssueSkillOverrideCount } from '../skills/useIssueSkillOverrideCount';
@@ -292,7 +293,9 @@ export function IssueDetail({ issueId, density, agents, derived, tab, onSelectTa
     // drawer conversation could not scroll (clipped by the drawer aside).
     // PAN-6327 D-9: the Active agent card left Overview; its marker and the
     // drawer's #active-agent scroll target now live on the Conversation tab.
-    <div id={density === 'drawer' ? 'active-agent' : undefined} data-section="DrawerAgentSession" className={cn('flex min-h-0 flex-1 flex-col', drawerLayout && 'max-sm:min-h-[400px]')}><div data-section="DrawerActiveAgent" className="contents"><DrawerAgentSession
+    // PAN-8083: in a narrow window the pane's parent has no height, and the `0%` basis of `flex-1` would then give it
+    // the height of the whole transcript; with `0px` it keeps its 400 px, which the virtualized transcript needs.
+    <div id={density === 'drawer' ? 'active-agent' : undefined} data-section="DrawerAgentSession" className={cn('flex min-h-0 flex-1 flex-col', drawerLayout && 'max-sm:min-h-[400px] max-sm:shrink-0 max-sm:basis-[0px]')}><div data-section="DrawerActiveAgent" className="contents"><DrawerAgentSession
       view={view}
       agents={sessionAgents}
       conversations={conversations}
@@ -326,7 +329,8 @@ export function IssueDetail({ issueId, density, agents, derived, tab, onSelectTa
 
   const sessionTab = entry === 'session';
   return (
-    <div data-component="issue-detail" data-density={density} data-tab={entry ?? undefined} data-view={resolved?.view ?? undefined} className={cn('flex min-h-0 flex-1 flex-col', className)}>
+    // PAN-8083: in a narrow window this and the tab's body are as high as their content, so only the shell scrolls.
+    <div data-component="issue-detail" data-density={density} data-tab={entry ?? undefined} data-view={resolved?.view ?? undefined} className={cn('flex min-h-0 flex-1 flex-col max-sm:shrink-0 max-sm:basis-auto', className)}>
       <div data-section="Pipeline Band" className="contents">
         <div data-section="PhaseTimeline" className="shrink-0 pb-[8px] pl-[14px] pr-[16px]">
           <IssuePipelineStrip
@@ -342,7 +346,7 @@ export function IssueDetail({ issueId, density, agents, derived, tab, onSelectTa
       <IssueTopBand issueId={issueId} agents={agents} onOpenAgentConversation={openAgentConversation} onOpenOverview={() => onSelectTab('overview')} />
       {showTabs && (
         <div data-section="Detail Tabs" className="contents">
-          <div data-section="DrawerTabs">
+          <div data-section="DrawerTabs" className="max-sm:sticky max-sm:top-0 max-sm:z-40">
             <IssueDetailTabs
               issueId={issueId}
               tab={shownTab}
@@ -354,16 +358,8 @@ export function IssueDetail({ issueId, density, agents, derived, tab, onSelectTa
           </div>
         </div>
       )}
-      {/* PAN-8029: a narrow window has no height left under the list of conversations, so there the tab scrolls to the composer. */}
-      {/* PAN-8030: on a narrow window the shell scrolls the folder, so that the wheel over a long question reaches the notes.
-          Without a live session the message box stays in the window, and the tab keeps a height of its own above it. */}
-      <div
-        className={cn(
-          'flex min-h-0 min-w-0 flex-1 flex-col',
-          sessionTab ? 'max-sm:overflow-y-auto' : 'overflow-auto px-[22px] py-[18px]',
-          entry === 'folder' && (session?.conversation.sessionAlive ? 'max-sm:flex-none max-sm:overflow-visible' : 'max-sm:min-h-[420px]'),
-        )}
-      >
+      {/* It keeps `overflow-auto`, so that a wide table scrolls sideways. In a narrow window nothing limits its height (PAN-8083). */}
+      <div className={cn('flex min-h-0 min-w-0 flex-1 flex-col max-sm:shrink-0 max-sm:basis-auto', !sessionTab && 'overflow-auto px-[22px] py-[18px]', CLEAR_OF_STICKY_CLASS)}>
         {/* Before the tab's own body, so that it stays mounted when an attach turns one repository into several. */}
         {tab === 'gather' ? (
           <div ref={showFromTheTop} data-section="Gather panel" className="mb-[18px]">
@@ -442,15 +438,19 @@ export function IssueDetail({ issueId, density, agents, derived, tab, onSelectTa
             />
           ) : <TabPlaceholder tab={tab} />}
       </div>
-      <IssueMessageDock
-        issueId={issueId}
-        entry={entry}
-        view={resolved?.view ?? null}
-        session={session}
-        listsLoaded={listsLoaded}
-        projectKey={teamProject}
-        onOpenConversation={openAgentConversation}
-      />
+      {/* PAN-8083: a wrapper only in a narrow window, where the message box stays at the bottom. No `overflow` here: the
+          box's menus open upwards out of it. The failed messages get a limit that a parent without a height still gives. */}
+      <div data-message-dock className="contents max-sm:sticky max-sm:bottom-0 max-sm:z-40 max-sm:block max-sm:bg-background max-sm:[&_[data-failed-messages]]:max-h-[40vh]">
+        <IssueMessageDock
+          issueId={issueId}
+          entry={entry}
+          view={resolved?.view ?? null}
+          session={session}
+          listsLoaded={listsLoaded}
+          projectKey={teamProject}
+          onOpenConversation={openAgentConversation}
+        />
+      </div>
     </div>
   );
 }

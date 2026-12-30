@@ -1,0 +1,487 @@
+/**
+ * PAN-8083: in a narrow window the whole issue scrolls. The row of tabs stays at the top of the drawer or the page, the
+ * message box at its bottom, and between them a person reads every tab to its last line, under an open question with four
+ * explained answers, a title of 120 characters and two repositories. At 1440 px the body of the tab scrolls as before.
+ *
+ * `toBeInViewport` is also true for text under the row or the message box, so the boxes are compared and the hit test
+ * asks what is really on top.
+ *
+ * On an isolated dashboard with the seed of PAN-8027, in the browser context of the test. Every write is answered here.
+ * `npm run build` first. With PAN_8083_WRITE=1 the pictures go to docs/screenshots/pan-8083/.
+ */
+import { readFileSync, rmSync } from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { expect, test, type Locator, type Page } from '@playwright/test';
+import { startIsolatedDashboard, type IsolatedDashboard } from './fixtures/isolated-dashboard.js';
+import { seedIssuePlaces, usageHome } from './fixtures/issue-places.js';
+import { minutesAgo, type SeededIssue } from './fixtures/simple-issue.js';
+
+const REPO_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../../..');
+const PICTURES = path.join(REPO_ROOT, 'docs/screenshots/pan-8083');
+/** 120 characters. */
+const TITLE = 'Remember the last open project of every window, also after a restart of the computer and after a new name of the project';
+const PR = { url: 'https://github.com/acme/overdeck/pull/901', number: 901, state: 'open', reviewState: 'none', checks: 'green', mergeable: true };
+const SOURCE = readFileSync(path.join(REPO_ROOT, 'packages/xbrief/test/overdeck.xbrief.json'), 'utf8');
+const PLAN = { source: SOURCE, statuses: { read: 'completed', check: 'in_progress' }, criticalPath: ['check'] };
+const DIFF_FILE = 'src/lib/projects/last-open.ts';
+const DIFF = [
+  `diff --git a/${DIFF_FILE} b/${DIFF_FILE}`, 'new file mode 100644', 'index 0000000..1111111', '--- /dev/null', `+++ b/${DIFF_FILE}`, '@@ -0,0 +1,90 @@',
+  ...Array.from({ length: 90 }, (_, index) => `+export const line${index + 1} = ${index + 1};`),
+].join('\n');
+const LAST_MESSAGE = 'This is the last message of the session.';
+const SCREEN = '> Run the tests of the project list\r\n\r\n  12 passed (12)\r\n\r\n> ';
+
+const question = () => ({
+  toolUseId: 'tu-1', askedAt: minutesAgo(3),
+  questions: [{
+    question: 'Which project should open first?',
+    context: 'Both are open now.',
+    options: ['The last one', 'The first in the list', 'The newest', 'Ask every time'].map((label) => ({ label, description: 'It also says what happens to the projects that are open now, and what a restart changes for each of them.' })),
+  }],
+});
+const issueWith = (asking: boolean): SeededIssue => ({
+  id: 'PAN-101', title: TITLE, issue: { state: 'in_progress', status: 'In Progress', hasPlan: true },
+  agents: [{ id: 'agent-pan-101', lastActivity: minutesAgo(4), ...(asking ? { hasPendingQuestion: true, pendingInputCount: 1, pendingInputKinds: ['askUserQuestion'], pendingAskUserQuestion: question() } : {}) }],
+  derived: { state: 'working', agentLive: true, ...(asking ? { attention: 'needs-you' } : {}), pr: PR, branch: { name: 'feature/pan-101', pushed: true, aheadOfMain: 2 } } as SeededIssue['derived'],
+});
+
+const member = (key: string, isHome: boolean) => ({
+  key, isHome, defaultBranch: 'main', targetBranch: 'main', state: 'ready', baseSha: 'b', head: 'h', prUrl: null, adopted: false, branch: 'feature/pan-101',
+  path: `/w/${key}`, repo: `/w/${key}`, blockers: [], comparison: { base: 'b', head: 'h', files: 1, additions: 90, deletions: 0 },
+});
+const SKILLS = {
+  project: 'overdeck', issue: 'PAN-101', packs: [],
+  skills: Array.from({ length: 40 }, (_, index) => ({
+    name: `skill-${String(index + 1).padStart(2, '0')}`, description: 'What the skill does for an agent.', core: false, global: null, project: null, issue: null, enabled: true, effective: 'on', source: 'default',
+  })),
+};
+
+type Size = 'drawer' | 'page';
+type Width = 390 | 1440;
+
+let dashboard: IsolatedDashboard;
+let usage: ReturnType<typeof usageHome>;
+test.setTimeout(150_000);
+// One dashboard for each worker; the tests share nothing.
+test.describe.configure({ mode: 'parallel' });
+test.beforeAll(async () => {
+  usage = usageHome();
+  dashboard = await startIsolatedDashboard({ env: usage.env });
+});
+test.afterAll(async () => {
+  await dashboard?.stop();
+  if (usage) rmSync(usage.scratch, { recursive: true, force: true });
+});
+test.afterEach(async ({ page }) => { await page.unrouteAll({ behavior: 'ignoreErrors' }); });
+
+interface OpenOptions { width?: Width; asking?: boolean; tab?: string; theme?: 'light' | 'dark' }
+
+/** Opens the issue on a tab. `answers` has each answer to the question; no write reaches the server. */
+async function open(page: Page, size: Size, { width = 390, asking = true, tab = 'overview', theme = 'light' }: OpenOptions = {}): Promise<{ answers: unknown[] }> {
+  await seedIssuePlaces(page, { theme, issues: [issueWith(asking)] });
+  await page.route(/\/api\/(agents|issues|workspaces)\b/, (route) => (route.request().method() === 'GET' ? route.fallback() : route.fulfill({ json: { success: true } })));
+  const answers: unknown[] = [];
+  await page.route('**/api/agents/*/answer-question', (route) => {
+    answers.push(route.request().postDataJSON());
+    return route.fulfill({ json: { success: true, deliveryOk: true } });
+  });
+  const messages = [
+    ...Array.from({ length: 20 }, (_, index) => ({ id: `m${index}`, role: 'assistant', text: `Step ${index + 1} is done.\n\nThe list opens again.`, createdAt: minutesAgo(30 - index), completedAt: minutesAgo(30 - index) })),
+    { id: 'last', role: 'assistant', text: LAST_MESSAGE, createdAt: minutesAgo(4), completedAt: minutesAgo(4) },
+  ];
+  const pr = { number: 901, title: TITLE, url: PR.url, state: 'OPEN', isDraft: false, baseRefName: 'main', headRefName: 'feature/pan-101', author: null, createdAt: minutesAgo(90), updatedAt: minutesAgo(5), reviewDecision: null, reviewRequests: [], statusCheckRollup: [], additions: 90, deletions: 0, files: [{ path: DIFF_FILE, additions: 90, deletions: 0 }] };
+  const gets: Array<[string | RegExp, () => unknown]> = [
+    ['**/api/issues/PAN-101/pr', () => ({ issueId: 'PAN-101', pr })],
+    ['**/api/issues/PAN-101/pr/details', () => ({ issueId: 'PAN-101', diff: DIFF })],
+    ['**/api/diffs/compare?*', () => ({ files: [{ path: DIFF_FILE, additions: 90, deletions: 0 }], diff: DIFF })],
+    [/\/api\/issues\/PAN-101\/members$/, () => ({ issueId: 'PAN-101', home: 'overdeck', landedCount: 0, requiredCount: 2, blockers: [], members: [member('overdeck', true), member('web', false)] })],
+    [/\/api\/workspaces\/PAN-101\/plan(\?.*)?$/, () => PLAN],
+    ['**/api/skills/overrides*', () => SKILLS],
+    [/\/api\/workspace-registry\/ws-pan-101$/, () => ({
+      id: 'ws-pan-101', projectId: 'overdeck', kind: 'issue', name: 'feature-pan-101', path: '/home/dev/overdeck/workspaces/feature-pan-101', issueId: 'PAN-101', layoutConfig: null, title: TITLE, isFavorite: false,
+      isGitRepository: true, runCommand: null, runCommandDefault: null, runCommandOptions: [], openInEditorConfigured: true,
+    })],
+    ['**/api/workspace-registry/ws-pan-101/git*', () => ({ git: {
+      branch: 'feature/pan-101', detached: false, dirtyFiles: 0, ahead: 0, behind: 0, hasUpstream: true, upstreamRef: 'origin/feature/pan-101', recentRemoteCommits: [], fetchedAt: Date.now() - 120_000,
+      fetchFailed: false, target: { branch: 'main', behind: 3 },
+    } })],
+    ['**/api/workspace-registry/ws-pan-101/memory*', () => ({
+      headline: 'The last project is stored.', status: null,
+      observations: ['Wrote a test that shows the problem', 'Stored the last project', 'Checked it after a restart'].map((summary, index) => ({ id: `o${index}`, timestamp: minutesAgo(30 - index * 9), summary, actionStatus: null })),
+    })],
+    ['**/api/command-deck/activity/PAN-101*', () => ({ sections: [{ type: 'work', sessionId: 'agent-pan-101', model: 'claude-opus-5-6', status: 'running', startedAt: minutesAgo(40) }] })],
+    ['**/api/issues/PAN-101/activity*', () => ({ issueId: 'PAN-101', title: null, trail: [], items: Array.from({ length: 20 }, (_, index) => ({ id: `e${index}`, at: minutesAgo(9 + index), kind: 'activity', stage: null, text: `Change number ${20 - index} of the list`, details: null, level: 'info', source: 'work', link: null })) })],
+    ['**/api/agents/agent-pan-101/conversation*', () => ({ messages, workLog: [], streaming: false })],
+    ['**/api/agents/*/has-session*', () => ({ lifecycle: { canResumeSession: true } })],
+    ['**/api/metrics/summary', () => ({ today: { totalCost: 0, agentCount: 1, activeCount: 1, stuckCount: 0, warningCount: 0 }, topSpenders: { agents: [], issues: [] } })],
+  ];
+  for (const [url, json] of gets) await page.route(url, (route) => (route.request().method() === 'GET' ? route.fulfill({ json: json() }) : route.fallback()));
+  await page.routeWebSocket(/\/ws\/terminal/, (ws) => ws.send(`\u0000${JSON.stringify({ type: 'snapshot', cols: 80, rows: 24, data: SCREEN })}`));
+  await page.setViewportSize({ width, height: width === 390 ? 844 : 1000 });
+  const address = size === 'drawer' ? `/work/board?issue=PAN-101&tab=${tab}` : `/command-deck/overdeck/PAN-101?tab=${tab}`;
+  await page.goto(`${dashboard.baseUrl}${address}`, { waitUntil: 'domcontentloaded' });
+  await expect(issue(page, size).getByTestId('drawer-tabs')).toBeVisible({ timeout: 30_000 });
+  if (asking) await expect(card(page, size).getByRole('button', { name: /Ask every time/ })).toBeAttached({ timeout: 30_000 });
+  // The drawer slides and scales in.
+  await page.waitForTimeout(300);
+  return { answers };
+}
+
+const issue = (page: Page, size: Size): Locator => (size === 'drawer' ? page.getByTestId('issue-drawer') : page.locator('main'));
+/** What scrolls when the window is narrow: the drawer, or the box of the full page. */
+const shell = (page: Page, size: Size): Locator => (size === 'drawer' ? page.getByTestId('issue-drawer') : page.locator('main [data-component="issue-detail"]').locator('xpath=..'));
+const card = (page: Page, size: Size) => issue(page, size).getByTestId('question-card-subject');
+const row = (page: Page, size: Size) => issue(page, size).locator('[data-section="DrawerTabs"]');
+const body = (page: Page, size: Size) => issue(page, size).locator('[data-section="Detail Tabs"] + div');
+const dockBox = (page: Page, size: Size) => issue(page, size).locator('[data-message-dock] [contenteditable="true"]');
+const scrollTop = (page: Page, size: Size) => shell(page, size).evaluate((element) => element.scrollTop);
+const toTop = (page: Page, size: Size) => shell(page, size).evaluate((element) => { element.scrollTop = 0; });
+
+/** The wheel over the row of tabs, which is always on the screen, until the issue is at its end. */
+async function wheelToEnd(page: Page, size: Size): Promise<void> {
+  await row(page, size).hover({ position: { x: 4, y: 4 } });
+  await expect.poll(async () => {
+    await page.mouse.wheel(0, 2_000);
+    return shell(page, size).evaluate((element) => element.scrollHeight - element.clientHeight - element.scrollTop);
+  }, { timeout: 15_000 }).toBeLessThanOrEqual(1);
+}
+
+/** Every box inside the tab that has a limit of its own goes to its end. */
+async function innerBoxesToEnd(page: Page, size: Size): Promise<void> {
+  await body(page, size).evaluate((root) => {
+    const visit = (node: Element | ShadowRoot): void => {
+      for (const element of node.querySelectorAll('*')) {
+        if (element.scrollHeight > element.clientHeight + 1 && ['auto', 'scroll'].includes(getComputedStyle(element).overflowY)) element.scrollTop = element.scrollHeight;
+        if (element.shadowRoot) visit(element.shadowRoot);
+      }
+    };
+    visit(root);
+  });
+}
+
+/**
+ * Where the lowest line of text of the tab stands: what is wrong with it, or nothing. It has to be below the row of tabs,
+ * above the message box, and on top at its middle.
+ */
+async function lastLine(page: Page, size: Size): Promise<{ text: string; problems: string[] }> {
+  return body(page, size).evaluate((root) => {
+    const detail = root.parentElement!;
+    const rowBottom = detail.querySelector('[data-section="DrawerTabs"]')!.getBoundingClientRect().bottom;
+    const dock = detail.querySelector('[data-message-dock]');
+    let last: { text: string; parent: Element; left: number; right: number; top: number; bottom: number } | null = null;
+    const visit = (node: Node): void => {
+      if (node instanceof Element && node.shadowRoot) visit(node.shadowRoot);
+      for (const child of node.childNodes) {
+        if (child instanceof Element) { if (!['STYLE', 'SCRIPT', 'TEXTAREA', 'SELECT'].includes(child.tagName)) visit(child); continue; }
+        const parent = child.parentElement;
+        if (child.nodeType !== Node.TEXT_NODE || !child.textContent!.trim() || !parent || !parent.checkVisibility({ visibilityProperty: true, opacityProperty: true })) continue;
+        const range = document.createRange();
+        range.selectNodeContents(child);
+        for (const rect of range.getClientRects()) {
+          if (rect.width < 3 || rect.height < 6) continue;
+          if (!last || rect.bottom > last.bottom) last = { text: child.textContent!.trim(), parent, left: rect.left, right: rect.right, top: rect.top, bottom: rect.bottom };
+        }
+      }
+    };
+    visit(root);
+    if (!last) return { text: '', problems: ['the tab has no text'] };
+    const found = last as NonNullable<typeof last>;
+    const problems: string[] = [];
+    if (found.top < rowBottom - 0.5) problems.push(`under the row of tabs: ${found.top} < ${rowBottom}`);
+    const floor = dock ? dock.getBoundingClientRect().top : window.innerHeight;
+    if (found.bottom > floor + 0.5) problems.push(`under the message box or the window: ${found.bottom} > ${floor}`);
+    let hit = document.elementFromPoint((found.left + Math.min(found.right, window.innerWidth)) / 2, (found.top + found.bottom) / 2);
+    while (hit?.shadowRoot) {
+      const inner = hit.shadowRoot.elementFromPoint((found.left + Math.min(found.right, window.innerWidth)) / 2, (found.top + found.bottom) / 2);
+      if (!inner || inner === hit) break;
+      hit = inner;
+    }
+    if (!hit || !(hit === found.parent || found.parent.contains(hit) || hit.contains(found.parent))) problems.push(`covered by ${hit?.outerHTML.slice(0, 120)}`);
+    return { text: found.text, problems };
+  });
+}
+
+/** The part is whole between the row of tabs and the message box, and it is what a press there reaches. */
+async function uncovered(page: Page, size: Size, part: Locator, name: string): Promise<void> {
+  await expect.poll(() => part.evaluate((element) => {
+    const box = element.getBoundingClientRect();
+    const detail = element.closest('[data-component="issue-detail"]')!;
+    const rowBottom = detail.querySelector('[data-section="DrawerTabs"]')!.getBoundingClientRect().bottom;
+    const floor = detail.querySelector('[data-message-dock]')?.getBoundingClientRect().top ?? window.innerHeight;
+    const hit = document.elementFromPoint((box.left + box.right) / 2, (box.top + box.bottom) / 2);
+    const problems: string[] = [];
+    // Above the row of tabs is free too: there the part has not reached the row yet.
+    if (box.bottom > floor + 0.5) problems.push(`under the message box: ${box.bottom} > ${floor}`);
+    if (box.top < 0 || box.bottom > window.innerHeight) problems.push(`outside the window: ${box.top} to ${box.bottom}, row ends at ${rowBottom}`);
+    if (!hit || !(hit === element || element.contains(hit))) problems.push(`covered by ${hit?.outerHTML.slice(0, 120)}`);
+    return problems;
+  }), { message: name }).toEqual([]);
+}
+
+/** A person can type in the message box without a scroll. The text is removed again. */
+async function typesInDock(page: Page, size: Size, name: string): Promise<void> {
+  const box = dockBox(page, size);
+  await expect(box, name).toBeInViewport({ ratio: 1 });
+  const before = await scrollTop(page, size);
+  await box.click();
+  await page.keyboard.type('One moment');
+  await expect(box, name).toHaveText('One moment');
+  await page.keyboard.press('Control+a');
+  await page.keyboard.press('Backspace');
+  await expect(box, name).toHaveText('');
+  expect(await scrollTop(page, size), `${name}: typing does not move the issue`).toBe(before);
+}
+
+/** By test id: the name of the Tasks tab also has its count. */
+async function pick(page: Page, size: Size, label: string): Promise<void> {
+  const tab = issue(page, size).getByTestId(`drawer-tab-${label === 'Conversation' ? 'session' : label.toLowerCase()}`);
+  await tab.click();
+  await expect(tab).toHaveAttribute('aria-selected', 'true');
+}
+
+const TABS = ['Overview', 'Conversation', 'Tasks', 'Plan', 'Changes', 'Repositories', 'Activity', 'Discussion', 'Skills'];
+const tabsOf = (size: Size) => (size === 'page' ? [...TABS, 'Folder'] : TABS);
+/** These two have an input of their own, in the body, and no message box below. */
+const OWN_INPUT = ['Conversation', 'Folder'];
+
+/** Waits for what a tab shows, and opens what a person opens to see all of it. */
+async function loaded(page: Page, size: Size, tab: string): Promise<void> {
+  const part = body(page, size);
+  const load = { timeout: 30_000 };
+  switch (tab) {
+    case 'Overview': await expect(part.getByTestId('drawer-tab-panel-overview')).toBeVisible(load); break;
+    case 'Conversation': await expect(part.getByText(LAST_MESSAGE)).toBeAttached(load); break;
+    case 'Plan': await expect(part.getByRole('region', { name: 'PAN-101 plan' }).locator('[data-node-id]')).toHaveCount(2, load); break;
+    case 'Changes': {
+      const column = part.getByTestId('member-column-web');
+      const show = column.getByRole('button', { name: 'Show diff' });
+      await show.click(load);
+      await column.getByRole('button', { name: new RegExp(DIFF_FILE.replace(/[.]/g, '\\.')) }).click();
+      await expect(column.getByText('line90')).toBeAttached(load);
+      break;
+    }
+    case 'Repositories': await expect(part.getByTestId('ticket-merge-attention').first().or(part.getByText('web').first())).toBeAttached(load); break;
+    case 'Activity': await expect(part.getByText('Change number 1 of the list')).toBeAttached(load); break;
+    case 'Skills': await expect(part.getByText('skill-40')).toBeAttached(load); break;
+    case 'Folder': await expect(part.getByText('Checked it after a restart')).toBeAttached(load); break;
+    default: await expect(part).not.toBeEmpty(load);
+  }
+  // A tab whose reads have not answered yet grows afterwards.
+  await page.waitForTimeout(500);
+}
+
+/** The end of a tab: its last line, or for the plan map and the transcript the end of their own box. */
+async function readToEnd(page: Page, size: Size, tab: string): Promise<void> {
+  await innerBoxesToEnd(page, size);
+  await wheelToEnd(page, size);
+  await innerBoxesToEnd(page, size);
+  if (tab === 'Plan') await uncoveredEdge(page, size, body(page, size).getByRole('region', { name: 'PAN-101 plan' }));
+  else if (tab === 'Conversation') await uncovered(page, size, body(page, size).getByText(LAST_MESSAGE), `${tab}: the last message`);
+  else await expect.poll(async () => (await lastLine(page, size)).problems, { message: `${tab}: the last line` }).toEqual([]);
+}
+
+/** The lower edge of a box that is higher than the room shows between the row of tabs and the message box. */
+async function uncoveredEdge(page: Page, size: Size, part: Locator): Promise<void> {
+  const [box, tabs] = [(await part.boundingBox())!, (await row(page, size).boundingBox())!];
+  const dock = await issue(page, size).locator('[data-message-dock]').boundingBox();
+  expect(box.y + box.height, 'the lower edge is above the message box').toBeLessThanOrEqual((dock?.y ?? 844) + 0.5);
+  expect(box.y + box.height, 'the lower edge is below the row of tabs').toBeGreaterThan(tabs.y + tabs.height);
+  expect(await part.evaluate((element) => {
+    const rect = element.getBoundingClientRect();
+    const root = element.getRootNode() as Document | ShadowRoot;
+    const hit = root.elementFromPoint((rect.left + rect.right) / 2, rect.bottom - 3);
+    return hit !== null && element.contains(hit);
+  }), 'nothing covers the lower edge').toBe(true);
+}
+
+/**
+ * At the end of the scroll the row of tabs is at the top edge. Under a tab too short to carry it that far, it is where
+ * the content below it ends at the bottom of the shell.
+ */
+async function rowAtTop(page: Page, size: Size, name: string): Promise<void> {
+  await expect.poll(async () => {
+    const [frame, tabs, content] = [(await shell(page, size).boundingBox())!, (await row(page, size).boundingBox())!, (await body(page, size).boundingBox())!];
+    const dock = (await issue(page, size).locator('[data-message-dock]').boundingBox())?.height ?? 0;
+    const expected = Math.max(0, frame.height - (tabs.height + content.height + dock));
+    return Math.abs(Math.round(tabs.y - frame.y - expected));
+  }, { message: `${name}: the row of tabs is at the top edge` }).toBeLessThanOrEqual(1);
+}
+
+/** Nothing scrolls sideways. A terminal and a wide table have their own scroller. */
+async function fits(page: Page, size: Size, name: string): Promise<void> {
+  expect(await shell(page, size).evaluate((element) => [document.documentElement, element].filter((node) => node.scrollWidth > node.clientWidth + 1).map((node) => node.tagName)), name).toEqual([]);
+}
+
+async function picture(page: Page, name: string): Promise<void> {
+  if (process.env['PAN_8083_WRITE'] !== '1') return;
+  await page.evaluate(() => document.fonts.ready);
+  await page.screenshot({ path: path.join(PICTURES, `${name}.png`), animations: 'disabled' });
+}
+
+for (const size of ['drawer', 'page'] as const) {
+  test(`the wheel over any part moves the whole issue, ${size}, at 390 px`, async ({ page }) => {
+    await open(page, size);
+    const parts: Array<[string, Locator, { x: number; y: number }?]> = [
+      ['the title', issue(page, size).locator('[data-section="Header bar"]')],
+      ['the sentence', issue(page, size).getByTestId('status-narrative')],
+      ['the question', card(page, size).getByRole('button', { name: /The last one/ })],
+      ['the row of tabs', row(page, size), { x: 4, y: 4 }],
+      ['the message box', dockBox(page, size)],
+    ];
+    for (const [name, part, position] of parts) {
+      await toTop(page, size);
+      // Scrolls the part into view if it has to, and notes where the issue stands then.
+      await part.hover(position ? { position } : undefined);
+      const before = await scrollTop(page, size);
+      await page.mouse.wheel(0, 200);
+      await expect.poll(() => scrollTop(page, size), { message: name }).toBeGreaterThan(before);
+    }
+    // The body of the tab, when it is under the pointer.
+    await toTop(page, size);
+    await row(page, size).evaluate((element) => element.scrollIntoView({ block: 'start' }));
+    const tabs = (await row(page, size).boundingBox())!;
+    const before = await scrollTop(page, size);
+    await page.mouse.move(195, tabs.y + tabs.height + 40);
+    await page.mouse.wheel(0, 200);
+    await expect.poll(() => scrollTop(page, size), { message: 'the body of the tab' }).toBeGreaterThan(before);
+    await wheelToEnd(page, size);
+    await rowAtTop(page, size, 'at the end');
+    // The content has passed under the row: the body starts above its lower edge.
+    const [rowBox, bodyBox] = [(await row(page, size).boundingBox())!, (await body(page, size).boundingBox())!];
+    expect(bodyBox.y).toBeLessThan(rowBox.y + rowBox.height);
+    // The focus on a tab of the stuck row moves nothing, and what is scrolled into view lands below the row.
+    const end = await scrollTop(page, size);
+    await row(page, size).getByRole('tab', { name: 'Overview' }).focus();
+    expect(await scrollTop(page, size), 'the focus on a tab').toBe(end);
+    // A real click in the message box, and typing there, move nothing either.
+    const input = (await dockBox(page, size).boundingBox())!;
+    await page.mouse.click(input.x + 20, input.y + input.height / 2);
+    await page.keyboard.type('One');
+    expect(await scrollTop(page, size), 'typing in the message box').toBe(end);
+    await page.keyboard.press('Control+a');
+    await page.keyboard.press('Backspace');
+    const panel = body(page, size).getByTestId('drawer-tab-panel-overview');
+    await panel.evaluate((element) => element.scrollIntoView({ block: 'start' }));
+    const [stuck, shown] = [(await row(page, size).boundingBox())!, (await panel.boundingBox())!];
+    expect(shown.y, 'the start of the tab is not under the row').toBeGreaterThanOrEqual(stuck.y + stuck.height - 0.5);
+    await fits(page, size, size);
+  });
+
+  test(`the question, each tab and the message box, ${size}, at 390 px`, async ({ page }) => {
+    const { answers } = await open(page, size);
+    expect(await shell(page, size).evaluate((element) => element.scrollTop), 'opening the issue scrolls nothing').toBe(0);
+    for (const tab of tabsOf(size)) {
+      await toTop(page, size);
+      await pick(page, size, tab);
+      await loaded(page, size, tab);
+      await toTop(page, size);
+      if (OWN_INPUT.includes(tab)) await expect(dockBox(page, size), tab).toHaveCount(0);
+      else await typesInDock(page, size, tab);
+      await readToEnd(page, size, tab);
+      await rowAtTop(page, size, tab);
+      await fits(page, size, tab);
+      if (tab === 'Conversation') {
+        const own = body(page, size).locator('[contenteditable="true"]');
+        await own.scrollIntoViewIfNeeded();
+        await uncovered(page, size, own, 'the input of the conversation');
+        const before = await scrollTop(page, size);
+        await own.click();
+        await page.keyboard.type('One moment');
+        await expect(own).toHaveText('One moment');
+        expect(await scrollTop(page, size), 'typing in the conversation does not move the issue').toBe(before);
+        await page.keyboard.press('Control+a');
+        await page.keyboard.press('Backspace');
+      }
+      if (tab === 'Folder') {
+        const terminal = body(page, size).getByTestId('folder-agent-terminal').locator('.xterm');
+        await terminal.scrollIntoViewIfNeeded();
+        await expect(terminal).toBeInViewport({ ratio: 0.9 });
+      }
+    }
+
+    // The question last, because the card goes with the answer.
+    await toTop(page, size);
+    await pick(page, size, 'Overview');
+    const slot = issue(page, size).locator('[data-section="NeedsYouSlot"]');
+    expect(await slot.evaluate((element) => [element, ...element.querySelectorAll('*')]
+      .filter((node) => ['auto', 'scroll'].includes(getComputedStyle(node).overflowY) && node.scrollHeight > node.clientHeight + 1)
+      .map((node) => node.className)), 'the card has no scroller of its own').toEqual([]);
+    expect(await slot.locator('> div').evaluate((element) => getComputedStyle(element).overflowY)).toBe('visible');
+    const option = card(page, size).getByRole('button', { name: /Ask every time/ });
+    await option.evaluate((element) => element.scrollIntoView({ block: 'center' }));
+    await uncovered(page, size, option, 'the last answer');
+    await option.click();
+    const own = card(page, size).getByRole('textbox', { name: 'Your answer' });
+    await own.evaluate((element) => element.scrollIntoView({ block: 'center' }));
+    await uncovered(page, size, own, 'the answer box');
+    const send = card(page, size).getByRole('button', { name: 'Send', exact: true });
+    await uncovered(page, size, send, 'Send');
+    await send.click();
+    await expect.poll(() => answers.length).toBe(1);
+    await expect(card(page, size)).toHaveCount(0);
+    expect(answers).toHaveLength(1);
+  });
+
+  test(`without a question the message box takes text on every tab, ${size}, at 390 px`, async ({ page }) => {
+    await open(page, size, { asking: false });
+    for (const tab of tabsOf(size)) {
+      await toTop(page, size);
+      await pick(page, size, tab);
+      await loaded(page, size, tab);
+      await toTop(page, size);
+      if (OWN_INPUT.includes(tab)) continue;
+      await typesInDock(page, size, tab);
+      await readToEnd(page, size, tab);
+      await typesInDock(page, size, `${tab}, at the end`);
+    }
+  });
+
+  test(`an open Actions menu stands above the row of tabs and the message box, ${size}, at 390 px`, async ({ page }) => {
+    // Without a question: under one the row of tabs starts below where the menu ends.
+    await open(page, size, { asking: false });
+    await issue(page, size).getByTestId('issue-action-overflow-button').first().click();
+    const menu = page.getByRole('menu').first();
+    await expect(menu).toBeVisible();
+    const tabs = (await row(page, size).boundingBox())!;
+    const box = (await menu.boundingBox())!;
+    expect(box.y + box.height, 'the menu reaches over the row of tabs').toBeGreaterThan(tabs.y);
+    expect(await menu.evaluate((element) => [...element.querySelectorAll('[role="menuitem"]')].filter((item) => {
+      const rect = item.getBoundingClientRect();
+      const hit = document.elementFromPoint((rect.left + rect.right) / 2, (rect.top + rect.bottom) / 2);
+      return rect.bottom <= window.innerHeight && !(hit && item.contains(hit));
+    }).map((item) => item.textContent))).toEqual([]);
+  });
+
+  test(`at 1440 px the body scrolls and the ${size} does not`, async ({ page }) => {
+    await open(page, size, { width: 1440 });
+    await loaded(page, size, 'Overview');
+    expect(await row(page, size).evaluate((element) => getComputedStyle(element).position)).toBe('static');
+    expect(await shell(page, size).evaluate((element) => element.scrollHeight - element.clientHeight), 'the shell has no scroll range').toBeLessThanOrEqual(0);
+    expect(await body(page, size).evaluate((element) => element.scrollHeight - element.clientHeight), 'the body has one').toBeGreaterThan(0);
+
+    // The divider still has its limit, also with a stored height that no window has.
+    await page.evaluate(() => localStorage.setItem('overdeck.ui.composerEditorHeight', '5000'));
+    await page.reload({ waitUntil: 'domcontentloaded' });
+    await expect(issue(page, size).locator('[data-testid="composer-resize-frame"][data-composer-height-restored]')).toBeVisible();
+    const view = (await issue(page, size).locator('[data-component="issue-detail"]').boundingBox())!;
+    const editor = (await issue(page, size).locator('[data-composer-editor]').last().boundingBox())!;
+    expect(editor.height).toBeLessThanOrEqual(view.height * 0.7);
+  });
+}
+
+for (const theme of ['light', 'dark'] as const) {
+  test(`pictures at 390 px, ${theme}: top, middle and end`, async ({ page }) => {
+    for (const size of ['drawer', 'page'] as const) {
+      await open(page, size, { theme });
+      await loaded(page, size, 'Overview');
+      await picture(page, `${size}-top-390-${theme}`);
+      await shell(page, size).evaluate((element) => { element.scrollTop = (element.scrollHeight - element.clientHeight) / 2; });
+      await rowAtTop(page, size, 'middle');
+      await picture(page, `${size}-middle-390-${theme}`);
+      await wheelToEnd(page, size);
+      await picture(page, `${size}-end-390-${theme}`);
+      await page.unrouteAll({ behavior: 'ignoreErrors' });
+    }
+  });
+}

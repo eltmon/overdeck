@@ -101,7 +101,8 @@ export function IssueDrawer() {
     >
       {/* No transform utility at rest: a transformed ancestor, even identity scale-100,
           becomes the containing block of every position:fixed descendant (PAN-6321).
-          The drawer scrolls as a whole when an open question leaves no room for the message box, as the page does (PAN-8026). */}
+          The drawer scrolls as a whole when an open question leaves no room for the message box, as the page does (PAN-8026).
+          In a narrow window it is the one scroller (PAN-8083). */}
       <aside
         role="dialog"
         aria-modal="true"

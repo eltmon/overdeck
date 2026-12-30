@@ -4,8 +4,10 @@
  * starts a new conversation about the issue. A tab with its own input has none
  * (`dockMode`), so one conversation never has two message boxes.
  *
- * It renders its parts side by side, without a wrapper: the resize divider
- * measures the frame's parent, which is the whole issue view.
+ * It renders its parts side by side. `IssueDetail` wraps them in
+ * `[data-message-dock]`, which only in a narrow window is a box of its own, at
+ * the bottom of the shell (PAN-8083). The resize divider takes its limit from
+ * the parent of that wrapper, which is the whole issue view.
  */
 import { useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';

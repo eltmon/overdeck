@@ -34,6 +34,7 @@ import { usePickupState } from '../backlog/usePickupState';
 import { useWordFor } from '../backlog/useWordFor';
 import { useConfirm } from '../DialogProvider';
 import { RowButton } from '../home/sheet/RowButton';
+import { CLEAR_OF_STICKY_CLASS } from '../issue-detail/clearOfSticky';
 import { IssueActionMenu } from '../IssueActionMenu/IssueActionMenu';
 import { useIssueActions } from '../IssueActionMenu/useIssueActions';
 import { AcceptRecommendations } from '../needsYou/AgentQuestionCard';
@@ -258,7 +259,7 @@ export function IssueTopBand({ issueId, agents, onOpenAgentConversation, onOpenO
       data-section="NowPanel"
       data-testid="issue-top-band"
       aria-label="What happens now"
-      className="mx-[16px] mb-[10px] shrink-0 rounded-[var(--radius)] border border-border bg-card px-[14px] py-[10px]"
+      className={cn('mx-[16px] mb-[10px] shrink-0 rounded-[var(--radius)] border border-border bg-card px-[14px] py-[10px]', CLEAR_OF_STICKY_CLASS)}
     >
       <div className="flex flex-wrap items-center gap-x-[16px] gap-y-[8px]">
         <div data-section="StatusNarrative" aria-live="polite" className="min-w-[200px] flex-1">
@@ -310,7 +311,8 @@ export function IssueTopBand({ issueId, agents, onOpenAgentConversation, onOpenO
       </div>
       <div data-section="NeedsYouSlot">
         {cards.length > 0 ? (
-          <div className="mt-[10px] max-h-[50vh] space-y-[8px] overflow-y-auto">
+          // PAN-8083: a narrow window scrolls the whole issue; a scroller in the card would stop the wheel and a finger.
+          <div className="mt-[10px] max-h-[50vh] space-y-[8px] overflow-y-auto max-sm:max-h-none max-sm:overflow-visible">
             <AcceptRecommendations questions={cards.flatMap(({ decision }) => decision?.agentQuestion ?? [])} />
             {cards.map((item) => <QuestionCard key={item.key} item={item} heading={cardHeading(item, trackerIssueUrl(issueId, actions.issue?.url))} />)}
           </div>
