@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-8155",
   "created": "2026-12-30T17:44:12.363Z",
-  "updated": "2026-12-30T18:13:34.225Z",
+  "updated": "2026-12-30T18:37:25.616Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -188,9 +188,38 @@
       }
     },
     "stranger-walk": {
-      "status": "in_progress",
+      "status": "completed",
       "claimedBy": "agent-pan-8155",
-      "claimedAt": "2026-12-30T18:13:34.224Z"
+      "claimedAt": "2026-12-30T18:13:34.224Z",
+      "doneAt": "2026-12-30T18:37:25.615Z",
+      "evidence": {
+        "kind": "result",
+        "text": "https://github.com/eltmon/overdeck/issues/8155#issuecomment-8230870885"
+      }
+    },
+    "stranger-walk.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-30T18:37:25.615Z",
+      "evidence": {
+        "kind": "result",
+        "text": "https://github.com/eltmon/overdeck/issues/8155#issuecomment-8230870885"
+      }
+    },
+    "stranger-walk.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-30T18:37:25.615Z",
+      "evidence": {
+        "kind": "result",
+        "text": "https://github.com/eltmon/overdeck/issues/8155#issuecomment-8230870885"
+      }
+    },
+    "stranger-walk.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-30T18:37:25.615Z",
+      "evidence": {
+        "kind": "result",
+        "text": "https://github.com/eltmon/overdeck/issues/8155#issuecomment-8230870885"
+      }
     }
   }
 }
