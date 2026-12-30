@@ -153,11 +153,10 @@ for (const width of [1440, 390]) {
       const says = () => page.locator('[data-component="issue-row"][data-issue-id]').allInnerTexts();
       await open(page, '/work/list?phase=not-started');
       await expect.poll(says, { timeout: 30_000 }).toHaveLength(4);
-      const others = (await says()).filter((text) => !text.includes('Not started'));
-      expect(others).toHaveLength(1);
-      expect(others[0]).toContain('In progress in Linear');
       // It stands first, so that somebody finds it.
-      expect((await says())[0]).toBe(others[0]);
+      const words = (await says()).map((text) => /In progress in Linear|Not started|Parked/.exec(text)?.[0]);
+      expect(words[0]).toBe('In progress in Linear');
+      expect(words.slice(1).sort()).toEqual(['Not started', 'Not started', 'Parked']);
       for (const [phase, rows] of [['building', 2], ['review', 3]] as const) {
         await open(page, `/work/list?phase=${phase}`);
         await expect.poll(says, { timeout: 30_000 }).toHaveLength(rows);
@@ -219,7 +218,7 @@ for (const width of [1440, 390]) {
     test('pictures', async ({ page }) => {
       await page.setViewportSize({ width, height: width === 390 ? 844 : 1000 });
       for (const [name, route, ready] of [
-        ['board', '/work/board', '[data-testid="issue-card-PAN-9701"]'],
+        ['board', '/work/board', '[data-testid="issue-card-MIN-9707"]'],
         ['list', '/work/list', '[data-component="issue-row"]'],
         ['board-filtered', '/work/board?phase=review&noPr=1', '[data-testid="issue-card-PAN-9708"]'],
         ['flywheel-board', '/work/board?show=flywheel', '[data-testid="flywheel-lane-board"]'],
