@@ -1,0 +1,69 @@
+{
+  "xBRIEFInfo": {
+    "version": "0.8",
+    "created": "2026-12-30T16:58:53.635Z",
+    "updated": "2026-12-30T16:59:13.875Z",
+    "author": "overdeck/auto-start",
+    "description": "Auto-synthesized minimal plan for PAN-8148: Newer default models: GPT-6.3 Astra, GLM-5.4, Qwen4 Max, MiniMax M4 and M3.1 Flash",
+    "inspectionPolicy": "never"
+  },
+  "plan": {
+    "id": "pan-8148",
+    "title": "Newer default models: GPT-6.3 Astra, GLM-5.4, Qwen4 Max, MiniMax M4 and M3.1 Flash",
+    "status": "running",
+    "uid": "e8279699-8bb7-4e50-a672-91adad7c3220",
+    "author": "overdeck/auto-start",
+    "sequence": 3,
+    "created": "2026-12-30T16:58:53.635Z",
+    "updated": "2026-12-30T16:59:13.875Z",
+    "references": [
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/8148",
+        "label": "PAN-8148",
+        "type": "issue"
+      }
+    ],
+    "tags": [
+      "auto-start",
+      "inline-plan"
+    ],
+    "metadata": {
+      "canonicalFilename": "2026-12-30-PAN-8148-newer-default-models-gpt-6-3-astra-glm-5-4-qwen4-max-minimax-m4-and-m3-1-flash.xbrief.json"
+    },
+    "narratives": {
+      "Problem": "**Decided by the operator on 2026-12-30:** \"yes and we definitely want 6.3 instead of 6.2\", to the five proposals in `docs/MODEL-CONTEXT-AUDIT.md`, \"Proposed default changes\" (from #8044).\n\n| Default | From | To |\n|---|---|---|\n| Z.ai, big and middle tier | `glm-5.3` | `glm-5.4` |\n| Alibaba, big tier | `qwen3.8-max` | `qwen4-max` |\n| OpenAI preset, `workhorses.expensive` (`src/lib/model-presets/presets.ts`, line 231) | `gpt-6-astra` | **`gpt-6.3-astra`** |\n| MiniMax, middle and small tier | `minimax-m2.7`, `minimax-m2.7-highspeed` | `MiniMax-M3.1-Flash` |\n| MiniMax, big tier | `MiniMax-M3` | `MiniMax-M4` |\n\n`gpt-6.3-astra` is known in every place and has the price of 6.2 (0.008 / 0.040 per 1K, `src/lib/cost.ts`). It needs Codex CLI 0.177.1 (`src/lib/codex/model-floors.ts`), where 6 needed less: with an older CLI the preset must say so or offer the update, not fail.\n\n## Also\n\n- Look for every other place that prefers an older Astra by default (successor of a retired model, fallback, recommendation, docs, examples) and move it to 6.3. A person's own choice of 6 or 6.2 stays as it is.\n- **Nous Portal:** its model list could not be read in #8044. Try again; if it needs a sign-in, say so in the audit with the date.\n- `qwen4-max`: the page named no price for cached input. Look again, and write what is known into the price table and the audit.\n- Move the five rows in the audit from \"Proposed\" to \"Changed on\", with this decision.\n\n## Done when\n\n- The test that compares the places (#8044) is green, and one test names the five defaults.\n- A changelog entry says in plain words which defaults changed and that own choices stay.",
+      "Proposal": "Implement the issue directly from the tracker-provided title and body."
+    },
+    "items": [
+      {
+        "id": "auto-start",
+        "title": "Implement issue",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-30T16:58:53.635Z",
+        "metadata": {
+          "difficulty": "simple",
+          "issueLabel": "pan-8148",
+          "requiresInspection": false,
+          "inspectionDepth": "fast"
+        },
+        "narrative": {
+          "Action": "**Decided by the operator on 2026-12-30:** \"yes and we definitely want 6.3 instead of 6.2\", to the five proposals in `docs/MODEL-CONTEXT-AUDIT.md`, \"Proposed default changes\" (from #8044).\n\n| Default | From | To |\n|---|---|---|\n| Z.ai, big and middle tier | `glm-5.3` | `glm-5.4` |\n| Alibaba, big tier | `qwen3.8-max` | `qwen4-max` |\n| OpenAI preset, `workhorses.expensive` (`src/lib/model-presets/presets.ts`, line 231) | `gpt-6-astra` | **`gpt-6.3-astra`** |\n| MiniMax, middle and small tier | `minimax-m2.7`, `minimax-m2.7-highspeed` | `MiniMax-M3.1-Flash` |\n| MiniMax, big tier | `MiniMax-M3` | `MiniMax-M4` |\n\n`gpt-6.3-astra` is known in every place and has the price of 6.2 (0.008 / 0.040 per 1K, `src/lib/cost.ts`). It needs Codex CLI 0.177.1 (`src/lib/codex/model-floors.ts`), where 6 needed less: with an older CLI the preset must say so or offer the update, not fail.\n\n## Also\n\n- Look for every other place that prefers an older Astra by default (successor of a retired model, fallback, recommendation, docs, examples) and move it to 6.3. A person's own choice of 6 or 6.2 stays as it is.\n- **Nous Portal:** its model list could not be read in #8044. Try again; if it needs a sign-in, say so in the audit with the date.\n- `qwen4-max`: the page named no price for cached input. Look again, and write what is known into the price table and the audit.\n- Move the five rows in the audit from \"Proposed\" to \"Changed on\", with this decision.\n\n## Done when\n\n- The test that compares the places (#8044) is green, and one test names the five defaults.\n- A changelog entry says in plain words which defaults changed and that own choices stay."
+        },
+        "items": [
+          {
+            "id": "auto-start.ac1",
+            "title": "Issue's stated fix implemented with tests",
+            "status": "pending",
+            "created": "2026-12-30T16:58:53.635Z",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      }
+    ],
+    "edges": []
+  },
+  "status": "active"
+}
